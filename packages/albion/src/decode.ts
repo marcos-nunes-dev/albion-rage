@@ -1,133 +1,33 @@
 // Turns raw Photon messages into normalized Albion events.
 //
-// Parameter layouts marked "confirmed" come from StatisticsAnalysisTool / ao-loot-logger,
-// which parse them in production. Cast layouts are NOT publicly documented: they come from
-// ./layouts (calibrated on a real capture with `ang discover`).
+// Layout sources (see docs/catalogo-de-dados.md): "SA" = StatisticsAnalysisTool parses it in
+// production; "real" = verified on our 2026-11-27 capture; "inferred" = plausible, to confirm.
+// Every decoded event goes through a validator; failures are counted as anomalies and dropped, so a
+// game patch that shifts parameters shows up as an anomaly spike instead of silently wrong data.
 
 import type { GameData } from '@ang/game-data'
 import type { EventData, OperationRequest, OperationResponse, Parameters, PhotonValue } from '@ang/protocol'
-import { CAST_LAYOUTS, type CastLayout, type CastLayouts } from './layouts'
+import type { AlbionEvent, CastEvent, CastKind, PartyEvent, Vec2 } from './events'
+import { CAST_LAYOUTS, type CastLayout } from './layouts'
+import { validateEvent } from './validate'
 
 export type Direction = 'event' | 'request' | 'response'
+export type PhotonMessage = EventData | OperationRequest | OperationResponse
 
-export interface JoinEvent {
-  ts: number
-  type: 'join'
-  objectId: number | null
-  name: string
-  guild: string
-  alliance: string
-}
-
-export interface CharacterEvent {
-  ts: number
-  type: 'character'
-  objectId: number | null
-  name: string
-  guild: string
-  alliance: string
-  equipment: number[] | null
-}
-
-export interface EquipmentEvent {
-  ts: number
-  type: 'equipment'
-  objectId: number | null
-  equipment: number[] | null
-}
-
-export interface LeaveEvent {
-  ts: number
-  type: 'leave'
-  objectId: number | null
-}
-
-export interface HealthEvent {
-  ts: number
-  type: 'health'
-  target: number | null
-  /** Negative = damage, positive = heal. */
-  change: number
-  newHealth: number | null
-  effectType: number | null
-  effectOrigin: number | null
-  causer: number | null
-  /** Spell index; <= 0 is an auto attack. */
-  spell: number | null
-}
-
-export interface PartyEvent {
-  ts: number
-  type: 'party'
-  names: string[]
-}
-
-export interface MoveEvent {
-  ts: number
-  type: 'move'
-  objectId: number | null
-}
-
-export interface Position {
-  param: number
-  x: number
-  y: number
-}
-
-export interface CastEvent {
-  ts: number
-  type: 'cast'
+export interface DecodedMessage {
+  direction: Direction
+  /** Albion event/operation name (from the generated codes). */
   name: string
   code: number
-  caster: number | null
-  spell: number | null
-  target: number[] | null
-  targetObject: number | null
-  positions: Position[]
-  params: Parameters
-}
-
-export interface RawEvent {
   ts: number
-  type: 'event'
-  name: string
-  code: number
   params: Parameters
+  /** Valid normalized events (possibly several, e.g. HealthUpdates). */
+  events: AlbionEvent[]
+  /** Decoded events dropped by validation (1 when a decodable message produced nothing). */
+  invalid: number
 }
 
-export interface RawOperation {
-  ts: number
-  type: 'request' | 'response'
-  name: string
-  code: number
-  params: Parameters
-}
-
-export type AlbionEvent =
-  | JoinEvent
-  | CharacterEvent
-  | EquipmentEvent
-  | LeaveEvent
-  | HealthEvent
-  | PartyEvent
-  | MoveEvent
-  | CastEvent
-  | RawEvent
-  | RawOperation
-
-const CAST_EVENTS = new Set([
-  'CastStart',
-  'CastCancel',
-  'CastTimeUpdate',
-  'CastFinished',
-  'CastSpell',
-  'CastSpells',
-  'CastHit',
-  'CastHits',
-  'ChannelingEnded',
-  'NewSpellEffectArea',
-  'UpdateSpellEffectArea',
-])
+type Decoder = (p: Parameters, ts: number) => AlbionEvent[]
 
 export function albionEventCode(event: EventData): number {
   const code = event.parameters[252]
@@ -142,150 +42,269 @@ export function albionOperationCode(message: OperationRequest | OperationRespons
   return typeof code === 'number' ? code : -1
 }
 
-export type PhotonMessage = EventData | OperationRequest | OperationResponse
+export class AlbionDecoder {
+  /** Messages per name that produced at least one event that failed validation. */
+  readonly anomalies: Record<string, number> = {}
 
-/** Returns zero or more normalized events (HealthUpdates and CastHits fan out). */
-export function decodeMessage(
-  direction: Direction,
-  message: PhotonMessage,
-  ts: number,
-  gd: GameData,
-  layouts: CastLayouts = CAST_LAYOUTS,
-): AlbionEvent[] {
-  if (direction === 'event') {
-    const event = message as EventData
-    const code = albionEventCode(event)
-    if (code < 0) return []
-    return decodeEvent(gd.eventName(code), code, event.parameters, ts, layouts)
-  }
-  const operation = message as OperationRequest | OperationResponse
-  const code = albionOperationCode(operation)
-  if (code < 0) return []
-  const name = gd.operationName(code)
-  const p = operation.parameters
+  constructor(private readonly gd: GameData) {}
 
-  // confirmed: JoinResponse.cs
-  if (direction === 'response' && name === 'Join') {
-    return [{ ts, type: 'join', objectId: num(p[0]), name: str(p[2]), guild: str(p[58]), alliance: str(p[79]) }]
-  }
-  return [{ ts, type: direction, name, code, params: p }]
-}
+  decode(direction: Direction, message: PhotonMessage, ts: number): DecodedMessage | null {
+    const code = direction === 'event' ? albionEventCode(message as EventData) : albionOperationCode(message as OperationRequest)
+    if (code < 0) return null
+    const name = direction === 'event' ? this.gd.eventName(code) : this.gd.operationName(code)
+    const params = message.parameters
+    const decoder = DECODERS[`${direction}:${name}`]
+    if (!decoder) return { direction, name, code, ts, params, events: [], invalid: 0 }
 
-function decodeEvent(name: string, code: number, p: Parameters, ts: number, layouts: CastLayouts): AlbionEvent[] {
-  switch (name) {
-    // confirmed: NewCharacterEvent.cs (+ ao-loot-logger ev-new-character.js)
-    case 'NewCharacter':
-      return [
-        { ts, type: 'character', objectId: num(p[0]), name: str(p[1]), guild: str(p[8]), alliance: str(p[51]), equipment: numbers(p[40]) },
-      ]
-
-    case 'CharacterEquipmentChanged':
-      return [{ ts, type: 'equipment', objectId: num(p[0]), equipment: numbers(p[2]) }]
-
-    case 'Leave':
-      return [{ ts, type: 'leave', objectId: num(p[0]) }]
-
-    // confirmed: HealthUpdateEvent.cs
-    case 'HealthUpdate':
-      return [
-        {
-          ts,
-          type: 'health',
-          target: num(p[0]),
-          change: num(p[2]) ?? 0,
-          newHealth: num(p[3]),
-          effectType: num(p[4]),
-          effectOrigin: num(p[5]),
-          causer: num(p[6]),
-          spell: num(p[7]),
-        },
-      ]
-
-    // confirmed: HealthUpdatesEvent.cs (parallel arrays)
-    case 'HealthUpdates': {
-      const target = num(p[0])
-      const changes = list(p[2]) ?? []
-      return changes.map((change, i) => ({
-        ts,
-        type: 'health' as const,
-        target,
-        change: num(change) ?? 0,
-        newHealth: num(list(p[3])?.[i]),
-        effectType: num(list(p[4])?.[i]),
-        effectOrigin: num(list(p[5])?.[i]),
-        causer: num(list(p[6])?.[i]),
-        spell: num(list(p[7])?.[i]),
-      }))
+    const events: AlbionEvent[] = []
+    let invalid = 0
+    for (const event of safeDecode(decoder, params, ts)) {
+      if (validateEvent(event, this.gd) === null) events.push(event)
+      else invalid++
     }
-
-    // confirmed: PartyJoinedEvent.cs / PartyPlayerJoinedEvent.cs
-    case 'PartyJoined':
-      return [{ ts, type: 'party', names: (list(p[5]) ?? []).filter((n): n is string => typeof n === 'string') }]
-    case 'PartyPlayerJoined':
-      return [{ ts, type: 'party', names: typeof p[2] === 'string' ? [p[2]] : [] }]
-
-    // calibrated on a real capture: one target, parallel arrays of casters/spells
-    case 'CastHits': {
-      const target = num(p[0])
-      const casters = list(p[1]) ?? []
-      const spells = list(p[2]) ?? []
-      return casters.map((caster, i) => ({
-        ts,
-        type: 'cast' as const,
-        name: 'CastHit',
-        code,
-        caster: num(caster),
-        spell: num(spells[i]),
-        target: null,
-        targetObject: target,
-        positions: [],
-        params: p,
-      }))
-    }
-
-    case 'Move':
-      // Player positions in Move/NewCharacter are XOR-obfuscated with a key that is only
-      // delivered inside AES-encrypted traffic, so we only keep "who moved, when".
-      return [{ ts, type: 'move', objectId: num(p[0]) }]
-
-    default:
-      if (CAST_EVENTS.has(name)) return [decodeCast(name, code, p, ts, layouts[name])]
-      return [{ ts, type: 'event', name, code, params: p }]
+    if (invalid === 0 && events.length === 0 && !EMPTY_OK.has(name)) invalid = 1
+    if (invalid > 0) this.anomalies[name] = (this.anomalies[name] ?? 0) + invalid
+    return { direction, name, code, ts, params, events, invalid }
   }
 }
 
-function decodeCast(name: string, code: number, p: Parameters, ts: number, layout: CastLayout | undefined): CastEvent {
-  const positions = Object.entries(p)
-    .filter(
-      (entry): entry is [string, number[]] =>
-        Array.isArray(entry[1]) && entry[1].length === 2 && entry[1].every((x) => typeof x === 'number' && !Number.isInteger(x)),
-    )
-    .map(([k, v]) => ({ param: Number(k), x: v[0] as number, y: v[1] as number }))
+/** Messages that legitimately decode to zero events (e.g. an empty HealthUpdates batch). */
+const EMPTY_OK = new Set(['HealthUpdates', 'CastHits', 'PartyDisbanded'])
 
+function safeDecode(decoder: Decoder, params: Parameters, ts: number): AlbionEvent[] {
+  try {
+    return decoder(params, ts)
+  } catch {
+    return []
+  }
+}
+
+const DECODERS: Record<string, Decoder> = {
+  // --- identity / context ---
+  // SA JoinResponse.cs + real (p8 cluster, p9 position)
+  'response:Join': (p, ts) => [
+    {
+      ts,
+      type: 'join',
+      objectId: int(p[0]),
+      guid: guid(p[1]),
+      name: str(p[2]),
+      guild: str(p[58]),
+      alliance: str(p[79]),
+      cluster: optStr(p[8]),
+      position: vec2(p[9]),
+    },
+  ],
+  // real
+  'response:ChangeCluster': (p, ts) => (typeof p[0] === 'string' ? [{ ts, type: 'cluster', cluster: p[0] }] : []),
+  // real
+  'response:GetGameServerByCluster': (p, ts) => (typeof p[0] === 'string' ? [{ ts, type: 'gameServer', host: p[0] }] : []),
+  // real (p0 tick, ~every 10 s)
+  'event:TimeSync': (p, ts) => [{ ts, type: 'timeSync', tick: int(p[0]) }],
+  // SA NewCharacterEvent.cs + real (p7 guid, p43 loadout). p18 is the tick of the last state
+  // change (can be minutes old), not the current tick.
+  'event:NewCharacter': (p, ts) => [
+    {
+      ts,
+      type: 'character',
+      objectId: int(p[0]),
+      guid: guid(p[7]),
+      name: str(p[1]),
+      guild: str(p[8]),
+      alliance: str(p[51]),
+      equipment: ints(p[40]) ?? [],
+      loadout: ints(p[43]),
+    },
+  ],
+  // real (p2 equipment, p7 loadout)
+  'event:CharacterEquipmentChanged': (p, ts) => [
+    { ts, tick: optTick(p[1]), type: 'equipment', objectId: int(p[0]), equipment: ints(p[2]) ?? [], loadout: ints(p[7]) },
+  ],
+  'event:Leave': (p, ts) => [{ ts, type: 'leave', objectId: int(p[0]) }],
+  // SA PartyJoinedEvent.cs: p8 guids, p9 names
+  'event:PartyJoined': (p, ts) => [party(ts, 'joined', strings(p[9]), guids(p[8]))],
+  // SA PartyPlayerJoinedEvent.cs: p1 guid, p2 name
+  'event:PartyPlayerJoined': (p, ts) => [party(ts, 'playerJoined', strings([p[2] ?? null]), guids([p[1] ?? null]))],
+  // SA PartyPlayerLeftEvent.cs: p1 guid
+  'event:PartyPlayerLeft': (p, ts) => [party(ts, 'playerLeft', [], guids([p[1] ?? null]))],
+  'event:PartyDisbanded': (_p, ts) => [party(ts, 'disbanded', [], [])],
+  // real: sent for every visible character; position bytes are obfuscated
+  'event:Move': (p, ts) => [{ ts, type: 'presence', objectId: int(p[0]) }],
+  // SA NewMobEvent.cs + real (p7 position)
+  'event:NewMob': (p, ts) => [{ ts, tick: optTick(p[9]), type: 'mob', objectId: int(p[0]), mobType: int(p[1]), position: vec2(p[7]) }],
+  // real
+  'event:Mounted': (p, ts) => [{ ts, tick: optTick(p[1]), type: 'mounted', objectId: int(p[0]), mounted: p[7] !== false }],
+
+  // --- combat ---
+  // SA HealthUpdateEvent.cs + real (p1 tick)
+  'event:HealthUpdate': (p, ts) => [
+    {
+      ts,
+      tick: optTick(p[1]),
+      type: 'health',
+      target: int(p[0]),
+      change: num(p[2]),
+      newHealth: optNum(p[3]),
+      effectType: optInt(p[4]),
+      effectOrigin: optInt(p[5]),
+      causer: int(p[6]),
+      spell: optInt(p[7]) ?? 0,
+    },
+  ],
+  // SA HealthUpdatesEvent.cs (parallel arrays) + real
+  'event:HealthUpdates': (p, ts) => {
+    const target = int(p[0])
+    const changes = list(p[2]) ?? []
+    return changes.map((change, i) => ({
+      ts,
+      tick: optTick(at(p[1], i)),
+      type: 'health' as const,
+      target,
+      change: num(change),
+      newHealth: optNum(at(p[3], i)),
+      effectType: optInt(at(p[4], i)),
+      effectOrigin: optInt(at(p[5], i)),
+      causer: int(at(p[6], i)),
+      spell: optInt(at(p[7], i)) ?? 0,
+    }))
+  },
+  // real
+  'event:RegenerationHealthChanged': (p, ts) => [
+    { ts, tick: optTick(p[1]), type: 'hitPoints', objectId: int(p[0]), current: num(p[2]), max: num(p[3]) },
+  ],
+  // real: p0 attacker, p1 tick, p2 target
+  'event:Attack': (p, ts) => [{ ts, tick: optTick(p[1]), type: 'attack', attacker: int(p[0]), target: int(p[2]) }],
+
+  // --- casts (layouts calibrated on a real capture) ---
+  'event:CastStart': (p, ts) => [cast(p, ts, 'start', CAST_LAYOUTS.CastStart)],
+  'event:CastSpell': (p, ts) => [cast(p, ts, 'spell', CAST_LAYOUTS.CastSpell)],
+  'event:CastFinished': (p, ts) => [cast(p, ts, 'finished', CAST_LAYOUTS.CastFinished)],
+  'event:CastHit': (p, ts) => [cast(p, ts, 'hit', CAST_LAYOUTS.CastHit)],
+  'event:NewSpellEffectArea': (p, ts) => [cast(p, ts, 'area', CAST_LAYOUTS.NewSpellEffectArea)],
+  'event:CastCancel': (p, ts) => [cast(p, ts, 'cancel', CAST_LAYOUTS.CastCancel)],
+  'event:ChannelingEnded': (p, ts) => [cast(p, ts, 'channelEnd', CAST_LAYOUTS.ChannelingEnded)],
+  // real: one target, parallel arrays of casters (p1) / spells (p2); no seq
+  'event:CastHits': (p, ts) => {
+    const target = int(p[0])
+    const casters = list(p[1]) ?? []
+    return casters.map((caster, i) => ({
+      ts,
+      type: 'cast' as const,
+      kind: 'hit' as const,
+      caster: int(caster),
+      spell: optInt(at(p[2], i)),
+      seq: null,
+      target: null,
+      targetObject: target,
+    }))
+  },
+  // real: p0 caster, p1 targets, p2 position, p4 spell, p5 tick
+  'event:CastSpells': (p, ts) =>
+    (list(p[1]) ?? [null]).map((targetObject) => ({
+      ts,
+      tick: optTick(p[5]),
+      type: 'cast' as const,
+      kind: 'spell' as const,
+      caster: int(p[0]),
+      spell: optInt(p[4]),
+      seq: null,
+      target: vec2(p[2]),
+      targetObject: optInt(targetObject ?? undefined),
+    })),
+  // real: p0 moved entity, p3 end tick of the movement, p5 [x0, y0, x1, y1], p7 spell, p9 caster
+  'event:ForcedMovement': (p, ts) => {
+    const path = numbers(p[5])
+    if (!path || path.length < 4) return []
+    return [
+      {
+        ts,
+        type: 'forcedMovement',
+        endTick: optTick(p[3]) ?? null,
+        objectId: int(p[0]),
+        from: [path[0] as number, path[1] as number],
+        to: [path[2] as number, path[3] as number],
+        spell: optInt(p[7]),
+        caster: optInt(p[9]),
+      },
+    ]
+  },
+  // SA ActiveSpellEffectsUpdateEvent.cs + real (p1 = all active effects)
+  'event:ActiveSpellEffectsUpdate': (p, ts) => [{ ts, type: 'effects', objectId: int(p[0]), spells: ints(p[1]) ?? [] }],
+  // SA KilledPlayerEvent.cs
+  'event:KilledPlayer': (p, ts) => [{ ts, type: 'kill', killer: int(p[0]), victim: int(p[1]), victimName: str(p[2]) }],
+  // SA DiedEvent.cs
+  'event:Died': (p, ts) => [
+    {
+      ts,
+      type: 'death',
+      victim: int(p[1]),
+      victimName: str(p[2]),
+      victimGuild: optStr(p[3]) ?? '',
+      killer: optInt(p[9]),
+      killerName: optStr(p[10]) ?? '',
+      killerGuild: optStr(p[11]) ?? '',
+    },
+  ],
+  // SA KnockedDownEvent.cs
+  'event:KnockedDown': (p, ts) => [{ ts, type: 'knockdown', victim: int(p[0]), by: optInt(p[2]), byName: optStr(p[3]) ?? '' }],
+
+  // --- recorder only ---
+  // SA MoveOperation.cs + real: p1 position, p3 destination
+  'request:Move': (p, ts) => {
+    const position = vec2(p[1])
+    return position ? [{ ts, type: 'selfMove', position, destination: vec2(p[3]) }] : []
+  },
+  // real: p1 slot, p4 spell, p5 target object, p6 aim
+  'request:CastStart': (p, ts) => [
+    { ts, type: 'selfCast', slot: int(p[1]), spell: int(p[4]), aim: vec2(p[6]), targetObject: optInt(p[5]) },
+  ],
+}
+
+function cast(p: Parameters, ts: number, kind: CastKind, layout: CastLayout): CastEvent {
   return {
     ts,
+    tick: layout.tick != null ? optTick(p[layout.tick]) : undefined,
     type: 'cast',
-    name,
-    code,
-    caster: num(p[layout?.caster ?? 0]),
-    spell: layout?.spell != null ? num(p[layout.spell]) : null,
-    target: layout?.targetPosition != null ? numbers(p[layout.targetPosition]) : null,
-    targetObject: layout?.targetObject != null ? num(p[layout.targetObject]) : null,
-    positions,
-    params: p,
+    kind,
+    caster: int(p[layout.caster]),
+    spell: layout.spell != null ? optInt(p[layout.spell]) : null,
+    seq: layout.seq != null ? (optInt(p[layout.seq]) ?? null) : null,
+    target: layout.target != null ? vec2(p[layout.target]) : null,
+    targetObject: layout.targetObject != null ? optInt(p[layout.targetObject]) : null,
   }
 }
 
-function num(v: PhotonValue | undefined): number | null {
+function party(ts: number, kind: PartyEvent['kind'], names: string[], guids: string[]): PartyEvent {
+  return { ts, type: 'party', kind, names, guids }
+}
+
+// --- value coercion (invalid values become NaN / null and are caught by the validators) ---
+
+function num(v: PhotonValue | undefined): number {
   if (typeof v === 'number') return v
   if (typeof v === 'bigint') return Number(v)
-  if (v == null) return null
-  const n = Number(v)
-  return Number.isFinite(n) ? n : null
+  return Number.NaN
+}
+
+function optNum(v: PhotonValue | undefined): number | null {
+  return v == null ? null : num(v)
+}
+
+function int(v: PhotonValue | undefined): number {
+  const n = num(v)
+  return Number.isInteger(n) ? n : Number.NaN
+}
+
+function optInt(v: PhotonValue | undefined): number | null {
+  return v == null ? null : int(v)
 }
 
 function str(v: PhotonValue | undefined): string {
   return typeof v === 'string' ? v : ''
+}
+
+function optStr(v: PhotonValue | undefined): string | null {
+  return typeof v === 'string' ? v : null
 }
 
 function list(v: PhotonValue | undefined): PhotonValue[] | null {
@@ -294,7 +313,38 @@ function list(v: PhotonValue | undefined): PhotonValue[] | null {
   return null
 }
 
+function at(v: PhotonValue | undefined, i: number): PhotonValue | undefined {
+  return list(v)?.[i]
+}
+
 function numbers(v: PhotonValue | undefined): number[] | null {
   const items = list(v)
-  return items ? items.map((x) => num(x) ?? 0) : null
+  return items ? items.map((x) => num(x)) : null
+}
+
+function ints(v: PhotonValue | undefined): number[] | null {
+  const items = list(v)
+  return items ? items.map((x) => int(x)) : null
+}
+
+function strings(v: PhotonValue | undefined): string[] {
+  return (list(v) ?? []).filter((x): x is string => typeof x === 'string' && x.length > 0)
+}
+
+function guid(v: PhotonValue | undefined): string | null {
+  return Buffer.isBuffer(v) && v.length === 16 ? v.toString('hex') : null
+}
+
+function guids(v: PhotonValue | undefined): string[] {
+  return (list(v) ?? []).map((x) => guid(x)).filter((x): x is string => x !== null)
+}
+
+function vec2(v: PhotonValue | undefined): Vec2 | null {
+  const n = numbers(v)
+  return n && n.length >= 2 ? [n[0] as number, n[1] as number] : null
+}
+
+/** Ticks are optional on the event (undefined, not null) so `e.tick != null` reads naturally. */
+function optTick(v: PhotonValue | undefined): number | undefined {
+  return v == null ? undefined : int(v)
 }

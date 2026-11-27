@@ -1,0 +1,206 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
+import {
+  eventData,
+  eventMessage,
+  operationRequest,
+  operationResponse,
+  P,
+  Reader,
+  requestMessage,
+  responseMessage,
+  type TypedParameters,
+} from '@ang/protocol'
+import { describe, expect, it } from 'vitest'
+import {
+  AlbionDecoder,
+  type AlbionEvent,
+  type DecodedMessage,
+  estimateClock,
+  fromJson,
+  type PhotonMessage,
+  parseSegment,
+  type RawMessage,
+  SegmentBuilder,
+  serializeSegment,
+  toJson,
+} from '../src'
+
+const gd = loadGameData(MINI_FIXTURE_DIR)
+const fixture = readFileSync(join(import.meta.dirname, 'fixtures', 'real-2026-11-27.ndjson'), 'utf8')
+  .split('\n')
+  .filter(Boolean)
+  .map((line) => fromJson<RawMessage>(line))
+
+function decodeFixture(name: string): DecodedMessage[] {
+  const decoder = new AlbionDecoder(gd)
+  return fixture
+    .filter((m) => m.name === name)
+    .map((m) =>
+      decoder.decode(
+        m.direction,
+        m.direction === 'event'
+          ? { code: 1, parameters: m.params }
+          : { operationCode: 1, parameters: m.params, returnCode: 0, debugMessage: '' },
+        m.ts,
+      ),
+    )
+    .filter((m): m is DecodedMessage => m !== null)
+}
+
+function only<T extends AlbionEvent['type']>(messages: DecodedMessage[], type: T): Extract<AlbionEvent, { type: T }>[] {
+  return messages.flatMap((m) => m.events).filter((e): e is Extract<AlbionEvent, { type: T }> => e.type === type)
+}
+
+describe('decoders on real messages (2026-11-27 capture)', () => {
+  it('decodes every fixture message without anomalies', () => {
+    const decoder = new AlbionDecoder(gd)
+    for (const m of fixture) {
+      const message =
+        m.direction === 'event'
+          ? { code: m.name === 'Move' ? 3 : 1, parameters: m.params }
+          : { operationCode: 1, parameters: m.params, returnCode: 0, debugMessage: '' }
+      const decoded = decoder.decode(m.direction, message, m.ts)
+      expect(decoded?.events.length, `${m.direction}:${m.name}`).toBeGreaterThan(0)
+      expect(decoded?.invalid, `${m.direction}:${m.name}`).toBe(0)
+    }
+    expect(decoder.anomalies).toEqual({})
+  })
+
+  it('CastSpell carries caster, spell, seq, server tick and aimed world position', () => {
+    for (const c of only(decodeFixture('CastSpell'), 'cast')) {
+      expect(c.kind).toBe('spell')
+      expect(c.caster).toBeGreaterThan(0)
+      expect(c.spell).toBeGreaterThan(0)
+      expect(c.seq).toBeGreaterThanOrEqual(0)
+      expect(c.tick).toBeGreaterThan(1_000_000)
+      expect(c.target?.every(Number.isFinite)).toBe(true)
+    }
+  })
+
+  it('CastHits fans out one hit per caster', () => {
+    const messages = decodeFixture('CastHits')
+    for (const m of messages) {
+      expect(m.events).toHaveLength((m.params[1] as unknown[]).length)
+      for (const e of m.events) expect(e).toMatchObject({ type: 'cast', kind: 'hit', targetObject: m.params[0] })
+    }
+  })
+
+  it('HealthUpdates fans out one event per array entry, with ticks', () => {
+    for (const m of decodeFixture('HealthUpdates')) {
+      expect(m.events).toHaveLength((m.params[2] as unknown[]).length)
+      for (const e of only([m], 'health')) expect(e.tick).toBeGreaterThan(1_000_000)
+    }
+  })
+
+  it('ForcedMovement exposes origin and destination', () => {
+    for (const f of only(decodeFixture('ForcedMovement'), 'forcedMovement')) {
+      expect(f.from).toHaveLength(2)
+      expect(f.to).toHaveLength(2)
+      expect(f.tick).toBeUndefined()
+      expect(f.endTick).toBeGreaterThan(1_000_000)
+    }
+  })
+
+  it('NewCharacter exposes guid, equipment and the 14-slot loadout', () => {
+    for (const c of only(decodeFixture('NewCharacter'), 'character')) {
+      expect(c.name).toMatch(/^Player\d+$/)
+      expect(c.guid).toMatch(/^[0-9a-f]{32}$/)
+      expect(c.equipment).toHaveLength(10)
+      expect(c.loadout).toHaveLength(14)
+      // p18 is not the current tick and must not be used as one
+      expect(c.tick).toBeUndefined()
+    }
+  })
+
+  it("the recorder's own requests give the pressed slot and the aim", () => {
+    const casts = only(decodeFixture('CastStart'), 'selfCast')
+    expect(casts.length).toBeGreaterThan(0)
+    for (const c of casts) expect(c.slot).toBeGreaterThanOrEqual(0)
+    expect(only(decodeFixture('Move'), 'selfMove')[0]?.position).toHaveLength(2)
+  })
+})
+
+describe('validation', () => {
+  it('drops events whose fields are out of range and counts the anomaly', () => {
+    const decoder = new AlbionDecoder(gd)
+    const msg = eventMessage(gd.events.CastSpell as number, {
+      0: P.int(5),
+      2: P.floats([1.5, 2.5]),
+      3: P.short(30_000),
+      4: P.int(1000),
+      6: P.int(1),
+    })
+    const decoded = decoder.decode('event', eventData(new Reader(msg, 2)), 0)
+    expect(decoded?.events).toHaveLength(0)
+    expect(decoder.anomalies).toEqual({ CastSpell: 1 })
+  })
+})
+
+describe('privacy', () => {
+  it('keeps no raw Join (account silver, fame…) and nothing from messages without a decoder', () => {
+    const decoder = new AlbionDecoder(gd)
+    const builder = new SegmentBuilder(gd, 'test')
+    const join = responseMessage(gd.operations.Join as number, { 0: P.int(1), 2: P.str('Eu'), 8: P.str('0309'), 33: P.long(123456789) })
+    const chat = eventMessage(gd.events.ChatSay as number, { 0: P.str('mensagem privada') })
+    const hw = requestMessage(gd.operations.ExtendedHardwareStats as number, { 0: P.str('GPU') })
+    for (const [direction, msg] of [
+      ['response', operationResponse(new Reader(join, 2))],
+      ['event', eventData(new Reader(chat, 2))],
+      ['request', operationRequest(new Reader(hw, 2))],
+    ] as const) {
+      const decoded = decoder.decode(direction, msg, 1000)
+      if (decoded) builder.add(decoded)
+    }
+    const [segment] = builder.finish({ retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 })
+    expect(segment?.events.map((e) => e.type)).toEqual(['join'])
+    expect(segment?.raw).toEqual([])
+    expect(serializeSegment(segment as never)).not.toMatch(/mensagem privada|GPU|123456789/)
+  })
+})
+
+describe('segments', () => {
+  const event = (code: string, params: TypedParameters) => eventData(new Reader(eventMessage(gd.events[code] as number, params), 2))
+
+  it('splits on map change and tick reset, estimates the clock and round-trips', () => {
+    const decoder = new AlbionDecoder(gd)
+    const builder = new SegmentBuilder(gd, 'test')
+    const add = (direction: 'event' | 'response', message: PhotonMessage, ts: number) => {
+      const decoded = decoder.decode(direction, message, ts)
+      if (decoded) builder.add(decoded)
+    }
+    const timeSync = (tick: number, ts: number) => add('event', event('TimeSync', { 0: P.int(tick) }), ts)
+    const cluster = (name: string, ts: number) =>
+      add('response', operationResponse(new Reader(responseMessage(gd.operations.ChangeCluster as number, { 0: P.str(name) }), 2)), ts)
+
+    timeSync(5_000_000, 1_000_000)
+    timeSync(5_010_000, 1_010_000)
+    cluster('0309', 1_020_000)
+    timeSync(7_000_000, 1_030_000)
+    // server restart on the same map: tick goes back
+    timeSync(10_000, 1_040_000)
+
+    const segments = builder.finish({ retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 })
+    expect(segments.map((s) => s.meta.cluster)).toEqual([null, '0309', '0309'])
+    expect(segments[0]?.meta.clock.offset).toBe(1_000_000 - 5_000_000)
+
+    const text = serializeSegment(segments[1] as never)
+    const { segment, rejected } = parseSegment(text, gd)
+    expect(rejected).toBe(0)
+    expect(segment.events).toEqual(segments[1]?.events)
+  })
+
+  it('estimates ticks for events that do not carry one', () => {
+    const events: AlbionEvent[] = [
+      { ts: 2000, tick: 1000, type: 'timeSync' },
+      { ts: 2500, type: 'presence', objectId: 7 },
+    ]
+    expect(estimateClock(events).offset).toBe(1000)
+  })
+
+  it('codec round-trips Buffer and bigint', () => {
+    const value = { b: Buffer.from([1, 2, 255]), n: 2n ** 70n, x: [1, 'a'] }
+    expect(fromJson(toJson(value))).toEqual(value)
+  })
+})

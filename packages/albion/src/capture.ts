@@ -1,0 +1,73 @@
+// Wires the pipeline a recorder runs: UDP payloads -> Photon -> Albion events -> segments.
+// The desktop app feeds live datagrams; the CLI feeds a pcap file. Same code path for both.
+
+import type { GameData } from '@ang/game-data'
+import { ALBION_UDP_PORTS, type PacketMeta, PhotonParser, type PhotonStats, readAlbionUdp, type UdpDatagram } from '@ang/protocol'
+import { AlbionDecoder, type DecodedMessage, type Direction, type PhotonMessage } from './decode'
+import { type RecordingSegment, SegmentBuilder } from './segment'
+
+export interface CaptureOptions {
+  appVersion?: string
+  /** Every decoded message, including ones without a decoder (used by `ang discover`). */
+  onMessage?(message: DecodedMessage): void
+}
+
+export class CaptureSession {
+  private readonly parser: PhotonParser
+  private readonly decoder: AlbionDecoder
+  private readonly builder: SegmentBuilder
+  datagrams = 0
+
+  constructor(
+    gd: GameData,
+    private readonly options: CaptureOptions = {},
+  ) {
+    this.decoder = new AlbionDecoder(gd)
+    this.builder = new SegmentBuilder(gd, options.appVersion ?? 'dev')
+    const handle = (direction: Direction) => (message: PhotonMessage, meta: PacketMeta) => this.onPhoton(direction, message, meta)
+    this.parser = new PhotonParser({ onEvent: handle('event'), onRequest: handle('request'), onResponse: handle('response') })
+  }
+
+  handleDatagram(udp: UdpDatagram): void {
+    this.datagrams++
+    const fromServer = ALBION_UDP_PORTS.has(udp.srcPort)
+    this.parser.handlePayload(udp.payload, { ts: udp.ts, fromServer, connection: `${udp.src}:${udp.srcPort}>${udp.dst}:${udp.dstPort}` })
+  }
+
+  get photonStats(): PhotonStats {
+    return this.parser.stats
+  }
+
+  get anomalies(): Record<string, number> {
+    return this.decoder.anomalies
+  }
+
+  finish(): RecordingSegment[] {
+    const stats = this.parser.stats
+    return this.builder.finish({
+      retransmissions: stats.retransmissions,
+      fragmentsDropped: stats.fragmentsDropped,
+      decodeErrors: stats.decodeErrors,
+    })
+  }
+
+  private onPhoton(direction: Direction, message: PhotonMessage, meta: PacketMeta): void {
+    const decoded = this.decoder.decode(direction, message, meta.ts)
+    if (!decoded) return
+    this.options.onMessage?.(decoded)
+    this.builder.add(decoded)
+  }
+}
+
+export interface PcapRecording {
+  segments: RecordingSegment[]
+  datagrams: number
+  photon: PhotonStats
+  anomalies: Record<string, number>
+}
+
+export function recordPcap(pcap: Buffer, gd: GameData, options: CaptureOptions = {}): PcapRecording {
+  const session = new CaptureSession(gd, options)
+  for (const udp of readAlbionUdp(pcap)) session.handleDatagram(udp)
+  return { segments: session.finish(), datagrams: session.datagrams, photon: session.photonStats, anomalies: session.anomalies }
+}

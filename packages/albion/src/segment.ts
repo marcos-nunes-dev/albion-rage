@@ -1,0 +1,212 @@
+// RecordingSegment: what one recorder captured on one map instance. It is the unit the desktop app
+// uploads and the input of the analysis. Serialized as NDJSON (meta line, then events and raw
+// messages), gzip applied by the caller.
+
+import type { GameData } from '@ang/game-data'
+import type { Parameters } from '@ang/protocol'
+import { assignTicks, type ClockEstimate, estimateClock } from './clock'
+import { fromJson, toJson } from './codec'
+import type { DecodedMessage, Direction } from './decode'
+import type { AlbionEvent } from './events'
+import { keepRaw } from './privacy'
+import { validateEvent } from './validate'
+
+export const SEGMENT_FORMAT = 'ang-segment'
+export const SEGMENT_VERSION = 1
+
+/** A tick that goes back more than this means the server restarted: new instance. */
+const TICK_RESET_MS = 10 * 60_000
+/** Without a ChangeCluster response (login), a Join this soon after the previous one is the same map. */
+const JOIN_WITHOUT_CLUSTER_GRACE_MS = 30_000
+
+export interface Recorder {
+  name: string
+  guid: string | null
+  objectId: number
+}
+
+export interface SegmentStats {
+  messages: number
+  events: number
+  /** Messages per name whose decoded events failed validation. */
+  anomalies: Record<string, number>
+  retransmissions: number
+  fragmentsDropped: number
+  decodeErrors: number
+}
+
+export interface SegmentMeta {
+  format: typeof SEGMENT_FORMAT
+  version: typeof SEGMENT_VERSION
+  recorder: Recorder | null
+  appVersion: string
+  gameDataVersion: string
+  server: string | null
+  cluster: string | null
+  start: number
+  end: number
+  clock: ClockEstimate
+  stats: SegmentStats
+}
+
+export interface RawMessage {
+  ts: number
+  direction: Direction
+  name: string
+  code: number
+  params: Parameters
+}
+
+export interface RecordingSegment {
+  meta: SegmentMeta
+  events: AlbionEvent[]
+  raw: RawMessage[]
+}
+
+export interface CaptureCounters {
+  retransmissions: number
+  fragmentsDropped: number
+  decodeErrors: number
+}
+
+interface Draft {
+  server: string | null
+  cluster: string | null
+  messages: number
+  events: AlbionEvent[]
+  raw: RawMessage[]
+  anomalies: Record<string, number>
+}
+
+/**
+ * Splits a recorder's decoded messages into segments, one per map instance: a ChangeCluster
+ * response (or a fresh Join) starts a new segment, as does a server tick going back in time.
+ */
+export class SegmentBuilder {
+  private readonly done: Draft[] = []
+  private current: Draft = emptyDraft(null, null)
+  private recorder: Recorder | null = null
+  private server: string | null = null
+  private lastClusterTs = Number.NEGATIVE_INFINITY
+  private lastTick: number | null = null
+
+  constructor(
+    private readonly gd: GameData,
+    private readonly appVersion: string,
+  ) {}
+
+  add(message: DecodedMessage): void {
+    for (const event of message.events) this.route(event)
+    this.current.messages++
+    if (message.invalid > 0) this.current.anomalies[message.name] = (this.current.anomalies[message.name] ?? 0) + message.invalid
+    if (keepRaw(message)) {
+      this.current.raw.push({
+        ts: message.ts,
+        direction: message.direction,
+        name: message.name,
+        code: message.code,
+        params: message.params,
+      })
+    }
+  }
+
+  private route(event: AlbionEvent): void {
+    // The game server answer arrives after the ChangeCluster response, so it belongs to the new segment.
+    if (event.type === 'gameServer') {
+      this.server = event.host
+      this.current.server = event.host
+    }
+    if (event.type === 'cluster') {
+      this.startNew(event.cluster)
+      this.lastClusterTs = event.ts
+    }
+    if (event.type === 'join') {
+      this.recorder = { name: event.name, guid: event.guid, objectId: event.objectId }
+      const sameLoad = event.ts - this.lastClusterTs < JOIN_WITHOUT_CLUSTER_GRACE_MS
+      if (!sameLoad) this.startNew(event.cluster)
+      else if (this.current.cluster == null) this.current.cluster = event.cluster
+    }
+    if (event.tick != null && !event.tickEstimated) {
+      if (this.lastTick != null && event.tick < this.lastTick - TICK_RESET_MS) this.startNew(this.current.cluster)
+      this.lastTick = event.tick
+    }
+    this.current.events.push(event)
+  }
+
+  private startNew(cluster: string | null): void {
+    if (this.current.events.length || this.current.raw.length) this.done.push(this.current)
+    this.current = emptyDraft(this.server, cluster)
+    this.lastTick = null
+  }
+
+  finish(counters: CaptureCounters): RecordingSegment[] {
+    const drafts = [...this.done, this.current].filter((d) => d.events.length > 0)
+    return drafts.map((draft, i) => {
+      const events = [...draft.events].sort((a, b) => a.ts - b.ts)
+      const clock = estimateClock(events)
+      const isLast = i === drafts.length - 1
+      return {
+        meta: {
+          format: SEGMENT_FORMAT,
+          version: SEGMENT_VERSION,
+          recorder: this.recorder,
+          appVersion: this.appVersion,
+          gameDataVersion: this.gd.version,
+          server: draft.server ?? this.server,
+          cluster: draft.cluster,
+          start: (events[0] as AlbionEvent).ts,
+          end: (events.at(-1) as AlbionEvent).ts,
+          clock,
+          stats: {
+            messages: draft.messages,
+            events: events.length,
+            anomalies: draft.anomalies,
+            // Capture-level counters are reported once, on the last segment.
+            retransmissions: isLast ? counters.retransmissions : 0,
+            fragmentsDropped: isLast ? counters.fragmentsDropped : 0,
+            decodeErrors: isLast ? counters.decodeErrors : 0,
+          },
+        },
+        events: assignTicks(events, clock),
+        raw: draft.raw,
+      }
+    })
+  }
+}
+
+function emptyDraft(server: string | null, cluster: string | null): Draft {
+  return { server, cluster, messages: 0, events: [], raw: [], anomalies: {} }
+}
+
+export function serializeSegment(segment: RecordingSegment): string {
+  const lines = [toJson({ meta: segment.meta })]
+  for (const e of segment.events) lines.push(toJson({ e }))
+  for (const r of segment.raw) lines.push(toJson({ r }))
+  return `${lines.join('\n')}\n`
+}
+
+export interface ParsedSegment {
+  segment: RecordingSegment
+  /** Events dropped because they failed validation (uploads are never trusted). */
+  rejected: number
+}
+
+export function parseSegment(text: string, gd: GameData): ParsedSegment {
+  const lines = text.split('\n').filter((l) => l.trim() !== '')
+  const head = fromJson<{ meta?: SegmentMeta }>(lines[0] ?? '{}')
+  const meta = head.meta
+  if (meta?.format !== SEGMENT_FORMAT) throw new Error('não é um segmento ang-segment')
+  if (meta.version !== SEGMENT_VERSION) throw new Error(`versão de segmento não suportada: ${meta.version}`)
+
+  const events: AlbionEvent[] = []
+  const raw: RawMessage[] = []
+  let rejected = 0
+  for (const line of lines.slice(1)) {
+    const item = fromJson<{ e?: AlbionEvent; r?: RawMessage }>(line)
+    if (item.e) {
+      if (validateEvent(item.e, gd) === null) events.push(item.e)
+      else rejected++
+    } else if (item.r) raw.push(item.r)
+  }
+  return { segment: { meta, events, raw }, rejected }
+}
