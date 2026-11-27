@@ -6,6 +6,7 @@
     { "path": "packages/albion" },
     { "path": "packages/analysis" },
     { "path": "packages/session" },
-    { "path": "apps/cli" }
+    { "path": "apps/cli" },
+    { "path": "apps/recorder" }
   ]
 }

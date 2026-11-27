@@ -1,7 +1,18 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/dist", "!**/generated", "!**/fixtures", "!**/*.md", "!captures", "!out", "!data"]
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/generated",
+      "!**/fixtures",
+      "!**/*.md",
+      "!captures",
+      "!out",
+      "!data",
+      "!**/.playwright-mcp"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
@@ -20,5 +31,17 @@
     "rules": {
       "preset": "recommended"
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -40,16 +40,61 @@ interface IpDatagram {
 export function* readAlbionUdp(capture: Buffer): Generator<UdpDatagram> {
   const reassembler = new Ipv4Reassembler()
   for (const frame of readFrames(capture)) {
-    const ip = ipFromFrame(frame.linkType, frame.data)
-    if (!ip) continue
-    const datagram = 'raw' in ip ? reassembler.push(ip.raw, frame.ts) : ip
-    if (datagram?.protocol !== 17) continue
-    const udp = datagram.payload
-    if (udp.length < 8) continue
-    const srcPort = udp.readUInt16BE(0)
-    const dstPort = udp.readUInt16BE(2)
-    if (!ALBION_UDP_PORTS.has(srcPort) && !ALBION_UDP_PORTS.has(dstPort)) continue
-    yield { ts: frame.ts, src: datagram.src, dst: datagram.dst, srcPort, dstPort, payload: udp.subarray(8) }
+    const udp = albionUdp(frame, reassembler)
+    if (udp) yield udp
+  }
+}
+
+function albionUdp(frame: Frame, reassembler: Ipv4Reassembler): UdpDatagram | null {
+  const ip = ipFromFrame(frame.linkType, frame.data)
+  if (!ip) return null
+  const datagram = 'raw' in ip ? reassembler.push(ip.raw, frame.ts) : ip
+  if (datagram?.protocol !== 17) return null
+  const udp = datagram.payload
+  if (udp.length < 8) return null
+  const srcPort = udp.readUInt16BE(0)
+  const dstPort = udp.readUInt16BE(2)
+  if (!ALBION_UDP_PORTS.has(srcPort) && !ALBION_UDP_PORTS.has(dstPort)) return null
+  return { ts: frame.ts, src: datagram.src, dst: datagram.dst, srcPort, dstPort, payload: udp.subarray(8) }
+}
+
+/**
+ * Classic pcap arriving in chunks (the live capture helper writes it to a pipe): feed chunks, get the
+ * Albion datagrams of every complete record. The bytes fed are also a valid pcap file as they are.
+ */
+export class PcapStream {
+  private pending: Buffer = Buffer.alloc(0)
+  private header: { le: boolean; nanos: boolean; linkType: number } | null = null
+  private readonly reassembler = new Ipv4Reassembler()
+
+  push(chunk: Buffer): UdpDatagram[] {
+    this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk
+    const out: UdpDatagram[] = []
+    let offset = 0
+    if (!this.header) {
+      if (this.pending.length < 24) return out
+      const magic = this.pending.readUInt32LE(0)
+      const le = magic === 0xa1b2c3d4 || magic === 0xa1b23c4d
+      const be = this.pending.readUInt32BE(0)
+      if (!le && be !== 0xa1b2c3d4 && be !== 0xa1b23c4d) throw new Error('not a pcap stream')
+      const nanos = le ? magic === 0xa1b23c4d : be === 0xa1b23c4d
+      const linkType = (le ? this.pending.readUInt32LE(20) : this.pending.readUInt32BE(20)) & 0x0fffffff
+      this.header = { le, nanos, linkType }
+      offset = 24
+    }
+    const { le, nanos, linkType } = this.header
+    const buf = this.pending
+    const u32 = (o: number) => (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o))
+    while (offset + 16 <= buf.length) {
+      const capLen = u32(offset + 8)
+      if (offset + 16 + capLen > buf.length) break
+      const ts = u32(offset) * 1000 + (nanos ? u32(offset + 4) / 1e6 : u32(offset + 4) / 1e3)
+      const udp = albionUdp({ ts, linkType, data: buf.subarray(offset + 16, offset + 16 + capLen) }, this.reassembler)
+      if (udp) out.push({ ...udp, payload: Buffer.from(udp.payload) })
+      offset += 16 + capLen
+    }
+    this.pending = buf.subarray(offset)
+    return out
   }
 }
 

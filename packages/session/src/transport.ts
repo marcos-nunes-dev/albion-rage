@@ -46,6 +46,9 @@ export class MemoryHub implements SessionTransport {
   freeze(name: string, clientId: string, patch: Partial<RecorderPresence>): void {
     const ch = this.channels.get(name)
     const p = ch?.state.get(clientId)
-    if (ch && p) ch.state.set(clientId, { ...p, ...patch })
+    if (!ch || !p) return
+    ch.state.set(clientId, { ...p, ...patch })
+    const list = [...ch.state.values()]
+    for (const l of ch.listeners) l(list)
   }
 }

@@ -157,7 +157,13 @@ export class SessionClient {
 
   private allPresences(): RecorderPresence[] {
     const byClient = new Map<string, RecorderPresence>()
-    for (const { presences } of this.channels.values()) for (const p of presences) byClient.set(p.clientId, p)
+    // The same recorder is on its guild and alliance channels: keep its newest presence.
+    for (const { presences } of this.channels.values()) {
+      for (const p of presences) {
+        const known = byClient.get(p.clientId)
+        if (!known || p.updatedAt > known.updatedAt) byClient.set(p.clientId, p)
+      }
+    }
     byClient.set(this.me.clientId, this.me)
     return [...byClient.values()]
   }

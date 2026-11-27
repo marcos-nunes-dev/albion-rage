@@ -7,13 +7,20 @@ Uso:
     python recorder-py/record.py --name SeuNick       # escolhe a interface automaticamente
     python recorder-py/record.py --iface "Wi-Fi"      # força uma interface
     python recorder-py/record.py --list               # lista interfaces
+    python recorder-py/record.py --stdout             # modo do app: pcap contínuo na saída padrão
 Ctrl+C para parar. O arquivo fica em captures/.
+
+No modo --stdout (usado pelo app de gravação), os pacotes saem como um pcap contínuo na saída padrão
+e o estado sai em stderr, uma linha JSON por evento prefixada com "ANG ". O processo termina quando
+a entrada padrão fecha (o app fechou).
 """
 
 import argparse
 import datetime
+import json
 import os
 import sys
+import threading
 import time
 
 from scapy.all import AsyncSniffer, PcapWriter
@@ -36,9 +43,10 @@ def interfaces():
     return out
 
 
-def detect_interface(candidates, seconds=8):
+def detect_interface(candidates, seconds=8, quiet=False):
     """Escuta todas as interfaces por alguns segundos e devolve a que tem tráfego do Albion."""
-    print(f"Procurando tráfego do Albion por {seconds}s em {len(candidates)} interfaces (deixe o jogo aberto)...")
+    if not quiet:
+        print(f"Procurando tráfego do Albion por {seconds}s em {len(candidates)} interfaces (deixe o jogo aberto)...")
     counts = {}
     sniffers = []
     for name, _, _ in candidates:
@@ -52,7 +60,7 @@ def detect_interface(candidates, seconds=8):
             s.start()
             sniffers.append(s)
         except Exception as error:  # interface sem suporte
-            print(f"  ignorando {name}: {error}")
+            print(f"  ignorando {name}: {error}", file=sys.stderr)
     time.sleep(seconds)
     for s in sniffers:
         try:
@@ -63,15 +71,56 @@ def detect_interface(candidates, seconds=8):
     return best if counts[best] > 0 else None
 
 
+def status(event, **fields):
+    """Linha de estado para o app (modo --stdout)."""
+    print("ANG " + json.dumps({"event": event, **fields}), file=sys.stderr, flush=True)
+
+
+def run_stdout(args, candidates):
+    """Modo do app: espera o jogo aparecer, grava em pcap contínuo na saída padrão."""
+    # O app fecha a entrada padrão ao sair: encerra junto, sem deixar processo órfão.
+    threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
+    iface = args.iface
+    while not iface:
+        status("searching", interfaces=len(candidates))
+        iface = detect_interface(candidates, seconds=6, quiet=True)
+        if not iface:
+            status("noTraffic")
+            time.sleep(4)
+            candidates = interfaces()
+    status("capturing", iface=iface)
+    writer = PcapWriter(sys.stdout.buffer, append=False, sync=True, linktype=1)
+    lock = threading.Lock()
+
+    def save(pkt):
+        with lock:
+            writer.write(pkt)
+
+    sniffer = AsyncSniffer(iface=iface, filter=BPF_FILTER, prn=save, store=False)
+    sniffer.start()
+    while True:
+        time.sleep(3600)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Gravador de tráfego do Albion Online")
     parser.add_argument("--iface", help="nome da interface (veja --list)")
     parser.add_argument("--list", action="store_true", help="lista as interfaces e sai")
     parser.add_argument("--out", help="arquivo de saída (.pcap)")
     parser.add_argument("--name", help="seu nick no jogo (vai no nome do arquivo, para juntar as gravações da guild)")
+    parser.add_argument("--stdout", action="store_true", help="modo do app: pcap contínuo na saída padrão")
     args = parser.parse_args()
 
-    candidates = interfaces()
+    try:
+        candidates = interfaces()
+    except Exception as error:  # Npcap ausente ou sem permissão
+        if args.stdout:
+            status("noCapture", error=str(error))
+            sys.exit(2)
+        raise
+    if args.stdout:
+        run_stdout(args, candidates)
+        return
     if args.list:
         for name, desc, ips in candidates:
             print(f"{name:40} {desc:50} {', '.join(ips)}")

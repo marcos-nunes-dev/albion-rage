@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { deserialize, type EventData, eventData, eventMessage, P, PhotonPacketBuilder, PhotonParser, Reader } from '../src'
+import {
+  deserialize,
+  type EventData,
+  eventData,
+  eventMessage,
+  P,
+  PcapStream,
+  PcapWriter,
+  PhotonPacketBuilder,
+  PhotonParser,
+  Reader,
+  readAlbionUdp,
+} from '../src'
 
 describe('protocol18', () => {
   it('decodes the encoder output', () => {
@@ -66,5 +78,21 @@ describe('photon parser', () => {
     // Same sequence number on another connection (new server, or a second interface) is new data.
     parser.handlePayload(packet as Buffer, { ts: 20, connection: 'b' })
     expect(seen).toHaveLength(2)
+  })
+})
+
+describe('pcap stream', () => {
+  it('yields the same datagrams as the file reader, whatever the chunk sizes', () => {
+    const pcap = new PcapWriter()
+    for (let i = 0; i < 50; i++) pcap.udp(1_700_000_000_000 + i * 7, Buffer.alloc(20 + (i % 9) * 300, i))
+    const file = pcap.toBuffer()
+    const expected = [...readAlbionUdp(file)].map((d) => [d.ts, d.payload.length, d.payload[0]])
+    const stream = new PcapStream()
+    const got: unknown[] = []
+    for (let offset = 0, size = 1; offset < file.length; offset += size, size = (size * 7) % 97 || 3) {
+      for (const d of stream.push(file.subarray(offset, offset + size))) got.push([d.ts, d.payload.length, d.payload[0]])
+    }
+    expect(expected).toHaveLength(50)
+    expect(got).toEqual(expected)
   })
 })

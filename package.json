@@ -16,7 +16,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "ang": "pnpm --filter @ang/cli run ang",
-    "record": "python recorder-py/record.py"
+    "record": "python recorder-py/record.py",
+    "app": "pnpm --filter @ang/recorder run start"
   },
   "license": "GPL-3.0-only",
   "devDependencies": {
@@ -29,7 +30,9 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "esbuild"
+      "electron",
+      "esbuild",
+      "uiohook-napi"
     ]
   }
 }

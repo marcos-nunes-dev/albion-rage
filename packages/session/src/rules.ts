@@ -192,7 +192,13 @@ export function buildRoster(
       guild: p.guild,
       status,
       cluster: p.cluster,
-      lastPacketAgoMs: p.lastPacketAt == null ? null : Math.max(0, now - p.lastPacketAt),
+      // A dropped app sends nothing more: count from its last sign of life.
+      lastPacketAgoMs:
+        status === 'dropped'
+          ? Math.max(0, now - Math.min(p.updatedAt, p.lastPacketAt ?? p.updatedAt))
+          : p.lastPacketAt == null
+            ? null
+            : Math.max(0, now - p.lastPacketAt),
       isCaller: p.character != null && callerNames.has(p.character),
       queued: p.queued,
       action: ACTION[status],
