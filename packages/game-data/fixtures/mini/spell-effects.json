@@ -1,0 +1,148 @@
+{
+ "ENFEEBLEBLADES": {
+  "t": "ground"
+ },
+ "CURSEULTIMATE": {
+  "t": "ground",
+  "pierce": [
+   [
+    "physicalarmor",
+    -0.18,
+    6
+   ],
+   [
+    "magicresistance",
+    -0.18,
+    6
+   ]
+  ]
+ },
+ "CURSEULTIMATE_EFFECT": {
+  "t": "unit",
+  "pierce": [
+   [
+    "physicalarmor",
+    -0.18,
+    6
+   ],
+   [
+    "magicresistance",
+    -0.18,
+    6
+   ]
+  ]
+ },
+ "CLAYMORESLASH": {
+  "t": "ground"
+ },
+ "TAINTED_STEEL": {
+  "t": "direction",
+  "pierce": [
+   [
+    "magicresistance",
+    -0.12,
+    4
+   ],
+   [
+    "physicalarmor",
+    -0.12,
+    4
+   ],
+   [
+    "magicresistance",
+    -0.04,
+    4
+   ]
+  ]
+ },
+ "TAINTED_STEEL_EFFECT": {
+  "t": "unit",
+  "pierce": [
+   [
+    "magicresistance",
+    -0.12,
+    4
+   ],
+   [
+    "physicalarmor",
+    -0.12,
+    4
+   ]
+  ]
+ },
+ "LETHAL_CLEAVER": {
+  "t": "ground"
+ },
+ "LETHAL_CLEAVER_EFFECT": {
+  "t": "unit"
+ },
+ "SPINNING_SMASH": {
+  "t": "ground"
+ },
+ "SPINNING_SMASH_EFFECT": {
+  "t": "unit",
+  "cc": [
+   [
+    "stun",
+    0.8
+   ]
+  ]
+ },
+ "IMPULSE_PUNCH": {
+  "t": "direction"
+ },
+ "SHOVEL": {
+  "t": "unit",
+  "cc": [
+   [
+    "pull",
+    0
+   ]
+  ]
+ },
+ "SPEAR_AOE_FINISHER": {
+  "t": "direction",
+  "cc": [
+   [
+    "knockback",
+    0.11
+   ]
+  ]
+ },
+ "SPEAR_AOE_FINISHER_EFFECT": {
+  "t": "unit"
+ },
+ "FROST_ULTIMATE": {
+  "t": "ground",
+  "cc": [
+   [
+    "stun",
+    1
+   ]
+  ]
+ },
+ "FROST_ULTIMATE_EFFECT": {
+  "t": "unit",
+  "cc": [
+   [
+    "stun",
+    1
+   ]
+  ]
+ },
+ "HOLYDESPERATEPRAYER2": {
+  "t": "unit"
+ },
+ "SPINATTACK": {
+  "t": "ground"
+ },
+ "SPINATTACK_EFFECT": {
+  "t": "unit"
+ },
+ "SHAPESHIFT_ROCK_ELEMENTAL": {
+  "t": "self"
+ },
+ "REFLECTAREA": {
+  "t": "self"
+ }
+}

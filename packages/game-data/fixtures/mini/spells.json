@@ -98,5 +98,10 @@
   "IMPULSE_PUNCH",
   20,
   "instant"
+ ],
+ "4013": [
+  "REFLECTAREA",
+  40,
+  "instant"
  ]
 }

@@ -8,6 +8,30 @@ export type RawSpell = [string, number, string]
 /** [uniqueName, englishName] */
 export type RawItem = [string, string]
 
+/** [type, seconds]: stun/root/silence/… use the spell time; knockback/pull use distance / speed. */
+export type CcEffect = [type: string, seconds: number]
+/** [stat, value (negative fraction), seconds] */
+export type PierceEffect = [stat: 'physicalarmor' | 'magicresistance', value: number, seconds: number]
+/**
+ * How a spell is aimed: `ground` (point on the ground), `direction` (cone/line from the caster),
+ * `unit` (a target entity), `self` (centered on the caster), `other`.
+ */
+export type SpellTargeting = 'ground' | 'direction' | 'unit' | 'self' | 'other'
+
+export interface RawSpellEffects {
+  t: SpellTargeting
+  cc?: CcEffect[]
+  pierce?: PierceEffect[]
+}
+
+export interface GameDataMeta {
+  /** Short hash of the sources; recorded in every segment. */
+  version: string
+  generatedAt: string
+  /** Size of the full spell table (sparse fixtures keep the real bound for range validation). */
+  spellCount?: number
+}
+
 export interface RawGameData {
   codes: { events: CodeMap; operations: CodeMap }
   /** Dense array (generated) or sparse index -> spell map (test fixtures). */
@@ -15,6 +39,17 @@ export interface RawGameData {
   items: Record<string, RawItem>
   /** Weapon base name -> E-slot spell unique names. */
   weaponSpells: Record<string, string[]>
+  /** Spell unique name -> effects. */
+  spellEffects: Record<string, RawSpellEffects>
+  /** Item base name -> selectable active spells (armor, helmet, shoes, offhand). */
+  itemSpells: Record<string, string[]>
+  meta: GameDataMeta
+}
+
+export interface SpellEffects {
+  targeting: SpellTargeting
+  cc: CcEffect[]
+  pierce: PierceEffect[]
 }
 
 export interface Spell {
@@ -33,6 +68,8 @@ export interface Item {
 }
 
 export interface GameData {
+  version: string
+  spellCount: number
   events: CodeMap
   operations: CodeMap
   eventName(code: number): string
@@ -42,7 +79,11 @@ export interface GameData {
   weaponESpells(base: string | undefined): string[]
   spellIndex(name: string): number
   itemIndex(uniqueName: string): number
+  spellEffects(name: string): SpellEffects
+  itemSpells(base: string | undefined): string[]
 }
+
+const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [] }
 
 export function createGameData(raw: RawGameData): GameData {
   const eventNames = invert(raw.codes.events)
@@ -53,7 +94,12 @@ export function createGameData(raw: RawGameData): GameData {
   let spellIndexByName: Map<string, number> | null = null
   let itemIndexByName: Map<string, number> | null = null
 
+  const spellCount =
+    raw.meta.spellCount ?? (Array.isArray(raw.spells) ? raw.spells.length : Math.max(0, ...Object.keys(raw.spells).map(Number)) + 1)
+
   return {
+    version: raw.meta.version,
+    spellCount,
     events: raw.codes.events,
     operations: raw.codes.operations,
     eventName: (code) => eventNames[code] ?? `Event${code}`,
@@ -75,6 +121,11 @@ export function createGameData(raw: RawGameData): GameData {
       itemIndexByName ??= indexByName(items)
       return itemIndexByName.get(uniqueName) ?? -1
     },
+    spellEffects: (name) => {
+      const e = raw.spellEffects[name]
+      return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [] } : NO_EFFECTS
+    },
+    itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
   }
 }
 

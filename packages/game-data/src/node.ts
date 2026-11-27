@@ -17,6 +17,9 @@ const FILES = {
   spells: 'spells.json',
   items: 'items.json',
   weaponSpells: 'weapon-spells.json',
+  spellEffects: 'spell-effects.json',
+  itemSpells: 'item-spells.json',
+  meta: 'meta.json',
 } as const
 
 export function hasGameData(dir: string = GENERATED_DIR): boolean {
@@ -33,6 +36,9 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     spells: read(FILES.spells),
     items: read(FILES.items),
     weaponSpells: read(FILES.weaponSpells),
+    spellEffects: read(FILES.spellEffects),
+    itemSpells: read(FILES.itemSpells),
+    meta: read(FILES.meta),
   }
 }
 

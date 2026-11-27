@@ -2,15 +2,19 @@
 //  - Photon event/operation codes (from StatisticsAnalysisTool, kept up to date after patches)
 //  - spells.xml  -> spell index -> unique name (index = document order, like the game client)
 //  - items.txt   -> item index -> unique name (equipment ids in NewCharacter events)
-//  - items.xml   -> weapon -> E-slot spells (the "drop" skill of each weapon)
+//  - items.xml   -> weapon -> E-slot spells (the "drop" skill of each weapon), item -> active spells
+//  - spells.xml  -> spell -> CC / pierce / targeting (spell-effects.json)
+//  - meta.json   -> version hash of the sources (recorded in every segment)
 // Run again after every Albion patch: `pnpm run game-data -- --force`
 
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CodeMap, RawItem, RawSpell } from '../src/index'
 import { baseItemName } from '../src/index'
 import { GAME_DATA_FILES, GENERATED_DIR } from '../src/node'
 import { scanTags } from '../src/xml-scan'
+import { buildSpellEffects } from './spell-effects'
 
 const RAW = join(GENERATED_DIR, 'raw')
 const force = process.argv.includes('--force')
@@ -131,6 +135,35 @@ function buildWeaponSpells(xml: string): Record<string, string[]> {
   return result
 }
 
+// item base name -> selectable active spells (no `slots` attribute, or slot 3) of its own list.
+// Covers armor/helmet/shoes/offhand skills such as Demon Armor's.
+function buildItemSpells(xml: string): Record<string, string[]> {
+  const ITEM_TAGS = new Set(['weapon', 'equipmentitem'])
+  const result: Record<string, string[]> = {}
+  let item: { name: string; spells: Set<string> } | null = null
+  let inList = false
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'open') {
+      if (ITEM_TAGS.has(tag.name) && !item) {
+        item = { name: tag.attrs.uniquename ?? '', spells: new Set() }
+      } else if (item && tag.name === 'craftingspelllist') {
+        inList = true
+      } else if (item && inList && tag.name === 'craftspell' && tag.attrs.uniquename) {
+        const slots = tag.attrs.slots
+        const active = !tag.attrs.uniquename.startsWith('PASSIVE_')
+        if (active && (slots === undefined || /(^|,)3(,|$)/.test(slots))) item.spells.add(tag.attrs.uniquename)
+      }
+    } else if (tag.name === 'craftingspelllist') {
+      inList = false
+    } else if (item && ITEM_TAGS.has(tag.name)) {
+      const base = baseItemName(item.name)
+      if (item.spells.size && !result[base]) result[base] = [...item.spells]
+      item = null
+    }
+  }
+  return result
+}
+
 async function main(): Promise<void> {
   mkdirSync(RAW, { recursive: true })
   console.log(`Atualizando dados do jogo em ${GENERATED_DIR} ...`)
@@ -143,15 +176,24 @@ async function main(): Promise<void> {
   const spells = buildSpells(spellsXml as string)
   const items = buildItems(itemsTxt as string)
   const weaponSpells = buildWeaponSpells(itemsXml as string)
+  const itemSpells = buildItemSpells(itemsXml as string)
+  const spellEffects = buildSpellEffects(spellsXml as string)
+  const hash = createHash('sha1')
+  for (const text of [eventsCs, opsCs, spellsXml, itemsXml, itemsTxt]) hash.update(text as string)
+  const meta = { version: hash.digest('hex').slice(0, 12), generatedAt: new Date().toISOString(), spellCount: spells.length }
 
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.codes), JSON.stringify(codes))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spells), JSON.stringify(spells))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.items), JSON.stringify(items))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.weaponSpells), JSON.stringify(weaponSpells, null, 1))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.itemSpells), JSON.stringify(itemSpells))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spellEffects), JSON.stringify(spellEffects))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.meta), JSON.stringify(meta, null, 1))
 
   console.log(
     `OK: ${Object.keys(codes.events).length} eventos, ${Object.keys(codes.operations).length} operações, ` +
-      `${spells.length} spells, ${Object.keys(items).length} itens, ${Object.keys(weaponSpells).length} armas com E.`,
+      `${spells.length} spells, ${Object.keys(items).length} itens, ${Object.keys(weaponSpells).length} armas com E, ` +
+      `${Object.values(spellEffects).filter((e) => e.cc || e.pierce).length} spells com CC/pierce (versão ${meta.version}).`,
   )
 }
 
