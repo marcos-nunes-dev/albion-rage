@@ -1,0 +1,14 @@
+{
+  "name": "@ang/protocol",
+  "version": "0.2.0",
+  "description": "Photon/Protocol18 parsing for Albion Online traffic: pcap reading, packet framing, fragment reassembly and message decoding.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -b"
+  },
+  "license": "GPL-3.0-only"
+}
