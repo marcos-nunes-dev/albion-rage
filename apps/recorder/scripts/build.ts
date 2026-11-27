@@ -35,7 +35,7 @@ if (preview) {
     format: 'esm',
     platform: 'node',
     target: 'node22',
-    external: ['electron', 'uiohook-napi'],
+    external: ['electron', 'uiohook-napi', 'electron-updater'],
     // CommonJS dependencies inside an ESM bundle still call require().
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   })

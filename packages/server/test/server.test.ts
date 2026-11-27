@@ -33,9 +33,10 @@ describe('version check', () => {
 describe.skipIf(!reachable)('server (local Supabase)', () => {
   const run = Date.now().toString(36)
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false } })
-  const users: Record<string, { db: SupabaseClient; id: string }> = {}
+  type TestUser = { db: SupabaseClient; id: string }
+  const users = {} as Record<'caller' | 'member' | 'rival', TestUser>
 
-  const user = async (name: string) => {
+  const user = async (name: keyof typeof users) => {
     const email = `${name}-${run}@test.local`
     const { data, error } = await admin.auth.admin.createUser({ email, password: 'test-password-1', email_confirm: true })
     if (error) throw error
@@ -49,16 +50,16 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
   const guildB = `Guilda B ${run}`
 
   beforeAll(async () => {
-    await Promise.all(['caller', 'member', 'rival'].map(user))
+    await Promise.all((['caller', 'member', 'rival'] as const).map(user))
   })
 
   it('first member of a guild becomes admin; characters belong to one account', async () => {
-    const a = await claimCharacter(users.caller!.db, { name: `Caller${run}`, guild: guildA, alliance: `Ally ${run}` })
+    const a = await claimCharacter(users.caller.db, { name: `Caller${run}`, guild: guildA, alliance: `Ally ${run}` })
     expect(a).toMatchObject({ role: 'admin', status: 'active' })
-    const m = await claimCharacter(users.member!.db, { name: `Membro${run}`, guild: guildA, alliance: `Ally ${run}` })
+    const m = await claimCharacter(users.member.db, { name: `Membro${run}`, guild: guildA, alliance: `Ally ${run}` })
     expect(m?.role).toBe('member')
-    await claimCharacter(users.rival!.db, { name: `Rival${run}`, guild: guildB, alliance: '' })
-    await expect(claimCharacter(users.rival!.db, { name: `Caller${run}`, guild: guildA, alliance: '' })).rejects.toMatchObject({
+    await claimCharacter(users.rival.db, { name: `Rival${run}`, guild: guildB, alliance: '' })
+    await expect(claimCharacter(users.rival.db, { name: `Caller${run}`, guild: guildA, alliance: '' })).rejects.toMatchObject({
       code: 'character_owned',
     })
   })
@@ -74,12 +75,12 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
       callers: [{ name: `Caller${run}`, dropSlot: 'E', dropKey: 'F9' }],
       gameDataVersion: 'gd',
     }
-    await saveSession(users.caller!.db, session)
+    await saveSession(users.caller.db, session)
     // the rival cannot open a session for a guild they are not in
-    await expect(saveSession(users.rival!.db, { ...session, id: crypto.randomUUID() })).rejects.toBeInstanceOf(ServerError)
+    await expect(saveSession(users.rival.db, { ...session, id: crypto.randomUUID() })).rejects.toBeInstanceOf(ServerError)
 
-    const path = await uploadRecording(users.member!.db, {
-      userId: users.member!.id,
+    const path = await uploadRecording(users.member.db, {
+      userId: users.member.id,
       character: `Membro${run}`,
       guild: guildA,
       sessionId: session.id,
@@ -91,8 +92,8 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
       end: Date.now(),
     })
     // uploading again is a no-op
-    await uploadRecording(users.member!.db, {
-      userId: users.member!.id,
+    await uploadRecording(users.member.db, {
+      userId: users.member.id,
       character: `Membro${run}`,
       guild: guildA,
       sessionId: session.id,
@@ -109,13 +110,13 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
       recordings: (await db.from('recordings').select('id').eq('session_id', session.id)).data?.length ?? 0,
       file: !(await db.storage.from('recordings').download(path)).error,
     })
-    expect(await seen(users.caller!.db)).toEqual({ sessions: 1, recordings: 1, file: true })
-    expect(await seen(users.rival!.db)).toEqual({ sessions: 0, recordings: 0, file: false })
+    expect(await seen(users.caller.db)).toEqual({ sessions: 1, recordings: 1, file: true })
+    expect(await seen(users.rival.db)).toEqual({ sessions: 0, recordings: 0, file: false })
 
     // nobody uploads in someone else's name or guild
     await expect(
-      uploadRecording(users.rival!.db, {
-        userId: users.member!.id,
+      uploadRecording(users.rival.db, {
+        userId: users.member.id,
         character: `Membro${run}`,
         guild: guildA,
         sessionId: null,
@@ -130,24 +131,24 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
   })
 
   it('an admin can block a member, who then loses access', async () => {
-    const slugA = (await users.caller!.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
+    const slugA = (await users.caller.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
     const { error } = await users
       .caller!.db.from('guild_members')
       .update({ status: 'blocked' })
       .eq('guild_slug', slugA)
-      .eq('user_id', users.member!.id)
+      .eq('user_id', users.member.id)
     expect(error).toBeNull()
-    expect((await users.member!.db.from('sessions').select('id').eq('scope_slug', slugA)).data).toEqual([])
-    await expect(claimCharacter(users.member!.db, { name: `Membro${run}`, guild: guildA, alliance: '' })).rejects.toMatchObject({
+    expect((await users.member.db.from('sessions').select('id').eq('scope_slug', slugA)).data).toEqual([])
+    await expect(claimCharacter(users.member.db, { name: `Membro${run}`, guild: guildA, alliance: '' })).rejects.toMatchObject({
       code: 'blocked',
     })
     // a member cannot promote themself
-    const self = await users.rival!.db.from('guild_members').update({ role: 'admin' }).eq('user_id', users.rival!.id).select()
+    const self = await users.rival.db.from('guild_members').update({ role: 'admin' }).eq('user_id', users.rival.id).select()
     expect(self.data ?? []).toEqual([])
   })
 
   it('private presence channels admit only the guild', async () => {
-    const slugA = (await users.caller!.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
+    const slugA = (await users.caller.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
     const join = (db: SupabaseClient) =>
       new Promise<string>((resolve) => {
         const ch = db.channel(`ang:guild:${slugA}`, { config: { private: true } })
@@ -159,10 +160,10 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
           setTimeout(() => void db.removeChannel(ch), 0)
         })
       })
-    for (const u of [users.caller!, users.rival!])
+    for (const u of [users.caller, users.rival])
       await u.db.realtime.setAuth((await u.db.auth.getSession()).data.session?.access_token ?? null)
-    expect(await join(users.caller!.db)).toBe('SUBSCRIBED')
-    expect(await join(users.rival!.db)).toBe('CHANNEL_ERROR')
+    expect(await join(users.caller.db)).toBe('SUBSCRIBED')
+    expect(await join(users.rival.db)).toBe('CHANNEL_ERROR')
   }, 20_000)
 
   it('everyone can read the app version', async () => {

@@ -593,3 +593,74 @@ tr.sev-3 td:first-child {
     grid-template-columns: 1fr;
   }
 }
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.account img,
+.account .avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.account .dim {
+  margin-left: 4px;
+}
+.account .link {
+  margin: 0 0 0 6px;
+  font-size: 12px;
+}
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 24px;
+  background: color-mix(in oklch, var(--accent) 14%, var(--bg));
+  border-bottom: 1px solid var(--grid);
+}
+.update-banner > span:first-child {
+  flex: 1;
+  min-width: 240px;
+}
+.progress {
+  display: inline-block;
+  width: 160px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--grid);
+  overflow: hidden;
+}
+.progress.wide {
+  width: 280px;
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.blocking {
+  max-width: 720px;
+  margin: 10vh auto;
+  padding: 0 24px;
+}
+.bad-text {
+  color: var(--bad);
+}
+.warn-text {
+  color: var(--warn);
+}
+.discord {
+  background: #5865f2;
+  color: #fff;
+}

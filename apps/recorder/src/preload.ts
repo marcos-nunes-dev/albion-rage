@@ -19,6 +19,9 @@ const api: RecorderApi = {
   copy: (text) => ipcRenderer.invoke('copy', text),
   saveNow: () => ipcRenderer.invoke('saveNow'),
   openFolder: () => ipcRenderer.invoke('openFolder'),
+  signIn: () => ipcRenderer.invoke('signIn'),
+  signOut: () => ipcRenderer.invoke('signOut'),
+  installUpdate: () => ipcRenderer.invoke('installUpdate'),
 }
 
 contextBridge.exposeInMainWorld('recorder', api)

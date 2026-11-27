@@ -11,13 +11,14 @@
   "scripts": {
     "game-data": "pnpm --filter @ang/game-data run generate",
     "build": "pnpm -r run build",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b --force",
     "test": "vitest run",
     "lint": "biome check .",
     "format": "biome check --write .",
     "ang": "pnpm --filter @ang/cli run ang",
     "record": "python recorder-py/record.py",
-    "app": "pnpm --filter @ang/recorder run start"
+    "app": "pnpm --filter @ang/recorder run start",
+    "worker": "pnpm --filter @ang/worker run start"
   },
   "license": "GPL-3.0-only",
   "devDependencies": {

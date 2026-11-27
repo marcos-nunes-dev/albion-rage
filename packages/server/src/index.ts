@@ -107,17 +107,21 @@ export interface UploadInput {
   meta?: Record<string, unknown>
 }
 
-export function recordingPath(u: Pick<UploadInput, 'guild' | 'sessionId' | 'userId' | 'fileName'>): string {
-  return `${slug(u.guild)}/${u.sessionId ?? 'avulso'}/${u.userId}/${u.fileName}`
+/** The session is a column, not part of the path: the same file before and after joining a session. */
+export function recordingPath(u: Pick<UploadInput, 'guild' | 'userId' | 'fileName'>): string {
+  return `${slug(u.guild)}/${u.userId}/${u.fileName}`
 }
 
-/** Uploads one segment file and registers it. Idempotent: the same file is never stored twice. */
+/**
+ * Uploads one segment file and registers it. Idempotent per file name: a segment re-saved as the fight
+ * goes on replaces the previous upload (and the report is regenerated from it).
+ */
 export async function uploadRecording(db: SupabaseClient, u: UploadInput): Promise<string> {
   const path = recordingPath(u)
   const { error: storageError } = await db.storage
     .from('recordings')
-    .upload(path, u.bytes, { contentType: 'application/gzip', upsert: false })
-  if (storageError && !/exists|duplicate/i.test(storageError.message)) fail(storageError)
+    .upload(path, u.bytes, { contentType: 'application/gzip', upsert: true })
+  if (storageError) fail(storageError)
   const { error } = await db.from('recordings').upsert(
     {
       session_id: u.sessionId,
@@ -130,8 +134,9 @@ export async function uploadRecording(db: SupabaseClient, u: UploadInput): Promi
       end_at: new Date(u.end).toISOString(),
       storage_path: path,
       meta: u.meta ?? {},
+      uploaded_at: new Date().toISOString(),
     },
-    { onConflict: 'storage_path', ignoreDuplicates: true },
+    { onConflict: 'storage_path' },
   )
   if (error) fail(error)
   return path

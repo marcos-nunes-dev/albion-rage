@@ -1,0 +1,19 @@
+{
+  "name": "@ang/worker",
+  "version": "0.1.0",
+  "description": "Server-side analysis: turns each session's uploaded recordings into its report.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "once": "tsx src/main.ts --once",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@ang/albion": "workspace:*",
+    "@ang/analysis": "workspace:*",
+    "@ang/game-data": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2"
+  },
+  "license": "GPL-3.0-only"
+}

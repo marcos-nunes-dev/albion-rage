@@ -1,5 +1,5 @@
 // The window without Electron: a simulated guild on an in-memory hub, for design work and screenshots.
-// ?view=caller (default) | member | invite | none | offline | ingame
+// ?view=caller (default) | member | invite | none | offline | ingame | signin | update | required
 
 import type { SlotName } from '@ang/analysis'
 import { MemoryHub, type RecorderPresence, SessionClient } from '@ang/session'
@@ -10,12 +10,14 @@ const view = new URLSearchParams(location.search).get('view') ?? 'caller'
 const hub = new MemoryHub()
 const NOW = Date.now()
 let settings: AppSettings = { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9' }
-const me = view === 'member' ? 'Socador' : view === 'invite' ? 'Amigo' : 'Caller'
+const me = view === 'member' || view === 'update' ? 'Socador' : view === 'invite' ? 'Amigo' : 'Caller'
 const myGuild = view === 'invite' ? 'OUTRA' : 'SLICED'
 
 const client = new SessionClient({ transport: hub, clientId: 'me', appVersion: '0.1.0', gameDataVersion: 'gd' })
 const listeners = new Set<(s: AppState) => void>()
 let lastCallAt: number | null = null
+let signingIn = false
+let progress: number | null = null
 
 const capture = (): CaptureInfo => ({
   status: view === 'ingame' ? 'noTraffic' : 'recording',
@@ -33,6 +35,29 @@ const state = (): AppState => ({
   session: view === 'offline' ? null : client.state(),
   server: view === 'offline' ? 'error' : 'online',
   serverError: view === 'offline' ? 'sem internet' : null,
+  account: view === 'signin' ? null : { name: 'caller.sliced', avatarUrl: null },
+  signingIn,
+  membership:
+    view === 'signin' ? null : { guildSlug: 'sliced', guildName: myGuild, allianceSlug: 'alianca', role: 'admin', status: 'active' },
+  claimError: null,
+  uploads: { pending: 0, uploading: false, lastUploadAt: Date.now() - 120_000, error: null },
+  update: {
+    state:
+      view === 'update' || view === 'required'
+        ? {
+            kind: view === 'update' ? 'available' : 'required',
+            version: {
+              latest: '0.2.0',
+              minimum: view === 'required' ? '0.2.0' : '0.1.0',
+              notes: 'Corrige a leitura após o patch de dezembro.',
+              downloadUrl: '',
+            },
+          }
+        : { kind: 'current' },
+    current: '0.1.0',
+    progress,
+    error: null,
+  },
   capture: capture(),
   settings,
   comps: ['Kite SLICED', 'Brawl SLICED'],
@@ -51,7 +76,7 @@ const member = async (id: string, character: string, patch: Partial<RecorderPres
 
 async function setup() {
   await client.update({ character: me, guild: myGuild, alliance: 'ALIANCA', status: 'recording', cluster: '0309', lastPacketAt: NOW - 500 })
-  if (view === 'none' || view === 'offline' || view === 'ingame') return
+  if (['none', 'offline', 'ingame', 'signin', 'required'].includes(view)) return
   if (view === 'caller') {
     await client.update({
       seen: ['Socador', 'Archeiro', 'Fenda', 'Reinolino', 'Geleira', 'Lanceiro', 'Punhos', 'Prismatico', 'Danado', 'Rotten'],
@@ -97,6 +122,18 @@ const api: RecorderApi = {
   copy: async (text) => console.log('[copiado]', text),
   saveNow: async () => ['demo.ndjson.gz'],
   openFolder: async () => {},
+  signIn: async () => {
+    signingIn = true
+    emit()
+  },
+  signOut: async () => {},
+  installUpdate: async () => {
+    for (let p = 0; p <= 100; p += 20) {
+      progress = p
+      emit()
+      await new Promise((r) => setTimeout(r, 200))
+    }
+  },
 }
 
 mount(document.getElementById('app') as HTMLElement, api)

@@ -28,6 +28,8 @@ const STATUS: Record<string, { label: string; hint: string }> = {
   outdated: { label: 'Desatualizado', hint: 'O jogo mudou e os dados não batem mais. Atualize o app antes de gravar.' },
 }
 
+const ROLE: Record<string, string> = { admin: 'admin', officer: 'oficial', member: 'membro' }
+
 const SLOT_OPTIONS: [SlotName | '', string][] = [
   ['', 'Nenhuma'],
   ['Q', 'Q'],
@@ -163,6 +165,15 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
       case 'folder':
         void api.openFolder()
         break
+      case 'sign-in':
+        void run(() => api.signIn())
+        break
+      case 'sign-out':
+        void run(() => api.signOut())
+        break
+      case 'update':
+        void run(() => api.installUpdate())
+        break
     }
   })
 
@@ -181,15 +192,61 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
 
   function view(s: AppState, u: Ui): string {
     const st = STATUS[s.capture.status] ?? { label: s.capture.status, hint: '' }
+    if (s.update.state.kind === 'required') return requiredUpdateView(s)
     return `<header class="top">
       <div class="brand"><span class="mark"></span>Albion <span class="sep">/</span> <b>Gravador</b></div>
-      <div class="status st-${s.capture.status}" role="status"><span class="dot"></span>${esc(st.label)}</div>
+      <div class="top-right">${accountChip(s)}<div class="status st-${s.capture.status}" role="status"><span class="dot"></span>${esc(st.label)}</div></div>
     </header>
+    ${updateBanner(s)}
     <main class="layout">
       <section class="main">${u.error ? `<div class="alert bad">${esc(u.error)}</div>` : ''}${sessionView(s, u)}</section>
       <aside class="side">${youCard(s)}${recordingsCard(s)}</aside>
     </main>
     ${u.toast ? `<div class="toast" role="status">${esc(u.toast)}</div>` : ''}`
+  }
+
+  function accountChip(s: AppState): string {
+    if (!s.account) return ''
+    const role = s.membership ? ` · ${ROLE[s.membership.role] ?? s.membership.role}` : ''
+    return `<div class="account">${s.account.avatarUrl ? `<img src="${esc(s.account.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : '<span class="avatar"></span>'}
+      <span>${esc(s.account.name)}<span class="dim">${esc(role)}</span></span>
+      <button class="link" data-act="sign-out">Sair</button></div>`
+  }
+
+  function updateBanner(s: AppState): string {
+    const st = s.update.state
+    if (st.kind !== 'available') return ''
+    const progress = s.update.progress
+    return `<div class="update-banner" role="status">
+      <span><b>Versão ${esc(st.version.latest)} disponível</b> · você usa a ${esc(s.update.current)}${st.version.notes ? ` · ${esc(st.version.notes)}` : ''}</span>
+      ${
+        progress != null
+          ? `<span class="progress"><span style="width:${progress}%"></span></span><span class="small">${progress}%</span>`
+          : '<button class="primary small" data-act="update">Atualizar agora</button>'
+      }
+      ${s.update.error ? `<span class="small bad-text">${esc(s.update.error)}</span>` : ''}
+    </div>`
+  }
+
+  function requiredUpdateView(s: AppState): string {
+    const st = s.update.state
+    if (st.kind !== 'required') return ''
+    const progress = s.update.progress
+    return `<main class="blocking">
+      <div class="card hero-card">
+        <p class="eyebrow">Atualização obrigatória</p>
+        <h1>Atualize o app para continuar</h1>
+        <p class="lead">O jogo mudou e a sua versão (${esc(s.update.current)}) não entende mais os dados. A versão ${esc(st.version.latest)} corrige isso.
+        Até atualizar, as sessões e o envio ficam parados; a captura bruta continua salva no seu PC.</p>
+        ${st.version.notes ? `<p class="small">${esc(st.version.notes)}</p>` : ''}
+        <div class="row-actions">${
+          progress != null
+            ? `<span class="progress wide"><span style="width:${progress}%"></span></span><span>${progress}%</span>`
+            : '<button class="primary" data-act="update">Atualizar agora</button>'
+        }</div>
+        ${s.update.error ? `<div class="alert bad">${esc(s.update.error)}</div>` : ''}
+      </div>
+    </main>`
   }
 
   function youCard(s: AppState): string {
@@ -209,6 +266,8 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
         <div><dt>Mapa</dt><dd>${c.cluster ? esc(c.cluster) : '—'}</dd></div>
         <div><dt>Pacotes</dt><dd>${c.packets.toLocaleString('pt-BR')}</dd></div>
       </dl>
+      ${s.membership ? `<p class="hint">Guilda vinculada à sua conta${s.membership.role === 'admin' ? ' · você é admin' : ''}.</p>` : ''}
+      ${s.claimError ? `<p class="hint warn">${esc(s.claimError)}</p>` : ''}
       ${hint ? `<p class="hint ${c.status === 'recording' ? '' : 'warn'}">${esc(hint)}</p>` : ''}
       ${c.error && c.status !== 'recording' ? `<p class="hint warn">${esc(c.error)}</p>` : ''}
     </div>`
@@ -221,19 +280,40 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
       <p class="small dim mono">${esc(s.capture.folder ?? '')}</p>
       <div class="row-actions"><button class="ghost" data-act="save">Salvar agora</button><button class="ghost" data-act="folder">Abrir pasta</button></div>
       ${s.capture.savedSegments ? `<p class="small">${s.capture.savedSegments} segmento(s) salvos nesta execução.</p>` : ''}
+      ${uploadLine(s)}
     </div>`
   }
 
+  function uploadLine(s: AppState): string {
+    if (!s.account) return ''
+    const up = s.uploads
+    const text = up.uploading
+      ? 'Enviando para o servidor…'
+      : up.error
+        ? `Envio pendente (${up.pending}): ${up.error}`
+        : up.pending
+          ? `${up.pending} arquivo(s) esperando envio.`
+          : up.lastUploadAt
+            ? `Tudo enviado · ${clock(up.lastUploadAt)}`
+            : 'Enviado sozinho ao fim de cada luta.'
+    return `<p class="small ${up.error ? 'warn-text' : ''}">${esc(text)}</p>`
+  }
+
   function sessionView(s: AppState, u: Ui): string {
+    if (s.server === 'unconfigured') return offlineView(s)
+    if (!s.account) return signInView(s)
     if (s.server !== 'online') return offlineView(s)
-    const ss = s.session
-    if (!ss) return ''
-    if (!ss.me.character) {
+    if (!s.capture.character) {
       return emptyCard(
         'Entre no jogo',
         'Com o app aberto, entre no personagem. O app lê o nome, a guilda e a aliança direto do jogo e mostra as sessões da sua guild.',
       )
     }
+    if (s.claimError) return emptyCard('Personagem não vinculado', s.claimError)
+    if (!s.capture.character.guild)
+      return emptyCard('Sem guilda', 'As sessões de luta são por guilda. A gravação continua normalmente no seu PC.')
+    const ss = s.session
+    if (!ss) return emptyCard('Conectando…', 'Vinculando seu personagem à guilda no servidor.')
     if (ss.invite) return inviteView(ss.invite)
     if (ss.joined && ss.isCaller) return callerView(s, ss.joined, ss.roster, u)
     if (ss.joined) return memberView(s, ss.joined, u)
@@ -245,6 +325,16 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
       <h1>Nenhuma sessão aberta</h1>
       <p class="lead">O app já está gravando. Quando o caller abrir a sessão, você entra nela sozinho. Se você é o caller, abra a sessão para a guild:</p>
     </div>${openForm(s, u, 'Abrir sessão')}`
+  }
+
+  function signInView(s: AppState): string {
+    return `<div class="card hero-card">
+      <p class="eyebrow">Bem-vindo</p>
+      <h1>Entre com o Discord</h1>
+      <p class="lead">Uma vez só. Sua conta do Discord fica ligada ao personagem que o app vê no jogo, e é ela que dá acesso às sessões e aos relatórios da sua guilda (outras guildas não veem nada).</p>
+      <div class="row-actions"><button class="primary discord" data-act="sign-in" ${s.signingIn ? 'disabled' : ''}>${s.signingIn ? 'Continue no navegador…' : 'Entrar com Discord'}</button></div>
+      <p class="hint">A gravação já funciona sem login; ela fica só no seu PC até você entrar.</p>
+    </div>`
   }
 
   function offlineView(s: AppState): string {

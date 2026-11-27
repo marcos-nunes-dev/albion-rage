@@ -16,19 +16,22 @@ export interface SupabaseConfig {
 
 export class SupabaseTransport implements SessionTransport {
   private readonly client: SupabaseClient
+  private readonly privateChannels: boolean
 
-  constructor(private readonly config: SupabaseConfig) {
-    this.client = createClient(config.url, config.anonKey, { auth: { persistSession: false } })
-  }
-
-  /** The signed-in player's access token, checked by the server on private channels. */
-  async setAuth(token: string): Promise<void> {
-    await this.client.realtime.setAuth(token)
+  /** Either the app's signed-in client (private channels) or a bare config (development, public channels). */
+  constructor(source: SupabaseConfig | { client: SupabaseClient; privateChannels?: boolean }) {
+    if ('client' in source) {
+      this.client = source.client
+      this.privateChannels = source.privateChannels ?? true
+    } else {
+      this.client = createClient(source.url, source.anonKey, { auth: { persistSession: false } })
+      this.privateChannels = source.privateChannels ?? false
+    }
   }
 
   join(name: string, clientId: string, onSync: (presences: RecorderPresence[]) => void): PresenceChannel {
     const channel: RealtimeChannel = this.client.channel(name, {
-      config: { presence: { key: clientId }, private: this.config.privateChannels ?? false },
+      config: { presence: { key: clientId }, private: this.privateChannels },
     })
     let pending: RecorderPresence | null = null
     let subscribed = false

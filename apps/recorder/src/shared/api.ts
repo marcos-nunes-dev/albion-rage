@@ -1,6 +1,7 @@
 // Contract between the app's main process and its window (exposed as `window.recorder` by preload).
 
 import type { SlotName } from '@ang/analysis'
+import type { Membership, UpdateState } from '@ang/server'
 import type { LocalStatus, ScopeKind, SessionState } from '@ang/session'
 
 export interface AppSettings {
@@ -36,6 +37,15 @@ export interface AppState {
    */
   server: 'online' | 'unconfigured' | 'error'
   serverError: string | null
+  /** Discord account (null = signed out). */
+  account: { name: string; avatarUrl: string | null } | null
+  signingIn: boolean
+  /** Guild membership of the character in the game (from the server). */
+  membership: Membership | null
+  /** Why the character could not be linked (owned by another account, blocked…). */
+  claimError: string | null
+  uploads: { pending: number; uploading: boolean; lastUploadAt: number | null; error: string | null }
+  update: { state: UpdateState; current: string; progress: number | null; error: string | null }
   capture: CaptureInfo
   settings: AppSettings
   comps: string[]
@@ -63,6 +73,9 @@ export interface RecorderApi {
   copy(text: string): Promise<void>
   saveNow(): Promise<string[]>
   openFolder(): Promise<void>
+  signIn(): Promise<void>
+  signOut(): Promise<void>
+  installUpdate(): Promise<void>
 }
 
 declare global {

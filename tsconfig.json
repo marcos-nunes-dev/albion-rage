@@ -8,6 +8,7 @@
     { "path": "packages/session" },
     { "path": "packages/server" },
     { "path": "apps/cli" },
-    { "path": "apps/recorder" }
+    { "path": "apps/recorder" },
+    { "path": "apps/worker" }
   ]
 }
