@@ -1,12 +1,12 @@
 """Grava o tráfego do Albion Online em um arquivo .pcap para análise posterior.
 
-Requer Npcap (https://npcap.com) e `pip install -r recorder/requirements.txt`.
+Requer Npcap (https://npcap.com) e `pip install -r recorder-py/requirements.txt`.
 Só LÊ pacotes (captura passiva) — não altera nem injeta nada no jogo.
 
 Uso:
-    python recorder/record.py                      # escolhe a interface automaticamente
-    python recorder/record.py --iface "Wi-Fi"      # força uma interface
-    python recorder/record.py --list               # lista interfaces
+    python recorder-py/record.py                      # escolhe a interface automaticamente
+    python recorder-py/record.py --iface "Wi-Fi"      # força uma interface
+    python recorder-py/record.py --list               # lista interfaces
 Ctrl+C para parar. O arquivo fica em captures/.
 """
 
@@ -104,7 +104,7 @@ def main():
         sniffer.stop()
         writer.close()
     print(f"\nSalvo: {out} ({stats['packets']} pacotes)")
-    print(f"Analise com: npm run analyze -- {out}")
+    print(f"Analise com: pnpm ang analyze {out}")
 
 
 if __name__ == "__main__":

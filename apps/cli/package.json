@@ -1,0 +1,23 @@
+{
+  "name": "@ang/cli",
+  "version": "0.2.0",
+  "description": "Command-line tools: analyze captures, calibrate protocol layouts, run the synthetic demo.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "ang": "./dist/bin.js"
+  },
+  "scripts": {
+    "ang": "tsx src/bin.ts",
+    "build": "tsup",
+    "typecheck": "tsc -b",
+    "fixture": "tsx scripts/build-mini-fixture.ts"
+  },
+  "dependencies": {
+    "@ang/albion": "workspace:*",
+    "@ang/analysis": "workspace:*",
+    "@ang/game-data": "workspace:*",
+    "@ang/protocol": "workspace:*"
+  },
+  "license": "GPL-3.0-only"
+}

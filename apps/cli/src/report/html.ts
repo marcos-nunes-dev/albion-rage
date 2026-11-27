@@ -1,8 +1,27 @@
 // Self-contained HTML report: one timeline per drop + per-player summary.
 
-import { fmtMs } from '../analysis/drops.js'
+import {
+  type CaptureStats,
+  type CompConfig,
+  type Drop,
+  type DropAnalysis,
+  type DropStatus,
+  fmtMs,
+  type MissingPlayer,
+  type Participant,
+  type PlayerDropSummary,
+  type Session,
+} from '@ang/analysis'
 
-const STATUS = {
+export interface ReportInput {
+  file: string
+  stats: CaptureStats
+  session: Session
+  analysis: DropAnalysis
+  config: CompConfig
+}
+
+const STATUS: Record<DropStatus, { label: string; cls: string }> = {
   ok: { label: 'No tempo', cls: 'ok' },
   late: { label: 'Atrasado', cls: 'bad' },
   early: { label: 'Fora de ordem', cls: 'warn' },
@@ -10,7 +29,7 @@ const STATUS = {
   anchor: { label: 'Âncora', cls: 'anchor' },
 }
 
-export function renderReport({ file, stats, session, analysis, config, layoutsKnown }) {
+export function renderReport({ file, stats, session, analysis, config }: ReportInput): string {
   const { drops, summary } = analysis
   const duration = stats.lastTs && stats.firstTs ? (stats.lastTs - stats.firstTs) / 1000 : 0
   const friendly = [...session.players.values()].filter((p) => p.friendly)
@@ -35,7 +54,7 @@ export function renderReport({ file, stats, session, analysis, config, layoutsKn
     ${kpi('Jogadores aliados vistos', friendly.length, `${friendly.filter((p) => p.role).length} com função na comp`)}
     ${kpi('Eventos de dano', session.hits.length.toLocaleString('pt-BR'), `${analysis.dropHitCount} com skill de drop`)}
   </div>
-  ${qualityNote(stats, session, layoutsKnown)}
+  ${qualityNote(stats, session)}
 </header>
 <main class="wrap">
   ${drops.length ? drops.map((d) => renderDrop(d, config)).join('\n') : emptyState(session)}
@@ -46,7 +65,7 @@ export function renderReport({ file, stats, session, analysis, config, layoutsKn
 </html>`
 }
 
-function renderDrop(drop, config) {
+function renderDrop(drop: Drop, config: CompConfig): string {
   const time = new Date(drop.start).toLocaleTimeString('pt-BR')
   const sequence = drop.roleOrder.actual
     .map((g) => `<span class="chip" style="--c:${g.role.color}">${esc(g.role.label)}</span>`)
@@ -73,7 +92,7 @@ function renderDrop(drop, config) {
 </section>`
 }
 
-function participantRow(e) {
+function participantRow(e: Participant): string {
   const s = STATUS[e.status]
   return `<tr>
     <td><b>${esc(e.player.name)}</b></td>
@@ -88,7 +107,7 @@ function participantRow(e) {
   </tr>`
 }
 
-function missingRow(m) {
+function missingRow(m: MissingPlayer): string {
   return `<tr class="missing">
     <td><b>${esc(m.player.name)}</b></td>
     <td><span class="dot" style="--c:${m.role.color}"></span>${esc(m.role.label)}</td>
@@ -98,10 +117,10 @@ function missingRow(m) {
   </tr>`
 }
 
-function timeline(drop, config) {
+function timeline(drop: Drop, config: CompConfig): string {
   const ref = drop.reference
   const deadline = config.deadlineBeforeAnchorMs ?? 500
-  const lanes = [...drop.participants, ...drop.missing]
+  const lanes: (Participant | MissingPlayer)[] = [...drop.participants, ...drop.missing]
   const hitTimes = drop.participants.flatMap((e) => e.dropHits.map((h) => h.ts))
   const castTimes = drop.casts.map((c) => c.ts)
   const minT = Math.min(ref - 2500, ...hitTimes, ...castTimes) - 250
@@ -112,16 +131,16 @@ function timeline(drop, config) {
   const laneH = 22
   const top = 28
   const height = top + lanes.length * laneH + 12
-  const x = (t) => labelW + ((t - minT) / (maxT - minT)) * (width - labelW - 16)
+  const x = (t: number) => labelW + ((t - minT) / (maxT - minT)) * (width - labelW - 16)
 
-  const ticks = []
+  const ticks: string[] = []
   const step = maxT - minT > 6000 ? 1000 : 500
   for (let t = Math.ceil((minT - ref) / step) * step; t <= maxT - ref; t += step) {
     ticks.push(`<line x1="${x(ref + t)}" x2="${x(ref + t)}" y1="${top - 6}" y2="${height - 8}" class="grid"/>
       <text x="${x(ref + t)}" y="${top - 12}" class="tick">${t === 0 ? '0' : `${t > 0 ? '+' : ''}${(t / 1000).toFixed(1)}s`}</text>`)
   }
 
-  const markers = []
+  const markers: string[] = []
   if (drop.anchor != null) {
     markers.push(`<rect x="${x(ref - deadline)}" y="${top - 4}" width="${x(ref) - x(ref - deadline)}" height="${height - top - 4}" class="deadline"/>
       <line x1="${x(ref)}" x2="${x(ref)}" y1="${top - 6}" y2="${height - 8}" class="anchor"/>`)
@@ -136,12 +155,19 @@ function timeline(drop, config) {
     }
     const casts = drop.casts
       .filter((c) => c.casterPlayer === e.player)
-      .map((c) => `<path d="M${x(c.ts)},${y - 6} l4,6 l-4,6 l-4,-6z" class="cast"><title>${esc(c.name)} ${esc(c.spellInfo?.name ?? '')} ${signed(c.ts - ref)}</title></path>`)
+      .map(
+        (c) =>
+          `<path d="M${x(c.ts)},${y - 6} l4,6 l-4,6 l-4,-6z" class="cast"><title>${esc(c.name)} ${esc(c.spellInfo?.name ?? '')} ${signed(c.ts - ref)}</title></path>`,
+      )
       .join('')
-    const hits = e.dropHits
-      .map((h) => `<circle cx="${x(h.ts)}" cy="${y}" r="3" fill="${color}" opacity="0.45"><title>${esc(h.spellInfo.name)} ${signed(h.ts - ref)} · ${Math.round(-h.change)} dano</title></circle>`)
+    const hits = (e as Participant).dropHits
+      .map(
+        (h) =>
+          `<circle cx="${x(h.ts)}" cy="${y}" r="3" fill="${color}" opacity="0.45"><title>${esc(h.spellInfo.name)} ${signed(h.ts - ref)} · ${Math.round(-h.change)} dano</title></circle>`,
+      )
       .join('')
-    const first = `<circle cx="${x(e.firstHit)}" cy="${y}" r="6.5" fill="${color}" class="first ${STATUS[e.status].cls}"><title>${esc(e.player.name)} · ${esc(e.firstSpell)} · ${signed(e.firstHit - ref)}</title></circle>`
+    const p = e as Participant
+    const first = `<circle cx="${x(p.firstHit)}" cy="${y}" r="6.5" fill="${color}" class="first ${STATUS[p.status].cls}"><title>${esc(p.player.name)} · ${esc(p.firstSpell)} · ${signed(p.firstHit - ref)}</title></circle>`
     return `${label}<line x1="${labelW}" x2="${width - 16}" y1="${y}" y2="${y}" class="lane"/>${casts}${hits}${first}`
   })
 
@@ -158,7 +184,7 @@ function timeline(drop, config) {
   </figure>`
 }
 
-function renderSummary(summary) {
+function renderSummary(summary: PlayerDropSummary[]): string {
   return `<section>
   <h2>Resumo por jogador</h2>
   <table>
@@ -183,7 +209,7 @@ function renderSummary(summary) {
 </section>`
 }
 
-function renderRoster(session) {
+function renderRoster(session: Session): string {
   const players = [...session.players.values()].filter((p) => p.friendly).sort((a, b) => a.name.localeCompare(b.name))
   if (!players.length) return ''
   return `<details>
@@ -192,34 +218,41 @@ function renderRoster(session) {
     <thead><tr><th>Jogador</th><th>Guilda</th><th>Arma</th><th>Função</th></tr></thead>
     <tbody>${players
       .map(
-        (p) => `<tr><td>${esc(p.name)}</td><td class="muted">${esc(p.guild)}</td><td class="muted">${esc(p.weapon?.name ?? '?')}</td><td>${p.role ? esc(p.role.label) : '<span class="muted">fora da comp</span>'}</td></tr>`,
+        (p) =>
+          `<tr><td>${esc(p.name)}</td><td class="muted">${esc(p.guild)}</td><td class="muted">${esc(p.weapon?.name ?? '?')}</td><td>${p.role ? esc(p.role.label) : '<span class="muted">fora da comp</span>'}</td></tr>`,
       )
       .join('')}</tbody>
   </table>
 </details>`
 }
 
-function qualityNote(stats, session, layoutsKnown) {
-  const notes = []
-  if (!session.local) notes.push('O login/troca de mapa não foi capturado, então o lado aliado vem de <code>config/kite-comp.json</code> (guilds/alliances) e da party.')
-  if (!layoutsKnown) notes.push('Layout dos eventos de cast ainda não calibrado: o relatório usa só os eventos de <b>dano</b> (skills que erraram não aparecem). Rode <code>npm run discover</code> numa captura real.')
+function qualityNote(stats: CaptureStats, session: Session): string {
+  const notes: string[] = []
+  if (!session.local)
+    notes.push(
+      'O login/troca de mapa não foi capturado, então o lado aliado vem de <code>configs/comps/kite-sliced.json</code> (guilds/alliances) e da party.',
+    )
   if (stats.decodeErrors) notes.push(`${stats.decodeErrors} mensagens não puderam ser decodificadas.`)
-  if (stats.encryptedMessages || stats.encryptedPackets) notes.push(`${stats.encryptedMessages + stats.encryptedPackets} mensagens criptografadas ignoradas (normal: login/chaves).`)
+  if (stats.encryptedMessages || stats.encryptedPackets)
+    notes.push(`${stats.encryptedMessages + stats.encryptedPackets} mensagens criptografadas ignoradas (normal: login/chaves).`)
   return notes.length ? `<div class="note">${notes.map((n) => `<p>${n}</p>`).join('')}</div>` : ''
 }
 
-function emptyState(session) {
+function emptyState(session: Session): string {
   return `<section class="empty"><h2>Nenhum drop detectado</h2>
-  <p class="muted">Foram lidos ${session.hits.length} eventos de dano e ${session.players.size} jogadores. Confira se a guilda/aliança em <code>config/kite-comp.json</code> está correta e se a captura cobre uma luta.</p></section>`
+  <p class="muted">Foram lidos ${session.hits.length} eventos de dano e ${session.players.size} jogadores. Confira se a guilda/aliança em <code>configs/comps/kite-sliced.json</code> está correta e se a captura cobre uma luta.</p></section>`
 }
 
-const kpi = (label, value, sub) => `<div class="kpi"><span>${label}</span><b>${value}</b><small>${sub}</small></div>`
-const pct = (v) => `${Math.round(v * 100)}%`
-const signed = (ms) => `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${fmtMs(Math.abs(ms))}`
-const trunc = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+const kpi = (label: string, value: string | number, sub: string) =>
+  `<div class="kpi"><span>${label}</span><b>${value}</b><small>${sub}</small></div>`
+const pct = (v: number) => `${Math.round(v * 100)}%`
+const signed = (ms: number) => `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${fmtMs(Math.abs(ms))}`
+const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
-function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+
+function esc(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c)
 }
 
 const CSS = `

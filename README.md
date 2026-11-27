@@ -1,4 +1,4 @@
-# albion-network-guild (POC)
+# albion-network-guild
 
 Captura o tráfego de rede do Albion Online durante uma luta e gera um relatório de **execução dos drops** da kite comp:
 quem usou a skill de drop, **quando** (em relação à explosão do Prisma), **em que ordem** (Pierce → Clap → Cravada/Archa → Prisma),
@@ -9,18 +9,22 @@ Inspirado no [ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger),
 
 ## Como usar
 
-Requisitos: Node 20+, Python 3 e [Npcap](https://npcap.com) (Windows).
+Requisitos: Node 22+, [pnpm](https://pnpm.io) 10, Python 3 e [Npcap](https://npcap.com) (Windows).
 
 ```bash
-npm run setup                          # baixa códigos de evento, spells e itens (rodar de novo a cada patch: -- --force)
-pip install -r recorder/requirements.txt
+pnpm install
+pnpm run game-data                     # baixa códigos de evento, spells e itens (a cada patch: pnpm run game-data -- --force)
+pip install -r recorder-py/requirements.txt
 
-npm run demo                           # luta sintética -> out/demo-kite.html (não precisa do jogo)
+pnpm ang demo                          # luta sintética -> out/demo-kite.html (não precisa do jogo nem dos dados)
 
-npm run record                         # grava captures/luta-AAAAMMDD-HHMMSS.pcap (Ctrl+C para parar)
-npm run analyze -- captures/luta-....pcap   # -> out/luta-....html + out/luta-....events.jsonl
-npm run discover -- captures/luta-....pcap  # calibra os eventos de cast (ver abaixo)
-npm test
+pnpm run record                        # grava captures/luta-AAAAMMDD-HHMMSS.pcap (Ctrl+C para parar)
+pnpm ang analyze captures/luta-....pcap    # -> out/luta-....html + out/luta-....events.jsonl
+pnpm ang discover captures/luta-....pcap   # confere/calibra os layouts dos eventos de cast
+
+pnpm test        # vitest
+pnpm typecheck   # tsc -b
+pnpm lint        # biome
 ```
 
 > Comece a gravar **antes de entrar no mapa** da luta: é na entrada que o jogo manda quem é quem (nome, guilda, arma).
@@ -29,7 +33,7 @@ Também funciona com `.pcapng` gravado no Wireshark.
 
 ## Configuração da comp
 
-`config/kite-comp.json` define as funções, as armas de cada uma e a ordem esperada (mesma `order` = caem juntas).
+`configs/comps/kite-sliced.json` define as funções, as armas de cada uma e a ordem esperada (mesma `order` = caem juntas).
 A skill de drop de cada arma é a **E** lida do `items.xml` (ex.: Prisma Geleterno → `FROST_ULTIMATE`); dá para sobrescrever com
 `dropSpells`. `guilds`/`alliances` vazios = usa a guilda/aliança de quem gravou.
 
@@ -53,7 +57,7 @@ Regras aplicadas em cada drop (guia SLICED):
 | Momento em que o Prisma **aparece** / poção, comida, buffs | ✅ dado confirmado* | `CastSpell` do perma; `ActiveSpellEffectsUpdate` (ex.: `POTION_MAXHP_P1`, `FOOD_BUFF_CASTSPEED_CDR_P1`) |
 | Posição dos **jogadores** | 🟡 indireta | `Move` é ofuscado, mas cada `CastSpell` traz a posição do alvo/caster no momento do cast |
 
-\* decodificado e calibrado em `config/protocol-layouts.json`; o relatório de drops ainda não usa esses dados (próximo passo).
+\* decodificado e calibrado em `packages/albion/src/layouts.ts`; o relatório de drops ainda não usa esses dados (próximo passo).
 
 **Ponto importante:** uma única pessoa gravando vê os eventos de todos os jogadores visíveis na tela dela (aliados e inimigos), então o caller
 (ou um "observador") já captura a guilda inteira.
@@ -65,15 +69,17 @@ gravar: o `CastStart` que o próprio cliente envia traz a mira de quem está gra
 
 ## Estrutura
 
+Monorepo pnpm em TypeScript. Os pacotes não fazem I/O (recebem Buffers/JSON), para rodar igual na CLI, no app desktop e no backend.
+
 ```
-recorder/record.py          captura passiva (scapy + Npcap) -> .pcap
-src/capture/pcap-reader.js  pcap/pcapng, Ethernet/raw/loopback, remontagem de fragmentos IPv4
-src/photon/                 camada Photon (comandos, fragmentos) + deserializador Protocol18
-src/albion/                 códigos de evento, spells/itens, decodificação dos eventos
-src/analysis/               sessão (jogadores, lados, funções) e detecção/avaliação dos drops
-src/report/html.js          relatório HTML (timeline por drop + resumo por jogador)
-src/sim/                    encoder Protocol18 + luta sintética (demo e testes)
-scripts/update-game-data.js baixa/gera data/*.json
+packages/protocol    @ang/protocol   pcap/pcapng, Photon (comandos, fragmentos), Protocol18, encoder (testes/simulação)
+packages/game-data   @ang/game-data  gerador dos dados do jogo (generated/, gitignored) + lookups; fixtures/mini para testes offline
+packages/albion      @ang/albion     decodificação tipada dos eventos do Albion + layouts calibrados dos casts
+packages/analysis    @ang/analysis   sessão (jogadores, lados, funções) e detecção/avaliação dos drops
+apps/cli             @ang/cli        comandos analyze | discover | demo, relatório HTML, luta sintética
+recorder-py/                         gravador passivo (scapy + Npcap) -> .pcap
+configs/comps/                       configurações de composição
+docs/                                catálogo de dados do protocolo
 ```
 
 ## Termos de uso
