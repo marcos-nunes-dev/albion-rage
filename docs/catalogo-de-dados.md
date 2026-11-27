@@ -147,6 +147,7 @@ Nunca sai da máquina do jogador:
 | Ordem e timing do drop | `CastSpell` + primeiro `HealthUpdate`/`CastHit` | ✅ |
 | Uso de poção e comida, tempo montado | `CastSpell`, `Mounted` | ✅ |
 | Skill de drop pronta ou em recarga no momento do drop | último `CastSpell` + recarga do `spells.xml` (estimado, com margem de 15% de redução de recarga); exato para quem tem o app (`SpellCooldownUpdate`) | ✅ estimado / ✅ exato com app |
+| Reset do Capuz de Assassino / Casaco Real | `CastSpell` de `SUMMONER_CD_REDUCTION` (canaliza 3 s com 80% de redução de recarga) e `ROYAL_BANNER` (30% por 7 s); aliados que recebem o estandarte aparecem com `ROYAL_BANNER_EFFECT` (50% por 7 s) no `ActiveSpellEffectsUpdate`. Também os `<resetcooldowns>` do `spells.xml` (reset total ou parcial de Q/W/E/armadura…). A fórmula da redução ainda não foi confirmada: o ganho fica entre d·r e d·r/(1−r) (Capuz: 2,4 s a 12 s), por isso pode virar "talvez em recarga". **Calibrar no teste real**: alguém com o app usa o Capuz logo após o E e o `SpellCooldownUpdate` mostra o ganho exato | 🟡 cast ✅ · fórmula a calibrar · estandarte recebido a confirmar |
 | Sobrevivência no engage inimigo (poção, skills de armadura/capacete/botas) | `CastSpell` + slot do loadout (3/4/5/12/13) | ✅ |
 | Build de cada jogador (itens + Q/W/E escolhidos) | `NewCharacter` p40/p43 | ✅ |
 | Trilha de movimento | `Move` (request) de cada gravador | ✅ só para quem tem o app |

@@ -37,6 +37,8 @@ O ideal é ter de 6 a 15 jogadores e, na luta, pelo menos **um drop de ataque e 
    - "21:16 tomamos engage, 2 Demons abriram"
 
    Esse é o gabarito para conferir o relatório.
+
+   **Calibração do Capuz de Assassino (1 minuto, fora da luta):** um gravador com Capuz de Assassino usa o E, espera ~5 s, usa o Capuz até o fim e anota quando o E voltou. Repita uma vez com o estandarte do Casaco Real de um aliado por perto. Isso mostra no `SpellCooldownUpdate` quanto o reset realmente adianta a recarga.
 5. Ao terminar, aperte **Ctrl+C**. O arquivo fica em `captures/luta-SeuNick-AAAAMMDD-HHMMSS.pcap`.
 
 > ⚠️ O `.pcap` bruto contém **todo** o tráfego do seu jogo naquela sessão, inclusive chat e dados da sua conta.
@@ -75,6 +77,7 @@ Para cada drop anotado no gabarito:
 3. O mapa das miras faz sentido? Quem mirou fora aparece marcado?
 4. Na defesa: quem abriu Demon Armor (e as outras reações) aparece no tempo certo?
 5. Jogadores "sem cobertura": nenhum gravador os via. Mais gravadores reduzem isso.
+6. Use a busca no topo (atalho `/`) para ver só um jogador em todas as fases; "Só problemas e avisos" esconde quem foi bem. O selo ↻ mostra quem resetou com o Capuz antes do drop.
 
 ## 5. O que mandar de volta
 

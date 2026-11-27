@@ -3,7 +3,15 @@
 
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import type { AttackReport, BattleReport, BattleSummary, DefenseReport, PhaseReport, PlayerReport } from '@ang/analysis'
+import {
+  type AttackReport,
+  type BattleReport,
+  type BattleSummary,
+  boostLabel,
+  type DefenseReport,
+  type PhaseReport,
+  type PlayerReport,
+} from '@ang/analysis'
 import type { InputSource } from '../inputs'
 
 const require = createRequire(import.meta.url)
@@ -40,7 +48,32 @@ const ICONS: Record<string, string> = {
   shield: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5Z"/>',
   counter: '<path d="M4 12a8 8 0 0 1 14-5.3V3h2v7h-7V8h3.9A6 6 0 1 0 18 12h2A8 8 0 0 1 4 12Z"/>',
   trade: '<path d="M7 7h11l-3-3 1.4-1.4L22 8l-5.6 5.4L15 12l3-3H7Zm10 10H6l3 3-1.4 1.4L2 16l5.6-5.4L9 12l-3 3h11Z"/>',
+  search: '<path d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/>',
 }
+
+type AttackRow = AttackReport['players'][number]
+type DefenseRow = DefenseReport['players'][number]
+type SurvivalRow = DefenseReport['survival'][number]
+
+/** Problems first: errors (>= 2) above notes worth knowing (1: cooldown, knocked down, out of view), then the rest. */
+const SEVERITY: Record<string, number> = { notUsed: 5, missed: 4, late: 4, early: 3, maybeCooldown: 1, cooldown: 1, down: 1, uncovered: 1 }
+const ERROR_SEVERITY = 2
+const attackSeverity = (r: AttackRow) => (SEVERITY[r.status] ?? 0) + (r.outlier ? 2 : 0) + (r.wrongDirection ? 2 : 0)
+const defenseSeverity = (r: DefenseRow) => SEVERITY[r.status] ?? 0
+const survivalSeverity = (s: SurvivalRow) => (s.died ? 3 : s.knockedDown ? 2 : 0)
+/** Stable: rows with the same severity keep their (chronological) order. */
+const bySeverity = <T>(rows: T[], severity: (r: T) => number) => [...rows].sort((a, b) => severity(b) - severity(a))
+
+/** Search key: lower case, no accents (the client normalizes the query the same way). */
+const searchKey = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+const rowAttrs = (name: string, severity: number) => ` data-player="${esc(searchKey(name))}" data-sev="${severity}"`
+const FILTER_EMPTY = '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p>'
+
+const boostText = (boosts: AttackRow['boosts']) => boosts.map((b) => `${boostLabel(b.spell)} há ${Math.round(b.agoMs / 1000)}s`).join(', ')
 
 const icon = (name: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg>`
 
@@ -58,8 +91,23 @@ export function renderReport(report: BattleReport, sources: InputSource[]): stri
         kind: p.kind,
         startSec: (p.t - b.startT) / 1000,
         endSec: (p.t + p.durationMs - b.startT) / 1000,
-        attack: p.attack,
-        defense: p.defense,
+        attack: p.attack && {
+          ...p.attack,
+          players: bySeverity(p.attack.players, attackSeverity).map((r) => ({
+            ...r,
+            key: searchKey(r.name),
+            severity: attackSeverity(r),
+            boostText: boostText(r.boosts),
+          })),
+        },
+        defense: p.defense && {
+          ...p.defense,
+          players: bySeverity(p.defense.players, defenseSeverity).map((r) => ({
+            ...r,
+            key: searchKey(r.name),
+            severity: defenseSeverity(r),
+          })),
+        },
       })),
     })),
   }
@@ -78,6 +126,7 @@ export function renderReport(report: BattleReport, sources: InputSource[]): stri
 <body>
 <header class="topbar">
   <div class="brand"><span class="brand-mark"></span>${esc(report.comp)} <span class="sep">/</span> <span class="brand-sub">Debrief</span></div>
+  ${fights.length ? FINDER : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
 <main>
@@ -93,6 +142,12 @@ export function renderReport(report: BattleReport, sources: InputSource[]): stri
 </html>`
 }
 
+const FINDER = `<div class="finder" role="search">
+    <label class="search">${icon('search')}<input type="search" placeholder="Buscar jogador" aria-label="Buscar jogador" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+    <label class="toggle"><input type="checkbox" class="only-problems"> Só problemas e avisos</label>
+    <span class="finder-count" aria-live="polite"></span>
+  </div>`
+
 function phasesOf(b: BattleSummary): PhaseReport[] {
   return b.engagements.flatMap((e) => e.phases)
 }
@@ -106,6 +161,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   const ours = b.players.filter((p) => p.friendly)
   const opponents = [...new Set(b.engagements.flatMap((e) => e.opponents))]
   const coverage = ours.length ? ours.reduce((s, p) => s + p.metrics.coverage, 0) / ours.length : 0
+  const tally = playerTally(phases)
 
   return `<section class="battle reveal">
   <div class="hero">
@@ -126,7 +182,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
     </div>
   </div>
 
-  ${offenders(phases)}
+  ${offenders(tally)}
 
   <div class="panel rhythm">
     <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">Dano a cada ${b.damageTimeline.bucketSeconds}s · faixas = fases · arraste ou role para dar zoom</p></div>
@@ -138,7 +194,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
     ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1)).join('\n')}
   </div>
 
-  ${playersTable(ours)}
+  ${playersTable(ours, tally)}
 </section>`
 }
 
@@ -154,31 +210,54 @@ function kindCounts(phases: PhaseReport[]): string {
     .join('')
 }
 
-/** Who to talk to first: players with the most problems across all phases. */
-function offenders(phases: PhaseReport[]): string {
-  const tally = new Map<string, string[]>()
-  const add = (name: string, problem: string) => tally.set(name, [...(tally.get(name) ?? []), problem])
+interface Tally {
+  /** Execution errors (late, did not use, off target…). */
+  errors: string[]
+  /** Worth knowing, not a fault: skill on cooldown, knocked down, out of view. */
+  notes: string[]
+}
+
+/** Problems of each player across all phases of the fight. */
+function playerTally(phases: PhaseReport[]): Map<string, Tally> {
+  const tally = new Map<string, Tally>()
+  const get = (name: string) => {
+    const t = tally.get(name) ?? { errors: [], notes: [] }
+    tally.set(name, t)
+    return t
+  }
+  const add = (name: string, status: string, label: string) => {
+    const severity = SEVERITY[status] ?? 0
+    if (severity >= ERROR_SEVERITY) get(name).errors.push(label)
+    else if (severity > 0) get(name).notes.push(label)
+  }
   for (const p of phases) {
     for (const r of p.attack?.players ?? []) {
-      if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) add(r.name, STATUS[r.status]?.label ?? r.status)
-      if (r.outlier) add(r.name, 'Fora do ponto')
-      if (r.wrongDirection) add(r.name, 'Direção errada')
+      add(r.name, r.status, STATUS[r.status]?.label ?? r.status)
+      if (r.outlier) get(r.name).errors.push('Fora do ponto')
+      if (r.wrongDirection) get(r.name).errors.push('Direção errada')
     }
-    for (const r of p.defense?.players ?? []) {
-      if (['late', 'early', 'notUsed'].includes(r.status)) add(r.name, `Defesa: ${STATUS[r.status]?.label.toLowerCase()}`)
-    }
+    for (const r of p.defense?.players ?? []) add(r.name, r.status, `Defesa: ${STATUS[r.status]?.label.toLowerCase()}`)
   }
-  const top = [...tally].sort((a, b) => b[1].length - a[1].length).slice(0, 6)
-  if (!top.length) return '<div class="callout good">Nenhum problema de execução detectado nas fases avaliadas.</div>'
+  return tally
+}
+
+const tallyText = (items: string[]) => {
+  const counts = new Map<string, number>()
+  for (const p of items) counts.set(p, (counts.get(p) ?? 0) + 1)
+  return [...counts].map(([k, n]) => `${esc(k)}${n > 1 ? ` ×${n}` : ''}`).join(' · ')
+}
+
+/** Who to talk to first: every player with execution errors, most first; a click filters the report by them. */
+function offenders(tally: Map<string, Tally>): string {
+  const list = [...tally].filter(([, t]) => t.errors.length).sort((a, b) => b[1].errors.length - a[1].errors.length)
+  if (!list.length) return '<div class="callout good">Nenhum problema de execução detectado nas fases avaliadas.</div>'
   return `<div class="panel offenders">
-    <div class="panel-head"><h2>Para conversar primeiro</h2><p class="hint">Jogadores com mais problemas na luta</p></div>
-    <ol class="offender-list">${top
-      .map(([name, problems]) => {
-        const counts = new Map<string, number>()
-        for (const p of problems) counts.set(p, (counts.get(p) ?? 0) + 1)
-        const why = [...counts].map(([k, n]) => `${esc(k)}${n > 1 ? ` ×${n}` : ''}`).join(' · ')
-        return `<li><span class="off-count">${problems.length}</span><span class="off-name">${esc(name)}</span><span class="off-why">${why}</span></li>`
-      })
+    <div class="panel-head"><h2>Para conversar primeiro</h2><p class="hint">${list.length} jogador${list.length === 1 ? '' : 'es'} com problemas · clique para ver só o jogador</p></div>
+    <ol class="offender-list">${list
+      .map(
+        ([name, t]) =>
+          `<li${rowAttrs(name, t.errors.length)}><button type="button" class="off-btn" data-name="${esc(name)}"><span class="off-count">${t.errors.length}</span><span class="off-name">${esc(name)}</span><span class="off-why">${tallyText(t.errors)}</span></button></li>`,
+      )
       .join('')}</ol>
   </div>`
 }
@@ -219,7 +298,10 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
   }
   if (p.defense) facts.push(`${p.defense.enemies.length} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
 
-  return `<details class="phase kind-${p.kind} reveal" id="${id}"${problems.count > 0 ? ' open' : ''}>
+  const names = [
+    ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
+  ]
+  return `<details class="phase kind-${p.kind} reveal" id="${id}"${problems.count > 0 ? ' open' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}</span>
@@ -259,11 +341,16 @@ function problemChips(p: PhaseReport): { count: number; html: string } {
 
 function renderAttack(a: AttackReport, id: string): string {
   const order = a.roleOrder.actual.map((g) => `<span class="order-step">${esc(g.label)}</span>`).join('<span class="order-arrow">›</span>')
-  const rows = a.players
+  const rows = bySeverity(a.players, attackSeverity)
     .map((r) => {
       const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
       const flags = `${r.outlier ? '<span class="badge tone-warn">Fora do ponto</span>' : ''}${r.wrongDirection ? '<span class="badge tone-warn">Direção errada</span>' : ''}`
-      return `<tr>
+      // resets used before this drop (the absent ones already mention them in the cooldown note)
+      const boosts =
+        r.castMs != null && r.boosts.length
+          ? `<span class="badge tone-accent" title="Acelerou a recarga desde o drop anterior">↻ ${esc(boostText(r.boosts))}</span>`
+          : ''
+      return `<tr${rowAttrs(r.name, attackSeverity(r))}>
         <td><span class="swatch" style="--c:${r.color}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td>
         <td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.deltaMs == null ? '—' : signed(r.deltaMs)}</td>
@@ -271,21 +358,21 @@ function renderAttack(a: AttackReport, id: string): string {
         <td class="num">${r.directionErrorDeg == null ? '—' : `${Math.round(r.directionErrorDeg)}°`}</td>
         <td class="num">${r.targetOverlap == null ? '—' : pct(r.targetOverlap)}</td>
         <td class="num">${r.damage ? r.damage.toLocaleString('pt-BR') : '—'}</td>
-        <td><span class="badge tone-${s.tone}">${s.label}</span>${flags}${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td>
+        <td><span class="badge tone-${s.tone}">${s.label}</span>${flags}${boosts}${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td>
       </tr>`
     })
     .join('')
   return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}</div>
   <div class="viz">
     <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = explosão do Prisma · faixa = tarde demais</span></figcaption>
-      <div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></figure>
+      <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></div></figure>
     <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
       <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
   </div>
   <div class="table-scroll"><table class="grid-table">
     <thead><tr><th>Jogador</th><th>Função</th><th class="num">Δ explosão</th><th class="num">Dist.</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
-  </table></div>`
+  </table>${FILTER_EMPTY}</div>`
 }
 
 function renderDefense(d: DefenseReport, id: string): string {
@@ -299,20 +386,20 @@ function renderDefense(d: DefenseReport, id: string): string {
     ${survivalTable(d)}
     <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>`
   }
-  const rows = d.players
+  const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
       const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
-      return `<tr><td><span class="swatch" style="--c:${r.color}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td><td class="dim">${esc(r.roleLabel)}</td>
+      return `<tr${rowAttrs(r.name, defenseSeverity(r))}><td><span class="swatch" style="--c:${r.color}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td><td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })
     .join('')
   return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido ${groups}</div>
   <figure class="panel-inset"><figcaption>Reações <span class="hint">0 = início do engage inimigo · ▲ skills inimigas · ● reações</span></figcaption>
-    <div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${d.players.length + 1}" role="img" aria-label="Reações defensivas"></div></figure>
+    <div class="chart-scroll"><div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${d.players.length + 1}" role="img" aria-label="Reações defensivas"></div></div></figure>
   <div class="table-scroll"><table class="grid-table">
     <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
-  </table></div>
+  </table>${FILTER_EMPTY}</div>
   ${survivalTable(d)}`
 }
 
@@ -325,15 +412,18 @@ const SURVIVAL_COLUMNS: { kind: string; label: string }[] = [
 
 /** Who was hit by the engage and what they used to survive (potion, armor/helmet/boots skills). */
 function survivalTable(d: DefenseReport): string {
-  const rows = d.survival.filter((s) => s.hit || s.actions.length)
+  const rows = bySeverity(
+    d.survival.filter((s) => s.hit || s.actions.length).sort((a, b) => b.damageTaken - a.damageTaken),
+    survivalSeverity,
+  )
   if (!rows.length) return ''
   const used = rows.filter((s) => s.actions.some((a) => a.kind === 'potion')).length
-  const cell = (s: DefenseReport['survival'][number], kind: string) => {
+  const cell = (s: SurvivalRow, kind: string) => {
     const action = s.actions.find((a) => a.kind === kind)
     if (!action) return '<td class="num dim">—</td>'
     return `<td class="num"><span class="used" title="${esc(action.spell)}">✓ ${signed(action.offsetMs)}</span></td>`
   }
-  const outcome = (s: DefenseReport['survival'][number]) =>
+  const outcome = (s: SurvivalRow) =>
     s.died
       ? '<span class="badge tone-bad">Morreu</span>'
       : s.knockedDown
@@ -344,17 +434,29 @@ function survivalTable(d: DefenseReport): string {
     <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th class="num">${c.label}</th>`).join('')}<th>Resultado</th></tr></thead>
     <tbody>${rows
       .map(
-        (s) => `<tr><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? s.damageTaken.toLocaleString('pt-BR') : '—'}</td>
+        (
+          s,
+        ) => `<tr${rowAttrs(s.name, survivalSeverity(s))}><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? s.damageTaken.toLocaleString('pt-BR') : '—'}</td>
         ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td></tr>`,
       )
       .join('')}</tbody>
-  </table></div></figure>`
+  </table>${FILTER_EMPTY}</div></figure>`
 }
 
 // --- players -------------------------------------------------------------------------------
 
-function playersTable(players: PlayerReport[]): string {
-  if (!players.length) return ''
+function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): string {
+  if (!unsorted.length) return ''
+  const errors = (p: PlayerReport) => tally.get(p.name)?.errors.length ?? 0
+  const notes = (p: PlayerReport) => tally.get(p.name)?.notes.length ?? 0
+  const players = [...unsorted].sort(
+    (a, b) => errors(b) - errors(a) || notes(b) - notes(a) || b.metrics.damageToPlayers - a.metrics.damageToPlayers,
+  )
+  const problems = (p: PlayerReport) => {
+    const t = tally.get(p.name)
+    if (!t || (!t.errors.length && !t.notes.length)) return '<span class="dim">—</span>'
+    return `${t.errors.length ? `<span class="badge tone-bad" title="${esc(t.errors.join(' · '))}">${t.errors.length}</span>` : ''}${t.notes.length ? `<span class="badge tone-neutral" title="${esc(t.notes.join(' · '))}">${t.notes.length}</span>` : ''}`
+  }
   const max = (f: (p: PlayerReport) => number) => Math.max(1, ...players.map(f))
   const dmg = max((p) => p.metrics.damageToPlayers)
   const heal = max((p) => p.metrics.healing)
@@ -363,8 +465,9 @@ function playersTable(players: PlayerReport[]): string {
     `<span class="bar ${cls}" style="--w:${((v / m) * 100).toFixed(1)}%"></span><span class="bar-val">${v ? Math.round(v).toLocaleString('pt-BR') : '—'}</span>`
   const rows = players
     .map(
-      (p) => `<tr>
+      (p) => `<tr${rowAttrs(p.name, errors(p) + notes(p))}>
       <td data-v="${esc(p.name)}"><b>${esc(p.name)}</b>${p.hasApp ? ' <span class="badge tone-accent">app</span>' : ''}<div class="sub">${esc(p.weapon ?? '?')}</div></td>
+      <td data-v="${errors(p) * 1000 + notes(p)}">${problems(p)}</td>
       <td class="dim" data-v="${esc(p.attackRole ?? p.defenseRole ?? '')}">${esc(p.attackRole ?? p.defenseRole ?? '—')}</td>
       <td class="num barcell" data-v="${p.metrics.damageToPlayers}">${bar(p.metrics.damageToPlayers, dmg, 'b-dealt')}</td>
       <td class="num barcell" data-v="${p.metrics.healing}">${bar(p.metrics.healing, heal, 'b-heal')}</td>
@@ -379,12 +482,12 @@ function playersTable(players: PlayerReport[]): string {
     )
     .join('')
   return `<div class="panel players reveal">
-  <div class="panel-head"><h2>Aliados na luta</h2><p class="hint">Clique no cabeçalho para ordenar</p></div>
-  <div class="table-scroll"><table class="grid-table sortable">
-    <thead><tr><th data-sort="text">Jogador</th><th data-sort="text">Função</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num">Recebido</th>
+  <div class="panel-head"><h2>Aliados na luta <span class="dim">${players.length}</span></h2><p class="hint">Com problemas primeiro · <span class="t-bad">■</span> erros <span class="dim">○</span> avisos · clique no cabeçalho para ordenar</p></div>
+  <div class="table-scroll tall"><table class="grid-table sortable">
+    <thead><tr><th data-sort="text">Jogador</th><th data-sort="num">Problemas</th><th data-sort="text">Função</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num">Recebido</th>
     <th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Pierce</th><th class="num" data-sort="num">Puxões</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th><th class="num" data-sort="num">Cobertura</th></tr></thead>
     <tbody>${rows}</tbody>
-  </table></div>
+  </table>${FILTER_EMPTY}</div>
 </div>`
 }
 
@@ -458,6 +561,13 @@ const CLIENT_JS = String.raw`
   const BAD = new Set(['late', 'missed', 'notUsed']);
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
   const charts = [];
+
+  // Search + "only problems" filter, shared by tables and charts.
+  const norm = (v) => String(v || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  const filter = { q: '', problems: false };
+  const nameMatches = (key) => !filter.q || key.includes(filter.q);
+  const keep = (r) => r.status === 'anchor' || (nameMatches(r.key) && (!filter.problems || r.severity > 0));
+  const NO_MATCH = 'Nenhum jogador neste filtro.';
 
   function theme() {
     return {
@@ -539,10 +649,14 @@ const CLIENT_JS = String.raw`
     const a = phase.attack;
     const anchor = a.players.find((r) => r.status === 'anchor' && r.effectMs != null);
     const ref = anchor ? anchor.effectMs : 0;
-    const lanes = a.players.map((r) => ({ name: r.name, status: r.status }));
+    const rows = a.players.filter(keep);
+    if (!rows.some((r) => r.status !== 'anchor')) return NO_MATCH;
+    el.style.setProperty('--lanes', rows.length);
+    const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
     const points = [];
-    for (const r of a.players) {
+    for (const r of rows) {
       const detail = '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da explosão' : '')
+        + (r.castMs != null && r.boostText ? '<br>↻ ' + r.boostText : '')
         + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.join('<br>') + '</span>' : '');
       if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
       if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
@@ -552,9 +666,12 @@ const CLIENT_JS = String.raw`
 
   function defense(el, phase, t) {
     const d = phase.defense;
-    const lanes = [{ name: 'Inimigos', status: '' }].concat(d.players.map((r) => ({ name: r.name, status: r.status })));
+    const rows = d.players.filter(keep);
+    if (!rows.length && d.players.length) return NO_MATCH;
+    el.style.setProperty('--lanes', rows.length + 1);
+    const lanes = [{ name: 'Inimigos', status: '' }].concat(rows.map((r) => ({ name: r.name, status: r.status })));
     const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + e.name + '</b> · ' + e.guild + '<br>' + e.spell + ' · ' + fmtMs(e.offsetMs) }));
-    for (const r of d.players) {
+    for (const r of rows) {
       if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
     }
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
@@ -562,10 +679,10 @@ const CLIENT_JS = String.raw`
 
   function radar(el, phase, t) {
     const a = phase.attack;
-    if (!a.reference) return null;
+    if (!a.reference) return 'Sem posições de mira neste drop.';
     const LIMIT = 6;
     const R = LIMIT * 2.5; // display radius (m); farther aims are pinned to the edge
-    const pts = a.players.filter((r) => r.aim).map((r) => {
+    const pts = a.players.filter((r) => r.aim && keep(r)).map((r) => {
       const dx = r.aim[0] - a.reference[0], dy = r.aim[1] - a.reference[1];
       const d = Math.hypot(dx, dy);
       const pinned = d > R;
@@ -608,15 +725,19 @@ const CLIENT_JS = String.raw`
       const source = kind === 'rhythm' ? data.battles[Number(el.dataset.battle)] : phases.get(el.dataset.phase);
       if (!source) continue;
       const option = BUILDERS[kind](el, source, t);
-      if (!option) { el.innerHTML = '<p class="chart-empty">Sem posições de mira neste drop.</p>'; continue; }
+      if (typeof option === 'string') { el.style.setProperty('--lanes', 0); el.innerHTML = '<p class="chart-empty">' + option + '</p>'; continue; }
+      el.textContent = '';
       const chart = echarts.init(el, null, { renderer: 'svg' });
       chart.setOption(option);
       charts.push(chart);
     }
   }
 
+  let frame = 0;
+  const scheduleRender = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(render); };
+
   // Charts inside collapsed phases are drawn when opened.
-  for (const d of document.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) render(); });
+  for (const d of document.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
   window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
 
   const saved = (() => { try { return localStorage.getItem('ang-theme'); } catch { return null; } })();
@@ -643,6 +764,46 @@ const CLIENT_JS = String.raw`
       tbody.append(...rows);
     }));
   }
+
+  const search = document.querySelector('.finder input[type=search]');
+  const onlyProblems = document.querySelector('.finder .only-problems');
+  const count = document.querySelector('.finder-count');
+  function applyFilter() {
+    filter.q = norm(search ? search.value : '');
+    filter.problems = !!(onlyProblems && onlyProblems.checked);
+    const active = !!filter.q || filter.problems;
+    for (const row of document.querySelectorAll('[data-player]')) {
+      const show = nameMatches(row.dataset.player) && (!filter.problems || Number(row.dataset.sev) > 0);
+      row.classList.toggle('is-hidden', !show);
+    }
+    for (const empty of document.querySelectorAll('.filter-empty')) {
+      const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
+      empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden'));
+    }
+    for (const d of document.querySelectorAll('details.phase')) {
+      const names = d.dataset.players ? d.dataset.players.split('|') : [];
+      const hit = !filter.q || names.some(nameMatches);
+      d.classList.toggle('phase-miss', !(hit && (!filter.problems || Number(d.dataset.sev) > 0)));
+      if (filter.q && hit) d.open = true;
+    }
+    const allies = [...document.querySelectorAll('.players tr[data-player]')];
+    if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + ' de ' + allies.length : '';
+    scheduleRender();
+  }
+  search?.addEventListener('input', applyFilter);
+  onlyProblems?.addEventListener('change', applyFilter);
+  search?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; applyFilter(); search.blur(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || !search || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+    e.preventDefault();
+    search.focus();
+  });
+  for (const b of document.querySelectorAll('.off-btn')) b.addEventListener('click', () => {
+    if (!search) return;
+    search.value = search.value === b.dataset.name ? '' : b.dataset.name;
+    applyFilter();
+    document.querySelector('.phases')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   render();
 })();
@@ -689,6 +850,23 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .theme-toggle{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);background:transparent;border:1px solid var(--line);
   padding:6px 12px;border-radius:6px;cursor:pointer}
 .theme-toggle:hover{color:var(--text);border-color:var(--text-3)}
+.finder{display:flex;align-items:center;gap:16px;flex:1;justify-content:flex-end;margin-right:16px;min-width:0}
+.search{position:relative;flex:0 1 300px;min-width:160px}
+.search .ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
+.search input{width:100%;font:500 14px var(--font-body);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 30px 6px 32px}
+.search input::placeholder{color:var(--text-3)}
+.search input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in oklch,var(--accent) 22%,transparent)}
+.search input::-webkit-search-cancel-button{display:none}
+.search kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);font:600 11px var(--font-display);color:var(--text-3);border:1px solid var(--line);border-radius:4px;padding:0 5px;pointer-events:none}
+.search input:focus~kbd,.search input:not(:placeholder-shown)~kbd{display:none}
+.toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);cursor:pointer;white-space:nowrap;user-select:none}
+.toggle input{appearance:none;flex:none;width:30px;height:16px;margin:0;border-radius:999px;background:var(--line);position:relative;cursor:pointer;transition:background .2s}
+.toggle input::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text);transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.toggle input:checked{background:var(--accent)}.toggle input:checked::after{transform:translateX(14px);background:var(--bg)}
+.toggle input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.finder-count{font:600 12px var(--font-display);letter-spacing:.06em;color:var(--accent);white-space:nowrap;min-width:56px;text-align:right}
+.is-hidden{display:none!important}
+.filter-empty{margin:0;padding:16px 10px;color:var(--text-3);font-size:14px}
 .theme-toggle:focus-visible,.phase>summary:focus-visible,.rail-item:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 main{max-width:1240px;margin:0 auto;padding:clamp(20px,4vw,40px) clamp(16px,4vw,48px) 64px}
@@ -720,8 +898,9 @@ h1 .dim{font-weight:500;font-size:.55em;letter-spacing:.02em;margin-left:6px}
 h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .hint{margin:0;color:var(--text-3);font-size:13px;font-family:var(--font-body);font-weight:400;letter-spacing:0;text-transform:none}
 
-.offender-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 28px}
-.offender-list li{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--grid)}
+.offender-list{list-style:none;margin:0;padding:0 4px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 28px;max-height:290px;overflow-y:auto;overscroll-behavior:contain}
+.off-btn{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:10px;padding:9px 4px;border-bottom:1px solid var(--grid);cursor:pointer}
+.off-btn:hover .off-name{color:var(--accent)}.off-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .off-count{display:inline-grid;place-items:center;min-width:26px;height:22px;padding:0 6px;font-size:13px;font-weight:700;color:var(--bad);background:color-mix(in oklch,var(--bad) 16%,transparent);border-radius:4px}
 .off-name{font-weight:600}.off-why{color:var(--text-3);font-size:13px;text-align:right}
 
@@ -734,7 +913,8 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .chart-rhythm{height:250px}
 
 .phases{display:flex;flex-direction:column;gap:10px;margin-bottom:28px}
-.phase{background:var(--surface);border-radius:var(--radius);scroll-margin-top:80px}
+.phase{background:var(--surface);border-radius:var(--radius);scroll-margin-top:80px;transition:opacity .2s}
+.phase.phase-miss{opacity:.38}.phase.phase-miss:hover{opacity:.7}
 .phase>summary{list-style:none;display:grid;grid-template-columns:auto auto auto 1fr auto auto auto;align-items:center;gap:14px;padding:14px 18px;cursor:pointer;border-radius:var(--radius)}
 .phase>summary::-webkit-details-marker{display:none}
 .phase>summary:hover{background:color-mix(in oklch,var(--surface-2) 50%,transparent)}
@@ -770,11 +950,14 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .viz{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;margin-bottom:4px}
 .panel-inset{margin:0 0 14px;background:var(--bg-2);border-radius:8px;padding:12px 12px 4px}
 .panel-inset figcaption{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.chart-timeline,.chart-defense{height:calc(var(--lanes)*24px + 56px);min-height:150px}
+.chart-timeline,.chart-defense{height:calc(var(--lanes)*24px + 56px);min-height:110px}
+.chart-scroll{max-height:560px;overflow-y:auto;overscroll-behavior:contain}
 .chart-radar{aspect-ratio:1;max-height:300px;width:100%;margin:0 auto}
 .chart-empty{color:var(--text-3);font-size:14px;padding:40px 0;text-align:center;margin:0}
 
-.table-scroll{overflow-x:auto}
+.table-scroll{overflow:auto;max-height:480px;overscroll-behavior:contain}.table-scroll.tall{max-height:640px}
+.grid-table thead th{position:sticky;top:0;z-index:1;background:var(--surface)}
+.panel-inset .grid-table thead th{background:var(--bg-2)}
 .grid-table{width:100%;border-collapse:collapse;font-size:14px}
 .grid-table th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .grid-table td{padding:9px 10px;border-bottom:1px solid var(--grid);vertical-align:top}
@@ -784,7 +967,8 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .sortable th[data-dir]{color:var(--accent)}.sortable th[data-dir="desc"]::after{content:" ▾"}.sortable th[data-dir="asc"]::after{content:" ▴"}
 .sub{color:var(--text-3);font-size:12px;margin-top:2px}.sub-inline{color:var(--text-3);font-size:12px}
 .swatch{display:inline-block;width:9px;height:9px;margin-right:8px;background:var(--c);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
-.barcell{position:relative;min-width:110px}
+.barcell{position:relative;min-width:88px}
+.players td:first-child{min-width:170px;white-space:nowrap}.players td:nth-child(2){white-space:nowrap}.players td:first-child .sub{max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .bar{position:absolute;left:10px;right:10px;bottom:5px;height:3px;border-radius:2px;background:var(--grid)}
 .bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:2px;background:var(--bar)}
 .b-dealt{--bar:var(--series-1)}.b-heal{--bar:var(--good)}.b-taken{--bar:var(--series-2)}
@@ -811,5 +995,6 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
   .phase-index,.chev{display:none}.kind-tag{grid-area:tag}.phase-time{grid-area:time}.phase-facts{grid-area:facts}.phase-problems{grid-area:problems;justify-content:flex-start}
   .phase>summary>.ring,.ring-spacer{grid-area:ring}
   .phase-rail{margin-left:8px}.off-why{text-align:left}
+  .topbar{flex-wrap:wrap;row-gap:10px}.finder{order:3;flex-basis:100%;margin:0;justify-content:flex-start;flex-wrap:wrap}.search{flex:1 1 220px}
 }
 `
