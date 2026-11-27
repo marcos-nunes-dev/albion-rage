@@ -20,14 +20,14 @@
         "id": "pierce",
         "label": "Pierce",
         "order": 1,
-        "color": "#e8b04a",
+        "color": "#3987e5",
         "match": { "weapons": ["MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA", "2H_CLEAVER_HELL", "2H_HARPOON_HELL", "2H_AXE_AVALON"] }
       },
       {
         "id": "clap",
         "label": "Clap (Golem/HoJ)",
         "order": 2,
-        "color": "#9b7bd8",
+        "color": "#d95926",
         "match": { "weapons": ["2H_SHAPESHIFTER_KEEPER", "2H_HAMMER_AVALON"] },
         "drop": { "slots": ["E"], "spells": ["SHAPESHIFT"] }
       },
@@ -35,21 +35,21 @@
         "id": "spiked",
         "label": "Cravada",
         "order": 3,
-        "color": "#e2665c",
+        "color": "#199e70",
         "match": { "weapons": ["2H_KNUCKLES_SET3"] }
       },
       {
         "id": "glaive",
         "label": "Archa",
         "order": 3,
-        "color": "#4fb3a9",
+        "color": "#c98500",
         "match": { "weapons": ["2H_GLAIVE", "2H_GLAIVE_CRYSTAL"] }
       },
       {
         "id": "perma",
         "label": "Perma (Prisma)",
         "order": 4,
-        "color": "#6aa8f0",
+        "color": "#d55181",
         "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
       }
     ]
@@ -59,7 +59,7 @@
       {
         "id": "demon",
         "label": "Demon Armor",
-        "color": "#c8423b",
+        "color": "#3987e5",
         "match": { "items": ["ARMOR_PLATE_HELL"] },
         "drop": { "slots": ["armor"] },
         "windowMs": [-1500, 1000],
@@ -69,7 +69,7 @@
       {
         "id": "fey",
         "label": "Robe Feérico",
-        "color": "#4fb3a9",
+        "color": "#d95926",
         "match": { "items": ["ARMOR_CLOTH_FEY"] },
         "drop": { "slots": ["armor"] },
         "windowMs": [0, 3000]
@@ -77,7 +77,7 @@
       {
         "id": "purity",
         "label": "Robe da Pureza",
-        "color": "#e8b04a",
+        "color": "#199e70",
         "match": { "items": ["ARMOR_CLOTH_AVALON"] },
         "drop": { "slots": ["armor"] },
         "windowMs": [-1000, 2000]
@@ -85,7 +85,7 @@
       {
         "id": "guardian",
         "label": "Elmo de Guardião",
-        "color": "#9b7bd8",
+        "color": "#c98500",
         "match": { "items": ["HEAD_PLATE_SET3"] },
         "drop": { "slots": ["head"] },
         "windowMs": [0, 4000]

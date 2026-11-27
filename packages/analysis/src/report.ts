@@ -28,8 +28,13 @@ export interface BattleSummary {
   start: string
   end: string
   durationSeconds: number
+  /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
+  startT: number
+  endT: number
   recorders: { name: string; segments: number }[]
   stats: Battle['stats']
+  /** Damage between our side and enemy players per bucket, from startT. */
+  damageTimeline: { bucketSeconds: number; dealt: number[]; taken: number[] }
   players: PlayerReport[]
   engagements: EngagementReport[]
 }
@@ -162,8 +167,11 @@ function summarize(
     start: at(battle.start),
     end: at(battle.end),
     durationSeconds: Math.round((battle.end - battle.start) / 1000),
+    startT: battle.start,
+    endT: battle.end,
     recorders: battle.recorders.map((r) => ({ name: r.name, segments: r.segments })),
     stats: battle.stats,
+    damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     players,
     engagements: engagements.map((e, i) => ({
       index: e.index,
@@ -174,6 +182,25 @@ function summarize(
       phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at)),
     })),
   }
+}
+
+const TIMELINE_BUCKET_SECONDS = 5
+
+function damageTimeline(world: World, bucketSeconds: number): BattleSummary['damageTimeline'] {
+  const { start, end } = world.battle
+  const size = Math.max(1, Math.ceil((end - start + 1) / (bucketSeconds * 1000)))
+  const dealt = new Array<number>(size).fill(0)
+  const taken = new Array<number>(size).fill(0)
+  for (const h of world.hits) {
+    if (h.change >= 0 || h.origin === 'reflect' || h.causerEntity?.kind !== 'player' || h.targetEntity?.kind !== 'player') continue
+    const causer = h.causerEntity.player
+    const target = h.targetEntity.player
+    if (causer.friendly === target.friendly) continue
+    const i = Math.min(size - 1, Math.floor((h.t - start) / (bucketSeconds * 1000)))
+    if (causer.friendly) dealt[i] = (dealt[i] ?? 0) - h.change
+    else taken[i] = (taken[i] ?? 0) - h.change
+  }
+  return { bucketSeconds, dealt: dealt.map(Math.round), taken: taken.map(Math.round) }
 }
 
 function playerReport(p: Player, metrics: PlayerMetrics | undefined): PlayerReport {

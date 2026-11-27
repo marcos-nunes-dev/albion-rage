@@ -17,7 +17,8 @@
     "@ang/albion": "workspace:*",
     "@ang/analysis": "workspace:*",
     "@ang/game-data": "workspace:*",
-    "@ang/protocol": "workspace:*"
+    "@ang/protocol": "workspace:*",
+    "echarts": "^6.1.0"
   },
   "license": "GPL-3.0-only"
 }

@@ -1,69 +1,375 @@
-// Self-contained HTML preview of a BattleReport (the website will be the real UI).
+// Self-contained HTML debrief of a BattleReport (the website will be the real UI).
+// Charts: Apache ECharts, inlined so the file works offline. Design context: .impeccable.md.
 
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import type { AttackReport, BattleReport, BattleSummary, DefenseReport, PhaseReport, PlayerReport } from '@ang/analysis'
 import type { InputSource } from '../inputs'
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  ok: { label: 'No tempo', cls: 'ok' },
-  late: { label: 'Atrasado', cls: 'bad' },
-  early: { label: 'Fora de ordem', cls: 'warn' },
-  missed: { label: 'Usou e errou', cls: 'bad' },
-  notUsed: { label: 'Não usou', cls: 'bad' },
-  down: { label: 'Derrubado', cls: 'muted-badge' },
-  uncovered: { label: 'Sem cobertura', cls: 'muted-badge' },
-  anchor: { label: 'Âncora', cls: 'anchor' },
+const require = createRequire(import.meta.url)
+let echartsSource: string | null = null
+function echarts(): string {
+  echartsSource ??= readFileSync(require.resolve('echarts/dist/echarts.min.js'), 'utf8')
+  return echartsSource
 }
-const KIND: Record<string, { label: string; cls: string }> = {
-  attack: { label: 'Ataque', cls: 'attack' },
-  counter: { label: 'Contra-ataque', cls: 'attack' },
-  trade: { label: 'Troca', cls: 'trade' },
-  defense: { label: 'Defesa', cls: 'defense' },
+
+type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'accent'
+
+const STATUS: Record<string, { label: string; tone: Tone }> = {
+  ok: { label: 'No tempo', tone: 'good' },
+  late: { label: 'Atrasado', tone: 'bad' },
+  early: { label: 'Fora de ordem', tone: 'warn' },
+  missed: { label: 'Usou e errou', tone: 'bad' },
+  notUsed: { label: 'Não usou', tone: 'bad' },
+  down: { label: 'Derrubado', tone: 'neutral' },
+  uncovered: { label: 'Sem cobertura', tone: 'neutral' },
+  anchor: { label: 'Âncora', tone: 'accent' },
 }
+
+const KIND: Record<string, { label: string; plural: string; icon: string }> = {
+  attack: { label: 'Ataque', plural: 'Ataques', icon: 'sword' },
+  counter: { label: 'Contra-ataque', plural: 'Contra-ataques', icon: 'counter' },
+  trade: { label: 'Troca', plural: 'Trocas', icon: 'trade' },
+  defense: { label: 'Defesa', plural: 'Defesas', icon: 'shield' },
+}
+
+const ICONS: Record<string, string> = {
+  sword: '<path d="M14.5 3H21v6.5L10 20.5 7.5 18 3 22l-1-1 4-4.5L3.5 14Z"/>',
+  shield: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5Z"/>',
+  counter: '<path d="M4 12a8 8 0 0 1 14-5.3V3h2v7h-7V8h3.9A6 6 0 1 0 18 12h2A8 8 0 0 1 4 12Z"/>',
+  trade: '<path d="M7 7h11l-3-3 1.4-1.4L22 8l-5.6 5.4L15 12l3-3H7Zm10 10H6l3 3-1.4 1.4L2 16l5.6-5.4L9 12l-3 3h11Z"/>',
+}
+
+const icon = (name: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg>`
 
 export function renderReport(report: BattleReport, sources: InputSource[]): string {
-  const phases = report.battles.flatMap((b) => b.engagements.flatMap((e) => e.phases))
-  const scores = phases.flatMap((p) => (p.attack?.score != null ? [p.attack.score] : []))
-  const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null
-  const recorders = new Set(report.battles.flatMap((b) => b.recorders.map((r) => r.name)))
+  const fights = report.battles.filter((b) => b.engagements.length > 0)
+  const quiet = report.battles.filter((b) => b.engagements.length === 0)
+  const data = {
+    battles: fights.map((b, bi) => ({
+      id: bi,
+      startT: b.startT,
+      durationSeconds: b.durationSeconds,
+      timeline: b.damageTimeline,
+      phases: phasesOf(b).map((p, pi) => ({
+        id: `b${bi}p${pi}`,
+        kind: p.kind,
+        startSec: (p.t - b.startT) / 1000,
+        endSec: (p.t + p.durationMs - b.startT) / 1000,
+        attack: p.attack,
+        defense: p.defense,
+      })),
+    })),
+  }
 
   return `<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Análise da Luta</title>
+<title>Debrief da luta · ${esc(report.comp)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>${CSS}</style>
 </head>
 <body>
-<header class="wrap">
-  <p class="eyebrow">${esc(report.comp)} · dados do jogo ${esc(report.gameDataVersion)}</p>
-  <h1>Análise da luta</h1>
-  <div class="kpis">
-    ${kpi('Execução média dos drops', avg == null ? '—' : pct(avg), `${scores.length} drop(s) avaliados`)}
-    ${kpi('Fases detectadas', String(phases.length), countKinds(phases))}
-    ${kpi('Gravadores', String(recorders.size), [...recorders].join(', ') || '—')}
-    ${kpi('Mapas', String(report.battles.length), report.battles.map((b) => b.cluster ?? '?').join(', '))}
-  </div>
-  ${sourcesNote(sources)}
+<header class="topbar">
+  <div class="brand"><span class="brand-mark"></span>${esc(report.comp)} <span class="sep">/</span> <span class="brand-sub">Debrief</span></div>
+  <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
-<main class="wrap">
-  ${report.battles.map(renderBattle).join('\n')}
+<main>
+  ${fights.length ? fights.map((b, i) => renderBattle(b, i)).join('\n') : emptyState(report)}
+  ${quiet.length ? `<p class="quiet">Sem combate entre jogadores em: ${quiet.map((b) => `mapa ${esc(b.cluster ?? '?')} (${b.durationSeconds}s)`).join(' · ')}.</p>` : ''}
+  ${sourcesNote(sources)}
+  <footer class="foot">Dados do jogo ${esc(report.gameDataVersion)} · CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
 </main>
+<script type="application/json" id="report-data">${json(data)}</script>
+<script>${echarts()}</script>
+<script>${CLIENT_JS}</script>
 </body>
 </html>`
 }
 
-function countKinds(phases: PhaseReport[]): string {
+function phasesOf(b: BattleSummary): PhaseReport[] {
+  return b.engagements.flatMap((e) => e.phases)
+}
+
+// --- battle --------------------------------------------------------------------------------
+
+function renderBattle(b: BattleSummary, bi: number): string {
+  const phases = phasesOf(b)
+  const scores = phases.flatMap((p) => (p.attack?.score != null ? [p.attack.score] : []))
+  const avg = scores.length ? scores.reduce((a, s) => a + s, 0) / scores.length : null
+  const ours = b.players.filter((p) => p.friendly)
+  const opponents = [...new Set(b.engagements.flatMap((e) => e.opponents))]
+  const coverage = ours.length ? ours.reduce((s, p) => s + p.metrics.coverage, 0) / ours.length : 0
+
+  return `<section class="battle reveal">
+  <div class="hero">
+    <div class="hero-main">
+      <p class="eyebrow">Mapa ${esc(b.cluster ?? '?')} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)}</p>
+      <h1>${opponents.length ? `vs ${esc(opponents.join(', '))}` : 'Luta'} <span class="dim">${duration(b.durationSeconds)}</span></h1>
+      <ul class="meta">
+        <li><b>${ours.length}</b> aliados</li>
+        <li><b>${b.players.length - ours.length}</b> outros</li>
+        <li><b>${b.recorders.length}</b> gravador${b.recorders.length === 1 ? '' : 'es'} <span class="dim">${esc(b.recorders.map((r) => r.name).join(', '))}</span></li>
+        <li><b>${pct(coverage)}</b> cobertura média</li>
+      </ul>
+      <div class="kinds">${kindCounts(phases)}</div>
+    </div>
+    <div class="verdict">
+      ${ring(avg, 'lg')}
+      <div><p class="verdict-label">Execução dos drops</p><p class="verdict-sub">${scores.length} drop${scores.length === 1 ? '' : 's'} avaliado${scores.length === 1 ? '' : 's'}</p></div>
+    </div>
+  </div>
+
+  ${offenders(phases)}
+
+  <div class="panel rhythm">
+    <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">Dano a cada ${b.damageTimeline.bucketSeconds}s · faixas = fases · arraste ou role para dar zoom</p></div>
+    ${rail(phases, b, bi)}
+    <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
+  </div>
+
+  <div class="phases">
+    ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1)).join('\n')}
+  </div>
+
+  ${playersTable(ours)}
+</section>`
+}
+
+function kindCounts(phases: PhaseReport[]): string {
   const counts = new Map<string, number>()
   for (const p of phases) counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1)
-  return [...counts].map(([k, n]) => `${n} ${KIND[k]?.label.toLowerCase()}`).join(' · ') || 'nenhuma'
+  return ['attack', 'counter', 'defense', 'trade']
+    .filter((k) => counts.has(k))
+    .map((k) => {
+      const n = counts.get(k) ?? 0
+      return `<span class="kind-chip kind-${k}">${icon(KIND[k]?.icon ?? '')}${n} ${esc(n === 1 ? KIND[k]?.label : KIND[k]?.plural)}</span>`
+    })
+    .join('')
+}
+
+/** Who to talk to first: players with the most problems across all phases. */
+function offenders(phases: PhaseReport[]): string {
+  const tally = new Map<string, string[]>()
+  const add = (name: string, problem: string) => tally.set(name, [...(tally.get(name) ?? []), problem])
+  for (const p of phases) {
+    for (const r of p.attack?.players ?? []) {
+      if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) add(r.name, STATUS[r.status]?.label ?? r.status)
+      if (r.outlier) add(r.name, 'Fora do ponto')
+      if (r.wrongDirection) add(r.name, 'Direção errada')
+    }
+    for (const r of p.defense?.players ?? []) {
+      if (['late', 'early', 'notUsed'].includes(r.status)) add(r.name, `Defesa: ${STATUS[r.status]?.label.toLowerCase()}`)
+    }
+  }
+  const top = [...tally].sort((a, b) => b[1].length - a[1].length).slice(0, 6)
+  if (!top.length) return '<div class="callout good">Nenhum problema de execução detectado nas fases avaliadas.</div>'
+  return `<div class="panel offenders">
+    <div class="panel-head"><h2>Para conversar primeiro</h2><p class="hint">Jogadores com mais problemas na luta</p></div>
+    <ol class="offender-list">${top
+      .map(([name, problems]) => {
+        const counts = new Map<string, number>()
+        for (const p of problems) counts.set(p, (counts.get(p) ?? 0) + 1)
+        const why = [...counts].map(([k, n]) => `${esc(k)}${n > 1 ? ` ×${n}` : ''}`).join(' · ')
+        return `<li><span class="off-count">${problems.length}</span><span class="off-name">${esc(name)}</span><span class="off-why">${why}</span></li>`
+      })
+      .join('')}</ol>
+  </div>`
+}
+
+/** Phase markers above the rhythm chart; markers that would overlap go to the next row. */
+function rail(phases: PhaseReport[], b: BattleSummary, bi: number): string {
+  const MIN_GAP = 8
+  const lastLeftOfRow: number[] = []
+  const items = phases.map((p, pi) => {
+    const left = ((p.t - b.startT) / Math.max(1, b.endT - b.startT)) * 100
+    let row = lastLeftOfRow.findIndex((last) => left - last >= MIN_GAP)
+    if (row < 0) row = lastLeftOfRow.length
+    lastLeftOfRow[row] = left
+    return railItem(p, `b${bi}p${pi}`, left, row)
+  })
+  return `<div class="phase-rail" style="--rows:${Math.max(1, lastLeftOfRow.length)}">${items.join('')}</div>`
+}
+
+function railItem(p: PhaseReport, id: string, left: number, row: number): string {
+  const score = p.attack?.score
+  const tone = p.kind === 'defense' ? defenseTone(p.defense) : scoreTone(score)
+  const label = score != null ? pct(score) : (KIND[p.kind]?.label ?? '')
+  return `<a class="rail-item tone-${tone}" href="#${id}" style="--x:${left.toFixed(2)}%;--row:${row}" title="${esc(KIND[p.kind]?.label)} ${clock(p.at)}">${icon(KIND[p.kind]?.icon ?? '')}<span>${label}</span></a>`
+}
+
+// --- phases --------------------------------------------------------------------------------
+
+function renderPhase(p: PhaseReport, id: string, index: number): string {
+  const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
+  const problems = problemChips(p)
+  const facts: string[] = []
+  if (p.attack) {
+    facts.push(
+      `<span class="${p.attack.roleOrder.correct ? 't-good' : 't-bad'}">${p.attack.roleOrder.correct ? '✓ ordem correta' : '✕ ordem errada'}</span>`,
+    )
+    facts.push(`${p.attack.enemiesHit} inimigos atingidos`)
+    if (p.attack.spread80 != null) facts.push(`80% das miras em ${p.attack.spread80.toFixed(1)} m`)
+  }
+  if (p.defense) facts.push(`${p.defense.enemies.length} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
+
+  return `<details class="phase kind-${p.kind} reveal" id="${id}"${problems.count > 0 ? ' open' : ''}>
+  <summary>
+    <span class="phase-index">${String(index).padStart(2, '0')}</span>
+    <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}</span>
+    <span class="phase-time">${clock(p.at)}</span>
+    <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
+    <span class="phase-problems">${problems.html}</span>
+    ${p.attack ? ring(p.attack.score, 'sm') : '<span class="ring-spacer"></span>'}
+    <span class="chev" aria-hidden="true"></span>
+  </summary>
+  <div class="phase-body">
+    ${p.attack ? renderAttack(p.attack, id) : ''}
+    ${p.defense ? renderDefense(p.defense, id) : ''}
+  </div>
+</details>`
+}
+
+function problemChips(p: PhaseReport): { count: number; html: string } {
+  const counts = new Map<string, { n: number; tone: Tone }>()
+  const add = (label: string, tone: Tone) => counts.set(label, { n: (counts.get(label)?.n ?? 0) + 1, tone })
+  for (const r of p.attack?.players ?? []) {
+    if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) add(STATUS[r.status]?.label ?? r.status, STATUS[r.status]?.tone ?? 'bad')
+    if (r.outlier) add('Fora do ponto', 'warn')
+    if (r.wrongDirection) add('Direção errada', 'warn')
+  }
+  for (const r of p.defense?.players ?? []) {
+    if (['late', 'early', 'notUsed'].includes(r.status)) add(`Reação: ${STATUS[r.status]?.label.toLowerCase()}`, 'bad')
+  }
+  for (const g of p.defense?.groups ?? []) {
+    if (!g.ok && g.required > 1 && (p.defense?.players ?? []).some((x) => x.role === g.role)) add(`${g.label} separadas`, 'warn')
+  }
+  const count = [...counts.values()].reduce((s, c) => s + c.n, 0)
+  return {
+    count,
+    html: [...counts].map(([label, c]) => `<span class="badge tone-${c.tone}">${c.n} ${esc(label.toLowerCase())}</span>`).join(''),
+  }
+}
+
+function renderAttack(a: AttackReport, id: string): string {
+  const order = a.roleOrder.actual.map((g) => `<span class="order-step">${esc(g.label)}</span>`).join('<span class="order-arrow">›</span>')
+  const rows = a.players
+    .map((r) => {
+      const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
+      const flags = `${r.outlier ? '<span class="badge tone-warn">Fora do ponto</span>' : ''}${r.wrongDirection ? '<span class="badge tone-warn">Direção errada</span>' : ''}`
+      return `<tr>
+        <td><span class="swatch" style="--c:${r.color}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td>
+        <td class="dim">${esc(r.roleLabel)}</td>
+        <td class="num mono">${r.deltaMs == null ? '—' : signed(r.deltaMs)}</td>
+        <td class="num">${r.distanceToReference == null ? '—' : `${r.distanceToReference.toFixed(1)} m`}</td>
+        <td class="num">${r.directionErrorDeg == null ? '—' : `${Math.round(r.directionErrorDeg)}°`}</td>
+        <td class="num">${r.targetOverlap == null ? '—' : pct(r.targetOverlap)}</td>
+        <td class="num">${r.damage ? r.damage.toLocaleString('pt-BR') : '—'}</td>
+        <td><span class="badge tone-${s.tone}">${s.label}</span>${flags}${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td>
+      </tr>`
+    })
+    .join('')
+  return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}</div>
+  <div class="viz">
+    <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = explosão do Prisma · faixa = tarde demais</span></figcaption>
+      <div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></figure>
+    <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
+      <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
+  </div>
+  <div class="table-scroll"><table class="grid-table">
+    <thead><tr><th>Jogador</th><th>Função</th><th class="num">Δ explosão</th><th class="num">Dist.</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`
+}
+
+function renderDefense(d: DefenseReport, id: string): string {
+  const groups = d.groups
+    .filter((g) => d.players.some((p) => p.role === g.role))
+    .map((g) => `<span class="badge tone-${g.ok ? 'good' : 'warn'}">${esc(g.label)}: ${g.together}/${g.required} juntos</span>`)
+    .join('')
+  const guilds = [...new Set(d.enemies.map((e) => e.guild))].join(', ') || '?'
+  if (!d.players.length) {
+    return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido</div>
+    <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>`
+  }
+  const rows = d.players
+    .map((r) => {
+      const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
+      return `<tr><td><span class="swatch" style="--c:${r.color}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td><td class="dim">${esc(r.roleLabel)}</td>
+        <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
+    })
+    .join('')
+  return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido ${groups}</div>
+  <figure class="panel-inset"><figcaption>Reações <span class="hint">0 = início do engage inimigo · ▲ skills inimigas · ● reações</span></figcaption>
+    <div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${d.players.length + 1}" role="img" aria-label="Reações defensivas"></div></figure>
+  <div class="table-scroll"><table class="grid-table">
+    <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`
+}
+
+// --- players -------------------------------------------------------------------------------
+
+function playersTable(players: PlayerReport[]): string {
+  if (!players.length) return ''
+  const max = (f: (p: PlayerReport) => number) => Math.max(1, ...players.map(f))
+  const dmg = max((p) => p.metrics.damageToPlayers)
+  const heal = max((p) => p.metrics.healing)
+  const taken = max((p) => p.metrics.damageTaken)
+  const bar = (v: number, m: number, cls: string) =>
+    `<span class="bar ${cls}" style="--w:${((v / m) * 100).toFixed(1)}%"></span><span class="bar-val">${v ? Math.round(v).toLocaleString('pt-BR') : '—'}</span>`
+  const rows = players
+    .map(
+      (p) => `<tr>
+      <td data-v="${esc(p.name)}"><b>${esc(p.name)}</b>${p.hasApp ? ' <span class="badge tone-accent">app</span>' : ''}<div class="sub">${esc(p.weapon ?? '?')}</div></td>
+      <td class="dim" data-v="${esc(p.attackRole ?? p.defenseRole ?? '')}">${esc(p.attackRole ?? p.defenseRole ?? '—')}</td>
+      <td class="num barcell" data-v="${p.metrics.damageToPlayers}">${bar(p.metrics.damageToPlayers, dmg, 'b-dealt')}</td>
+      <td class="num barcell" data-v="${p.metrics.healing}">${bar(p.metrics.healing, heal, 'b-heal')}</td>
+      <td class="num barcell" data-v="${p.metrics.damageTaken}">${bar(p.metrics.damageTaken, taken, 'b-taken')}</td>
+      <td class="num" data-v="${p.metrics.ccTotalSeconds}">${p.metrics.ccTotalSeconds ? p.metrics.ccTotalSeconds.toFixed(1) : '—'}</td>
+      <td class="num" data-v="${p.metrics.pierceApplications}">${p.metrics.pierceApplications || '—'}</td>
+      <td class="num" data-v="${p.metrics.pushesCaused}">${p.metrics.pushesCaused || '—'}</td>
+      <td class="num" data-v="${p.metrics.kills}">${p.metrics.kills || '—'}</td>
+      <td class="num" data-v="${p.metrics.deaths}">${p.metrics.deaths || '—'}${p.metrics.knockedDown ? `<span class="sub-inline"> +${p.metrics.knockedDown} kd</span>` : ''}</td>
+      <td class="num ${p.metrics.coverage < 0.5 ? 't-warn' : ''}" data-v="${p.metrics.coverage}">${pct(p.metrics.coverage)}</td>
+    </tr>`,
+    )
+    .join('')
+  return `<div class="panel players reveal">
+  <div class="panel-head"><h2>Aliados na luta</h2><p class="hint">Clique no cabeçalho para ordenar</p></div>
+  <div class="table-scroll"><table class="grid-table sortable">
+    <thead><tr><th data-sort="text">Jogador</th><th data-sort="text">Função</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num">Recebido</th>
+    <th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Pierce</th><th class="num" data-sort="num">Puxões</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th><th class="num" data-sort="num">Cobertura</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>
+</div>`
+}
+
+// --- bits ----------------------------------------------------------------------------------
+
+function ring(score: number | null | undefined, size: 'sm' | 'lg'): string {
+  if (score == null) return `<span class="ring ring-${size} tone-neutral" style="--p:0"><span>—</span></span>`
+  return `<span class="ring ring-${size} tone-${scoreTone(score)}" style="--p:${Math.round(score * 100)}" role="img" aria-label="Execução ${pct(score)}"><span>${Math.round(score * 100)}<small>%</small></span></span>`
+}
+
+function scoreTone(score: number | null | undefined): Tone {
+  if (score == null) return 'neutral'
+  return score >= 0.8 ? 'good' : score >= 0.5 ? 'warn' : 'bad'
+}
+
+function defenseTone(d: DefenseReport | null): Tone {
+  if (!d?.players.length) return 'neutral'
+  return d.players.every((p) => p.status === 'ok') && d.groups.every((g) => g.ok || g.required <= 1) ? 'good' : 'bad'
 }
 
 function sourcesNote(sources: InputSource[]): string {
   const notes = sources.flatMap((s) => {
     const out: string[] = []
-    const r = s.recording
-    const anomalies = r ? Object.entries(r.anomalies) : []
+    const anomalies = s.recording ? Object.entries(s.recording.anomalies) : []
     if (anomalies.length) {
       out.push(
         `${esc(s.file)}: eventos rejeitados pela validação (${anomalies.map(([k, v]) => `${k}=${v}`).join(', ')}). Rode <code>pnpm ang validate</code>.`,
@@ -74,227 +380,393 @@ function sourcesNote(sources: InputSource[]): string {
     if (s.rejected) out.push(`${esc(s.file)}: ${s.rejected} eventos rejeitados.`)
     return out
   })
-  return notes.length ? `<div class="note">${notes.map((n) => `<p>${n}</p>`).join('')}</div>` : ''
+  return notes.length ? `<div class="callout warn">${notes.map((n) => `<p>${n}</p>`).join('')}</div>` : ''
 }
 
-function renderBattle(b: BattleSummary): string {
-  const ours = b.players.filter((p) => p.friendly)
-  return `<section>
-  <h2>Mapa ${esc(b.cluster ?? '?')} <span class="muted">· ${time(b.start)}–${time(b.end)} · ${b.durationSeconds}s</span></h2>
-  <p class="muted">Gravadores: ${b.recorders.map((r) => esc(r.name)).join(', ')} · ${b.stats.mergedEvents.toLocaleString('pt-BR')} eventos consolidados
-  (${b.stats.corroborated.toLocaleString('pt-BR')} vistos por 2+ gravadores) · ${b.engagements.length} engajamento(s)</p>
-  ${b.engagements
-    .map(
-      (
-        e,
-      ) => `<h3>Engajamento #${e.index} <span class="muted">· ${time(e.start)} · ${e.durationSeconds}s · vs ${esc(e.opponents.join(', ') || '?')}</span></h3>
-      ${e.phases.length ? e.phases.map(renderPhase).join('\n') : '<p class="muted">Nenhuma rajada coordenada detectada.</p>'}`,
-    )
-    .join('\n')}
-  ${playersTable(ours)}
-</section>`
+function emptyState(report: BattleReport): string {
+  return `<section class="empty"><h1>Nenhum combate entre jogadores</h1>
+  <p>As gravações cobrem ${report.battles.length} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira a guilda/aliança em <code>configs/comps</code> e se a gravação começou antes da luta.</p></section>`
 }
 
-function renderPhase(p: PhaseReport): string {
-  const kind = KIND[p.kind] ?? { label: p.kind, cls: '' }
-  const score = p.attack?.score
-  return `<article class="phase ${kind.cls}">
-  <div class="phase-head">
-    <div><span class="kind ${kind.cls}">${kind.label}</span> <b>${time(p.at)}</b>
-      ${p.labelSource === 'auto' ? '<span class="muted small">classificação automática</span>' : ''}</div>
-    ${score != null ? `<div class="score ${score >= 0.8 ? 'ok' : score >= 0.5 ? 'warn' : 'bad'}">${pct(score)}</div>` : ''}
-  </div>
-  ${p.attack ? renderAttack(p.attack) : ''}
-  ${p.defense ? renderDefense(p.defense) : ''}
-</article>`
-}
-
-function renderAttack(a: AttackReport): string {
-  const order = a.roleOrder.actual.map((g) => `<span class="chip">${esc(g.label)}</span>`).join('<span class="arrow">→</span>')
-  return `<p class="sequence">Ordem real: ${order || '—'} <span class="${a.roleOrder.correct ? 'ok-text' : 'bad-text'}">${a.roleOrder.correct ? '✓ ordem correta' : '✗ ordem errada'}</span>
-  · ${a.enemiesHit} inimigos atingidos · ${a.damage.toLocaleString('pt-BR')} de dano${a.spread80 != null ? ` · 80% das miras em ${a.spread80.toFixed(1)} m` : ''}</p>
-  <div class="viz">${timeline(a)}${aimMap(a)}</div>
-  <table>
-    <thead><tr><th>Jogador</th><th>Função</th><th>Skill</th><th class="num">Δ explosão</th><th class="num">Dist. ponto</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
-    <tbody>${a.players
-      .map((r) => {
-        const s = STATUS[r.status] ?? { label: r.status, cls: '' }
-        const flags = [
-          r.outlier ? '<span class="badge warn">Fora do ponto</span>' : '',
-          r.wrongDirection ? '<span class="badge warn">Direção errada</span>' : '',
-        ].join('')
-        return `<tr>
-      <td><b>${esc(r.name)}</b></td>
-      <td><span class="dot" style="--c:${r.color}"></span>${esc(r.roleLabel)}</td>
-      <td class="mono">${esc(r.spell ?? '—')}</td>
-      <td class="num mono">${r.deltaMs == null ? '—' : signed(r.deltaMs)}</td>
-      <td class="num">${r.distanceToReference == null ? '—' : `${r.distanceToReference.toFixed(1)} m`}</td>
-      <td class="num">${r.directionErrorDeg == null ? '—' : `${Math.round(r.directionErrorDeg)}°`}</td>
-      <td class="num">${r.targetOverlap == null ? '—' : pct(r.targetOverlap)}</td>
-      <td class="num">${r.damage ? r.damage.toLocaleString('pt-BR') : '—'}</td>
-      <td><span class="badge ${s.cls}">${s.label}</span>${flags}${r.issues.length ? `<div class="issue">${r.issues.map(esc).join('<br>')}</div>` : ''}</td>
-    </tr>`
-      })
-      .join('')}</tbody>
-  </table>`
-}
-
-function timeline(a: AttackReport): string {
-  const lanes = a.players
-  const times = lanes.flatMap((r) => [r.castMs, r.effectMs].filter((t): t is number => t != null))
-  const anchorMs = lanes.find((r) => r.status === 'anchor' && r.effectMs != null)?.effectMs ?? null
-  const minT = Math.min(0, ...times) - 300
-  const maxT = Math.max(0, ...times, anchorMs ?? 0) + 400
-  const width = 620
-  const labelW = 110
-  const laneH = 18
-  const top = 22
-  const height = top + lanes.length * laneH + 8
-  const x = (t: number) => labelW + ((t - minT) / Math.max(1, maxT - minT)) * (width - labelW - 10)
-  const ticks: string[] = []
-  for (let t = Math.ceil(minT / 500) * 500; t <= maxT; t += 500) {
-    ticks.push(
-      `<line x1="${x(t)}" x2="${x(t)}" y1="${top - 4}" y2="${height - 4}" class="grid"/><text x="${x(t)}" y="${top - 8}" class="tick">${(t / 1000).toFixed(1)}s</text>`,
-    )
-  }
-  const anchor =
-    anchorMs != null
-      ? `<rect x="${x(anchorMs - 500)}" y="${top - 2}" width="${x(anchorMs) - x(anchorMs - 500)}" height="${height - top - 2}" class="deadline"/><line x1="${x(anchorMs)}" x2="${x(anchorMs)}" y1="${top - 4}" y2="${height - 4}" class="anchor"/>`
-      : ''
-  const rows = lanes.map((r, i) => {
-    const y = top + i * laneH + laneH / 2
-    const cls = STATUS[r.status]?.cls ?? ''
-    const cast =
-      r.castMs != null
-        ? `<path d="M${x(r.castMs)},${y - 5} l4,5 l-4,5 l-4,-5z" class="cast"><title>cast ${signed(r.castMs)}</title></path>`
-        : ''
-    const effect =
-      r.effectMs != null
-        ? `<circle cx="${x(r.effectMs)}" cy="${y}" r="5.5" fill="${r.color}" class="first ${cls}"><title>${esc(r.name)} · ${esc(r.spell ?? '')}</title></circle>`
-        : ''
-    return `<text x="${labelW - 8}" y="${y + 4}" class="lane-label" text-anchor="end">${esc(trunc(r.name, 14))}</text><line x1="${labelW}" x2="${width - 10}" y1="${y}" y2="${y}" class="lane ${r.castMs == null ? 'missing-lane' : ''}"/>${cast}${effect}`
-  })
-  return `<figure><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Linha do tempo">${ticks.join('')}${anchor}${rows.join('')}</svg>
-  <figcaption><span>◇ cast</span><span>● 1º efeito no inimigo</span>${anchorMs != null ? '<span class="anchor-text">| explosão do prisma (faixa = últimos 500 ms)</span>' : ''}</figcaption></figure>`
-}
-
-function aimMap(a: AttackReport): string {
-  const ref = a.reference
-  const aims = a.players.filter((r) => r.aim)
-  if (!ref || !aims.length) return '<figure class="map empty"><p class="muted">Sem posições de mira neste drop.</p></figure>'
-  const size = 220
-  const range = Math.max(8, ...aims.map((r) => Math.hypot((r.aim?.[0] ?? 0) - ref[0], (r.aim?.[1] ?? 0) - ref[1]))) * 1.15
-  const scale = size / 2 / range
-  const px = (v: number, c: number) => size / 2 + (v - c) * scale
-  const dots = aims
-    .map((r) => {
-      const [ax, ay] = r.aim as [number, number]
-      const cls = r.outlier || r.wrongDirection ? 'bad' : ''
-      return `<circle cx="${px(ax, ref[0]).toFixed(1)}" cy="${(size - px(ay, ref[1])).toFixed(1)}" r="4.5" fill="${r.color}" class="aim ${cls}"><title>${esc(r.name)} · ${r.distanceToReference?.toFixed(1)} m</title></circle>`
-    })
-    .join('')
-  return `<figure class="map"><svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Mapa das miras">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${(6 * scale).toFixed(1)}" class="ring"/>
-    <line x1="${size / 2 - 6}" x2="${size / 2 + 6}" y1="${size / 2}" y2="${size / 2}" class="cross"/><line y1="${size / 2 - 6}" y2="${size / 2 + 6}" x1="${size / 2}" x2="${size / 2}" class="cross"/>
-    ${dots}</svg><figcaption><span>+ ponto do drop · círculo = 6 m</span></figcaption></figure>`
-}
-
-function renderDefense(d: DefenseReport): string {
-  const groups = d.groups
-    .filter((g) => d.players.some((p) => p.role === g.role))
-    .map((g) => `<span class="chip ${g.ok ? '' : 'bad-chip'}">${esc(g.label)}: ${g.together}/${g.required} juntos</span>`)
-    .join(' ')
-  const rows = d.players
-    .map((r) => {
-      const s = STATUS[r.status] ?? { label: r.status, cls: '' }
-      return `<tr><td><b>${esc(r.name)}</b></td><td><span class="dot" style="--c:${r.color}"></span>${esc(r.roleLabel)}</td><td class="mono">${esc(r.spell ?? '—')}</td>
-          <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge ${s.cls}">${s.label}</span>${r.issues.length ? `<div class="issue">${r.issues.map(esc).join('<br>')}</div>` : ''}</td></tr>`
-    })
-    .join('')
-  return `<p class="sequence">Rajada inimiga: ${d.enemies.length} jogadores (${esc([...new Set(d.enemies.map((e) => e.guild))].join(', '))}) ·
-  ${d.ourPlayersHit} aliados atingidos · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido ${groups}</p>
-  ${
-    d.players.length
-      ? `<table><thead><tr><th>Jogador</th><th>Reação</th><th>Skill</th><th class="num">Momento</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`
-      : '<p class="muted">Nenhum jogador com função defensiva da comp estava na luta.</p>'
-  }`
-}
-
-function playersTable(players: PlayerReport[]): string {
-  if (!players.length) return ''
-  return `<details open><summary>Aliados (${players.length})</summary>
-  <table class="metrics">
-    <thead><tr><th>Jogador</th><th>Função</th><th class="num">Dano</th><th class="num">Cura</th><th class="num">Recebido</th><th class="num">CC (s)</th><th class="num">Pierce</th>
-    <th class="num">Puxões</th><th class="num">K / D / KD</th><th class="num">Poções</th><th class="num">Cobertura</th></tr></thead>
-    <tbody>${players
-      .map(
-        (
-          p,
-        ) => `<tr><td><b>${esc(p.name)}</b>${p.hasApp ? ' <span class="badge app">app</span>' : ''}<div class="muted small">${esc(p.weapon ?? '?')}</div></td>
-      <td>${esc(p.attackRole ?? p.defenseRole ?? '—')}</td>
-      <td class="num">${int(p.metrics.damageToPlayers)}</td><td class="num">${int(p.metrics.healing)}</td><td class="num">${int(p.metrics.damageTaken)}</td>
-      <td class="num">${p.metrics.ccTotalSeconds ? p.metrics.ccTotalSeconds.toFixed(1) : '—'}</td><td class="num">${p.metrics.pierceApplications || '—'}</td><td class="num">${p.metrics.pushesCaused || '—'}</td>
-      <td class="num">${p.metrics.kills} / ${p.metrics.deaths} / ${p.metrics.knockdowns}</td><td class="num">${p.metrics.potions || '—'}</td>
-      <td class="num ${p.metrics.coverage < 0.5 ? 'warn-text' : ''}">${pct(p.metrics.coverage)}</td></tr>`,
-      )
-      .join('')}</tbody>
-  </table>
-  <p class="muted small">CC = soma nominal das durações do spells.xml (antes de diminishing returns e cleanses). Cobertura = parte da luta em que algum gravador via o jogador.</p>
-</details>`
-}
-
-const kpi = (label: string, value: string, sub: string) =>
-  `<div class="kpi"><span>${label}</span><b>${value}</b><small>${esc(sub)}</small></div>`
 const pct = (v: number) => `${Math.round(v * 100)}%`
-const int = (v: number) => (v ? Math.round(v).toLocaleString('pt-BR') : '—')
 const signed = (ms: number) =>
   `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(ms) >= 1000 ? `${(Math.abs(ms) / 1000).toFixed(2)}s` : `${Math.round(Math.abs(ms))}ms`}`
-const time = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR')
-const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR')
+const date = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
+const duration = (s: number) => `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 function esc(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c)
 }
 
+/** JSON safe to inline in a <script> element. */
+function json(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c')
+}
+
+// --- client --------------------------------------------------------------------------------
+
+const CLIENT_JS = String.raw`
+(() => {
+  const data = JSON.parse(document.getElementById('report-data').textContent);
+  const phases = new Map();
+  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, p);
+  const root = document.documentElement;
+  const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', down: 'Derrubado', uncovered: 'Sem cobertura', anchor: 'Âncora' };
+  const BAD = new Set(['late', 'missed', 'notUsed']);
+  const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
+  const charts = [];
+
+  function theme() {
+    return {
+      text: css('--text'), text2: css('--text-2'), text3: css('--text-3'), line: css('--line'), grid: css('--grid'),
+      surface: css('--surface'), inset: css('--bg-2'), accent: css('--accent'), bad: css('--bad'),
+      dealt: css('--series-1'), taken: css('--series-2'), font: css('--font-body'), display: css('--font-display'),
+    };
+  }
+
+  function base(t) {
+    return {
+      backgroundColor: 'transparent',
+      textStyle: { fontFamily: t.font, color: t.text2 },
+      animationDuration: 500, animationEasing: 'quarticOut',
+      tooltip: { backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.text, fontFamily: t.font, fontSize: 12 }, extraCssText: 'box-shadow:none;border-radius:6px' },
+    };
+  }
+
+  const axis = (t, extra) => Object.assign({
+    axisLine: { lineStyle: { color: t.line } }, axisTick: { show: false },
+    axisLabel: { color: t.text3, fontFamily: t.font, fontSize: 11 }, splitLine: { lineStyle: { color: t.grid } },
+  }, extra);
+
+  function rhythm(el, battle, t) {
+    const n = battle.timeline.dealt.length, step = battle.timeline.bucketSeconds;
+    const x = Array.from({ length: n }, (_, i) => i * step);
+    const near = (sec) => Math.max(0, Math.min(n - 1, Math.round(sec / step))) * step;
+    const bands = battle.phases.map((p) => [
+      { xAxis: String(near(p.startSec - 2)), itemStyle: { color: p.kind === 'defense' ? 'rgba(236,131,90,0.12)' : 'rgba(224,184,90,0.12)' } },
+      { xAxis: String(near(p.endSec + 2)) },
+    ]);
+    return Object.assign(base(t), {
+      grid: { left: 56, right: 18, top: 36, bottom: 56 },
+      legend: { top: 0, left: 0, textStyle: { color: t.text2, fontFamily: t.font }, itemWidth: 16, itemHeight: 3, icon: 'rect' },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.text3 } }, valueFormatter: (v) => Math.round(v).toLocaleString('pt-BR') }),
+      xAxis: axis(t, { type: 'category', data: x.map(String), boundaryGap: false, splitLine: { show: false },
+        axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => { const s = Number(v); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } } }),
+      yAxis: axis(t, { type: 'value', axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v } }),
+      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 14, bottom: 8, borderColor: 'transparent', backgroundColor: 'transparent', fillerColor: 'rgba(128,140,160,0.14)',
+        handleSize: '90%', handleStyle: { color: t.text3, borderColor: 'transparent' }, moveHandleSize: 0, showDetail: false,
+        dataBackground: { lineStyle: { color: t.line, width: 1 }, areaStyle: { color: t.grid, opacity: 0.6 } },
+        selectedDataBackground: { lineStyle: { color: t.text3, width: 1 }, areaStyle: { color: t.line, opacity: 0.6 } } }],
+      series: [
+        { name: 'Dano causado', type: 'line', data: battle.timeline.dealt, showSymbol: false, lineStyle: { width: 2, color: t.dealt }, itemStyle: { color: t.dealt }, areaStyle: { color: t.dealt, opacity: 0.12 },
+          markArea: { silent: true, label: { show: false }, data: bands } },
+        { name: 'Dano recebido', type: 'line', data: battle.timeline.taken, showSymbol: false, lineStyle: { width: 2, color: t.taken }, itemStyle: { color: t.taken } },
+      ],
+    });
+  }
+
+  // Lanes (one per player, top to bottom) with points at ms offsets; used by drop and defense charts.
+  function lanesChart(t, lanes, points, opts) {
+    const names = lanes.map((l) => l.name);
+    const statusOf = Object.fromEntries(lanes.map((l) => [l.name, l.status]));
+    const xs = points.map((p) => p.x).concat(opts.marks.map((m) => m.x)).concat(opts.bands.flatMap((b) => [b[0], b[1]]));
+    const min = Math.floor((Math.min(-500, ...xs) - 250) / 500) * 500, max = Math.ceil((Math.max(500, ...xs) + 250) / 500) * 500;
+    return Object.assign(base(t), {
+      grid: { left: 140, right: 22, top: 26, bottom: 26 },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data.tip }),
+      xAxis: axis(t, { type: 'value', min, max, interval: 500, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
+      yAxis: axis(t, { type: 'category', data: names, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
+        axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => BAD.has(statusOf[v]) ? '{bad|' + v + '}' : (statusOf[v] === 'uncovered' || statusOf[v] === 'down') ? '{muted|' + v + '}' : v,
+          rich: { bad: { color: t.bad, fontWeight: 600, fontSize: 12, fontFamily: t.font }, muted: { color: t.text3, fontSize: 12, fontFamily: t.font } } } }),
+      series: [
+        { type: 'scatter', name: 'cast', symbol: 'diamond', symbolSize: 11, z: 3,
+          data: points.filter((p) => p.kind === 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, itemStyle: { color: t.inset, borderColor: t.text2, borderWidth: 1.5 } })) },
+        { type: 'scatter', name: 'efeito', symbolSize: 13, z: 4,
+          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, symbol: p.kind === 'enemy' ? 'triangle' : 'circle',
+            itemStyle: { color: p.color, borderColor: p.bad ? t.bad : t.inset, borderWidth: p.bad ? 2.5 : 2 } })),
+          markLine: { silent: true, symbol: 'none', label: { color: t.accent, fontFamily: t.display, fontSize: 11, fontWeight: 600, formatter: (p) => p.name, position: 'start' }, lineStyle: { color: t.accent, width: 2, type: 'solid' },
+            data: opts.marks.map((m) => ({ xAxis: m.x, name: m.label })) },
+          markArea: { silent: true, itemStyle: { color: opts.bandColor }, label: { color: t.text3, fontSize: 10, position: 'insideBottom' },
+            data: opts.bands.map((b) => [{ xAxis: b[0], name: b[2] || '' }, { xAxis: b[1] }]) } },
+      ],
+    });
+  }
+
+  function timeline(el, phase, t) {
+    const a = phase.attack;
+    const anchor = a.players.find((r) => r.status === 'anchor' && r.effectMs != null);
+    const ref = anchor ? anchor.effectMs : 0;
+    const lanes = a.players.map((r) => ({ name: r.name, status: r.status }));
+    const points = [];
+    for (const r of a.players) {
+      const detail = '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da explosão' : '')
+        + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.join('<br>') + '</span>' : '');
+      if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
+      if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
+    }
+    return lanesChart(t, lanes, points, { marks: anchor ? [{ x: 0, label: 'Explosão' }] : [], bands: anchor ? [[-500, 0, 'tarde demais']] : [], bandColor: 'rgba(208,59,59,0.14)' });
+  }
+
+  function defense(el, phase, t) {
+    const d = phase.defense;
+    const lanes = [{ name: 'Inimigos', status: '' }].concat(d.players.map((r) => ({ name: r.name, status: r.status })));
+    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + e.name + '</b> · ' + e.guild + '<br>' + e.spell + ' · ' + fmtMs(e.offsetMs) }));
+    for (const r of d.players) {
+      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
+    }
+    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
+  }
+
+  function radar(el, phase, t) {
+    const a = phase.attack;
+    if (!a.reference) return null;
+    const LIMIT = 6;
+    const R = LIMIT * 2.5; // display radius (m); farther aims are pinned to the edge
+    const pts = a.players.filter((r) => r.aim).map((r) => {
+      const dx = r.aim[0] - a.reference[0], dy = r.aim[1] - a.reference[1];
+      const d = Math.hypot(dx, dy);
+      const pinned = d > R;
+      const k = pinned ? (R * 0.94) / d : 1;
+      const bad = r.outlier || r.wrongDirection;
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      return {
+        value: [dx * k, dy * k],
+        symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 14 : 12,
+        tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
+        itemStyle: { color: r.color, borderColor: bad ? t.bad : t.inset, borderWidth: bad ? 2.5 : 1.5 },
+        label: { show: bad, formatter: r.name + (pinned ? ' · ' + Math.round(d) + ' m' : ''), color: t.text, fontSize: 11, fontFamily: t.font,
+          position: dx * k > R * 0.3 ? 'left' : 'right' },
+      };
+    });
+    const far = R * 1.06;
+    const circle = (r) => Array.from({ length: 73 }, (_, i) => [r * Math.cos((i / 72) * 2 * Math.PI), r * Math.sin((i / 72) * 2 * Math.PI)]);
+    const ringLine = (r, kind) => ({ type: 'line', data: circle(r), showSymbol: false, silent: true, z: 1,
+      lineStyle: { color: kind === 'limit' ? t.bad : t.line, width: 1, type: kind === 'limit' ? 'dashed' : 'solid', opacity: kind === 'limit' ? 0.8 : kind === 'inner' ? 0.6 : 1 } });
+    const cross = [[[-R, 0], [R, 0]], [[0, -R], [0, R]]].map((d) => ({ type: 'line', data: d, showSymbol: false, silent: true, lineStyle: { color: t.grid, width: 1 } }));
+    return Object.assign(base(t), {
+      grid: { left: 6, right: 6, top: 6, bottom: 6 },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
+      xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
+      series: [...cross, ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'), ringLine(R, 'edge'),
+        { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: 'path://M0,-6L1.5,-1.5L6,0L1.5,1.5L0,6L-1.5,1.5L-6,0L-1.5,-1.5Z', symbolSize: 18, z: 3 },
+        { type: 'scatter', data: pts, z: 4 }],
+    });
+  }
+
+  const BUILDERS = { rhythm, timeline, defense, radar };
+
+  function render() {
+    for (const c of charts.splice(0)) c.dispose();
+    const t = theme();
+    for (const el of document.querySelectorAll('[data-chart]')) {
+      const details = el.closest('details');
+      if (details && !details.open) continue;
+      const kind = el.dataset.chart;
+      const source = kind === 'rhythm' ? data.battles[Number(el.dataset.battle)] : phases.get(el.dataset.phase);
+      if (!source) continue;
+      const option = BUILDERS[kind](el, source, t);
+      if (!option) { el.innerHTML = '<p class="chart-empty">Sem posições de mira neste drop.</p>'; continue; }
+      const chart = echarts.init(el, null, { renderer: 'svg' });
+      chart.setOption(option);
+      charts.push(chart);
+    }
+  }
+
+  // Charts inside collapsed phases are drawn when opened.
+  for (const d of document.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) render(); });
+  window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
+
+  const saved = (() => { try { return localStorage.getItem('ang-theme'); } catch { return null; } })();
+  if (saved) root.dataset.theme = saved;
+  document.querySelector('.theme-toggle')?.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('ang-theme', root.dataset.theme); } catch {}
+    render();
+  });
+
+  // Sortable tables.
+  for (const table of document.querySelectorAll('table.sortable')) {
+    table.querySelectorAll('th').forEach((th, col) => th.addEventListener('click', () => {
+      const tbody = table.tBodies[0];
+      const dir = th.dataset.dir === 'desc' ? 'asc' : 'desc';
+      table.querySelectorAll('th').forEach((h) => delete h.dataset.dir);
+      th.dataset.dir = dir;
+      const num = th.dataset.sort === 'num';
+      const rows = [...tbody.rows].sort((a, b) => {
+        const va = a.cells[col].dataset.v ?? a.cells[col].textContent, vb = b.cells[col].dataset.v ?? b.cells[col].textContent;
+        const cmp = num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'pt-BR');
+        return dir === 'asc' ? cmp : -cmp;
+      });
+      tbody.append(...rows);
+    }));
+  }
+
+  render();
+})();
+`
+
 const CSS = `
-:root{--bg:#f6f5f2;--panel:#fff;--text:#1d1f24;--muted:#6b6f78;--line:#e3e1dc;--grid:#ecebe7;--ok:#2f8f5b;--warn:#c27c12;--bad:#c8423b;--anchor:#3f7fd1;--band:rgba(200,66,59,.08);--attack:#3f7fd1;--defense:#c8423b;--trade:#8a6bd1}
-@media (prefers-color-scheme:dark){:root{--bg:#121316;--panel:#1b1d22;--text:#e8e8ea;--muted:#9a9ea8;--line:#2b2e35;--grid:#24272d;--ok:#4cc382;--warn:#e7a43a;--bad:#ef6a62;--anchor:#6aa8f0;--band:rgba(239,106,98,.12);--attack:#6aa8f0;--defense:#ef6a62;--trade:#a98ef0}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-.wrap{max-width:1120px;margin:0 auto;padding:0 16px}header{padding-top:28px}
-.eyebrow{color:var(--muted);margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
-h1{font-size:28px;margin:4px 0 18px}h2{font-size:20px;margin:0 0 4px}h3{font-size:16px;margin:22px 0 8px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column}
-.kpi span{color:var(--muted);font-size:12px}.kpi b{font-size:24px;font-variant-numeric:tabular-nums}.kpi small{color:var(--muted)}
-.note{margin-top:16px;border-left:3px solid var(--warn);background:var(--panel);padding:8px 14px;border-radius:0 8px 8px 0}.note p{margin:4px 0}
-section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:20px 0}
-.phase{border:1px solid var(--line);border-left:4px solid var(--attack);border-radius:8px;padding:12px 14px;margin:12px 0}
-.phase.defense{border-left-color:var(--defense)}.phase.trade{border-left-color:var(--trade)}
-.phase-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.kind{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--attack)}.kind.defense{color:var(--defense)}.kind.trade{color:var(--trade)}
-.score{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}.score.ok{color:var(--ok)}.score.warn{color:var(--warn)}.score.bad{color:var(--bad)}
-.sequence{margin:8px 0}.chip{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:12px}.bad-chip{border-color:var(--bad);color:var(--bad)}
-.arrow{color:var(--muted);margin:0 4px}
-.viz{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px;align-items:start}
-figure{margin:6px 0}svg{width:100%;height:auto;display:block}
-.map svg{background:var(--bg);border-radius:8px}.map.empty{display:flex;align-items:center;justify-content:center;min-height:120px}
-.grid{stroke:var(--grid)}.tick{fill:var(--muted);font-size:10px;text-anchor:middle}
-.lane{stroke:var(--line)}.missing-lane{stroke:var(--bad);stroke-dasharray:3 4;opacity:.6}
-.lane-label{fill:var(--text);font-size:11px}.anchor{stroke:var(--anchor);stroke-width:2}.deadline{fill:var(--band)}
-.first{stroke:var(--panel);stroke-width:2}.first.bad{stroke:var(--bad)}.first.warn{stroke:var(--warn)}
-.cast{fill:none;stroke:var(--muted);stroke-width:1.5}.ring{fill:none;stroke:var(--line);stroke-dasharray:4 4}.cross{stroke:var(--text)}
-.aim{stroke:var(--panel);stroke-width:1.5}.aim.bad{stroke:var(--bad);stroke-width:2.5}
-figcaption{display:flex;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:12px}.anchor-text{color:var(--anchor)}
-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;border-bottom:1px solid var(--line);padding:6px 8px}
-td{border-bottom:1px solid var(--line);padding:6px 8px;vertical-align:top}.num{text-align:right;font-variant-numeric:tabular-nums}
-.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}.muted{color:var(--muted)}.small{font-size:12px}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
-.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;font-weight:600;margin-right:4px}
-.badge.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}.badge.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
-.badge.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}.badge.anchor{color:var(--anchor);background:color-mix(in srgb,var(--anchor) 14%,transparent)}
-.badge.muted-badge{color:var(--muted);background:var(--grid)}.badge.app{color:var(--anchor);background:color-mix(in srgb,var(--anchor) 12%,transparent)}
-.issue{color:var(--muted);font-size:12px;margin-top:2px}.ok-text{color:var(--ok)}.bad-text{color:var(--bad)}.warn-text{color:var(--warn)}
-details{margin-top:18px}summary{cursor:pointer;font-weight:600}code{font-size:12px;background:var(--grid);padding:1px 4px;border-radius:4px}
-@media (max-width:760px){.viz{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+:root{
+  --font-display:"Chakra Petch","Bahnschrift","Segoe UI",sans-serif;
+  --font-body:"Barlow","Segoe UI",system-ui,sans-serif;
+  --bg:oklch(0.17 0.014 262);--bg-2:oklch(0.19 0.015 262);--surface:oklch(0.215 0.016 262);--surface-2:oklch(0.25 0.017 262);
+  --line:oklch(0.34 0.018 262);--grid:oklch(0.27 0.015 262);
+  --text:oklch(0.95 0.008 262);--text-2:oklch(0.80 0.014 262);--text-3:oklch(0.63 0.016 262);
+  --accent:oklch(0.80 0.12 82);
+  --good:#2fbf4f;--warn:#fab219;--bad:#f06262;--neutral:oklch(0.63 0.016 262);
+  --series-1:#3987e5;--series-2:#d95926;
+  --radius:10px;--cut:10px;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:oklch(0.965 0.006 85);--bg-2:oklch(0.945 0.007 85);--surface:oklch(0.99 0.003 85);--surface-2:oklch(0.95 0.006 85);
+  --line:oklch(0.85 0.01 262);--grid:oklch(0.92 0.008 262);
+  --text:oklch(0.22 0.02 262);--text-2:oklch(0.38 0.02 262);--text-3:oklch(0.52 0.018 262);
+  --accent:oklch(0.62 0.13 75);
+  --good:#0a8a0a;--warn:#a86a00;--bad:#c22f2f;--neutral:oklch(0.52 0.018 262);
+  --series-1:#2a78d6;--series-2:#eb6834;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--text);font:15px/1.5 var(--font-body);font-variant-numeric:tabular-nums;
+  background:radial-gradient(1200px 500px at 85% -10%,color-mix(in oklch,var(--accent) 7%,transparent),transparent 60%),var(--bg)}
+h1,h2,.eyebrow,.kind-tag,.kind-chip,.phase-index,.phase-time,.ring,.label,.order-step,.off-count,.brand,th{font-family:var(--font-display)}
+a{color:inherit}
+code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
+.ico{width:15px;height:15px;fill:currentColor;flex:none}
+.dim{color:var(--text-3)}.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:13px}
+.t-good{color:var(--good)}.t-bad{color:var(--bad)}.t-warn{color:var(--warn)}
+
+.topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px clamp(16px,4vw,48px);
+  background:color-mix(in oklch,var(--bg) 86%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--grid)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px}
+.brand-mark{width:14px;height:14px;background:var(--accent);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.brand .sep{color:var(--text-3)}.brand-sub{color:var(--accent)}
+.theme-toggle{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);background:transparent;border:1px solid var(--line);
+  padding:6px 12px;border-radius:6px;cursor:pointer}
+.theme-toggle:hover{color:var(--text);border-color:var(--text-3)}
+.theme-toggle:focus-visible,.phase>summary:focus-visible,.rail-item:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,4vw,40px) clamp(16px,4vw,48px) 64px}
+.battle+.battle{margin-top:64px}
+
+.hero{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end;padding-bottom:28px;border-bottom:1px solid var(--grid);margin-bottom:28px}
+.eyebrow{margin:0 0 6px;color:var(--accent);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;letter-spacing:-.01em}
+h1 .dim{font-weight:500;font-size:.55em;letter-spacing:.02em;margin-left:6px}
+.meta{list-style:none;display:flex;flex-wrap:wrap;gap:6px 22px;padding:0;margin:16px 0 0;color:var(--text-2);font-size:14px}
+.meta b{color:var(--text);font-family:var(--font-display);font-size:16px}
+.kinds{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.kind-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  background:var(--surface);color:var(--text-2);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
+.verdict{display:flex;align-items:center;gap:16px;padding:16px 22px 16px 16px;background:var(--surface);
+  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)))}
+.verdict-label{margin:0;font:600 13px var(--font-display);letter-spacing:.12em;text-transform:uppercase}.verdict-sub{margin:2px 0 0;color:var(--text-3);font-size:13px}
+
+.ring{--size:44px;--c:var(--neutral);position:relative;display:inline-grid;place-items:center;width:var(--size);height:var(--size);border-radius:50%;flex:none;
+  background:conic-gradient(var(--c) calc(var(--p)*1%),var(--grid) 0)}
+.ring::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--surface)}
+.ring>span{position:relative;font-weight:700;font-size:14px;color:var(--text)}.ring small{font-size:.6em;color:var(--text-3)}
+.ring-lg{--size:84px}.ring-lg::before{inset:7px}.ring-lg>span{font-size:26px}
+.ring.tone-good{--c:var(--good)}.ring.tone-warn{--c:var(--warn)}.ring.tone-bad{--c:var(--bad)}
+.ring-spacer{width:44px}
+
+.panel{background:var(--surface);border-radius:var(--radius);padding:20px 22px;margin-bottom:22px}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.hint{margin:0;color:var(--text-3);font-size:13px;font-family:var(--font-body);font-weight:400;letter-spacing:0;text-transform:none}
+
+.offender-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 28px}
+.offender-list li{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--grid)}
+.off-count{display:inline-grid;place-items:center;min-width:26px;height:22px;padding:0 6px;font-size:13px;font-weight:700;color:var(--bad);background:color-mix(in oklch,var(--bad) 16%,transparent);border-radius:4px}
+.off-name{font-weight:600}.off-why{color:var(--text-3);font-size:13px;text-align:right}
+
+.phase-rail{position:relative;height:calc(var(--rows)*30px);margin:0 18px 4px 56px;border-bottom:1px dashed var(--grid)}
+.rail-item{position:absolute;left:var(--x);top:calc(var(--row)*30px);transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font:600 11px var(--font-display);
+  text-decoration:none;color:var(--text);background:var(--surface-2);border-radius:4px;white-space:nowrap;border-bottom:2px solid var(--neutral)}
+.rail-item .ico{width:12px;height:12px}
+.rail-item.tone-good{border-color:var(--good)}.rail-item.tone-warn{border-color:var(--warn)}.rail-item.tone-bad{border-color:var(--bad)}
+.rail-item:hover{background:var(--line)}
+.chart-rhythm{height:250px}
+
+.phases{display:flex;flex-direction:column;gap:10px;margin-bottom:28px}
+.phase{background:var(--surface);border-radius:var(--radius);scroll-margin-top:80px}
+.phase>summary{list-style:none;display:grid;grid-template-columns:auto auto auto 1fr auto auto auto;align-items:center;gap:14px;padding:14px 18px;cursor:pointer;border-radius:var(--radius)}
+.phase>summary::-webkit-details-marker{display:none}
+.phase>summary:hover{background:color-mix(in oklch,var(--surface-2) 50%,transparent)}
+.phase[open]>summary{border-bottom:1px solid var(--grid);border-radius:var(--radius) var(--radius) 0 0}
+.phase-index{color:var(--text-3);font-size:13px;font-weight:600}
+.kind-tag{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 10px;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  background:var(--surface-2);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
+.kind-tag.kind-attack,.kind-tag.kind-counter,.kind-chip.kind-attack,.kind-chip.kind-counter{color:var(--accent)}
+.kind-tag.kind-defense,.kind-chip.kind-defense{color:#ec835a}.kind-tag.kind-trade,.kind-chip.kind-trade{color:var(--text)}
+:root[data-theme="light"] .kind-tag.kind-defense,:root[data-theme="light"] .kind-chip.kind-defense{color:#b5501f}
+.phase-time{font-size:15px;font-weight:600}
+.phase-facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--text-2);font-size:14px;min-width:0}
+.dot-sep{width:3px;height:3px;border-radius:50%;background:var(--text-3)}
+.phase-problems{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.chev{width:9px;height:9px;border-right:2px solid var(--text-3);border-bottom:2px solid var(--text-3);transform:rotate(45deg);transition:transform .25s cubic-bezier(.22,1,.36,1);margin:0 4px}
+.phase[open] .chev{transform:rotate(225deg)}
+.phase-body{padding:18px 18px 20px}
+
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;
+  color:var(--tone);background:color-mix(in oklch,var(--tone) 15%,transparent);margin:0 4px 2px 0}
+.badge::before{content:"";width:7px;height:7px;background:currentColor;flex:none}
+.badge.tone-good{--tone:var(--good)}.badge.tone-good::before{border-radius:50%}
+.badge.tone-warn{--tone:var(--warn)}.badge.tone-warn::before{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.badge.tone-bad{--tone:var(--bad)}.badge.tone-bad::before{clip-path:polygon(15% 0,50% 35%,85% 0,100% 15%,65% 50%,100% 85%,85% 100%,50% 65%,15% 100%,0 85%,35% 50%,0 15%)}
+.badge.tone-neutral{--tone:var(--neutral)}.badge.tone-neutral::before{border-radius:50%;background:transparent;border:1.5px solid currentColor;width:5px;height:5px}
+.badge.tone-accent{--tone:var(--accent)}.badge.tone-accent::before{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+
+.order-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px;color:var(--text-2);font-size:14px}
+.label{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-3);margin-right:4px}
+.order-step{font-size:13px;font-weight:600;color:var(--text);padding:2px 10px;background:var(--surface-2);border-radius:4px}
+.order-arrow{color:var(--text-3)}
+
+.viz{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;margin-bottom:4px}
+.panel-inset{margin:0 0 14px;background:var(--bg-2);border-radius:8px;padding:12px 12px 4px}
+.panel-inset figcaption{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.chart-timeline,.chart-defense{height:calc(var(--lanes)*24px + 56px);min-height:150px}
+.chart-radar{aspect-ratio:1;max-height:300px;width:100%;margin:0 auto}
+.chart-empty{color:var(--text-3);font-size:14px;padding:40px 0;text-align:center;margin:0}
+
+.table-scroll{overflow-x:auto}
+.grid-table{width:100%;border-collapse:collapse;font-size:14px}
+.grid-table th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.grid-table td{padding:9px 10px;border-bottom:1px solid var(--grid);vertical-align:top}
+.grid-table tbody tr:hover td{background:color-mix(in oklch,var(--surface-2) 60%,transparent)}
+.grid-table .num{text-align:right;white-space:nowrap}
+.sortable th{cursor:pointer;user-select:none}.sortable th:hover{color:var(--text)}
+.sortable th[data-dir]{color:var(--accent)}.sortable th[data-dir="desc"]::after{content:" ▾"}.sortable th[data-dir="asc"]::after{content:" ▴"}
+.sub{color:var(--text-3);font-size:12px;margin-top:2px}.sub-inline{color:var(--text-3);font-size:12px}
+.swatch{display:inline-block;width:9px;height:9px;margin-right:8px;background:var(--c);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.barcell{position:relative;min-width:110px}
+.bar{position:absolute;left:10px;right:10px;bottom:5px;height:3px;border-radius:2px;background:var(--grid)}
+.bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:2px;background:var(--bar)}
+.b-dealt{--bar:var(--series-1)}.b-heal{--bar:var(--good)}.b-taken{--bar:var(--series-2)}
+.bar-val{position:relative}
+
+.callout{border-radius:8px;padding:12px 16px;margin:0 0 22px;font-size:14px;background:color-mix(in oklch,var(--tone) 12%,var(--surface));color:var(--text)}
+.callout p{margin:4px 0}.callout.good{--tone:var(--good)}.callout.warn{--tone:var(--warn)}
+.quiet{color:var(--text-3);font-size:13px}
+.foot{margin-top:40px;color:var(--text-3);font-size:12px;border-top:1px solid var(--grid);padding-top:14px}
+.empty{padding:80px 0}.empty p{color:var(--text-2);max-width:640px}
+
+@media (prefers-reduced-motion:no-preference){
+  .reveal{animation:rise .6s cubic-bezier(.22,1,.36,1) both}
+  .phases .reveal:nth-child(2){animation-delay:.04s}.phases .reveal:nth-child(3){animation-delay:.08s}.phases .reveal:nth-child(4){animation-delay:.12s}
+  .phases .reveal:nth-child(5){animation-delay:.16s}.phases .reveal:nth-child(n+6){animation-delay:.2s}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
+@media (max-width:860px){
+  .hero{grid-template-columns:1fr}.viz{grid-template-columns:1fr}
+  .phase>summary{grid-template-columns:auto 1fr auto;grid-template-areas:"tag time ring" "facts facts facts" "problems problems problems"}
+  .phase-index,.chev{display:none}.kind-tag{grid-area:tag}.phase-time{grid-area:time}.phase-facts{grid-area:facts}.phase-problems{grid-area:problems;justify-content:flex-start}
+  .phase>summary>.ring,.ring-spacer{grid-area:ring}
+  .phase-rail{margin-left:8px}.off-why{text-align:left}
+}
 `
