@@ -1,5 +1,7 @@
 node_modules/
-data/
+dist/
+coverage/
+packages/game-data/generated/
 captures/
 out/
 __pycache__/

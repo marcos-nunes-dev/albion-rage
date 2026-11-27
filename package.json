@@ -1,19 +1,35 @@
 {
   "name": "albion-network-guild",
-  "version": "0.1.0",
-  "description": "POC: captura o tráfego do Albion Online e analisa a execução dos drops (ordem, timing, dano) de uma kite comp.",
+  "version": "0.2.0",
+  "description": "Análise de ZvZ do Albion Online a partir do tráfego de rede: captura, consolidação de gravações e avaliação dos drops.",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.18.1",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
-    "setup": "node scripts/update-game-data.js",
-    "record": "python recorder/record.py",
-    "analyze": "node src/cli/analyze.js",
-    "discover": "node src/cli/discover.js",
-    "demo": "node src/cli/demo.js",
-    "test": "node --test"
+    "game-data": "pnpm --filter @ang/game-data run generate",
+    "build": "pnpm -r run build",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "ang": "pnpm --filter @ang/cli run ang",
+    "record": "python recorder-py/record.py"
   },
-  "license": "GPL-3.0-only"
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
 }
