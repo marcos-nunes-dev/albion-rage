@@ -21,7 +21,7 @@ Convenções:
 | Servidor de jogo | `GetGameServerByCluster` (resposta) p0 = `live01-win-23.dc02.albiononline.com:5056` | ✅ | Identifica a instância do servidor. Duas gravações no mesmo servidor e no mesmo cluster estão vendo **o mesmo mundo**. |
 | Mapa (cluster) | `Join` p8 = `"0309"`; `ChangeCluster` (resposta) p0 | ✅ | Troca a cada mudança de mapa. |
 | Relógio do servidor | `TimeSync` p0 = tick (ms), p1 = segundo contador; chega a cada ~10 s | ✅ | Converte tick ↔ hora real para cada gravação. |
-| Ticks nos eventos | `HealthUpdate` p1, `CastSpell` p4/p5, `CastStart` p1, `Attack` p1, `EnergyUpdate` p1, `ForcedMovement` p3, `NewCharacter` p18… | ✅ | Permite **deduplicar** o mesmo evento visto por vários gravadores (mesmo tick, mesmo causador, mesmo alvo, mesma skill). |
+| Ticks nos eventos | `HealthUpdate(s)` p1, `CastSpell` p4, `CastStart` p1, `Attack` p1, `EnergyUpdate` p1, `Mounted` p1, `RegenerationHealthChanged` p1, `NewMob` p9, `TimeSync` p0 | ✅ | Permite **deduplicar** o mesmo evento visto por vários gravadores. ⚠️ **Não são o tick atual:** `NewCharacter` p18 (tick da última mudança de estado, pode ter minutos), `ForcedMovement` p3 (tick do **fim** do deslocamento), `NewSpellEffectArea` p6 (contador). Usar esses campos como tick quebrou a segmentação; o `ang validate` agora confere isso. |
 | Object ID | `p0` de quase todos os eventos | ✅ | Válido por servidor/mapa: é o mesmo para todos os gravadores na mesma instância, mas muda quando o jogador troca de mapa. |
 | GUID do jogador | `NewCharacter` p7, `Join` p1, `GuildPlayerUpdated` p0 | ✅ | **ID permanente** do personagem (16 bytes). Chave ideal para o banco de dados. |
 
@@ -33,9 +33,10 @@ Convenções:
 | GUID da guilda / aliança | `NewCharacter` p9 / p52 (🟡 p52 = aliança) | ✅/🟡 |
 | Jogador local | `Join` (resposta): p0 objectId, p1 GUID, p2 nome, p58 guilda, p79 aliança, p9 posição inicial | ✅ |
 | Equipamento (10 slots: arma, offhand, cabeça, peito, botas, bolsa, capa, montaria, poção, comida) | `NewCharacter` p40, `CharacterEquipmentChanged` p2 → índices em `items.txt` | ✅ |
-| **Skills escolhidas** (Q/W/E da arma, skills de armadura, capa…) | `NewCharacter` p43 / `CharacterEquipmentChanged` p7: 14 índices de spell, `-1` = vazio | ✅ |
+| **Skills escolhidas** (loadout) | `NewCharacter` p43 / `CharacterEquipmentChanged` p7: 14 índices de spell, `-1` = vazio. **Slots** (cruzando com as skills dos itens equipados de 46 jogadores): 0 = Q, 1 = W, **2 = E** (46/47), **3 = peitoral/armadura** (Demon Armor), **4 = capacete**, **5 = botas**, 12 = poção, 13 = comida | ✅ |
+| Loadout do **próprio** gravador | não vem no `NewCharacter`; o app deduz pelas teclas (`CastStart` request: slot + spell) | ✅ |
 | IP do jogador (item power) e outros atributos | `NewCharacter` p37 (ex.: 48754) e outros | 🟡 |
-| Party | `PartyJoined` p8 = GUIDs, **p9 = nomes**; `PartyPlayerJoined` p1 GUID, p2 nome; `PartyPlayerLeft` p1 GUID; `PartyDisbanded` | 📘 (⚠️ hoje o código lê p5: bug a corrigir) |
+| Party | `PartyJoined` p8 = GUIDs, **p9 = nomes**; `PartyPlayerJoined` p1 GUID, p2 nome; `PartyPlayerLeft` p1 GUID; `PartyDisbanded` | 📘 |
 | Membros da guilda online | `GuildPlayerUpdated` p0 GUID, p1 nome | ✅ |
 
 ## 3. Dano e cura
@@ -52,12 +53,12 @@ Convenções:
 
 | Dado | Fonte | Conf. |
 |---|---|---|
-| Início do cast (canalização) | `CastStart`: p0 caster, p1 tick, p2 posição, p5 spell, p7 alvo, p8 sequência | ✅ |
+| Início do cast (canalização) | `CastStart`: p0 caster, p1 tick, p2 posição **do alvo** (igual ao `CastSpell` p2, não a posição de quem lança), p5 spell, p7 alvo, p8 sequência | ✅ |
 | **Skill lançada** | `CastSpell`: p0 caster, p1 alvo (objeto), **p2 posição-alvo no mundo**, p3 spell, p4/p5 ticks, p6 sequência | ✅ |
 | Fim do cast | `CastFinished`: p0 caster, p1 alvo, p2 spell, p4 sequência, p5 ticks .NET | ✅ |
 | Cancelamento | `CastCancel` | 🟡 (não apareceu) |
-| **Quem a skill atingiu** (mesmo sem dano: CC, knockback, buff) | `CastHit`: p0 alvo, p1 caster, p2 spell; `CastHits`: p0 alvo, p1[] casters, p2[] spells | ✅ |
-| Área persistente no chão | `NewSpellEffectArea`: p0 id da área, p1 caster, p2 posição, p3 ângulo/raio 🟡, p4 spell | ✅ |
+| **Quem a skill atingiu** (mesmo sem dano: CC, knockback, buff) | `CastHit`: p0 alvo, p1 caster, p2 spell, **p4 = sequência do cast** (igual ao `CastSpell` p6: liga "lançou" a "acertou"; 0 = sub-efeito); `CastHits`: p0 alvo, p1[] casters, p2[] spells (sem sequência) | ✅ |
+| Área persistente no chão | `NewSpellEffectArea`: p0 id da área, p1 caster, p2 posição, p3 ângulo/raio 🟡, p4 spell, p6 contador (não é tick) | ✅ |
 | Vários casts de uma vez | `CastSpells`: p0 caster, p1[] alvos, p2 posição, p4 spell | ✅ |
 | Custo de energia por skill | `EnergyUpdate`: p0 quem, p2 variação, p3 energia nova, p6 spell | ✅ |
 | Auto-ataque | `Attack`: p0 atacante, p1 tick, p2 alvo, p3 sequência | ✅ |
@@ -67,7 +68,7 @@ Convenções:
 
 | Dado | Fonte | Conf. |
 |---|---|---|
-| **Puxão / knockback com posição** | `ForcedMovement`: p0 quem foi movido, p3 tick, p4 velocidade/duração, **p5 = [x0, y0, x1, y1]** (origem e destino), p7 spell, p9 caster | ✅ |
+| **Puxão / knockback com posição** | `ForcedMovement`: p0 quem foi movido, p3 tick do **fim** do movimento, p4 velocidade/duração, **p5 = [x0, y0, x1, y1]** (origem e destino), p7 spell, p9 caster | ✅ |
 | CC que cada spell aplica | `spells.xml`: `<stun time=…>`, `<root>`, `<silence>`, `<knockback>`… (ex.: `FROST_ULTIMATE_EFFECT` = stun de 1 s) | ✅ |
 | **Pierce** (redução de resistência) | `spells.xml`: `<buffovertime type="physicalarmor\|magicresistance" value="-0.18" time="6">` (ex.: `CURSEULTIMATE_EFFECT`) | ✅ |
 | Buffs e debuffs ativos em cada entidade | `ActiveSpellEffectsUpdate`: p0 entidade, p1[] spells ativas, p2/p3 força 🟡, p4[] ticks de início/fim 🟡 | ✅ (lista) / 🟡 (tempos) |
@@ -151,7 +152,11 @@ Nunca sai da máquina do jogador:
 
 ## Pendências de validação (precisam de uma luta com várias pessoas)
 
+Todas são conferidas automaticamente pelo `pnpm ang validate` (ver [teste-real.md](teste-real.md)):
+
 1. `CastSpell` de **outros jogadores** chega com a posição-alvo? Vimos isso em mobs.
 2. Layouts de `KilledPlayer`, `Died` e `KnockedDown`.
 3. Tempos de início e fim em `ActiveSpellEffectsUpdate` p4, para o CC exato.
-4. Duas gravações simultâneas do mesmo evento: confirmar que tick e object id são idênticos (deduplicação).
+4. Duas gravações simultâneas do mesmo evento: tick e object id idênticos (deduplicação).
+5. Spells usadas batem com o loadout anunciado (slots), também para armas que não testamos.
+6. Golem: quais spells o Golem transformado usa no clap (hoje a comp aceita `SHAPESHIFT*` e a E).

@@ -1,88 +1,102 @@
 # albion-network-guild
 
-Captura o tráfego de rede do Albion Online durante uma luta e gera um relatório de **execução dos drops** da kite comp:
-quem usou a skill de drop, **quando** (em relação à explosão do Prisma), **em que ordem** (Pierce → Clap → Cravada/Archa → Prisma),
-**se deu dano**, em quantos inimigos, e quem tomou **reflect de Demon Armor**.
+Análise de ZvZ do Albion Online a partir do tráfego de rede. Vários jogadores da guild gravam a mesma luta; as gravações são
+**consolidadas** pelo relógio do servidor, e o resultado mostra:
 
-Inspirado no [ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger), com o parser atualizado para o protocolo atual do jogo
-(Photon **Protocol18**, portado do [StatisticsAnalysisTool](https://github.com/Triky313/AlbionOnline-StatisticsAnalysis)).
+- **métricas por jogador:** dano, cura, dano recebido, CC aplicado, pierce, puxões, kills/mortes, poções, cobertura;
+- **fases da luta**, classificadas automaticamente: ataque, defesa, contra-ataque e troca;
+- **avaliação de cada drop:**
+  - ordem das funções (Pierce → Clap → Cravada/Archa → Prisma);
+  - timing contra a explosão do Prisma;
+  - quem não usou a skill, quem usou e errou, quem estava fora da tela de todos;
+  - **onde cada skill foi mirada** (distância do ponto do drop, direção errada, alvos em comum);
+- **avaliação da defesa:** se as reações (Demon Armor etc.) saíram na janela certa e juntas.
+
+A captura é passiva: só lê o tráfego, como os damage meters. Não altera o jogo, não injeta pacotes e não usa MITM.
+O parser do protocolo (Photon **Protocol18**) foi portado do
+[StatisticsAnalysisTool](https://github.com/Triky313/AlbionOnline-StatisticsAnalysis). A ideia inicial veio do
+[ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger).
+
+**Primeiro teste real:** siga [`docs/teste-real.md`](docs/teste-real.md).
 
 ## Como usar
 
-Requisitos: Node 22+, [pnpm](https://pnpm.io) 10, Python 3 e [Npcap](https://npcap.com) (Windows).
+Requisitos:
+- para analisar: Node 22+ e [pnpm](https://pnpm.io) 10;
+- para gravar: Python 3 e [Npcap](https://npcap.com) (Windows).
 
 ```bash
 pnpm install
-pnpm run game-data                     # baixa códigos de evento, spells e itens (a cada patch: pnpm run game-data -- --force)
-pip install -r recorder-py/requirements.txt
+pnpm run game-data                       # dados do jogo (após patch: pnpm run game-data -- --force)
 
-pnpm ang demo                          # luta sintética -> out/demo-kite.html (não precisa do jogo nem dos dados)
+pnpm ang demo                            # luta sintética com 2 gravadores -> out/demo.html (offline)
 
-pnpm run record                        # grava captures/luta-AAAAMMDD-HHMMSS.pcap (Ctrl+C para parar)
-pnpm ang analyze captures/luta-....pcap    # -> out/luta-....html + out/luta-....events.jsonl
-pnpm ang discover captures/luta-....pcap   # confere/calibra os layouts dos eventos de cast
+python recorder-py/record.py --name SeuNick                # grava captures/luta-SeuNick-....pcap (Ctrl+C para parar)
+pnpm ang validate captures/luta-A.pcap captures/luta-B.pcap  # confere captura e premissas
+pnpm ang analyze  captures/luta-A.pcap captures/luta-B.pcap --name treino-01   # -> out/treino-01.html + .report.json
+pnpm ang segment  captures/luta-A.pcap   # o que o app vai enviar (.ndjson.gz, só eventos de combate)
+pnpm ang discover captures/luta-A.pcap   # recalibrar layouts após patch
 
-pnpm test        # vitest
-pnpm typecheck   # tsc -b
-pnpm lint        # biome
+pnpm test && pnpm typecheck && pnpm lint
 ```
 
-> Comece a gravar **antes de entrar no mapa** da luta: é na entrada que o jogo manda quem é quem (nome, guilda, arma).
-
-Também funciona com `.pcapng` gravado no Wireshark.
+Também funciona com `.pcapng` do Wireshark e com segmentos `.ndjson.gz`.
 
 ## Configuração da comp
 
-`configs/comps/kite-sliced.json` define as funções, as armas de cada uma e a ordem esperada (mesma `order` = caem juntas).
-A skill de drop de cada arma é a **E** lida do `items.xml` (ex.: Prisma Geleterno → `FROST_ULTIMATE`); dá para sobrescrever com
-`dropSpells`. `guilds`/`alliances` vazios = usa a guilda/aliança de quem gravou.
+[`configs/comps/kite-sliced.json`](configs/comps/kite-sliced.json) (validada com zod):
 
-Regras aplicadas em cada drop (guia SLICED):
-- **Âncora** = primeiro dano do Prisma (explosão). Todo o resto deve cair **≥ 500 ms antes** → senão "Atrasado".
-- Ninguém deve cair antes da mediana do grupo anterior (ex.: Cravada antes do Clap) → "Fora de ordem".
-- Jogador da comp que estava na luta (ativo ±20 s) mas não deu dano com a skill de drop → "Não dropou".
+- `attack.roles`: funções de ataque, com:
+  - `match.weapons`: arma, pelo nome base do item, por exemplo `2H_AXE_AVALON`;
+  - `drop`: skill de drop, por slot do loadout (`E`, `armor`, `head`…) ou por prefixo de nome;
+  - `order`: ordem esperada.
+- `attack.anchorRole`: a função âncora (o Prisma). Todo o dano deve cair até `deadlineBeforeAnchorMs` antes da explosão.
+- `defense.roles`: reações defensivas, com:
+  - `match.items`: item que define a função, por exemplo `ARMOR_PLATE_HELL`;
+  - `windowMs`: janela relativa ao engage inimigo;
+  - `minTogether`: quantos precisam reagir juntos.
+- `detection` / `spatial`: limiares de detecção (rajadas, troca, contra-ataque, cobertura) e de mira (distância, ângulo).
 
-## O que a POC prova, e o que ainda falta
+As janelas de defesa são um primeiro chute a partir do guia e serão calibradas com o caller após o teste real.
 
-| Informação | Status | Como |
-|---|---|---|
-| Quem é quem (nome, guilda, aliança, arma) | ✅ confiável | `NewCharacter` (equipamento → item → função) |
-| Quem deu dano, com qual skill, em quem, quando | ✅ confiável | `HealthUpdate(s)`: causador, alvo, spell, valor — mesmo layout que o damage meter do StatisticsAnalysis usa |
-| Ordem e timing de cada jogador no drop | ✅ | derivado do primeiro hit de cada um |
-| Quantos inimigos cada skill acertou / dano total | ✅ | alvos distintos por skill |
-| Reflect de Demon Armor tomado | ✅ | `EffectOrigin = Reflected` |
-| Skill usada que **errou** (não deu dano) | ✅ dado confirmado* | `CastSpell` (caster, spell, alvo) — calibrado numa captura real |
-| **Onde** a skill foi jogada (ponto do drop) | ✅ dado confirmado* | `CastSpell` p2 = posição-alvo no mundo (bate com a mira enviada pelo cliente) |
-| Quem/qual skill **atingiu** cada alvo, mesmo sem dano (puxão, stun, knockback) | ✅ dado confirmado* | `CastHit` / `CastHits` |
-| Momento em que o Prisma **aparece** / poção, comida, buffs | ✅ dado confirmado* | `CastSpell` do perma; `ActiveSpellEffectsUpdate` (ex.: `POTION_MAXHP_P1`, `FOOD_BUFF_CASTSPEED_CDR_P1`) |
-| Posição dos **jogadores** | 🟡 indireta | `Move` é ofuscado, mas cada `CastSpell` traz a posição do alvo/caster no momento do cast |
+## O que é possível extrair
 
-\* decodificado e calibrado em `packages/albion/src/layouts.ts`; o relatório de drops ainda não usa esses dados (próximo passo).
+Ver [`docs/catalogo-de-dados.md`](docs/catalogo-de-dados.md): cada evento, parâmetro, nível de confiança e o que ainda falta validar.
 
-**Ponto importante:** uma única pessoa gravando vê os eventos de todos os jogadores visíveis na tela dela (aliados e inimigos), então o caller
-(ou um "observador") já captura a guilda inteira.
+Limitação importante: a posição contínua dos **jogadores** é ofuscada pelo jogo. Ainda assim:
+- a mira de cada skill e os puxões vêm com posição;
+- quem tem o app manda a própria posição contínua.
 
-### "Onde dropou"
-O servidor envia `CastSpell` com a posição-alvo também para casts de **outras entidades** (confirmado com mobs na captura de teste),
-então um único gravador deve bastar. Falta confirmar numa captura com outros jogadores da guilda. Se não vier, o plano B é cada jogador
-gravar: o `CastStart` que o próprio cliente envia traz a mira de quem está gravando.
+## Arquitetura
 
-## Estrutura
-
-Monorepo pnpm em TypeScript. Os pacotes não fazem I/O (recebem Buffers/JSON), para rodar igual na CLI, no app desktop e no backend.
+Monorepo pnpm em TypeScript. Os pacotes não fazem I/O, então rodam iguais na CLI, no app desktop e no backend.
 
 ```
-packages/protocol    @ang/protocol   pcap/pcapng, Photon (comandos, fragmentos), Protocol18, encoder (testes/simulação)
-packages/game-data   @ang/game-data  gerador dos dados do jogo (generated/, gitignored) + lookups; fixtures/mini para testes offline
-packages/albion      @ang/albion     decodificação tipada dos eventos do Albion + layouts calibrados dos casts
-packages/analysis    @ang/analysis   sessão (jogadores, lados, funções) e detecção/avaliação dos drops
-apps/cli             @ang/cli        comandos analyze | discover | demo, relatório HTML, luta sintética
-recorder-py/                         gravador passivo (scapy + Npcap) -> .pcap
+packages/protocol    @ang/protocol   pcap/pcapng, Photon (comandos, fragmentos, retransmissões), Protocol18, encoder
+packages/game-data   @ang/game-data  gerador dos dados do jogo (spells, itens, CC/pierce/mira por spell, versão) + lookups
+packages/albion      @ang/albion     eventos tipados + validação, relógio, privacidade, segmentos (formato de upload)
+packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogadores/lados/funções/cobertura),
+                                     engajamentos e fases, avaliação de ataque/defesa/mira, métricas, BattleReport
+apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
+recorder-py/                         gravador passivo (scapy + Npcap) até existir o app desktop
 configs/comps/                       configurações de composição
-docs/                                catálogo de dados do protocolo
+docs/                                catálogo de dados e roteiro do teste real
 ```
+
+Fluxo:
+
+```
+captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> consolidação de N gravadores -> mundo
+        -> engajamentos/rajadas -> fases (ataque/defesa/contra-ataque/troca) -> avaliação + métricas -> BattleReport (JSON)
+```
+
+## Próximas fases
+
+1. **Teste real** com 2–3 gravadores ([roteiro](docs/teste-real.md)) e calibração.
+2. **Backend Supabase:** ingestão dos segmentos, consolidação/análise num worker Node, login com Discord, acesso por guilda.
+3. **App desktop (Electron):** gravação automática e envio ao fim do combate.
+4. **Site (Next.js):** lutas, timeline com correção manual de ataque/defesa, mapa das miras, evolução por jogador.
 
 ## Termos de uso
 
-A ferramenta só **lê** o tráfego (como damage meters e o próprio StatisticsAnalysisTool), não modifica o jogo nem injeta pacotes.
-Não implementamos nem recomendamos MITM/descriptografia.
+A ferramenta só **lê** o tráfego. Não modifica o jogo nem injeta pacotes. Não implementamos nem recomendamos MITM/descriptografia.

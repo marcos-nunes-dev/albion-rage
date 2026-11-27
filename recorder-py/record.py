@@ -4,7 +4,7 @@ Requer Npcap (https://npcap.com) e `pip install -r recorder-py/requirements.txt`
 Só LÊ pacotes (captura passiva) — não altera nem injeta nada no jogo.
 
 Uso:
-    python recorder-py/record.py                      # escolhe a interface automaticamente
+    python recorder-py/record.py --name SeuNick       # escolhe a interface automaticamente
     python recorder-py/record.py --iface "Wi-Fi"      # força uma interface
     python recorder-py/record.py --list               # lista interfaces
 Ctrl+C para parar. O arquivo fica em captures/.
@@ -68,6 +68,7 @@ def main():
     parser.add_argument("--iface", help="nome da interface (veja --list)")
     parser.add_argument("--list", action="store_true", help="lista as interfaces e sai")
     parser.add_argument("--out", help="arquivo de saída (.pcap)")
+    parser.add_argument("--name", help="seu nick no jogo (vai no nome do arquivo, para juntar as gravações da guild)")
     args = parser.parse_args()
 
     candidates = interfaces()
@@ -78,11 +79,16 @@ def main():
 
     iface = args.iface or detect_interface(candidates)
     if not iface:
-        print("Nenhum tráfego do Albion encontrado. Abra o jogo (logado) ou use --iface.")
+        print("Nenhum tráfego do Albion encontrado.")
+        print("  - Abra o jogo e entre no personagem antes de iniciar o gravador.")
+        print("  - Se usa ExitLag, NoPing, WTFast ou VPN, desligue para o teste (o tráfego passa por um túnel).")
+        print('  - Ou escolha a placa manualmente: --list e depois --iface "Nome".')
         sys.exit(1)
 
     os.makedirs("captures", exist_ok=True)
-    out = args.out or os.path.join("captures", datetime.datetime.now().strftime("luta-%Y%m%d-%H%M%S.pcap"))
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    who = "".join(c for c in (args.name or "") if c.isalnum() or c in "-_")
+    out = args.out or os.path.join("captures", f"luta-{who + '-' if who else ''}{stamp}.pcap")
     writer = PcapWriter(out, append=False, sync=True, linktype=1)
     stats = {"packets": 0}
 
@@ -95,16 +101,23 @@ def main():
     print(f"Gravando {iface} -> {out}  (Ctrl+C para parar)")
     print("Dica: comece a gravar ANTES de entrar no mapa da luta, para capturar quem é quem.")
     try:
+        idle = 0
+        last = 0
         while True:
             time.sleep(5)
             print(f"  {stats['packets']} pacotes", end="\r", flush=True)
+            idle = idle + 5 if stats["packets"] == last else 0
+            last = stats["packets"]
+            if idle == 30:
+                print("\n  Atenção: nenhum pacote do Albion há 30 s (jogo fechado? ExitLag/VPN ativo?)")
     except KeyboardInterrupt:
         pass
     finally:
         sniffer.stop()
         writer.close()
     print(f"\nSalvo: {out} ({stats['packets']} pacotes)")
-    print(f"Analise com: pnpm ang analyze {out}")
+    print(f"Confira com:  pnpm ang validate {out}")
+    print(f"Analise com:  pnpm ang analyze {out} <gravações dos outros jogadores...>")
 
 
 if __name__ == "__main__":
