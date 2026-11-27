@@ -38,6 +38,8 @@ export interface PacketMeta {
   /** Capture time, milliseconds since epoch. */
   ts: number
   fromServer?: boolean
+  /** Connection identity (e.g. "src:port>dst:port"). Scopes reliable sequence numbers and fragments. */
+  connection?: string
 }
 
 export interface PhotonHandlers {
@@ -49,12 +51,22 @@ export interface PhotonHandlers {
 
 export interface PhotonStats {
   packets: number
+  /** Reliable commands seen again (resent after packet loss, or captured on two interfaces) and skipped. */
+  retransmissions: number
   encryptedPackets: number
   encryptedMessages: number
   messages: number
   decodeErrors: number
   fragmentsCompleted: number
   fragmentsDropped: number
+}
+
+const RELIABLE_WINDOW = 4096
+const RELIABLE_RESET_GAP = 100_000
+
+interface ReliableWindow {
+  highest: number
+  seen: Set<number>
 }
 
 interface FragmentAssembly {
@@ -68,6 +80,7 @@ interface FragmentAssembly {
 export class PhotonParser {
   readonly stats: PhotonStats = {
     packets: 0,
+    retransmissions: 0,
     encryptedPackets: 0,
     encryptedMessages: 0,
     messages: 0,
@@ -77,6 +90,7 @@ export class PhotonParser {
   }
 
   private readonly pendingFragments = new Map<string, FragmentAssembly>()
+  private readonly reliable = new Map<string, ReliableWindow>()
 
   constructor(private readonly handlers: PhotonHandlers = {}) {}
 
@@ -118,6 +132,16 @@ export class PhotonParser {
 
       let start = offset + COMMAND_HEADER_LENGTH
       const end = offset + commandLength
+      const connection = `${meta.connection ?? ''}|${peerId}|${channelId}`
+
+      if (
+        (commandType === COMMAND.SEND_RELIABLE || commandType === COMMAND.SEND_FRAGMENT) &&
+        this.isRetransmission(connection, buf.readInt32BE(offset + 8))
+      ) {
+        this.stats.retransmissions++
+        offset = end
+        continue
+      }
 
       switch (commandType) {
         case COMMAND.SEND_UNRELIABLE:
@@ -128,7 +152,7 @@ export class PhotonParser {
           this.handleMessage(buf.subarray(start, end), meta)
           break
         case COMMAND.SEND_FRAGMENT:
-          this.handleFragment(buf.subarray(start, end), `${peerId}:${challenge}:${channelId}`, meta)
+          this.handleFragment(buf.subarray(start, end), `${connection}|${challenge}`, meta)
           break
         default:
           break
@@ -136,6 +160,27 @@ export class PhotonParser {
 
       offset = end
     }
+  }
+
+  /**
+   * Reliable sequence numbers grow per connection/channel; a number already seen is a resend.
+   * A number far below the window means the server reused the endpoint for a new connection.
+   */
+  private isRetransmission(connection: string, sequence: number): boolean {
+    let window = this.reliable.get(connection)
+    if (!window || sequence < window.highest - RELIABLE_RESET_GAP) {
+      window = { highest: sequence, seen: new Set() }
+      this.reliable.set(connection, window)
+    }
+    if (window.seen.has(sequence)) return true
+    window.seen.add(sequence)
+    if (sequence > window.highest) window.highest = sequence
+    if (window.seen.size > RELIABLE_WINDOW) {
+      for (const s of window.seen) {
+        if (s < window.highest - RELIABLE_WINDOW) window.seen.delete(s)
+      }
+    }
+    return false
   }
 
   private handleFragment(buf: Buffer, peerKey: string, meta: PacketMeta): void {

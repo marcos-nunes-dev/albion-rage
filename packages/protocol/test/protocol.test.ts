@@ -53,4 +53,18 @@ describe('photon parser', () => {
     expect(seen[0]?.parameters[1]).toHaveLength(300)
     expect(parser.stats.fragmentsCompleted).toBe(1)
   })
+
+  it('skips reliable commands resent on the same connection', () => {
+    const [packet] = new PhotonPacketBuilder().packets(eventMessage(6, { 0: P.int(1) }))
+    const seen: EventData[] = []
+    const parser = new PhotonParser({ onEvent: (ev) => seen.push(ev) })
+    parser.handlePayload(packet as Buffer, { ts: 0, connection: 'a' })
+    parser.handlePayload(packet as Buffer, { ts: 10, connection: 'a' })
+    expect(seen).toHaveLength(1)
+    expect(parser.stats.retransmissions).toBe(1)
+
+    // Same sequence number on another connection (new server, or a second interface) is new data.
+    parser.handlePayload(packet as Buffer, { ts: 20, connection: 'b' })
+    expect(seen).toHaveLength(2)
+  })
 })
