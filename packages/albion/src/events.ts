@@ -132,6 +132,8 @@ export interface CastEvent extends Base {
   /** World position the spell was aimed at (CastSpell/CastStart/area). */
   target: Vec2 | null
   targetObject: number | null
+  /** All target entities of a multi-target cast (CastSpells). */
+  targetObjects?: number[]
 }
 
 export interface ForcedMovementEvent extends Base {

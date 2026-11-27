@@ -127,9 +127,8 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => isDropSpell(e.spell, drop))
     const used = new Set<Effect>()
 
-    for (const c of world.casts) {
-      if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || c.casterEntity.player !== p || !c.spellInfo) continue
-      if (!isDropSpell(c.spellInfo, drop)) continue
+    for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+      if (!c.spellInfo || !isDropSpell(c.spellInfo, drop)) continue
       const linked = effects.filter((e) => !used.has(e) && e.t >= c.t - 50 && e.t <= c.t + effectWindow && sameCast(e, c))
       for (const e of linked) used.add(e)
       out.push({

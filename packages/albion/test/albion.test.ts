@@ -87,6 +87,13 @@ describe('decoders on real messages (2026-11-27 capture)', () => {
     }
   })
 
+  it('CastSpells is one cast carrying all its targets', () => {
+    for (const m of decodeFixture('CastSpells')) {
+      expect(m.events).toHaveLength(1)
+      expect(m.events[0]).toMatchObject({ type: 'cast', kind: 'spell', targetObjects: m.params[1] })
+    }
+  })
+
   it('HealthUpdates fans out one event per array entry, with ticks', () => {
     for (const m of decodeFixture('HealthUpdates')) {
       expect(m.events).toHaveLength((m.params[2] as unknown[]).length)

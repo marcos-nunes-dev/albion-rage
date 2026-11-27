@@ -115,46 +115,51 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
   const own = new Map<number, MergedEvent[]>()
   let inputEvents = 0
 
+  // Process every recorder's events interleaved in server-tick order: matches are then found near the
+  // end of each key's list and inserts are (almost always) appends, keeping the merge ~linear.
+  const stream: { r: number; event: AlbionEvent & { tick: number } }[] = []
   for (const segment of segments) {
     const r = recorderIndex(segment)
-    for (const event of segment.events) {
-      if (event.tick == null) continue
-      inputEvents++
-      if (OWN_TYPES.has(event.type)) {
-        const list = own.get(r) ?? []
-        list.push({ ...event, t: event.tick, seenBy: [r] })
-        own.set(r, list)
-        continue
+    for (const event of segment.events) if (event.tick != null) stream.push({ r, event: event as AlbionEvent & { tick: number } })
+  }
+  stream.sort((a, b) => a.event.tick - b.event.tick)
+
+  for (const { r, event } of stream) {
+    inputEvents++
+    if (OWN_TYPES.has(event.type)) {
+      const list = own.get(r) ?? []
+      list.push({ ...event, t: event.tick, seenBy: [r] })
+      own.set(r, list)
+      continue
+    }
+    const key = identity(event)
+    const tick = event.tick
+    const tolerance = event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
+    let candidates = clusters.get(key)
+    if (!candidates) {
+      candidates = []
+      clusters.set(key, candidates)
+    }
+    // Same event seen by another recorder: same key, close in time, not already taken by this recorder.
+    // Candidates are kept sorted by t, so only the tolerance window is scanned.
+    let match: Occurrence | undefined
+    for (let i = lowerBound(candidates, tick - tolerance); i < candidates.length; i++) {
+      const c = candidates[i] as Occurrence
+      if (c.t > tick + tolerance) break
+      if (!c.seenBy.has(r)) {
+        match = c
+        break
       }
-      const key = identity(event)
-      const tick = event.tick
-      const tolerance = event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
-      let candidates = clusters.get(key)
-      if (!candidates) {
-        candidates = []
-        clusters.set(key, candidates)
+    }
+    if (match) {
+      match.seenBy.add(r)
+      // Prefer a real tick over an estimated one.
+      if (!event.tickEstimated && match.event.tickEstimated) {
+        match.event = event
+        match.t = tick
       }
-      // Same event seen by another recorder: same key, close in time, not already taken by this recorder.
-      // Candidates are kept sorted by t, so only the tolerance window is scanned.
-      let match: Occurrence | undefined
-      for (let i = lowerBound(candidates, tick - tolerance); i < candidates.length; i++) {
-        const c = candidates[i] as Occurrence
-        if (c.t > tick + tolerance) break
-        if (!c.seenBy.has(r)) {
-          match = c
-          break
-        }
-      }
-      if (match) {
-        match.seenBy.add(r)
-        // Prefer a real tick over an estimated one.
-        if (!event.tickEstimated && match.event.tickEstimated) {
-          match.event = event
-          match.t = tick
-        }
-      } else {
-        candidates.splice(lowerBound(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })
-      }
+    } else {
+      candidates.splice(lowerBound(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })
     }
   }
 
@@ -206,6 +211,8 @@ function identity(e: AlbionEvent): string {
       return `h|${e.target}|${e.causer}|${e.spell}|${e.change.toFixed(1)}|${e.effectOrigin}`
     case 'cast':
       // CastHit/CastSpell/CastStart/CastFinished of one cast share (caster, seq); seq 0 = sub-effect.
+      // Areas have no seq: their position tells two areas of the same spell apart.
+      if (e.kind === 'area' && e.target) return `c|area|${e.caster}|${e.spell}|${Math.round(e.target[0])},${Math.round(e.target[1])}`
       return `c|${e.kind}|${e.caster}|${e.spell}|${e.seq ?? '-'}|${e.targetObject ?? '-'}`
     case 'forcedMovement':
       return `fm|${e.objectId}|${e.spell}|${e.endTick}`

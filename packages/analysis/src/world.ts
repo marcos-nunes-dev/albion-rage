@@ -80,6 +80,8 @@ export interface World {
   positions: Map<string, { t: number; position: Vec2 }[]>
   /** Mounted state changes, by player name. */
   mounts: Map<string, { t: number; mounted: boolean }[]>
+  /** Primary casts (CastSpell) by caster name, in time order. */
+  spellsByPlayer: Map<string, Cast[]>
 }
 
 const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category: '' }
@@ -254,7 +256,15 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     mounts.set(entity.player.name, list)
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts }
+  const spellsByPlayer = new Map<string, Cast[]>()
+  for (const c of casts) {
+    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player') continue
+    const list = spellsByPlayer.get(c.casterEntity.player.name) ?? []
+    list.push(c)
+    spellsByPlayer.set(c.casterEntity.player.name, list)
+  }
+
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player): R | null {
@@ -319,9 +329,14 @@ export function covered(p: Player, t: number, windowMs: number): boolean {
 export function positionAt(world: World, name: string, t: number): Vec2 | null {
   const list = world.positions.get(name)
   if (!list?.length) return null
-  let best: { t: number; position: Vec2 } | null = null
-  for (const p of list) {
-    if (Math.abs(p.t - t) <= 1500 && (!best || Math.abs(p.t - t) < Math.abs(best.t - t))) best = p
+  let lo = 0
+  let hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((list[mid] as { t: number }).t < t) lo = mid + 1
+    else hi = mid
   }
-  return best?.position ?? null
+  const candidates = [list[lo - 1], list[lo]].filter((p): p is { t: number; position: Vec2 } => p != null && Math.abs(p.t - t) <= 1500)
+  candidates.sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))
+  return candidates[0]?.position ?? null
 }

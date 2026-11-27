@@ -302,15 +302,8 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     if (!role) continue
     const drop = dropSpells(p, role, gd)
     const [from, to] = role.windowMs
-    const candidates = world.casts.filter(
-      (c) =>
-        c.kind === 'spell' &&
-        c.casterEntity?.kind === 'player' &&
-        c.casterEntity.player === p &&
-        c.spellInfo != null &&
-        isDropSpell(c.spellInfo, drop) &&
-        c.t >= start + from - 5000 &&
-        c.t <= start + to + 5000,
+    const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
+      (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= start + from - 5000 && c.t <= start + to + 5000,
     )
     const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
     if (!cast) {

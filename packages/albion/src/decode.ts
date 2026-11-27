@@ -198,19 +198,24 @@ const DECODERS: Record<string, Decoder> = {
       targetObject: target,
     }))
   },
-  // real: p0 caster, p1 targets, p2 position, p4 spell, p5 tick
-  'event:CastSpells': (p, ts) =>
-    (list(p[1]) ?? [null]).map((targetObject) => ({
-      ts,
-      tick: optTick(p[5]),
-      type: 'cast' as const,
-      kind: 'spell' as const,
-      caster: int(p[0]),
-      spell: optInt(p[4]),
-      seq: null,
-      target: vec2(p[2]),
-      targetObject: optInt(targetObject ?? undefined),
-    })),
+  // real: p0 caster, p1 targets, p2 position, p4 spell, p5 tick. ONE cast with several targets.
+  'event:CastSpells': (p, ts) => {
+    const targets = ints(p[1]) ?? []
+    return [
+      {
+        ts,
+        tick: optTick(p[5]),
+        type: 'cast',
+        kind: 'spell',
+        caster: int(p[0]),
+        spell: optInt(p[4]),
+        seq: null,
+        target: vec2(p[2]),
+        targetObject: targets[0] ?? null,
+        targetObjects: targets,
+      },
+    ]
+  },
   // real: p0 moved entity, p3 end tick of the movement, p5 [x0, y0, x1, y1], p7 spell, p9 caster
   'event:ForcedMovement': (p, ts) => {
     const path = numbers(p[5])
