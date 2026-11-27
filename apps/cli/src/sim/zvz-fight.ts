@@ -2,15 +2,15 @@
 // clocks and partial views, so the whole pipeline (capture -> segments -> merge -> analysis) runs
 // on known ground truth. Used by `ang demo` and the end-to-end tests.
 //
-// Timeline (seconds after the start of the fight; offsets are relative to each drop's Prism explosion):
+// Timeline (seconds after the start of the fight; offsets are relative to each drop's anchor (the comp's anchorRole)):
 //   20    attack   clean, except: Archeiro aims 12 m off; Socador throws his directional E backwards
 //                  (wrong direction, hits nobody). Justiceiro's clap pulls 3 enemies. Danado kills one.
-//   55    attack   Reinolino doesn't use E; Socador lands after the explosion; Talhador inside the last
+//   55    attack   Reinolino doesn't use E; Socador lands after the anchor; Talhador inside the last
 //                  500 ms; Archeiro before the clap; Punhos eats Demon Armor reflect; Cravadinho was
 //                  knocked down just before (must not be blamed).
 //   70    defense  5 enemies drop on us. Golemzin opens Demon Armor in time, Justiceiro 2 s late.
 //   73.2  counter  our drop ~3 s after their engage.
-//   87.8  attack   both clappers late (after spiked/glaive), Danado after the explosion; Lanceiro is on
+//   87.8  attack   both clappers late (after spiked/glaive), Danado after the anchor; Lanceiro is on
 //                  nobody's screen (uncovered); Arpoador skips it because his E (30 s) was used in the
 //                  counter-attack 14 s earlier (cooldown, not his fault).
 //   70    potions  Punhos and Talhador drink a healing potion during the enemy engage.
@@ -60,7 +60,7 @@ export const SIM_ITEM_BASES = [...OURS.map(([, weapon]) => weapon), 'MAIN_HOLYST
 export const SIM_FALLBACK_SPELL = 'SHAPESHIFT_ROCK_ELEMENTAL'
 export const SIM_EXTRA_SPELLS = [SIM_FALLBACK_SPELL, DEMON_SPELL, POTION_SPELL, HOOD_SPELL]
 
-// ms relative to each drop's Prism explosion; null = does not use the skill.
+// ms relative to each drop's anchor (the comp's anchorRole); null = does not use the skill.
 type Plan = Record<string, number | null>
 const BASE_PLAN: Plan = {
   Rotten: -2250,
@@ -166,7 +166,7 @@ export interface SimRecording {
   pcap: Buffer
 }
 
-export function buildKiteFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10, 26, 23, 0, 0)): SimRecording[] {
+export function buildSimFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10, 26, 23, 0, 0)): SimRecording[] {
   const rand = mulberry32(42)
   const spell = (name: string) => gd.spellIndex(name)
   const eOf = (weapon: string) => gd.weaponESpells(weapon)[0] ?? SIM_FALLBACK_SPELL

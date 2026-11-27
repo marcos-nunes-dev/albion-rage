@@ -1,5 +1,5 @@
 // Grades each phase against the composition:
-//  - attack/counter/trade (our burst): role order, timing against the anchor (Prism explosion),
+//  - attack/counter/trade (our burst): role order, timing against the anchor (the comp's anchorRole),
 //    and where/at whom each skill landed (spatial);
 //  - defense/trade (their burst): did our defensive roles react inside their window, together?
 // Every player of the relevant roles who was in the engagement gets a status, so nobody is
@@ -25,7 +25,7 @@ export interface AttackResult {
   status: AttackStatus
   castT: number | null
   effectT: number | null
-  /** effectT - anchor (ms); negative = before the explosion. */
+  /** effectT - anchor (ms); negative = before the anchor. */
   deltaMs: number | null
   spell: string | null
   targets: number
@@ -51,6 +51,7 @@ export type ReferenceSource = 'manual' | 'anchor' | 'median' | null
 
 export interface AttackEvaluation {
   anchor: number | null
+  anchorLabel: string | null
   reference: Vec2 | null
   /** All drop points (several only for a manual split drop). */
   references: Vec2[]
@@ -178,6 +179,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   return {
     anchor,
+    anchorLabel: a.roles.find((r) => r.id === a.anchorRole)?.label ?? null,
     reference: spatial.reference,
     references: spatial.references,
     referenceSource: spatial.source,
@@ -217,6 +219,7 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
 }
 
 function gradeTiming(results: AttackResult[], anchor: number | null, comp: Comp): void {
+  const anchorLabel = comp.attack.roles.find((r) => r.id === comp.attack.anchorRole)?.label ?? comp.attack.anchorRole
   const a = comp.attack
   const landed = results.filter((r) => r.effectT != null)
   for (const r of landed) {
@@ -227,10 +230,10 @@ function gradeTiming(results: AttackResult[], anchor: number | null, comp: Comp)
     }
     if (anchor != null && t > anchor) {
       r.status = 'late'
-      r.issues.push(`caiu ${fmtMs(t - anchor)} DEPOIS da explosão do prisma`)
+      r.issues.push(`caiu ${fmtMs(t - anchor)} DEPOIS da âncora (${anchorLabel})`)
     } else if (anchor != null && t > anchor - a.deadlineBeforeAnchorMs) {
       r.status = 'late'
-      r.issues.push(`caiu a ${fmtMs(anchor - t)} da explosão (meta: ≥ ${a.deadlineBeforeAnchorMs}ms antes)`)
+      r.issues.push(`caiu a ${fmtMs(anchor - t)} da âncora (${anchorLabel}; meta: ≥ ${a.deadlineBeforeAnchorMs}ms antes)`)
     }
     // Must not land before the median of the previous role group (e.g. spiked before the clap).
     const previousOrder = Math.max(

@@ -9,8 +9,8 @@ Objetivo: gravar um treino ou luta da guild com **2 ou 3 pessoas gravando ao mes
 
 Escolham 2 ou 3 pessoas **em posições diferentes da zerg**, para cobrir o máximo de jogadores:
 - o caller (ou um healer no meio da zerg);
-- um DPS da linha da frente (ex.: Cravada ou Archa);
-- alguém da retaguarda (ex.: Perma ou healer nature).
+- um DPS da linha da frente;
+- alguém da retaguarda (ex.: um healer).
 
 Se der, em parties diferentes. O app junta tudo pelo relógio do servidor; party não importa.
 
@@ -33,7 +33,7 @@ O ideal é ter de 6 a 15 jogadores e, na luta, pelo menos **um drop de ataque e 
    Ele procura a placa de rede sozinho por 8 segundos. Se disser que não achou tráfego, veja a seção de problemas abaixo.
 3. **Só depois entre no mapa da luta.** É na entrada que o jogo informa quem é quem (nome, guilda, arma, skills).
 4. Joguem normalmente. **Alguém anote os horários aproximados** dos drops (ataque e defesa) e o que aconteceu, por exemplo:
-   - "21:14 drop no choke, Cravadas atrasaram"
+   - "21:14 drop no choke, a linha da frente atrasou"
    - "21:16 tomamos engage, 2 Demons abriram"
 
    Esse é o gabarito para conferir o relatório.
@@ -75,7 +75,7 @@ Para cada drop anotado no gabarito:
 1. O drop aparece? Classificado como ataque/defesa/contra-ataque/troca certo?
 2. Os jogadores apontados como "atrasado", "fora de ordem", "não usou" ou "usou e errou" batem com o que o caller viu?
 3. O mapa das miras faz sentido? Quem mirou fora aparece marcado?
-4. Na defesa: quem abriu Demon Armor (e as outras reações) aparece no tempo certo?
+4. Na defesa: as reações defensivas da comp aparecem no tempo certo?
 5. Jogadores "sem cobertura": nenhum gravador os via. Mais gravadores reduzem isso.
 6. Use a busca no topo (atalho `/`) para ver só um jogador em todas as fases; "Só problemas e avisos" esconde quem foi bem. O selo ↻ mostra quem resetou com o Capuz antes do drop.
 
@@ -86,7 +86,7 @@ Para cada drop anotado no gabarito:
 - O gabarito anotado e o que ficou estranho no relatório.
 
 Com isso calibramos:
-- as janelas de defesa e as regras da comp em `configs/comps/kite-sliced.json`;
+- as janelas de defesa e as regras da comp em `configs/comps/<sua comp>.json`;
 - a Runa Guarda e o Paratempo, ainda pendentes;
 - os layouts ainda não confirmados.
 
@@ -98,5 +98,5 @@ Depois disso seguimos para o app instalável e o site.
 |---|---|
 | "Nenhum tráfego do Albion encontrado" | Entre no personagem antes de iniciar. Desligue ExitLag/VPN. Ou rode `python record.py --list` e depois `--iface "Wi-Fi"`. |
 | "nenhum pacote do Albion há 30 s" durante a gravação | O jogo fechou ou caiu, ou o túnel (ExitLag) foi ligado. |
-| Relatório sem drops | Confira se os jogadores aparecem como aliados. Se a guilda não for detectada, preencha `guilds` / `alliances` em `configs/comps/kite-sliced.json`. |
+| Relatório sem drops | Confira se os jogadores aparecem como aliados. Se a guilda não for detectada, preencha `guilds` / `alliances` no arquivo da comp em `configs/comps/`. |
 | Funções erradas (ex.: Golem não reconhecido) | Ajuste `match.weapons` / `drop` da função na config da comp. |

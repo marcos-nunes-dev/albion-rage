@@ -73,7 +73,7 @@ async function electronInstaller(feedUrl: string): Promise<Installer | null> {
 
 function compNames(): string[] {
   const dir = [join(resources, 'comps'), join(repoRoot, 'configs', 'comps')].find(existsSync)
-  if (!dir) return ['Kite SLICED']
+  if (!dir) return []
   return readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
     .flatMap((f) => {

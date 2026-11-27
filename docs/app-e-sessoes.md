@@ -23,7 +23,7 @@ O caller preenche um formulário com três campos:
 1. **Para quem:**
    - **guilda** (detectada);
    - **aliança** (visão mais ampla).
-2. **Comp:** Kite SLICED ou outra.
+2. **Comp:** qualquer uma das configuradas em `configs/comps/`.
 3. **Sinal de drop:**
    - **skill:** um slot (Q/W/E/armadura/capacete/botas), que funciona com qualquer arma. O app vê o cast no tráfego.
    - **tecla:** escuta global e passiva, só da tecla escolhida. Funciona mesmo com o caller silenciado, porque nada vai ao jogo.

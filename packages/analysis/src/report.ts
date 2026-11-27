@@ -106,6 +106,8 @@ export interface PhaseReport {
 
 export interface AttackReport {
   anchorT: number | null
+  /** Label of the comp's anchor role (what the timeline is measured against). */
+  anchorLabel: string | null
   reference: Vec2 | null
   /** Several only for a split drop set manually. */
   references: Vec2[]
@@ -335,6 +337,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
     durationMs: Math.round(phase.end - phase.start),
     attack: attack && {
       anchorT: attack.anchor,
+      anchorLabel: attack.anchorLabel,
       reference: attack.reference,
       references: attack.references,
       referenceSource: attack.referenceSource,

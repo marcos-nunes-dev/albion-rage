@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RawItem, RawSpell, RawSpellEffects } from '@ang/game-data'
 import { GAME_DATA_FILES, loadGameData, MINI_FIXTURE_DIR, readRawGameData } from '@ang/game-data/node'
-import { SIM_EXTRA_SPELLS, SIM_ITEM_BASES } from '../src/sim/kite-fight'
+import { SIM_EXTRA_SPELLS, SIM_ITEM_BASES } from '../src/sim/zvz-fight'
 
 const raw = readRawGameData()
 const gd = loadGameData()

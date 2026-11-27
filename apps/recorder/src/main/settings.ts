@@ -13,7 +13,8 @@ interface Stored {
   kv: Record<string, string>
 }
 
-const DEFAULTS: AppSettings = { comp: 'Kite SLICED', dropSlot: 'E', dropKey: null }
+/** comp '' = the first comp available (configs/comps). */
+const DEFAULTS: AppSettings = { comp: '', dropSlot: 'E', dropKey: null }
 
 /** Only known keys (older versions stored the server connection here). */
 function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {

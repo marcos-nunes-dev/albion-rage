@@ -5,9 +5,9 @@ import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@a
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
-import { buildKiteFightCaptures, SIM_CALLER, SIM_DROPS } from '../src/sim/kite-fight'
+import { buildSimFightCaptures, SIM_CALLER, SIM_DROPS } from '../src/sim/zvz-fight'
 
-// End to end on the synthetic two-recorder fight (see src/sim/kite-fight.ts for the planted mistakes).
+// End to end on the synthetic two-recorder fight (see src/sim/zvz-fight.ts for the planted mistakes).
 let result: AnalyzeResult
 let battle: BattleSummary
 let phases: PhaseReport[]
@@ -15,7 +15,7 @@ let phases: PhaseReport[]
 beforeAll(() => {
   const gameData = loadGameData(MINI_FIXTURE_DIR)
   const dir = mkdtempSync(join(tmpdir(), 'albion-'))
-  const files = buildKiteFightCaptures(gameData).map(({ recorder, pcap }) => {
+  const files = buildSimFightCaptures(gameData).map(({ recorder, pcap }) => {
     const file = join(dir, `${recorder}.pcap`)
     writeFileSync(file, pcap)
     return file
@@ -64,7 +64,7 @@ describe('attack evaluation', () => {
     expect(player(a, 'Rotten')?.distanceToReference).toBeLessThan(3)
   })
 
-  it('second drop: not used, late after and before the explosion, out of order, reflect', () => {
+  it('second drop: not used, late after and before the anchor, out of order, reflect', () => {
     const a = attack(1)
     expect(player(a, 'Reinolino')?.status).toBe('notUsed')
     // last E ~35 s before (25 s recast): the skill was ready

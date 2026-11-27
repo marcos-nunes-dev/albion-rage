@@ -56,7 +56,7 @@ export const compSchema = z.object({
   guilds: z.array(z.string()).default([]),
   alliances: z.array(z.string()).default([]),
   attack: z.object({
-    /** Role whose first effect is the timeline anchor (e.g. Permafrost Prism explosion). */
+    /** Role whose first effect is the timeline anchor: every other role must land before it. */
     anchorRole: z.string(),
     deadlineBeforeAnchorMs: z.number().default(500),
     orderToleranceMs: z.number().default(150),

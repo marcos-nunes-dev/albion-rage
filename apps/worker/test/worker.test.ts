@@ -6,7 +6,7 @@ import { recordPcap, serializeSegment } from '@ang/albion'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
-import { buildKiteFightCaptures, SIM_CALLER } from '../../cli/src/sim/kite-fight'
+import { buildSimFightCaptures, SIM_CALLER } from '../../cli/src/sim/zvz-fight'
 import { runOnce } from '../src/analyze'
 import { loadComps } from '../src/main'
 
@@ -36,14 +36,14 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       scope_kind: 'guild',
       scope_slug: guild,
       scope_name: guild,
-      comp: 'Kite SLICED',
+      comp: 'Teste',
       opened_by: userId,
       opener_character: 'Caller',
       opener_guild_slug: guild,
       callers: [SIM_CALLER],
       opened_at: new Date(Date.UTC(2026, 10, 26, 22, 59)).toISOString(),
     })
-    for (const [i, { recorder, pcap }] of buildKiteFightCaptures(gd).entries()) {
+    for (const [i, { recorder, pcap }] of buildSimFightCaptures(gd).entries()) {
       const segment = recordPcap(pcap, gd).segments[0]
       if (!segment) throw new Error('no segment')
       const path = `${guild}/${userId}/${recorder}.ndjson.gz`

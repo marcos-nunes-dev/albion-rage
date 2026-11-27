@@ -405,13 +405,13 @@ function renderAttack(a: AttackReport, id: string): string {
     .join('')
   return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}</div>
   <div class="viz">
-    <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = explosão do Prisma · faixa = tarde demais</span></figcaption>
+    <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = âncora (${esc(a.anchorLabel ?? 'âncora da comp')}) · faixa = tarde demais</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></div></figure>
-    <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop (${a.referenceSource === 'anchor' ? 'mira do Prisma' : 'centro das miras'}) · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
+    <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop (${a.referenceSource === 'anchor' ? `mira da âncora (${esc(a.anchorLabel ?? '')})` : 'centro das miras'}) · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
       <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
   </div>
   <div class="table-scroll"><table class="grid-table">
-    <thead><tr><th>Jogador</th><th>Função</th><th class="num">Δ explosão</th><th class="num">Dist.</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
+    <thead><tr><th>Jogador</th><th>Função</th><th class="num">Δ âncora</th><th class="num">Dist.</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>${FILTER_EMPTY}</div>`
 }
@@ -699,13 +699,13 @@ const CLIENT_JS = String.raw`
     const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
     const points = [];
     for (const r of rows) {
-      const detail = '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da explosão' : '')
+      const detail = '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
         + (r.castMs != null && r.boostText ? '<br>↻ ' + r.boostText : '')
         + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.join('<br>') + '</span>' : '');
       if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
       if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
     }
-    const marks = anchor ? [{ x: 0, label: 'Explosão' }] : [];
+    const marks = anchor ? [{ x: 0, label: a.anchorLabel || 'Âncora' }] : [];
     if (phase.call) marks.push({ x: phase.call.offsetMs - ref, label: 'Call' });
     return lanesChart(t, lanes, points, { marks, bands: anchor ? [[-500, 0, 'tarde demais']] : [], bandColor: 'rgba(208,59,59,0.14)' });
   }

@@ -68,7 +68,7 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     const session: SessionInfo = {
       id: crypto.randomUUID(),
       scope: { kind: 'guild', name: guildA },
-      comp: 'Kite SLICED',
+      comp: 'Comp',
       openedAt: Date.now(),
       openedBy: `Caller${run}`,
       openerGuild: guildA,

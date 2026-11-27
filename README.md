@@ -6,11 +6,13 @@ Análise de ZvZ do Albion Online a partir do tráfego de rede. Vários jogadores
 - **métricas por jogador:** dano, cura, dano recebido, CC aplicado, pierce, puxões, kills/mortes, poções, cobertura;
 - **fases da luta**, classificadas automaticamente: ataque, defesa, contra-ataque e troca;
 - **avaliação de cada drop:**
-  - ordem das funções (Pierce → Clap → Cravada/Archa → Prisma);
-  - timing contra a explosão do Prisma;
+  - ordem das funções definida na comp;
+  - timing contra a âncora da comp (a função que fecha o drop);
   - quem não usou a skill, quem usou e errou, quem estava fora da tela de todos;
   - **onde cada skill foi mirada** (distância do ponto do drop, direção errada, alvos em comum);
-- **avaliação da defesa:** se as reações (Demon Armor etc.) saíram na janela certa e juntas.
+- **avaliação da defesa:** se as reações defensivas da comp saíram na janela certa e juntas.
+
+Funciona com qualquer composição: as funções, a ordem e a âncora vêm de um arquivo de comp.
 
 A captura é passiva: só lê o tráfego, como os damage meters. Não altera o jogo, não injeta pacotes e não usa MITM.
 O parser do protocolo (Photon **Protocol18**) foi portado do
@@ -50,13 +52,13 @@ Também funciona com `.pcapng` do Wireshark e com segmentos `.ndjson.gz`.
 
 ## Configuração da comp
 
-[`configs/comps/kite-sliced.json`](configs/comps/kite-sliced.json) (validada com zod):
+Uma comp por arquivo em [`configs/comps/`](configs/comps) (validada com zod); o caller escolhe a comp ao abrir a sessão. O repositório traz uma comp de exemplo; crie as suas no mesmo formato:
 
 - `attack.roles`: funções de ataque, com:
   - `match.weapons`: arma, pelo nome base do item, por exemplo `2H_AXE_AVALON`;
   - `drop`: skill de drop, por slot do loadout (`E`, `armor`, `head`…) ou por prefixo de nome;
   - `order`: ordem esperada.
-- `attack.anchorRole`: a função âncora (o Prisma). Todo o dano deve cair até `deadlineBeforeAnchorMs` antes da explosão.
+- `attack.anchorRole`: a função âncora, a que fecha o drop. As outras funções devem cair até `deadlineBeforeAnchorMs` antes dela.
 - `defense.roles`: reações defensivas, com:
   - `match.items`: item que define a função, por exemplo `ARMOR_PLATE_HELL`;
   - `windowMs`: janela relativa ao engage inimigo;

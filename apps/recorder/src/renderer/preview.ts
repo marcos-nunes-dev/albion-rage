@@ -9,7 +9,7 @@ import { mount } from './ui'
 const view = new URLSearchParams(location.search).get('view') ?? 'caller'
 const hub = new MemoryHub()
 const NOW = Date.now()
-let settings: AppSettings = { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9' }
+let settings: AppSettings = { comp: 'Comp da guilda', dropSlot: 'E', dropKey: 'F9' }
 const me = view === 'member' || view === 'update' ? 'Socador' : view === 'invite' ? 'Amigo' : 'Caller'
 const myGuild = view === 'invite' ? 'OUTRA' : 'SLICED'
 
@@ -60,7 +60,7 @@ const state = (): AppState => ({
   },
   capture: capture(),
   settings,
-  comps: ['Kite SLICED', 'Brawl SLICED'],
+  comps: ['Comp da guilda', 'Brawl'],
   lastCallAt,
 })
 const emit = () => {
@@ -81,7 +81,7 @@ async function setup() {
     await client.update({
       seen: ['Socador', 'Archeiro', 'Fenda', 'Reinolino', 'Geleira', 'Lanceiro', 'Punhos', 'Prismatico', 'Danado', 'Rotten'],
     })
-    await client.open({ scope: 'guild', comp: 'Kite SLICED', caller: { dropSlot: 'E', dropKey: 'F9' } })
+    await client.open({ scope: 'guild', comp: 'Comp da guilda', caller: { dropSlot: 'E', dropKey: 'F9' } })
     await member('m1', 'Socador')
     await member('m2', 'Archeiro', { status: 'noTraffic', cluster: null, lastPacketAt: null })
     await member('m3', 'Punhos', { gameDataVersion: 'old' })
@@ -96,7 +96,7 @@ async function setup() {
     lastCallAt = Date.now() - 1500
   } else {
     const caller = await member('c1', 'Caller')
-    await caller.open({ scope: view === 'invite' ? 'alliance' : 'guild', comp: 'Kite SLICED', caller: { dropSlot: 'E', dropKey: null } })
+    await caller.open({ scope: view === 'invite' ? 'alliance' : 'guild', comp: 'Comp da guilda', caller: { dropSlot: 'E', dropKey: null } })
   }
   emit()
 }
