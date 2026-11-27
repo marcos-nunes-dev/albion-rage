@@ -58,9 +58,10 @@ Regras aplicadas em cada drop (guia SLICED):
 **Ponto importante:** uma única pessoa gravando vê os eventos de todos os jogadores visíveis na tela dela (aliados e inimigos), então o caller
 (ou um "observador") já captura a guilda inteira.
 
-### Próximo passo sugerido para "onde dropou"
-Cada jogador rodar o gravador: as requisições que o **próprio cliente** envia (`CastStart`, `Move`) carregam a posição e o alvo de quem
-está gravando, sem ofuscação. Juntando as gravações por horário, dá para ter posição e mira de cada um no drop.
+### "Onde dropou"
+O servidor envia `CastSpell` com a posição-alvo também para casts de **outras entidades** (confirmado com mobs na captura de teste),
+então um único gravador deve bastar. Falta confirmar numa captura com outros jogadores da guilda. Se não vier, o plano B é cada jogador
+gravar: o `CastStart` que o próprio cliente envia traz a mira de quem está gravando.
 
 ## Estrutura
 
