@@ -88,7 +88,12 @@ packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogad
                                      avaliação de ataque/defesa/mira, métricas, BattleReport
 packages/session     @ang/session    sessões de luta ao vivo (presença): regras, painel de gravadores, transportes
 apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
-apps/recorder        @ang/recorder   app desktop (Electron): captura ao vivo, sessão do caller, painel, instalador
+apps/recorder        @ang/recorder   app desktop (Electron): captura, login, sessão do caller, painel, envio, atualização
+apps/worker          @ang/worker     analisador no servidor: gravações de cada sessão -> relatório
+apps/web             @ang/web        site (Next.js): login Discord, lutas e relatórios da guilda, membros, download
+packages/server      @ang/server     acesso tipado ao servidor (personagem/guilda, sessões, envios, versões)
+packages/report      @ang/report     relatório HTML (CLI e site)
+supabase/                            servidor: migrations (tabelas, RLS, canais privados, storage) e config local
 recorder-py/                         ajudante de captura (scapy + Npcap): CLI e, empacotado, ang-capture.exe do app
 configs/comps/                       configurações de composição
 docs/                                catálogo de dados e roteiro do teste real
@@ -104,10 +109,11 @@ captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> cons
 ## Próximas fases
 
 1. **Teste real** com 2–3 gravadores ([roteiro](docs/teste-real.md)) e calibração.
-2. **Servidor único multi-guilda (Supabase):** login com Discord, canais privados por guilda, envio automático, análise no servidor ([desenho](docs/app-e-sessoes.md#servidor-único-multi-guilda-a-implementar-com-o-projeto-supabase)).
-3. **Site (Next.js):** lutas e relatórios da guilda, membros, download do app.
+2. **Nuvem:** subir o servidor no Supabase, o site na Vercel e o analisador ([passo a passo](docs/app-e-sessoes.md#ir-para-a-nuvem-quando-os-testes-com-jogos-reais-acabarem)).
 
-Feito: app desktop com sessão do caller e painel de gravadores; calls do caller na análise.
+Feito, rodando no Supabase local: app instalável com login Discord, sessão do caller, painel de gravadores, envio automático e
+atualização; servidor multi-guilda (isolamento por guilda); analisador no servidor; site com lutas, relatórios, membros e download.
+Detalhes e como rodar: [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 
 ## Termos de uso
 

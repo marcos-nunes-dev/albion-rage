@@ -37,6 +37,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   Baixar o app
                 </Link>
                 <span className="user">
+                  {/* biome-ignore lint/performance/noImgElement: tiny Discord avatar from an external CDN */}
                   {avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" /> : null}
                   <span className="hide-sm">{name}</span>
                 </span>

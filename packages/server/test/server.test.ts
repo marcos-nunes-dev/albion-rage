@@ -133,7 +133,7 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
   it('an admin can block a member, who then loses access', async () => {
     const slugA = (await users.caller.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
     const { error } = await users
-      .caller!.db.from('guild_members')
+      .caller.db.from('guild_members')
       .update({ status: 'blocked' })
       .eq('guild_slug', slugA)
       .eq('user_id', users.member.id)
