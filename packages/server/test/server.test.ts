@@ -1,10 +1,25 @@
 // Integration tests against the local Supabase (`pnpm exec supabase start`); skipped when it is not
-// running. They check the isolation between guilds that the whole multi-guild design relies on.
+// running. Sessions by link, roles set by the caller, passwords, soft delete and public results.
 
-import type { SessionInfo } from '@ang/session'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { claimCharacter, compareVersions, fetchVersion, ServerError, saveSession, updateState, uploadRecording } from '../src'
+import {
+  claimCaller,
+  compareVersions,
+  deleteSession,
+  fetchSession,
+  fetchVersion,
+  joinSession,
+  openSession,
+  parseSessionCode,
+  ServerError,
+  sessionCode,
+  setMySignal,
+  unlockReport,
+  updateRoles,
+  updateState,
+  uploadRecording,
+} from '../src'
 
 // Well-known keys of every local Supabase (not secrets).
 const URL = process.env.ANG_SUPABASE_URL ?? 'http://127.0.0.1:54321'
@@ -19,8 +34,8 @@ const reachable = await fetch(`${URL}/auth/v1/health`, { headers: { apikey: ANON
   .then((r) => r.ok)
   .catch(() => false)
 
-describe('version check', () => {
-  it('compares versions numerically and tells optional from required updates', () => {
+describe('pure helpers', () => {
+  it('compares versions and tells optional from required updates', () => {
     expect(compareVersions('1.10.0', '1.9.3')).toBe(1)
     expect(compareVersions('v0.2.0', '0.2')).toBe(0)
     const v = { latest: '0.3.0', minimum: '0.2.0', notes: '', downloadUrl: '' }
@@ -28,130 +43,143 @@ describe('version check', () => {
     expect(updateState('0.2.5', v).kind).toBe('available')
     expect(updateState('0.1.9', v).kind).toBe('required')
   })
+
+  it('reads the session code from a code or any link', () => {
+    expect(parseSessionCode('k7qx2mz')).toBe('K7QX-2MZ')
+    expect(parseSessionCode('https://site/s/K7QX-2MZ')).toBe('K7QX-2MZ')
+    expect(parseSessionCode('albion-recorder://join/K7QX-2MZ')).toBe('K7QX-2MZ')
+    expect(parseSessionCode('oi')).toBeNull()
+  })
 })
 
 describe.skipIf(!reachable)('server (local Supabase)', () => {
   const run = Date.now().toString(36)
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false } })
+  const anon = createClient(URL, ANON, { auth: { persistSession: false } })
   type TestUser = { db: SupabaseClient; id: string }
-  const users = {} as Record<'caller' | 'member' | 'rival', TestUser>
-
-  const user = async (name: keyof typeof users) => {
-    const email = `${name}-${run}@test.local`
-    const { data, error } = await admin.auth.admin.createUser({ email, password: 'test-password-1', email_confirm: true })
-    if (error) throw error
-    const db = createClient(URL, ANON, { auth: { persistSession: false } })
-    const signed = await db.auth.signInWithPassword({ email, password: 'test-password-1' })
-    if (signed.error) throw signed.error
-    users[name] = { db, id: data.user.id }
-    return users[name]
-  }
-  const guildA = `Guilda A ${run}`
-  const guildB = `Guilda B ${run}`
+  const users = {} as Record<'caller' | 'member' | 'stranger', TestUser>
 
   beforeAll(async () => {
-    await Promise.all((['caller', 'member', 'rival'] as const).map(user))
-  })
-
-  it('first member of a guild becomes admin; characters belong to one account', async () => {
-    const a = await claimCharacter(users.caller.db, { name: `Caller${run}`, guild: guildA, alliance: `Ally ${run}` })
-    expect(a).toMatchObject({ role: 'admin', status: 'active' })
-    const m = await claimCharacter(users.member.db, { name: `Membro${run}`, guild: guildA, alliance: `Ally ${run}` })
-    expect(m?.role).toBe('member')
-    await claimCharacter(users.rival.db, { name: `Rival${run}`, guild: guildB, alliance: '' })
-    await expect(claimCharacter(users.rival.db, { name: `Caller${run}`, guild: guildA, alliance: '' })).rejects.toMatchObject({
-      code: 'character_owned',
-    })
-  })
-
-  it('sessions, recordings and storage are visible only inside the guild', async () => {
-    const session: SessionInfo = {
-      id: crypto.randomUUID(),
-      scope: { kind: 'guild', name: guildA },
-      comp: 'Comp',
-      openedAt: Date.now(),
-      openedBy: `Caller${run}`,
-      openerGuild: guildA,
-      callers: [{ name: `Caller${run}`, dropSlot: 'E', dropKey: 'F9' }],
-      gameDataVersion: 'gd',
+    for (const name of ['caller', 'member', 'stranger'] as const) {
+      const email = `${name}-${run}@test.local`
+      const { data, error } = await admin.auth.admin.createUser({ email, password: 'test-password-1', email_confirm: true })
+      if (error) throw error
+      const db = createClient(URL, ANON, { auth: { persistSession: false } })
+      await db.auth.signInWithPassword({ email, password: 'test-password-1' })
+      users[name] = { db, id: data.user.id }
     }
-    await saveSession(users.caller.db, session)
-    // the rival cannot open a session for a guild they are not in
-    await expect(saveSession(users.rival.db, { ...session, id: crypto.randomUUID() })).rejects.toBeInstanceOf(ServerError)
+  })
 
-    const path = await uploadRecording(users.member.db, {
-      userId: users.member.id,
-      character: `Membro${run}`,
-      guild: guildA,
-      sessionId: session.id,
-      fileName: 'seg.ndjson.gz',
-      bytes: new TextEncoder().encode('x'),
-      server: 'srv',
-      cluster: '0309',
-      start: Date.now() - 1000,
-      end: Date.now(),
-    })
-    // uploading again is a no-op
-    await uploadRecording(users.member.db, {
-      userId: users.member.id,
-      character: `Membro${run}`,
-      guild: guildA,
-      sessionId: session.id,
-      fileName: 'seg.ndjson.gz',
-      bytes: new TextEncoder().encode('x'),
-      server: 'srv',
-      cluster: '0309',
-      start: Date.now() - 1000,
-      end: Date.now(),
+  const open = (patch: object = {}) =>
+    openSession(users.caller.db, {
+      character: `Caller${run}`,
+      guild: 'SLICED',
+      comp: 'Comp',
+      compConfig: null,
+      dropSlot: 'E',
+      dropKey: null,
+      ...patch,
     })
 
-    const seen = async (db: SupabaseClient) => ({
-      sessions: (await db.from('sessions').select('id').eq('id', session.id)).data?.length ?? 0,
-      recordings: (await db.from('recordings').select('id').eq('session_id', session.id)).data?.length ?? 0,
-      file: !(await db.storage.from('recordings').download(path)).error,
-    })
-    expect(await seen(users.caller.db)).toEqual({ sessions: 1, recordings: 1, file: true })
-    expect(await seen(users.rival.db)).toEqual({ sessions: 0, recordings: 0, file: false })
+  it('opens a session, others join with the code; roles only by the caller', async () => {
+    const { id, code } = await open()
+    await expect(joinSession(users.member.db, 'ZZZZ-ZZZ', 'X')).rejects.toMatchObject({ code: 'bad_code' })
+    expect(await joinSession(users.member.db, `https://site/s/${code}`, `Membro${run}`)).toBe(id)
 
-    // nobody uploads in someone else's name or guild
-    await expect(
-      uploadRecording(users.rival.db, {
-        userId: users.member.id,
-        character: `Membro${run}`,
-        guild: guildA,
-        sessionId: null,
-        fileName: 'fake.ndjson.gz',
+    await expect(updateRoles(users.member.db, id, { caller: `Membro${run}` })).rejects.toBeInstanceOf(ServerError)
+    await updateRoles(users.caller.db, id, {
+      callers: [
+        { name: `Caller${run}`, dropSlot: 'E', dropKey: null },
+        { name: `Membro${run}`, dropSlot: null, dropKey: 'F9' },
+      ],
+      defenseCallers: [{ name: `Membro${run}`, slot: 'armor', key: null }],
+    })
+    // the player sets their own defense key; the attack key stays
+    await setMySignal(users.member.db, id, 'defense', 'armor', 'F2')
+    const s = await fetchSession(anon, id)
+    expect(s?.callers[1]).toMatchObject({ dropKey: 'F9' })
+    expect(s?.defenseCallers[0]).toMatchObject({ slot: 'armor', key: 'F2' })
+    // the code is secret; the caller can read it
+    expect((await anon.from('session_codes').select('*')).data).toEqual([])
+    expect(await sessionCode(users.caller.db, id)).toBe(code)
+    await expect(sessionCode(users.member.db, id)).rejects.toBeInstanceOf(ServerError)
+  })
+
+  it('a sub-caller takes over only after the caller has been silent', async () => {
+    const { id, code } = await open()
+    await joinSession(users.member.db, code, `Membro${run}`)
+    await updateRoles(users.caller.db, id, {
+      callers: [
+        { name: `Caller${run}`, dropSlot: 'E', dropKey: null },
+        { name: `Membro${run}`, dropSlot: 'Q', dropKey: null },
+      ],
+    })
+    expect(await claimCaller(users.member.db, id)).toBe(false)
+    await admin
+      .from('sessions')
+      .update({ caller_seen_at: new Date(Date.now() - 120_000).toISOString() })
+      .eq('id', id)
+    expect(await claimCaller(users.member.db, id)).toBe(true)
+    expect((await fetchSession(anon, id))?.caller).toBe(`Membro${run}`)
+  })
+
+  it('only members upload, and only to their own folder', async () => {
+    const { id, code } = await open()
+    await joinSession(users.member.db, code, `Membro${run}`)
+    const upload = (u: TestUser, userId = u.id) =>
+      uploadRecording(u.db, {
+        userId,
+        character: 'X',
+        guild: 'SLICED',
+        sessionId: id,
+        fileName: 'seg.ndjson.gz',
         bytes: new TextEncoder().encode('x'),
-        server: null,
-        cluster: null,
-        start: Date.now(),
+        server: 'srv',
+        cluster: '0309',
+        start: Date.now() - 1000,
         end: Date.now(),
-      }),
-    ).rejects.toBeInstanceOf(ServerError)
+      })
+    await upload(users.member)
+    await upload(users.member) // re-upload of a grown segment: still one recording
+    expect((await admin.from('recordings').select('id').eq('session_id', id)).data).toHaveLength(1)
+    await expect(upload(users.stranger)).rejects.toBeInstanceOf(ServerError)
+    await expect(upload(users.caller, users.member.id)).rejects.toBeInstanceOf(ServerError)
   })
 
-  it('an admin can block a member, who then loses access', async () => {
-    const slugA = (await users.caller.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
-    const { error } = await users
-      .caller.db.from('guild_members')
-      .update({ status: 'blocked' })
-      .eq('guild_slug', slugA)
-      .eq('user_id', users.member.id)
-    expect(error).toBeNull()
-    expect((await users.member.db.from('sessions').select('id').eq('scope_slug', slugA)).data).toEqual([])
-    await expect(claimCharacter(users.member.db, { name: `Membro${run}`, guild: guildA, alliance: '' })).rejects.toMatchObject({
-      code: 'blocked',
-    })
-    // a member cannot promote themself
-    const self = await users.rival.db.from('guild_members').update({ role: 'admin' }).eq('user_id', users.rival.id).select()
-    expect(self.data ?? []).toEqual([])
+  it('protected session: password to join and to see the report; caller password deletes (soft)', async () => {
+    const { id, code } = await open({ sessionPassword: 'guilda123', callerPassword: 'caller456' })
+    await expect(joinSession(users.member.db, code, 'M')).rejects.toMatchObject({ code: 'password' })
+    await expect(joinSession(users.member.db, code, 'M', 'errada')).rejects.toMatchObject({ code: 'password' })
+    expect(await joinSession(users.member.db, code, 'M', 'guilda123')).toBe(id)
+    expect(await joinSession(users.member.db, code, 'M')).toBe(id) // asked once
+
+    await admin.from('reports').upsert({ session_id: id, report: { ok: true }, generated_at: new Date().toISOString() })
+    expect((await anon.from('reports').select('report').eq('session_id', id)).data).toEqual([])
+    await expect(unlockReport(anon, id, 'errada')).rejects.toMatchObject({ code: 'password' })
+    expect(await unlockReport(anon, id, 'guilda123')).toEqual({ report: { ok: true }, canDelete: false })
+    expect(await unlockReport(anon, id, 'caller456')).toEqual({ report: { ok: true }, canDelete: true })
+
+    await expect(deleteSession(anon, id, 'guilda123')).rejects.toMatchObject({ code: 'password' })
+    await deleteSession(anon, id, 'caller456')
+    expect((await anon.from('sessions').select('id').eq('id', id)).data).toEqual([])
+    expect(await unlockReport(anon, id, 'caller456')).toBeNull()
+    // kept for future analyses
+    expect((await admin.from('sessions').select('deleted_at').eq('id', id).single()).data?.deleted_at).not.toBeNull()
   })
 
-  it('private presence channels admit only the guild', async () => {
-    const slugA = (await users.caller.db.from('guilds').select('slug').eq('name', guildA).single()).data?.slug as string
+  it('open sessions are public, without signing in', async () => {
+    const { id } = await open()
+    await admin.from('reports').upsert({ session_id: id, report: { ok: 1 }, generated_at: new Date().toISOString() })
+    expect((await anon.from('reports').select('report').eq('session_id', id).single()).data?.report).toEqual({ ok: 1 })
+    expect(await fetchVersion(anon)).toMatchObject({ latest: expect.any(String) })
+  })
+
+  it('private presence channel of a session admits only its members', async () => {
+    const { id, code } = await open()
+    await joinSession(users.member.db, code, 'M')
     const join = (db: SupabaseClient) =>
       new Promise<string>((resolve) => {
-        const ch = db.channel(`ang:guild:${slugA}`, { config: { private: true } })
+        const ch = db.channel(`ang:session:${id}`, { config: { private: true } })
         let done = false
         ch.subscribe((status) => {
           if (done || status === 'CLOSED') return
@@ -160,14 +188,9 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
           setTimeout(() => void db.removeChannel(ch), 0)
         })
       })
-    for (const u of [users.caller, users.rival])
+    for (const u of [users.member, users.stranger])
       await u.db.realtime.setAuth((await u.db.auth.getSession()).data.session?.access_token ?? null)
-    expect(await join(users.caller.db)).toBe('SUBSCRIBED')
-    expect(await join(users.rival.db)).toBe('CHANNEL_ERROR')
+    expect(await join(users.member.db)).toBe('SUBSCRIBED')
+    expect(await join(users.stranger.db)).toBe('CHANNEL_ERROR')
   }, 20_000)
-
-  it('everyone can read the app version', async () => {
-    const anon = createClient(URL, ANON, { auth: { persistSession: false } })
-    expect(await fetchVersion(anon)).toMatchObject({ latest: expect.any(String), minimum: expect.any(String) })
-  })
 })

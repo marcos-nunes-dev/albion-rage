@@ -179,6 +179,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@ang/analysis':
+        specifier: workspace:*
+        version: link:../analysis
       '@ang/session':
         specifier: workspace:*
         version: link:../session

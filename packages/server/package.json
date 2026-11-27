@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@ang/analysis": "workspace:*",
     "@ang/session": "workspace:*",
     "@supabase/supabase-js": "^2.119.2"
   },

@@ -1,44 +1,53 @@
-// What every recorder app publishes while it runs (presence), and the fight session a caller opens.
-// There is no server-side state: a session lives in the presence of its callers (each caller carries
-// a copy, so it survives one of them dropping), and every app derives the same view from the same
-// presence list with the pure functions in rules.ts.
+// A fight session: opened by a caller, joined by anyone who has its code (link), whatever their guild.
+// The session (roles, comp) lives on the server; while it runs, every recorder app publishes its
+// presence on the session's private channel, which feeds the caller's roster.
 
 import type { SlotName } from '@ang/analysis'
 
-export type ScopeKind = 'guild' | 'alliance'
-
-export interface Scope {
-  kind: ScopeKind
-  /** Guild or alliance name as the game sends it. */
+/** An attack caller (the caller first, then sub-callers): their skill slot and/or key marks a drop. */
+export interface AttackCaller {
   name: string
+  dropSlot: SlotName | null
+  dropKey: string | null
 }
 
-export interface SessionCaller {
-  /** Character name. */
+/** A defense caller: their skill slot (e.g. Demon Armor) and/or key marks the moment of a defense. */
+export interface DefenseCaller {
   name: string
-  /** Slot whose cast counts as a drop call (any weapon); null = key or voice only. */
-  dropSlot: SlotName | null
-  /** Key the caller's app listens to as a drop call (works when silenced); null = none. */
-  dropKey: string | null
+  slot: SlotName | null
+  key: string | null
 }
 
 export interface SessionInfo {
   id: string
-  scope: Scope
-  /** Comp name (configs/comps). */
+  /** Comp name (the full comp travels in compConfig). */
   comp: string
-  openedAt: number
+  compConfig: unknown | null
+  /** Character name of the caller (may be handed over). */
+  caller: string | null
+  callers: AttackCaller[]
+  defenseCallers: DefenseCaller[]
   openedBy: string
-  /** Guild of the opener: in an alliance session its members join automatically, other guilds confirm. */
-  openerGuild: string
-  callers: SessionCaller[]
-  /** Game data version of the opener: recorders on another version are flagged as outdated. */
-  gameDataVersion: string
+  openedAt: number
+  closedAt: number | null
+  /** Last sign of life of the caller's app (a sub-caller may take over after a minute without it). */
+  callerSeenAt: number | null
+}
+
+export type Role = 'caller' | 'subCaller' | 'defense'
+
+export function rolesOf(session: SessionInfo, character: string | null): Role[] {
+  if (!character) return []
+  const roles: Role[] = []
+  if (session.caller === character) roles.push('caller')
+  else if (session.callers.some((c) => c.name === character)) roles.push('subCaller')
+  if (session.defenseCallers.some((c) => c.name === character)) roles.push('defense')
+  return roles
 }
 
 /**
  * Local health of a recorder:
- *  - recording:  Albion packets are flowing and the character is known;
+ *  - recording:  Albion packets are flowing;
  *  - noTraffic:  the game is running but no packet is seen (ExitLag / VPN / wrong adapter);
  *  - outOfGame:  the app is open, the game is not;
  *  - noCapture:  capture could not start (Npcap missing, no permission);
@@ -49,6 +58,8 @@ export type LocalStatus = 'recording' | 'noTraffic' | 'outOfGame' | 'noCapture' 
 export interface RecorderPresence {
   /** Random id of this app install (one person may run it on two PCs). */
   clientId: string
+  /** Account on the server (the caller removes players by it). */
+  userId: string | null
   /** Character detected from the game traffic (null until the player enters the game). */
   character: string | null
   guild: string
@@ -56,16 +67,11 @@ export interface RecorderPresence {
   appVersion: string
   gameDataVersion: string
   status: LocalStatus
-  /** Map the character is on. */
   cluster: string | null
   lastPacketAt: number | null
-  /** Last time this recorder saw damage between players (keeps the session alive). */
+  /** Last time this recorder saw damage between players. */
   lastCombatAt: number | null
-  /** Session this recorder records for. */
-  sessionId: string | null
-  /** Set by callers only: the session they run. */
-  session: SessionInfo | null
-  /** Same-scope players this recorder sees right now (for "in the fight without the app"). */
+  /** Guild/alliance mates this recorder sees right now (for "in the fight without the app"). */
   seen: string[]
   /** Segments recorded and not uploaded yet. */
   queued: number
@@ -75,8 +81,8 @@ export interface RecorderPresence {
 export const PRESENCE_LIMITS = {
   /** Without an update for this long a recorder is shown as dropped. */
   staleMs: 30_000,
-  /** A session with no combat seen by anyone for this long closes by itself. */
-  idleCloseMs: 30 * 60_000,
+  /** The caller's app silent this long: a sub-caller may take over. */
+  callerSilentMs: 60_000,
   /** At most this many names in `seen` (presence payloads must stay small). */
   maxSeen: 120,
 } as const
