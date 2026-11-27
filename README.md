@@ -18,6 +18,7 @@ O parser do protocolo (Photon **Protocol18**) foi portado do
 [ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger).
 
 **Primeiro teste real:** siga [`docs/teste-real.md`](docs/teste-real.md).
+**App de gravação e sessões de luta (caller, painel de gravadores):** [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 
 ## Como usar
 
@@ -34,6 +35,11 @@ pnpm ang demo                            # luta sintética com 2 gravadores -> o
 python recorder-py/record.py --name SeuNick                # grava captures/luta-SeuNick-....pcap (Ctrl+C para parar)
 pnpm ang validate captures/luta-A.pcap captures/luta-B.pcap  # confere captura e premissas
 pnpm ang analyze  captures/luta-A.pcap captures/luta-B.pcap --name treino-01   # -> out/treino-01.html + .report.json
+pnpm ang analyze  captures/luta-*.pcap --caller Fulano:E --corrections correcoes.json  # calls do caller + correções do relatório
+pnpm ang analyze  "Documentos/Albion Recorder/2026-11-27"   # pasta do app (callers vêm do sessao-*.json)
+
+pnpm app                                 # app de gravação (Electron) em desenvolvimento
+pnpm --filter @ang/recorder run dist     # instalador Windows (ver docs/app-e-sessoes.md)
 pnpm ang segment  captures/luta-A.pcap   # o que o app vai enviar (.ndjson.gz, só eventos de combate)
 pnpm ang discover captures/luta-A.pcap   # recalibrar layouts após patch
 
@@ -76,9 +82,12 @@ packages/protocol    @ang/protocol   pcap/pcapng, Photon (comandos, fragmentos, 
 packages/game-data   @ang/game-data  gerador dos dados do jogo (spells, itens, CC/pierce/mira por spell, versão) + lookups
 packages/albion      @ang/albion     eventos tipados + validação, relógio, privacidade, segmentos (formato de upload)
 packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogadores/lados/funções/cobertura),
-                                     engajamentos e fases, avaliação de ataque/defesa/mira, métricas, BattleReport
+                                     engajamentos e fases, calls do caller, correções manuais,
+                                     avaliação de ataque/defesa/mira, métricas, BattleReport
+packages/session     @ang/session    sessões de luta ao vivo (presença): regras, painel de gravadores, transportes
 apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
-recorder-py/                         gravador passivo (scapy + Npcap) até existir o app desktop
+apps/recorder        @ang/recorder   app desktop (Electron): captura ao vivo, sessão do caller, painel, instalador
+recorder-py/                         ajudante de captura (scapy + Npcap): CLI e, empacotado, ang-capture.exe do app
 configs/comps/                       configurações de composição
 docs/                                catálogo de dados e roteiro do teste real
 ```
@@ -93,9 +102,10 @@ captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> cons
 ## Próximas fases
 
 1. **Teste real** com 2–3 gravadores ([roteiro](docs/teste-real.md)) e calibração.
-2. **Backend Supabase:** ingestão dos segmentos, consolidação/análise num worker Node, login com Discord, acesso por guilda.
-3. **App desktop (Electron):** gravação automática e envio ao fim do combate.
-4. **Site (Next.js):** lutas, timeline com correção manual de ataque/defesa, mapa das miras, evolução por jogador.
+2. **Servidor único multi-guilda (Supabase):** login com Discord, canais privados por guilda, envio automático, análise no servidor ([desenho](docs/app-e-sessoes.md#servidor-único-multi-guilda-a-implementar-com-o-projeto-supabase)).
+3. **Site (Next.js):** lutas, relatório com o editor de correções, evolução por jogador.
+
+Feito: app desktop com sessão do caller e painel de gravadores; calls do caller na análise; correções no relatório.
 
 ## Termos de uso
 

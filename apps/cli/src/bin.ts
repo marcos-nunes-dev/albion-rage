@@ -1,5 +1,7 @@
 // ang: command-line tools for the Albion guild analytics.
 
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type CallerSetup, SLOTS, type SlotName } from '@ang/analysis'
 import { analyzeFiles, printSummary } from './commands/analyze'
@@ -15,6 +17,7 @@ const USAGE = `Uso:
       Junta as gravações (pcap/pcapng ou segmentos .ndjson.gz) da mesma luta e gera o relatório.
       --caller: quem chamou os drops; slot = skill que ele usa para chamar (Q, W, E, armor, head, shoes).
       --corrections: correções exportadas do relatório (rótulos, ponto do drop).
+      Pode passar a pasta do app de gravação inteira: o sessao-*.json salvo pelo app traz os callers.
   pnpm ang validate <gravações...>
       Confere a captura e as premissas da análise (use no primeiro teste real e após patches).
   pnpm ang segment <captura.pcap> [--out pasta]
@@ -39,7 +42,10 @@ const { values, positionals } = parseArgs({
 })
 
 const outDir = userPath(values.out)
-const files = positionals.map(userPath)
+const inputs = positionals.map(userPath).flatMap(expandDir)
+// The recorder app saves sessao-<id>.json next to the segments: callers and their drop signal.
+const sessionFiles = inputs.filter((f) => /sessao-[^/\\]*\.json$/i.test(f))
+const files = inputs.filter((f) => !sessionFiles.includes(f) && !/\.json$/i.test(f))
 
 switch (command) {
   case 'analyze':
@@ -49,7 +55,7 @@ switch (command) {
         compFile: values.comp ? userPath(values.comp) : DEFAULT_COMP,
         outDir,
         ...(values.name ? { name: values.name } : {}),
-        callers: (values.caller ?? []).map(parseCaller),
+        callers: [...(values.caller ?? []).map(parseCaller), ...sessionFiles.flatMap(sessionCallers)],
         ...(values.corrections ? { correctionsFile: userPath(values.corrections) } : {}),
       }),
     )
@@ -71,6 +77,19 @@ switch (command) {
     break
   default:
     fail()
+}
+
+/** Files of a folder (the recorder app writes one folder per day). */
+function expandDir(path: string): string[] {
+  if (!existsSync(path) || !statSync(path).isDirectory()) return [path]
+  return readdirSync(path)
+    .filter((f) => /\.(pcap(ng)?|ndjson(\.gz)?|json)$/i.test(f) && !/^captura-/i.test(f))
+    .map((f) => join(path, f))
+}
+
+function sessionCallers(file: string): CallerSetup[] {
+  const session = JSON.parse(readFileSync(file, 'utf8')) as { callers?: CallerSetup[] }
+  return session.callers ?? []
 }
 
 /** "Nick" or "Nick:W" (slot names as in the comp: Q, W, E, armor, head, shoes, potion, food). */

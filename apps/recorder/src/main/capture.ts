@@ -1,6 +1,6 @@
 // Runs the capture helper (pcap stream on stdout, status lines on stderr) and restarts it if it dies.
 // Helper resolution: ANG_CAPTURE_CMD (dev override) > bundled ang-capture.exe (installer, built from
-// recorder-py with PyInstaller) > `python recorder-py/record.py --stdout` (development).
+// recorder-py with build-helper.ps1) > `python recorder-py/record.py --stdout` (development).
 
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -20,7 +20,7 @@ export function helperCommand(resourcesDir: string, repoRoot: string): { command
     const [command = '', ...args] = override.split(' ')
     return { command, args }
   }
-  const bundled = join(resourcesDir, 'ang-capture.exe')
+  const bundled = join(resourcesDir, 'bin', 'ang-capture.exe')
   if (existsSync(bundled)) return { command: bundled, args: ['--stdout'] }
   return { command: process.platform === 'win32' ? 'python' : 'python3', args: [join(repoRoot, 'recorder-py', 'record.py'), '--stdout'] }
 }

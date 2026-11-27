@@ -11,7 +11,10 @@
       "!captures",
       "!out",
       "!data",
-      "!**/.playwright-mcp"
+      "!**/.playwright-mcp",
+      "!**/release",
+      "!**/.venv",
+      "!**/.build"
     ]
   },
   "formatter": {

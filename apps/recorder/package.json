@@ -9,20 +9,75 @@
     "build": "tsx scripts/build.ts",
     "start": "tsx scripts/build.ts && electron .",
     "preview": "tsx scripts/build.ts --preview",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "dist": "tsx scripts/build.ts && tsx scripts/package.ts"
   },
   "dependencies": {
+    "uiohook-napi": "^1.5.5"
+  },
+  "license": "GPL-3.0-only",
+  "devDependencies": {
     "@ang/albion": "workspace:*",
     "@ang/analysis": "workspace:*",
     "@ang/game-data": "workspace:*",
     "@ang/protocol": "workspace:*",
     "@ang/session": "workspace:*",
-    "morphdom": "^2.7.8",
-    "uiohook-napi": "^1.5.5"
-  },
-  "license": "GPL-3.0-only",
-  "devDependencies": {
     "electron": "^45.5.0",
-    "esbuild": "^0.28.2"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "morphdom": "^2.7.8"
+  },
+  "build": {
+    "appId": "gg.albion.recorder",
+    "productName": "Albion Recorder",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/main.mjs",
+      "dist/preload.cjs",
+      "dist/renderer/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "resources/bin",
+        "to": "bin"
+      },
+      {
+        "from": "resources/server.json",
+        "to": "server.json"
+      },
+      {
+        "from": "../../packages/game-data/generated",
+        "to": "game-data",
+        "filter": [
+          "*.json"
+        ]
+      },
+      {
+        "from": "../../configs/comps",
+        "to": "comps"
+      }
+    ],
+    "asarUnpack": [
+      "**/node_modules/uiohook-napi/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis",
+      "icon": "resources/icon-256.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Albion Recorder",
+      "runAfterFinish": true
+    }
   }
 }
