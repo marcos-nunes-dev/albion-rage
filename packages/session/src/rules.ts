@@ -13,7 +13,8 @@ export function scopeKey(scope: Scope): string {
   return `${scope.kind}:${slug(scope.name)}`
 }
 
-function slug(name: string): string {
+/** Must match public.slug() on the server (supabase/migrations). */
+export function slug(name: string): string {
   return name
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
