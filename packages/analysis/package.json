@@ -1,0 +1,19 @@
+{
+  "name": "@ang/analysis",
+  "version": "0.2.0",
+  "description": "Fight analysis over decoded Albion events: sessions, players, sides and drop grading.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@ang/albion": "workspace:*",
+    "@ang/game-data": "workspace:*",
+    "@ang/protocol": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -b"
+  },
+  "license": "GPL-3.0-only"
+}
