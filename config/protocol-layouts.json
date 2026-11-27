@@ -1,3 +1,8 @@
 {
-  "_doc": "Índices de parâmetro dos eventos de cast (não documentados publicamente). Preencha com a saída de `npm run discover -- captura.pcap`. Campos: caster, spell, targetPosition, targetObject."
+  "_doc": "Índices de parâmetro dos eventos de cast. Calibrado numa captura real em 2026-11-27 (cajado Queda Santa x mobs). Rode `npm run discover` após patches para conferir. Campos: caster, spell, targetPosition (float[2] no mundo), targetObject.",
+  "CastStart": { "caster": 0, "targetPosition": 2, "spell": 5, "targetObject": 7 },
+  "CastFinished": { "caster": 0, "targetObject": 1, "spell": 2 },
+  "CastSpell": { "caster": 0, "targetObject": 1, "targetPosition": 2, "spell": 3 },
+  "CastHit": { "caster": 1, "targetObject": 0, "spell": 2 },
+  "NewSpellEffectArea": { "caster": 1, "targetPosition": 2, "spell": 4 }
 }

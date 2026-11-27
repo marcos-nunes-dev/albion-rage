@@ -2,8 +2,8 @@
 //
 // Parameter layouts marked "confirmed" come from StatisticsAnalysisTool / ao-loot-logger,
 // which parse them in production. Cast layouts are NOT publicly documented: we keep the raw
-// parameters and apply the layout from config/protocol-layouts.json, which `npm run discover`
-// helps fill from a real capture.
+// parameters and apply the layout from config/protocol-layouts.json (calibrated on a real
+// capture with `npm run discover`).
 
 const CAST_EVENTS = new Set([
   'CastStart',
@@ -118,6 +118,25 @@ function decodeEvent(name, code, p, ts, layouts) {
       return [{ ts, type: 'party', names: arr(p[5]) ?? [] }]
     case 'PartyPlayerJoined':
       return [{ ts, type: 'party', names: [p[2]].filter(Boolean) }]
+
+    // calibrated on a real capture: one target, parallel arrays of casters/spells
+    case 'CastHits': {
+      const target = num(p[0])
+      const casters = arr(p[1]) ?? []
+      const spells = arr(p[2]) ?? []
+      return casters.map((caster, i) => ({
+        ts,
+        type: 'cast',
+        name: 'CastHit',
+        code,
+        caster: num(caster),
+        spell: num(spells[i]),
+        target: null,
+        targetObject: target,
+        positions: [],
+        params: p,
+      }))
+    }
 
     case 'Move':
       // Player positions in Move/NewCharacter are XOR-obfuscated with a key that is only

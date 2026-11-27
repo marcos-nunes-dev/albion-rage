@@ -20,6 +20,7 @@ export function buildSession(events, gd, config) {
   const partyNames = new Set()
   const hits = []
   const casts = []
+  const pendingEquipment = new Map()
   let local = null
 
   const player = (name) => {
@@ -39,6 +40,8 @@ export function buildSession(events, gd, config) {
       case 'join': {
         const p = player(ev.name)
         Object.assign(p, { guild: ev.guild || p.guild, alliance: ev.alliance || p.alliance })
+        // The local player's equipment arrives right before the Join response.
+        if (pendingEquipment.has(ev.objectId)) setWeapon(p, pendingEquipment.get(ev.objectId))
         entities.set(ev.objectId, p)
         local = p
         break
@@ -53,6 +56,7 @@ export function buildSession(events, gd, config) {
       case 'equipment': {
         const p = entities.get(ev.objectId)
         if (p) setWeapon(p, ev.equipment)
+        else pendingEquipment.set(ev.objectId, ev.equipment)
         break
       }
       case 'leave':

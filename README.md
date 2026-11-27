@@ -47,10 +47,13 @@ Regras aplicadas em cada drop (guia SLICED):
 | Ordem e timing de cada jogador no drop | ✅ | derivado do primeiro hit de cada um |
 | Quantos inimigos cada skill acertou / dano total | ✅ | alvos distintos por skill |
 | Reflect de Demon Armor tomado | ✅ | `EffectOrigin = Reflected` |
-| Skill usada que **errou** (não deu dano) | 🟡 a calibrar | eventos `CastStart/CastSpell/...` chegam em texto claro, mas o layout dos parâmetros não é documentado. `npm run discover` correlaciona com o dano e sugere o layout para `config/protocol-layouts.json` |
-| **Onde** a skill foi jogada (ponto do drop) | 🟡 a calibrar | se os eventos de cast trouxerem a posição-alvo (o `discover` procura `float[2]`) |
-| Posição dos **jogadores** | ❌ não dá passivamente | o jogo ofusca as posições de `Move`/`NewCharacter` com XOR, e a chave só vem em tráfego criptografado ([detalhes](https://github.com/Nouuu/Albion-Online-OpenRadar/blob/main/docs/technical/PLAYER_POSITIONS_MITM.md)). Quebrar isso exige MITM, o que está fora de escopo |
-| Momento em que o Prisma **aparece** | 🟡 | depende do `CastStart` do perma (calibração acima) |
+| Skill usada que **errou** (não deu dano) | ✅ dado confirmado* | `CastSpell` (caster, spell, alvo) — calibrado numa captura real |
+| **Onde** a skill foi jogada (ponto do drop) | ✅ dado confirmado* | `CastSpell` p2 = posição-alvo no mundo (bate com a mira enviada pelo cliente) |
+| Quem/qual skill **atingiu** cada alvo, mesmo sem dano (puxão, stun, knockback) | ✅ dado confirmado* | `CastHit` / `CastHits` |
+| Momento em que o Prisma **aparece** / poção, comida, buffs | ✅ dado confirmado* | `CastSpell` do perma; `ActiveSpellEffectsUpdate` (ex.: `POTION_MAXHP_P1`, `FOOD_BUFF_CASTSPEED_CDR_P1`) |
+| Posição dos **jogadores** | 🟡 indireta | `Move` é ofuscado, mas cada `CastSpell` traz a posição do alvo/caster no momento do cast |
+
+\* decodificado e calibrado em `config/protocol-layouts.json`; o relatório de drops ainda não usa esses dados (próximo passo).
 
 **Ponto importante:** uma única pessoa gravando vê os eventos de todos os jogadores visíveis na tela dela (aliados e inimigos), então o caller
 (ou um "observador") já captura a guilda inteira.

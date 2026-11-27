@@ -18,7 +18,7 @@ if (!positionals.length) {
 }
 
 const raw = []
-const { events, stats } = readCapture(positionals[0], {
+const { events, stats, gd } = readCapture(positionals[0], {
   layouts: {},
   onRaw: values.dump ? (direction, message, meta) => raw.push({ ts: meta.ts, direction, ...message }) : undefined,
 })
@@ -42,7 +42,8 @@ for (const h of events.filter((e) => e.type === 'health' && e.spell > 0)) {
 }
 
 const castLike = events.filter((e) => e.type === 'cast' || (e.type === 'request' && /Cast|Attack/.test(e.name)))
-const byName = Map.groupBy(castLike, (e) => e.name)
+// Requests (client -> server) share names with events; CastHits is fanned out as CastHit.
+const byName = Map.groupBy(castLike, (e) => (e.type === 'request' ? `request:${e.name}` : gd.eventName(e.code)))
 const suggestion = {}
 
 for (const [name, list] of byName) {
@@ -85,7 +86,7 @@ for (const [name, list] of byName) {
       `${best.spell != null ? `, spell=p${best.spell} (${pct(best.spellScore)} batem com o dano seguinte)` : ''}` +
       `${best.position != null ? `, posição=p${best.position}` : ''}`,
   )
-  if (best.caster != null) {
+  if (best.caster != null && !name.startsWith('request:')) {
     suggestion[name] = {
       caster: best.caster,
       ...(best.spellScore >= 0.3 ? { spell: best.spell } : {}),
