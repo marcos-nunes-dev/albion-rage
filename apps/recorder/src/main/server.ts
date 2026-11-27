@@ -7,8 +7,8 @@ import { claimCharacter, type Membership, ServerError, saveSession, type UploadI
 import type { KeyValueStore, SessionInfo } from '@ang/session'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-/** Must be in the server's auth redirect allow-list (supabase/config.jsonc). */
-export const LOGIN_PORT = 54899
+// The login redirect listens on a port Windows picks at the moment: fixed ports fall into the ranges
+// Hyper-V/Docker reserve, which change on reboot. The server allows any 127.0.0.1 port (config.jsonc).
 const LOGIN_TIMEOUT_MS = 5 * 60_000
 
 export interface Account {
@@ -81,7 +81,7 @@ export class ServerLink {
 
   /** Discord login: opens the browser and waits for the redirect back to 127.0.0.1. */
   async signIn(): Promise<void> {
-    const redirectTo = `http://127.0.0.1:${LOGIN_PORT}/callback`
+    let redirectTo = 'http://127.0.0.1/callback'
     const code = await new Promise<string>((resolve, reject) => {
       let server: Server | null = null
       const timer = setTimeout(() => {
@@ -104,9 +104,11 @@ export class ServerLink {
       })
       server.on('error', (e) => {
         clearTimeout(timer)
-        reject(new Error(`Não foi possível iniciar o login (porta ${LOGIN_PORT} ocupada?): ${e.message}`))
+        reject(new Error(`Não foi possível iniciar o login: ${e.message}`))
       })
-      server.listen(LOGIN_PORT, '127.0.0.1', async () => {
+      server.listen(0, '127.0.0.1', async () => {
+        const address = server?.address()
+        redirectTo = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/callback`
         const { data, error } = await this.db.auth.signInWithOAuth({
           provider: 'discord',
           options: { redirectTo, skipBrowserRedirect: true },

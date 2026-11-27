@@ -191,7 +191,7 @@
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
     // Site (Next.js) and the desktop app's loopback login (apps/recorder/src/main/auth.ts).
-    "additional_redirect_urls": ["http://127.0.0.1:3100/**", "http://localhost:3100/**", "http://127.0.0.1:54899/**"],
+    "additional_redirect_urls": ["http://127.0.0.1:3100/**", "http://localhost:3100/**", "http://127.0.0.1:*/**"],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.

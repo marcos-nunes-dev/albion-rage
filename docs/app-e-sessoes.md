@@ -128,7 +128,7 @@ Os apps abertos mostram o aviso em até 30 min, ou na próxima vez que abrirem. 
 1. Criar o projeto Supabase e aplicar as migrations: `supabase link` + `supabase db push`.
 2. No painel do Supabase:
    - Auth → Providers → **Discord** (Client ID e Secret);
-   - Auth → URL Configuration: a URL do site e `http://127.0.0.1:54899/**` (o login do app).
+   - Auth → URL Configuration: a URL do site e `http://127.0.0.1:*/**` (o login do app usa uma porta livre escolhida na hora).
 3. Discord Developer Portal: cadastrar `https://<projeto>.supabase.co/auth/v1/callback`.
 4. Hospedar:
    - o site (Vercel), com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`;
