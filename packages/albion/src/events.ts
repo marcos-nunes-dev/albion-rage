@@ -212,6 +212,8 @@ export interface SelfCastEvent extends Base {
 export interface SignalEvent extends Base {
   type: 'signal'
   key: string
+  /** attack = a drop call (caller, sub-callers); defense = a defense mark (defense callers). Missing = attack. */
+  kind?: 'attack' | 'defense'
 }
 
 export type AlbionEvent =

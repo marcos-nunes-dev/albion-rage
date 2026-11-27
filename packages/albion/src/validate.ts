@@ -97,7 +97,7 @@ export function validateEvent(e: AlbionEvent, gd: GameData): string | null {
         ) ?? check(e.ends.every(isTick), 'ends')
       )
     case 'signal':
-      return check(/^[\w+ -]{1,32}$/.test(e.key), 'key')
+      return check(/^[\w+ -]{1,32}$/.test(e.key), 'key') ?? check(e.kind == null || e.kind === 'attack' || e.kind === 'defense', 'kind')
     case 'selfCast':
       return (
         check(Number.isInteger(e.slot) && e.slot >= 0 && e.slot < 64, 'slot') ??

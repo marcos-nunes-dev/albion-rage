@@ -1,0 +1,148 @@
+// Public battles: the fights of every session's report, grouped across sessions (server + map +
+// overlapping time). The same fight recorded by several sessions (allies, or both sides) is one battle
+// with one report per session. Only real battles are listed: enough players and at least one drop.
+// Protected sessions add their report behind a password and nothing to the public summary but counts.
+
+import type { BattleReport, BattleSummary } from '@ang/analysis'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+/** A fight smaller than this is not listed (training dummies, small skirmishes). */
+export const MIN_PLAYERS = 10
+/** Sessions whose fights start/end this close are the same battle. */
+const SAME_BATTLE_MS = 2 * 60_000
+
+export interface GuildLine {
+  name: string
+  alliance: string
+  players: number
+  kills: number
+  deaths: number
+}
+
+export interface BattleSummaryRow {
+  players: number
+  kills: number
+  durationSeconds: number
+  phases: number
+  guilds: GuildLine[]
+  sessions: number
+  /** Sessions that hide their report behind a password. */
+  protectedSessions: number
+}
+
+export function isRealBattle(b: BattleSummary): boolean {
+  const phases = b.engagements.reduce((n, e) => n + e.phases.length, 0)
+  return b.players.length >= MIN_PLAYERS && phases > 0
+}
+
+/** Re-links a session's fights to battles (after each analysis of the session). */
+export async function linkBattles(db: SupabaseClient, sessionId: string, report: BattleReport): Promise<string[]> {
+  await db.from('battle_sessions').delete().eq('session_id', sessionId)
+  const touched: string[] = []
+  for (const [index, b] of report.battles.entries()) {
+    if (!isRealBattle(b)) continue
+    const start = Date.parse(b.start)
+    const end = Date.parse(b.end)
+    let query = db
+      .from('battles')
+      .select('id, start_at, end_at')
+      .lte('start_at', new Date(end + SAME_BATTLE_MS).toISOString())
+      .gte('end_at', new Date(start - SAME_BATTLE_MS).toISOString())
+    query = b.server == null ? query.is('server', null) : query.eq('server', b.server)
+    query = b.cluster == null ? query.is('cluster', null) : query.eq('cluster', b.cluster)
+    const { data: found } = await query.limit(1).maybeSingle()
+    let battleId = found?.id as string | undefined
+    if (found) {
+      await db
+        .from('battles')
+        .update({
+          start_at: new Date(Math.min(start, Date.parse(found.start_at))).toISOString(),
+          end_at: new Date(Math.max(end, Date.parse(found.end_at))).toISOString(),
+        })
+        .eq('id', found.id)
+    } else {
+      const { data, error } = await db
+        .from('battles')
+        .insert({ server: b.server, cluster: b.cluster, start_at: b.start, end_at: b.end })
+        .select('id')
+        .single()
+      if (error) throw new Error(error.message)
+      battleId = data.id
+    }
+    await db.from('battle_sessions').upsert({ battle_id: battleId, session_id: sessionId, battle_index: index })
+    touched.push(battleId as string)
+  }
+  for (const id of new Set(touched)) await refreshSummary(db, id)
+  return touched
+}
+
+/** The public line of a battle, from the reports of its open sessions (protected ones count only). */
+export async function refreshSummary(db: SupabaseClient, battleId: string): Promise<void> {
+  const { data: links } = await db
+    .from('battle_sessions')
+    .select('battle_index, sessions(id, protected, deleted_at, reports(report))')
+    .eq('battle_id', battleId)
+  const guilds = new Map<string, GuildLine>()
+  const players = new Set<string>()
+  let kills = 0
+  let duration = 0
+  let phases = 0
+  let sessions = 0
+  let protectedSessions = 0
+  for (const link of links ?? []) {
+    const s = link.sessions as unknown as {
+      protected: boolean
+      deleted_at: string | null
+      reports: { report: BattleReport | null } | null
+    } | null
+    if (!s || s.deleted_at) continue
+    sessions++
+    const b = s.reports?.report?.battles[link.battle_index]
+    if (!b) continue
+    duration = Math.max(duration, b.durationSeconds)
+    phases = Math.max(
+      phases,
+      b.engagements.reduce((n, e) => n + e.phases.length, 0),
+    )
+    if (s.protected) {
+      protectedSessions++
+      continue
+    }
+    let sessionKills = 0
+    for (const p of b.players) {
+      players.add(p.name)
+      sessionKills += p.friendly ? p.metrics.kills : 0
+      const key = p.guild || '(sem guilda)'
+      const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
+      guilds.set(key, g)
+    }
+    // per guild: the largest view among the sessions (they may see different parts of the fight)
+    const perGuild = new Map<string, GuildLine>()
+    for (const p of b.players) {
+      const key = p.guild || '(sem guilda)'
+      const g = perGuild.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
+      g.players++
+      g.kills += p.metrics.kills
+      g.deaths += p.metrics.deaths
+      perGuild.set(key, g)
+    }
+    for (const [key, g] of perGuild) {
+      const total = guilds.get(key) as GuildLine
+      total.players = Math.max(total.players, g.players)
+      total.kills = Math.max(total.kills, g.kills)
+      total.deaths = Math.max(total.deaths, g.deaths)
+    }
+    kills = Math.max(kills, sessionKills)
+  }
+  const summary: BattleSummaryRow = {
+    players: players.size,
+    kills,
+    durationSeconds: duration,
+    phases,
+    guilds: [...guilds.values()].sort((a, b) => b.players - a.players),
+    sessions,
+    protectedSessions,
+  }
+  const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
+  await db.from('battles').update({ summary, search, updated_at: new Date().toISOString() }).eq('id', battleId)
+}

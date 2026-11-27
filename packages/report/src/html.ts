@@ -218,22 +218,36 @@ function renderBattle(b: BattleSummary, bi: number): string {
 </section>`
 }
 
-/** Calls with no drop after them: a feint, a cancel, or the guild out of view. Never an accusation. */
+/** Calls and defense marks with nothing after them: a feint, a cancel, or out of view. Never an accusation. */
 function callsPanel(b: BattleSummary): string {
-  if (!b.callers.length) return ''
-  const matched = b.calls.filter((c) => c.matched).length
+  if (!b.calls.length) return ''
+  const attack = b.calls.filter((c) => c.kind !== 'defense')
+  const defense = b.calls.filter((c) => c.kind === 'defense')
+  const parts = [
+    attack.length
+      ? `${attack.length} call${attack.length === 1 ? '' : 's'} de drop · ${attack.filter((c) => c.matched).length} viraram drop`
+      : '',
+    defense.length
+      ? `${defense.length} marca${defense.length === 1 ? '' : 's'} de defesa · ${defense.filter((c) => c.matched).length} com engage inimigo`
+      : '',
+  ].filter(Boolean)
+  const head = parts.join(' · ')
   const loose = b.calls.filter((c) => !c.matched)
-  const head = `${b.calls.length} call${b.calls.length === 1 ? '' : 's'} de ${esc(b.callers.join(', '))} · ${matched} viraram drop`
   if (!loose.length) return `<div class="callout good calls-note">${icon('call')} ${head}.</div>`
   const items = loose
-    .map(
-      (c) =>
-        `<li><span class="mono">${clock(c.at)}</span> ${esc(c.by)} chamou (${c.source === 'key' ? 'tecla' : 'skill'}) e nenhum drop veio depois · ${
-          c.alliesInView
-            ? `${c.alliesInView} aliados à vista: finta, cancelamento ou drop que não saiu?`
-            : 'nenhum aliado à vista dos gravadores'
-        }</li>`,
-    )
+    .map((c) => {
+      const how = c.source === 'key' ? 'tecla' : 'skill'
+      const what =
+        c.kind === 'defense'
+          ? `${esc(c.by)} marcou defesa (${how}) e nenhum engage inimigo foi visto`
+          : `${esc(c.by)} chamou (${how}) e nenhum drop veio depois`
+      const why = c.alliesInView
+        ? c.kind === 'defense'
+          ? `${c.alliesInView} aliados à vista: engage fora da tela ou marca por engano?`
+          : `${c.alliesInView} aliados à vista: finta, cancelamento ou drop que não saiu?`
+        : 'nenhum aliado à vista dos gravadores'
+      return `<li><span class="mono">${clock(c.at)}</span> ${what} · ${why}</li>`
+    })
     .join('')
   return `<div class="callout warn calls-note"><p>${icon('call')} ${head}. Para conferir:</p><ul>${items}</ul></div>`
 }
@@ -338,7 +352,7 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
     if (p.attack.reactionMs != null) facts.push(`reação ${(p.attack.reactionMs / 1000).toFixed(1)}s após a call`)
   }
   const confidence = p.call
-    ? `<span class="conf conf-call" title="${esc(p.call.by)} chamou ${p.call.source === 'key' ? 'pela tecla' : 'pela skill'} ${signed(p.call.offsetMs)} do início">${icon('call')}Call</span>`
+    ? `<span class="conf conf-call" title="${esc(p.call.by)} ${p.call.kind === 'defense' ? 'marcou a defesa' : 'chamou'} ${p.call.source === 'key' ? 'pela tecla' : 'pela skill'} ${signed(p.call.offsetMs)} do início">${icon('call')}${p.call.kind === 'defense' ? 'Marcada' : 'Call'}</span>`
     : p.attack
       ? '<span class="conf conf-auto" title="Detectado sem call do caller">Auto</span>'
       : ''

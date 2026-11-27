@@ -1,6 +1,9 @@
-// Against the local Supabase (skipped when it is not running): two players upload the synthetic
-// fight's segments to one session; the analyzer turns them into the session's report.
+// Against the local Supabase (skipped when it is not running): sessions upload the synthetic fight's
+// segments; the analyzer builds each session's report from ONLY its own recordings and groups the same
+// fight recorded by several sessions into one public battle.
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { recordPcap, serializeSegment } from '@ang/albion'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
@@ -18,55 +21,85 @@ const reachable = await fetch(`${URL}/auth/v1/health`)
   .catch(() => false)
 
 describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
-  it('builds the session report from the uploaded recordings, attaching late uploads', async () => {
+  it('one report per session from its own recordings; the same fight is one public battle', async () => {
     const db = createClient(URL, SERVICE, { auth: { persistSession: false } })
     const gd = loadGameData(MINI_FIXTURE_DIR)
     const run = Date.now().toString(36)
-    const guild = `wk-${run}`
     const { data: user } = await db.auth.admin.createUser({
       email: `wk-${run}@test.local`,
       password: 'test-password-1',
       email_confirm: true,
     })
     const userId = user.user?.id as string
-    await db.from('guilds').insert({ slug: guild, name: guild })
-    const sessionId = crypto.randomUUID()
-    await db.from('sessions').insert({
-      id: sessionId,
-      scope_kind: 'guild',
-      scope_slug: guild,
-      scope_name: guild,
-      comp: 'Teste',
-      opened_by: userId,
-      opener_character: 'Caller',
-      opener_guild_slug: guild,
-      callers: [SIM_CALLER],
-      opened_at: new Date(Date.UTC(2026, 10, 26, 22, 59)).toISOString(),
-    })
-    for (const [i, { recorder, pcap }] of buildSimFightCaptures(gd).entries()) {
+    const compConfig = JSON.parse(readFileSync(join(__dirname, '../../../configs/comps', 'kite-sliced.json'), 'utf8'))
+
+    const session = async (patch: object) => {
+      const id = crypto.randomUUID()
+      const { error } = await db.from('sessions').insert({
+        id,
+        comp: 'Comp do caller',
+        comp_config: compConfig,
+        opened_by: userId,
+        opener_character: 'Caller',
+        caller: 'Caller',
+        callers: [SIM_CALLER],
+        opened_at: new Date(Date.UTC(2026, 10, 26, 22, 59)).toISOString(),
+        ...patch,
+      })
+      if (error) throw new Error(error.message)
+      return id
+    }
+    const upload = async (sessionId: string, recorder: string, pcap: Buffer) => {
       const segment = recordPcap(pcap, gd).segments[0]
       if (!segment) throw new Error('no segment')
-      const path = `${guild}/${userId}/${recorder}.ndjson.gz`
+      const path = `${sessionId}/${userId}/${recorder}.ndjson.gz`
       await db.storage.from('recordings').upload(path, gzipSync(serializeSegment(segment)), { upsert: true })
       await db.from('recordings').insert({
-        // the second one was uploaded before its player joined the session
-        session_id: i === 0 ? sessionId : null,
+        session_id: sessionId,
         user_id: userId,
         character: recorder,
-        guild_slug: guild,
         start_at: new Date(segment.meta.start).toISOString(),
         end_at: new Date(segment.meta.end).toISOString(),
         storage_path: path,
       })
     }
+
+    // Session A: both recorders and the caller's calls. Session B: another session that recorded the
+    // same fight (here the second recorder alone, without calls). C: protected.
+    const [caller, socador] = buildSimFightCaptures(gd)
+    if (!caller || !socador) throw new Error('sim')
+    const a = await session({})
+    await upload(a, caller.recorder, caller.pcap)
+    await upload(a, socador.recorder, socador.pcap)
+    const b = await session({ callers: [], caller: null })
+    await upload(b, socador.recorder, socador.pcap)
+    const c = await session({ protected: true })
+    await upload(c, socador.recorder, socador.pcap)
+
     const outcomes = await runOnce(db, gd, loadComps())
-    const mine = outcomes.find((o) => o.sessionId === sessionId)
-    expect(mine).toMatchObject({ recordings: 2, battles: 1, error: null })
-    const { data } = await db.from('reports').select('report').eq('session_id', sessionId).single()
-    const phases = data?.report.battles[0].engagements.flatMap((e: { phases: { kind: string; confidence: string }[] }) => e.phases)
-    expect(phases.map((p: { kind: string }) => p.kind)).toEqual(['attack', 'attack', 'defense', 'counter', 'attack', 'trade'])
-    expect(phases.filter((p: { confidence: string }) => p.confidence === 'call')).toHaveLength(4)
+    for (const id of [a, b, c]) expect(outcomes.find((o) => o.sessionId === id)).toMatchObject({ error: null, publicBattles: 1 })
+
+    const phases = async (id: string) => {
+      const { data } = await db.from('reports').select('report').eq('session_id', id).single()
+      return data?.report.battles[0].engagements.flatMap((e: { phases: unknown[] }) => e.phases) as { kind: string; confidence: string }[]
+    }
+    // A: the caller's calls confirm 4 drops; B: same fight, no calls of its own (A's never leak into B)
+    expect((await phases(a)).filter((p) => p.confidence === 'call')).toHaveLength(4)
+    expect((await phases(b)).filter((p) => p.confidence === 'call')).toHaveLength(0)
+
+    const { data: links } = await db.from('battle_sessions').select('battle_id').in('session_id', [a, b, c])
+    const battles = new Set((links ?? []).map((l) => l.battle_id))
+    expect(battles.size).toBe(1)
+    const { data: battle } = await db
+      .from('battles')
+      .select('summary, search')
+      .eq('id', [...battles][0] as string)
+      .single()
+    expect(battle?.summary).toMatchObject({ sessions: 3, protectedSessions: 1 })
+    expect(battle?.summary.players).toBeGreaterThanOrEqual(10)
+    expect(battle?.search).toContain('sliced')
+
     // up to date: nothing to do on the next pass
-    expect((await runOnce(db, gd, loadComps())).find((o) => o.sessionId === sessionId)).toBeUndefined()
-  }, 60_000)
+    expect((await runOnce(db, gd, loadComps())).filter((o) => [a, b, c].includes(o.sessionId))).toEqual([])
+  }, 90_000)
 })

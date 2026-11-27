@@ -13,8 +13,20 @@ describe('findCalls', () => {
       { type: 'signal', t: 20_000, key: 'F9' }, // key only (e.g. silenced)
     ]
     expect(findCalls(battle(own), [{ name: 'Caller', dropSlot: 'W' }])).toEqual([
-      { t: 1000, by: 'Caller', source: 'slot' },
-      { t: 20_000, by: 'Caller', source: 'key' },
+      { t: 1000, by: 'Caller', source: 'slot', kind: 'attack' },
+      { t: 20_000, by: 'Caller', source: 'key', kind: 'attack' },
+    ])
+  })
+
+  it('defense callers mark defenses with their skill slot or their defense key', () => {
+    const own = [
+      { type: 'selfCast', t: 1000, slot: 3 }, // armor slot: Demon Armor
+      { type: 'signal', t: 5000, key: 'F2', kind: 'defense' },
+      { type: 'signal', t: 9000, key: 'F9' }, // attack key, but this player is not an attack caller
+    ]
+    expect(findCalls(battle(own), [], [{ name: 'Caller', slot: 'armor', key: 'F2' }])).toEqual([
+      { t: 1000, by: 'Caller', source: 'slot', kind: 'defense' },
+      { t: 5000, by: 'Caller', source: 'key', kind: 'defense' },
     ])
   })
 
@@ -27,9 +39,9 @@ describe('findCalls', () => {
 describe('matchCalls', () => {
   it('gives each burst at most one call and leaves feints unmatched', () => {
     const calls = [
-      { t: 8_500, by: 'C', source: 'key' as const },
-      { t: 9_200, by: 'C', source: 'key' as const },
-      { t: 30_000, by: 'C', source: 'slot' as const },
+      { t: 8_500, by: 'C', source: 'key' as const, kind: 'attack' as const },
+      { t: 9_200, by: 'C', source: 'key' as const, kind: 'attack' as const },
+      { t: 30_000, by: 'C', source: 'slot' as const, kind: 'attack' as const },
     ]
     const { byStart, unmatched } = matchCalls(calls, [10_000])
     expect(byStart.get(10_000)?.t).toBe(9_200) // closest to ~1 s before the burst

@@ -1,16 +1,21 @@
-// One session -> one report: downloads its recordings, re-validates them (parseSegment), runs the same
-// analysis as the CLI with the session's callers and the saved corrections, and stores the report.
+// One session -> one report: downloads ONLY that session's recordings, re-validates them (parseSegment),
+// runs the same analysis as the CLI with the session's comp, callers and defense callers, stores the
+// report and links its fights to the public battles. Sessions never mix: another session's calls,
+// comp or recordings (maybe the enemy's) never touch this report.
 
 import { gunzipSync } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
-import { analyzeBattles, type CallerSetup, type Comp, parseCorrections } from '@ang/analysis'
+import { analyzeBattles, type CallerSetup, type Comp, type DefenseCallerSetup, parseComp, parseCorrections } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { linkBattles } from './battles'
 
 export interface SessionRow {
   id: string
   comp: string
+  comp_config: unknown | null
   callers: CallerSetup[]
+  defense_callers: DefenseCallerSetup[]
 }
 
 export interface AnalyzeOutcome {
@@ -20,6 +25,8 @@ export interface AnalyzeOutcome {
   rejected: number
   /** Files that could not be read at all (corrupt, not a segment): skipped. */
   badFiles: number
+  /** Public battles this session's fights were linked to. */
+  publicBattles: number
   error: string | null
 }
 
@@ -29,9 +36,13 @@ export async function analyzeSession(
   comps: Map<string, Comp>,
   sessionId: string,
 ): Promise<AnalyzeOutcome> {
-  const outcome: AnalyzeOutcome = { sessionId, recordings: 0, battles: 0, rejected: 0, badFiles: 0, error: null }
+  const outcome: AnalyzeOutcome = { sessionId, recordings: 0, battles: 0, rejected: 0, badFiles: 0, publicBattles: 0, error: null }
   try {
-    const { data: session, error } = await db.from('sessions').select('id, comp, callers').eq('id', sessionId).single<SessionRow>()
+    const { data: session, error } = await db
+      .from('sessions')
+      .select('id, comp, comp_config, callers, defense_callers')
+      .eq('id', sessionId)
+      .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
     const { data: rows, error: listError } = await db.from('recordings').select('storage_path').eq('session_id', sessionId)
     if (listError) throw new Error(listError.message)
@@ -53,22 +64,37 @@ export async function analyzeSession(
     outcome.recordings = segments.length
     if (!segments.length) throw new Error(`nenhuma gravação legível (${outcome.badFiles} arquivo(s) inválido(s))`)
 
-    const comp = comps.get(session.comp) ?? [...comps.values()][0]
+    // The caller's own comp travels with the session; the bundled ones are the fallback.
+    const comp = sessionComp(session.comp_config) ?? comps.get(session.comp) ?? [...comps.values()][0]
     if (!comp) throw new Error('nenhuma comp configurada')
     const { data: saved } = await db.from('reports').select('corrections').eq('session_id', sessionId).maybeSingle()
     const corrections = saved?.corrections ? safeCorrections(saved.corrections) : undefined
-    const { report } = analyzeBattles(segments, gd, comp, { callers: session.callers, ...(corrections ? { corrections } : {}) })
+    const { report } = analyzeBattles(segments, gd, comp, {
+      callers: session.callers ?? [],
+      defenseCallers: session.defense_callers ?? [],
+      ...(corrections ? { corrections } : {}),
+    })
     outcome.battles = report.battles.length
 
     const { error: saveError } = await db
       .from('reports')
       .upsert({ session_id: sessionId, report, recordings: segments.length, generated_at: new Date().toISOString(), error: null })
     if (saveError) throw new Error(saveError.message)
+    outcome.publicBattles = (await linkBattles(db, sessionId, report)).length
   } catch (error) {
     outcome.error = (error as Error).message
     await db.from('reports').upsert({ session_id: sessionId, error: outcome.error, generated_at: new Date().toISOString() })
   }
   return outcome
+}
+
+function sessionComp(value: unknown): Comp | null {
+  if (!value) return null
+  try {
+    return parseComp(value)
+  } catch {
+    return null
+  }
 }
 
 function safeCorrections(value: unknown) {

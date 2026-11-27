@@ -5,7 +5,17 @@
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { z } from 'zod'
-import { alliesInView, type Call, type CallerSetup, type CallSource, callerSchema, findCalls, matchCalls } from './calls'
+import {
+  alliesInView,
+  type Call,
+  type CallerSetup,
+  type CallKind,
+  type CallSource,
+  callerSchema,
+  type DefenseCallerSetup,
+  findCalls,
+  matchCalls,
+} from './calls'
 import type { Comp } from './comp'
 import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
@@ -63,6 +73,8 @@ export interface CallReport {
   at: string
   by: string
   source: CallSource
+  /** attack = drop call; defense = defense mark. */
+  kind: CallKind
   matched: boolean
   /** Allies some recorder could see at that moment (0 = the guild was out of view, not "nobody dropped"). */
   alliesInView: number
@@ -96,7 +108,7 @@ export interface PhaseReport {
   /** How sure we are this was a drop of ours: the caller called it, or only automatic detection. */
   confidence: 'call' | 'auto'
   /** The caller's call matched to this drop; offsetMs relative to the phase start (negative = before). */
-  call: { by: string; source: CallSource; offsetMs: number } | null
+  call: { by: string; source: CallSource; kind: CallKind; offsetMs: number } | null
   t: number
   at: string
   durationMs: number
@@ -183,6 +195,8 @@ export interface BattleAnalysis {
 export interface AnalyzeOptions {
   /** Session callers (from the app's session or `--caller`); overrides the ones in the corrections. */
   callers?: CallerSetup[]
+  /** Players whose skill/key marks defenses (session roles). */
+  defenseCallers?: DefenseCallerSetup[]
   corrections?: Corrections
 }
 
@@ -197,15 +211,23 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
   const summaries = battles.map((battle) => {
     const world = buildWorld(battle, gd, comp)
     const key = battleKey(battle.server, battle.cluster)
-    const calls = findCalls(battle, callers)
+    const calls = findCalls(battle, callers, options.defenseCallers ?? [])
     const engagements = findEngagements(world, gd, comp, calls)
     for (const e of engagements) e.phases = applyCorrections(e.phases, key, options.corrections?.phases ?? [])
     const phases = engagements.flatMap((e) => e.phases)
-    const { byStart, unmatched } = matchCalls(
-      calls,
+    // drop calls confirm our drops; defense marks confirm the enemy engages we defended
+    const attack = matchCalls(
+      calls.filter((c) => c.kind === 'attack'),
       phases.flatMap((p) => (p.ours ? [p.ours.start] : [])),
     )
-    for (const p of phases) p.call = p.ours ? (byStart.get(p.ours.start) ?? null) : null
+    const defense = matchCalls(
+      calls.filter((c) => c.kind === 'defense'),
+      phases.flatMap((p) => (p.theirs && !p.ours ? [p.theirs.start] : [])),
+    )
+    for (const p of phases) {
+      p.call = p.ours ? (attack.byStart.get(p.ours.start) ?? null) : p.theirs ? (defense.byStart.get(p.theirs.start) ?? null) : null
+    }
+    const unmatched = [...attack.unmatched, ...defense.unmatched]
     const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp))
     worlds.push(world)
     evaluations.push(evaluated)
@@ -285,6 +307,7 @@ function summarize(
       at: at(c.t),
       by: c.by,
       source: c.source,
+      kind: c.kind,
       matched: !ctx.unmatched.has(c),
       alliesInView: alliesInView(world, c.t, coverage),
     })),
@@ -331,7 +354,12 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
     kind: phase.kind,
     labelSource: phase.labelSource,
     confidence: phase.call ? 'call' : 'auto',
-    call: phase.call && { by: phase.call.by, source: phase.call.source, offsetMs: Math.round(phase.call.t - phase.start) },
+    call: phase.call && {
+      by: phase.call.by,
+      source: phase.call.source,
+      kind: phase.call.kind,
+      offsetMs: Math.round(phase.call.t - phase.start),
+    },
     t: phase.start,
     at: at(phase.start),
     durationMs: Math.round(phase.end - phase.start),

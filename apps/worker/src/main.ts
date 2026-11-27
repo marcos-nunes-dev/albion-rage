@@ -40,7 +40,7 @@ async function main() {
         console.log(
           r.error
             ? `sessão ${r.sessionId}: ERRO ${r.error}`
-            : `sessão ${r.sessionId}: ${r.recordings} gravações, ${r.battles} lutas${r.rejected ? `, ${r.rejected} eventos rejeitados` : ''}`,
+            : `sessão ${r.sessionId}: ${r.recordings} gravações, ${r.battles} lutas, ${r.publicBattles} na listagem pública${r.rejected ? `, ${r.rejected} eventos rejeitados` : ''}`,
         )
       }
     } catch (error) {

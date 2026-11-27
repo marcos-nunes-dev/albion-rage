@@ -25,12 +25,21 @@ export const callerSchema = z.object({
 
 export type CallerSetup = z.input<typeof callerSchema>
 
+/** A defense caller: an experienced player whose skill (e.g. Demon Armor) and/or key marks a defense. */
+export interface DefenseCallerSetup {
+  name: string
+  slot?: SlotName | null
+  key?: string | null
+}
+
 export type CallSource = 'slot' | 'key'
+export type CallKind = 'attack' | 'defense'
 
 export interface Call {
   t: number
   by: string
   source: CallSource
+  kind: CallKind
 }
 
 /** A call this close to the previous one (same caller) is the same call (double press, slot + key). */
@@ -39,21 +48,32 @@ const SAME_CALL_MS = 1500
 export const CALL_BEFORE_MS = 5000
 export const CALL_AFTER_MS = 2000
 
-export function findCalls(battle: Battle, callers: CallerSetup[]): Call[] {
-  const setup = new Map(callers.map((c) => [c.name, c]))
+/**
+ * Drop calls (callers and sub-callers) and defense marks (defense callers), from the recordings of the
+ * players who hold those roles: the configured skill slot seen in their own casts, or the key the app
+ * recorded for them.
+ */
+export function findCalls(battle: Battle, callers: CallerSetup[], defenseCallers: DefenseCallerSetup[] = []): Call[] {
+  const attack = new Map(callers.map((c) => [c.name, c.dropSlot ? SLOTS[c.dropSlot] : null]))
+  const defense = new Map(defenseCallers.map((c) => [c.name, c.slot ? SLOTS[c.slot] : null]))
   const calls: Call[] = []
   battle.recorders.forEach((r, i) => {
-    const caller = setup.get(r.name)
-    if (!caller) return
-    const slot = caller.dropSlot ? SLOTS[caller.dropSlot] : null
-    let last = Number.NEGATIVE_INFINITY
+    if (!attack.has(r.name) && !defense.has(r.name)) return
+    const last: Record<CallKind, number> = { attack: Number.NEGATIVE_INFINITY, defense: Number.NEGATIVE_INFINITY }
     const own = [...(battle.own.get(i) ?? [])].sort((a, b) => a.t - b.t)
     for (const e of own) {
-      const source: CallSource | null =
-        e.type === 'signal' ? 'key' : e.type === 'selfCast' && slot != null && e.slot === slot ? 'slot' : null
-      if (!source) continue
-      if (e.t - last > SAME_CALL_MS) calls.push({ t: e.t, by: r.name, source })
-      last = e.t
+      const found: { kind: CallKind; source: CallSource }[] = []
+      if (e.type === 'signal') {
+        const kind = e.kind ?? 'attack'
+        if ((kind === 'attack' ? attack : defense).has(r.name)) found.push({ kind, source: 'key' })
+      } else if (e.type === 'selfCast') {
+        if (attack.get(r.name) != null && attack.get(r.name) === e.slot) found.push({ kind: 'attack', source: 'slot' })
+        if (defense.get(r.name) != null && defense.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot' })
+      }
+      for (const f of found) {
+        if (e.t - last[f.kind] > SAME_CALL_MS) calls.push({ t: e.t, by: r.name, source: f.source, kind: f.kind })
+        last[f.kind] = e.t
+      }
     }
   })
   return calls.sort((a, b) => a.t - b.t)

@@ -7,7 +7,7 @@
 //   trade   - our burst and an enemy burst starting within `tradeWindowMs` of each other
 //
 // The caller's drop call (calls.ts) is strong evidence: one of our bursts with a call nearby needs
-// only 2 players instead of `burstMinPlayers`.
+// only 2 players instead of `burstMinPlayers`; likewise an enemy burst with a defense mark nearby.
 //
 // Labels are `auto`; the site lets an analyst override them (labelSource 'manual').
 
@@ -87,6 +87,7 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
     const theirs = bursts(
       inside.filter((a) => a.side === 'theirs'),
       comp,
+      calls,
     )
     const opponents = new Set<string>()
     for (const h of w.hits) {
@@ -213,7 +214,10 @@ function bursts(actions: MajorAction[], comp: Comp, calls: Call[] = []): Burst[]
     .filter((g) => {
       const players = new Set(g.map((a) => a.player.name)).size
       if (players >= comp.detection.burstMinPlayers) return true
-      return players >= MIN_PLAYERS_WITH_CALL && callNear(calls, Math.min(...g.map((a) => a.castT))) !== null
+      // our drops are confirmed by attack calls, enemy engages by defense marks
+      const kind = g[0]?.side === 'theirs' ? 'defense' : 'attack'
+      const relevant = calls.filter((c) => c.kind === kind)
+      return players >= MIN_PLAYERS_WITH_CALL && callNear(relevant, Math.min(...g.map((a) => a.castT))) !== null
     })
     .map((g) => {
       const start = Math.min(...g.map((a) => a.castT))
