@@ -72,6 +72,7 @@ describe('attack evaluation', () => {
     expect(player(a, 'Talhador')?.status).toBe('late')
     expect(player(a, 'Archeiro')?.status).toBe('early')
     expect(player(a, 'Punhos')?.reflected).toBeGreaterThan(0)
+    expect(player(a, 'Cravadinho')?.status).toBe('down')
   })
 
   it('third drop: wrong role order, late pierce, uncovered player', () => {
@@ -96,6 +97,8 @@ describe('player metrics', () => {
   it('counts damage, kills, deaths, pulls and coverage', () => {
     const metrics = (name: string) => battle.players.find((p) => p.name === name)?.metrics
     expect(metrics('Danado')?.kills).toBe(1)
+    expect(metrics('Cravadinho')?.knockedDown).toBe(1)
+    expect(metrics('Inimigo02')?.knockdowns).toBe(1)
     expect(metrics('Inimigo01')?.deaths).toBe(1)
     expect(metrics('Justiceiro')?.pushesCaused).toBe(3)
     expect(metrics('Geleira')?.damageToPlayers).toBeGreaterThan(0)

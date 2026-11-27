@@ -56,6 +56,7 @@ const STATUS_PT: Record<string, string> = {
   early: 'adiantado',
   missed: 'errou',
   notUsed: 'não usou',
+  down: 'derrubado',
   uncovered: 'sem cobertura',
   anchor: 'âncora',
 }

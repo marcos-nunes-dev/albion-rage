@@ -9,6 +9,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   early: { label: 'Fora de ordem', cls: 'warn' },
   missed: { label: 'Usou e errou', cls: 'bad' },
   notUsed: { label: 'Não usou', cls: 'bad' },
+  down: { label: 'Derrubado', cls: 'muted-badge' },
   uncovered: { label: 'Sem cobertura', cls: 'muted-badge' },
   anchor: { label: 'Âncora', cls: 'anchor' },
 }

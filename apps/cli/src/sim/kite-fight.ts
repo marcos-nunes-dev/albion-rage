@@ -6,7 +6,8 @@
 //   20    attack   clean, except: Archeiro aims 12 m off; Socador throws his directional E backwards
 //                  (wrong direction, hits nobody). Justiceiro's clap pulls 3 enemies. Danado kills one.
 //   55    attack   Reinolino doesn't use E; Socador lands after the explosion; Talhador inside the last
-//                  500 ms; Archeiro before the clap; Punhos eats Demon Armor reflect.
+//                  500 ms; Archeiro before the clap; Punhos eats Demon Armor reflect; Cravadinho was
+//                  knocked down just before (must not be blamed).
 //   70    defense  5 enemies drop on us. Golemzin opens Demon Armor in time, Justiceiro 2 s late.
 //   73.2  counter  our drop ~3 s after their engage.
 //   87.8  attack   both clappers late (after spiked/glaive), Danado after the explosion; Lanceiro is on
@@ -80,6 +81,8 @@ interface OurDrop {
   backwards?: string[]
   reflectOn?: string
   pullBy?: string
+  /** Knocked down by an enemy shortly before the drop. */
+  knockdown?: string
 }
 
 export const SIM_DROPS = {
@@ -93,7 +96,12 @@ export const SIM_DROPS = {
 
 const OUR_DROPS: OurDrop[] = [
   { at: SIM_DROPS.first, plan: BASE_PLAN, aimOffset: { Archeiro: [12, 0] }, backwards: ['Socador'], pullBy: 'Justiceiro' },
-  { at: SIM_DROPS.second, plan: { ...BASE_PLAN, Reinolino: null, Socador: 250, Talhador: -450, Archeiro: -2100 }, reflectOn: 'Punhos' },
+  {
+    at: SIM_DROPS.second,
+    plan: { ...BASE_PLAN, Reinolino: null, Socador: 250, Talhador: -450, Archeiro: -2100, Cravadinho: null },
+    reflectOn: 'Punhos',
+    knockdown: 'Cravadinho',
+  },
   { at: SIM_DROPS.counter, plan: BASE_PLAN },
   { at: SIM_DROPS.third, plan: { ...BASE_PLAN, Golemzin: -600, Justiceiro: -550, Danado: 120 } },
   { at: SIM_DROPS.trade, plan: BASE_PLAN },
@@ -277,6 +285,11 @@ export function buildKiteFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10
       for (let k = 0; k < 4; k++) {
         emit(drop.at - 700 + k * 40, health(gd, drop.at - 700 + k * 40, victim, -(300 + rand() * 100), enemies[k] as Actor, 0, 6), [victim])
       }
+    }
+    if (drop.knockdown) {
+      const victim = get(drop.knockdown)
+      const by = enemies[1] as Actor
+      emit(drop.at - 4000, eventMessage(ev('KnockedDown'), { 0: P.int(victim.id), 2: P.int(by.id), 3: P.str(by.name) }), [victim])
     }
     if (drop.at === SIM_DROPS.first) {
       const victim = enemies[0] as Actor

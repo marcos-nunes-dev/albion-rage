@@ -12,8 +12,8 @@ import type { AttackRole, Comp, DefenseRole } from './comp'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { covered, dropSpells, isDropSpell, type Player, positionAt, type World } from './world'
 
-export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'uncovered' | 'anchor'
-export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'uncovered'
+export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'down' | 'uncovered' | 'anchor'
+export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'down' | 'uncovered'
 
 export interface AttackResult {
   player: Player
@@ -115,10 +115,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     if (!role) continue
     const action = firstAction.get(p.name)
     if (!action) {
-      const status: AttackStatus = covered(p, burst.start, coverage) ? 'notUsed' : 'uncovered'
-      results.push(
-        emptyResult(p, role, status, status === 'notUsed' ? 'não usou a skill de drop' : 'nenhum gravador viu este jogador no drop'),
-      )
+      const status = absence(p, burst.start, coverage, world)
+      results.push(emptyResult(p, role, status, ABSENCE_ISSUE[status]))
       continue
     }
     results.push({
@@ -146,7 +144,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   addDamage(results, burst, world)
   const spatial = addSpatial(results, burst, world, gd, comp)
 
-  const graded = results.filter((r) => r.status !== 'anchor' && r.status !== 'uncovered')
+  const graded = results.filter((r) => r.status !== 'anchor' && r.status !== 'uncovered' && r.status !== 'down')
   const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   return {
     anchor,
@@ -316,7 +314,7 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     )
     const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
     if (!cast) {
-      const status: DefenseStatus = covered(p, start, coverage) ? 'notUsed' : 'uncovered'
+      const status = absence(p, start, coverage, world)
       results.push({
         player: p,
         role,
@@ -324,7 +322,7 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
         castT: null,
         offsetMs: null,
         spell: null,
-        issues: [status === 'notUsed' ? 'não reagiu ao engage inimigo' : 'nenhum gravador viu este jogador na defesa'],
+        issues: [status === 'notUsed' ? 'não reagiu ao engage inimigo' : ABSENCE_ISSUE[status]],
       })
       continue
     }
@@ -372,6 +370,24 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     results,
     groups,
   }
+}
+
+/** A knocked-down player stays down for a while; do not blame them for not dropping. */
+const DOWN_WINDOW_MS = 15_000
+
+const ABSENCE_ISSUE = {
+  notUsed: 'não usou a skill de drop',
+  down: 'estava derrubado (knockdown) no momento',
+  uncovered: 'nenhum gravador viu este jogador neste momento',
+} as const
+
+/** Why a player of the role has no action: down, out of every recorder's view, or simply did not use it. */
+function absence(p: Player, t: number, coverage: number, world: World): keyof typeof ABSENCE_ISSUE {
+  const down = world.marks.some(
+    (m) => m.type === 'knockdown' && m.victim?.kind === 'player' && m.victim.player === p && m.t <= t && t - m.t <= DOWN_WINDOW_MS,
+  )
+  if (down) return 'down'
+  return covered(p, t, coverage) ? 'notUsed' : 'uncovered'
 }
 
 function distance(a: Vec2, b: Vec2): number {
