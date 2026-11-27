@@ -20,6 +20,11 @@ export interface ReportSource {
   rejected: number
 }
 
+export interface RenderOptions {
+  /** ECharts bundle to inline (hosts whose bundler rewrites module resolution pass it explicitly). */
+  echartsSource?: string
+}
+
 const require = createRequire(import.meta.url)
 let echartsSource: string | null = null
 function echarts(): string {
@@ -84,7 +89,7 @@ const boostText = (boosts: AttackRow['boosts']) => boosts.map((b) => `${boostLab
 
 const icon = (name: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg>`
 
-export function renderReport(report: BattleReport, sources: ReportSource[] = []): string {
+export function renderReport(report: BattleReport, sources: ReportSource[] = [], options: RenderOptions = {}): string {
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const quiet = report.battles.filter((b) => b.engagements.length === 0)
   const data = {
@@ -150,7 +155,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [])
   <footer class="foot">Dados do jogo ${esc(report.gameDataVersion)} · CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
 </main>
 <script type="application/json" id="report-data">${json(data)}</script>
-<script>${echarts()}</script>
+<script>${options.echartsSource ?? echarts()}</script>
 <script>${CLIENT_JS}</script>
 </body>
 </html>`

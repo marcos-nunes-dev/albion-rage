@@ -18,7 +18,8 @@
     "ang": "pnpm --filter @ang/cli run ang",
     "record": "python recorder-py/record.py",
     "app": "pnpm --filter @ang/recorder run start",
-    "worker": "pnpm --filter @ang/worker run start"
+    "worker": "pnpm --filter @ang/worker run start",
+    "web": "pnpm --filter @ang/web run dev"
   },
   "license": "GPL-3.0-only",
   "devDependencies": {

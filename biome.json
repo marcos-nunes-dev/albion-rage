@@ -14,7 +14,9 @@
       "!**/.playwright-mcp",
       "!**/release",
       "!**/.venv",
-      "!**/.build"
+      "!**/.build",
+      "!**/.next",
+      "!**/next-env.d.ts"
     ]
   },
   "formatter": {
