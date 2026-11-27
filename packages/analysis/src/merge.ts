@@ -42,7 +42,7 @@ export interface Battle {
   stats: { inputEvents: number; mergedEvents: number; corroborated: number }
 }
 
-const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'cooldown', 'join', 'cluster', 'gameServer'])
+const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'cooldown', 'join', 'cluster', 'gameServer', 'signal'])
 
 export function mergeSegments(segments: RecordingSegment[]): Battle[] {
   return groupInstances(segments.filter((s) => s.meta.clock.offset != null)).map(mergeInstance)

@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { analyzeBattles, type BattleAnalysis, type Comp, fmtMs, parseComp } from '@ang/analysis'
+import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, fmtMs, parseComp, parseCorrections } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
 import { type InputSource, loadInput } from '../inputs'
@@ -15,6 +15,9 @@ export interface AnalyzeOptions {
   outDir?: string
   name?: string
   gameData?: GameData
+  callers?: CallerSetup[]
+  /** Corrections file (ang-corrections JSON) made on the report page. */
+  correctionsFile?: string
 }
 
 export interface AnalyzeResult extends BattleAnalysis {
@@ -30,15 +33,17 @@ export function loadComp(file: string): Comp {
 
 export function analyzeFiles(
   files: string[],
-  { compFile = DEFAULT_COMP, outDir = 'out', name, gameData }: AnalyzeOptions = {},
+  { compFile = DEFAULT_COMP, outDir = 'out', name, gameData, callers, correctionsFile }: AnalyzeOptions = {},
 ): AnalyzeResult {
   const gd = gameData ?? loadGameData(GAME_DATA_DIR)
   const comp = loadComp(compFile)
   const sources = files.map((f) => loadInput(f, gd))
+  const corrections = correctionsFile ? parseCorrections(JSON.parse(readFileSync(correctionsFile, 'utf8'))) : undefined
   const analysis = analyzeBattles(
     sources.flatMap((s) => s.segments),
     gd,
     comp,
+    { ...(callers?.length ? { callers } : {}), ...(corrections ? { corrections } : {}) },
   )
 
   mkdirSync(outDir, { recursive: true })

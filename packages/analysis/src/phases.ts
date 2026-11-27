@@ -6,9 +6,14 @@
 //   counter - our burst within `counterWindowSeconds` after a defense ("absorb and counter")
 //   trade   - our burst and an enemy burst starting within `tradeWindowMs` of each other
 //
+// The caller's drop call (calls.ts) is strong evidence: one of our bursts with a call nearby needs
+// only 2 players instead of `burstMinPlayers`.
+//
 // Labels are `auto`; the site lets an analyst override them (labelSource 'manual').
 
+import type { Vec2 } from '@ang/albion'
 import type { GameData, Spell } from '@ang/game-data'
+import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
 import { type Cast, dropSpells, type Hit, isDropSpell, type Player, type World } from './world'
 
@@ -44,6 +49,10 @@ export interface Phase {
   /** The burst that defines the phase (ours for attack/counter, theirs for defense; both for trade). */
   ours: Burst | null
   theirs: Burst | null
+  /** The caller's call matched to our burst, if any. */
+  call: Call | null
+  /** Drop point(s) set manually (corrections); several = split drop. */
+  references: Vec2[] | null
 }
 
 export interface Engagement {
@@ -55,7 +64,7 @@ export interface Engagement {
   phases: Phase[]
 }
 
-export function findEngagements(world: World, gd: GameData, comp: Comp): Engagement[] {
+export function findEngagements(world: World, gd: GameData, comp: Comp, calls: Call[] = []): Engagement[] {
   const d = comp.detection
   const hostile = world.hits.filter((h) => isPlayerVsPlayer(h) && h.change < 0)
   const windows: { start: number; end: number; hits: Hit[] }[] = []
@@ -73,6 +82,7 @@ export function findEngagements(world: World, gd: GameData, comp: Comp): Engagem
     const ours = bursts(
       inside.filter((a) => a.side === 'ours'),
       comp,
+      calls,
     )
     const theirs = bursts(
       inside.filter((a) => a.side === 'theirs'),
@@ -187,7 +197,10 @@ function sameCast(effect: Effect, cast: Cast): boolean {
   return effect.spell.name === name || effect.spell.name.startsWith(`${name}_`)
 }
 
-function bursts(actions: MajorAction[], comp: Comp): Burst[] {
+/** With a caller's call nearby, this many players are enough for our burst. */
+const MIN_PLAYERS_WITH_CALL = 2
+
+function bursts(actions: MajorAction[], comp: Comp, calls: Call[] = []): Burst[] {
   const window = comp.detection.burstWindowSeconds * 1000
   const landed = actions.filter((a) => a.effectT != null)
   const groups: MajorAction[][] = []
@@ -197,7 +210,11 @@ function bursts(actions: MajorAction[], comp: Comp): Burst[] {
     else groups.push([a])
   }
   return groups
-    .filter((g) => new Set(g.map((a) => a.player.name)).size >= comp.detection.burstMinPlayers)
+    .filter((g) => {
+      const players = new Set(g.map((a) => a.player.name)).size
+      if (players >= comp.detection.burstMinPlayers) return true
+      return players >= MIN_PLAYERS_WITH_CALL && callNear(calls, Math.min(...g.map((a) => a.castT))) !== null
+    })
     .map((g) => {
       const start = Math.min(...g.map((a) => a.castT))
       const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
@@ -234,5 +251,7 @@ function phase(kind: PhaseKind, ours: Burst | null, theirs: Burst | null): Phase
     end: Math.max(...bursts.map((b) => b.end)),
     ours,
     theirs,
+    call: null,
+    references: null,
   }
 }

@@ -5,7 +5,7 @@ import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@a
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
-import { buildKiteFightCaptures } from '../src/sim/kite-fight'
+import { buildKiteFightCaptures, SIM_CALLER, SIM_DROPS } from '../src/sim/kite-fight'
 
 // End to end on the synthetic two-recorder fight (see src/sim/kite-fight.ts for the planted mistakes).
 let result: AnalyzeResult
@@ -20,7 +20,7 @@ beforeAll(() => {
     writeFileSync(file, pcap)
     return file
   })
-  result = analyzeFiles(files, { outDir: dir, gameData, name: 'test' })
+  result = analyzeFiles(files, { outDir: dir, gameData, name: 'test', callers: [SIM_CALLER] })
   battle = result.report.battles[0] as BattleSummary
   phases = battle.engagements.flatMap((e) => e.phases)
 })
@@ -117,5 +117,25 @@ describe('player metrics', () => {
     expect(metrics('Rotten')?.coverage).toBeGreaterThan(0.97)
     // hidden from every recorder for 14 s of the 112 s fight
     expect(metrics('Lanceiro')?.coverage).toBeCloseTo(1 - 14 / 112, 1)
+  })
+})
+
+describe('caller calls', () => {
+  it('matches the caller drop calls with our drops and flags the call with no drop', () => {
+    expect(battle.callers).toEqual(['Caller'])
+    expect(phases.map((p) => p.confidence)).toEqual(['call', 'auto', 'auto', 'call', 'call', 'call'])
+    // the second drop was called by voice only: still detected, automatically
+    expect(phases[1]?.call).toBeNull()
+    const first = phases[0] as PhaseReport
+    expect(first.call).toMatchObject({ by: 'Caller', source: 'slot' })
+    expect(first.attack?.reactionMs).toBeGreaterThan(500)
+    const unmatched = battle.calls.filter((c) => !c.matched)
+    expect(unmatched).toHaveLength(1)
+    // the feint at 40 s (the battle starts ~1 s before the fight clock's zero)
+    const feint = (unmatched[0] as (typeof battle.calls)[number]).t - battle.startT
+    expect(feint).toBeGreaterThan(SIM_DROPS.first)
+    expect(feint).toBeLessThan(SIM_DROPS.second - 5000)
+    expect(unmatched[0]?.alliesInView).toBeGreaterThan(10)
+    expect(battle.players.find((p) => p.name === 'Caller')?.isCaller).toBe(true)
   })
 })

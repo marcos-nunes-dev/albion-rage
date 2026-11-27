@@ -205,6 +205,15 @@ export interface SelfCastEvent extends Base {
   targetObject: number | null
 }
 
+/**
+ * Not from the network: the recorder app saw the caller press the key configured as the drop call
+ * (a strong hint of a drop, never proof: the caller may fake it, be silenced, or call by voice only).
+ */
+export interface SignalEvent extends Base {
+  type: 'signal'
+  key: string
+}
+
 export type AlbionEvent =
   | JoinEvent
   | CharacterEvent
@@ -229,5 +238,6 @@ export type AlbionEvent =
   | SelfMoveEvent
   | SelfCastEvent
   | CooldownEvent
+  | SignalEvent
 
 export type AlbionEventType = AlbionEvent['type']

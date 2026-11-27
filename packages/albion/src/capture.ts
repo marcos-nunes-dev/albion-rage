@@ -4,6 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import { ALBION_UDP_PORTS, type PacketMeta, PhotonParser, type PhotonStats, readAlbionUdp, type UdpDatagram } from '@ang/protocol'
 import { AlbionDecoder, type DecodedMessage, type Direction, type PhotonMessage } from './decode'
+import type { AlbionEvent } from './events'
 import { type RecordingSegment, SegmentBuilder } from './segment'
 
 export interface CaptureOptions {
@@ -32,6 +33,11 @@ export class CaptureSession {
     this.datagrams++
     const fromServer = ALBION_UDP_PORTS.has(udp.srcPort)
     this.parser.handlePayload(udp.payload, { ts: udp.ts, fromServer, connection: `${udp.src}:${udp.srcPort}>${udp.dst}:${udp.dstPort}` })
+  }
+
+  /** Adds an event produced by the app (see SegmentBuilder.addLocal). */
+  addLocal(event: AlbionEvent): void {
+    this.builder.addLocal(event)
   }
 
   get photonStats(): PhotonStats {

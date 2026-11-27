@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { hasGameData, loadGameData } from '@ang/game-data/node'
 import { GAME_DATA_DIR, MINI_GAME_DATA_DIR } from '../paths'
-import { buildKiteFightCaptures } from '../sim/kite-fight'
+import { buildKiteFightCaptures, SIM_CALLER } from '../sim/kite-fight'
 import { type AnalyzeResult, analyzeFiles } from './analyze'
 
 export function runDemo(outDir: string, captureDir: string): AnalyzeResult {
@@ -18,5 +18,5 @@ export function runDemo(outDir: string, captureDir: string): AnalyzeResult {
     console.log(`Captura sintética: ${file}`)
     return file
   })
-  return analyzeFiles(files, { outDir, gameData, name: 'demo' })
+  return analyzeFiles(files, { outDir, gameData, name: 'demo', callers: [SIM_CALLER] })
 }

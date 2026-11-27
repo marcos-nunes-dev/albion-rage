@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { applyCorrections, type Battle, findCalls, matchCalls, type Phase } from '../src'
+
+const battle = (own: Record<string, unknown>[]) =>
+  ({ recorders: [{ name: 'Caller' }, { name: 'Outro' }], own: new Map([[0, own]]) }) as unknown as Battle
+
+describe('findCalls', () => {
+  it('takes the configured slot and the drop key, merging double presses', () => {
+    const own = [
+      { type: 'selfCast', t: 1000, slot: 1 },
+      { type: 'signal', t: 1400, key: 'F9' }, // same call (slot + key)
+      { type: 'selfCast', t: 9000, slot: 2 }, // another slot: not a call
+      { type: 'signal', t: 20_000, key: 'F9' }, // key only (e.g. silenced)
+    ]
+    expect(findCalls(battle(own), [{ name: 'Caller', dropSlot: 'W' }])).toEqual([
+      { t: 1000, by: 'Caller', source: 'slot' },
+      { t: 20_000, by: 'Caller', source: 'key' },
+    ])
+  })
+
+  it('ignores players that are not callers and callers without a recording', () => {
+    const own = [{ type: 'signal', t: 1000, key: 'F9' }]
+    expect(findCalls(battle(own), [{ name: 'Outro' }])).toEqual([])
+  })
+})
+
+describe('matchCalls', () => {
+  it('gives each burst at most one call and leaves feints unmatched', () => {
+    const calls = [
+      { t: 8_500, by: 'C', source: 'key' as const },
+      { t: 9_200, by: 'C', source: 'key' as const },
+      { t: 30_000, by: 'C', source: 'slot' as const },
+    ]
+    const { byStart, unmatched } = matchCalls(calls, [10_000])
+    expect(byStart.get(10_000)?.t).toBe(9_200) // closest to ~1 s before the burst
+    expect(unmatched.map((c) => c.t)).toEqual([8_500, 30_000])
+  })
+})
+
+describe('applyCorrections', () => {
+  const phase = (start: number, kind: Phase['kind']): Phase => ({
+    kind,
+    labelSource: 'auto',
+    start,
+    end: start + 2000,
+    ours: null,
+    theirs: null,
+    call: null,
+    references: null,
+  })
+
+  it('relabels, removes "not a drop" and sets split-drop references, only in its battle', () => {
+    const phases = [phase(10_000, 'attack'), phase(30_000, 'attack'), phase(50_000, 'defense')]
+    const out = applyCorrections(phases, 'srv|0309', [
+      { battle: 'srv|0309', t: 10_400, kind: 'counter' },
+      { battle: 'srv|0309', t: 30_000, kind: 'none' },
+      {
+        battle: 'srv|0309',
+        t: 50_000,
+        references: [
+          [1, 2],
+          [9, 9],
+        ],
+      },
+      { battle: 'outra|0309', t: 50_000, kind: 'none' },
+    ])
+    expect(out.map((p) => [p.start, p.kind, p.labelSource])).toEqual([
+      [10_000, 'counter', 'manual'],
+      [50_000, 'defense', 'auto'],
+    ])
+    expect(out[1]?.references).toHaveLength(2)
+  })
+})

@@ -15,6 +15,8 @@
 //                  counter-attack 14 s earlier (cooldown, not his fault).
 //   70    potions  Punhos and Talhador drink a healing potion during the enemy engage.
 //   77.5  hood     Talhador resets with the Assassin Hood after the counter, before the third drop.
+// Caller (with the app) calls drops with his W (configured drop slot): ~1 s before every drop except
+// the second (voice only, no key), plus a fake call at 40 s with no drop (feint / "check this").
 //   100   trade    our drop and theirs start together.
 // Recorder views: Fenda is only visible to Socador. Caller's capture has one retransmitted packet.
 
@@ -124,6 +126,10 @@ const DEMON_REACTIONS: [name: string, offsetMs: number][] = [
   ['Golemzin', -200],
   ['Justiceiro', 2000],
 ]
+/** The caller's drop slot in the simulation (loadout slot 1 = W). */
+export const SIM_CALLER = { name: 'Caller', dropSlot: 'W' as const }
+const CALLS = [SIM_DROPS.first, SIM_DROPS.counter, SIM_DROPS.third, SIM_DROPS.trade].map((at) => at - 3300).concat([40_000])
+
 /** Players nobody can see during [from, to). */
 const HIDDEN: [name: string, from: number, to: number][] = [['Lanceiro', 82_000, 96_000]]
 
@@ -251,6 +257,12 @@ export function buildKiteFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10
     if (hiddenAt(a, t)) continue
     emit(t, health(gd, t, e, -(80 + rand() * 60), a, 0, 0), [a, e])
     emit(t + 150, health(gd, t + 150, a, -(60 + rand() * 40), e, 0, 0), [a, e])
+  }
+
+  // --- the caller's drop calls (his own key presses: only his recorder sees them) ---
+  const callerRecorder = recorders[0] as Recorder
+  for (const t of CALLS) {
+    emit(t, requestMessage(op('CastStart'), { 0: P.long(0), 1: P.int(1), 4: P.short(caller.e), 6: P.floats(CLUMP) }), [], callerRecorder)
   }
 
   // --- our drops ---
