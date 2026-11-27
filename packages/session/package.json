@@ -1,0 +1,19 @@
+{
+  "name": "@ang/session",
+  "version": "0.1.0",
+  "description": "Live fight sessions: the caller opens one, guild members' recorders join it; roster of who is recording.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./supabase": "./src/supabase.ts"
+  },
+  "dependencies": {
+    "@ang/analysis": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2"
+  },
+  "scripts": {
+    "typecheck": "tsc -b"
+  },
+  "license": "GPL-3.0-only"
+}
