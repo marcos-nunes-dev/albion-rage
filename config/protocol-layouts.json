@@ -1,0 +1,3 @@
+{
+  "_doc": "Índices de parâmetro dos eventos de cast (não documentados publicamente). Preencha com a saída de `npm run discover -- captura.pcap`. Campos: caster, spell, targetPosition, targetObject."
+}

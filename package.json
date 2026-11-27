@@ -1,0 +1,19 @@
+{
+  "name": "albion-network-guild",
+  "version": "0.1.0",
+  "description": "POC: captura o tráfego do Albion Online e analisa a execução dos drops (ordem, timing, dano) de uma kite comp.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "node scripts/update-game-data.js",
+    "record": "python recorder/record.py",
+    "analyze": "node src/cli/analyze.js",
+    "discover": "node src/cli/discover.js",
+    "demo": "node src/cli/demo.js",
+    "test": "node --test"
+  },
+  "license": "GPL-3.0-only"
+}

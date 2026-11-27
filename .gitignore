@@ -1,0 +1,6 @@
+node_modules/
+data/
+captures/
+out/
+__pycache__/
+.playwright-mcp/

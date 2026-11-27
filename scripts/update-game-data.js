@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+// Downloads the game metadata the analyzer needs and pre-processes it into data/*.json:
+//  - Photon event/operation codes (from StatisticsAnalysisTool, kept up to date after patches)
+//  - spells.xml  -> spell index -> unique name (index = document order, like the game client)
+//  - items.txt   -> item index -> unique name (equipment ids in NewCharacter events)
+//  - items.xml   -> weapon -> E-slot spells (the "drop" skill of each weapon)
+// Run again after every Albion patch: `npm run setup -- --force`
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { scanTags } from '../src/util/xml-scan.js'
+import { baseItemName } from '../src/albion/game-data.js'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const DATA = join(ROOT, 'data')
+const RAW = join(DATA, 'raw')
+const force = process.argv.includes('--force')
+
+const SOURCES = {
+  'EventCodes.cs':
+    'https://raw.githubusercontent.com/Triky313/AlbionOnline-StatisticsAnalysis/main/src/StatisticsAnalysisTool/Network/EventCodes.cs',
+  'OperationCodes.cs':
+    'https://raw.githubusercontent.com/Triky313/AlbionOnline-StatisticsAnalysis/main/src/StatisticsAnalysisTool/Network/OperationCodes.cs',
+  'spells.xml': 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/spells.xml',
+  'items.xml': 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/items.xml',
+  'items.txt': 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/formatted/items.txt',
+}
+
+async function download(name) {
+  const file = join(RAW, name)
+  if (existsSync(file) && !force) return readFileSync(file, 'utf8')
+  process.stdout.write(`  baixando ${name}... `)
+  const res = await fetch(SOURCES[name])
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`)
+  const text = await res.text()
+  writeFileSync(file, text)
+  console.log(`${(text.length / 1e6).toFixed(1)} MB`)
+  return text
+}
+
+function parseEnum(cs) {
+  const body = cs
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .split('{')[1]
+    .split('}')[0]
+  const out = {}
+  let next = 0
+  for (const raw of body.split(',')) {
+    const entry = raw.trim()
+    if (!entry) continue
+    const [name, value] = entry.split('=').map((s) => s.trim())
+    next = value !== undefined ? Number(value) : next
+    out[name] = next++
+  }
+  return out
+}
+
+// Same indexing as the client / StatisticsAnalysisTool SpellData.BuildSpells:
+// every top-level passive/active/toggle spell gets an index, and an activespell with a
+// <channelingspell> child consumes one extra index.
+function buildSpells(xml) {
+  const spells = []
+  let depth = 0
+  let current = null
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'open') {
+      depth++
+      if (depth === 2 && tag.name !== 'colortag') {
+        current = {
+          name: tag.attrs.uniquename ?? '',
+          kind: tag.name,
+          recast: Number(tag.attrs.recastdelay ?? 0),
+          category: tag.attrs.category ?? '',
+          channeling: false,
+        }
+      } else if (depth === 3 && current && tag.name === 'channelingspell') {
+        current.channeling = true
+      }
+    } else {
+      if (depth === 2 && current && tag.name === current.kind) {
+        if (['passivespell', 'activespell', 'togglespell'].includes(current.kind)) {
+          spells.push([current.name, current.recast, current.category])
+          if (current.kind === 'activespell' && current.channeling) {
+            spells.push([`${current.name}#CHANNEL`, current.recast, current.category])
+          }
+        }
+        current = null
+      }
+      depth--
+    }
+  }
+  return spells
+}
+
+function buildItems(txt) {
+  const items = {}
+  for (const line of txt.split(/\r?\n/)) {
+    const m = line.match(/^\s*(\d+):\s*(\S+)\s*(?::\s*(.*))?$/)
+    if (m) items[m[1]] = [m[2], (m[3] ?? '').trim()]
+  }
+  return items
+}
+
+// weapon base name (no tier/enchant) -> E-slot spells. Items can reference a shared list
+// (Q/W of the weapon line) and add their own unique E in their own <craftingspelllist>.
+function buildWeaponSpells(xml) {
+  const ITEM_TAGS = new Set(['weapon', 'equipmentitem'])
+  const result = {}
+  let item = null
+  let inList = false
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'open') {
+      if (ITEM_TAGS.has(tag.name) && !item) {
+        item = { name: tag.attrs.uniquename, e: new Set() }
+      } else if (item && tag.name === 'craftingspelllist') {
+        inList = true
+      } else if (item && inList && tag.name === 'craftspell' && /(^|,)3(,|$)/.test(tag.attrs.slots ?? '')) {
+        item.e.add(tag.attrs.uniquename)
+      }
+    } else if (tag.name === 'craftingspelllist') {
+      inList = false
+    } else if (item && ITEM_TAGS.has(tag.name)) {
+      const base = baseItemName(item.name)
+      if (item.e.size && !result[base]) result[base] = [...item.e]
+      item = null
+    }
+  }
+  return result
+}
+
+async function main() {
+  mkdirSync(RAW, { recursive: true })
+  console.log('Atualizando dados do jogo em data/ ...')
+
+  const [eventsCs, opsCs, spellsXml, itemsXml, itemsTxt] = await Promise.all(
+    Object.keys(SOURCES).map((name) => download(name)),
+  )
+
+  const codes = { events: parseEnum(eventsCs), operations: parseEnum(opsCs) }
+  writeFileSync(join(DATA, 'codes.json'), JSON.stringify(codes))
+
+  const spells = buildSpells(spellsXml)
+  writeFileSync(join(DATA, 'spells.json'), JSON.stringify(spells))
+
+  const items = buildItems(itemsTxt)
+  writeFileSync(join(DATA, 'items.json'), JSON.stringify(items))
+
+  const weaponSpells = buildWeaponSpells(itemsXml)
+  writeFileSync(join(DATA, 'weapon-spells.json'), JSON.stringify(weaponSpells, null, 1))
+
+  console.log(
+    `OK: ${Object.keys(codes.events).length} eventos, ${Object.keys(codes.operations).length} operações, ` +
+      `${spells.length} spells, ${Object.keys(items).length} itens, ${Object.keys(weaponSpells).length} armas com E.`,
+  )
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((error) => {
+    console.error(error)
+    process.exit(1)
+  })
+}
