@@ -1,0 +1,240 @@
+// Consolidates segments from several recorders into battles (one per map instance) with every
+// event once. Each recorder sees what is on their screen; the battle is the union.
+//
+// Dedup rule: every event gets an identity key (who, what, which spell, cast seq…) and a time
+// tolerance. Occurrences of a key from different recorders within the tolerance are the same event;
+// two occurrences from the SAME recorder are always distinct (a spell can really hit twice). So the
+// merged multiplicity of a key is the max over recorders, not the sum.
+
+import { type AlbionEvent, median, type RecordingSegment } from '@ang/albion'
+
+/** Ticks a recorder estimated from its own clock can drift by the network jitter. */
+const ESTIMATED_TOLERANCE_MS = 250
+/** Segments of the same server+cluster this far apart (server ticks) are different sessions. */
+const INSTANCE_GAP_MS = 10 * 60_000
+
+export type MergedEvent = AlbionEvent & {
+  /** Server tick (ms): the battle timeline. */
+  t: number
+  /** Recorders that saw the event (index into Battle.recorders). */
+  seenBy: number[]
+}
+
+export interface BattleRecorder {
+  name: string
+  guid: string | null
+  /** Object id of the recorder's character in this instance (null for pre-Join segments). */
+  objectId: number | null
+  segments: number
+}
+
+export interface Battle {
+  server: string | null
+  cluster: string | null
+  recorders: BattleRecorder[]
+  events: MergedEvent[]
+  /** ts - t for display (median over recorders). */
+  clockOffset: number
+  start: number
+  end: number
+  /** Recorder-only events (own moves and key presses), by recorder index. */
+  own: Map<number, MergedEvent[]>
+  stats: { inputEvents: number; mergedEvents: number; corroborated: number }
+}
+
+const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'join', 'cluster', 'gameServer'])
+
+export function mergeSegments(segments: RecordingSegment[]): Battle[] {
+  return groupInstances(segments.filter((s) => s.meta.clock.offset != null)).map(mergeInstance)
+}
+
+function groupInstances(segments: RecordingSegment[]): RecordingSegment[][] {
+  const groups: { key: string; segments: RecordingSegment[]; min: number; max: number }[] = []
+  for (const segment of [...segments].sort((a, b) => a.meta.start - b.meta.start)) {
+    const [min, max] = tickRange(segment)
+    const key = `${segment.meta.server}|${segment.meta.cluster}`
+    const mergeable = segment.meta.server != null && segment.meta.cluster != null
+    const group = mergeable
+      ? groups.find(
+          (g) => g.key === key && min <= g.max + INSTANCE_GAP_MS && max >= g.min - INSTANCE_GAP_MS && coherent(g.segments, segment),
+        )
+      : undefined
+    if (group) {
+      group.segments.push(segment)
+      group.min = Math.min(group.min, min)
+      group.max = Math.max(group.max, max)
+    } else {
+      groups.push({ key, segments: [segment], min, max })
+    }
+  }
+  return groups.map((g) => g.segments)
+}
+
+function tickRange(segment: RecordingSegment): [number, number] {
+  let min = Number.POSITIVE_INFINITY
+  let max = Number.NEGATIVE_INFINITY
+  for (const e of segment.events) {
+    if (e.tick == null) continue
+    if (e.tick < min) min = e.tick
+    if (e.tick > max) max = e.tick
+  }
+  return [min, max]
+}
+
+/** Same instance => the same object id names the same character for every recorder. */
+function coherent(group: RecordingSegment[], candidate: RecordingSegment): boolean {
+  const names = new Map<number, string>()
+  for (const s of group) for (const e of s.events) if (e.type === 'character') names.set(e.objectId, e.name)
+  let shared = 0
+  let conflicts = 0
+  for (const e of candidate.events) {
+    if (e.type !== 'character') continue
+    const known = names.get(e.objectId)
+    if (known === undefined) continue
+    shared++
+    if (known !== e.name) conflicts++
+  }
+  return shared === 0 || conflicts / shared < 0.2
+}
+
+function mergeInstance(segments: RecordingSegment[]): Battle {
+  const recorders: BattleRecorder[] = []
+  const recorderIndex = (s: RecordingSegment): number => {
+    const name = s.meta.recorder?.name ?? `gravador ${recorders.length + 1}`
+    let i = recorders.findIndex((r) => r.name === name)
+    if (i < 0) {
+      const join = s.events.find((e) => e.type === 'join')
+      recorders.push({ name, guid: s.meta.recorder?.guid ?? null, objectId: join?.type === 'join' ? join.objectId : null, segments: 0 })
+      i = recorders.length - 1
+    }
+    ;(recorders[i] as BattleRecorder).segments++
+    return i
+  }
+
+  const clusters = new Map<string, Occurrence[]>()
+  const own = new Map<number, MergedEvent[]>()
+  let inputEvents = 0
+
+  for (const segment of segments) {
+    const r = recorderIndex(segment)
+    for (const event of segment.events) {
+      if (event.tick == null) continue
+      inputEvents++
+      if (OWN_TYPES.has(event.type)) {
+        const list = own.get(r) ?? []
+        list.push({ ...event, t: event.tick, seenBy: [r] })
+        own.set(r, list)
+        continue
+      }
+      const key = identity(event)
+      const tick = event.tick
+      const tolerance = event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
+      let candidates = clusters.get(key)
+      if (!candidates) {
+        candidates = []
+        clusters.set(key, candidates)
+      }
+      // Same event seen by another recorder: same key, close in time, not already taken by this recorder.
+      // Candidates are kept sorted by t, so only the tolerance window is scanned.
+      let match: Occurrence | undefined
+      for (let i = lowerBound(candidates, tick - tolerance); i < candidates.length; i++) {
+        const c = candidates[i] as Occurrence
+        if (c.t > tick + tolerance) break
+        if (!c.seenBy.has(r)) {
+          match = c
+          break
+        }
+      }
+      if (match) {
+        match.seenBy.add(r)
+        // Prefer a real tick over an estimated one.
+        if (!event.tickEstimated && match.event.tickEstimated) {
+          match.event = event
+          match.t = tick
+        }
+      } else {
+        candidates.splice(lowerBound(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })
+      }
+    }
+  }
+
+  const events: MergedEvent[] = []
+  let corroborated = 0
+  for (const list of clusters.values()) {
+    for (const c of list) {
+      if (c.seenBy.size > 1) corroborated++
+      events.push({ ...c.event, t: c.t, seenBy: [...c.seenBy].sort() })
+    }
+  }
+  events.sort((a, b) => a.t - b.t || a.ts - b.ts)
+
+  const first = segments[0] as RecordingSegment
+  return {
+    server: first.meta.server,
+    cluster: first.meta.cluster,
+    recorders,
+    events,
+    clockOffset: median(segments.map((s) => s.meta.clock.offset as number)),
+    start: events[0]?.t ?? 0,
+    end: events.at(-1)?.t ?? 0,
+    own,
+    stats: { inputEvents, mergedEvents: events.length, corroborated },
+  }
+}
+
+interface Occurrence {
+  t: number
+  event: AlbionEvent
+  seenBy: Set<number>
+}
+
+function lowerBound(list: Occurrence[], t: number): number {
+  let lo = 0
+  let hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((list[mid] as Occurrence).t < t) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/** Identity of an event across recorders (time handled separately). */
+function identity(e: AlbionEvent): string {
+  switch (e.type) {
+    case 'health':
+      return `h|${e.target}|${e.causer}|${e.spell}|${e.change.toFixed(1)}|${e.effectOrigin}`
+    case 'cast':
+      // CastHit/CastSpell/CastStart/CastFinished of one cast share (caster, seq); seq 0 = sub-effect.
+      return `c|${e.kind}|${e.caster}|${e.spell}|${e.seq ?? '-'}|${e.targetObject ?? '-'}`
+    case 'forcedMovement':
+      return `fm|${e.objectId}|${e.spell}|${e.endTick}`
+    case 'character':
+      return `ch|${e.objectId}|${e.name}`
+    case 'equipment':
+      return `eq|${e.objectId}|${e.equipment.join(',')}`
+    case 'effects':
+      return `ef|${e.objectId}|${e.spells.join(',')}`
+    case 'kill':
+      return `k|${e.killer}|${e.victim}`
+    case 'death':
+      return `d|${e.victim}|${e.killer}`
+    case 'knockdown':
+      return `kd|${e.victim}|${e.by}`
+    case 'party':
+      return `pa|${e.kind}|${e.names.join(',')}|${e.guids.join(',')}`
+    case 'presence':
+    case 'leave':
+    case 'mounted':
+    case 'mob':
+      return `${e.type}|${e.objectId}`
+    case 'hitPoints':
+      return `hp|${e.objectId}|${e.current}|${e.max}`
+    case 'attack':
+      return `a|${e.attacker}|${e.target}`
+    case 'timeSync':
+      return 'ts'
+    default:
+      return e.type
+  }
+}

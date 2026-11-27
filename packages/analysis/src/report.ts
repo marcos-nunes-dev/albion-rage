@@ -1,0 +1,256 @@
+// Entry point of the analysis: segments from any number of recorders -> BattleReport, a plain
+// JSON-serializable object (the backend stores it, the site and the CLI render it).
+// Times: `t` = server tick (ms); `at` = wall clock (ISO), derived from the recorders' clocks.
+
+import type { RecordingSegment, Vec2 } from '@ang/albion'
+import type { GameData } from '@ang/game-data'
+import type { Comp } from './comp'
+import { type AttackStatus, type DefenseStatus, evaluateEngagement, type PhaseEvaluation } from './evaluate'
+import { type Battle, mergeSegments } from './merge'
+import { computeMetrics, type PlayerMetrics } from './metrics'
+import { findEngagements, type PhaseKind } from './phases'
+import { buildWorld, type Player, type World } from './world'
+
+export const REPORT_FORMAT = 'ang-battle-report'
+export const REPORT_VERSION = 1
+
+export interface BattleReport {
+  format: typeof REPORT_FORMAT
+  version: typeof REPORT_VERSION
+  gameDataVersion: string
+  comp: string
+  battles: BattleSummary[]
+}
+
+export interface BattleSummary {
+  server: string | null
+  cluster: string | null
+  start: string
+  end: string
+  durationSeconds: number
+  recorders: { name: string; segments: number }[]
+  stats: Battle['stats']
+  players: PlayerReport[]
+  engagements: EngagementReport[]
+}
+
+export interface PlayerReport {
+  name: string
+  guild: string
+  alliance: string
+  friendly: boolean
+  hasApp: boolean
+  weapon: string | null
+  attackRole: string | null
+  defenseRole: string | null
+  metrics: PlayerMetrics
+}
+
+export interface EngagementReport {
+  index: number
+  start: string
+  end: string
+  durationSeconds: number
+  opponents: string[]
+  phases: PhaseReport[]
+}
+
+export interface PhaseReport {
+  kind: PhaseKind
+  labelSource: 'auto' | 'manual'
+  t: number
+  at: string
+  durationMs: number
+  attack: AttackReport | null
+  defense: DefenseReport | null
+}
+
+export interface AttackReport {
+  anchorT: number | null
+  reference: Vec2 | null
+  spread80: number | null
+  score: number | null
+  enemiesHit: number
+  damage: number
+  roleOrder: { actual: { role: string; label: string; offsetMs: number }[]; correct: boolean }
+  players: {
+    name: string
+    role: string
+    roleLabel: string
+    color: string
+    status: AttackStatus
+    /** ms relative to the phase start. */
+    castMs: number | null
+    effectMs: number | null
+    deltaMs: number | null
+    spell: string | null
+    targets: number
+    damage: number
+    reflected: number
+    aim: Vec2 | null
+    distanceToReference: number | null
+    outlier: boolean
+    directionErrorDeg: number | null
+    wrongDirection: boolean
+    targetOverlap: number | null
+    issues: string[]
+  }[]
+}
+
+export interface DefenseReport {
+  enemies: { name: string; guild: string; spell: string; offsetMs: number }[]
+  ourPlayersHit: number
+  damageTaken: number
+  groups: { role: string; label: string; required: number; together: number; ok: boolean }[]
+  players: {
+    name: string
+    role: string
+    roleLabel: string
+    color: string
+    status: DefenseStatus
+    offsetMs: number | null
+    spell: string | null
+    issues: string[]
+  }[]
+}
+
+export interface BattleAnalysis {
+  report: BattleReport
+  /** In-memory model, for callers that want more than the report (CLI preview, tests). */
+  worlds: World[]
+  evaluations: PhaseEvaluation[][][]
+}
+
+export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp): BattleAnalysis {
+  const battles = mergeSegments(segments)
+  const worlds: World[] = []
+  const evaluations: PhaseEvaluation[][][] = []
+  const summaries = battles.map((battle) => {
+    const world = buildWorld(battle, gd, comp)
+    const engagements = findEngagements(world, gd, comp)
+    const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp))
+    worlds.push(world)
+    evaluations.push(evaluated)
+    return summarize(world, engagements, evaluated, gd, comp)
+  })
+  return {
+    report: { format: REPORT_FORMAT, version: REPORT_VERSION, gameDataVersion: gd.version, comp: comp.name, battles: summaries },
+    worlds,
+    evaluations,
+  }
+}
+
+function summarize(
+  world: World,
+  engagements: ReturnType<typeof findEngagements>,
+  evaluated: PhaseEvaluation[][],
+  gd: GameData,
+  comp: Comp,
+): BattleSummary {
+  const { battle } = world
+  const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
+  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000)
+
+  const players = [...world.players.values()]
+    .filter((p) => p.seen.length > 0 || p.recorder != null)
+    .map((p) => playerReport(p, metrics.get(p.name)))
+    .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
+
+  return {
+    server: battle.server,
+    cluster: battle.cluster,
+    start: at(battle.start),
+    end: at(battle.end),
+    durationSeconds: Math.round((battle.end - battle.start) / 1000),
+    recorders: battle.recorders.map((r) => ({ name: r.name, segments: r.segments })),
+    stats: battle.stats,
+    players,
+    engagements: engagements.map((e, i) => ({
+      index: e.index,
+      start: at(e.start),
+      end: at(e.end),
+      durationSeconds: Math.round((e.end - e.start) / 1000),
+      opponents: e.opponents,
+      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at)),
+    })),
+  }
+}
+
+function playerReport(p: Player, metrics: PlayerMetrics | undefined): PlayerReport {
+  return {
+    name: p.name,
+    guild: p.guild,
+    alliance: p.alliance,
+    friendly: p.friendly,
+    hasApp: p.recorder != null,
+    weapon: p.equipment[0]?.name || p.equipment[0]?.uniqueName || null,
+    attackRole: p.attackRole?.label ?? null,
+    defenseRole: p.defenseRole?.label ?? null,
+    metrics: metrics as PlayerMetrics,
+  }
+}
+
+function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string): PhaseReport {
+  const rel = (t: number | null) => (t == null ? null : Math.round(t - phase.start))
+  return {
+    kind: phase.kind,
+    labelSource: phase.labelSource,
+    t: phase.start,
+    at: at(phase.start),
+    durationMs: Math.round(phase.end - phase.start),
+    attack: attack && {
+      anchorT: attack.anchor,
+      reference: attack.reference,
+      spread80: attack.spread80,
+      score: attack.score,
+      enemiesHit: attack.enemiesHit,
+      damage: Math.round(attack.damage),
+      roleOrder: {
+        actual: attack.roleOrder.actual.map((g) => ({ role: g.role, label: g.label, offsetMs: Math.round(g.median - phase.start) })),
+        correct: attack.roleOrder.correct,
+      },
+      players: attack.results.map((r) => ({
+        name: r.player.name,
+        role: r.role.id,
+        roleLabel: r.role.label,
+        color: r.role.color,
+        status: r.status,
+        castMs: rel(r.castT),
+        effectMs: rel(r.effectT),
+        deltaMs: r.deltaMs,
+        spell: r.spell,
+        targets: r.targets,
+        damage: Math.round(r.damage),
+        reflected: Math.round(r.reflected),
+        aim: r.aim,
+        distanceToReference: r.distanceToReference,
+        outlier: r.outlier,
+        directionErrorDeg: r.directionErrorDeg,
+        wrongDirection: r.wrongDirection,
+        targetOverlap: r.targetOverlap,
+        issues: r.issues,
+      })),
+    },
+    defense: defense && {
+      enemies: defense.enemies.map((e) => ({
+        name: e.name,
+        guild: e.guild,
+        spell: e.spell,
+        offsetMs: Math.round(e.t - defense.enemyStart),
+      })),
+      ourPlayersHit: defense.ourPlayersHit,
+      damageTaken: Math.round(defense.damageTaken),
+      groups: defense.groups,
+      players: defense.results.map((r) => ({
+        name: r.player.name,
+        role: r.role.id,
+        roleLabel: r.role.label,
+        color: r.role.color,
+        status: r.status,
+        offsetMs: r.offsetMs,
+        spell: r.spell,
+        issues: r.issues,
+      })),
+    },
+  }
+}

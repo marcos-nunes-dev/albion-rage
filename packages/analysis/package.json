@@ -10,7 +10,8 @@
   "dependencies": {
     "@ang/albion": "workspace:*",
     "@ang/game-data": "workspace:*",
-    "@ang/protocol": "workspace:*"
+    "@ang/protocol": "workspace:*",
+    "zod": "^4.6.7"
   },
   "scripts": {
     "typecheck": "tsc -b"

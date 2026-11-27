@@ -1,30 +1,112 @@
-// Composition config: who plays which role, the expected damage order, and detection knobs.
+// Composition config (validated with zod): who plays which role, what counts as their drop skill,
+// the expected attack order, the defensive reactions, and the detection/spatial knobs.
 
-export interface Role {
-  id: string
-  label: string
+import { z } from 'zod'
+
+/** Loadout slot indices (verified on a real capture: 2/3/4/5/12/13 against equipped items). */
+export const SLOTS = { Q: 0, W: 1, E: 2, armor: 3, head: 4, shoes: 5, potion: 12, food: 13 } as const
+export type SlotName = keyof typeof SLOTS
+
+const slotName = z.enum(Object.keys(SLOTS) as [SlotName, ...SlotName[]])
+
+const match = z
+  .object({
+    /** Main-hand weapon base names (no tier/enchant), e.g. 2H_AXE_AVALON. */
+    weapons: z.array(z.string()).default([]),
+    /** Any equipped item base names (armor, helmet, shoes, off hand…), e.g. ARMOR_PLATE_HELL. */
+    items: z.array(z.string()).default([]),
+  })
+  .refine((m) => m.weapons.length + m.items.length > 0, 'role.match precisa de weapons ou items')
+
+const dropSkill = z
+  .object({
+    /** Loadout slots whose spell is the drop skill (default: E). */
+    slots: z.array(slotName).default(['E']),
+    /** Spell unique-name prefixes that also count (e.g. transformed Golem skills). */
+    spells: z.array(z.string()).default([]),
+    /** Any non-auto-attack spell counts. */
+    any: z.boolean().default(false),
+  })
+  .default({ slots: ['E'], spells: [], any: false })
+
+const role = z.object({
+  id: z.string(),
+  label: z.string(),
+  color: z.string().default('#888888'),
+  match,
+  drop: dropSkill,
+})
+
+const attackRole = role.extend({
   /** Expected damage order; equal order = land together. */
-  order: number
-  color: string
-  /** Weapon base names (no tier/enchant), e.g. 2H_AXE_AVALON. */
-  weapons: string[]
-  /** Omitted = weapon E from items.xml; 'any' = any spell; or spell name prefixes. */
-  dropSpells?: 'any' | string[]
-}
+  order: z.number(),
+})
 
-export interface CompConfig {
-  guilds?: string[]
-  alliances?: string[]
-  /** Role whose first hit is the timeline anchor (Permafrost Prism explosion). */
-  anchorRole: string
-  deadlineBeforeAnchorMs?: number
-  orderToleranceMs?: number
-  dropGapSeconds?: number
-  minDropPlayers?: number
-  presenceWindowSeconds?: number
-  roles: Role[]
-}
+const defenseRole = role.extend({
+  /** When the reaction must be cast, in ms relative to the start of the enemy burst. */
+  windowMs: z.tuple([z.number(), z.number()]),
+  /** At least this many players of the role must react within `togetherMs` of each other. */
+  minTogether: z.number().int().min(1).default(1),
+  togetherMs: z.number().default(1000),
+})
 
-export function roleForWeapon(config: CompConfig, base: string): Role | null {
-  return config.roles.find((role) => role.weapons.includes(base)) ?? null
+export const compSchema = z.object({
+  name: z.string().default('comp'),
+  /** Our side. Empty = the recorders' guilds/alliances. */
+  guilds: z.array(z.string()).default([]),
+  alliances: z.array(z.string()).default([]),
+  attack: z.object({
+    /** Role whose first effect is the timeline anchor (e.g. Permafrost Prism explosion). */
+    anchorRole: z.string(),
+    deadlineBeforeAnchorMs: z.number().default(500),
+    orderToleranceMs: z.number().default(150),
+    roles: z.array(attackRole),
+  }),
+  defense: z
+    .object({
+      roles: z.array(defenseRole).default([]),
+    })
+    .default({ roles: [] }),
+  detection: z
+    .object({
+      /** Hostile combat pauses longer than this split engagements. */
+      engagementGapSeconds: z.number().default(15),
+      /** Major casts within this window form one burst. */
+      burstWindowSeconds: z.number().default(3),
+      burstMinPlayers: z.number().int().default(3),
+      /** Max distance between a cast and its first effect on an opponent. */
+      effectWindowMs: z.number().default(2500),
+      /** Our and their bursts starting within this window = trade. */
+      tradeWindowMs: z.number().default(1000),
+      /** Our burst this soon after an enemy burst = counter-attack. */
+      counterWindowSeconds: z.number().default(5),
+      /** A player is "covered" when some recorder saw anything about them within this window. */
+      coverageWindowSeconds: z.number().default(3),
+    })
+    .default({
+      engagementGapSeconds: 15,
+      burstWindowSeconds: 3,
+      burstMinPlayers: 3,
+      effectWindowMs: 2500,
+      tradeWindowMs: 1000,
+      counterWindowSeconds: 5,
+      coverageWindowSeconds: 3,
+    }),
+  spatial: z
+    .object({
+      /** Aim farther than this from the drop reference point = outlier. */
+      outlierMeters: z.number().default(6),
+      /** Directional skills aimed more than this off the reference = wrong direction. */
+      directionToleranceDegrees: z.number().default(35),
+    })
+    .default({ outlierMeters: 6, directionToleranceDegrees: 35 }),
+})
+
+export type Comp = z.infer<typeof compSchema>
+export type AttackRole = Comp['attack']['roles'][number]
+export type DefenseRole = Comp['defense']['roles'][number]
+export type Role = AttackRole | DefenseRole
+
+export function parseComp(json: unknown): Comp {
+  return compSchema.parse(json)
 }

@@ -1,39 +1,106 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Drop } from '@ang/analysis'
+import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
-import { describe, expect, it } from 'vitest'
-import { analyzeFile } from '../src/commands/analyze'
-import { buildKiteFightPcap } from '../src/sim/kite-fight'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
+import { buildKiteFightCaptures } from '../src/sim/kite-fight'
 
-describe('demo fight', () => {
-  it('detects drops and the planted mistakes', () => {
-    const gameData = loadGameData(MINI_FIXTURE_DIR)
-    const dir = mkdtempSync(join(tmpdir(), 'albion-'))
-    const file = join(dir, 'demo.pcap')
-    writeFileSync(file, buildKiteFightPcap(gameData))
+// End to end on the synthetic two-recorder fight (see src/sim/kite-fight.ts for the planted mistakes).
+let result: AnalyzeResult
+let battle: BattleSummary
+let phases: PhaseReport[]
 
-    const { analysis, stats, session } = analyzeFile(file, { outDir: dir, gameData })
+beforeAll(() => {
+  const gameData = loadGameData(MINI_FIXTURE_DIR)
+  const dir = mkdtempSync(join(tmpdir(), 'albion-'))
+  const files = buildKiteFightCaptures(gameData).map(({ recorder, pcap }) => {
+    const file = join(dir, `${recorder}.pcap`)
+    writeFileSync(file, pcap)
+    return file
+  })
+  result = analyzeFiles(files, { outDir: dir, gameData, name: 'test' })
+  battle = result.report.battles[0] as BattleSummary
+  phases = battle.engagements.flatMap((e) => e.phases)
+})
 
-    expect(stats.decodeErrors).toBe(0)
-    expect(session.local?.name).toBe('Caller')
-    expect(analysis.drops).toHaveLength(3)
+const attack = (i: number) => phases.filter((p) => p.attack)[i]?.attack as AttackReport
+const player = (a: AttackReport, name: string) => a.players.find((p) => p.name === name)
 
-    const status = (drop: Drop, name: string) =>
-      drop.participants.find((e) => e.player.name === name)?.status ?? drop.missing.find((m) => m.player.name === name)?.status
+describe('capture and consolidation', () => {
+  it('decodes both captures cleanly and drops the retransmitted packet', () => {
+    const [caller, socador] = result.sources
+    expect(caller?.recording?.photon.retransmissions).toBe(1)
+    expect(socador?.recording?.photon.retransmissions).toBe(0)
+    for (const s of result.sources) expect(s.recording?.anomalies).toEqual({})
+  })
 
-    const [d1, d2, d3] = analysis.drops as [Drop, Drop, Drop]
-    expect(d1.score).toBe(1)
-    expect(d1.roleOrder.correct).toBe(true)
+  it('merges both recorders into one battle despite a 37 s clock difference', () => {
+    expect(result.report.battles).toHaveLength(1)
+    expect(battle.recorders.map((r) => r.name).sort()).toEqual(['Caller', 'Socador'])
+    expect(battle.stats.corroborated).toBeGreaterThan(battle.stats.mergedEvents * 0.8)
+  })
 
-    expect(status(d2, 'Reinolino')).toBe('missing')
-    expect(status(d2, 'Socador')).toBe('late')
-    expect(status(d2, 'Talhador')).toBe('late')
-    expect(status(d2, 'Archeiro')).toBe('early')
-    expect(d2.participants.find((e) => e.player.name === 'Punhos')?.reflected).toBeGreaterThan(0)
+  it('keeps what only one recorder saw (Fenda is only on Socador’s screen)', () => {
+    expect(battle.players.find((p) => p.name === 'Fenda')?.friendly).toBe(true)
+    expect(player(attack(0), 'Fenda')?.status).toBe('ok')
+  })
+})
 
-    expect(d3.roleOrder.correct).toBe(false)
-    expect(status(d3, 'Danado')).toBe('late')
+describe('phases', () => {
+  it('labels attack, defense, counter and trade', () => {
+    expect(phases.map((p) => p.kind)).toEqual(['attack', 'attack', 'defense', 'counter', 'attack', 'trade'])
+  })
+})
+
+describe('attack evaluation', () => {
+  it('first drop: timing ok, one aim off the point, one wrong direction that missed', () => {
+    const a = attack(0)
+    expect(a.roleOrder.correct).toBe(true)
+    expect(player(a, 'Archeiro')).toMatchObject({ status: 'ok', outlier: true })
+    expect(player(a, 'Socador')).toMatchObject({ status: 'missed', wrongDirection: true })
+    expect(player(a, 'Rotten')).toMatchObject({ status: 'ok', outlier: false })
+    expect(player(a, 'Rotten')?.distanceToReference).toBeLessThan(3)
+  })
+
+  it('second drop: not used, late after and before the explosion, out of order, reflect', () => {
+    const a = attack(1)
+    expect(player(a, 'Reinolino')?.status).toBe('notUsed')
+    expect(player(a, 'Socador')?.status).toBe('late')
+    expect(player(a, 'Socador')?.deltaMs).toBeGreaterThan(0)
+    expect(player(a, 'Talhador')?.status).toBe('late')
+    expect(player(a, 'Archeiro')?.status).toBe('early')
+    expect(player(a, 'Punhos')?.reflected).toBeGreaterThan(0)
+  })
+
+  it('third drop: wrong role order, late pierce, uncovered player', () => {
+    const a = attack(3)
+    expect(a.roleOrder.correct).toBe(false)
+    expect(player(a, 'Danado')?.status).toBe('late')
+    expect(player(a, 'Lanceiro')?.status).toBe('uncovered')
+  })
+})
+
+describe('defense evaluation', () => {
+  it('grades the Demon Armor reactions and the "together" rule', () => {
+    const d = phases.find((p) => p.kind === 'defense')?.defense as DefenseReport
+    expect(d.enemies).toHaveLength(5)
+    expect(d.players.find((p) => p.name === 'Golemzin')?.status).toBe('ok')
+    expect(d.players.find((p) => p.name === 'Justiceiro')?.status).toBe('late')
+    expect(d.groups.find((g) => g.role === 'demon')).toMatchObject({ together: 1, required: 2, ok: false })
+  })
+})
+
+describe('player metrics', () => {
+  it('counts damage, kills, deaths, pulls and coverage', () => {
+    const metrics = (name: string) => battle.players.find((p) => p.name === name)?.metrics
+    expect(metrics('Danado')?.kills).toBe(1)
+    expect(metrics('Inimigo01')?.deaths).toBe(1)
+    expect(metrics('Justiceiro')?.pushesCaused).toBe(3)
+    expect(metrics('Geleira')?.damageToPlayers).toBeGreaterThan(0)
+    expect(metrics('Rotten')?.coverage).toBeGreaterThan(0.97)
+    // hidden from every recorder for 14 s of the 112 s fight
+    expect(metrics('Lanceiro')?.coverage).toBeCloseTo(1 - 14 / 112, 1)
   })
 })

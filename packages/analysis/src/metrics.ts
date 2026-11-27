@@ -1,0 +1,188 @@
+// Whole-battle numbers per player. CC is "nominal": the spell's duration from spells.xml for every
+// opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
+
+import type { GameData } from '@ang/game-data'
+import type { Entity, Player, World } from './world'
+
+export interface PlayerMetrics {
+  damageToPlayers: number
+  damageToMobs: number
+  healing: number
+  overhealing: number
+  damageTaken: number
+  reflectTaken: number
+  /** Seconds of crowd control applied to opponents, by type (stun, root, silence, knockback…). */
+  ccSeconds: Record<string, number>
+  ccTotalSeconds: number
+  /** Armor / magic resistance reductions applied to opponents. */
+  pierceApplications: number
+  pierceSeconds: number
+  pushesCaused: number
+  pushesSuffered: number
+  kills: number
+  deaths: number
+  knockdowns: number
+  knockedDown: number
+  /** Primary casts (CastSpell) by spell name. */
+  spells: Record<string, number>
+  potions: number
+  foods: number
+  mountedSeconds: number
+  /** Share of the battle during which some recorder saw this player. */
+  coverage: number
+}
+
+export function computeMetrics(world: World, gd: GameData, coverageWindowMs: number): Map<string, PlayerMetrics> {
+  const out = new Map<string, PlayerMetrics>()
+  const get = (p: Player): PlayerMetrics => {
+    let m = out.get(p.name)
+    if (!m) {
+      m = empty()
+      out.set(p.name, m)
+    }
+    return m
+  }
+  const asPlayer = (e: Entity | null): Player | null => (e?.kind === 'player' ? e.player : null)
+  const opponents = (a: Player, b: Entity | null) => {
+    const other = asPlayer(b)
+    return other != null && other.friendly !== a.friendly
+  }
+
+  const maxHp = new Map<number, number>()
+  for (const e of world.battle.events) if (e.type === 'hitPoints') maxHp.set(e.objectId, e.max)
+
+  for (const h of world.hits) {
+    const causer = asPlayer(h.causerEntity)
+    const target = asPlayer(h.targetEntity)
+    if (h.change < 0) {
+      if (causer && h.origin !== 'reflect') {
+        if (target && opponents(causer, h.targetEntity)) get(causer).damageToPlayers += -h.change
+        else if (h.targetEntity?.kind === 'mob') get(causer).damageToMobs += -h.change
+      }
+      if (target) {
+        get(target).damageTaken += -h.change
+        if (h.origin === 'reflect') get(target).reflectTaken += -h.change
+      }
+    } else if (h.change > 0 && causer) {
+      const max = maxHp.get(h.target)
+      const before = h.newHealth != null ? h.newHealth - h.change : null
+      const effective = max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
+      get(causer).healing += effective
+      get(causer).overhealing += h.change - effective
+    }
+  }
+
+  for (const c of world.casts) {
+    const caster = asPlayer(c.casterEntity)
+    if (!caster || !c.spellInfo) continue
+    if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
+      const m = get(caster)
+      m.spells[c.spellInfo.name] = (m.spells[c.spellInfo.name] ?? 0) + 1
+      if (c.spellInfo.name.startsWith('POTION_')) m.potions++
+      if (c.spellInfo.name.startsWith('FOOD_') || c.spellInfo.name.startsWith('MEAL_')) m.foods++
+    }
+    if (c.kind === 'hit' && opponents(caster, c.targetEntity)) {
+      const effects = gd.spellEffects(c.spellInfo.name)
+      const m = get(caster)
+      for (const [type, seconds] of effects.cc) {
+        m.ccSeconds[type] = (m.ccSeconds[type] ?? 0) + seconds
+        m.ccTotalSeconds += seconds
+      }
+      if (effects.pierce.length) {
+        m.pierceApplications++
+        m.pierceSeconds += Math.max(...effects.pierce.map((x) => x[2]))
+      }
+    }
+  }
+
+  for (const push of world.pushes) {
+    const caster = asPlayer(push.casterEntity)
+    const moved = asPlayer(push.movedEntity)
+    if (caster && moved && caster.friendly !== moved.friendly) get(caster).pushesCaused++
+    if (moved && (!caster || caster.friendly !== moved.friendly)) get(moved).pushesSuffered++
+  }
+
+  for (const mark of world.marks) {
+    const victim = asPlayer(mark.victim) ?? world.players.get(mark.victimName) ?? null
+    const by = asPlayer(mark.by) ?? (mark.byName ? (world.players.get(mark.byName) ?? null) : null)
+    if (mark.type === 'knockdown') {
+      if (victim) get(victim).knockedDown++
+      if (by) get(by).knockdowns++
+    } else if (mark.type === 'kill') {
+      if (by) get(by).kills++
+    } else if (victim) {
+      get(victim).deaths++
+    }
+  }
+
+  for (const [name, changes] of world.mounts) {
+    const p = world.players.get(name)
+    if (!p) continue
+    let since: number | null = null
+    let total = 0
+    for (const c of changes) {
+      if (c.mounted && since == null) since = c.t
+      else if (!c.mounted && since != null) {
+        total += c.t - since
+        since = null
+      }
+    }
+    if (since != null) total += world.battle.end - since
+    get(p).mountedSeconds = total / 1000
+  }
+
+  const duration = Math.max(1, world.battle.end - world.battle.start)
+  for (const p of world.players.values()) {
+    const m = get(p)
+    m.coverage = coveredTime(p.seen, coverageWindowMs, world.battle.start, world.battle.end) / duration
+  }
+  return out
+}
+
+/** Length of the union of [t - window, t + window] around each sighting, clipped to the battle. */
+function coveredTime(seen: number[], window: number, start: number, end: number): number {
+  let total = 0
+  let from: number | null = null
+  let to = 0
+  for (const t of seen) {
+    const a = Math.max(start, t - window)
+    const b = Math.min(end, t + window)
+    if (from == null) {
+      from = a
+      to = b
+    } else if (a <= to) to = Math.max(to, b)
+    else {
+      total += to - from
+      from = a
+      to = b
+    }
+  }
+  if (from != null) total += to - from
+  return total
+}
+
+function empty(): PlayerMetrics {
+  return {
+    damageToPlayers: 0,
+    damageToMobs: 0,
+    healing: 0,
+    overhealing: 0,
+    damageTaken: 0,
+    reflectTaken: 0,
+    ccSeconds: {},
+    ccTotalSeconds: 0,
+    pierceApplications: 0,
+    pierceSeconds: 0,
+    pushesCaused: 0,
+    pushesSuffered: 0,
+    kills: 0,
+    deaths: 0,
+    knockdowns: 0,
+    knockedDown: 0,
+    spells: {},
+    potions: 0,
+    foods: 0,
+    mountedSeconds: 0,
+    coverage: 0,
+  }
+}

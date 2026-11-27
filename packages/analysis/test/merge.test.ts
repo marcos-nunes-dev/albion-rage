@@ -1,0 +1,92 @@
+import type { AlbionEvent, RecordingSegment } from '@ang/albion'
+import { describe, expect, it } from 'vitest'
+import { mergeSegments } from '../src'
+
+function segment(
+  recorder: string,
+  events: AlbionEvent[],
+  opts: { server?: string; cluster?: string; offset?: number } = {},
+): RecordingSegment {
+  return {
+    meta: {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: recorder, guid: null, objectId: recorder.length },
+      appVersion: 'test',
+      gameDataVersion: 'test',
+      server: opts.server ?? 'srv',
+      cluster: opts.cluster ?? '0309',
+      start: events[0]?.ts ?? 0,
+      end: events.at(-1)?.ts ?? 0,
+      clock: { offset: opts.offset ?? 1000, samples: 1, jitter: 0 },
+      stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    },
+    events,
+    raw: [],
+  }
+}
+
+const hit = (tick: number, causer = 1, change = -100): AlbionEvent => ({
+  ts: tick + 1000,
+  tick,
+  type: 'health',
+  target: 2,
+  causer,
+  change,
+  newHealth: 500,
+  effectType: 1,
+  effectOrigin: 3,
+  spell: 10,
+})
+
+describe('mergeSegments', () => {
+  it('counts an event seen by two recorders once', () => {
+    const [battle] = mergeSegments([segment('A', [hit(100)]), segment('B', [hit(100)])])
+    expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(1)
+    expect(battle?.stats.corroborated).toBe(1)
+    expect(battle?.events[0]?.seenBy).toEqual([0, 1])
+  })
+
+  it('keeps real repeats: two identical hits seen by both recorders stay two (max, not sum)', () => {
+    const [battle] = mergeSegments([segment('A', [hit(100), hit(100)]), segment('B', [hit(100), hit(100)])])
+    expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(2)
+  })
+
+  it('unions what each recorder alone saw', () => {
+    const [battle] = mergeSegments([segment('A', [hit(100), hit(200, 3)]), segment('B', [hit(100), hit(300, 4)])])
+    expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(3)
+  })
+
+  it('matches events with estimated ticks within the jitter tolerance only', () => {
+    const presence = (tick: number): AlbionEvent => ({ ts: tick, tick, tickEstimated: true, type: 'presence', objectId: 7 })
+    const [battle] = mergeSegments([segment('A', [hit(1), presence(1000)]), segment('B', [hit(1), presence(1120), presence(5000)])])
+    expect(battle?.events.filter((e) => e.type === 'presence')).toHaveLength(2)
+  })
+
+  it('does not merge different servers, maps, or recordings far apart in time', () => {
+    const battles = mergeSegments([
+      segment('A', [hit(100)]),
+      segment('B', [hit(100)], { server: 'other' }),
+      segment('C', [hit(100)], { cluster: '0301' }),
+      segment('D', [hit(100 + 3_600_000)]),
+    ])
+    expect(battles).toHaveLength(4)
+  })
+
+  it('does not merge recordings whose object ids name different characters (other instance)', () => {
+    const character = (name: string): AlbionEvent => ({
+      ts: 0,
+      tick: 50,
+      type: 'character',
+      objectId: 9,
+      guid: null,
+      name,
+      guild: '',
+      alliance: '',
+      equipment: [],
+      loadout: null,
+    })
+    const battles = mergeSegments([segment('A', [character('Ana'), hit(100)]), segment('B', [character('Beto'), hit(100)])])
+    expect(battles).toHaveLength(2)
+  })
+})

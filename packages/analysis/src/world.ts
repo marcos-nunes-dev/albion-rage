@@ -1,0 +1,327 @@
+// Who is who in a battle: players (stable by name across object ids), their gear, loadout, role,
+// side, and when some recorder could see them (coverage). Object ids are resolved in time order
+// because the server reuses them after a Leave.
+
+import type { CastEvent, ForcedMovementEvent, HealthEvent, Vec2 } from '@ang/albion'
+import type { GameData, Item, Spell } from '@ang/game-data'
+import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
+import type { Battle, MergedEvent } from './merge'
+
+export const EFFECT_ORIGIN: Record<number, string> = {
+  0: 'melee',
+  1: 'ranged',
+  2: 'spell',
+  3: 'area',
+  4: 'passive',
+  5: 'dot',
+  6: 'reflect',
+  7: 'cost',
+  8: 'server',
+}
+
+export interface Player {
+  name: string
+  guid: string | null
+  guild: string
+  alliance: string
+  /** Item per equipment slot (main hand, off hand, head, chest, shoes, bag, cape, mount, potion, food). */
+  equipment: (Item | null)[]
+  /** Spell index per loadout slot (see SLOTS), -1 = empty. */
+  loadout: number[]
+  attackRole: AttackRole | null
+  defenseRole: DefenseRole | null
+  friendly: boolean
+  /** Has the app: own positions and key presses available. */
+  recorder: number | null
+  /** Server ticks at which some recorder saw anything about this player (sorted). */
+  seen: number[]
+}
+
+export type Entity = { kind: 'player'; player: Player } | { kind: 'mob'; mobType: number }
+
+export type Hit = MergedEvent &
+  HealthEvent & {
+    causerEntity: Entity | null
+    targetEntity: Entity | null
+    spellInfo: Spell
+    origin: string
+  }
+
+export type Cast = MergedEvent &
+  CastEvent & {
+    casterEntity: Entity | null
+    targetEntity: Entity | null
+    spellInfo: Spell | null
+  }
+
+export type Push = MergedEvent &
+  ForcedMovementEvent & {
+    movedEntity: Entity | null
+    casterEntity: Entity | null
+  }
+
+export interface Mark {
+  t: number
+  type: 'kill' | 'death' | 'knockdown'
+  victim: Entity | null
+  victimName: string
+  by: Entity | null
+  byName: string
+}
+
+export interface World {
+  battle: Battle
+  players: Map<string, Player>
+  hits: Hit[]
+  casts: Cast[]
+  pushes: Push[]
+  marks: Mark[]
+  /** Recorder positions over time (own Move requests), by player name. */
+  positions: Map<string, { t: number; position: Vec2 }[]>
+  /** Mounted state changes, by player name. */
+  mounts: Map<string, { t: number; mounted: boolean }[]>
+}
+
+const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category: '' }
+
+export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
+  const players = new Map<string, Player>()
+  const entities = new Map<number, Entity>()
+  const partyNames = new Set<string>()
+  const hits: Hit[] = []
+  const casts: Cast[] = []
+  const pushes: Push[] = []
+  const marks: Mark[] = []
+  const pendingGear = new Map<number, { equipment: number[]; loadout: number[] | null }>()
+
+  const player = (name: string): Player => {
+    let p = players.get(name)
+    if (!p) {
+      p = {
+        name,
+        guid: null,
+        guild: '',
+        alliance: '',
+        equipment: [],
+        loadout: [],
+        attackRole: null,
+        defenseRole: null,
+        friendly: false,
+        recorder: null,
+        seen: [],
+      }
+      players.set(name, p)
+    }
+    return p
+  }
+
+  const setGear = (p: Player, equipment: number[], loadout: number[] | null) => {
+    if (equipment.length) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
+    if (loadout?.length) p.loadout = loadout
+    p.attackRole = matchRole(comp.attack.roles, p)
+    p.defenseRole = matchRole(comp.defense.roles, p)
+  }
+
+  // Recorders are known up front: their own character never arrives as NewCharacter.
+  battle.recorders.forEach((r, i) => {
+    const p = player(r.name)
+    p.recorder = i
+    p.guid = r.guid
+    if (r.objectId != null) entities.set(r.objectId, { kind: 'player', player: p })
+  })
+  for (const [r, list] of battle.own) {
+    for (const e of list) {
+      if (e.type !== 'join') continue
+      const p = player(battle.recorders[r]?.name ?? e.name)
+      p.guild = e.guild || p.guild
+      p.alliance = e.alliance || p.alliance
+    }
+  }
+
+  const resolve = (id: number | null): Entity | null => (id == null ? null : (entities.get(id) ?? null))
+  const touch = (entity: Entity | null, t: number) => {
+    if (entity?.kind === 'player') entity.player.seen.push(t)
+  }
+
+  for (const e of battle.events) {
+    switch (e.type) {
+      case 'character': {
+        const p = player(e.name)
+        p.guid = e.guid ?? p.guid
+        p.guild = e.guild
+        p.alliance = e.alliance
+        setGear(p, e.equipment, e.loadout)
+        entities.set(e.objectId, { kind: 'player', player: p })
+        p.seen.push(e.t)
+        break
+      }
+      case 'equipment': {
+        const entity = entities.get(e.objectId)
+        if (entity?.kind === 'player') setGear(entity.player, e.equipment, e.loadout)
+        else pendingGear.set(e.objectId, { equipment: e.equipment, loadout: e.loadout })
+        break
+      }
+      case 'mob':
+        entities.set(e.objectId, { kind: 'mob', mobType: e.mobType })
+        break
+      case 'leave':
+        entities.delete(e.objectId)
+        break
+      case 'party':
+        for (const name of e.names) partyNames.add(name)
+        break
+      case 'presence':
+        touch(resolve(e.objectId), e.t)
+        break
+      case 'health': {
+        const causerEntity = resolve(e.causer)
+        const targetEntity = resolve(e.target)
+        const spellInfo = e.spell > 0 ? gd.spell(e.spell) : AUTO_ATTACK
+        hits.push({ ...e, causerEntity, targetEntity, spellInfo, origin: EFFECT_ORIGIN[e.effectOrigin ?? -1] ?? '?' })
+        touch(causerEntity, e.t)
+        touch(targetEntity, e.t)
+        break
+      }
+      case 'cast': {
+        const casterEntity = resolve(e.caster)
+        const targetEntity = resolve(e.targetObject)
+        casts.push({ ...e, casterEntity, targetEntity, spellInfo: e.spell != null && e.spell > 0 ? gd.spell(e.spell) : null })
+        touch(casterEntity, e.t)
+        break
+      }
+      case 'forcedMovement': {
+        const movedEntity = resolve(e.objectId)
+        pushes.push({ ...e, movedEntity, casterEntity: resolve(e.caster) })
+        touch(movedEntity, e.t)
+        break
+      }
+      case 'kill':
+        marks.push({ t: e.t, type: 'kill', victim: resolve(e.victim), victimName: e.victimName, by: resolve(e.killer), byName: '' })
+        break
+      case 'death':
+        marks.push({
+          t: e.t,
+          type: 'death',
+          victim: resolve(e.victim),
+          victimName: e.victimName,
+          by: resolve(e.killer),
+          byName: e.killerName,
+        })
+        break
+      case 'knockdown':
+        marks.push({ t: e.t, type: 'knockdown', victim: resolve(e.victim), victimName: '', by: resolve(e.by), byName: e.byName })
+        break
+      default:
+        break
+    }
+  }
+
+  // Gear of a recorder arrives before its Join in the stream; apply what was parked for its id.
+  // The game never sends a recorder its own loadout, but its key presses say which spell is in which slot.
+  battle.recorders.forEach((r, i) => {
+    const p = player(r.name)
+    const gear = r.objectId != null ? pendingGear.get(r.objectId) : undefined
+    if (gear) setGear(p, gear.equipment, gear.loadout)
+    for (const e of battle.own.get(i) ?? []) {
+      if (e.type !== 'selfCast') continue
+      if (!((p.loadout[e.slot] ?? -1) > 0)) p.loadout[e.slot] = e.spell
+    }
+  })
+
+  const friendly = friendlyPredicate(comp, battle, players, partyNames)
+  for (const p of players.values()) {
+    p.friendly = friendly(p)
+    p.seen.sort((a, b) => a - b)
+  }
+
+  const positions = new Map<string, { t: number; position: Vec2 }[]>()
+  for (const [r, list] of battle.own) {
+    const name = battle.recorders[r]?.name
+    if (!name) continue
+    positions.set(
+      name,
+      list.flatMap((e) => (e.type === 'selfMove' ? [{ t: e.t, position: e.position }] : [])),
+    )
+  }
+
+  const mounts = new Map<string, { t: number; mounted: boolean }[]>()
+  for (const e of battle.events) {
+    if (e.type !== 'mounted') continue
+    const entity = resolve(e.objectId)
+    if (entity?.kind !== 'player') continue
+    const list = mounts.get(entity.player.name) ?? []
+    list.push({ t: e.t, mounted: e.mounted })
+    mounts.set(entity.player.name, list)
+  }
+
+  return { battle, players, hits, casts, pushes, marks, positions, mounts }
+}
+
+function matchRole<R extends Role>(roles: R[], p: Player): R | null {
+  const weapon = p.equipment[0]?.base
+  const items = new Set(p.equipment.flatMap((i) => (i ? [i.base] : [])))
+  return roles.find((r) => (weapon != null && r.match.weapons.includes(weapon)) || r.match.items.some((i) => items.has(i))) ?? null
+}
+
+function friendlyPredicate(comp: Comp, battle: Battle, players: Map<string, Player>, partyNames: Set<string>): (p: Player) => boolean {
+  const guilds = new Set(comp.guilds)
+  const alliances = new Set(comp.alliances)
+  if (!guilds.size && !alliances.size) {
+    for (const r of battle.recorders) {
+      const p = players.get(r.name)
+      if (p?.alliance) alliances.add(p.alliance)
+      else if (p?.guild) guilds.add(p.guild)
+    }
+  }
+  return (p) =>
+    p.recorder != null ||
+    partyNames.has(p.name) ||
+    (p.guild !== '' && guilds.has(p.guild)) ||
+    (p.alliance !== '' && alliances.has(p.alliance))
+}
+
+/** Spell indices that count as this player's drop skill for a role. */
+export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): { indices: Set<number>; prefixes: string[]; any: boolean } {
+  const indices = new Set<number>()
+  for (const slot of role.drop.slots) {
+    const spell = p.loadout[SLOTS[slot]]
+    if (spell != null && spell > 0) indices.add(spell)
+  }
+  // Effects are reported under child spells (FROST_ULTIMATE -> FROST_ULTIMATE_EFFECT): match by name too.
+  const prefixes = [...role.drop.spells, ...[...indices].map((i) => gd.spell(i).name)]
+  // No loadout seen (e.g. the recorder itself): fall back to the weapon's E from items.xml.
+  if (!indices.size && role.drop.slots.includes('E')) prefixes.push(...gd.weaponESpells(p.equipment[0]?.base))
+  return { indices, prefixes, any: role.drop.any }
+}
+
+export function isDropSpell(spell: Spell, drop: ReturnType<typeof dropSpells>): boolean {
+  if (spell.index <= 0) return false
+  if (drop.any || drop.indices.has(spell.index)) return true
+  const name = spell.name
+  for (const prefix of drop.prefixes) if (name === prefix || name.startsWith(`${prefix}_`)) return true
+  return false
+}
+
+/** True when some recorder saw the player within `windowMs` of t. */
+export function covered(p: Player, t: number, windowMs: number): boolean {
+  const seen = p.seen
+  let lo = 0
+  let hi = seen.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((seen[mid] as number) < t - windowMs) lo = mid + 1
+    else hi = mid
+  }
+  return lo < seen.length && (seen[lo] as number) <= t + windowMs
+}
+
+/** Recorder position closest in time to t (within 1.5 s), if the player has the app. */
+export function positionAt(world: World, name: string, t: number): Vec2 | null {
+  const list = world.positions.get(name)
+  if (!list?.length) return null
+  let best: { t: number; position: Vec2 } | null = null
+  for (const p of list) {
+    if (Math.abs(p.t - t) <= 1500 && (!best || Math.abs(p.t - t) < Math.abs(best.t - t))) best = p
+  }
+  return best?.position ?? null
+}

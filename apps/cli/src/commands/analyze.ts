@@ -1,96 +1,110 @@
-// pcap file -> session -> drop analysis -> HTML report + normalized events (JSONL).
+// One or more recordings of the same fight (pcap or segment files) -> consolidated BattleReport
+// (JSON) + HTML preview.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import {
-  analyzeDrops,
-  buildSession,
-  type CaptureStats,
-  type CompConfig,
-  type DropAnalysis,
-  fmtMs,
-  readCapture,
-  type Session,
-} from '@ang/analysis'
+import { analyzeBattles, type BattleAnalysis, type Comp, fmtMs, parseComp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
+import { type InputSource, loadInput } from '../inputs'
 import { DEFAULT_COMP, GAME_DATA_DIR } from '../paths'
 import { renderReport } from '../report/html'
 
 export interface AnalyzeOptions {
   compFile?: string
   outDir?: string
+  name?: string
   gameData?: GameData
 }
 
-export interface AnalyzeResult {
-  stats: CaptureStats
-  session: Session
-  analysis: DropAnalysis
+export interface AnalyzeResult extends BattleAnalysis {
+  sources: InputSource[]
+  comp: Comp
+  jsonFile: string
   htmlFile: string
-  eventsFile: string
 }
 
-export function loadComp(file: string): CompConfig {
-  return JSON.parse(readFileSync(file, 'utf8')) as CompConfig
+export function loadComp(file: string): Comp {
+  return parseComp(JSON.parse(readFileSync(file, 'utf8')))
 }
 
-export function analyzeFile(file: string, { compFile = DEFAULT_COMP, outDir = 'out', gameData }: AnalyzeOptions = {}): AnalyzeResult {
+export function analyzeFiles(
+  files: string[],
+  { compFile = DEFAULT_COMP, outDir = 'out', name, gameData }: AnalyzeOptions = {},
+): AnalyzeResult {
   const gd = gameData ?? loadGameData(GAME_DATA_DIR)
-  const config = loadComp(compFile)
-  const { events, stats } = readCapture(readFileSync(file), gd)
-  const session = buildSession(events, gd, config)
-  const analysis = analyzeDrops(session, gd, config)
+  const comp = loadComp(compFile)
+  const sources = files.map((f) => loadInput(f, gd))
+  const analysis = analyzeBattles(
+    sources.flatMap((s) => s.segments),
+    gd,
+    comp,
+  )
 
   mkdirSync(outDir, { recursive: true })
-  const name = basename(file, extname(file))
-  const htmlFile = join(outDir, `${name}.html`)
-  const eventsFile = join(outDir, `${name}.events.jsonl`)
-
-  writeFileSync(htmlFile, renderReport({ file: basename(file), stats, session, analysis, config }))
-  writeFileSync(eventsFile, events.map((e) => JSON.stringify(e, jsonReplacer)).join('\n'))
-
-  return { stats, session, analysis, htmlFile, eventsFile }
+  const base = name ?? (files.length === 1 ? basename(files[0] as string, extname(files[0] as string)) : 'consolidado')
+  const jsonFile = join(outDir, `${base}.report.json`)
+  const htmlFile = join(outDir, `${base}.html`)
+  writeFileSync(jsonFile, JSON.stringify(analysis.report, null, 1))
+  writeFileSync(htmlFile, renderReport(analysis.report, sources))
+  return { ...analysis, sources, comp, jsonFile, htmlFile }
 }
 
-/** JSON.stringify replacer for decoded Photon values (bigint, Buffer). */
-export function jsonReplacer(_key: string, value: unknown): unknown {
-  if (typeof value === 'bigint') return value.toString()
-  if (isSerializedBuffer(value)) return `hex:${Buffer.from(value.data).toString('hex')}`
-  return value
+const STATUS_PT: Record<string, string> = {
+  ok: 'ok',
+  late: 'atrasado',
+  early: 'adiantado',
+  missed: 'errou',
+  notUsed: 'não usou',
+  uncovered: 'sem cobertura',
+  anchor: 'âncora',
 }
+const KIND_PT: Record<string, string> = { attack: 'ATAQUE', defense: 'DEFESA', counter: 'CONTRA-ATAQUE', trade: 'TROCA' }
 
-function isSerializedBuffer(value: unknown): value is { type: 'Buffer'; data: number[] } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { type?: unknown }).type === 'Buffer' &&
-    Array.isArray((value as { data?: unknown }).data)
-  )
-}
-
-export function printSummary({ stats, session, analysis, htmlFile }: AnalyzeResult): void {
-  const { drops, summary } = analysis
-  const friendly = [...session.players.values()].filter((p) => p.friendly).length
-  console.log(
-    `\nCaptura: ${stats.datagrams} datagramas, ${stats.messages} mensagens Photon` +
-      ` (${stats.decodeErrors} erros, ${stats.encryptedMessages + stats.encryptedPackets} criptografadas)`,
-  )
-  console.log(
-    `Jogadores: ${session.players.size} (${friendly} aliados) · eventos de dano: ${session.hits.length} · casts: ${session.casts.length}`,
-  )
-  console.log(`Drops detectados: ${drops.length}\n`)
-  for (const drop of drops) {
-    const score = drop.score == null ? '—' : `${Math.round(drop.score * 100)}%`
-    console.log(
-      `  Drop #${drop.number} ${new Date(drop.start).toLocaleTimeString('pt-BR')}  execução ${score}  ordem ${drop.roleOrder.correct ? 'OK' : 'ERRADA'}`,
-    )
-    for (const e of drop.participants) {
-      const delta = e.delta == null ? '' : ` ${e.delta > 0 ? '+' : e.delta < 0 ? '-' : ''}${fmtMs(Math.abs(e.delta))}`
-      console.log(`    ${e.status.padEnd(8)} ${e.player.name.padEnd(18)} ${e.role.label.padEnd(18)} ${e.firstSpell}${delta}`)
-    }
-    for (const m of drop.missing) console.log(`    ${'missing'.padEnd(8)} ${m.player.name.padEnd(18)} ${m.role.label}`)
+export function printSummary({ report, sources, htmlFile, jsonFile }: AnalyzeResult): void {
+  for (const s of sources) {
+    const r = s.recording
+    const anomalies = r ? Object.values(r.anomalies).reduce((a, b) => a + b, 0) : 0
+    const extra = r
+      ? ` · ${r.datagrams} datagramas, ${r.photon.retransmissions} retransmissões, ${anomalies} anomalias`
+      : ` · ${s.rejected} eventos rejeitados`
+    console.log(`${s.file}: ${s.segments.length} segmento(s)${extra}`)
   }
-  if (summary.length) console.log(`\n${summary.length} jogadores no resumo.`)
-  console.log(`\nRelatório: ${resolve(htmlFile)}`)
+  for (const b of report.battles) {
+    const ours = b.players.filter((p) => p.friendly)
+    console.log(
+      `\n== Mapa ${b.cluster ?? '?'} · ${clock(b.start)} · ${b.durationSeconds}s · gravadores: ${b.recorders.map((r) => r.name).join(', ')}` +
+        ` · ${b.stats.mergedEvents} eventos (${b.stats.corroborated} vistos por 2+ gravadores)`,
+    )
+    console.log(`   ${ours.length} aliados, ${b.players.length - ours.length} outros · ${b.engagements.length} engajamento(s)`)
+    for (const e of b.engagements) {
+      console.log(`   Engajamento #${e.index} ${clock(e.start)} (${e.durationSeconds}s) vs ${e.opponents.join(', ') || '?'}`)
+      for (const p of e.phases) {
+        const score = p.attack?.score != null ? ` execução ${Math.round(p.attack.score * 100)}%` : ''
+        const order = p.attack ? ` ordem ${p.attack.roleOrder.correct ? 'OK' : 'ERRADA'}` : ''
+        console.log(`     ${clock(p.at)} ${KIND_PT[p.kind]}${score}${order}`)
+        for (const pl of p.attack?.players ?? []) {
+          if (pl.status === 'ok' && !pl.outlier && !pl.wrongDirection) continue
+          const delta = pl.deltaMs == null ? '' : ` ${pl.deltaMs > 0 ? '+' : ''}${fmtMs(pl.deltaMs)}`
+          console.log(
+            `        ${STATUS_PT[pl.status]?.padEnd(13)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)}${delta} ${pl.issues.join('; ')}`,
+          )
+        }
+        for (const pl of p.defense?.players ?? []) {
+          if (pl.status === 'ok') continue
+          console.log(
+            `        ${STATUS_PT[pl.status]?.padEnd(13)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)} ${pl.issues.join('; ')}`,
+          )
+        }
+        for (const g of p.defense?.groups ?? []) {
+          if (!g.ok && g.required > 1) console.log(`        ${g.label}: ${g.together}/${g.required} abriram juntos`)
+        }
+      }
+    }
+  }
+  console.log(`\nRelatório: ${resolve(htmlFile)}\nJSON:      ${resolve(jsonFile)}`)
+}
+
+function clock(iso: string): string {
+  return new Date(iso).toLocaleTimeString('pt-BR')
 }

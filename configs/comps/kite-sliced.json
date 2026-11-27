@@ -1,49 +1,95 @@
 {
-  "_doc": "Composição Kite (guia SLICED). weapons = nome base do item, sem tier/encantamento (ex.: T8_2H_AXE_AVALON@3 -> 2H_AXE_AVALON). dropSpells: omitido = skill E da arma (lida do items.xml); 'any' = qualquer skill; ou lista de prefixos de spell. order = ordem esperada do dano; mesma order = cai junto.",
+  "_doc": [
+    "Kite comp (guia SLICED). match.weapons = arma (nome base sem tier/encantamento, ex.: T8_2H_AXE_AVALON@3 -> 2H_AXE_AVALON);",
+    "match.items = qualquer item equipado (armadura, capacete...). drop.slots = slots do loadout cuja skill é a de drop",
+    "(Q, W, E, armor, head, shoes); drop.spells = prefixos de nome de spell extras; drop.any = qualquer skill.",
+    "attack.roles.order = ordem esperada do dano (mesma order = cai junto).",
+    "defense.roles.windowMs = janela de reação em ms relativa ao início da rajada inimiga; minTogether = quantos precisam reagir juntos.",
+    "As janelas de defesa são um primeiro chute a partir do guia: calibrar com o caller após o primeiro teste real.",
+    "Pendentes: Runa Guarda defensiva e Paratempo (definir item/slot)."
+  ],
+  "name": "Kite SLICED",
   "guilds": [],
   "alliances": [],
-  "anchorRole": "perma",
-  "deadlineBeforeAnchorMs": 500,
-  "orderToleranceMs": 150,
-  "dropGapSeconds": 4,
-  "minDropPlayers": 3,
-  "presenceWindowSeconds": 20,
-  "roles": [
-    {
-      "id": "pierce",
-      "label": "Pierce",
-      "order": 1,
-      "color": "#e8b04a",
-      "weapons": ["MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA", "2H_CLEAVER_HELL", "2H_HARPOON_HELL", "2H_AXE_AVALON"]
-    },
-    {
-      "id": "clap",
-      "label": "Clap (Golem/HoJ)",
-      "order": 2,
-      "color": "#9b7bd8",
-      "weapons": ["2H_SHAPESHIFTER_KEEPER", "2H_HAMMER_AVALON"],
-      "dropSpells": "any"
-    },
-    {
-      "id": "spiked",
-      "label": "Cravada",
-      "order": 3,
-      "color": "#e2665c",
-      "weapons": ["2H_KNUCKLES_SET3"]
-    },
-    {
-      "id": "glaive",
-      "label": "Archa",
-      "order": 3,
-      "color": "#4fb3a9",
-      "weapons": ["2H_GLAIVE", "2H_GLAIVE_CRYSTAL"]
-    },
-    {
-      "id": "perma",
-      "label": "Perma (Prisma)",
-      "order": 4,
-      "color": "#6aa8f0",
-      "weapons": ["2H_ICECRYSTAL_UNDEAD"]
-    }
-  ]
+  "attack": {
+    "anchorRole": "perma",
+    "deadlineBeforeAnchorMs": 500,
+    "orderToleranceMs": 150,
+    "roles": [
+      {
+        "id": "pierce",
+        "label": "Pierce",
+        "order": 1,
+        "color": "#e8b04a",
+        "match": { "weapons": ["MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA", "2H_CLEAVER_HELL", "2H_HARPOON_HELL", "2H_AXE_AVALON"] }
+      },
+      {
+        "id": "clap",
+        "label": "Clap (Golem/HoJ)",
+        "order": 2,
+        "color": "#9b7bd8",
+        "match": { "weapons": ["2H_SHAPESHIFTER_KEEPER", "2H_HAMMER_AVALON"] },
+        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT"] }
+      },
+      {
+        "id": "spiked",
+        "label": "Cravada",
+        "order": 3,
+        "color": "#e2665c",
+        "match": { "weapons": ["2H_KNUCKLES_SET3"] }
+      },
+      {
+        "id": "glaive",
+        "label": "Archa",
+        "order": 3,
+        "color": "#4fb3a9",
+        "match": { "weapons": ["2H_GLAIVE", "2H_GLAIVE_CRYSTAL"] }
+      },
+      {
+        "id": "perma",
+        "label": "Perma (Prisma)",
+        "order": 4,
+        "color": "#6aa8f0",
+        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "demon",
+        "label": "Demon Armor",
+        "color": "#c8423b",
+        "match": { "items": ["ARMOR_PLATE_HELL"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 1000],
+        "minTogether": 2,
+        "togetherMs": 1000
+      },
+      {
+        "id": "fey",
+        "label": "Robe Feérico",
+        "color": "#4fb3a9",
+        "match": { "items": ["ARMOR_CLOTH_FEY"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [0, 3000]
+      },
+      {
+        "id": "purity",
+        "label": "Robe da Pureza",
+        "color": "#e8b04a",
+        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 2000]
+      },
+      {
+        "id": "guardian",
+        "label": "Elmo de Guardião",
+        "color": "#9b7bd8",
+        "match": { "items": ["HEAD_PLATE_SET3"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [0, 4000]
+      }
+    ]
+  }
 }
