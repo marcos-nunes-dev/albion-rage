@@ -1,20 +1,18 @@
-#!/usr/bin/env node
-// Downloads the game metadata the analyzer needs and pre-processes it into data/*.json:
+// Downloads the game metadata the analyzer needs and pre-processes it into generated/*.json:
 //  - Photon event/operation codes (from StatisticsAnalysisTool, kept up to date after patches)
 //  - spells.xml  -> spell index -> unique name (index = document order, like the game client)
 //  - items.txt   -> item index -> unique name (equipment ids in NewCharacter events)
 //  - items.xml   -> weapon -> E-slot spells (the "drop" skill of each weapon)
-// Run again after every Albion patch: `npm run setup -- --force`
+// Run again after every Albion patch: `pnpm run game-data -- --force`
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { scanTags } from '../src/util/xml-scan.js'
-import { baseItemName } from '../src/albion/game-data.js'
+import { join } from 'node:path'
+import type { CodeMap, RawItem, RawSpell } from '../src/index'
+import { baseItemName } from '../src/index'
+import { GAME_DATA_FILES, GENERATED_DIR } from '../src/node'
+import { scanTags } from '../src/xml-scan'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const DATA = join(ROOT, 'data')
-const RAW = join(DATA, 'raw')
+const RAW = join(GENERATED_DIR, 'raw')
 const force = process.argv.includes('--force')
 
 const SOURCES = {
@@ -25,9 +23,11 @@ const SOURCES = {
   'spells.xml': 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/spells.xml',
   'items.xml': 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/items.xml',
   'items.txt': 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/formatted/items.txt',
-}
+} as const
 
-async function download(name) {
+type SourceName = keyof typeof SOURCES
+
+async function download(name: SourceName): Promise<string> {
   const file = join(RAW, name)
   if (existsSync(file) && !force) return readFileSync(file, 'utf8')
   process.stdout.write(`  baixando ${name}... `)
@@ -39,18 +39,19 @@ async function download(name) {
   return text
 }
 
-function parseEnum(cs) {
-  const body = cs
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/.*$/gm, '')
-    .split('{')[1]
-    .split('}')[0]
-  const out = {}
+function parseEnum(cs: string): CodeMap {
+  const body =
+    cs
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '')
+      .split('{')[1]
+      ?.split('}')[0] ?? ''
+  const out: CodeMap = {}
   let next = 0
   for (const raw of body.split(',')) {
     const entry = raw.trim()
     if (!entry) continue
-    const [name, value] = entry.split('=').map((s) => s.trim())
+    const [name = '', value] = entry.split('=').map((s) => s.trim())
     next = value !== undefined ? Number(value) : next
     out[name] = next++
   }
@@ -60,10 +61,10 @@ function parseEnum(cs) {
 // Same indexing as the client / StatisticsAnalysisTool SpellData.BuildSpells:
 // every top-level passive/active/toggle spell gets an index, and an activespell with a
 // <channelingspell> child consumes one extra index.
-function buildSpells(xml) {
-  const spells = []
+function buildSpells(xml: string): RawSpell[] {
+  const spells: RawSpell[] = []
   let depth = 0
-  let current = null
+  let current: { name: string; kind: string; recast: number; category: string; channeling: boolean } | null = null
   for (const tag of scanTags(xml)) {
     if (tag.type === 'open') {
       depth++
@@ -94,30 +95,30 @@ function buildSpells(xml) {
   return spells
 }
 
-function buildItems(txt) {
-  const items = {}
+function buildItems(txt: string): Record<string, RawItem> {
+  const items: Record<string, RawItem> = {}
   for (const line of txt.split(/\r?\n/)) {
     const m = line.match(/^\s*(\d+):\s*(\S+)\s*(?::\s*(.*))?$/)
-    if (m) items[m[1]] = [m[2], (m[3] ?? '').trim()]
+    if (m) items[m[1] as string] = [m[2] as string, (m[3] ?? '').trim()]
   }
   return items
 }
 
 // weapon base name (no tier/enchant) -> E-slot spells. Items can reference a shared list
 // (Q/W of the weapon line) and add their own unique E in their own <craftingspelllist>.
-function buildWeaponSpells(xml) {
+function buildWeaponSpells(xml: string): Record<string, string[]> {
   const ITEM_TAGS = new Set(['weapon', 'equipmentitem'])
-  const result = {}
-  let item = null
+  const result: Record<string, string[]> = {}
+  let item: { name: string; e: Set<string> } | null = null
   let inList = false
   for (const tag of scanTags(xml)) {
     if (tag.type === 'open') {
       if (ITEM_TAGS.has(tag.name) && !item) {
-        item = { name: tag.attrs.uniquename, e: new Set() }
+        item = { name: tag.attrs.uniquename ?? '', e: new Set() }
       } else if (item && tag.name === 'craftingspelllist') {
         inList = true
       } else if (item && inList && tag.name === 'craftspell' && /(^|,)3(,|$)/.test(tag.attrs.slots ?? '')) {
-        item.e.add(tag.attrs.uniquename)
+        item.e.add(tag.attrs.uniquename ?? '')
       }
     } else if (tag.name === 'craftingspelllist') {
       inList = false
@@ -130,25 +131,23 @@ function buildWeaponSpells(xml) {
   return result
 }
 
-async function main() {
+async function main(): Promise<void> {
   mkdirSync(RAW, { recursive: true })
-  console.log('Atualizando dados do jogo em data/ ...')
+  console.log(`Atualizando dados do jogo em ${GENERATED_DIR} ...`)
 
   const [eventsCs, opsCs, spellsXml, itemsXml, itemsTxt] = await Promise.all(
-    Object.keys(SOURCES).map((name) => download(name)),
+    (Object.keys(SOURCES) as SourceName[]).map((name) => download(name)),
   )
 
-  const codes = { events: parseEnum(eventsCs), operations: parseEnum(opsCs) }
-  writeFileSync(join(DATA, 'codes.json'), JSON.stringify(codes))
+  const codes = { events: parseEnum(eventsCs as string), operations: parseEnum(opsCs as string) }
+  const spells = buildSpells(spellsXml as string)
+  const items = buildItems(itemsTxt as string)
+  const weaponSpells = buildWeaponSpells(itemsXml as string)
 
-  const spells = buildSpells(spellsXml)
-  writeFileSync(join(DATA, 'spells.json'), JSON.stringify(spells))
-
-  const items = buildItems(itemsTxt)
-  writeFileSync(join(DATA, 'items.json'), JSON.stringify(items))
-
-  const weaponSpells = buildWeaponSpells(itemsXml)
-  writeFileSync(join(DATA, 'weapon-spells.json'), JSON.stringify(weaponSpells, null, 1))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.codes), JSON.stringify(codes))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spells), JSON.stringify(spells))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.items), JSON.stringify(items))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.weaponSpells), JSON.stringify(weaponSpells, null, 1))
 
   console.log(
     `OK: ${Object.keys(codes.events).length} eventos, ${Object.keys(codes.operations).length} operações, ` +
@@ -156,9 +155,7 @@ async function main() {
   )
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  main().catch((error) => {
-    console.error(error)
-    process.exit(1)
-  })
-}
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

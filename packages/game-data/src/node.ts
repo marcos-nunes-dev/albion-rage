@@ -1,0 +1,43 @@
+// Node-only helpers: locate and load the generated game data from disk.
+
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createGameData, type GameData, type RawGameData } from './index'
+
+const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** Output of `pnpm run game-data` (gitignored). */
+export const GENERATED_DIR = join(PACKAGE_ROOT, 'generated')
+/** Small sparse subset committed for offline tests and the demo. */
+export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
+
+const FILES = {
+  codes: 'codes.json',
+  spells: 'spells.json',
+  items: 'items.json',
+  weaponSpells: 'weapon-spells.json',
+} as const
+
+export function hasGameData(dir: string = GENERATED_DIR): boolean {
+  return existsSync(join(dir, FILES.codes))
+}
+
+export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
+  if (!hasGameData(dir)) {
+    throw new Error(`Dados do jogo não encontrados em ${dir}. Rode "pnpm run game-data" primeiro.`)
+  }
+  const read = (file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
+  return {
+    codes: read(FILES.codes),
+    spells: read(FILES.spells),
+    items: read(FILES.items),
+    weaponSpells: read(FILES.weaponSpells),
+  }
+}
+
+export function loadGameData(dir: string = GENERATED_DIR): GameData {
+  return createGameData(readRawGameData(dir))
+}
+
+export { FILES as GAME_DATA_FILES }

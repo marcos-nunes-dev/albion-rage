@@ -1,0 +1,102 @@
+{
+ "2698": [
+  "SHAPESHIFT_ROCK_ELEMENTAL",
+  25,
+  "instant"
+ ],
+ "2994": [
+  "LETHAL_CLEAVER",
+  25,
+  "instant"
+ ],
+ "2996": [
+  "LETHAL_CLEAVER_EFFECT",
+  0,
+  "damage"
+ ],
+ "3135": [
+  "ENFEEBLEBLADES",
+  63,
+  "instant"
+ ],
+ "3140": [
+  "CURSEULTIMATE",
+  30,
+  "damage"
+ ],
+ "3141": [
+  "CURSEULTIMATE_EFFECT",
+  0,
+  "damage"
+ ],
+ "3337": [
+  "FROST_ULTIMATE",
+  30,
+  "damage"
+ ],
+ "3338": [
+  "FROST_ULTIMATE_EFFECT",
+  0,
+  "crowdcontrol"
+ ],
+ "3400": [
+  "SPINNING_SMASH",
+  30,
+  "instant"
+ ],
+ "3401": [
+  "SPINNING_SMASH_EFFECT",
+  0,
+  "crowdcontrol"
+ ],
+ "3438": [
+  "HOLYDESPERATEPRAYER2",
+  10,
+  "heal"
+ ],
+ "3617": [
+  "SHOVEL",
+  18,
+  "instant"
+ ],
+ "3622": [
+  "TAINTED_STEEL",
+  30,
+  "instant"
+ ],
+ "3623": [
+  "TAINTED_STEEL_EFFECT",
+  0,
+  "debuff"
+ ],
+ "3634": [
+  "SPEAR_AOE_FINISHER",
+  30,
+  "damage"
+ ],
+ "3636": [
+  "SPEAR_AOE_FINISHER_EFFECT",
+  0,
+  "damage"
+ ],
+ "3686": [
+  "SPINATTACK",
+  15,
+  "damage"
+ ],
+ "3688": [
+  "SPINATTACK_EFFECT",
+  0,
+  "damage"
+ ],
+ "3696": [
+  "CLAYMORESLASH",
+  25,
+  "instant"
+ ],
+ "3843": [
+  "IMPULSE_PUNCH",
+  20,
+  "instant"
+ ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@ang/game-data",
+  "version": "0.2.0",
+  "description": "Albion Online game metadata (event/operation codes, spells, items, weapon E spells): generator and lookups.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "typecheck": "tsc -b"
+  },
+  "license": "GPL-3.0-only"
+}
