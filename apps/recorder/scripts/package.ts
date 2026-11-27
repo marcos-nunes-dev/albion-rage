@@ -25,7 +25,9 @@ const anonKey = process.env.ANG_SUPABASE_ANON_KEY ?? ''
 if (!url || !anonKey) console.warn('Aviso: sem ANG_SUPABASE_URL/ANG_SUPABASE_ANON_KEY o instalador sai com as sessões de luta desligadas.')
 writeFileSync(join(root, 'resources/server.json'), JSON.stringify(url && anonKey ? { url, anonKey } : {}))
 
-execFileSync(process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder', ['--win', 'nsis', '--publish', 'never'], {
+// The auto-updater reads latest.yml from the server's public releases bucket (see scripts/publish.ts).
+const feed = url ? ['-c.publish.provider=generic', `-c.publish.url=${url}/storage/v1/object/public/releases`] : []
+execFileSync(process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder', ['--win', 'nsis', '--publish', 'never', ...feed], {
   cwd: root,
   stdio: 'inherit',
   shell: process.platform === 'win32',

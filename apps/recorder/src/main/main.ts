@@ -48,7 +48,11 @@ function serverConfig(): { url: string; anonKey: string } | null {
 /** electron-updater against the server's public releases bucket (latest.yml + installer). */
 async function electronInstaller(feedUrl: string): Promise<Installer | null> {
   try {
-    const { autoUpdater } = await import('electron-updater')
+    // CommonJS module: from ESM its exports may only be on `default`.
+    const mod = (await import('electron-updater')) as typeof import('electron-updater') & { default?: typeof import('electron-updater') }
+    const autoUpdater = mod.autoUpdater ?? mod.default?.autoUpdater
+    if (!autoUpdater) throw new Error('electron-updater sem autoUpdater')
+    if (process.env.ANG_UPDATE_DEBUG) autoUpdater.logger = console
     autoUpdater.autoDownload = false
     autoUpdater.autoInstallOnAppQuit = false
     autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })
@@ -66,7 +70,8 @@ async function electronInstaller(feedUrl: string): Promise<Installer | null> {
       },
       quitAndInstall: () => autoUpdater.quitAndInstall(true, true),
     }
-  } catch {
+  } catch (error) {
+    console.error(`Atualizador indisponível: ${(error as Error).message}`)
     return null
   }
 }
@@ -101,10 +106,11 @@ app.whenReady().then(async () => {
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => shell.openExternal(url) }) : null
   let controller: AppController
   let installing = false
+  const installer = server && app.isPackaged ? await electronInstaller(`${server.url}/storage/v1/object/public/releases`) : null
   const updates = new Updates({
     current: APP_VERSION,
     fetch: async () => (link ? fetchVersion(link.db) : null),
-    installer: server && app.isPackaged ? await electronInstaller(`${server.url}/storage/v1/object/public/releases`) : null,
+    installer,
     openUrl: (url) => shell.openExternal(url),
     beforeInstall: async () => {
       installing = true
@@ -219,8 +225,21 @@ app.whenReady().then(async () => {
     }, 500)
   }
 
-  // Smoke test (CI / development): print the state and quit after N ms.
+  // Smoke test (CI / development): print the state and quit after N ms. ANG_SMOKE_DOWNLOAD also downloads
+  // the published update (without installing it) to prove the update feed works.
   const smoke = Number(process.env.ANG_SMOKE_MS ?? 0)
+  if (smoke > 0 && process.env.ANG_SMOKE_DOWNLOAD && installer) {
+    setTimeout(() => {
+      let last = -1
+      installer
+        .download((p) => {
+          if (Math.floor(p / 25) !== last) console.log(`ANG_DOWNLOAD ${Math.round(p)}%`)
+          last = Math.floor(p / 25)
+        })
+        .then(() => console.log('ANG_DOWNLOAD ok'))
+        .catch((e: Error) => console.log(`ANG_DOWNLOAD erro ${e.message}`))
+    }, 2000)
+  }
   if (smoke > 0) {
     setTimeout(() => {
       const s = controller.state()

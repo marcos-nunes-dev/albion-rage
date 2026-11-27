@@ -10,7 +10,8 @@
     "start": "tsx scripts/build.ts && electron .",
     "preview": "tsx scripts/build.ts --preview",
     "typecheck": "tsc -b",
-    "dist": "tsx scripts/build.ts && tsx scripts/package.ts"
+    "dist": "tsx scripts/build.ts && tsx scripts/package.ts",
+    "publish-release": "tsx scripts/publish.ts"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -80,7 +81,8 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "Albion Recorder",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "artifactName": "Albion-Recorder-Setup-${version}.${ext}"
     }
   }
 }

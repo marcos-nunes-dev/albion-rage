@@ -6,7 +6,7 @@ captures/
 out/
 __pycache__/
 .playwright-mcp/
-apps/recorder/release
+apps/recorder/release*
 apps/recorder/resources/bin
 apps/recorder/resources/server.json
 recorder-py/.venv
