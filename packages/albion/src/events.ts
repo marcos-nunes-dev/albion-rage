@@ -186,6 +186,16 @@ export interface SelfMoveEvent extends Base {
   destination: Vec2 | null
 }
 
+/**
+ * Recalculated cooldowns of the recorder's own spell slots (sent on spawn and when cooldown reduction
+ * changes, NOT on every cast). `ends` = server tick when each slot is ready again.
+ */
+export interface CooldownEvent extends Base {
+  type: 'cooldown'
+  slots: number[]
+  ends: number[]
+}
+
 export interface SelfCastEvent extends Base {
   type: 'selfCast'
   /** 0 Q, 1 W, 2 E, 4 armor, 12 potion, 13 food… */
@@ -218,5 +228,6 @@ export type AlbionEvent =
   | KnockdownEvent
   | SelfMoveEvent
   | SelfCastEvent
+  | CooldownEvent
 
 export type AlbionEventType = AlbionEvent['type']

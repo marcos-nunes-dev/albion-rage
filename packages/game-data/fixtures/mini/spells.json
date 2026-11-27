@@ -103,5 +103,10 @@
   "REFLECTAREA",
   40,
   "instant"
+ ],
+ "4399": [
+  "POTION_HEAL_P1",
+  105,
+  "instant"
  ]
 }

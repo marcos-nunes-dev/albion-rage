@@ -82,6 +82,8 @@ export interface World {
   mounts: Map<string, { t: number; mounted: boolean }[]>
   /** Primary casts (CastSpell) by caster name, in time order. */
   spellsByPlayer: Map<string, Cast[]>
+  /** Recorders only: cooldown end per slot as recalculated by the server, by player name. */
+  cooldownUpdates: Map<string, { t: number; slot: number; end: number }[]>
 }
 
 const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category: '' }
@@ -264,7 +266,17 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     spellsByPlayer.set(c.casterEntity.player.name, list)
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer }
+  const cooldownUpdates = new Map<string, { t: number; slot: number; end: number }[]>()
+  for (const [r, list] of battle.own) {
+    const name = battle.recorders[r]?.name
+    if (!name) continue
+    cooldownUpdates.set(
+      name,
+      list.flatMap((e) => (e.type === 'cooldown' ? e.slots.map((slot, i) => ({ t: e.t, slot, end: e.ends[i] as number })) : [])),
+    )
+  }
+
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player): R | null {

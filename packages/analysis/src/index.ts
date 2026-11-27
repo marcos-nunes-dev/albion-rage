@@ -1,4 +1,5 @@
 export * from './comp'
+export * from './cooldown'
 export * from './evaluate'
 export * from './merge'
 export * from './metrics'

@@ -11,7 +11,9 @@
 //   70    defense  5 enemies drop on us. Golemzin opens Demon Armor in time, Justiceiro 2 s late.
 //   73.2  counter  our drop ~3 s after their engage.
 //   87.8  attack   both clappers late (after spiked/glaive), Danado after the explosion; Lanceiro is on
-//                  nobody's screen (uncovered).
+//                  nobody's screen (uncovered); Arpoador skips it because his E (30 s) was used in the
+//                  counter-attack 14 s earlier (cooldown, not his fault).
+//   70    potions  Punhos and Talhador drink a healing potion during the enemy engage.
 //   100   trade    our drop and theirs start together.
 // Recorder views: Fenda is only visible to Socador. Caller's capture has one retransmitted packet.
 
@@ -47,11 +49,12 @@ const OURS: [name: string, weapon: string, chest?: string][] = [
 ]
 const ENEMY_WEAPON = '2H_DUALSWORD'
 const DEMON_SPELL = 'REFLECTAREA'
+const POTION_SPELL = 'POTION_HEAL_P1'
 
 /** Items and spells the simulation needs from the game data (drives the mini fixture). */
 export const SIM_ITEM_BASES = [...OURS.map(([, weapon]) => weapon), 'MAIN_HOLYSTAFF', ENEMY_WEAPON, 'ARMOR_PLATE_HELL']
 export const SIM_FALLBACK_SPELL = 'SHAPESHIFT_ROCK_ELEMENTAL'
-export const SIM_EXTRA_SPELLS = [SIM_FALLBACK_SPELL, DEMON_SPELL]
+export const SIM_EXTRA_SPELLS = [SIM_FALLBACK_SPELL, DEMON_SPELL, POTION_SPELL]
 
 // ms relative to each drop's Prism explosion; null = does not use the skill.
 type Plan = Record<string, number | null>
@@ -102,12 +105,17 @@ const OUR_DROPS: OurDrop[] = [
     reflectOn: 'Punhos',
     knockdown: 'Cravadinho',
   },
-  { at: SIM_DROPS.counter, plan: BASE_PLAN },
-  { at: SIM_DROPS.third, plan: { ...BASE_PLAN, Golemzin: -600, Justiceiro: -550, Danado: 120 } },
+  // Lanceiro skips the counter, so in the next attack his E is ready and only the missing view explains it.
+  { at: SIM_DROPS.counter, plan: { ...BASE_PLAN, Lanceiro: null } },
+  { at: SIM_DROPS.third, plan: { ...BASE_PLAN, Golemzin: -600, Justiceiro: -550, Danado: 120, Arpoador: null } },
   { at: SIM_DROPS.trade, plan: BASE_PLAN },
 ]
 /** Enemy bursts on us (start of their burst). The second one starts with our trade drop. */
 const ENEMY_DROPS = [SIM_DROPS.defense, SIM_DROPS.trade - 2250]
+const POTIONS: [name: string, offsetMs: number][] = [
+  ['Punhos', 600],
+  ['Talhador', 900],
+]
 const DEMON_REACTIONS: [name: string, offsetMs: number][] = [
   ['Golemzin', -200],
   ['Justiceiro', 2000],
@@ -124,6 +132,7 @@ interface Actor {
   e: number
   eEffect: number
   armorSpell: number
+  potion: number
   seq: number
 }
 
@@ -163,6 +172,7 @@ export function buildKiteFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10
       e: Math.max(spell(e), 1),
       eEffect: effect > 0 ? effect : Math.max(spell(e), 1),
       armorSpell: chest === 'ARMOR_PLATE_HELL' ? spell(DEMON_SPELL) : -1,
+      potion: spell(POTION_SPELL),
       seq: 0,
     }
   }
@@ -330,6 +340,10 @@ export function buildKiteFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10
       }
     }
   }
+  for (const [name, offset] of POTIONS) {
+    const a = get(name)
+    emit(SIM_DROPS.defense + offset, castSpell(gd, SIM_DROPS.defense + offset, a, a.potion, ++a.seq, OUR_LINE), [a])
+  }
   for (const [name, offset] of DEMON_REACTIONS) {
     const a = get(name)
     emit(SIM_DROPS.defense + offset, castSpell(gd, SIM_DROPS.defense + offset, a, a.armorSpell, ++a.seq, OUR_LINE), [a])
@@ -372,6 +386,7 @@ function loadout(a: Actor): number[] {
   const slots = Array.from({ length: 14 }, () => -1)
   slots[2] = a.e
   slots[3] = a.armorSpell
+  slots[12] = a.potion
   return slots
 }
 

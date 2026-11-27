@@ -67,6 +67,8 @@ describe('attack evaluation', () => {
   it('second drop: not used, late after and before the explosion, out of order, reflect', () => {
     const a = attack(1)
     expect(player(a, 'Reinolino')?.status).toBe('notUsed')
+    // last E ~35 s before (25 s recast): the skill was ready
+    expect(player(a, 'Reinolino')?.cooldown?.state).toBe('ready')
     expect(player(a, 'Socador')?.status).toBe('late')
     expect(player(a, 'Socador')?.deltaMs).toBeGreaterThan(0)
     expect(player(a, 'Talhador')?.status).toBe('late')
@@ -80,6 +82,9 @@ describe('attack evaluation', () => {
     expect(a.roleOrder.correct).toBe(false)
     expect(player(a, 'Danado')?.status).toBe('late')
     expect(player(a, 'Lanceiro')?.status).toBe('uncovered')
+    // E used in the counter-attack 14 s before; 30 s recast: on cooldown, not graded
+    expect(player(a, 'Arpoador')?.status).toBe('cooldown')
+    expect(player(a, 'Arpoador')?.cooldown).toMatchObject({ state: 'cooldown', source: 'estimate' })
   })
 })
 
@@ -90,6 +95,10 @@ describe('defense evaluation', () => {
     expect(d.players.find((p) => p.name === 'Golemzin')?.status).toBe('ok')
     expect(d.players.find((p) => p.name === 'Justiceiro')?.status).toBe('late')
     expect(d.groups.find((g) => g.role === 'demon')).toMatchObject({ together: 1, required: 2, ok: false })
+    const survived = (name: string) => d.survival.find((s) => s.name === name)
+    expect(survived('Punhos')?.actions).toEqual([expect.objectContaining({ kind: 'potion', offsetMs: 600 })])
+    expect(survived('Talhador')?.actions.map((x) => x.kind)).toEqual(['potion'])
+    expect(survived('Golemzin')?.actions.map((x) => x.kind)).toEqual(['armor'])
   })
 })
 

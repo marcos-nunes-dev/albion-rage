@@ -144,5 +144,8 @@
  },
  "REFLECTAREA": {
   "t": "self"
+ },
+ "POTION_HEAL_P1": {
+  "t": "self"
  }
 }

@@ -5,7 +5,8 @@
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Comp } from './comp'
-import { type AttackStatus, type DefenseStatus, evaluateEngagement, type PhaseEvaluation } from './evaluate'
+import type { CooldownInfo } from './cooldown'
+import { type AttackStatus, type DefenseStatus, evaluateEngagement, type PhaseEvaluation, type SurvivalKind } from './evaluate'
 import { type Battle, mergeSegments } from './merge'
 import { computeMetrics, type PlayerMetrics } from './metrics'
 import { findEngagements, type PhaseKind } from './phases'
@@ -98,6 +99,7 @@ export interface AttackReport {
     directionErrorDeg: number | null
     wrongDirection: boolean
     targetOverlap: number | null
+    cooldown: CooldownInfo | null
     issues: string[]
   }[]
 }
@@ -115,7 +117,17 @@ export interface DefenseReport {
     status: DefenseStatus
     offsetMs: number | null
     spell: string | null
+    cooldown: CooldownInfo | null
     issues: string[]
+  }[]
+  /** Allies hit by (or reacting to) the engage, and what they used to survive. offsetMs relative to the engage. */
+  survival: {
+    name: string
+    hit: boolean
+    damageTaken: number
+    actions: { kind: SurvivalKind; spell: string; offsetMs: number }[]
+    knockedDown: boolean
+    died: boolean
   }[]
 }
 
@@ -255,6 +267,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         directionErrorDeg: r.directionErrorDeg,
         wrongDirection: r.wrongDirection,
         targetOverlap: r.targetOverlap,
+        cooldown: r.cooldown,
         issues: r.issues,
       })),
     },
@@ -276,7 +289,16 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         status: r.status,
         offsetMs: r.offsetMs,
         spell: r.spell,
+        cooldown: r.cooldown,
         issues: r.issues,
+      })),
+      survival: defense.survival.map((s) => ({
+        name: s.player.name,
+        hit: s.hit,
+        damageTaken: Math.round(s.damageTaken),
+        actions: s.actions.map((a) => ({ kind: a.kind, spell: a.spell, offsetMs: Math.round(a.t - defense.enemyStart) })),
+        knockedDown: s.knockedDown,
+        died: s.died,
       })),
     },
   }

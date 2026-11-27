@@ -260,6 +260,13 @@ const DECODERS: Record<string, Decoder> = {
     return position ? [{ ts, type: 'selfMove', position, destination: vec2(p[3]) }] : []
   },
   // real: p1 slot, p4 spell, p5 target object, p6 aim
+  // real: p0 slots (bytes), p1 end ticks, p2 start ticks (optional), p3 durations in .NET ticks (optional).
+  // Verified: after a cooldown-reduction food the E slot end moved from cast+30 s to cast+26.8 s.
+  'event:SpellCooldownUpdate': (p, ts) => {
+    const slots = ints(p[0]) ?? []
+    const ends = ints(p[1]) ?? []
+    return slots.length && slots.length === ends.length ? [{ ts, type: 'cooldown', slots, ends }] : []
+  },
   'request:CastStart': (p, ts) => [
     { ts, type: 'selfCast', slot: int(p[1]), spell: int(p[4]), aim: vec2(p[6]), targetObject: optInt(p[5]) },
   ],

@@ -109,7 +109,7 @@ Com vários jogadores gravando, cada um envia a própria posição contínua. As
 | Desmonte por dano (`DISMOUNTED_HOSTILE`) | `CastSpell`/buff | ✅ |
 | Poção, comida, buffs | `CastSpell` (ex.: `POTION_MAXHP_P1`, `FOOD_BUFF_CASTSPEED_CDR_P1`) e `ActiveSpellEffectsUpdate` | ✅ |
 | Em combate (só do próprio gravador) | `InCombatStateUpdate` p1 causando dano, p2 recebendo dano | ✅ |
-| Cooldowns (só do próprio gravador) | `SpellCooldownUpdate` | ✅ |
+| Cooldowns (só do próprio gravador) | `SpellCooldownUpdate`: p0 slots (bytes), **p1 tick em que cada slot fica pronto**, p2 ticks de início (às vezes ausente), p3 duração (.NET). **Não** chega a cada cast: só quando a recarga é recalculada (spawn, comida/itens de redução de recarga). Ex. real: depois do omelete, o fim da recarga do E passou de cast+30 s para cast+26,8 s | ✅ |
 
 ## 9. Apenas do próprio gravador (pedidos que o cliente envia)
 
@@ -146,6 +146,8 @@ Nunca sai da máquina do jogador:
 | Onde a skill foi jogada | `CastSpell` p2 | ✅ |
 | Ordem e timing do drop | `CastSpell` + primeiro `HealthUpdate`/`CastHit` | ✅ |
 | Uso de poção e comida, tempo montado | `CastSpell`, `Mounted` | ✅ |
+| Skill de drop pronta ou em recarga no momento do drop | último `CastSpell` + recarga do `spells.xml` (estimado, com margem de 15% de redução de recarga); exato para quem tem o app (`SpellCooldownUpdate`) | ✅ estimado / ✅ exato com app |
+| Sobrevivência no engage inimigo (poção, skills de armadura/capacete/botas) | `CastSpell` + slot do loadout (3/4/5/12/13) | ✅ |
 | Build de cada jogador (itens + Q/W/E escolhidos) | `NewCharacter` p40/p43 | ✅ |
 | Trilha de movimento | `Move` (request) de cada gravador | ✅ só para quem tem o app |
 | Comp inimiga (armas e builds) | `NewCharacter` dos inimigos | ✅ |

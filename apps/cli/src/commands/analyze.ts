@@ -56,6 +56,8 @@ const STATUS_PT: Record<string, string> = {
   early: 'adiantado',
   missed: 'errou',
   notUsed: 'não usou',
+  cooldown: 'em recarga',
+  maybeCooldown: 'talvez recarga',
   down: 'derrubado',
   uncovered: 'sem cobertura',
   anchor: 'âncora',

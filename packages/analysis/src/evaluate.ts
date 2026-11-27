@@ -9,11 +9,15 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
+import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { covered, dropSpells, isDropSpell, type Player, positionAt, type World } from './world'
 
-export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'down' | 'uncovered' | 'anchor'
-export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'down' | 'uncovered'
+export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'anchor'
+export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered'
+
+/** Statuses that are not the player's fault: excluded from the score. */
+const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown'])
 
 export interface AttackResult {
   player: Player
@@ -37,6 +41,8 @@ export interface AttackResult {
   wrongDirection: boolean
   /** Share of this player's targets that the anchor (or the rest of the drop) also hit. */
   targetOverlap: number | null
+  /** For players who did not use the skill: was it ready? */
+  cooldown: CooldownInfo | null
 }
 
 export interface AttackEvaluation {
@@ -61,6 +67,19 @@ export interface DefenseResult {
   offsetMs: number | null
   spell: string | null
   issues: string[]
+  cooldown: CooldownInfo | null
+}
+
+export type SurvivalKind = 'potion' | 'armor' | 'head' | 'shoes' | 'food'
+
+/** What each ally did to survive an enemy engage (potion, armor/helmet/boots skills…). */
+export interface SurvivalEntry {
+  player: Player
+  hit: boolean
+  damageTaken: number
+  actions: { kind: SurvivalKind; spell: string; t: number }[]
+  knockedDown: boolean
+  died: boolean
 }
 
 export interface DefenseEvaluation {
@@ -70,6 +89,7 @@ export interface DefenseEvaluation {
   damageTaken: number
   results: DefenseResult[]
   groups: { role: string; label: string; required: number; together: number; ok: boolean }[]
+  survival: SurvivalEntry[]
 }
 
 export interface PhaseEvaluation {
@@ -115,8 +135,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     if (!role) continue
     const action = firstAction.get(p.name)
     if (!action) {
-      const status = absence(p, burst.start, coverage, world)
-      results.push(emptyResult(p, role, status, ABSENCE_ISSUE[status]))
+      const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
+      results.push(emptyResult(p, role, status, issue, cooldown))
       continue
     }
     results.push({
@@ -137,6 +157,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       directionErrorDeg: null,
       wrongDirection: false,
       targetOverlap: null,
+      cooldown: null,
     })
   }
 
@@ -144,7 +165,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   addDamage(results, burst, world)
   const spatial = addSpatial(results, burst, world, gd, comp)
 
-  const graded = results.filter((r) => r.status !== 'anchor' && r.status !== 'uncovered' && r.status !== 'down')
+  const graded = results.filter((r) => !NOT_GRADED.has(r.status))
   const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   return {
     anchor,
@@ -160,7 +181,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   }
 }
 
-function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: string): AttackResult {
+function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: string, cooldown: CooldownInfo | null): AttackResult {
   return {
     player: p,
     role,
@@ -179,6 +200,7 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
     directionErrorDeg: null,
     wrongDirection: false,
     targetOverlap: null,
+    cooldown,
   }
 }
 
@@ -307,7 +329,7 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     )
     const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
     if (!cast) {
-      const status = absence(p, start, coverage, world)
+      const { status, cooldown, issue } = whyAbsent(p, role, start, coverage, world, gd)
       results.push({
         player: p,
         role,
@@ -315,7 +337,8 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
         castT: null,
         offsetMs: null,
         spell: null,
-        issues: [status === 'notUsed' ? 'não reagiu ao engage inimigo' : ABSENCE_ISSUE[status]],
+        issues: [status === 'notUsed' ? `não reagiu ao engage inimigo · ${issue}` : issue],
+        cooldown,
       })
       continue
     }
@@ -323,7 +346,7 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     const status: DefenseStatus = offset < from ? 'early' : offset > to ? 'late' : 'ok'
     const issues =
       status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
-    results.push({ player: p, role, status, castT: cast.t, offsetMs: offset, spell: cast.spellInfo?.name ?? null, issues })
+    results.push({ player: p, role, status, castT: cast.t, offsetMs: offset, spell: cast.spellInfo?.name ?? null, issues, cooldown: null })
   }
 
   const groups = comp.defense.roles.map((role) => {
@@ -362,6 +385,7 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     damageTaken,
     results,
     groups,
+    survival: survival(burst, present, world),
   }
 }
 
@@ -374,13 +398,65 @@ const ABSENCE_ISSUE = {
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
 
-/** Why a player of the role has no action: down, out of every recorder's view, or simply did not use it. */
-function absence(p: Player, t: number, coverage: number, world: World): keyof typeof ABSENCE_ISSUE {
+/**
+ * Why a player of the role has no action: knocked down, out of every recorder's view, skill on
+ * cooldown, or they simply did not use it (with whether the skill was ready, when we can tell).
+ */
+function whyAbsent(
+  p: Player,
+  role: AttackRole | DefenseRole,
+  t: number,
+  coverage: number,
+  world: World,
+  gd: GameData,
+): { status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered'; cooldown: CooldownInfo | null; issue: string } {
   const down = world.marks.some(
     (m) => m.type === 'knockdown' && m.victim?.kind === 'player' && m.victim.player === p && m.t <= t && t - m.t <= DOWN_WINDOW_MS,
   )
-  if (down) return 'down'
-  return covered(p, t, coverage) ? 'notUsed' : 'uncovered'
+  if (down) return { status: 'down', cooldown: null, issue: ABSENCE_ISSUE.down }
+  const cooldown = cooldownAt(p, role, t, world, gd, coverage)
+  if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown) }
+  if (!covered(p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
+  if (cooldown.state === 'maybe') return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown) }
+  return { status: 'notUsed', cooldown, issue: `${ABSENCE_ISSUE.notUsed} · ${describeCooldown(cooldown)}` }
+}
+
+const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
+
+function survival(burst: Burst, present: Player[], world: World): SurvivalEntry[] {
+  const from = burst.start - 2000
+  const to = burst.end + 6000
+  const damage = new Map<string, number>()
+  for (const h of world.hits) {
+    if (h.t < burst.start - 500 || h.t > burst.end + 1500 || h.change >= 0) continue
+    if (h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
+    damage.set(h.targetEntity.player.name, (damage.get(h.targetEntity.player.name) ?? 0) - h.change)
+  }
+  const entries: SurvivalEntry[] = []
+  for (const p of present) {
+    const actions: SurvivalEntry['actions'] = []
+    for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+      if (c.t < from || c.t > to || !c.spellInfo || c.spell == null) continue
+      const name = c.spellInfo.name
+      const kind =
+        SURVIVAL_SLOTS[p.loadout.indexOf(c.spell)] ??
+        (name.startsWith('POTION_') ? 'potion' : name.startsWith('FOOD_') || name.startsWith('MEAL_') ? 'food' : undefined)
+      if (kind) actions.push({ kind, spell: name, t: c.t })
+    }
+    const mark = (type: 'knockdown' | 'death') =>
+      world.marks.some(
+        (m) =>
+          m.type === type &&
+          m.t >= burst.start &&
+          m.t <= to &&
+          ((m.victim?.kind === 'player' && m.victim.player === p) || m.victimName === p.name),
+      )
+    const hit = damage.has(p.name)
+    if (!hit && !actions.length) continue
+    entries.push({ player: p, hit, damageTaken: damage.get(p.name) ?? 0, actions, knockedDown: mark('knockdown'), died: mark('death') })
+  }
+  return entries.sort((a, b) => b.damageTaken - a.damageTaken)
 }
 
 function distance(a: Vec2, b: Vec2): number {

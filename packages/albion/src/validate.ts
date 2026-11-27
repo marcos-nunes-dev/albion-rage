@@ -89,6 +89,13 @@ export function validateEvent(e: AlbionEvent, gd: GameData): string | null {
       return check(isId(e.victim), 'victim')
     case 'selfMove':
       return optVec(e.position) ?? optVec(e.destination)
+    case 'cooldown':
+      return (
+        check(
+          e.slots.every((s) => Number.isInteger(s) && s >= 0 && s < 64),
+          'slots',
+        ) ?? check(e.ends.every(isTick), 'ends')
+      )
     case 'selfCast':
       return (
         check(Number.isInteger(e.slot) && e.slot >= 0 && e.slot < 64, 'slot') ??

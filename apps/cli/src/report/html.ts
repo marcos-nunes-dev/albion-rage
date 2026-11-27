@@ -21,6 +21,8 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   early: { label: 'Fora de ordem', tone: 'warn' },
   missed: { label: 'Usou e errou', tone: 'bad' },
   notUsed: { label: 'Não usou', tone: 'bad' },
+  cooldown: { label: 'Em recarga', tone: 'neutral' },
+  maybeCooldown: { label: 'Talvez em recarga', tone: 'neutral' },
   down: { label: 'Derrubado', tone: 'neutral' },
   uncovered: { label: 'Sem cobertura', tone: 'neutral' },
   anchor: { label: 'Âncora', tone: 'accent' },
@@ -294,6 +296,7 @@ function renderDefense(d: DefenseReport, id: string): string {
   const guilds = [...new Set(d.enemies.map((e) => e.guild))].join(', ') || '?'
   if (!d.players.length) {
     return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido</div>
+    ${survivalTable(d)}
     <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>`
   }
   const rows = d.players
@@ -309,7 +312,43 @@ function renderDefense(d: DefenseReport, id: string): string {
   <div class="table-scroll"><table class="grid-table">
     <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
-  </table></div>`
+  </table></div>
+  ${survivalTable(d)}`
+}
+
+const SURVIVAL_COLUMNS: { kind: string; label: string }[] = [
+  { kind: 'potion', label: 'Poção' },
+  { kind: 'armor', label: 'Armadura' },
+  { kind: 'head', label: 'Capacete' },
+  { kind: 'shoes', label: 'Botas' },
+]
+
+/** Who was hit by the engage and what they used to survive (potion, armor/helmet/boots skills). */
+function survivalTable(d: DefenseReport): string {
+  const rows = d.survival.filter((s) => s.hit || s.actions.length)
+  if (!rows.length) return ''
+  const used = rows.filter((s) => s.actions.some((a) => a.kind === 'potion')).length
+  const cell = (s: DefenseReport['survival'][number], kind: string) => {
+    const action = s.actions.find((a) => a.kind === kind)
+    if (!action) return '<td class="num dim">—</td>'
+    return `<td class="num"><span class="used" title="${esc(action.spell)}">✓ ${signed(action.offsetMs)}</span></td>`
+  }
+  const outcome = (s: DefenseReport['survival'][number]) =>
+    s.died
+      ? '<span class="badge tone-bad">Morreu</span>'
+      : s.knockedDown
+        ? '<span class="badge tone-warn">Derrubado</span>'
+        : '<span class="badge tone-good">Sobreviveu</span>'
+  return `<figure class="panel-inset survival"><figcaption>Sobrevivência no engage <span class="hint">${rows.filter((s) => s.hit).length} atingidos · ${used} tomaram poção · momento relativo ao engage</span></figcaption>
+  <div class="table-scroll"><table class="grid-table compact">
+    <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th class="num">${c.label}</th>`).join('')}<th>Resultado</th></tr></thead>
+    <tbody>${rows
+      .map(
+        (s) => `<tr><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? s.damageTaken.toLocaleString('pt-BR') : '—'}</td>
+        ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td></tr>`,
+      )
+      .join('')}</tbody>
+  </table></div></figure>`
 }
 
 // --- players -------------------------------------------------------------------------------
@@ -414,7 +453,8 @@ const CLIENT_JS = String.raw`
   for (const b of data.battles) for (const p of b.phases) phases.set(p.id, p);
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
-  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', down: 'Derrubado', uncovered: 'Sem cobertura', anchor: 'Âncora' };
+  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', cooldown: 'Em recarga', maybeCooldown: 'Talvez em recarga', down: 'Derrubado', uncovered: 'Sem cobertura', anchor: 'Âncora' };
+  const MUTED = new Set(['uncovered', 'down', 'cooldown', 'maybeCooldown']);
   const BAD = new Set(['late', 'missed', 'notUsed']);
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
   const charts = [];
@@ -479,7 +519,7 @@ const CLIENT_JS = String.raw`
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data.tip }),
       xAxis: axis(t, { type: 'value', min, max, interval: 500, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
       yAxis: axis(t, { type: 'category', data: names, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
-        axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => BAD.has(statusOf[v]) ? '{bad|' + v + '}' : (statusOf[v] === 'uncovered' || statusOf[v] === 'down') ? '{muted|' + v + '}' : v,
+        axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => BAD.has(statusOf[v]) ? '{bad|' + v + '}' : MUTED.has(statusOf[v]) ? '{muted|' + v + '}' : v,
           rich: { bad: { color: t.bad, fontWeight: 600, fontSize: 12, fontFamily: t.font }, muted: { color: t.text3, fontSize: 12, fontFamily: t.font } } } }),
       series: [
         { type: 'scatter', name: 'cast', symbol: 'diamond', symbolSize: 11, z: 3,
@@ -749,6 +789,9 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:2px;background:var(--bar)}
 .b-dealt{--bar:var(--series-1)}.b-heal{--bar:var(--good)}.b-taken{--bar:var(--series-2)}
 .bar-val{position:relative}
+.grid-table.compact td{padding:6px 10px}
+.survival{margin-top:18px}
+.used{color:var(--good);font-weight:600}
 
 .callout{border-radius:8px;padding:12px 16px;margin:0 0 22px;font-size:14px;background:color-mix(in oklch,var(--tone) 12%,var(--surface));color:var(--text)}
 .callout p{margin:4px 0}.callout.good{--tone:var(--good)}.callout.warn{--tone:var(--warn)}
