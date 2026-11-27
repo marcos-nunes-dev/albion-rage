@@ -35,7 +35,7 @@ pnpm ang demo                            # luta sintética com 2 gravadores -> o
 python recorder-py/record.py --name SeuNick                # grava captures/luta-SeuNick-....pcap (Ctrl+C para parar)
 pnpm ang validate captures/luta-A.pcap captures/luta-B.pcap  # confere captura e premissas
 pnpm ang analyze  captures/luta-A.pcap captures/luta-B.pcap --name treino-01   # -> out/treino-01.html + .report.json
-pnpm ang analyze  captures/luta-*.pcap --caller Fulano:E --corrections correcoes.json  # calls do caller + correções do relatório
+pnpm ang analyze  captures/luta-*.pcap --caller Fulano:E   # calls do caller (skill de drop E)
 pnpm ang analyze  "Documentos/Albion Recorder/2026-11-27"   # pasta do app (callers vêm do sessao-*.json)
 
 pnpm app                                 # app de gravação (Electron) em desenvolvimento
@@ -82,7 +82,7 @@ packages/protocol    @ang/protocol   pcap/pcapng, Photon (comandos, fragmentos, 
 packages/game-data   @ang/game-data  gerador dos dados do jogo (spells, itens, CC/pierce/mira por spell, versão) + lookups
 packages/albion      @ang/albion     eventos tipados + validação, relógio, privacidade, segmentos (formato de upload)
 packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogadores/lados/funções/cobertura),
-                                     engajamentos e fases, calls do caller, correções manuais,
+                                     engajamentos e fases, calls do caller,
                                      avaliação de ataque/defesa/mira, métricas, BattleReport
 packages/session     @ang/session    sessões de luta ao vivo (presença): regras, painel de gravadores, transportes
 apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
@@ -103,9 +103,9 @@ captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> cons
 
 1. **Teste real** com 2–3 gravadores ([roteiro](docs/teste-real.md)) e calibração.
 2. **Servidor único multi-guilda (Supabase):** login com Discord, canais privados por guilda, envio automático, análise no servidor ([desenho](docs/app-e-sessoes.md#servidor-único-multi-guilda-a-implementar-com-o-projeto-supabase)).
-3. **Site (Next.js):** lutas, relatório com o editor de correções, evolução por jogador.
+3. **Site (Next.js):** lutas e relatórios da guilda, membros, download do app.
 
-Feito: app desktop com sessão do caller e painel de gravadores; calls do caller na análise; correções no relatório.
+Feito: app desktop com sessão do caller e painel de gravadores; calls do caller na análise.
 
 ## Termos de uso
 

@@ -9,6 +9,7 @@
     { "path": "../../packages/protocol" },
     { "path": "../../packages/game-data" },
     { "path": "../../packages/albion" },
-    { "path": "../../packages/analysis" }
+    { "path": "../../packages/analysis" },
+    { "path": "../../packages/report" }
   ]
 }

@@ -96,12 +96,11 @@ Um único projeto atende **todas** as guildas. O app traz o endereço e a chave 
 | `guild_members` | guild_slug, user_id, role (`admin`/`officer`/`member`), status (`active`/`blocked`) | quem vê o quê |
 | `sessions` | id, scope_kind, scope_name, opened_by, callers jsonb, opened_at, closed_at | histórico; a sessão ao vivo continua na presença |
 | `recordings` | id, session_id, user_id, character, storage_path, meta jsonb, uploaded_at | segmentos enviados (Storage) |
-| `reports` | session_id, report jsonb, corrections jsonb, generated_at | resultado da análise e correções do caller |
+| `reports` | session_id, report jsonb, generated_at, error | resultado da análise |
 
 ### Políticas (RLS)
 
 - `guild_members`, `sessions`, `recordings`, `reports`: lê quem é membro ativo da guilda, ou de uma guilda da aliança no caso de sessão de aliança.
-- Correções e rótulos: só callers da sessão, officers e admins.
 - Realtime: os canais `ang:guild:<slug>` e `ang:alliance:<slug>` são **privados**. A política em `realtime.messages` só deixa entrar membro ativo daquela guilda ou aliança.
 - Storage: cada um envia apenas para `recordings/<session>/<user>/`, e só a análise no servidor lê tudo.
 
@@ -117,7 +116,7 @@ A guilda vem do tráfego, lida pelo app, e um cliente modificado poderia mentir.
 ### Análise no servidor
 
 - Uma função de banco (ou worker) roda `@ang/analysis` quando a sessão fecha ou chega uma gravação nova.
-- O relatório fica em `reports`, e o site mostra o relatório com o editor de correções que já existe no HTML.
+- O relatório fica em `reports`, e o site mostra o mesmo relatório HTML da CLI.
 
 ## O que falta e o que preciso de você
 

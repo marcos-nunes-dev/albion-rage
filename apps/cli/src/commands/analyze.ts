@@ -6,9 +6,9 @@ import { basename, extname, join, resolve } from 'node:path'
 import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, fmtMs, parseComp, parseCorrections } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
+import { renderReport } from '@ang/report'
 import { type InputSource, loadInput } from '../inputs'
 import { DEFAULT_COMP, GAME_DATA_DIR } from '../paths'
-import { renderReport } from '../report/html'
 
 export interface AnalyzeOptions {
   compFile?: string

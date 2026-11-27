@@ -44,9 +44,9 @@ importers:
       '@ang/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      echarts:
-        specifier: ^6.1.0
-        version: 6.1.0
+      '@ang/report':
+        specifier: workspace:*
+        version: link:../../packages/report
 
   apps/recorder:
     dependencies:
@@ -133,6 +133,15 @@ importers:
   packages/game-data: {}
 
   packages/protocol: {}
+
+  packages/report:
+    dependencies:
+      '@ang/analysis':
+        specifier: workspace:*
+        version: link:../analysis
+      echarts:
+        specifier: ^6.1.0
+        version: 6.1.0
 
   packages/server:
     dependencies:

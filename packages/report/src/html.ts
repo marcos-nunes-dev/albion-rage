@@ -12,7 +12,13 @@ import {
   type PhaseReport,
   type PlayerReport,
 } from '@ang/analysis'
-import type { InputSource } from '../inputs'
+/** What the report says about each input file (CLI inputs fit it as they are). */
+export interface ReportSource {
+  file: string
+  recording?: { anomalies: Record<string, number> }
+  segments: { meta: { recorder: unknown } }[]
+  rejected: number
+}
 
 const require = createRequire(import.meta.url)
 let echartsSource: string | null = null
@@ -78,12 +84,11 @@ const boostText = (boosts: AttackRow['boosts']) => boosts.map((b) => `${boostLab
 
 const icon = (name: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg>`
 
-export function renderReport(report: BattleReport, sources: InputSource[]): string {
+export function renderReport(report: BattleReport, sources: ReportSource[] = []): string {
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const quiet = report.battles.filter((b) => b.engagements.length === 0)
   const data = {
     /** Identifies this fight for the corrections kept in the browser. */
-    key: fights.map((b) => `${b.key}@${b.startT}`).join(';'),
     callers: report.callers,
     battles: fights.map((b, bi) => ({
       id: bi,
@@ -136,7 +141,6 @@ export function renderReport(report: BattleReport, sources: InputSource[]): stri
 <header class="topbar">
   <div class="brand"><span class="brand-mark"></span>${esc(report.comp)} <span class="sep">/</span> <span class="brand-sub">Debrief</span></div>
   ${fights.length ? FINDER : ''}
-  <button class="export-fix" type="button" hidden title="Baixa correcoes.json. Depois: pnpm ang analyze <gravações> --corrections correcoes.json">Exportar correções <span class="n"></span></button>
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
 <main>
@@ -183,12 +187,6 @@ function renderBattle(b: BattleSummary, bi: number): string {
         <li><b>${b.players.length - ours.length}</b> outros</li>
         <li><b>${b.recorders.length}</b> gravador${b.recorders.length === 1 ? '' : 'es'} <span class="dim">${esc(b.recorders.map((r) => r.name).join(', '))}</span></li>
         <li><b>${pct(coverage)}</b> cobertura média</li>
-        <li class="caller-pick"><label>${icon('call')}Caller <select class="caller-select" data-battle="${bi}" aria-label="Quem era o caller">
-          <option value="">não informado</option>${ours
-            .map((p) => p.name)
-            .sort((x, y) => x.localeCompare(y, 'pt-BR'))
-            .map((n) => `<option${b.callers[0] === n ? ' selected' : ''}>${esc(n)}</option>`)
-            .join('')}</select></label></li>
       </ul>
       <div class="kinds">${kindCounts(phases)}</div>
     </div>
@@ -339,7 +337,6 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
     : p.attack
       ? '<span class="conf conf-auto" title="Detectado sem call do caller">Auto</span>'
       : ''
-  const manual = p.labelSource === 'manual' ? '<span class="badge tone-accent">corrigido</span>' : ''
   if (p.defense) facts.push(`${p.defense.enemies.length} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
 
   const names = [
@@ -349,38 +346,17 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}</span>
-    <span class="phase-time">${clock(p.at)}${confidence}${manual}<span class="fix-note"></span></span>
+    <span class="phase-time">${clock(p.at)}${confidence}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
     <span class="phase-problems">${problems.html}</span>
     ${p.attack ? ring(p.attack.score, 'sm') : '<span class="ring-spacer"></span>'}
     <span class="chev" aria-hidden="true"></span>
   </summary>
   <div class="phase-body">
-    ${fixBar(p, id)}
     ${p.attack ? renderAttack(p.attack, id) : ''}
     ${p.defense ? renderDefense(p.defense, id) : ''}
   </div>
 </details>`
-}
-
-const FIX_KINDS: [value: string, label: string][] = [
-  ['attack', 'Ataque'],
-  ['counter', 'Contra-ataque'],
-  ['trade', 'Troca'],
-  ['defense', 'Defesa'],
-  ['none', 'Não foi drop'],
-]
-
-/** Corrections kept in the browser and exported as correcoes.json (see corrections.ts). */
-function fixBar(p: PhaseReport, id: string): string {
-  return `<div class="fix-bar" data-phase="${id}">
-    <span class="label">Correção</span>
-    <label class="fix-field">Era <select class="fix-kind" aria-label="O que foi esta fase">${FIX_KINDS.map(
-      ([v, l]) => `<option value="${v}"${v === p.kind ? ' selected' : ''}>${l}</option>`,
-    ).join('')}</select></label>
-    ${p.attack?.reference ? '<button type="button" class="fix-point">Marcar ponto do drop</button><button type="button" class="fix-clear" hidden>Limpar pontos</button>' : ''}
-    <span class="fix-state hint"></span>
-  </div>`
 }
 
 function problemChips(p: PhaseReport): { count: number; html: string } {
@@ -419,7 +395,7 @@ function renderAttack(a: AttackReport, id: string): string {
         <td><span class="swatch" style="--c:${r.color}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td>
         <td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.deltaMs == null ? '—' : signed(r.deltaMs)}</td>
-        <td class="num dist" data-name="${esc(r.name)}">${r.distanceToReference == null ? '—' : `${r.distanceToReference.toFixed(1)} m`}</td>
+        <td class="num">${r.distanceToReference == null ? '—' : `${r.distanceToReference.toFixed(1)} m`}</td>
         <td class="num">${r.directionErrorDeg == null ? '—' : `${Math.round(r.directionErrorDeg)}°`}</td>
         <td class="num">${r.targetOverlap == null ? '—' : pct(r.targetOverlap)}</td>
         <td class="num">${r.damage ? r.damage.toLocaleString('pt-BR') : '—'}</td>
@@ -431,7 +407,7 @@ function renderAttack(a: AttackReport, id: string): string {
   <div class="viz">
     <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = explosão do Prisma · faixa = tarde demais</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></div></figure>
-    <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop (${a.referenceSource === 'manual' ? 'corrigido' : a.referenceSource === 'anchor' ? 'mira do Prisma' : 'centro das miras'}) · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
+    <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop (${a.referenceSource === 'anchor' ? 'mira do Prisma' : 'centro das miras'}) · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
       <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
   </div>
   <div class="table-scroll"><table class="grid-table">
@@ -573,7 +549,7 @@ function defenseTone(d: DefenseReport | null): Tone {
   return d.players.every((p) => p.status === 'ok') && d.groups.every((g) => g.ok || g.required <= 1) ? 'good' : 'bad'
 }
 
-function sourcesNote(sources: InputSource[]): string {
+function sourcesNote(sources: ReportSource[]): string {
   const notes = sources.flatMap((s) => {
     const out: string[] = []
     const anomalies = s.recording ? Object.entries(s.recording.anomalies) : []
@@ -633,20 +609,7 @@ const CLIENT_JS = String.raw`
   const nameMatches = (key) => !filter.q || key.includes(filter.q);
   const keep = (r) => r.status === 'anchor' || (nameMatches(r.key) && (!filter.problems || r.severity > 0));
   const NO_MATCH = 'Nenhum jogador neste filtro.';
-
-  // Corrections made on this page (kept in the browser, exported as correcoes.json).
-  const FIX_KEY = 'ang-fix:' + data.key;
-  const fixes = (() => { try { return Object.assign({ phases: {}, callers: {} }, JSON.parse(localStorage.getItem(FIX_KEY) || '{}')); } catch { return { phases: {}, callers: {} }; } })();
-  let marking = null; // phase id whose drop point is being marked
   const LIMIT = 6;
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const fixOf = (id) => fixes.phases[id] || (fixes.phases[id] = {});
-  /** Drop points of a phase: marked on this page, else the ones from a corrections file. */
-  const refsOf = (phase) => {
-    const f = fixes.phases[phase.id];
-    if (f && f.references && f.references.length) return f.references;
-    return phase.attack && phase.attack.referenceSource === 'manual' ? phase.attack.references : null;
-  };
 
   function theme() {
     return {
@@ -764,60 +727,40 @@ const CLIENT_JS = String.raw`
     const a = phase.attack;
     if (!a.reference) return 'Sem posições de mira neste drop.';
     const center = a.reference;
-    const manual = refsOf(phase);
     const R = LIMIT * 2.5; // display radius (m); farther points are pinned to the edge
-    const rel = (p) => [p[0] - center[0], p[1] - center[1]];
-    const nearestRef = (aim) => manual.reduce((best, r) => (dist(aim, r) < dist(aim, best) ? r : best));
-    const distances = {};
     const pts = a.players.filter((r) => r.aim && keep(r)).map((r) => {
-      const [dx, dy] = rel(r.aim);
-      const d = manual ? dist(r.aim, nearestRef(r.aim)) : Math.hypot(dx, dy);
-      distances[r.name] = d;
-      const shown = Math.hypot(dx, dy);
-      const pinned = shown > R;
-      const k = pinned ? (R * 0.94) / shown : 1;
-      const bad = (manual ? d > LIMIT : r.outlier) || r.wrongDirection;
+      const dx = r.aim[0] - center[0], dy = r.aim[1] - center[1];
+      const d = Math.hypot(dx, dy);
+      const pinned = d > R;
+      const k = pinned ? (R * 0.94) / d : 1;
+      const bad = r.outlier || r.wrongDirection;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 14 : 12,
-        tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + d.toFixed(1) + ' m do ponto' + (manual ? ' corrigido' : '') + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
+        tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
         itemStyle: { color: r.color, borderColor: bad ? t.bad : t.inset, borderWidth: bad ? 2.5 : 1.5 },
         label: { show: bad, formatter: r.name + (pinned ? ' · ' + Math.round(d) + ' m' : ''), color: t.text, fontSize: 11, fontFamily: t.font,
           position: dx * k > R * 0.3 ? 'left' : 'right' },
       };
     });
-    // Many far points (e.g. after moving the drop point): name only the pinned ones, or the board gets unreadable.
+    // Many far points: name only the pinned ones, or the board gets unreadable.
     const crowded = pts.filter((p) => p.label.show).length > 4;
     if (crowded) for (const p of pts) p.label.show = p.label.show && p.symbol === 'triangle';
-    updateDistances(phase, manual ? distances : null);
     const far = R * 1.06;
     const circle = (r, c) => Array.from({ length: 73 }, (_, i) => [c[0] + r * Math.cos((i / 72) * 2 * Math.PI), c[1] + r * Math.sin((i / 72) * 2 * Math.PI)]);
     const ringLine = (r, kind, c) => ({ type: 'line', data: circle(r, c || [0, 0]), showSymbol: false, silent: true, z: 1,
       lineStyle: { color: kind === 'limit' ? t.bad : t.line, width: 1, type: kind === 'limit' ? 'dashed' : 'solid', opacity: kind === 'limit' ? 0.8 : kind === 'inner' ? 0.6 : 1 } });
     const cross = [[[-R, 0], [R, 0]], [[0, -R], [0, R]]].map((d) => ({ type: 'line', data: d, showSymbol: false, silent: true, lineStyle: { color: t.grid, width: 1 } }));
     const STAR = 'path://M0,-6L1.5,-1.5L6,0L1.5,1.5L0,6L-1.5,1.5L-6,0L-1.5,-1.5Z';
-    const refs = manual ? manual.map(rel) : [[0, 0]];
     return Object.assign(base(t), {
       grid: { left: 6, right: 6, top: 6, bottom: 6 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
-      series: [...cross, ringLine(R, 'edge'), ...refs.flatMap((c) => [ringLine(LIMIT / 2, 'inner', c), ringLine(LIMIT, 'limit', c)]),
-        { type: 'scatter', data: manual ? [{ value: [0, 0], tip: 'Ponto automático', itemStyle: { color: t.text3 } }] : [], symbol: STAR, symbolSize: 12, z: 3 },
-        { type: 'scatter', data: refs.map((c, i) => ({ value: c, tip: manual ? 'Ponto corrigido ' + (i + 1) : 'Ponto do drop', itemStyle: { color: t.accent } })), symbol: STAR, symbolSize: 18, z: 3 },
+      series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
+        { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
         { type: 'scatter', data: pts, z: 4 }],
     });
-  }
-
-  /** Distance column of the attack table follows the corrected drop point. */
-  function updateDistances(phase, distances) {
-    for (const cell of document.querySelectorAll('#' + phase.id + ' td.dist')) {
-      if (cell.dataset.orig == null) cell.dataset.orig = cell.textContent;
-      const d = distances ? distances[cell.dataset.name] : undefined;
-      cell.textContent = d == null ? cell.dataset.orig : d.toFixed(1) + ' m';
-      cell.classList.toggle('t-warn', d != null && d > LIMIT);
-      cell.title = d == null ? '' : 'distância ao ponto corrigido';
-    }
   }
 
   const BUILDERS = { rhythm, timeline, defense, radar };
@@ -837,17 +780,6 @@ const CLIENT_JS = String.raw`
       const chart = echarts.init(el, null, { renderer: 'svg' });
       chart.setOption(option);
       charts.push(chart);
-      if (kind === 'radar') {
-        el.classList.toggle('marking', marking === source.id);
-        chart.getZr().on('click', (e) => {
-          if (marking !== source.id) return;
-          const [dx, dy] = chart.convertFromPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY]);
-          const f = fixOf(source.id);
-          const refs = (f.references || []).concat([[source.attack.reference[0] + dx, source.attack.reference[1] + dy].map((v) => Math.round(v * 10) / 10)]);
-          f.references = refs.slice(-4);
-          saveFixes();
-        });
-      }
     }
   }
 
@@ -882,71 +814,6 @@ const CLIENT_JS = String.raw`
       tbody.append(...rows);
     }));
   }
-
-  const KIND_PT = { attack: 'Ataque', counter: 'Contra-ataque', trade: 'Troca', defense: 'Defesa', none: 'não foi drop' };
-  function syncFixUi() {
-    for (const bar of document.querySelectorAll('.fix-bar')) {
-      const phase = phases.get(bar.dataset.phase);
-      const f = fixes.phases[phase.id] || {};
-      const select = bar.querySelector('.fix-kind');
-      if (f.kind) select.value = f.kind;
-      const note = document.querySelector('#' + phase.id + ' .fix-note');
-      if (note) note.textContent = f.kind ? ' → ' + KIND_PT[f.kind] : '';
-      const point = bar.querySelector('.fix-point');
-      const clear = bar.querySelector('.fix-clear');
-      const n = (f.references || []).length;
-      if (point) point.textContent = marking === phase.id ? 'Concluir' : n ? 'Adicionar ponto' : 'Marcar ponto do drop';
-      if (point) point.classList.toggle('active', marking === phase.id);
-      if (clear) clear.hidden = !n;
-      const state = bar.querySelector('.fix-state');
-      state.textContent = marking === phase.id ? 'Clique no mapa de miras onde o drop deveria cair (até 4 pontos para drop dividido).'
-        : n ? n + (n === 1 ? ' ponto corrigido' : ' pontos corrigidos (drop dividido)') : '';
-    }
-    for (const sel of document.querySelectorAll('.caller-select')) {
-      const v = fixes.callers[sel.dataset.battle];
-      if (v != null) sel.value = v;
-    }
-    const count = Object.values(fixes.phases).filter((f) => f.kind || (f.references && f.references.length)).length + Object.keys(fixes.callers).length;
-    const button = document.querySelector('.export-fix');
-    if (button) { button.hidden = !count; button.querySelector('.n').textContent = '(' + count + ')'; }
-  }
-  function saveFixes() {
-    try { localStorage.setItem(FIX_KEY, JSON.stringify(fixes)); } catch {}
-    syncFixUi();
-    scheduleRender();
-  }
-  for (const bar of document.querySelectorAll('.fix-bar')) {
-    const phase = phases.get(bar.dataset.phase);
-    bar.querySelector('.fix-kind').addEventListener('change', (e) => {
-      const f = fixOf(phase.id);
-      if (e.target.value === phase.kind) delete f.kind; else f.kind = e.target.value;
-      saveFixes();
-    });
-    bar.querySelector('.fix-point')?.addEventListener('click', () => { marking = marking === phase.id ? null : phase.id; saveFixes(); });
-    bar.querySelector('.fix-clear')?.addEventListener('click', () => { delete fixOf(phase.id).references; marking = null; saveFixes(); });
-  }
-  for (const sel of document.querySelectorAll('.caller-select')) {
-    sel.addEventListener('change', () => { fixes.callers[sel.dataset.battle] = sel.value; saveFixes(); });
-  }
-  document.querySelector('.export-fix')?.addEventListener('click', () => {
-    const known = new Map((data.callers || []).map((c) => [c.name, c]));
-    const picked = Object.values(fixes.callers).filter(Boolean);
-    const names = picked.length ? picked : [...known.keys()];
-    const out = {
-      format: 'ang-corrections', version: 1,
-      callers: [...new Set(names)].map((name) => known.get(name) || { name, dropSlot: null, dropKey: null }),
-      phases: Object.entries(fixes.phases).flatMap(([id, f]) => {
-        const p = phases.get(id);
-        if (!p || (!f.kind && !(f.references && f.references.length))) return [];
-        return [Object.assign({ battle: p.battleKey, t: p.t }, f.kind ? { kind: f.kind } : {}, f.references && f.references.length ? { references: f.references } : {})];
-      }),
-    };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
-    const link = Object.assign(document.createElement('a'), { href: url, download: 'correcoes.json' });
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  syncFixUi();
 
   const search = document.querySelector('.finder input[type=search]');
   const onlyProblems = document.querySelector('.finder .only-problems');
@@ -1049,20 +916,11 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .toggle input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .finder-count{font:600 12px var(--font-display);letter-spacing:.06em;color:var(--accent);white-space:nowrap;min-width:56px;text-align:right}
 .is-hidden{display:none!important}
-.export-fix{font:600 12px var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:var(--bg);background:var(--accent);border:0;padding:7px 12px;border-radius:6px;cursor:pointer;margin-right:10px;white-space:nowrap}
-.export-fix:hover{filter:brightness(1.08)}.export-fix:focus-visible{outline:2px solid var(--text);outline-offset:2px}
-.caller-pick label{display:inline-flex;align-items:center;gap:6px}.caller-pick .ico{color:var(--accent)}
-.caller-pick select,.fix-kind{font:500 13px var(--font-body);color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
 .conf{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:1px 8px;border-radius:4px;font:600 11px var(--font-display);letter-spacing:.08em;text-transform:uppercase;vertical-align:middle}
 .conf .ico{width:12px;height:12px}
 .conf-call{color:var(--accent);background:color-mix(in oklch,var(--accent) 16%,transparent)}
 .conf-auto{color:var(--text-3);border:1px dashed var(--line)}
-.phase-time .badge{margin-left:8px;vertical-align:middle}.fix-note{color:var(--accent);font-size:13px}
-.fix-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:-4px 0 16px;padding-bottom:12px;border-bottom:1px dashed var(--grid);font-size:13px;color:var(--text-2)}
-.fix-field{display:inline-flex;align-items:center;gap:6px}
-.fix-bar button{font:600 12px var(--font-body);color:var(--text-2);background:transparent;border:1px solid var(--line);border-radius:5px;padding:3px 10px;cursor:pointer}
-.fix-bar button:hover{color:var(--text);border-color:var(--text-3)}.fix-bar button.active{color:var(--bg);background:var(--accent);border-color:var(--accent)}
-.chart-radar.marking{cursor:crosshair;outline:2px dashed var(--accent);outline-offset:-2px;border-radius:6px}
+.phase-time .badge{margin-left:8px;vertical-align:middle}
 .calls-note ul{margin:6px 0 2px;padding-left:20px}.calls-note li{margin:3px 0}.calls-note .ico{vertical-align:-2px;color:var(--accent)}
 .filter-empty{margin:0;padding:16px 10px;color:var(--text-3);font-size:14px}
 .theme-toggle:focus-visible,.phase>summary:focus-visible,.rail-item:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
