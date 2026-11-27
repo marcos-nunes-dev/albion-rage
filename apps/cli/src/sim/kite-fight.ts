@@ -14,6 +14,7 @@
 //                  nobody's screen (uncovered); Arpoador skips it because his E (30 s) was used in the
 //                  counter-attack 14 s earlier (cooldown, not his fault).
 //   70    potions  Punhos and Talhador drink a healing potion during the enemy engage.
+//   77.5  hood     Talhador resets with the Assassin Hood after the counter, before the third drop.
 //   100   trade    our drop and theirs start together.
 // Recorder views: Fenda is only visible to Socador. Caller's capture has one retransmitted packet.
 
@@ -50,11 +51,12 @@ const OURS: [name: string, weapon: string, chest?: string][] = [
 const ENEMY_WEAPON = '2H_DUALSWORD'
 const DEMON_SPELL = 'REFLECTAREA'
 const POTION_SPELL = 'POTION_HEAL_P1'
+const HOOD_SPELL = 'SUMMONER_CD_REDUCTION'
 
 /** Items and spells the simulation needs from the game data (drives the mini fixture). */
 export const SIM_ITEM_BASES = [...OURS.map(([, weapon]) => weapon), 'MAIN_HOLYSTAFF', ENEMY_WEAPON, 'ARMOR_PLATE_HELL']
 export const SIM_FALLBACK_SPELL = 'SHAPESHIFT_ROCK_ELEMENTAL'
-export const SIM_EXTRA_SPELLS = [SIM_FALLBACK_SPELL, DEMON_SPELL, POTION_SPELL]
+export const SIM_EXTRA_SPELLS = [SIM_FALLBACK_SPELL, DEMON_SPELL, POTION_SPELL, HOOD_SPELL]
 
 // ms relative to each drop's Prism explosion; null = does not use the skill.
 type Plan = Record<string, number | null>
@@ -116,6 +118,8 @@ const POTIONS: [name: string, offsetMs: number][] = [
   ['Punhos', 600],
   ['Talhador', 900],
 ]
+/** Assassin Hood "reset" casts (ms after the start of the fight). */
+const HOODS: [name: string, t: number][] = [['Talhador', SIM_DROPS.counter + 2000]]
 const DEMON_REACTIONS: [name: string, offsetMs: number][] = [
   ['Golemzin', -200],
   ['Justiceiro', 2000],
@@ -343,6 +347,10 @@ export function buildKiteFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10
   for (const [name, offset] of POTIONS) {
     const a = get(name)
     emit(SIM_DROPS.defense + offset, castSpell(gd, SIM_DROPS.defense + offset, a, a.potion, ++a.seq, OUR_LINE), [a])
+  }
+  for (const [name, t] of HOODS) {
+    const a = get(name)
+    emit(t, castSpell(gd, t, a, spell(HOOD_SPELL), ++a.seq, OUR_LINE), [a])
   }
   for (const [name, offset] of DEMON_REACTIONS) {
     const a = get(name)

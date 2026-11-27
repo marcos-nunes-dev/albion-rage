@@ -1,6 +1,6 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type Cast, cooldownAt, type Player, type World } from '../src'
+import { type Cast, type CooldownBoost, cooldownAt, describeCooldown, type Player, type World } from '../src'
 
 const E = 3460 // index of the E spell in this fake loadout
 const spell = (index: number): Spell => ({
@@ -12,7 +12,7 @@ const spell = (index: number): Spell => ({
 const gd = { spell, weaponESpells: () => [] } as unknown as GameData
 const role = { drop: { slots: ['E' as const], spells: [], any: false } }
 
-function setup(recorder: boolean, updates: { t: number; slot: number; end: number }[] = []) {
+function setup(recorder: boolean, updates: { t: number; slot: number; end: number }[] = [], boosts: CooldownBoost[] = []) {
   const player: Player = {
     name: 'Ana',
     guid: null,
@@ -27,7 +27,11 @@ function setup(recorder: boolean, updates: { t: number; slot: number; end: numbe
     seen: Array.from({ length: 100 }, (_, i) => i * 1000),
   }
   const cast = { t: 10_000, kind: 'spell', spell: E, seq: 3, spellInfo: spell(E) } as unknown as Cast
-  const world = { spellsByPlayer: new Map([['Ana', [cast]]]), cooldownUpdates: new Map([['Ana', updates]]) } as unknown as World
+  const world = {
+    spellsByPlayer: new Map([['Ana', [cast]]]),
+    cooldownUpdates: new Map([['Ana', updates]]),
+    boosts: new Map([['Ana', boosts]]),
+  } as unknown as World
   return { player, world }
 }
 
@@ -53,5 +57,34 @@ describe('cooldownAt', () => {
     expect(cooldownAt(player, role, 60_000, world, gd, 3000).state).toBe('ready')
     player.seen = [59_000]
     expect(cooldownAt(player, role, 60_000, world, gd, 3000).state).toBe('unknown')
+  })
+
+  // Assassin Hood: 80% cooldown rate for 3 s -> between 2.4 s and 12 s off the remaining cooldown
+  const hood: CooldownBoost = { t: 20_000, spell: 'SUMMONER_CD_REDUCTION', via: 'cast', reset: [], haste: [[0.8, 3]] }
+
+  it('pulls the ready time earlier after an Assassin Hood', () => {
+    const { player, world } = setup(false, [], [hood])
+    // 22 s after the cast: without the hood it would surely be on cooldown (< 25.5 s); now it may be ready
+    const at = cooldownAt(player, role, 32_000, world, gd, 3000)
+    expect(at.state).toBe('maybe')
+    expect(at.boosts).toEqual([{ spell: 'SUMMONER_CD_REDUCTION', via: 'cast', agoMs: 12_000 }])
+    expect(describeCooldown(at)).toContain('Capuz de Assassino há 12s')
+    // even the smallest gain (2.4 s) makes it ready by 37.6 s instead of 40 s
+    expect(cooldownAt(player, role, 38_000, world, gd, 3000).state).toBe('ready')
+  })
+
+  it('a full reset of the slot makes the skill ready at once', () => {
+    const reset: CooldownBoost = { t: 15_000, spell: 'X', via: 'cast', reset: [['E', 1, true]], haste: [] }
+    const { player, world } = setup(false, [], [reset])
+    expect(cooldownAt(player, role, 16_000, world, gd, 3000).state).toBe('ready')
+    const other: CooldownBoost = { ...reset, reset: [['Q', 1, true]] }
+    world.boosts.set('Ana', [other])
+    expect(cooldownAt(player, role, 16_000, world, gd, 3000).state).toBe('cooldown')
+  })
+
+  it('the server recalculation after a boost is exact for players with the app', () => {
+    const { player, world } = setup(true, [{ t: 20_100, slot: 2, end: 29_000 }], [hood])
+    expect(cooldownAt(player, role, 29_500, world, gd, 3000)).toMatchObject({ state: 'ready', source: 'app' })
+    expect(cooldownAt(player, role, 28_000, world, gd, 3000)).toMatchObject({ state: 'cooldown', readyInMs: 1000 })
   })
 })

@@ -100,6 +100,8 @@ export interface AttackReport {
     wrongDirection: boolean
     targetOverlap: number | null
     cooldown: CooldownInfo | null
+    /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood…). */
+    boosts: CooldownInfo['boosts']
     issues: string[]
   }[]
 }
@@ -268,6 +270,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         wrongDirection: r.wrongDirection,
         targetOverlap: r.targetOverlap,
         cooldown: r.cooldown,
+        boosts: r.boosts,
         issues: r.issues,
       })),
     },

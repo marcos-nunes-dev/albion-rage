@@ -43,6 +43,8 @@ export interface AttackResult {
   targetOverlap: number | null
   /** For players who did not use the skill: was it ready? */
   cooldown: CooldownInfo | null
+  /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood, Royal Jacket…). */
+  boosts: CooldownInfo['boosts']
 }
 
 export interface AttackEvaluation {
@@ -158,6 +160,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       wrongDirection: false,
       targetOverlap: null,
       cooldown: null,
+      // the skill was used, so only the resets that made it possible matter
+      boosts: cooldownAt(p, role, action.castT, world, gd, coverage).boosts,
     })
   }
 
@@ -201,6 +205,7 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
     wrongDirection: false,
     targetOverlap: null,
     cooldown,
+    boosts: cooldown?.boosts ?? [],
   }
 }
 

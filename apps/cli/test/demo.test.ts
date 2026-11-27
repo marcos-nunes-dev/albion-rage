@@ -85,6 +85,9 @@ describe('attack evaluation', () => {
     // E used in the counter-attack 14 s before; 30 s recast: on cooldown, not graded
     expect(player(a, 'Arpoador')?.status).toBe('cooldown')
     expect(player(a, 'Arpoador')?.cooldown).toMatchObject({ state: 'cooldown', source: 'estimate' })
+    // Assassin Hood used between the counter and this drop
+    expect(player(a, 'Talhador')?.boosts).toEqual([expect.objectContaining({ spell: 'SUMMONER_CD_REDUCTION', via: 'cast' })])
+    expect(player(a, 'Rotten')?.boosts).toEqual([])
   })
 })
 

@@ -18,10 +18,23 @@ export type PierceEffect = [stat: 'physicalarmor' | 'magicresistance', value: nu
  */
 export type SpellTargeting = 'ground' | 'direction' | 'unit' | 'self' | 'other'
 
+/**
+ * [slot, amount, relative]: the spell cuts the caster's cooldown of a loadout slot
+ * (Q/W/E/armor/head/shoes/potion/all). relative = fraction of the cooldown (1 = full reset), else seconds.
+ */
+export type CooldownReset = [slot: string, amount: number, relative: boolean]
+/**
+ * [value, seconds, who]: a short "magic cooldown reduction" buff that makes cooldowns run faster while
+ * it lasts (Assassin Hood, Royal Jacket banner). who = 'self' (the caster) or 'ally' (others it reaches).
+ */
+export type CooldownHaste = [value: number, seconds: number, who: 'self' | 'ally']
+
 export interface RawSpellEffects {
   t: SpellTargeting
   cc?: CcEffect[]
   pierce?: PierceEffect[]
+  reset?: CooldownReset[]
+  haste?: CooldownHaste[]
 }
 
 export interface GameDataMeta {
@@ -50,6 +63,8 @@ export interface SpellEffects {
   targeting: SpellTargeting
   cc: CcEffect[]
   pierce: PierceEffect[]
+  reset: CooldownReset[]
+  haste: CooldownHaste[]
 }
 
 export interface Spell {
@@ -83,7 +98,7 @@ export interface GameData {
   itemSpells(base: string | undefined): string[]
 }
 
-const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [] }
+const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
 
 export function createGameData(raw: RawGameData): GameData {
   const eventNames = invert(raw.codes.events)
@@ -123,7 +138,7 @@ export function createGameData(raw: RawGameData): GameData {
     },
     spellEffects: (name) => {
       const e = raw.spellEffects[name]
-      return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [] } : NO_EFFECTS
+      return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [] } : NO_EFFECTS
     },
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
   }

@@ -3,7 +3,7 @@
 // because the server reuses them after a Leave.
 
 import type { CastEvent, ForcedMovementEvent, HealthEvent, Vec2 } from '@ang/albion'
-import type { GameData, Item, Spell } from '@ang/game-data'
+import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import type { Battle, MergedEvent } from './merge'
 
@@ -69,6 +69,17 @@ export interface Mark {
   byName: string
 }
 
+/** Something that sped up a player's cooldowns: a reset (Q/W/E…) or a short cooldown-rate buff. */
+export interface CooldownBoost {
+  t: number
+  spell: string
+  /** 'cast' = the player used it; 'received' = an ally's buff showed up on the player (Royal Jacket banner). */
+  via: 'cast' | 'received'
+  reset: CooldownReset[]
+  /** [value, seconds] of magic cooldown reduction. */
+  haste: [value: number, seconds: number][]
+}
+
 export interface World {
   battle: Battle
   players: Map<string, Player>
@@ -84,6 +95,8 @@ export interface World {
   spellsByPlayer: Map<string, Cast[]>
   /** Recorders only: cooldown end per slot as recalculated by the server, by player name. */
   cooldownUpdates: Map<string, { t: number; slot: number; end: number }[]>
+  /** Cooldown resets and cooldown-rate buffs, by player name, in time order. */
+  boosts: Map<string, CooldownBoost[]>
 }
 
 const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category: '' }
@@ -97,6 +110,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const pushes: Push[] = []
   const marks: Mark[] = []
   const pendingGear = new Map<number, { equipment: number[]; loadout: number[] | null }>()
+  const boosts = new Map<string, CooldownBoost[]>()
+  const addBoost = (name: string, boost: CooldownBoost) => {
+    const list = boosts.get(name) ?? []
+    list.push(boost)
+    boosts.set(name, list)
+  }
+  // Buff snapshots per object id: a received buff counts when it first appears.
+  const lastEffects = new Map<number, Set<number>>()
 
   const player = (name: string): Player => {
     let p = players.get(name)
@@ -177,6 +198,22 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       case 'presence':
         touch(resolve(e.objectId), e.t)
         break
+      case 'effects': {
+        const entity = resolve(e.objectId)
+        const before = lastEffects.get(e.objectId)
+        lastEffects.set(e.objectId, new Set(e.spells))
+        if (entity?.kind !== 'player') break
+        for (const index of e.spells) {
+          if (before?.has(index)) continue
+          const spell = gd.spell(index)
+          const haste = gd
+            .spellEffects(spell.name)
+            .haste.filter(([, , who]) => who === 'ally')
+            .map(([value, seconds]) => [value, seconds] as [number, number])
+          if (haste.length) addBoost(entity.player.name, { t: e.t, spell: spell.name, via: 'received', reset: [], haste })
+        }
+        break
+      }
       case 'health': {
         const causerEntity = resolve(e.causer)
         const targetEntity = resolve(e.target)
@@ -189,8 +226,16 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       case 'cast': {
         const casterEntity = resolve(e.caster)
         const targetEntity = resolve(e.targetObject)
-        casts.push({ ...e, casterEntity, targetEntity, spellInfo: e.spell != null && e.spell > 0 ? gd.spell(e.spell) : null })
+        const spellInfo = e.spell != null && e.spell > 0 ? gd.spell(e.spell) : null
+        casts.push({ ...e, casterEntity, targetEntity, spellInfo })
         touch(casterEntity, e.t)
+        if (e.kind === 'spell' && spellInfo && casterEntity?.kind === 'player') {
+          const effects = gd.spellEffects(spellInfo.name)
+          const haste = effects.haste.filter(([, , who]) => who === 'self').map(([value, seconds]) => [value, seconds] as [number, number])
+          if (effects.reset.length || haste.length) {
+            addBoost(casterEntity.player.name, { t: e.t, spell: spellInfo.name, via: 'cast', reset: effects.reset, haste })
+          }
+        }
         break
       }
       case 'forcedMovement': {
@@ -276,7 +321,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates }
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player): R | null {

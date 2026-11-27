@@ -5,8 +5,11 @@
 //  - Everyone else: estimated from the last cast we saw + the spell's recast in spells.xml. Items and food
 //    can cut recast by up to ~15%, so "cooldown" is only claimed when it holds even with that reduction;
 //    between 85% and 100% of the recast it is "maybe".
+//  - Both: resets (<resetcooldowns>) and short cooldown-rate buffs used after the last cast — the
+//    Assassin Hood "reset" (80% for 3 s), the Royal Jacket banner — pull the ready time earlier.
 
 import type { GameData } from '@ang/game-data'
+import { SLOTS, type SlotName } from './comp'
 import { type Cast, covered, dropSpells, isDropSpell, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
@@ -23,6 +26,19 @@ export interface CooldownInfo {
   recastMs: number | null
   /** ms until the skill is ready again (when on cooldown). */
   readyInMs: number | null
+  /** Resets / cooldown-rate buffs since the last use (e.g. Assassin Hood), with how long ago. */
+  boosts: { spell: string; via: 'cast' | 'received'; agoMs: number }[]
+}
+
+/** Friendly names of the cooldown boosts the guild cares about. */
+export const BOOST_LABELS: Record<string, string> = {
+  SUMMONER_CD_REDUCTION: 'Capuz de Assassino',
+  ROYAL_BANNER: 'Casaco Real',
+  ROYAL_BANNER_EFFECT: 'Casaco Real de aliado',
+}
+
+export function boostLabel(spell: string): string {
+  return BOOST_LABELS[spell] ?? spell
 }
 
 export function cooldownAt(
@@ -46,31 +62,72 @@ export function cooldownAt(
     const recastMs = Math.max(0, ...[...drop.indices].map((i) => gd.spell(i).recast * 1000))
     // Ready if we watched the player for the whole recast window and saw no use.
     const watched = recastMs > 0 && watchedThroughout(p, t - recastMs, t, coverageMs)
-    return { state: watched ? 'ready' : 'unknown', source, spell: null, lastUseAgoMs: null, recastMs: recastMs || null, readyInMs: null }
-  }
-
-  const recastMs = last.spellInfo.recast * 1000
-  const ago = t - last.t
-  if (source === 'app') {
-    const slot = p.loadout.indexOf(last.spell ?? -1)
-    let end = last.t + recastMs
-    for (const u of world.cooldownUpdates.get(p.name) ?? []) {
-      if (u.slot === slot && u.t >= last.t && u.t <= t) end = u.end
-    }
-    const onCooldown = end > t
     return {
-      state: onCooldown ? 'cooldown' : 'ready',
+      state: watched ? 'ready' : 'unknown',
       source,
-      spell: last.spellInfo.name,
-      lastUseAgoMs: ago,
-      recastMs: end - last.t,
-      readyInMs: onCooldown ? end - t : null,
+      spell: null,
+      lastUseAgoMs: null,
+      recastMs: recastMs || null,
+      readyInMs: null,
+      boosts: [],
     }
   }
 
-  const certain = ago < recastMs * (1 - MAX_COOLDOWN_REDUCTION)
-  const state: CooldownState = certain ? 'cooldown' : ago < recastMs ? 'maybe' : 'ready'
-  return { state, source, spell: last.spellInfo.name, lastUseAgoMs: ago, recastMs, readyInMs: state === 'ready' ? null : recastMs - ago }
+  // The skill is ready somewhere in [earliest, latest]; resets, cooldown-rate buffs and the server's
+  // recalculations (app) move both bounds.
+  const recastMs = last.spellInfo.recast * 1000
+  const slot = p.loadout.indexOf(last.spell ?? -1)
+  let latest = last.t + recastMs
+  let earliest = source === 'app' ? latest : last.t + recastMs * (1 - MAX_COOLDOWN_REDUCTION)
+  const used: CooldownInfo['boosts'] = []
+  const since = (x: { t: number }) => x.t >= last.t && x.t <= t
+  const updates = (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot && since(u))
+  const boosts = (world.boosts.get(p.name) ?? []).filter((b) => b.t > last.t && b.t <= t)
+  const timeline = [...updates.map((u) => ({ t: u.t, update: u.end })), ...boosts.map((b) => ({ t: b.t, boost: b }))].sort(
+    (a, b) => a.t - b.t,
+  )
+  for (const ev of timeline) {
+    if ('update' in ev) {
+      earliest = ev.update
+      latest = ev.update
+      continue
+    }
+    const b = ev.boost
+    if (latest <= b.t) continue // already ready: nothing to speed up
+    // cut(lo, hi): smallest and largest plausible cut of the remaining cooldown, in ms
+    const cut = (min: number, max: number) => {
+      latest = Math.max(b.t, latest - min)
+      if (earliest > b.t) earliest = Math.max(b.t, earliest - max)
+    }
+    for (const [resetSlot, amount, relative] of b.reset) {
+      if (!resetApplies(resetSlot, slot, role)) continue
+      // relative: a fraction of the cooldown; whether of the remaining or of the whole one is not documented
+      if (relative) cut(amount * (latest - b.t), amount * recastMs)
+      else cut(amount * 1000, amount * 1000)
+    }
+    // Cooldown-rate buff: (1 + r) or 1 / (1 - r) times faster while it lasts (formula still to be
+    // confirmed with the app's SpellCooldownUpdate), so the gain is between d·r and d·r / (1 - r).
+    for (const [value, seconds] of b.haste) cut(seconds * 1000 * value, (seconds * 1000 * value) / Math.max(0.05, 1 - value))
+    used.push({ spell: b.spell, via: b.via, agoMs: t - b.t })
+  }
+
+  const state: CooldownState = t >= latest ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
+  return {
+    state,
+    source,
+    spell: last.spellInfo.name,
+    lastUseAgoMs: t - last.t,
+    recastMs: source === 'app' ? latest - last.t : recastMs,
+    readyInMs: state === 'ready' ? null : latest - t,
+    boosts: used,
+  }
+}
+
+function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof dropSpells>[1]): boolean {
+  if (resetSlot === 'all') return true
+  const index = SLOTS[resetSlot as SlotName]
+  if (index == null) return false
+  return slot >= 0 ? index === slot : role.drop.slots.includes(resetSlot as SlotName)
 }
 
 function watchedThroughout(p: Player, from: number, to: number, coverageMs: number): boolean {
@@ -81,14 +138,15 @@ function watchedThroughout(p: Player, from: number, to: number, coverageMs: numb
 export function describeCooldown(c: CooldownInfo): string {
   const s = (ms: number) => `${Math.round(ms / 1000)}s`
   const how = c.source === 'app' ? '' : ' (estimado)'
+  const boosted = c.boosts.length ? ` · acelerou com ${c.boosts.map((b) => `${boostLabel(b.spell)} há ${s(b.agoMs)}`).join(', ')}` : ''
   switch (c.state) {
     case 'cooldown':
-      return `skill em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, volta em ${s(c.readyInMs ?? 0)}${how}`
+      return `skill em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, volta em ${s(c.readyInMs ?? 0)}${how}${boosted}`
     case 'maybe':
-      return `talvez em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, recarga ~${s(c.recastMs ?? 0)}${how}`
+      return `talvez em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, pronta em até ${s(c.readyInMs ?? 0)}${how}${boosted}`
     case 'ready':
       return c.lastUseAgoMs != null
-        ? `skill estava pronta: último uso há ${s(c.lastUseAgoMs)} (recarga ${s(c.recastMs ?? 0)})${how}`
+        ? `skill estava pronta: último uso há ${s(c.lastUseAgoMs)} (recarga ${s(c.recastMs ?? 0)})${how}${boosted}`
         : `skill estava pronta: nenhum uso nos ${s(c.recastMs ?? 0)} anteriores`
     default:
       return 'não dá para saber se estava em recarga (jogador fora de vista antes)'

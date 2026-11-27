@@ -104,6 +104,11 @@
   40,
   "instant"
  ],
+ "4050": [
+  "SUMMONER_CD_REDUCTION",
+  40,
+  "instant"
+ ],
  "4399": [
   "POTION_HEAL_P1",
   105,
