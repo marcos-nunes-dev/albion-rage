@@ -13,7 +13,10 @@ import { parseArgs } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const { values } = parseArgs({ options: { notes: { type: 'string', default: '' }, required: { type: 'boolean', default: false } } })
+const { values } = parseArgs({
+  args: process.argv.slice(2).filter((a) => a !== '--'),
+  options: { notes: { type: 'string', default: '' }, required: { type: 'boolean', default: false } },
+})
 const url = process.env.ANG_SUPABASE_URL
 const key = process.env.ANG_SUPABASE_SERVICE_KEY
 if (!url || !key) {
