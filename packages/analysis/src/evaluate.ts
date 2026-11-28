@@ -45,6 +45,8 @@ export interface AttackResult {
   cooldown: CooldownInfo | null
   /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood, Royal Jacket…). */
   boosts: CooldownInfo['boosts']
+  /** Set when the only fault is landing before the previous group (its role id): that group may be the late one. */
+  behind: string | null
 }
 
 export type ReferenceSource = 'manual' | 'anchor' | 'median' | null
@@ -62,6 +64,10 @@ export interface AttackEvaluation {
   results: AttackResult[]
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null
+  /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
+  good: number
+  graded: number
+  excused: number
   /**
    * Enemy defensive skills (the comp's defense roles, worn by them) around our drop: burned before it
    * (bait worked, the drop met an open target) or used as it landed (it hit a defense).
@@ -191,6 +197,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       cooldown: null,
       // the skill was used, so only the resets that made it possible matter
       boosts: cooldownAt(p, role, action.castT, world, gd, coverage).boosts,
+      behind: null,
     })
   }
 
@@ -198,8 +205,6 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   addDamage(results, burst, world)
   const spatial = addSpatial(results, burst, world, gd, comp, manual)
 
-  const graded = results.filter((r) => !NOT_GRADED.has(r.status))
-  const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   return {
     anchor,
     anchorLabel:
@@ -212,13 +217,67 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     results: results.sort(
       (x, y) => (x.effectT ?? x.castT ?? Number.POSITIVE_INFINITY) - (y.effectT ?? y.castT ?? Number.POSITIVE_INFINITY),
     ),
-    score: graded.length ? good / graded.length : null,
+    ...tally(results),
     enemyDefenses: enemyDefenses(burst, world, gd, comp),
     anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
     followUp: followUp(burst, world),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
   }
+}
+
+/** Hitting at least this share of the anchor's targets = same pack. */
+const SAME_PACK = 0.5
+
+function tally(results: AttackResult[]): { score: number | null; good: number; graded: number; excused: number } {
+  const graded = results.filter((r) => !NOT_GRADED.has(r.status))
+  const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
+  const excused = results.filter((r) => NOT_GRADED.has(r.status) && r.status !== 'anchor').length
+  return { score: graded.length ? good / graded.length : null, good, graded: graded.length, excused }
+}
+
+/**
+ * Battle-level pass: a group that lands much later than it usually does in this fight is the late
+ * one, not the players who kept their usual timing and so "landed before" it. Needs ≥ 2 drops.
+ */
+export function blameLateGroups(evals: AttackEvaluation[], comp: Comp, slackMs = 500): void {
+  if (evals.length < 2) return
+  const offsets = (e: AttackEvaluation) => {
+    const landed = e.results.flatMap((r) => (r.effectT == null ? [] : [r.effectT]))
+    const t0 = landed.length ? Math.min(...landed) : 0
+    const byRole = new Map<string, number[]>()
+    for (const r of e.results) if (r.effectT != null) byRole.set(r.role.id, [...(byRole.get(r.role.id) ?? []), r.effectT - t0])
+    return new Map([...byRole].map(([id, list]) => [id, median(list)]))
+  }
+  const perDrop = evals.map(offsets)
+  const typical = new Map<string, number>()
+  for (const role of comp.attack.roles) {
+    const values = perDrop.flatMap((m) => (m.has(role.id) ? [m.get(role.id) as number] : []))
+    if (values.length >= 2) typical.set(role.id, median(values))
+  }
+  evals.forEach((e, i) => {
+    const drop = perDrop[i] as Map<string, number>
+    for (const [roleId, offset] of drop) {
+      const usual = typical.get(roleId)
+      if (usual == null || offset - usual <= slackMs) continue
+      const label = comp.attack.roles.find((r) => r.id === roleId)?.label ?? roleId
+      const followers = e.results.filter((r) => r.behind === roleId && r.status === 'early')
+      if (!followers.length) continue
+      for (const r of e.results) {
+        if (r.role.id !== roleId || r.effectT == null || r.status === 'late') continue
+        r.status = 'late'
+        r.issues.push(`${label} atrasou ~${fmtMs(offset - usual)} em relação ao normal desta luta`)
+      }
+      for (const r of followers) {
+        r.status = 'ok'
+        r.behind = null
+        r.issues = r.issues.map((x) =>
+          x.includes(`antes do grupo ${label}`) ? `caiu antes de ${label} porque ${label} atrasou (não é erro seu)` : x,
+        )
+      }
+    }
+    Object.assign(e, tally(e.results))
+  })
 }
 
 function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: string, cooldown: CooldownInfo | null): AttackResult {
@@ -242,6 +301,7 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
     targetOverlap: null,
     cooldown,
     boosts: cooldown?.boosts ?? [],
+    behind: null,
   }
 }
 
@@ -297,6 +357,7 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
       const previous = landed.filter((o) => o.role.order === previousOrder)
       const reference = median(previous.map((o) => o.effectT as number))
       if (t < reference - a.orderToleranceMs) {
+        if (r.status === 'ok') r.behind = previous[0]?.role.id ?? null
         if (r.status !== 'late') r.status = 'early'
         r.issues.push(`caiu ${fmtMs(reference - t)} antes do grupo ${previous[0]?.role.label}`)
       }
@@ -346,7 +407,6 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
       const target = nearest(r.aim)
       r.distanceToReference = distance(r.aim, target)
       r.outlier = r.distanceToReference > s.outlierMeters
-      if (r.outlier) r.issues.push(`mirou a ${r.distanceToReference.toFixed(1)} m do ponto do drop`)
 
       // Direction only makes sense for directional skills, and needs the caster's own position (app installed).
       const targeting = r.spell ? gd.spellEffects(r.spell).targeting : 'other'
@@ -366,6 +426,12 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
         r.targetOverlap = shared / action.targets.size
       }
     }
+  }
+
+  // Far from the point but hitting the same pack is not a miss (the pack moved, or the aim point is the edge).
+  for (const r of results) {
+    if (r.outlier && r.targetOverlap != null && r.targetOverlap >= SAME_PACK) r.outlier = false
+    if (r.outlier) r.issues.push(`mirou a ${(r.distanceToReference as number).toFixed(1)} m do ponto do drop`)
   }
 
   const distances = results.flatMap((r) => (r.distanceToReference == null ? [] : [r.distanceToReference])).sort((x, y) => x - y)
@@ -417,10 +483,10 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
   const from = t0 - comp.detection.baitWindowSeconds * 1000
   const out: EnemyDefense[] = []
   for (const p of world.players.values()) {
-    if (p.friendly || !p.defenseRoles.length) continue
+    if (p.friendly || !p.answers.length) continue
     for (const c of world.spellsByPlayer.get(p.name) ?? []) {
       if (c.t < from || c.t > t0 + 500 || !c.spellInfo) continue
-      const role = p.defenseRoles.find((r) => isDropSpell(c.spellInfo as NonNullable<typeof c.spellInfo>, dropSpells(p, r, gd)))
+      const role = p.answers.find((r) => isDropSpell(c.spellInfo as NonNullable<typeof c.spellInfo>, dropSpells(p, r, gd)))
       if (!role) continue
       const offsetMs = c.t - t0
       out.push({

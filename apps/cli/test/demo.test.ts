@@ -61,10 +61,12 @@ describe('attack evaluation', () => {
     expect(phases.filter((p) => p.attack).every((p) => p.wave != null)).toBe(true)
   })
 
-  it('first drop: timing ok, one aim off the point, one wrong direction that missed', () => {
+  it('first drop: timing ok, one aim 12 m off that still hit the same pack, one wrong direction that missed', () => {
     const a = attack(0)
     expect(a.roleOrder.correct).toBe(true)
-    expect(player(a, 'Archeiro')).toMatchObject({ status: 'ok', outlier: true })
+    // far from the point but most of its targets were the anchor's: not a miss for a caller
+    expect(player(a, 'Archeiro')?.distanceToReference).toBeGreaterThan(6)
+    expect(player(a, 'Archeiro')).toMatchObject({ status: 'ok', outlier: false })
     expect(player(a, 'Socador')).toMatchObject({ status: 'missed', wrongDirection: true })
     expect(player(a, 'Rotten')).toMatchObject({ status: 'ok', outlier: false })
     expect(player(a, 'Rotten')?.distanceToReference).toBeLessThan(3)

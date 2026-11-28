@@ -23,6 +23,7 @@ function setup(recorder: boolean, updates: { t: number; slot: number; end: numbe
     attackRole: null,
     defenseRole: null,
     defenseRoles: [],
+    answers: [],
     friendly: true,
     recorder: recorder ? 0 : null,
     seen: Array.from({ length: 100 }, (_, i) => i * 1000),

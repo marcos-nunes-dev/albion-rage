@@ -1,7 +1,17 @@
 // Drop timing against the anchor for both ways a comp builds its drop, and re-drop waves.
 
 import { describe, expect, it } from 'vitest'
-import { type AttackResult, assignWaves, type Burst, type Comp, gradeTiming, type Phase, parseComp } from '../src'
+import {
+  type AttackEvaluation,
+  type AttackResult,
+  assignWaves,
+  type Burst,
+  blameLateGroups,
+  type Comp,
+  gradeTiming,
+  type Phase,
+  parseComp,
+} from '../src'
 
 const comp = (mode: 'end' | 'start', windowMs?: [number, number]): Comp =>
   parseComp({
@@ -18,7 +28,14 @@ const comp = (mode: 'end' | 'start', windowMs?: [number, number]): Comp =>
   })
 
 const result = (c: Comp, roleId: string, effectT: number, name = roleId): AttackResult =>
-  ({ player: { name }, role: c.attack.roles.find((r) => r.id === roleId), status: 'ok', effectT, issues: [] }) as unknown as AttackResult
+  ({
+    player: { name },
+    role: c.attack.roles.find((r) => r.id === roleId),
+    status: 'ok',
+    effectT,
+    issues: [],
+    behind: null,
+  }) as unknown as AttackResult
 
 describe('gradeTiming', () => {
   it("'end' (kite): everything lands at least the deadline before the anchor", () => {
@@ -58,5 +75,22 @@ describe('assignWaves', () => {
     const phases = [phase(burst(0, 2000)), phase(null), phase(burst(8000, 9000)), phase(burst(30_000, 31_000))]
     assignWaves(phases, 12_000)
     expect(phases.map((p) => p.wave)).toEqual([1, null, 2, 1])
+  })
+})
+
+describe('blameLateGroups', () => {
+  it('blames the group that ran late, not the ones that kept their usual timing', () => {
+    const c = comp('end')
+    // drops 1 and 2: pierce at 0, bomb at +500; drop 3: pierce slipped to +1500, bomb still at +500 (now "before the pierce")
+    const drop = (pierce: number, bomb: number) => {
+      const rs = [result(c, 'p', pierce), result(c, 'b', bomb), result(c, 'a', 3000)]
+      gradeTiming(rs, 3000, c, null)
+      return { results: rs } as unknown as AttackEvaluation
+    }
+    const evals = [drop(0, 500), drop(0, 500), drop(1500, 500)]
+    expect(evals[2]?.results.map((r) => r.status)).toEqual(['ok', 'early', 'anchor'])
+    blameLateGroups(evals, c)
+    expect(evals[2]?.results.map((r) => r.status)).toEqual(['late', 'ok', 'anchor'])
+    expect(evals[2]?.results[1]?.issues[0]).toMatch(/Pierce atrasou/)
   })
 })

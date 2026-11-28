@@ -1,0 +1,39 @@
+// The ZvZ defensive answers we look for on the ENEMY side, independent of our comp (their comp is
+// unknown). Same items, slots and protection times as the generic comp's defense roles
+// (configs/comps/zvz-generica.json; a test keeps both in sync). Labels use the names callers say.
+
+import type { DefenseRole } from './comp'
+
+const role = (
+  id: string,
+  label: string,
+  match: { weapons?: string[]; items?: string[] },
+  slot: DefenseRole['drop']['slots'][number],
+  activeMs: number,
+): DefenseRole => ({
+  id,
+  label,
+  color: '#888888',
+  match: { weapons: match.weapons ?? [], items: match.items ?? [] },
+  drop: { slots: [slot], spells: [], any: false },
+  windowMs: [0, 0],
+  minTogether: 1,
+  togetherMs: 1000,
+  activeMs,
+})
+
+export const ENEMY_DEFENSES: DefenseRole[] = [
+  role('demon', 'Demon', { items: ['ARMOR_PLATE_HELL'] }, 'armor', 6000),
+  role('judicator', 'Judicator', { items: ['ARMOR_PLATE_KEEPER'] }, 'armor', 8000),
+  role('knightarmor', 'Knight Armor', { items: ['ARMOR_PLATE_SET2'] }, 'armor', 5000),
+  role('dragon', 'Dragonslayer', { items: ['ARMOR_LEATHER_DRAGON'] }, 'armor', 5000),
+  role('mistwalker', 'Mistwalker', { items: ['ARMOR_LEATHER_FEY'] }, 'armor', 5000),
+  role('cleric', 'Cleric', { items: ['ARMOR_CLOTH_SET2'] }, 'armor', 4500),
+  role('purity', 'Purity', { items: ['ARMOR_CLOTH_AVALON'] }, 'armor', 1500),
+  role('knight', 'Knight Helmet', { items: ['HEAD_PLATE_SET2'] }, 'head', 5000),
+  role('guardian', 'Guardian', { items: ['HEAD_PLATE_SET3'] }, 'head', 4000),
+  role('locus', 'Locus', { weapons: ['2H_ENIGMATICORB_MORGANA'] }, 'E', 6000),
+  role('enigmatic', 'Enigmatic', { weapons: ['2H_ENIGMATICSTAFF'] }, 'E', 4000),
+  role('oathkeepers', 'Oathkeepers', { weapons: ['2H_DUALMACE_AVALON'] }, 'E', 4000),
+  role('hallowfall', 'Hallowfall', { weapons: ['MAIN_HOLYSTAFF_AVALON'] }, 'E', 1000),
+]

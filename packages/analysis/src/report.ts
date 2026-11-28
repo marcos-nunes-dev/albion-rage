@@ -21,6 +21,7 @@ import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
 import {
   type AttackStatus,
+  blameLateGroups,
   type DefenseStatus,
   evaluateEngagement,
   type PhaseEvaluation,
@@ -247,6 +248,14 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     }
     const unmatched = [...attack.unmatched, ...defense.unmatched]
     const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp))
+    blameLateGroups(
+      evaluated.flat().flatMap((ev) => (ev.attack ? [ev.attack] : [])),
+      comp,
+    )
+    // A "wave" without any reset is just the next drop.
+    for (const ev of evaluated.flat()) {
+      if (ev.phase.wave && ev.phase.wave > 1 && !ev.attack?.results.some((r) => r.boosts.length > 0)) ev.phase.wave = 1
+    }
     worlds.push(world)
     evaluations.push(evaluated)
     const inFight = (c: Call) =>

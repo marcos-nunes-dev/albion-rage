@@ -5,6 +5,7 @@
 import type { CastEvent, ForcedMovementEvent, HealthEvent, Vec2 } from '@ang/albion'
 import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
+import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
@@ -32,6 +33,8 @@ export interface Player {
   /** First matching defensive role (display); `defenseRoles` has all of them (Demon Armor + Guardian Helmet…). */
   defenseRole: DefenseRole | null
   defenseRoles: DefenseRole[]
+  /** ZvZ defenses the player carries from the fixed catalog (used for the enemy, whose comp we don't know). */
+  answers: DefenseRole[]
   friendly: boolean
   /** Has the app: own positions and key presses available. */
   recorder: number | null
@@ -134,6 +137,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         attackRole: null,
         defenseRole: null,
         defenseRoles: [],
+        answers: [],
         friendly: false,
         recorder: null,
         seen: [],
@@ -149,6 +153,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     p.attackRole = matchRole(comp.attack.roles, p)
     p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p))
     p.defenseRole = p.defenseRoles[0] ?? null
+    p.answers = ENEMY_DEFENSES.filter((r) => matches(r, p))
   }
 
   // Recorders are known up front: their own character never arrives as NewCharacter.
