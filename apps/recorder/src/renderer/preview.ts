@@ -16,7 +16,7 @@ const kite: Comp = parseComp({
     anchorRole: 'perma',
     roles: [
       { id: 'pierce', label: 'Pierce', order: 1, color: '#3987e5', match: { weapons: ['2H_AXE_AVALON', '2H_CLEAVER_HELL'] } },
-      { id: 'spiked', label: 'Cravada', order: 2, color: '#199e70', match: { weapons: ['2H_KNUCKLES_SET3'] } },
+      { id: 'spiked', label: 'Spiked', order: 2, color: '#199e70', match: { weapons: ['2H_KNUCKLES_SET3'] } },
       { id: 'perma', label: 'Perma', order: 3, color: '#d55181', match: { weapons: ['2H_ICECRYSTAL_UNDEAD'] } },
     ],
   },

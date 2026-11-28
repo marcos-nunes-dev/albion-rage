@@ -40,7 +40,7 @@
       },
       {
         "id": "spiked",
-        "label": "Cravada",
+        "label": "Spiked",
         "order": 3,
         "color": "#199e70",
         "match": {
@@ -49,7 +49,7 @@
       },
       {
         "id": "glaive",
-        "label": "Archa",
+        "label": "Glaive",
         "order": 3,
         "color": "#c98500",
         "match": {
@@ -58,7 +58,7 @@
       },
       {
         "id": "perma",
-        "label": "Perma (Prisma)",
+        "label": "Perma",
         "order": 4,
         "color": "#d55181",
         "match": {
@@ -72,7 +72,7 @@
     "roles": [
       {
         "id": "demon",
-        "label": "Demon Armor",
+        "label": "Demon",
         "color": "#3987e5",
         "match": {
           "items": ["ARMOR_PLATE_HELL"]
@@ -87,7 +87,7 @@
       },
       {
         "id": "fey",
-        "label": "Robe Feérico",
+        "label": "Fey (Feyscale)",
         "color": "#d95926",
         "match": {
           "items": ["ARMOR_CLOTH_FEY"]
@@ -100,7 +100,7 @@
       },
       {
         "id": "purity",
-        "label": "Robe da Pureza",
+        "label": "Purity",
         "color": "#199e70",
         "match": {
           "items": ["ARMOR_CLOTH_AVALON"]
@@ -113,7 +113,7 @@
       },
       {
         "id": "guardian",
-        "label": "Elmo de Guardião",
+        "label": "Guardian",
         "color": "#c98500",
         "match": {
           "items": ["HEAD_PLATE_SET3"]

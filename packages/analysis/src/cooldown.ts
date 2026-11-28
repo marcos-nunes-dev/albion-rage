@@ -142,7 +142,10 @@ export function describeCooldown(c: CooldownInfo): string {
   const boosted = c.boosts.length ? ` · acelerou com ${c.boosts.map((b) => `${boostLabel(b.spell)} há ${s(b.agoMs)}`).join(', ')}` : ''
   switch (c.state) {
     case 'cooldown':
-      return `skill em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, volta em ${s(c.readyInMs ?? 0)}${how}${boosted}`
+      return c.source === 'app'
+        ? `skill em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, volta em ${s(c.readyInMs ?? 0)}${boosted}`
+        : // estimated from the base recast: cooldown reduction can bring it back earlier
+          `skill em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, volta em até ${s(c.readyInMs ?? 0)}${how} (antes, se tiver redução de recarga)${boosted}`
     case 'maybe':
       return `talvez em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, pronta em até ${s(c.readyInMs ?? 0)}${how}${boosted}`
     case 'ready':
