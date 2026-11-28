@@ -1,0 +1,62 @@
+// Drop timing against the anchor for both ways a comp builds its drop, and re-drop waves.
+
+import { describe, expect, it } from 'vitest'
+import { type AttackResult, assignWaves, type Burst, type Comp, gradeTiming, type Phase, parseComp } from '../src'
+
+const comp = (mode: 'end' | 'start', windowMs?: [number, number]): Comp =>
+  parseComp({
+    name: 't',
+    attack: {
+      anchorRole: 'a',
+      anchorMode: mode,
+      roles: [
+        { id: 'p', label: 'Pierce', order: 1, match: { weapons: ['X'] }, ...(windowMs ? { windowMs } : {}) },
+        { id: 'b', label: 'Bomba', order: 2, match: { weapons: ['Y'] } },
+        { id: 'a', label: 'Âncora', order: 3, match: { weapons: ['Z'] } },
+      ],
+    },
+  })
+
+const result = (c: Comp, roleId: string, effectT: number, name = roleId): AttackResult =>
+  ({ player: { name }, role: c.attack.roles.find((r) => r.id === roleId), status: 'ok', effectT, issues: [] }) as unknown as AttackResult
+
+describe('gradeTiming', () => {
+  it("'end' (kite): everything lands at least the deadline before the anchor", () => {
+    const c = comp('end')
+    const rs = [result(c, 'p', 0), result(c, 'b', 900), result(c, 'b', 1700, 'b2'), result(c, 'a', 2000)]
+    gradeTiming(rs, 2000, c, null)
+    expect(rs.map((r) => r.status)).toEqual(['ok', 'ok', 'late', 'anchor'])
+  })
+
+  it("'start' (clap): the anchor opens; landing before it is early, after the follow window late", () => {
+    const c = comp('start')
+    const rs = [result(c, 'a', 1000), result(c, 'p', 800), result(c, 'p', 1200, 'p2'), result(c, 'b', 1500), result(c, 'b', 4000, 'b2')]
+    gradeTiming(rs, 1000, c, null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'early', 'ok', 'ok', 'late'])
+    expect(rs[1]?.issues[0]).toMatch(/ANTES da âncora/)
+  })
+
+  it("a role's own window overrides the mode", () => {
+    const c = comp('start', [-2000, 0])
+    const rs = [result(c, 'a', 1000), result(c, 'p', 0), result(c, 'p', 1500, 'p2')]
+    gradeTiming(rs, 1000, c, null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'ok', 'late'])
+  })
+
+  it('anchor players out of sync are late (no longer ungraded)', () => {
+    const c = comp('end')
+    const rs = [result(c, 'a', 2000), result(c, 'a', 2300, 'a2'), result(c, 'a', 3200, 'a3')]
+    gradeTiming(rs, 2000, c, null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor', 'late'])
+  })
+})
+
+describe('assignWaves', () => {
+  const burst = (start: number, end: number) => ({ start, end }) as Burst
+  const phase = (ours: Burst | null) => ({ ours, wave: null }) as unknown as Phase
+  it('chains our bursts within the gap; enemy-only phases have no wave', () => {
+    const phases = [phase(burst(0, 2000)), phase(null), phase(burst(8000, 9000)), phase(burst(30_000, 31_000))]
+    assignWaves(phases, 12_000)
+    expect(phases.map((p) => p.wave)).toEqual([1, null, 2, 1])
+  })
+})

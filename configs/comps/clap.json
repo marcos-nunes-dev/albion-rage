@@ -9,7 +9,7 @@
   "guilds": [],
   "alliances": [],
   "attack": {
-    "anchorRole": "perma",
+    "anchorRole": "clap",
     "deadlineBeforeAnchorMs": 400,
     "orderToleranceMs": 150,
     "roles": [
@@ -28,14 +28,19 @@
             "2H_HAMMER"
           ]
         },
-        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"] }
+        "drop": {
+          "slots": ["E"],
+          "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"]
+        }
       },
       {
         "id": "pierce",
         "label": "Pierce",
         "order": 2,
         "color": "#3987e5",
-        "match": { "weapons": ["MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA", "MAIN_CURSEDSTAFF_AVALON", "2H_HARPOON_HELL"] }
+        "match": {
+          "weapons": ["MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA", "MAIN_CURSEDSTAFF_AVALON", "2H_HARPOON_HELL"]
+        }
       },
       {
         "id": "bomb",
@@ -61,9 +66,13 @@
         "label": "Perma (Prisma)",
         "order": 4,
         "color": "#d55181",
-        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+        "match": {
+          "weapons": ["2H_ICECRYSTAL_UNDEAD"]
+        }
       }
-    ]
+    ],
+    "anchorMode": "start",
+    "followWindowMs": 2500
   },
   "defense": {
     "roles": [
@@ -71,8 +80,12 @@
         "id": "demon",
         "label": "Armadura Demoníaca",
         "color": "#3987e5",
-        "match": { "items": ["ARMOR_PLATE_HELL"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_HELL"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
         "togetherMs": 1000
@@ -81,40 +94,60 @@
         "id": "judicator",
         "label": "Armadura de Judicante",
         "color": "#c98500",
-        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_KEEPER"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1000, 1500]
       },
       {
         "id": "cleric",
         "label": "Robe de Clérigo",
         "color": "#199e70",
-        "match": { "items": ["ARMOR_CLOTH_SET2"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_CLOTH_SET2"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1500, 200]
       },
       {
         "id": "purity",
         "label": "Robe da Pureza",
         "color": "#d55181",
-        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_CLOTH_AVALON"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1000, 1500]
       },
       {
         "id": "knight",
         "label": "Elmo de Cavaleiro (anti-puxão)",
         "color": "#888888",
-        "match": { "items": ["HEAD_PLATE_SET2"] },
-        "drop": { "slots": ["head"] },
+        "match": {
+          "items": ["HEAD_PLATE_SET2"]
+        },
+        "drop": {
+          "slots": ["head"]
+        },
         "windowMs": [-1500, 300]
       },
       {
         "id": "guardian",
         "label": "Elmo de Guardião",
         "color": "#d95926",
-        "match": { "items": ["HEAD_PLATE_SET3"] },
-        "drop": { "slots": ["head"] },
+        "match": {
+          "items": ["HEAD_PLATE_SET3"]
+        },
+        "drop": {
+          "slots": ["head"]
+        },
         "windowMs": [0, 2500]
       }
     ]

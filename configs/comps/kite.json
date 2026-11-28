@@ -34,8 +34,13 @@
         "label": "Engage (Golem/Guardião/MdJ)",
         "order": 2,
         "color": "#d95926",
-        "match": { "weapons": ["2H_SHAPESHIFTER_KEEPER", "2H_RAM_KEEPER", "2H_HAMMER_AVALON", "2H_POLEHAMMER", "MAIN_ARCANESTAFF_UNDEAD"] },
-        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"] }
+        "match": {
+          "weapons": ["2H_SHAPESHIFTER_KEEPER", "2H_RAM_KEEPER", "2H_HAMMER_AVALON", "2H_POLEHAMMER", "MAIN_ARCANESTAFF_UNDEAD"]
+        },
+        "drop": {
+          "slots": ["E"],
+          "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"]
+        }
       },
       {
         "id": "ranged",
@@ -58,16 +63,21 @@
         "label": "Bomba melee (Cravada/Fenda)",
         "order": 3,
         "color": "#199e70",
-        "match": { "weapons": ["2H_KNUCKLES_SET3", "2H_GLAIVE_CRYSTAL", "2H_GLAIVE"] }
+        "match": {
+          "weapons": ["2H_KNUCKLES_SET3", "2H_GLAIVE_CRYSTAL", "2H_GLAIVE"]
+        }
       },
       {
         "id": "perma",
         "label": "Perma (Prisma)",
         "order": 4,
         "color": "#d55181",
-        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+        "match": {
+          "weapons": ["2H_ICECRYSTAL_UNDEAD"]
+        }
       }
-    ]
+    ],
+    "anchorMode": "end"
   },
   "defense": {
     "roles": [
@@ -75,8 +85,12 @@
         "id": "demon",
         "label": "Armadura Demoníaca",
         "color": "#3987e5",
-        "match": { "items": ["ARMOR_PLATE_HELL"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_HELL"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
         "togetherMs": 1000
@@ -85,48 +99,72 @@
         "id": "purity",
         "label": "Robe da Pureza",
         "color": "#199e70",
-        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_CLOTH_AVALON"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1000, 1500]
       },
       {
         "id": "dragon",
         "label": "Jaqueta de Matador de Dragão",
         "color": "#c98500",
-        "match": { "items": ["ARMOR_LEATHER_DRAGON"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_LEATHER_DRAGON"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1000, 800]
       },
       {
         "id": "judicator",
         "label": "Armadura de Judicante",
         "color": "#d95926",
-        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_KEEPER"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1000, 1500]
       },
       {
         "id": "locus",
         "label": "Locus Malévolo",
         "color": "#d55181",
-        "match": { "weapons": ["2H_ENIGMATICORB_MORGANA"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["2H_ENIGMATICORB_MORGANA"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [-500, 1500]
       },
       {
         "id": "knight",
         "label": "Elmo de Cavaleiro (anti-puxão)",
         "color": "#888888",
-        "match": { "items": ["HEAD_PLATE_SET2"] },
-        "drop": { "slots": ["head"] },
+        "match": {
+          "items": ["HEAD_PLATE_SET2"]
+        },
+        "drop": {
+          "slots": ["head"]
+        },
         "windowMs": [-1500, 300]
       },
       {
         "id": "guardian",
         "label": "Elmo de Guardião",
         "color": "#5a5a5a",
-        "match": { "items": ["HEAD_PLATE_SET3"] },
-        "drop": { "slots": ["head"] },
+        "match": {
+          "items": ["HEAD_PLATE_SET3"]
+        },
+        "drop": {
+          "slots": ["head"]
+        },
         "windowMs": [0, 2500]
       }
     ]

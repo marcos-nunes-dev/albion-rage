@@ -40,6 +40,11 @@ const role = z.object({
 const attackRole = role.extend({
   /** Expected damage order; equal order = land together. */
   order: z.number(),
+  /**
+   * Optional: when this role must land, in ms relative to the anchor's first effect (overrides the
+   * anchor mode's default rule), e.g. [-2000, -300] = up to 2 s before and at least 300 ms before.
+   */
+  windowMs: z.tuple([z.number(), z.number()]).optional(),
 })
 
 const defenseRole = role.extend({
@@ -56,9 +61,20 @@ export const compSchema = z.object({
   guilds: z.array(z.string()).default([]),
   alliances: z.array(z.string()).default([]),
   attack: z.object({
-    /** Role whose first effect is the timeline anchor: every other role must land before it. */
+    /** Role whose first effect is the timeline anchor. */
     anchorRole: z.string(),
+    /**
+     * How the drop is built around the anchor:
+     *  - 'end': the anchor closes it (kite: Permafrost last); every other role must land before it;
+     *  - 'start': the anchor opens it (clap: the pull first); every other role must land after it,
+     *    within followWindowMs.
+     */
+    anchorMode: z.enum(['end', 'start']).default('end'),
     deadlineBeforeAnchorMs: z.number().default(500),
+    /** 'start' mode: how long after the anchor the rest of the drop may still land. */
+    followWindowMs: z.number().default(2500),
+    /** Anchor players landing more than this after the first one are out of sync (late). */
+    anchorSyncMs: z.number().default(700),
     orderToleranceMs: z.number().default(150),
     roles: z.array(attackRole),
   }),
@@ -82,6 +98,10 @@ export const compSchema = z.object({
       counterWindowSeconds: z.number().default(5),
       /** A player is "covered" when some recorder saw anything about them within this window. */
       coverageWindowSeconds: z.number().default(3),
+      /** Our burst this soon after our previous one is its next wave (re-drop after resets). */
+      waveGapSeconds: z.number().default(12),
+      /** Enemy defensive skills used this long before our drop count as burned (bait worked). */
+      baitWindowSeconds: z.number().default(8),
     })
     // prefault: the empty object goes through the fields' own defaults (one source for each number)
     .prefault({}),
@@ -126,5 +146,10 @@ export function checkComp(value: unknown): { comp: Comp; problems: [] } | { comp
   if (!comp.name.trim()) problems.push('Dê um nome à comp.')
   if (!comp.attack.roles.length) problems.push('Crie ao menos uma função de ataque.')
   if (!comp.attack.roles.some((r) => r.id === comp.attack.anchorRole)) problems.push('Escolha a âncora entre as funções de ataque.')
+  const ids = [...comp.attack.roles, ...comp.defense.roles].map((r) => r.id)
+  if (new Set(ids).size !== ids.length) problems.push('Duas funções têm o mesmo id.')
+  for (const r of [...comp.attack.roles, ...comp.defense.roles]) {
+    if (r.windowMs && r.windowMs[0] > r.windowMs[1]) problems.push(`"${r.label}": a janela começa depois de terminar.`)
+  }
   return problems.length ? { comp: null, problems } : { comp, problems: [] }
 }

@@ -29,7 +29,9 @@ export interface Player {
   /** Spell index per loadout slot (see SLOTS), -1 = empty. */
   loadout: number[]
   attackRole: AttackRole | null
+  /** First matching defensive role (display); `defenseRoles` has all of them (Demon Armor + Guardian Helmet…). */
   defenseRole: DefenseRole | null
+  defenseRoles: DefenseRole[]
   friendly: boolean
   /** Has the app: own positions and key presses available. */
   recorder: number | null
@@ -131,6 +133,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         loadout: [],
         attackRole: null,
         defenseRole: null,
+        defenseRoles: [],
         friendly: false,
         recorder: null,
         seen: [],
@@ -144,7 +147,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     if (equipment.length) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
     if (loadout?.length) p.loadout = loadout
     p.attackRole = matchRole(comp.attack.roles, p)
-    p.defenseRole = matchRole(comp.defense.roles, p)
+    p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p))
+    p.defenseRole = p.defenseRoles[0] ?? null
   }
 
   // Recorders are known up front: their own character never arrives as NewCharacter.
@@ -325,9 +329,13 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player): R | null {
+  return roles.find((r) => matches(r, p)) ?? null
+}
+
+/** The role fits the player's main-hand weapon or any equipped item. */
+function matches(r: Role, p: Player): boolean {
   const weapon = p.equipment[0]?.base
-  const items = new Set(p.equipment.flatMap((i) => (i ? [i.base] : [])))
-  return roles.find((r) => (weapon != null && r.match.weapons.includes(weapon)) || r.match.items.some((i) => items.has(i))) ?? null
+  return (weapon != null && r.match.weapons.includes(weapon)) || r.match.items.some((i) => p.equipment.some((e) => e?.base === i))
 }
 
 function friendlyPredicate(comp: Comp, battle: Battle, players: Map<string, Player>, partyNames: Set<string>): (p: Player) => boolean {

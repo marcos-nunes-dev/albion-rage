@@ -53,6 +53,11 @@ export interface Phase {
   call: Call | null
   /** Drop point(s) set manually (corrections); several = split drop. */
   references: Vec2[] | null
+  /**
+   * 1 = a fresh drop; 2, 3… = our next wave shortly after the previous one (re-drop after
+   * Assassin Hood / Royal Jacket resets). Null for enemy-only phases.
+   */
+  wave: number | null
 }
 
 export interface Engagement {
@@ -243,7 +248,21 @@ function classify(ours: Burst[], theirs: Burst[], comp: Comp): Phase[] {
     phases.push(phase(before ? 'counter' : 'attack', o, null))
   }
   for (const e of theirs) if (!tradedTheirs.has(e)) phases.push(phase('defense', null, e))
-  return phases.sort((a, b) => a.start - b.start)
+  phases.sort((a, b) => a.start - b.start)
+  assignWaves(phases, d.waveGapSeconds * 1000)
+  return phases
+}
+
+/** Waves: our burst within `gapMs` of the end of our previous one continues that drop (re-drop). */
+export function assignWaves(phases: Phase[], gapMs: number): void {
+  let previous: Burst | null = null
+  let wave = 0
+  for (const p of phases) {
+    if (!p.ours) continue
+    wave = previous && p.ours.start - previous.end <= gapMs ? wave + 1 : 1
+    p.wave = wave
+    previous = p.ours
+  }
 }
 
 function phase(kind: PhaseKind, ours: Burst | null, theirs: Burst | null): Phase {
@@ -257,5 +276,6 @@ function phase(kind: PhaseKind, ours: Burst | null, theirs: Burst | null): Phase
     theirs,
     call: null,
     references: null,
+    wave: null,
   }
 }

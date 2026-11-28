@@ -62,8 +62,24 @@ export interface AttackEvaluation {
   results: AttackResult[]
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null
+  /**
+   * Enemy defensive skills (the comp's defense roles, worn by them) around our drop: burned before it
+   * (bait worked, the drop met an open target) or used as it landed (it hit a defense).
+   */
+  enemyDefenses: EnemyDefense[]
   enemiesHit: number
   damage: number
+}
+
+export interface EnemyDefense {
+  name: string
+  guild: string
+  label: string
+  spell: string
+  /** Cast time - our first effect (ms): negative = before the drop landed. */
+  offsetMs: number
+  /** 'burned': used and over before the drop; 'active': up when the drop landed. */
+  timing: 'burned' | 'active'
 }
 
 export interface DefenseResult {
@@ -135,7 +151,10 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const anchorTimes = burst.actions
     .filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null)
     .map((x) => x.effectT as number)
-  const anchor = anchorTimes.length ? Math.min(...anchorTimes) : null
+  // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit.
+  const opener = Math.min(...burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
+  const anchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
+  const anchorMissing = !anchorTimes.length
 
   const results: AttackResult[] = []
   for (const p of present) {
@@ -171,7 +190,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     })
   }
 
-  gradeTiming(results, anchor, comp)
+  gradeTiming(results, anchor, comp, anchorMissing ? 'primeira skill do drop' : null)
   addDamage(results, burst, world)
   const spatial = addSpatial(results, burst, world, gd, comp, manual)
 
@@ -179,7 +198,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   return {
     anchor,
-    anchorLabel: a.roles.find((r) => r.id === a.anchorRole)?.label ?? null,
+    anchorLabel:
+      anchorMissing && anchor != null ? 'primeira skill (sem âncora)' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
     reference: spatial.reference,
     references: spatial.references,
     referenceSource: spatial.source,
@@ -189,6 +209,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       (x, y) => (x.effectT ?? x.castT ?? Number.POSITIVE_INFINITY) - (y.effectT ?? y.castT ?? Number.POSITIVE_INFINITY),
     ),
     score: graded.length ? good / graded.length : null,
+    enemyDefenses: enemyDefenses(burst, world, gd, comp),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
   }
@@ -218,24 +239,50 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
   }
 }
 
-function gradeTiming(results: AttackResult[], anchor: number | null, comp: Comp): void {
-  const anchorLabel = comp.attack.roles.find((r) => r.id === comp.attack.anchorRole)?.label ?? comp.attack.anchorRole
+/**
+ * Timing against the anchor. 'end' (kite): every role lands before the anchor, at least
+ * deadlineBeforeAnchorMs before it. 'start' (clap): the anchor opens the drop and every role lands
+ * after it, within followWindowMs. A role's own windowMs overrides the mode. Anchor players must land
+ * together (anchorSyncMs). Equal-order groups keep their order relative to the previous group.
+ */
+export function gradeTiming(results: AttackResult[], anchor: number | null, comp: Comp, labelOverride: string | null): void {
   const a = comp.attack
+  const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
   const landed = results.filter((r) => r.effectT != null)
   for (const r of landed) {
     const t = r.effectT as number
     if (r.role.id === a.anchorRole) {
       r.status = 'anchor'
+      if (anchor != null && t - anchor > a.anchorSyncMs) {
+        r.status = 'late'
+        r.issues.push(`${anchorLabel} fora de sincronia: ${fmtMs(t - anchor)} depois do primeiro`)
+      }
       continue
     }
-    if (anchor != null && t > anchor) {
-      r.status = 'late'
-      r.issues.push(`caiu ${fmtMs(t - anchor)} DEPOIS da âncora (${anchorLabel})`)
-    } else if (anchor != null && t > anchor - a.deadlineBeforeAnchorMs) {
-      r.status = 'late'
-      r.issues.push(`caiu a ${fmtMs(anchor - t)} da âncora (${anchorLabel}; meta: ≥ ${a.deadlineBeforeAnchorMs}ms antes)`)
+    if (anchor != null) {
+      const offset = t - anchor
+      const [from, to] =
+        r.role.windowMs ??
+        (a.anchorMode === 'start' ? [-a.orderToleranceMs, a.followWindowMs] : [Number.NEGATIVE_INFINITY, -a.deadlineBeforeAnchorMs])
+      if (offset > to) {
+        r.status = 'late'
+        r.issues.push(
+          r.role.windowMs || a.anchorMode === 'start'
+            ? `caiu ${fmtMs(offset)} depois da âncora (${anchorLabel}; janela até ${fmtMs(to)})`
+            : offset > 0
+              ? `caiu ${fmtMs(offset)} DEPOIS da âncora (${anchorLabel})`
+              : `caiu a ${fmtMs(-offset)} da âncora (${anchorLabel}; meta: ≥ ${a.deadlineBeforeAnchorMs}ms antes)`,
+        )
+      } else if (offset < from) {
+        r.status = 'early'
+        r.issues.push(
+          a.anchorMode === 'start' && !r.role.windowMs
+            ? `caiu ${fmtMs(-offset)} ANTES da âncora (${anchorLabel}): o drop começa por ela`
+            : `caiu ${fmtMs(-offset)} antes da âncora (${anchorLabel}; janela a partir de ${fmtMs(from)})`,
+        )
+      }
     }
-    // Must not land before the median of the previous role group (e.g. spiked before the clap).
+    // Must not land before the median of the previous role group (e.g. spiked before the pierce).
     const previousOrder = Math.max(
       Number.NEGATIVE_INFINITY,
       ...landed.filter((o) => o.role.order < r.role.order && o.role.id !== a.anchorRole).map((o) => o.role.order),
@@ -335,39 +382,76 @@ function roleOrder(results: AttackResult[]): AttackEvaluation['roleOrder'] {
   return { actual: actual.map(({ role, label, median }) => ({ role, label, median })), correct }
 }
 
+/** How long an enemy defensive skill stays up after its cast (Demon Armor ~6 s, Hallowfall invul 1 s…). */
+const DEFENSE_ACTIVE_MS = 4000
+
+function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): EnemyDefense[] {
+  const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
+  const t0 = landed.length ? Math.min(...landed) : burst.start
+  const from = t0 - comp.detection.baitWindowSeconds * 1000
+  const out: EnemyDefense[] = []
+  for (const p of world.players.values()) {
+    if (p.friendly || !p.defenseRoles.length) continue
+    for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+      if (c.t < from || c.t > t0 + 500 || !c.spellInfo) continue
+      const role = p.defenseRoles.find((r) => isDropSpell(c.spellInfo as NonNullable<typeof c.spellInfo>, dropSpells(p, r, gd)))
+      if (!role) continue
+      const offsetMs = c.t - t0
+      out.push({
+        name: p.name,
+        guild: p.guild,
+        label: role.label,
+        spell: c.spellInfo.name,
+        offsetMs,
+        timing: offsetMs < -DEFENSE_ACTIVE_MS ? 'burned' : 'active',
+      })
+    }
+  }
+  return out.sort((a, b) => a.offsetMs - b.offsetMs)
+}
+
 function evaluateDefense(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
   const results: DefenseResult[] = []
 
   for (const p of present) {
-    const role = p.defenseRole
-    if (!role) continue
-    const drop = dropSpells(p, role, gd)
-    const [from, to] = role.windowMs
-    const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
-      (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= start + from - 5000 && c.t <= start + to + 5000,
-    )
-    const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
-    if (!cast) {
-      const { status, cooldown, issue } = whyAbsent(p, role, start, coverage, world, gd)
+    for (const role of p.defenseRoles) {
+      const drop = dropSpells(p, role, gd)
+      const [from, to] = role.windowMs
+      const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
+        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= start + from - 5000 && c.t <= start + to + 5000,
+      )
+      const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
+      if (!cast) {
+        const { status, cooldown, issue } = whyAbsent(p, role, start, coverage, world, gd)
+        results.push({
+          player: p,
+          role,
+          status,
+          castT: null,
+          offsetMs: null,
+          spell: null,
+          issues: [status === 'notUsed' ? `não reagiu ao engage inimigo · ${issue}` : issue],
+          cooldown,
+        })
+        continue
+      }
+      const offset = cast.t - start
+      const status: DefenseStatus = offset < from ? 'early' : offset > to ? 'late' : 'ok'
+      const issues =
+        status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
       results.push({
         player: p,
         role,
         status,
-        castT: null,
-        offsetMs: null,
-        spell: null,
-        issues: [status === 'notUsed' ? `não reagiu ao engage inimigo · ${issue}` : issue],
-        cooldown,
+        castT: cast.t,
+        offsetMs: offset,
+        spell: cast.spellInfo?.name ?? null,
+        issues,
+        cooldown: null,
       })
-      continue
     }
-    const offset = cast.t - start
-    const status: DefenseStatus = offset < from ? 'early' : offset > to ? 'late' : 'ok'
-    const issues =
-      status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
-    results.push({ player: p, role, status, castT: cast.t, offsetMs: offset, spell: cast.spellInfo?.name ?? null, issues, cooldown: null })
   }
 
   const groups = comp.defense.roles.map((role) => {

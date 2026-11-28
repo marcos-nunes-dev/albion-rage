@@ -52,7 +52,6 @@ interface SessionRow {
   caller_seen_at: string | null
 }
 
-
 function toSession(r: SessionRow): SessionInfo {
   return {
     id: r.id,

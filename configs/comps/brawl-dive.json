@@ -9,7 +9,7 @@
   "guilds": [],
   "alliances": [],
   "attack": {
-    "anchorRole": "galatine",
+    "anchorRole": "engage",
     "deadlineBeforeAnchorMs": 300,
     "orderToleranceMs": 200,
     "roles": [
@@ -72,9 +72,13 @@
         "label": "Galatine",
         "order": 4,
         "color": "#d55181",
-        "match": { "weapons": ["2H_DUALSCIMITAR_UNDEAD"] }
+        "match": {
+          "weapons": ["2H_DUALSCIMITAR_UNDEAD"]
+        }
       }
-    ]
+    ],
+    "anchorMode": "start",
+    "followWindowMs": 3500
   },
   "defense": {
     "roles": [
@@ -82,24 +86,36 @@
         "id": "mistwalker",
         "label": "Jaqueta de Andarilho da Névoa",
         "color": "#199e70",
-        "match": { "items": ["ARMOR_LEATHER_FEY"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_LEATHER_FEY"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-500, 1000]
       },
       {
         "id": "judicator",
         "label": "Armadura de Judicante",
         "color": "#c98500",
-        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_KEEPER"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1000, 1500]
       },
       {
         "id": "demon",
         "label": "Armadura Demoníaca",
         "color": "#3987e5",
-        "match": { "items": ["ARMOR_PLATE_HELL"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_HELL"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
         "togetherMs": 1000
@@ -108,24 +124,36 @@
         "id": "guardian",
         "label": "Elmo de Guardião",
         "color": "#d95926",
-        "match": { "items": ["HEAD_PLATE_SET3"] },
-        "drop": { "slots": ["head"] },
+        "match": {
+          "items": ["HEAD_PLATE_SET3"]
+        },
+        "drop": {
+          "slots": ["head"]
+        },
         "windowMs": [0, 2500]
       },
       {
         "id": "oathkeepers",
         "label": "Guardiões do Juramento (escudo)",
         "color": "#d55181",
-        "match": { "weapons": ["2H_DUALMACE_AVALON"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["2H_DUALMACE_AVALON"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [-500, 1500]
       },
       {
         "id": "hallowfall",
         "label": "Queda Santa",
         "color": "#888888",
-        "match": { "weapons": ["MAIN_HOLYSTAFF_AVALON"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["MAIN_HOLYSTAFF_AVALON"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [0, 3000]
       }
     ]

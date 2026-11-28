@@ -59,6 +59,7 @@ describe('applyCorrections', () => {
     theirs: null,
     call: null,
     references: null,
+    wave: null,
   })
 
   it('relabels, removes "not a drop" and sets split-drop references, only in its battle', () => {

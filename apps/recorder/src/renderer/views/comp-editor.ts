@@ -1,7 +1,7 @@
 // The comp editor: a form over the comp JSON (validated by the main process with the analysis'
 // schema when saved). Weapons and items are picked by name from the game's catalog.
 
-import type { Comp, SlotName } from '@ang/analysis'
+import { type Comp, parseComp, type SlotName } from '@ang/analysis'
 import type { WeaponOption } from '../../shared/api'
 import { button, hint } from '../lib/components'
 import { esc } from '../lib/html'
@@ -58,46 +58,22 @@ export function newRole(comp: Comp, kind: 'attack' | 'defense'): void {
   }
 }
 
+/** A blank comp: two roles, everything else from the schema's defaults (one source for each number). */
 export function newComp(): Comp {
-  return {
+  const role = (id: string, label: string, color: string, order: number) => ({
+    id,
+    label,
+    color,
+    order,
+    match: { weapons: ['2H_AXE_AVALON'] },
+  })
+  const comp = parseComp({
     name: 'Nova comp',
-    guilds: [],
-    alliances: [],
-    attack: {
-      anchorRole: 'r2',
-      deadlineBeforeAnchorMs: 500,
-      orderToleranceMs: 150,
-      roles: [
-        {
-          id: 'r1',
-          label: 'Dano',
-          color: PALETTE[0] as string,
-          order: 1,
-          match: { weapons: [], items: [] },
-          drop: { slots: ['E'], spells: [], any: false },
-        },
-        {
-          id: 'r2',
-          label: 'Âncora',
-          color: PALETTE[4] as string,
-          order: 2,
-          match: { weapons: [], items: [] },
-          drop: { slots: ['E'], spells: [], any: false },
-        },
-      ],
-    },
-    defense: { roles: [] },
-    detection: {
-      engagementGapSeconds: 15,
-      burstWindowSeconds: 3,
-      burstMinPlayers: 3,
-      effectWindowMs: 2500,
-      tradeWindowMs: 1000,
-      counterWindowSeconds: 5,
-      coverageWindowSeconds: 3,
-    },
-    spatial: { outlierMeters: 6, directionToleranceDegrees: 35 },
-  }
+    attack: { anchorRole: 'r2', roles: [role('r1', 'Dano', PALETTE[0] as string, 1), role('r2', 'Âncora', PALETTE[4] as string, 2)] },
+  })
+  // the editor starts empty: the caller picks the weapons
+  for (const r of comp.attack.roles) r.match.weapons = []
+  return comp
 }
 
 type Catalog = { weapons: WeaponOption[]; items: WeaponOption[] } | null
@@ -163,13 +139,21 @@ export function compEditor(comp: Comp, catalog: Catalog, saved: string | null): 
     <label class="field"><span>Nome da comp</span><input class="input-title" data-field="name" value="${esc(comp.name)}"></label>
 
     <div class="section-head"><h3>${icon('sword', 17)} Ataque</h3>${button({ act: 'role-add', label: 'Função', icon: 'plus', small: true, attrs: { kind: 'attack' } })}</div>
-    ${hint('Ordem = sequência esperada do dano (mesma ordem cai junto). A âncora é a função que fecha o drop: as outras devem cair antes dela.')}
+    ${hint('Ordem = sequência esperada do dano (mesma ordem cai junto). A âncora é a referência de tempo: no kite ela fecha o drop (as outras caem antes); no clap ela abre (as outras caem logo depois).')}
     <div class="role-list">${attack}</div>
     <div class="field-row">
       <label class="field inline"><span>Âncora</span><select data-field="attack.anchorRole">${comp.attack.roles
         .map((r) => `<option value="${esc(r.id)}" ${r.id === comp.attack.anchorRole ? 'selected' : ''}>${esc(r.label)}</option>`)
         .join('')}</select></label>
-      <label class="field inline"><span>Antes da âncora (ms)</span><input type="number" step="50" data-field="attack.deadlineBeforeAnchorMs" value="${comp.attack.deadlineBeforeAnchorMs}"></label>
+      <label class="field inline"><span>A âncora…</span><select data-field="attack.anchorMode">
+        <option value="end" ${comp.attack.anchorMode === 'end' ? 'selected' : ''}>fecha o drop (kite: Permafrost por último)</option>
+        <option value="start" ${comp.attack.anchorMode === 'start' ? 'selected' : ''}>abre o drop (clap: o puxão primeiro)</option>
+      </select></label>
+      ${
+        comp.attack.anchorMode === 'start'
+          ? `<label class="field inline"><span>Resto cai até (ms depois)</span><input type="number" step="100" data-field="attack.followWindowMs" value="${comp.attack.followWindowMs}"></label>`
+          : `<label class="field inline"><span>Antes da âncora (ms)</span><input type="number" step="50" data-field="attack.deadlineBeforeAnchorMs" value="${comp.attack.deadlineBeforeAnchorMs}"></label>`
+      }
     </div>
 
     <div class="section-head"><h3>${icon('shield', 17)} Defesa</h3>${button({ act: 'role-add', label: 'Reação', icon: 'plus', small: true, attrs: { kind: 'defense' } })}</div>

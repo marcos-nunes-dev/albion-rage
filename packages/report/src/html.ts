@@ -351,6 +351,13 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
     facts.push(`${p.attack.enemiesHit} inimigos atingidos`)
     if (p.attack.spread80 != null) facts.push(`80% das miras em ${p.attack.spread80.toFixed(1)} m`)
     if (p.attack.reactionMs != null) facts.push(`reação ${(p.attack.reactionMs / 1000).toFixed(1)}s após a call`)
+    const burned = p.attack.enemyDefenses.filter((d) => d.timing === 'burned').length
+    const active = p.attack.enemyDefenses.filter((d) => d.timing === 'active').length
+    if (burned)
+      facts.push(
+        `<span class="t-good">${burned} defesa${burned > 1 ? 's' : ''} inimiga${burned > 1 ? 's' : ''} queimada${burned > 1 ? 's' : ''} antes</span>`,
+      )
+    if (active) facts.push(`<span class="t-bad">caiu em ${active} defesa${active > 1 ? 's' : ''} ativa${active > 1 ? 's' : ''}</span>`)
   }
   const confidence = p.call
     ? `<span class="conf conf-call" title="${esc(p.call.by)} ${p.call.kind === 'defense' ? 'marcou a defesa' : 'chamou'} ${p.call.source === 'key' ? 'pela tecla' : 'pela skill'} ${signed(p.call.offsetMs)} do início">${icon('call')}${p.call.kind === 'defense' ? 'Marcada' : 'Call'}</span>`
@@ -365,7 +372,7 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
   return `<details class="phase kind-${p.kind} reveal" id="${id}"${problems.count > 0 ? ' open' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
-    <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}</span>
+    <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
     <span class="phase-time">${clock(p.at)}${confidence}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
     <span class="phase-problems">${problems.html}</span>
@@ -423,7 +430,12 @@ function renderAttack(a: AttackReport, id: string): string {
       </tr>`
     })
     .join('')
-  return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}</div>
+  return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}<span class="hint">${
+    a.anchorMode === 'start'
+      ? `âncora abre o drop (${esc(a.anchorLabel ?? '')}): o resto cai logo depois`
+      : `âncora fecha o drop (${esc(a.anchorLabel ?? '')}): o resto cai antes`
+  }</span></div>
+  ${enemyDefenseLine(a)}
   <div class="viz">
     <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = âncora (${esc(a.anchorLabel ?? 'âncora da comp')}) · faixa = tarde demais</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></div></figure>
@@ -434,6 +446,14 @@ function renderAttack(a: AttackReport, id: string): string {
     <thead><tr><th>Jogador</th><th>Função</th><th class="num">Δ âncora</th><th class="num">Dist.</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>${FILTER_EMPTY}</div>`
+}
+
+/** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */
+function enemyDefenseLine(a: AttackReport): string {
+  if (!a.enemyDefenses.length) return ''
+  const item = (d: AttackReport['enemyDefenses'][number]) =>
+    `<span class="badge tone-${d.timing === 'burned' ? 'good' : 'bad'}" title="${esc(d.name)} (${esc(d.guild)}) · ${esc(d.spell)} · ${signed(d.offsetMs)} do drop">${esc(d.label)} · ${esc(d.name)} ${signed(d.offsetMs)}</span>`
+  return `<div class="order-line"><span class="label">Defesas inimigas</span>${a.enemyDefenses.map(item).join('')}<span class="hint">verde = queimada antes (isca funcionou) · vermelho = ativa quando o drop caiu</span></div>`
 }
 
 function renderDefense(d: DefenseReport, id: string): string {
@@ -711,8 +731,8 @@ const CLIENT_JS = String.raw`
 
   function timeline(el, phase, t) {
     const a = phase.attack;
-    const anchor = a.players.find((r) => r.status === 'anchor' && r.effectMs != null);
-    const ref = anchor ? anchor.effectMs : 0;
+    const anchor = a.anchorT != null;
+    const ref = anchor ? a.anchorT - phase.t : 0;
     const rows = a.players.filter(keep);
     if (!rows.some((r) => r.status !== 'anchor')) return NO_MATCH;
     el.style.setProperty('--lanes', rows.length);
@@ -727,7 +747,7 @@ const CLIENT_JS = String.raw`
     }
     const marks = anchor ? [{ x: 0, label: a.anchorLabel || 'Âncora' }] : [];
     if (phase.call) marks.push({ x: phase.call.offsetMs - ref, label: 'Call' });
-    return lanesChart(t, lanes, points, { marks, bands: anchor ? [[-500, 0, 'tarde demais']] : [], bandColor: 'rgba(208,59,59,0.14)' });
+    return lanesChart(t, lanes, points, { marks, bands: anchor ? a.bands : [], bandColor: 'rgba(255,90,60,0.13)' });
   }
 
   function defense(el, phase, t) {
@@ -996,6 +1016,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .phase>summary:hover{background:color-mix(in oklch,var(--surface-2) 50%,transparent)}
 .phase[open]>summary{border-bottom:1px solid var(--grid);border-radius:var(--radius) var(--radius) 0 0}
 .phase-index{color:var(--text-3);font-size:13px;font-weight:600}
+.wave{margin-left:6px;padding:1px 7px;border-radius:999px;background:color-mix(in oklch,var(--accent) 18%,transparent);color:var(--accent);font-size:10px;letter-spacing:.08em}
 .kind-tag{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 10px;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
   background:var(--surface-2);clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
 .kind-tag.kind-attack,.kind-tag.kind-counter,.kind-chip.kind-attack,.kind-chip.kind-counter{color:var(--accent)}

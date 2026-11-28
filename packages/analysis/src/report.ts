@@ -112,6 +112,8 @@ export interface PhaseReport {
   t: number
   at: string
   durationMs: number
+  /** 1 = fresh drop, 2+ = re-drop wave right after the previous one; null for enemy-only phases. */
+  wave: number | null
   attack: AttackReport | null
   defense: DefenseReport | null
 }
@@ -128,6 +130,12 @@ export interface AttackReport {
   reactionMs: number | null
   spread80: number | null
   score: number | null
+  /** How the drop is built around the anchor (the comp's anchorMode). */
+  anchorMode: 'end' | 'start'
+  /** Timeline zones relative to the anchor (ms): where landing is wrong, with a label. */
+  bands: [from: number, to: number, label: string][]
+  /** Enemy defensive skills around the drop: burned before it (bait worked) or up as it landed. */
+  enemyDefenses: { name: string; guild: string; label: string; spell: string; offsetMs: number; timing: 'burned' | 'active' }[]
   enemiesHit: number
   damage: number
   roleOrder: { actual: { role: string; label: string; offsetMs: number }[]; correct: boolean }
@@ -299,7 +307,7 @@ function summarize(
       end: at(e.end),
       durationSeconds: Math.round((e.end - e.start) / 1000),
       opponents: e.opponents,
-      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at)),
+      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, comp)),
     })),
     callers: ctx.callers,
     calls: ctx.calls.map((c) => ({
@@ -348,7 +356,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, isCaller: b
   }
 }
 
-function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string): PhaseReport {
+function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string, comp: Comp): PhaseReport {
   const rel = (t: number | null) => (t == null ? null : Math.round(t - phase.start))
   return {
     kind: phase.kind,
@@ -363,6 +371,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
     t: phase.start,
     at: at(phase.start),
     durationMs: Math.round(phase.end - phase.start),
+    wave: phase.wave,
     attack: attack && {
       anchorT: attack.anchor,
       anchorLabel: attack.anchorLabel,
@@ -372,6 +381,15 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       reactionMs: phase.call && phase.ours ? Math.round(phase.ours.start - phase.call.t) : null,
       spread80: attack.spread80,
       score: attack.score,
+      anchorMode: comp.attack.anchorMode,
+      bands:
+        comp.attack.anchorMode === 'start'
+          ? [
+              [-2500, -comp.attack.orderToleranceMs, 'antes da âncora'],
+              [comp.attack.followWindowMs, comp.attack.followWindowMs + 2500, 'tarde demais'],
+            ]
+          : [[-comp.attack.deadlineBeforeAnchorMs, 0, 'tarde demais']],
+      enemyDefenses: attack.enemyDefenses.map((d) => ({ ...d, offsetMs: Math.round(d.offsetMs) })),
       enemiesHit: attack.enemiesHit,
       damage: Math.round(attack.damage),
       roleOrder: {
