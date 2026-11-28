@@ -1,4 +1,4 @@
-# albion-network-guild
+# Albion Rage
 
 Análise de ZvZ do Albion Online a partir do tráfego de rede. Vários jogadores da guild gravam a mesma luta; as gravações são
 **consolidadas** pelo relógio do servidor, e o resultado mostra:
@@ -7,7 +7,8 @@ Análise de ZvZ do Albion Online a partir do tráfego de rede. Vários jogadores
 - **fases da luta**, classificadas automaticamente: ataque, defesa, contra-ataque e troca;
 - **avaliação de cada drop:**
   - ordem das funções definida na comp;
-  - timing contra a âncora da comp (a função que fecha o drop);
+  - timing contra a âncora da comp (que fecha o drop, como a Perma no kite, ou abre, como o clap);
+  - ondas (re-drop depois de reset), defesas inimigas queimadas/ativas, e o placar de 5 s (derrubados e abates);
   - quem não usou a skill, quem usou e errou, quem estava fora da tela de todos;
   - **onde cada skill foi mirada** (distância do ponto do drop, direção errada, alvos em comum);
 - **avaliação da defesa:** se as reações defensivas da comp saíram na janela certa e juntas.
@@ -20,6 +21,8 @@ O parser do protocolo (Photon **Protocol18**) foi portado do
 [ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger).
 
 **Primeiro teste real:** siga [`docs/teste-real.md`](docs/teste-real.md).
+**Para que cada comp funciona e o que o app detecta em cada estilo:** [`docs/analise-por-comp.md`](docs/analise-por-comp.md) · **comps de ZvZ:** [`docs/comps-zvz.md`](docs/comps-zvz.md) · **armas por função:** [`docs/armas-por-funcao.md`](docs/armas-por-funcao.md).
+
 **App de gravação, sessões por link (caller, sub-callers, defesa, senhas), site público de batalhas:** [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 
 ## Como usar
@@ -38,7 +41,7 @@ python recorder-py/record.py --name SeuNick                # grava captures/luta
 pnpm ang validate captures/luta-A.pcap captures/luta-B.pcap  # confere captura e premissas
 pnpm ang analyze  captures/luta-A.pcap captures/luta-B.pcap --name treino-01   # -> out/treino-01.html + .report.json
 pnpm ang analyze  captures/luta-*.pcap --caller Fulano:E   # calls do caller (skill de drop E)
-pnpm ang analyze  "Documentos/Albion Recorder/2026-11-27"   # pasta do app (callers vêm do sessao-*.json)
+pnpm ang analyze  "Documentos/Albion Rage/2026-11-27"   # pasta do app (callers vêm do sessao-*.json)
 
 pnpm app                                 # app de gravação (Electron) em desenvolvimento
 pnpm --filter @ang/recorder run dist     # instalador Windows (ver docs/app-e-sessoes.md)

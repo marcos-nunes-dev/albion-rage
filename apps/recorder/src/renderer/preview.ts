@@ -138,7 +138,7 @@ const state = (): AppState => {
       packets: 184_302,
       character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' },
       cluster: '0309',
-      folder: 'C:\\Users\\voce\\Documents\\Albion Recorder\\2026-11-27',
+      folder: 'C:\\Users\\voce\\Documents\\Albion Rage\\2026-11-27',
       savedSegments: 0,
       keyHook: true,
     },

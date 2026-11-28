@@ -7,7 +7,7 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
 1. **Instala o app:** baixa o instalador no site (`/baixar`). O único pré-requisito é o **Npcap** (npcap.com), que não pode vir embutido por licença; sem ele o app avisa "Captura parada".
 2. **Entra com o Discord** uma única vez: o navegador abre, volta para o app e a conta fica salva.
 3. **Abre o jogo.** O app lê do tráfego o personagem, a guilda e a aliança.
-4. **Entra numa sessão** pelo link do caller (`/s/CÓDIGO` no site → "Abrir no Albion Recorder") ou colando o código no app. Se a sessão tiver senha, o app pede.
+4. **Entra numa sessão** pelo link do caller (`/s/CÓDIGO` no site → "Abrir no Albion Rage") ou colando o código no app. Se a sessão tiver senha, o app pede.
 5. **Fechar a janela não para a gravação:** o app continua na bandeja.
    - A captura bruta é gravada o tempo todo no PC.
    - Dentro de uma sessão, no fim de cada luta (45 s sem dano entre jogadores) e a cada 5 min em lutas longas, os segmentos **sobem sozinhos**.

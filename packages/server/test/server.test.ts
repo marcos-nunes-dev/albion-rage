@@ -47,7 +47,7 @@ describe('pure helpers', () => {
   it('reads the session code from a code or any link', () => {
     expect(parseSessionCode('k7qx2mz')).toBe('K7QX-2MZ')
     expect(parseSessionCode('https://site/s/K7QX-2MZ')).toBe('K7QX-2MZ')
-    expect(parseSessionCode('albion-recorder://join/K7QX-2MZ')).toBe('K7QX-2MZ')
+    expect(parseSessionCode('albion-rage://join/K7QX-2MZ')).toBe('K7QX-2MZ')
     expect(parseSessionCode('oi')).toBeNull()
   })
 })
