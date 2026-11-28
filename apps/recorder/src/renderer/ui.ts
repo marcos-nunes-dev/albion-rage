@@ -69,8 +69,12 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     if (!state) return
     morphdom(root, `<div id="app">${view(state)}</div>`, {
       // Never overwrite what the user is typing.
-      onBeforeElUpdated: (from) =>
-        !(from === document.activeElement && (from.tagName === 'INPUT' || from.tagName === 'SELECT' || from.tagName === 'TEXTAREA')),
+      onBeforeElUpdated: (from, to) => {
+        // A collapsible the user opened stays open: the rendered HTML does not know about it, so each
+        // presence update (every few seconds) would close it under the user's cursor.
+        if (from instanceof HTMLDetailsElement && to instanceof HTMLDetailsElement) to.open = from.open
+        return !(from === document.activeElement && (from.tagName === 'INPUT' || from.tagName === 'SELECT' || from.tagName === 'TEXTAREA'))
+      },
     })
   }
   const toast = (text: string) => {
