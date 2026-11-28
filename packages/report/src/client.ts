@@ -1,0 +1,270 @@
+// The report's browser script (charts, search, filters, theme), inlined in the HTML.
+
+export const CLIENT_JS = String.raw`
+(() => {
+  const data = JSON.parse(document.getElementById('report-data').textContent);
+  const phases = new Map();
+  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, p);
+  const root = document.documentElement;
+  const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', cooldown: 'Em recarga', maybeCooldown: 'Talvez em recarga', down: 'Derrubado', uncovered: 'Sem cobertura', anchor: 'Âncora' };
+  const MUTED = new Set(['uncovered', 'down', 'cooldown', 'maybeCooldown']);
+  const BAD = new Set(['late', 'missed', 'notUsed']);
+  const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
+  const charts = [];
+
+  // Search + "only problems" filter, shared by tables and charts.
+  const norm = (v) => String(v || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  const filter = { q: '', problems: false };
+  const nameMatches = (key) => !filter.q || key.includes(filter.q);
+  const keep = (r) => r.status === 'anchor' || (nameMatches(r.key) && (!filter.problems || r.severity > 0));
+  const NO_MATCH = 'Nenhum jogador neste filtro.';
+  const LIMIT = 6;
+
+  function theme() {
+    return {
+      text: css('--text'), text2: css('--text-2'), text3: css('--text-3'), line: css('--line'), grid: css('--grid'),
+      surface: css('--surface'), inset: css('--bg-2'), accent: css('--accent'), bad: css('--bad'),
+      dealt: css('--series-1'), taken: css('--series-2'), font: css('--font-body'), display: css('--font-display'),
+    };
+  }
+
+  function base(t) {
+    return {
+      backgroundColor: 'transparent',
+      textStyle: { fontFamily: t.font, color: t.text2 },
+      animationDuration: 500, animationEasing: 'quarticOut',
+      tooltip: { backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.text, fontFamily: t.font, fontSize: 12 }, extraCssText: 'box-shadow:none;border-radius:6px' },
+    };
+  }
+
+  const axis = (t, extra) => Object.assign({
+    axisLine: { lineStyle: { color: t.line } }, axisTick: { show: false },
+    axisLabel: { color: t.text3, fontFamily: t.font, fontSize: 11 }, splitLine: { lineStyle: { color: t.grid } },
+  }, extra);
+
+  function rhythm(el, battle, t) {
+    const n = battle.timeline.dealt.length, step = battle.timeline.bucketSeconds;
+    const x = Array.from({ length: n }, (_, i) => i * step);
+    const near = (sec) => Math.max(0, Math.min(n - 1, Math.round(sec / step))) * step;
+    const bands = battle.phases.map((p) => [
+      { xAxis: String(near(p.startSec - 2)), itemStyle: { color: p.kind === 'defense' ? 'rgba(236,131,90,0.12)' : 'rgba(224,184,90,0.12)' } },
+      { xAxis: String(near(p.endSec + 2)) },
+    ]);
+    return Object.assign(base(t), {
+      grid: { left: 56, right: 18, top: 36, bottom: 56 },
+      legend: { top: 0, left: 0, textStyle: { color: t.text2, fontFamily: t.font }, itemWidth: 16, itemHeight: 3, icon: 'rect' },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.text3 } }, valueFormatter: (v) => Math.round(v).toLocaleString('pt-BR') }),
+      xAxis: axis(t, { type: 'category', data: x.map(String), boundaryGap: false, splitLine: { show: false },
+        axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => { const s = Number(v); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } } }),
+      yAxis: axis(t, { type: 'value', axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v } }),
+      dataZoom: [{ type: 'inside' }, { type: 'slider', height: 14, bottom: 8, borderColor: 'transparent', backgroundColor: 'transparent', fillerColor: 'rgba(128,140,160,0.14)',
+        handleSize: '90%', handleStyle: { color: t.text3, borderColor: 'transparent' }, moveHandleSize: 0, showDetail: false,
+        dataBackground: { lineStyle: { color: t.line, width: 1 }, areaStyle: { color: t.grid, opacity: 0.6 } },
+        selectedDataBackground: { lineStyle: { color: t.text3, width: 1 }, areaStyle: { color: t.line, opacity: 0.6 } } }],
+      series: [
+        { name: 'Dano causado', type: 'line', data: battle.timeline.dealt, showSymbol: false, lineStyle: { width: 2, color: t.dealt }, itemStyle: { color: t.dealt }, areaStyle: { color: t.dealt, opacity: 0.12 },
+          markArea: { silent: true, label: { show: false }, data: bands } },
+        { name: 'Dano recebido', type: 'line', data: battle.timeline.taken, showSymbol: false, lineStyle: { width: 2, color: t.taken }, itemStyle: { color: t.taken },
+          markLine: { silent: true, symbol: 'none', label: { show: false },
+            data: battle.calls.map((c) => ({ xAxis: String(near(c.sec)), lineStyle: { color: c.matched ? t.accent : t.text3, type: c.matched ? 'solid' : 'dashed', width: 1 } })) } },
+      ],
+    });
+  }
+
+  // Lanes (one per player, top to bottom) with points at ms offsets; used by drop and defense charts.
+  function lanesChart(t, lanes, points, opts) {
+    const names = lanes.map((l) => l.name);
+    const statusOf = Object.fromEntries(lanes.map((l) => [l.name, l.status]));
+    const xs = points.map((p) => p.x).concat(opts.marks.map((m) => m.x)).concat(opts.bands.flatMap((b) => [b[0], b[1]]));
+    const min = Math.floor((Math.min(-500, ...xs) - 250) / 500) * 500, max = Math.ceil((Math.max(500, ...xs) + 250) / 500) * 500;
+    return Object.assign(base(t), {
+      grid: { left: 140, right: 22, top: 26, bottom: 26 },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data.tip }),
+      xAxis: axis(t, { type: 'value', min, max, interval: 500, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
+      yAxis: axis(t, { type: 'category', data: names, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
+        axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => BAD.has(statusOf[v]) ? '{bad|' + v + '}' : MUTED.has(statusOf[v]) ? '{muted|' + v + '}' : v,
+          rich: { bad: { color: t.bad, fontWeight: 600, fontSize: 12, fontFamily: t.font }, muted: { color: t.text3, fontSize: 12, fontFamily: t.font } } } }),
+      series: [
+        { type: 'scatter', name: 'cast', symbol: 'diamond', symbolSize: 11, z: 3,
+          data: points.filter((p) => p.kind === 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, itemStyle: { color: t.inset, borderColor: t.text2, borderWidth: 1.5 } })) },
+        { type: 'scatter', name: 'efeito', symbolSize: 13, z: 4,
+          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, symbol: p.kind === 'enemy' ? 'triangle' : 'circle',
+            itemStyle: { color: p.color, borderColor: p.bad ? t.bad : t.inset, borderWidth: p.bad ? 2.5 : 2 } })),
+          markLine: { silent: true, symbol: 'none', label: { color: t.accent, fontFamily: t.display, fontSize: 11, fontWeight: 600, formatter: (p) => p.name, position: 'start' }, lineStyle: { color: t.accent, width: 2, type: 'solid' },
+            data: opts.marks.map((m) => ({ xAxis: m.x, name: m.label })) },
+          markArea: { silent: true, itemStyle: { color: opts.bandColor }, label: { color: t.text3, fontSize: 10, position: 'insideBottom' },
+            data: opts.bands.map((b) => [{ xAxis: b[0], name: b[2] || '' }, { xAxis: b[1] }]) } },
+      ],
+    });
+  }
+
+  function timeline(el, phase, t) {
+    const a = phase.attack;
+    const anchor = a.anchorT != null;
+    const ref = anchor ? a.anchorT - phase.t : 0;
+    const rows = a.players.filter(keep);
+    if (!rows.some((r) => r.status !== 'anchor')) return NO_MATCH;
+    el.style.setProperty('--lanes', rows.length);
+    const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
+    const points = [];
+    for (const r of rows) {
+      const detail = '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
+        + (r.castMs != null && r.boostText ? '<br>↻ ' + r.boostText : '')
+        + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.join('<br>') + '</span>' : '');
+      if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
+      if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
+    }
+    const marks = anchor ? [{ x: 0, label: a.anchorLabel || 'Âncora' }] : [];
+    if (phase.call) marks.push({ x: phase.call.offsetMs - ref, label: 'Call' });
+    return lanesChart(t, lanes, points, { marks, bands: anchor ? a.bands : [], bandColor: 'rgba(255,90,60,0.13)' });
+  }
+
+  function defense(el, phase, t) {
+    const d = phase.defense;
+    const rows = d.players.filter(keep);
+    if (!rows.length && d.players.length) return NO_MATCH;
+    el.style.setProperty('--lanes', rows.length + 1);
+    const lanes = [{ name: 'Inimigos', status: '' }].concat(rows.map((r) => ({ name: r.name, status: r.status })));
+    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + e.name + '</b> · ' + e.guild + '<br>' + e.spell + ' · ' + fmtMs(e.offsetMs) }));
+    for (const r of rows) {
+      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
+    }
+    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
+  }
+
+  function radar(el, phase, t) {
+    const a = phase.attack;
+    if (!a.reference) return 'Sem posições de mira neste drop.';
+    const center = a.reference;
+    const R = LIMIT * 2.5; // display radius (m); farther points are pinned to the edge
+    const pts = a.players.filter((r) => r.aim && keep(r)).map((r) => {
+      const dx = r.aim[0] - center[0], dy = r.aim[1] - center[1];
+      const d = Math.hypot(dx, dy);
+      const pinned = d > R;
+      const k = pinned ? (R * 0.94) / d : 1;
+      const bad = r.outlier || r.wrongDirection;
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      return {
+        value: [dx * k, dy * k],
+        symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 14 : 12,
+        tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
+        itemStyle: { color: r.color, borderColor: bad ? t.bad : t.inset, borderWidth: bad ? 2.5 : 1.5 },
+        label: { show: bad, formatter: r.name + (pinned ? ' · ' + Math.round(d) + ' m' : ''), color: t.text, fontSize: 11, fontFamily: t.font,
+          position: dx * k > R * 0.3 ? 'left' : 'right' },
+      };
+    });
+    // Many far points: name only the pinned ones, or the board gets unreadable.
+    const crowded = pts.filter((p) => p.label.show).length > 4;
+    if (crowded) for (const p of pts) p.label.show = p.label.show && p.symbol === 'triangle';
+    const far = R * 1.06;
+    const circle = (r, c) => Array.from({ length: 73 }, (_, i) => [c[0] + r * Math.cos((i / 72) * 2 * Math.PI), c[1] + r * Math.sin((i / 72) * 2 * Math.PI)]);
+    const ringLine = (r, kind, c) => ({ type: 'line', data: circle(r, c || [0, 0]), showSymbol: false, silent: true, z: 1,
+      lineStyle: { color: kind === 'limit' ? t.bad : t.line, width: 1, type: kind === 'limit' ? 'dashed' : 'solid', opacity: kind === 'limit' ? 0.8 : kind === 'inner' ? 0.6 : 1 } });
+    const cross = [[[-R, 0], [R, 0]], [[0, -R], [0, R]]].map((d) => ({ type: 'line', data: d, showSymbol: false, silent: true, lineStyle: { color: t.grid, width: 1 } }));
+    const STAR = 'path://M0,-6L1.5,-1.5L6,0L1.5,1.5L0,6L-1.5,1.5L-6,0L-1.5,-1.5Z';
+    return Object.assign(base(t), {
+      grid: { left: 6, right: 6, top: 6, bottom: 6 },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
+      xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
+      series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
+        { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
+        { type: 'scatter', data: pts, z: 4 }],
+    });
+  }
+
+  const BUILDERS = { rhythm, timeline, defense, radar };
+
+  function render() {
+    for (const c of charts.splice(0)) c.dispose();
+    const t = theme();
+    for (const el of document.querySelectorAll('[data-chart]')) {
+      const details = el.closest('details');
+      if (details && !details.open) continue;
+      const kind = el.dataset.chart;
+      const source = kind === 'rhythm' ? data.battles[Number(el.dataset.battle)] : phases.get(el.dataset.phase);
+      if (!source) continue;
+      const option = BUILDERS[kind](el, source, t);
+      if (typeof option === 'string') { el.style.setProperty('--lanes', 0); el.innerHTML = '<p class="chart-empty">' + option + '</p>'; continue; }
+      el.textContent = '';
+      const chart = echarts.init(el, null, { renderer: 'svg' });
+      chart.setOption(option);
+      charts.push(chart);
+    }
+  }
+
+  let frame = 0;
+  const scheduleRender = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(render); };
+
+  // Charts inside collapsed phases are drawn when opened.
+  for (const d of document.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
+  window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
+
+  const saved = (() => { try { return localStorage.getItem('ang-theme'); } catch { return null; } })();
+  if (saved) root.dataset.theme = saved;
+  document.querySelector('.theme-toggle')?.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('ang-theme', root.dataset.theme); } catch {}
+    render();
+  });
+
+  // Sortable tables.
+  for (const table of document.querySelectorAll('table.sortable')) {
+    table.querySelectorAll('th').forEach((th, col) => th.addEventListener('click', () => {
+      const tbody = table.tBodies[0];
+      const dir = th.dataset.dir === 'desc' ? 'asc' : 'desc';
+      table.querySelectorAll('th').forEach((h) => delete h.dataset.dir);
+      th.dataset.dir = dir;
+      const num = th.dataset.sort === 'num';
+      const rows = [...tbody.rows].sort((a, b) => {
+        const va = a.cells[col].dataset.v ?? a.cells[col].textContent, vb = b.cells[col].dataset.v ?? b.cells[col].textContent;
+        const cmp = num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'pt-BR');
+        return dir === 'asc' ? cmp : -cmp;
+      });
+      tbody.append(...rows);
+    }));
+  }
+
+  const search = document.querySelector('.finder input[type=search]');
+  const onlyProblems = document.querySelector('.finder .only-problems');
+  const count = document.querySelector('.finder-count');
+  function applyFilter() {
+    filter.q = norm(search ? search.value : '');
+    filter.problems = !!(onlyProblems && onlyProblems.checked);
+    const active = !!filter.q || filter.problems;
+    for (const row of document.querySelectorAll('[data-player]')) {
+      const show = nameMatches(row.dataset.player) && (!filter.problems || Number(row.dataset.sev) > 0);
+      row.classList.toggle('is-hidden', !show);
+    }
+    for (const empty of document.querySelectorAll('.filter-empty')) {
+      const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
+      empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden'));
+    }
+    for (const d of document.querySelectorAll('details.phase')) {
+      const names = d.dataset.players ? d.dataset.players.split('|') : [];
+      const hit = !filter.q || names.some(nameMatches);
+      d.classList.toggle('phase-miss', !(hit && (!filter.problems || Number(d.dataset.sev) > 0)));
+      if (filter.q && hit) d.open = true;
+    }
+    const allies = [...document.querySelectorAll('.players tr[data-player]')];
+    if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + ' de ' + allies.length : '';
+    scheduleRender();
+  }
+  search?.addEventListener('input', applyFilter);
+  onlyProblems?.addEventListener('change', applyFilter);
+  search?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; applyFilter(); search.blur(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || !search || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+    e.preventDefault();
+    search.focus();
+  });
+  for (const b of document.querySelectorAll('.off-btn')) b.addEventListener('click', () => {
+    if (!search) return;
+    search.value = search.value === b.dataset.name ? '' : b.dataset.name;
+    applyFilter();
+    document.querySelector('.phases')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  render();
+})();
+`
