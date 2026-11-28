@@ -3,6 +3,7 @@
 import { Pill } from '../components/ui'
 import { sessionReport } from '../lib/supabase'
 import { deleteSession, unlockSession } from './actions'
+import { ReportFrame } from './report-frame'
 
 export async function SessionReport({ id, back, error }: { id: string; back: string; error?: string }) {
   const state = await sessionReport(id)
@@ -79,8 +80,7 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
           </div>
         </details>
       </div>
-      {/* sandboxed: the report runs its charts but never sees the site's cookies or page */}
-      <iframe className="report-frame" src={`/sessoes/${id}/relatorio`} title="Relatório da sessão" sandbox="allow-scripts allow-popups" />
+      <ReportFrame src={`/sessoes/${id}/relatorio`} />
     </section>
   )
 }

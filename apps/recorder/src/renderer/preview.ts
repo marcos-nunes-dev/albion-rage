@@ -145,6 +145,7 @@ const state = (): AppState => {
     settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9' },
     comps,
     lastSignal,
+    reportSession: session ? session.id : null,
   }
 }
 const emit = () => {
@@ -226,6 +227,7 @@ const api: RecorderApi = {
   copy: async (text) => console.log('[copiado]', text),
   saveNow: async () => ['demo.ndjson.gz'],
   openFolder: async () => {},
+  openReport: async () => {},
   installUpdate: async () => {
     for (let p = 0; p <= 100; p += 20) {
       progress = p

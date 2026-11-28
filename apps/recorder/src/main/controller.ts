@@ -87,6 +87,7 @@ export class AppController {
   private serverError: string | null = null
   private signingIn = false
   private lastSignal: AppState['lastSignal'] = null
+  private previousSessionId: string | null = null
   private lastKeyAt: Record<'attack' | 'defense', number> = { attack: 0, defense: 0 }
   private lastHeartbeatAt = 0
   /** `${session}|${character}` the server already knows. */
@@ -194,6 +195,7 @@ export class AppController {
       settings: this.o.settings.settings,
       comps: this.o.comps.list(),
       lastSignal: this.lastSignal,
+      reportSession: this.lastSessionId,
     }
   }
 
@@ -268,7 +270,13 @@ export class AppController {
     this.emit()
   }
 
+  /** The current session, or the last one left: its report is one click away. */
+  get lastSessionId(): string | null {
+    return this.sessionId ?? this.previousSessionId
+  }
+
   async leaveSession(): Promise<void> {
+    this.previousSessionId = this.sessionId ?? this.previousSessionId
     this.recorder.leaveSession()
     await this.presence?.leave()
     this.presence = null

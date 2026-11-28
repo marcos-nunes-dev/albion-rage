@@ -65,6 +65,8 @@ export interface AppState {
   comps: CompEntry[]
   /** Last drop call / defense mark recorded, for feedback. */
   lastSignal: { at: number; kind: 'attack' | 'defense' } | null
+  /** The session whose report the app can open (the current one, or the last one left). */
+  reportSession: string | null
 }
 
 export interface OpenSessionRequest {
@@ -111,6 +113,8 @@ export interface RecorderApi {
   copy(text: string): Promise<void>
   saveNow(): Promise<string[]>
   openFolder(): Promise<void>
+  /** Opens the current (or last) session's report on the site. */
+  openReport(): Promise<void>
   installUpdate(): Promise<void>
 }
 

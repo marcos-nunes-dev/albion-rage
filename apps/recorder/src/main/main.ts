@@ -251,6 +251,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('copy', (_e, text: string) => clipboard.writeText(text))
   ipcMain.handle('saveNow', () => controller.saveNow())
   ipcMain.handle('openFolder', () => shell.openPath(controller.folder))
+  ipcMain.handle('openReport', () => {
+    const id = controller.lastSessionId
+    if (id) void shell.openExternal(`${siteUrl().replace(/\/$/, '')}/sessoes/${id}`)
+  })
   ipcMain.handle('signIn', () => controller.signIn())
   ipcMain.handle('signOut', () => controller.signOut())
   ipcMain.handle('installUpdate', () => controller.installUpdate())

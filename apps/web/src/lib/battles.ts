@@ -21,6 +21,9 @@ export interface BattleSessionRow {
   openedAt: string
   protected: boolean
   hasReport: boolean
+  /** The opener's guild, and how many recordings the report used (unknown for protected sessions). */
+  guild: string | null
+  recordings: number | null
 }
 
 const PAGE = 40
@@ -72,7 +75,7 @@ export async function battle(id: string): Promise<{ battle: BattleRow; sessions:
   if (!b) return null
   const { data: links } = await db
     .from('battle_sessions')
-    .select('sessions(id, comp, caller, opener_character, opened_at, protected, reports(generated_at))')
+    .select('sessions(id, comp, caller, opener_character, opened_at, protected, scope_name, reports(generated_at, recordings))')
     .eq('battle_id', id)
   const sessions = (links ?? []).flatMap((l) => {
     const s = l.sessions as unknown as {
@@ -82,7 +85,8 @@ export async function battle(id: string): Promise<{ battle: BattleRow; sessions:
       opener_character: string
       opened_at: string
       protected: boolean
-      reports: { generated_at: string | null } | null
+      scope_name: string | null
+      reports: { generated_at: string | null; recordings: number | null } | null
     } | null
     return s
       ? [
@@ -95,6 +99,8 @@ export async function battle(id: string): Promise<{ battle: BattleRow; sessions:
             protected: s.protected,
             // protected reports are not readable here: assume present
             hasReport: s.protected || !!s.reports?.generated_at,
+            guild: s.scope_name,
+            recordings: s.reports?.recordings ?? null,
           },
         ]
       : []

@@ -126,6 +126,7 @@ export const ACTIONS: Record<string, Handler> = {
       k.toast(files.length ? `${files.length} arquivo(s) salvos.` : 'Nada gravado ainda.')
     }),
   folder: (_el, _s, k) => void k.api.openFolder(),
+  report: (_el, _s, k) => void k.api.openReport(),
 
   // --- comps ---------------------------------------------------------------------------------------
   'comp-edit': (el, s, k) => {

@@ -20,7 +20,16 @@ export function sessionPage(c: Ctx): string {
     const offline =
       s.server === 'error' ? alert(`Sem conexão com o servidor${s.serverError ? `: ${s.serverError}` : ''}. A gravação continua.`) : ''
     if (s.pendingJoin) return `${offline}<div class="grid-main">${joinCard(c, true)}${youCard(c)}</div>`
-    return `${offline}<div class="grid-main"><div class="stack">${openCard(c)}${joinCard(c, false)}</div>${youCard(c)}</div>`
+    const last = s.reportSession
+      ? card(
+          `<p class="small muted">O servidor analisa as gravações no fim de cada luta: o relatório fica no site.</p><div class="actions">${button({ act: 'report', label: 'Abrir relatório', variant: 'primary', icon: 'export', small: true })}</div>`,
+          {
+            eyebrow: 'Última sessão',
+            title: 'Relatório da luta',
+          },
+        )
+      : ''
+    return `${offline}<div class="grid-main"><div class="stack">${openCard(c)}${joinCard(c, false)}</div><div class="stack">${last}${youCard(c)}</div></div>`
   }
   return v.myRoles.includes('caller') ? callerView(c, v) : memberView(c, v)
 }
@@ -173,6 +182,7 @@ function callerView(c: Ctx, v: SessionView): string {
         <p class="eyebrow">Código da sessão</p>
         <button type="button" class="code-big" data-act="copy" data-text="${esc(v.code ?? '')}" title="Copiar código">${esc(v.code ?? '…')}</button>
         <div class="actions">
+          ${button({ act: 'report', label: 'Relatório', icon: 'export', small: true, title: 'Abrir o relatório desta sessão no site' })}
           ${button({ act: 'copy', label: 'Copiar link', variant: 'primary', icon: 'link', small: true, attrs: { text: v.link ?? '' } })}
           ${button({ act: 'renew', label: 'Novo código', icon: 'refresh', small: true, title: 'Se o link vazou: o antigo deixa de funcionar' })}
         </div>
@@ -215,7 +225,10 @@ function memberView(c: Ctx, v: SessionView): string {
           ['Defesa', esc(info.defenseCallers.map((x) => x.name).join(', ') || '—')],
         ])}
       </div>
-      <div class="share">${button({ act: 'leave', label: 'Sair da sessão', icon: 'logout', small: true })}</div>
+      <div class="share">
+        ${button({ act: 'report', label: 'Abrir relatório', variant: 'primary', icon: 'export', small: true, title: 'O relatório desta sessão no site' })}
+        ${button({ act: 'leave', label: 'Sair da sessão', icon: 'logout', small: true })}
+      </div>
     </section>
     <div class="grid-2">
       ${v.myRoles.includes('subCaller') ? signalCard(c, v, 'attack') : ''}

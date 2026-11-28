@@ -101,7 +101,11 @@ export default async function Batalha({
               {x.protected ? '🔒 ' : ''}
               {x.caller ?? x.openedBy}
             </b>
-            <span>{x.comp}</span>
+            <span>
+              {[x.guild, x.comp, x.recordings != null ? `${x.recordings} gravaç${x.recordings === 1 ? 'ão' : 'ões'}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
           </Link>
         ))}
       </nav>

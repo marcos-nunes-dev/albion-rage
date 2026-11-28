@@ -31,6 +31,7 @@ const api: RecorderApi = {
   copy: (text) => ipcRenderer.invoke('copy', text),
   saveNow: () => ipcRenderer.invoke('saveNow'),
   openFolder: () => ipcRenderer.invoke('openFolder'),
+  openReport: () => ipcRenderer.invoke('openReport'),
   installUpdate: () => ipcRenderer.invoke('installUpdate'),
 }
 

@@ -3,6 +3,12 @@
 export const CLIENT_JS = String.raw`
 (() => {
   const data = JSON.parse(document.getElementById('report-data').textContent);
+  // Embedded on the site (sandboxed iframe): tell the page our height, so there is one scroll, not two.
+  if (window.parent !== window) {
+    const post = () => window.parent.postMessage({ type: 'ang-report-height', height: document.documentElement.scrollHeight }, '*');
+    new ResizeObserver(post).observe(document.body);
+    post();
+  }
   // Tooltips are HTML: every name, label and spell comes from players/comps and is escaped.
   const h = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const phases = new Map();
