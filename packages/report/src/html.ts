@@ -349,6 +349,13 @@ function renderPhase(p: PhaseReport, id: string, index: number): string {
       `<span class="${p.attack.roleOrder.correct ? 't-good' : 't-bad'}">${p.attack.roleOrder.correct ? '✓ ordem correta' : '✕ ordem errada'}</span>`,
     )
     facts.push(`${p.attack.enemiesHit} inimigos atingidos`)
+    if (p.attack.anchorTargets) facts.push(`${esc(p.attack.anchorLabel ?? 'âncora')} pegou ${p.attack.anchorTargets}`)
+    const fu = p.attack.followUp
+    if (fu.kills || fu.knockdowns)
+      facts.push(
+        `<span class="t-good">${[fu.knockdowns ? `${fu.knockdowns} derrubado${fu.knockdowns > 1 ? 's' : ''}` : '', fu.kills ? `${fu.kills} abate${fu.kills > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')} em 5s</span>`,
+      )
+    else facts.push('<span class="dim">nenhum derrubado em 5s</span>')
     if (p.attack.spread80 != null) facts.push(`80% das miras em ${p.attack.spread80.toFixed(1)} m`)
     if (p.attack.reactionMs != null) facts.push(`reação ${(p.attack.reactionMs / 1000).toFixed(1)}s após a call`)
     const burned = p.attack.enemyDefenses.filter((d) => d.timing === 'burned').length

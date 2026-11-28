@@ -136,6 +136,10 @@ export interface AttackReport {
   bands: [from: number, to: number, label: string][]
   /** Enemy defensive skills around the drop: burned before it (bait worked) or up as it landed. */
   enemyDefenses: { name: string; guild: string; label: string; spell: string; offsetMs: number; timing: 'burned' | 'active' }[]
+  /** Enemies hit by the anchor's skill (clap pulled / Perma froze). */
+  anchorTargets: number
+  /** Enemies knocked down / killed within 5 s of the drop landing. */
+  followUp: { knockdowns: number; kills: number }
   enemiesHit: number
   damage: number
   roleOrder: { actual: { role: string; label: string; offsetMs: number }[]; correct: boolean }
@@ -390,6 +394,8 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
             ]
           : [[-comp.attack.deadlineBeforeAnchorMs, 0, 'tarde demais']],
       enemyDefenses: attack.enemyDefenses.map((d) => ({ ...d, offsetMs: Math.round(d.offsetMs) })),
+      anchorTargets: attack.anchorTargets,
+      followUp: attack.followUp,
       enemiesHit: attack.enemiesHit,
       damage: Math.round(attack.damage),
       roleOrder: {

@@ -67,6 +67,10 @@ export interface AttackEvaluation {
    * (bait worked, the drop met an open target) or used as it landed (it hit a defense).
    */
   enemyDefenses: EnemyDefense[]
+  /** Enemies hit by the anchor's skill (what the clap pulled / the Perma froze). */
+  anchorTargets: number
+  /** What the drop converted into within FOLLOW_UP_MS: enemies knocked down and killed (unique names). */
+  followUp: { knockdowns: number; kills: number }
   enemiesHit: number
   damage: number
 }
@@ -210,6 +214,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     ),
     score: graded.length ? good / graded.length : null,
     enemyDefenses: enemyDefenses(burst, world, gd, comp),
+    anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
+    followUp: followUp(burst, world),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
   }
@@ -380,6 +386,29 @@ function roleOrder(results: AttackResult[]): AttackEvaluation['roleOrder'] {
     .sort((x, y) => x.median - y.median)
   const correct = actual.every((g, i) => i === 0 || g.order >= (actual[i - 1] as (typeof actual)[number]).order)
   return { actual: actual.map(({ role, label, median }) => ({ role, label, median })), correct }
+}
+
+/** The scoreboard a caller reads after a drop: who went down and who died right after it. */
+const FOLLOW_UP_MS = 5000
+
+function followUp(burst: Burst, world: World): { knockdowns: number; kills: number } {
+  const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
+  const t0 = landed.length ? Math.min(...landed) : burst.start
+  const enemy = (m: World['marks'][number]) => {
+    if (m.victim?.kind === 'player') return !m.victim.player.friendly
+    const p = world.players.get(m.victimName)
+    return p ? !p.friendly : false
+  }
+  const name = (m: World['marks'][number]) => (m.victim?.kind === 'player' ? m.victim.player.name : m.victimName)
+  const knocked = new Set<string>()
+  const killed = new Set<string>()
+  for (const m of world.marks) {
+    if (m.t < t0 || m.t > t0 + FOLLOW_UP_MS || !enemy(m)) continue
+    // a kill arrives as 'kill' and 'death' (two recorders, two events): count the victim once
+    if (m.type === 'knockdown') knocked.add(name(m))
+    else killed.add(name(m))
+  }
+  return { knockdowns: knocked.size, kills: killed.size }
 }
 
 /** How long an enemy defensive skill stays up after its cast (Demon Armor ~6 s, Hallowfall invul 1 s…). */

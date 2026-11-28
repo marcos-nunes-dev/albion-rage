@@ -55,6 +55,12 @@ describe('phases', () => {
 })
 
 describe('attack evaluation', () => {
+  it('reads the scoreboard of the first drop: the clap catches and the kill that followed', () => {
+    expect(attack(0).anchorTargets).toBeGreaterThan(0)
+    expect(attack(0).followUp.kills + attack(0).followUp.knockdowns).toBeGreaterThanOrEqual(1)
+    expect(phases.filter((p) => p.attack).every((p) => p.wave != null)).toBe(true)
+  })
+
   it('first drop: timing ok, one aim off the point, one wrong direction that missed', () => {
     const a = attack(0)
     expect(a.roleOrder.correct).toBe(true)
