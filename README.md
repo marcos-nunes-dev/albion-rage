@@ -96,6 +96,8 @@ apps/worker          @ang/worker     analisador no servidor: gravações de cada
 apps/web             @ang/web        site público (Next.js): batalhas recentes, relatórios por sessão, convites, download
 packages/server      @ang/server     acesso tipado ao servidor (personagem/guilda, sessões, envios, versões)
 packages/report      @ang/report     relatório HTML (CLI e site)
+packages/brand       @ang/brand      marca Albion Rage: cores (paleta estilo Blitz), fontes, logo, animações
+configs/comps                        comps prontas (kite, clap, brawl, small, genérica) · configs/catalog: armas por função
 supabase/                            servidor: migrations (tabelas, RLS, canais privados, storage) e config local
 recorder-py/                         ajudante de captura (scapy + Npcap): CLI e, empacotado, ang-capture.exe do app
 configs/comps/                       configurações de composição
