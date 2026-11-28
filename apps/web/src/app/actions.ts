@@ -4,13 +4,10 @@
 // when opening the session in the app are the only keys.
 
 import { redirect } from 'next/navigation'
+import { safeBack, withParam } from '../lib/paths'
 import { forgetPassword, publicClient, rememberPassword, savedPassword } from '../lib/supabase'
 
-const back = (formData: FormData) => {
-  const to = String(formData.get('back') ?? '/')
-  return to.startsWith('/') && !to.startsWith('//') ? to : '/'
-}
-const withParam = (to: string, key: string, value: string) => `${to}${to.includes('?') ? '&' : '?'}${key}=${value}`
+const back = (formData: FormData) => safeBack(formData.get('back'))
 
 export async function unlockSession(formData: FormData) {
   const session = String(formData.get('session') ?? '')
