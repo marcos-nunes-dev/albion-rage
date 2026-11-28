@@ -204,4 +204,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .calls-audit h2 .ico{width:18px;height:18px;vertical-align:-3px;color:var(--accent)}
 .calls-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px}.calls-list .mono{color:var(--text-3);margin-right:6px}
 @media (max-width:720px){.summary-strip{grid-template-columns:1fr}}
+.used.off{color:var(--warn)}
+.phase-problems .badge+.badge{margin-left:6px}
+.embedded .topbar .brand{display:none}
 `

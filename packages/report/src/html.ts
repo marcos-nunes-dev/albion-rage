@@ -251,37 +251,48 @@ function callsPanel(b: BattleSummary, phases: PhaseReport[]): string {
   ]
     .filter(Boolean)
     .join(' · ')
-  const rows = phases
-    .filter((p) => p.attack)
-    .map((p) => {
-      const a = p.attack as AttackReport
-      const unready = a.players.filter((r) => r.status === 'cooldown' || r.status === 'maybeCooldown' || r.status === 'down')
-      const call = p.call
-        ? `<b>${esc(p.call.by)}</b> chamou${a.reactionMs != null ? ` · grupo reagiu em ${(a.reactionMs / 1000).toFixed(1)}s` : ''}`
+  type Line = { t: number; html: string }
+  const lines: Line[] = []
+  for (const p of phases) {
+    if (!p.attack && !p.defense) continue
+    const players = [...(p.attack?.players ?? []), ...(p.defense?.players ?? [])]
+    const cooldown = [...new Set(players.filter((r) => r.status === 'cooldown' || r.status === 'maybeCooldown').map((r) => r.name))]
+    const down = [...new Set(players.filter((r) => r.status === 'down').map((r) => r.name))]
+    const what = p.attack
+      ? p.call
+        ? `<b>${esc(p.call.by)}</b> chamou${p.attack.reactionMs != null ? ` · grupo reagiu em ${(p.attack.reactionMs / 1000).toFixed(1)}s` : ''}`
         : '<span class="t-warn">drop sem call</span>'
-      const ready = unready.length
-        ? `<span class="dim">${unready.length} sem a skill pronta: ${esc(unready.map((r) => `${r.name} (${(STATUS[r.status]?.label ?? r.status).toLowerCase()})`).join(', '))}</span>`
-        : '<span class="dim">todos com a skill pronta</span>'
-      return `<li><span class="mono">${clock(p.at)}</span> ${call} · ${ready}</li>`
+      : `engage inimigo${p.call ? ` · marcado por <b>${esc(p.call.by)}</b>` : ''}`
+    const ready = cooldown.length
+      ? `<span class="t-warn">em recarga: ${esc(cooldown.join(', '))}</span>`
+      : '<span class="dim">todos com a skill pronta</span>'
+    lines.push({
+      t: p.t,
+      html: `<li><span class="mono">${clock(p.at)}</span> ${esc(KIND[p.kind]?.label ?? p.kind)} · ${what} · ${ready}${down.length ? ` · <span class="dim">derrubados: ${esc(down.join(', '))}</span>` : ''}</li>`,
     })
-  const loose = b.calls
-    .filter((c) => !c.matched)
-    .map((c) => {
-      const how = c.source === 'key' ? 'tecla' : 'skill'
-      const what =
-        c.kind === 'defense'
-          ? `${esc(c.by)} marcou defesa (${how}) e nenhum engage inimigo foi visto`
+  }
+  for (const c of b.calls.filter((x) => !x.matched)) {
+    const how = c.source === 'key' ? 'tecla' : 'skill'
+    // a call with no drop right after, followed by an uncalled drop a few seconds later: probably the same one
+    const next = phases.find((p) => p.attack && !p.call && p.t > c.t && p.t - c.t <= 20_000)
+    const what =
+      c.kind === 'defense'
+        ? `${esc(c.by)} marcou defesa (${how}) e nenhum engage inimigo foi visto`
+        : next
+          ? `${esc(c.by)} chamou (${how}); o drop saiu ${Math.round((next.t - c.t) / 1000)} s depois, sem call: demorou para sair?`
           : `${esc(c.by)} chamou (${how}) e nenhum drop veio depois`
-      const why = c.alliesInView
-        ? c.kind === 'defense'
-          ? `${c.alliesInView} aliados à vista: engage fora da tela ou marca por engano?`
-          : `${c.alliesInView} aliados à vista: finta, cancelamento ou drop que não saiu?`
-        : 'nenhum aliado à vista dos gravadores'
-      return `<li class="t-warn"><span class="mono">${clock(c.at)}</span> ${what} · ${why}</li>`
-    })
+    const why = next
+      ? ''
+      : c.alliesInView
+        ? ` · ${c.alliesInView} aliados à vista: ${c.kind === 'defense' ? 'engage fora da tela ou marca por engano?' : 'finta, cancelamento ou drop que não saiu?'}`
+        : ' · nenhum aliado à vista dos gravadores'
+    lines.push({ t: c.t, html: `<li class="t-warn"><span class="mono">${clock(c.at)}</span> ${what}${why}</li>` })
+  }
+  const loose = b.calls.filter((x) => !x.matched)
+  const rows = lines.sort((x, y) => x.t - y.t).map((l) => l.html)
   return `<details class="panel calls-audit"${loose.length ? ' open' : ''}>
     <summary class="panel-head"><h2>${icon('call')} Suas calls</h2><p class="hint">${head}${loose.length ? ` · ${loose.length} para conferir` : ''}</p></summary>
-    <ul class="calls-list">${rows.join('')}${loose.join('')}</ul>
+    <ul class="calls-list">${rows.join('')}</ul>
   </details>`
 }
 
@@ -300,7 +311,10 @@ function fightSummary(b: BattleSummary, phases: PhaseReport[], ours: PlayerRepor
     ? { text: 'só defendemos', tone: 'neutral' }
     : converted === 0
       ? { text: 'os drops não converteram', tone: 'bad' }
-      : { text: `${converted} de ${drops.length} drops converteram`, tone: converted < drops.length / 2 ? 'warn' : 'good' }
+      : {
+          text: `${converted} de ${drops.length} drops converteram`,
+          tone: converted < drops.length / 3 ? 'bad' : converted < drops.length / 2 ? 'warn' : 'good',
+        }
   const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)} k` : String(Math.round(n)))
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   return `<div class="summary-strip tone-${verdict.tone}">
@@ -332,7 +346,10 @@ function lessons(phases: PhaseReport[]): string {
   // a group that ran late against its own usual timing (blamed on it, not on whoever followed)
   for (const p of phases) {
     const late = (p.attack?.players ?? []).flatMap((r) => r.issues.filter((i) => / atrasou ~/.test(i)))
-    if (late[0]) out.push(`${esc(late[0].replace(/ em relação.*/, ''))} no drop das ${clock(p.at)}: quem veio depois caiu "antes" dele.`)
+    if (late[0])
+      out.push(
+        `${esc(late[0].replace(/ em relação.*/, ''))} no drop das ${clock(p.at)}: o resto do drop caiu no tempo de sempre (não culpe quem veio depois).`,
+      )
   }
   // skill ready and not used, repeatedly
   const notUsed = new Map<string, number>()
@@ -340,6 +357,20 @@ function lessons(phases: PhaseReport[]): string {
     for (const r of p.attack?.players ?? []) if (r.status === 'notUsed') notUsed.set(r.name, (notUsed.get(r.name) ?? 0) + 1)
   const repeat = [...notUsed].filter(([, n]) => n >= 2).sort((x, y) => y[1] - x[1])
   if (repeat.length) out.push(`Não usaram a skill pronta em 2 ou mais drops: ${esc(repeat.map(([n, c]) => `${n} (${c}×)`).join(', '))}.`)
+  // a group landing after the next one (pierce after the bomb: the bomb hit full armor); a group
+  // already blamed as late against its usual timing is not repeated
+  for (const p of phases) {
+    const groups = new Map<string, { role: string; after: string; names: string[] }>()
+    for (const r of p.attack?.players ?? []) {
+      if (r.issues.some((i) => / atrasou ~/.test(i))) continue
+      const after = r.issues.map((i) => i.match(/ depois do grupo (.+)$/)?.[1]).find((x) => x != null)
+      if (!after) continue
+      const key = `${r.roleLabel}|${after}`
+      groups.set(key, { role: r.roleLabel, after, names: [...(groups.get(key)?.names ?? []), r.name] })
+    }
+    for (const g of groups.values())
+      out.push(`${esc(g.role)} caiu depois de ${esc(g.after)} no drop das ${clock(p.at)}: ${esc(g.names.join(', '))}.`)
+  }
   // used and hit nobody
   const missed = phases.flatMap((p) => (p.attack?.players ?? []).filter((r) => r.status === 'missed').map((r) => r.name))
   if (missed.length) out.push(`Skill usada sem acertar ninguém: ${esc([...new Set(missed)].join(', '))} (mira ou alcance).`)
@@ -359,16 +390,24 @@ function lessons(phases: PhaseReport[]): string {
     if (!d) continue
     for (const g of d.groups) {
       const mine = d.players.filter((x) => x.role === g.role)
-      if (mine.length && mine.every((x) => x.status === 'cooldown' || x.status === 'maybeCooldown'))
+      if (mine.length && mine.every((x) => x.status === 'cooldown' || x.status === 'maybeCooldown')) {
+        // where they went: the last enemy engage before this one where they reacted
+        const spent = phases.filter((q) => q.t < p.t && q.defense?.players.some((x) => x.role === g.role && x.offsetMs != null)).at(-1)
+        const where = spent?.defense ? ` no engage de ${spent.defense.enemies.length} inimigos às ${clock(spent.at)}` : ' antes'
         out.push(
-          `${esc(g.label)} indisponível no engage das ${clock(p.at)}: ${mine.length === 1 ? 'estava' : `as ${mine.length} estavam`} em recarga (gastas antes).`,
+          `${esc(g.label)} indisponível às ${clock(p.at)}: ${mine.length === 1 ? 'estava' : `as ${mine.length} estavam`} em recarga, gastas${where}. Guarde uma para o engage seguinte.`,
         )
+      }
     }
   }
   // nothing converted
   const drops = phases.filter((p) => p.attack)
-  if (drops.length && drops.every((p) => (p.attack?.followUp.kills ?? 0) + (p.attack?.followUp.knockdowns ?? 0) === 0))
-    out.push('Nenhum drop derrubou alguém em 5 s: confira o ponto (miras) e se o pierce caiu antes do dano.')
+  const converted = drops.filter((p) => (p.attack?.followUp.kills ?? 0) + (p.attack?.followUp.knockdowns ?? 0) > 0).length
+  if (drops.length && converted < drops.length / 2)
+    // the fight's main lesson goes first
+    out.unshift(
+      `${converted === 0 ? 'Nenhum drop' : `Só ${converted} de ${drops.length} drops`} derrubou alguém em 5 s: confira o ponto (miras), se o pierce caiu antes do dano e se havia defesa inimiga ativa.`,
+    )
   if (!out.length) return ''
   return `<div class="panel lessons"><div class="panel-head"><h2>O que treinar</h2><p class="hint">gerado a partir desta luta</p></div><ul>${out
     .slice(0, 5)
@@ -387,6 +426,9 @@ function kindCounts(phases: PhaseReport[]): string {
     })
     .join('')
 }
+
+/** Severity by the label a tally line carries (worst first when counts tie). */
+const LABEL_SEVERITY = new Map(Object.entries(STATUS).map(([k, v]) => [v.label, SEVERITY[k] ?? 0]))
 
 interface Tally {
   /** Execution errors (late, did not use, off target…). */
@@ -436,7 +478,10 @@ const tallyText = (items: string[]) => {
 
 /** Who to talk to first: every player with execution errors, most first; a click filters the report by them. */
 function offenders(tally: Map<string, Tally>): string {
-  const list = [...tally].filter(([, t]) => t.errors.length).sort((a, b) => b[1].errors.length - a[1].errors.length)
+  const worst = (t: Tally) => Math.max(0, ...t.errors.map((e) => LABEL_SEVERITY.get(e) ?? 2))
+  const list = [...tally]
+    .filter(([, t]) => t.errors.length)
+    .sort((a, b) => b[1].errors.length - a[1].errors.length || worst(b[1]) - worst(a[1]))
   if (!list.length) return '<div class="callout good">Nenhum problema de execução detectado nas fases avaliadas.</div>'
   return `<div class="panel offenders">
     <div class="panel-head"><h2>Para conversar primeiro</h2><p class="hint">${list.length} jogador${list.length === 1 ? '' : 'es'} com problemas · clique para ver só o jogador</p></div>
@@ -525,6 +570,10 @@ function renderPhase(p: PhaseReport, id: string, index: number, weaponOf: Map<st
 </details>`
 }
 
+/** "atrasado" → "atrasados" for counts above one (first word only: "fora de ordem" stays). */
+const PLURAL: Record<string, string> = { atrasado: 'atrasados', 'não usou': 'não usaram', 'usou e errou': 'usaram e erraram' }
+const plural = (label: string, n: number) => (n > 1 ? (PLURAL[label] ?? label) : label)
+
 function problemChips(p: PhaseReport): { count: number; html: string } {
   const counts = new Map<string, { n: number; tone: Tone }>()
   const add = (label: string, tone: Tone) => counts.set(label, { n: (counts.get(label)?.n ?? 0) + 1, tone })
@@ -548,7 +597,9 @@ function problemChips(p: PhaseReport): { count: number; html: string } {
   const count = [...counts.values()].reduce((s, c) => s + c.n, 0)
   return {
     count,
-    html: [...counts].map(([label, c]) => `<span class="badge tone-${c.tone}">${c.n} ${esc(label.toLowerCase())}</span>`).join(''),
+    html: [...counts]
+      .map(([label, c]) => `<span class="badge tone-${c.tone}">${c.n} ${esc(plural(label.toLowerCase(), c.n))}</span>`)
+      .join(''),
   }
 }
 
@@ -595,7 +646,8 @@ function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string 
 
 /** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */
 function enemyDefenseLine(a: AttackReport): string {
-  if (!a.enemyDefenses.length) return ''
+  if (!a.enemyDefenses.length)
+    return '<div class="order-line"><span class="label">Defesas inimigas</span><span class="dim">nenhuma vista perto do drop (Demon, Hallowfall, Knight, Locus…)</span></div>'
   const item = (d: AttackReport['enemyDefenses'][number]) =>
     `<span class="badge tone-${d.timing === 'burned' ? 'good' : 'bad'}" title="${esc(d.name)} (${esc(d.guild)}) · ${esc(d.spell)} · ${signed(d.offsetMs)} do drop">${esc(d.label)} · ${esc(d.name)} ${signed(d.offsetMs)}</span>`
   return `<div class="order-line"><span class="label">Defesas inimigas</span>${a.enemyDefenses.map(item).join('')}<span class="hint">verde = queimada antes (isca funcionou) · vermelho = ativa quando o drop caiu</span></div>`
@@ -644,10 +696,12 @@ function survivalTable(d: DefenseReport): string {
   )
   if (!rows.length) return ''
   const used = rows.filter((s) => s.actions.some((a) => a.kind === 'potion')).length
+  const offWindow = new Set(d.players.filter((x) => x.status === 'late' || x.status === 'early').map((x) => x.name))
   const cell = (s: SurvivalRow, kind: string) => {
     const action = s.actions.find((a) => a.kind === kind)
     if (!action) return '<td class="num dim">—</td>'
-    return `<td class="num"><span class="used" title="${esc(action.spell)}">✓ ${signed(action.offsetMs)}</span></td>`
+    const late = kind !== 'potion' && kind !== 'food' && offWindow.has(s.name)
+    return `<td class="num"><span class="used${late ? ' off' : ''}" title="${esc(action.spell)}${late ? ' · fora da janela da função' : ''}">${late ? '!' : '✓'} ${signed(action.offsetMs)}</span></td>`
   }
   const outcome = (s: SurvivalRow) =>
     s.died

@@ -5,6 +5,7 @@ export const CLIENT_JS = String.raw`
   const data = JSON.parse(document.getElementById('report-data').textContent);
   // Embedded on the site (sandboxed iframe): tell the page our height, so there is one scroll, not two.
   if (window.parent !== window) {
+    root.classList.add('embedded');
     const post = () => window.parent.postMessage({ type: 'ang-report-height', height: document.documentElement.scrollHeight }, '*');
     new ResizeObserver(post).observe(document.body);
     post();

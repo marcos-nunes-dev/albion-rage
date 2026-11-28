@@ -264,7 +264,7 @@ export function blameLateGroups(evals: AttackEvaluation[], comp: Comp, slackMs =
       const followers = e.results.filter((r) => r.behind === roleId && r.status === 'early')
       if (!followers.length) continue
       for (const r of e.results) {
-        if (r.role.id !== roleId || r.effectT == null || r.status === 'late') continue
+        if (r.role.id !== roleId || r.effectT == null) continue
         r.status = 'late'
         r.issues.push(`${label} atrasou ~${fmtMs(offset - usual)} em relação ao normal desta luta`)
       }
@@ -360,6 +360,19 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
         if (r.status === 'ok') r.behind = previous[0]?.role.id ?? null
         if (r.status !== 'late') r.status = 'early'
         r.issues.push(`caiu ${fmtMs(reference - t)} antes do grupo ${previous[0]?.role.label}`)
+      }
+    }
+    // Nor after the next group has landed (e.g. pierce after the bomb: the bomb hit full armor).
+    const nextOrder = Math.min(
+      Number.POSITIVE_INFINITY,
+      ...landed.filter((o) => o.role.order > r.role.order && o.role.id !== a.anchorRole).map((o) => o.role.order),
+    )
+    if (Number.isFinite(nextOrder) && r.status !== 'early') {
+      const next = landed.filter((o) => o.role.order === nextOrder)
+      const reference = median(next.map((o) => o.effectT as number))
+      if (t > reference + a.orderToleranceMs) {
+        r.status = 'late'
+        r.issues.push(`caiu ${fmtMs(t - reference)} depois do grupo ${next[0]?.role.label}`)
       }
     }
   }

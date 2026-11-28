@@ -231,3 +231,78 @@ Ajustar:
 - O limite de 10 jogadores para a lista pública esconde exatamente essas lutas.
 
 **Resumo de caller:** a base é melhor que qualquer ferramenta que eu já usei (o "estava em recarga / não usou com skill pronta" vale o app sozinho). Mas hoje o relatório **lista**, e eu preciso que ele **conclua**: um veredito da luta, a lição do caller e a culpa no grupo certo. Com os itens 1–5 de C, eu usaria isso todo CTA.
+
+---
+
+## Segunda rodada (após as mudanças)
+
+Reconferi `out/demo.html` contra `out/demo.report.json` (gerado em 28/11 00:01), a página da batalha no site e a preview do app (`?view=caller`). Resumo: **o relatório agora conclui**. A culpa do drop 05 foi para o grupo certo, o número do topo se explica e a "2ª onda" falsa sumiu. O que falta é a cadeia tática da luta (Demon queimada → troca sem Demon), que continua sem conexão nos três lugares em que deveria aparecer.
+
+### O que foi corrigido (conferido no JSON)
+
+- **Resumo da luta.** "1 de 5 drops converteram · 5 drops · 0 derrubados · 1 abate em 5 s · 295 k de dano · Nossas perdas: 0 mortes, 1 derrubado (Cravadinho) · 5 calls, 4 viraram drop, 1 drop sem call". Tudo bate: o dano soma 65 061 + 49 388 + 57 093 + 58 224 + 64 776 = 294 542, há 1 abate (no drop 01), e as calls batem com `calls[].matched`.
+- **Execução: "53 de 62 execuções certas em 5 drops · 3 dispensadas"** (85%). Os números fecham: good 12 + 8 + 12 + 8 + 13 = 53, graded 13 + 12 + 13 + 11 + 13 = 62, dispensados 0 + 1 + 0 + 2 + 0 = 3 (Cravadinho derrubado, Arpoador em recarga, Lanceiro fora da visão). Agora tem rótulo e regra.
+- **Culpa no drop 05.** Golemzin e Justiceiro levam "Atrasado: Clap atrasou ~961ms em relação ao normal desta luta". Os 5 da Cravada e da Archa levam "No tempo" com a nota "caiu antes de Clap… (não é erro seu)". É exatamente isso que eu pedi.
+- **"Fora do ponto" com alvos em comum.** O Archeiro do drop 01 (12,3 m, 83% de alvos em comum) não é mais marcado. Só o Socador (40,6 m, 180°) continua com a marca, e com razão.
+- **Contagem por incidente.** O Socador caiu de "5" para "2" (drop 01 errou, drop 02 atrasado). O ranking ficou honesto.
+- **"2ª onda".** Todas as fases saem com `wave: 1`. O `report.ts:261` rebaixa para onda 1 quando não há reset. Não aparece "onda" nenhuma no HTML.
+- **Mensagem da troca.** Drop 06: "sem demon armor (2 em recarga)", e não mais "separadas".
+- **Vocabulário.** "Contra-drop", "18 inimigos", "Fora da visão". A tabela de ataque mostra a arma ("Elder's Spiked Gauntlets") no lugar do ID da spell.
+- **Catálogo de defesas inimigas** independente da nossa comp (`packages/analysis/src/defense-catalog.ts`, com Knight Helmet, Hallowfall, Locus, Mistwalker, Judicator…). O modelo agora está certo.
+- **Site.** O iframe redimensiona sozinho (sem scroll interno). A tabela de guildas mostra abates e mortes de cada lado. As abas novas mostram "SLICED · Kite SLICED · 2 gravações".
+- **App.** Os chips Sub-caller/Defesa viraram toggle com `aria-pressed`, e só Socador e Golemzin estão "on".
+
+### O que ainda está errado ou confunde
+
+1. **"Suas calls" diz o contrário da lição principal.** A linha da troca (20:01:58) diz "**todos com a skill pronta**", mas as 2 Demon estavam em recarga (`phases[5].defense.players[].status = cooldown`). O `callsPanel` só olha `attack.players`. Ele precisa incluir `defense.players` em troca e contra-drop: "troca chamada sem Demon (Golemzin volta em 10 s, Justiceiro em 12 s)". → `packages/report/src/html.ts` (`callsPanel`).
+2. **A call perdida está fora de ordem e não se liga ao drop AUTO.** A call de 20:00:58 aparece no fim da lista. Deveria estar entre 20:00:36 e 20:01:11, na forma "call às 20:00:58 sem drop → drop saiu sozinho às 20:01:11 (13 s depois)". Também está errado o "1 sem a skill pronta: Cravadinho (derrubado)": derrubado não é "skill não pronta". Separe em "pronto / em recarga / derrubado / fora da visão". → `html.ts` (`callsPanel`, junte `rows` e `loose` por tempo).
+3. **"O que treinar" acerta a parte, mas não ensina.**
+   - "Clap atrasou ~961ms no drop das 20:01:46: **quem veio depois caiu 'antes' dele**." Essa frase confunde. O certo é: "Clap (Golemzin, Justiceiro) caiu ~1,0 s atrasado no drop das 20:01:46: Cravada e Archa bateram antes da bomba. Treinar: clap sai logo depois do pierce."
+   - "Demon indisponível… **(gastas antes)**" esconde o porquê. O certo é: "as 2 Demon foram gastas no engage de **5 inimigos** às 20:01:28 (Justiceiro ainda +2,0 s atrasado) → a troca das 20:01:58 veio sem Demon. Engage pequeno não pede Demon."
+   - Faltam: **pierce depois da bomba** (Talhador no drop 02, a −450 ms, caiu depois da Cravada e da Archa; Danado no drop 05, a **+121 ms depois da Perma**); a Demon atrasada do Justiceiro; e "**1 de 5 converteu**" como lição. A regra de "não converteu" só dispara quando há **zero** conversões. Com 1 abate em 295 k de dano, isso também é lição.
+   - → `html.ts` (`lessons`).
+4. **Pierce continua só como "Atrasado".** Danado (pierce caindo **depois** da Perma) tem o mesmo rótulo do Golem a −610 ms. Pierce depois do dano é o erro mais grave do drop e precisa de rótulo próprio ("Pierce depois da bomba") com prazo contra o 1º efeito da bomba. → `packages/analysis/src/evaluate.ts` (prazo por grupo), `html.ts` (STATUS).
+5. **Defesas inimigas: o silêncio continua ambíguo.** Todos os drops têm `enemyDefenses: []` e a seção não aparece (`html.ts:598`: `if (!a.enemyDefenses.length) return ''`). É preciso mostrar "Nenhuma defesa inimiga vista" e, se possível, "0 de 18 inimigos com Knight/Hallow/Locus no set". Sem isso, ninguém sabe se eles não tinham defesa ou se o app não viu.
+6. **A sobrevivência ainda pinta de verde a armadura atrasada.** Justiceiro tem "✓ +2.00s" em verde no engage 03, enquanto a tabela de reações diz "Atrasado". → `html.ts:650` (o `cell` do `survivalTable` ignora a janela).
+7. **A troca com 100%.** O drop 06 aparece verde, "100%", no ritmo e no chip, mas foi a troca **sem Demon nenhuma**. O lado de defesa da troca não pesa no tom. Pinte de âmbar quando `defense.groups` falha. → `html.ts` (`railItem`/`defenseTone`).
+8. **Recarga sem faixa.** "Arpoador… volta em 16s", e ele usou de novo 12,5 s depois. Ainda falta "volta em 11–16 s". → `packages/analysis/src/cooldown.ts`.
+9. **"Para conversar" ordena só pela contagem.** Com 1 incidente cada, Archeiro ("Fora de ordem") vem antes de Reinolino e Lanceiro ("Não usou"). O desempate deveria ser a gravidade. → `html.ts` (`offenders`).
+10. **A coluna PROBLEMAS da tabela de aliados** cola o badge vermelho e o cinza: em texto, o Justiceiro aparece como "21" e o Lanceiro como "11". Ponha separador ou ícone. → `html.ts:684`.
+11. **Vocabulário ainda cru.**
+    - `REFLECTAREA` na tabela de reações de defesa (a de ataque foi corrigida).
+    - "VS ÂNCORA" em vez de "vs Perma".
+    - "Archa", "Cravada", "Demon Armor", "Robe Feérico" nas labels da comp. O catálogo inimigo já usa os nomes certos e a nossa comp não.
+    - "1 demon armor separadas", "1 sem demon armor", "3 atrasado": plural e caixa errados.
+    - "~961ms", "0.9s" e "5 s" misturam formatos. Escolha "~1,0 s".
+    - → `configs/comps/*.json` (labels) e `html.ts` (`problemChips`, defesa).
+12. **Tom do veredito.** "1 de 5 drops converteram" está em âmbar. Para mim, 295 k de dano com 1 abate é vermelho. Ajustaria o limiar (≤ 1/3 = vermelho) e escreveria "converteu" no singular.
+13. **Site.**
+    - A marca "ALBION RAGE / KITE SLICED" continua repetida dentro do relatório embutido.
+    - As abas antigas ainda dizem "Comp do caller".
+    - "Excluir esta sessão" aparece para qualquer visitante. Pede senha, mas polui a página pública: mostre só com `canDelete`.
+    - O card da lista ainda não tem comp, nota de execução nem quem levou a troca.
+    - → `apps/web/src/app/session-report.tsx`, `apps/web/src/app/batalhas/[id]/page.tsx`.
+14. **App.** Nada do item 10 do top-10 entrou:
+    - não há card "Última luta → Abrir relatório";
+    - não há contador ao vivo de drops e calls (só o selo "Call registrada");
+    - "Gravadores 7" contra 3/3/3 continua sem a frase que fecha a conta.
+
+    → `apps/recorder/src/renderer/views/session.ts`.
+
+### Notas por superfície (1–10)
+
+| Superfície | Antes | Agora | Por quê |
+|---|---|---|---|
+| Resumo / veredito | 2 | **8** | Existe, bate com o JSON e tem calls. Falta tom vermelho para conversão baixa. |
+| Número de execução (X de Y) | 3 | **9** | "53 de 62 · 3 dispensadas" é coerente e explicado. O chip por drop ainda é %. |
+| O que treinar | — | **6** | Os bullets são verdadeiros, mas o 1º é confuso, o 3º não liga a causa e faltam pierce depois da bomba e conversão. |
+| Culpa no drop 05 | 3 | **9** | Clap culpado, seguidores absolvidos com nota. |
+| Suas calls | — | **5** | Existe e marca a call perdida, mas diz "todos prontos" na troca sem Demon e não liga a call perdida ao drop AUTO. |
+| Defesas inimigas | 1 | **4** | O modelo foi corrigido. A UI continua muda quando não há nada. |
+| 2ª onda | 3 | **10** | Só com reset. Sumiu do demo. |
+| Vocabulário | 4 | **6** | Contra-drop, inimigos e fora da visão entraram. REFLECTAREA, Archa/Cravada, "vs âncora" e plurais continuam. |
+| **Relatório (geral)** | 6 | **8** | Já uso no pós-CTA. Falta fechar a cadeia da Demon. |
+| **Site** | 5 | **6** | Iframe resolvido e tabela por guilda. Marca repetida, Excluir público e card sem comp ou nota continuam. |
+| **App (caller)** | 6 | **6** | Toggles claros, mas nada do "2 minutos": sem link para o último relatório e sem contador. |
+
+**Veredito de caller:** a mudança de "lista" para "conclui" aconteceu. Se eu fizesse a call de novo hoje, o relatório me mostraria o drop 05 certo e o placar certo. O que ainda me faria perder a próxima troca não aparece em lugar nenhum de forma direta: queimei as 2 Demon num engage de 5 inimigos e entrei na troca sem elas. Os itens 1, 3 e 5 acima são a próxima rodada.

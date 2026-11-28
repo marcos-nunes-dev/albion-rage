@@ -88,7 +88,8 @@ describe('blameLateGroups', () => {
       return { results: rs } as unknown as AttackEvaluation
     }
     const evals = [drop(0, 500), drop(0, 500), drop(1500, 500)]
-    expect(evals[2]?.results.map((r) => r.status)).toEqual(['ok', 'early', 'anchor'])
+    // before the pass: the pierce is late (after the bomb) and the bomb 'out of order'
+    expect(evals[2]?.results.map((r) => r.status)).toEqual(['late', 'early', 'anchor'])
     blameLateGroups(evals, c)
     expect(evals[2]?.results.map((r) => r.status)).toEqual(['late', 'ok', 'anchor'])
     expect(evals[2]?.results[1]?.issues[0]).toMatch(/Pierce atrasou/)
