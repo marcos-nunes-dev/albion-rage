@@ -17,6 +17,8 @@ export interface PendingUpload {
   meta: Record<string, unknown>
   savedAt: number
   uploadedAt: number | null
+  /** The server refused this file for good (removed from the session, session deleted…): not retried. */
+  failed?: string
 }
 
 const SUFFIX = '.upload.json'
@@ -42,7 +44,7 @@ export function pendingUploads(baseDir: string): string[] {
       if (!f.endsWith(SUFFIX)) continue
       const file = join(dir, f.slice(0, -SUFFIX.length))
       const p = readPending(file)
-      if (p?.sessionId && existsSync(file) && (p.uploadedAt == null || p.uploadedAt < p.savedAt)) out.push(file)
+      if (p?.sessionId && !p.failed && existsSync(file) && (p.uploadedAt == null || p.uploadedAt < p.savedAt)) out.push(file)
     }
   }
   return out.sort()
@@ -82,31 +84,42 @@ export class Uploader {
   private async loop(): Promise<void> {
     this.status.uploading = true
     this.onChange()
+    let lastError: string | null = null
     try {
       for (const file of pendingUploads(this.baseDir)) {
         const p = readPending(file)
         if (!p) continue
         const startedAt = Date.now()
-        await this.send({
-          character: p.character,
-          guild: p.guild,
-          sessionId: p.sessionId,
-          fileName: p.fileName,
-          bytes: readFileSync(file),
-          server: p.server,
-          cluster: p.cluster,
-          start: p.start,
-          end: p.end,
-          meta: p.meta,
-        })
+        try {
+          await this.send({
+            character: p.character,
+            guild: p.guild,
+            sessionId: p.sessionId,
+            fileName: p.fileName,
+            bytes: readFileSync(file),
+            server: p.server,
+            cluster: p.cluster,
+            start: p.start,
+            end: p.end,
+            meta: p.meta,
+          })
+        } catch (error) {
+          const code = (error as { code?: string }).code
+          lastError = (error as Error).message
+          // refused for good: skip this file, keep sending the others
+          if (code && PERMANENT.has(code)) {
+            writePending(file, { ...(readPending(file) ?? p), failed: lastError })
+            continue
+          }
+          // offline / server down / signed out: stop, retry on the next run
+          break
+        }
         // The file may have been re-saved meanwhile: keep it pending then.
         const now = readPending(file) ?? p
         writePending(file, { ...now, uploadedAt: startedAt })
         this.status.lastUploadAt = Date.now()
       }
-      this.status.error = null
-    } catch (error) {
-      this.status.error = (error as Error).message
+      this.status.error = lastError
     } finally {
       this.status.uploading = false
       this.refresh()
@@ -114,3 +127,6 @@ export class Uploader {
     }
   }
 }
+
+/** Server answers that will not change by retrying the same file. */
+const PERMANENT = new Set(['forbidden', 'removed', 'closed', 'bad_code'])

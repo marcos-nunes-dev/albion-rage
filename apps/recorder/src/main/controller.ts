@@ -266,6 +266,7 @@ export class AppController {
   }
 
   async leaveSession(): Promise<void> {
+    this.recorder.leaveSession()
     await this.presence?.leave()
     this.presence = null
     this.known.clear()
@@ -369,6 +370,7 @@ export class AppController {
 
   private enter(id: string, code: string | null): void {
     if (this.sessionId !== id) this.known.clear()
+    this.recorder.enterSession(id)
     this.sessionId = id
     this.code = code ?? (this.sessionId === id ? this.code : null)
     this.o.settings.store.set(STORE_SESSION, id)
@@ -394,8 +396,11 @@ export class AppController {
 
   private async refreshSession(): Promise<void> {
     if (!this.sessionId || !this.o.link?.account) return
+    const id = this.sessionId
     try {
-      const s = await fetchSession(this.o.link.db, this.sessionId)
+      const s = await fetchSession(this.o.link.db, id)
+      // the player left or switched sessions while this was in flight: drop the stale answer
+      if (this.sessionId !== id) return
       // closed by the caller, or deleted: leave it (what was recorded is saved and uploaded)
       if (!s || s.closedAt) {
         await this.saveNow()
@@ -445,7 +450,8 @@ export class AppController {
     this.gameRunning = await isGameRunning()
     const live = this.recorder.live
     const me = live.identity
-    if (this.session) await this.refreshSession()
+    // also while the first fetch failed (joined offline): keep trying until the session is known
+    if (this.sessionId) await this.refreshSession()
     const s = this.session
     const db = this.o.link?.db
     if (s && db && me && !this.blockedByUpdate()) {
