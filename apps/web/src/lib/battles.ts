@@ -101,4 +101,6 @@ export const fmtDate = (iso: string) =>
     timeZone: 'America/Sao_Paulo',
   })
 
-export const fmtDuration = (s: number) => `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
+export const fmtDuration = (s: number) => `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}s`
+
+export const fmtNumber = (n: number | null | undefined) => (n ? n.toLocaleString('pt-BR') : '—')

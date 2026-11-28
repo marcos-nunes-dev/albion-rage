@@ -12,21 +12,21 @@ export default async function Baixar() {
       <section className="hero">
         <div>
           <p className="eyebrow">Windows · versão {v?.latest ?? '—'}</p>
-          <h1>Baixar o Albion Recorder</h1>
+          <h1>Baixar o Albion Rage</h1>
           <p className="lead">
             Instale, entre com o Discord e deixe aberto enquanto joga. O app grava sozinho, entra na sessão do caller e envia as lutas no
             fim de cada combate. Quando sair uma versão nova, ele avisa e se atualiza com um clique.
           </p>
-          {v?.notes ? <p className="dim">Novidades: {v.notes}</p> : null}
+          {v?.notes ? <p className="muted">Novidades: {v.notes}</p> : null}
           <div className="actions">
             {v?.download_url ? (
-              <a className="btn primary" href={v.download_url}>
+              <a className="btn btn-primary btn-l" href={v.download_url}>
                 Baixar instalador
               </a>
             ) : (
-              <span className="pill warn">Instalador ainda não publicado</span>
+              <span className="pill tone-warn">Instalador ainda não publicado</span>
             )}
-            <a className="btn" href="https://npcap.com/#download" target="_blank" rel="noreferrer">
+            <a className="btn btn-ghost btn-l" href="https://npcap.com/#download" target="_blank" rel="noreferrer">
               Npcap (necessário)
             </a>
           </div>
@@ -36,7 +36,7 @@ export default async function Baixar() {
             <b>Instale o Npcap</b> com as opções padrão (o leitor de rede que o Windows não traz).
           </li>
           <li>
-            <b>Instale o Albion Recorder</b>. Se o Windows avisar &quot;editor desconhecido&quot;, clique em &quot;Mais informações&quot; →
+            <b>Instale o Albion Rage</b>. Se o Windows avisar &quot;editor desconhecido&quot;, clique em &quot;Mais informações&quot; →
             &quot;Executar assim mesmo&quot;.
           </li>
           <li>

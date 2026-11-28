@@ -21,6 +21,7 @@
   "devDependencies": {
     "@ang/albion": "workspace:*",
     "@ang/analysis": "workspace:*",
+    "@ang/brand": "workspace:*",
     "@ang/game-data": "workspace:*",
     "@ang/protocol": "workspace:*",
     "@ang/server": "workspace:*",
@@ -32,8 +33,8 @@
     "morphdom": "^2.7.8"
   },
   "build": {
-    "appId": "gg.albion.recorder",
-    "productName": "Albion Recorder",
+    "appId": "gg.albion.rage",
+    "productName": "Albion Rage",
     "directories": {
       "output": "release"
     },
@@ -80,9 +81,9 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Albion Recorder",
+      "shortcutName": "Albion Rage",
       "runAfterFinish": true,
-      "artifactName": "Albion-Recorder-Setup-${version}.${ext}"
+      "artifactName": "Albion-Rage-Setup-${version}.${ext}"
     }
   }
 }

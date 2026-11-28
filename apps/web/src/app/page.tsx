@@ -1,103 +1,111 @@
 import Link from 'next/link'
-import { type BattleRow, fmtDate, fmtDuration, recentBattles } from '../lib/battles'
+import { Guilds, Pill } from '../components/ui'
+import { fmtDate, fmtDuration, fmtNumber, recentBattles } from '../lib/battles'
 
 export const dynamic = 'force-dynamic'
-
-function Guilds({ b }: { b: BattleRow }) {
-  const guilds = b.summary.guilds.slice(0, 4)
-  if (!guilds.length) return <span className="dim">{b.summary.protectedSessions ? 'Protegida por senha' : '—'}</span>
-  return (
-    <span className="guilds">
-      {guilds.map((g) => (
-        <span key={g.name} className="guild">
-          <b>{g.name}</b> <span className="dim">{g.players}</span>
-        </span>
-      ))}
-      {b.summary.guilds.length > 4 ? <span className="dim">+{b.summary.guilds.length - 4}</span> : null}
-    </span>
-  )
-}
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string; p?: string; excluida?: string }> }) {
   const { q = '', p = '0', excluida } = await searchParams
   const page = Math.max(0, Number.parseInt(p, 10) || 0)
   const { battles, more } = await recentBattles(q, page)
+  const pageLink = (n: number) => `/?${new URLSearchParams({ ...(q ? { q } : {}), ...(n ? { p: String(n) } : {}) })}`
 
   return (
     <main>
-      <div className="head">
-        <div>
-          <p className="eyebrow">Batalhas recentes</p>
-          <h1>ZvZ gravadas pelas guildas</h1>
-          <p className="dim">
-            Cada batalha junta as gravações de quem estava com o Albion Recorder na luta. Quanto mais gente gravando, dos dois lados, mais
-            completo o relatório.
-          </p>
-        </div>
-        <form className="search-form" action="/">
-          <input name="q" type="search" defaultValue={q} placeholder="Guilda, aliança ou jogador" aria-label="Buscar batalhas" />
-          <button className="btn" type="submit">
+      <section className="intro">
+        <div className="intro-glow" />
+        <p className="eyebrow">Batalhas recentes</p>
+        <h1>O relatório de cada ZvZ, drop por drop</h1>
+        <p className="lead">
+          Cada batalha junta as gravações de quem estava com o Albion Rage na luta. Quanto mais gente gravando, dos dois lados, mais
+          completo o relatório.
+        </p>
+        <form className="search" action="/">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m15.5 15.5 5 5" />
+          </svg>
+          <input name="q" type="search" defaultValue={q} placeholder="Buscar guilda, aliança ou jogador" aria-label="Buscar batalhas" />
+          <button className="btn btn-primary" type="submit">
             Buscar
           </button>
         </form>
-      </div>
+      </section>
 
-      {excluida ? <p className="pill good notice">Sessão excluída: ela não aparece mais para ninguém.</p> : null}
-      <section className="card">
-        {battles.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Quando</th>
-                <th>Mapa</th>
-                <th>Guildas</th>
-                <th className="num">Jogadores</th>
-                <th className="num">Abates</th>
-                <th className="num">Duração</th>
-                <th className="num">Relatórios</th>
-              </tr>
-            </thead>
-            <tbody>
-              {battles.map((b) => (
-                <tr key={b.id}>
-                  <td>
-                    <Link className="row-link" href={`/batalhas/${b.id}`}>
-                      {fmtDate(b.startAt)}
-                    </Link>
-                  </td>
-                  <td>{b.cluster ?? '—'}</td>
-                  <td>
-                    <Guilds b={b} />
-                  </td>
-                  <td className="num">{b.summary.players || '—'}</td>
-                  <td className="num">{b.summary.kills || '—'}</td>
-                  <td className="num">{fmtDuration(b.summary.durationSeconds)}</td>
-                  <td className="num">
+      {excluida ? (
+        <p className="notice">
+          <Pill tone="good">Sessão excluída</Pill> ela não aparece mais para ninguém.
+        </p>
+      ) : null}
+
+      {battles.length ? (
+        <ol className="battles">
+          {battles.map((b, i) => (
+            <li key={b.id} style={{ ['--i' as string]: i }}>
+              <Link className="battle-row" href={`/batalhas/${b.id}`}>
+                <span className="battle-when">
+                  <b>{fmtDate(b.startAt)}</b>
+                  <span className="muted">{b.cluster ? `mapa ${b.cluster}` : 'mapa ?'}</span>
+                </span>
+                <span className="battle-guilds">
+                  {b.summary.guilds.length ? <Guilds guilds={b.summary.guilds} /> : <span className="muted">Protegida por senha</span>}
+                </span>
+                <span className="battle-num">
+                  <b>{fmtNumber(b.summary.players)}</b>
+                  <span>jogadores</span>
+                </span>
+                <span className="battle-num">
+                  <b>{fmtNumber(b.summary.kills)}</b>
+                  <span>abates</span>
+                </span>
+                <span className="battle-num">
+                  <b>{fmtDuration(b.summary.durationSeconds)}</b>
+                  <span>duração</span>
+                </span>
+                <span className="battle-num">
+                  <b>
                     {b.summary.sessions}
-                    {b.summary.protectedSessions ? <span className="dim"> · {b.summary.protectedSessions} 🔒</span> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="empty">
-            {q ? `Nenhuma batalha com "${q}".` : 'Nenhuma batalha ainda. Elas aparecem aqui quando alguém grava uma luta com o app.'}
+                    {b.summary.protectedSessions ? <small> · {b.summary.protectedSessions}🔒</small> : null}
+                  </b>
+                  <span>relatórios</span>
+                </span>
+                <span className="battle-go" aria-hidden="true">
+                  →
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="empty">
+          <h3>{q ? `Nenhuma batalha com "${q}"` : 'Nenhuma batalha ainda'}</h3>
+          <p>
+            {q
+              ? 'Tente o nome da guilda, da aliança ou de um jogador.'
+              : 'Elas aparecem aqui quando alguém grava uma luta com o app. Só entram batalhas de verdade: 10 jogadores ou mais.'}
           </p>
-        )}
-        <div className="pager">
+          {q ? null : (
+            <Link className="btn btn-primary" href="/baixar">
+              Baixar o app
+            </Link>
+          )}
+        </div>
+      )}
+
+      {page > 0 || more ? (
+        <nav className="pager" aria-label="Páginas">
           {page > 0 ? (
-            <Link className="btn small" href={`/?${new URLSearchParams({ q, p: String(page - 1) })}`}>
-              Mais recentes
+            <Link className="btn btn-ghost btn-s" href={pageLink(page - 1)}>
+              ← Mais recentes
             </Link>
           ) : null}
           {more ? (
-            <Link className="btn small" href={`/?${new URLSearchParams({ q, p: String(page + 1) })}`}>
-              Mais antigas
+            <Link className="btn btn-ghost btn-s" href={pageLink(page + 1)}>
+              Mais antigas →
             </Link>
           ) : null}
-        </div>
-      </section>
+        </nav>
+      ) : null}
     </main>
   )
 }

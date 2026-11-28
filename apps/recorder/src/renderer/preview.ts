@@ -1,5 +1,5 @@
 // The window without Electron: a simulated session, for design work and screenshots.
-// ?view=caller (default) | member | none | join | signin | update | required | comps
+// ?view=caller (default) | member | none | join | signin | update | required | comps | recordings
 
 import { type Comp, checkComp, parseComp } from '@ang/analysis'
 import { buildRoster, type RecorderPresence, rolesOf, type SessionInfo } from '@ang/session'
@@ -236,4 +236,5 @@ const api: RecorderApi = {
 }
 
 mount(document.getElementById('app') as HTMLElement, api)
-if (view === 'comps') setTimeout(() => (document.querySelector('[data-act=comps]') as HTMLElement | null)?.click(), 50)
+if (view === 'comps' || view === 'recordings')
+  setTimeout(() => (document.querySelector(`[data-act=nav][data-page=${view}]`) as HTMLElement | null)?.click(), 50)

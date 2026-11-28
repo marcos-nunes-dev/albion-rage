@@ -7,6 +7,7 @@
   },
   "include": ["src", "test", "scripts"],
   "references": [
+    { "path": "../../packages/brand" },
     { "path": "../../packages/protocol" },
     { "path": "../../packages/game-data" },
     { "path": "../../packages/albion" },

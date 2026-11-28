@@ -254,7 +254,7 @@ export class AppController {
     await this.refreshSession()
   }
 
-  /** A join link opened from the site or Discord (albion-recorder://join/<code>). */
+  /** A join link opened from the site or Discord (albion-rage://join/<code>). */
   offerJoin(codeOrLink: string): void {
     this.pendingJoin = codeOrLink
     this.emit()

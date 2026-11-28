@@ -5,5 +5,5 @@
     "outDir": "dist/types"
   },
   "include": ["src"],
-  "references": [{ "path": "../analysis" }]
+  "references": [{ "path": "../brand" }, { "path": "../analysis" }]
 }

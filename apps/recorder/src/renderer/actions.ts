@@ -1,0 +1,191 @@
+// What each data-act does. Handlers get the element, the current state and the window helpers.
+
+import { inviteText } from '@ang/session'
+import type { AppState, RecorderApi } from '../shared/api'
+import { mySignal, type Page, type Ui } from './state'
+import { getList, newComp, newRole } from './views/comp-editor'
+
+export interface ActionKit {
+  api: RecorderApi
+  ui: Ui
+  openDraft: () => import('./state').OpenDraft
+  render(): void
+  toast(text: string): void
+  run(task: () => Promise<unknown>): Promise<void>
+}
+
+type Handler = (el: HTMLElement, s: AppState, k: ActionKit) => void
+
+/** A click arms the button ("Confirmar?"); a second click within 3 s confirms. */
+function confirmTwice(el: HTMLElement): boolean {
+  if (el.dataset.armed === '1') return true
+  el.dataset.armed = '1'
+  el.classList.add('armed')
+  const label = el.querySelector('span') ?? el
+  const original = label.textContent
+  label.textContent = 'Confirmar?'
+  setTimeout(() => {
+    el.dataset.armed = ''
+    el.classList.remove('armed')
+    label.textContent = original
+  }, 3000)
+  return false
+}
+
+const signalTarget = (t: string): t is 'attack' | 'defense' => t === 'attack' || t === 'defense'
+
+export const ACTIONS: Record<string, Handler> = {
+  nav: (el, _s, k) => {
+    k.ui.page = el.dataset.page as Page
+    k.ui.error = null
+    if (k.ui.page === 'comps' && !k.ui.catalog)
+      void k.api.catalog().then((c) => {
+        k.ui.catalog = c
+        k.render()
+      })
+    k.render()
+  },
+  'sign-in': (_el, _s, k) => void k.run(() => k.api.signIn()),
+  'sign-out': (el, _s, k) => {
+    if (confirmTwice(el)) void k.run(() => k.api.signOut())
+  },
+  update: (_el, _s, k) => void k.run(() => k.api.installUpdate()),
+  open: (_el, _s, k) =>
+    void k.run(async () => {
+      await k.api.openSession(k.openDraft())
+      k.ui.open = null
+      k.toast('Sessão aberta: compartilhe o link.')
+    }),
+  join: (_el, _s, k) =>
+    void k.run(async () => {
+      try {
+        await k.api.joinSession(k.ui.join.code, k.ui.join.password || undefined)
+        k.ui.join = { code: '', password: '', needsPassword: false }
+        k.toast('Você entrou na sessão.')
+      } catch (error) {
+        if (/senha/i.test((error as Error).message)) k.ui.join.needsPassword = true
+        throw error
+      }
+    }),
+  'dismiss-join': (_el, _s, k) => {
+    k.ui.join = { code: '', password: '', needsPassword: false }
+    void k.run(() => k.api.dismissJoin())
+  },
+  leave: (el, _s, k) => {
+    if (confirmTwice(el)) void k.run(() => k.api.leaveSession())
+  },
+  role: (el, _s, k) => {
+    const d = el.dataset
+    void k.run(() => k.api.setRole(d.name as string, d.role as 'caller' | 'subCaller' | 'defense', d.on === '1'))
+  },
+  remove: (el, _s, k) => {
+    if (confirmTwice(el)) void k.run(() => k.api.removePlayer(el.dataset.user as string))
+  },
+  renew: (el, _s, k) => {
+    if (confirmTwice(el)) void k.run(() => k.api.renewCode().then(() => k.toast('Código novo: o anterior não funciona mais.')))
+  },
+  close: (el, _s, k) => {
+    if (confirmTwice(el)) void k.run(() => k.api.closeSession())
+  },
+  delete: (el, _s, k) => {
+    if (confirmTwice(el)) void k.run(() => k.api.deleteSession().then(() => k.toast('Sessão excluída do site.')))
+  },
+  copy: (el, _s, k) => {
+    el.classList.remove('copied')
+    void el.offsetWidth // restart the animation
+    el.classList.add('copied')
+    void k.api.copy(el.dataset.text as string).then(() => k.toast('Copiado.'))
+  },
+  invite: (_el, s, k) => {
+    const v = s.session
+    if (!v?.code || !v.link) return
+    void k.api.copy(inviteText(v.link, v.code, v.roster?.withoutApp ?? [])).then(() => k.toast('Convite copiado: cole no Discord.'))
+  },
+  key: (el, s, k) => {
+    const target = el.dataset.target as string
+    k.ui.capturing = target
+    k.render()
+    void k.api.captureKey().then((key) => {
+      k.ui.capturing = null
+      if (key && target === 'open') k.openDraft().dropKey = key
+      const v = s.session
+      if (key && signalTarget(target) && v) void k.run(() => k.api.setMySignal(target, mySignal(v, target).slot, key))
+      k.render()
+    })
+  },
+  'clear-key': (el, s, k) => {
+    const target = el.dataset.target as string
+    const v = s.session
+    if (target === 'open') k.openDraft().dropKey = null
+    else if (v && signalTarget(target)) void k.run(() => k.api.setMySignal(target, mySignal(v, target).slot, null))
+    k.render()
+  },
+  save: (_el, _s, k) =>
+    void k.run(async () => {
+      const files = await k.api.saveNow()
+      k.toast(files.length ? `${files.length} arquivo(s) salvos.` : 'Nada gravado ainda.')
+    }),
+  folder: (_el, _s, k) => void k.api.openFolder(),
+
+  // --- comps ---------------------------------------------------------------------------------------
+  'comp-edit': (el, s, k) => {
+    const entry = s.comps.find((c) => c.name === el.dataset.name)
+    if (!entry) return
+    k.ui.compDraft = structuredClone(entry.comp)
+    if (entry.source === 'template') k.ui.compDraft.name = `${entry.name} (minha)`
+    k.ui.compPrevious = entry.source === 'mine' ? entry.name : null
+    k.ui.error = null
+    k.render()
+  },
+  'comp-new': (_el, _s, k) => {
+    k.ui.compDraft = newComp()
+    k.ui.compPrevious = null
+    k.render()
+  },
+  'comp-save': (_el, _s, k) => {
+    const draft = k.ui.compDraft
+    if (!draft) return
+    void k.run(async () => {
+      await k.api.saveComp(draft, k.ui.compPrevious ?? undefined)
+      k.ui.compPrevious = draft.name
+      k.toast('Comp salva neste PC.')
+    })
+  },
+  'comp-delete': (el, _s, k) => {
+    if (!confirmTwice(el)) return
+    void k.run(async () => {
+      await k.api.deleteComp(el.dataset.name as string)
+      k.ui.compDraft = null
+      k.ui.compPrevious = null
+    })
+  },
+  'comp-import': (_el, _s, k) =>
+    void k.run(async () => {
+      const name = await k.api.importComp()
+      if (name) k.toast(`Comp "${name}" importada.`)
+    }),
+  'comp-export': (el, _s, k) =>
+    void k.run(async () => {
+      if (await k.api.exportComp(el.dataset.name as string)) k.toast('Comp exportada: envie o arquivo para quem quiser usar.')
+    }),
+  'role-add': (el, _s, k) => {
+    if (!k.ui.compDraft) return
+    newRole(k.ui.compDraft, el.dataset.kind as 'attack' | 'defense')
+    k.render()
+  },
+  'role-del': (el, _s, k) => {
+    const draft = k.ui.compDraft
+    if (!draft) return
+    const list = el.dataset.kind === 'attack' ? draft.attack.roles : draft.defense.roles
+    const [removed] = list.splice(Number(el.dataset.index), 1)
+    // the anchor must stay a real role
+    if (removed && el.dataset.kind === 'attack' && draft.attack.anchorRole === removed.id)
+      draft.attack.anchorRole = draft.attack.roles.at(-1)?.id ?? ''
+    k.render()
+  },
+  'chip-del': (el, _s, k) => {
+    if (!k.ui.compDraft) return
+    getList(k.ui.compDraft, el.dataset.path as string)?.splice(Number(el.dataset.index), 1)
+    k.render()
+  },
+}

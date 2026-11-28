@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BRAND } from '@ang/brand'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { fetchVersion } from '@ang/server'
 import { SupabaseTransport } from '@ang/session/supabase'
@@ -93,13 +94,13 @@ function siteUrl(): string {
   return 'http://127.0.0.1:3100'
 }
 
-/** Session links open the app: albion-recorder://join/<code> (the site's /s/<code> page uses it). */
-const PROTOCOL = 'albion-recorder'
+/** Session links open the app: albion-rage://join/<code> (the site's /s/<code> page uses it). */
+const PROTOCOL = BRAND.protocol
 const joinLinkIn = (argv: string[]) => argv.find((a) => a.startsWith(`${PROTOCOL}://`)) ?? null
 
 // Development only: several app instances side by side (one per test player).
 if (!app.isPackaged && process.env.ANG_PROFILE)
-  app.setPath('userData', join(app.getPath('appData'), `Albion Recorder ${process.env.ANG_PROFILE}`))
+  app.setPath('userData', join(app.getPath('appData'), `${BRAND.name} ${process.env.ANG_PROFILE}`))
 
 if (!app.requestSingleInstanceLock()) app.quit()
 if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL)
@@ -132,7 +133,7 @@ app.whenReady().then(async () => {
   controller = new AppController({
     gd,
     settings,
-    recordingsDir: (!app.isPackaged && process.env.ANG_RECORDINGS_DIR) || join(app.getPath('documents'), 'Albion Recorder'),
+    recordingsDir: (!app.isPackaged && process.env.ANG_RECORDINGS_DIR) || join(app.getPath('documents'), BRAND.name),
     helper: helperCommand(resources, repoRoot),
     appVersion: APP_VERSION,
     comps,
@@ -155,10 +156,13 @@ app.whenReady().then(async () => {
       height: 780,
       minWidth: 860,
       minHeight: 600,
-      title: 'Albion Recorder',
+      title: BRAND.name,
       icon,
-      backgroundColor: '#14161c',
+      backgroundColor: '#0e1015',
       autoHideMenuBar: true,
+      // Blitz-like window: the page draws the title bar, Windows keeps its buttons on top of it.
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#0e1015', symbolColor: '#b0b3ba', height: 52 },
       webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
     })
     void window.loadFile(join(here, 'renderer', 'index.html'))
@@ -175,7 +179,7 @@ app.whenReady().then(async () => {
   }
 
   tray = new Tray(icon)
-  tray.setToolTip('Albion Recorder: gravando em segundo plano')
+  tray.setToolTip(`${BRAND.name}: gravando em segundo plano`)
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Abrir', click: show },

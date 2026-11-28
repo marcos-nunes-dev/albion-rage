@@ -1,9 +1,17 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { battle, fmtDate, fmtDuration } from '../../../lib/battles'
+import { Guilds, hue, Stat } from '../../../components/ui'
+import { battle, fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { SessionReport } from '../../session-report'
 
 export const dynamic = 'force-dynamic'
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const found = await battle((await params).id)
+  const names = found?.battle.summary.guilds.slice(0, 2).map((g) => g.name) ?? []
+  return { title: names.length ? names.join(' × ') : 'Batalha' }
+}
 
 export default async function Batalha({
   params,
@@ -18,30 +26,38 @@ export default async function Batalha({
   if (!found) notFound()
   const { battle: b, sessions } = found
   const current = sessions.find((x) => x.id === s) ?? sessions[0]
+  const [first, second] = b.summary.guilds
 
   return (
     <main>
-      <div className="head">
-        <div>
-          <p className="eyebrow">
-            {fmtDate(b.startAt)} · {b.cluster ?? 'mapa desconhecido'} · {fmtDuration(b.summary.durationSeconds)}
-          </p>
-          <h1>
-            {b.summary.guilds.length
-              ? b.summary.guilds
-                  .slice(0, 3)
-                  .map((g) => g.name)
-                  .join(' × ')
-              : 'Batalha'}
+      <Link className="back" href="/">
+        ← Todas as batalhas
+      </Link>
+      <section className="battle-hero">
+        <p className="eyebrow">
+          {fmtDate(b.startAt)} · {b.cluster ? `mapa ${b.cluster}` : 'mapa desconhecido'}
+        </p>
+        {first ? (
+          <h1 className="versus">
+            <span style={{ ['--h' as string]: hue(first.name) }}>{first.name}</span>
+            {second ? (
+              <>
+                <i>×</i>
+                <span style={{ ['--h' as string]: hue(second.name) }}>{second.name}</span>
+              </>
+            ) : null}
+            {b.summary.guilds.length > 2 ? <small>+{b.summary.guilds.length - 2}</small> : null}
           </h1>
-          <p className="dim">
-            {b.summary.players} jogadores · {b.summary.kills} abates · {b.summary.phases} fases de luta
-          </p>
+        ) : (
+          <h1>Batalha protegida</h1>
+        )}
+        <div className="stats">
+          <Stat value={fmtNumber(b.summary.players)} label="jogadores" />
+          <Stat value={fmtNumber(b.summary.kills)} label="abates" tone="primary" />
+          <Stat value={fmtDuration(b.summary.durationSeconds)} label="duração" />
+          <Stat value={b.summary.phases} label="fases de luta" />
         </div>
-        <Link className="btn" href="/">
-          Todas as batalhas
-        </Link>
-      </div>
+      </section>
 
       {b.summary.guilds.length ? (
         <section className="card guild-table">
@@ -59,9 +75,9 @@ export default async function Batalha({
               {b.summary.guilds.map((g) => (
                 <tr key={g.name}>
                   <td>
-                    <b>{g.name}</b>
+                    <Guilds guilds={[g]} />
                   </td>
-                  <td className="dim">{g.alliance || '—'}</td>
+                  <td className="muted">{g.alliance || '—'}</td>
                   <td className="num">{g.players}</td>
                   <td className="num">{g.kills}</td>
                   <td className="num">{g.deaths}</td>
@@ -72,20 +88,23 @@ export default async function Batalha({
         </section>
       ) : null}
 
+      <div className="tabs-head">
+        <h2>Relatórios</h2>
+        <p className="muted small">
+          Cada aba é a sessão de um caller: as gravações de quem entrou pelo link dele, analisadas com a comp e as calls dele.
+        </p>
+      </div>
       <nav className="tabs" aria-label="Relatórios desta batalha">
         {sessions.map((x) => (
-          <Link key={x.id} href={`/batalhas/${id}?s=${x.id}`} className={x.id === current?.id ? 'tab on' : 'tab'}>
-            <b>{x.caller ?? x.openedBy}</b>
-            <span className="dim">
-              {x.comp}
-              {x.protected ? ' · 🔒' : ''}
-            </span>
+          <Link key={x.id} href={`/batalhas/${id}?s=${x.id}`} className={x.id === current?.id ? 'tab on' : 'tab'} scroll={false}>
+            <b>
+              {x.protected ? '🔒 ' : ''}
+              {x.caller ?? x.openedBy}
+            </b>
+            <span>{x.comp}</span>
           </Link>
         ))}
       </nav>
-      <p className="dim small">
-        Cada aba é a sessão de um caller: as gravações de quem entrou pelo link dele, analisadas com a comp e as calls dele.
-      </p>
 
       {current ? <SessionReport id={current.id} back={`/batalhas/${id}?s=${current.id}`} error={erro} /> : null}
     </main>

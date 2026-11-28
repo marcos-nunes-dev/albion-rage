@@ -190,5 +190,5 @@ function countBy(values: string[]): Map<string, number> {
 /** Message the caller pastes on Discord to call more recorders. */
 export function inviteText(link: string, code: string, names: string[]): string {
   const who = names.length ? `${names.map((n) => `@${n}`).join(' ')} ` : ''
-  return `${who}entra na sessão de gravação: ${link} (código ${code}). Precisa do Albion Recorder aberto com o jogo.`
+  return `${who}entra na sessão de gravação: ${link} (código ${code}). Precisa do Albion Rage aberto com o jogo.`
 }

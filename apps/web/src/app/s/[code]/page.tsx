@@ -1,3 +1,4 @@
+import { BRAND } from '@ang/brand'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -19,19 +20,19 @@ export default async function Entrar({ params }: { params: Promise<{ code: strin
           {code ? (
             <>
               <p className="lead">
-                Com o Albion Recorder instalado, este link coloca você na sessão. Suas lutas são gravadas e enviadas sozinhas para o
-                relatório do caller.
+                Com o Albion Rage instalado, este link coloca você na sessão. Suas lutas são gravadas e enviadas sozinhas para o relatório
+                do caller.
               </p>
               <p className="code-big">{code}</p>
               <div className="actions">
-                <a className="btn primary" href={`albion-recorder://join/${code}`}>
-                  Abrir no Albion Recorder
+                <a className="btn btn-primary btn-l" href={`${BRAND.protocol}://join/${code}`}>
+                  Abrir no Albion Rage
                 </a>
-                <Link className="btn" href="/baixar">
+                <Link className="btn btn-ghost btn-l" href="/baixar">
                   Ainda não tenho o app
                 </Link>
               </div>
-              <p className="dim">Se o app não abrir, cole o código acima em &quot;Entrar numa sessão&quot;.</p>
+              <p className="muted">Se o app não abrir, cole o código acima em &quot;Entrar numa sessão&quot;.</p>
             </>
           ) : (
             <p className="lead">Este link não tem um código de sessão válido. Peça o link de novo ao caller.</p>
@@ -42,7 +43,7 @@ export default async function Entrar({ params }: { params: Promise<{ code: strin
             <b>Instale o app</b> (uma vez só) e entre com o Discord.
           </li>
           <li>
-            <b>Clique em &quot;Abrir no Albion Recorder&quot;.</b> Se a sessão tiver senha, o app pede.
+            <b>Clique em &quot;Abrir no Albion Rage&quot;.</b> Se a sessão tiver senha, o app pede.
           </li>
           <li>
             <b>Jogue normalmente.</b> O caller vê no painel dele que você está gravando.

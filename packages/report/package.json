@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@ang/analysis": "workspace:*",
+    "@ang/brand": "workspace:*",
     "echarts": "^6.1.0"
   },
   "scripts": {

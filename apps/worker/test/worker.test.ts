@@ -99,7 +99,19 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       .select('summary, search')
       .eq('id', [...battles][0] as string)
       .single()
-    expect(battle?.summary).toMatchObject({ sessions: 3, protectedSessions: 1 })
+    // other sessions of the local database may have recorded the same synthetic fight: count relative to them
+    const visible = async () => {
+      const { data } = await db
+        .from('battle_sessions')
+        .select('sessions!inner(protected, deleted_at)')
+        .eq('battle_id', [...battles][0] as string)
+        .is('sessions.deleted_at', null)
+      const rows = (data ?? []).map((r) => r.sessions as unknown as { protected: boolean })
+      return { sessions: rows.length, protectedSessions: rows.filter((r) => r.protected).length }
+    }
+    const before = await visible()
+    expect(before.sessions).toBeGreaterThanOrEqual(3)
+    expect(battle?.summary).toMatchObject(before)
     expect(battle?.summary.players).toBeGreaterThanOrEqual(10)
     expect(battle?.search).toContain('sliced')
 
@@ -114,7 +126,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       .select('summary')
       .eq('id', [...battles][0] as string)
       .single()
-    expect(after?.summary).toMatchObject({ sessions: 2, protectedSessions: 0 })
+    expect(after?.summary).toMatchObject({ sessions: before.sessions - 1, protectedSessions: before.protectedSessions - 1 })
 
     // up to date: nothing to do on the next pass
     expect((await runOnce(db, gd, loadComps())).filter((o) => ([a, b, c] as string[]).includes(o.sessionId))).toEqual([])

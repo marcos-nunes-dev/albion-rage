@@ -12,6 +12,7 @@ import {
   type PhaseReport,
   type PlayerReport,
 } from '@ang/analysis'
+import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
 /** What the report says about each input file (CLI inputs fit it as they are). */
 export interface ReportSource {
   file: string
@@ -136,15 +137,15 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Debrief da luta · ${esc(report.comp)}</title>
+<title>${esc(report.comp)} · Albion Rage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="${GOOGLE_FONTS_URL}" rel="stylesheet">
 <style>${CSS}</style>
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="brand-mark"></span>${esc(report.comp)} <span class="sep">/</span> <span class="brand-sub">Debrief</span></div>
+  <div class="brand">${logoSvg(22)}<span>Albion <span class="brand-sub">Rage</span></span> <span class="sep">/</span> ${esc(report.comp)}</div>
   ${fights.length ? FINDER : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
@@ -880,24 +881,24 @@ const CLIENT_JS = String.raw`
 
 const CSS = `
 :root{
-  --font-display:"Chakra Petch","Bahnschrift","Segoe UI",sans-serif;
-  --font-body:"Barlow","Segoe UI",system-ui,sans-serif;
-  --bg:oklch(0.17 0.014 262);--bg-2:oklch(0.19 0.015 262);--surface:oklch(0.215 0.016 262);--surface-2:oklch(0.25 0.017 262);
-  --line:oklch(0.34 0.018 262);--grid:oklch(0.27 0.015 262);
-  --text:oklch(0.95 0.008 262);--text-2:oklch(0.80 0.014 262);--text-3:oklch(0.63 0.016 262);
-  --accent:oklch(0.80 0.12 82);
-  --good:#2fbf4f;--warn:#fab219;--bad:#f06262;--neutral:oklch(0.63 0.016 262);
-  --series-1:#3987e5;--series-2:#d95926;
-  --radius:10px;--cut:10px;
+  --font-display:'Saira','Bahnschrift','Segoe UI',sans-serif;
+  --font-body:'Figtree','Segoe UI',system-ui,sans-serif;
+  --bg:#0e1015;--bg-2:#13161c;--surface:#181b22;--surface-2:#1f232b;
+  --line:#2c3039;--grid:#22262e;
+  --text:#f3f4f6;--text-2:#b0b3ba;--text-3:#7d818b;
+  --accent:#ff2b5e;
+  --good:#2ee6d6;--warn:#f6c46a;--bad:#ff5a3c;--neutral:#7d818b;
+  --series-1:#3ea6ff;--series-2:#ff7a45;
+  --radius:12px;--cut:10px;
   color-scheme:dark;
 }
 :root[data-theme="light"]{
-  --bg:oklch(0.965 0.006 85);--bg-2:oklch(0.945 0.007 85);--surface:oklch(0.99 0.003 85);--surface-2:oklch(0.95 0.006 85);
-  --line:oklch(0.85 0.01 262);--grid:oklch(0.92 0.008 262);
-  --text:oklch(0.22 0.02 262);--text-2:oklch(0.38 0.02 262);--text-3:oklch(0.52 0.018 262);
-  --accent:oklch(0.62 0.13 75);
-  --good:#0a8a0a;--warn:#a86a00;--bad:#c22f2f;--neutral:oklch(0.52 0.018 262);
-  --series-1:#2a78d6;--series-2:#eb6834;
+  --bg:#f4f5f8;--bg-2:#eceef2;--surface:#ffffff;--surface-2:#f0f1f5;
+  --line:#d6d9e0;--grid:#e6e8ee;
+  --text:#14161c;--text-2:#3d414b;--text-3:#646874;
+  --accent:#d90036;
+  --good:#00897e;--warn:#9a6400;--bad:#c8361c;--neutral:#646874;
+  --series-1:#1f6fc4;--series-2:#d25a1c;
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -914,7 +915,7 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px clamp(16px,4vw,48px);
   background:color-mix(in oklch,var(--bg) 86%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--grid)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px}
-.brand-mark{width:14px;height:14px;background:var(--accent);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.brand svg{display:block}
 .brand .sep{color:var(--text-3)}.brand-sub{color:var(--accent)}
 .theme-toggle{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);background:transparent;border:1px solid var(--line);
   padding:6px 12px;border-radius:6px;cursor:pointer}

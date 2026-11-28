@@ -35,7 +35,7 @@ export default async function Sessao({
             {s.comp} · {fmtDate(s.opened_at)}
           </p>
           <h1>Sessão de {s.caller ?? s.opener_character}</h1>
-          <p className="dim">Ainda sem batalha grande o bastante para a lista pública (10+ jogadores).</p>
+          <p className="muted">Ainda sem batalha grande o bastante para a lista pública (10+ jogadores).</p>
         </div>
       </div>
       <SessionReport id={id} back={`/sessoes/${id}`} error={erro} />

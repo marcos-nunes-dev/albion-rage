@@ -1,0 +1,225 @@
+// The session page: sign in, open or join a session, then the caller's or the member's view.
+
+import { BRAND } from '@ang/brand'
+import { ROLE_LABEL } from '@ang/session'
+import type { SessionView } from '../../shared/api'
+import { alert, button, card, emptyState, facts, hint, pill } from '../lib/components'
+import { clock, esc, when } from '../lib/html'
+import { icon } from '../lib/icons'
+import { CAPTURE_STATUS, type Ctx, mySignal, slotOptions } from '../state'
+import { roster } from './roster'
+
+export function sessionPage(c: Ctx): string {
+  const { s } = c
+  if (s.server === 'unconfigured') {
+    return emptyState('Sessões indisponíveis', 'Esta é uma versão de desenvolvimento, sem servidor. A gravação funciona normalmente.')
+  }
+  if (!s.account) return signIn(c)
+  const v = s.session
+  if (!v) {
+    const offline =
+      s.server === 'error' ? alert(`Sem conexão com o servidor${s.serverError ? `: ${s.serverError}` : ''}. A gravação continua.`) : ''
+    if (s.pendingJoin) return `${offline}<div class="grid-main">${joinCard(c, true)}${youCard(c)}</div>`
+    return `${offline}<div class="grid-main"><div class="stack">${openCard(c)}${joinCard(c, false)}</div>${youCard(c)}</div>`
+  }
+  return v.myRoles.includes('caller') ? callerView(c, v) : memberView(c, v)
+}
+
+function signIn({ s }: Ctx): string {
+  return `<div class="hero">
+    <div class="hero-glow"></div>
+    <p class="eyebrow">Bem-vindo ao ${BRAND.name}</p>
+    <h2 class="hero-title">Entre com o Discord e grave as lutas do seu grupo</h2>
+    <p class="lead">Uma vez só. É o que permite abrir sessões, entrar nelas e enviar as gravações. As batalhas ficam públicas no site, ou protegidas por senha se o caller quiser.</p>
+    <div class="actions"><button type="button" class="btn btn-discord" data-act="sign-in" ${s.signingIn ? 'disabled' : ''}>${icon('discord', 20)}<span>${
+      s.signingIn ? 'Continue no navegador…' : 'Entrar com Discord'
+    }</span></button></div>
+    ${hint('A gravação já funciona sem login: ela fica só no seu PC até você entrar numa sessão.')}
+  </div>`
+}
+
+export function youCard({ s }: Ctx): string {
+  const cap = s.capture
+  const st = CAPTURE_STATUS[cap.status] ?? { label: cap.status, hint: '', tone: 'warn' as const }
+  const who = cap.character
+  const note =
+    st.hint ||
+    (!who && cap.status === 'recording' ? 'Troque de mapa (ou relogue) para o app detectar seu personagem.' : '') ||
+    (cap.helper === 'searching' ? 'Procurando o tráfego do jogo nas placas de rede…' : '')
+  return card(
+    `<div class="you-name">${who ? esc(who.name) : '<span class="muted">personagem não detectado</span>'}</div>
+    ${facts([
+      ['Guilda', who?.guild ? esc(who.guild) : '—'],
+      ['Aliança', who?.alliance ? esc(who.alliance) : '—'],
+      ['Mapa', cap.cluster ? esc(cap.cluster) : '—'],
+      ['Pacotes', cap.packets.toLocaleString('pt-BR')],
+    ])}
+    ${when(note, () => hint(esc(note), cap.status === 'recording' ? 'muted' : 'warn'))}
+    ${when(cap.error && cap.status !== 'recording', () => hint(esc(cap.error), 'bad'))}`,
+    { cls: 'you', eyebrow: 'Você' },
+  )
+}
+
+function openCard(c: Ctx): string {
+  const { s } = c
+  const d = c.openDraft()
+  const noChar = !s.capture.character
+  const hasPasswords = !!(d.sessionPassword || d.callerPassword)
+  return card(
+    `<form class="form" autocomplete="off">
+      <label class="field"><span>Comp</span>
+        <div class="field-row"><select name="open-comp">${s.comps
+          .map((x) => `<option ${x.name === d.comp ? 'selected' : ''}>${esc(x.name)}</option>`)
+          .join('')}</select>${button({ act: 'nav', label: 'Editar comps', icon: 'comps', small: true, attrs: { page: 'comps' } })}</div>
+      </label>
+      <fieldset class="field"><legend>Seu sinal de drop</legend>
+        <div class="field-row">
+          <label class="field inline"><span>Skill</span><select name="open-slot">${slotOptions(d.dropSlot)}</select></label>
+          ${keyField(c, 'open', d.dropKey)}
+        </div>
+        ${hint('Usar essa skill (com qualquer arma) ou apertar a tecla marca um <b>provável drop</b>: forte indício, não verdade. A tecla funciona mesmo com o Discord silenciado.')}
+      </fieldset>
+      <details class="disclosure" ${hasPasswords ? 'open' : ''}>
+        <summary>${icon('lock', 15)}<span>Senhas</span><span class="muted small">opcional</span></summary>
+        <div class="disclosure-body">
+          <label class="field"><span>Senha da sessão</span><input name="session-password" type="password" autocomplete="new-password" value="${esc(
+            d.sessionPassword,
+          )}" placeholder="vazio = sessão aberta"></label>
+          ${hint('Pedida para entrar na sessão e para ver o relatório completo no site.')}
+          <label class="field"><span>Senha do caller</span><input name="caller-password" type="password" autocomplete="new-password" value="${esc(
+            d.callerPassword,
+          )}"></label>
+          ${hint('Também libera o relatório e permite excluí-lo do site depois (some para todos; os dados ficam guardados).')}
+        </div>
+      </details>
+      <div class="actions">${button({ act: 'open', label: 'Abrir sessão', variant: 'primary', icon: 'bolt', disabled: noChar })}</div>
+      ${when(noChar, () => hint('Entre no jogo: o caller é o seu personagem.', 'warn'))}
+    </form>`,
+    { eyebrow: 'Caller', title: 'Abrir sessão', cls: 'enter' },
+  )
+}
+
+function joinCard({ s, ui }: Ctx, fromLink: boolean): string {
+  const j = ui.join
+  return card(
+    `<form class="form" autocomplete="off">
+      <label class="field"><span>Código ou link</span><input class="input-code" name="join-code" value="${esc(
+        j.code || s.pendingJoin || '',
+      )}" placeholder="K7QX-2MZ" spellcheck="false"></label>
+      ${when(
+        j.needsPassword,
+        () =>
+          `<label class="field reveal"><span>Senha da sessão</span><input name="join-password" type="password" value="${esc(j.password)}" autofocus></label>`,
+      )}
+      <div class="actions">${button({ act: 'join', label: 'Entrar', variant: fromLink ? 'primary' : 'ghost', icon: 'users' })}${
+        fromLink ? button({ act: 'dismiss-join', label: 'Agora não', variant: 'subtle' }) : ''
+      }</div>
+      ${hint('Peça o link ao caller. Dentro da sessão o app envia suas gravações sozinho no fim de cada luta.')}
+    </form>`,
+    {
+      eyebrow: fromLink ? 'Convite' : 'Jogador',
+      title: fromLink ? 'Entrar na sessão do link' : 'Entrar numa sessão',
+      cls: fromLink ? 'enter highlight' : 'enter',
+    },
+  )
+}
+
+function keyField({ s, ui }: Ctx, target: string, key: string | null): string {
+  const body =
+    ui.capturing === target
+      ? '<span class="kbd kbd-wait">Pressione a tecla…</span>'
+      : key
+        ? `<span class="kbd">${esc(key)}</span>${button({ act: 'clear-key', label: 'remover', variant: 'link', small: true, attrs: { target } })}`
+        : button({ act: 'key', label: 'Definir tecla', icon: 'key', small: true, disabled: !s.capture.keyHook, attrs: { target } })
+  return `<div class="field inline"><span>Tecla</span><div class="field-row">${body}</div></div>`
+}
+
+function signalCard(c: Ctx, v: SessionView, role: 'attack' | 'defense'): string {
+  const sig = mySignal(v, role)
+  const last = c.s.lastSignal
+  const flash = !!last && last.kind === role && Date.now() - last.at < 4000
+  return card(
+    `<div class="field-row">
+      <label class="field inline"><span>Skill</span><select name="my-slot" data-role="${role}">${slotOptions(sig.slot)}</select></label>
+      ${keyField(c, role, sig.key)}
+    </div>
+    ${hint(
+      role === 'attack'
+        ? 'Quando você usar essa skill ou apertar a tecla, o app marca um provável drop.'
+        : 'Use a skill da sua reação (ex.: Demon Armor na armadura) ou uma tecla: o app marca o momento da defesa.',
+    )}`,
+    {
+      cls: `signal ${flash ? 'flash' : ''}`,
+      eyebrow: role === 'attack' ? 'Ataque' : 'Defesa',
+      title: `${icon(role === 'attack' ? 'sword' : 'shield', 18)} ${role === 'attack' ? 'Seu sinal de drop' : 'Seu sinal de defesa'}`,
+      aside: `<span class="signal-flash" aria-live="polite">${flash ? (role === 'attack' ? 'Call registrada' : 'Defesa marcada') : ''}</span>`,
+    },
+  )
+}
+
+function callerView(c: Ctx, v: SessionView): string {
+  const info = v.info
+  const subs = info.callers.filter((x) => x.name !== info.caller).map((x) => x.name)
+  return `<section class="session-hero enter">
+      <div class="session-hero-main">
+        <p class="eyebrow">${esc(info.comp)} · aberta às ${clock(info.openedAt)}</p>
+        <h2>${icon('crown', 22)} Você é o caller</h2>
+        <div class="role-line">
+          ${subs.length ? pill(`Sub-callers: ${subs.join(', ')}`, 'info') : pill('Sem sub-callers')}
+          ${info.defenseCallers.length ? pill(`Defesa: ${info.defenseCallers.map((x) => x.name).join(', ')}`, 'good') : pill('Sem callers de defesa')}
+        </div>
+      </div>
+      <div class="share">
+        <p class="eyebrow">Código da sessão</p>
+        <button type="button" class="code-big" data-act="copy" data-text="${esc(v.code ?? '')}" title="Copiar código">${esc(v.code ?? '…')}</button>
+        <div class="actions">
+          ${button({ act: 'copy', label: 'Copiar link', variant: 'primary', icon: 'link', small: true, attrs: { text: v.link ?? '' } })}
+          ${button({ act: 'renew', label: 'Novo código', icon: 'refresh', small: true, title: 'Se o link vazou: o antigo deixa de funcionar' })}
+        </div>
+      </div>
+    </section>
+    <div class="grid-2">
+      ${signalCard(c, v, 'attack')}
+      ${v.myRoles.includes('defense') ? signalCard(c, v, 'defense') : sessionActions()}
+    </div>
+    ${v.roster ? roster(c, v.roster) : ''}
+    ${v.myRoles.includes('defense') ? sessionActions() : ''}`
+}
+
+function sessionActions(): string {
+  return card(
+    `<p class="small muted">Encerrar para de receber gravações; o relatório fica no site. Excluir tira a sessão do site para todos (os dados ficam guardados).</p>
+    <div class="actions">
+      ${button({ act: 'close', label: 'Encerrar sessão', icon: 'x' })}
+      ${button({ act: 'delete', label: 'Excluir do site', variant: 'danger', icon: 'trash' })}
+    </div>`,
+    { eyebrow: 'Sessão', title: 'Encerrar' },
+  )
+}
+
+function memberView(c: Ctx, v: SessionView): string {
+  const info = v.info
+  const subs = info.callers.filter((x) => x.name !== info.caller).map((x) => x.name)
+  return `<section class="session-hero member enter">
+      <div class="session-hero-main">
+        <p class="eyebrow">${esc(info.comp)} · aberta às ${clock(info.openedAt)}</p>
+        <h2>Gravando para ${esc(info.caller ?? info.openedBy)}</h2>
+        <p class="lead">${
+          v.myRoles.length
+            ? `Seu papel: <b>${v.myRoles.map((r) => ROLE_LABEL[r]).join(', ')}</b>. Configure seu sinal abaixo.`
+            : 'Pode minimizar: fechar a janela mantém o app gravando na bandeja, perto do relógio.'
+        }</p>
+        ${facts([
+          ['Caller', esc(info.caller ?? '—')],
+          ['Sub-callers', esc(subs.join(', ') || '—')],
+          ['Defesa', esc(info.defenseCallers.map((x) => x.name).join(', ') || '—')],
+        ])}
+      </div>
+      <div class="share">${button({ act: 'leave', label: 'Sair da sessão', icon: 'logout', small: true })}</div>
+    </section>
+    <div class="grid-2">
+      ${v.myRoles.includes('subCaller') ? signalCard(c, v, 'attack') : ''}
+      ${v.myRoles.includes('defense') ? signalCard(c, v, 'defense') : ''}
+      ${youCard(c)}
+    </div>`
+}
