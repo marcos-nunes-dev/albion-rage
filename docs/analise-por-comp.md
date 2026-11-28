@@ -2,6 +2,12 @@
 
 Para cada estilo: como ele joga, como se defende, o que o app detecta e com que confiança, e o que ainda escapa. A pesquisa das comps está em [comps-zvz.md](comps-zvz.md) e as funções das armas em [armas-por-funcao.md](armas-por-funcao.md).
 
+> **Atualização (revisão do caller especialista, `review-caller.md`):**
+> - o relatório agora abre com um **resumo da luta** (o drop converteu?), **o que treinar** e a auditoria das **calls**;
+> - quando um grupo do meio atrasa, a culpa vai para **ele**, não para quem caiu no tempo de sempre;
+> - as defesas inimigas usam um **catálogo próprio** (Demon, Judicator, Knight, Hallowfall, Locus…), não a nossa comp;
+> - "2ª onda" só com reset (Assassin Hood/Royal); "fora do ponto" só se também errou o bolo da âncora.
+
 ## Como o app enxerga uma luta (resumo)
 
 1. **Rajada** = vários jogadores do mesmo lado usando a skill de drop da função deles (a E, ou o slot definido na comp) **com efeito em inimigos** dentro de `burstWindowSeconds` (3 s).

@@ -68,6 +68,13 @@ O app e o site trazem o endereço e a **chave pública**. Quem protege os dados 
 | `app_versions` + bucket público `releases` | versão publicada, mínima obrigatória, instalador e `latest.yml` |
 
 - **Tempo real:** o canal `ang:session:<id>` é **privado**; só entra quem é membro da sessão.
+- **Segurança:**
+  - o caller é uma **conta** (`caller_user_id`), não um nome de personagem; um personagem entra numa sessão uma única vez;
+  - a comp e os sinais (teclas, slots) de uma sessão só são lidos pelos membros (`session_info()`); o público vê só o resumo;
+  - 8 senhas erradas travam a sessão por 10 min; senhas têm no máximo 72 caracteres;
+  - o horário de envio é do servidor (trigger), e o relatório no site roda num iframe isolado com CSP.
+- **O que sobe:** só o trecho da gravação feito **enquanto** o jogador estava na sessão; a gravação completa fica no PC. Um trecho que não mudou não é reenviado.
+- **Reanálise:** quando a análise muda, `ANALYSIS_VERSION` (`packages/analysis/src/report.ts`) é incrementada e o servidor refaz todos os relatórios.
 - **Analisador** (`apps/worker`): roda ao lado do servidor com a chave `service_role` (nunca nos PCs dos jogadores). A cada 15 s ele refaz os relatórios desatualizados, liga as lutas às batalhas públicas e atualiza as batalhas que tiveram sessões excluídas.
 - **Migrations:** ficam em `supabase/migrations/`. As tabelas de guilda do primeiro desenho (`guilds`, `guild_members`, `characters`) não são mais usadas.
 
@@ -97,7 +104,7 @@ O login com Discord usa o app do Discord do projeto. O segredo fica em `supabase
 
 ### Testes sem o jogo e sem o Discord (só em desenvolvimento)
 
-- `ANG_CAPTURE_CMD="node scripts/replay.mjs ../../captures/demo-caller.pcap"`: o app reproduz uma captura em vez de capturar a rede.
+- `ANG_CAPTURE_CMD="node scripts/replay.mjs ../../captures/demo-caller.pcap"`: o app reproduz uma captura em vez de capturar a rede (os horários dos pacotes são trazidos para agora + 15 s, como numa captura ao vivo).
 - `ANG_PROFILE=<nome>` + `ANG_RECORDINGS_DIR=<pasta>`: vários apps lado a lado, um por jogador de teste.
 - `ANG_DEV_LOGIN=email:senha`: entra com uma conta de teste local.
 - `ANG_DEV_OPEN_SESSION=<arquivo>`: abre a sessão sozinho e grava o código no arquivo; `ANG_DEV_JOIN=<arquivo>`: espera o arquivo e entra com o código.
