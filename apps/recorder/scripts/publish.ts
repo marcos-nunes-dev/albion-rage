@@ -24,7 +24,7 @@ if (!url || !key) {
   process.exit(1)
 }
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version as string
-const installer = `Albion-Recorder-Setup-${version}.exe`
+const installer = `Albion-Rage-Setup-${version}.exe`
 const files: [name: string, contentType: string][] = [
   [installer, 'application/vnd.microsoft.portable-executable'],
   [`${installer}.blockmap`, 'application/octet-stream'],
