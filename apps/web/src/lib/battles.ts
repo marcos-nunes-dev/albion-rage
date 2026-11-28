@@ -69,9 +69,15 @@ export async function recentBattles(query: string, requested: number): Promise<{
   return { battles: rows.slice(0, PAGE), more: rows.length > PAGE }
 }
 
-export async function battle(id: string): Promise<{ battle: BattleRow; sessions: BattleSessionRow[] } | null> {
+export async function battle(
+  id: string,
+): Promise<{ battle: BattleRow; sessions: BattleSessionRow[]; report: { ready: boolean; error: string | null } } | null> {
   const db = publicClient()
-  const { data: b } = await db.from('battles').select('id, cluster, start_at, end_at, summary').eq('id', id).maybeSingle()
+  const { data: b } = await db
+    .from('battles')
+    .select('id, cluster, start_at, end_at, summary, report_error, report_at, has_report:report->>format')
+    .eq('id', id)
+    .maybeSingle()
   if (!b) return null
   const { data: links } = await db
     .from('battle_sessions')
@@ -108,6 +114,7 @@ export async function battle(id: string): Promise<{ battle: BattleRow; sessions:
   return {
     battle: { id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) },
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
+    report: { ready: !!b.has_report, error: (b.report_error as string | null) ?? null },
   }
 }
 

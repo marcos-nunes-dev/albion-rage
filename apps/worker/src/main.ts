@@ -9,6 +9,7 @@ import { type Comp, parseComp } from '@ang/analysis'
 import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
+import { rebuildBattles } from './battle-report'
 import { refreshAfterDeletes } from './battles'
 
 const POLL_MS = 15_000
@@ -42,6 +43,13 @@ async function main() {
           r.error
             ? `sessão ${r.sessionId}: ERRO ${r.error}`
             : `sessão ${r.sessionId}: ${r.recordings} gravações, ${r.battles} lutas, ${r.publicBattles} na listagem pública${r.rejected ? `, ${r.rejected} eventos rejeitados` : ''}`,
+        )
+      }
+      for (const b of await rebuildBattles(db, gd, comps)) {
+        console.log(
+          b.error
+            ? `batalha ${b.battleId}: ERRO ${b.error}`
+            : `batalha ${b.battleId}: relatório único com ${b.sessions} sessão(ões), ${b.recordings} gravações · lado ${b.side.join(', ') || '?'}`,
         )
       }
       const refreshed = await refreshAfterDeletes(db)

@@ -1,0 +1,195 @@
+// One battle -> one report. Every open session that recorded the fight is analyzed TOGETHER: all
+// recordings (more eyes = more coverage), all callers' calls (several callers of the same side all help
+// to find the drops), one comp. When the other side also recorded, its recordings still add coverage,
+// and its callers' drop calls mark the engages we had to defend. The report is written from the point
+// of view of the side with the most sessions. Protected sessions stay out (their data is behind a
+// password); deleted ones too.
+
+import type { RecordingSegment } from '@ang/albion'
+import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
+import type { GameData } from '@ang/game-data'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { loadSegments, sessionComp } from './analyze'
+
+interface LinkedSession {
+  id: string
+  index: number
+  comp: string
+  compConfig: unknown
+  callers: CallerSetup[]
+  defenseCallers: DefenseCallerSetup[]
+  openedAt: string
+  recordings: number
+  report: BattleReport | null
+}
+
+export interface BattleOutcome {
+  battleId: string
+  sessions: number
+  recordings: number
+  side: string[]
+  error: string | null
+}
+
+/** Our side as a session sees it: the alliances (or guilds, when there is no alliance) of its friendly players. */
+export function sideOf(report: BattleReport | null, index: number): Set<string> {
+  const players = report?.battles[index]?.players.filter((p) => p.friendly) ?? []
+  return new Set(players.map((p) => (p.alliance ? `a:${p.alliance}` : `g:${p.guild}`)).filter((k) => k.length > 2))
+}
+
+/** Sessions that share a side end up in one group (union of overlapping sides); biggest group first. */
+export function groupBySide<T>(items: { item: T; side: Set<string> }[]): { items: T[]; side: Set<string> }[] {
+  const groups: { items: T[]; side: Set<string> }[] = []
+  for (const { item, side } of items) {
+    const matching = groups.filter((g) => [...side].some((k) => g.side.has(k)))
+    const merged = { items: [item, ...matching.flatMap((g) => g.items)], side: new Set([...side, ...matching.flatMap((g) => [...g.side])]) }
+    for (const g of matching) groups.splice(groups.indexOf(g), 1)
+    groups.push(merged)
+  }
+  return groups.sort((a, b) => b.items.length - a.items.length)
+}
+
+/**
+ * The same player's recording of the same moment can come through two sessions (joined both): keep one
+ * copy per recorder and stretch of time (the longest), or every hit they saw would count twice.
+ */
+export function onePerRecorder(segments: RecordingSegment[]): RecordingSegment[] {
+  const kept: RecordingSegment[] = []
+  for (const s of [...segments].sort((a, b) => b.events.length - a.events.length)) {
+    const name = s.meta.recorder?.name ?? null
+    const overlaps = kept.some(
+      (k) =>
+        name != null &&
+        k.meta.recorder?.name === name &&
+        k.meta.cluster === s.meta.cluster &&
+        k.meta.start <= s.meta.end &&
+        s.meta.start <= k.meta.end,
+    )
+    if (!overlaps) kept.push(s)
+  }
+  return kept
+}
+
+const byName = <T extends { name: string }>(lists: T[][]) => [...new Map(lists.flat().map((x) => [x.name, x])).values()]
+
+export async function buildBattleReport(
+  db: SupabaseClient,
+  gd: GameData,
+  comps: Map<string, Comp>,
+  battleId: string,
+): Promise<BattleOutcome> {
+  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], error: null }
+  try {
+    const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
+    const { data: links, error } = await db
+      .from('battle_sessions')
+      .select(
+        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, opened_at, protected, deleted_at, reports(report, recordings))',
+      )
+      .eq('battle_id', battleId)
+    if (error) throw new Error(error.message)
+    const open: LinkedSession[] = (links ?? []).flatMap((l) => {
+      const s = l.sessions as unknown as {
+        id: string
+        comp: string
+        comp_config: unknown
+        callers: CallerSetup[] | null
+        defense_callers: DefenseCallerSetup[] | null
+        opened_at: string
+        protected: boolean
+        deleted_at: string | null
+        reports: { report: BattleReport | null; recordings: number } | null
+      }
+      if (s.deleted_at || s.protected) return []
+      return [
+        {
+          id: s.id,
+          index: l.battle_index as number,
+          comp: s.comp,
+          compConfig: s.comp_config,
+          callers: s.callers ?? [],
+          defenseCallers: s.defense_callers ?? [],
+          openedAt: s.opened_at,
+          recordings: s.reports?.recordings ?? 0,
+          report: s.reports?.report ?? null,
+        },
+      ]
+    })
+    if (!open.length) {
+      // only protected/deleted sessions: no public report
+      await db
+        .from('battles')
+        .update({ report: null, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString() })
+        .eq('id', battleId)
+      return outcome
+    }
+
+    // Our side = the group with the most sessions (ties: the one that opened first).
+    const groups = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.report, s.index) }))).sort(
+      (a, b) =>
+        b.items.length - a.items.length ||
+        Math.min(...a.items.map((s) => Date.parse(s.openedAt))) - Math.min(...b.items.map((s) => Date.parse(s.openedAt))),
+    )
+    const ours = groups[0] as { items: LinkedSession[]; side: Set<string> }
+    const others = groups.slice(1).flatMap((g) => g.items)
+
+    // The comp of our side's biggest session; its guilds/alliances become our side for the whole fight
+    // (the other side's recorders are in the same data now and must stay enemies).
+    const main = [...ours.items].sort((a, b) => b.recordings - a.recordings)[0] as LinkedSession
+    const base = sessionComp(main.compConfig) ?? comps.get(main.comp) ?? [...comps.values()][0]
+    if (!base) throw new Error('nenhuma comp configurada')
+    const keys = [...ours.side]
+    const comp: Comp = {
+      ...base,
+      alliances: keys.filter((k) => k.startsWith('a:')).map((k) => k.slice(2)),
+      guilds: keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2)),
+    }
+
+    const { segments } = await loadSegments(
+      db,
+      gd,
+      open.map((s) => s.id),
+    )
+    if (!segments.length) throw new Error('nenhuma gravação legível')
+    const { report } = analyzeBattles(onePerRecorder(segments), gd, comp, {
+      callers: byName(ours.items.map((s) => s.callers)),
+      defenseCallers: byName(ours.items.map((s) => s.defenseCallers)),
+      enemyCallers: byName(others.map((s) => s.callers)),
+    })
+
+    // Keep the fight of this battle (the recordings may cover other maps or moments too).
+    const start = Date.parse(battle?.start_at as string)
+    const end = Date.parse(battle?.end_at as string)
+    const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
+    const fight = report.battles
+      .filter((b) => (battle?.cluster == null || b.cluster === battle.cluster) && overlap(b) > -120_000)
+      .sort((a, b) => overlap(b) - overlap(a))[0]
+    const consolidated: BattleReport = { ...report, battles: fight ? [fight] : [] }
+
+    outcome.sessions = open.length
+    outcome.recordings = segments.length
+    outcome.side = keys.map((k) => k.slice(2))
+    await db
+      .from('battles')
+      .update({ report: consolidated, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString() })
+      .eq('id', battleId)
+  } catch (error) {
+    outcome.error = (error as Error).message
+    const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
+    if (!transient)
+      await db
+        .from('battles')
+        .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString() })
+        .eq('id', battleId)
+  }
+  return outcome
+}
+
+/** Rebuilds the consolidated report of every battle that changed (new session report, deletion, new analysis). */
+export async function rebuildBattles(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>): Promise<BattleOutcome[]> {
+  const { data, error } = await db.rpc('battles_to_rebuild', { p_version: ANALYSIS_VERSION })
+  if (error) throw new Error(error.message)
+  const out: BattleOutcome[] = []
+  for (const { battle_id } of (data ?? []) as { battle_id: string }[]) out.push(await buildBattleReport(db, gd, comps, battle_id))
+  return out
+}

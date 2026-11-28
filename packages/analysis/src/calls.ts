@@ -53,12 +53,19 @@ export const CALL_AFTER_MS = 2000
  * players who hold those roles: the configured skill slot seen in their own casts, or the key the app
  * recorded for them.
  */
-export function findCalls(battle: Battle, callers: CallerSetup[], defenseCallers: DefenseCallerSetup[] = []): Call[] {
+export function findCalls(
+  battle: Battle,
+  callers: CallerSetup[],
+  defenseCallers: DefenseCallerSetup[] = [],
+  enemyCallers: CallerSetup[] = [],
+): Call[] {
   const attack = new Map(callers.map((c) => [c.name, c.dropSlot ? SLOTS[c.dropSlot] : null]))
   const defense = new Map(defenseCallers.map((c) => [c.name, c.slot ? SLOTS[c.slot] : null]))
+  // The other side's callers (they recorded the same fight): their drop call is the engage we defend.
+  const enemy = new Map(enemyCallers.map((c) => [c.name, c.dropSlot ? SLOTS[c.dropSlot] : null]))
   const calls: Call[] = []
   battle.recorders.forEach((r, i) => {
-    if (!attack.has(r.name) && !defense.has(r.name)) return
+    if (!attack.has(r.name) && !defense.has(r.name) && !enemy.has(r.name)) return
     const last: Record<CallKind, number> = { attack: Number.NEGATIVE_INFINITY, defense: Number.NEGATIVE_INFINITY }
     const own = [...(battle.own.get(i) ?? [])].sort((a, b) => a.t - b.t)
     for (const e of own) {
@@ -66,7 +73,9 @@ export function findCalls(battle: Battle, callers: CallerSetup[], defenseCallers
       if (e.type === 'signal') {
         const kind = e.kind ?? 'attack'
         if ((kind === 'attack' ? attack : defense).has(r.name)) found.push({ kind, source: 'key' })
+        else if (kind === 'attack' && enemy.has(r.name)) found.push({ kind: 'defense', source: 'key' })
       } else if (e.type === 'selfCast') {
+        if (enemy.get(r.name) != null && enemy.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot' })
         if (attack.get(r.name) != null && attack.get(r.name) === e.slot) found.push({ kind: 'attack', source: 'slot' })
         if (defense.get(r.name) != null && defense.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot' })
       }

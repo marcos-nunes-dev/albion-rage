@@ -582,40 +582,6 @@ tbody tr:hover {
 .tabs-head h2 {
   font-size: 22px;
 }
-.tabs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  margin-bottom: 14px;
-}
-.tab {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 10px 16px;
-  border-radius: var(--radius);
-  border: 1px solid var(--line-soft);
-  background: var(--surface);
-  text-decoration: none;
-  font-size: 14px;
-  transition:
-    background var(--t-fast),
-    border-color var(--t-fast);
-}
-.tab span {
-  font-size: 12px;
-  color: var(--text-3);
-}
-.tab:hover {
-  background: var(--surface-2);
-}
-.tab.on {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  box-shadow: 0 6px 18px -10px rgb(245 0 61 / 0.7);
-}
 .report {
   animation: enter var(--t) var(--ease-out);
 }
@@ -834,4 +800,37 @@ tbody tr:hover {
   to {
     transform: translate(-50px, 30px) scale(1.12);
   }
+}
+
+.who-recorded {
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-l);
+  padding: 12px 18px;
+}
+.who-recorded summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.who-recorded ul {
+  list-style: none;
+  margin: 12px 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.who-recorded li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.who-recorded li a {
+  margin-left: auto;
+  color: var(--text-3);
+}
+.who-recorded li a:hover {
+  color: var(--primary-hover);
 }

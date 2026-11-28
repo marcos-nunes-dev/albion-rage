@@ -220,6 +220,8 @@ export interface AnalyzeOptions {
   callers?: CallerSetup[]
   /** Players whose skill/key marks defenses (session roles). */
   defenseCallers?: DefenseCallerSetup[]
+  /** The other side's callers, when they recorded the same fight: their drop calls mark the engages we defend. */
+  enemyCallers?: CallerSetup[]
   corrections?: Corrections
 }
 
@@ -234,7 +236,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
   const summaries = battles.map((battle) => {
     const world = buildWorld(battle, gd, comp)
     const key = battleKey(battle.server, battle.cluster)
-    const calls = findCalls(battle, callers, options.defenseCallers ?? [])
+    const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [])
     const engagements = findEngagements(world, gd, comp, calls)
     for (const e of engagements) e.phases = applyCorrections(e.phases, key, options.corrections?.phases ?? [])
     const phases = engagements.flatMap((e) => e.phases)

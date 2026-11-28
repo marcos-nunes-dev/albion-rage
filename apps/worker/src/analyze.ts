@@ -1,7 +1,8 @@
-// One session -> one report: downloads ONLY that session's recordings, re-validates them (parseSegment),
+// One session -> one report: downloads that session's recordings, re-validates them (parseSegment),
 // runs the same analysis as the CLI with the session's comp, callers and defense callers, stores the
-// report and links its fights to the public battles. Sessions never mix: another session's calls,
-// comp or recordings (maybe the enemy's) never touch this report.
+// report and links its fights to the public battles. The session report finds the battle and stays the
+// private view of a protected session; the public report is the battle's (battle-report.ts), built from
+// every open session of the fight together.
 
 import { gunzipSync } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
@@ -52,27 +53,9 @@ export async function analyzeSession(
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
-    const { data: rows, error: listError } = await db.from('recordings').select('storage_path').eq('session_id', sessionId)
-    if (listError) throw new Error(listError.message)
-
-    // Downloads in parallel (a few at a time); parsing stays per file so one bad file never sinks the rest.
-    const texts = await mapLimit(rows ?? [], DOWNLOADS_AT_ONCE, async ({ storage_path }) => {
-      const { data: blob, error: downloadError } = await db.storage.from('recordings').download(storage_path)
-      if (downloadError || !blob) throw new Error(`download ${storage_path}: ${downloadError?.message}`)
-      const bytes = Buffer.from(await blob.arrayBuffer())
-      return bytes
-    })
-    const segments: RecordingSegment[] = []
-    for (const bytes of texts) {
-      try {
-        const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8')
-        const { segment, rejected } = parseSegment(text, gd)
-        outcome.rejected += rejected
-        segments.push(segment)
-      } catch {
-        outcome.badFiles++
-      }
-    }
+    const { segments, rejected, badFiles } = await loadSegments(db, gd, [sessionId])
+    outcome.rejected = rejected
+    outcome.badFiles = badFiles
     outcome.recordings = segments.length
     if (!segments.length) throw new Error(`nenhuma gravação legível (${outcome.badFiles} arquivo(s) inválido(s))`)
 
@@ -112,7 +95,36 @@ export async function analyzeSession(
   return outcome
 }
 
-function sessionComp(value: unknown): Comp | null {
+/** Downloads and re-validates the recordings of these sessions (a few files at a time; one bad file never sinks the rest). */
+export async function loadSegments(
+  db: SupabaseClient,
+  gd: GameData,
+  sessionIds: string[],
+): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number }> {
+  const { data: rows, error } = await db.from('recordings').select('storage_path').in('session_id', sessionIds)
+  if (error) throw new Error(error.message)
+  const files = await mapLimit(rows ?? [], DOWNLOADS_AT_ONCE, async ({ storage_path }) => {
+    const { data: blob, error: downloadError } = await db.storage.from('recordings').download(storage_path)
+    if (downloadError || !blob) throw new Error(`download ${storage_path}: ${downloadError?.message}`)
+    return Buffer.from(await blob.arrayBuffer())
+  })
+  const segments: RecordingSegment[] = []
+  let rejected = 0
+  let badFiles = 0
+  for (const bytes of files) {
+    try {
+      const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8')
+      const parsed = parseSegment(text, gd)
+      rejected += parsed.rejected
+      segments.push(parsed.segment)
+    } catch {
+      badFiles++
+    }
+  }
+  return { segments, rejected, badFiles }
+}
+
+export function sessionComp(value: unknown): Comp | null {
   if (!value) return null
   try {
     return parseComp(value)

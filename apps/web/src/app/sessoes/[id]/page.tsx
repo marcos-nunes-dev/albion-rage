@@ -11,10 +11,10 @@ export default async function Sessao({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ erro?: string }>
+  searchParams: Promise<{ erro?: string; gerenciar?: string }>
 }) {
   const { id } = await params
-  const { erro } = await searchParams
+  const { erro, gerenciar } = await searchParams
   const db = publicClient()
   const { data: s } = await db.from('sessions').select('id, comp, caller, opener_character, opened_at').eq('id', id).maybeSingle()
   if (!s) notFound()
@@ -25,7 +25,8 @@ export default async function Sessao({
     .order('battle_index')
     .limit(1)
     .maybeSingle()
-  if (link && !erro) redirect(`/batalhas/${link.battle_id}?s=${id}`)
+  // the battle's single report is the public view; ?gerenciar shows this session alone (password, delete)
+  if (link && !erro && !gerenciar) redirect(`/batalhas/${link.battle_id}`)
 
   return (
     <main>
@@ -35,10 +36,16 @@ export default async function Sessao({
             {s.comp} · {fmtDate(s.opened_at)}
           </p>
           <h1>Sessão de {s.caller ?? s.opener_character}</h1>
-          <p className="muted">Ainda sem batalha grande o bastante para a lista pública (10+ jogadores).</p>
+          <p className="muted">
+            {link ? (
+              <a href={`/batalhas/${link.battle_id}`}>Ver o relatório da batalha (todas as sessões juntas) →</a>
+            ) : (
+              'Ainda sem batalha grande o bastante para a lista pública (10+ jogadores).'
+            )}
+          </p>
         </div>
       </div>
-      <SessionReport id={id} back={`/sessoes/${id}`} error={erro} />
+      <SessionReport id={id} back={`/sessoes/${id}?gerenciar=1`} error={erro} />
     </main>
   )
 }

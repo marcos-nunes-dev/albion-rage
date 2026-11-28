@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { buildSimFightCaptures, SIM_CALLER } from '../../cli/src/sim/zvz-fight'
 import { runOnce } from '../src/analyze'
+import { rebuildBattles } from '../src/battle-report'
 import { refreshAfterDeletes } from '../src/battles'
 import { loadComps } from '../src/main'
 
@@ -114,6 +115,19 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(battle?.summary).toMatchObject(before)
     expect(battle?.summary.players).toBeGreaterThanOrEqual(10)
     expect(battle?.search).toContain('sliced')
+
+    // one report for the battle: A and B analyzed together (C is protected and stays out)
+    const rebuilt = await rebuildBattles(db, gd, loadComps())
+    expect(rebuilt.find((r) => r.battleId === [...battles][0])).toMatchObject({ error: null })
+    const { data: one } = await db
+      .from('battles')
+      .select('report')
+      .eq('id', [...battles][0] as string)
+      .single()
+    expect(one?.report.battles).toHaveLength(1)
+    const merged = one?.report.battles[0].engagements.flatMap((e: { phases: { confidence: string }[] }) => e.phases)
+    // the caller's calls from session A confirm the drops in the battle's report too
+    expect(merged.filter((p: { confidence: string }) => p.confidence === 'call').length).toBeGreaterThanOrEqual(4)
 
     // the caller deletes C on the site: the battle's line drops it on the next pass
     await db

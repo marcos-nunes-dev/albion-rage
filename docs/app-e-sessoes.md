@@ -42,14 +42,15 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
 | Página | O que tem |
 |---|---|
 | `/` | Batalhas recentes, com busca por guilda, aliança ou jogador |
-| `/batalhas/<id>` | Guildas da batalha e **uma aba por sessão** que gravou a luta, cada uma com o seu relatório |
-| `/sessoes/<id>` | Leva à batalha da sessão; se a sessão ainda não tem batalha listada, mostra o relatório sozinho |
+| `/batalhas/<id>` | Guildas da batalha e **um relatório só**: as gravações de todas as sessões abertas da luta, analisadas juntas, com as calls de todos os callers |
+| `/sessoes/<id>` | Leva à batalha da sessão. Com `?gerenciar=1` (ou sem batalha listada): o relatório só desta sessão, a senha e o "Excluir" |
 | `/s/<código>` | Convite: abre o app na sessão |
 | `/baixar` | Versão atual, novidades, instalador e o passo a passo do Npcap |
 
 - Só aparecem **batalhas reais**: pelo menos 10 jogadores e uma fase de luta.
 - A mesma luta gravada por várias sessões (aliados, ou os dois lados) é **uma batalha**: mesmo servidor, mesmo mapa e horários sobrepostos (±2 min).
-- **Sessão com senha:** a aba mostra um formulário; a senha fica num cookie só daquele navegador. A lista pública conta a sessão, mas não usa os dados dela.
+- **Relatório da batalha:** uma batalha é uma só, não importa quantos callers. O servidor junta as gravações de todas as sessões abertas da luta (cada gravador conta uma vez por trecho de tempo) e as calls de todos os callers do mesmo lado. O ponto de vista é o do lado com mais sessões; se o inimigo também gravou, as gravações dele aumentam a cobertura e as calls do caller dele marcam os engages que tivemos de defender.
+- **Sessão com senha:** fica fora do relatório público da batalha (os dados são dela). Tem o próprio relatório, aberto com a senha na lista "Quem gravou esta batalha"; a senha fica num cookie só daquele navegador.
 - **Excluir** (senha do caller): a sessão some para todos (soft delete). Os dados ficam guardados para análises futuras.
 
 ## Servidor (Supabase, um para todas as guildas)
