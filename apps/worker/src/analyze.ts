@@ -5,7 +5,15 @@
 
 import { gunzipSync } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
-import { analyzeBattles, type CallerSetup, type Comp, type DefenseCallerSetup, parseComp, parseCorrections } from '@ang/analysis'
+import {
+  ANALYSIS_VERSION,
+  analyzeBattles,
+  type CallerSetup,
+  type Comp,
+  type DefenseCallerSetup,
+  parseComp,
+  parseCorrections,
+} from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkBattles } from './battles'
@@ -80,14 +88,21 @@ export async function analyzeSession(
     })
     outcome.battles = report.battles.length
 
-    const { error: saveError } = await db
-      .from('reports')
-      .upsert({ session_id: sessionId, report, recordings: segments.length, generated_at: new Date().toISOString(), error: null })
+    const { error: saveError } = await db.from('reports').upsert({
+      session_id: sessionId,
+      report,
+      recordings: segments.length,
+      generated_at: new Date().toISOString(),
+      analysis_version: ANALYSIS_VERSION,
+      error: null,
+    })
     if (saveError) throw new Error(saveError.message)
     outcome.publicBattles = (await linkBattles(db, sessionId, report)).length
   } catch (error) {
     outcome.error = (error as Error).message
-    await db.from('reports').upsert({ session_id: sessionId, error: outcome.error, generated_at: new Date().toISOString() })
+    await db
+      .from('reports')
+      .upsert({ session_id: sessionId, error: outcome.error, generated_at: new Date().toISOString(), analysis_version: ANALYSIS_VERSION })
   }
   return outcome
 }
@@ -114,7 +129,7 @@ function safeCorrections(value: unknown) {
  * fight analyzed together could both create its public battle.
  */
 export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>): Promise<AnalyzeOutcome[]> {
-  const { data, error } = await db.rpc('sessions_to_analyze')
+  const { data, error } = await db.rpc('sessions_to_analyze', { p_version: ANALYSIS_VERSION })
   if (error) throw new Error(error.message)
   const out: AnalyzeOutcome[] = []
   for (const { session_id } of (data ?? []) as { session_id: string }[]) out.push(await analyzeSession(db, gd, comps, session_id))
