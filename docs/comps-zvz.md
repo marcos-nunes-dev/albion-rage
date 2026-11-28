@@ -181,7 +181,7 @@ Mapeia todas as armas de pierce, CC/puxão, burst e ranged listadas acima, além
 - defesas dentro da janela e juntas;
 - reset do Assassin Hood e do Royal.
 
-**Valeria adicionar:**
+**Valeria adicionar** (1 a 4 e 6 já foram implementados: alvos da âncora, janela depois do clap, ondas, defesas inimigas queimadas e o placar de 5 s; veja [analise-por-comp.md](analise-por-comp.md)):
 1. **Alvos por clap** e **sobreposição entre os alvos do clap e os da bomba**. É o critério de sucesso do clap.
 2. **Tempo entre o clap e a bomba** (por exemplo, a bomba cair 200 a 1500 ms depois do clap). Hoje só existe "não cair antes do grupo anterior".
 3. **Segunda onda:** a mesma função dropando de novo em até cerca de 6s, depois de um Assassin Hood ou Royal.
@@ -193,6 +193,8 @@ Mapeia todas as armas de pierce, CC/puxão, burst e ranged listadas acima, além
 ---
 
 ## 5. O que o modelo atual (funções ordenadas + âncora + defesas) NÃO consegue expressar
+
+> Atualização: os itens 1 (âncora que inicia, `anchorMode` e `windowMs` por função), 2 (ondas), 3 (defesas inimigas queimadas) e 5 (várias defesas por jogador) foram implementados. Os demais continuam em aberto.
 
 1. **Âncora que INICIA o drop.** No código, a âncora é o *prazo*: todo o resto precisa cair ≥ `deadlineBeforeAnchorMs` antes dela, e **os jogadores da âncora não são avaliados**. Isso serve para a Perma no kite, mas no clap (o puxão começa tudo) e no brawl (o maior grupo fecha) não serve.
    - *Sugestão:* `anchorMode: "end" | "start"` e janelas por função relativas à âncora (`windowMs: [200, 1500]`). Avaliar também os jogadores da âncora contra a mediana do próprio grupo.
