@@ -3,17 +3,22 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { KeyValueStore } from '@ang/session'
 import type { AppSettings } from '../shared/api'
+
+/** Small persistent strings (login tokens, the session the app is in). */
+export interface KeyValueStore {
+  get(key: string): string | null
+  set(key: string, value: string | null): void
+}
 
 interface Stored {
   clientId: string
   settings: AppSettings
-  /** SessionClient state (joined session, own session) across restarts. */
+  /** Login tokens and the current session, across restarts. */
   kv: Record<string, string>
 }
 
-/** comp '' = the first comp available (configs/comps). */
+/** comp '' = the first comp of the library. */
 const DEFAULTS: AppSettings = { comp: '', dropSlot: 'E', dropKey: null }
 
 /** Only known keys (older versions stored the server connection here). */

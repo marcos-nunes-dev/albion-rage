@@ -37,8 +37,9 @@ export class Recorder {
   }
 
   /** The caller's drop key (a strong hint of a drop, recorded as a local event). */
-  signal(key: string): void {
-    this.capture.addLocal({ type: 'signal', ts: Date.now(), key })
+  /** A key pressed as a drop call (attack) or a defense mark (defense), recorded as a local event. */
+  signal(key: string, kind: 'attack' | 'defense'): void {
+    this.capture.addLocal({ type: 'signal', ts: Date.now(), key, kind })
   }
 
   /**
@@ -52,12 +53,13 @@ export class Recorder {
     const files = this.capture.finish().map((segment, i) => {
       const file = join(this.folder, `${who}-${this.stamp}.${i + 1}-${segment.meta.cluster ?? 'sem-mapa'}.ndjson.gz`)
       writeFileSync(file, gzipSync(serializeSegment(segment)))
-      if (me?.guild) {
+      // Only recordings of a session go to the server (the app records locally all the time).
+      if (me && session) {
         const pending: PendingUpload = {
           fileName: basename(file),
           character: me.name,
           guild: me.guild,
-          sessionId: session?.id ?? null,
+          sessionId: session.id,
           server: segment.meta.server,
           cluster: segment.meta.cluster,
           start: segment.meta.start,

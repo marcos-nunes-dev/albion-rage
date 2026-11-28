@@ -1,12 +1,13 @@
 // Contract between the app's main process and its window (exposed as `window.recorder` by preload).
 
-import type { SlotName } from '@ang/analysis'
-import type { Membership, UpdateState } from '@ang/server'
-import type { LocalStatus, ScopeKind, SessionState } from '@ang/session'
+import type { Comp, SlotName } from '@ang/analysis'
+import type { UpdateState } from '@ang/server'
+import type { LocalStatus, Role, Roster, SessionInfo } from '@ang/session'
 
 export interface AppSettings {
+  /** Comp chosen last time (name in the comp library). */
   comp: string
-  /** The caller's drop call: a skill slot (any weapon) and/or a key. */
+  /** The caller's drop signal: a skill slot (any weapon) and/or a key. */
   dropSlot: SlotName | null
   dropKey: string | null
 }
@@ -24,57 +25,92 @@ export interface CaptureInfo {
   /** Where this run is being written. */
   folder: string | null
   savedSegments: number
-  /** Global key listening available (needed for the drop key). */
+  /** Global key listening available (needed for keys as signals). */
   keyHook: boolean
 }
 
+/** A comp in the library: bundled templates (read-only) and the caller's own (saved on this PC). */
+export interface CompEntry {
+  name: string
+  source: 'template' | 'mine'
+  comp: Comp
+}
+
+export interface SessionView {
+  info: SessionInfo
+  /** My character (null until the game is detected). */
+  me: string | null
+  /** Only for the caller: the code and the link to share. */
+  code: string | null
+  link: string | null
+  myRoles: Role[]
+  /** Only for the caller. */
+  roster: Roster | null
+}
+
 export interface AppState {
-  /** Null while the app's server is unavailable (recording keeps working without it). */
-  session: SessionState | null
-  /**
-   * The app's own server (one for every guild): built into the app, nobody configures it.
-   * unconfigured = development build without a server.
-   */
+  /** The app's own server (one for everyone): unconfigured = development build without a server. */
   server: 'online' | 'unconfigured' | 'error'
   serverError: string | null
   /** Discord account (null = signed out). */
   account: { name: string; avatarUrl: string | null } | null
   signingIn: boolean
-  /** Guild membership of the character in the game (from the server). */
-  membership: Membership | null
-  /** Why the character could not be linked (owned by another account, blocked…). */
-  claimError: string | null
+  session: SessionView | null
+  /** A join link was opened (site / Discord): the window confirms it (and asks the password if any). */
+  pendingJoin: string | null
   uploads: { pending: number; uploading: boolean; lastUploadAt: number | null; error: string | null }
   update: { state: UpdateState; current: string; progress: number | null; error: string | null }
   capture: CaptureInfo
   settings: AppSettings
-  comps: string[]
-  /** Last drop call recorded (key or slot), for feedback in the caller's panel. */
-  lastCallAt: number | null
+  comps: CompEntry[]
+  /** Last drop call / defense mark recorded, for feedback. */
+  lastSignal: { at: number; kind: 'attack' | 'defense' } | null
 }
 
 export interface OpenSessionRequest {
-  scope: ScopeKind
   comp: string
   dropSlot: SlotName | null
   dropKey: string | null
+  /** Optional: needed to join and to see the full report on the site. */
+  sessionPassword: string
+  /** Optional: also unlocks the report and lets the caller delete it from the site. */
+  callerPassword: string
+}
+
+export interface WeaponOption {
+  base: string
+  name: string
 }
 
 export interface RecorderApi {
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): () => void
-  saveSettings(patch: Partial<AppSettings>): Promise<void>
-  openSession(request: OpenSessionRequest): Promise<'opened' | 'subCaller'>
+  signIn(): Promise<void>
+  signOut(): Promise<void>
+  openSession(request: OpenSessionRequest): Promise<void>
+  /** Code or link; fails with a message containing "senha" when the session asks for a password. */
+  joinSession(codeOrLink: string, password?: string): Promise<void>
+  leaveSession(): Promise<void>
+  dismissJoin(): Promise<void>
+  /** Caller only. */
+  setRole(character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean): Promise<void>
+  removePlayer(userId: string): Promise<void>
+  renewCode(): Promise<void>
   closeSession(): Promise<void>
-  accept(sessionId: string): Promise<void>
-  decline(sessionId: string): Promise<void>
-  /** Waits for the next key press (to choose the drop key); null after a few seconds without one. */
+  deleteSession(): Promise<void>
+  /** The player's own signal for a role. */
+  setMySignal(role: 'attack' | 'defense', slot: SlotName | null, key: string | null): Promise<void>
+  /** Waits for the next key press (to choose a key); null after a few seconds without one. */
   captureKey(): Promise<string | null>
+  saveComp(comp: unknown, previousName?: string): Promise<void>
+  deleteComp(name: string): Promise<void>
+  /** Opens a file dialog; returns the imported comp name. */
+  importComp(): Promise<string | null>
+  exportComp(name: string): Promise<boolean>
+  catalog(): Promise<{ weapons: WeaponOption[]; items: WeaponOption[] }>
   copy(text: string): Promise<void>
   saveNow(): Promise<string[]>
   openFolder(): Promise<void>
-  signIn(): Promise<void>
-  signOut(): Promise<void>
   installUpdate(): Promise<void>
 }
 

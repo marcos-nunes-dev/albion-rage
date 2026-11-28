@@ -9,7 +9,7 @@ export interface PendingUpload {
   fileName: string
   character: string
   guild: string
-  sessionId: string | null
+  sessionId: string
   server: string | null
   cluster: string | null
   start: number
@@ -42,7 +42,7 @@ export function pendingUploads(baseDir: string): string[] {
       if (!f.endsWith(SUFFIX)) continue
       const file = join(dir, f.slice(0, -SUFFIX.length))
       const p = readPending(file)
-      if (p && existsSync(file) && (p.uploadedAt == null || p.uploadedAt < p.savedAt)) out.push(file)
+      if (p?.sessionId && existsSync(file) && (p.uploadedAt == null || p.uploadedAt < p.savedAt)) out.push(file)
     }
   }
   return out.sort()

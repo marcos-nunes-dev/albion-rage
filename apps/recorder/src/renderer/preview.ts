@@ -1,104 +1,154 @@
-// The window without Electron: a simulated guild on an in-memory hub, for design work and screenshots.
-// ?view=caller (default) | member | invite | none | offline | ingame | signin | update | required
+// The window without Electron: a simulated session, for design work and screenshots.
+// ?view=caller (default) | member | none | join | signin | update | required | comps
 
-import type { SlotName } from '@ang/analysis'
-import { MemoryHub, type RecorderPresence, SessionClient } from '@ang/session'
-import type { AppSettings, AppState, CaptureInfo, RecorderApi } from '../shared/api'
+import { type Comp, checkComp, parseComp } from '@ang/analysis'
+import { buildRoster, type RecorderPresence, rolesOf, type SessionInfo } from '@ang/session'
+import type { AppState, CompEntry, RecorderApi } from '../shared/api'
 import { mount } from './ui'
 
 const view = new URLSearchParams(location.search).get('view') ?? 'caller'
-const hub = new MemoryHub()
 const NOW = Date.now()
-let settings: AppSettings = { comp: 'Comp da guilda', dropSlot: 'E', dropKey: 'F9' }
-const me = view === 'member' || view === 'update' ? 'Socador' : view === 'invite' ? 'Amigo' : 'Caller'
-const myGuild = view === 'invite' ? 'OUTRA' : 'SLICED'
+const me = view === 'member' ? 'Socador' : 'Caller'
 
-const client = new SessionClient({ transport: hub, clientId: 'me', appVersion: '0.1.0', gameDataVersion: 'gd' })
-const listeners = new Set<(s: AppState) => void>()
-let lastCallAt: number | null = null
-let signingIn = false
-let progress: number | null = null
-
-const capture = (): CaptureInfo => ({
-  status: view === 'ingame' ? 'noTraffic' : 'recording',
-  helper: 'capturing',
-  iface: 'Ethernet',
-  error: null,
-  packets: 184_302,
-  character: view === 'ingame' ? null : { name: me, guild: myGuild, alliance: 'ALIANCA' },
-  cluster: '0309',
-  folder: 'C:\\Users\\voce\\Documents\\Albion Recorder\\2026-11-27',
-  savedSegments: 0,
-  keyHook: true,
-})
-const state = (): AppState => ({
-  session: view === 'offline' ? null : client.state(),
-  server: view === 'offline' ? 'error' : 'online',
-  serverError: view === 'offline' ? 'sem internet' : null,
-  account: view === 'signin' ? null : { name: 'caller.sliced', avatarUrl: null },
-  signingIn,
-  membership:
-    view === 'signin' ? null : { guildSlug: 'sliced', guildName: myGuild, allianceSlug: 'alianca', role: 'admin', status: 'active' },
-  claimError: null,
-  uploads: { pending: 0, uploading: false, lastUploadAt: Date.now() - 120_000, error: null },
-  update: {
-    state:
-      view === 'update' || view === 'required'
-        ? {
-            kind: view === 'update' ? 'available' : 'required',
-            version: {
-              latest: '0.2.0',
-              minimum: view === 'required' ? '0.2.0' : '0.1.0',
-              notes: 'Corrige a leitura após o patch de dezembro.',
-              downloadUrl: '',
-            },
-          }
-        : { kind: 'current' },
-    current: '0.1.0',
-    progress,
-    error: null,
+const kite: Comp = parseComp({
+  name: 'Kite SLICED',
+  attack: {
+    anchorRole: 'perma',
+    roles: [
+      { id: 'pierce', label: 'Pierce', order: 1, color: '#3987e5', match: { weapons: ['2H_AXE_AVALON', '2H_CLEAVER_HELL'] } },
+      { id: 'spiked', label: 'Cravada', order: 2, color: '#199e70', match: { weapons: ['2H_KNUCKLES_SET3'] } },
+      { id: 'perma', label: 'Perma', order: 3, color: '#d55181', match: { weapons: ['2H_ICECRYSTAL_UNDEAD'] } },
+    ],
   },
-  capture: capture(),
-  settings,
-  comps: ['Comp da guilda', 'Brawl'],
-  lastCallAt,
+  defense: {
+    roles: [
+      {
+        id: 'demon',
+        label: 'Demon Armor',
+        match: { items: ['ARMOR_PLATE_HELL'] },
+        drop: { slots: ['armor'] },
+        windowMs: [-1500, 1000],
+        minTogether: 2,
+      },
+    ],
+  },
 })
+let comps: CompEntry[] = [
+  { name: 'Kite SLICED', source: 'template', comp: kite },
+  { name: 'Brawl da guilda', source: 'mine', comp: { ...structuredClone(kite), name: 'Brawl da guilda' } },
+]
+
+const sessionOf = (caller: string, patch: Partial<SessionInfo> = {}): SessionInfo => ({
+  id: 's1',
+  comp: 'Kite SLICED',
+  compConfig: kite,
+  caller,
+  callers: [{ name: caller, dropSlot: 'E', dropKey: 'F9' }],
+  defenseCallers: [],
+  openedBy: caller,
+  openedAt: NOW - 600_000,
+  closedAt: null,
+  callerSeenAt: NOW,
+  ...patch,
+})
+let session: SessionInfo | null = ['caller', 'member'].includes(view)
+  ? sessionOf('Caller', {
+      callers: [
+        { name: 'Caller', dropSlot: 'E', dropKey: 'F9' },
+        { name: 'Socador', dropSlot: null, dropKey: null },
+      ],
+      defenseCallers: [{ name: view === 'member' ? 'Socador' : 'Golemzin', slot: 'armor', key: null }],
+    })
+  : null
+
+const presence = (character: string, patch: Partial<RecorderPresence> = {}): RecorderPresence => ({
+  clientId: `c-${character}`,
+  userId: `u-${character}`,
+  character,
+  guild: 'SLICED',
+  alliance: 'ALIANCA',
+  appVersion: '0.1.0',
+  gameDataVersion: 'gd',
+  status: 'recording',
+  cluster: '0309',
+  lastPacketAt: NOW - 800,
+  lastCombatAt: null,
+  seen: [],
+  queued: 0,
+  updatedAt: NOW,
+  ...patch,
+})
+const presences = [
+  presence('Caller', { seen: ['Socador', 'Reinolino', 'Lanceiro', 'Rotten'] }),
+  presence('Socador'),
+  presence('Archeiro', { status: 'noTraffic', cluster: null, lastPacketAt: null }),
+  presence('Punhos', { gameDataVersion: 'old' }),
+  presence('Fenda', { cluster: '4201' }),
+  presence('Golemzin'),
+  presence('Talhador', { updatedAt: NOW - 120_000 }),
+]
+
+const listeners = new Set<(s: AppState) => void>()
+const lastSignal: AppState['lastSignal'] = view === 'caller' ? { at: Date.now() - 1000, kind: 'attack' } : null
+let progress: number | null = null
+let signingIn = false
+
+const state = (): AppState => {
+  const roles = session ? rolesOf(session, me) : []
+  const caller = roles.includes('caller')
+  return {
+    server: 'online',
+    serverError: null,
+    account: view === 'signin' ? null : { name: 'caller.sliced', avatarUrl: null },
+    signingIn,
+    session: session
+      ? {
+          info: session,
+          me,
+          code: caller ? 'K7QX-2MZ' : null,
+          link: caller ? 'http://127.0.0.1:3100/s/K7QX-2MZ' : null,
+          myRoles: roles,
+          roster: caller ? buildRoster(session, presences, new Map(), NOW) : null,
+        }
+      : null,
+    pendingJoin: view === 'join' ? 'K7QX-2MZ' : null,
+    uploads: { pending: 0, uploading: false, lastUploadAt: NOW - 120_000, error: null },
+    update: {
+      state:
+        view === 'update' || view === 'required'
+          ? {
+              kind: view === 'update' ? 'available' : 'required',
+              version: {
+                latest: '0.2.0',
+                minimum: view === 'required' ? '0.2.0' : '0.1.0',
+                notes: 'Corrige a leitura após o patch.',
+                downloadUrl: '',
+              },
+            }
+          : { kind: 'current' },
+      current: '0.1.0',
+      progress,
+      error: null,
+    },
+    capture: {
+      status: 'recording',
+      helper: 'capturing',
+      iface: 'Ethernet',
+      error: null,
+      packets: 184_302,
+      character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' },
+      cluster: '0309',
+      folder: 'C:\\Users\\voce\\Documents\\Albion Recorder\\2026-11-27',
+      savedSegments: 0,
+      keyHook: true,
+    },
+    settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9' },
+    comps,
+    lastSignal,
+  }
+}
 const emit = () => {
   for (const l of listeners) l(state())
-}
-client.onChange(emit)
-
-const member = async (id: string, character: string, patch: Partial<RecorderPresence> = {}, guild = 'SLICED') => {
-  const c = new SessionClient({ transport: hub, clientId: id, appVersion: '0.1.0', gameDataVersion: patch.gameDataVersion ?? 'gd' })
-  await c.update({ character, guild, alliance: 'ALIANCA', status: 'recording', cluster: '0309', lastPacketAt: NOW - 800, ...patch })
-  return c
-}
-
-async function setup() {
-  await client.update({ character: me, guild: myGuild, alliance: 'ALIANCA', status: 'recording', cluster: '0309', lastPacketAt: NOW - 500 })
-  if (['none', 'offline', 'ingame', 'signin', 'required'].includes(view)) return
-  if (view === 'caller') {
-    await client.update({
-      seen: ['Socador', 'Archeiro', 'Fenda', 'Reinolino', 'Geleira', 'Lanceiro', 'Punhos', 'Prismatico', 'Danado', 'Rotten'],
-    })
-    await client.open({ scope: 'guild', comp: 'Comp da guilda', caller: { dropSlot: 'E', dropKey: 'F9' } })
-    await member('m1', 'Socador')
-    await member('m2', 'Archeiro', { status: 'noTraffic', cluster: null, lastPacketAt: null })
-    await member('m3', 'Punhos', { gameDataVersion: 'old' })
-    await member('m4', 'Fenda', { cluster: '4201' })
-    await member('m5', 'Geleira')
-    await member('m6', 'Danado', { status: 'outOfGame', cluster: null, lastPacketAt: null })
-    await member('m7', 'Prismatico')
-    await member('m8', 'Talhador')
-    // Talhador's app dies after joining: its last presence goes stale.
-    await new Promise((r) => setTimeout(r, 50))
-    for (const ch of ['ang:guild:sliced', 'ang:alliance:alianca']) hub.freeze(ch, 'm8', { updatedAt: NOW - 120_000 })
-    lastCallAt = Date.now() - 1500
-  } else {
-    const caller = await member('c1', 'Caller')
-    await caller.open({ scope: view === 'invite' ? 'alliance' : 'guild', comp: 'Comp da guilda', caller: { dropSlot: 'E', dropKey: null } })
-  }
-  emit()
 }
 
 const api: RecorderApi = {
@@ -107,26 +157,75 @@ const api: RecorderApi = {
     listeners.add(l)
     return () => listeners.delete(l)
   },
-  saveSettings: async (patch) => {
-    settings = { ...settings, ...patch }
-    emit()
-  },
-  openSession: async (r) => {
-    settings = { ...settings, comp: r.comp, dropSlot: r.dropSlot as SlotName | null, dropKey: r.dropKey }
-    return client.open({ scope: r.scope, comp: r.comp, caller: { dropSlot: r.dropSlot, dropKey: r.dropKey } })
-  },
-  closeSession: () => client.close(),
-  accept: (id) => client.accept(id),
-  decline: (id) => client.decline(id),
-  captureKey: () => new Promise((resolve) => setTimeout(() => resolve('F9'), 900)),
-  copy: async (text) => console.log('[copiado]', text),
-  saveNow: async () => ['demo.ndjson.gz'],
-  openFolder: async () => {},
   signIn: async () => {
     signingIn = true
     emit()
   },
   signOut: async () => {},
+  openSession: async () => {
+    session = sessionOf(me)
+    emit()
+  },
+  joinSession: async (_code, password) => {
+    if (!password) throw new Error('Senha da sessão incorreta')
+    session = sessionOf('Outro')
+    emit()
+  },
+  leaveSession: async () => {
+    session = null
+    emit()
+  },
+  dismissJoin: async () => emit(),
+  setRole: async (character, role, on) => {
+    if (!session) return
+    if (role === 'defense')
+      session.defenseCallers = on
+        ? [...session.defenseCallers, { name: character, slot: 'armor', key: null }]
+        : session.defenseCallers.filter((c) => c.name !== character)
+    if (role === 'subCaller')
+      session.callers = on
+        ? [...session.callers, { name: character, dropSlot: null, dropKey: null }]
+        : session.callers.filter((c) => c.name !== character)
+    if (role === 'caller') session.caller = character
+    emit()
+  },
+  removePlayer: async () => emit(),
+  renewCode: async () => emit(),
+  closeSession: async () => {
+    session = null
+    emit()
+  },
+  deleteSession: async () => {
+    session = null
+    emit()
+  },
+  setMySignal: async () => emit(),
+  captureKey: () => new Promise((r) => setTimeout(() => r('F2'), 600)),
+  saveComp: async (comp) => {
+    const checked = checkComp(comp)
+    if (!checked.comp) throw new Error(checked.problems.join(' '))
+    const c = checked.comp
+    comps = [...comps.filter((x) => x.name !== c.name), { name: c.name, source: 'mine', comp: c }]
+    emit()
+  },
+  deleteComp: async (name) => {
+    comps = comps.filter((c) => c.name !== name)
+    emit()
+  },
+  importComp: async () => null,
+  exportComp: async () => true,
+  catalog: async () => ({
+    weapons: [
+      { base: '2H_AXE_AVALON', name: 'Realmbreaker' },
+      { base: '2H_KNUCKLES_SET3', name: 'Spiked Gauntlets' },
+      { base: '2H_ICECRYSTAL_UNDEAD', name: 'Permafrost Prism' },
+      { base: '2H_CLEAVER_HELL', name: 'Carving Sword' },
+    ],
+    items: [{ base: 'ARMOR_PLATE_HELL', name: 'Demon Armor' }],
+  }),
+  copy: async (text) => console.log('[copiado]', text),
+  saveNow: async () => ['demo.ndjson.gz'],
+  openFolder: async () => {},
   installUpdate: async () => {
     for (let p = 0; p <= 100; p += 20) {
       progress = p
@@ -137,4 +236,4 @@ const api: RecorderApi = {
 }
 
 mount(document.getElementById('app') as HTMLElement, api)
-void setup()
+if (view === 'comps') setTimeout(() => (document.querySelector('[data-act=comps]') as HTMLElement | null)?.click(), 50)

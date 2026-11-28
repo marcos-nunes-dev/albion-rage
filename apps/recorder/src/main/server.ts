@@ -1,11 +1,11 @@
-// The app's link to its server: Discord login (system browser + loopback redirect, PKCE), the
-// character/guild claim, the session history and the uploads. The session (tokens) is kept in the
-// app's settings so the player signs in once.
+// The app's link to its server: Discord login (system browser + loopback redirect, PKCE) and the
+// uploads. The login (tokens) is kept in the app's settings so the player signs in once. Session
+// operations use @ang/server with this client (`db`).
 
 import { createServer, type Server } from 'node:http'
-import { claimCharacter, type Membership, ServerError, saveSession, type UploadInput, uploadRecording } from '@ang/server'
-import type { KeyValueStore, SessionInfo } from '@ang/session'
+import { ServerError, type UploadInput, uploadRecording } from '@ang/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { KeyValueStore } from './settings'
 
 // The login redirect listens on a port Windows picks at the moment: fixed ports fall into the ranges
 // Hyper-V/Docker reserve, which change on reboot. The server allows any 127.0.0.1 port (config.jsonc).
@@ -28,9 +28,6 @@ export interface ServerLinkOptions {
 export class ServerLink {
   readonly db: SupabaseClient
   account: Account | null = null
-  membership: Membership | null = null
-  claimError: string | null = null
-  private claimed = ''
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly o: ServerLinkOptions) {
@@ -60,10 +57,6 @@ export class ServerLink {
             avatarUrl: (user.user_metadata.avatar_url as string | undefined) ?? null,
           }
         : null
-      if (!user) {
-        this.membership = null
-        this.claimed = ''
-      }
       // Private realtime channels check this token.
       void this.db.realtime.setAuth(session?.access_token ?? null)
       this.emit()
@@ -128,28 +121,6 @@ export class ServerLink {
 
   async signOut(): Promise<void> {
     await this.db.auth.signOut()
-  }
-
-  /** Links the character seen in the game to the account (once per character/guild). */
-  async claim(c: { name: string; guild: string; alliance: string }): Promise<void> {
-    if (!this.account) return
-    const key = `${c.name}|${c.guild}|${c.alliance}`
-    if (key === this.claimed) return
-    try {
-      this.membership = await claimCharacter(this.db, c)
-      this.claimError = null
-      this.claimed = key
-    } catch (error) {
-      this.membership = null
-      this.claimError = error instanceof ServerError ? error.message : String(error)
-      // retry later only for network errors
-      if (!(error instanceof ServerError) || error.code !== 'network') this.claimed = key
-    }
-    this.emit()
-  }
-
-  async saveSession(session: SessionInfo, closed = false): Promise<void> {
-    if (this.account) await saveSession(this.db, session, closed)
   }
 
   async upload(u: Omit<UploadInput, 'userId'>): Promise<string> {

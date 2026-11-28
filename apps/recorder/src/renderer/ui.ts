@@ -1,20 +1,32 @@
 // The recorder window. Renders AppState to HTML and patches the DOM with morphdom, so presence
 // updates every few seconds never steal focus from a field the user is typing in.
 
-import type { SlotName } from '@ang/analysis'
-import { inviteText, ROW_LABEL, type Roster, type RosterRow, type SessionInfo } from '@ang/session'
+import type { Comp, SlotName } from '@ang/analysis'
+import { inviteText, ROLE_LABEL, ROW_LABEL, type Roster, type RosterRow } from '@ang/session'
 import morphdom from 'morphdom'
-import type { AppState, OpenSessionRequest, RecorderApi } from '../shared/api'
+import type { AppState, CompEntry, RecorderApi, SessionView, WeaponOption } from '../shared/api'
+import { compEditor, getList, newComp, newRole, setPath } from './comp-editor'
 
-type Draft = OpenSessionRequest
+interface OpenDraft {
+  comp: string
+  dropSlot: SlotName | null
+  dropKey: string | null
+  sessionPassword: string
+  callerPassword: string
+}
 
 interface Ui {
+  view: 'main' | 'comps'
   search: string
-  draft: Draft | null
-  capturingKey: boolean
-  showForm: boolean
+  open: OpenDraft | null
+  join: { code: string; password: string; needsPassword: boolean }
+  capturing: string | null
   toast: string | null
   error: string | null
+  /** Comp editor: the comp being edited and its name before editing (to rename). */
+  compDraft: Comp | null
+  compPrevious: string | null
+  catalog: { weapons: WeaponOption[]; items: WeaponOption[] } | null
 }
 
 const STATUS: Record<string, { label: string; hint: string }> = {
@@ -28,9 +40,7 @@ const STATUS: Record<string, { label: string; hint: string }> = {
   outdated: { label: 'Desatualizado', hint: 'O jogo mudou e os dados não batem mais. Atualize o app antes de gravar.' },
 }
 
-const ROLE: Record<string, string> = { admin: 'admin', officer: 'oficial', member: 'membro' }
-
-const SLOT_OPTIONS: [SlotName | '', string][] = [
+export const SLOT_OPTIONS: [SlotName | '', string][] = [
   ['', 'Nenhuma'],
   ['Q', 'Q'],
   ['W', 'W'],
@@ -39,18 +49,28 @@ const SLOT_OPTIONS: [SlotName | '', string][] = [
   ['head', 'Capacete'],
   ['shoes', 'Botas'],
 ]
-const slotLabel = (s: SlotName | null) => SLOT_OPTIONS.find(([v]) => v === s)?.[1] ?? '—'
 
 export function mount(root: HTMLElement, api: RecorderApi): void {
   let state: AppState | null = null
-  const ui: Ui = { search: '', draft: null, capturingKey: false, showForm: false, toast: null, error: null }
+  const ui: Ui = {
+    view: 'main',
+    search: '',
+    open: null,
+    join: { code: '', password: '', needsPassword: false },
+    capturing: null,
+    toast: null,
+    error: null,
+    compDraft: null,
+    compPrevious: null,
+    catalog: null,
+  }
 
   const render = () => {
     if (!state) return
-    const html = `<div id="app">${view(state, ui)}</div>`
-    morphdom(root, html, {
+    morphdom(root, `<div id="app">${view(state)}</div>`, {
       // Never overwrite what the user is typing.
-      onBeforeElUpdated: (from) => !(from === document.activeElement && (from.tagName === 'INPUT' || from.tagName === 'SELECT')),
+      onBeforeElUpdated: (from) =>
+        !(from === document.activeElement && (from.tagName === 'INPUT' || from.tagName === 'SELECT' || from.tagName === 'TEXTAREA')),
     })
   }
   const toast = (text: string) => {
@@ -68,23 +88,36 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     try {
       await task()
     } catch (error) {
-      ui.error = (error as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      ui.error = (error as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
     }
     render()
   }
 
   api.onState((s) => {
     state = s
+    if (s.pendingJoin && !ui.join.code) ui.join.code = s.pendingJoin
     render()
   })
   void api.getState().then((s) => {
     state = s
     render()
   })
-  // The "call registered" flash fades with time, not with state changes.
+  // The "signal registered" flash fades with time, not with state changes.
   setInterval(() => {
-    if (state?.lastCallAt && Date.now() - state.lastCallAt < 4000) render()
+    if (state?.lastSignal && Date.now() - state.lastSignal.at < 4000) render()
   }, 1000)
+
+  const openDraft = (): OpenDraft => {
+    const s = state as AppState
+    ui.open ??= {
+      comp: s.settings.comp && s.comps.some((c) => c.name === s.settings.comp) ? s.settings.comp : (s.comps[0]?.name ?? ''),
+      dropSlot: s.settings.dropSlot,
+      dropKey: s.settings.dropKey,
+      sessionPassword: '',
+      callerPassword: '',
+    }
+    return ui.open
+  }
 
   root.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement
@@ -92,68 +125,127 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
       ui.search = t.value
       render()
     }
+    if (t.name === 'join-code') ui.join.code = t.value
+    if (t.name === 'join-password') ui.join.password = t.value
+    if (t.name === 'session-password') openDraft().sessionPassword = t.value
+    if (t.name === 'caller-password') openDraft().callerPassword = t.value
+    if (t.dataset.field && ui.compDraft && t.tagName !== 'SELECT') setPath(ui.compDraft, t.dataset.field, fieldValue(t))
   })
   root.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement
-    const draft = ensureDraft()
-    if (!draft) return
-    if (t.name === 'scope') draft.scope = t.value as Draft['scope']
-    if (t.name === 'comp') draft.comp = t.value
-    if (t.name === 'slot') draft.dropSlot = (t.value || null) as SlotName | null
-    render()
+    if (t.name === 'open-comp') openDraft().comp = t.value
+    if (t.name === 'open-slot') openDraft().dropSlot = (t.value || null) as SlotName | null
+    if (t.name === 'my-slot' && state?.session) {
+      const role = t.dataset.role as 'attack' | 'defense'
+      const current = mySignal(state.session, role)
+      void run(() => api.setMySignal(role, (t.value || null) as SlotName | null, current.key))
+    }
+    if (t.dataset.field && ui.compDraft) {
+      setPath(ui.compDraft, t.dataset.field, fieldValue(t))
+      render()
+    }
+    if (t.dataset.chips && ui.compDraft && t.value.trim()) {
+      addChip(t.dataset.chips, t.value)
+      t.value = ''
+      render()
+    }
+  })
+  root.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLInputElement
+    if (e.key === 'Enter' && t.dataset.chips && ui.compDraft && t.value.trim()) {
+      e.preventDefault()
+      addChip(t.dataset.chips, t.value)
+      t.value = ''
+      render()
+    }
   })
   root.addEventListener('submit', (e) => e.preventDefault())
   root.addEventListener('click', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
     if (!el || !state) return
     const s = state
-    switch (el.dataset.act) {
-      case 'show-form':
-        ui.showForm = !ui.showForm
-        render()
+    const d = el.dataset
+    switch (d.act) {
+      case 'sign-in':
+        void run(() => api.signIn())
         break
+      case 'sign-out':
+        void run(() => api.signOut())
+        break
+      case 'update':
+        void run(() => api.installUpdate())
+        break
+      case 'open':
+        void run(async () => {
+          await api.openSession(openDraft())
+          ui.open = null
+          toast('Sessão aberta: compartilhe o link.')
+        })
+        break
+      case 'join':
+        void run(async () => {
+          try {
+            await api.joinSession(ui.join.code, ui.join.password || undefined)
+            ui.join = { code: '', password: '', needsPassword: false }
+            toast('Você entrou na sessão.')
+          } catch (error) {
+            if (/senha/i.test((error as Error).message)) ui.join.needsPassword = true
+            throw error
+          }
+        })
+        break
+      case 'dismiss-join':
+        ui.join = { code: '', password: '', needsPassword: false }
+        void run(() => api.dismissJoin())
+        break
+      case 'leave':
+        void run(() => api.leaveSession())
+        break
+      case 'role':
+        void run(() => api.setRole(d.name as string, d.role as 'caller' | 'subCaller' | 'defense', d.on === '1'))
+        break
+      case 'remove':
+        if (confirmTwice(el)) void run(() => api.removePlayer(d.user as string))
+        break
+      case 'renew':
+        if (confirmTwice(el)) void run(() => api.renewCode().then(() => toast('Código novo: o anterior não funciona mais.')))
+        break
+      case 'close':
+        if (confirmTwice(el)) void run(() => api.closeSession())
+        break
+      case 'delete':
+        if (confirmTwice(el)) void run(() => api.deleteSession().then(() => toast('Sessão excluída do site.')))
+        break
+      case 'copy':
+        void api.copy(d.text as string).then(() => toast('Copiado.'))
+        break
+      case 'invite': {
+        const v = s.session
+        if (!v?.code || !v.link) return
+        void api.copy(inviteText(v.link, v.code, v.roster?.withoutApp ?? [])).then(() => toast('Convite copiado: cole no Discord.'))
+        break
+      }
       case 'key': {
-        const draft = ensureDraft()
-        if (!draft) return
-        ui.capturingKey = true
+        const target = d.target as string
+        ui.capturing = target
         render()
         void api.captureKey().then((key) => {
-          ui.capturingKey = false
-          if (key) draft.dropKey = key
+          ui.capturing = null
+          if (key && target === 'open') openDraft().dropKey = key
+          const v = s.session
+          if (key && (target === 'attack' || target === 'defense') && v) {
+            void run(() => api.setMySignal(target, mySignal(v, target).slot, key))
+          }
           render()
         })
         break
       }
       case 'clear-key': {
-        const draft = ensureDraft()
-        if (draft) draft.dropKey = null
+        const target = d.target as string
+        const v = s.session
+        if (target === 'open') openDraft().dropKey = null
+        else if (v && (target === 'attack' || target === 'defense')) void run(() => api.setMySignal(target, mySignal(v, target).slot, null))
         render()
-        break
-      }
-      case 'open': {
-        const draft = ensureDraft()
-        if (!draft) return
-        void run(async () => {
-          const mode = await api.openSession(draft)
-          ui.showForm = false
-          toast(mode === 'opened' ? 'Sessão aberta: a guild já pode entrar.' : 'Você entrou como sub-caller da sessão aberta.')
-        })
-        break
-      }
-      case 'close':
-        void run(() => api.closeSession())
-        break
-      case 'accept':
-        void run(() => api.accept(el.dataset.id as string))
-        break
-      case 'decline':
-        void run(() => api.decline(el.dataset.id as string))
-        break
-      case 'invite': {
-        const session = s.session?.joined
-        if (!session) return
-        const names = s.session?.roster?.withoutApp ?? []
-        void api.copy(inviteText(session, names)).then(() => toast('Convite copiado: cole no Discord.'))
         break
       }
       case 'save':
@@ -165,51 +257,131 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
       case 'folder':
         void api.openFolder()
         break
-      case 'sign-in':
-        void run(() => api.signIn())
+      // --- comps -------------------------------------------------------------------------------
+      case 'comps':
+        ui.view = 'comps'
+        ui.error = null
+        if (!ui.catalog)
+          void api.catalog().then((c) => {
+            ui.catalog = c
+            render()
+          })
+        render()
         break
-      case 'sign-out':
-        void run(() => api.signOut())
+      case 'back':
+        ui.view = 'main'
+        ui.compDraft = null
+        ui.error = null
+        render()
         break
-      case 'update':
-        void run(() => api.installUpdate())
+      case 'comp-edit': {
+        const entry = s.comps.find((c) => c.name === d.name)
+        if (!entry) return
+        ui.compDraft = structuredClone(entry.comp)
+        if (entry.source === 'template') ui.compDraft.name = `${entry.name} (minha)`
+        ui.compPrevious = entry.source === 'mine' ? entry.name : null
+        render()
+        break
+      }
+      case 'comp-new':
+        ui.compDraft = newComp()
+        ui.compPrevious = null
+        render()
+        break
+      case 'comp-save': {
+        const draft = ui.compDraft
+        if (!draft) return
+        void run(async () => {
+          await api.saveComp(draft, ui.compPrevious ?? undefined)
+          ui.compPrevious = draft.name
+          toast('Comp salva neste PC.')
+        })
+        break
+      }
+      case 'comp-delete':
+        if (confirmTwice(el)) {
+          void run(async () => {
+            await api.deleteComp(d.name as string)
+            ui.compDraft = null
+            ui.compPrevious = null
+          })
+        }
+        break
+      case 'comp-import':
+        void run(async () => {
+          const name = await api.importComp()
+          if (name) toast(`Comp "${name}" importada.`)
+        })
+        break
+      case 'comp-export':
+        void run(async () => {
+          if (await api.exportComp(d.name as string)) toast('Comp exportada: envie o arquivo para quem quiser usar.')
+        })
+        break
+      case 'role-add':
+        if (!ui.compDraft) return
+        newRole(ui.compDraft, d.kind as 'attack' | 'defense')
+        render()
+        break
+      case 'role-del':
+        if (!ui.compDraft) return
+        if (d.kind === 'attack') ui.compDraft.attack.roles.splice(Number(d.index), 1)
+        else ui.compDraft.defense.roles.splice(Number(d.index), 1)
+        render()
+        break
+      case 'chip-del':
+        if (!ui.compDraft) return
+        getList(ui.compDraft, d.path as string)?.splice(Number(d.index), 1)
+        render()
         break
     }
   })
 
-  function ensureDraft(): Draft | null {
-    if (!state) return null
-    ui.draft ??= {
-      scope: 'guild',
-      comp: state.settings.comp || state.comps[0] || '',
-      dropSlot: state.settings.dropSlot,
-      dropKey: state.settings.dropKey,
-    }
-    return ui.draft
+  function addChip(path: string, value: string) {
+    if (!ui.compDraft) return
+    const list = getList(ui.compDraft, path)
+    if (!list) return
+    const all = [...(ui.catalog?.weapons ?? []), ...(ui.catalog?.items ?? [])]
+    const text = value.trim()
+    const base = all.find((o) => o.base === text.toUpperCase() || o.name.toLowerCase() === text.toLowerCase())?.base ?? text.toUpperCase()
+    if (!list.includes(base)) list.push(base)
+  }
+
+  /** A click arms the button ("Confirmar?"); the second click within 3 s confirms. */
+  function confirmTwice(el: HTMLElement): boolean {
+    if (el.dataset.armed === '1') return true
+    el.dataset.armed = '1'
+    const original = el.textContent
+    el.textContent = 'Confirmar?'
+    setTimeout(() => {
+      el.dataset.armed = ''
+      el.textContent = original
+    }, 3000)
+    return false
   }
 
   // --- views -------------------------------------------------------------------------------------
 
-  function view(s: AppState, u: Ui): string {
-    const st = STATUS[s.capture.status] ?? { label: s.capture.status, hint: '' }
+  function view(s: AppState): string {
     if (s.update.state.kind === 'required') return requiredUpdateView(s)
+    const st = STATUS[s.capture.status] ?? { label: s.capture.status, hint: '' }
+    const error = ui.error ? `<div class="alert bad">${esc(ui.error)}</div>` : ''
     return `<header class="top">
       <div class="brand"><span class="mark"></span>Albion <span class="sep">/</span> <b>Gravador</b></div>
       <div class="top-right">${accountChip(s)}<div class="status st-${s.capture.status}" role="status"><span class="dot"></span>${esc(st.label)}</div></div>
     </header>
     ${updateBanner(s)}
-    <main class="layout">
-      <section class="main">${u.error ? `<div class="alert bad">${esc(u.error)}</div>` : ''}${sessionView(s, u)}</section>
-      <aside class="side">${youCard(s)}${recordingsCard(s)}</aside>
+    <main class="layout ${ui.view === 'comps' ? 'wide' : ''}">
+      <section class="main">${error}${ui.view === 'comps' ? compsView(s) : sessionView(s)}</section>
+      ${ui.view === 'comps' ? '' : `<aside class="side">${youCard(s)}${recordingsCard(s)}</aside>`}
     </main>
-    ${u.toast ? `<div class="toast" role="status">${esc(u.toast)}</div>` : ''}`
+    ${ui.toast ? `<div class="toast" role="status">${esc(ui.toast)}</div>` : ''}`
   }
 
   function accountChip(s: AppState): string {
     if (!s.account) return ''
-    const role = s.membership ? ` · ${ROLE[s.membership.role] ?? s.membership.role}` : ''
     return `<div class="account">${s.account.avatarUrl ? `<img src="${esc(s.account.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : '<span class="avatar"></span>'}
-      <span>${esc(s.account.name)}<span class="dim">${esc(role)}</span></span>
+      <span>${esc(s.account.name)}</span>
       <button class="link" data-act="sign-out">Sair</button></div>`
   }
 
@@ -266,163 +438,181 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
         <div><dt>Mapa</dt><dd>${c.cluster ? esc(c.cluster) : '—'}</dd></div>
         <div><dt>Pacotes</dt><dd>${c.packets.toLocaleString('pt-BR')}</dd></div>
       </dl>
-      ${s.membership ? `<p class="hint">Guilda vinculada à sua conta${s.membership.role === 'admin' ? ' · você é admin' : ''}.</p>` : ''}
-      ${s.claimError ? `<p class="hint warn">${esc(s.claimError)}</p>` : ''}
       ${hint ? `<p class="hint ${c.status === 'recording' ? '' : 'warn'}">${esc(hint)}</p>` : ''}
       ${c.error && c.status !== 'recording' ? `<p class="hint warn">${esc(c.error)}</p>` : ''}
     </div>`
   }
 
   function recordingsCard(s: AppState): string {
+    const up = s.uploads
+    const upload = !s.session
+      ? 'Fora de uma sessão a gravação fica só neste PC.'
+      : up.uploading
+        ? 'Enviando para o servidor…'
+        : up.error
+          ? `Envio pendente (${up.pending}): ${up.error}`
+          : up.pending
+            ? `${up.pending} arquivo(s) esperando envio.`
+            : up.lastUploadAt
+              ? `Tudo enviado · ${clock(up.lastUploadAt)}`
+              : 'Enviado sozinho ao fim de cada luta.'
     return `<div class="card">
       <p class="eyebrow">Gravações</p>
-      <p class="small">Salvas no fim (ao sair) e quando você pedir. A captura bruta é gravada continuamente: nada se perde se o PC travar.</p>
-      <p class="small dim mono">${esc(s.capture.folder ?? '')}</p>
+      <p class="small">A captura é gravada o tempo todo neste PC: nada se perde se ele travar.</p>
+      <p class="small ${up.error ? 'warn-text' : ''}">${esc(upload)}</p>
       <div class="row-actions"><button class="ghost" data-act="save">Salvar agora</button><button class="ghost" data-act="folder">Abrir pasta</button></div>
-      ${s.capture.savedSegments ? `<p class="small">${s.capture.savedSegments} segmento(s) salvos nesta execução.</p>` : ''}
-      ${uploadLine(s)}
     </div>`
   }
 
-  function uploadLine(s: AppState): string {
-    if (!s.account) return ''
-    const up = s.uploads
-    const text = up.uploading
-      ? 'Enviando para o servidor…'
-      : up.error
-        ? `Envio pendente (${up.pending}): ${up.error}`
-        : up.pending
-          ? `${up.pending} arquivo(s) esperando envio.`
-          : up.lastUploadAt
-            ? `Tudo enviado · ${clock(up.lastUploadAt)}`
-            : 'Enviado sozinho ao fim de cada luta.'
-    return `<p class="small ${up.error ? 'warn-text' : ''}">${esc(text)}</p>`
-  }
-
-  function sessionView(s: AppState, u: Ui): string {
-    if (s.server === 'unconfigured') return offlineView(s)
+  function sessionView(s: AppState): string {
+    if (s.server === 'unconfigured') {
+      return emptyCard('Sessões indisponíveis', 'Esta é uma versão de desenvolvimento, sem servidor. A gravação funciona normalmente.')
+    }
     if (!s.account) return signInView(s)
-    if (s.server !== 'online') return offlineView(s)
-    if (!s.capture.character) {
-      return emptyCard(
-        'Entre no jogo',
-        'Com o app aberto, entre no personagem. O app lê o nome, a guilda e a aliança direto do jogo e mostra as sessões da sua guild.',
-      )
+    if (!s.session) {
+      const offline =
+        s.server === 'error'
+          ? `<div class="alert bad">Sem conexão com o servidor${s.serverError ? `: ${esc(s.serverError)}` : ''}. A gravação continua.</div>`
+          : ''
+      if (s.pendingJoin) return `${offline}${joinCard(s, true)}`
+      return `${offline}<div class="grid-2">${openCard(s)}${joinCard(s, false)}</div>`
     }
-    if (s.claimError) return emptyCard('Personagem não vinculado', s.claimError)
-    if (!s.capture.character.guild)
-      return emptyCard('Sem guilda', 'As sessões de luta são por guilda. A gravação continua normalmente no seu PC.')
-    const ss = s.session
-    if (!ss) return emptyCard('Conectando…', 'Vinculando seu personagem à guilda no servidor.')
-    if (ss.invite) return inviteView(ss.invite)
-    if (ss.joined && ss.isCaller) return callerView(s, ss.joined, ss.roster, u)
-    if (ss.joined) return memberView(s, ss.joined, u)
-    if (ss.waitingForCaller) {
-      return `${emptyCard('Caller offline', 'Você continua gravando para a sessão. Quando o caller voltar, tudo segue normal.')}${u.showForm ? openForm(s, u, 'Assumir como caller') : ''}`
-    }
-    return `<div class="card hero-card">
-      <p class="eyebrow">${esc(ss.me.guild || 'Sem guilda')}</p>
-      <h1>Nenhuma sessão aberta</h1>
-      <p class="lead">O app já está gravando. Quando o caller abrir a sessão, você entra nela sozinho. Se você é o caller, abra a sessão para a guild:</p>
-    </div>${openForm(s, u, 'Abrir sessão')}`
+    return s.session.myRoles.includes('caller') ? callerView(s, s.session) : memberView(s, s.session)
   }
 
   function signInView(s: AppState): string {
     return `<div class="card hero-card">
       <p class="eyebrow">Bem-vindo</p>
       <h1>Entre com o Discord</h1>
-      <p class="lead">Uma vez só. Sua conta do Discord fica ligada ao personagem que o app vê no jogo, e é ela que dá acesso às sessões e aos relatórios da sua guilda (outras guildas não veem nada).</p>
+      <p class="lead">Uma vez só. É o que permite abrir sessões, entrar nelas e enviar as gravações. As batalhas ficam públicas no site (ou protegidas por senha, se o caller quiser).</p>
       <div class="row-actions"><button class="primary discord" data-act="sign-in" ${s.signingIn ? 'disabled' : ''}>${s.signingIn ? 'Continue no navegador…' : 'Entrar com Discord'}</button></div>
-      <p class="hint">A gravação já funciona sem login; ela fica só no seu PC até você entrar.</p>
+      <p class="hint">A gravação já funciona sem login; ela fica só no seu PC até você entrar numa sessão.</p>
     </div>`
   }
 
-  function offlineView(s: AppState): string {
-    const why =
-      s.server === 'unconfigured'
-        ? 'Esta é uma versão de desenvolvimento, sem servidor. A gravação funciona normalmente; as sessões de luta ficam desligadas.'
-        : `Não deu para falar com o servidor agora${s.serverError ? ` (${s.serverError})` : ''}. A gravação continua; as sessões voltam sozinhas quando a conexão voltar.`
-    return emptyCard('Sessões de luta indisponíveis', why)
-  }
-
-  function inviteView(session: SessionInfo): string {
-    return `<div class="card hero-card invite">
-      <p class="eyebrow">Convite da aliança</p>
-      <h1>${esc(session.openedBy)} abriu uma sessão</h1>
-      <p class="lead">Sessão da aliança <b>${esc(session.scope.name)}</b>, aberta pela guilda <b>${esc(session.openerGuild)}</b>. Gravar para ela envia o que você captura para o relatório dessa guilda.</p>
-      <div class="row-actions"><button class="primary" data-act="accept" data-id="${esc(session.id)}">Gravar para a sessão</button>
-      <button class="ghost" data-act="decline" data-id="${esc(session.id)}">Agora não</button></div>
-    </div>`
-  }
-
-  function memberView(s: AppState, session: SessionInfo, u: Ui): string {
-    return `<div class="card hero-card">
-      <p class="eyebrow">${scopeLabel(session)} · ${esc(session.comp)}</p>
-      <h1>Gravando para a sessão de ${esc(session.openedBy)}</h1>
-      <p class="lead">Pode minimizar: fechar a janela mantém o app gravando na bandeja (perto do relógio).</p>
-      <dl class="facts wide">
-        <div><dt>Caller${session.callers.length > 1 ? 's' : ''}</dt><dd>${session.callers.map((c) => esc(c.name)).join(', ')}</dd></div>
-        <div><dt>Aberta às</dt><dd>${clock(session.openedAt)}</dd></div>
-      </dl>
-      <button class="link" data-act="show-form">${u.showForm ? 'Cancelar' : 'Também sou caller (sub-caller)'}</button>
-    </div>${u.showForm ? openForm(s, u, 'Entrar como sub-caller') : ''}`
-  }
-
-  function openForm(s: AppState, u: Ui, submit: string): string {
-    const d = ensureDraft() as Draft
-    const me = s.session?.me
-    return `<form class="card form open-form">
-      <fieldset class="field"><legend>Para quem</legend>
-        <div class="segmented">
-          <label><input type="radio" name="scope" value="guild" ${d.scope === 'guild' ? 'checked' : ''}><span>Guilda <b>${esc(me?.guild || '—')}</b></span></label>
-          <label class="${me?.alliance ? '' : 'disabled'}"><input type="radio" name="scope" value="alliance" ${d.scope === 'alliance' ? 'checked' : ''} ${me?.alliance ? '' : 'disabled'}><span>Aliança <b>${esc(me?.alliance || 'sem aliança')}</b></span></label>
-        </div>
-        <p class="hint">Aliança dá a visão mais ampla: jogadores das outras guildas são convidados e confirmam antes de gravar.</p>
-      </fieldset>
-      <label class="field"><span>Comp</span><select name="comp">${s.comps.map((c) => `<option ${c === d.comp ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
-      <fieldset class="field"><legend>Sinal de drop</legend>
+  function openCard(s: AppState): string {
+    const d = openDraft()
+    const noChar = !s.capture.character
+    return `<form class="card form">
+      <div><p class="eyebrow">Caller</p><h2>Abrir sessão</h2></div>
+      <div class="field"><span>Comp</span>
+        <div class="inline-row"><select name="open-comp">${s.comps.map((c) => `<option ${c.name === d.comp ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+        <button class="ghost small" type="button" data-act="comps">Comps…</button></div>
+      </div>
+      <fieldset class="field"><legend>Seu sinal de drop</legend>
         <div class="signal">
-          <label class="field inline"><span>Skill</span><select name="slot">${SLOT_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === (d.dropSlot ?? '') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <div class="field inline"><span>Tecla</span>${
-            u.capturingKey
-              ? '<span class="key waiting">Pressione a tecla…</span>'
-              : d.dropKey
-                ? `<span class="key">${esc(d.dropKey)}</span><button class="link" data-act="clear-key" type="button">remover</button>`
-                : `<button class="ghost" data-act="key" type="button" ${s.capture.keyHook ? '' : 'disabled'}>Definir tecla</button>`
-          }</div>
+          <label class="field inline"><span>Skill</span><select name="open-slot">${slotOptions(d.dropSlot)}</select></label>
+          ${keyField(s, 'open', d.dropKey)}
         </div>
-        <p class="hint">Quando você usar essa skill (qualquer arma) ou apertar essa tecla, o app marca um <b>provável drop</b>. É um forte indício, não uma verdade: dá para fingir, ser silenciado ou chamar só na voz. A tecla funciona mesmo silenciado.${s.capture.keyHook ? '' : ' (Tecla indisponível neste PC.)'}</p>
+        <p class="hint">Usar essa skill (qualquer arma) ou apertar a tecla marca um <b>provável drop</b>: forte indício, não verdade. A tecla funciona mesmo silenciado.</p>
       </fieldset>
-      <div class="row-actions"><button class="primary" data-act="open" type="button">${esc(submit)}</button></div>
+      <details class="field"><summary>Senhas (opcional)</summary>
+        <label class="field"><span>Senha da sessão</span><input name="session-password" type="password" autocomplete="new-password" value="${esc(d.sessionPassword)}" placeholder="vazio = sessão aberta"></label>
+        <p class="hint">Pedida para entrar na sessão e para ver o relatório completo no site.</p>
+        <label class="field"><span>Senha do caller</span><input name="caller-password" type="password" autocomplete="new-password" value="${esc(d.callerPassword)}"></label>
+        <p class="hint">Também libera o relatório e permite excluí-lo do site depois (some para todos; os dados ficam guardados).</p>
+      </details>
+      <div class="row-actions"><button class="primary" data-act="open" type="button" ${noChar ? 'disabled' : ''}>Abrir sessão</button></div>
+      ${noChar ? '<p class="hint warn">Entre no jogo: o caller é o seu personagem.</p>' : ''}
     </form>`
   }
 
-  function callerView(s: AppState, session: SessionInfo, roster: Roster | null, u: Ui): string {
-    const me = session.callers.find((c) => c.name === s.session?.me.character)
-    const signal =
-      [me?.dropSlot ? `skill ${slotLabel(me.dropSlot)}` : '', me?.dropKey ? `tecla ${me.dropKey}` : ''].filter(Boolean).join(' · ') ||
-      'só voz'
-    const flash = s.lastCallAt != null && Date.now() - s.lastCallAt < 4000
-    const others = session.callers.filter((c) => c.name !== me?.name).map((c) => c.name)
-    return `<div class="card session-head">
-      <div>
-        <p class="eyebrow">${scopeLabel(session)} · ${esc(session.comp)} · aberta às ${clock(session.openedAt)}</p>
-        <h1>Você é o caller</h1>
-        <p class="lead">Sinal de drop: <b>${esc(signal)}</b>${others.length ? ` · sub-caller${others.length > 1 ? 's' : ''}: ${others.map(esc).join(', ')}` : ''}</p>
-      </div>
-      <div class="head-actions">
-        <span class="call-flash ${flash ? 'on' : ''}" aria-live="polite">${flash ? 'Call registrada' : ''}</span>
-        <button class="ghost danger" data-act="close">Encerrar sessão</button>
-      </div>
-    </div>
-    ${roster ? rosterView(roster, u) : ''}`
+  function joinCard(s: AppState, fromLink: boolean): string {
+    const j = ui.join
+    return `<form class="card form ${fromLink ? 'highlight' : ''}">
+      <div><p class="eyebrow">${fromLink ? 'Convite' : 'Jogador'}</p><h2>${fromLink ? 'Entrar na sessão do link' : 'Entrar numa sessão'}</h2></div>
+      <label class="field"><span>Código ou link</span><input name="join-code" value="${esc(j.code || s.pendingJoin || '')}" placeholder="K7QX-2MZ" autocomplete="off" spellcheck="false"></label>
+      ${j.needsPassword ? `<label class="field"><span>Senha da sessão</span><input name="join-password" type="password" value="${esc(j.password)}"></label>` : ''}
+      <div class="row-actions"><button class="primary" data-act="join" type="button">Entrar</button>
+      ${fromLink ? '<button class="ghost" data-act="dismiss-join" type="button">Agora não</button>' : ''}</div>
+      <p class="hint">Peça o link ao caller. Dentro da sessão o app envia suas gravações sozinho no fim de cada luta.</p>
+    </form>`
   }
 
-  function rosterView(r: Roster, u: Ui): string {
-    const q = norm(u.search)
-    const match = (name: string) => !q || norm(name).includes(q)
-    const rows = r.rows.filter((row) => match(row.character))
-    const without = r.withoutApp.filter(match)
+  function keyField(s: AppState, target: string, key: string | null): string {
+    return `<div class="field inline"><span>Tecla</span>${
+      ui.capturing === target
+        ? '<span class="key waiting">Pressione a tecla…</span>'
+        : key
+          ? `<span class="key">${esc(key)}</span><button class="link" data-act="clear-key" data-target="${target}" type="button">remover</button>`
+          : `<button class="ghost small" data-act="key" data-target="${target}" type="button" ${s.capture.keyHook ? '' : 'disabled'}>Definir tecla</button>`
+    }</div>`
+  }
+
+  function mySignalEditor(s: AppState, v: SessionView, role: 'attack' | 'defense'): string {
+    const sig = mySignal(v, role)
+    const flash = s.lastSignal && s.lastSignal.kind === role && Date.now() - s.lastSignal.at < 4000
+    return `<div class="card">
+      <div class="roster-head"><h2>${role === 'attack' ? 'Seu sinal de drop' : 'Seu sinal de defesa'}</h2>
+        <span class="call-flash ${flash ? 'on' : ''}">${flash ? (role === 'attack' ? 'Call registrada' : 'Defesa marcada') : ''}</span></div>
+      <div class="signal">
+        <label class="field inline"><span>Skill</span><select name="my-slot" data-role="${role}">${slotOptions(sig.slot)}</select></label>
+        ${keyField(s, role, sig.key)}
+      </div>
+      <p class="hint">${
+        role === 'attack'
+          ? 'Quando você usar essa skill ou apertar a tecla, o app marca um provável drop.'
+          : 'Use a skill da sua reação (ex.: Demon Armor na armadura) ou uma tecla: o app marca o momento da defesa.'
+      }</p>
+    </div>`
+  }
+
+  function callerView(s: AppState, v: SessionView): string {
+    const info = v.info
+    const subs = info.callers.filter((c) => c.name !== info.caller).map((c) => c.name)
+    return `<div class="card session-head">
+      <div>
+        <p class="eyebrow">${esc(info.comp)} · aberta às ${clock(info.openedAt)}</p>
+        <h1>Você é o caller</h1>
+        <p class="lead">${subs.length ? `Sub-callers: ${subs.map(esc).join(', ')} · ` : ''}${
+          info.defenseCallers.length ? `Defesa: ${info.defenseCallers.map((c) => esc(c.name)).join(', ')}` : 'Sem callers de defesa'
+        }</p>
+      </div>
+      <div class="head-actions">
+        <button class="ghost danger" data-act="close">Encerrar sessão</button>
+        <button class="ghost danger" data-act="delete" title="Some do site para todos (os dados ficam guardados)">Excluir</button>
+      </div>
+    </div>
+    <div class="card share">
+      <div><p class="eyebrow">Link da sessão</p>
+        <div class="code-big">${esc(v.code ?? '…')}</div>
+        <p class="small mono">${esc(v.link ?? '')}</p></div>
+      <div class="row-actions">
+        <button class="primary small" data-act="copy" data-text="${esc(v.link ?? '')}">Copiar link</button>
+        <button class="ghost small" data-act="copy" data-text="${esc(v.code ?? '')}">Copiar código</button>
+        <button class="ghost small" data-act="renew" title="Se o link vazou: o antigo deixa de funcionar">Gerar novo código</button>
+      </div>
+    </div>
+    ${mySignalEditor(s, v, 'attack')}
+    ${v.myRoles.includes('defense') ? mySignalEditor(s, v, 'defense') : ''}
+    ${v.roster ? rosterView(v.roster) : ''}`
+  }
+
+  function memberView(s: AppState, v: SessionView): string {
+    const info = v.info
+    const subs = info.callers.filter((c) => c.name !== info.caller).map((c) => c.name)
+    return `<div class="card hero-card">
+      <p class="eyebrow">${esc(info.comp)} · aberta às ${clock(info.openedAt)}</p>
+      <h1>Gravando para a sessão de ${esc(info.caller ?? info.openedBy)}</h1>
+      <p class="lead">${
+        v.myRoles.length
+          ? `Seu papel: <b>${v.myRoles.map((r) => ROLE_LABEL[r]).join(', ')}</b>. Configure seu sinal abaixo.`
+          : 'Pode minimizar: fechar a janela mantém o app gravando na bandeja (perto do relógio).'
+      }</p>
+      <dl class="facts wide">
+        <div><dt>Caller</dt><dd>${esc(info.caller ?? '—')}</dd></div>
+        <div><dt>Sub-callers</dt><dd>${esc(subs.join(', ') || '—')}</dd></div>
+        <div><dt>Defesa</dt><dd>${esc(info.defenseCallers.map((c) => c.name).join(', ') || '—')}</dd></div>
+      </dl>
+      <button class="link" data-act="leave">Sair da sessão</button>
+    </div>
+    ${v.myRoles.includes('subCaller') ? mySignalEditor(s, v, 'attack') : ''}
+    ${v.myRoles.includes('defense') ? mySignalEditor(s, v, 'defense') : ''}`
+  }
+
+  function rosterView(r: Roster): string {
+    const q = norm(ui.search)
+    const rows = r.rows.filter((row) => !q || norm(row.character).includes(q))
     return `<div class="stats">
       <div class="stat"><b>${r.recording}</b><span>gravando na luta${r.fightCluster ? ` · mapa ${esc(r.fightCluster)}` : ''}</span></div>
       <div class="stat ${r.problems ? 'bad' : ''}"><b>${r.problems}</b><span>com problema</span></div>
@@ -431,40 +621,89 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     ${r.suggestions.length ? `<ul class="suggestions">${r.suggestions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <div class="card roster">
       <div class="roster-head"><h2>Gravadores <span class="dim">${r.rows.length}</span></h2>
-        ${r.rows.length + r.withoutApp.length > 6 ? `<label class="search"><input name="search" type="search" placeholder="Buscar jogador" value="${esc(u.search)}" autocomplete="off"></label>` : ''}</div>
+        ${r.rows.length > 6 ? `<label class="search"><input name="search" type="search" placeholder="Buscar jogador" value="${esc(ui.search)}" autocomplete="off"></label>` : ''}</div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Status</th><th>Jogador</th><th>Mapa</th><th class="num">Último dado</th><th>O que fazer</th></tr></thead>
-        <tbody>${rows.map(rowView).join('') || '<tr><td colspan="5" class="dim">Nenhum gravador neste filtro.</td></tr>'}</tbody>
+        <thead><tr><th>Jogador</th><th>Status</th><th>Papéis</th><th class="num">Último dado</th><th></th></tr></thead>
+        <tbody>${rows.map(rowView).join('') || '<tr><td colspan="5" class="dim">Ninguém neste filtro.</td></tr>'}</tbody>
       </table></div>
     </div>
     <div class="card without">
       <div class="roster-head"><h2>Na luta sem o app <span class="dim">${r.withoutApp.length}</span></h2>
         <button class="primary small" data-act="invite" ${r.withoutApp.length ? '' : 'disabled'}>Copiar convite para o Discord</button></div>
       ${
-        without.length
-          ? `<div class="chips">${without.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>`
-          : `<p class="small dim">${r.withoutApp.length ? 'Ninguém neste filtro.' : 'Todos os membros que os gravadores veem estão com o app.'}</p>`
+        r.withoutApp.length
+          ? `<div class="chips">${r.withoutApp.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>`
+          : '<p class="small dim">Todos os jogadores da sua guilda/aliança que os gravadores veem estão com o app.</p>'
       }
     </div>`
   }
 
   function rowView(row: RosterRow): string {
     const age = row.lastPacketAgoMs == null ? '—' : row.lastPacketAgoMs < 2000 ? 'agora' : `${Math.round(row.lastPacketAgoMs / 1000)}s`
+    const name = row.character
+    const has = (r: 'caller' | 'subCaller' | 'defense') => row.roles.includes(r)
+    const known = name !== '(entrando no jogo)'
+    const toggle = (role: 'subCaller' | 'defense', label: string) =>
+      `<button class="tag-btn ${has(role) ? 'on' : ''}" data-act="role" data-name="${esc(name)}" data-role="${role}" data-on="${has(role) ? '0' : '1'}" ${known ? '' : 'disabled'} title="${has(role) ? 'Tirar' : 'Dar'} o papel">${label}</button>`
+    const isCaller = has('caller')
     return `<tr class="sev-${row.severity}">
-      <td><span class="pill st-${row.status}"><span class="dot"></span>${esc(ROW_LABEL[row.status])}</span></td>
-      <td><b>${esc(row.character)}</b>${row.isCaller ? ' <span class="tag">caller</span>' : ''}<div class="small dim">${esc(row.guild)}</div></td>
-      <td>${row.cluster ? esc(row.cluster) : '—'}</td>
+      <td><b>${esc(name)}</b><div class="small dim">${esc(row.guild)}</div></td>
+      <td><span class="pill st-${row.status}"><span class="dot"></span>${esc(ROW_LABEL[row.status])}</span>${row.action ? `<div class="small action">${esc(row.action)}</div>` : ''}</td>
+      <td class="roles">${isCaller ? '<span class="tag">caller</span>' : toggle('subCaller', 'Sub-caller')}${toggle('defense', 'Defesa')}</td>
       <td class="num">${age}</td>
-      <td class="small">${esc(row.action) || '<span class="dim">—</span>'}</td>
+      <td class="num nowrap">${
+        isCaller || !known
+          ? ''
+          : `<button class="link" data-act="role" data-name="${esc(name)}" data-role="caller" data-on="1" title="Passar a sessão para este jogador">Tornar caller</button>${
+              row.userId ? ` <button class="link danger-text" data-act="remove" data-user="${esc(row.userId)}">Remover</button>` : ''
+            }`
+      }</td>
     </tr>`
   }
+
+  function compsView(s: AppState): string {
+    const item = (c: CompEntry) => `<li class="${ui.compPrevious === c.name ? 'active' : ''}">
+        <button class="comp-item" data-act="comp-edit" data-name="${esc(c.name)}"><b>${esc(c.name)}</b><span class="dim small">${c.source === 'template' ? 'modelo' : 'minha'} · ${c.comp.attack.roles.length} funções</span></button>
+        ${c.source === 'mine' ? `<button class="link" data-act="comp-export" data-name="${esc(c.name)}">Exportar</button>` : ''}
+      </li>`
+    return `<div class="comps-head">
+      <div><p class="eyebrow">Caller</p><h1>Comps</h1><p class="lead">Cada comp diz quais armas fazem qual função, a ordem do drop, a âncora e as reações de defesa. Ela vai junto com a sessão: a análise usa exatamente a sua.</p></div>
+      <div class="row-actions"><button class="ghost" data-act="back">Voltar</button><button class="ghost" data-act="comp-import">Importar arquivo</button><button class="primary" data-act="comp-new">Nova comp</button></div>
+    </div>
+    <div class="comps-grid">
+      <ul class="comp-list card">${s.comps.map(item).join('')}</ul>
+      <div>${
+        ui.compDraft
+          ? compEditor(ui.compDraft, ui.catalog, ui.compPrevious)
+          : '<div class="card"><p class="dim">Escolha uma comp para editar (um modelo vira uma cópia sua) ou crie uma nova.</p></div>'
+      }</div>
+    </div>`
+  }
+}
+
+function mySignal(v: SessionView, role: 'attack' | 'defense'): { slot: SlotName | null; key: string | null } {
+  if (role === 'attack') {
+    const mine = v.info.callers.find((c) => c.name === v.me)
+    return { slot: mine?.dropSlot ?? null, key: mine?.dropKey ?? null }
+  }
+  const mine = v.info.defenseCallers.find((c) => c.name === v.me)
+  return { slot: mine?.slot ?? null, key: mine?.key ?? null }
+}
+
+function fieldValue(t: HTMLInputElement): unknown {
+  if (t.type === 'number') return Number(t.value)
+  if (t.dataset.kind === 'slots') return t.value ? [t.value] : []
+  return t.value
+}
+
+export function slotOptions(selected: SlotName | null): string {
+  return SLOT_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === (selected ?? '') ? 'selected' : ''}>${l}</option>`).join('')
 }
 
 function emptyCard(title: string, text: string): string {
   return `<div class="card hero-card"><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p></div>`
 }
 
-const scopeLabel = (s: SessionInfo) => `${s.scope.kind === 'guild' ? 'Guilda' : 'Aliança'} ${esc(s.scope.name)}`
 const clock = (t: number) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const norm = (v: string) =>
   v
@@ -473,6 +712,6 @@ const norm = (v: string) =>
     .toLowerCase()
     .trim()
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-function esc(v: unknown): string {
+export function esc(v: unknown): string {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c] ?? c)
 }

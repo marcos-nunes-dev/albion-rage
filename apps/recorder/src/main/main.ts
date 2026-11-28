@@ -1,15 +1,16 @@
 // Electron entry: one window (hides to the tray: closing it keeps recording), IPC for the window,
 // and the AppController doing the work.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { fetchVersion } from '@ang/server'
 import { SupabaseTransport } from '@ang/session/supabase'
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
 import type { OpenSessionRequest } from '../shared/api'
 import { helperCommand } from './capture'
+import { CompLibrary, itemCatalog } from './comps'
 import { AppController } from './controller'
 import { createKeyListener } from './keys'
 import { ServerLink } from './server'
@@ -76,25 +77,33 @@ async function electronInstaller(feedUrl: string): Promise<Installer | null> {
   }
 }
 
-function compNames(): string[] {
-  const dir = [join(resources, 'comps'), join(repoRoot, 'configs', 'comps')].find(existsSync)
-  if (!dir) return []
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
-    .flatMap((f) => {
-      try {
-        return [String(JSON.parse(readFileSync(join(dir, f), 'utf8')).name ?? f)]
-      } catch {
-        return []
-      }
-    })
+function templatesDir(): string | null {
+  return [join(resources, 'comps'), join(repoRoot, 'configs', 'comps')].find(existsSync) ?? null
 }
+
+/** Public site (session links). From the environment in development, from server.json in the installer. */
+function siteUrl(): string {
+  if (process.env.ANG_SITE_URL) return process.env.ANG_SITE_URL
+  try {
+    const file = JSON.parse(readFileSync(join(resources, 'server.json'), 'utf8'))
+    if (file.site) return String(file.site)
+  } catch {
+    // no server.json (development)
+  }
+  return 'http://127.0.0.1:3100'
+}
+
+/** Session links open the app: albion-recorder://join/<code> (the site's /s/<code> page uses it). */
+const PROTOCOL = 'albion-recorder'
+const joinLinkIn = (argv: string[]) => argv.find((a) => a.startsWith(`${PROTOCOL}://`)) ?? null
 
 // Development only: several app instances side by side (one per test player).
 if (!app.isPackaged && process.env.ANG_PROFILE)
   app.setPath('userData', join(app.getPath('appData'), `Albion Recorder ${process.env.ANG_PROFILE}`))
 
 if (!app.requestSingleInstanceLock()) app.quit()
+if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL)
+else app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [join(here, '..')])
 
 let window: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -102,6 +111,8 @@ let quitting = false
 
 app.whenReady().then(async () => {
   const settings = new SettingsFile(join(app.getPath('userData'), 'settings.json'))
+  const gd = loadGameData(gameDataDir())
+  const comps = new CompLibrary(templatesDir(), join(app.getPath('userData'), 'comps'))
   const server = serverConfig()
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => shell.openExternal(url) }) : null
   let controller: AppController
@@ -119,12 +130,13 @@ app.whenReady().then(async () => {
     onChange: () => window?.webContents.send('state', controller.state()),
   })
   controller = new AppController({
-    gd: loadGameData(gameDataDir()),
+    gd,
     settings,
     recordingsDir: (!app.isPackaged && process.env.ANG_RECORDINGS_DIR) || join(app.getPath('documents'), 'Albion Recorder'),
     helper: helperCommand(resources, repoRoot),
     appVersion: APP_VERSION,
-    comps: compNames(),
+    comps,
+    siteUrl: siteUrl(),
     keys: createKeyListener(),
     link,
     transport: (l) => new SupabaseTransport({ client: l.db, privateChannels: true }),
@@ -177,15 +189,61 @@ app.whenReady().then(async () => {
     ]),
   )
   tray.on('click', show)
-  app.on('second-instance', show)
+  // A session link opened while the app runs arrives as a second instance.
+  app.on('second-instance', (_e, argv) => {
+    const join = joinLinkIn(argv)
+    if (join) controller.offerJoin(join)
+    show()
+  })
+  const startLink = joinLinkIn(process.argv)
+  if (startLink) controller.offerJoin(startLink)
 
   ipcMain.handle('getState', () => controller.state())
-  ipcMain.handle('saveSettings', (_e, patch) => controller.saveSettings(patch))
   ipcMain.handle('openSession', (_e, request: OpenSessionRequest) => controller.openSession(request))
+  ipcMain.handle('joinSession', (_e, code: string, password?: string) => controller.joinSession(code, password))
+  ipcMain.handle('leaveSession', () => controller.leaveSession())
+  ipcMain.handle('dismissJoin', () => controller.dismissJoin())
+  ipcMain.handle('setRole', (_e, character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean) =>
+    controller.setRole(character, role, on),
+  )
+  ipcMain.handle('removePlayer', (_e, userId: string) => controller.removePlayer(userId))
+  ipcMain.handle('renewCode', () => controller.renewCode())
   ipcMain.handle('closeSession', () => controller.closeSession())
-  ipcMain.handle('accept', (_e, id: string) => controller.accept(id))
-  ipcMain.handle('decline', (_e, id: string) => controller.decline(id))
+  ipcMain.handle('deleteSession', () => controller.deleteSession())
+  ipcMain.handle('setMySignal', (_e, role: 'attack' | 'defense', slot, key) => controller.setMySignal(role, slot, key))
   ipcMain.handle('captureKey', () => controller.captureKey())
+  ipcMain.handle('saveComp', (_e, comp: unknown, previous?: string) => {
+    comps.save(comp, previous)
+    controller.refresh()
+  })
+  ipcMain.handle('deleteComp', (_e, name: string) => {
+    comps.delete(name)
+    controller.refresh()
+  })
+  ipcMain.handle('importComp', async () => {
+    const picked = await dialog.showOpenDialog({
+      title: 'Importar comp',
+      filters: [{ name: 'Comp', extensions: ['json'] }],
+      properties: ['openFile'],
+    })
+    const file = picked.filePaths[0]
+    if (picked.canceled || !file) return null
+    const comp = comps.importFile(file)
+    controller.refresh()
+    return comp.name
+  })
+  ipcMain.handle('exportComp', async (_e, name: string) => {
+    const picked = await dialog.showSaveDialog({
+      title: 'Exportar comp',
+      defaultPath: `${name}.json`,
+      filters: [{ name: 'Comp', extensions: ['json'] }],
+    })
+    if (picked.canceled || !picked.filePath) return false
+    comps.exportFile(name, picked.filePath)
+    return true
+  })
+  let catalog: ReturnType<typeof itemCatalog> | null = null
+  ipcMain.handle('catalog', () => (catalog ??= itemCatalog(gd)))
   ipcMain.handle('copy', (_e, text: string) => clipboard.writeText(text))
   ipcMain.handle('saveNow', () => controller.saveNow())
   ipcMain.handle('openFolder', () => shell.openPath(controller.folder))
@@ -215,12 +273,24 @@ app.whenReady().then(async () => {
     const [email = '', password = ''] = devLogin.split(':')
     void link.db.auth.signInWithPassword({ email, password }).then(({ error }) => error && console.error(`ANG_DEV_LOGIN: ${error.message}`))
   }
-  if (!app.isPackaged && process.env.ANG_DEV_OPEN_SESSION) {
+  // ANG_DEV_OPEN_SESSION=<file>: open a session as caller and write its code to <file>;
+  // ANG_DEV_JOIN=<file>: wait for that file and join with the code (multi-instance tests).
+  const devOpen = !app.isPackaged ? process.env.ANG_DEV_OPEN_SESSION : undefined
+  const devJoin = !app.isPackaged ? process.env.ANG_DEV_JOIN : undefined
+  if (devOpen || devJoin) {
     const timer = setInterval(() => {
       const s = controller.state()
-      if (s.session?.me.character && !s.session.joined && s.membership) {
+      if (!s.account || !s.capture.character || s.session) return
+      if (devOpen) {
         clearInterval(timer)
-        void controller.openSession({ scope: 'guild', comp: s.settings.comp, dropSlot: 'W', dropKey: null }).catch((e) => console.error(e))
+        const comp = s.comps[0]?.name ?? ''
+        void controller
+          .openSession({ comp, dropSlot: 'W', dropKey: null, sessionPassword: '', callerPassword: '' })
+          .then(() => writeFileSync(devOpen, controller.state().session?.code ?? ''))
+          .catch((e) => console.error(e))
+      } else if (devJoin && existsSync(devJoin) && readFileSync(devJoin, 'utf8')) {
+        clearInterval(timer)
+        void controller.joinSession(readFileSync(devJoin, 'utf8')).catch((e) => console.error(e))
       }
     }, 500)
   }
@@ -250,10 +320,8 @@ app.whenReady().then(async () => {
           server: s.server,
           serverError: s.serverError,
           account: s.account,
-          membership: s.membership,
-          claimError: s.claimError,
-          session: s.session?.joined
-            ? { id: s.session.joined.id, isCaller: s.session.isCaller, roster: s.session.roster?.rows.length }
+          session: s.session
+            ? { id: s.session.info.id, roles: s.session.myRoles, code: s.session.code, roster: s.session.roster?.rows.length }
             : null,
           update: s.update.state.kind,
           uploads: s.uploads,

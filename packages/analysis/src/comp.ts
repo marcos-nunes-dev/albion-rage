@@ -110,3 +110,28 @@ export type Role = AttackRole | DefenseRole
 export function parseComp(json: unknown): Comp {
   return compSchema.parse(json)
 }
+
+/** Validates a comp and explains what is wrong in plain Portuguese (for the comp editor). */
+export function checkComp(value: unknown): { comp: Comp; problems: [] } | { comp: null; problems: string[] } {
+  const parsed = compSchema.safeParse(value)
+  if (!parsed.success) {
+    const raw = value as { attack?: { roles?: { label?: string }[] }; defense?: { roles?: { label?: string }[] } }
+    const problems = parsed.error.issues.map((issue) => {
+      const [section, roles, index, field] = issue.path
+      if ((section === 'attack' || section === 'defense') && roles === 'roles' && typeof index === 'number') {
+        const label = (section === 'attack' ? raw.attack?.roles : raw.defense?.roles)?.[index]?.label ?? `#${index + 1}`
+        const who = section === 'attack' ? `Função "${label}"` : `Reação "${label}"`
+        if (field === 'match') return `${who}: escolha ${section === 'attack' ? 'ao menos uma arma' : 'ao menos um item'}.`
+        return `${who}: ${String(field ?? '')} inválido.`
+      }
+      return `${issue.path.join('.') || 'comp'}: ${issue.message}`
+    })
+    return { comp: null, problems: [...new Set(problems)] }
+  }
+  const comp = parsed.data
+  const problems: string[] = []
+  if (!comp.name.trim()) problems.push('Dê um nome à comp.')
+  if (!comp.attack.roles.length) problems.push('Crie ao menos uma função de ataque.')
+  if (!comp.attack.roles.some((r) => r.id === comp.attack.anchorRole)) problems.push('Escolha a âncora entre as funções de ataque.')
+  return problems.length ? { comp: null, problems } : { comp, problems: [] }
+}

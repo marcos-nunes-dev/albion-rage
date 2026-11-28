@@ -1,11 +1,37 @@
-// The app's brain, free of Electron APIs: capture helper + recorder + server link (login, sessions,
-// uploads) + update check + key listener, folded into one AppState for the window.
+// The app's brain, free of Electron APIs: capture helper + recorder + server link (login, the session
+// joined by link, its roles, uploads) + update check + key listener, folded into one AppState.
 
-import { SLOTS } from '@ang/analysis'
+import { SLOTS, type SlotName } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
-import { SessionClient, type SessionInfo, type SessionTransport } from '@ang/session'
+import {
+  callerHeartbeat,
+  claimCaller,
+  closeSession,
+  deleteSession,
+  fetchSession,
+  joinSession,
+  openSession,
+  removeMember,
+  ServerError,
+  sessionCode,
+  setMySignal,
+  updateRoles,
+} from '@ang/server'
+import {
+  type AttackCaller,
+  buildRoster,
+  type DefenseCaller,
+  emptyPresence,
+  PresenceClient,
+  type RecorderPresence,
+  rolesOf,
+  type SessionInfo,
+  type SessionTransport,
+  shouldClaimCaller,
+} from '@ang/session'
 import type { AppSettings, AppState, CaptureInfo, HelperState, OpenSessionRequest } from '../shared/api'
 import { CaptureHelper, isGameRunning } from './capture'
+import type { CompLibrary } from './comps'
 import type { KeyListener } from './keys'
 import { Recorder } from './recorder'
 import type { ServerLink } from './server'
@@ -19,38 +45,49 @@ export interface ControllerOptions {
   recordingsDir: string
   helper: { command: string; args: string[] }
   appVersion: string
-  comps: string[]
   keys: KeyListener
   /** The app's server, built in (null = development build without a server). */
   link: ServerLink | null
   /** Realtime transport over the signed-in link. */
   transport(link: ServerLink): SessionTransport
   updates: Updates
+  comps: CompLibrary
+  /** Public site: session links are `<site>/s/<code>`. */
+  siteUrl: string
 }
 
 const HEARTBEAT_MS = 5000
-/** Presses of the drop key closer than this are the same call. */
-const CALL_DEBOUNCE_MS = 1500
+const CALLER_HEARTBEAT_MS = 15_000
+/** Presses of the same key closer than this are the same call. */
+const SIGNAL_DEBOUNCE_MS = 1500
 /** A fight is uploaded this long after its last hit. */
 const UPLOAD_AFTER_COMBAT_MS = 45_000
 /** Long fights are also uploaded every so often, so a crash loses little. */
 const UPLOAD_EVERY_MS = 5 * 60_000
 /** Exit waits this long at most for the last upload. */
 const EXIT_UPLOAD_TIMEOUT_MS = 15_000
+const STORE_SESSION = 'session.id'
+const STORE_CODE = 'session.code'
 
 export class AppController {
   private readonly recorder: Recorder
   private readonly helper: CaptureHelper
   private readonly uploader: Uploader | null
-  private client: SessionClient | null = null
+  private presence: PresenceClient | null = null
+  private readonly known = new Map<string, RecorderPresence>()
+  private session: SessionInfo | null = null
+  private sessionId: string | null
+  private code: string | null
+  private pendingJoin: string | null = null
   private helperState: HelperState = 'starting'
   private iface: string | null = null
   private helperError: string | null = null
   private gameRunning = false
   private serverError: string | null = null
   private signingIn = false
-  private lastCallAt: number | null = null
-  private lastSavedSession = ''
+  private lastSignal: AppState['lastSignal'] = null
+  private lastKeyAt: Record<'attack' | 'defense', number> = { attack: 0, defense: 0 }
+  private lastHeartbeatAt = 0
   private uploadedCombatAt: number | null = null
   private lastUploadRunAt = 0
   private packetsAtUpload = 0
@@ -59,6 +96,8 @@ export class AppController {
 
   constructor(private readonly o: ControllerOptions) {
     this.recorder = new Recorder(o.gd, o.recordingsDir, o.appVersion)
+    this.sessionId = o.settings.store.get(STORE_SESSION)
+    this.code = o.settings.store.get(STORE_CODE)
     this.helper = new CaptureHelper(o.helper, {
       onChunk: (chunk) => this.recorder.handleChunk(chunk),
       onState: (state, detail) => {
@@ -77,26 +116,31 @@ export class AppController {
         )
       : null
     link?.onChange(() => {
-      this.syncSessionClient()
+      if (!link.account) void this.leaveSession()
       this.emit()
     })
+    // Skill slots as signals: the analysis reads them from the recording; here only the feedback.
     this.recorder.live.onSelfCast = (slot) => {
-      const s = this.o.settings.settings
-      if (this.isCaller() && s.dropSlot != null && SLOTS[s.dropSlot] === slot) this.markCall()
+      const mine = this.mySignals()
+      if (mine.attack?.dropSlot && SLOTS[mine.attack.dropSlot] === slot) this.markSignal('attack')
+      if (mine.defense?.slot && SLOTS[mine.defense.slot] === slot) this.markSignal('defense')
     }
+    // Keys as signals: recorded as local events (they work even when silenced in game).
     o.keys.onKey((key) => {
-      if (this.isCaller() && key === this.o.settings.settings.dropKey) {
-        if (this.lastCallAt == null || Date.now() - this.lastCallAt > CALL_DEBOUNCE_MS) this.recorder.signal(key)
-        this.markCall()
-      }
+      const mine = this.mySignals()
+      if (mine.attack?.dropKey === key) this.keySignal(key, 'attack')
+      if (mine.defense?.key === key) this.keySignal(key, 'defense')
     })
   }
 
   start(): void {
     this.helper.start()
-    void this.o.link?.restore().catch((e: Error) => {
-      this.serverError = e.message
-    })
+    void this.o.link
+      ?.restore()
+      .then(() => this.resume())
+      .catch((e: Error) => {
+        this.serverError = e.message
+      })
     this.o.updates.start()
     this.timer = setInterval(() => void this.tick(), HEARTBEAT_MS)
     void this.tick()
@@ -106,11 +150,9 @@ export class AppController {
     if (this.timer) clearInterval(this.timer)
     this.o.updates.stop()
     this.helper.stop()
-    const session = this.client?.state().joined ?? null
-    if (session && this.isCaller()) await this.o.link?.saveSession(session).catch(() => {})
-    const files = this.recorder.close(session)
+    const files = this.recorder.close(this.session)
     if (this.canUpload()) await Promise.race([this.uploader?.run(), new Promise((r) => setTimeout(r, EXIT_UPLOAD_TIMEOUT_MS))])
-    await this.client?.stop()
+    await this.presence?.leave()
     this.o.keys.stop()
     return files
   }
@@ -123,25 +165,42 @@ export class AppController {
   state(): AppState {
     const link = this.o.link
     const u = this.o.updates.info
+    const me = this.recorder.live.identity?.name ?? null
+    const session = this.session
+    const myRoles = session ? rolesOf(session, me) : []
+    const isCaller = myRoles.includes('caller')
     return {
-      session: this.client?.state() ?? null,
       server: !link ? 'unconfigured' : this.serverError ? 'error' : 'online',
       serverError: this.serverError,
       account: link?.account ? { name: link.account.name, avatarUrl: link.account.avatarUrl } : null,
       signingIn: this.signingIn,
-      membership: link?.membership ?? null,
-      claimError: link?.claimError ?? null,
+      session: session
+        ? {
+            info: session,
+            me,
+            code: isCaller ? this.code : null,
+            link: isCaller && this.code ? this.linkOf(this.code) : null,
+            myRoles,
+            roster: isCaller && this.presence ? buildRoster(session, this.presence.presences(), this.known, Date.now()) : null,
+          }
+        : null,
+      pendingJoin: this.pendingJoin,
       uploads: this.uploader?.status ?? { pending: 0, uploading: false, lastUploadAt: null, error: null },
       update: { state: u.state, current: u.current, progress: u.progress, error: u.error },
       capture: this.captureInfo(),
       settings: this.o.settings.settings,
-      comps: this.o.comps,
-      lastCallAt: this.lastCallAt,
+      comps: this.o.comps.list(),
+      lastSignal: this.lastSignal,
     }
   }
 
   async saveSettings(patch: Partial<AppSettings>): Promise<void> {
     this.o.settings.update(patch)
+    this.emit()
+  }
+
+  /** Something outside changed (comp library): send the state again. */
+  refresh(): void {
     this.emit()
   }
 
@@ -155,37 +214,131 @@ export class AppController {
       this.signingIn = false
       this.emit()
     }
-    await this.tick()
+    await this.resume()
   }
 
   async signOut(): Promise<void> {
+    await this.leaveSession()
     await this.o.link?.signOut()
-    await this.dropSessionClient()
     this.emit()
   }
 
-  async openSession(r: OpenSessionRequest): Promise<'opened' | 'subCaller'> {
-    if (!this.client) throw new Error('Entre com o Discord e no jogo para abrir uma sessão.')
+  // --- the session ----------------------------------------------------------------------------------
+
+  /** Opens a session: I become its caller and get the code/link to share. */
+  async openSession(r: OpenSessionRequest): Promise<void> {
+    const db = this.db()
+    const me = this.recorder.live.identity
+    if (!me) throw new Error('Entre no jogo com o app aberto: o personagem ainda não foi detectado.')
+    const entry = this.o.comps.get(r.comp)
+    if (!entry) throw new Error('Escolha uma comp.')
     this.o.settings.update({ comp: r.comp, dropSlot: r.dropSlot, dropKey: r.dropKey })
-    const mode = await this.client.open({ scope: r.scope, comp: r.comp, caller: { dropSlot: r.dropSlot, dropKey: r.dropKey } })
-    await this.persistSession()
-    return mode
+    const { id, code } = await openSession(db, {
+      character: me.name,
+      guild: me.guild,
+      comp: entry.name,
+      compConfig: entry.comp,
+      dropSlot: r.dropSlot,
+      dropKey: r.dropKey,
+      sessionPassword: r.sessionPassword,
+      callerPassword: r.callerPassword,
+    })
+    this.enter(id, code)
+    await this.refreshSession()
+  }
+
+  async joinSession(codeOrLink: string, password?: string): Promise<void> {
+    const id = await joinSession(this.db(), codeOrLink, this.recorder.live.identity?.name ?? null, password)
+    this.pendingJoin = null
+    this.enter(id, null)
+    await this.refreshSession()
+  }
+
+  /** A join link opened from the site or Discord (albion-recorder://join/<code>). */
+  offerJoin(codeOrLink: string): void {
+    this.pendingJoin = codeOrLink
+    this.emit()
+  }
+
+  dismissJoin = async () => {
+    this.pendingJoin = null
+    this.emit()
+  }
+
+  async leaveSession(): Promise<void> {
+    await this.presence?.leave()
+    this.presence = null
+    this.known.clear()
+    this.session = null
+    this.sessionId = null
+    this.code = null
+    this.o.settings.store.set(STORE_SESSION, null)
+    this.o.settings.store.set(STORE_CODE, null)
+    this.emit()
+  }
+
+  /** Caller: hand over, sub-callers and defense callers. Players set their own slot/key afterwards. */
+  async setRole(character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean): Promise<void> {
+    const s = this.requireSession()
+    let callers: AttackCaller[] = [...s.callers]
+    let defenseCallers: DefenseCaller[] = [...s.defenseCallers]
+    const attackEntry = (name: string) => callers.find((c) => c.name === name) ?? { name, dropSlot: null, dropKey: null }
+    if (role === 'caller' && on) {
+      // the new caller goes first; the previous one stays as a sub-caller
+      callers = [attackEntry(character), ...callers.filter((c) => c.name !== character)]
+      await updateRoles(this.db(), s.id, { caller: character, callers })
+    } else if (role === 'subCaller') {
+      callers = on
+        ? [...callers.filter((c) => c.name !== character), attackEntry(character)]
+        : callers.filter((c) => c.name !== character || c.name === s.caller)
+      await updateRoles(this.db(), s.id, { callers })
+    } else if (role === 'defense') {
+      defenseCallers = on
+        ? [...defenseCallers.filter((c) => c.name !== character), { name: character, slot: 'armor', key: null }]
+        : defenseCallers.filter((c) => c.name !== character)
+      await updateRoles(this.db(), s.id, { defenseCallers })
+    }
+    await this.refreshSession()
+  }
+
+  async removePlayer(userId: string): Promise<void> {
+    await removeMember(this.db(), this.requireSession().id, userId)
+    for (const [k, p] of this.known) if (p.userId === userId) this.known.delete(k)
+    this.emit()
+  }
+
+  /** A new code when the link leaked: the old one stops working; members already in stay. */
+  async renewCode(): Promise<void> {
+    this.code = await sessionCode(this.db(), this.requireSession().id, true)
+    this.o.settings.store.set(STORE_CODE, this.code)
+    this.emit()
   }
 
   async closeSession(): Promise<void> {
-    const session = this.client?.state().joined
-    await this.client?.close()
-    if (session) await this.o.link?.saveSession(session, true).catch(() => {})
+    await closeSession(this.db(), this.requireSession().id)
+    await this.saveNow()
+    await this.leaveSession()
   }
 
-  accept = async (id: string) => this.client?.accept(id)
-  decline = async (id: string) => this.client?.decline(id)
+  /** Soft delete: the session leaves the public site for everyone (data kept). */
+  async deleteSession(): Promise<void> {
+    await deleteSession(this.db(), this.requireSession().id)
+    await this.leaveSession()
+  }
+
+  async setMySignal(role: 'attack' | 'defense', slot: SlotName | null, key: string | null): Promise<void> {
+    await setMySignal(this.db(), this.requireSession().id, role, slot, key)
+    if (role === 'attack' && this.session?.caller === this.recorder.live.identity?.name)
+      this.o.settings.update({ dropSlot: slot, dropKey: key })
+    await this.refreshSession()
+  }
+
   captureKey = () => this.o.keys.next(6000)
   installUpdate = () => this.o.updates.install()
 
-  /** Saves now and uploads what is pending (when signed in). */
+  /** Saves now and uploads what is pending (when in a session). */
   async saveNow(): Promise<string[]> {
-    const files = this.recorder.save(this.client?.state().joined ?? null)
+    const files = this.recorder.save(this.session)
     this.uploader?.refresh()
     if (this.canUpload()) void this.uploader?.run()
     this.emit()
@@ -196,12 +349,87 @@ export class AppController {
     return this.recorder.folder
   }
 
-  private isCaller(): boolean {
-    return this.client?.state().isCaller ?? false
+  // --- internals ------------------------------------------------------------------------------------
+
+  private db() {
+    const link = this.o.link
+    if (!link) throw new Error('Esta versão não tem servidor.')
+    if (!link.account) throw new ServerError('Entre com o Discord primeiro.', 'not_signed_in')
+    return link.db
   }
 
-  private markCall(): void {
-    this.lastCallAt = Date.now()
+  private requireSession(): SessionInfo {
+    if (!this.session) throw new Error('Você não está numa sessão.')
+    return this.session
+  }
+
+  private linkOf(code: string): string {
+    return `${this.o.siteUrl.replace(/\/$/, '')}/s/${code}`
+  }
+
+  private enter(id: string, code: string | null): void {
+    if (this.sessionId !== id) this.known.clear()
+    this.sessionId = id
+    this.code = code ?? (this.sessionId === id ? this.code : null)
+    this.o.settings.store.set(STORE_SESSION, id)
+    this.o.settings.store.set(STORE_CODE, this.code)
+    const link = this.o.link
+    if (!link) return
+    if (!this.presence) {
+      this.presence = new PresenceClient(
+        this.o.transport(link),
+        emptyPresence(this.o.settings.clientId, this.o.appVersion, this.o.gd.version),
+      )
+      this.presence.onChange(() => this.emit())
+    }
+    this.presence.join(id)
+  }
+
+  /** After a restart: back into the session the app was in. */
+  private async resume(): Promise<void> {
+    if (!this.o.link?.account || !this.sessionId) return
+    this.enter(this.sessionId, this.code)
+    await this.refreshSession()
+  }
+
+  private async refreshSession(): Promise<void> {
+    if (!this.sessionId || !this.o.link?.account) return
+    try {
+      const s = await fetchSession(this.o.link.db, this.sessionId)
+      // closed by the caller, or deleted: leave it (what was recorded is saved and uploaded)
+      if (!s || s.closedAt) {
+        await this.saveNow()
+        await this.leaveSession()
+        return
+      }
+      this.session = s
+      const me = this.recorder.live.identity?.name ?? null
+      if (s.caller === me && !this.code) {
+        this.code = await sessionCode(this.o.link.db, s.id)
+        this.o.settings.store.set(STORE_CODE, this.code)
+      }
+      this.serverError = null
+    } catch (e) {
+      this.serverError = (e as Error).message
+    }
+    this.emit()
+  }
+
+  private mySignals(): { attack: AttackCaller | null; defense: DefenseCaller | null } {
+    const me = this.recorder.live.identity?.name
+    const s = this.session
+    if (!me || !s) return { attack: null, defense: null }
+    return { attack: s.callers.find((c) => c.name === me) ?? null, defense: s.defenseCallers.find((c) => c.name === me) ?? null }
+  }
+
+  private keySignal(key: string, kind: 'attack' | 'defense'): void {
+    if (Date.now() - this.lastKeyAt[kind] > SIGNAL_DEBOUNCE_MS) this.recorder.signal(key, kind)
+    this.lastKeyAt[kind] = Date.now()
+    this.markSignal(kind)
+  }
+
+  private markSignal(kind: 'attack' | 'defense'): void {
+    this.lastSignal = { at: Date.now(), kind }
     this.emit()
   }
 
@@ -210,59 +438,28 @@ export class AppController {
   }
 
   private canUpload(): boolean {
-    return !!this.o.link?.account && !!this.o.link.membership && !this.blockedByUpdate()
-  }
-
-  /** Sessions need a signed-in member of a guild (private channels) and an up-to-date app. */
-  private syncSessionClient(): void {
-    const link = this.o.link
-    const ready = !!link?.account && link.membership?.status === 'active' && !this.blockedByUpdate()
-    if (!ready) {
-      void this.dropSessionClient()
-      return
-    }
-    if (this.client || !link) return
-    this.client = new SessionClient({
-      transport: this.o.transport(link),
-      clientId: this.o.settings.clientId,
-      appVersion: this.o.appVersion,
-      gameDataVersion: this.o.gd.version,
-      store: this.o.settings.store,
-    })
-    this.client.onChange(() => {
-      void this.persistSession()
-      this.emit()
-    })
-  }
-
-  private async dropSessionClient(): Promise<void> {
-    const client = this.client
-    this.client = null
-    await client?.stop()
-  }
-
-  /** Keeps the server's copy of the session (history + report) in step, when I am one of its callers. */
-  private async persistSession(): Promise<void> {
-    const state = this.client?.state()
-    if (!state?.joined || !state.isCaller) return
-    const key = JSON.stringify(state.joined)
-    if (key === this.lastSavedSession) return
-    this.lastSavedSession = key
-    await this.o.link?.saveSession(state.joined as SessionInfo).catch((e: Error) => {
-      this.lastSavedSession = ''
-      this.serverError = e.message
-    })
+    return !!this.o.link?.account && !this.blockedByUpdate()
   }
 
   private async tick(): Promise<void> {
     this.gameRunning = await isGameRunning()
     const live = this.recorder.live
     const me = live.identity
-    if (me && this.o.link?.account) await this.o.link.claim(me)
-    this.syncSessionClient()
-    const scope = this.client?.state().joined?.scope.kind ?? 'guild'
-    await this.client
+    if (this.session) await this.refreshSession()
+    const s = this.session
+    const db = this.o.link?.db
+    if (s && db && me && !this.blockedByUpdate()) {
+      const now = Date.now()
+      if (s.caller === me.name && now - this.lastHeartbeatAt > CALLER_HEARTBEAT_MS) {
+        this.lastHeartbeatAt = now
+        await callerHeartbeat(db, s.id).catch(() => {})
+      } else if (this.presence && shouldClaimCaller(s, me.name, this.presence.presences(), now)) {
+        if (await claimCaller(db, s.id).catch(() => false)) await this.refreshSession()
+      }
+    }
+    await this.presence
       ?.update({
+        userId: this.o.link?.account?.id ?? null,
         character: me?.name ?? null,
         guild: me?.guild ?? '',
         alliance: me?.alliance ?? '',
@@ -270,11 +467,8 @@ export class AppController {
         cluster: live.cluster,
         lastPacketAt: live.lastPacketAt,
         lastCombatAt: live.lastCombatAt,
-        seen: live.seenMembers(scope),
+        seen: [...new Set([...live.seenMembers('guild'), ...live.seenMembers('alliance')])],
         queued: this.uploader?.status.pending ?? 0,
-      })
-      .then(() => {
-        this.serverError = null
       })
       .catch((e: Error) => {
         this.serverError = e.message
@@ -283,7 +477,7 @@ export class AppController {
     this.emit()
   }
 
-  /** Upload at the end of each combat (and every few minutes in long ones). */
+  /** Upload at the end of each combat (and every few minutes in long ones), while in a session. */
   private autoUpload(): void {
     if (!this.canUpload() || !this.uploader) return
     const now = Date.now()
@@ -291,7 +485,7 @@ export class AppController {
     const fightOver = combat != null && combat !== this.uploadedCombatAt && now - combat > UPLOAD_AFTER_COMBAT_MS
     const longFight = combat != null && now - combat < UPLOAD_AFTER_COMBAT_MS && now - this.lastUploadRunAt > UPLOAD_EVERY_MS
     const newData = this.recorder.packets > this.packetsAtUpload
-    if ((fightOver || longFight) && newData) {
+    if (this.session && (fightOver || longFight) && newData) {
       this.uploadedCombatAt = fightOver ? combat : this.uploadedCombatAt
       this.lastUploadRunAt = now
       this.packetsAtUpload = this.recorder.packets
