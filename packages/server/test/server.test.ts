@@ -96,11 +96,15 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     })
     // the player sets their own defense key; the attack key stays
     await setMySignal(users.member.db, id, 'defense', 'armor', 'F2')
-    const s = await fetchSession(anon, id)
+    const s = await fetchSession(users.member.db, id)
     expect(s?.callers[1]).toMatchObject({ dropKey: 'F9' })
     expect(s?.defenseCallers[0]).toMatchObject({ slot: 'armor', key: 'F2' })
     // the code is secret; the caller can read it
     expect((await anon.from('session_codes').select('*')).data).toEqual([])
+    // the comp and the signals are for members only: the public sees the listing columns
+    await expect(fetchSession(anon, id)).rejects.toBeInstanceOf(ServerError)
+    expect((await anon.from('sessions').select('comp_config').eq('id', id)).error).not.toBeNull()
+    expect((await anon.from('sessions').select('comp, caller').eq('id', id)).data).toHaveLength(1)
     expect(await sessionCode(users.caller.db, id)).toBe(code)
     await expect(sessionCode(users.member.db, id)).rejects.toBeInstanceOf(ServerError)
   })
@@ -120,7 +124,7 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
       .update({ caller_seen_at: new Date(Date.now() - 120_000).toISOString() })
       .eq('id', id)
     expect(await claimCaller(users.member.db, id)).toBe(true)
-    expect((await fetchSession(anon, id))?.caller).toBe(`Membro${run}`)
+    expect((await fetchSession(users.member.db, id))?.caller).toBe(`Membro${run}`)
   })
 
   it('only members upload, and only to their own folder', async () => {

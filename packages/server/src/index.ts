@@ -52,7 +52,6 @@ interface SessionRow {
   caller_seen_at: string | null
 }
 
-const SESSION_COLUMNS = 'id, comp, comp_config, caller, callers, defense_callers, opener_character, opened_at, closed_at, caller_seen_at'
 
 function toSession(r: SessionRow): SessionInfo {
   return {
@@ -115,10 +114,12 @@ export async function joinSession(db: SupabaseClient, codeOrLink: string, charac
   return data as string
 }
 
+/** The session as its members see it (comp configuration and signals are private to them). */
 export async function fetchSession(db: SupabaseClient, id: string): Promise<SessionInfo | null> {
-  const { data, error } = await db.from('sessions').select(SESSION_COLUMNS).eq('id', id).maybeSingle<SessionRow>()
+  const { data, error } = await db.rpc('session_info', { p_session: id })
   if (error) fail(error)
-  return data ? toSession(data) : null
+  const row = (data as SessionRow[] | null)?.[0]
+  return row ? toSession(row) : null
 }
 
 export interface RolesUpdate {
