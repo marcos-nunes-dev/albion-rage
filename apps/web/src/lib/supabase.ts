@@ -1,28 +1,39 @@
-// Supabase clients for the site: server components / route handlers read the login cookie; every
-// query runs as the signed-in player, so the server's policies decide what each guild sees.
+// The site reads public data only (no login): battles, open sessions' reports. Protected reports are
+// unlocked with the session's password, kept in an httpOnly cookie per session.
 
-import { createServerClient } from '@supabase/ssr'
+import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
 
-export async function serverClient() {
-  const store = await cookies()
-  return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    cookies: {
-      getAll: () => store.getAll(),
-      setAll: (list) => {
-        try {
-          for (const { name, value, options } of list) store.set(name, value, options)
-        } catch {
-          // server components cannot set cookies; the proxy refreshes the session instead
-        }
-      },
-    },
-  })
+export const publicClient = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
+
+const cookieName = (sessionId: string) => `ang-pw-${sessionId}`
+
+export async function savedPassword(sessionId: string): Promise<string | null> {
+  return (await cookies()).get(cookieName(sessionId))?.value ?? null
 }
 
-export async function currentUser() {
-  const db = await serverClient()
-  const { data } = await db.auth.getUser()
-  return { db, user: data.user }
+export async function rememberPassword(sessionId: string, password: string): Promise<void> {
+  ;(await cookies()).set(cookieName(sessionId), password, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 30 })
+}
+
+export async function forgetPassword(sessionId: string): Promise<void> {
+  ;(await cookies()).delete(cookieName(sessionId))
+}
+
+/** The report of a session: public ones directly, protected ones with the saved password. */
+export async function sessionReport(sessionId: string): Promise<{ report: unknown; canDelete: boolean; locked: boolean } | null> {
+  const db = publicClient()
+  const { data: session } = await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle()
+  if (!session) return null
+  if (!session.protected) {
+    const { data } = await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()
+    return data?.report ? { report: data.report, canDelete: false, locked: false } : null
+  }
+  const password = await savedPassword(sessionId)
+  if (!password) return { report: null, canDelete: false, locked: true }
+  const { data, error } = await db.rpc('unlock_report', { p_session: sessionId, p_password: password })
+  const row = (data as { report: unknown; can_delete: boolean }[] | null)?.[0]
+  if (error || !row) return { report: null, canDelete: false, locked: true }
+  return { report: row.report, canDelete: row.can_delete, locked: false }
 }

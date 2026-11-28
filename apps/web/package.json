@@ -1,7 +1,7 @@
 {
   "name": "@ang/web",
   "version": "0.1.0",
-  "description": "Site: Discord login, the guild's fight sessions and reports, members, app download.",
+  "description": "Public site: recent battles, session reports (password-protected ones too), invite links, app download.",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,6 @@
   "dependencies": {
     "@ang/analysis": "workspace:*",
     "@ang/report": "workspace:*",
-    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "echarts": "^6.1.0",
     "next": "^16.4.6",

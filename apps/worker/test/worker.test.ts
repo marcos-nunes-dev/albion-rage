@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { buildSimFightCaptures, SIM_CALLER } from '../../cli/src/sim/zvz-fight'
 import { runOnce } from '../src/analyze'
+import { refreshAfterDeletes } from '../src/battles'
 import { loadComps } from '../src/main'
 
 const URL = 'http://127.0.0.1:54321'
@@ -31,6 +32,9 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       email_confirm: true,
     })
     const userId = user.user?.id as string
+    // earlier runs of this test recorded the same synthetic fight: remove them (test rows only)
+    const opened = new Date(Date.UTC(2026, 10, 26, 22, 59)).toISOString()
+    await db.from('sessions').delete().eq('comp', 'Comp do caller').eq('opened_at', opened)
     const compConfig = JSON.parse(readFileSync(join(__dirname, '../../../configs/comps', 'kite-sliced.json'), 'utf8'))
 
     const session = async (patch: object) => {
@@ -43,7 +47,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
         opener_character: 'Caller',
         caller: 'Caller',
         callers: [SIM_CALLER],
-        opened_at: new Date(Date.UTC(2026, 10, 26, 22, 59)).toISOString(),
+        opened_at: opened,
         ...patch,
       })
       if (error) throw new Error(error.message)
@@ -99,7 +103,20 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(battle?.summary.players).toBeGreaterThanOrEqual(10)
     expect(battle?.search).toContain('sliced')
 
+    // the caller deletes C on the site: the battle's line drops it on the next pass
+    await db
+      .from('sessions')
+      .update({ deleted_at: new Date(Date.now() + 1000).toISOString() })
+      .eq('id', c)
+    expect(await refreshAfterDeletes(db)).toBeGreaterThanOrEqual(1)
+    const { data: after } = await db
+      .from('battles')
+      .select('summary')
+      .eq('id', [...battles][0] as string)
+      .single()
+    expect(after?.summary).toMatchObject({ sessions: 2, protectedSessions: 0 })
+
     // up to date: nothing to do on the next pass
-    expect((await runOnce(db, gd, loadComps())).filter((o) => [a, b, c].includes(o.sessionId))).toEqual([])
+    expect((await runOnce(db, gd, loadComps())).filter((o) => ([a, b, c] as string[]).includes(o.sessionId))).toEqual([])
   }, 90_000)
 })

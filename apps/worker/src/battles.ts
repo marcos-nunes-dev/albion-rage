@@ -146,3 +146,23 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
   const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
   await db.from('battles').update({ summary, search, updated_at: new Date().toISOString() }).eq('id', battleId)
 }
+
+/** Battles that still show a session deleted (on the site) since their last refresh: refresh them. */
+export async function refreshAfterDeletes(db: SupabaseClient): Promise<number> {
+  const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString()
+  const { data } = await db
+    .from('battle_sessions')
+    .select('battle_id, battles(updated_at), sessions!inner(deleted_at)')
+    .gte('sessions.deleted_at', since)
+  const stale = new Set(
+    (data ?? [])
+      .filter((r) => {
+        const b = r.battles as unknown as { updated_at: string } | null
+        const s = r.sessions as unknown as { deleted_at: string }
+        return b && Date.parse(s.deleted_at) > Date.parse(b.updated_at)
+      })
+      .map((r) => r.battle_id as string),
+  )
+  for (const id of stale) await refreshSummary(db, id)
+  return stale.size
+}

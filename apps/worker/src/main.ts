@@ -9,6 +9,7 @@ import { type Comp, parseComp } from '@ang/analysis'
 import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
+import { refreshAfterDeletes } from './battles'
 
 const POLL_MS = 15_000
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -43,6 +44,8 @@ async function main() {
             : `sessão ${r.sessionId}: ${r.recordings} gravações, ${r.battles} lutas, ${r.publicBattles} na listagem pública${r.rejected ? `, ${r.rejected} eventos rejeitados` : ''}`,
         )
       }
+      const refreshed = await refreshAfterDeletes(db)
+      if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
     } catch (error) {
       console.error(`falha: ${(error as Error).message}`)
     }

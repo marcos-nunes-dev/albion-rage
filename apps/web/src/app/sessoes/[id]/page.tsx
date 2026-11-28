@@ -1,59 +1,44 @@
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { fmtDate } from '../../../lib/data'
-import { currentUser } from '../../../lib/supabase'
+import { fmtDate } from '../../../lib/battles'
+import { publicClient } from '../../../lib/supabase'
+import { SessionReport } from '../../session-report'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Sessao({ params }: { params: Promise<{ id: string }> }) {
+/** A session's own page (linked from the app): its battle when there is one, otherwise the report alone. */
+export default async function Sessao({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ erro?: string }>
+}) {
   const { id } = await params
-  const { db, user } = await currentUser()
-  if (!user) redirect('/')
-  const { data: s } = await db
-    .from('sessions')
-    .select('id, scope_kind, scope_name, comp, opener_character, opened_at, reports(report, error, generated_at), recordings(character)')
-    .eq('id', id)
-    .maybeSingle()
+  const { erro } = await searchParams
+  const db = publicClient()
+  const { data: s } = await db.from('sessions').select('id, comp, caller, opener_character, opened_at').eq('id', id).maybeSingle()
   if (!s) notFound()
-  const report = s.reports as unknown as { report: unknown; error: string | null; generated_at: string | null } | null
-  const recorders = [...new Set((s.recordings as unknown as { character: string }[]).map((r) => r.character))]
+  const { data: link } = await db
+    .from('battle_sessions')
+    .select('battle_id')
+    .eq('session_id', id)
+    .order('battle_index')
+    .limit(1)
+    .maybeSingle()
+  if (link && !erro) redirect(`/batalhas/${link.battle_id}?s=${id}`)
 
   return (
     <main>
       <div className="head">
         <div>
           <p className="eyebrow">
-            {s.scope_kind === 'guild' ? 'Guilda' : 'Aliança'} {s.scope_name} · {s.comp} · {fmtDate(s.opened_at)}
+            {s.comp} · {fmtDate(s.opened_at)}
           </p>
-          <h1>Sessão de {s.opener_character}</h1>
-          <p className="dim">
-            {recorders.length} gravador{recorders.length === 1 ? '' : 'es'}: {recorders.join(', ') || '—'}
-          </p>
-        </div>
-        <div>
-          <Link className="btn" href="/painel">
-            Voltar
-          </Link>{' '}
-          {report?.report ? (
-            <a className="btn primary" href={`/sessoes/${id}/relatorio`} target="_blank" rel="noreferrer">
-              Abrir em tela cheia
-            </a>
-          ) : null}
+          <h1>Sessão de {s.caller ?? s.opener_character}</h1>
+          <p className="dim">Ainda sem batalha grande o bastante para a lista pública (10+ jogadores).</p>
         </div>
       </div>
-      {report?.report ? (
-        <iframe className="report-frame" src={`/sessoes/${id}/relatorio`} title="Relatório da sessão" />
-      ) : (
-        <section className="card">
-          <p className="empty">
-            {report?.error
-              ? `A análise falhou: ${report.error}`
-              : recorders.length
-                ? 'As gravações chegaram e estão sendo analisadas. Atualize em instantes.'
-                : 'Ainda não chegou nenhuma gravação desta sessão. Elas sobem sozinhas no fim de cada luta.'}
-          </p>
-        </section>
-      )}
+      <SessionReport id={id} back={`/sessoes/${id}`} error={erro} />
     </main>
   )
 }
