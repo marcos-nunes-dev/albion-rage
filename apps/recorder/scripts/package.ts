@@ -23,7 +23,9 @@ if (!existsSync(join(root, '../../packages/game-data/generated/meta.json')))
 const url = process.env.ANG_SUPABASE_URL ?? ''
 const anonKey = process.env.ANG_SUPABASE_ANON_KEY ?? ''
 if (!url || !anonKey) console.warn('Aviso: sem ANG_SUPABASE_URL/ANG_SUPABASE_ANON_KEY o instalador sai com as sessões de luta desligadas.')
-writeFileSync(join(root, 'resources/server.json'), JSON.stringify(url && anonKey ? { url, anonKey } : {}))
+// the site's address goes in the session links the caller shares
+const site = process.env.ANG_SITE_URL ?? ''
+writeFileSync(join(root, 'resources/server.json'), JSON.stringify({ ...(url && anonKey ? { url, anonKey } : {}), ...(site ? { site } : {}) }))
 
 // The auto-updater reads latest.yml from the server's public releases bucket (see scripts/publish.ts).
 const feed = url ? ['-c.publish.provider=generic', `-c.publish.url=${url}/storage/v1/object/public/releases`] : []

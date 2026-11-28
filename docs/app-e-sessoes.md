@@ -6,77 +6,70 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
 
 1. **Instala o app:** baixa o instalador no site (`/baixar`). O único pré-requisito é o **Npcap** (npcap.com), que não pode vir embutido por licença; sem ele o app avisa "Captura parada".
 2. **Entra com o Discord** uma única vez: o navegador abre, volta para o app e a conta fica salva.
-3. **Abre o jogo.** O app lê do tráfego o personagem, a guilda e a aliança e vincula o personagem à conta.
-   - O primeiro jogador de uma guilda vira **admin** dela.
-   - Um personagem pertence a uma única conta.
-4. **Fechar a janela não para a gravação:** o app continua na bandeja.
+3. **Abre o jogo.** O app lê do tráfego o personagem, a guilda e a aliança.
+4. **Entra numa sessão** pelo link do caller (`/s/CÓDIGO` no site → "Abrir no Albion Recorder") ou colando o código no app. Se a sessão tiver senha, o app pede.
+5. **Fechar a janela não para a gravação:** o app continua na bandeja.
    - A captura bruta é gravada o tempo todo no PC.
-   - No fim de cada luta (45 s sem dano entre jogadores) e a cada 5 min em lutas longas, os segmentos **sobem sozinhos**.
+   - Dentro de uma sessão, no fim de cada luta (45 s sem dano entre jogadores) e a cada 5 min em lutas longas, os segmentos **sobem sozinhos**.
    - A fila fica no disco, então um envio que falhar por falta de internet é refeito depois.
-5. **Atualizações:** ao abrir o app e a cada 30 min, ele consulta a versão publicada.
+6. **Atualizações:** ao abrir o app e a cada 30 min, ele consulta a versão publicada.
    - **Versão nova opcional:** aparece um aviso com "Atualizar agora". O app baixa, salva e envia tudo, e instala.
-   - **Versão obrigatória** (o jogo mudou o protocolo): tela de bloqueio. As sessões e o envio param até atualizar; a captura bruta continua sendo salva.
+   - **Versão obrigatória** (o jogo mudou o protocolo): tela de bloqueio. O envio para até atualizar; a captura bruta continua sendo salva.
 
 ## Fluxo do caller
 
-1. **Abre a sessão** no app e escolhe:
-   - **Para quem:** a guilda ou a aliança.
-   - **Comp:** qualquer uma das que existem em `configs/comps/`. O app serve para qualquer composição: as funções, a ordem e a âncora vêm do arquivo da comp.
+1. **Abre a sessão** no app. Quem abre vira o **caller** e escolhe:
+   - **Comp:** uma das comps do app ou uma criada por ele (abaixo). As funções, a ordem e a âncora vêm da comp.
    - **Sinal de drop:**
      - **Skill:** um slot do jogo (Q, W, E, armadura, capacete ou botas), visto no tráfego.
      - **Tecla:** escuta global e passiva de uma única tecla; funciona mesmo silenciado.
-     - Os dois são **forte indício, nunca verdade**:
-       - uma call perto de uma rajada vira drop "confirmado por call";
-       - uma call sem drop vira "conferir";
-       - um drop sem call continua valendo como "automático".
-2. **A guilda entra sozinha.**
-   - Os membros da guilda entram automaticamente.
-   - Numa sessão de aliança, jogadores de outras guildas confirmam antes.
-   - Se alguém já tiver aberto uma sessão naquele escopo, quem tenta abrir outra entra como **sub-caller**.
-3. **Painel de gravadores** (só para os callers):
-   - **Quem está gravando**, com problemas primeiro:
-     - caiu;
-     - sem tráfego (ExitLag/VPN);
-     - sem Npcap;
-     - desatualizado;
-     - fora do jogo;
-     - outro mapa.
-   - **Na luta sem o app**, com convite pronto para colar no Discord.
-   - **Sugestões**, como "menos de 3 gravadores".
-4. **Relatório:**
-   - O analisador do servidor junta as gravações de todos da sessão e gera o relatório.
-   - Gravações enviadas antes de o jogador entrar na sessão são anexadas a ela pelo horário.
-   - O relatório aparece no site, em `/painel` → sessão.
+     - Os dois são **forte indício, nunca verdade**: uma call perto de uma rajada vira drop "confirmado por call"; uma call sem drop vira "conferir"; um drop sem call continua valendo como "automático".
+   - **Senhas (opcionais):**
+     - **senha da sessão:** pedida para entrar na sessão e para ver o relatório no site;
+     - **senha do caller:** também abre o relatório e permite **excluir** a sessão no site.
+2. **Compartilha o link** (ou o código `XXXX-XXX`) no Discord. O código pode ser renovado; o antigo deixa de funcionar.
+3. **Painel da sessão** (só o caller):
+   - quem está gravando, com problemas primeiro (caiu, sem tráfego/ExitLag, sem Npcap, desatualizado, fora do jogo, outro mapa);
+   - quem está na luta sem o app, com convite pronto;
+   - **papéis**: passar o papel de caller, marcar **sub-callers** (o sinal de drop deles também conta) e **callers de defesa** (a skill ou tecla de um jogador experiente, como a Demon Armor, marca as defesas);
+   - remover alguém da sessão; fechar ou excluir a sessão.
+   - Se o caller some por 60 s, o próximo sub-caller assume.
+4. **Comps:** o caller cria e edita comps no app (funções, armas e itens, ordem, âncora, janelas de defesa). Cada comp é um arquivo JSON no PC dele; **exportar/importar** serve para mandar a comp para outros callers.
+5. **Relatório:** o analisador do servidor gera o relatório **só com as gravações daquela sessão**, com a comp e as calls dela. Sessões diferentes, de guildas diferentes ao mesmo tempo, nunca se misturam.
 
-## Site
+## Site (público, sem login)
 
 | Página | O que tem |
 |---|---|
-| `/` | Apresentação e "Entrar com Discord" |
-| `/painel` | Sessões recentes da guilda (gravadores e estado do relatório) e as guildas do jogador |
-| `/sessoes/<id>` | O relatório da sessão (o mesmo HTML da CLI) |
-| `/guildas/<slug>` | Membros com o nome no Discord e os personagens. O admin promove oficiais e bloqueia; o oficial bloqueia membros |
+| `/` | Batalhas recentes, com busca por guilda, aliança ou jogador |
+| `/batalhas/<id>` | Guildas da batalha e **uma aba por sessão** que gravou a luta, cada uma com o seu relatório |
+| `/sessoes/<id>` | Leva à batalha da sessão; se a sessão ainda não tem batalha listada, mostra o relatório sozinho |
+| `/s/<código>` | Convite: abre o app na sessão |
 | `/baixar` | Versão atual, novidades, instalador e o passo a passo do Npcap |
+
+- Só aparecem **batalhas reais**: pelo menos 10 jogadores e uma fase de luta.
+- A mesma luta gravada por várias sessões (aliados, ou os dois lados) é **uma batalha**: mesmo servidor, mesmo mapa e horários sobrepostos (±2 min).
+- **Sessão com senha:** a aba mostra um formulário; a senha fica num cookie só daquele navegador. A lista pública conta a sessão, mas não usa os dados dela.
+- **Excluir** (senha do caller): a sessão some para todos (soft delete). Os dados ficam guardados para análises futuras.
 
 ## Servidor (Supabase, um para todas as guildas)
 
-O app e o site trazem o endereço e a **chave pública**. Quem isola as guildas é o servidor: as políticas de acesso (RLS), os canais privados e o storage. O app não decide nada disso.
+O app e o site trazem o endereço e a **chave pública**. Quem protege os dados é o servidor: políticas de acesso (RLS), funções com senha, canais privados e o storage.
 
 | Tabela | Para que serve |
 |---|---|
 | `profiles` | conta do Discord (nome, avatar) |
-| `guilds`, `guild_members` | guildas, papel (`admin`/`officer`/`member`) e bloqueio |
-| `characters` | personagem → conta (um dono por personagem) |
-| `sessions` | histórico das sessões (a sessão ao vivo roda na presença em tempo real) |
-| `recordings` + bucket `recordings` | segmentos enviados, em `<guilda>/<usuário>/<arquivo>` |
-| `reports` | relatório gerado pelo analisador |
+| `sessions` | sessão: comp (com a configuração), caller, sub-callers, callers de defesa, senha?, excluída? |
+| `session_codes`, `session_members` | código do convite e quem entrou (e quem foi removido) |
+| `session_secrets` | hashes (bcrypt) das senhas; nunca legíveis pelo app nem pelo site |
+| `recordings` + bucket `recordings` | segmentos enviados, em `<sessão>/<usuário>/<arquivo>` |
+| `reports` | relatório gerado pelo analisador (público se a sessão não tem senha) |
+| `battles`, `battle_sessions` | batalhas públicas e as sessões de cada uma |
 | `app_versions` + bucket público `releases` | versão publicada, mínima obrigatória, instalador e `latest.yml` |
 
-- **Tempo real:** os canais `ang:guild:<slug>` e `ang:alliance:<slug>` são **privados**; só entra quem é membro ativo daquela guilda ou aliança.
-- **Analisador** (`apps/worker`): roda ao lado do servidor com a chave `service_role` (nunca nos PCs dos jogadores). A cada 15 s ele:
-  1. anexa as gravações que chegaram sem sessão;
-  2. refaz os relatórios desatualizados.
-- **Migrations:** ficam em `supabase/migrations/`.
+- **Tempo real:** o canal `ang:session:<id>` é **privado**; só entra quem é membro da sessão.
+- **Analisador** (`apps/worker`): roda ao lado do servidor com a chave `service_role` (nunca nos PCs dos jogadores). A cada 15 s ele refaz os relatórios desatualizados, liga as lutas às batalhas públicas e atualiza as batalhas que tiveram sessões excluídas.
+- **Migrations:** ficam em `supabase/migrations/`. As tabelas de guilda do primeiro desenho (`guilds`, `guild_members`, `characters`) não são mais usadas.
 
 ## Rodar tudo localmente
 
@@ -97,7 +90,7 @@ pnpm web
 ANG_SUPABASE_URL=http://127.0.0.1:54321 ANG_SUPABASE_ANON_KEY=<anon> pnpm app
 ```
 
-O login com Discord usa o app do Discord da guilda. O segredo fica em `supabase/.env`, fora do git, e esse app precisa ter estes redirects cadastrados (Discord Developer Portal → OAuth2 → Redirects):
+O login com Discord usa o app do Discord do projeto. O segredo fica em `supabase/.env`, fora do git, e esse app precisa ter estes redirects cadastrados (Discord Developer Portal → OAuth2 → Redirects):
 
 - `http://127.0.0.1:54321/auth/v1/callback` (servidor local);
 - `https://<projeto>.supabase.co/auth/v1/callback` (servidor na nuvem, quando existir).
@@ -107,10 +100,9 @@ O login com Discord usa o app do Discord da guilda. O segredo fica em `supabase/
 - `ANG_CAPTURE_CMD="node scripts/replay.mjs ../../captures/demo-caller.pcap"`: o app reproduz uma captura em vez de capturar a rede.
 - `ANG_PROFILE=<nome>` + `ANG_RECORDINGS_DIR=<pasta>`: vários apps lado a lado, um por jogador de teste.
 - `ANG_DEV_LOGIN=email:senha`: entra com uma conta de teste local.
-- `ANG_DEV_OPEN_SESSION=1`: abre a sessão sozinho.
+- `ANG_DEV_OPEN_SESSION=<arquivo>`: abre a sessão sozinho e grava o código no arquivo; `ANG_DEV_JOIN=<arquivo>`: espera o arquivo e entra com o código.
 - `ANG_SMOKE_MS=<ms>`: imprime o estado e fecha.
-- Site: `ANG_DEV_LOGIN=1 pnpm web` e depois `/dev/entrar?email=<conta de teste>`.
-- Nenhum desses atalhos existe no instalador nem no site em produção.
+- Nenhum desses atalhos existe no instalador.
 
 ## Publicar uma versão do app
 
@@ -133,5 +125,5 @@ Os apps abertos mostram o aviso em até 30 min, ou na próxima vez que abrirem. 
 4. Hospedar:
    - o site (Vercel), com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`;
    - o analisador, em qualquer serviço Node sempre ligado, com `ANG_SUPABASE_URL` e `ANG_SUPABASE_SERVICE_KEY`.
-5. Gerar e publicar o instalador com a URL e a chave do projeto na nuvem.
+5. Gerar e publicar o instalador com a URL e a chave do projeto na nuvem, e o endereço do site (`ANG_SITE_URL`, usado nos links de convite).
 6. Opcional: um certificado de assinatura de código, para o Windows não mostrar "editor desconhecido".
