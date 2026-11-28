@@ -53,6 +53,8 @@ const defenseRole = role.extend({
   /** At least this many players of the role must react within `togetherMs` of each other. */
   minTogether: z.number().int().min(1).default(1),
   togetherMs: z.number().default(1000),
+  /** How long the skill protects after its cast (Demon Armor ~6 s, Hallowfall invulnerability 1 s…). */
+  activeMs: z.number().default(4000),
 })
 
 export const compSchema = z.object({

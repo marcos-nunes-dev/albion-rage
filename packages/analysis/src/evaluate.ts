@@ -411,9 +411,6 @@ function followUp(burst: Burst, world: World): { knockdowns: number; kills: numb
   return { knockdowns: knocked.size, kills: killed.size }
 }
 
-/** How long an enemy defensive skill stays up after its cast (Demon Armor ~6 s, Hallowfall invul 1 s…). */
-const DEFENSE_ACTIVE_MS = 4000
-
 function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): EnemyDefense[] {
   const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
   const t0 = landed.length ? Math.min(...landed) : burst.start
@@ -432,7 +429,7 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
         label: role.label,
         spell: c.spellInfo.name,
         offsetMs,
-        timing: offsetMs < -DEFENSE_ACTIVE_MS ? 'burned' : 'active',
+        timing: offsetMs < -role.activeMs ? 'burned' : 'active',
       })
     }
   }

@@ -54,6 +54,7 @@ export function newRole(comp: Comp, kind: 'attack' | 'defense'): void {
       windowMs: [-1500, 1000],
       minTogether: 1,
       togetherMs: 1000,
+      activeMs: 4000,
     })
   }
 }
@@ -126,6 +127,7 @@ export function compEditor(comp: Comp, catalog: Catalog, saved: string | null): 
         <label class="mini">De (ms) <input type="number" step="100" data-field="defense.roles.${i}.windowMs.0" value="${r.windowMs[0]}"></label>
         <label class="mini">Até (ms) <input type="number" step="100" data-field="defense.roles.${i}.windowMs.1" value="${r.windowMs[1]}"></label>
         <label class="mini">Juntos <input type="number" min="1" data-field="defense.roles.${i}.minTogether" value="${r.minTogether}"></label>
+        <label class="mini" title="Quanto tempo a skill protege depois do cast (usado para saber se a defesa inimiga ainda estava ativa no nosso drop)">Protege por (ms) <input type="number" step="500" data-field="defense.roles.${i}.activeMs" value="${r.activeMs}"></label>
       </div>
       <div class="field"><span>Armas</span>${chips(`defense.roles.${i}.match.weapons`, r.match.weapons, 'weapons')}</div>
       <div class="field"><span>Itens (armadura, capacete, botas)</span>${chips(`defense.roles.${i}.match.items`, r.match.items, 'items')}</div>

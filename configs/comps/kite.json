@@ -93,7 +93,8 @@
         },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
-        "togetherMs": 1000
+        "togetherMs": 1000,
+        "activeMs": 6000
       },
       {
         "id": "purity",
@@ -105,7 +106,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 1500]
+        "windowMs": [-1000, 1500],
+        "activeMs": 1500
       },
       {
         "id": "dragon",
@@ -117,7 +119,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 800]
+        "windowMs": [-1000, 800],
+        "activeMs": 5000
       },
       {
         "id": "judicator",
@@ -129,7 +132,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 1500]
+        "windowMs": [-1000, 1500],
+        "activeMs": 8000
       },
       {
         "id": "locus",
@@ -141,7 +145,8 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [-500, 1500]
+        "windowMs": [-500, 1500],
+        "activeMs": 6000
       },
       {
         "id": "knight",
@@ -153,7 +158,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [-1500, 300]
+        "windowMs": [-1500, 300],
+        "activeMs": 5000
       },
       {
         "id": "guardian",
@@ -165,7 +171,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [0, 2500]
+        "windowMs": [0, 2500],
+        "activeMs": 4000
       }
     ]
   }

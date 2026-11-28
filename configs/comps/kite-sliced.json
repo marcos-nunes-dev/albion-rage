@@ -82,7 +82,8 @@
         },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
-        "togetherMs": 1000
+        "togetherMs": 1000,
+        "activeMs": 6000
       },
       {
         "id": "fey",
@@ -94,7 +95,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [0, 3000]
+        "windowMs": [0, 3000],
+        "activeMs": 4000
       },
       {
         "id": "purity",
@@ -106,7 +108,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 2000]
+        "windowMs": [-1000, 2000],
+        "activeMs": 1500
       },
       {
         "id": "guardian",
@@ -118,7 +121,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [0, 4000]
+        "windowMs": [0, 4000],
+        "activeMs": 4000
       }
     ]
   }

@@ -68,7 +68,8 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [0, 2000]
+        "windowMs": [0, 2000],
+        "activeMs": 1000
       },
       {
         "id": "cleric",
@@ -80,7 +81,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1500, 200]
+        "windowMs": [-1500, 200],
+        "activeMs": 4500
       },
       {
         "id": "purity",
@@ -92,7 +94,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 1500]
+        "windowMs": [-1000, 1500],
+        "activeMs": 1500
       },
       {
         "id": "knight",
@@ -104,7 +107,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [-1500, 300]
+        "windowMs": [-1500, 300],
+        "activeMs": 5000
       },
       {
         "id": "guardian",
@@ -116,7 +120,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [0, 2500]
+        "windowMs": [0, 2500],
+        "activeMs": 4000
       }
     ]
   },

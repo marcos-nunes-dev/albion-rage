@@ -144,7 +144,8 @@
         },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
-        "togetherMs": 1000
+        "togetherMs": 1000,
+        "activeMs": 6000
       },
       {
         "id": "judicator",
@@ -156,7 +157,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 1500]
+        "windowMs": [-1000, 1500],
+        "activeMs": 8000
       },
       {
         "id": "knightarmor",
@@ -168,7 +170,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 1000]
+        "windowMs": [-1000, 1000],
+        "activeMs": 5000
       },
       {
         "id": "dragon",
@@ -180,7 +183,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 800]
+        "windowMs": [-1000, 800],
+        "activeMs": 5000
       },
       {
         "id": "mistwalker",
@@ -192,7 +196,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-500, 1000]
+        "windowMs": [-500, 1000],
+        "activeMs": 5000
       },
       {
         "id": "cleric",
@@ -204,7 +209,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1500, 200]
+        "windowMs": [-1500, 200],
+        "activeMs": 4500
       },
       {
         "id": "purity",
@@ -216,7 +222,8 @@
         "drop": {
           "slots": ["armor"]
         },
-        "windowMs": [-1000, 1500]
+        "windowMs": [-1000, 1500],
+        "activeMs": 1500
       },
       {
         "id": "knight",
@@ -228,7 +235,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [-1500, 300]
+        "windowMs": [-1500, 300],
+        "activeMs": 5000
       },
       {
         "id": "guardian",
@@ -240,7 +248,8 @@
         "drop": {
           "slots": ["head"]
         },
-        "windowMs": [0, 2500]
+        "windowMs": [0, 2500],
+        "activeMs": 4000
       },
       {
         "id": "locus",
@@ -252,7 +261,8 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [-500, 1500]
+        "windowMs": [-500, 1500],
+        "activeMs": 6000
       },
       {
         "id": "enigmatic",
@@ -264,7 +274,8 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [-500, 800]
+        "windowMs": [-500, 800],
+        "activeMs": 4000
       },
       {
         "id": "oathkeepers",
@@ -276,7 +287,8 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [-500, 1500]
+        "windowMs": [-500, 1500],
+        "activeMs": 4000
       },
       {
         "id": "hallowfall",
@@ -288,7 +300,8 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [0, 3000]
+        "windowMs": [0, 3000],
+        "activeMs": 1000
       }
     ]
   }
