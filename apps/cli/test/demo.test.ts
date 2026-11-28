@@ -5,7 +5,7 @@ import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@a
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
-import { buildSimFightCaptures, SIM_CALLER, SIM_DROPS } from '../src/sim/zvz-fight'
+import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE, SIM_DROPS } from '../src/sim/zvz-fight'
 
 // End to end on the synthetic two-recorder fight (see src/sim/zvz-fight.ts for the planted mistakes).
 let result: AnalyzeResult
@@ -20,7 +20,7 @@ beforeAll(() => {
     writeFileSync(file, pcap)
     return file
   })
-  result = analyzeFiles(files, { outDir: dir, gameData, name: 'test', callers: [SIM_CALLER] })
+  result = analyzeFiles(files, { outDir: dir, gameData, name: 'test', callers: [SIM_CALLER], compFile: SIM_COMP_FILE })
   battle = result.report.battles[0] as BattleSummary
   phases = battle.engagements.flatMap((e) => e.phases)
 })

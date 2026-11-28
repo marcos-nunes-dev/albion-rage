@@ -1,0 +1,101 @@
+{
+  "_doc": [
+    "Small scale 5-20 (baseado no grupo 'Clap comp - 10P' e no 'Imperial Decree Clap Kite' do albiononlinegrind): Mão da Justiça + Golem puxam, pierce, dano ranged e Perma fecha.",
+    "Com poucos jogadores cada função tem 1-2 pessoas: rajada mínima de 2 jogadores e janela curta.",
+    "Maça de Rocha-mãe (Bedrock) é peel: a E empurra 18 m quem mergulhou na backline — avaliada como reação defensiva."
+  ],
+  "name": "Small scale (clap kite 10p)",
+  "guilds": [],
+  "alliances": [],
+  "attack": {
+    "anchorRole": "perma",
+    "deadlineBeforeAnchorMs": 400,
+    "orderToleranceMs": 150,
+    "roles": [
+      {
+        "id": "clap",
+        "label": "Clap (MdJ/Golem)",
+        "order": 1,
+        "color": "#d95926",
+        "match": { "weapons": ["2H_HAMMER_AVALON", "2H_SHAPESHIFTER_KEEPER", "2H_RAM_KEEPER"] },
+        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"] }
+      },
+      {
+        "id": "pierce",
+        "label": "Pierce",
+        "order": 2,
+        "color": "#3987e5",
+        "match": { "weapons": ["2H_AXE_AVALON", "2H_HARPOON_HELL", "MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA"] }
+      },
+      {
+        "id": "damage",
+        "label": "Dano",
+        "order": 3,
+        "color": "#199e70",
+        "match": {
+          "weapons": ["2H_FIRE_RINGPAIR_AVALON", "2H_BOW_AVALON", "2H_BOW_HELL", "2H_LONGBOW", "2H_KNUCKLES_SET3", "2H_GLAIVE_CRYSTAL"]
+        }
+      },
+      {
+        "id": "perma",
+        "label": "Perma (Prisma)",
+        "order": 4,
+        "color": "#d55181",
+        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "bedrock",
+        "label": "Peel (Maça de Rocha-mãe)",
+        "color": "#c98500",
+        "match": { "weapons": ["MAIN_ROCKMACE_KEEPER"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [0, 2000]
+      },
+      {
+        "id": "cleric",
+        "label": "Robe de Clérigo",
+        "color": "#199e70",
+        "match": { "items": ["ARMOR_CLOTH_SET2"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 200]
+      },
+      {
+        "id": "purity",
+        "label": "Robe da Pureza",
+        "color": "#d55181",
+        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "knight",
+        "label": "Elmo de Cavaleiro (anti-puxão)",
+        "color": "#888888",
+        "match": { "items": ["HEAD_PLATE_SET2"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [-1500, 300]
+      },
+      {
+        "id": "guardian",
+        "label": "Elmo de Guardião",
+        "color": "#d95926",
+        "match": { "items": ["HEAD_PLATE_SET3"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [0, 2500]
+      }
+    ]
+  },
+  "detection": {
+    "engagementGapSeconds": 12,
+    "burstWindowSeconds": 2.5,
+    "burstMinPlayers": 2,
+    "effectWindowMs": 2500,
+    "tradeWindowMs": 1000,
+    "counterWindowSeconds": 5,
+    "coverageWindowSeconds": 3
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "_doc": [
+    "Brawl / dive melee (estilo CURE, TIMBA, SIEG3 em nov/2026: Par de Galatine + Martelo/Maça/Maça Pesada + Presa Demoníaca/Sangradora/Fúria Contida + Monarca/Íncubo).",
+    "Os tanques entram e travam (stun/silêncio/purge), o pierce de corpo-a-corpo (Monarca -18% resist., Íncubo -20% vida máx., Talhadora, Quebra-reinos) cai em seguida, os mergulhadores entram e a Galatine fecha.",
+    "LIMITAÇÃO: a âncora (Galatine) é o maior grupo do brawl e jogadores da âncora não são avaliados. Ver docs/comps-zvz.md.",
+    "Brawl troca dano sem parar: a detecção usa janela de rajada menor e gap de engajamento menor."
+  ],
+  "name": "Brawl / dive (melee)",
+  "guilds": [],
+  "alliances": [],
+  "attack": {
+    "anchorRole": "galatine",
+    "deadlineBeforeAnchorMs": 300,
+    "orderToleranceMs": 200,
+    "roles": [
+      {
+        "id": "engage",
+        "label": "Engage (tanques)",
+        "order": 1,
+        "color": "#d95926",
+        "match": {
+          "weapons": [
+            "MAIN_MACE",
+            "2H_MACE",
+            "MAIN_HAMMER",
+            "2H_HAMMER",
+            "2H_POLEHAMMER",
+            "2H_MACE_MORGANA",
+            "2H_HAMMER_AVALON",
+            "2H_RAM_KEEPER",
+            "2H_ARCANESTAFF"
+          ]
+        }
+      },
+      {
+        "id": "pierce",
+        "label": "Pierce melee",
+        "order": 2,
+        "color": "#3987e5",
+        "match": {
+          "weapons": [
+            "MAIN_MACE_CRYSTAL",
+            "MAIN_MACE_HELL",
+            "2H_CLEAVER_HELL",
+            "2H_AXE_AVALON",
+            "MAIN_CURSEDSTAFF_UNDEAD",
+            "MAIN_CURSEDSTAFF_AVALON",
+            "2H_CURSEDSTAFF_MORGANA"
+          ]
+        }
+      },
+      {
+        "id": "dive",
+        "label": "Mergulho (DPS)",
+        "order": 3,
+        "color": "#199e70",
+        "match": {
+          "weapons": [
+            "MAIN_DAGGER_HELL",
+            "MAIN_RAPIER_MORGANA",
+            "2H_DAGGER_KATAR_AVALON",
+            "2H_SCYTHE_HELL",
+            "2H_KNUCKLES_KEEPER",
+            "2H_DUALAXE_KEEPER",
+            "2H_HALBERD_MORGANA",
+            "2H_KNUCKLES_SET3"
+          ]
+        }
+      },
+      {
+        "id": "galatine",
+        "label": "Galatine",
+        "order": 4,
+        "color": "#d55181",
+        "match": { "weapons": ["2H_DUALSCIMITAR_UNDEAD"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "mistwalker",
+        "label": "Jaqueta de Andarilho da Névoa",
+        "color": "#199e70",
+        "match": { "items": ["ARMOR_LEATHER_FEY"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-500, 1000]
+      },
+      {
+        "id": "judicator",
+        "label": "Armadura de Judicante",
+        "color": "#c98500",
+        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "demon",
+        "label": "Armadura Demoníaca",
+        "color": "#3987e5",
+        "match": { "items": ["ARMOR_PLATE_HELL"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 1000],
+        "minTogether": 2,
+        "togetherMs": 1000
+      },
+      {
+        "id": "guardian",
+        "label": "Elmo de Guardião",
+        "color": "#d95926",
+        "match": { "items": ["HEAD_PLATE_SET3"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [0, 2500]
+      },
+      {
+        "id": "oathkeepers",
+        "label": "Guardiões do Juramento (escudo)",
+        "color": "#d55181",
+        "match": { "weapons": ["2H_DUALMACE_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-500, 1500]
+      },
+      {
+        "id": "hallowfall",
+        "label": "Queda Santa",
+        "color": "#888888",
+        "match": { "weapons": ["MAIN_HOLYSTAFF_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [0, 3000]
+      }
+    ]
+  },
+  "detection": {
+    "engagementGapSeconds": 10,
+    "burstWindowSeconds": 2.5,
+    "burstMinPlayers": 4,
+    "effectWindowMs": 2000,
+    "tradeWindowMs": 1000,
+    "counterWindowSeconds": 4,
+    "coverageWindowSeconds": 3
+  }
+}

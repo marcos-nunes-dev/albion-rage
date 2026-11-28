@@ -1,0 +1,235 @@
+{
+  "_doc": [
+    "ZvZ genérica: mapeia TODAS as armas de pierce, CC/puxão e burst + os principais itens defensivos. Use quando não souber a comp do outro lado ou como ponto de partida.",
+    "Pierce = E que reduz resistência (Damnation -18%, Chamador das Sombras -30%, Talhadora até -20%, Espírito-caçador -12%, Monarca -18%, Besta -15%) ou vida máxima (Quebra-reinos -15%, Íncubo -20%, Martelo Tumular -10%), ou que purga/bloqueia escudo (Lifecurse). Valores do spells.xml.",
+    "CC = stun/puxão/silêncio/derrubada na E. Burst = AoE melee/mágico. Ranged = arcos/bestas de drop. Perma = âncora (se não houver Perma, só a ordem é avaliada).",
+    "Cada jogador cai em UMA função de ataque e UMA de defesa (a primeira que casar, na ordem da lista): armaduras antes de elmos antes de armas."
+  ],
+  "name": "ZvZ genérica",
+  "guilds": [],
+  "alliances": [],
+  "attack": {
+    "anchorRole": "perma",
+    "deadlineBeforeAnchorMs": 400,
+    "orderToleranceMs": 200,
+    "roles": [
+      {
+        "id": "pierce",
+        "label": "Pierce",
+        "order": 1,
+        "color": "#3987e5",
+        "match": {
+          "weapons": [
+            "MAIN_CURSEDSTAFF_UNDEAD",
+            "2H_CURSEDSTAFF_MORGANA",
+            "MAIN_CURSEDSTAFF_AVALON",
+            "2H_CLEAVER_HELL",
+            "2H_HARPOON_HELL",
+            "2H_AXE_AVALON",
+            "MAIN_MACE_CRYSTAL",
+            "MAIN_MACE_HELL",
+            "2H_HAMMER_UNDEAD",
+            "2H_CROSSBOW"
+          ]
+        }
+      },
+      {
+        "id": "cc",
+        "label": "CC / puxão",
+        "order": 2,
+        "color": "#d95926",
+        "match": {
+          "weapons": [
+            "2H_HAMMER_AVALON",
+            "2H_RAM_KEEPER",
+            "2H_SHAPESHIFTER_KEEPER",
+            "2H_HAMMER",
+            "2H_POLEHAMMER",
+            "2H_HAMMER_CRYSTAL",
+            "MAIN_MACE",
+            "2H_MACE",
+            "2H_MACE_MORGANA",
+            "MAIN_HAMMER",
+            "MAIN_ARCANESTAFF_UNDEAD",
+            "2H_ARCANESTAFF",
+            "MAIN_ARCANESTAFF",
+            "2H_GLAIVE",
+            "2H_DUALSICKLE_UNDEAD",
+            "MAIN_SPEAR_KEEPER",
+            "MAIN_FROSTSTAFF_AVALON",
+            "2H_IRONGAUNTLETS_HELL",
+            "MAIN_CURSEDSTAFF_CRYSTAL"
+          ]
+        },
+        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"] }
+      },
+      {
+        "id": "burst",
+        "label": "Burst (AoE)",
+        "order": 3,
+        "color": "#199e70",
+        "match": {
+          "weapons": [
+            "2H_DUALSCIMITAR_UNDEAD",
+            "2H_SCYTHE_HELL",
+            "2H_HALBERD_MORGANA",
+            "2H_KNUCKLES_SET3",
+            "2H_KNUCKLES_HELL",
+            "2H_KNUCKLES_KEEPER",
+            "2H_KNUCKLES_AVALON",
+            "2H_DUALAXE_KEEPER",
+            "2H_GLAIVE_CRYSTAL",
+            "2H_SCYTHE_CRYSTAL",
+            "2H_FIRE_RINGPAIR_AVALON",
+            "2H_ARCANE_RINGPAIR_AVALON",
+            "2H_ARCANESTAFF_CRYSTAL",
+            "2H_FIRESTAFF_HELL",
+            "2H_INFERNOSTAFF_MORGANA",
+            "2H_ICEGAUNTLETS_HELL",
+            "2H_SKULLORB_HELL",
+            "2H_CURSEDSTAFF",
+            "MAIN_DAGGER_HELL",
+            "MAIN_RAPIER_MORGANA",
+            "2H_DAGGER_KATAR_AVALON"
+          ]
+        }
+      },
+      {
+        "id": "ranged",
+        "label": "Ranged",
+        "order": 3,
+        "color": "#c98500",
+        "match": {
+          "weapons": [
+            "2H_BOW_HELL",
+            "2H_LONGBOW",
+            "2H_BOW_AVALON",
+            "2H_LONGBOW_UNDEAD",
+            "2H_CROSSBOWLARGE_MORGANA",
+            "2H_CROSSBOW_CANNON_AVALON",
+            "2H_REPEATINGCROSSBOW_UNDEAD",
+            "2H_FROSTSTAFF",
+            "2H_GLACIALSTAFF"
+          ]
+        }
+      },
+      {
+        "id": "perma",
+        "label": "Perma (Prisma)",
+        "order": 4,
+        "color": "#d55181",
+        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "demon",
+        "label": "Armadura Demoníaca",
+        "color": "#3987e5",
+        "match": { "items": ["ARMOR_PLATE_HELL"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 1000],
+        "minTogether": 2,
+        "togetherMs": 1000
+      },
+      {
+        "id": "judicator",
+        "label": "Armadura de Judicante",
+        "color": "#c98500",
+        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "knightarmor",
+        "label": "Armadura de Cavaleiro (muralha)",
+        "color": "#5a5a5a",
+        "match": { "items": ["ARMOR_PLATE_SET2"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1000]
+      },
+      {
+        "id": "dragon",
+        "label": "Jaqueta de Matador de Dragão",
+        "color": "#d95926",
+        "match": { "items": ["ARMOR_LEATHER_DRAGON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 800]
+      },
+      {
+        "id": "mistwalker",
+        "label": "Jaqueta de Andarilho da Névoa",
+        "color": "#199e70",
+        "match": { "items": ["ARMOR_LEATHER_FEY"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-500, 1000]
+      },
+      {
+        "id": "cleric",
+        "label": "Robe de Clérigo",
+        "color": "#7a9e19",
+        "match": { "items": ["ARMOR_CLOTH_SET2"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 200]
+      },
+      {
+        "id": "purity",
+        "label": "Robe da Pureza",
+        "color": "#d55181",
+        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "knight",
+        "label": "Elmo de Cavaleiro (anti-puxão)",
+        "color": "#888888",
+        "match": { "items": ["HEAD_PLATE_SET2"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [-1500, 300]
+      },
+      {
+        "id": "guardian",
+        "label": "Elmo de Guardião",
+        "color": "#e08a00",
+        "match": { "items": ["HEAD_PLATE_SET3"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [0, 2500]
+      },
+      {
+        "id": "locus",
+        "label": "Locus Malévolo",
+        "color": "#8a5ad5",
+        "match": { "weapons": ["2H_ENIGMATICORB_MORGANA"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-500, 1500]
+      },
+      {
+        "id": "enigmatic",
+        "label": "Cajado Enigmático (escudo)",
+        "color": "#5a8ad5",
+        "match": { "weapons": ["2H_ENIGMATICSTAFF"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-500, 800]
+      },
+      {
+        "id": "oathkeepers",
+        "label": "Guardiões do Juramento (escudo)",
+        "color": "#d5a05a",
+        "match": { "weapons": ["2H_DUALMACE_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-500, 1500]
+      },
+      {
+        "id": "hallowfall",
+        "label": "Queda Santa",
+        "color": "#aaaaaa",
+        "match": { "weapons": ["MAIN_HOLYSTAFF_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [0, 3000]
+      }
+    ]
+  }
+}

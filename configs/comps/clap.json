@@ -1,0 +1,122 @@
+{
+  "_doc": [
+    "Clap (\"clump and dump\"): o puxão (Mão da Justiça / Guardião do Bosque / Golem / Camlann / Bruxaria) junta o inimigo e TODO o dano cai no ponto do puxão.",
+    "Ordem: 1 clap/puxão -> 2 pierce (Damnation tem 2s de cast: começa ANTES para cair junto) -> 3 bombas melee/AoE -> 4 Perma (âncora: tudo antes dela).",
+    "Golem: a E transforma (SHAPESHIFT*); o clap transformado provavelmente é ROCK_ELEMENTAL_SPLITTING_EARTH — confirmar numa captura.",
+    "Janelas de defesa = primeiro chute a partir das mecânicas do spells.xml; calibrar com o caller. Ver docs/comps-zvz.md."
+  ],
+  "name": "Clap (puxão + bomba)",
+  "guilds": [],
+  "alliances": [],
+  "attack": {
+    "anchorRole": "perma",
+    "deadlineBeforeAnchorMs": 400,
+    "orderToleranceMs": 150,
+    "roles": [
+      {
+        "id": "clap",
+        "label": "Clap / puxão",
+        "order": 1,
+        "color": "#d95926",
+        "match": {
+          "weapons": [
+            "2H_HAMMER_AVALON",
+            "2H_RAM_KEEPER",
+            "2H_SHAPESHIFTER_KEEPER",
+            "2H_MACE_MORGANA",
+            "MAIN_ARCANESTAFF_UNDEAD",
+            "2H_HAMMER"
+          ]
+        },
+        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"] }
+      },
+      {
+        "id": "pierce",
+        "label": "Pierce",
+        "order": 2,
+        "color": "#3987e5",
+        "match": { "weapons": ["MAIN_CURSEDSTAFF_UNDEAD", "2H_CURSEDSTAFF_MORGANA", "MAIN_CURSEDSTAFF_AVALON", "2H_HARPOON_HELL"] }
+      },
+      {
+        "id": "bomb",
+        "label": "Bomba",
+        "order": 3,
+        "color": "#199e70",
+        "match": {
+          "weapons": [
+            "2H_AXE_AVALON",
+            "2H_CLEAVER_HELL",
+            "2H_KNUCKLES_SET3",
+            "2H_GLAIVE_CRYSTAL",
+            "2H_FIRE_RINGPAIR_AVALON",
+            "2H_HALBERD_MORGANA",
+            "2H_KNUCKLES_HELL",
+            "2H_DUALSCIMITAR_UNDEAD",
+            "2H_SCYTHE_HELL"
+          ]
+        }
+      },
+      {
+        "id": "perma",
+        "label": "Perma (Prisma)",
+        "order": 4,
+        "color": "#d55181",
+        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "demon",
+        "label": "Armadura Demoníaca",
+        "color": "#3987e5",
+        "match": { "items": ["ARMOR_PLATE_HELL"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 1000],
+        "minTogether": 2,
+        "togetherMs": 1000
+      },
+      {
+        "id": "judicator",
+        "label": "Armadura de Judicante",
+        "color": "#c98500",
+        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "cleric",
+        "label": "Robe de Clérigo",
+        "color": "#199e70",
+        "match": { "items": ["ARMOR_CLOTH_SET2"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 200]
+      },
+      {
+        "id": "purity",
+        "label": "Robe da Pureza",
+        "color": "#d55181",
+        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "knight",
+        "label": "Elmo de Cavaleiro (anti-puxão)",
+        "color": "#888888",
+        "match": { "items": ["HEAD_PLATE_SET2"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [-1500, 300]
+      },
+      {
+        "id": "guardian",
+        "label": "Elmo de Guardião",
+        "color": "#d95926",
+        "match": { "items": ["HEAD_PLATE_SET3"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [0, 2500]
+      }
+    ]
+  }
+}

@@ -3,37 +3,12 @@
 // with one report per session. Only real battles are listed: enough players and at least one drop.
 // Protected sessions add their report behind a password and nothing to the public summary but counts.
 
-import type { BattleReport, BattleSummary } from '@ang/analysis'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { type BattleReport, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
 
-/** A fight smaller than this is not listed (training dummies, small skirmishes). */
-export const MIN_PLAYERS = 10
 /** Sessions whose fights start/end this close are the same battle. */
 const SAME_BATTLE_MS = 2 * 60_000
 
-export interface GuildLine {
-  name: string
-  alliance: string
-  players: number
-  kills: number
-  deaths: number
-}
-
-export interface BattleSummaryRow {
-  players: number
-  kills: number
-  durationSeconds: number
-  phases: number
-  guilds: GuildLine[]
-  sessions: number
-  /** Sessions that hide their report behind a password. */
-  protectedSessions: number
-}
-
-export function isRealBattle(b: BattleSummary): boolean {
-  const phases = b.engagements.reduce((n, e) => n + e.phases.length, 0)
-  return b.players.length >= MIN_PLAYERS && phases > 0
-}
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 /** Re-links a session's fights to battles (after each analysis of the session). */
 export async function linkBattles(db: SupabaseClient, sessionId: string, report: BattleReport): Promise<string[]> {
@@ -134,7 +109,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
     }
     kills = Math.max(kills, sessionKills)
   }
-  const summary: BattleSummaryRow = {
+  const summary: PublicBattleSummary = {
     players: players.size,
     kills,
     durationSeconds: duration,

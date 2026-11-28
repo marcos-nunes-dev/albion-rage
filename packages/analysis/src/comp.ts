@@ -66,7 +66,7 @@ export const compSchema = z.object({
     .object({
       roles: z.array(defenseRole).default([]),
     })
-    .default({ roles: [] }),
+    .prefault({}),
   detection: z
     .object({
       /** Hostile combat pauses longer than this split engagements. */
@@ -83,15 +83,8 @@ export const compSchema = z.object({
       /** A player is "covered" when some recorder saw anything about them within this window. */
       coverageWindowSeconds: z.number().default(3),
     })
-    .default({
-      engagementGapSeconds: 15,
-      burstWindowSeconds: 3,
-      burstMinPlayers: 3,
-      effectWindowMs: 2500,
-      tradeWindowMs: 1000,
-      counterWindowSeconds: 5,
-      coverageWindowSeconds: 3,
-    }),
+    // prefault: the empty object goes through the fields' own defaults (one source for each number)
+    .prefault({}),
   spatial: z
     .object({
       /** Aim farther than this from the drop reference point = outlier. */
@@ -99,7 +92,7 @@ export const compSchema = z.object({
       /** Directional skills aimed more than this off the reference = wrong direction. */
       directionToleranceDegrees: z.number().default(35),
     })
-    .default({ outlierMeters: 6, directionToleranceDegrees: 35 }),
+    .prefault({}),
 })
 
 export type Comp = z.infer<typeof compSchema>

@@ -1,0 +1,134 @@
+{
+  "_doc": [
+    "Kite / engage-disengage (a comp mais vista nas batalhas de 30-200 jogadores de nov/2026: NASTY, MOZZY, EAZYY, GDD, OOPS, B0LA, P0TI).",
+    "Pierce primeiro (Lifecurse/Damnation/Espírito-caçador/Quebra-reinos), o Golem/Guardião/Mão da Justiça segura o grupo, o ranged (Lamento, Arco Longo, Moldador, Perfura-névoa, Canção da Alvorada) cai em cima e a Perma fecha (âncora).",
+    "Depois do drop o grupo volta (disengage) e as defesas seguram o contra-ataque: Demon/Pureza/Dragão/Judicante, Guardião para limpar DoT.",
+    "Variante da guilda com nomes do guia SLICED: kite-sliced.json. Janelas = primeiro chute; calibrar com o caller."
+  ],
+  "name": "Kite (engage/disengage)",
+  "guilds": [],
+  "alliances": [],
+  "attack": {
+    "anchorRole": "perma",
+    "deadlineBeforeAnchorMs": 500,
+    "orderToleranceMs": 150,
+    "roles": [
+      {
+        "id": "pierce",
+        "label": "Pierce",
+        "order": 1,
+        "color": "#3987e5",
+        "match": {
+          "weapons": [
+            "MAIN_CURSEDSTAFF_UNDEAD",
+            "2H_CURSEDSTAFF_MORGANA",
+            "MAIN_CURSEDSTAFF_AVALON",
+            "2H_HARPOON_HELL",
+            "2H_AXE_AVALON",
+            "2H_CLEAVER_HELL"
+          ]
+        }
+      },
+      {
+        "id": "engage",
+        "label": "Engage (Golem/Guardião/MdJ)",
+        "order": 2,
+        "color": "#d95926",
+        "match": { "weapons": ["2H_SHAPESHIFTER_KEEPER", "2H_RAM_KEEPER", "2H_HAMMER_AVALON", "2H_POLEHAMMER", "MAIN_ARCANESTAFF_UNDEAD"] },
+        "drop": { "slots": ["E"], "spells": ["SHAPESHIFT", "ROCK_ELEMENTAL_SPLITTING_EARTH"] }
+      },
+      {
+        "id": "ranged",
+        "label": "Ranged",
+        "order": 3,
+        "color": "#c98500",
+        "match": {
+          "weapons": [
+            "2H_BOW_HELL",
+            "2H_LONGBOW",
+            "2H_CROSSBOW_CANNON_AVALON",
+            "2H_BOW_AVALON",
+            "2H_FIRE_RINGPAIR_AVALON",
+            "2H_CROSSBOWLARGE_MORGANA"
+          ]
+        }
+      },
+      {
+        "id": "melee",
+        "label": "Bomba melee (Cravada/Fenda)",
+        "order": 3,
+        "color": "#199e70",
+        "match": { "weapons": ["2H_KNUCKLES_SET3", "2H_GLAIVE_CRYSTAL", "2H_GLAIVE"] }
+      },
+      {
+        "id": "perma",
+        "label": "Perma (Prisma)",
+        "order": 4,
+        "color": "#d55181",
+        "match": { "weapons": ["2H_ICECRYSTAL_UNDEAD"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "demon",
+        "label": "Armadura Demoníaca",
+        "color": "#3987e5",
+        "match": { "items": ["ARMOR_PLATE_HELL"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 1000],
+        "minTogether": 2,
+        "togetherMs": 1000
+      },
+      {
+        "id": "purity",
+        "label": "Robe da Pureza",
+        "color": "#199e70",
+        "match": { "items": ["ARMOR_CLOTH_AVALON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "dragon",
+        "label": "Jaqueta de Matador de Dragão",
+        "color": "#c98500",
+        "match": { "items": ["ARMOR_LEATHER_DRAGON"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 800]
+      },
+      {
+        "id": "judicator",
+        "label": "Armadura de Judicante",
+        "color": "#d95926",
+        "match": { "items": ["ARMOR_PLATE_KEEPER"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1000, 1500]
+      },
+      {
+        "id": "locus",
+        "label": "Locus Malévolo",
+        "color": "#d55181",
+        "match": { "weapons": ["2H_ENIGMATICORB_MORGANA"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-500, 1500]
+      },
+      {
+        "id": "knight",
+        "label": "Elmo de Cavaleiro (anti-puxão)",
+        "color": "#888888",
+        "match": { "items": ["HEAD_PLATE_SET2"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [-1500, 300]
+      },
+      {
+        "id": "guardian",
+        "label": "Elmo de Guardião",
+        "color": "#5a5a5a",
+        "match": { "items": ["HEAD_PLATE_SET3"] },
+        "drop": { "slots": ["head"] },
+        "windowMs": [0, 2500]
+      }
+    ]
+  }
+}

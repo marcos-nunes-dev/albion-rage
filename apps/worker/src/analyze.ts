@@ -47,12 +47,16 @@ export async function analyzeSession(
     const { data: rows, error: listError } = await db.from('recordings').select('storage_path').eq('session_id', sessionId)
     if (listError) throw new Error(listError.message)
 
-    const segments: RecordingSegment[] = []
-    for (const { storage_path } of rows ?? []) {
+    // Downloads in parallel (a few at a time); parsing stays per file so one bad file never sinks the rest.
+    const texts = await mapLimit(rows ?? [], DOWNLOADS_AT_ONCE, async ({ storage_path }) => {
       const { data: blob, error: downloadError } = await db.storage.from('recordings').download(storage_path)
       if (downloadError || !blob) throw new Error(`download ${storage_path}: ${downloadError?.message}`)
+      const bytes = Buffer.from(await blob.arrayBuffer())
+      return bytes
+    })
+    const segments: RecordingSegment[] = []
+    for (const bytes of texts) {
       try {
-        const bytes = Buffer.from(await blob.arrayBuffer())
         const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8')
         const { segment, rejected } = parseSegment(text, gd)
         outcome.rejected += rejected
@@ -105,12 +109,30 @@ function safeCorrections(value: unknown) {
   }
 }
 
-/** Attaches orphan recordings, then (re)analyzes every session whose report is stale. */
+/**
+ * (Re)analyzes every session whose report is stale. Sessions go one at a time: two sessions of the same
+ * fight analyzed together could both create its public battle.
+ */
 export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>): Promise<AnalyzeOutcome[]> {
-  await db.rpc('attach_orphan_recordings')
   const { data, error } = await db.rpc('sessions_to_analyze')
   if (error) throw new Error(error.message)
   const out: AnalyzeOutcome[] = []
   for (const { session_id } of (data ?? []) as { session_id: string }[]) out.push(await analyzeSession(db, gd, comps, session_id))
+  return out
+}
+
+const DOWNLOADS_AT_ONCE = 6
+
+/** Like Promise.all over items, with at most `limit` tasks running (results keep the input order). */
+export async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await task(items[i] as T)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
   return out
 }

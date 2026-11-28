@@ -1,29 +1,16 @@
 // Public battles (built by the server's analyzer from every session's report).
 
+import type { PublicBattleSummary } from '@ang/analysis'
 import { publicClient } from './supabase'
 
-export interface GuildLine {
-  name: string
-  alliance: string
-  players: number
-  kills: number
-  deaths: number
-}
+export type { GuildLine } from '@ang/analysis'
 
 export interface BattleRow {
   id: string
   cluster: string | null
   startAt: string
   endAt: string
-  summary: {
-    players: number
-    kills: number
-    durationSeconds: number
-    phases: number
-    guilds: GuildLine[]
-    sessions: number
-    protectedSessions: number
-  }
+  summary: PublicBattleSummary
 }
 
 export interface BattleSessionRow {

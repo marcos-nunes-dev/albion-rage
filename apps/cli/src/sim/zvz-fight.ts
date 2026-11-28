@@ -20,6 +20,7 @@
 //   100   trade    our drop and theirs start together.
 // Recorder views: Fenda is only visible to Socador. Caller's capture has one retransmitted packet.
 
+import { join } from 'node:path'
 import type { GameData } from '@ang/game-data'
 import { eventMessage, P, PcapWriter, PhotonPacketBuilder, requestMessage, responseMessage, type TypedParameters } from '@ang/protocol'
 
@@ -128,6 +129,8 @@ const DEMON_REACTIONS: [name: string, offsetMs: number][] = [
 ]
 /** The caller's drop slot in the simulation (loadout slot 1 = W). */
 export const SIM_CALLER = { name: 'Caller', dropSlot: 'W' as const }
+/** The comp the synthetic fight was written for (its roles, order and anchor). */
+export const SIM_COMP_FILE = join(REPO_ROOT, 'configs', 'comps', 'kite-sliced.json')
 const CALLS = [SIM_DROPS.first, SIM_DROPS.counter, SIM_DROPS.third, SIM_DROPS.trade].map((at) => at - 3300).concat([40_000])
 
 /** Players nobody can see during [from, to). */
