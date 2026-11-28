@@ -313,7 +313,6 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-
   const spellsByPlayer = new Map<string, Cast[]>()
   for (const c of casts) {
     if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player') continue
