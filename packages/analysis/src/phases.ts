@@ -212,7 +212,10 @@ function bursts(actions: MajorAction[], comp: Comp, calls: Call[] = []): Burst[]
   const groups: MajorAction[][] = []
   for (const a of landed) {
     const last = groups.at(-1)
-    if (last && a.castT - (last.at(-1) as MajorAction).castT <= window) last.push(a)
+    // Chained by gaps, but a burst never spans more than twice the window from its first cast:
+    // a steady stream of skills over a long brawl must not become one endless "drop".
+    if (last && a.castT - (last.at(-1) as MajorAction).castT <= window && a.castT - (last[0] as MajorAction).castT <= 2 * window)
+      last.push(a)
     else groups.push([a])
   }
   return groups

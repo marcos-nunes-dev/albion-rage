@@ -52,9 +52,9 @@ const defenseRole = role.extend({
   windowMs: z.tuple([z.number(), z.number()]),
   /** At least this many players of the role must react within `togetherMs` of each other. */
   minTogether: z.number().int().min(1).default(1),
-  togetherMs: z.number().default(1000),
+  togetherMs: z.number().min(0).default(1000),
   /** How long the skill protects after its cast (Demon Armor ~6 s, Hallowfall invulnerability 1 s…). */
-  activeMs: z.number().default(4000),
+  activeMs: z.number().min(0).max(60_000).default(4000),
 })
 
 export const compSchema = z.object({
@@ -74,9 +74,9 @@ export const compSchema = z.object({
     anchorMode: z.enum(['end', 'start']).default('end'),
     deadlineBeforeAnchorMs: z.number().default(500),
     /** 'start' mode: how long after the anchor the rest of the drop may still land. */
-    followWindowMs: z.number().default(2500),
+    followWindowMs: z.number().min(0).default(2500),
     /** Anchor players landing more than this after the first one are out of sync (late). */
-    anchorSyncMs: z.number().default(700),
+    anchorSyncMs: z.number().min(0).default(700),
     orderToleranceMs: z.number().default(150),
     roles: z.array(attackRole),
   }),
@@ -88,31 +88,31 @@ export const compSchema = z.object({
   detection: z
     .object({
       /** Hostile combat pauses longer than this split engagements. */
-      engagementGapSeconds: z.number().default(15),
+      engagementGapSeconds: z.number().min(1).default(15),
       /** Major casts within this window form one burst. */
-      burstWindowSeconds: z.number().default(3),
-      burstMinPlayers: z.number().int().default(3),
+      burstWindowSeconds: z.number().min(0.2).max(30).default(3),
+      burstMinPlayers: z.number().int().min(1).default(3),
       /** Max distance between a cast and its first effect on an opponent. */
-      effectWindowMs: z.number().default(2500),
+      effectWindowMs: z.number().min(100).default(2500),
       /** Our and their bursts starting within this window = trade. */
-      tradeWindowMs: z.number().default(1000),
+      tradeWindowMs: z.number().min(0).default(1000),
       /** Our burst this soon after an enemy burst = counter-attack. */
-      counterWindowSeconds: z.number().default(5),
+      counterWindowSeconds: z.number().min(0).default(5),
       /** A player is "covered" when some recorder saw anything about them within this window. */
-      coverageWindowSeconds: z.number().default(3),
+      coverageWindowSeconds: z.number().min(0.5).max(60).default(3),
       /** Our burst this soon after our previous one is its next wave (re-drop after resets). */
-      waveGapSeconds: z.number().default(12),
+      waveGapSeconds: z.number().min(0).default(12),
       /** Enemy defensive skills used this long before our drop count as burned (bait worked). */
-      baitWindowSeconds: z.number().default(8),
+      baitWindowSeconds: z.number().min(0).max(60).default(8),
     })
     // prefault: the empty object goes through the fields' own defaults (one source for each number)
     .prefault({}),
   spatial: z
     .object({
       /** Aim farther than this from the drop reference point = outlier. */
-      outlierMeters: z.number().default(6),
+      outlierMeters: z.number().positive().default(6),
       /** Directional skills aimed more than this off the reference = wrong direction. */
-      directionToleranceDegrees: z.number().default(35),
+      directionToleranceDegrees: z.number().positive().default(35),
     })
     .prefault({}),
 })

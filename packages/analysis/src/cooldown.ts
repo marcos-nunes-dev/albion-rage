@@ -131,7 +131,8 @@ function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof d
 }
 
 function watchedThroughout(p: Player, from: number, to: number, coverageMs: number): boolean {
-  for (let t = from; t <= to; t += coverageMs) if (!covered(p, t, coverageMs)) return false
+  // the step never drops below 500 ms: a tiny window from a hand-made comp must not stall the server
+  for (let t = from; t <= to; t += Math.max(500, coverageMs)) if (!covered(p, t, coverageMs)) return false
   return true
 }
 

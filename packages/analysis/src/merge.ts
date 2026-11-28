@@ -134,29 +134,34 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     }
     const key = identity(event)
     const tick = event.tick
-    const tolerance = event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
     let candidates = clusters.get(key)
     if (!candidates) {
       candidates = []
       clusters.set(key, candidates)
     }
     // Same event seen by another recorder: same key, close in time, not already taken by this recorder.
-    // Candidates are kept sorted by t, so only the tolerance window is scanned.
+    // Exact ticks must match exactly; when EITHER side's tick is estimated, ±250 ms. Candidates are
+    // kept sorted by t, so only that window is scanned.
     let match: Occurrence | undefined
-    for (let i = lowerBound(candidates, tick - tolerance); i < candidates.length; i++) {
+    let matchIndex = -1
+    for (let i = lowerBound(candidates, tick - ESTIMATED_TOLERANCE_MS); i < candidates.length; i++) {
       const c = candidates[i] as Occurrence
-      if (c.t > tick + tolerance) break
-      if (!c.seenBy.has(r)) {
+      if (c.t > tick + ESTIMATED_TOLERANCE_MS) break
+      const tolerance = event.tickEstimated || c.event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
+      if (Math.abs(c.t - tick) <= tolerance && !c.seenBy.has(r)) {
         match = c
+        matchIndex = i
         break
       }
     }
     if (match) {
       match.seenBy.add(r)
-      // Prefer a real tick over an estimated one.
+      // Prefer a real tick over an estimated one (and keep the list sorted by t).
       if (!event.tickEstimated && match.event.tickEstimated) {
+        candidates.splice(matchIndex, 1)
         match.event = event
         match.t = tick
+        candidates.splice(lowerBound(candidates, tick), 0, match)
       }
     } else {
       candidates.splice(lowerBound(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })

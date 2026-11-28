@@ -199,7 +199,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         entities.set(e.objectId, { kind: 'mob', mobType: e.mobType })
         break
       case 'leave':
-        entities.delete(e.objectId)
+        // "Left MY view" for one recorder; another may still see it. A reused id always arrives
+        // with a new 'character' event, which replaces the mapping.
         break
       case 'party':
         for (const name of e.names) partyNames.add(name)

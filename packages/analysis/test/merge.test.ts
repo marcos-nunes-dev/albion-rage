@@ -39,7 +39,19 @@ const hit = (tick: number, causer = 1, change = -100): AlbionEvent => ({
   spell: 10,
 })
 
+const kill = (tick: number, estimated: boolean): AlbionEvent =>
+  ({ ts: tick + 1000, tick, tickEstimated: estimated, type: 'kill', killer: 1, victim: 2, victimName: 'Inimigo' }) as unknown as AlbionEvent
+
 describe('mergeSegments', () => {
+  it('one kill, whichever recorder estimated its tick and in which order (estimated before or after the real one)', () => {
+    for (const estimatedTick of [900, 1100]) {
+      const [battle] = mergeSegments([segment('A', [hit(800), kill(estimatedTick, true)]), segment('B', [hit(800), kill(1000, false)])])
+      const kills = battle?.events.filter((e) => e.type === 'kill') ?? []
+      expect(kills).toHaveLength(1)
+      expect(kills[0]?.t).toBe(1000)
+    }
+  })
+
   it('counts an event seen by two recorders once', () => {
     const [battle] = mergeSegments([segment('A', [hit(100)]), segment('B', [hit(100)])])
     expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(1)
