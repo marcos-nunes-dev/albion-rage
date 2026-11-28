@@ -16,9 +16,13 @@ export class PresenceClient {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Joins (or switches to) a session's channel. */
+  private sessionId: string | null = null
+
+  /** Joins (or switches to) a session's channel. Joining the same session again does nothing. */
   join(sessionId: string): void {
+    if (this.channel && this.sessionId === sessionId) return
     void this.channel?.leave()
+    this.sessionId = sessionId
     this.others = []
     this.channel = this.transport.join(channelName(sessionId), this.me.clientId, (presences) => {
       this.others = presences.filter((p) => p.clientId !== this.me.clientId)
@@ -28,8 +32,10 @@ export class PresenceClient {
   }
 
   async leave(): Promise<void> {
-    await this.channel?.leave()
+    const channel = this.channel
     this.channel = null
+    this.sessionId = null
+    await channel?.leave()
     this.others = []
     this.emit()
   }

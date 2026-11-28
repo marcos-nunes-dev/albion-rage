@@ -5,28 +5,38 @@
 
 import { type BattleReport, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
 
+import type { SupabaseClient } from '@supabase/supabase-js'
+
 /** Sessions whose fights start/end this close are the same battle. */
 const SAME_BATTLE_MS = 2 * 60_000
 
-import type { SupabaseClient } from '@supabase/supabase-js'
-
 /** Re-links a session's fights to battles (after each analysis of the session). */
 export async function linkBattles(db: SupabaseClient, sessionId: string, report: BattleReport): Promise<string[]> {
+  // battles this session was in before: their line must lose it if the session moved
+  const { data: before } = await db.from('battle_sessions').select('battle_id').eq('session_id', sessionId)
   await db.from('battle_sessions').delete().eq('session_id', sessionId)
   const touched: string[] = []
   for (const [index, b] of report.battles.entries()) {
     if (!isRealBattle(b)) continue
     const start = Date.parse(b.start)
     const end = Date.parse(b.end)
-    let query = db
-      .from('battles')
-      .select('id, start_at, end_at')
-      .lte('start_at', new Date(end + SAME_BATTLE_MS).toISOString())
-      .gte('end_at', new Date(start - SAME_BATTLE_MS).toISOString())
-    query = b.server == null ? query.is('server', null) : query.eq('server', b.server)
-    query = b.cluster == null ? query.is('cluster', null) : query.eq('cluster', b.cluster)
-    const { data: found } = await query.limit(1).maybeSingle()
-    let battleId = found?.id as string | undefined
+    // Same server + map + overlapping time; without a known server or map, never merge (unknown = not the same).
+    let found: { id: string; start_at: string; end_at: string } | undefined
+    if (b.server != null && b.cluster != null) {
+      const { data: candidates } = await db
+        .from('battles')
+        .select('id, start_at, end_at')
+        .eq('server', b.server)
+        .eq('cluster', b.cluster)
+        .lte('start_at', new Date(end + SAME_BATTLE_MS).toISOString())
+        .gte('end_at', new Date(start - SAME_BATTLE_MS).toISOString())
+        .limit(10)
+      // several near: the one overlapping this fight the most
+      const overlap = (c: { start_at: string; end_at: string }) =>
+        Math.min(end, Date.parse(c.end_at)) - Math.max(start, Date.parse(c.start_at))
+      found = (candidates ?? []).sort((x, y) => overlap(y) - overlap(x))[0]
+    }
+    let battleId = found?.id
     if (found) {
       await db
         .from('battles')
@@ -47,7 +57,7 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
     await db.from('battle_sessions').upsert({ battle_id: battleId, session_id: sessionId, battle_index: index })
     touched.push(battleId as string)
   }
-  for (const id of new Set(touched)) await refreshSummary(db, id)
+  for (const id of new Set([...touched, ...(before ?? []).map((r) => r.battle_id as string)])) await refreshSummary(db, id)
   return touched
 }
 

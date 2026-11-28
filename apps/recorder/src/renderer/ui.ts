@@ -55,12 +55,20 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
       }
     }, 2600)
   }
+  let busy = false
+  /** One server request at a time: a double click on "Abrir sessão"/"Entrar" must not run it twice. */
   const run = async (task: () => Promise<unknown>) => {
+    if (busy) return
+    busy = true
+    root.classList.add('busy')
     ui.error = null
     try {
       await task()
     } catch (error) {
       ui.error = (error as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+    } finally {
+      busy = false
+      root.classList.remove('busy')
     }
     render()
   }

@@ -160,6 +160,12 @@ export async function setMySignal(
   if (error) fail(error)
 }
 
+/** Tells the session which character this member plays (joined before the game was running, or switched). */
+export async function setMyCharacter(db: SupabaseClient, id: string, character: string): Promise<void> {
+  const { error } = await db.rpc('set_my_character', { p_session: id, p_character: character })
+  if (error) fail(error)
+}
+
 export async function callerHeartbeat(db: SupabaseClient, id: string): Promise<void> {
   const { error } = await db.rpc('caller_heartbeat', { p_session: id })
   if (error) fail(error)

@@ -100,9 +100,14 @@ export async function analyzeSession(
     outcome.publicBattles = (await linkBattles(db, sessionId, report)).length
   } catch (error) {
     outcome.error = (error as Error).message
-    await db
-      .from('reports')
-      .upsert({ session_id: sessionId, error: outcome.error, generated_at: new Date().toISOString(), analysis_version: ANALYSIS_VERSION })
+    // A download/network failure is retried on the next pass (generated_at untouched); a broken
+    // session (no readable file, no comp) is marked so it is not re-analyzed until something changes.
+    const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
+    if (!transient) {
+      await db
+        .from('reports')
+        .upsert({ session_id: sessionId, error: outcome.error, generated_at: new Date().toISOString(), analysis_version: ANALYSIS_VERSION })
+    }
   }
   return outcome
 }

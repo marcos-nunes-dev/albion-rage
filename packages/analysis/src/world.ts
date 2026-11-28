@@ -177,6 +177,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     if (entity?.kind === 'player') entity.player.seen.push(t)
   }
 
+  const mounts = new Map<string, { t: number; mounted: boolean }[]>()
   for (const e of battle.events) {
     switch (e.type) {
       case 'character': {
@@ -198,6 +199,15 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       case 'mob':
         entities.set(e.objectId, { kind: 'mob', mobType: e.mobType })
         break
+      case 'mounted': {
+        // resolved now: the object id may belong to someone else later in the fight
+        const entity = resolve(e.objectId)
+        if (entity?.kind !== 'player') break
+        const list = mounts.get(entity.player.name) ?? []
+        list.push({ t: e.t, mounted: e.mounted })
+        mounts.set(entity.player.name, list)
+        break
+      }
       case 'leave':
         // "Left MY view" for one recorder; another may still see it. A reused id always arrives
         // with a new 'character' event, which replaces the mapping.
@@ -303,15 +313,6 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  const mounts = new Map<string, { t: number; mounted: boolean }[]>()
-  for (const e of battle.events) {
-    if (e.type !== 'mounted') continue
-    const entity = resolve(e.objectId)
-    if (entity?.kind !== 'player') continue
-    const list = mounts.get(entity.player.name) ?? []
-    list.push({ t: e.t, mounted: e.mounted })
-    mounts.set(entity.player.name, list)
-  }
 
   const spellsByPlayer = new Map<string, Cast[]>()
   for (const c of casts) {

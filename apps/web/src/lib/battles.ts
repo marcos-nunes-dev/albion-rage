@@ -24,18 +24,44 @@ export interface BattleSessionRow {
 }
 
 const PAGE = 40
+const MAX_PAGE = 250
 
-export async function recentBattles(query: string, page: number): Promise<{ battles: BattleRow[]; more: boolean }> {
+/** A battle is linked a moment before its summary is written: never trust the jsonb shape. */
+function summaryOf(raw: unknown): PublicBattleSummary {
+  const s = (raw ?? {}) as Partial<PublicBattleSummary>
+  return {
+    players: s.players ?? 0,
+    kills: s.kills ?? 0,
+    durationSeconds: s.durationSeconds ?? 0,
+    phases: s.phases ?? 0,
+    guilds: Array.isArray(s.guilds) ? s.guilds : [],
+    sessions: s.sessions ?? 0,
+    protectedSessions: s.protectedSessions ?? 0,
+  }
+}
+
+/** Search text without ilike wildcards (% and * removed, _ matched literally), at most 60 characters. */
+export const searchTerm = (query: string) =>
+  query
+    .trim()
+    .toLowerCase()
+    .replace(/[%*\\]/g, '')
+    .replace(/_/g, '\\_')
+    .slice(0, 60)
+
+export async function recentBattles(query: string, requested: number): Promise<{ battles: BattleRow[]; more: boolean }> {
+  const page = Math.min(Math.max(0, requested), MAX_PAGE)
   let q = publicClient()
     .from('battles')
     .select('id, cluster, start_at, end_at, summary')
     .order('start_at', { ascending: false })
     .range(page * PAGE, page * PAGE + PAGE)
-  const term = query.trim().toLowerCase()
-  if (term) q = q.ilike('search', `%${term.replace(/[%_]/g, '')}%`)
-  const { data } = await q
+  const term = searchTerm(query)
+  if (term) q = q.ilike('search', `%${term}%`)
+  const { data, error } = await q
+  if (error) throw new Error(`Não foi possível listar as batalhas: ${error.message}`)
   const rows = (data ?? []).map(
-    (b): BattleRow => ({ id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: b.summary as BattleRow['summary'] }),
+    (b): BattleRow => ({ id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) }),
   )
   return { battles: rows.slice(0, PAGE), more: rows.length > PAGE }
 }
@@ -74,7 +100,7 @@ export async function battle(id: string): Promise<{ battle: BattleRow; sessions:
       : []
   })
   return {
-    battle: { id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: b.summary as BattleRow['summary'] },
+    battle: { id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) },
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
   }
 }

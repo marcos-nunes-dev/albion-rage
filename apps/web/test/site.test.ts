@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtDuration, fmtNumber } from '../src/lib/battles'
+import { fmtDuration, fmtNumber, searchTerm } from '../src/lib/battles'
 import { safeBack, withParam } from '../src/lib/paths'
 
 describe('safeBack', () => {
@@ -20,5 +20,13 @@ describe('formatters', () => {
     expect(fmtDuration(119.6)).toBe('2m00s')
     expect(fmtNumber(0)).toBe('—')
     expect(fmtNumber(1234)).toBe((1234).toLocaleString('pt-BR'))
+  })
+})
+
+describe('searchTerm', () => {
+  it('no wildcards; underscores match themselves', () => {
+    expect(searchTerm('  SLI%CED* ')).toBe('sliced')
+    expect(searchTerm('Mr_Kite')).toBe('mr\\_kite')
+    expect(searchTerm('x'.repeat(100))).toHaveLength(60)
   })
 })

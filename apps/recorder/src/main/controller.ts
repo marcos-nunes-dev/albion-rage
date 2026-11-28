@@ -14,6 +14,7 @@ import {
   removeMember,
   ServerError,
   sessionCode,
+  setMyCharacter,
   setMySignal,
   updateRoles,
 } from '@ang/server'
@@ -88,6 +89,8 @@ export class AppController {
   private lastSignal: AppState['lastSignal'] = null
   private lastKeyAt: Record<'attack' | 'defense', number> = { attack: 0, defense: 0 }
   private lastHeartbeatAt = 0
+  /** `${session}|${character}` the server already knows. */
+  private characterSent: string | null = null
   private uploadedCombatAt: number | null = null
   private lastUploadRunAt = 0
   private packetsAtUpload = 0
@@ -454,6 +457,15 @@ export class AppController {
     if (this.sessionId) await this.refreshSession()
     const s = this.session
     const db = this.o.link?.db
+    // the session learns our character once the game shows it (joined by link before playing, or switched)
+    if (s && db && me && this.characterSent !== `${s.id}|${me.name}`) {
+      try {
+        await setMyCharacter(db, s.id, me.name)
+        this.characterSent = `${s.id}|${me.name}`
+      } catch (e) {
+        this.serverError = (e as Error).message
+      }
+    }
     if (s && db && me && !this.blockedByUpdate()) {
       const now = Date.now()
       if (s.caller === me.name && now - this.lastHeartbeatAt > CALLER_HEARTBEAT_MS) {

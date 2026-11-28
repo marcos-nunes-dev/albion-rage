@@ -1376,3 +1376,9 @@ td.roles > * + * {
     transform: translate(-40px, 30px) scale(1.1);
   }
 }
+
+/* a request is running: action buttons wait */
+.busy .btn-primary {
+  cursor: progress;
+  opacity: 0.7;
+}
