@@ -171,6 +171,46 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect((await admin.from('sessions').select('deleted_at').eq('id', id).single()).data?.deleted_at).not.toBeNull()
   })
 
+  it("nobody becomes the caller by joining under the caller's character name", async () => {
+    const { id, code } = await open()
+    await expect(joinSession(users.stranger.db, code, `Caller${run}`)).rejects.toMatchObject({ code: 'forbidden' })
+    await joinSession(users.member.db, code, `Membro${run}`)
+    await expect(sessionCode(users.member.db, id)).rejects.toBeInstanceOf(ServerError)
+    // handing over needs a member playing that character
+    await expect(updateRoles(users.caller.db, id, { caller: 'NinguemAqui' })).rejects.toMatchObject({ code: 'forbidden' })
+    await updateRoles(users.caller.db, id, { caller: `Membro${run}` })
+    expect(await sessionCode(users.member.db, id)).toBe(code)
+    await expect(sessionCode(users.caller.db, id)).rejects.toBeInstanceOf(ServerError)
+  })
+
+  it('locks a session after repeated wrong passwords', async () => {
+    const { id } = await open({ sessionPassword: 'certa123', callerPassword: '' })
+    for (let i = 0; i < 8; i++) await expect(unlockReport(anon, id, `errada${i}`)).rejects.toMatchObject({ code: 'password' })
+    // locked: even the right password waits
+    await expect(unlockReport(anon, id, 'certa123')).rejects.toThrow(/espere/)
+    await admin.from('session_secrets').update({ locked_until: null }).eq('session_id', id)
+    expect(await unlockReport(anon, id, ' certa123 ')).not.toBeNull()
+  })
+
+  it("the upload time is the server's", async () => {
+    const { id } = await open()
+    await uploadRecording(users.caller.db, {
+      sessionId: id,
+      userId: users.caller.id,
+      character: `Caller${run}`,
+      guild: 'SLICED',
+      fileName: 'x.ndjson.gz',
+      bytes: new Uint8Array([1]),
+      server: null,
+      cluster: null,
+      start: Date.now(),
+      end: Date.now(),
+    })
+    await users.caller.db.from('recordings').update({ uploaded_at: '2100-01-01T00:00:00Z' }).eq('session_id', id)
+    const { data } = await admin.from('recordings').select('uploaded_at').eq('session_id', id)
+    for (const r of data ?? []) expect(Date.parse(r.uploaded_at)).toBeLessThan(Date.now() + 60_000)
+  })
+
   it('open sessions are public, without signing in', async () => {
     const { id } = await open()
     await admin.from('reports').upsert({ session_id: id, report: { ok: 1 }, generated_at: new Date().toISOString() })

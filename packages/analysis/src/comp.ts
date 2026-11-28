@@ -32,7 +32,10 @@ const dropSkill = z
 const role = z.object({
   id: z.string(),
   label: z.string(),
-  color: z.string().default('#888888'),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{3,8}$/, 'cor em hexadecimal (#rrggbb)')
+    .default('#888888'),
   match,
   drop: dropSkill,
 })

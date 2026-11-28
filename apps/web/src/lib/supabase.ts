@@ -33,7 +33,8 @@ export async function sessionReport(sessionId: string): Promise<{ report: unknow
   const password = await savedPassword(sessionId)
   if (!password) return { report: null, canDelete: false, locked: true }
   const { data, error } = await db.rpc('unlock_report', { p_session: sessionId, p_password: password })
-  const row = (data as { report: unknown; can_delete: boolean }[] | null)?.[0]
-  if (error || !row) return { report: null, canDelete: false, locked: true }
-  return { report: row.report, canDelete: row.can_delete, locked: false }
+  const row = (data as { report: unknown; can_delete: boolean; ok: boolean }[] | null)?.[0]
+  if (error || !row?.ok) return { report: null, canDelete: false, locked: true }
+  // right password, analysis still running: "in preparation", not the password form again
+  return row.report ? { report: row.report, canDelete: row.can_delete, locked: false } : null
 }

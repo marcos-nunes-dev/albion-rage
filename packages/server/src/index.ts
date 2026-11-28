@@ -26,6 +26,10 @@ function fail(error: { message: string; hint?: string; code?: string } | null, f
   if (error?.hint === 'bad_code') throw new ServerError('Código de sessão inválido.', 'bad_code')
   if (error?.hint === 'closed') throw new ServerError('Esta sessão já foi encerrada pelo caller.', 'closed')
   if (error?.hint === 'removed') throw new ServerError('O caller removeu você desta sessão.', 'removed')
+  if (error?.hint === 'locked') throw new ServerError('Muitas senhas erradas: espere alguns minutos e tente de novo.', 'password')
+  if (error?.hint === 'character_taken') throw new ServerError('Esse personagem já está na sessão com outra conta do Discord.', 'forbidden')
+  if (error?.hint === 'not_member') throw new ServerError('Esse jogador não está na sessão.', 'forbidden')
+  if (error?.hint === 'password_length') throw new ServerError('Senha longa demais (máximo 72 caracteres).', 'password')
   if (error?.hint === 'password')
     throw new ServerError(
       message.replace(/^./, (c) => c.toUpperCase()),
@@ -110,6 +114,8 @@ export async function joinSession(db: SupabaseClient, codeOrLink: string, charac
   if (!code) throw new ServerError('Código de sessão inválido.', 'bad_code')
   const { data, error } = await db.rpc('join_session', { p_code: code, p_character: character ?? '', p_password: password || null })
   if (error) fail(error)
+  // null = wrong password (the server counts it and locks the session after too many)
+  if (!data) throw new ServerError('Senha da sessão incorreta.', 'password')
   return data as string
 }
 
@@ -186,14 +192,16 @@ export async function unlockReport(
 ): Promise<{ report: unknown; canDelete: boolean } | null> {
   const { data, error } = await db.rpc('unlock_report', { p_session: id, p_password: password })
   if (error) fail(error)
-  const row = (data as { report: unknown; can_delete: boolean }[])[0]
+  const row = (data as { report: unknown; can_delete: boolean; ok: boolean }[])[0]
+  if (row && !row.ok) throw new ServerError('Senha incorreta.', 'password')
   return row ? { report: row.report, canDelete: row.can_delete } : null
 }
 
 /** Soft delete (leaves the listing for everyone, data kept): caller password, or the caller in the app. */
 export async function deleteSession(db: SupabaseClient, id: string, callerPassword?: string): Promise<void> {
-  const { error } = await db.rpc('delete_session', { p_session: id, p_caller_password: callerPassword || null })
+  const { data, error } = await db.rpc('delete_session', { p_session: id, p_caller_password: callerPassword || null })
   if (error) fail(error)
+  if (data === false) throw new ServerError('Senha do caller incorreta.', 'password')
 }
 
 export async function closeSession(db: SupabaseClient, id: string): Promise<void> {

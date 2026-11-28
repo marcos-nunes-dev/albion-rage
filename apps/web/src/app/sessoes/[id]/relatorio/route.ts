@@ -22,6 +22,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       : new Response('Relatório não encontrado.', { status: 404 })
   }
   return new Response(renderReport(state.report as BattleReport, [], { echartsSource: echartsSource() }), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' },
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      // The report is self-contained: its own inline script and styles, the brand fonts, nothing else.
+      'Content-Security-Policy':
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+      'X-Content-Type-Options': 'nosniff',
+    },
   })
 }

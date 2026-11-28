@@ -42,6 +42,7 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
           </button>
         </form>
         {error === 'senha' ? <Pill tone="bad">Senha incorreta</Pill> : null}
+        {error === 'bloqueada' ? <Pill tone="bad">Muitas senhas erradas: espere 10 minutos</Pill> : null}
       </section>
     )
   }
@@ -78,7 +79,8 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
           </div>
         </details>
       </div>
-      <iframe className="report-frame" src={`/sessoes/${id}/relatorio`} title="Relatório da sessão" />
+      {/* sandboxed: the report runs its charts but never sees the site's cookies or page */}
+      <iframe className="report-frame" src={`/sessoes/${id}/relatorio`} title="Relatório da sessão" sandbox="allow-scripts allow-popups" />
     </section>
   )
 }

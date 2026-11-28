@@ -3,6 +3,8 @@
 export const CLIENT_JS = String.raw`
 (() => {
   const data = JSON.parse(document.getElementById('report-data').textContent);
+  // Tooltips are HTML: every name, label and spell comes from players/comps and is escaped.
+  const h = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const phases = new Map();
   for (const b of data.battles) for (const p of b.phases) phases.set(p.id, p);
   const root = document.documentElement;
@@ -109,9 +111,9 @@ export const CLIENT_JS = String.raw`
     const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
     const points = [];
     for (const r of rows) {
-      const detail = '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
-        + (r.castMs != null && r.boostText ? '<br>↻ ' + r.boostText : '')
-        + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.join('<br>') + '</span>' : '');
+      const detail = '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
+        + (r.castMs != null && r.boostText ? '<br>↻ ' + h(r.boostText) : '')
+        + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.map(h).join('<br>') + '</span>' : '');
       if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
       if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
     }
@@ -126,9 +128,9 @@ export const CLIENT_JS = String.raw`
     if (!rows.length && d.players.length) return NO_MATCH;
     el.style.setProperty('--lanes', rows.length + 1);
     const lanes = [{ name: 'Inimigos', status: '' }].concat(rows.map((r) => ({ name: r.name, status: r.status })));
-    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + e.name + '</b> · ' + e.guild + '<br>' + e.spell + ' · ' + fmtMs(e.offsetMs) }));
+    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + h(e.name) + '</b> · ' + h(e.guild) + '<br>' + h(e.spell) + ' · ' + fmtMs(e.offsetMs) }));
     for (const r of rows) {
-      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + (r.spell || '—') + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
+      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(r.spell || '—') + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
     }
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }
@@ -148,7 +150,7 @@ export const CLIENT_JS = String.raw`
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 14 : 12,
-        tip: '<b>' + r.name + '</b> · ' + r.roleLabel + '<br>' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
+        tip: '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
         itemStyle: { color: r.color, borderColor: bad ? t.bad : t.inset, borderWidth: bad ? 2.5 : 1.5 },
         label: { show: bad, formatter: r.name + (pinned ? ' · ' + Math.round(d) + ' m' : ''), color: t.text, fontSize: 11, fontFamily: t.font,
           position: dx * k > R * 0.3 ? 'left' : 'right' },
