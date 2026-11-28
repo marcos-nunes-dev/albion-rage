@@ -23,6 +23,7 @@
 import { join } from 'node:path'
 import type { GameData } from '@ang/game-data'
 import { eventMessage, P, PcapWriter, PhotonPacketBuilder, requestMessage, responseMessage, type TypedParameters } from '@ang/protocol'
+import { REPO_ROOT } from '../paths'
 
 const GUILD = 'SLICED'
 const ENEMY_GUILD = 'RIVAIS'
