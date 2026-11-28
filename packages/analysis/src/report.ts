@@ -137,6 +137,10 @@ export interface AttackReport {
   reactionMs: number | null
   spread80: number | null
   score: number | null
+  /** The score as counts: right executions out of the graded ones; excused = cooldown/down/out of view (not counted). */
+  good: number
+  graded: number
+  excused: number
   /** How the drop is built around the anchor (the comp's anchorMode). */
   anchorMode: 'end' | 'start'
   /** Timeline zones relative to the anchor (ms): where landing is wrong, with a label. */
@@ -400,6 +404,9 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       reactionMs: phase.call && phase.ours ? Math.round(phase.ours.start - phase.call.t) : null,
       spread80: attack.spread80,
       score: attack.score,
+      good: attack.good,
+      graded: attack.graded,
+      excused: attack.excused,
       anchorMode: comp.attack.anchorMode,
       bands:
         comp.attack.anchorMode === 'start'
