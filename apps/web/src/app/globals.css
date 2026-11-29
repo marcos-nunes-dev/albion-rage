@@ -834,3 +834,19 @@ tbody tr:hover {
 .who-recorded li a:hover {
   color: var(--primary-hover);
 }
+.session-battles {
+  list-style: none;
+  margin: 12px 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+.session-battles a {
+  color: var(--primary-hover);
+  text-decoration: none;
+}
+.session-battles a:hover {
+  text-decoration: underline;
+}
