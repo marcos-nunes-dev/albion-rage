@@ -297,12 +297,6 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   })
 
-  // A recorder always sees itself: its own moves, casts and keys count as sightings too.
-  for (const [r, list] of battle.own) {
-    const p = players.get(battle.recorders[r]?.name ?? '')
-    if (p) for (const e of list) p.seen.push(e.t)
-  }
-
   const friendly = friendlyPredicate(comp, battle, players, partyNames)
   for (const p of players.values()) {
     p.friendly = friendly(p)
@@ -389,8 +383,9 @@ export function isDropSpell(spell: Spell, drop: ReturnType<typeof dropSpells>): 
   return false
 }
 
-/** True when some recorder saw the player within `windowMs` of t. */
+/** True when some recorder saw the player within `windowMs` of t. A recorder always sees itself. */
 export function covered(p: Player, t: number, windowMs: number): boolean {
+  if (p.recorder != null) return true
   const seen = p.seen
   let lo = 0
   let hi = seen.length

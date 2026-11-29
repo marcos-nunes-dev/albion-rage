@@ -53,7 +53,7 @@ export async function analyzeSession(
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
-    const { segments, rejected, badFiles } = await loadSegments(db, gd, [sessionId])
+    const { segments, rejected, badFiles, lastUploadAt } = await loadSegments(db, gd, [sessionId])
     outcome.rejected = rejected
     outcome.badFiles = badFiles
     outcome.recordings = segments.length
@@ -75,7 +75,8 @@ export async function analyzeSession(
       session_id: sessionId,
       report,
       recordings: segments.length,
-      generated_at: new Date().toISOString(),
+      // "fresh up to this upload": compared with uploaded_at (database clock) to find stale reports
+      generated_at: lastUploadAt ?? new Date().toISOString(),
       analysis_version: ANALYSIS_VERSION,
       error: null,
     })
@@ -100,8 +101,8 @@ export async function loadSegments(
   db: SupabaseClient,
   gd: GameData,
   sessionIds: string[],
-): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number }> {
-  const { data: rows, error } = await db.from('recordings').select('storage_path').in('session_id', sessionIds)
+): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
+  const { data: rows, error } = await db.from('recordings').select('storage_path, uploaded_at').in('session_id', sessionIds)
   if (error) throw new Error(error.message)
   const files = await mapLimit(rows ?? [], DOWNLOADS_AT_ONCE, async ({ storage_path }) => {
     const { data: blob, error: downloadError } = await db.storage.from('recordings').download(storage_path)
@@ -121,7 +122,9 @@ export async function loadSegments(
       badFiles++
     }
   }
-  return { segments, rejected, badFiles }
+  // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
+  const lastUploadAt = (rows ?? []).reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
+  return { segments, rejected, badFiles, lastUploadAt }
 }
 
 export function sessionComp(value: unknown): Comp | null {

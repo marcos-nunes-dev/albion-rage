@@ -134,7 +134,8 @@ export function computeMetrics(world: World, gd: GameData, coverageWindowMs: num
   const duration = Math.max(1, world.battle.end - world.battle.start)
   for (const p of world.players.values()) {
     const m = get(p)
-    m.coverage = coveredTime(p.seen, coverageWindowMs, world.battle.start, world.battle.end) / duration
+    // a recorder always sees itself
+    m.coverage = p.recorder != null ? 1 : coveredTime(p.seen, coverageWindowMs, world.battle.start, world.battle.end) / duration
   }
   return out
 }
