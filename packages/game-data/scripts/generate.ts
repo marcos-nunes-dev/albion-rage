@@ -4,7 +4,7 @@
 //  - items.txt   -> item index -> unique name (equipment ids in NewCharacter events)
 //  - items.xml   -> weapon -> E-slot spells (the "drop" skill of each weapon), item -> active spells
 //  - spells.xml  -> spell -> CC / pierce / targeting (spell-effects.json)
-//  - meta.json   -> version hash of the sources (recorded in every segment)
+//  - meta.json   -> version hash of the generated data (recorded in every segment)
 // Run again after every Albion patch: `pnpm run game-data -- --force`
 
 import { createHash } from 'node:crypto'
@@ -178,8 +178,10 @@ async function main(): Promise<void> {
   const weaponSpells = buildWeaponSpells(itemsXml as string)
   const itemSpells = buildItemSpells(itemsXml as string)
   const spellEffects = buildSpellEffects(spellsXml as string)
+  // The version is the data the app decodes with (not the raw dumps): a patch that changes nothing we
+  // read keeps the version, and the app, the server and every recorder agree on it.
   const hash = createHash('sha1')
-  for (const text of [eventsCs, opsCs, spellsXml, itemsXml, itemsTxt]) hash.update(text as string)
+  for (const data of [codes, spells, items, weaponSpells, itemSpells, spellEffects]) hash.update(JSON.stringify(data))
   const meta = { version: hash.digest('hex').slice(0, 12), generatedAt: new Date().toISOString(), spellCount: spells.length }
 
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.codes), JSON.stringify(codes))
