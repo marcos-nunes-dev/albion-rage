@@ -297,6 +297,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   })
 
+  // A recorder always sees itself: its own moves, casts and keys count as sightings too.
+  for (const [r, list] of battle.own) {
+    const p = players.get(battle.recorders[r]?.name ?? '')
+    if (p) for (const e of list) p.seen.push(e.t)
+  }
+
   const friendly = friendlyPredicate(comp, battle, players, partyNames)
   for (const p of players.values()) {
     p.friendly = friendly(p)
