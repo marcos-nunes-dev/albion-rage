@@ -71,6 +71,15 @@ export class AlbionDecoder {
 /** Messages that legitimately decode to zero events (e.g. an empty HealthUpdates batch). */
 const EMPTY_OK = new Set(['HealthUpdates', 'CastHits', 'PartyDisbanded'])
 
+/**
+ * Decodes a stored raw message again with today's decoder (segments keep the whitelisted raw messages so
+ * a decoder fixed after the recording can be applied to it on the server).
+ */
+export function redecode(direction: Direction, name: string, params: Parameters, ts: number): AlbionEvent[] {
+  const decoder = DECODERS[`${direction}:${name}`]
+  return decoder ? safeDecode(decoder, params, ts) : []
+}
+
 function safeDecode(decoder: Decoder, params: Parameters, ts: number): AlbionEvent[] {
   try {
     return decoder(params, ts)
@@ -133,7 +142,9 @@ const DECODERS: Record<string, Decoder> = {
   // SA NewMobEvent.cs + real (p7 position)
   'event:NewMob': (p, ts) => [{ ts, tick: optTick(p[9]), type: 'mob', objectId: int(p[0]), mobType: int(p[1]), position: vec2(p[7]) }],
   // real
-  'event:Mounted': (p, ts) => [{ ts, tick: optTick(p[1]), type: 'mounted', objectId: int(p[0]), mounted: p[7] !== false }],
+  // Real capture (2026-11-29): the same event marks mounting AND dismounting, p7 is true in both; only a
+  // mount carries the mount item (p2/p3, with p10 = -1). Dismounts have no p2.
+  'event:Mounted': (p, ts) => [{ ts, tick: optTick(p[1]), type: 'mounted', objectId: int(p[0]), mounted: p[2] != null }],
 
   // --- combat ---
   // SA HealthUpdateEvent.cs + real (p1 tick)

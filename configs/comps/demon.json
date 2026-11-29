@@ -10,46 +10,64 @@
     "roles": [
       {
         "id": "engage",
-        "label": "Engage/CC (Martelo, Maça, Polehammer, Estrondoso, Arcano)",
+        "label": "Engage/CC",
         "color": "#3ea6ff",
         "order": 1,
         "match": {
           "weapons": ["MAIN_HAMMER", "2H_MACE", "2H_POLEHAMMER", "2H_HAMMER_CRYSTAL", "2H_ARCANESTAFF", "MAIN_MACE", "2H_ICEGAUNTLETS_HELL"]
         },
-        "drop": { "slots": ["E"] }
+        "drop": {
+          "slots": ["E"]
+        }
       },
       {
         "id": "pierce",
-        "label": "Pierce (Caça-espíritos, Quebra-reino)",
+        "label": "Pierce",
         "color": "#ff7a45",
         "order": 2,
-        "match": { "weapons": ["2H_HARPOON_HELL", "2H_AXE_AVALON"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["2H_HARPOON_HELL", "2H_AXE_AVALON"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [-1500, 2000]
       },
       {
         "id": "melee",
-        "label": "Bomba melee (Galatinas, Cravadas, Mãos Infernais, Presa, Alabarda)",
+        "label": "Bomba melee",
         "color": "#2ee6d6",
         "order": 3,
-        "match": { "weapons": ["2H_DUALSCIMITAR_UNDEAD", "2H_KNUCKLES_SET3", "2H_KNUCKLES_HELL", "MAIN_DAGGER_HELL", "2H_HALBERD"] },
-        "drop": { "slots": ["E"] }
+        "match": {
+          "weapons": ["2H_DUALSCIMITAR_UNDEAD", "2H_KNUCKLES_SET3", "2H_KNUCKLES_HELL", "MAIN_DAGGER_HELL", "2H_HALBERD"]
+        },
+        "drop": {
+          "slots": ["E"]
+        }
       },
       {
         "id": "ranged",
-        "label": "Dano à distância (Arco Longo, Sulfuroso, Invocador da Luz)",
+        "label": "Dano à distância",
         "color": "#f6c46a",
         "order": 3,
-        "match": { "weapons": ["2H_LONGBOW", "2H_FIRESTAFF_HELL", "2H_SHAPESHIFTER_AVALON"] },
-        "drop": { "slots": ["E"] }
+        "match": {
+          "weapons": ["2H_LONGBOW", "2H_FIRESTAFF_HELL", "2H_SHAPESHIFTER_AVALON"]
+        },
+        "drop": {
+          "slots": ["E"]
+        }
       },
       {
         "id": "support",
-        "label": "Suporte (Enraizado, Pútrido)",
+        "label": "Suporte",
         "color": "#a58bff",
         "order": 3,
-        "match": { "weapons": ["2H_SHAPESHIFTER_SET2", "MAIN_CURSEDSTAFF_CRYSTAL"] },
-        "drop": { "slots": ["E"] }
+        "match": {
+          "weapons": ["2H_SHAPESHIFTER_SET2", "MAIN_CURSEDSTAFF_CRYSTAL"]
+        },
+        "drop": {
+          "slots": ["E"]
+        }
       }
     ]
   },
@@ -59,8 +77,12 @@
         "id": "demon",
         "label": "Demon",
         "color": "#ff4d8d",
-        "match": { "items": ["ARMOR_PLATE_HELL"] },
-        "drop": { "slots": ["armor"] },
+        "match": {
+          "items": ["ARMOR_PLATE_HELL"]
+        },
+        "drop": {
+          "slots": ["armor"]
+        },
         "windowMs": [-1500, 1000],
         "minTogether": 2,
         "togetherMs": 1000,
@@ -68,10 +90,14 @@
       },
       {
         "id": "oathkeepers",
-        "label": "Jurador (escudo)",
+        "label": "Jurador",
         "color": "#7bd88f",
-        "match": { "weapons": ["2H_DUALMACE_AVALON"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["2H_DUALMACE_AVALON"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [-500, 1500],
         "minTogether": 1,
         "togetherMs": 1000,
@@ -81,8 +107,12 @@
         "id": "hallowfall",
         "label": "Queda Santa",
         "color": "#c9c9d4",
-        "match": { "weapons": ["MAIN_HOLYSTAFF_AVALON"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["MAIN_HOLYSTAFF_AVALON"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [0, 3000],
         "minTogether": 1,
         "togetherMs": 1500,
@@ -90,10 +120,14 @@
       },
       {
         "id": "heal",
-        "label": "Cura (Redenção, Exaltado, Natureza)",
+        "label": "Cura",
         "color": "#3ea6ff",
-        "match": { "weapons": ["2H_HOLYSTAFF_UNDEAD", "2H_HOLYSTAFF_CRYSTAL", "MAIN_NATURESTAFF"] },
-        "drop": { "slots": ["E"] },
+        "match": {
+          "weapons": ["2H_HOLYSTAFF_UNDEAD", "2H_HOLYSTAFF_CRYSTAL", "MAIN_NATURESTAFF"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
         "windowMs": [0, 3500],
         "minTogether": 1,
         "togetherMs": 1500,

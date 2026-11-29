@@ -10,8 +10,12 @@ import { type AlbionEvent, median, type RecordingSegment } from '@ang/albion'
 
 /** Ticks a recorder estimated from its own clock can drift by the network jitter. */
 const ESTIMATED_TOLERANCE_MS = 250
-/** Segments of the same server+cluster this far apart (server ticks) are different sessions. */
-const INSTANCE_GAP_MS = 10 * 60_000
+/**
+ * Segments of the same server+cluster more than this apart (server ticks) are different visits: a real
+ * session showed one player crossing the same map 6 times in 30 min, which merged into one "fight".
+ * Recorders of the same fight overlap, and a ZvZ that comes back to the map within 2 min stays one.
+ */
+const INSTANCE_GAP_MS = 2 * 60_000
 
 export type MergedEvent = AlbionEvent & {
   /** Server tick (ms): the battle timeline. */

@@ -211,3 +211,13 @@ describe('segments', () => {
     expect(fromJson(toJson(value))).toEqual(value)
   })
 })
+
+describe('Mounted (real capture, 2026-11-29)', () => {
+  it('mount carries the mount item; dismount does not (p7 is true in both)', async () => {
+    const { redecode } = await import('../src/decode')
+    const mount = redecode('event', 'Mounted', { 0: 59613, 1: 43974312, 2: 3034, 3: 11894, 7: true, 9: true, 10: -1 } as never, 1)
+    const dismount = redecode('event', 'Mounted', { 0: 59613, 1: 44025327, 7: true, 8: true, 10: 46.4 } as never, 2)
+    expect(mount[0]).toMatchObject({ type: 'mounted', mounted: true })
+    expect(dismount[0]).toMatchObject({ type: 'mounted', mounted: false })
+  })
+})

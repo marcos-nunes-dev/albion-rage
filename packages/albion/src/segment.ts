@@ -6,7 +6,7 @@ import type { GameData } from '@ang/game-data'
 import type { Parameters } from '@ang/protocol'
 import { assignTicks, type ClockEstimate, estimateClock } from './clock'
 import { fromJson, toJson } from './codec'
-import type { DecodedMessage, Direction } from './decode'
+import { type DecodedMessage, type Direction, redecode } from './decode'
 import type { AlbionEvent } from './events'
 import { keepRaw } from './privacy'
 import { validateEvent } from './validate'
@@ -213,5 +213,22 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
       else rejected++
     } else if (item.r) raw.push(item.r)
   }
-  return { segment: { meta, events, raw }, rejected }
+  return { segment: { meta, events: withFixedDecoders(events, raw, gd), raw }, rejected }
+}
+
+/**
+ * Event types whose decoder was fixed after apps had recorded with the old one: rebuilt from the
+ * segment's raw messages, so old recordings are read right too. (Mounted: mount vs dismount, 2026-11-29.)
+ */
+const REDECODED: Record<string, AlbionEvent['type']> = { Mounted: 'mounted' }
+
+function withFixedDecoders(events: AlbionEvent[], raw: RawMessage[], gd: GameData): AlbionEvent[] {
+  let out = events
+  for (const [name, type] of Object.entries(REDECODED)) {
+    const messages = raw.filter((r) => r.name === name)
+    if (!messages.length) continue
+    const fixed = messages.flatMap((r) => redecode(r.direction, r.name, r.params, r.ts)).filter((e) => validateEvent(e, gd) === null)
+    out = [...out.filter((e) => e.type !== type), ...fixed].sort((a, b) => a.ts - b.ts)
+  }
+  return out
 }
