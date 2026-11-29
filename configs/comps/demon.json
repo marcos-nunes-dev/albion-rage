@@ -1,0 +1,108 @@
+{
+  "name": "Demon comp (brawl 40)",
+  "attack": {
+    "anchorRole": "engage",
+    "anchorMode": "start",
+    "followWindowMs": 3000,
+    "deadlineBeforeAnchorMs": 500,
+    "anchorSyncMs": 800,
+    "orderToleranceMs": 200,
+    "roles": [
+      {
+        "id": "engage",
+        "label": "Engage/CC (Martelo, Maça, Polehammer, Estrondoso, Arcano)",
+        "color": "#3ea6ff",
+        "order": 1,
+        "match": {
+          "weapons": ["MAIN_HAMMER", "2H_MACE", "2H_POLEHAMMER", "2H_HAMMER_CRYSTAL", "2H_ARCANESTAFF", "MAIN_MACE", "2H_ICEGAUNTLETS_HELL"]
+        },
+        "drop": { "slots": ["E"] }
+      },
+      {
+        "id": "pierce",
+        "label": "Pierce (Caça-espíritos, Quebra-reino)",
+        "color": "#ff7a45",
+        "order": 2,
+        "match": { "weapons": ["2H_HARPOON_HELL", "2H_AXE_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-1500, 2000]
+      },
+      {
+        "id": "melee",
+        "label": "Bomba melee (Galatinas, Cravadas, Mãos Infernais, Presa, Alabarda)",
+        "color": "#2ee6d6",
+        "order": 3,
+        "match": { "weapons": ["2H_DUALSCIMITAR_UNDEAD", "2H_KNUCKLES_SET3", "2H_KNUCKLES_HELL", "MAIN_DAGGER_HELL", "2H_HALBERD"] },
+        "drop": { "slots": ["E"] }
+      },
+      {
+        "id": "ranged",
+        "label": "Dano à distância (Arco Longo, Sulfuroso, Invocador da Luz)",
+        "color": "#f6c46a",
+        "order": 3,
+        "match": { "weapons": ["2H_LONGBOW", "2H_FIRESTAFF_HELL", "2H_SHAPESHIFTER_AVALON"] },
+        "drop": { "slots": ["E"] }
+      },
+      {
+        "id": "support",
+        "label": "Suporte (Enraizado, Pútrido)",
+        "color": "#a58bff",
+        "order": 3,
+        "match": { "weapons": ["2H_SHAPESHIFTER_SET2", "MAIN_CURSEDSTAFF_CRYSTAL"] },
+        "drop": { "slots": ["E"] }
+      }
+    ]
+  },
+  "defense": {
+    "roles": [
+      {
+        "id": "demon",
+        "label": "Demon",
+        "color": "#ff4d8d",
+        "match": { "items": ["ARMOR_PLATE_HELL"] },
+        "drop": { "slots": ["armor"] },
+        "windowMs": [-1500, 1000],
+        "minTogether": 2,
+        "togetherMs": 1000,
+        "activeMs": 6000
+      },
+      {
+        "id": "oathkeepers",
+        "label": "Jurador (escudo)",
+        "color": "#7bd88f",
+        "match": { "weapons": ["2H_DUALMACE_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [-500, 1500],
+        "minTogether": 1,
+        "togetherMs": 1000,
+        "activeMs": 4000
+      },
+      {
+        "id": "hallowfall",
+        "label": "Queda Santa",
+        "color": "#c9c9d4",
+        "match": { "weapons": ["MAIN_HOLYSTAFF_AVALON"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [0, 3000],
+        "minTogether": 1,
+        "togetherMs": 1500,
+        "activeMs": 1000
+      },
+      {
+        "id": "heal",
+        "label": "Cura (Redenção, Exaltado, Natureza)",
+        "color": "#3ea6ff",
+        "match": { "weapons": ["2H_HOLYSTAFF_UNDEAD", "2H_HOLYSTAFF_CRYSTAL", "MAIN_NATURESTAFF"] },
+        "drop": { "slots": ["E"] },
+        "windowMs": [0, 3500],
+        "minTogether": 1,
+        "togetherMs": 1500,
+        "activeMs": 3000
+      }
+    ]
+  },
+  "detection": {
+    "burstWindowSeconds": 2.5,
+    "burstMinPlayers": 4
+  }
+}
