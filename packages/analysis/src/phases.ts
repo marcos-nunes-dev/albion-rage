@@ -15,7 +15,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
-import { type Cast, dropSpells, type Hit, isDropSpell, type Player, type World } from './world'
+import { type Cast, dropSpells, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
 export type Side = 'ours' | 'theirs'
 export type PhaseKind = 'attack' | 'defense' | 'counter' | 'trade'
@@ -32,6 +32,8 @@ export interface MajorAction {
   cast: Cast | null
   /** Opponent entities hit (object ids). */
   targets: Set<number>
+  /** A skill that typically opens a fight (comp.detection.engageSpells): weighs more in a burst. */
+  engage: boolean
 }
 
 export interface Burst {
@@ -71,28 +73,40 @@ export interface Engagement {
 
 export function findEngagements(world: World, gd: GameData, comp: Comp, calls: Call[] = []): Engagement[] {
   const d = comp.detection
-  const hostile = world.hits.filter((h) => isPlayerVsPlayer(h) && h.change < 0)
-  const windows: { start: number; end: number; hits: Hit[] }[] = []
-  for (const h of hostile) {
-    const last = windows.at(-1)
-    if (last && h.t - last.end <= d.engagementGapSeconds * 1000) {
-      last.end = h.t
-      last.hits.push(h)
-    } else windows.push({ start: h.t, end: h.t, hits: [h] })
+  // Our players going down count as fighting too: the recorder may see the deaths of allies far
+  // away (Died is broadcast) without seeing any of the damage that killed them.
+  const falls = allyFalls(world)
+  const points = [
+    ...world.hits
+      .filter((h) => isPlayerVsPlayer(h) && h.change < 0)
+      .map((h) => ({ t: h.t, hit: h as Hit | null, fall: null as Mark | null })),
+    ...falls.map((m) => ({ t: m.t, hit: null, fall: m })),
+  ].sort((a, b) => a.t - b.t)
+  const windows: { start: number; end: number; hits: Hit[]; falls: Mark[] }[] = []
+  for (const p of points) {
+    let last = windows.at(-1)
+    if (last && p.t - last.end <= d.engagementGapSeconds * 1000) last.end = p.t
+    else {
+      last = { start: p.t, end: p.t, hits: [], falls: [] }
+      windows.push(last)
+    }
+    if (p.hit) last.hits.push(p.hit)
+    if (p.fall) last.falls.push(p.fall)
   }
 
   const actions = majorActions(world, gd, comp)
+  const evidence: BurstEvidence = { calls, falls, damage: allyDamage(world) }
   return windows.map((w, index) => {
     const inside = actions.filter((a) => a.castT >= w.start - 5000 && a.castT <= w.end + 1000)
     const ours = bursts(
       inside.filter((a) => a.side === 'ours'),
       comp,
-      calls,
+      evidence,
     )
     const theirs = bursts(
       inside.filter((a) => a.side === 'theirs'),
       comp,
-      calls,
+      evidence,
     )
     const opponents = new Set<string>()
     for (const h of w.hits) {
@@ -100,8 +114,31 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
         if (e?.kind === 'player' && !e.player.friendly) opponents.add(e.player.guild || '(sem guilda)')
       }
     }
+    for (const m of w.falls) if (m.by?.kind === 'player' && !m.by.player.friendly) opponents.add(m.by.player.guild || '(sem guilda)')
     return { index: index + 1, start: w.start, end: w.end, opponents: [...opponents], phases: classify(ours, theirs, comp) }
   })
+}
+
+/** Deaths and knockdowns of our players (Died reaches the recorder even from far away). */
+function allyFalls(world: World): Mark[] {
+  return world.marks.filter((m) => {
+    if (m.type !== 'death' && m.type !== 'knockdown') return false
+    const victim = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
+    return victim?.friendly === true
+  })
+}
+
+/** Damage enemies dealt to our players: time and victim of each hit, in time order. */
+function allyDamage(world: World): { t: number; victim: string }[] {
+  return world.hits.flatMap((h) =>
+    h.change < 0 &&
+    h.targetEntity?.kind === 'player' &&
+    h.targetEntity.player.friendly &&
+    h.causerEntity?.kind === 'player' &&
+    !h.causerEntity.player.friendly
+      ? [{ t: h.t, victim: h.targetEntity.player.name }]
+      : [],
+  )
 }
 
 function isPlayerVsPlayer(h: Hit): boolean {
@@ -118,6 +155,8 @@ function isPlayerVsPlayer(h: Hit): boolean {
  */
 export function majorActions(world: World, gd: GameData, comp: Comp): MajorAction[] {
   const effectWindow = comp.detection.effectWindowMs
+  const engageSpells = comp.detection.engageSpells
+  const isEngage = (name: string) => engageSpells.some((e) => name === e || name.startsWith(`${e}_`))
   const out: MajorAction[] = []
   const effectsByCaster = new Map<string, Effect[]>()
 
@@ -140,6 +179,8 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     // Bursts are built from offensive big skills: the attack role's drop skill, otherwise the E.
     const drop = dropSpells(p, p.attackRole ?? DEFAULT_MAJOR, gd)
     const side: Side = p.friendly ? 'ours' : 'theirs'
+    // Enemies have no role: their engage skills count even when their loadout was never seen.
+    if (side === 'theirs') drop.prefixes.push(...engageSpells)
     const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => isDropSpell(e.spell, drop))
     const used = new Set<Effect>()
 
@@ -155,6 +196,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
         spell: c.spellInfo.name,
         cast: c,
         targets: new Set(linked.map((e) => e.target)),
+        engage: isEngage(c.spellInfo.name),
       })
     }
     // Effects whose cast nobody saw (caster off screen when casting): group them into one action each.
@@ -171,6 +213,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
         spell: first.spell.name,
         cast: null,
         targets: new Set(group.map((e) => e.target)),
+        engage: isEngage(first.spell.name),
       })
       group = []
     }
@@ -206,11 +249,28 @@ function sameCast(effect: Effect, cast: Cast): boolean {
 /** With a caller's call nearby, this many players are enough for our burst. */
 const MIN_PLAYERS_WITH_CALL = 2
 
-function bursts(actions: MajorAction[], comp: Comp, calls: Call[] = []): Burst[] {
-  const window = comp.detection.burstWindowSeconds * 1000
-  const landed = actions.filter((a) => a.effectT != null)
+/** This many of our players taking enemy damage during an enemy burst: it was on us. */
+const MIN_ALLIES_DAMAGED = 3
+/** Ally deaths/knockdowns this long after the enemy burst ends still belong to it. */
+const FALL_AFTER_MS = 6000
+
+export interface BurstEvidence {
+  calls: Call[]
+  /** Deaths and knockdowns of our players. */
+  falls: Mark[]
+  /** Enemy damage on our players. */
+  damage: { t: number; victim: string }[]
+}
+
+function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Burst[] {
+  const d = comp.detection
+  const window = d.burstWindowSeconds * 1000
+  const theirs = actions[0]?.side === 'theirs'
+  // Our bursts need landed skills. An enemy burst may be seen only through its casts: allies far
+  // from the recorder take the damage out of view, yet their deaths still arrive.
+  const candidates = theirs ? actions : actions.filter((a) => a.effectT != null)
   const groups: MajorAction[][] = []
-  for (const a of landed) {
+  for (const a of candidates) {
     const last = groups.at(-1)
     // Chained by gaps, but a burst never spans more than twice the window from its first cast:
     // a steady stream of skills over a long brawl must not become one endless "drop".
@@ -218,22 +278,53 @@ function bursts(actions: MajorAction[], comp: Comp, calls: Call[] = []): Burst[]
       last.push(a)
     else groups.push([a])
   }
-  return groups
+  const found = groups
     .filter((g) => {
       const players = new Set(g.map((a) => a.player.name)).size
-      if (players >= comp.detection.burstMinPlayers) return true
+      const start = Math.min(...g.map((a) => a.castT))
       // our drops are confirmed by attack calls, enemy engages by defense marks
-      const kind = g[0]?.side === 'theirs' ? 'defense' : 'attack'
-      const relevant = calls.filter((c) => c.kind === kind)
-      return players >= MIN_PLAYERS_WITH_CALL && callNear(relevant, Math.min(...g.map((a) => a.castT))) !== null
+      const call = callNear(
+        evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
+        start,
+      )
+      if (!theirs) return players >= d.burstMinPlayers || (players >= MIN_PLAYERS_WITH_CALL && call !== null)
+
+      const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
+      const falls = new Set(evidence.falls.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t))
+        .size
+      const damaged = new Set(evidence.damage.filter((h) => h.t >= start - 500 && h.t <= end + 1500).map((h) => h.victim)).size
+      const onUs = g.some((a) => a.effectT != null) || falls > 0 || damaged >= MIN_ALLIES_DAMAGED
+      // an engage skill (black hole, HoJ pull…) weighs as two players
+      const score = players + new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size
+      if (onUs && score >= d.burstMinPlayers) return true
+      // several of ours falling together, or a defense mark, confirm a smaller engage
+      return players >= MIN_PLAYERS_WITH_CALL && (call !== null || falls >= d.fallClusterPlayers)
     })
     .map((g) => {
       const start = Math.min(...g.map((a) => a.castT))
       const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
       // Misses inside the burst window belong to it too ("used and missed").
       const misses = actions.filter((a) => a.effectT == null && a.castT >= start - window && a.castT <= end)
-      return { side: g[0]?.side ?? 'ours', start, end, actions: [...g, ...misses].sort((a, b) => a.castT - b.castT) }
+      return { side: g[0]?.side ?? 'ours', start, end, actions: [...new Set([...g, ...misses])].sort((a, b) => a.castT - b.castT) }
     })
+  return theirs ? mergeFollowUps(found, d.enemyFollowUpSeconds * 1000, 2 * window + d.enemyFollowUpSeconds * 1000) : found
+}
+
+/**
+ * Enemies who land a few seconds after the opening of their drop are its stragglers, not a new
+ * drop (a big skill does not come back that fast): join bursts starting within `gapMs` of the end
+ * of the previous one, up to `spanMs` after the drop opened (a long brawl stays several drops).
+ */
+function mergeFollowUps(found: Burst[], gapMs: number, spanMs: number): Burst[] {
+  const merged: Burst[] = []
+  for (const b of found) {
+    const last = merged.at(-1)
+    if (last && b.start - last.end <= gapMs && b.start - last.start <= spanMs) {
+      last.end = Math.max(last.end, b.end)
+      last.actions = [...new Set([...last.actions, ...b.actions])].sort((x, y) => x.castT - y.castT)
+    } else merged.push({ ...b })
+  }
+  return merged
 }
 
 function classify(ours: Burst[], theirs: Burst[], comp: Comp): Phase[] {

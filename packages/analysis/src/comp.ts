@@ -60,6 +60,38 @@ const defenseRole = role.extend({
   activeMs: z.number().min(0).max(60_000).default(4000),
 })
 
+/** E skills that open ZvZ engages: pulls, black holes, big AoE crowd control and burst zones. */
+export const ENGAGE_SPELLS = [
+  'SPINNING_SMASH', // 2H_HAMMER_AVALON (Hand of Justice: pull)
+  'UNDEADHAND', // 2H_HAMMER_UNDEAD
+  'GROUNDBREAKER2', // 2H_POLEHAMMER
+  'HAMMERTACKLE', // 2H_HAMMER
+  'RAM_CHARGE', // 2H_RAM_KEEPER
+  'GIANTSTEPS', // 2H_DUALHAMMER_HELL
+  'CRYSTALWAVE', // 2H_HAMMER_CRYSTAL
+  'BLACKHOLE', // MAIN_ARCANESTAFF_UNDEAD
+  'TIME_FREEZE', // 2H_ARCANESTAFF
+  'ARCANECORRIDOR', // 2H_ARCANESTAFF_HELL
+  'CURSEULTIMATE', // 2H_CURSEDSTAFF_MORGANA
+  'DYNAMIC_CURSE', // MAIN_CURSEDSTAFF_AVALON
+  'FROST_ULTIMATE', // 2H_ICECRYSTAL_UNDEAD
+  'GLACIALFIELD', // 2H_ICEGAUNTLETS_HELL
+  'FLAMEPILLAR', // 2H_FIRESTAFF
+  'METEOR', // 2H_FIRESTAFF_HELL
+  'FIREPHOENIX', // 2H_FIRE_RINGPAIR_AVALON
+  'LETHAL_CLEAVER', // 2H_AXE_AVALON
+  'SHOCKWAVE', // 2H_HALBERD_MORGANA
+  'VACUUMSLASH', // 2H_MACE_MORGANA
+  'SHRINKINGSMASH', // MAIN_MACE_HELL
+  'MAJESTIC_SMASH', // 2H_CLAYMORE_AVALON
+  'PRIMALSLAM', // MAIN_ROCKMACE_KEEPER
+  'TAINTED_STEEL', // 2H_HARPOON_HELL
+  'IMPULSE_PUNCH', // 2H_KNUCKLES_SET3
+  'TORNADO', // 2H_TWINSCYTHE_HELL
+  'BLADE_AREA', // 2H_DUALSCIMITAR_UNDEAD
+  'SCYTHESWING', // 2H_SCYTHE_HELL
+]
+
 export const compSchema = z.object({
   name: z.string().default('comp'),
   /** Our side. Empty = the recorders' guilds/alliances. */
@@ -107,6 +139,17 @@ export const compSchema = z.object({
       waveGapSeconds: z.number().min(0).default(12),
       /** Enemy defensive skills used this long before our drop count as burned (bait worked). */
       baitWindowSeconds: z.number().min(0).max(60).default(8),
+      /**
+       * Skills that typically open an enemy engage (pulls, black holes, big AoE CC): in an enemy
+       * burst each caster weighs as two players. Matched by name prefix.
+       */
+      engageSpells: z.array(z.string()).default(ENGAGE_SPELLS),
+      /** An enemy burst starting this soon after the previous one ends is the same drop (its stragglers). */
+      enemyFollowUpSeconds: z.number().min(0).max(30).default(4),
+      /** This many of our players dying/knocked down around an enemy burst confirm it (2 casters suffice). */
+      fallClusterPlayers: z.number().int().min(1).default(2),
+      /** Potions/food this long after an enemy engage still count as the reaction to it (cut at death). */
+      potionWindowSeconds: z.number().min(0).max(120).default(20),
     })
     // prefault: the empty object goes through the fields' own defaults (one source for each number)
     .prefault({}),

@@ -474,7 +474,8 @@ function renderPhase(p: PhaseReport, id: string, index: number, weaponOf: Map<st
       : p.attack
         ? '<span class="conf conf-auto" title="Detectado pela rajada do grupo">Auto</span>'
         : ''
-  if (p.defense) facts.push(`${p.defense.enemies.length} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
+  if (p.defense)
+    facts.push(`${new Set(p.defense.enemies.map((e) => e.name)).size} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
 
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),

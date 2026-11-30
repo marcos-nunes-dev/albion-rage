@@ -134,10 +134,13 @@ export interface PhaseEvaluation {
 
 export function evaluateEngagement(engagement: Engagement, world: World, gd: GameData, comp: Comp): PhaseEvaluation[] {
   const present = playersIn(engagement, world)
+  const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
   return engagement.phases.map((phase) => ({
     phase,
     attack: phase.ours ? evaluateAttack(phase.ours, present, world, gd, comp, phase.references) : null,
-    defense: phase.theirs ? evaluateDefense(phase.theirs, present, world, gd, comp) : null,
+    defense: phase.theirs
+      ? evaluateDefense(phase.theirs, present, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
+      : null,
   }))
 }
 
@@ -515,7 +518,15 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
   return out.sort((a, b) => a.offsetMs - b.offsetMs)
 }
 
-function evaluateDefense(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp): DefenseEvaluation {
+/** `nextEnemyStart`: the next enemy engage; deaths and potions from then on belong to it. */
+function evaluateDefense(
+  burst: Burst,
+  present: Player[],
+  world: World,
+  gd: GameData,
+  comp: Comp,
+  nextEnemyStart: number | null,
+): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
   const results: DefenseResult[] = []
@@ -595,7 +606,7 @@ function evaluateDefense(burst: Burst, present: Player[], world: World, gd: Game
     damageTaken,
     results,
     groups,
-    survival: survival(burst, present, world),
+    survival: survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY),
   }
 }
 
@@ -633,9 +644,11 @@ function whyAbsent(
 
 const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
 
-function survival(burst: Burst, present: Player[], world: World): SurvivalEntry[] {
+function survival(burst: Burst, present: Player[], world: World, comp: Comp, next: number): SurvivalEntry[] {
   const from = burst.start - 2000
-  const to = burst.end + 6000
+  const to = Math.min(burst.end + 6000, next)
+  // Potions are drunk when the health is already low, often well after the engage: their own window.
+  const potionTo = Math.min(burst.end + comp.detection.potionWindowSeconds * 1000, next)
   const damage = new Map<string, number>()
   for (const h of world.hits) {
     if (h.t < burst.start - 500 || h.t > burst.end + 1500 || h.change >= 0) continue
@@ -643,28 +656,47 @@ function survival(burst: Burst, present: Player[], world: World): SurvivalEntry[
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
     damage.set(h.targetEntity.player.name, (damage.get(h.targetEntity.player.name) ?? 0) - h.change)
   }
+  // allies who went down count even when the recorder never saw them alive around the engage
+  const fallen = world.marks.flatMap((m) => {
+    if ((m.type !== 'death' && m.type !== 'knockdown') || m.t < burst.start - 1000 || m.t > to) return []
+    const p = m.victim?.kind === 'player' ? m.victim.player : world.players.get(m.victimName)
+    return p?.friendly && !present.includes(p) ? [p] : []
+  })
   const entries: SurvivalEntry[] = []
-  for (const p of present) {
+  for (const p of new Set([...present, ...fallen])) {
+    const fall = (type: 'knockdown' | 'death') =>
+      world.marks.find(
+        (m) =>
+          m.type === type &&
+          m.t >= burst.start - 1000 &&
+          m.t <= to &&
+          ((m.victim?.kind === 'player' && m.victim.player === p) || m.victimName === p.name),
+      )
+    const death = fall('death')
     const actions: SurvivalEntry['actions'] = []
     for (const c of world.spellsByPlayer.get(p.name) ?? []) {
-      if (c.t < from || c.t > to || !c.spellInfo || c.spell == null) continue
+      if (c.t < from || !c.spellInfo || c.spell == null) continue
       const name = c.spellInfo.name
       const kind =
         SURVIVAL_SLOTS[p.loadout.indexOf(c.spell)] ??
         (name.startsWith('POTION_') ? 'potion' : name.startsWith('FOOD_') || name.startsWith('MEAL_') ? 'food' : undefined)
-      if (kind) actions.push({ kind, spell: name, t: c.t })
+      if (!kind) continue
+      const end = kind === 'potion' || kind === 'food' ? Math.min(potionTo, death?.t ?? potionTo) : to
+      if (c.t > end) continue
+      actions.push({ kind, spell: name, t: c.t })
     }
-    const mark = (type: 'knockdown' | 'death') =>
-      world.marks.some(
-        (m) =>
-          m.type === type &&
-          m.t >= burst.start &&
-          m.t <= to &&
-          ((m.victim?.kind === 'player' && m.victim.player === p) || m.victimName === p.name),
-      )
+    const knockedDown = fall('knockdown') != null
     const hit = damage.has(p.name)
-    if (!hit && !actions.length) continue
-    entries.push({ player: p, hit, damageTaken: damage.get(p.name) ?? 0, actions, knockedDown: mark('knockdown'), died: mark('death') })
+    // a death or knockdown is a hit too, even when the damage itself was out of the recorder's view
+    if (!hit && !actions.length && !death && !knockedDown) continue
+    entries.push({
+      player: p,
+      hit: hit || death != null || knockedDown,
+      damageTaken: damage.get(p.name) ?? 0,
+      actions,
+      knockedDown,
+      died: death != null,
+    })
   }
   return entries.sort((a, b) => b.damageTaken - a.damageTaken)
 }

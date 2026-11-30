@@ -1,0 +1,152 @@
+import { createGameData } from '@ang/game-data'
+import { describe, expect, it } from 'vitest'
+import { evaluateEngagement, findEngagements, parseComp, type World } from '../src'
+
+// Enemy engages seen only partly: casts without the damage (allies far from the recorder), ally
+// deaths (Died reaches the recorder from anywhere), engage skills and the stragglers of a drop.
+
+const SPELLS: Record<number, [string, number, string]> = {
+  1: ['FROST_ULTIMATE', 0, ''],
+  2: ['BLACKHOLE', 0, ''],
+  3: ['POTION_MAXHP_P5', 0, ''],
+  4: ['AUTOATTACK', 0, ''],
+}
+const gd = createGameData({
+  codes: { events: {}, operations: {} },
+  spells: SPELLS,
+  items: {},
+  weaponSpells: {},
+  spellEffects: {},
+  itemSpells: {},
+  meta: { version: 'test' } as never,
+})
+const spell = (i: number) => gd.spell(i)
+const comp = parseComp({ attack: { anchorRole: 'x', roles: [] }, detection: { burstMinPlayers: 4, burstWindowSeconds: 2.5 } })
+
+function player(name: string, friendly: boolean, e: number) {
+  return {
+    name,
+    guid: null,
+    guild: friendly ? 'OURS' : 'THEM',
+    alliance: '',
+    equipment: [],
+    loadout: [4, 4, e, -1, -1, -1, -1, -1, -1, -1, -1, -1, 3, -1],
+    attackRole: null,
+    defenseRole: null,
+    defenseRoles: [],
+    answers: [],
+    friendly,
+    recorder: null,
+    seen: [0, 12_000, 30_000, 60_000],
+  }
+}
+type P = ReturnType<typeof player>
+
+function world(opts: { enemies: P[]; allies: P[]; casts: [P, number, number][]; deaths?: [P, number][]; hits?: [P, P, number][] }): World {
+  const players = new Map([...opts.enemies, ...opts.allies].map((p) => [p.name, p]))
+  const spellsByPlayer = new Map<string, unknown[]>()
+  for (const [p, t, s] of opts.casts) {
+    const list = spellsByPlayer.get(p.name) ?? []
+    list.push({ t, kind: 'spell', spell: s, seq: null, spellInfo: spell(s) })
+    spellsByPlayer.set(p.name, list)
+  }
+  return {
+    players,
+    spellsByPlayer,
+    casts: [],
+    hits: (opts.hits ?? []).map(([causer, target, t]) => ({
+      t,
+      change: -500,
+      target: 0,
+      causerEntity: { kind: 'player', player: causer },
+      targetEntity: { kind: 'player', player: target },
+      spellInfo: spell(2),
+      origin: 'spell',
+    })),
+    marks: (opts.deaths ?? []).map(([p, t]) => ({
+      t,
+      type: 'death',
+      victim: { kind: 'player', player: p },
+      victimName: p.name,
+      by: null,
+      byName: '',
+    })),
+  } as unknown as World
+}
+
+const enemies = ['e1', 'e2', 'e3', 'e4', 'e5'].map((n) => player(n, false, 1))
+const allies = ['a1', 'a2', 'a3'].map((n) => player(n, true, 1))
+const [e1, e2, e3, e4] = enemies as [P, P, P, P]
+const [a1, a2] = allies as [P, P]
+const drop = (t: number): [P, number, number][] => [e1, e2, e3, e4].map((e, i) => [e, t + i * 300, 1])
+
+describe('enemy engages', () => {
+  it('seen only through casts: allies falling confirm it, and they show as hit', () => {
+    const w = world({
+      enemies,
+      allies,
+      casts: drop(10_000),
+      deaths: [
+        [a1, 11_500],
+        [a2, 12_000],
+      ],
+    })
+    const engagements = findEngagements(w, gd, comp)
+    const phases = engagements.flatMap((e) => e.phases)
+    expect(phases.map((p) => p.kind)).toEqual(['defense'])
+    const [ev] = evaluateEngagement(engagements[0] as never, w, gd, comp)
+    expect(ev?.defense?.survival.filter((s) => s.died && s.hit).map((s) => s.player.name)).toEqual(['a1', 'a2'])
+  })
+
+  it('casts with nothing on us (enemies fighting each other) are no engage', () => {
+    const w = world({ enemies, allies, casts: drop(10_000), hits: [[e1, a1, 40_000]] })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases)).toEqual([])
+  })
+
+  it('an engage skill weighs as two players', () => {
+    const casters = ['b1', 'b2'].map((n) => player(n, false, 2)) as [P, P]
+    const w = world({
+      enemies: casters,
+      allies,
+      casts: casters.map((b, i): [P, number, number] => [b, 10_000 + i * 300, 2]),
+      hits: casters.map((b, i): [P, P, number] => [b, allies[i] as P, 10_400 + i * 300]),
+    })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => p.kind))).toEqual(['defense'])
+  })
+
+  it("the drop's stragglers a few seconds later are the same drop; a later one is a new drop", () => {
+    const deaths: [P, number][] = [
+      [a1, 11_000],
+      [a2, 14_000],
+      [allies[2] as P, 26_000],
+    ]
+    const casts = [...drop(10_000), ...drop(13_500), ...drop(25_000)]
+    const phases = findEngagements(world({ enemies, allies, casts, deaths }), gd, comp).flatMap((e) => e.phases)
+    expect(phases.map((p) => [p.kind, p.start])).toEqual([
+      ['defense', 10_000],
+      ['defense', 25_000],
+    ])
+    expect(phases[0]?.end).toBeGreaterThan(14_000)
+  })
+
+  it('potions long after the engage still count, but not past the death', () => {
+    const a3 = allies[2] as P
+    const casts: [P, number, number][] = [...drop(10_000), [a1, 22_000, 3], [a3, 25_000, 3]]
+    const w = world({
+      enemies,
+      allies,
+      casts,
+      deaths: [
+        [a1, 11_000],
+        [a2, 11_500],
+      ],
+    })
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const potions = (p: P) =>
+      ev?.defense?.survival.find((s) => s.player.name === p.name)?.actions.filter((a) => a.kind === 'potion').length ?? 0
+    // a1 died at 11 s: its potion at 22 s is after a respawn, not a reaction to this engage
+    expect(potions(a1)).toBe(0)
+    // a3 drank 14 s after the engage: late, but still the reaction to it
+    expect(potions(a3)).toBe(1)
+  })
+})
