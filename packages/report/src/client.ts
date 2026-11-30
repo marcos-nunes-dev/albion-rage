@@ -70,7 +70,7 @@ export const CLIENT_JS = String.raw`
       textStyle: { fontFamily: t.font, color: t.text2 },
       animationDuration: 500, animationEasing: 'quarticOut',
       // appended to the body: inside the chart it was clipped by the scrolling chart container
-      tooltip: { appendTo: 'body', backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.text, fontFamily: t.font, fontSize: 12 }, extraCssText: 'box-shadow:none;border-radius:6px;z-index:1000;max-width:min(360px,90vw);white-space:normal' },
+      tooltip: { appendTo: (box) => (document.fullscreenElement && document.fullscreenElement.contains(box) ? document.fullscreenElement : document.body), backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.text, fontFamily: t.font, fontSize: 12 }, extraCssText: 'box-shadow:none;border-radius:6px;z-index:1000;max-width:min(360px,90vw);white-space:normal' },
     };
   }
 
@@ -886,7 +886,9 @@ export const CLIENT_JS = String.raw`
   for (const d of document.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
   const resizeAll = () => { charts.forEach((c) => c.resize()); fixed.forEach((c) => c.resize()); };
   window.addEventListener('resize', resizeAll);
-  document.addEventListener('fullscreenchange', () => setTimeout(resizeAll, 50));
+  // tooltips go to <body> (no clipping) but only the full-screen element shows: draw the charts again
+  // so the ones inside it put their tooltips there (and back on the way out)
+  document.addEventListener('fullscreenchange', () => setTimeout(() => render(false), 50));
 
   const saved = (() => { try { return localStorage.getItem('ang-theme'); } catch { return null; } })();
   if (saved) root.dataset.theme = saved;
