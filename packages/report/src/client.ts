@@ -243,9 +243,10 @@ export const CLIENT_JS = String.raw`
     const zoom = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
     const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
     return Object.assign(base(t), {
-      grid: { left: 10, right: 10, top: 40, bottom: unplaced.length ? 30 : 10 },
+      grid: { left: 10, right: 10, top: 40, bottom: 30 },
       // the dead whose position no recorder saw (nor any skill aimed at them)
-      graphic: unplaced.length ? [{ type: 'text', left: 10, bottom: 6, style: { text: 'Sem posição (longe de quem gravava): ' + unplaced.join(', '), fill: t.text3, font: '11px ' + t.font } }] : [],
+      graphic: [{ type: 'text', left: 10, bottom: 6, style: { fill: t.text3, font: '11px ' + t.font,
+        text: !(a.deaths || []).length ? 'Ninguém nosso morreu neste engage' : unplaced.length ? 'Sem posição: ' + unplaced.join(', ') : '' } }],
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
       legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
