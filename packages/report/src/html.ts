@@ -831,11 +831,12 @@ function survivalTable(d: DefenseReport): string {
       .slice(0, 3)
       .map(
         (h) =>
-          `<span title="${esc(h.spells.map(spellName).join(', '))}">${esc(h.name)}${h.healing ? ` <span class="dim">${h.healing.toLocaleString('pt-BR')}</span>` : ''}${
+          // the skills first and big; who and how much healed, small beside them
+          `<span class="helper">${
             h.spells.length
-              ? ` <span class="help-skills">${h.spells.map((x) => `<span title="${esc(spellName(x))}">${iconImg('spell', x, 16)}</span>`).join('')}</span>`
+              ? `<span class="help-skills">${h.spells.map((x) => `<span title="${esc(spellName(x))} · ${esc(h.name)}">${iconImg('spell', x, 22)}</span>`).join('')}</span>`
               : ''
-          }</span>`,
+          }<span class="helper-text"><span>${esc(h.name)}</span>${h.healing ? `<small title="cura efetiva">${h.healing.toLocaleString('pt-BR')}</small>` : ''}</span></span>`,
       )
       .join('')}${list.length > 3 ? `<span class="dim">+${list.length - 3}</span>` : ''}</span>`
   }

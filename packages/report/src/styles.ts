@@ -311,7 +311,10 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .weapon-chips{display:flex;flex-wrap:wrap;gap:6px 14px}
 .weapon-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.weapon-chip b{color:var(--text)}
 @media (max-width:720px){.role-row{grid-template-columns:1fr}}
-.help-list{display:inline-flex;gap:4px 12px;flex-wrap:wrap}
+.help-list{display:inline-flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
+.helper{display:inline-flex;align-items:center;gap:5px}
+.helper-text{display:flex;flex-direction:column;line-height:1.15;font-size:11px;color:var(--text-2)}
+.helper-text small{font-size:10px;color:var(--text-3);font-variant-numeric:tabular-nums}
 .skills-inline{display:inline-flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
 .deaths{list-style:none;margin:0;padding:0 0 8px;display:grid;gap:10px}
 .death-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -320,7 +323,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .used .game-icon{border-radius:4px;box-shadow:0 0 0 1.5px var(--good)}
 .used.off .game-icon{box-shadow:0 0 0 1.5px var(--warn)}
 .help-skills{display:inline-flex;gap:2px;vertical-align:middle}
-.help-skills .game-icon{border-radius:3px}
+.help-skills .game-icon{border-radius:4px}
 
 .callout{border-radius:8px;padding:12px 16px;margin:0 0 22px;font-size:14px;background:color-mix(in oklch,var(--tone) 12%,var(--surface));color:var(--text)}
 .callout p{margin:4px 0}.callout.good{--tone:var(--good)}.callout.warn{--tone:var(--warn)}
