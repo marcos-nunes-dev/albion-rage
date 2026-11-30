@@ -190,6 +190,53 @@ export const CLIENT_JS = String.raw`
       } },
     } });
 
+  // A skill's area as the game draws it, in a map's coordinates (relative to origin): a circle at the
+  // aim (or around the caster), a cone or a line from where the caster stood toward the aim. Cones and
+  // lines need the caster's position: without it nothing is drawn (the tooltip still says the shape).
+  // value = [kind 0 circle | 1 cone | 2 line, x, y, dirX, dirY, a, b, c] (+ hit, color kept aside)
+  function areaOf(shape, aim, from, hit, color, origin) {
+    if (!shape || !aim) return null;
+    const o = origin || [0, 0];
+    if (shape.kind === 'circle') {
+      const at = shape.atCaster && from ? from : aim;
+      return { value: [0, at[0] - o[0], at[1] - o[1], 0, 0, shape.radius, 0, 0], hit, color };
+    }
+    if (!from) return null;
+    const dx = aim[0] - from[0], dy = aim[1] - from[1], len = Math.hypot(dx, dy);
+    if (len < 0.1) return null;
+    const ux = dx / len, uy = dy / len;
+    const sx = from[0] + ux * shape.offset - o[0], sy = from[1] + uy * shape.offset - o[1];
+    return shape.kind === 'cone'
+      ? { value: [1, sx, sy, ux, uy, shape.radius, shape.inner, shape.angle], hit, color }
+      : { value: [2, sx, sy, ux, uy, shape.width, shape.length, 0], hit, color };
+  }
+  const shapeText = (e) => {
+    const s = e.shape;
+    if (!s) return e.radius ? 'área: círculo de ' + e.radius + ' m' : 'área desconhecida';
+    const text = s.kind === 'circle' ? 'área: círculo de ' + s.radius + ' m' + (s.atCaster ? ' em volta de quem usou' : '')
+      : s.kind === 'cone' ? 'área: cone de ' + s.angle + '° e ' + s.radius + ' m' : 'área: linha de ' + s.width + ' × ' + s.length + ' m';
+    return text + (s.kind !== 'circle' && !e.from ? ' <span style="opacity:.75">(sem a posição de quem usou: não desenhada)</span>' : '');
+  };
+  function areasSeries(areas, t) {
+    return { type: 'custom', z: 2, silent: true, encode: { x: 1, y: 2 },
+      renderItem: (params, api) => {
+        const area = areas[params.dataIndex];
+        const v = (i) => api.value(i);
+        const style = area.hit ? { fill: area.color, opacity: 0.14, stroke: area.color, lineWidth: 1 } : { fill: 'none', stroke: t.text3, lineWidth: 1, lineDash: [3, 3], opacity: 0.55 };
+        const c = api.coord([v(1), v(2)]);
+        const px = (m) => Math.abs(api.coord([v(1) + m, v(2)])[0] - c[0]);
+        if (v(0) === 0) return { type: 'circle', shape: { cx: c[0], cy: c[1], r: px(v(5)) }, style };
+        if (v(0) === 1) {
+          const d = api.coord([v(1) + v(3), v(2) + v(4)]);
+          const angle = Math.atan2(d[1] - c[1], d[0] - c[0]), half = (v(7) * Math.PI) / 360;
+          return { type: 'sector', shape: { cx: c[0], cy: c[1], r0: px(v(6)), r: px(v(5)), startAngle: angle - half, endAngle: angle + half, clockwise: true }, style };
+        }
+        const nx = -v(4) * v(5) / 2, ny = v(3) * v(5) / 2, ex = v(1) + v(3) * v(6), ey = v(2) + v(4) * v(6);
+        return { type: 'polygon', shape: { points: [[v(1) + nx, v(2) + ny], [ex + nx, ey + ny], [ex - nx, ey - ny], [v(1) - nx, v(2) - ny]].map((p) => api.coord(p)) }, style };
+      },
+      data: areas.map((x) => x.value) };
+  }
+
   // Lanes (one per player, top to bottom) with points at ms offsets; used by drop and defense charts.
   function lanesChart(t, lanes, points, opts) {
     const names = lanes.map((l) => l.name);
@@ -388,15 +435,9 @@ export const CLIENT_JS = String.raw`
       yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       series: [
         // the area the game draws for each skill (a skill with no hit seen: faint and dashed)
-        { name: 'Área das skills', type: 'custom', z: 0, silent: true, itemStyle: { color: t.taken }, encode: { x: 0, y: 1 },
-          renderItem: (params, api) => {
-            const c = api.coord([api.value(0), api.value(1)]);
-            const r = Math.abs(api.coord([api.value(0) + api.value(2), api.value(1)])[0] - c[0]);
-            const hit = api.value(3) > 0;
-            return { type: 'circle', shape: { cx: c[0], cy: c[1], r },
-              style: hit ? { fill: t.taken, opacity: 0.13, stroke: t.taken, lineWidth: 1 } : { fill: 'none', stroke: t.text3, lineWidth: 1, lineDash: [3, 3], opacity: 0.45 } };
-          },
-          data: aims.filter((x) => x.e.radius).map((x) => [x.e.aim[0], x.e.aim[1], x.e.radius, x.e.damage]) },
+        // each enemy skill's area as the game draws it: circle, cone or line (no hit seen: faint and dashed)
+        Object.assign(areasSeries(aims.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from, e.damage > 0, t.taken, null)).filter(Boolean), t),
+          { name: 'Área das skills', z: 0, itemStyle: { color: t.taken } }),
         { name: 'Acertos (skill → aliado)', type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.taken }, lineStyle: { color: t.taken, width: 1.2, type: 'dashed', opacity: 0.75 }, data: links },
         { name: 'Puxões', type: 'lines', coordinateSystem: 'cartesian2d', z: 2, itemStyle: { color: t.warn }, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
           data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
@@ -404,7 +445,7 @@ export const CLIENT_JS = String.raw`
           data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
         { name: 'Skills inimigas (ordem)', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
           data: aims.map(({ e, i }) => ({ value: e.aim, symbolSize: e.damage ? 18 : 14,
-            tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.radius ? ' · área de ' + e.radius + ' m' : '')]
+            tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs), shapeText(e)]
               .concat(e.damage
                 ? ['<span style="color:' + t.taken + '">acertou ' + (e.victims || []).map(h).join(', ') + '</span> · ' + e.damage.toLocaleString('pt-BR') + ' de dano']
                 : ['<span style="opacity:.75">nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)</span>']), e.guild),
@@ -434,16 +475,15 @@ export const CLIENT_JS = String.raw`
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 15 : 16,
-        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + ' m do centro' + (e.radius ? ' · área de ' + e.radius + ' m' : '') + (e.roleLabel ? ' · ' + h(e.roleLabel) : '')]),
+        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + ' m do centro' + (e.roleLabel ? ' · ' + h(e.roleLabel) : ''), shapeText(e)]),
         itemStyle: { color: e.color || t.text3, borderColor: t.inset, borderWidth: 1.5, opacity: e.effectMs == null && !e.enemies ? 0.45 : 1 },
         label: { show: true, formatter: pinned ? n + ' · ' + Math.round(d) + ' m' : String(n), color: pinned ? t.text : '#101014', fontSize: 9, fontWeight: 700, fontFamily: t.font,
           position: pinned ? (dx * k > R * 0.3 ? 'left' : 'right') : 'inside' },
       };
     });
     // areas of the skills seen landing inside the board (pinned aims have none)
-    const areas = uses.filter(({ e }) => e.radius && Math.hypot(e.aim[0] - center[0], e.aim[1] - center[1]) <= R).map(({ e }) => ({
-      value: [e.aim[0] - center[0], e.aim[1] - center[1], e.radius, e.effectMs != null || e.enemies > 0 ? 1 : 0], color: e.color || t.dealt }));
-    const areaColors = areas.map((x) => x.color);
+    const areas = uses.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from,
+      e.effectMs != null || e.enemies > 0, e.color || t.dealt, center)).filter((x) => x && Math.hypot(x.value[1], x.value[2]) <= R * 1.2);
     // the enemies when the drop landed: hit (filled), not hit (ring), fell (✕); far ones pinned to the edge
     const enemyPts = (a.enemies || []).filter((x) => nameMatches(norm(x.name)) || x.hitBy.length).map((x) => {
       const dx = x.position[0] - center[0], dy = x.position[1] - center[1];
@@ -476,16 +516,8 @@ export const CLIENT_JS = String.raw`
       xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
       series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
         { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
-        // the area the game draws for each of our skills (no hit seen: faint and dashed)
-        { type: 'custom', z: 2, silent: true, encode: { x: 0, y: 1 },
-          renderItem: (params, api) => {
-            const c = api.coord([api.value(0), api.value(1)]);
-            const r = Math.abs(api.coord([api.value(0) + api.value(2), api.value(1)])[0] - c[0]);
-            const color = areaColors[params.dataIndex];
-            return { type: 'circle', shape: { cx: c[0], cy: c[1], r },
-              style: api.value(3) ? { fill: color, opacity: 0.14, stroke: color, lineWidth: 1 } : { fill: 'none', stroke: t.text3, lineWidth: 1, lineDash: [3, 3], opacity: 0.5 } };
-          },
-          data: areas.map((x) => x.value) },
+        // the area the game draws for each of our skills: circle, cone or line (no hit seen: faint and dashed)
+        areasSeries(areas, t),
         { type: 'scatter', data: enemyPts, z: 3 },
         { type: 'scatter', data: pts, z: 4 }],
     });

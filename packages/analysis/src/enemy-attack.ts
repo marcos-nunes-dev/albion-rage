@@ -12,7 +12,17 @@ import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
   /** Each enemy skill in the order it landed on us (its first hit), or was cast when no hit was seen. */
-  sequence: { player: Player; spell: string; t: number; damage: number; allies: number; victims: string[]; aim: Vec2 | null }[]
+  /** `from`: where the enemy stood when casting (cones and lines start there), when seen. */
+  sequence: {
+    player: Player
+    spell: string
+    t: number
+    damage: number
+    allies: number
+    victims: string[]
+    aim: Vec2 | null
+    from: Vec2 | null
+  }[]
   /** Damage on our players per enemy, most first. */
   byEnemy: { player: Player; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
   /** Our dead: who killed them and what hit them in the seconds before. */
@@ -120,7 +130,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     const key = `${p.name}|${spell}`
     let entry = open.get(key)
     if (!entry || h.t - entry.last > RECAST_GAP_MS) {
-      entry = { player: p, spell, t: h.t, damage: 0, allies: 0, victims: [], aim: null, last: h.t, targets: new Set() }
+      entry = { player: p, spell, t: h.t, damage: 0, allies: 0, victims: [], aim: null, from: null, last: h.t, targets: new Set() }
       open.set(key, entry)
       sequence.push(entry)
     }
@@ -141,6 +151,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
         allies: 0,
         victims: [],
         aim: null,
+        from: null,
         last: a.castT,
         targets: new Set(),
       })
@@ -155,6 +166,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       if (c.spellInfo && rootOf(e.player, c.spellInfo.name) === e.spell) aim = c.target
     }
     e.aim = aim
+    e.from = trackPositionAt(positions(world).get(e.player.name), e.t, 2000, 2000)
     e.allies = e.targets.size
     e.victims = [...e.targets]
   }
@@ -288,7 +300,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
   return {
     sequence: sequence
       .slice(0, MAX_SEQUENCE)
-      .map(({ player, spell, t, damage, allies, victims, aim }) => ({ player, spell, t, damage, allies, victims, aim })),
+      .map(({ player, spell, t, damage, allies, victims, aim, from }) => ({ player, spell, t, damage, allies, victims, aim, from })),
     byEnemy,
     deaths,
     map: { allies, enemies: [...enemyAt.values()], pulls },

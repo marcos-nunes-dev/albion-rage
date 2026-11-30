@@ -67,6 +67,8 @@ export interface RawGameData {
   spellAreas?: Record<string, number>
   /** Per spell: [cast range m, dash m (a movement skill aimed at the ground), move speed bonus, its seconds]. */
   spellReach?: Record<string, [number, number, number, number]>
+  /** Per spell: the area's shape (see SpellShape), names/spell-shapes.json. */
+  spellShapes?: Record<string, ['circle', number, number] | ['cone', number, number, number, number] | ['line', number, number, number]>
 }
 
 export interface SpellEffects {
@@ -76,6 +78,16 @@ export interface SpellEffects {
   reset: CooldownReset[]
   haste: CooldownHaste[]
 }
+
+/**
+ * A spell's area: a circle at the target (atCaster false) or around the caster; a cone from the caster
+ * (angle in degrees, inner/outer radius); a line from the caster (width × length). `offset`: meters
+ * along the cast direction where the cone/line starts (negative = behind the caster).
+ */
+export type SpellShape =
+  | { kind: 'circle'; radius: number; atCaster: boolean }
+  | { kind: 'cone'; angle: number; radius: number; inner: number; offset: number }
+  | { kind: 'line'; width: number; length: number; offset: number }
 
 export interface SpellReach {
   /** Cast range (m): how far from the caster the skill can be aimed. */
@@ -126,6 +138,8 @@ export interface GameData {
   spellArea(name: string): number | null
   /** How far a spell reaches and moves its caster (null when unknown). */
   spellReach(name: string): SpellReach | null
+  /** The area a spell hits, as the game draws it (its own, else a child's, else its area radius as a circle). */
+  spellShape(name: string): SpellShape | null
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
@@ -142,6 +156,15 @@ export function createGameData(raw: RawGameData): GameData {
   const spellCount =
     raw.meta.spellCount ?? (Array.isArray(raw.spells) ? raw.spells.length : Math.max(0, ...Object.keys(raw.spells).map(Number)) + 1)
 
+  // FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE…: the radius of the spell or of its nearest parent
+  const areaOf = (name: string): number | null => {
+    const areas = raw.spellAreas ?? {}
+    for (let key = name.split('#')[0] as string; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
+      const radius = areas[key]
+      if (radius) return radius
+    }
+    return null
+  }
   return {
     version: raw.meta.version,
     spellCount,
@@ -172,13 +195,16 @@ export function createGameData(raw: RawGameData): GameData {
     },
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
-    spellArea: (name) => {
-      const areas = raw.spellAreas ?? {}
-      for (let key = name.split('#')[0] as string; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
-        const radius = areas[key]
-        if (radius) return radius
-      }
-      return null
+    spellArea: (name) => areaOf(name),
+    spellShape: (name) => {
+      const shapes = raw.spellShapes ?? {}
+      const root = name.split('#')[0] as string
+      const own = shapes[root] ?? Object.entries(shapes).find(([k]) => k.startsWith(`${root}_`))?.[1]
+      if (own?.[0] === 'circle') return { kind: 'circle', radius: own[1], atCaster: own[2] === 1 }
+      if (own?.[0] === 'cone') return { kind: 'cone', angle: own[1], radius: own[2], inner: own[3], offset: own[4] }
+      if (own?.[0] === 'line') return { kind: 'line', width: own[1], length: own[2], offset: own[3] }
+      const radius = areaOf(name)
+      return radius ? { kind: 'circle', radius, atCaster: false } : null
     },
     spellReach: (name) => {
       const r = raw.spellReach?.[name.split('#')[0] as string]

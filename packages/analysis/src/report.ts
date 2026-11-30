@@ -3,7 +3,7 @@
 // Times: `t` = server tick (ms); `at` = wall clock (ISO), derived from the recorders' clocks.
 
 import type { RecordingSegment, Vec2 } from '@ang/albion'
-import type { GameData } from '@ang/game-data'
+import type { GameData, SpellShape } from '@ang/game-data'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.18'
+export const ANALYSIS_VERSION = '2026-11-30.19'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -207,6 +207,9 @@ export interface AttackReport {
     aim?: Vec2 | null
     /** Radius (m) of the area the game draws for the skill (display only, names/spell-areas.json). */
     radius?: number | null
+    /** The area's shape as the game draws it (circle, cone, line), and where the caster stood. */
+    shape?: SpellShape | null
+    from?: Vec2 | null
   }[]
 }
 
@@ -258,6 +261,9 @@ export interface DefenseReport {
       aim: Vec2 | null
       /** Radius (m) of the skill's area, when it has one. */
       radius?: number | null
+      /** The area's shape (circle, cone, line) and where the enemy stood when casting. */
+      shape?: SpellShape | null
+      from?: Vec2 | null
     }[]
     byEnemy: { name: string; guild: string; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
     deaths: {
@@ -360,6 +366,8 @@ function enemyAttackReport(a: EnemyAttack, start: number, gd: GameData): NonNull
       victims: e.victims,
       aim: e.aim ? round(e.aim) : null,
       radius: gd.spellArea(e.spell),
+      shape: gd.spellShape(e.spell),
+      from: e.from ? round(e.from) : null,
     })),
     byEnemy: a.byEnemy.map((e) => ({
       name: e.player.name,
@@ -712,6 +720,8 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         victims: x.victims,
         aim: x.aim,
         radius: gd.spellArea(x.spell),
+        shape: gd.spellShape(x.spell),
+        from: x.from,
       })),
     },
     defense: defense && {

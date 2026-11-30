@@ -12,6 +12,7 @@ import {
   SPELL_AREAS_FILE,
   SPELL_NAMES_FILE,
   SPELL_REACH_FILE,
+  SPELL_SHAPES_FILE,
 } from '../src/node'
 import { scanTags } from '../src/xml-scan'
 
@@ -96,6 +97,10 @@ async function main(): Promise<void> {
     }
     writeFileSync(join(NAMES_DIR, SPELL_REACH_FILE), `${JSON.stringify(reach)}\n`)
     console.log(`OK: ${Object.keys(reach).length} alcances de spells.`)
+
+    const shapes = spellShapes(readFileSync(spellsXml, 'utf8'))
+    writeFileSync(join(NAMES_DIR, SPELL_SHAPES_FILE), `${JSON.stringify(shapes)}\n`)
+    console.log(`OK: ${Object.keys(shapes).length} formas de área de spells.`)
   }
   const sorted = Object.fromEntries(Object.entries(names).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(join(NAMES_DIR, SPELL_NAMES_FILE), `${JSON.stringify(sorted, null, 1)}\n`)
@@ -133,6 +138,93 @@ async function main(): Promise<void> {
   )
   console.log(`OK: ${Object.keys(clusters).length} nomes de mapas.`)
 }
+
+/**
+ * The area each active spell hits, as the game draws it (the indication area, else the first effect
+ * area): a circle at the target or around the caster, a cone from the caster (arc), or a line from
+ * the caster (a rectangle, or a circle moving along the cast direction). Animated sizes ("A 0:1;0.3:18",
+ * "0-16") take their largest value. Several pieces around the caster (blades in a ring) = a circle.
+ */
+function spellShapes(xml: string): Record<string, SpellShapeRaw> {
+  const out: Record<string, SpellShapeRaw> = {}
+  const max = (v: string | undefined) => {
+    const nums = (v ?? '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
+    return nums.length ? Math.max(...nums) : 0
+  }
+  let spell: string | null = null
+  let area: { indication: boolean; atCaster: boolean; along: boolean; enemy: boolean } | null = null
+  let nodes: { angle: number; distance: number; animated: boolean }[] = []
+  let pieces: { tag: string; attrs: Record<string, string>; node: (typeof nodes)[number] | null }[] = []
+  let node: (typeof nodes)[number] | null = null
+  let best: { indication: boolean; shape: SpellShapeRaw } | null = null
+  const finishArea = () => {
+    if (!spell || !area || !pieces.length || !area.enemy) return
+    const first = pieces[0] as (typeof pieces)[number]
+    const offset = first.node?.distance && !first.node.animated ? first.node.distance : 0
+    let shape: SpellShapeRaw | null = null
+    const angles = new Set(pieces.map((p) => p.node?.angle ?? 0))
+    if (pieces.length > 2 && angles.size > 2) {
+      // a ring of pieces around the caster: the circle they cover
+      const reach = Math.max(...pieces.map((p) => (p.node?.distance ?? 0) + max(p.attrs.height ?? p.attrs.radius ?? p.attrs.outerradius)))
+      shape = ['circle', reach, 1]
+    } else if (first.tag === 'arc') {
+      shape = ['cone', max(first.attrs.angle), max(first.attrs.outerradius), max(first.attrs.innerradius), offset]
+    } else if (first.tag === 'rectangle') {
+      shape = ['line', max(first.attrs.width), max(first.attrs.height), offset]
+    } else if (first.tag === 'circle') {
+      const r = max(first.attrs.radius)
+      // a circle travelling along the cast direction (Groundbreaker) sweeps a line
+      if (first.node?.animated && area.along) shape = ['line', 2 * r, first.node.distance + r, 0]
+      else shape = ['circle', r, area.atCaster ? 1 : 0]
+    }
+    if (!shape || shape[1] <= 0) return
+    // the indication area (what the game draws) wins over effect areas
+    if (!best || (area.indication && !best.indication)) best = { indication: area.indication, shape }
+  }
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'close') {
+      if (tag.name === 'node') node = null
+      else if ((tag.name === 'spellindicationarea' || tag.name === 'spelleffectarea') && area) {
+        finishArea()
+        area = null
+      } else if (tag.name === 'activespell' && spell) {
+        if (best) out[spell] = (best as { shape: SpellShapeRaw }).shape
+        spell = null
+        best = null
+      }
+      continue
+    }
+    if (tag.name === 'activespell') {
+      spell = tag.attrs.uniquename ?? null
+      continue
+    }
+    if (!spell) continue
+    if (tag.name === 'spellindicationarea' || tag.name === 'spelleffectarea') {
+      area = {
+        indication: tag.name === 'spellindicationarea',
+        atCaster: tag.attrs.position === 'atcaster',
+        along: tag.attrs.rotation === 'castdirection',
+        enemy: !tag.attrs.target || tag.attrs.target === 'enemy',
+      }
+      nodes = []
+      pieces = []
+      continue
+    }
+    if (!area) continue
+    if (tag.name === 'node') {
+      node = { angle: max(tag.attrs.angle), distance: max(tag.attrs.distance), animated: /:/.test(tag.attrs.distance ?? '') }
+      nodes.push(node)
+    } else if (tag.name === 'arc' || tag.name === 'rectangle' || tag.name === 'circle') {
+      // an animated radius starting at 0 is the fill animation of the same circle: one piece
+      if (tag.name === 'circle' && pieces.some((p) => p.tag === 'circle' && p.node === node)) continue
+      pieces.push({ tag: tag.name, attrs: tag.attrs, node })
+    }
+  }
+  return out
+}
+
+/** [kind, …]: circle [r, atCaster 0|1] · cone [angle°, outer r, inner r, offset] · line [width, length, offset]. */
+type SpellShapeRaw = ['circle', number, number] | ['cone', number, number, number, number] | ['line', number, number, number]
 
 function decode(text: string): string {
   return text

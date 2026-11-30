@@ -122,6 +122,8 @@ export interface DropUse {
   victims: string[]
   /** Where it was aimed (ground skills), when the cast was seen. */
   aim: Vec2 | null
+  /** Where the caster was when casting (cones and lines start there), when seen. */
+  from: Vec2 | null
 }
 
 export interface EnemyDefense {
@@ -806,6 +808,9 @@ function arrivedLate(
     : ''
 }
 
+/** A caster position seen this close to the cast counts as where they cast from. */
+const CASTER_POSITION_MS = 2000
+
 /** A use's hits count this long after its cast (channels like Arrow Rain keep hitting). */
 const SEQUENCE_HIT_MS = 4000
 
@@ -840,6 +845,7 @@ function dropSequence(burst: Burst, world: World): DropUse[] {
         enemies,
         victims: [...victims],
         aim: x.cast?.target ?? null,
+        from: trackAt(positions(world).get(x.player.name), x.castT, CASTER_POSITION_MS, CASTER_POSITION_MS),
       }
     })
     .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))

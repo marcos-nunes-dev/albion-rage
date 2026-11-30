@@ -18,6 +18,8 @@ export const CLUSTER_NAMES_FILE = 'clusters.json'
 export const SPELL_AREAS_FILE = 'spell-areas.json'
 /** Cast range and movement of each spell (where a player could reach in a drop): [range, dash, speed bonus, speed seconds]. */
 export const SPELL_REACH_FILE = 'spell-reach.json'
+/** The shape of each spell's area (circle, cone, line), as the game draws it. Display only. */
+export const SPELL_SHAPES_FILE = 'spell-shapes.json'
 /** Small sparse subset committed for offline tests and the demo. */
 export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
 
@@ -53,6 +55,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     clusterNames: readNames(CLUSTER_NAMES_FILE),
     spellAreas: readNames(SPELL_AREAS_FILE) as unknown as Record<string, number>,
     spellReach: readNames(SPELL_REACH_FILE) as unknown as Record<string, [number, number, number, number]>,
+    spellShapes: readNames(SPELL_SHAPES_FILE) as unknown as RawGameData['spellShapes'],
   }
 }
 
