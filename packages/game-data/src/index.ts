@@ -69,6 +69,16 @@ export interface RawGameData {
   spellReach?: Record<string, [number, number, number, number]>
   /** Per spell: the area's shape (see SpellShape), names/spell-shapes.json. */
   spellShapes?: Record<string, ['circle', number, number] | ['cone', number, number, number, number] | ['line', number, number, number]>
+  /** The zone's top-down image (names/minimaps, see scripts/minimaps.py), read on demand. */
+  minimap?: (cluster: string) => Minimap | null
+}
+
+/** A zone's top-down image, north up, 1 px = 1 m. Display only. */
+export interface Minimap {
+  /** PNG as a data URI (the report is self-contained). */
+  src: string
+  /** World area the image covers: [x, y] of its south-west corner, then its width and height (m). */
+  bounds: [number, number, number, number]
 }
 
 export interface SpellEffects {
@@ -134,6 +144,8 @@ export interface GameData {
   itemLabel(item: Item): string
   /** Map name of a cluster id ("2340" -> "Skysand Ridge"), null when unknown. */
   clusterName(id: string | null): string | null
+  /** Top-down image of a cluster, null when none was generated. */
+  minimap(id: string | null): Minimap | null
   /** Radius (m) of a spell's area (child spells take their parent's), null when it has none. */
   spellArea(name: string): number | null
   /** How far a spell reaches and moves its caster (null when unknown). */
@@ -195,6 +207,7 @@ export function createGameData(raw: RawGameData): GameData {
     },
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
+    minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),
     spellArea: (name) => areaOf(name),
     spellShape: (name) => {
       const shapes = raw.spellShapes ?? {}

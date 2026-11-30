@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createGameData, type GameData, type RawGameData } from './index'
+import { createGameData, type GameData, type Minimap, type RawGameData } from './index'
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -20,6 +20,8 @@ export const SPELL_AREAS_FILE = 'spell-areas.json'
 export const SPELL_REACH_FILE = 'spell-reach.json'
 /** The shape of each spell's area (circle, cone, line), as the game draws it. Display only. */
 export const SPELL_SHAPES_FILE = 'spell-shapes.json'
+/** Zones with a top-down image (scripts/minimaps.py): cluster -> [x, y, width, height]; images in names/minimaps/. */
+export const MINIMAPS_FILE = 'minimaps.json'
 /** Small sparse subset committed for offline tests and the demo. */
 export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
 
@@ -56,7 +58,24 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     spellAreas: readNames(SPELL_AREAS_FILE) as unknown as Record<string, number>,
     spellReach: readNames(SPELL_REACH_FILE) as unknown as Record<string, [number, number, number, number]>,
     spellShapes: readNames(SPELL_SHAPES_FILE) as unknown as RawGameData['spellShapes'],
+    minimap: readMinimap,
   }
+}
+
+let minimapBounds: Record<string, Minimap['bounds']> | null = null
+const minimaps = new Map<string, Minimap | null>()
+
+function readMinimap(cluster: string): Minimap | null {
+  if (!minimaps.has(cluster)) {
+    minimapBounds ??= readNames(MINIMAPS_FILE) as unknown as Record<string, Minimap['bounds']>
+    const bounds = minimapBounds[cluster]
+    const file = join(NAMES_DIR, 'minimaps', `${cluster}.png`)
+    minimaps.set(
+      cluster,
+      bounds && existsSync(file) ? { src: `data:image/png;base64,${readFileSync(file).toString('base64')}`, bounds } : null,
+    )
+  }
+  return minimaps.get(cluster) ?? null
 }
 
 function readNames(name: string): Record<string, string> {
