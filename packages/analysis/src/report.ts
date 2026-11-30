@@ -29,7 +29,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.15'
+export const ANALYSIS_VERSION = '2026-11-30.16'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -210,6 +210,8 @@ export interface AttackReport {
     enemies: number
     victims?: string[]
     aim?: Vec2 | null
+    /** Radius (m) of the area the game draws for the skill (display only, names/spell-areas.json). */
+    radius?: number | null
   }[]
 }
 
@@ -715,6 +717,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         enemies: x.enemies,
         victims: x.victims,
         aim: x.aim,
+        radius: gd.spellArea(x.spell),
       })),
     },
     defense: defense && {

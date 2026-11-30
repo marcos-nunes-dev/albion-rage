@@ -427,12 +427,16 @@ export const CLIENT_JS = String.raw`
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 15 : 16,
-        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + ' m do centro' + (e.roleLabel ? ' · ' + h(e.roleLabel) : '')]),
+        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + ' m do centro' + (e.radius ? ' · área de ' + e.radius + ' m' : '') + (e.roleLabel ? ' · ' + h(e.roleLabel) : '')]),
         itemStyle: { color: e.color || t.text3, borderColor: t.inset, borderWidth: 1.5, opacity: e.effectMs == null && !e.enemies ? 0.45 : 1 },
         label: { show: true, formatter: pinned ? n + ' · ' + Math.round(d) + ' m' : String(n), color: pinned ? t.text : '#101014', fontSize: 9, fontWeight: 700, fontFamily: t.font,
           position: pinned ? (dx * k > R * 0.3 ? 'left' : 'right') : 'inside' },
       };
     });
+    // areas of the skills seen landing inside the board (pinned aims have none)
+    const areas = uses.filter(({ e }) => e.radius && Math.hypot(e.aim[0] - center[0], e.aim[1] - center[1]) <= R).map(({ e }) => ({
+      value: [e.aim[0] - center[0], e.aim[1] - center[1], e.radius, e.effectMs != null || e.enemies > 0 ? 1 : 0], color: e.color || t.dealt }));
+    const areaColors = areas.map((x) => x.color);
     // the enemies when the drop landed: hit (filled), not hit (ring), fell (✕); far ones pinned to the edge
     const enemyPts = (a.enemies || []).filter((x) => nameMatches(norm(x.name)) || x.hitBy.length).map((x) => {
       const dx = x.position[0] - center[0], dy = x.position[1] - center[1];
@@ -463,6 +467,16 @@ export const CLIENT_JS = String.raw`
       xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
       series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
         { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
+        // the area the game draws for each of our skills (no hit seen: faint and dashed)
+        { type: 'custom', z: 2, silent: true, encode: { x: 0, y: 1 },
+          renderItem: (params, api) => {
+            const c = api.coord([api.value(0), api.value(1)]);
+            const r = Math.abs(api.coord([api.value(0) + api.value(2), api.value(1)])[0] - c[0]);
+            const color = areaColors[params.dataIndex];
+            return { type: 'circle', shape: { cx: c[0], cy: c[1], r },
+              style: api.value(3) ? { fill: color, opacity: 0.14, stroke: color, lineWidth: 1 } : { fill: 'none', stroke: t.text3, lineWidth: 1, lineDash: [3, 3], opacity: 0.5 } };
+          },
+          data: areas.map((x) => x.value) },
         { type: 'scatter', data: enemyPts, z: 3 },
         { type: 'scatter', data: pts, z: 4 }],
     });
