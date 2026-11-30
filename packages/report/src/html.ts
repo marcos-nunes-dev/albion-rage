@@ -242,6 +242,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   </div>
 
   ${playersTable(ours, tally)}
+  ${enemiesPanel(b.players.filter((p) => !p.friendly))}
 </section>`
 }
 
@@ -717,6 +718,63 @@ function survivalTable(d: DefenseReport): string {
 
 // --- players -------------------------------------------------------------------------------
 
+/** "12.345 (58%)": overheal and its share of all healing done. */
+const overhealShare = (m: PlayerReport['metrics']) =>
+  `${Math.round(m.overhealing).toLocaleString('pt-BR')} <span class="dim">(${Math.round((m.overhealing / Math.max(1, m.healing + m.overhealing)) * 100)}%)</span>`
+
+/** The other side: what each guild brought (weapons) and what each enemy did. */
+function enemiesPanel(enemies: PlayerReport[]): string {
+  if (!enemies.length) return ''
+  const guilds = new Map<string, PlayerReport[]>()
+  for (const p of enemies) guilds.set(p.guild || '(sem guilda)', [...(guilds.get(p.guild || '(sem guilda)') ?? []), p])
+  const comp = [...guilds]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([guild, list]) => {
+      // same weapon at any tier counts together ("Queda Santa 8.3" and "Queda Santa 7.1")
+      const weapons = new Map<string, { n: number; id: string | null }>()
+      for (const p of list) {
+        const name = (p.weapon ?? '?').replace(/ \d\.\d$/, '')
+        weapons.set(name, { n: (weapons.get(name)?.n ?? 0) + 1, id: weapons.get(name)?.id ?? p.weaponId ?? null })
+      }
+      const items = [...weapons]
+        .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+        .map(
+          ([name, w]) =>
+            `<span class="weapon-chip" title="${esc(name)}">${w.id ? iconImg('item', w.id, 22) : ''}<span>${esc(name)}</span>${w.n > 1 ? `<b>×${w.n}</b>` : ''}</span>`,
+        )
+        .join('')
+      return `<div class="guild-comp"><div class="guild-name"><b>${esc(guild)}</b> <span class="dim">${list.length}</span></div><div class="weapon-chips">${items}</div></div>`
+    })
+    .join('')
+  const max = (f: (p: PlayerReport) => number) => Math.max(1, ...enemies.map(f))
+  const dmgMax = max((p) => p.metrics.damageToPlayers)
+  const healMax = max((p) => p.metrics.healing)
+  const bar = (v: number, m: number, cls: string) =>
+    `<span class="bar ${cls}" style="--w:${((v / m) * 100).toFixed(1)}%"></span><span class="bar-val">${v ? Math.round(v).toLocaleString('pt-BR') : '—'}</span>`
+  const rows = [...enemies]
+    .sort((a, b) => b.metrics.damageToPlayers - a.metrics.damageToPlayers)
+    .map(
+      (p) => `<tr>
+      <td data-v="${esc(p.name)}"><span class="who">${p.weaponId ? iconImg('item', p.weaponId, 22) : ''}<span><b>${esc(p.name)}</b><span class="sub">${esc(p.weapon ?? '?')}</span></span></span></td>
+      <td class="dim" data-v="${esc(p.guild)}">${esc(p.guild || '—')}</td>
+      <td class="num barcell" data-v="${p.metrics.damageToPlayers}">${bar(p.metrics.damageToPlayers, dmgMax, 'b-taken')}</td>
+      <td class="num barcell" data-v="${p.metrics.healing}">${bar(p.metrics.healing, healMax, 'b-heal')}</td>
+      <td class="num" data-v="${p.metrics.ccTotalSeconds}">${p.metrics.ccTotalSeconds ? p.metrics.ccTotalSeconds.toFixed(1) : '—'}</td>
+      <td class="num" data-v="${p.metrics.kills}">${p.metrics.kills || '—'}</td>
+      <td class="num" data-v="${p.metrics.deaths}">${p.metrics.deaths || '—'}</td>
+    </tr>`,
+    )
+    .join('')
+  return `<div class="panel players reveal">
+  <div class="panel-head"><h2>Inimigos <span class="dim">${enemies.length}</span></h2><p class="hint">composição por guilda e o que cada um fez · visto pelos gravadores</p></div>
+  <div class="guild-comps">${comp}</div>
+  <div class="table-scroll tall"><table class="grid-table sortable compact">
+    <thead><tr><th data-sort="text">Jogador</th><th data-sort="text">Guilda</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>
+</div>`
+}
+
 function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): string {
   if (!unsorted.length) return ''
   const errors = (p: PlayerReport) => tally.get(p.name)?.errors.length ?? 0
@@ -727,7 +785,7 @@ function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): stri
   const problems = (p: PlayerReport) => {
     const t = tally.get(p.name)
     if (!t || (!t.errors.length && !t.notes.length)) return '<span class="dim">—</span>'
-    return `${t.errors.length ? `<span class="badge tone-bad" title="${esc(t.errors.join(' · '))}">${t.errors.length}</span>` : ''}${t.notes.length ? `<span class="badge tone-neutral" title="${esc(t.notes.join(' · '))}">${t.notes.length}</span>` : ''}`
+    return `${t.errors.length ? `<span class="badge tone-bad" title="${esc(t.errors.join(' · '))}">${count(t.errors.length, 'erro', 'erros')}</span>` : ''}${t.notes.length ? `<span class="badge tone-neutral" title="${esc(t.notes.join(' · '))}">${count(t.notes.length, 'aviso', 'avisos')}</span>` : ''}`
   }
   const max = (f: (p: PlayerReport) => number) => Math.max(1, ...players.map(f))
   const dmg = max((p) => p.metrics.damageToPlayers)
@@ -738,26 +796,30 @@ function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): stri
   const rows = players
     .map(
       (p) => `<tr${rowAttrs(p.name, errors(p) + notes(p))}>
-      <td data-v="${esc(p.name)}"><b>${esc(p.name)}</b>${p.hasApp ? ' <span class="badge tone-accent">app</span>' : ''}<div class="sub">${esc(p.weapon ?? '?')}</div></td>
+      <td data-v="${esc(p.name)}"><span class="who">${p.weaponId ? iconImg('item', p.weaponId, 26) : ''}<span><b>${esc(p.name)}</b>${p.hasApp ? ' <span class="badge tone-accent">app</span>' : ''}<span class="sub">${esc(p.weapon ?? '?')}</span></span></span></td>
       <td data-v="${errors(p) * 1000 + notes(p)}">${problems(p)}</td>
       <td class="dim" data-v="${esc(p.attackRole ?? p.defenseRole ?? '')}">${esc(p.attackRole ?? p.defenseRole ?? '—')}</td>
       <td class="num barcell" data-v="${p.metrics.damageToPlayers}">${bar(p.metrics.damageToPlayers, dmg, 'b-dealt')}</td>
       <td class="num barcell" data-v="${p.metrics.healing}">${bar(p.metrics.healing, heal, 'b-heal')}</td>
+      <td class="num dim" data-v="${p.metrics.overhealing}">${p.metrics.overhealing ? overhealShare(p.metrics) : '—'}</td>
       <td class="num barcell" data-v="${p.metrics.damageTaken}">${bar(p.metrics.damageTaken, taken, 'b-taken')}</td>
       <td class="num" data-v="${p.metrics.ccTotalSeconds}">${p.metrics.ccTotalSeconds ? p.metrics.ccTotalSeconds.toFixed(1) : '—'}</td>
       <td class="num" data-v="${p.metrics.pierceApplications}">${p.metrics.pierceApplications || '—'}</td>
       <td class="num" data-v="${p.metrics.pushesCaused}">${p.metrics.pushesCaused || '—'}</td>
       <td class="num" data-v="${p.metrics.kills}">${p.metrics.kills || '—'}</td>
       <td class="num" data-v="${p.metrics.deaths}">${p.metrics.deaths || '—'}${p.metrics.knockedDown ? `<span class="sub-inline"> +${p.metrics.knockedDown} kd</span>` : ''}</td>
+      <td class="num" data-v="${p.metrics.potions}">${p.metrics.potions || '—'}</td>
+      <td class="num ${p.metrics.foods ? '' : 't-warn'}" data-v="${p.metrics.foods}" title="${p.metrics.foods ? '' : 'nenhuma comida vista na luta'}">${p.metrics.foods || '—'}</td>
       <td class="num ${p.metrics.coverage < 0.5 ? 't-warn' : ''}" data-v="${p.metrics.coverage}">${pct(p.metrics.coverage)}</td>
     </tr>`,
     )
     .join('')
   return `<div class="panel players reveal">
-  <div class="panel-head"><h2>Aliados na luta <span class="dim">${players.length}</span></h2><p class="hint">Com problemas primeiro · <span class="t-bad">■</span> erros <span class="dim">○</span> avisos · clique no cabeçalho para ordenar</p></div>
+  <div class="panel-head"><h2>Aliados na luta <span class="dim">${players.length}</span></h2><p class="hint">Com problemas primeiro · erros de execução e avisos (recarga, derrubado, fora da visão) · clique no cabeçalho para ordenar</p></div>
   <div class="table-scroll tall"><table class="grid-table sortable">
-    <thead><tr><th data-sort="text">Jogador</th><th data-sort="num">Problemas</th><th data-sort="text">Função</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num">Recebido</th>
-    <th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Pierce</th><th class="num" data-sort="num">Puxões</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th><th class="num" data-sort="num">Cobertura</th></tr></thead>
+    <thead><tr><th data-sort="text">Jogador</th><th data-sort="num">Problemas</th><th data-sort="text">Função</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num" title="cura além da vida que faltava">Overheal</th><th class="num" data-sort="num">Recebido</th>
+    <th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Pierce</th><th class="num" data-sort="num">Puxões</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th>
+    <th class="num" data-sort="num">Poções</th><th class="num" data-sort="num">Comida</th><th class="num" data-sort="num">Cobertura</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>${FILTER_EMPTY}</div>
 </div>`

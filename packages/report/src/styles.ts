@@ -179,6 +179,12 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
 .skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
 .skill-line{margin:2px 0}
+.guild-comps{display:grid;gap:10px;margin:0 0 16px}
+.guild-comp{display:grid;grid-template-columns:200px 1fr;gap:12px;align-items:start;padding:8px 0;border-bottom:1px solid var(--grid)}
+.guild-name{font-size:14px}
+.weapon-chips{display:flex;flex-wrap:wrap;gap:6px 14px}
+.weapon-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.weapon-chip b{color:var(--text)}
+@media (max-width:720px){.guild-comp{grid-template-columns:1fr}}
 .help-list{display:inline-flex;gap:4px 12px;flex-wrap:wrap}
 .skills-inline{display:inline-flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
 .deaths{list-style:none;margin:0;padding:0 0 8px;display:grid;gap:10px}
