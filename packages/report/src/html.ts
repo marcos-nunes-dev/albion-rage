@@ -281,6 +281,11 @@ function fightSummary(phases: PhaseReport[], b: BattleSummary): string {
       <li>Dano: <b>${k(dealt)}</b> causado · <b>${k(taken)}</b> recebido</li>
       <li>Cura: <b>${k(healed)}</b> nossa${overheal ? ` <span class="dim">(+${k(overheal)} de overheal, ${share}%)</span>` : ''} · <b>${k(theirHeal)}</b> deles</li>
       ${
+        b.sides
+          ? `<li class="dim">CC <b>${b.sides.ours.cc} s</b> × ${b.sides.theirs.cc} s · purges <b>${b.sides.ours.purges}</b> × ${b.sides.theirs.purges} · cleanses <b>${b.sides.ours.cleanses}</b> × ${b.sides.theirs.cleanses} · desmontados <b>${b.sides.ours.dismounted}</b> × ${b.sides.theirs.dismounted} <span class="dim">(nosso × deles)</span></li>`
+          : ''
+      }
+      ${
         drops.length
           ? `<li>${plural(drops.length, 'drop nosso', 'drops nossos')} · ${converted} ${converted === 1 ? 'converteu' : 'converteram'} <span class="dim">(${knockdowns ? 'derrubou ou abateu' : 'abateu'} alguém em 5 s)</span></li>`
           : ''
@@ -809,7 +814,7 @@ function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): stri
       <td class="num" data-v="${p.metrics.kills}">${p.metrics.kills || '—'}</td>
       <td class="num" data-v="${p.metrics.deaths}">${p.metrics.deaths || '—'}${p.metrics.knockedDown ? `<span class="sub-inline"> +${p.metrics.knockedDown} kd</span>` : ''}</td>
       <td class="num" data-v="${p.metrics.potions}">${p.metrics.potions || '—'}</td>
-      <td class="num ${p.metrics.foods ? '' : 't-warn'}" data-v="${p.metrics.foods}" title="${p.metrics.foods ? '' : 'nenhuma comida vista na luta'}">${p.metrics.foods || '—'}</td>
+      <td class="num" data-v="${p.metrics.foods}">${p.metrics.foods || '—'}</td>
       <td class="num ${p.metrics.coverage < 0.5 ? 't-warn' : ''}" data-v="${p.metrics.coverage}">${pct(p.metrics.coverage)}</td>
     </tr>`,
     )
@@ -819,7 +824,7 @@ function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): stri
   <div class="table-scroll tall"><table class="grid-table sortable">
     <thead><tr><th data-sort="text">Jogador</th><th data-sort="num">Problemas</th><th data-sort="text">Função</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num" title="cura além da vida que faltava">Overheal</th><th class="num" data-sort="num">Recebido</th>
     <th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Pierce</th><th class="num" data-sort="num">Puxões</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th>
-    <th class="num" data-sort="num">Poções</th><th class="num" data-sort="num">Comida</th><th class="num" data-sort="num">Cobertura</th></tr></thead>
+    <th class="num" data-sort="num">Poções</th><th class="num" data-sort="num" title="comida usada durante a gravação (quem comeu antes não aparece)">Comida</th><th class="num" data-sort="num">Cobertura</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>${FILTER_EMPTY}</div>
 </div>`
