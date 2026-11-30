@@ -13,8 +13,30 @@ export const CLIENT_JS = String.raw`
   // Tooltips are HTML: every name, label and spell comes from players/comps and is escaped.
   const spell = (id) => (id && data.spellNames && data.spellNames[id]) || id || '—';
   const h = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // The maps are drawn as the game shows them: its camera looks at the world turned 45° (north is the
+  // top corner of the zone's diamond). Every position of a phase is turned once, here; distances do not
+  // change, and the zone image is turned the same way (mapBackdrop).
+  const TURN = Math.SQRT1_2;
+  const turn = (v) => (Array.isArray(v) && v.length === 2 ? [(v[0] + v[1]) * TURN, (v[1] - v[0]) * TURN] : v);
+  function turnPhase(p) {
+    const a = p.attack, e = p.defense && p.defense.enemyAttack;
+    const uses = (list) => { for (const x of list || []) { x.aim = turn(x.aim); x.from = turn(x.from); x.at = turn(x.at); } };
+    if (a) {
+      a.reference = turn(a.reference);
+      uses(a.sequence);
+      for (const x of a.enemies || []) x.position = turn(x.position);
+    }
+    if (e) {
+      uses(e.sequence);
+      for (const d of e.deaths || []) d.position = turn(d.position);
+      const m = e.map || {};
+      for (const x of (m.allies || []).concat(m.enemies || [])) x.position = turn(x.position);
+      for (const x of m.pulls || []) { x.from = turn(x.from); x.to = turn(x.to); }
+    }
+    return p;
+  }
   const phases = new Map();
-  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(p, { gear: b.gear || {}, minimap: b.minimap || null }));
+  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(turnPhase(p), { gear: b.gear || {}, minimap: b.minimap || null }));
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
   // labels and tones of each status come with the data (labels.ts)
@@ -184,8 +206,10 @@ export const CLIENT_JS = String.raw`
   // Square in meters (both axes the same span), so zooming keeps 1 m the same on x and y
   const mapRange = (view, m, shift) => {
     if (!m) return view;
-    const x0 = m.bounds[0] - shift[0], y0 = m.bounds[1] - shift[1];
-    const r = [Math.min(view[0], x0), Math.max(view[1], x0 + m.bounds[2]), Math.min(view[2], y0), Math.max(view[3], y0 + m.bounds[3])];
+    const [bx, by, bw, bh] = m.bounds;
+    const corners = [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]].map((c) => { const q = turn(c); return [q[0] - shift[0], q[1] - shift[1]]; });
+    const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
+    const r = [Math.min(view[0], ...xs), Math.max(view[1], ...xs), Math.min(view[2], ...ys), Math.max(view[3], ...ys)];
     const half = Math.max(r[1] - r[0], r[3] - r[2]) / 2, cx = (r[0] + r[1]) / 2, cy = (r[2] + r[3]) / 2;
     return [cx - half, cx + half, cy - half, cy + half];
   };
@@ -581,11 +605,14 @@ export const CLIENT_JS = String.raw`
   // chart's origin in the world). Clipped to the chart, follows zoom and pan.
   function mapBackdrop(m, shift, t) {
     if (!m) return null;
-    const ox = m.bounds[0] - shift[0], oy = m.bounds[1] - shift[1], w = m.bounds[2], hh = m.bounds[3];
-    return { name: 'Mapa', type: 'custom', silent: true, z: -1, clip: true, data: [[ox, oy]], itemStyle: { color: t.text3 },
+    const [bx, by, w, hh] = m.bounds;
+    const c = turn([bx + w / 2, by + hh / 2]), cx = c[0] - shift[0], cy = c[1] - shift[1];
+    return { name: 'Mapa', type: 'custom', silent: true, z: -1, clip: true, data: [[cx, cy]], itemStyle: { color: t.text3 },
       renderItem: (params, api) => {
-        const a = api.coord([ox, oy + hh]), b = api.coord([ox + w, oy]);
-        return { type: 'image', silent: true, style: { image: m.src, x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1], opacity: 0.9 } };
+        // the image around the zone's center, turned 45° clockwise like the positions (turn)
+        const p = api.coord([cx, cy]), k = api.coord([cx + 1, cy])[0] - p[0];
+        return { type: 'image', silent: true, x: p[0], y: p[1], rotation: -Math.PI / 4,
+          style: { image: m.src, x: (-w * k) / 2, y: (-hh * k) / 2, width: w * k, height: hh * k, opacity: 0.9 } };
       } };
   }
 
