@@ -111,4 +111,22 @@ describe('the other side recording the same fight', () => {
     expect(['Rec', 'Rec2', 'Mate'].map((n) => w.players.get(n)?.friendly)).toEqual([true, true, true])
     expect(['Foe', 'FoeMate'].map((n) => w.players.get(n)?.friendly ?? false)).toEqual([false, false])
   })
+
+  it('an allied guild recording with us (heals us, never hurts us) is ours; an enemy recorder is not', () => {
+    const noSide = parseComp({ attack: { anchorRole: 'x', roles: [] } })
+    const heal = (causer: number, target: number, tick: number, change = 200) =>
+      ({ ...at(tick), type: 'health', target, causer, change, newHealth: 900, effectType: 1, effectOrigin: 2, spell: 10 }) as AlbionEvent
+    const shared = (n: number) => [heal(3, 1, 300 + n), heal(3, 1, 400 + n), heal(3, 2, 500 + n), heal(1, 3, 600 + n)]
+    const member = (objectId: number, name: string, guild: string) => ({ ...char(objectId, name), guild }) as AlbionEvent
+    const foeChars = [member(5, 'Foe', 'THEM'), heal(5, 1, 700, -300)]
+    const segments = [
+      segmentOf('Rec', 1, [join(1, 'Rec', 'OURS'), member(2, 'Rec2', 'OURS'), member(3, 'Ally', 'FRIENDS'), ...shared(0), ...foeChars]),
+      segmentOf('Rec2', 2, [join(2, 'Rec2', 'OURS'), member(1, 'Rec', 'OURS'), member(3, 'Ally', 'FRIENDS'), ...shared(0)]),
+      segmentOf('Ally', 3, [join(3, 'Ally', 'FRIENDS'), member(1, 'Rec', 'OURS'), member(2, 'Rec2', 'OURS'), ...shared(0)]),
+      segmentOf('Foe', 5, [join(5, 'Foe', 'THEM'), member(1, 'Rec', 'OURS'), heal(5, 1, 700, -300)]),
+    ]
+    const w = buildWorld(mergeSegments(segments)[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd, noSide)
+    expect(['Rec', 'Rec2', 'Ally'].map((n) => w.players.get(n)?.friendly)).toEqual([true, true, true])
+    expect(w.players.get('Foe')?.friendly ?? false).toBe(false)
+  })
 })
