@@ -89,6 +89,8 @@ export class SegmentBuilder {
   private server: string | null = null
   private lastClusterTs = Number.NEGATIVE_INFINITY
   private lastTick: number | null = null
+  /** Last kept presence time per object (keepPresence). */
+  private readonly lastPresence = new Map<number, number>()
 
   constructor(
     private readonly gd: GameData,
@@ -135,6 +137,7 @@ export class SegmentBuilder {
       if (this.lastTick != null && event.tick < this.lastTick - TICK_RESET_MS) this.startNew(this.current.cluster)
       this.lastTick = event.tick
     }
+    if (!keepPresence(this.lastPresence, event)) return
     this.current.events.push(event)
   }
 
@@ -142,6 +145,7 @@ export class SegmentBuilder {
     if (this.current.events.length || this.current.raw.length) this.done.push(this.current)
     this.current = emptyDraft(this.server, cluster)
     this.lastTick = null
+    this.lastPresence.clear()
   }
 
   finish(counters: CaptureCounters): RecordingSegment[] {
@@ -190,8 +194,22 @@ export function serializeSegment(segment: RecordingSegment): string {
   return `${lines.join('\n')}\n`
 }
 
-/** At most one presence event per character in this long (see parseSegment). */
+/** At most one presence event per character in this long (see keepPresence). */
 export const PRESENCE_STEP_MS = 500
+
+/**
+ * Presence (any visible character moved) comes many times a second per character and is most of a
+ * recording; it only says "seen at t" (coverage, in 3 s windows): one per PRESENCE_STEP_MS is all the
+ * analysis uses. Applied while recording (memory flat over hours of ZvZ) and when reading (older
+ * recordings, many recordings of a fight). `last`: the last kept presence time per object.
+ */
+function keepPresence(last: Map<number, number>, e: AlbionEvent): boolean {
+  if (e.type !== 'presence') return true
+  const prev = last.get(e.objectId)
+  if (prev != null && e.ts - prev < PRESENCE_STEP_MS) return false
+  last.set(e.objectId, e.ts)
+  return true
+}
 
 export interface ParsedSegment {
   segment: RecordingSegment
@@ -217,15 +235,7 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
         rejected++
         continue
       }
-      // Presence (any visible character moved) comes many times a second per character and is most
-      // of a recording; it only says "seen at t" (coverage, in 3 s windows): one per PRESENCE_STEP_MS
-      // is all the analysis uses, and keeps memory flat with many recordings of a fight.
-      if (item.e.type === 'presence') {
-        const last = lastPresence.get(item.e.objectId)
-        if (last != null && item.e.ts - last < PRESENCE_STEP_MS) continue
-        lastPresence.set(item.e.objectId, item.e.ts)
-      }
-      events.push(item.e)
+      if (keepPresence(lastPresence, item.e)) events.push(item.e)
     } else if (item.r) raw.push(item.r)
   }
   return { segment: { meta, events: withFixedDecoders(events, raw, gd), raw }, rejected }

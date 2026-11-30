@@ -8,7 +8,7 @@ import { BRAND } from '@ang/brand'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { fetchVersion } from '@ang/server'
 import { SupabaseTransport } from '@ang/session/supabase'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
 import type { OpenSessionRequest } from '../shared/api'
 import { helperCommand } from './capture'
 import { CompLibrary, itemCatalog } from './comps'
@@ -121,7 +121,14 @@ let tray: Tray | null = null
 let quitting = false
 
 app.whenReady().then(async () => {
-  const settings = new SettingsFile(join(app.getPath('userData'), 'settings.json'))
+  // login tokens sealed by the OS keychain (DPAPI on Windows) when it is available
+  const sealer = safeStorage.isEncryptionAvailable()
+    ? {
+        seal: (text: string) => safeStorage.encryptString(text).toString('base64'),
+        open: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')),
+      }
+    : null
+  const settings = new SettingsFile(join(app.getPath('userData'), 'settings.json'), sealer)
   const gd = loadGameData(gameDataDir())
   const comps = new CompLibrary(templatesDir(), join(app.getPath('userData'), 'comps'))
   const server = serverConfig()

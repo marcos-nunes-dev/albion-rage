@@ -14,8 +14,17 @@ export interface KeyValueStore {
 interface Stored {
   clientId: string
   settings: AppSettings
-  /** Login tokens and the current session, across restarts. */
+  /** Login tokens and the current session, across restarts (in memory; on disk sealed when possible). */
   kv: Record<string, string>
+}
+
+/** On disk: kv sealed by the OS (kvSealed) or, where the OS cannot seal, in plain text (kv). */
+type OnDisk = Omit<Stored, 'kv'> & { kv?: Record<string, string>; kvSealed?: string }
+
+/** Encrypts the login tokens with the OS's user keychain (Electron safeStorage); null where unavailable. */
+export interface Sealer {
+  seal(text: string): string
+  open(sealed: string): string
 }
 
 /** comp '' = the first comp of the library. */
@@ -34,8 +43,11 @@ function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
 export class SettingsFile {
   private data: Stored
 
-  constructor(private readonly file: string) {
-    let stored: Partial<Stored> = {}
+  constructor(
+    private readonly file: string,
+    private readonly sealer: Sealer | null = null,
+  ) {
+    let stored: Partial<OnDisk> = {}
     try {
       if (existsSync(file)) stored = JSON.parse(readFileSync(file, 'utf8'))
     } catch {
@@ -44,7 +56,7 @@ export class SettingsFile {
     this.data = {
       clientId: stored.clientId ?? randomUUID(),
       settings: { ...DEFAULTS, ...pick(stored.settings) },
-      kv: stored.kv ?? {},
+      kv: this.openKv(stored),
     }
     this.write()
   }
@@ -72,8 +84,22 @@ export class SettingsFile {
     },
   }
 
+  /** Tokens from disk: sealed ones, else plain ones (older versions; sealed on the next write). */
+  private openKv(stored: Partial<OnDisk>): Record<string, string> {
+    if (stored.kvSealed && this.sealer) {
+      try {
+        return JSON.parse(this.sealer.open(stored.kvSealed))
+      } catch {
+        return {} // sealed by another user/machine: log in again
+      }
+    }
+    return stored.kv ?? {}
+  }
+
   private write(): void {
     mkdirSync(dirname(this.file), { recursive: true })
-    writeFileSync(this.file, JSON.stringify(this.data, null, 2))
+    const { kv, ...rest } = this.data
+    const onDisk: OnDisk = this.sealer ? { ...rest, kvSealed: this.sealer.seal(JSON.stringify(kv)) } : this.data
+    writeFileSync(this.file, JSON.stringify(onDisk, null, 2))
   }
 }

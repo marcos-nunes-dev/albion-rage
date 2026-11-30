@@ -36,7 +36,6 @@ export class Recorder {
     }
   }
 
-  /** The caller's drop key (a strong hint of a drop, recorded as a local event). */
   /** A key pressed as a drop call (attack) or a defense mark (defense), recorded as a local event. */
   signal(key: string, kind: 'attack' | 'defense'): void {
     this.capture.addLocal({ type: 'signal', ts: Date.now(), key, kind })
