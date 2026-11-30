@@ -112,6 +112,24 @@ describe('mergeSegments', () => {
     expect(mergeSegments([segment('A', [...chars(2), hit(100)]), c])).toHaveLength(2)
   })
 
+  it('one cast when a lagging recorder estimates it 1 s late (casts with a server sequence)', () => {
+    const cast = (tick: number, seq: number) =>
+      ({
+        ts: tick + 1000,
+        tick,
+        tickEstimated: true,
+        type: 'cast',
+        kind: 'hit',
+        caster: 1,
+        spell: 10,
+        seq,
+        target: null,
+        targetObject: 2,
+      }) as AlbionEvent
+    const [battle] = mergeSegments([segment('A', [hit(100), cast(5000, 7)]), segment('B', [hit(100), cast(6000, 7), cast(6100, 8)])])
+    expect(battle?.events.filter((e) => e.type === 'cast')).toHaveLength(2)
+  })
+
   it('groups by server ticks, not by the PC clocks (one PC 15 min behind)', () => {
     const at = (tick: number, offsetMin = 0) => ({ ...hit(tick), ts: tick + 1000 - offsetMin * 60_000 })
     const a = segment('A', [at(0), at(600_000)])

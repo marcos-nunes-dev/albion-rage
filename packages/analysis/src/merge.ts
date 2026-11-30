@@ -18,7 +18,13 @@ const ESTIMATED_TOLERANCE_MS = 250
  */
 const FALL_TOLERANCE_MS = 4000
 const FALLS = new Set<AlbionEvent['type']>(['death', 'kill', 'knockdown'])
-const toleranceOf = (type: AlbionEvent['type']) => (FALLS.has(type) ? FALL_TOLERANCE_MS : ESTIMATED_TOLERANCE_MS)
+/**
+ * A cast with a server sequence number (CastHit/CastSpell…, seq > 0) is unique per caster for far longer
+ * than a lag spike: matched within this when its tick is estimated (seq 0 and areas keep the jitter).
+ */
+const SEQ_CAST_TOLERANCE_MS = 2000
+const toleranceOf = (e: AlbionEvent) =>
+  FALLS.has(e.type) ? FALL_TOLERANCE_MS : e.type === 'cast' && (e.seq ?? 0) > 0 ? SEQ_CAST_TOLERANCE_MS : ESTIMATED_TOLERANCE_MS
 /**
  * Segments of the same server+cluster more than this apart (server ticks) are different visits: a real
  * session showed one player crossing the same map 6 times in 30 min, which merged into one "fight".
@@ -232,7 +238,7 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     // kept sorted by t, so only that window is scanned.
     let match: Occurrence | undefined
     let matchIndex = -1
-    const window = toleranceOf(event.type)
+    const window = toleranceOf(event)
     for (let i = firstAt(candidates, tick - window); i < candidates.length; i++) {
       const c = candidates[i] as Occurrence
       if (c.t > tick + window) break
