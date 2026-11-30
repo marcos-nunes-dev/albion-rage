@@ -353,9 +353,9 @@ function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] }
         a.score != null ? `execução ${pct(a.score)}` : '',
         `${a.enemiesHit} inimigos atingidos`,
         fu.kills || fu.knockdowns
-          ? [fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : '', fu.kills ? count(fu.kills, 'abate', 'abates') : '']
+          ? `${[fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : '', fu.kills ? count(fu.kills, 'abate', 'abates') : '']
               .filter(Boolean)
-              .join(' · ') + ' em 5 s'
+              .join(' · ')} em 5 s`
           : 'ninguém caiu em 5 s',
       ].filter(Boolean),
     }
