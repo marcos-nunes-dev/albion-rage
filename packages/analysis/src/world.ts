@@ -440,6 +440,27 @@ export function isDropSpell(spell: Spell, drop: ReturnType<typeof dropSpells>): 
   return false
 }
 
+/** A cast within this long after its parent is the parent's follow-up (its effect), not a new use. */
+export const CHILD_CAST_MS = 3000
+
+/**
+ * The parent of each follow-up cast of one player (in time order): DIVINE_JUMP_EFFECT and
+ * DIVINE_JUMP_COOLDOWN_REDUCTION right after DIVINE_JUMP are one Hallowfall, not three.
+ */
+export function parentCasts(casts: Cast[]): Map<Cast, Cast> {
+  const parents = new Map<Cast, Cast>()
+  const recent: Cast[] = []
+  for (const c of casts) {
+    const name = c.spellInfo?.name
+    if (!name) continue
+    while (recent.length && c.t - (recent[0] as Cast).t > CHILD_CAST_MS) recent.shift()
+    const parent = recent.find((r) => name.startsWith(`${r.spellInfo?.name}_`))
+    if (parent) parents.set(c, parents.get(parent) ?? parent)
+    else recent.push(c)
+  }
+  return parents
+}
+
 /** True when some recorder saw the player within `windowMs` of t. A recorder always sees itself. */
 export function covered(p: Player, t: number, windowMs: number): boolean {
   if (p.recorder != null) return true

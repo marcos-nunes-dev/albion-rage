@@ -12,7 +12,7 @@ import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type EnemyAttack, enemyAttack } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
-import { covered, dropSpells, isDropSpell, type Player, positionAt, type World } from './world'
+import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
 export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'anchor'
 export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered'
@@ -505,8 +505,10 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
   const out: EnemyDefense[] = []
   for (const p of world.players.values()) {
     if (p.friendly || !p.answers.length) continue
-    for (const c of world.spellsByPlayer.get(p.name) ?? []) {
-      if (c.t < from || c.t > t0 + 500 || !c.spellInfo) continue
+    const casts = world.spellsByPlayer.get(p.name) ?? []
+    const children = parentCasts(casts)
+    for (const c of casts) {
+      if (c.t < from || c.t > t0 + 500 || !c.spellInfo || children.has(c)) continue
       const role = p.answers.find((r) => isDropSpell(c.spellInfo as NonNullable<typeof c.spellInfo>, dropSpells(p, r, gd)))
       if (!role) continue
       const offsetMs = c.t - t0

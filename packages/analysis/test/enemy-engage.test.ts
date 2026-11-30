@@ -1,6 +1,6 @@
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { evaluateEngagement, findEngagements, parseComp, type World } from '../src'
+import { evaluateEngagement, findEngagements, majorActions, parseComp, type World } from '../src'
 
 // Enemy engages seen only partly: casts without the damage (allies far from the recorder), ally
 // deaths (Died reaches the recorder from anywhere), engage skills and the stragglers of a drop.
@@ -10,6 +10,8 @@ const SPELLS: Record<number, [string, number, string]> = {
   2: ['BLACKHOLE', 0, ''],
   3: ['POTION_MAXHP_P5', 0, ''],
   4: ['AUTOATTACK', 0, ''],
+  5: ['FROST_ULTIMATE_EFFECT', 0, ''],
+  6: ['DIVINE_JUMP', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -156,6 +158,59 @@ describe('enemy engages', () => {
     expect(potions(a1)).toBe(0)
     // a3 drank 14 s after the engage: late, but still the reaction to it
     expect(potions(a3)).toBe(1)
+  })
+})
+
+describe('our drops', () => {
+  const ours = ['o1', 'o2', 'o3', 'o4', 'o5', 'o6'].map((n) => player(n, true, 1)) as [P, P, P, P, P, P]
+  const [o1, o2, o3, o4, o5] = ours
+  // FROST_ULTIMATE hurts someone somewhere in the fight: a cast of it with no hit seen still counts
+  const elsewhere: [P, P, number, number] = [o1, e4, 90_000, 1]
+
+  it('a follow-up cast (X_EFFECT) is part of the use that started it, not another use', () => {
+    const w = world({
+      enemies,
+      allies: ours,
+      casts: [
+        [o1, 10_000, 1],
+        [o1, 10_500, 5],
+      ],
+      hits: [[o1, e1, 10_600, 5]],
+    })
+    const mine = majorActions(w, gd, comp).filter((a) => a.player === o1)
+    expect(mine.map((a) => [a.spell, a.effectT])).toEqual([['FROST_ULTIMATE', 10_600]])
+  })
+
+  it('three of ours with an enemy killed is a drop, even with no hit seen', () => {
+    const casts: [P, number, number][] = [o1, o2, o3].map((o, i) => [o, 10_000 + i * 300, 1])
+    const w = world({ enemies, allies: ours, casts, hits: [elsewhere], deaths: [[e1, 11_000]] })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => [p.kind, p.start]))).toEqual([['attack', 10_000]])
+  })
+
+  it("a healer's E that never hits an enemy is no drop", () => {
+    const healers = ours.map((o) => ({ ...o, loadout: o.loadout.map((s, i) => (i === 2 ? 6 : s)) }))
+    const casts: [P, number, number][] = healers.map((o, i) => [o, 10_000 + i * 200, 6])
+    const w = world({ enemies, allies: healers, casts, deaths: [[e1, 11_000]] })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases)).toEqual([])
+  })
+
+  it('both sides opening 2 s apart is a trade', () => {
+    const casts: [P, number, number][] = [...drop(10_000), ...[o1, o2, o3, o4].map((o, i): [P, number, number] => [o, 12_000 + i * 200, 1])]
+    const hits: [P, P, number, number][] = [
+      [o1, e1, 12_100, 1],
+      [o2, e2, 12_300, 1],
+    ]
+    const w = world({
+      enemies,
+      allies: ours,
+      casts,
+      hits,
+      deaths: [
+        [o5, 10_800],
+        [ours[5], 11_000],
+      ],
+    })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => p.kind))).toEqual(['trade'])
   })
 })
 
