@@ -414,13 +414,6 @@ function comparison(b: BattleSummary): string {
         better: 'more',
       },
       { label: 'Cleanses', ours: b.sides.ours.cleanses, theirs: b.sides.theirs.cleanses, better: 'more' },
-      {
-        label: 'Desmontados',
-        hint: 'vezes que alguém do lado foi desmontado pelo outro',
-        ours: b.sides.ours.dismounted,
-        theirs: b.sides.theirs.dismounted,
-        better: 'less',
-      },
     )
   }
   const body = rows

@@ -74,7 +74,7 @@ export interface BattleSummary {
     by: string | null
     byGuild: string
   }[]
-  /** Side by side: crowd control, purges, cleanses, times dismounted by the other side. Absent in older reports. */
+  /** Side by side: crowd control, purges, cleanses. Absent in older reports. */
   sides?: { ours: SideStats; theirs: SideStats }
   players: PlayerReport[]
   engagements: EngagementReport[]
@@ -417,17 +417,17 @@ export interface SideStats {
   purges: number
   /** Cleanses used (own or allies'). */
   cleanses: number
-  /** Times one of this side was dismounted by the other. */
-  dismounted: number
 }
 
 const PURGE = /DISPEL|PURGE/
 const CLEANSE = /CLEANSE/
-const DISMOUNTED_HOSTILE = /DISMOUNTED_HOSTILE$/
 
-/** Per side: CC applied, purges, cleanses, times dismounted by the other side (casts of any kind). */
+/**
+ * Per side: CC applied, purges, cleanses. No "dismounted": DISMOUNTED_HOSTILE is a player getting off
+ * their own mount in a PvP zone (none of 75 followed enemy damage in the 2026-11-29 session).
+ */
 function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ours: SideStats; theirs: SideStats } {
-  const empty = (): SideStats => ({ cc: 0, purges: 0, cleanses: 0, dismounted: 0 })
+  const empty = (): SideStats => ({ cc: 0, purges: 0, cleanses: 0 })
   const ours = empty()
   const theirs = empty()
   for (const p of world.players.values()) (p.friendly ? ours : theirs).cc += metrics.get(p.name)?.ccTotalSeconds ?? 0
@@ -437,8 +437,6 @@ function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ours: Sid
     const name = c.spellInfo.name
     if (PURGE.test(name)) side.purges++
     else if (CLEANSE.test(name)) side.cleanses++
-    // the dismount effect is cast on (and by) the one who fell off
-    else if (DISMOUNTED_HOSTILE.test(name)) side.dismounted++
   }
   ours.cc = Math.round(ours.cc)
   theirs.cc = Math.round(theirs.cc)
