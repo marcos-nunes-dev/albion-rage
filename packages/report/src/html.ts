@@ -473,14 +473,17 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + 1}" role="img" aria-label="O drop, skill a skill"></div></div></figure>
     <figure class="panel-inset"><figcaption>Miras e inimigos ${legend(
       [
-        ['<span class="legend-num">1</span>', 'mira da nossa skill (nº = ordem no drop), na cor da função'],
+        [
+          '<span class="legend-num">1</span>',
+          'nossa skill (nº = ordem no drop), na cor da função: no centro do círculo, ou no começo do cone/linha (onde o jogador estava)',
+        ],
         [
           '<span class="legend-area"></span>',
           'área da skill como o jogo desenha (círculo, cone ou linha; cone e linha saem de quem usou) · tracejada = não acertou ninguém',
         ],
         [
           '<span class="t-accent">✦</span>',
-          'centro do drop: onde as nossas miras se concentraram (o ponto do meio de todas) · círculo vermelho tracejado = 6 m',
+          'centro do drop: onde as áreas das nossas skills se concentraram (o ponto do meio de todas) · círculo vermelho tracejado = 6 m',
         ],
         ['▲', 'na borda: mirou mais longe (a distância vem escrita)'],
         ['<span class="t-taken">●</span>', 'inimigo atingido pelo drop'],
@@ -558,7 +561,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     })
     .join('')
   return `<div class="attack-tables">
-    <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">momento a partir da primeira skill do drop · inimigos: passe o mouse para ver quem · dist. = da mira ao centro do drop · aliados fora da comp esmaecidos</span></figcaption>
+    <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">momento a partir da primeira skill do drop · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos</span></figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Jogador</th><th>Skill</th><th>Função</th><th class="num">Inimigos</th><th class="num">Dano</th><th class="num">Dist.</th></tr></thead>
         <tbody>${seqRows}</tbody></table>${FILTER_EMPTY}</div></figure>
@@ -764,7 +767,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
       [
         [
           '<span class="legend-num enemy">1</span>',
-          'mira de uma skill inimiga (nº = ordem); em volta, a área como o jogo desenha (círculo, cone ou linha)',
+          'skill inimiga (nº = ordem), no centro do círculo ou no começo do cone/linha (onde o inimigo estava); em volta, a área como o jogo desenha',
         ],
         ['<span class="t-bad">✕</span>', 'aliado que morreu, onde morreu'],
         ['<span class="t-good">●</span>', 'aliado atingido que sobreviveu'],
