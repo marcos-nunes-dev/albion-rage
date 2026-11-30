@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildRoster,
   emptyPresence,
+  isStale,
   MemoryHub,
   PRESENCE_LIMITS,
   PresenceClient,
@@ -129,5 +130,39 @@ describe('presence on a session channel', () => {
     await b.leave()
     await flush()
     expect(names(a)).toEqual(['A'])
+  })
+
+  it('sends an unchanged presence only as a keepalive, and judges peers by when they were heard here', async () => {
+    const hub = new MemoryHub()
+    let clock = NOW
+    const tracks: number[] = []
+    const join = hub.join.bind(hub)
+    hub.join = (name, id, onSync) => {
+      const ch = join(name, id, onSync)
+      const track = async (me: RecorderPresence) => {
+        if (id === 'A') tracks.push(me.updatedAt)
+        return ch.track(me)
+      }
+      return { ...ch, track }
+    }
+    const a = new PresenceClient(hub, presence('A', { clientId: 'A' }), () => clock)
+    // B's PC clock is 10 minutes behind
+    const b = new PresenceClient(hub, presence('B', { clientId: 'B' }), () => clock - 600_000)
+    a.join('s1')
+    b.join('s1')
+    await flush()
+    const sent = tracks.length
+    await a.update({ status: 'noTraffic' })
+    await a.update({ status: 'noTraffic' })
+    clock += 5_000
+    await a.update({ status: 'noTraffic' })
+    expect(tracks.length).toBe(sent + 1) // the change once, nothing while unchanged
+    clock += PRESENCE_LIMITS.keepaliveMs
+    await a.update({ status: 'noTraffic' })
+    expect(tracks.length).toBe(sent + 2) // the keepalive
+    await b.update({ status: 'recording' })
+    await flush()
+    const peer = a.presences().find((p) => p.character === 'B')
+    expect(peer && !isStale(peer, clock)).toBe(true)
   })
 })

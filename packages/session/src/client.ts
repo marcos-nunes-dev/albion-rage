@@ -17,6 +17,10 @@ export class PresenceClient {
   ) {}
 
   private sessionId: string | null = null
+  /** Per peer: the updatedAt it sent last and when this machine heard it. */
+  private readonly heard = new Map<string, { sent: number; at: number }>()
+  /** What was last published (without updatedAt), and when. */
+  private published: { content: string; at: number } | null = null
 
   /** Joins (or switches to) a session's channel. Joining the same session again does nothing. */
   join(sessionId: string): void {
@@ -24,8 +28,19 @@ export class PresenceClient {
     void this.channel?.leave()
     this.sessionId = sessionId
     this.others = []
+    this.heard.clear()
+    this.published = null
     this.channel = this.transport.join(channelName(sessionId), this.me.clientId, (presences) => {
-      this.others = presences.filter((p) => p.clientId !== this.me.clientId)
+      // "last heard" on THIS machine's clock: a peer whose PC clock is off must not look dropped
+      const now = this.now()
+      this.others = presences
+        .filter((p) => p.clientId !== this.me.clientId)
+        .map((p) => {
+          const known = this.heard.get(p.clientId)
+          const heardAt = known && known.sent === p.updatedAt ? known.at : now
+          this.heard.set(p.clientId, { sent: p.updatedAt, at: heardAt })
+          return { ...p, updatedAt: heardAt }
+        })
       this.emit()
     })
     void this.publish()
@@ -44,9 +59,17 @@ export class PresenceClient {
     return this.channel != null
   }
 
-  /** Local facts from the capture. Call it on change and every few seconds (heartbeat). */
+  /**
+   * Local facts from the capture; call it every few seconds. Sent only when something changed, or as a
+   * keepalive (well within staleMs): with 50-100 recorders, a track every few seconds each would
+   * flood the channel (every track reaches every member).
+   */
   async update(patch: Partial<Omit<RecorderPresence, 'clientId' | 'updatedAt'>>): Promise<void> {
     this.me = { ...this.me, ...patch, seen: (patch.seen ?? this.me.seen).slice(0, PRESENCE_LIMITS.maxSeen) }
+    const { updatedAt: _at, ...content } = this.me
+    const key = JSON.stringify(content)
+    const now = this.now()
+    if (this.published && this.published.content === key && now - this.published.at < PRESENCE_LIMITS.keepaliveMs) return
     await this.publish()
   }
 
@@ -62,6 +85,8 @@ export class PresenceClient {
 
   private async publish(): Promise<void> {
     this.me = { ...this.me, updatedAt: this.now() }
+    const { updatedAt: _at, ...content } = this.me
+    this.published = { content: JSON.stringify(content), at: this.me.updatedAt }
     await this.channel?.track(this.me)
     this.emit()
   }
