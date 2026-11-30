@@ -47,6 +47,8 @@ export interface BattleSummary {
   key: string
   server: string | null
   cluster: string | null
+  /** Map name of the cluster. Absent in older reports. */
+  clusterName?: string | null
   start: string
   end: string
   durationSeconds: number
@@ -377,6 +379,7 @@ function summarize(
     key,
     server: battle.server,
     cluster: battle.cluster,
+    clusterName: gd.clusterName(battle.cluster),
     start: at(battle.start),
     end: at(battle.end),
     durationSeconds: Math.round((battle.end - battle.start) / 1000),
@@ -466,7 +469,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     alliance: p.alliance,
     friendly: p.friendly,
     hasApp: p.recorder != null,
-    weapon: p.equipment[0]?.name || p.equipment[0]?.uniqueName || null,
+    weapon: p.equipment[0] ? gd.itemLabel(p.equipment[0]) : null,
     weaponId: p.equipment[0]?.uniqueName || null,
     loadout,
     attackRole: p.attackRole?.label ?? null,

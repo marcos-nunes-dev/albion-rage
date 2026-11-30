@@ -329,6 +329,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   for (const p of players.values()) {
     p.friendly = friendly(p)
     p.seen.sort((a, b) => a - b)
+    // the comp's roles are ours: an enemy with the same weapon has no role (their E is their drop skill)
+    if (!p.friendly) {
+      p.attackRole = null
+      p.defenseRole = null
+      p.defenseRoles = []
+    }
   }
 
   const positions = new Map<string, { t: number; position: Vec2 }[]>()

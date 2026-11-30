@@ -12,6 +12,8 @@ export const GENERATED_DIR = join(PACKAGE_ROOT, 'generated')
 /** Display names (committed, see scripts/names.ts): used with any data dir, fixtures included. */
 export const NAMES_DIR = join(PACKAGE_ROOT, 'names')
 export const SPELL_NAMES_FILE = 'spells.pt-BR.json'
+export const ITEM_NAMES_FILE = 'items.pt-BR.json'
+export const CLUSTER_NAMES_FILE = 'clusters.json'
 /** Small sparse subset committed for offline tests and the demo. */
 export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
 
@@ -42,12 +44,14 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     spellEffects: read(FILES.spellEffects),
     itemSpells: read(FILES.itemSpells),
     meta: read(FILES.meta),
-    spellNames: readSpellNames(),
+    spellNames: readNames(SPELL_NAMES_FILE),
+    itemNames: readNames(ITEM_NAMES_FILE),
+    clusterNames: readNames(CLUSTER_NAMES_FILE),
   }
 }
 
-function readSpellNames(): Record<string, string> {
-  const file = join(NAMES_DIR, SPELL_NAMES_FILE)
+function readNames(name: string): Record<string, string> {
+  const file = join(NAMES_DIR, name)
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 }
 

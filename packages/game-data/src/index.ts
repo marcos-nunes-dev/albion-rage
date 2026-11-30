@@ -59,6 +59,10 @@ export interface RawGameData {
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
+  /** Item base name (no tier) -> Brazilian Portuguese display name (optional, display only). */
+  itemNames?: Record<string, string>
+  /** Cluster id -> map name (optional, display only). */
+  clusterNames?: Record<string, string>
 }
 
 export interface SpellEffects {
@@ -100,6 +104,10 @@ export interface GameData {
   itemSpells(base: string | undefined): string[]
   /** Display name of a spell (PT-BR); child spells (X_EFFECT…) take their parent's; else the unique name. */
   spellLabel(name: string): string
+  /** Display name of an item: PT-BR base name + tier.enchant ("Queda Santa 8.3"), else its English name. */
+  itemLabel(item: Item): string
+  /** Map name of a cluster id ("2340" -> "Skysand Ridge"), null when unknown. */
+  clusterName(id: string | null): string | null
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
@@ -145,6 +153,14 @@ export function createGameData(raw: RawGameData): GameData {
       return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [] } : NO_EFFECTS
     },
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
+    clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
+    itemLabel: (item) => {
+      const pt = raw.itemNames?.[item.base]
+      if (!pt) return item.name || item.uniqueName
+      const tier = /^T(\d)_/.exec(item.uniqueName)?.[1]
+      const enchant = /@(\d)$/.exec(item.uniqueName)?.[1] ?? '0'
+      return tier ? `${pt} ${tier}.${enchant}` : pt
+    },
     spellLabel: (name) => {
       const names = raw.spellNames ?? {}
       if (name === 'AUTO_ATTACK') return 'Ataque básico'

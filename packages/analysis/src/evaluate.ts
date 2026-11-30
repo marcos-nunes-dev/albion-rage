@@ -215,8 +215,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
 
   return {
     anchor,
-    anchorLabel:
-      anchorMissing && anchor != null ? 'primeira skill (sem âncora)' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
+    anchorLabel: anchorMissing && anchor != null ? 'primeira skill do drop' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
     reference: spatial.reference,
     references: spatial.references,
     referenceSource: spatial.source,

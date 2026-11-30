@@ -4,9 +4,10 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GENERATED_DIR, NAMES_DIR, SPELL_NAMES_FILE } from '../src/node'
+import { CLUSTER_NAMES_FILE, GENERATED_DIR, ITEM_NAMES_FILE, NAMES_DIR, SPELL_NAMES_FILE } from '../src/node'
 
 const SOURCE = 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/localization.xml'
+const WORLD = 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/cluster/world.xml'
 const RAW = join(GENERATED_DIR, 'raw', 'localization.xml')
 const force = process.argv.includes('--force')
 
@@ -30,10 +31,53 @@ async function main(): Promise<void> {
     const name = PT.exec(body)?.[1]?.trim()
     if (name) names[key] = decode(name)
   }
+  // A spell whose name is another's (namelocatag="@SPELLS_GROUNDFREEZE" on SHATTER_Q) takes that one
+  const spellsXml = join(GENERATED_DIR, 'raw', 'spells.xml')
+  if (existsSync(spellsXml)) {
+    const TAG = /uniquename="([A-Z0-9_]+)"[^>]*?namelocatag="@SPELLS_([A-Z0-9_]+)"/g
+    const xmlText = readFileSync(spellsXml, 'utf8')
+    for (let m = TAG.exec(xmlText); m; m = TAG.exec(xmlText)) {
+      const [, spell = '', key = ''] = m
+      const name = names[key]
+      if (!names[spell] && name) names[spell] = name
+    }
+  }
   mkdirSync(NAMES_DIR, { recursive: true })
   const sorted = Object.fromEntries(Object.entries(names).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(join(NAMES_DIR, SPELL_NAMES_FILE), `${JSON.stringify(sorted, null, 1)}\n`)
   console.log(`OK: ${Object.keys(sorted).length} nomes de spells em PT-BR.`)
+
+  // Items by base name (no tier): "Queda Santa do Ancião" (T8) -> "Queda Santa"
+  const ITEM = /<tu tuid="@ITEMS_T[1-8]_([A-Z0-9_]+)">([\s\S]*?)<\/tu>/g
+  const TIER = / d[oa] (Iniciante|Novato|Aprendiz|Adepto|Perito|Mestre|Grão-mestre|Ancião)$/
+  const items: Record<string, string> = {}
+  for (let m = ITEM.exec(xml); m; m = ITEM.exec(xml)) {
+    const [, base = '', body = ''] = m
+    if (items[base] || base.endsWith('_DESC')) continue
+    const name = PT.exec(body)?.[1]?.trim()
+    if (name) items[base] = decode(name).replace(TIER, '')
+  }
+  const sortedItems = Object.fromEntries(Object.entries(items).sort(([a], [b]) => a.localeCompare(b)))
+  writeFileSync(join(NAMES_DIR, ITEM_NAMES_FILE), `${JSON.stringify(sortedItems, null, 1)}\n`)
+  console.log(`OK: ${Object.keys(sortedItems).length} nomes de itens em PT-BR.`)
+
+  // Map names by cluster id (the game shows them in English in every language)
+  const worldFile = join(GENERATED_DIR, 'raw', 'world.xml')
+  if (!existsSync(worldFile) || force) {
+    const res = await fetch(WORLD)
+    if (!res.ok) throw new Error(`world.xml: HTTP ${res.status}`)
+    writeFileSync(worldFile, await res.text())
+  }
+  const CLUSTER = /<cluster id="([^"]+)"[^>]*?displayname="([^"]*)"/g
+  const world = readFileSync(worldFile, 'utf8')
+  const clusters: Record<string, string> = {}
+  for (let m = CLUSTER.exec(world); m; m = CLUSTER.exec(world)) if (m[1] && m[2]) clusters[m[1]] = decode(m[2])
+  writeFileSync(
+    join(NAMES_DIR, CLUSTER_NAMES_FILE),
+    `${JSON.stringify(clusters)}
+`,
+  )
+  console.log(`OK: ${Object.keys(clusters).length} nomes de mapas.`)
 }
 
 function decode(text: string): string {

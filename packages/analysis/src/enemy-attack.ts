@@ -121,6 +121,8 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
   const sequence: Entry[] = []
   const open = new Map<string, Entry>()
   for (const h of hits) {
+    // the order of their skills: auto attacks and damage reflected by their armor are not skills used
+    if (h.origin === 'reflect' || h.spellInfo.name === 'AUTO_ATTACK') continue
     const p = (h.causerEntity as { player: Player }).player
     const spell = rootOf(p, h.spellInfo.name)
     const key = `${p.name}|${spell}`

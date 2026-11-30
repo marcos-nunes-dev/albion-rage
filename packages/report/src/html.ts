@@ -87,6 +87,12 @@ const searchKey = (name: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 const rowAttrs = (name: string, severity: number) => ` data-player="${esc(searchKey(name))}" data-sev="${severity}"`
+/** An enemy engage dealing less than this to us, with nobody dead, barely touched us. */
+const LOW_IMPACT_DAMAGE = 1000
+/** "1 aliado atingido" / "3 aliados atingidos". */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+/** The anchor label when no anchor player used their skill (see evaluate.ts). */
+const NO_ANCHOR = 'primeira skill do drop'
 const FILTER_EMPTY = '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p>'
 
 /** Display names (PT-BR) of the spells of the report being rendered (set by renderReport). */
@@ -169,7 +175,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   ${fights.length ? fights.map((b, i) => renderBattle(b, i)).join('\n') : emptyState(report)}
   ${quiet.length ? `<p class="quiet">Sem combate entre jogadores em: ${quiet.map((b) => `mapa ${esc(b.cluster ?? '?')} (${b.durationSeconds}s)`).join(' · ')}.</p>` : ''}
   ${sourcesNote(sources)}
-  <footer class="foot">Dados do jogo ${esc(report.gameDataVersion)} · CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
+  <footer class="foot" title="dados do jogo ${esc(report.gameDataVersion)}">CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
 </main>
 <script type="application/json" id="report-data">${json(data)}</script>
 <script>${options.echartsSource ?? echarts()}</script>
@@ -208,7 +214,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   return `<section class="battle reveal">
   <div class="hero">
     <div class="hero-main">
-      <p class="eyebrow">Mapa ${esc(b.cluster ?? '?')} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)}</p>
+      <p class="eyebrow">${b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)}</p>
       <h1>${opponents.length ? `vs ${esc(opponents.join(', '))}` : 'Luta'} <span class="dim">${duration(b.durationSeconds)}</span></h1>
       <ul class="meta">
         <li><b>${ours.length}</b> aliados</li>
@@ -224,7 +230,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
     </div>
   </div>
 
-  ${fightSummary(phases, ours)}
+  ${fightSummary(phases, b)}
 
   <div class="panel rhythm">
     <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">clique numa fase para abrir o detalhe</p></div>
@@ -239,40 +245,45 @@ function renderBattle(b: BattleSummary, bi: number): string {
 </section>`
 }
 
-/** The verdict a caller reads first: did the drops convert, what did it cost, which phases a session signal confirmed. */
-function fightSummary(phases: PhaseReport[], ours: PlayerReport[]): string {
+/** The score of the fight, then how our drops did: kills and deaths, damage and healing on both sides. */
+function fightSummary(phases: PhaseReport[], b: BattleSummary): string {
   const drops = phases.filter((p) => p.attack)
-  if (!drops.length && !phases.some((p) => p.defense)) return ''
-  const kills = drops.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0)
-  const downs = drops.reduce((n, p) => n + (p.attack?.followUp.knockdowns ?? 0), 0)
-  const damage = drops.reduce((n, p) => n + (p.attack?.damage ?? 0), 0)
+  if (!b.players.length) return ''
+  const ours = b.players.filter((p) => p.friendly)
+  const theirs = b.players.filter((p) => !p.friendly)
+  const sum = (list: PlayerReport[], f: (m: PlayerReport['metrics']) => number) => list.reduce((n, p) => n + f(p.metrics), 0)
+  const falls = b.falls ?? []
+  // older reports have no falls: fall back on the players' counts
+  const kills = b.falls ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(theirs, (m) => m.deaths)
+  const deaths = b.falls ? falls.filter((f) => f.ours && f.type === 'death').length : sum(ours, (m) => m.deaths)
+  // some modes have no knockdowns at all: then "0 derrubados" would only mislead
+  const knockdowns = falls.some((f) => f.type === 'knockdown') || b.players.some((p) => p.metrics.knockedDown > 0)
+  const dealt = sum(ours, (m) => m.damageToPlayers)
+  const taken = sum(theirs, (m) => m.damageToPlayers)
+  const healed = sum(ours, (m) => m.healing)
+  const overheal = sum(ours, (m) => m.overhealing)
+  const theirHeal = sum(theirs, (m) => m.healing)
   const converted = drops.filter((p) => (p.attack?.followUp.kills ?? 0) + (p.attack?.followUp.knockdowns ?? 0) > 0).length
-  const ourDeaths = ours.reduce((n, p) => n + p.metrics.deaths, 0)
-  const ourDowns = ours.filter((p) => p.metrics.knockedDown > 0)
-  const verdict: { text: string; tone: Tone } = !drops.length
-    ? { text: 'só defendemos', tone: 'neutral' }
-    : converted === 0
-      ? { text: 'os drops não converteram', tone: 'bad' }
-      : {
-          text: `${converted} de ${drops.length} drops converteram`,
-          tone: converted < drops.length / 3 ? 'bad' : converted < drops.length / 2 ? 'warn' : 'good',
-        }
-  const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)} k` : String(Math.round(n)))
+  const verdict: { text: string; tone: Tone } =
+    kills > deaths
+      ? { text: 'vencemos a troca', tone: 'good' }
+      : kills === deaths
+        ? { text: 'troca empatada', tone: 'warn' }
+        : { text: 'perdemos a troca', tone: 'bad' }
+  const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)))
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const share = healed + overheal ? Math.round((overheal / (healed + overheal)) * 100) : 0
   return `<div class="summary-strip tone-${verdict.tone}">
-    <div class="summary-verdict"><span class="label">Resumo da luta</span><b>${esc(verdict.text)}</b></div>
+    <div class="summary-verdict"><span class="label">Resumo da luta</span><b>${esc(verdict.text)}</b><span class="score">${kills} × ${deaths}</span></div>
     <ul class="summary-facts">
-      <li><b>${plural(drops.length, 'drop', 'drops')}</b> · ${plural(downs, 'derrubado', 'derrubados')} · ${plural(kills, 'abate', 'abates')} em 5 s · ${k(damage)} de dano</li>
-      <li>Nossas perdas: <b>${plural(ourDeaths, 'morte', 'mortes')}</b> · ${plural(ourDowns.length, 'derrubado', 'derrubados')}${
-        ourDowns.length
-          ? ` <span class="dim">(${esc(
-              ourDowns
-                .map((p) => p.name)
-                .slice(0, 4)
-                .join(', '),
-            )}${ourDowns.length > 4 ? '…' : ''})</span>`
+      <li><b>${plural(kills, 'abate', 'abates')}</b> · <b>${plural(deaths, 'morte', 'mortes')}</b> nossas</li>
+      <li>Dano: <b>${k(dealt)}</b> causado · <b>${k(taken)}</b> recebido</li>
+      <li>Cura: <b>${k(healed)}</b> nossa${overheal ? ` <span class="dim">(+${k(overheal)} de overheal, ${share}%)</span>` : ''} · <b>${k(theirHeal)}</b> deles</li>
+      ${
+        drops.length
+          ? `<li>${plural(drops.length, 'drop nosso', 'drops nossos')} · ${converted} ${converted === 1 ? 'converteu' : 'converteram'} <span class="dim">(${knockdowns ? 'derrubou ou abateu' : 'abateu'} alguém em 5 s)</span></li>`
           : ''
-      }</li>
+      }
     </ul>
   </div>`
 }
@@ -348,7 +359,8 @@ function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] }
   const d = p.defense
   const dead = d?.survival.filter((s) => s.died).map((s) => s.name) ?? []
   return {
-    tone: dead.length ? 'bad' : d?.ourPlayersHit ? 'warn' : 'good',
+    // an engage that barely touched us (little damage, nobody dead) is grey: it is not a fight to study
+    tone: dead.length ? 'bad' : (d?.damageTaken ?? 0) < LOW_IMPACT_DAMAGE ? 'neutral' : 'warn',
     short: dead.length ? `${dead.length}†` : '',
     facts: d
       ? [
@@ -395,13 +407,15 @@ function renderPhase(
   }
   // Roles set in the session are only hints: the report never says whose signal confirmed a phase.
   const confidence =
-    p.confidence === 'confirmed'
-      ? '<span class="conf conf-call" title="Um sinal da sessão coincidiu com a rajada">Confirmado</span>'
-      : p.attack
-        ? '<span class="conf conf-auto" title="Detectado pela rajada do grupo">Auto</span>'
-        : ''
+    p.confidence === 'confirmed' ? '<span class="conf conf-call" title="Um sinal da sessão coincidiu com a rajada">Confirmado</span>' : ''
   if (p.defense)
-    facts.push(`${new Set(p.defense.enemies.map((e) => e.name)).size} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
+    facts.push(
+      `${count(new Set(p.defense.enemies.map((e) => e.name)).size, 'inimigo', 'inimigos')} no engage · ${count(p.defense.ourPlayersHit, 'aliado atingido', 'aliados atingidos')}${
+        p.defense.damageTaken < LOW_IMPACT_DAMAGE && !p.defense.survival.some((x) => x.died)
+          ? ' · <span class="dim">sem impacto</span>'
+          : ''
+      }`,
+    )
 
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
@@ -422,10 +436,6 @@ function renderPhase(
   </div>
 </details>`
 }
-
-/** "atrasado" → "atrasados" for counts above one (first word only: "fora de ordem" stays). */
-const PLURAL: Record<string, string> = { atrasado: 'atrasados', 'não usou': 'não usaram', 'usou e errou': 'usaram e erraram' }
-const plural = (label: string, n: number) => (n > 1 ? (PLURAL[label] ?? label) : label)
 
 function problemChips(p: PhaseReport): { count: number; html: string } {
   const counts = new Map<string, { n: number; tone: Tone }>()
@@ -450,9 +460,7 @@ function problemChips(p: PhaseReport): { count: number; html: string } {
   const count = [...counts.values()].reduce((s, c) => s + c.n, 0)
   return {
     count,
-    html: [...counts]
-      .map(([label, c]) => `<span class="badge tone-${c.tone}">${c.n} ${esc(plural(label.toLowerCase(), c.n))}</span>`)
-      .join(''),
+    html: [...counts].map(([label, c]) => `<span class="badge tone-${c.tone}">${esc(label)}${c.n > 1 ? ` ×${c.n}` : ''}</span>`).join(''),
   }
 }
 
@@ -480,13 +488,15 @@ function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string 
     })
     .join('')
   return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}<span class="hint">${
-    a.anchorMode === 'start'
-      ? `âncora abre o drop (${esc(a.anchorLabel ?? '')}): o resto cai logo depois`
-      : `âncora fecha o drop (${esc(a.anchorLabel ?? '')}): o resto cai antes`
+    a.anchorLabel === NO_ANCHOR
+      ? 'ninguém da âncora da comp usou a skill: tempos medidos a partir da primeira skill do drop'
+      : a.anchorMode === 'start'
+        ? `âncora abre o drop (${esc(a.anchorLabel ?? '')}): o resto cai logo depois`
+        : `âncora fecha o drop (${esc(a.anchorLabel ?? '')}): o resto cai antes`
   }</span></div>
   ${enemyDefenseLine(a)}
   <div class="viz">
-    <figure class="panel-inset"><figcaption>Timeline do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = âncora (${esc(a.anchorLabel ?? 'âncora da comp')}) · faixa = tarde demais</span></figcaption>
+    <figure class="panel-inset"><figcaption>Linha do tempo do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = âncora (${esc(a.anchorLabel ?? 'âncora da comp')}) · faixa = tarde demais</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></div></figure>
     <figure class="panel-inset"><figcaption>Miras <span class="hint">✦ ponto do drop (${a.referenceSource === 'anchor' ? `mira da âncora (${esc(a.anchorLabel ?? '')})` : 'centro das miras'}) · tracejado = 6 m · ▲ na borda = mirou longe</span></figcaption>
       <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
@@ -509,7 +519,12 @@ function enemyDefenseLine(a: AttackReport): string {
 function renderDefense(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
   const groups = d.groups
     .filter((g) => d.players.some((p) => p.role === g.role))
-    .map((g) => `<span class="badge tone-${g.ok ? 'good' : 'warn'}">${esc(g.label)}: ${g.together}/${g.required} juntos</span>`)
+    .map(
+      (g) =>
+        `<span class="badge tone-${g.ok ? 'good' : 'warn'}">${esc(g.label)}: ${
+          g.required <= 1 ? (g.together ? 'usada' : 'não usada') : `${g.together} de ${g.required} juntas`
+        }</span>`,
+    )
     .join('')
   const guilds = [...new Set(d.enemies.map((e) => e.guild))].join(', ') || '?'
   if (!d.players.length) {
@@ -595,7 +610,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
   const unseen = a.sequence.filter((e) => !e.damage).length
   return `<details class="enemy-attack"><summary>Ataque inimigo <span class="hint">${a.sequence.length} skills em ordem · ${a.byEnemy.length} inimigos causaram dano · ${a.deaths.length} mortes</span></summary>
   <div class="enemy-attack-grid">
-    <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">0 = início do engage${unseen ? ` · dano — = cast visto, acerto fora da visão do gravador` : ''}</span></figcaption>
+    <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">0 = início do engage${unseen ? ' · dano — = nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)' : ''} · ataques básicos ficam de fora</span></figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Inimigo</th><th>Skill</th><th class="num">Dano</th><th class="num">Aliados</th></tr></thead>
         <tbody>${sequence}</tbody></table></div></figure>
@@ -642,7 +657,7 @@ function survivalTable(d: DefenseReport): string {
       : s.knockedDown
         ? '<span class="badge tone-warn">Derrubado</span>'
         : '<span class="badge tone-good">Sobreviveu</span>'
-  return `<figure class="panel-inset survival"><figcaption>Sobrevivência no engage <span class="hint">${rows.filter((s) => s.hit).length} atingidos · ${used} tomaram poção · momento relativo ao engage</span></figcaption>
+  return `<figure class="panel-inset survival"><figcaption>Sobrevivência no engage <span class="hint">${count(rows.filter((s) => s.hit).length, 'atingido', 'atingidos')} · ${count(used, 'tomou', 'tomaram')} poção · momento relativo ao engage</span></figcaption>
   <div class="table-scroll"><table class="grid-table compact">
     <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th class="num">${c.label}</th>`).join('')}<th>Resultado</th></tr></thead>
     <tbody>${rows
