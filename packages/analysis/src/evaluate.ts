@@ -98,6 +98,8 @@ export interface AttackEvaluation {
   sequence: DropUse[]
   /** Where the enemies were when the drop landed: hit by it or not, fell after it. */
   enemies: DropEnemy[]
+  /** Crowd control and purges on the enemies around the drop, from skills other than the drop skills. */
+  setup: DropSetup[]
   /**
    * Every skill each player of the drop used around it (Q, W, armor, helmet, boots, potion…), in
    * time order: the whole combo before and after their drop skill. Per player name.
@@ -253,7 +255,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const opened = landed.length ? Math.min(...landed) : burst.start
   const results: AttackResult[] = []
   for (const p of present) {
-    const role = p.attackRole
+    const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
     const action = firstAction.get(p.name)
     if (!action) {
@@ -350,6 +352,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
     followUp: fu,
     sequence,
+    setup: dropSetup(burst, world, gd, sequence),
     combos: dropCombos(burst, world, sequence),
     enemies: dropEnemies(world, sequence, fu),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
@@ -589,7 +592,7 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
 function roleOrder(results: AttackResult[]): AttackEvaluation['roleOrder'] {
   const groups = new Map<string, { role: AttackRole; times: number[] }>()
   for (const r of results) {
-    if (r.effectT == null) continue
+    if (r.effectT == null || r.role.id.startsWith(AUTO_ROLE)) continue
     const group = groups.get(r.role.id) ?? { role: r.role, times: [] }
     group.times.push(r.effectT)
     groups.set(r.role.id, group)
@@ -972,6 +975,85 @@ function describeReach(r: Reach, gd: GameData): string {
     parts.push(r.boots ? `${boots} ${Math.round(r.boots)} m` : r.bootsState === 'cooldown' ? `${boots} em recarga` : `${boots} 0 m`)
   }
   return parts.join(' + ')
+}
+
+/** Ids of the roles given to allies outside the comp (autoAttackRole). */
+const AUTO_ROLE = 'auto:'
+
+/**
+ * An ally outside the comp who carries a damage or front-line weapon is still expected to drop with
+ * their E (healers and supports are not): judged like the comp's roles, labeled as outside it.
+ */
+function autoAttackRole(p: Player): AttackRole | null {
+  const kind = weaponRole(p.equipment[0]?.base)
+  if (kind !== 'Dano' && kind !== 'Tanque / engage') return null
+  return {
+    id: `${AUTO_ROLE}${kind}`,
+    label: `${kind} (fora da comp)`,
+    color: '#8a8f99',
+    match: { weapons: [], items: [] },
+    drop: { slots: ['E'], spells: [], any: false },
+    order: 99,
+  }
+}
+
+/** Setup: crowd control and purges on the enemies from this long before the drop's first cast… */
+const SETUP_BEFORE_MS = 3000
+/** …to this long after its end. */
+const SETUP_AFTER_MS = 2000
+/** Skills that strip the enemy's buffs (Holy dispel, purges). */
+const PURGE_SPELL = /PURGE|DISPEL/
+
+export interface DropSetup {
+  player: Player
+  /** The caster's skill (its loadout name). */
+  spell: string
+  /** First time it landed on an enemy. */
+  t: number
+  /** What it did: a crowd control type (stun, root, silence, knockback, pull…) or 'purge'. */
+  effect: string
+  enemies: string[]
+}
+
+/**
+ * The setup of a drop: crowd control and purges our players put on enemies around it (a stun so they
+ * cannot defend, a silence, a pull, their buffs stripped) from any skill but the drop skill already in
+ * the sequence. Players who only set up (no drop skill) count too.
+ */
+function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]): DropSetup[] {
+  const from = burst.start - SETUP_BEFORE_MS
+  const to = burst.end + SETUP_AFTER_MS
+  const dropSpell = new Map<string, string[]>()
+  for (const x of sequence) dropSpell.set(x.player.name, [...(dropSpell.get(x.player.name) ?? []), x.spell])
+  const rootOf = (p: Player, spell: string) =>
+    p.loadout
+      .filter((i) => i > 0)
+      .map((i) => gd.spell(i).name)
+      .find((n) => inFamily(spell, n)) ?? spell
+  const out = new Map<string, DropSetup & { set: Set<string> }>()
+  const mark = (caster: Player, name: string, t: number, enemy: Player) => {
+    const cc = gd.spellEffects(name).cc
+    const effect = cc.length ? (cc[0] as [string, number])[0] : PURGE_SPELL.test(name) ? 'purge' : null
+    if (!effect) return
+    const spell = rootOf(caster, name)
+    if ((dropSpell.get(caster.name) ?? []).some((d) => inFamily(spell, d) || inFamily(d, spell))) return
+    const key = `${caster.name}|${spell}`
+    const e = out.get(key) ?? { player: caster, spell, t, effect, enemies: [], set: new Set<string>() }
+    e.t = Math.min(e.t, t)
+    e.set.add(enemy.name)
+    out.set(key, e)
+  }
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || !c.casterEntity.player.friendly) continue
+    if (c.targetEntity?.kind === 'player' && !c.targetEntity.player.friendly)
+      mark(c.casterEntity.player, c.spellInfo.name, c.t, c.targetEntity.player)
+  }
+  for (const h of between(world.hits, from, to)) {
+    if (!h.spellInfo || h.causerEntity?.kind !== 'player' || !h.causerEntity.player.friendly) continue
+    if (h.targetEntity?.kind === 'player' && !h.targetEntity.player.friendly)
+      mark(h.causerEntity.player, h.spellInfo.name, h.t, h.targetEntity.player)
+  }
+  return [...out.values()].map(({ set, ...e }) => ({ ...e, enemies: [...set] })).sort((a, b) => a.t - b.t)
 }
 
 /** CC on the engage's casters this long after it opened stops it (or its follow-up). */

@@ -34,6 +34,17 @@ const USED = { label: 'Usou', tone: 'good' as Tone, severity: 0 }
 export const attackStatusOf = (status: string) =>
   status === 'ok' || status === 'late' || status === 'early' || status === 'anchor' ? USED : statusOf(status)
 
+/** Crowd control and purge, as callers say them. */
+export const EFFECT_LABELS: Record<string, string> = {
+  stun: 'stun',
+  root: 'root',
+  silence: 'silêncio',
+  knockback: 'empurrão',
+  pull: 'puxão',
+  forcedmovement: 'deslocamento',
+  purge: 'purge',
+}
+
 /** In a defense there is no order to break: early means before the engage. */
 export const DEFENSE_LABELS: Partial<Record<DefenseStatus, string>> = { early: 'Antes do engage' }
 

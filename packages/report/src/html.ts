@@ -17,7 +17,7 @@ import {
 import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
 import { CLIENT_JS } from './client'
 import { clock, date, duration, esc, json, signed } from './format'
-import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
+import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, EFFECT_LABELS, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
 import { CSS } from './styles'
 /** What the report says about each input file (CLI inputs fit it as they are). */
 export interface ReportSource {
@@ -153,7 +153,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 
   // the order of the weapon roles (analysis/weapon-roles.ts), for the page script
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
-  Object.assign(data, { weaponRoles: WEAPON_ROLES, status: STATUS, defenseLabels: DEFENSE_LABELS })
+  Object.assign(data, { weaponRoles: WEAPON_ROLES, status: STATUS, defenseLabels: DEFENSE_LABELS, effectLabels: EFFECT_LABELS })
   return `<!doctype html>
 <html lang="pt-BR" data-theme="dark">
 <head>
@@ -451,11 +451,13 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
   const fu = a.followUp
   const uses = a.sequence ?? []
   const lanes = new Set(uses.map((x) => x.name)).size
-  const picks = uses.map((x) => x.name)
+  const picks = [...uses.map((x) => x.name), ...(a.setup ?? []).map((x) => x.name)]
+  const setupOnly = new Set((a.setup ?? []).map((x) => x.name).filter((n) => !uses.some((u) => u.name === n))).size
   return `<div class="phase-summary">
     ${fact('Funções, na ordem em que caíram', `<span class="ps-order">${order || '—'}</span>`, '', true)}
     ${fact('Inimigos atingidos', String(a.enemiesHit))}
     ${fact('Dano', dmg(a.damage), a.spread80 != null ? `80% das miras em ${a.spread80.toFixed(1)} m` : '')}
+    ${setupFact(a)}
     ${fact('Em 5 s', fu.kills || fu.knockdowns ? [fu.kills ? count(fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : '<span class="dim">ninguém caiu</span>')}
     ${enemyDefenseFact(a)}
   </div>
@@ -467,6 +469,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
           '<span class="legend-icon small"></span>',
           'as outras skills que ele usou em volta do drop (Q, W, armadura, capacete, bota, poção), com a tecla',
         ],
+        ['<span class="legend-icon setup"></span>', 'setup: CC ou purge que ele pôs nos inimigos (colorido, com o efeito embaixo)'],
         ['<span class="legend-icon faded"></span>', 'não acertou ninguém (ou acertou fora da visão de quem gravava)'],
         ['◇┄', 'cast: de quando ele começou até a skill cair'],
         ['<span class="t-good">■</span>', 'defesa inimiga queimada antes do drop'],
@@ -475,7 +478,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
       ],
       '0 = primeira skill do drop. Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
     )}</figcaption>
-      <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + 1}" role="img" aria-label="O drop, skill a skill"></div></div></figure>
+      <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + setupOnly + 1}" role="img" aria-label="O drop, skill a skill"></div></div></figure>
     <figure class="panel-inset"><figcaption>Miras e inimigos ${playerPick(id, picks)} ${legend(
       [
         [
@@ -537,6 +540,8 @@ const distFrom = (p: [number, number] | null, center: [number, number] | null) =
 function attackTables(a: AttackReport, players: Map<string, PlayerReport>): string {
   const sequence = a.sequence ?? []
   const absent = a.players.filter((r) => r.castMs == null && r.status !== 'anchor')
+  const setup = a.setup ?? []
+  const setupOf = (name: string) => setup.filter((x) => x.name === name)
   if (!sequence.length && !absent.length) return ''
   const ref = Math.min(...sequence.map((e) => e.effectMs ?? e.castMs))
   const row = new Map(a.players.map((r) => [r.name, r]))
@@ -562,14 +567,36 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       return `<tr${rowAttrs(r.name, v.order === 0 ? ERROR_SEVERITY : 1)}><td>${whoCell(r.name, null, players, 18)}</td><td class="dim">${esc(r.roleLabel)}</td>
         <td>${r.cooldown ? (COOLDOWN_STATE[r.cooldown.state] ?? '?') : '—'}</td>
         <td class="num">${r.distance == null ? '<span class="dim">não vista</span>' : `${r.distance.toFixed(1)} m`}</td><td class="num">${reach}</td>
-        <td><span class="badge tone-${v.tone}" title="${esc(r.issues.join(' · '))}">${esc(v.label)}</span></td></tr>`
+        <td><span class="badge tone-${v.tone}" title="${esc(r.issues.join(' · '))}">${esc(v.label)}</span>${
+          setupOf(r.name).length
+            ? `<div class="sub">fez setup: ${setupOf(r.name)
+                .map((x) => `${esc(spellName(x.spell))} (${esc(effectLabel(x.effect))})`)
+                .join(', ')}</div>`
+            : ''
+        }</td></tr>`
     })
+    .join('')
+  const setupRows = setup
+    .map(
+      (
+        x,
+      ) => `<tr${rowAttrs(x.name, 0)}><td class="num mono">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
+        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : 'fora da comp'}</td></tr>`,
+    )
     .join('')
   return `<div class="attack-tables">
     <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">momento a partir da primeira skill do drop · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos</span></figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Jogador</th><th>Skill</th><th>Função</th><th class="num">Inimigos</th><th class="num">Dano</th><th class="num">Dist.</th></tr></thead>
         <tbody>${seqRows}</tbody></table>${FILTER_EMPTY}</div></figure>
+    ${
+      setupRows
+        ? `<figure class="panel-inset"><figcaption>Setup do drop <span class="hint">CC e purge nos inimigos de 3 s antes do drop até 2 s depois dele, com skills que não são a de drop (o stun, o silêncio, o puxão, os buffs tirados) · inimigos: passe o mouse para ver quem</span></figcaption>
+      <div class="table-scroll"><table class="grid-table compact sequence">
+        <thead><tr><th class="num">Momento</th><th>Jogador</th><th>Skill</th><th>Efeito</th><th class="num">Inimigos</th><th>Função</th></tr></thead>
+        <tbody>${setupRows}</tbody></table>${FILTER_EMPTY}</div></figure>`
+        : ''
+    }
     ${
       absentRows
         ? `<figure class="panel-inset"><figcaption>Quem não dropou <span class="hint">distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta</span></figcaption>
@@ -579,6 +606,18 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
         : ''
     }
   </div>`
+}
+
+const effectLabel = (e: string) => EFFECT_LABELS[e] ?? e
+
+/** The drop's setup in one fact: how many players put CC or purges on how many enemies. */
+function setupFact(a: AttackReport): string {
+  const setup = a.setup ?? []
+  if (!setup.length) return fact('Setup', '<span class="dim">nenhum CC fora do drop</span>')
+  const players = new Set(setup.map((x) => x.name)).size
+  const enemies = new Set(setup.flatMap((x) => x.enemies)).size
+  const kinds = [...new Set(setup.map((x) => effectLabel(x.effect)))].join(', ')
+  return fact('Setup', `${count(players, 'jogador', 'jogadores')}`, `${kinds} em ${count(enemies, 'inimigo', 'inimigos')}`)
 }
 
 /** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */

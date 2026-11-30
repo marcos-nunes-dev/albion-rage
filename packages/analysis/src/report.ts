@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.25'
+export const ANALYSIS_VERSION = '2026-11-30.26'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -186,6 +186,8 @@ export interface AttackReport {
     distance?: number | null
     reach?: Reach | null
   }[]
+  /** CC and purges our players put on enemies around the drop (not the drop skills), ms from the phase start (absent in older reports). */
+  setup?: { name: string; spell: string; castMs: number; effect: string; enemies: string[]; role: string | null }[]
   /** Where the enemies were when the drop landed (absent in older reports). */
   enemies?: { name: string; guild: string; position: Vec2; approx: boolean; hitBy: number[]; fell: 'death' | 'knockdown' | null }[]
   /** Every skill each player of the drop used around it (their combo), ms from the phase start (absent in older reports). */
@@ -727,6 +729,14 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         },
       })),
       enemies: attack.enemies,
+      setup: attack.setup.map((x) => ({
+        name: x.player.name,
+        spell: x.spell,
+        castMs: Math.round(x.t - phase.start),
+        effect: x.effect,
+        enemies: x.enemies,
+        role: x.player.attackRole?.label ?? null,
+      })),
       combos: Object.fromEntries(
         [...attack.combos].map(([name, list]) => [name, list.map((c) => ({ spell: c.spell, castMs: Math.round(c.t - phase.start) }))]),
       ),

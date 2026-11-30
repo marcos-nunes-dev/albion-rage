@@ -297,7 +297,8 @@ export const CLIENT_JS = String.raw`
     const landedAt = (e) => (e.effectMs != null ? e.effectMs : e.castMs);
     const ref = Math.min(...all.map(landedAt));
     const order = new Map(all.map((e, i) => [e, i + 1]));
-    const names = [...new Set(uses.map((e) => e.name))];
+    const setup = (a.setup || []).filter((x) => nameMatches(norm(x.name)) && (!only || x.name === only));
+    const names = [...new Set(uses.map((e) => e.name).concat(setup.map((x) => x.name)))];
     const lanes = [{ name: 'Inimigos', status: '' }].concat(names.map((n) => ({ name: n, status: '', tone: uses.some((e) => e.name === n && e.role) ? '' : 'muted' })));
     el.style.setProperty('--lanes', lanes.length);
     const points = [], links = [], icons = [];
@@ -321,11 +322,22 @@ export const CLIENT_JS = String.raw`
     for (const name of names) for (const c of (a.combos || {})[name] || []) {
       const at = c.castMs - ref;
       if (uses.some((e) => e.name === name && Math.abs(e.castMs - c.castMs) < 80)) continue;
+      // a setup skill is drawn as setup (in color) instead
+      if (setup.some((x) => x.name === name && x.spell === c.spell && Math.abs(x.castMs - c.castMs) < 2000)) continue;
       const key = keyOf(phase.gear[name], c.spell);
       combo.push({ value: [at, name], tip: card(phase.gear, name, c.spell, ['usou ' + fmtMs(at) + (key ? ' · tecla ' + h(key) : '')]),
         symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(c.spell) + '.png?size=32', symbolSize: COMBO_ICON,
         label: { show: !!key, formatter: key || '', position: 'bottom', distance: 1, fontSize: 9, fontWeight: 700, color: t.text3, fontFamily: t.font } });
       points.push({ lane: name, x: at, kind: 'none' });
+    }
+    // the setup: CC or purge on enemies from skills other than the drop skill, in color with its effect
+    for (const x of setup) {
+      const at = x.castMs - ref;
+      const effect = (data.effectLabels || {})[x.effect] || x.effect;
+      combo.push({ value: [at, x.name], tip: card(phase.gear, x.name, x.spell, ['setup · ' + h(effect) + ' em ' + x.enemies.map(h).join(', ') + ' · ' + fmtMs(at)]),
+        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(x.spell) + '.png?size=40', symbolSize: 18,
+        label: { show: true, formatter: effect, position: 'bottom', distance: 1, fontSize: 9, fontWeight: 700, color: t.warn, fontFamily: t.font } });
+      points.push({ lane: x.name, x: at, kind: 'none' });
     }
     // enemy defenses: offsets are from our first hit
     const hits = all.filter((e) => e.effectMs != null).map((e) => e.effectMs);
