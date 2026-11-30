@@ -7,7 +7,7 @@ names/minimaps/<cluster>.png (north up, row 0 = the zone's max y) and names/mini
 ({cluster: [originX, originY, width, height]} in world meters).
 
   pip install pycryptodome UnityPy numpy pillow
-  python scripts/minimaps.py [cluster ids...]      # default: every open-world zone (WRL)
+  python scripts/minimaps.py [cluster ids...]      # default: every zone with a terrain texture
 
 The game's data files are DES-encrypted, gzip-compressed XML (the same scheme ao-bin-dumps decodes).
 """
@@ -170,7 +170,8 @@ def stamp_collision(grid, origin, tiles, items, bx, bz, bdeg):
 
 
 # Tiles named for what they are, drawn over the terrain: kind -> name pattern
-FEATURES = {'road': re.compile(r'ROAD'), 'water': re.compile(r'^(?!.*PUDDLE).*(WATER|RIVER|LAKE|POND)')}
+# (roads: the biomes' road and street overlays; Avalon's ROADS_* tiles are its whole ground)
+FEATURES = {'road': re.compile(r'_ROAD_(ROAD|STREET)'), 'water': re.compile(r'^(?!.*PUDDLE).*(WATER|RIVER|LAKE|POND)')}
 
 
 def stamp_features(layers, origin, tiles, items, bx, bz, bdeg):
@@ -287,7 +288,7 @@ def zone(cluster_file, tex, tiles, templates):
 def main():
     wanted = set(sys.argv[1:])
     files = sorted(f for f in os.listdir(os.path.join(GD, 'cluster')) if f.endswith('.cluster.bin'))
-    files = [f for f in files if f.split('_')[0] in wanted] if wanted else [f for f in files if '_WRL_' in f]
+    files = [f for f in files if f.split('_')[0] in wanted] if wanted else files
     print(f'{len(files)} zonas', flush=True)
     tex, tiles, templates = textures(), Tiles(), Templates()
     os.makedirs(OUT, exist_ok=True)
