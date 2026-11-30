@@ -20,6 +20,7 @@ export const CLIENT_JS = String.raw`
   // labels and tones of each status come with the data (labels.ts)
   const STATUS = Object.fromEntries(Object.entries(data.status).map((e) => [e[0], e[1].label]));
   const withTone = (tone) => new Set(Object.keys(data.status).filter((k) => data.status[k].tone === tone));
+  const DEFENSE_STATUS = Object.assign({}, STATUS, data.defenseLabels || {});
   const MUTED = withTone('neutral');
   const BAD = withTone('bad');
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
@@ -257,7 +258,7 @@ export const CLIENT_JS = String.raw`
         }).join('') });
     }
     for (const r of rows) {
-      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + STATUS[r.status]]) });
+      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + DEFENSE_STATUS[r.status]]) });
     }
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }

@@ -26,6 +26,14 @@ export const ERROR_SEVERITY = 2
 
 export const statusOf = (status: string) => STATUS[status as AttackStatus] ?? { label: status, tone: 'neutral' as Tone, severity: 0 }
 
+/** In a defense there is no order to break: early means before the engage. */
+export const DEFENSE_LABELS: Partial<Record<DefenseStatus, string>> = { early: 'Antes do engage' }
+
+export const defenseStatusOf = (status: string) => {
+  const s = statusOf(status)
+  return { ...s, label: DEFENSE_LABELS[status as DefenseStatus] ?? s.label }
+}
+
 export const KIND: Record<string, { label: string; plural: string; icon: string }> = {
   attack: { label: 'Ataque', plural: 'Ataques', icon: 'sword' },
   counter: { label: 'Contra-drop', plural: 'Contra-drops', icon: 'counter' },

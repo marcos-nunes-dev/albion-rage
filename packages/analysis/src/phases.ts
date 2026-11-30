@@ -15,6 +15,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
+import { inFamily } from './util'
 import { type Cast, dropSpells, type Hit, isDropSpell, type Mark, type Player, parentCasts, type World } from './world'
 
 export type Side = 'ours' | 'theirs'
@@ -181,7 +182,7 @@ function isPlayerVsPlayer(h: Hit): boolean {
 export function majorActions(world: World, gd: GameData, comp: Comp): MajorAction[] {
   const effectWindow = comp.detection.effectWindowMs
   const engageSpells = comp.detection.engageSpells
-  const isEngage = (name: string) => engageSpells.some((e) => name === e || name.startsWith(`${e}_`))
+  const isEngage = (name: string) => engageSpells.some((e) => inFamily(name, e))
   const out: MajorAction[] = []
   const effectsByCaster = new Map<string, Effect[]>()
 
@@ -205,7 +206,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
   // a nature staff) never hits an enemy and is not part of a drop.
   const hurting = new Set<string>()
   for (const list of effectsByCaster.values()) for (const e of list) hurting.add(e.spell.name)
-  const offensive = (name: string) => hurting.has(name) || [...hurting].some((n) => n.startsWith(`${name}_`))
+  const offensive = (name: string) => hurting.has(name) || [...hurting].some((n) => inFamily(n, name))
 
   for (const p of world.players.values()) {
     // Bursts are built from offensive big skills: the attack role's drop skill, otherwise the E.
@@ -291,7 +292,7 @@ const DEFAULT_MAJOR: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], an
 function sameCast(effect: Effect, cast: Cast): boolean {
   if (effect.seq != null && effect.seq > 0 && cast.seq != null && cast.seq > 0) return effect.seq === cast.seq
   const name = cast.spellInfo?.name ?? ''
-  return effect.spell.name === name || effect.spell.name.startsWith(`${name}_`)
+  return inFamily(effect.spell.name, name)
 }
 
 /** With a caller's call nearby, this many players are enough for our burst. */

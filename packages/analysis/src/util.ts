@@ -2,6 +2,13 @@
 import { median, type Vec2 } from '@ang/albion'
 import type { Hit, World } from './world'
 
+/**
+ * A spell of a skill's family: the skill itself or one of its children, named with `_` (FROST_ULTIMATE_EFFECT,
+ * DIVINE_JUMP_COOLDOWN_REDUCTION) or `#` (ARROWRAIN#CHANNEL, REFLECTAREA#CHANNEL).
+ */
+export const inFamily = (spell: string, root: string): boolean =>
+  spell === root || (spell.startsWith(root) && (spell[root.length] === '_' || spell[root.length] === '#'))
+
 /** Index of the first item whose key is >= x (items sorted by that key). */
 export function lowerBound<T>(items: readonly T[], x: number, key: (item: T) => number): number {
   let lo = 0
@@ -41,4 +48,18 @@ export function effectiveHeal(h: Hit, maxHp: Map<number, number>): number {
   const max = maxHp.get(h.target)
   const before = h.newHealth != null ? h.newHealth - h.change : null
   return max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
+}
+
+const damagingCache = new WeakMap<World, Set<string>>()
+/** A skill seen doing damage at least once in the fight (under its own name or a child's, e.g. X_EFFECT). */
+export function damages(world: World, spell: string): boolean {
+  let names = damagingCache.get(world)
+  if (!names) {
+    names = new Set()
+    for (const h of world.hits) if (h.change < 0 && h.spellInfo) names.add(h.spellInfo.name)
+    damagingCache.set(world, names)
+  }
+  if (names.has(spell)) return true
+  for (const n of names) if (inFamily(n, spell)) return true
+  return false
 }

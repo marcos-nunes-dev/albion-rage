@@ -7,7 +7,7 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
-import { between, firstAt, middle } from './util'
+import { between, firstAt, inFamily, middle } from './util'
 import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
@@ -96,7 +96,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       names = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
       roots.set(p, names)
     }
-    return names.find((n) => spell === n || spell.startsWith(`${n}_`)) ?? names.find((n) => infix(spell, n)) ?? spell
+    return names.find((n) => inFamily(spell, n)) ?? names.find((n) => infix(spell, n)) ?? spell
   }
   const onUs = (h: Hit, start: number, end: number) =>
     h.t >= start &&

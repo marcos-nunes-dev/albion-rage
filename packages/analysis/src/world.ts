@@ -7,7 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { firstAt, lowerBound } from './util'
+import { firstAt, inFamily, lowerBound } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -355,6 +355,10 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     list.push(c)
     spellsByPlayer.set(c.casterEntity.player.name, list)
   }
+  // a skill and its child cast at the same instant (ARROWRAIN, ARROWRAIN#CHANNEL): the skill first,
+  // so the child is read as its follow-up (parentCasts), not as a use of its own
+  const nameLength = (c: Cast) => c.spellInfo?.name.length ?? 0
+  for (const list of spellsByPlayer.values()) list.sort((a, b) => a.t - b.t || nameLength(a) - nameLength(b))
 
   const cooldownUpdates = new Map<string, { t: number; slot: number; end: number }[]>()
   for (const [r, list] of battle.own) {
@@ -455,7 +459,7 @@ export function isDropSpell(spell: Spell, drop: ReturnType<typeof dropSpells>): 
   if (spell.index <= 0) return false
   if (drop.any || drop.indices.has(spell.index)) return true
   const name = spell.name
-  for (const prefix of drop.prefixes) if (name === prefix || name.startsWith(`${prefix}_`)) return true
+  for (const prefix of drop.prefixes) if (inFamily(name, prefix)) return true
   return false
 }
 
@@ -473,7 +477,7 @@ export function parentCasts(casts: Cast[]): Map<Cast, Cast> {
     const name = c.spellInfo?.name
     if (!name) continue
     while (recent.length && c.t - (recent[0] as Cast).t > CHILD_CAST_MS) recent.shift()
-    const parent = recent.find((r) => name.startsWith(`${r.spellInfo?.name}_`))
+    const parent = recent.find((r) => r.spellInfo != null && r.spellInfo.name !== name && inFamily(name, r.spellInfo.name))
     if (parent) parents.set(c, parents.get(parent) ?? parent)
     else recent.push(c)
   }

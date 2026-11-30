@@ -17,7 +17,7 @@ import {
 import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
 import { CLIENT_JS } from './client'
 import { clock, date, duration, esc, json, pct, signed } from './format'
-import { ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
+import { DEFENSE_LABELS, defenseStatusOf, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
 import { CSS } from './styles'
 /** What the report says about each input file (CLI inputs fit it as they are). */
 export interface ReportSource {
@@ -154,7 +154,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 
   // the order of the weapon roles (analysis/weapon-roles.ts), for the page script
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
-  Object.assign(data, { weaponRoles: WEAPON_ROLES, status: STATUS })
+  Object.assign(data, { weaponRoles: WEAPON_ROLES, status: STATUS, defenseLabels: DEFENSE_LABELS })
   return `<!doctype html>
 <html lang="pt-BR" data-theme="dark">
 <head>
@@ -349,7 +349,7 @@ function playerTally(phases: PhaseReport[]): Map<string, Tally> {
     }
     for (const r of p.defense?.players ?? []) {
       const severity = statusOf(r.status).severity
-      const label = `Defesa: ${statusOf(r.status).label.toLowerCase()}`
+      const label = `Defesa: ${defenseStatusOf(r.status).label.toLowerCase()}`
       if (severity >= ERROR_SEVERITY) get(r.name).errors.push(label)
       else if (severity > 0) get(r.name).notes.push(label)
     }
@@ -469,7 +469,7 @@ function problemChips(p: PhaseReport): { count: number; html: string } {
     if (r.wrongDirection) add('Direção errada', 'warn')
   }
   for (const r of p.defense?.players ?? []) {
-    if (['late', 'early', 'notUsed'].includes(r.status)) add(`Reação: ${statusOf(r.status).label.toLowerCase()}`, 'bad')
+    if (['late', 'early', 'notUsed'].includes(r.status)) add(`Reação: ${defenseStatusOf(r.status).label.toLowerCase()}`, 'bad')
   }
   for (const g of p.defense?.groups ?? []) {
     const mine = (p.defense?.players ?? []).filter((x) => x.role === g.role)
@@ -559,7 +559,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
   }
   const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
-      const s = statusOf(r.status)
+      const s = defenseStatusOf(r.status)
       return `<tr${rowAttrs(r.name, defenseSeverity(r))}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(spellName(r.spell))}</div></td><td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })

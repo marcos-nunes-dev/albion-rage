@@ -4,7 +4,7 @@
 
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
-import { between, effectiveHeal, maxHpOf } from './util'
+import { between, effectiveHeal, inFamily, maxHpOf } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -46,7 +46,7 @@ export function defenseHelp(
       names = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
       roots.set(p, names)
     }
-    return names.find((n) => spell === n || spell.startsWith(`${n}_`)) ?? spell
+    return names.find((n) => inFamily(spell, n)) ?? spell
   }
   // for the dead only what came in the seconds before they died
   const counts = (target: string, t: number) => {

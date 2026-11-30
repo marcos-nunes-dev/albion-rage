@@ -13,7 +13,7 @@ import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
-import { between } from './util'
+import { between, damages } from './util'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
 export type AttackStatus =
@@ -184,8 +184,12 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const anchorTimes = burst.actions
     .filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null)
     .map((x) => x.effectT as number)
-  // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit.
-  const opener = Math.min(...burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
+  // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit,
+  // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
+  // drop would make the whole drop "late")
+  const firstHit = (xs: MajorAction[]) => Math.min(...xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
+  const byComp = firstHit(burst.actions.filter((x) => x.player.attackRole))
+  const opener = Number.isFinite(byComp) ? byComp : firstHit(burst.actions)
   const anchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
   const anchorMissing = !anchorTimes.length
 
@@ -197,11 +201,35 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     if (!role) continue
     const action = firstAction.get(p.name)
     if (!action) {
+      // used it with no hit seen (a transform, hits out of view) or after the drop was over: on time
+      // or late by the clock, not absent (nor far: they came)
+      const after = anchor ?? burst.start
+      const drop = dropSpells(p, role, gd)
+      const lateCast = (world.spellsByPlayer.get(p.name) ?? []).find(
+        (c) => c.t > after && c.t <= after + LATE_CAST_MS && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+      )
+      if (lateCast?.spellInfo) {
+        const offset = lateCast.t - after
+        const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(offset / 1000).toFixed(1)}s depois da âncora`
+        // a damage skill with no hit missed; a transform or buff (never hits) is judged by the clock
+        const [status, issue]: [AttackStatus, string] =
+          offset > roleWindow(role, comp)[1]
+            ? ['late', `${when}, com o drop já acabado`]
+            : damages(world, lateCast.spellInfo.name)
+              ? ['missed', `${when}: não acertou nenhum inimigo`]
+              : ['ok', `${when} (skill sem dano: só o tempo conta)`]
+        results.push({
+          ...emptyResult(p, role, status, issue, null),
+          castT: lateCast.t,
+          spell: lateCast.spellInfo.name,
+        })
+        continue
+      }
       // too far from where the drop was aimed to take part in it
       const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
       const reach = role.reachMeters ?? ATTACK_REACH_METERS
       if (away != null && away > reach) {
-        results.push(emptyResult(p, role, 'far', `estava a ${Math.round(away)} m do drop (alcance ~${reach} m): fora do drop`, null))
+        results.push(emptyResult(p, role, 'far', `estava a ${Math.ceil(away)} m do drop (alcance ~${reach} m): fora do drop`, null))
         continue
       }
       const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
@@ -350,6 +378,15 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
  * after it, within followWindowMs. A role's own windowMs overrides the mode. Anchor players must land
  * together (anchorSyncMs). Equal-order groups keep their order relative to the previous group.
  */
+/** When a role must land, relative to the anchor: its own window, else the anchor mode's rule. */
+function roleWindow(role: AttackRole, comp: Comp): [number, number] {
+  const a = comp.attack
+  return (
+    role.windowMs ??
+    (a.anchorMode === 'start' ? [-a.orderToleranceMs, a.followWindowMs] : [Number.NEGATIVE_INFINITY, -a.deadlineBeforeAnchorMs])
+  )
+}
+
 export function gradeTiming(results: AttackResult[], anchor: number | null, comp: Comp, labelOverride: string | null): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -366,9 +403,7 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
     }
     if (anchor != null) {
       const offset = t - anchor
-      const [from, to] =
-        r.role.windowMs ??
-        (a.anchorMode === 'start' ? [-a.orderToleranceMs, a.followWindowMs] : [Number.NEGATIVE_INFINITY, -a.deadlineBeforeAnchorMs])
+      const [from, to] = roleWindow(r.role, comp)
       if (offset > to) {
         r.status = 'late'
         r.issues.push(
@@ -599,7 +634,9 @@ function evaluateDefense(
             castT: null,
             offsetMs: null,
             spell: null,
-            issues: [`estava a ${Math.round(away)} m do engage (alcance ~${reach} m): não tinha como ajudar`],
+            issues: [
+              `estava a ${Math.ceil(away)} m do engage (alcance ~${reach} m): não tinha como ajudar${arrivedLate(p, drop, start + to, until, world, gd, start)}`,
+            ],
             cooldown: null,
           })
           continue
@@ -690,6 +727,8 @@ const ENGAGE_AFTER_MS = 6000
 
 /** A defensive role's reach when the comp gives none (Hallowfall: 11 m cast range + its area). */
 const DEFENSE_REACH_METERS = 15
+/** A drop skill used this long after the anchor, once the drop was over, is late (not "did not use"). */
+const LATE_CAST_MS = 6000
 /** An attack role's reach when the comp gives none: a drop's skills are cast from up to ~15 m, plus their area. */
 const ATTACK_REACH_METERS = 25
 
@@ -712,6 +751,24 @@ function engagePoints(attack: EnemyAttack, world: World, from: number, until: nu
     if (at) points.push(at)
   }
   return points
+}
+
+/** A far defender who came and used the skill later in the engage: say when (the reaction came, late). */
+function arrivedLate(
+  p: Player,
+  drop: ReturnType<typeof dropSpells>,
+  after: number,
+  until: number,
+  world: World,
+  gd: GameData,
+  start: number,
+): string {
+  const later = (world.spellsByPlayer.get(p.name) ?? []).find(
+    (c) => c.t > after && c.t <= until && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+  )
+  return later
+    ? ` · chegou e usou ${later.spellInfo ? gd.spellLabel(later.spellInfo.name) : 'a skill'} aos +${((later.t - start) / 1000).toFixed(1)}s`
+    : ''
 }
 
 /** Why a distance could not be measured (call when distanceTo gave null): where the skills landed, or where the player was. */
