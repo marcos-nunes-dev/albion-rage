@@ -693,13 +693,23 @@ export const CLIENT_JS = String.raw`
   const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
 
   // draw every view of a battle for its stretch (null = the whole fight)
+  const VIEWS = { kpis: kpisView, versus: versusView, players: playersView, comps: compsView, matchup: matchupView };
+  function drawView(el, battle, range, players) {
+    el.innerHTML = VIEWS[el.dataset.view](battle, range, players, el);
+    delete el.dataset.dirty;
+  }
+
   function applyRange(section, range) {
     const battle = data.battles[Number(section.dataset.battle)];
     if (!battle) return;
     ranges.set(battle.id, range);
     const players = playersIn(battle, range);
-    const views = { kpis: kpisView, versus: versusView, players: playersView, comps: compsView, matchup: matchupView };
-    for (const el of section.querySelectorAll('[data-view]')) el.innerHTML = views[el.dataset.view](battle, range, players, el);
+    // only the views on screen are drawn now; a hidden tab's are drawn when it opens (showTab)
+    for (const el of section.querySelectorAll('[data-view]')) {
+      const panel = el.closest('.tab-panel');
+      if (panel && panel.hidden) el.dataset.dirty = '1';
+      else drawView(el, battle, range, players);
+    }
     // phases of the stretch only (a phase overlapping it counts)
     let shown = 0;
     for (const d of section.querySelectorAll('details.phase')) {
@@ -745,6 +755,14 @@ export const CLIENT_JS = String.raw`
       if (other) other.hidden = !on;
     }
     panel.dataset.shown = '1';
+    const dirty = panel.querySelectorAll('[data-view][data-dirty]');
+    if (dirty.length) {
+      const b = data.battles[Number(battle.dataset.battle)];
+      const range = ranges.get(b.id) || null;
+      const players = playersIn(b, range);
+      for (const el of dirty) drawView(el, b, range, players);
+      if (typeof applyFilter === 'function') applyFilter();
+    }
     try { history.replaceState(null, '', '#' + panel.id); } catch {}
     scheduleRender();
     setTimeout(() => resizeAll(), 30);
