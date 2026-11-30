@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { RELEASES_REPO } from './releases'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (message: string) => {
@@ -25,13 +26,15 @@ const anonKey = process.env.ANG_SUPABASE_ANON_KEY ?? ''
 if (!url || !anonKey) console.warn('Aviso: sem ANG_SUPABASE_URL/ANG_SUPABASE_ANON_KEY o instalador sai com as sessões de luta desligadas.')
 // the site's address goes in the session links the caller shares
 const site = process.env.ANG_SITE_URL ?? ''
+// The auto-updater reads latest.yml + the installer from the GitHub releases (see scripts/publish.ts):
+// the installer is bigger than Supabase's free-plan file limit.
+const releases = `https://github.com/${RELEASES_REPO}/releases/latest/download`
 writeFileSync(
   join(root, 'resources/server.json'),
-  JSON.stringify({ ...(url && anonKey ? { url, anonKey } : {}), ...(site ? { site } : {}) }),
+  JSON.stringify({ ...(url && anonKey ? { url, anonKey } : {}), ...(site ? { site } : {}), releases }),
 )
 
-// The auto-updater reads latest.yml from the server's public releases bucket (see scripts/publish.ts).
-const feed = url ? ['-c.publish.provider=generic', `-c.publish.url=${url}/storage/v1/object/public/releases`] : []
+const feed = ['-c.publish.provider=generic', `-c.publish.url=${releases}`]
 execFileSync(process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder', ['--win', 'nsis', '--publish', 'never', ...feed], {
   cwd: root,
   stdio: 'inherit',

@@ -1,7 +1,7 @@
 // Update check: on start and every 30 min the app reads the published version from its server.
 // "available" = optional (banner); "required" = below the minimum (the game protocol changed: the app
-// stops sessions and uploads until updated). Installing uses electron-updater against the server's
-// public releases bucket; without it (development) the download page is opened instead.
+// stops sessions and uploads until updated). Installing uses electron-updater against the published
+// releases (GitHub); without it (development) the download page is opened instead.
 
 import { type AppVersion, type UpdateState, updateState } from '@ang/server'
 

@@ -1,16 +1,19 @@
-// Publishes the built installer to the app's server: the files go to the public `releases` bucket
-// (installer, blockmap, latest.yml read by the auto-updater) and app_versions announces the version,
-// so every open app shows the update. Run after `pnpm --filter @ang/recorder run dist`.
+// Publishes the built installer: the files go to a GitHub release of RELEASES_REPO (installer, blockmap,
+// latest.yml read by the auto-updater; the installer is bigger than Supabase's free-plan file limit) and
+// app_versions on the server announces the version, so every open app shows the update. Run after
+// `pnpm --filter @ang/recorder run dist`, with `gh` logged in to an account that can write to the repo.
 //
 //   ANG_SUPABASE_URL=… ANG_SUPABASE_SERVICE_KEY=… pnpm --filter @ang/recorder run publish-release -- --notes "o que mudou" [--required]
 //
 // --required: the app refuses to record until updated (use when a game patch changed the protocol).
 
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
+import { RELEASES_REPO } from './releases'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const { values } = parseArgs({
@@ -25,26 +28,41 @@ if (!url || !key) {
 }
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version as string
 const installer = `Albion-Rage-Setup-${version}.exe`
-const files: [name: string, contentType: string][] = [
-  [installer, 'application/vnd.microsoft.portable-executable'],
-  [`${installer}.blockmap`, 'application/octet-stream'],
-  ['latest.yml', 'text/yaml'],
-]
+const files = [installer, `${installer}.blockmap`, 'latest.yml'].map((name) => join(root, 'release', name))
+
+const tag = `v${version}`
+const gh = (args: string[]) => execFileSync('gh', [...args, '--repo', RELEASES_REPO], { stdio: 'inherit' })
+const exists = (() => {
+  try {
+    execFileSync('gh', ['release', 'view', tag, '--repo', RELEASES_REPO], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+})()
+if (exists) gh(['release', 'upload', tag, ...files, '--clobber'])
+else
+  gh([
+    'release',
+    'create',
+    tag,
+    ...files,
+    '--title',
+    `Albion Rage ${version}`,
+    '--notes',
+    values.notes || `Albion Rage ${version}`,
+    '--latest',
+  ])
+console.log(`enviado ${tag} para github.com/${RELEASES_REPO}`)
 
 const db = createClient(url, key, { auth: { persistSession: false } })
-for (const [name, contentType] of files) {
-  const bytes = readFileSync(join(root, 'release', name))
-  const { error } = await db.storage.from('releases').upload(name, bytes, { contentType, upsert: true, cacheControl: '60' })
-  if (error) throw new Error(`${name}: ${error.message}`)
-  console.log(`enviado ${name} (${(bytes.length / 1024 / 1024).toFixed(1)} MB)`)
-}
 const { data: current } = await db.from('app_versions').select('minimum').eq('channel', 'stable').maybeSingle()
 const { error } = await db.from('app_versions').upsert({
   channel: 'stable',
   latest: version,
   minimum: values.required ? version : (current?.minimum ?? version),
   notes: values.notes,
-  download_url: db.storage.from('releases').getPublicUrl(installer).data.publicUrl,
+  download_url: `https://github.com/${RELEASES_REPO}/releases/download/${tag}/${installer}`,
   updated_at: new Date().toISOString(),
 })
 if (error) throw new Error(error.message)

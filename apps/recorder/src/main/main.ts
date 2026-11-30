@@ -47,7 +47,17 @@ function serverConfig(): { url: string; anonKey: string } | null {
   }
 }
 
-/** electron-updater against the server's public releases bucket (latest.yml + installer). */
+/** Where the installers are published (latest.yml + installer), from server.json in the installer. */
+function releasesUrl(): string | null {
+  try {
+    const file = JSON.parse(readFileSync(join(resources, 'server.json'), 'utf8'))
+    return file.releases ? String(file.releases) : null
+  } catch {
+    return null
+  }
+}
+
+/** electron-updater against the published releases (latest.yml + installer). */
 async function electronInstaller(feedUrl: string): Promise<Installer | null> {
   try {
     // CommonJS module: from ESM its exports may only be on `default`.
@@ -118,7 +128,8 @@ app.whenReady().then(async () => {
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => shell.openExternal(url) }) : null
   let controller: AppController
   let installing = false
-  const installer = server && app.isPackaged ? await electronInstaller(`${server.url}/storage/v1/object/public/releases`) : null
+  const feed = releasesUrl()
+  const installer = feed && app.isPackaged ? await electronInstaller(feed) : null
   const updates = new Updates({
     current: APP_VERSION,
     fetch: async () => (link ? fetchVersion(link.db) : null),

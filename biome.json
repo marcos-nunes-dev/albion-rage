@@ -13,6 +13,7 @@
       "!data",
       "!**/.playwright-mcp",
       "!**/release",
+      "!apps/recorder/resources/server.json",
       "!**/.venv",
       "!**/.build",
       "!**/.next",
