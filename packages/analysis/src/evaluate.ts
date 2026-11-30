@@ -205,7 +205,13 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       }
       const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
       results.push(
-        emptyResult(p, role, status, `${issue}${away == null ? ' · distância do drop desconhecida (posição não vista)' : ''}`, cooldown),
+        emptyResult(
+          p,
+          role,
+          status,
+          status === 'notUsed' && away == null ? `${issue} · ${unknownDistance('drop', dropPoints)}` : issue,
+          cooldown,
+        ),
       )
       continue
     }
@@ -563,7 +569,11 @@ function evaluateDefense(
   // one period for everything this engage did to us (damage, deaths, potions, the enemy's side):
   // from just before it to a few seconds after, cut where the next enemy engage starts
   // ...and the next engage's period starts ENGAGE_BEFORE_MS before it: stop there, so no second counts twice
-  const until = Math.min(burst.end + ENGAGE_AFTER_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
+  // (never before the engage itself: two engages starting together still get their own seconds)
+  const until = Math.max(
+    burst.start,
+    Math.min(burst.end + ENGAGE_AFTER_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS),
+  )
   const attack = enemyAttack(burst, world, gd, until)
   const where = engagePoints(attack, world, burst.start, until)
   const results: DefenseResult[] = []
@@ -603,7 +613,7 @@ function evaluateDefense(
           spell: null,
           issues: [
             status === 'notUsed'
-              ? `não reagiu ao engage inimigo · ${issue}${away == null ? ' · distância do engage desconhecida (posição não vista)' : ''}`
+              ? `não reagiu ao engage inimigo · ${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,
@@ -701,6 +711,11 @@ function engagePoints(attack: EnemyAttack, world: World, from: number, until: nu
     if (at) points.push(at)
   }
   return points
+}
+
+/** Why a distance could not be measured (call when distanceTo gave null): where the skills landed, or where the player was. */
+function unknownDistance(what: 'drop' | 'engage', points: Vec2[]): string {
+  return !points.length ? `local do ${what} desconhecido (distância não medida)` : `distância do ${what} desconhecida (posição não vista)`
 }
 
 /** Distance from a position to the nearest point of the engage (null when either is unknown). */

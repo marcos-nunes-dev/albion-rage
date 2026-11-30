@@ -515,7 +515,7 @@ export const CLIENT_JS = String.raw`
     const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
     return '<div class="kpi kpi-score tone-' + verdict[1] + '"><span class="kpi-label">Placar</span><b>' + kills + ' <i>×</i> ' + deaths + '</b><span class="kpi-sub">' + verdict[0] + '</span></div>'
       + '<div class="kpi"><span class="kpi-label">Execução dos drops</span><div class="kpi-row">' + ringHtml(graded ? good / graded : null)
-      + '<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado ou fora da visão não conta contra ninguém.">' + good + ' de ' + graded + ' certas' + (excused ? '<br>' + excused + ' dispensadas' : '') + '</span></div></div>'
+      + '<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado, fora da visão ou longe do drop não conta contra ninguém.">' + good + ' de ' + graded + ' certas' + (excused ? '<br>' + excused + ' dispensadas' : '') + '</span></div></div>'
       + '<div class="kpi"><span class="kpi-label">Fases</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + '<div class="kpi"><span class="kpi-label">Cobertura</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }
@@ -617,7 +617,7 @@ export const CLIENT_JS = String.raw`
         + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
     const th = (label, sort, cls, title) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-sort="' + sort + '"' + (title ? ' title="' + title + '"' : '') + '>' + label + '</th>';
-    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">com problemas primeiro · erros de execução e avisos (recarga, derrubado, fora da visão) · clique no cabeçalho para ordenar</p></div>'
+    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">com problemas primeiro · erros de execução e avisos (recarga, derrubado, fora da visão, longe) · clique no cabeçalho para ordenar</p></div>'
       + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Problemas', 'num') + th('Função', 'text')
       + th('Dano', 'num', 'num') + th('Cura', 'num', 'num') + th('Overheal', 'num', 'num', 'cura além da vida que faltava') + th('Recebido', 'num', 'num') + th('CC causado', 'num', 'num', 'segundos de controle aplicados no outro lado (nominal)') + th('CC recebido', 'num', 'num', 'segundos de controle que o outro lado aplicou neste jogador (nominal)')
       + th('Pierce', 'num', 'num') + th('Puxões', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + th('Poções', 'num', 'num')
@@ -718,7 +718,9 @@ export const CLIENT_JS = String.raw`
     const bar = section.querySelector('[data-range-bar]');
     if (bar) {
       bar.hidden = !range;
-      if (range) bar.querySelector('[data-range-text]').innerHTML = 'Mostrando só <b>' + timeOf(battle, range[0]) + '–' + timeOf(battle, range[1]) + '</b> da luta <span class="dim">(' + lengthOf(range[1] - range[0]) + ')</span> · tudo abaixo vale para este trecho';
+      // an older report has no per-slice numbers: only the phases follow the stretch
+      if (range) bar.querySelector('[data-range-text]').innerHTML = 'Mostrando só <b>' + timeOf(battle, range[0]) + '–' + timeOf(battle, range[1]) + '</b> da luta <span class="dim">(' + lengthOf(range[1] - range[0]) + ')</span> · '
+        + (battle.series ? 'tudo abaixo vale para este trecho' : 'só as fases seguem o trecho (relatório antigo: números da luta inteira)');
     }
     if (typeof applyFilter === 'function') applyFilter();
   }
@@ -823,7 +825,7 @@ export const CLIENT_JS = String.raw`
       if (filter.q && hit) d.open = true;
     }
     if (filter.q) {
-      const first = document.querySelector('details.phase:not(.phase-miss)');
+      const first = document.querySelector('details.phase:not(.phase-miss):not(.range-hidden):not(.kind-hidden)');
       const panel = first && first.closest('.tab-panel');
       if (panel && panel.hidden && !document.querySelector('.tab-panel:not([hidden]) tr[data-player]:not(.is-hidden)')) showTab(panel);
     }

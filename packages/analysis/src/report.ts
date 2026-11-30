@@ -6,7 +6,6 @@ import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
-import { type WeaponRole, weaponRole } from './weapon-roles'
 import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
 import type { EnemyAttack } from './enemy-attack'
@@ -22,6 +21,7 @@ import {
 import { type Battle, mergeSegments } from './merge'
 import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
 import { findEngagements, type PhaseKind } from './phases'
+import { type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, type World } from './world'
 
 /**
