@@ -304,7 +304,7 @@ app.whenReady().then(async () => {
         clearInterval(timer)
         const comp = s.comps[0]?.name ?? ''
         void controller
-          .openSession({ comp, dropSlot: 'W', dropKey: null, sessionPassword: '', callerPassword: '' })
+          .openSession({ comp, iAmCaller: true, dropSlot: 'W', dropKey: null, sessionPassword: '', callerPassword: '' })
           .then(() => writeFileSync(devOpen, controller.state().session?.code ?? ''))
           .catch((e) => console.error(e))
       } else if (devJoin && existsSync(devJoin) && readFileSync(devJoin, 'utf8')) {

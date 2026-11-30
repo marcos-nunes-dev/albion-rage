@@ -99,7 +99,15 @@ export const ACTIONS: Record<string, Handler> = {
   invite: (_el, s, k) => {
     const v = s.session
     if (!v?.code || !v.link) return
-    void k.api.copy(inviteText(v.link, v.code, v.roster?.withoutApp ?? [])).then(() => k.toast('Convite copiado: cole no Discord.'))
+    void k.api
+      .copy(
+        inviteText(
+          v.link,
+          v.code,
+          (v.roster?.withoutApp ?? []).filter((p) => p.inView).map((p) => p.name),
+        ),
+      )
+      .then(() => k.toast('Convite copiado: cole no Discord.'))
   },
   key: (el, s, k) => {
     const target = el.dataset.target as string

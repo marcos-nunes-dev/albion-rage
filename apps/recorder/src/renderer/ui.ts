@@ -22,6 +22,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     const s = state as AppState
     ui.open ??= {
       comp: s.settings.comp && s.comps.some((c) => c.name === s.settings.comp) ? s.settings.comp : (s.comps[0]?.name ?? ''),
+      iAmCaller: true,
       dropSlot: s.settings.dropSlot,
       dropKey: s.settings.dropKey,
       sessionPassword: '',
@@ -106,6 +107,10 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   root.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement
     if (t.name === 'open-comp') openDraft().comp = t.value
+    if (t.name === 'open-caller') {
+      openDraft().iAmCaller = t.checked
+      render()
+    }
     if (t.name === 'open-slot') openDraft().dropSlot = (t.value || null) as SlotName | null
     if (t.name === 'my-slot' && state?.session) {
       const role = t.dataset.role as 'attack' | 'defense'

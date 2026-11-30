@@ -5,6 +5,7 @@ import type { AppState, SessionView, WeaponOption } from '../shared/api'
 
 export interface OpenDraft {
   comp: string
+  iAmCaller: boolean
   dropSlot: SlotName | null
   dropKey: string | null
   sessionPassword: string

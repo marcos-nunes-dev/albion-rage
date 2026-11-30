@@ -230,7 +230,7 @@ export class AppController {
 
   // --- the session ----------------------------------------------------------------------------------
 
-  /** Opens a session: I become its caller and get the code/link to share. */
+  /** Opens a session: I run it (code/link to share) and, unless told otherwise, I call the fight. */
   async openSession(r: OpenSessionRequest): Promise<void> {
     const db = this.db()
     const me = this.recorder.live.identity
@@ -248,6 +248,8 @@ export class AppController {
       sessionPassword: r.sessionPassword,
       callerPassword: r.callerPassword,
     })
+    // I run the session but someone else calls: my skill and key must not count as drop calls
+    if (!r.iAmCaller) await updateRoles(db, id, { callers: [] })
     this.enter(id, code)
     await this.refreshSession()
   }
@@ -289,20 +291,31 @@ export class AppController {
     this.emit()
   }
 
-  /** Caller: hand over, sub-callers and defense callers. Players set their own slot/key afterwards. */
+  /**
+   * The session owner: hand over the session ('caller', members only), callers ('subCaller') and defense
+   * callers. Anyone can be a caller, the owner included or not, and players without the app too: their
+   * skill in the slot (E for drops, armor for defense), seen by the recorders, then helps the analysis.
+   * Members set their own slot/key afterwards.
+   */
   async setRole(character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean): Promise<void> {
     const s = this.requireSession()
     let callers: AttackCaller[] = [...s.callers]
     let defenseCallers: DefenseCaller[] = [...s.defenseCallers]
-    const attackEntry = (name: string) => callers.find((c) => c.name === name) ?? { name, dropSlot: null, dropKey: null }
+    const me = this.recorder.live.identity?.name ?? null
+    const member = [...this.known.values()].some((p) => p.character === character)
+    const attackEntry = (name: string): AttackCaller =>
+      callers.find((c) => c.name === name) ??
+      (name === me
+        ? { name, dropSlot: this.o.settings.settings.dropSlot, dropKey: this.o.settings.settings.dropKey }
+        : { name, dropSlot: member ? null : 'E', dropKey: null })
     if (role === 'caller' && on) {
-      // the new caller goes first; the previous one stays as a sub-caller
+      // the new owner goes first in the callers; the previous one stays a caller
       callers = [attackEntry(character), ...callers.filter((c) => c.name !== character)]
       await updateRoles(this.db(), s.id, { caller: character, callers })
     } else if (role === 'subCaller') {
-      callers = on
-        ? [...callers.filter((c) => c.name !== character), attackEntry(character)]
-        : callers.filter((c) => c.name !== character || c.name === s.caller)
+      const entry = attackEntry(character)
+      const rest = callers.filter((c) => c.name !== character)
+      callers = !on ? rest : character === me ? [entry, ...rest] : [...rest, entry]
       await updateRoles(this.db(), s.id, { callers })
     } else if (role === 'defense') {
       defenseCallers = on

@@ -43,12 +43,14 @@ const presence = (character: string, patch: Partial<RecorderPresence> = {}): Rec
 })
 
 describe('roles', () => {
-  it('knows caller, sub-caller and defense caller', () => {
+  it('knows the owner, the callers and the defense callers', () => {
     const s = session()
-    expect(rolesOf(s, 'Caller')).toEqual(['caller'])
+    expect(rolesOf(s, 'Caller')).toEqual(['caller', 'subCaller'])
     expect(rolesOf(s, 'Sub')).toEqual(['subCaller'])
     expect(rolesOf(s, 'Tank')).toEqual(['defense'])
     expect(rolesOf(s, 'Outro')).toEqual([])
+    // the owner who is not the caller of the fight keeps running the session
+    expect(rolesOf(session({ callers: [] }), 'Caller')).toEqual(['caller'])
   })
 
   it('the first online sub-caller takes over when the caller is silent', () => {
@@ -81,11 +83,28 @@ describe('roster', () => {
       ['Cego', 'noTraffic', ''],
       ['Velho', 'outdated', ''],
       ['Longe', 'otherMap', ''],
-      ['Caller', 'recording', 'caller'],
+      ['Caller', 'recording', 'caller,subCaller'],
       ['Sub', 'recording', 'subCaller'],
     ])
-    expect(roster.withoutApp).toEqual(['Semapp'])
+    expect(roster.withoutApp).toEqual([
+      { name: 'Semapp', roles: [], inView: true },
+      { name: 'Tank', roles: ['defense'], inView: false }, // role holder out of view, without the app
+    ])
     expect(roster.rows.find((r) => r.character === 'Caller')?.userId).toBe('u-Caller')
+  })
+
+  it('players without the app can hold roles; out of view they stay listed to take the role back', () => {
+    const s = session({
+      callers: [{ name: 'Martelo', dropSlot: 'E', dropKey: null }],
+      defenseCallers: [{ name: 'Demonio', slot: 'armor', key: null }],
+    })
+    const roster = buildRoster(s, [presence('Caller', { seen: ['Martelo', 'Semapp'] })], new Map(), NOW)
+    expect(roster.withoutApp).toEqual([
+      { name: 'Martelo', roles: ['subCaller'], inView: true },
+      { name: 'Semapp', roles: [], inView: true },
+      { name: 'Demonio', roles: ['defense'], inView: false },
+    ])
+    expect(roster.suggestions.some((x) => x.startsWith('2 jogadores na luta sem o app'))).toBe(true)
   })
 })
 

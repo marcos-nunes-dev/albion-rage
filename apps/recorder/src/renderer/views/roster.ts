@@ -1,6 +1,6 @@
 // The caller's live roster: who is recording, problems first, roles and who is fighting without the app.
 
-import { ROW_LABEL, type Roster, type RosterRow } from '@ang/session'
+import { type PlayerWithoutApp, ROW_LABEL, type Role, type Roster, type RosterRow } from '@ang/session'
 import { button, card, pill, stat, type Tone } from '../lib/components'
 import { ago, esc, norm } from '../lib/html'
 import { icon } from '../lib/icons'
@@ -10,12 +10,13 @@ import type { Ctx } from '../state'
 const toneOf = (severity: number): Tone => (severity >= 3 ? 'bad' : severity >= 1 ? 'warn' : 'good')
 
 export function roster({ ui }: Ctx, r: Roster): string {
+  const inView = r.withoutApp.filter((p) => p.inView).length
   const q = norm(ui.search)
   const rows = r.rows.filter((row) => !q || norm(row.character).includes(q))
   return `<div class="stats enter">
       ${stat(r.recording, `gravando na luta${r.fightCluster ? ` · mapa ${esc(r.fightCluster)}` : ''}`, 'good')}
       ${stat(r.problems, 'com problema', r.problems ? 'bad' : 'neutral')}
-      ${stat(r.withoutApp.length, 'na luta sem o app', r.withoutApp.length ? 'warn' : 'neutral')}
+      ${stat(inView, 'na luta sem o app', inView ? 'warn' : 'neutral')}
     </div>
     ${r.suggestions.length ? `<ul class="suggestions">${r.suggestions.map((x) => `<li>${icon('bolt', 14)}<span>${esc(x)}</span></li>`).join('')}</ul>` : ''}
     ${card(
@@ -34,40 +35,53 @@ export function roster({ ui }: Ctx, r: Roster): string {
     )}
     ${card(
       r.withoutApp.length
-        ? `<div class="chips">${r.withoutApp.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>`
+        ? `<ul class="no-app">${r.withoutApp.map(noApp).join('')}</ul>
+          <p class="small muted">Quem chama ou marca defesa não precisa do app: a skill dele (E para drop, armadura para defesa), vista por algum gravador, ajuda a análise a achar os drops. Os papéis não aparecem no relatório.</p>`
         : '<p class="small muted">Todos os jogadores da sua guilda e aliança que os gravadores veem estão com o app.</p>',
       {
-        title: `Na luta sem o app <span class="count">${r.withoutApp.length}</span>`,
+        title: `Na luta sem o app <span class="count">${inView}</span>`,
         aside: button({
           act: 'invite',
           label: 'Copiar convite',
           variant: 'primary',
           icon: 'copy',
           small: true,
-          disabled: !r.withoutApp.length,
+          disabled: !inView,
         }),
       },
     )}`
 }
 
+/** Role on/off for a player (with or without the app). */
+function toggle(name: string, roles: Role[], role: 'subCaller' | 'defense', label: string, enabled = true): string {
+  const on = roles.includes(role)
+  return `<button type="button" class="toggle ${on ? 'on' : ''}" data-act="role" data-name="${esc(name)}" data-role="${role}" data-on="${
+    on ? '0' : '1'
+  }" ${enabled ? '' : 'disabled'} aria-pressed="${on}" title="${on ? 'Tirar' : 'Dar'} o papel">${label}</button>`
+}
+
+function noApp(p: PlayerWithoutApp): string {
+  return `<li class="${p.inView ? '' : 'muted'}"><b>${esc(p.name)}</b>${p.inView ? '' : ' <span class="small">fora da tela</span>'}<span class="roles">${toggle(
+    p.name,
+    p.roles,
+    'subCaller',
+    'Caller',
+  )}${toggle(p.name, p.roles, 'defense', 'Defesa')}</span></li>`
+}
+
 function row(r: RosterRow): string {
   const name = r.character
-  const has = (role: 'caller' | 'subCaller' | 'defense') => r.roles.includes(role)
   const known = name !== '(entrando no jogo)'
-  const toggle = (role: 'subCaller' | 'defense', label: string) =>
-    `<button type="button" class="toggle ${has(role) ? 'on' : ''}" data-act="role" data-name="${esc(name)}" data-role="${role}" data-on="${
-      has(role) ? '0' : '1'
-    }" ${known ? '' : 'disabled'} aria-pressed="${has(role)}" title="${has(role) ? 'Tirar' : 'Dar'} o papel">${label}</button>`
-  const isCaller = has('caller')
+  const isOwner = r.roles.includes('caller')
   return `<tr class="tone-row-${toneOf(r.severity)}">
     <td><div class="player"><b>${esc(name)}</b><span class="small muted">${esc(r.guild)}</span></div></td>
     <td>${pill(ROW_LABEL[r.status], toneOf(r.severity), true)}${r.action ? `<div class="small muted row-action">${esc(r.action)}</div>` : ''}</td>
-    <td class="roles">${isCaller ? pill('caller', 'primary') : toggle('subCaller', 'Sub-caller')}${toggle('defense', 'Defesa')}</td>
+    <td class="roles">${isOwner ? pill('dono', 'primary') : ''}${toggle(name, r.roles, 'subCaller', 'Caller', known)}${toggle(name, r.roles, 'defense', 'Defesa', known)}</td>
     <td class="num muted">${ago(r.lastPacketAgoMs)}</td>
     <td class="num nowrap">${
-      isCaller || !known
+      isOwner || !known
         ? ''
-        : `${button({ act: 'role', label: 'Tornar caller', variant: 'link', small: true, title: 'Passar a sessão para este jogador', attrs: { name, role: 'caller', on: '1' } })}${
+        : `${button({ act: 'role', label: 'Passar a sessão', variant: 'link', small: true, title: 'Este jogador passa a gerenciar a sessão', attrs: { name, role: 'caller', on: '1' } })}${
             r.userId ? button({ act: 'remove', label: 'Remover', variant: 'link', small: true, attrs: { user: r.userId } }) : ''
           }`
     }</td>

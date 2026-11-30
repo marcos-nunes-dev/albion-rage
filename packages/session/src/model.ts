@@ -34,13 +34,19 @@ export interface SessionInfo {
   callerSeenAt: number | null
 }
 
+/**
+ * 'caller' = runs the session (code, roster, roles; whoever opened it, or took over). 'subCaller' = in
+ * the callers list: their drop signal helps the analysis find drops (the owner may or may not be one,
+ * and players without the app can be). 'defense' = their skill/key marks defenses. Roles are hints that
+ * may be wrong: the report never shows them.
+ */
 export type Role = 'caller' | 'subCaller' | 'defense'
 
 export function rolesOf(session: SessionInfo, character: string | null): Role[] {
   if (!character) return []
   const roles: Role[] = []
   if (session.caller === character) roles.push('caller')
-  else if (session.callers.some((c) => c.name === character)) roles.push('subCaller')
+  if (session.callers.some((c) => c.name === character)) roles.push('subCaller')
   if (session.defenseCallers.some((c) => c.name === character)) roles.push('defense')
   return roles
 }

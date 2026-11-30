@@ -81,13 +81,20 @@ function openCard(c: Ctx): string {
           .map((x) => `<option ${x.name === d.comp ? 'selected' : ''}>${esc(x.name)}</option>`)
           .join('')}</select>${button({ act: 'nav', label: 'Editar comps', icon: 'comps', small: true, attrs: { page: 'comps' } })}</div>
       </label>
-      <fieldset class="field"><legend>Seu sinal de drop</legend>
+      <label class="check"><input type="checkbox" name="open-caller" ${d.iAmCaller ? 'checked' : ''}><span>Sou o caller desta luta</span></label>
+      ${
+        d.iAmCaller
+          ? `<fieldset class="field"><legend>Seu sinal de drop</legend>
         <div class="field-row">
           <label class="field inline"><span>Skill</span><select name="open-slot">${slotOptions(d.dropSlot)}</select></label>
           ${keyField(c, 'open', d.dropKey)}
         </div>
-        ${hint('Usar essa skill (com qualquer arma) ou apertar a tecla marca um <b>provável drop</b>: forte indício, não verdade. A tecla funciona mesmo com o Discord silenciado.')}
-      </fieldset>
+        ${hint('Usar essa skill (com qualquer arma) ou apertar a tecla marca um <b>provável drop</b>: só ajuda a análise a achar os drops, não aparece no relatório. A tecla funciona mesmo com o Discord silenciado.')}
+      </fieldset>`
+          : hint(
+              'Você abre e gerencia a sessão, mas suas skills não contam como call. Na sessão, você pode marcar quem chama, mesmo sem o app.',
+            )
+      }
       <details class="disclosure" ${hasPasswords ? 'open' : ''}>
         <summary>${icon('lock', 15)}<span>Senhas</span><span class="muted small">opcional</span></summary>
         <div class="disclosure-body">
@@ -102,9 +109,9 @@ function openCard(c: Ctx): string {
         </div>
       </details>
       <div class="actions">${button({ act: 'open', label: 'Abrir sessão', variant: 'primary', icon: 'bolt', disabled: noChar })}</div>
-      ${when(noChar, () => hint('Entre no jogo: o caller é o seu personagem.', 'warn'))}
+      ${when(noChar, () => hint('Entre no jogo: a sessão fica no nome do seu personagem.', 'warn'))}
     </form>`,
-    { eyebrow: 'Caller', title: 'Abrir sessão', cls: 'enter' },
+    { eyebrow: 'Gravar com o grupo', title: 'Abrir sessão', cls: 'enter' },
   )
 }
 
@@ -168,14 +175,23 @@ function signalCard(c: Ctx, v: SessionView, role: 'attack' | 'defense'): string 
 
 function callerView(c: Ctx, v: SessionView): string {
   const info = v.info
-  const subs = info.callers.filter((x) => x.name !== info.caller).map((x) => x.name)
+  const calling = v.myRoles.includes('subCaller')
+  const others = info.callers.filter((x) => x.name !== v.me).map((x) => x.name)
   return `<section class="session-hero enter">
       <div class="session-hero-main">
         <p class="eyebrow">${esc(info.comp)} · aberta às ${clock(info.openedAt)}</p>
-        <h2>${icon('crown', 22)} Você é o caller</h2>
+        <h2>${icon('crown', 22)} ${calling ? 'Você é o caller' : 'Você abriu a sessão'}</h2>
         <div class="role-line">
-          ${subs.length ? pill(`Sub-callers: ${subs.join(', ')}`, 'info') : pill('Sem sub-callers')}
+          ${others.length ? pill(`${calling ? 'Outros callers' : 'Callers'}: ${others.join(', ')}`, 'info') : pill(calling ? 'Sem outros callers' : 'Sem caller marcado')}
           ${info.defenseCallers.length ? pill(`Defesa: ${info.defenseCallers.map((x) => x.name).join(', ')}`, 'good') : pill('Sem callers de defesa')}
+          ${button({
+            act: 'role',
+            label: calling ? 'Não sou o caller' : 'Sou o caller',
+            variant: 'link',
+            small: true,
+            title: 'Os papéis só ajudam a análise a achar os drops; o relatório não diz quem chamou',
+            attrs: { name: v.me ?? '', role: 'subCaller', on: calling ? '0' : '1' },
+          })}
         </div>
       </div>
       <div class="share">
@@ -189,7 +205,7 @@ function callerView(c: Ctx, v: SessionView): string {
       </div>
     </section>
     <div class="grid-2">
-      ${signalCard(c, v, 'attack')}
+      ${calling ? signalCard(c, v, 'attack') : ''}
       ${v.myRoles.includes('defense') ? signalCard(c, v, 'defense') : sessionActions()}
     </div>
     ${v.roster ? roster(c, v.roster) : ''}
@@ -209,19 +225,18 @@ function sessionActions(): string {
 
 function memberView(c: Ctx, v: SessionView): string {
   const info = v.info
-  const subs = info.callers.filter((x) => x.name !== info.caller).map((x) => x.name)
+  const callers = info.callers.map((x) => x.name)
   return `<section class="session-hero member enter">
       <div class="session-hero-main">
         <p class="eyebrow">${esc(info.comp)} · aberta às ${clock(info.openedAt)}</p>
-        <h2>Gravando para ${esc(info.caller ?? info.openedBy)}</h2>
+        <h2>Gravando na sessão de ${esc(info.caller ?? info.openedBy)}</h2>
         <p class="lead">${
           v.myRoles.length
             ? `Seu papel: <b>${v.myRoles.map((r) => ROLE_LABEL[r]).join(', ')}</b>. Configure seu sinal abaixo.`
             : 'Pode minimizar: fechar a janela mantém o app gravando na bandeja, perto do relógio.'
         }</p>
         ${facts([
-          ['Caller', esc(info.caller ?? '—')],
-          ['Sub-callers', esc(subs.join(', ') || '—')],
+          ['Callers', esc(callers.join(', ') || '—')],
           ['Defesa', esc(info.defenseCallers.map((x) => x.name).join(', ') || '—')],
         ])}
       </div>

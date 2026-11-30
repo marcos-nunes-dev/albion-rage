@@ -54,14 +54,24 @@ export interface RosterRow {
   severity: number
 }
 
+export interface PlayerWithoutApp {
+  name: string
+  roles: Role[]
+  inView: boolean
+}
+
 export interface Roster {
   /** Map where most of the session's recorders are (the fight). */
   fightCluster: string | null
   rows: RosterRow[]
   recording: number
   problems: number
-  /** Guild/alliance mates some recorder sees in the fight who are not running the app. */
-  withoutApp: string[]
+  /**
+   * Guild/alliance mates some recorder sees in the fight who are not running the app (inView), and
+   * role holders without the app who are out of view. The caller can give them a role: their skill,
+   * seen by the recorders, then helps the analysis.
+   */
+  withoutApp: PlayerWithoutApp[]
   suggestions: string[]
 }
 
@@ -77,7 +87,7 @@ export const ROW_LABEL: Record<RowStatus, string> = {
   dropped: 'Caiu',
 }
 
-export const ROLE_LABEL: Record<Role, string> = { caller: 'Caller', subCaller: 'Sub-caller', defense: 'Defesa' }
+export const ROLE_LABEL: Record<Role, string> = { caller: 'Dono da sessão', subCaller: 'Caller', defense: 'Defesa' }
 
 const ACTION: Record<RowStatus, string> = {
   recording: '',
@@ -156,7 +166,13 @@ export function buildRoster(
     if (live.has(p.clientId) && p.status === 'recording' && (!fightCluster || p.cluster === fightCluster))
       for (const n of p.seen) seen.add(n)
   }
-  const withoutApp = [...seen].filter((n) => !withApp.has(n)).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  // Players without the app: those in the fight, plus role holders out of view (to take a role back).
+  const holders = [...session.callers.map((c) => c.name), ...session.defenseCallers.map((c) => c.name)]
+  const withoutApp = [...new Set([...seen, ...holders])]
+    .filter((n) => !withApp.has(n))
+    .map((name) => ({ name, roles: rolesOf(session, name), inView: seen.has(name) }))
+    .sort((a, b) => Number(b.inView) - Number(a.inView) || a.name.localeCompare(b.name, 'pt-BR'))
+  const inFight = withoutApp.filter((p) => p.inView).length
 
   const suggestions: string[] = []
   if (recordingRows.length < 3) {
@@ -169,7 +185,7 @@ export function buildRoster(
   if (!session.defenseCallers.length) suggestions.push('Nenhum caller de defesa: escolha um jogador experiente para marcar as defesas.')
   const blind = rows.filter((r) => r.status === 'noTraffic').length
   if (blind) suggestions.push(`${blind} com o app aberto sem ver o jogo: quase sempre é ExitLag ou VPN.`)
-  if (withoutApp.length) suggestions.push(`${withoutApp.length} jogador${withoutApp.length === 1 ? '' : 'es'} na luta sem o app.`)
+  if (inFight) suggestions.push(`${inFight} jogador${inFight === 1 ? '' : 'es'} na luta sem o app.`)
 
   return {
     fightCluster,

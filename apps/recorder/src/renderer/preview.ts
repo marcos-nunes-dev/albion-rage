@@ -185,7 +185,7 @@ const api: RecorderApi = {
         : session.defenseCallers.filter((c) => c.name !== character)
     if (role === 'subCaller')
       session.callers = on
-        ? [...session.callers, { name: character, dropSlot: null, dropKey: null }]
+        ? [...session.callers, { name: character, dropSlot: 'E', dropKey: null }]
         : session.callers.filter((c) => c.name !== character)
     if (role === 'caller') session.caller = character
     emit()

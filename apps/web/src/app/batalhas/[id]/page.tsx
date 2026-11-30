@@ -20,7 +20,6 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
   const { battle: b, sessions, report } = found
   const open = sessions.filter((x) => !x.protected)
   const locked = sessions.filter((x) => x.protected)
-  const callers = [...new Set(open.map((x) => x.caller ?? x.openedBy))]
   const [first, second] = b.summary.guilds
 
   return (
@@ -87,9 +86,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
         <h2>Relatório da batalha</h2>
         <p className="muted small">
           {open.length
-            ? `Uma análise só, com as gravações de ${open.length === 1 ? '1 sessão' : `${open.length} sessões`}${
-                callers.length ? ` · calls de ${callers.join(', ')}` : ''
-              }.`
+            ? `Uma análise só, com as gravações de ${open.length === 1 ? '1 sessão' : `${open.length} sessões`}.`
             : 'Só sessões protegidas gravaram esta batalha.'}
         </p>
       </div>

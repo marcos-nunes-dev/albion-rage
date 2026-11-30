@@ -71,6 +71,8 @@ export interface AppState {
 
 export interface OpenSessionRequest {
   comp: string
+  /** Off: I run the session but someone else calls the fight (my skill/key are not drop calls). */
+  iAmCaller: boolean
   dropSlot: SlotName | null
   dropKey: string | null
   /** Optional: needed to join and to see the full report on the site. */
