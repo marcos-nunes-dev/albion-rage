@@ -137,7 +137,10 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .chip-btn span{color:var(--text-3);margin-left:4px}
 .chip-btn[aria-pressed="true"]{background:var(--accent);color:#fff}.chip-btn[aria-pressed="true"] span{color:#fff;opacity:.8}
 .chip-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.phase.kind-hidden{display:none}
+.phase.kind-hidden,.phase.range-hidden{display:none}
+.range-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:-8px 0 14px;padding:10px 14px;
+  border-radius:var(--radius);background:color-mix(in oklch,var(--accent) 16%,var(--surface));border:1px solid color-mix(in oklch,var(--accent) 45%,transparent);font-size:14px}
+.range-bar[hidden]{display:none}
 
 /* us × them */
 .versus-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}

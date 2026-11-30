@@ -19,7 +19,7 @@ import {
   type SurvivalKind,
 } from './evaluate'
 import { type Battle, mergeSegments } from './merge'
-import { computeMetrics, type PlayerMetrics } from './metrics'
+import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
 import { findEngagements, type PhaseKind } from './phases'
 import { buildWorld, type Player, type World } from './world'
 
@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.1'
+export const ANALYSIS_VERSION = '2026-11-30.2'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -74,6 +74,11 @@ export interface BattleSummary {
     by: string | null
     byGuild: string
   }[]
+  /**
+   * The players' numbers per time slice (the damage timeline's), so a report can show any stretch of
+   * the fight. Absent in older reports.
+   */
+  series?: BattleSeries
   /** Side by side: crowd control, purges, cleanses. Absent in older reports. */
   sides?: { ours: SideStats; theirs: SideStats }
   players: PlayerReport[]
@@ -396,6 +401,7 @@ function summarize(
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     falls: fallsOf(world, at),
     sides: sidesOf(world, metrics),
+    series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,
     engagements: engagements.map((e, i) => ({
       index: e.index,
@@ -409,6 +415,33 @@ function summarize(
 }
 
 const TIMELINE_BUCKET_SECONDS = 5
+
+/** Columns of a player's slice in `BattleSeries.players` (after the slice index). */
+export const SERIES_COLUMNS = [
+  'damageToPlayers',
+  'healing',
+  'overhealing',
+  'damageTaken',
+  'ccTotalSeconds',
+  'potions',
+  'foods',
+  'kills',
+  'deaths',
+  'pierceApplications',
+  'pushesCaused',
+  'damageFromOpponents',
+] as const
+
+export interface BattleSeries {
+  sliceSeconds: number
+  slices: number
+  /** Per player: [slice, ...SERIES_COLUMNS] for every slice where they did something. */
+  players: Record<string, number[][]>
+  /** Per player: the slices in which some recorder saw them (a recorder: all). */
+  seen: Record<string, number[]>
+  /** Per side: [slice, purges, cleanses]. */
+  sides: { ours: number[][]; theirs: number[][] }
+}
 
 export interface SideStats {
   /** Seconds of crowd control applied to the other side. */
@@ -441,6 +474,38 @@ function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ours: Sid
   ours.cc = Math.round(ours.cc)
   theirs.cc = Math.round(theirs.cc)
   return { ours, theirs }
+}
+
+function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
+  const { start, end } = world.battle
+  const slices = Math.max(1, Math.ceil((end - start + 1) / sliceMs))
+  const slotOf = (t: number) => Math.min(slices - 1, Math.max(0, Math.floor((t - start) / sliceMs)))
+  const players: Record<string, number[][]> = {}
+  for (const [slot, byPlayer] of computeMetricSeries(world, gd, sliceMs)) {
+    for (const [name, m] of byPlayer) {
+      const row = SERIES_COLUMNS.map((c) => (c === 'ccTotalSeconds' ? Math.round(m[c] * 10) / 10 : Math.round(m[c])))
+      if (row.some((v) => v !== 0)) (players[name] ??= []).push([slot, ...row])
+    }
+  }
+  for (const rows of Object.values(players)) rows.sort((a, b) => (a[0] as number) - (b[0] as number))
+  const seen: Record<string, number[]> = {}
+  for (const p of world.players.values()) {
+    seen[p.name] = p.recorder != null ? Array.from({ length: slices }, (_, i) => i) : [...new Set(p.seen.map(slotOf))].sort((a, b) => a - b)
+  }
+  const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
+  for (const c of world.casts) {
+    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo) continue
+    const name = c.spellInfo.name
+    const column = PURGE.test(name) ? 1 : CLEANSE.test(name) ? 2 : 0
+    if (!column) continue
+    const map = c.casterEntity.player.friendly ? side.ours : side.theirs
+    const slot = slotOf(c.t)
+    const row = map.get(slot) ?? [slot, 0, 0]
+    row[column] = (row[column] ?? 0) + 1
+    map.set(slot, row)
+  }
+  const rows = (m: Map<number, number[]>) => [...m.values()].sort((a, b) => (a[0] as number) - (b[0] as number))
+  return { sliceSeconds: sliceMs / 1000, slices, players, seen, sides: { ours: rows(side.ours), theirs: rows(side.theirs) } }
 }
 
 /** Our deaths/knockdowns and our kills/knockdowns of enemies, each with who did it. */

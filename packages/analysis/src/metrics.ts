@@ -13,6 +13,8 @@ export interface PlayerMetrics {
   healing: number
   overhealing: number
   damageTaken: number
+  /** Damage taken from the other side's players (damageTaken also counts third parties and mobs). */
+  damageFromOpponents: number
   reflectTaken: number
   /** Seconds of crowd control applied to opponents, by type (stun, root, silence, knockback…). */
   ccSeconds: Record<string, number>
@@ -36,7 +38,7 @@ export interface PlayerMetrics {
 }
 
 export function computeMetrics(world: World, gd: GameData, coverageWindowMs: number): Map<string, PlayerMetrics> {
-  const out = new Map<string, PlayerMetrics>()
+  const out = accumulate(world, gd, () => 0).get(0) ?? new Map<string, PlayerMetrics>()
   const get = (p: Player): PlayerMetrics => {
     let m = out.get(p.name)
     if (!m) {
@@ -45,82 +47,6 @@ export function computeMetrics(world: World, gd: GameData, coverageWindowMs: num
     }
     return m
   }
-  const asPlayer = (e: Entity | null): Player | null => (e?.kind === 'player' ? e.player : null)
-  const opponents = (a: Player, b: Entity | null) => {
-    const other = asPlayer(b)
-    return other != null && other.friendly !== a.friendly
-  }
-
-  const maxHp = new Map<number, number>()
-  for (const e of world.battle.events) if (e.type === 'hitPoints') maxHp.set(e.objectId, e.max)
-
-  for (const h of world.hits) {
-    const causer = asPlayer(h.causerEntity)
-    const target = asPlayer(h.targetEntity)
-    if (h.change < 0) {
-      if (causer && h.origin !== 'reflect') {
-        if (target && opponents(causer, h.targetEntity)) get(causer).damageToPlayers += -h.change
-        else if (h.targetEntity?.kind === 'mob') get(causer).damageToMobs += -h.change
-      }
-      if (target) {
-        get(target).damageTaken += -h.change
-        if (h.origin === 'reflect') get(target).reflectTaken += -h.change
-      }
-    } else if (h.change > 0 && causer) {
-      const max = maxHp.get(h.target)
-      const before = h.newHealth != null ? h.newHealth - h.change : null
-      const effective = max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
-      get(causer).healing += effective
-      get(causer).overhealing += h.change - effective
-    }
-  }
-
-  for (const c of world.casts) {
-    const caster = asPlayer(c.casterEntity)
-    if (!caster || !c.spellInfo) continue
-    if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
-      const m = get(caster)
-      m.spells[c.spellInfo.name] = (m.spells[c.spellInfo.name] ?? 0) + 1
-      if (c.spellInfo.name.startsWith('POTION_')) m.potions++
-      if (c.spellInfo.name.startsWith('FOOD_') || c.spellInfo.name.startsWith('MEAL_')) m.foods++
-    }
-    if (c.kind === 'hit' && opponents(caster, c.targetEntity)) {
-      const effects = gd.spellEffects(c.spellInfo.name)
-      const m = get(caster)
-      for (const [type, seconds] of effects.cc) {
-        m.ccSeconds[type] = (m.ccSeconds[type] ?? 0) + seconds
-        m.ccTotalSeconds += seconds
-      }
-      if (effects.pierce.length) {
-        m.pierceApplications++
-        m.pierceSeconds += Math.max(...effects.pierce.map((x) => x[2]))
-      }
-    }
-  }
-
-  for (const push of world.pushes) {
-    const caster = asPlayer(push.casterEntity)
-    const moved = asPlayer(push.movedEntity)
-    if (caster && moved && caster.friendly !== moved.friendly) get(caster).pushesCaused++
-    if (moved && (!caster || caster.friendly !== moved.friendly)) get(moved).pushesSuffered++
-  }
-
-  for (const mark of world.marks) {
-    const victim = asPlayer(mark.victim) ?? world.players.get(mark.victimName) ?? null
-    const by = asPlayer(mark.by) ?? (mark.byName ? (world.players.get(mark.byName) ?? null) : null)
-    if (mark.type === 'knockdown') {
-      if (victim) get(victim).knockedDown++
-      if (by) get(by).knockdowns++
-    } else if (mark.type === 'kill') {
-      // The Died event names the killer too (and is the one a real session had): count the kill once.
-      const died = world.marks.some((m) => m.type === 'death' && m.victimName === mark.victimName && Math.abs(m.t - mark.t) < KILL_MATCH_MS)
-      if (by && !died) get(by).kills++
-    } else {
-      if (victim) get(victim).deaths++
-      if (by && by !== victim) get(by).kills++
-    }
-  }
-
   for (const [name, changes] of world.mounts) {
     const p = world.players.get(name)
     if (!p) continue
@@ -144,6 +70,112 @@ export function computeMetrics(world: World, gd: GameData, coverageWindowMs: num
     m.coverage = p.recorder != null ? 1 : coveredTime(p.seen, coverageWindowMs, world.battle.start, world.battle.end) / duration
   }
   return out
+}
+
+/** The numbers each player did in each time slice (instant events: damage, healing, CC, casts, kills…). */
+export function computeMetricSeries(world: World, gd: GameData, sliceMs: number): Map<number, Map<string, PlayerMetrics>> {
+  return accumulate(world, gd, (t) => Math.max(0, Math.floor((t - world.battle.start) / sliceMs)))
+}
+
+/** Instant events of the battle, counted per player in the slot `slot(t)` of each. */
+function accumulate(world: World, gd: GameData, slot: (t: number) => number): Map<number, Map<string, PlayerMetrics>> {
+  const slots = new Map<number, Map<string, PlayerMetrics>>()
+  let at = 0
+  const get = (p: Player): PlayerMetrics => {
+    let out = slots.get(at)
+    if (!out) {
+      out = new Map()
+      slots.set(at, out)
+    }
+    let m = out.get(p.name)
+    if (!m) {
+      m = empty()
+      out.set(p.name, m)
+    }
+    return m
+  }
+  const asPlayer = (e: Entity | null): Player | null => (e?.kind === 'player' ? e.player : null)
+  const opponents = (a: Player, b: Entity | null) => {
+    const other = asPlayer(b)
+    return other != null && other.friendly !== a.friendly
+  }
+
+  const maxHp = new Map<number, number>()
+  for (const e of world.battle.events) if (e.type === 'hitPoints') maxHp.set(e.objectId, e.max)
+
+  for (const h of world.hits) {
+    at = slot(h.t)
+    const causer = asPlayer(h.causerEntity)
+    const target = asPlayer(h.targetEntity)
+    if (h.change < 0) {
+      if (causer && h.origin !== 'reflect') {
+        if (target && opponents(causer, h.targetEntity)) get(causer).damageToPlayers += -h.change
+        else if (h.targetEntity?.kind === 'mob') get(causer).damageToMobs += -h.change
+      }
+      if (target) {
+        get(target).damageTaken += -h.change
+        if (h.origin === 'reflect') get(target).reflectTaken += -h.change
+        if (causer && opponents(target, h.causerEntity)) get(target).damageFromOpponents += -h.change
+      }
+    } else if (h.change > 0 && causer) {
+      const max = maxHp.get(h.target)
+      const before = h.newHealth != null ? h.newHealth - h.change : null
+      const effective = max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
+      get(causer).healing += effective
+      get(causer).overhealing += h.change - effective
+    }
+  }
+
+  for (const c of world.casts) {
+    at = slot(c.t)
+    const caster = asPlayer(c.casterEntity)
+    if (!caster || !c.spellInfo) continue
+    if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
+      const m = get(caster)
+      m.spells[c.spellInfo.name] = (m.spells[c.spellInfo.name] ?? 0) + 1
+      if (c.spellInfo.name.startsWith('POTION_')) m.potions++
+      if (c.spellInfo.name.startsWith('FOOD_') || c.spellInfo.name.startsWith('MEAL_')) m.foods++
+    }
+    if (c.kind === 'hit' && opponents(caster, c.targetEntity)) {
+      const effects = gd.spellEffects(c.spellInfo.name)
+      const m = get(caster)
+      for (const [type, seconds] of effects.cc) {
+        m.ccSeconds[type] = (m.ccSeconds[type] ?? 0) + seconds
+        m.ccTotalSeconds += seconds
+      }
+      if (effects.pierce.length) {
+        m.pierceApplications++
+        m.pierceSeconds += Math.max(...effects.pierce.map((x) => x[2]))
+      }
+    }
+  }
+
+  for (const push of world.pushes) {
+    at = slot(push.t)
+    const caster = asPlayer(push.casterEntity)
+    const moved = asPlayer(push.movedEntity)
+    if (caster && moved && caster.friendly !== moved.friendly) get(caster).pushesCaused++
+    if (moved && (!caster || caster.friendly !== moved.friendly)) get(moved).pushesSuffered++
+  }
+
+  for (const mark of world.marks) {
+    at = slot(mark.t)
+    const victim = asPlayer(mark.victim) ?? world.players.get(mark.victimName) ?? null
+    const by = asPlayer(mark.by) ?? (mark.byName ? (world.players.get(mark.byName) ?? null) : null)
+    if (mark.type === 'knockdown') {
+      if (victim) get(victim).knockedDown++
+      if (by) get(by).knockdowns++
+    } else if (mark.type === 'kill') {
+      // The Died event names the killer too (and is the one a real session had): count the kill once.
+      const died = world.marks.some((m) => m.type === 'death' && m.victimName === mark.victimName && Math.abs(m.t - mark.t) < KILL_MATCH_MS)
+      if (by && !died) get(by).kills++
+    } else {
+      if (victim) get(victim).deaths++
+      if (by && by !== victim) get(by).kills++
+    }
+  }
+
+  return slots
 }
 
 /** Length of the union of [t - window, t + window] around each sighting, clipped to the battle. */
@@ -175,6 +207,7 @@ function empty(): PlayerMetrics {
     healing: 0,
     overhealing: 0,
     damageTaken: 0,
+    damageFromOpponents: 0,
     reflectTaken: 0,
     ccSeconds: {},
     ccTotalSeconds: 0,
