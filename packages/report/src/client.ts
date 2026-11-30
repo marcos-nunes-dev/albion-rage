@@ -516,9 +516,12 @@ export const CLIENT_JS = String.raw`
       .map((x) => '<span class="kind-' + x[0] + '">' + x[1] + ' ' + KINDS[x[0]][x[1] === 1 ? 0 : 1] + '</span>').join('');
     const ours = players.filter((p) => p.friendly);
     const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
+    // allies with no role in the comp are not graded (nor counted in the drops' execution): say who
+    const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
+    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, 'aliado', 'aliados') + ' sem papel na comp (não avaliados)</span>' : '';
     return '<div class="kpi kpi-score tone-' + verdict[1] + '"><span class="kpi-label">Placar</span><b>' + kills + ' <i>×</i> ' + deaths + '</b><span class="kpi-sub">' + verdict[0] + '</span></div>'
       + '<div class="kpi"><span class="kpi-label">Execução dos drops</span><div class="kpi-row">' + ringHtml(graded ? good / graded : null)
-      + '<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado, fora da visão ou longe do drop não conta contra ninguém.">' + good + ' de ' + graded + ' certas' + (excused ? '<br>' + excused + ' dispensadas' : '') + '</span></div></div>'
+      + '<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado, fora da visão ou longe do drop não conta contra ninguém.">' + good + ' de ' + graded + ' certas' + (excused ? '<br>' + excused + ' dispensadas' : '') + outsideLine + '</span></div></div>'
       + '<div class="kpi"><span class="kpi-label">Fases</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + '<div class="kpi"><span class="kpi-label">Cobertura</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }

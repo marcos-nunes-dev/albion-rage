@@ -2,14 +2,19 @@
 // (identity, status) + segments saved on demand / on exit, next to the session info.
 
 import { createWriteStream, mkdirSync, type WriteStream, writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gzip as gzipCallback } from 'node:zlib'
 import { CaptureSession, type RecordingSegment, serializeSegment } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { PcapStream } from '@ang/protocol'
 import type { SessionInfo } from '@ang/session'
 import { LiveTracker } from './live'
 import { type PendingUpload, readPending, writePending } from './uploads'
+
+/** Compression off the main thread (libuv pool): a long recording does not freeze the app on save. */
+const gzip = promisify(gzipCallback)
 
 export class Recorder {
   readonly live = new LiveTracker()
@@ -61,18 +66,27 @@ export class Recorder {
    * for each stretch spent in a session, the part of each segment inside it, queued for upload
    * (`<file>.upload.json`, see uploads.ts). A part is re-queued only when it changed.
    */
-  save(session: SessionInfo | null): string[] {
+  save(session: SessionInfo | null): Promise<string[]> {
+    // one save at a time: an autosave and a manual save never write the same files together
+    const run = this.saving.then(() => this.write(session))
+    this.saving = run.catch(() => undefined)
+    return run
+  }
+
+  private saving: Promise<unknown> = Promise.resolve()
+
+  private async write(session: SessionInfo | null): Promise<string[]> {
     mkdirSync(this.folder, { recursive: true })
     const me = this.live.identity
     const who = (me?.name ?? 'gravador').replace(/[^\w-]/g, '')
     const safe = (v: string | null) => (v ?? 'sem-mapa').replace(/[^\w-]/g, '')
     const files: string[] = []
-    this.capture.finish().forEach((segment, i) => {
+    for (const [i, segment] of this.capture.finish().entries()) {
       const base = `${who}-${this.stamp}.${i + 1}-${safe(segment.meta.cluster)}`
       const file = join(this.folder, `${base}.ndjson.gz`)
-      writeFileSync(file, gzipSync(serializeSegment(segment)))
+      await writeFile(file, await gzip(serializeSegment(segment)))
       files.push(file)
-      if (!me) return
+      if (!me) continue
       for (const w of this.windows) {
         const part = slice(segment, w.from, w.to ?? Number.POSITIVE_INFINITY)
         if (!part) continue
@@ -80,7 +94,7 @@ export class Recorder {
         const previous = readPending(partFile)
         const last = part.meta.end
         if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
-        writeFileSync(partFile, gzipSync(serializeSegment(part)))
+        await writeFile(partFile, await gzip(serializeSegment(part)))
         const pending: PendingUpload = {
           fileName: basename(partFile),
           character: me.name,
@@ -96,14 +110,14 @@ export class Recorder {
         }
         writePending(partFile, pending)
       }
-    })
+    }
     if (session) writeFileSync(join(this.folder, `sessao-${session.id}.json`), JSON.stringify(session, null, 2))
     this.savedSegments = files.length
     return files
   }
 
-  close(session: SessionInfo | null): string[] {
-    const files = this.packets ? this.save(session) : []
+  async close(session: SessionInfo | null): Promise<string[]> {
+    const files = this.packets ? await this.save(session) : []
     this.journal?.end()
     return files
   }

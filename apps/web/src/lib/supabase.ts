@@ -5,7 +5,11 @@ import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
 
-export const publicClient = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
+export function publicClient() {
+  // a deploy without the key fails here with the reason, not later with an opaque auth error
+  if (!SUPABASE_ANON_KEY && process.env.NODE_ENV === 'production') throw new Error('NEXT_PUBLIC_SUPABASE_ANON_KEY não configurada')
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
+}
 
 const cookieName = (sessionId: string) => `ang-pw-${sessionId}`
 

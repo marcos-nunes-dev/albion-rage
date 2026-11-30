@@ -177,7 +177,8 @@ export class SegmentBuilder {
           },
         },
         events: assignTicks(events, clock),
-        raw: draft.raw,
+        // a copy: capture keeps going while a save writes this out
+        raw: [...draft.raw],
       }
     })
   }

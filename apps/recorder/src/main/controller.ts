@@ -154,7 +154,7 @@ export class AppController {
     if (this.timer) clearInterval(this.timer)
     this.o.updates.stop()
     this.helper.stop()
-    const files = this.recorder.close(this.session)
+    const files = await this.recorder.close(this.session)
     if (this.canUpload()) await Promise.race([this.uploader?.run(), new Promise((r) => setTimeout(r, EXIT_UPLOAD_TIMEOUT_MS))])
     await this.presence?.leave()
     this.o.keys.stop()
@@ -363,7 +363,7 @@ export class AppController {
 
   /** Saves now and uploads what is pending (when in a session). */
   async saveNow(): Promise<string[]> {
-    const files = this.recorder.save(this.session)
+    const files = await this.recorder.save(this.session)
     this.uploader?.refresh()
     if (this.canUpload()) void this.uploader?.run()
     this.emit()
@@ -528,7 +528,8 @@ export class AppController {
       this.uploadedCombatAt = fightOver ? combat : this.uploadedCombatAt
       this.lastUploadRunAt = now
       this.packetsAtUpload = this.recorder.packets
-      void this.saveNow()
+      // a failed autosave (disk full…) is retried on the next combat; the app keeps recording
+      this.saveNow().catch((e) => console.error('autosave', e))
     } else if (this.uploader.status.pending && !this.uploader.status.uploading && now - this.lastUploadRunAt > 60_000) {
       // retry what failed (offline, server down)
       this.lastUploadRunAt = now

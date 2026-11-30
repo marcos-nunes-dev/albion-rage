@@ -254,15 +254,17 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     const flush = () => {
       if (!group.length) return
       const first = group[0] as Effect
+      // named by the skill, not by the effect seen (GLACIALFIELD, not GLACIALFIELD_EFFECT)
+      const spell = drop.prefixes.find((x) => inFamily(first.spell.name, x)) ?? first.spell.name
       out.push({
         player: p,
         side,
         castT: first.t,
         effectT: first.t,
-        spell: first.spell.name,
+        spell,
         cast: null,
         targets: new Set(group.map((e) => e.target)),
-        engage: isEngage(first.spell.name),
+        engage: isEngage(spell),
       })
       group = []
     }
