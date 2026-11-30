@@ -114,15 +114,22 @@ describe('enemy engages', () => {
     expect(findEngagements(w, gd, comp).flatMap((e) => e.phases)).toEqual([])
   })
 
-  it('an engage skill weighs as two players', () => {
+  it('an engage skill weighs as two players in a group of 3+, not in a pair', () => {
     const casters = ['b1', 'b2'].map((n) => player(n, false, 2)) as [P, P]
-    const w = world({
-      enemies: casters,
-      allies,
-      casts: casters.map((b, i): [P, number, number] => [b, 10_000 + i * 300, 2]),
-      hits: casters.map((b, i): [P, P, number] => [b, allies[i] as P, 10_400 + i * 300]),
-    })
-    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => p.kind))).toEqual(['defense'])
+    const third = player('b3', false, 1)
+    const run = (who: P[]) => {
+      const w = world({
+        enemies: who,
+        allies,
+        casts: who.map((b, i): [P, number, number] => [b, 10_000 + i * 300, b === third ? 1 : 2]),
+        hits: who.map((b, i): [P, P, number, number] => [b, allies[i % allies.length] as P, 10_400 + i * 300, b === third ? 1 : 2]),
+      })
+      return findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => p.kind))
+    }
+    // 3 players, 2 with a black hole: 3 + 2 >= 4
+    expect(run([...casters, third])).toEqual(['defense'])
+    // 2 players with a black hole each: a pair is not a drop
+    expect(run(casters)).toEqual([])
   })
 
   it("the drop's stragglers a few seconds later are the same drop; a later one is a new drop", () => {
@@ -260,6 +267,25 @@ describe('defenders far from the engage', () => {
     const w = world({ enemies, allies, casts: drop(10_000), hits })
     const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
     expect(ev?.defense?.help.helpers.map((h) => [h.player.name, h.healing])).toEqual([['a2', 300]])
+  })
+})
+
+describe('attackers far from the drop', () => {
+  it('an attacker who did not take part and was out of reach is "far", not a fault', () => {
+    const c = parseComp({ attack: { anchorRole: 'dps', roles: [{ id: 'dps', label: 'Dano', order: 1, match: { weapons: ['X'] } }] } })
+    const role = c.attack.roles[0]
+    const ours = ['o1', 'o2', 'o3', 'o4', 'away'].map((n) => ({ ...player(n, true, 1), attackRole: role }) as unknown as P)
+    const w = world({
+      enemies,
+      allies: ours,
+      casts: ours.slice(0, 4).map((o, i): [P, number, number] => [o, 10_000 + i * 200, 1]),
+      hits: ours.slice(0, 4).map((o, i): [P, P, number, number] => [o, enemies[i] as P, 10_100 + i * 200, 1]),
+    })
+    // the drop aimed at the origin; 'away' was 60 m from it
+    for (const list of w.spellsByPlayer.values()) for (const cast of list as { target?: [number, number] }[]) cast.target = [0, 0]
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('away', [{ t: 10_000, position: [60, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, c)[0] as never, w, gd, c)
+    expect(ev?.attack?.results.find((r) => r.player.name === 'away')?.status).toBe('far')
   })
 })
 

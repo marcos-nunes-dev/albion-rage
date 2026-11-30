@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.6'
+export const ANALYSIS_VERSION = '2026-11-30.7'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -212,6 +212,8 @@ export interface DefenseReport {
   }[]
   /** Who helped hold the engage: healing and support skills on the other allies. Absent in older reports. */
   help?: { name: string; healing: number; overheal: number; support: { spell: string; allies: number; offsetMs: number }[] }[]
+  /** Start of the enemy engage relative to the phase's start (a trade opens with either side). Absent in older reports. */
+  startOffsetMs?: number
   /** The enemy's side of the engage (offsets relative to its start). Absent in older reports. */
   enemyAttack?: {
     sequence: {
@@ -691,6 +693,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         overheal: Math.round(h.overheal),
         support: h.support.map((x) => ({ spell: x.spell, allies: x.allies, offsetMs: Math.round(x.t - defense.enemyStart) })),
       })),
+      startOffsetMs: Math.round(defense.enemyStart - phase.start),
       enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart, gd),
     },
   }

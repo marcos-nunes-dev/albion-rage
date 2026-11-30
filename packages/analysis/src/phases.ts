@@ -314,6 +314,8 @@ export interface BurstEvidence {
   enemyDamage: { t: number; victim: string }[]
 }
 
+/** The engage-skill weight counts from this many players on. */
+const MIN_ENGAGE_GROUP = 3
 /** Our burst with an enemy killed in it needs this many players. */
 const OURS_WITH_KILL = 3
 /** Ours with no hit seen: this many players above burstMinPlayers opening together. */
@@ -352,8 +354,9 @@ function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Bu
       const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
       const damage = theirs ? evidence.damage : evidence.enemyDamage
       const damaged = new Set(damage.filter((h) => h.t >= start - 500 && h.t <= end + 1500).map((h) => h.victim)).size
-      // an engage skill (black hole, HoJ pull…) weighs as two players
-      const score = players + new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size
+      // an engage skill (black hole, HoJ pull…) weighs as two players, in a group of 3+ (two players
+      // with a big skill each are not a drop)
+      const score = players + (players >= MIN_ENGAGE_GROUP ? new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size : 0)
       if (!theirs) {
         // Ours, seen up close: the drop must land somewhere (two players' skills hitting), or kill.
         // In a long brawl single skills keep flowing; without this every few seconds is a "drop".

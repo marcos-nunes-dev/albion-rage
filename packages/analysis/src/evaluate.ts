@@ -15,7 +15,18 @@ import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } 
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
-export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'anchor'
+export type AttackStatus =
+  | 'ok'
+  | 'late'
+  | 'early'
+  | 'missed'
+  | 'notUsed'
+  | 'cooldown'
+  | 'maybeCooldown'
+  | 'down'
+  | 'uncovered'
+  | 'far'
+  | 'anchor'
 export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'far'
 
 /** Statuses that are not the player's fault: excluded from the score. */
@@ -177,14 +188,25 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const anchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
   const anchorMissing = !anchorTimes.length
 
+  // where the drop was aimed: the ground points of our skills in it
+  const dropPoints = burst.actions.flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
   const results: AttackResult[] = []
   for (const p of present) {
     const role = p.attackRole
     if (!role) continue
     const action = firstAction.get(p.name)
     if (!action) {
+      // too far from where the drop was aimed to take part in it
+      const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+      const reach = role.reachMeters ?? ATTACK_REACH_METERS
+      if (away != null && away > reach) {
+        results.push(emptyResult(p, role, 'far', `estava a ${Math.round(away)} m do drop (alcance ~${reach} m): fora do drop`, null))
+        continue
+      }
       const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
-      results.push(emptyResult(p, role, status, issue, cooldown))
+      results.push(
+        emptyResult(p, role, status, `${issue}${away == null ? ' · distância do drop desconhecida (posição não vista)' : ''}`, cooldown),
+      )
       continue
     }
     results.push({
@@ -540,7 +562,8 @@ function evaluateDefense(
   const start = burst.start
   // one period for everything this engage did to us (damage, deaths, potions, the enemy's side):
   // from just before it to a few seconds after, cut where the next enemy engage starts
-  const until = Math.min(burst.end + ENGAGE_AFTER_MS, nextEnemyStart ?? Number.POSITIVE_INFINITY)
+  // ...and the next engage's period starts ENGAGE_BEFORE_MS before it: stop there, so no second counts twice
+  const until = Math.min(burst.end + ENGAGE_AFTER_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
   const attack = enemyAttack(burst, world, gd, until)
   const where = engagePoints(attack, world, burst.start, until)
   const results: DefenseResult[] = []
@@ -633,7 +656,7 @@ function evaluateDefense(
     }
   }
 
-  const lived = survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY)
+  const lived = survival(burst, present, world, comp, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
   const deaths = new Map(lived.flatMap((s) => (s.died && s.fall ? [[s.player.name, s.fall.t] as const] : [])))
   const victims = new Set(lived.filter((s) => s.hit).map((s) => s.player.name))
   return {
@@ -656,6 +679,8 @@ const ENGAGE_AFTER_MS = 6000
 
 /** A defensive role's reach when the comp gives none (Hallowfall: 11 m cast range + its area). */
 const DEFENSE_REACH_METERS = 15
+/** An attack role's reach when the comp gives none: a drop's skills are cast from up to ~15 m, plus their area. */
+const ATTACK_REACH_METERS = 25
 
 /** A position seen this close to the engage's start is where the player was at it. */
 const ENGAGE_POSITION_MS = 3000
