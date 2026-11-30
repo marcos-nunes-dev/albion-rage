@@ -842,7 +842,6 @@ function distanceTo(points: Vec2[], at: Vec2 | null): number | null {
 const DOWN_WINDOW_MS = 15_000
 
 const ABSENCE_ISSUE = {
-  notUsed: 'não usou a skill de drop',
   down: 'estava derrubado (knockdown) no momento',
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
@@ -867,7 +866,16 @@ function whyAbsent(
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
   if (cooldown.state === 'maybe') return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
-  return { status: 'notUsed', cooldown, issue: `${ABSENCE_ISSUE.notUsed} · ${describeCooldown(cooldown, gd.spellLabel)}` }
+  // name what they did not use: the skill itself when known (Meteoro), else the role (Robe da Pureza)
+  const spell = cooldown.spell ?? dropSpells(p, role, gd).prefixes[0]
+  const skill = spell ? gd.spellLabel(spell) : null
+  const what =
+    'order' in role
+      ? `a skill de drop${skill ? ` (${skill})` : ''}`
+      : skill && skill !== role.label
+        ? `${skill} (${role.label})`
+        : role.label
+  return { status: 'notUsed', cooldown, issue: `não usou ${what} · ${describeCooldown(cooldown, gd.spellLabel)}` }
 }
 
 const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
