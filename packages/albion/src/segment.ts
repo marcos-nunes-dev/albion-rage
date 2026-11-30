@@ -72,6 +72,8 @@ export interface CaptureCounters {
 interface Draft {
   server: string | null
   cluster: string | null
+  /** The character recording this stretch (a run may switch characters). */
+  recorder: RecordingSegment['meta']['recorder']
   messages: number
   events: AlbionEvent[]
   raw: RawMessage[]
@@ -132,6 +134,7 @@ export class SegmentBuilder {
       const sameLoad = event.ts - this.lastClusterTs < JOIN_WITHOUT_CLUSTER_GRACE_MS
       if (!sameLoad) this.startNew(event.cluster)
       else if (this.current.cluster == null) this.current.cluster = event.cluster
+      this.current.recorder = this.recorder
     }
     if (event.tick != null && !event.tickEstimated) {
       if (this.lastTick != null && event.tick < this.lastTick - TICK_RESET_MS) this.startNew(this.current.cluster)
@@ -143,7 +146,7 @@ export class SegmentBuilder {
 
   private startNew(cluster: string | null): void {
     if (this.current.events.length || this.current.raw.length) this.done.push(this.current)
-    this.current = emptyDraft(this.server, cluster)
+    this.current = emptyDraft(this.server, cluster, this.recorder)
     this.lastTick = null
     this.lastPresence.clear()
   }
@@ -158,10 +161,13 @@ export class SegmentBuilder {
         meta: {
           format: SEGMENT_FORMAT,
           version: SEGMENT_VERSION,
-          recorder: this.recorder,
+          // its own character (a later switch must not relabel it); before any Join, the run's
+          recorder: draft.recorder ?? this.recorder,
           appVersion: this.appVersion,
           gameDataVersion: this.gd.version,
-          server: draft.server ?? this.server,
+          // only a server seen for this stretch: a later map's host would keep it from merging (the
+          // merge places a segment with no server by the characters it shares with the others)
+          server: draft.server,
           cluster: draft.cluster,
           start: (events[0] as AlbionEvent).ts,
           end: (events.at(-1) as AlbionEvent).ts,
@@ -184,8 +190,8 @@ export class SegmentBuilder {
   }
 }
 
-function emptyDraft(server: string | null, cluster: string | null): Draft {
-  return { server, cluster, messages: 0, events: [], raw: [], anomalies: {} }
+function emptyDraft(server: string | null, cluster: string | null, recorder: Draft['recorder'] = null): Draft {
+  return { server, cluster, recorder, messages: 0, events: [], raw: [], anomalies: {} }
 }
 
 export function serializeSegment(segment: RecordingSegment): string {

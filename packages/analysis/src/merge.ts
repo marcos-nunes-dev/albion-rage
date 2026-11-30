@@ -12,6 +12,14 @@ import { firstAt } from './util'
 /** Ticks a recorder estimated from its own clock can drift by the network jitter. */
 const ESTIMATED_TOLERANCE_MS = 250
 /**
+ * Deaths, kills and knockdowns carry no server tick: theirs comes from the recorder's clock, off by its
+ * latency at that moment (a lag spike in a ZvZ is well over 250 ms). A player cannot fall twice this
+ * close together, so the same fall seen by two recorders is matched within it.
+ */
+const FALL_TOLERANCE_MS = 4000
+const FALLS = new Set<AlbionEvent['type']>(['death', 'kill', 'knockdown'])
+const toleranceOf = (type: AlbionEvent['type']) => (FALLS.has(type) ? FALL_TOLERANCE_MS : ESTIMATED_TOLERANCE_MS)
+/**
  * Segments of the same server+cluster more than this apart (server ticks) are different visits: a real
  * session showed one player crossing the same map 6 times in 30 min, which merged into one "fight".
  * Recorders of the same fight overlap, and a ZvZ that comes back to the map within 2 min stays one.
@@ -59,25 +67,52 @@ export function mergeSegments(segments: RecordingSegment[]): Battle[] {
 }
 
 function groupInstances(segments: RecordingSegment[]): RecordingSegment[][] {
-  const groups: { key: string; segments: RecordingSegment[]; min: number; max: number }[] = []
-  for (const segment of [...segments].sort((a, b) => a.meta.start - b.meta.start)) {
-    const [min, max] = tickRange(segment)
-    const key = `${segment.meta.server}|${segment.meta.cluster}`
-    const mergeable = segment.meta.server != null && segment.meta.cluster != null
-    const group = mergeable
-      ? groups.find(
-          (g) => g.key === key && min <= g.max + INSTANCE_GAP_MS && max >= g.min - INSTANCE_GAP_MS && coherent(g.segments, segment),
-        )
-      : undefined
-    if (group) {
-      group.segments.push(segment)
-      group.min = Math.min(group.min, min)
-      group.max = Math.max(group.max, max)
-    } else {
-      groups.push({ key, segments: [segment], min, max })
+  type Group = { key: string; segments: RecordingSegment[]; min: number; max: number }
+  const groups: Group[] = []
+  const overlaps = (g: Group, min: number, max: number) => min <= g.max + INSTANCE_GAP_MS && max >= g.min - INSTANCE_GAP_MS
+  const add = (g: Group, segment: RecordingSegment, min: number, max: number) => {
+    g.segments.push(segment)
+    g.min = Math.min(g.min, min)
+    g.max = Math.max(g.max, max)
+  }
+  // server-tick order: a PC clock that is off must not decide which fight a segment belongs to
+  const ordered = segments.map((s) => ({ s, range: tickRange(s) })).sort((a, b) => a.range[0] - b.range[0])
+  const unplaced: typeof ordered = []
+  for (const { s: segment, range } of ordered) {
+    const [min, max] = range
+    if (segment.meta.server == null || segment.meta.cluster == null) {
+      unplaced.push({ s: segment, range })
+      continue
     }
+    const key = `${segment.meta.server}|${segment.meta.cluster}`
+    const group = groups.find((g) => g.key === key && overlaps(g, min, max) && coherent(g.segments, segment))
+    if (group) add(group, segment, min, max)
+    else groups.push({ key, segments: [segment], min, max })
+  }
+  // A recorder that started inside the map knows neither: it joins the fight its objects belong to
+  // (same time, the same characters under the same ids), else stands alone.
+  for (const { s: segment, range } of unplaced) {
+    const [min, max] = range
+    const group = groups.find((g) => overlaps(g, min, max) && sameObjects(g.segments, segment))
+    if (group) add(group, segment, min, max)
+    else groups.push({ key: `${segment.meta.server}|${segment.meta.cluster}`, segments: [segment], min, max })
   }
   return groups.map((g) => g.segments)
+}
+
+/** Strong evidence that a segment with no known map saw the group's instance: 5+ shared characters, none conflicting. */
+function sameObjects(group: RecordingSegment[], candidate: RecordingSegment): boolean {
+  const names = new Map<number, string>()
+  for (const s of group) for (const e of s.events) if (e.type === 'character') names.set(e.objectId, e.name)
+  const shared = new Set<number>()
+  for (const e of candidate.events) {
+    if (e.type !== 'character') continue
+    const known = names.get(e.objectId)
+    if (known === undefined) continue
+    if (known !== e.name) return false
+    shared.add(e.objectId)
+  }
+  return shared.size >= 5
 }
 
 function tickRange(segment: RecordingSegment): [number, number] {
@@ -174,7 +209,9 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     if (OWN_TYPES.has(event.type)) {
       const seen = ownSeen.get(r) ?? new Map<string, number>()
       ownSeen.set(r, seen)
-      const key = `${event.type}|${event.tick}|${JSON.stringify(event)}`
+      // keyed on the capture time, not the tick: two saves of one stretch estimate ticks a few ms apart
+      const { tick: _tick, tickEstimated: _estimated, ...content } = event as AlbionEvent & { tickEstimated?: boolean }
+      const key = JSON.stringify(content)
       const from = seen.get(key)
       if (from !== undefined && from !== seg) continue
       seen.set(key, seg)
@@ -195,10 +232,11 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     // kept sorted by t, so only that window is scanned.
     let match: Occurrence | undefined
     let matchIndex = -1
-    for (let i = firstAt(candidates, tick - ESTIMATED_TOLERANCE_MS); i < candidates.length; i++) {
+    const window = toleranceOf(event.type)
+    for (let i = firstAt(candidates, tick - window); i < candidates.length; i++) {
       const c = candidates[i] as Occurrence
-      if (c.t > tick + ESTIMATED_TOLERANCE_MS) break
-      const tolerance = event.tickEstimated || c.event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
+      if (c.t > tick + window) break
+      const tolerance = event.tickEstimated || c.event.tickEstimated ? window : 0
       if (Math.abs(c.t - tick) <= tolerance && !c.segs.has(seg)) {
         match = c
         matchIndex = i
@@ -230,10 +268,10 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
   }
   events.sort((a, b) => a.t - b.t || a.ts - b.ts)
 
-  const first = segments[0] as RecordingSegment
+  const known = segments.find((s) => s.meta.server != null && s.meta.cluster != null) ?? (segments[0] as RecordingSegment)
   return {
-    server: first.meta.server,
-    cluster: first.meta.cluster,
+    server: known.meta.server,
+    cluster: known.meta.cluster,
     recorders,
     events,
     clockOffset: median(segments.map((s) => s.meta.clock.offset as number)),

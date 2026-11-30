@@ -32,6 +32,8 @@ export interface SessionInfo {
   closedAt: number | null
   /** Last sign of life of the caller's app (a sub-caller may take over after a minute without it). */
   callerSeenAt: number | null
+  /** This account runs the session (decided by account on the server, not by character name). */
+  iAmCaller: boolean
 }
 
 /**

@@ -54,6 +54,7 @@ interface SessionRow {
   opened_at: string
   closed_at: string | null
   caller_seen_at: string | null
+  i_am_caller?: boolean | null
 }
 
 function toSession(r: SessionRow): SessionInfo {
@@ -68,6 +69,7 @@ function toSession(r: SessionRow): SessionInfo {
     openedAt: Date.parse(r.opened_at),
     closedAt: r.closed_at ? Date.parse(r.closed_at) : null,
     callerSeenAt: r.caller_seen_at ? Date.parse(r.caller_seen_at) : null,
+    iAmCaller: r.i_am_caller ?? false,
   }
 }
 

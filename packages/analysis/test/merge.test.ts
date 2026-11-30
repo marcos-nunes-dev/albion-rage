@@ -74,6 +74,52 @@ describe('mergeSegments', () => {
     expect(twice[0]?.recorders).toHaveLength(1)
   })
 
+  it('one death when two recorders estimate its time apart by a lag spike (deaths carry no server tick)', () => {
+    const death = (tick: number) =>
+      ({
+        ts: tick + 1000,
+        tick,
+        tickEstimated: true,
+        type: 'death',
+        victim: 2,
+        killer: 1,
+        victimName: 'V',
+        killerName: 'K',
+      }) as unknown as AlbionEvent
+    const [battle] = mergeSegments([segment('A', [hit(100), death(5000)]), segment('B', [hit(100), death(5300)])])
+    expect(battle?.events.filter((e) => e.type === 'death')).toHaveLength(1)
+  })
+
+  it('a recorder that started inside the map (no server, no map) joins the fight whose characters it saw', () => {
+    const chars = (n: number) =>
+      Array.from(
+        { length: n },
+        (_, i) =>
+          ({ ts: 1050 + i, tick: 50 + i, type: 'character', objectId: 100 + i, name: `P${i}`, guild: 'G' }) as unknown as AlbionEvent,
+      )
+    const a = segment('A', [...chars(6), hit(100)])
+    const b = segment('B', [...chars(6), hit(100)])
+    b.meta.server = null
+    b.meta.cluster = null
+    const battles = mergeSegments([a, b])
+    expect(battles).toHaveLength(1)
+    expect(battles[0]?.cluster).toBe('0309')
+    expect(battles[0]?.recorders).toHaveLength(2)
+    // with only a couple of characters in common it stays apart (not enough evidence)
+    const c = segment('C', [...chars(2), hit(100)])
+    c.meta.server = null
+    c.meta.cluster = null
+    expect(mergeSegments([segment('A', [...chars(2), hit(100)]), c])).toHaveLength(2)
+  })
+
+  it('groups by server ticks, not by the PC clocks (one PC 15 min behind)', () => {
+    const at = (tick: number, offsetMin = 0) => ({ ...hit(tick), ts: tick + 1000 - offsetMin * 60_000 })
+    const a = segment('A', [at(0), at(600_000)])
+    const b = segment('B', [at(540_000), at(840_000)])
+    const c = segment('C', [at(780_000, 15), at(1_500_000, 15)])
+    expect(mergeSegments([a, b, c])).toHaveLength(1)
+  })
+
   it('unions what each recorder alone saw', () => {
     const [battle] = mergeSegments([segment('A', [hit(100), hit(200, 3)]), segment('B', [hit(100), hit(300, 4)])])
     expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(3)

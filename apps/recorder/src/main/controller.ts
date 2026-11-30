@@ -69,6 +69,9 @@ const UPLOAD_EVERY_MS = 5 * 60_000
 const EXIT_UPLOAD_TIMEOUT_MS = 15_000
 const STORE_SESSION = 'session.id'
 const STORE_CODE = 'session.code'
+const STORE_SESSION_AT = 'session.enteredAt'
+/** A session the app was in is resumed after a restart only within this long. */
+const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000
 
 export class AppController {
   private readonly recorder: Recorder
@@ -102,6 +105,14 @@ export class AppController {
     this.recorder = new Recorder(o.gd, o.recordingsDir, o.appVersion)
     this.sessionId = o.settings.store.get(STORE_SESSION)
     this.code = o.settings.store.get(STORE_CODE)
+    // a session entered long ago is not resumed (the next day's fights must not land in it)
+    const enteredAt = Number(o.settings.store.get(STORE_SESSION_AT) ?? 0)
+    if (this.sessionId && Date.now() - enteredAt > RESUME_WITHIN_MS) {
+      this.sessionId = null
+      this.code = null
+      o.settings.store.set(STORE_SESSION, null)
+      o.settings.store.set(STORE_CODE, null)
+    }
     this.helper = new CaptureHelper(o.helper, {
       onChunk: (chunk) => this.recorder.handleChunk(chunk),
       onState: (state, detail) => {
@@ -119,10 +130,8 @@ export class AppController {
           () => this.emit(),
         )
       : null
-    link?.onChange(() => {
-      if (!link.account) void this.leaveSession()
-      this.emit()
-    })
+    // a lapsed sign-in (expired token, offline start) keeps the session: only signOut() leaves it
+    link?.onChange(() => this.emit())
     // Skill slots as signals: the analysis reads them from the recording; here only the feedback.
     this.recorder.live.onSelfCast = (slot) => {
       const mine = this.mySignals()
@@ -171,7 +180,8 @@ export class AppController {
     const u = this.o.updates.info
     const me = this.recorder.live.identity?.name ?? null
     const session = this.session
-    const myRoles = session ? rolesOf(session, me) : []
+    // the caller is decided by account (the server says so); the character only adds sub-caller/defense
+    const myRoles = session ? [...new Set([...rolesOf(session, me), ...(session.iAmCaller ? (['caller'] as const) : [])])] : []
     const isCaller = myRoles.includes('caller')
     return {
       server: !link ? 'unconfigured' : this.serverError ? 'error' : 'online',
@@ -251,6 +261,7 @@ export class AppController {
     })
     // I run the session but someone else calls: my skill and key must not count as drop calls
     if (!r.iAmCaller) await updateRoles(db, id, { callers: [] })
+    if (this.sessionId && this.sessionId !== id) await this.leaveSession()
     this.enter(id, code)
     await this.refreshSession()
   }
@@ -258,6 +269,7 @@ export class AppController {
   async joinSession(codeOrLink: string, password?: string): Promise<void> {
     const id = await joinSession(this.db(), codeOrLink, this.recorder.live.identity?.name ?? null, password)
     this.pendingJoin = null
+    if (this.sessionId && this.sessionId !== id) await this.leaveSession()
     this.enter(id, null)
     await this.refreshSession()
   }
@@ -279,6 +291,8 @@ export class AppController {
   }
 
   async leaveSession(): Promise<void> {
+    // what was recorded in the session is saved (and queued for upload) before leaving it
+    if (this.sessionId) await this.saveNow().catch(() => [])
     this.previousSessionId = this.sessionId ?? this.previousSessionId
     this.recorder.leaveSession()
     await this.presence?.leave()
@@ -299,6 +313,16 @@ export class AppController {
    * Members set their own slot/key afterwards.
    */
   async setRole(character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean): Promise<void> {
+    const run = this.roleChanges.then(() => this.applyRole(character, role, on))
+    this.roleChanges = run.catch(() => undefined)
+    return run
+  }
+
+  private roleChanges: Promise<unknown> = Promise.resolve()
+
+  private async applyRole(character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean): Promise<void> {
+    // built from the server's latest lists (a member may have just set their slot/key)
+    await this.refreshSession()
     const s = this.requireSession()
     let callers: AttackCaller[] = [...s.callers]
     let defenseCallers: DefenseCaller[] = [...s.defenseCallers]
@@ -394,11 +418,13 @@ export class AppController {
   }
 
   private enter(id: string, code: string | null): void {
-    if (this.sessionId !== id) this.known.clear()
+    const same = this.sessionId === id
+    if (!same) this.known.clear()
     this.recorder.enterSession(id)
     this.sessionId = id
-    this.code = code ?? (this.sessionId === id ? this.code : null)
+    this.code = code ?? (same ? this.code : null)
     this.o.settings.store.set(STORE_SESSION, id)
+    this.o.settings.store.set(STORE_SESSION_AT, String(Date.now()))
     this.o.settings.store.set(STORE_CODE, this.code)
     const link = this.o.link
     if (!link) return
@@ -433,8 +459,7 @@ export class AppController {
         return
       }
       this.session = s
-      const me = this.recorder.live.identity?.name ?? null
-      if (s.caller === me && !this.code) {
+      if (s.iAmCaller && !this.code) {
         this.code = await sessionCode(this.o.link.db, s.id)
         this.o.settings.store.set(STORE_CODE, this.code)
       }
@@ -486,14 +511,18 @@ export class AppController {
         this.characterSent = `${s.id}|${me.name}`
       } catch (e) {
         this.serverError = (e as Error).message
+        // another member holds this character: retrying every tick changes nothing
+        if (/character_taken|já está na sessão/i.test(this.serverError)) this.characterSent = `${s.id}|${me.name}`
       }
     }
-    if (s && db && me && !this.blockedByUpdate()) {
-      const now = Date.now()
-      if (s.caller === me.name && now - this.lastHeartbeatAt > CALLER_HEARTBEAT_MS) {
-        this.lastHeartbeatAt = now
-        await callerHeartbeat(db, s.id).catch(() => {})
-      } else if (this.presence && shouldClaimCaller(s, me.name, this.presence.presences(), now)) {
+    // the caller's heartbeat goes by account: it keeps going after a restart before the game shows the character
+    const now = Date.now()
+    if (s && db && s.iAmCaller && now - this.lastHeartbeatAt > CALLER_HEARTBEAT_MS) {
+      this.lastHeartbeatAt = now
+      await callerHeartbeat(db, s.id).catch(() => {})
+    }
+    if (s && db && me && !this.blockedByUpdate() && !s.iAmCaller) {
+      if (this.presence && shouldClaimCaller(s, me.name, this.presence.presences(), now)) {
         if (await claimCaller(db, s.id).catch(() => false)) await this.refreshSession()
       }
     }

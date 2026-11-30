@@ -2,7 +2,6 @@
 // (identity, status) + segments saved on demand / on exit, next to the session info.
 
 import { createWriteStream, mkdirSync, type WriteStream, writeFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip as gzipCallback } from 'node:zlib'
@@ -11,7 +10,7 @@ import type { GameData } from '@ang/game-data'
 import { PcapStream } from '@ang/protocol'
 import type { SessionInfo } from '@ang/session'
 import { LiveTracker } from './live'
-import { type PendingUpload, readPending, writePending } from './uploads'
+import { type PendingUpload, readPending, writeAtomic, writePending } from './uploads'
 
 /** Compression off the main thread (libuv pool): a long recording does not freeze the app on save. */
 const gzip = promisify(gzipCallback)
@@ -78,15 +77,19 @@ export class Recorder {
   private async write(session: SessionInfo | null): Promise<string[]> {
     mkdirSync(this.folder, { recursive: true })
     const me = this.live.identity
-    const who = (me?.name ?? 'gravador').replace(/[^\w-]/g, '')
     const safe = (v: string | null) => (v ?? 'sem-mapa').replace(/[^\w-]/g, '')
     const files: string[] = []
     for (const [i, segment] of this.capture.finish().entries()) {
+      // named after the character that recorded this stretch: switching characters later neither
+      // renames nor re-uploads it
+      const character = segment.meta.recorder?.name ?? me?.name ?? null
+      const who = (character ?? 'gravador').replace(/[^\w-]/g, '')
       const base = `${who}-${this.stamp}.${i + 1}-${safe(segment.meta.cluster)}`
       const file = join(this.folder, `${base}.ndjson.gz`)
-      await writeFile(file, await gzip(serializeSegment(segment)))
+      writeAtomic(file, await gzip(serializeSegment(segment)))
       files.push(file)
-      if (!me) continue
+      // a recorder whose character is not known yet (started inside the map, no zone change) still
+      // uploads: the analysis finds it by its own casts
       for (const w of this.windows) {
         const part = slice(segment, w.from, w.to ?? Number.POSITIVE_INFINITY)
         if (!part) continue
@@ -94,11 +97,11 @@ export class Recorder {
         const previous = readPending(partFile)
         const last = part.meta.end
         if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
-        await writeFile(partFile, await gzip(serializeSegment(part)))
+        writeAtomic(partFile, await gzip(serializeSegment(part)))
         const pending: PendingUpload = {
           fileName: basename(partFile),
-          character: me.name,
-          guild: me.guild,
+          character: character ?? 'desconhecido',
+          guild: segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : '',
           sessionId: w.id,
           server: part.meta.server,
           cluster: part.meta.cluster,
@@ -131,18 +134,39 @@ export class Recorder {
   }
 }
 
-/** The part of a segment between two times (same clock estimate: it came from the whole segment). */
+/** Events that set state the rest of the segment relies on (who an object is, what it wears…). */
+const STATE_TYPES = new Set(['join', 'cluster', 'gameServer', 'party', 'character', 'equipment', 'mounted'])
+
+/**
+ * The part of a segment between two times (same clock estimate: it came from the whole segment). A
+ * session joined mid-map still needs what was learned before it: the part starts with the latest
+ * state from before the window (the recorder's own join, the map, and who each object still in view
+ * is, its gear and mount), so the analysis can name the players and find the recorder itself.
+ */
 function slice(segment: RecordingSegment, from: number, to: number): RecordingSegment | null {
   const events = segment.events.filter((e) => e.ts >= from && e.ts <= to)
   if (!events.length) return null
+  const state = new Map<string, (typeof segment.events)[number]>()
+  for (const e of segment.events) {
+    if (e.ts >= from) continue
+    const objectId = (e as { objectId?: number }).objectId
+    if (e.type === 'leave' && objectId != null) {
+      for (const k of [...state.keys()]) if (k.endsWith(`|${objectId}`)) state.delete(k)
+      continue
+    }
+    if (!STATE_TYPES.has(e.type)) continue
+    state.set(e.type === 'join' || objectId == null ? e.type : `${e.type}|${objectId}`, e)
+  }
+  const context = [...state.values()].sort((a, b) => a.ts - b.ts)
+  const all = [...context, ...events]
   return {
     meta: {
       ...segment.meta,
-      start: (events[0] as { ts: number }).ts,
+      start: (all[0] as { ts: number }).ts,
       end: (events.at(-1) as { ts: number }).ts,
-      stats: { ...segment.meta.stats, events: events.length },
+      stats: { ...segment.meta.stats, events: all.length },
     },
-    events,
+    events: all,
     raw: segment.raw.filter((r) => r.ts >= from && r.ts <= to),
   }
 }

@@ -40,6 +40,7 @@ let comps: CompEntry[] = [
 
 const sessionOf = (caller: string, patch: Partial<SessionInfo> = {}): SessionInfo => ({
   id: 's1',
+  iAmCaller: false,
   comp: 'Kite SLICED',
   compConfig: kite,
   caller,
