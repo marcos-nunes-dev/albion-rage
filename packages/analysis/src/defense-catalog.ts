@@ -32,6 +32,7 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   role('purity', 'Purity', { items: ['ARMOR_CLOTH_AVALON'] }, 'armor', 1500),
   role('knight', 'Knight Helmet', { items: ['HEAD_PLATE_SET2'] }, 'head', 5000),
   role('guardian', 'Guardian', { items: ['HEAD_PLATE_SET3'] }, 'head', 4000),
+  role('avalonhelm', 'Avalon Helmet', { items: ['HEAD_PLATE_AVALON'] }, 'head', 1000),
   role('locus', 'Locus', { weapons: ['2H_ENIGMATICORB_MORGANA'] }, 'E', 6000),
   role('enigmatic', 'Enigmatic', { weapons: ['2H_ENIGMATICSTAFF'] }, 'E', 4000),
   role('oathkeepers', 'Oathkeepers', { weapons: ['2H_DUALMACE_AVALON'] }, 'E', 4000),

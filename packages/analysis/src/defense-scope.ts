@@ -1,0 +1,31 @@
+// Which defensive skills protect the GROUP (hold an engage for the others) and which protect only
+// whoever uses them. Checked against spells.xml (2026-11-30): a group skill puts its effect on allies
+// (friendall / friendother targets: resistances, shields, cleanses, anti-pull, invisibility, heals);
+// a personal one only on the caster (Purity's knockback around you + forced-movement immunity,
+// Dragonslayer's CC immunity, Cleric's life saver…).
+//
+// A personal defense is only expected from someone the engage hit; it never "helps defend".
+
+import { inFamily } from './util'
+
+/** Defensive skills that protect allies (root spell names; their children count too). */
+export const TEAM_DEFENSES = [
+  'REFLECTAREA', // Armadura Demoníaca: +43% resistances and reflect for allies in 7 m
+  'FORCESHIELD', // Armadura de Judicante: +25% resistances in an area
+  'WINDWALL', // Armadura de Cavaleiro: a wall that pushes enemies back and purges them
+  'MIST_WALKER', // Jaqueta de Andarilho da Névoa: group invisibility (escape)
+  'DISRUPTIONIMMUNITY', // Elmo de Cavaleiro: allies in 5 m immune to pulls and slows
+  'EMERGENCY_SHIELD', // Elmo de Guardião: cleanses damage effects and shields allies in 5 m
+  'PURIFYING_SMOKE', // Elmo Avaloniano: cleanses allies, purges enemies
+  'HOLY_DISPEL', // Santificar: heals and buffs allies, removes the enemy's ground effects
+  'VOID', // Locus Malévolo
+  'INVULNERABILITY', // Cajado Enigmático: protective beam
+  'BLESSED_MACES', // Guardiões do Juramento
+  'DIVINE_JUMP', // Queda Santa
+  'SACRIFICE_HEAL', // Elmo de morto-vivo (sacrifício)
+]
+
+/** True when a defensive skill protects the group; false = only whoever uses it. */
+export function protectsTeam(spell: string): boolean {
+  return TEAM_DEFENSES.some((root) => inFamily(spell, root))
+}

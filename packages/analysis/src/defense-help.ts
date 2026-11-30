@@ -3,6 +3,7 @@
 // each ally hit, who helped them (for the dead: in the seconds before they died).
 
 import type { GameData } from '@ang/game-data'
+import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
 import { between, effectiveHeal, inFamily, maxHpOf } from './util'
 import type { Cast, Hit, Player, World } from './world'
@@ -26,7 +27,25 @@ export interface HelpEvent {
   spell: string
   t: number
   healing: number
+  /**
+   * When the helper's skill had come off cooldown before this use (their previous use + its recast,
+   * estimated; cooldown reductions make it earlier). Null = no previous use seen: ready all along.
+   */
+  readyAt: number | null
+  /**
+   * When the help could have come at the earliest (the skill ready and the ally already hit), and how
+   * far the helper was from the ally then, against the skill's reach (null when a position is unknown).
+   */
+  earliest: { t: number; distance: number | null; reach: number } | null
 }
+
+/** A position seen this close to a moment counts as where the player was. */
+const POSITION_MS = 2000
+/** Slack over a skill's reach (players move, the ally may step in). */
+const REACH_SLACK = 2
+
+/** Casts this close together are one use of a skill (the skill and its children). */
+const THIS_USE_MS = 2500
 
 /** Help this long before a death counts as trying to save them. */
 const BEFORE_DEATH_MS = 6000
@@ -88,6 +107,39 @@ export function defenseHelp(
     return r
   }
 
+  // the helper's skill came off cooldown at: their previous use of it + its recast (null: no use seen)
+  const readyBefore = (helper: Player, spell: string, t: number): number | null => {
+    const index = gd.spellIndex(spell)
+    const recast = index > 0 ? gd.spell(index).recast * 1000 : 0
+    if (!recast) return null
+    // the help is when it landed: the latest cast of that skill before it is this very use (a heal
+    // that pulses lands seconds after its cast), the previous use is one well before it (a skill casts
+    // children at the same instant)
+    const uses = (world.spellsByPlayer.get(helper.name) ?? []).filter((c) => c.t <= t && c.spellInfo && inFamily(c.spellInfo.name, spell))
+    const own = uses.at(-1)
+    if (!own) return null
+    const previous = uses.findLast((c) => c.t < own.t - THIS_USE_MS)
+    // they used it, so it was ready by then at the latest (cooldown reductions make the estimate long)
+    return previous ? Math.min(previous.t + recast, own.t) : null
+  }
+  // the first time an enemy hurt each ally in the engage
+  const firstHit = new Map<string, number>()
+  for (const h of between(world.hits, from, until)) {
+    if (h.change >= 0 || h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
+    const target = ally(h.targetEntity)
+    if (target && !firstHit.has(target.name)) firstHit.set(target.name, h.t)
+  }
+  const track = positions(world)
+  const earliestHelp = (helper: Player, target: string, spell: string, readyAt: number | null): HelpEvent['earliest'] => {
+    const hit = firstHit.get(target)
+    if (hit == null) return null
+    const t = Math.max(hit, readyAt ?? hit)
+    const a = trackPositionAt(track.get(helper.name), t, POSITION_MS, POSITION_MS)
+    const b = trackPositionAt(track.get(target), t, POSITION_MS, POSITION_MS)
+    // a skill reaches its cast range, or its own area for one cast around the helper
+    const reach = Math.max(gd.spellReach(spell)?.range ?? 0, gd.spellArea(spell) ?? 0) + REACH_SLACK
+    return { t, distance: a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : null, reach }
+  }
   // when each help came: one event per helper and skill on each ally (its first time, its healing)
   const timeline = new Map<string, Map<string, HelpEvent>>()
   const helpAt = (target: string, from: Player, spell: string, t: number, healing: number) => {
@@ -99,7 +151,10 @@ export function defenseHelp(
     const key = `${from.name}|${spell}`
     const e = byKey.get(key)
     if (e) e.healing += healing
-    else byKey.set(key, { name: from.name, spell, t, healing })
+    else {
+      const readyAt = readyBefore(from, spell, t)
+      byKey.set(key, { name: from.name, spell, t, healing, readyAt, earliest: earliestHelp(from, target, spell, readyAt) })
+    }
   }
 
   // healing on another ally

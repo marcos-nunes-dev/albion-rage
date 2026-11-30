@@ -20,3 +20,17 @@ describe('between', () => {
     expect(between(events, 6, 7)).toEqual([])
   })
 })
+
+describe('defenses that protect the group', () => {
+  it('group skills (and their children) vs personal ones', async () => {
+    const { protectsTeam } = await import('../src/defense-scope')
+    expect(['REFLECTAREA', 'REFLECTAREA_EFFECT', 'DISRUPTIONIMMUNITY', 'DIVINE_JUMP', 'EMERGENCY_SHIELD'].map(protectsTeam)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(['CASTBUBBLE', 'IMMUNEAREA', 'LIFESAVIOR', 'SELF_CLEANSE'].map(protectsTeam)).toEqual([false, false, false, false])
+  })
+})

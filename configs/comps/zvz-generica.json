@@ -258,6 +258,19 @@
         "activeMs": 4000
       },
       {
+        "id": "avalonhelm",
+        "label": "Elmo Avaloniano (purifica)",
+        "color": "#7fc7d9",
+        "match": {
+          "items": ["HEAD_PLATE_AVALON"]
+        },
+        "drop": {
+          "slots": ["head"]
+        },
+        "windowMs": [-500, 2000],
+        "activeMs": 1000
+      },
+      {
         "id": "locus",
         "label": "Locus Malévolo",
         "color": "#8a5ad5",

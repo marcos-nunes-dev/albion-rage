@@ -606,11 +606,29 @@ function enemyDefenseFact(a: AttackReport): string {
 function defenseChart(d: DefenseReport, id: string): string {
   const hit = d.survival.filter((s) => s.hit || s.fall)
   const lanes = 1 + hit.length + d.players.filter((p) => !hit.some((s) => s.name === p.name)).length
-  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado ${legend(
+  // everyone on the chart: hit, defenders, and whoever helped them
+  const names = [
+    ...new Set([
+      ...hit.map((s) => s.name),
+      ...d.players.map((p) => p.name),
+      ...hit.flatMap((s) => (s.helpTimeline ?? []).map((x) => x.name)),
+    ]),
+  ].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  const pick = `<select class="lane-filter" data-lane-filter="${id}" aria-label="Mostrar só um jogador"><option value="">Todos os jogadores</option>${names
+    .map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)
+    .join('')}</select>`
+  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado ${pick} ${legend(
     [
       ['<span class="t-taken">▲</span>', 'skill inimiga (nº = ordem, como na tabela e no mapa); na linha de um aliado: o acertou'],
       ['<span class="t-good">■</span>', 'o que o aliado usou em si (poção, armadura, capacete, botas)'],
-      ['<span class="t-help">●</span>', 'ajuda que chegou de outro aliado (cura, escudo, cleanse…)'],
+      [
+        '<span class="t-help">●</span>',
+        'ajuda que chegou de outro aliado (cura, escudo, cleanse…); passe o mouse: se a skill dele já estava pronta e quanto demorou',
+      ],
+      [
+        '<span class="legend-slow"></span>',
+        'ajuda que podia ter vindo antes: a skill estava pronta, o aliado já tinha sido atingido e quem ajudou estava no alcance, e chegou 1.5 s+ depois',
+      ],
       ['◆', 'reação da função defensiva'],
       ['<span class="t-bad">✕</span>', 'aliado caiu (vermelho = morreu, amarelo = derrubado)'],
     ],
@@ -687,8 +705,10 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
 
 /** Who helped hold the engage: healing on the other allies and support skills put on them, when. */
 function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string {
-  const help = d.help
-  if (!help?.length) return ''
+  const help = d.help ?? []
+  const did = d.stoppers?.did ?? []
+  const could = d.stoppers?.could ?? []
+  if (!help.length && !did.length && !could.length) return ''
   const rows = help
     .map(
       (h) => `<tr${rowAttrs(h.name, 0)}><td>${whoCell(h.name, null, players, 18)}</td>
@@ -698,10 +718,33 @@ function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string
           .join('')}</span></td></tr>`,
     )
     .join('')
-  return `<figure class="panel-inset"><figcaption>Quem ajudou a defender <span class="hint">cura e skills de suporte em outros aliados durante o engage · momento = primeiro uso, relativo ao engage</span></figcaption>
-  <div class="table-scroll"><table class="grid-table compact sequence">
+  // the front line against the engage: who put CC on the enemies opening it, and who could have
+  const stopRows = [
+    ...did.map(
+      (x) => `<tr${rowAttrs(x.name, 0)}><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
+        <td class="num mono">${signed(x.offsetMs)}</td><td><span class="badge tone-good">Estopou</span> <span class="dim">${x.enemies.map(esc).join(', ')}</span></td></tr>`,
+    ),
+    ...could.map(
+      (x) => `<tr${rowAttrs(x.name, 1)}><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
+        <td class="num dim">—</td><td><span class="badge tone-warn">Podia estopar</span> <span class="dim">skill pronta, a ${x.distance.toFixed(1)} m (alcance ≈ ${x.reach.toFixed(1)} m)</span></td></tr>`,
+    ),
+  ].join('')
+  return `<figure class="panel-inset"><figcaption>Quem ajudou a defender <span class="hint">cura e skills de suporte em aliados atingidos durante o engage · momento = primeiro uso, relativo ao engage · defesas que só protegem quem usa (Pureza, Dragão, Clérigo) não entram</span></figcaption>
+  ${
+    rows
+      ? `<div class="table-scroll"><table class="grid-table compact sequence">
     <thead><tr><th>Jogador</th><th class="num">Cura</th><th class="num">Overheal</th><th>Skills em aliados</th></tr></thead>
-    <tbody>${rows}</tbody></table>${FILTER_EMPTY}</div></figure>`
+    <tbody>${rows}</tbody></table>${FILTER_EMPTY}</div>`
+      : ''
+  }
+  ${
+    stopRows
+      ? `<div class="sub-head">Estopar o engage <span class="hint">CC nos inimigos que abriram o engage, até 3 s depois dele; e quem tinha uma skill de CC pronta com o engage no alcance e não usou</span></div>
+  <div class="table-scroll"><table class="grid-table compact sequence">
+    <thead><tr><th>Jogador</th><th>Skill</th><th class="num">Momento</th><th>O que fez</th></tr></thead>
+    <tbody>${stopRows}</tbody></table>${FILTER_EMPTY}</div>`
+      : ''
+  }</figure>`
 }
 
 // --- enemy attack ------------------------------------------------------------------------

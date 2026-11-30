@@ -8,13 +8,15 @@
 
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData, SpellShape } from '@ang/game-data'
-import type { AttackRole, Comp, DefenseRole } from './comp'
+import { type AttackRole, type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
+import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
 import { between, damages, inFamily } from './util'
+import { weaponRole } from './weapon-roles'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
 export type AttackStatus =
@@ -186,6 +188,15 @@ export interface DefenseEvaluation {
   help: DefenseHelp
   /** The enemy's side of the engage: order, damage, what killed our dead, where. */
   attack: EnemyAttack
+  /** Who put crowd control on the enemies opening the engage in time, and who could have (in reach, ready). */
+  stoppers: EngageStoppers
+}
+
+export interface EngageStoppers {
+  /** Our players whose CC landed on the engage's casters while it opened. */
+  did: { player: Player; spell: string; t: number; enemies: string[] }[]
+  /** Front-line players with a CC skill ready and an enemy opening the engage within reach (skill + area + on foot + boots) who did not use it. */
+  could: { player: Player; spell: string; distance: number; reach: number }[]
 }
 
 export interface PhaseEvaluation {
@@ -666,10 +677,17 @@ function evaluateDefense(
   const attack = enemyAttack(burst, world, gd, until)
   const where = engagePoints(attack, world, burst.start, until)
   const results: DefenseResult[] = []
+  // who this engage struck: the allies its skills hit, and its dead
+  const struck = new Set([...attack.sequence.flatMap((e) => e.victims), ...attack.deaths.map((d) => d.name)])
 
   for (const p of present) {
     for (const role of p.defenseRoles) {
       const drop = dropSpells(p, role, gd)
+      // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
+      // from those the engage struck, never as help for the others
+      const skill = drop.prefixes[0]
+      const personal = skill != null && !protectsTeam(skill)
+      if (personal && !struck.has(p.name)) continue
       const [from, to] = role.windowMs
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
         (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= start + from - 5000 && c.t <= start + to + 5000,
@@ -704,7 +722,7 @@ function evaluateDefense(
           spell: null,
           issues: [
             status === 'notUsed'
-              ? `não reagiu ao engage inimigo · ${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+              ? `${personal ? 'foi atingido e não se protegeu' : 'não reagiu ao engage inimigo'} · ${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,
@@ -769,6 +787,7 @@ function evaluateDefense(
     groups,
     survival: lived,
     help: defenseHelp(burst, world, gd, until, deaths, victims),
+    stoppers: engageStoppers(burst, attack, present, world, gd, coverage),
     attack,
   }
 }
@@ -953,6 +972,85 @@ function describeReach(r: Reach, gd: GameData): string {
     parts.push(r.boots ? `${boots} ${Math.round(r.boots)} m` : r.bootsState === 'cooldown' ? `${boots} em recarga` : `${boots} 0 m`)
   }
   return parts.join(' + ')
+}
+
+/** CC on the engage's casters this long after it opened stops it (or its follow-up). */
+const STOP_WINDOW_MS = 3000
+
+/**
+ * Who stopped the enemy engage: our players whose crowd control (stun, knockback, pull, silence…)
+ * landed on the enemies opening it, while it opened. And who could have: players whose E applies
+ * crowd control, ready (cooldown), with the engage within its reach (skill range + area + 2 s on foot
+ * + boots), who did not use it.
+ */
+function engageStoppers(
+  burst: Burst,
+  attack: EnemyAttack,
+  present: Player[],
+  world: World,
+  gd: GameData,
+  coverage: number,
+): EngageStoppers {
+  const from = burst.start - 1000
+  const to = burst.start + STOP_WINDOW_MS
+  const engagers = new Set(attack.sequence.filter((e) => e.t <= to).map((e) => e.player.name))
+  const cc = (name: string) => gd.spellEffects(name).cc.length > 0
+  const did = new Map<string, { player: Player; spell: string; t: number; enemies: Set<string> }>()
+  // a CC lands under a child spell (CHARGE_ROOT_EFFECT): name it by the caster's skill
+  const rootOf = (caster: Player, spell: string) =>
+    caster.loadout
+      .filter((i) => i > 0)
+      .map((i) => gd.spell(i).name)
+      .find((n) => inFamily(spell, n)) ?? spell
+  const mark = (caster: Player, cast: string, t: number, enemy: string) => {
+    const spell = rootOf(caster, cast)
+    const key = `${caster.name}|${spell}`
+    const entry = did.get(key) ?? { player: caster, spell, t, enemies: new Set<string>() }
+    entry.enemies.add(enemy)
+    did.set(key, entry)
+  }
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || !c.casterEntity.player.friendly) continue
+    const target = c.targetEntity?.kind === 'player' ? c.targetEntity.player : null
+    if (target && !target.friendly && engagers.has(target.name) && cc(c.spellInfo.name))
+      mark(c.casterEntity.player, c.spellInfo.name, c.t, target.name)
+  }
+  for (const h of between(world.hits, from, to)) {
+    if (!h.spellInfo || h.causerEntity?.kind !== 'player' || !h.causerEntity.player.friendly) continue
+    const target = h.targetEntity?.kind === 'player' ? h.targetEntity.player : null
+    if (target && !target.friendly && engagers.has(target.name) && cc(h.spellInfo.name))
+      mark(h.causerEntity.player, h.spellInfo.name, h.t, target.name)
+  }
+  const doers = new Set([...did.values()].map((d) => d.player.name))
+  const track = positions(world)
+  const engagerPoints = [...engagers].flatMap((name) => {
+    const at = trackAt(track.get(name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    return at ? [at] : []
+  })
+  const E: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], any: false } }
+  const could: EngageStoppers['could'] = []
+  for (const p of present) {
+    if (doers.has(p.name)) continue
+    const spell = dropSpells(p, E, gd).prefixes[0]
+    // the front line: tank / engage weapons, or an E that opens fights (a damage bomb with a knockback is not a stop)
+    const frontLine =
+      weaponRole(p.equipment[0]?.base) === 'Tanque / engage' || (spell != null && ENGAGE_SPELLS.some((x) => inFamily(spell, x)))
+    if (!spell || !frontLine || !cc(spell)) continue
+    if (cooldownAt(p, E, burst.start, world, gd, coverage).state !== 'ready') continue
+    const usedIt = (world.spellsByPlayer.get(p.name) ?? []).some(
+      (c) => c.t >= from && c.t <= to && c.spellInfo && inFamily(c.spellInfo.name, spell),
+    )
+    if (usedIt) continue
+    // the CC has to land on the enemies opening the engage: measured to where they were as it opened
+    // (unseen engagers or tank: not claimed)
+    const distance = distanceTo(engagerPoints, trackAt(positions(world).get(p.name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+    const reach = dropReach(p, E, burst.start, STOP_WINDOW_MS / 1000 - 1, world, gd, coverage).total
+    if (distance != null && distance <= reach) could.push({ player: p, spell, distance, reach })
+  }
+  return {
+    did: [...did.values()].map((d) => ({ player: d.player, spell: d.spell, t: d.t, enemies: [...d.enemies] })).sort((a, b) => a.t - b.t),
+    could: could.sort((a, b) => a.distance - b.distance),
+  }
 }
 
 /** Why a distance could not be measured (call when distanceTo gave null): where the skills landed, or where the player was. */

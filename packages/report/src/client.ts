@@ -274,7 +274,7 @@ export const CLIENT_JS = String.raw`
           data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, kind: p.kind,
             symbol: p.symbol || (p.kind === 'enemy' ? 'triangle' : p.kind === 'fall' ? CROSS : 'circle'), symbolSize: p.size || 13,
             label: p.label ? { show: true, formatter: p.label, position: 'top', distance: 2, fontSize: 10, color: t.text3, fontFamily: t.font } : { show: false },
-            itemStyle: { color: p.color, borderColor: p.bad ? t.bad : t.inset, borderWidth: p.bad ? 2.5 : 2 } })),
+            itemStyle: { color: p.color, borderColor: p.ring || (p.bad ? t.bad : t.inset), borderWidth: p.ring ? 2.5 : p.bad ? 2.5 : 2 } })),
           markLine: { silent: true, symbol: 'none', label: { color: t.accent, fontFamily: t.display, fontSize: 11, fontWeight: 600, formatter: (p) => p.name, position: 'start' }, lineStyle: { color: t.accent, width: 2, type: 'solid' },
             data: opts.marks.map((m) => ({ xAxis: m.x, name: m.label })) },
           markArea: { silent: true, itemStyle: { color: opts.bandColor }, label: { color: t.text3, fontSize: 10, position: 'insideBottom' },
@@ -351,6 +351,30 @@ export const CLIENT_JS = String.raw`
   // then one lane per ally it hit, first hit first: the skills that hit them (▲ with their number),
   // what they used themselves (■ potion, armor…), the help that came from others (●, who and with
   // what), when they fell (✕); and the defensive roles' reaction (◆) on their own lane.
+  // the chart's select (one player): per phase
+  const laneFilter = new Map();
+  document.addEventListener('change', (ev) => {
+    const sel = ev.target.closest && ev.target.closest('[data-lane-filter]');
+    if (!sel) return;
+    laneFilter.set(sel.dataset.laneFilter, sel.value);
+    scheduleRender();
+  });
+  // Could the help have come earlier? The earliest it could (the helper's skill ready and the ally
+  // already hit) and whether the helper was within the skill's reach of the ally then. Slow = ready,
+  // in reach, and still 1.5 s+ later. Unknown positions are never called slow.
+  const SLOW_HELP_MS = 1500;
+  function helpPace(x) {
+    const ready = x.readyMs == null ? 'skill pronta antes do engage (nenhum uso anterior visto)'
+      : x.readyMs < -5000 ? 'skill pronta antes do engage' : 'skill pronta desde ' + fmtMs(x.readyMs) + ' (estimado)';
+    const e = x.earliest;
+    if (!e) return { slow: false, text: '<span style="opacity:.8">' + ready + '</span>' };
+    const wait = x.offsetMs - e.offsetMs;
+    const where = e.distance == null ? 'posição dele ou do aliado não vista'
+      : 'estava a ' + e.distance.toFixed(1) + ' m (alcance ≈ ' + e.reach.toFixed(1) + ' m)' + (e.distance > e.reach ? ': fora do alcance' : '');
+    const slow = e.distance != null && e.distance <= e.reach && wait > SLOW_HELP_MS;
+    return { slow, text: '<span style="opacity:.8">' + ready + '<br>podia ajudar desde ' + fmtMs(e.offsetMs) + ' · ' + where
+      + '<br>chegou ' + fmtMs(wait) + ' depois' + (slow ? ': <b>podia ter ajudado antes</b>' : '') + '</span>' };
+  }
   const SELF_KIND = { potion: 'Poção', armor: 'Armadura', head: 'Capacete', shoes: 'Botas', food: 'Comida' };
   function defense(el, phase, t) {
     const d = phase.defense;
@@ -358,9 +382,13 @@ export const CLIENT_JS = String.raw`
     const hitAt = new Map();
     seq.forEach((e) => { for (const v of e.victims || []) if (!hitAt.has(v)) hitAt.set(v, e.offsetMs); });
     const first = (s) => hitAt.has(s.name) ? hitAt.get(s.name) : s.fall ? s.fall.offsetMs : (s.actions[0] || { offsetMs: 0 }).offsetMs;
-    const victims = (d.survival || []).filter((s) => s.hit || s.fall).filter((s) => keep(s)).sort((a, b) => first(a) - first(b));
+    // one player picked in the chart's select: their own lane, and the lanes of the allies they helped
+    const only = laneFilter.get(phase.id) || '';
+    const helpedBy = (s, name) => (s.helpTimeline || []).some((x) => x.name === name);
+    const victims = (d.survival || []).filter((s) => s.hit || s.fall).filter((s) => keep(s))
+      .filter((s) => !only || s.name === only || helpedBy(s, only)).sort((a, b) => first(a) - first(b));
     const victimNames = new Set(victims.map((s) => s.name));
-    const reactions = d.players.filter(keep);
+    const reactions = d.players.filter(keep).filter((r) => !only || r.name === only);
     const defenders = reactions.filter((r) => !victimNames.has(r.name));
     if (!victims.length && !defenders.length && (d.survival || []).length) return NO_MATCH;
     const lanes = [{ name: 'Inimigos', status: '' }]
@@ -379,8 +407,12 @@ export const CLIENT_JS = String.raw`
     for (const s of victims) {
       for (const a of s.actions) points.push({ lane: s.name, x: a.offsetMs, kind: 'self', symbol: 'rect', size: 10, color: t.good,
         tip: card(phase.gear, s.name, a.spell, [(SELF_KIND[a.kind] || a.kind) + ' · usou em si ' + fmtMs(a.offsetMs)]) });
-      for (const x of s.helpTimeline || []) points.push({ lane: s.name, x: x.offsetMs, kind: 'help', size: 10, color: t.dealt,
-        tip: card(phase.gear, x.name, x.spell, ['ajudou <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? ' · curou ' + x.healing.toLocaleString('pt-BR') : '')]) });
+      for (const x of s.helpTimeline || []) {
+        if (only && s.name !== only && x.name !== only) continue;
+        const pace = helpPace(x);
+        points.push({ lane: s.name, x: x.offsetMs, kind: 'help', size: 10, color: t.dealt, ring: pace.slow ? t.warn : null,
+          tip: card(phase.gear, x.name, x.spell, ['ajudou <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? ' · curou ' + x.healing.toLocaleString('pt-BR') : ''), pace.text]) });
+      }
       if (s.fall) points.push({ lane: s.name, x: s.fall.offsetMs, kind: 'fall', color: s.fall.type === 'death' ? t.bad : t.warn,
         tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '') });
     }

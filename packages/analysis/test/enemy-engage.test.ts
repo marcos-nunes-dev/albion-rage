@@ -245,7 +245,17 @@ describe('defenders far from the engage', () => {
   it('a defender who did not react and was out of reach is "far", not a fault; one in reach did not react', () => {
     const role = parseComp({
       attack: { anchorRole: 'x', roles: [] },
-      defense: { roles: [{ id: 'hf', label: 'Queda Santa', match: { weapons: ['X'] }, windowMs: [0, 3000] }] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
     }).defense.roles[0]
     const near = { ...player('near', true, 1), defenseRoles: [role] } as P
     const far = { ...player('far', true, 1), defenseRoles: [role] } as P

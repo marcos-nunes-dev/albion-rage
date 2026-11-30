@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.23'
+export const ANALYSIS_VERSION = '2026-11-30.25'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -245,11 +245,27 @@ export interface DefenseReport {
     fall?: { offsetMs: number; type: 'death' | 'knockdown'; by: string | null } | null
     /** Who helped them (for the dead: in the seconds before). Absent in older reports. */
     helpedBy?: { name: string; healing: number; spells: string[] }[]
-    /** Each help on this ally in time order (offsets from the engage start). Absent in older reports. */
-    helpTimeline?: { name: string; spell: string; offsetMs: number; healing: number }[]
+    /**
+     * Each help on this ally in time order (offsets from the engage start); readyMs: when the helper's
+     * skill had come off cooldown (null = ready all along). Absent in older reports.
+     */
+    helpTimeline?: {
+      name: string
+      spell: string
+      offsetMs: number
+      healing: number
+      readyMs?: number | null
+      /** The earliest the help could have come (ready and the ally hit), the helper's distance then and the skill's reach. */
+      earliest?: { offsetMs: number; distance: number | null; reach: number } | null
+    }[]
   }[]
   /** Who helped hold the engage: healing and support skills on the other allies. Absent in older reports. */
   help?: { name: string; healing: number; overheal: number; support: { spell: string; allies: number; offsetMs: number }[] }[]
+  /** Who put CC on the enemies opening the engage while it opened; who could have (ready, in reach). Absent in older reports. */
+  stoppers?: {
+    did: { name: string; spell: string; offsetMs: number; enemies: string[] }[]
+    could: { name: string; spell: string; distance: number; reach: number }[]
+  }
   /** Start of the enemy engage relative to the phase's start (a trade opens with either side). Absent in older reports. */
   startOffsetMs?: number
   /** The enemy's side of the engage (offsets relative to its start). Absent in older reports. */
@@ -768,8 +784,28 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
           spell: e.spell,
           offsetMs: Math.round(e.t - defense.enemyStart),
           healing: Math.round(e.healing),
+          readyMs: e.readyAt == null ? null : Math.round(e.readyAt - defense.enemyStart),
+          earliest: e.earliest && {
+            offsetMs: Math.round(e.earliest.t - defense.enemyStart),
+            distance: e.earliest.distance == null ? null : Math.round(e.earliest.distance * 10) / 10,
+            reach: Math.round(e.earliest.reach * 10) / 10,
+          },
         })),
       })),
+      stoppers: {
+        did: defense.stoppers.did.map((x) => ({
+          name: x.player.name,
+          spell: x.spell,
+          offsetMs: Math.round(x.t - defense.enemyStart),
+          enemies: x.enemies,
+        })),
+        could: defense.stoppers.could.map((x) => ({
+          name: x.player.name,
+          spell: x.spell,
+          distance: Math.round(x.distance * 10) / 10,
+          reach: Math.round(x.reach * 10) / 10,
+        })),
+      },
       help: defense.help.helpers.map((h) => ({
         name: h.player.name,
         healing: Math.round(h.healing),
