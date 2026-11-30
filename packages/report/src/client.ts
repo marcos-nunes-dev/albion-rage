@@ -287,6 +287,7 @@ export const CLIENT_JS = String.raw`
   // its skill icon where it landed (its number in the drop), a dotted line from the cast (◇), faded
   // when it hit nobody; on top, the enemy defenses (burned before / up in the drop) and the enemies
   // that fell. 0 = the drop's first skill. No right or wrong: the reader knows the plan.
+  const COMBO_ICON = 15;
   function timeline(el, phase, t) {
     const a = phase.attack;
     const all = a.sequence || [];
@@ -321,7 +322,7 @@ export const CLIENT_JS = String.raw`
       if (uses.some((e) => e.name === name && Math.abs(e.castMs - c.castMs) < 80)) continue;
       const key = keyOf(phase.gear[name], c.spell);
       combo.push({ value: [at, name], tip: card(phase.gear, name, c.spell, ['usou ' + fmtMs(at) + (key ? ' · tecla ' + h(key) : '')]),
-        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(c.spell) + '.png?size=32', symbolSize: 15, itemStyle: { opacity: 0.85 },
+        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(c.spell) + '.png?size=32', symbolSize: COMBO_ICON,
         label: { show: !!key, formatter: key || '', position: 'bottom', distance: 1, fontSize: 9, fontWeight: 700, color: t.text3, fontFamily: t.font } });
       points.push({ lane: name, x: at, kind: 'none' });
     }
@@ -338,7 +339,8 @@ export const CLIENT_JS = String.raw`
     option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
     option.series.push(
       { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
-      { type: 'scatter', name: 'combo', z: 4, data: combo },
+      // grey and faint until hovered (styles.ts: their size=32 images), the drop skill in color
+      { type: 'scatter', name: 'combo', z: 4, emphasis: { scale: false }, data: combo },
       { type: 'scatter', name: 'skills', z: 5, data: icons },
     );
     return option;

@@ -245,7 +245,11 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .legend-sym{display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--text-2)}
 .legend-icon{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#c7843a,#7a3b1d);box-shadow:0 0 0 1px var(--line)}
 .legend-icon.faded{opacity:.35}
-.legend-icon.small{width:11px;height:11px;opacity:.85}
+.legend-icon.small{width:11px;height:11px;opacity:.55;filter:grayscale(1)}
+/* the rest of the combo on the drop timeline (client.ts: its icons load at size=32, the drop skill's at 56):
+   grey and faint, in color when hovered */
+.chart-timeline image[href$="size=32"]{filter:grayscale(1);opacity:.45;transition:filter .12s,opacity .12s}
+.chart-timeline image[href$="size=32"]:hover{filter:none;opacity:.9}
 .legend-num{width:16px;height:16px;border-radius:50%;background:#cfcfd8;color:#101014;font-size:10px;display:inline-flex;align-items:center;justify-content:center}
 .legend-num.enemy{background:var(--bg-2);color:var(--text);box-shadow:0 0 0 1.5px var(--series-2)}
 .legend-area{width:18px;height:18px;border-radius:50%;background:color-mix(in oklch,var(--series-1) 18%,transparent);box-shadow:0 0 0 1px var(--series-1)}
