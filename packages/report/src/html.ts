@@ -436,7 +436,7 @@ function problemCount(p: PhaseReport): number {
 }
 
 function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerReport>): string {
-  const order = a.roleOrder.actual.map((g) => `<span class="order-step">${esc(g.label)}</span>`).join('<span class="order-arrow">›</span>')
+  const order = a.roleOrder.actual.map((g, i) => `<span class="order-step"><i>${i + 1}</i>${esc(g.label)}</span>`).join('')
   const fu = a.followUp
   const uses = a.sequence ?? []
   const lanes = new Set(uses.map((x) => x.name)).size

@@ -220,6 +220,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 @media (max-width:620px){.ps-wide{grid-column:auto}}
 .order-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px;color:var(--text-2);font-size:14px}
 .label{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-3);margin-right:4px}
+.order-step i{font-style:normal;color:var(--text-3);margin-right:6px;font-variant-numeric:tabular-nums}
 .order-step{font-size:13px;font-weight:600;color:var(--text);padding:2px 10px;background:var(--surface-2);border-radius:4px}
 .order-arrow{color:var(--text-3)}
 
