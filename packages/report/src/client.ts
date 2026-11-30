@@ -43,7 +43,8 @@ export const CLIENT_JS = String.raw`
       backgroundColor: 'transparent',
       textStyle: { fontFamily: t.font, color: t.text2 },
       animationDuration: 500, animationEasing: 'quarticOut',
-      tooltip: { backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.text, fontFamily: t.font, fontSize: 12 }, extraCssText: 'box-shadow:none;border-radius:6px' },
+      // appended to the body: inside the chart it was clipped by the scrolling chart container
+      tooltip: { appendTo: 'body', backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.text, fontFamily: t.font, fontSize: 12 }, extraCssText: 'box-shadow:none;border-radius:6px;z-index:1000;max-width:min(360px,90vw);white-space:normal' },
     };
   }
 
