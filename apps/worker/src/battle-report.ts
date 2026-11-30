@@ -127,9 +127,20 @@ export async function buildBattleReport(
       return outcome
     }
 
-    // Our side = the group with the most sessions (ties: the one that opened first).
+    // Our side = the group recorded by the most distinct accounts (one person opening several sessions,
+    // even with made-up recordings, counts once); ties: more sessions, then the one that opened first.
+    const { data: uploaders } = await db
+      .from('recordings')
+      .select('session_id, user_id')
+      .in(
+        'session_id',
+        open.map((x) => x.id),
+      )
+    const accountsOf = (items: LinkedSession[]) =>
+      new Set((uploaders ?? []).filter((u) => items.some((i) => i.id === u.session_id)).map((u) => u.user_id as string)).size
     const groups = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.report, s.index) }))).sort(
       (a, b) =>
+        accountsOf(b.items) - accountsOf(a.items) ||
         b.items.length - a.items.length ||
         Math.min(...a.items.map((s) => Date.parse(s.openedAt))) - Math.min(...b.items.map((s) => Date.parse(s.openedAt))),
     )
