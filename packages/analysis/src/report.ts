@@ -484,7 +484,10 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
   for (const [slot, byPlayer] of computeMetricSeries(world, gd, sliceMs)) {
     for (const [name, m] of byPlayer) {
       const row = SERIES_COLUMNS.map((c) => (c === 'ccTotalSeconds' ? Math.round(m[c] * 10) / 10 : Math.round(m[c])))
-      if (row.some((v) => v !== 0)) (players[name] ??= []).push([slot, ...row])
+      if (!row.some((v) => v !== 0)) continue
+      const rows = players[name] ?? []
+      rows.push([slot, ...row])
+      players[name] = rows
     }
   }
   for (const rows of Object.values(players)) rows.sort((a, b) => (a[0] as number) - (b[0] as number))
