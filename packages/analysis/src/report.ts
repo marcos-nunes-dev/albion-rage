@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.4'
+export const ANALYSIS_VERSION = '2026-11-30.5'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -234,7 +234,7 @@ export interface DefenseReport {
       sources: { name: string; spell: string; damage: number }[]
     }[]
     map: {
-      allies?: { name: string; offsetMs: number; position: Vec2; outcome: 'died' | 'down' | 'alive'; approx?: boolean }[]
+      allies?: { name: string; offsetMs: number; position: Vec2; outcome: 'died' | 'down' | 'alive' | 'other'; approx?: boolean }[]
       enemies?: { name: string; offsetMs: number; position: Vec2 }[]
       pulls: { name: string; victim: string; spell: string; offsetMs: number; from: Vec2; to: Vec2 }[]
     }

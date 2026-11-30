@@ -26,7 +26,8 @@ export interface EnemyAttack {
   }[]
   /** Where everyone was (when seen): our players at the engage (the dead where they died), the enemies when casting. */
   map: {
-    allies: { name: string; t: number; position: Vec2; outcome: 'died' | 'down' | 'alive'; approx: boolean }[]
+    /** 'alive' = hit by the engage and survived; 'other' = an ally nearby the engage did not hit. */
+    allies: { name: string; t: number; position: Vec2; outcome: 'died' | 'down' | 'alive' | 'other'; approx: boolean }[]
     enemies: { name: string; t: number; position: Vec2 }[]
     pulls: { name: string; victim: string; spell: string; t: number; from: Vec2; to: Vec2 }[]
   }
@@ -251,12 +252,24 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       .map((m) => [m.victim?.kind === 'player' ? m.victim.player.name : m.victimName, m]),
   )
   for (const d of deaths) if (d.position) allies.push({ name: d.name, t: d.t, position: d.position, outcome: 'died', approx: d.approx })
+  // the first time the engage hit each of ours
+  const firstHit = new Map<string, number>()
+  for (const h of hits) {
+    const name = (h.targetEntity as { player: Player }).player.name
+    if (!firstHit.has(name)) firstHit.set(name, h.t)
+  }
   for (const p of world.players.values()) {
     if (!p.friendly || allies.some((a) => a.name === p.name)) continue
     const fall = fallen.get(p.name)
-    const t = fall?.type === 'knockdown' ? fall.t : burst.start
-    const position = trackPositionAt(track.get(p.name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
-    if (position) allies.push({ name: p.name, t, position, outcome: fall?.type === 'knockdown' ? 'down' : 'alive', approx: false })
+    const hitAt = firstHit.get(p.name)
+    const t = fall?.type === 'knockdown' ? fall.t : (hitAt ?? burst.start)
+    const seenAt = trackPositionAt(track.get(p.name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    if (fall?.type === 'knockdown' || hitAt != null) {
+      // hit by the engage: where they were seen, else where the skills that hit them were aimed
+      const aims = sequence.filter((e) => e.aim && e.targets.has(p.name)).map((e) => e.aim as Vec2)
+      const position = seenAt ?? (aims.length ? middle(aims) : null)
+      if (position) allies.push({ name: p.name, t, position, outcome: fall?.type === 'knockdown' ? 'down' : 'alive', approx: !seenAt })
+    } else if (seenAt) allies.push({ name: p.name, t, position: seenAt, outcome: 'other', approx: false })
   }
   // the enemies where they were when they cast in the engage
   const enemyAt = new Map<string, EnemyAttack['map']['enemies'][number]>()

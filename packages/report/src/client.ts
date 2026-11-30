@@ -291,23 +291,24 @@ export const CLIENT_JS = String.raw`
         ? ['<span style="color:' + t.bad + '">Morreu ' + fmtMs(x.offsetMs) + '</span>' + (d && d.by ? ' · por ' + h(d.by) : '')]
           .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caíram as skills que o acertaram</span>'] : [])
           .concat(d && d.sources.length ? d.sources.map((s) => h(spell(s.spell)) + ' de ' + h(s.name) + ' · ' + s.damage.toLocaleString('pt-BR')) : ['dano que matou fora da visão do gravador'])
-        : [x.outcome === 'down' ? 'Derrubado ' + fmtMs(x.offsetMs) : 'Sobreviveu · posição no engage'];
+        : [x.outcome === 'down' ? 'Derrubado ' + fmtMs(x.offsetMs) : x.outcome === 'other' ? 'Não foi atingido · por perto do engage' : 'Atingido e sobreviveu']
+          .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caíram as skills que o acertaram</span>'] : []);
       return card(phase.gear, x.name, null, lines);
     };
     // fallen allies within 2 m share one label (several die on the same spot)
     const labelOf = new Map();
     const placed = [];
     for (const x of allies) {
-      if (x.outcome === 'alive') continue;
+      if (x.outcome === 'other') continue;
       const spot = placed.find((p) => Math.hypot(p.position[0] - x.position[0], p.position[1] - x.position[1]) < 2);
       if (spot) spot.names.push(x.name);
       else { const p = { position: x.position, names: [x.name], first: x }; placed.push(p); labelOf.set(x, p); }
     }
-    const OUTCOME = { died: { symbol: CROSS, size: 16, color: t.bad }, down: { symbol: CROSS, size: 13, color: t.warn }, alive: { symbol: 'circle', size: 10, color: t.good } };
-    // an estimated position: a bigger, see-through cross with a solid outline
+    const OUTCOME = { died: { symbol: CROSS, size: 16, color: t.bad }, down: { symbol: CROSS, size: 13, color: t.warn }, alive: { symbol: 'circle', size: 11, color: t.good }, other: { symbol: 'circle', size: 8, color: t.text3 } };
+    // an estimated position: a bigger, see-through mark with a solid outline
     const allyPoint = (x) => ({ value: x.position, tip: allyTip(x), symbol: OUTCOME[x.outcome].symbol, symbolSize: OUTCOME[x.outcome].size + (x.approx ? 6 : 0),
       itemStyle: x.approx
-        ? { color: 'rgba(255,90,60,0.25)', borderColor: OUTCOME[x.outcome].color, borderWidth: 2 }
+        ? { color: OUTCOME[x.outcome].color, opacity: 0.45, borderColor: OUTCOME[x.outcome].color, borderWidth: 2 }
         : { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
       label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') + (x.approx ? ' (aprox.)' : '') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } });
     // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
@@ -320,7 +321,7 @@ export const CLIENT_JS = String.raw`
         text: !(a.deaths || []).length ? 'Ninguém nosso morreu neste engage' : unplaced.length ? 'Sem posição: ' + unplaced.join(', ') : '' } }],
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
-      legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
+      legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false, 'Outros aliados': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
       toolbox: { right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
         feature: {
           restore: { title: 'Resetar zoom' },
@@ -342,8 +343,9 @@ export const CLIENT_JS = String.raw`
             itemStyle: { color: t.inset, borderColor: e.damage ? t.taken : t.text3, borderWidth: 1.5, opacity: 0.95 },
             label: { show: true, formatter: String(i + 1), color: e.damage ? t.taken : t.text3, fontSize: 9, fontWeight: 600 } })) },
         { name: 'Mortos e derrubados', type: 'scatter', z: 6, symbol: CROSS, itemStyle: { color: t.bad }, labelLayout: { moveOverlap: 'shiftY' },
-          data: allies.filter((x) => x.outcome !== 'alive').map(allyPoint) },
-        { name: 'Sobreviventes', type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },
+          data: allies.filter((x) => x.outcome === 'died' || x.outcome === 'down').map(allyPoint) },
+        { name: 'Atingidos que sobreviveram', type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },
+        { name: 'Outros aliados', type: 'scatter', z: 4, itemStyle: { color: t.text3 }, data: allies.filter((x) => x.outcome === 'other').map(allyPoint) },
       ],
     });
   }
