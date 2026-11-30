@@ -25,6 +25,8 @@ export function ReportFrame({ src }: { src: string }) {
       title="Relatório da sessão"
       // the report runs its charts but never sees the site's cookies or page
       sandbox="allow-scripts allow-popups"
+      // the engage map's full-screen button
+      allow="fullscreen"
       style={height ? { height } : undefined}
       scrolling={height ? 'no' : 'auto'}
     />

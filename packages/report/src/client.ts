@@ -223,27 +223,40 @@ export const CLIENT_JS = String.raw`
       else { const p = { position: x.position, names: [x.name], first: x }; placed.push(p); labelOf.set(x, p); }
     }
     const OUTCOME = { died: { symbol: CROSS, size: 16, color: t.bad }, down: { symbol: CROSS, size: 13, color: t.warn }, alive: { symbol: 'circle', size: 10, color: t.good } };
+    const allyPoint = (x) => ({ value: x.position, tip: allyTip(x), symbol: OUTCOME[x.outcome].symbol, symbolSize: OUTCOME[x.outcome].size,
+      itemStyle: { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
+      label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } });
+    // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
+    const zoom = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
+    const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
     return Object.assign(base(t), {
-      grid: { left: 10, right: 10, top: 10, bottom: 10 },
+      grid: { left: 10, right: 10, top: 40, bottom: 10 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
+      // click a layer to hide it: looking at one thing at a time
+      legend: { top: 0, left: 0, right: 70, itemGap: 12, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
+      toolbox: { right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
+        feature: {
+          restore: { title: 'Resetar zoom' },
+          myFull: { show: true, title: 'Tela cheia', icon: FULL, onclick: () => (document.fullscreenElement ? document.exitFullscreen() : el.parentElement.requestFullscreen && el.parentElement.requestFullscreen()) },
+        } },
+      dataZoom: [Object.assign({ xAxisIndex: 0 }, zoom), Object.assign({ yAxisIndex: 0 }, zoom)],
       xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       series: [
-        { type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, lineStyle: { color: t.bad, width: 1, type: 'dashed', opacity: 0.55 }, data: links },
-        { type: 'lines', coordinateSystem: 'cartesian2d', z: 2, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
+        { name: 'O que acertou os mortos', type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.bad }, lineStyle: { color: t.bad, width: 1, type: 'dashed', opacity: 0.55 }, data: links },
+        { name: 'Puxões', type: 'lines', coordinateSystem: 'cartesian2d', z: 2, itemStyle: { color: t.warn }, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
           data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
-        { type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11,
+        { name: 'Inimigos', type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11, itemStyle: { color: t.taken },
           data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
-        { type: 'scatter', z: 4, symbolSize: 16,
+        { name: 'Skills inimigas', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
           data: aims.map(({ e, i }) => ({ value: e.aim,
             tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : ' · acerto não visto')]
               .concat((e.victims || []).length ? ['em ' + e.victims.map(h).join(', ')] : []), e.guild),
             itemStyle: { color: t.inset, borderColor: e.damage ? t.taken : t.text3, borderWidth: 1.5, opacity: 0.95 },
             label: { show: true, formatter: String(i + 1), color: e.damage ? t.taken : t.text3, fontSize: 9, fontWeight: 600 } })) },
-        { type: 'scatter', z: 5, labelLayout: { moveOverlap: 'shiftY' },
-          data: allies.map((x) => ({ value: x.position, tip: allyTip(x), symbol: OUTCOME[x.outcome].symbol, symbolSize: OUTCOME[x.outcome].size,
-            itemStyle: { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
-            label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } })) },
+        { name: 'Mortos e derrubados', type: 'scatter', z: 6, symbol: CROSS, itemStyle: { color: t.bad }, labelLayout: { moveOverlap: 'shiftY' },
+          data: allies.filter((x) => x.outcome !== 'alive').map(allyPoint) },
+        { name: 'Sobreviventes', type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },
       ],
     });
   }
@@ -314,6 +327,7 @@ export const CLIENT_JS = String.raw`
   // Charts inside collapsed phases are drawn when opened.
   for (const d of document.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
   window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
+  document.addEventListener('fullscreenchange', () => setTimeout(() => charts.forEach((c) => c.resize()), 50));
 
   const saved = (() => { try { return localStorage.getItem('ang-theme'); } catch { return null; } })();
   if (saved) root.dataset.theme = saved;
