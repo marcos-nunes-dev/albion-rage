@@ -3,7 +3,7 @@
 // Times: `t` = server tick (ms); `at` = wall clock (ISO), derived from the recorders' clocks.
 
 import type { RecordingSegment, Vec2 } from '@ang/albion'
-import type { GameData, SpellShape } from '@ang/game-data'
+import type { GameData, Minimap, SpellShape } from '@ang/game-data'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.26'
+export const ANALYSIS_VERSION = '2026-11-30.27'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -49,6 +49,8 @@ export interface BattleSummary {
   cluster: string | null
   /** Map name of the cluster. Absent in older reports. */
   clusterName?: string | null
+  /** The zone's top-down image, drawn under the maps (absent in older reports, null when none). */
+  minimap?: Minimap | null
   start: string
   end: string
   durationSeconds: number
@@ -459,6 +461,7 @@ function summarize(
     server: battle.server,
     cluster: battle.cluster,
     clusterName: gd.clusterName(battle.cluster),
+    minimap: gd.minimap(battle.cluster),
     start: at(battle.start),
     end: at(battle.end),
     durationSeconds: Math.round((battle.end - battle.start) / 1000),

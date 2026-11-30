@@ -14,7 +14,7 @@ export const CLIENT_JS = String.raw`
   const spell = (id) => (id && data.spellNames && data.spellNames[id]) || id || '—';
   const h = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const phases = new Map();
-  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(p, { gear: b.gear || {} }));
+  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(p, { gear: b.gear || {}, minimap: b.minimap || null }));
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
   // labels and tones of each status come with the data (labels.ts)
@@ -510,6 +510,7 @@ export const CLIENT_JS = String.raw`
       xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       series: [
+        mapBackdrop(phase.minimap, [0, 0], t),
         // the area the game draws for each skill (a skill with no hit seen: faint and dashed)
         // each enemy skill's area as the game draws it: circle, cone or line (no hit seen: faint and dashed)
         Object.assign(areasSeries(aims.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from, e.damage > 0, t.taken, null)).filter(Boolean), t),
@@ -532,8 +533,20 @@ export const CLIENT_JS = String.raw`
           data: allies.filter((x) => x.outcome === 'died' || x.outcome === 'down').map(allyPoint) },
         { name: 'Atingidos que sobreviveram', type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },
         { name: 'Outros aliados', type: 'scatter', z: 4, itemStyle: { color: t.text3 }, data: allies.filter((x) => x.outcome === 'other').map(allyPoint) },
-      ],
+      ].filter(Boolean),
     });
+  }
+
+  // The zone's top-down image under a map, where it really is (world meters, north up; shift = the
+  // chart's origin in the world). Clipped to the chart, follows zoom and pan.
+  function mapBackdrop(m, shift, t) {
+    if (!m) return null;
+    const ox = m.bounds[0] - shift[0], oy = m.bounds[1] - shift[1], w = m.bounds[2], hh = m.bounds[3];
+    return { name: 'Mapa', type: 'custom', silent: true, z: -1, clip: true, data: [[ox, oy]], itemStyle: { color: t.text3 },
+      renderItem: (params, api) => {
+        const a = api.coord([ox, oy + hh]), b = api.coord([ox + w, oy]);
+        return { type: 'image', silent: true, style: { image: m.src, x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1], opacity: 0.9 } };
+      } };
   }
 
   function radar(el, phase, t) {
@@ -593,12 +606,12 @@ export const CLIENT_JS = String.raw`
       toolbox: mapTools(el, t),
       dataZoom: mapZoom(),
       xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
-      series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
+      series: [mapBackdrop(phase.minimap, center, t), ...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
         { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
         // the area the game draws for each of our skills: circle, cone or line (no hit seen: faint and dashed)
         areasSeries(areas, t),
         { type: 'scatter', data: enemyPts, z: 3 },
-        { type: 'scatter', data: pts, z: 4 }],
+        { type: 'scatter', data: pts, z: 4 }].filter(Boolean),
     });
   }
 
