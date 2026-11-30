@@ -26,6 +26,14 @@ export const ERROR_SEVERITY = 2
 
 export const statusOf = (status: string) => STATUS[status as AttackStatus] ?? { label: status, tone: 'neutral' as Tone, severity: 0 }
 
+/**
+ * In an attack the report shows what happened, not whether the order or timing was right (the
+ * reader knows the plan): every use is 'Usou'; only facts stay (missed, did not use, cooldown, far…).
+ */
+const USED = { label: 'Usou', tone: 'good' as Tone, severity: 0 }
+export const attackStatusOf = (status: string) =>
+  status === 'ok' || status === 'late' || status === 'early' || status === 'anchor' ? USED : statusOf(status)
+
 /** In a defense there is no order to break: early means before the engage. */
 export const DEFENSE_LABELS: Partial<Record<DefenseStatus, string>> = { early: 'Antes do engage' }
 

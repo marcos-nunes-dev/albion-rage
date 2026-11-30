@@ -94,7 +94,7 @@ export interface AttackEvaluation {
   /** Enemies hit by the anchor's skill (what the clap pulled / the Perma froze). */
   anchorTargets: number
   /** What the drop converted into within FOLLOW_UP_MS: enemies knocked down and killed (unique names). */
-  followUp: { knockdowns: number; kills: number }
+  followUp: { knockdowns: number; kills: number; falls: { name: string; type: 'death' | 'knockdown'; t: number; by: string | null }[] }
   enemiesHit: number
   damage: number
   /** Every big skill of ours in the drop, in the order it landed (players outside the comp too). */
@@ -110,6 +110,10 @@ export interface DropUse {
   /** Damage of this use on enemy players (its hits within SEQUENCE_HIT_MS). */
   damage: number
   enemies: number
+  /** Enemy players it hit (damage or a landed effect seen). */
+  victims: string[]
+  /** Where it was aimed (ground skills), when the cast was seen. */
+  aim: Vec2 | null
 }
 
 export interface EnemyDefense {
@@ -572,7 +576,7 @@ function roleOrder(results: AttackResult[]): AttackEvaluation['roleOrder'] {
 /** The scoreboard a caller reads after a drop: who went down and who died right after it. */
 const FOLLOW_UP_MS = 5000
 
-function followUp(burst: Burst, world: World): { knockdowns: number; kills: number } {
+function followUp(burst: Burst, world: World): AttackEvaluation['followUp'] {
   const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
   const t0 = landed.length ? Math.min(...landed) : burst.start
   const enemy = (m: World['marks'][number]) => {
@@ -583,13 +587,17 @@ function followUp(burst: Burst, world: World): { knockdowns: number; kills: numb
   const name = (m: World['marks'][number]) => (m.victim?.kind === 'player' ? m.victim.player.name : m.victimName)
   const knocked = new Set<string>()
   const killed = new Set<string>()
+  const falls: AttackEvaluation['followUp']['falls'] = []
   for (const m of world.marks) {
     if (m.t < t0 || m.t > t0 + FOLLOW_UP_MS || !enemy(m)) continue
     // a kill arrives as 'kill' and 'death' (two recorders, two events): count the victim once
-    if (m.type === 'knockdown') knocked.add(name(m))
-    else killed.add(name(m))
+    const type = m.type === 'knockdown' ? 'knockdown' : 'death'
+    const seen = type === 'knockdown' ? knocked : killed
+    if (seen.has(name(m))) continue
+    seen.add(name(m))
+    falls.push({ name: name(m), type, t: m.t, by: m.by?.kind === 'player' ? m.by.player.name : m.byName || null })
   }
-  return { knockdowns: knocked.size, kills: killed.size }
+  return { knockdowns: knocked.size, kills: killed.size, falls }
 }
 
 function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): EnemyDefense[] {
@@ -805,12 +813,33 @@ function dropSequence(burst: Burst, world: World): DropUse[] {
   return burst.actions
     .map((x) => {
       let damage = 0
+      const victims = new Set<string>()
+      const enemy = (e: World['hits'][number]['targetEntity']) =>
+        e?.kind === 'player' && e.player.friendly !== x.player.friendly ? e.player : null
       for (const h of between(world.hits, x.castT - 50, x.castT + SEQUENCE_HIT_MS)) {
         if (h.change >= 0 || h.causerEntity?.kind !== 'player' || h.causerEntity.player !== x.player || !h.spellInfo) continue
-        if (h.targetEntity?.kind !== 'player' || h.targetEntity.player.friendly === x.player.friendly) continue
-        if (inFamily(h.spellInfo.name, x.spell)) damage -= h.change
+        const target = enemy(h.targetEntity)
+        if (!target || !inFamily(h.spellInfo.name, x.spell)) continue
+        damage -= h.change
+        victims.add(target.name)
       }
-      return { player: x.player, spell: x.spell, castT: x.castT, effectT: x.effectT, damage, enemies: x.targets.size }
+      // landed effects with no damage (a stun, a pull) name their targets too
+      for (const c of between(world.casts, x.castT - 50, x.castT + SEQUENCE_HIT_MS)) {
+        if (c.kind !== 'hit' || c.casterEntity?.kind !== 'player' || c.casterEntity.player !== x.player || !c.spellInfo) continue
+        const target = enemy(c.targetEntity)
+        if (target && inFamily(c.spellInfo.name, x.spell)) victims.add(target.name)
+      }
+      const enemies = Math.max(x.targets.size, victims.size)
+      return {
+        player: x.player,
+        spell: x.spell,
+        castT: x.castT,
+        effectT: x.effectT,
+        damage,
+        enemies,
+        victims: [...victims],
+        aim: x.cast?.target ?? null,
+      }
     })
     .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))
 }

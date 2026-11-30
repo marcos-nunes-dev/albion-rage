@@ -259,8 +259,13 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .enemy-attack[open]>summary::before{transform:rotate(90deg)}
 .sequence tr.outside td{opacity:.6}
 .enemy-attack-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
-.our-attack .enemy-attack-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-@media (max-width:860px){.enemy-attack-grid,.our-attack .enemy-attack-grid{grid-template-columns:minmax(0,1fr)}}
+.attack-tables{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px}
+.phase-part{font:600 12px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin:4px 0 12px;display:flex;align-items:center;gap:10px}
+.phase-part::after{content:'';flex:1;height:1px;background:var(--grid)}
+.phase-part+*{margin-top:0}
+.attack-tables+.phase-part{margin-top:28px}
+.boost{color:var(--accent);font-weight:700;cursor:help}
+@media (max-width:860px){.enemy-attack-grid{grid-template-columns:minmax(0,1fr)}}
 .chart-enemy-map{aspect-ratio:1;max-height:520px;width:100%;margin:0 auto;cursor:grab}
 .panel-inset:fullscreen{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0;border-radius:0;padding:16px}
 .panel-inset:fullscreen .chart-enemy-map{width:min(88vh,96vw);max-height:none}

@@ -203,7 +203,7 @@ export const CLIENT_JS = String.raw`
         { type: 'scatter', name: 'cast', symbol: 'diamond', symbolSize: 11, z: 3,
           data: points.filter((p) => p.kind === 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, itemStyle: { color: t.inset, borderColor: t.text2, borderWidth: 1.5 } })) },
         { type: 'scatter', name: 'efeito', symbolSize: 13, z: 4,
-          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip,
+          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, kind: p.kind,
             symbol: p.symbol || (p.kind === 'enemy' ? 'triangle' : p.kind === 'fall' ? CROSS : 'circle'), symbolSize: p.size || 13,
             label: p.label ? { show: true, formatter: p.label, position: 'top', distance: 2, fontSize: 10, color: t.text3, fontFamily: t.font } : { show: false },
             itemStyle: { color: p.color, borderColor: p.bad ? t.bad : t.inset, borderWidth: p.bad ? 2.5 : 2 } })),
@@ -215,25 +215,54 @@ export const CLIENT_JS = String.raw`
     });
   }
 
+  // The drop skill by skill: one lane per player in the order they first used their skill; each use is
+  // its skill icon where it landed (its number in the drop), a dotted line from the cast (◇), faded
+  // when it hit nobody; on top, the enemy defenses (burned before / up in the drop) and the enemies
+  // that fell. 0 = the drop's first skill. No right or wrong: the reader knows the plan.
   function timeline(el, phase, t) {
     const a = phase.attack;
-    const anchor = a.anchorT != null;
-    const ref = anchor ? a.anchorT - phase.t : 0;
-    const rows = a.players.filter(keep);
-    if (!rows.some((r) => r.status !== 'anchor')) return NO_MATCH;
-    el.style.setProperty('--lanes', rows.length);
-    const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
-    const points = [];
-    for (const r of rows) {
-      const lines = [h(r.roleLabel) + ' · ' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')]
-        .concat(r.castMs != null && r.boostText ? ['↻ ' + h(r.boostText)] : [])
-        .concat(r.issues.length ? ['<span style="opacity:.75">' + r.issues.map(h).join('<br>') + '</span>'] : []);
-      if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: card(phase.gear, r.name, r.spell, ['Cast'].concat(lines)) });
-      if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: card(phase.gear, r.name, r.spell, lines) });
+    const all = a.sequence || [];
+    const uses = all.filter((e) => nameMatches(norm(e.name)));
+    if (!uses.length) return all.length ? NO_MATCH : 'Nenhuma skill de drop vista.';
+    const landedAt = (e) => (e.effectMs != null ? e.effectMs : e.castMs);
+    const ref = Math.min(...all.map(landedAt));
+    const order = new Map(all.map((e, i) => [e, i + 1]));
+    const names = [...new Set(uses.map((e) => e.name))];
+    const lanes = [{ name: 'Inimigos', status: '' }].concat(names.map((n) => ({ name: n, status: '', tone: uses.some((e) => e.name === n && e.role) ? '' : 'muted' })));
+    el.style.setProperty('--lanes', lanes.length);
+    const points = [], links = [], icons = [];
+    for (const e of uses) {
+      const at = landedAt(e) - ref;
+      const hit = e.effectMs != null || e.enemies > 0;
+      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : ' · fora da comp'),
+        hit ? 'acertou ' + (e.victims && e.victims.length ? e.victims.map(h).join(', ') : e.enemies + ' inimigo' + (e.enemies > 1 ? 's' : '')) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : '')
+          : '<span style="opacity:.75">nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)</span>'];
+      if (e.effectMs != null && e.castMs < e.effectMs - 60) {
+        points.push({ lane: e.name, x: e.castMs - ref, kind: 'cast', tip: card(phase.gear, e.name, e.spell, ['Cast · ' + fmtMs(e.castMs - ref)]) });
+        links.push([[e.castMs - ref, e.name], [at, e.name]]);
+      }
+      icons.push({ value: [at, e.name], tip: card(phase.gear, e.name, e.spell, lines),
+        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(e.spell) + '.png?size=48', symbolSize: 22, itemStyle: { opacity: hit ? 1 : 0.35 },
+        label: { show: true, formatter: String(order.get(e)), position: 'top', distance: 1, fontSize: 10, fontWeight: 700, color: hit ? t.text2 : t.text3, fontFamily: t.font } });
     }
-    const marks = anchor ? [{ x: 0, label: a.anchorLabel || 'Âncora' }] : [];
-    return lanesChart(t, lanes, points, { marks, bands: anchor ? a.bands : [], bandColor: 'rgba(255,90,60,0.13)' });
+    // enemy defenses: offsets are from our first hit
+    const hits = all.filter((e) => e.effectMs != null).map((e) => e.effectMs);
+    const firstHit = hits.length ? Math.min(...hits) - ref : 0;
+    for (const d of a.enemyDefenses || []) points.push({ lane: 'Inimigos', x: firstHit + d.offsetMs, kind: 'enemy', symbol: 'roundRect', size: 11,
+      color: d.timing === 'burned' ? t.good : t.bad,
+      tip: card(phase.gear, d.name, d.spell, [h(d.label) + ' · ' + fmtMs(firstHit + d.offsetMs) + ' · ' + (d.timing === 'burned' ? 'queimada antes do drop' : 'ativa quando o drop caiu')], d.guild) });
+    for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: 'Inimigos', x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
+      tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? 'morreu' : 'derrubado') + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? ' · por ' + h(f.by) : '') });
+    // the icons widen the axis like any point
+    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: '1ª skill' }], bands: [], bandColor: 'transparent' });
+    option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
+    option.series.push(
+      { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
+      { type: 'scatter', name: 'skills', z: 5, data: icons },
+    );
+    return option;
   }
+
 
   // The engage ally by ally: the enemy skills in order on top (numbered like the table and the map);
   // then one lane per ally it hit, first hit first: the skills that hit them (▲ with their number),
@@ -388,25 +417,22 @@ export const CLIENT_JS = String.raw`
     if (!a.reference) return 'Sem posições de mira neste drop.';
     const center = a.reference;
     const R = LIMIT * 2.5; // display radius (m); farther points are pinned to the edge
-    const pts = a.players.filter((r) => r.aim && keep(r)).map((r) => {
-      const dx = r.aim[0] - center[0], dy = r.aim[1] - center[1];
+    const uses = (a.sequence || []).map((e, i) => ({ e, n: i + 1 })).filter((x) => x.e.aim && nameMatches(norm(x.e.name)));
+    const pts = uses.map(({ e, n }) => {
+      const dx = e.aim[0] - center[0], dy = e.aim[1] - center[1];
       const d = Math.hypot(dx, dy);
       const pinned = d > R;
       const k = pinned ? (R * 0.94) / d : 1;
-      const bad = r.outlier || r.wrongDirection;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       return {
         value: [dx * k, dy * k],
-        symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 14 : 12,
-        tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : '')]),
-        itemStyle: { color: r.color, borderColor: bad ? t.bad : t.inset, borderWidth: bad ? 2.5 : 1.5 },
-        label: { show: bad, formatter: r.name + (pinned ? ' · ' + Math.round(d) + ' m' : ''), color: t.text, fontSize: 11, fontFamily: t.font,
-          position: dx * k > R * 0.3 ? 'left' : 'right' },
+        symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 15 : 16,
+        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + ' m do centro' + (e.roleLabel ? ' · ' + h(e.roleLabel) : '')]),
+        itemStyle: { color: e.color || t.text3, borderColor: t.inset, borderWidth: 1.5, opacity: e.effectMs == null && !e.enemies ? 0.45 : 1 },
+        label: { show: true, formatter: pinned ? n + ' · ' + Math.round(d) + ' m' : String(n), color: pinned ? t.text : '#101014', fontSize: 9, fontWeight: 700, fontFamily: t.font,
+          position: pinned ? (dx * k > R * 0.3 ? 'left' : 'right') : 'inside' },
       };
     });
-    // Many far points: name only the pinned ones, or the board gets unreadable.
-    const crowded = pts.filter((p) => p.label.show).length > 4;
-    if (crowded) for (const p of pts) p.label.show = p.label.show && p.symbol === 'triangle';
     const far = R * 1.06;
     const circle = (r, c) => Array.from({ length: 73 }, (_, i) => [c[0] + r * Math.cos((i / 72) * 2 * Math.PI), c[1] + r * Math.sin((i / 72) * 2 * Math.PI)]);
     const ringLine = (r, kind, c) => ({ type: 'line', data: circle(r, c || [0, 0]), showSymbol: false, silent: true, z: 1,
@@ -525,18 +551,23 @@ export const CLIENT_JS = String.raw`
   function kpisView(battle, range, players) {
     const phases = phasesIn(battle, range);
     const { kills, deaths, verdict } = score(battle, range, players);
-    let good = 0, graded = 0, excused = 0;
-    for (const p of phases) if (p.attack) { good += p.attack.good; graded += p.attack.graded; excused += p.attack.excused; }
+    // of the comp's players who could drop (skill ready, within reach), how many did: a fact, not a grade
+    let used = 0, missedChance = 0;
+    for (const p of phases) if (p.attack) for (const r of p.attack.players) {
+      if (r.castMs != null) used++;
+      else if (r.status === 'notUsed' && r.distance != null && r.reach && r.distance <= r.reach.total) missedChance++;
+    }
     const kinds = ['attack', 'counter', 'trade', 'defense'].map((k) => [k, phases.filter((p) => p.kind === k).length]).filter((x) => x[1] > 0)
       .map((x) => '<span class="kind-' + x[0] + '">' + x[1] + ' ' + KINDS[x[0]][x[1] === 1 ? 0 : 1] + '</span>').join('');
     const ours = players.filter((p) => p.friendly);
     const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
-    // allies with no role in the comp are not graded (nor counted in the drops' execution): say who
+    // allies with no role in the comp are not counted: say who
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
-    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, 'aliado', 'aliados') + ' sem papel na comp (não avaliados)</span>' : '';
+    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, 'aliado', 'aliados') + ' fora da comp (não contados)</span>' : '';
+    const chances = used + missedChance;
     return '<div class="kpi kpi-score tone-' + verdict[1] + '"><span class="kpi-label">Placar</span><b>' + kills + ' <i>×</i> ' + deaths + '</b><span class="kpi-sub">' + verdict[0] + '</span></div>'
-      + '<div class="kpi"><span class="kpi-label">Execução dos drops</span><div class="kpi-row">' + ringHtml(graded ? good / graded : null)
-      + '<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado, fora da visão ou longe do drop não conta contra ninguém.">' + good + ' de ' + graded + ' certas' + (excused ? '<br>' + excused + ' dispensadas' : '') + outsideLine + '</span></div></div>'
+      + '<div class="kpi"><span class="kpi-label">Skills de drop usadas</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
+      + '<span class="kpi-sub" title="Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.">' + used + ' usaram' + (missedChance ? '<br>' + missedChance + ' podiam e não usaram' : '') + outsideLine + '</span></div></div>'
       + '<div class="kpi"><span class="kpi-label">Fases</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + '<div class="kpi"><span class="kpi-label">Cobertura</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }

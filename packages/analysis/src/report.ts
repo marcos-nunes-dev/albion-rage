@@ -29,7 +29,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.13'
+export const ANALYSIS_VERSION = '2026-11-30.14'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -154,7 +154,12 @@ export interface AttackReport {
   /** Enemies hit by the anchor's skill (clap pulled / Perma froze). */
   anchorTargets: number
   /** Enemies knocked down / killed within 5 s of the drop landing. */
-  followUp: { knockdowns: number; kills: number }
+  followUp: {
+    knockdowns: number
+    kills: number
+    /** Each enemy that fell, ms relative to the phase start (absent in older reports). */
+    falls?: { name: string; type: 'death' | 'knockdown'; by: string | null; offsetMs: number }[]
+  }
   enemiesHit: number
   damage: number
   roleOrder: { actual: { role: string; label: string; offsetMs: number }[]; correct: boolean }
@@ -201,6 +206,8 @@ export interface AttackReport {
     deltaMs: number | null
     damage: number
     enemies: number
+    victims?: string[]
+    aim?: Vec2 | null
   }[]
 }
 
@@ -651,7 +658,11 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
           : [[-comp.attack.deadlineBeforeAnchorMs, 0, 'tarde demais']],
       enemyDefenses: attack.enemyDefenses.map((d) => ({ ...d, offsetMs: Math.round(d.offsetMs) })),
       anchorTargets: attack.anchorTargets,
-      followUp: attack.followUp,
+      followUp: {
+        knockdowns: attack.followUp.knockdowns,
+        kills: attack.followUp.kills,
+        falls: attack.followUp.falls.map((f) => ({ name: f.name, type: f.type, by: f.by, offsetMs: Math.round(f.t - phase.start) })),
+      },
       enemiesHit: attack.enemiesHit,
       damage: Math.round(attack.damage),
       roleOrder: {
@@ -699,6 +710,8 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         deltaMs: attack.anchor == null ? null : Math.round((x.effectT ?? x.castT) - attack.anchor),
         damage: Math.round(x.damage),
         enemies: x.enemies,
+        victims: x.victims,
+        aim: x.aim,
       })),
     },
     defense: defense && {
