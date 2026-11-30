@@ -144,5 +144,10 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
 
     // up to date: nothing to do on the next pass
     expect((await runOnce(db, gd, loadComps(), [a, b, c])).filter((o) => ([a, b, c] as string[]).includes(o.sessionId))).toEqual([])
+
+    // new roles reach the report once (no new upload needed), and only once
+    await db.from('sessions').update({ callers: [], roles_at: new Date(Date.now() + 1000).toISOString() }).eq('id', a)
+    expect((await runOnce(db, gd, loadComps(), [a])).map((o) => o.sessionId)).toEqual([a])
+    expect(await runOnce(db, gd, loadComps(), [a])).toEqual([])
   }, 90_000)
 })

@@ -25,6 +25,8 @@ export interface SessionRow {
   comp_config: unknown | null
   callers: CallerSetup[]
   defense_callers: DefenseCallerSetup[]
+  /** Last change of callers/defense callers (database clock). */
+  roles_at: string | null
 }
 
 export interface AnalyzeOutcome {
@@ -49,7 +51,7 @@ export async function analyzeSession(
   try {
     const { data: session, error } = await db
       .from('sessions')
-      .select('id, comp, comp_config, callers, defense_callers')
+      .select('id, comp, comp_config, callers, defense_callers, roles_at')
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
@@ -75,8 +77,8 @@ export async function analyzeSession(
       session_id: sessionId,
       report,
       recordings: segments.length,
-      // "fresh up to this upload": compared with uploaded_at (database clock) to find stale reports
-      generated_at: lastUploadAt ?? new Date().toISOString(),
+      // "fresh up to this upload / role change": compared with uploaded_at and roles_at (database clock)
+      generated_at: latest(lastUploadAt, session.roles_at) ?? new Date().toISOString(),
       analysis_version: ANALYSIS_VERSION,
       error: null,
     })
@@ -157,6 +159,17 @@ export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<strin
     if (!only || only.includes(session_id)) out.push(await analyzeSession(db, gd, comps, session_id))
   }
   return out
+}
+
+/**
+ * The later of two database timestamps, returned verbatim: re-formatting would drop the microseconds
+ * and leave generated_at a hair before roles_at, re-analyzing forever.
+ */
+export function latest(a: string | null, b: string | null): string | null {
+  if (a == null || b == null) return a ?? b
+  const [ta, tb] = [Date.parse(a), Date.parse(b)]
+  if (ta !== tb) return ta > tb ? a : b
+  return a > b ? a : b
 }
 
 const DOWNLOADS_AT_ONCE = 6
