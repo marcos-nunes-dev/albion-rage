@@ -639,15 +639,15 @@ function keyOf(player: PlayerReport | undefined, spell: string): string | null {
   return null
 }
 
-function whoCell(name: string, guild: string | null, players: Map<string, PlayerReport>): string {
+function whoCell(name: string, guild: string | null, players: Map<string, PlayerReport>, size = 26): string {
   const p = players.get(name)
-  return `<span class="who">${p?.weaponId ? iconImg('item', p.weaponId, 26) : ''}<span><b>${esc(name)}</b>${guild ? `<span class="sub">${esc(guild)}</span>` : ''}</span></span>`
+  return `<span class="who">${p?.weaponId ? iconImg('item', p.weaponId, size) : ''}<span><b>${esc(name)}</b>${guild ? `<span class="sub">${esc(guild)}</span>` : ''}</span></span>`
 }
 
-function skillCell(name: string, spell: string, players: Map<string, PlayerReport>): string {
+function skillCell(name: string, spell: string, players: Map<string, PlayerReport>, size = 22): string {
   if (!spell) return '—'
   const key = keyOf(players.get(name), spell)
-  return `<span class="skill">${iconImg('spell', spell, 22)}${key ? `<kbd>${esc(key)}</kbd>` : ''}<span>${esc(spellName(spell))}</span></span>`
+  return `<span class="skill">${iconImg('spell', spell, size)}${key ? `<kbd>${esc(key)}</kbd>` : ''}<span>${esc(spellName(spell))}</span></span>`
 }
 
 const dmg = (v: number) => (v ? v.toLocaleString('pt-BR') : '—')
@@ -659,15 +659,15 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
   const sequence = a.sequence
     .map(
       (e, i) => `<tr><td class="num dim">${i + 1}</td><td class="num mono">${signed(e.offsetMs)}</td>
-        <td>${whoCell(e.name, e.guild, players)}</td><td>${skillCell(e.name, e.spell, players)}</td>
+        <td>${whoCell(e.name, null, players, 18)}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
         <td class="num">${dmg(e.damage)}</td><td class="num">${e.allies || '—'}</td></tr>`,
     )
     .join('')
   const byEnemy = a.byEnemy
     .slice(0, 12)
     .map(
-      (e) => `<tr><td>${whoCell(e.name, e.guild, players)}</td><td class="num">${dmg(e.damage)}</td><td class="num">${e.kills || '—'}</td>
-        <td>${e.spells.map((s) => `<div class="skill-line">${skillCell(e.name, s.spell, players)} <span class="dim">${dmg(s.damage)}</span></div>`).join('')}</td></tr>`,
+      (e) => `<tr><td>${whoCell(e.name, null, players, 18)}</td><td class="num">${dmg(e.damage)}</td><td class="num">${e.kills || '—'}</td>
+        <td><span class="skills-inline">${e.spells.map((s) => `${skillCell(e.name, s.spell, players, 18)} <span class="dim">${dmg(s.damage)}</span>`).join('')}</span></td></tr>`,
     )
     .join('')
   const deaths = a.deaths
@@ -686,7 +686,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
   return `<details class="enemy-attack"><summary>Ataque inimigo <span class="hint">${a.sequence.length} skills em ordem · ${a.byEnemy.length} inimigos causaram dano · ${a.deaths.length} mortes</span></summary>
   <div class="enemy-attack-grid">
     <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">0 = início do engage${unseen ? ` · dano — = cast visto, acerto fora da visão do gravador` : ''}</span></figcaption>
-      <div class="table-scroll"><table class="grid-table compact">
+      <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Inimigo</th><th>Skill</th><th class="num">Dano</th><th class="num">Aliados</th></tr></thead>
         <tbody>${sequence}</tbody></table></div></figure>
     <figure class="panel-inset"><figcaption>Onde aconteceu <span class="hint">roda do mouse = zoom · arraste = mover · clique na legenda para mostrar/esconder · grade de 5 m</span></figcaption>
@@ -695,7 +695,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
   ${
     byEnemy
       ? `<figure class="panel-inset"><figcaption>Quem causou o dano <span class="hint">dano em aliados visto pelos gravadores</span></figcaption>
-    <div class="table-scroll"><table class="grid-table compact">
+    <div class="table-scroll"><table class="grid-table compact sequence">
       <thead><tr><th>Inimigo</th><th class="num">Dano</th><th class="num">Abates</th><th>Skills principais</th></tr></thead>
       <tbody>${byEnemy}</tbody></table></div></figure>`
       : ''

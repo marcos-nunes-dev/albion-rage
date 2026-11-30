@@ -171,6 +171,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .b-dealt{--bar:var(--series-1)}.b-heal{--bar:var(--good)}.b-taken{--bar:var(--series-2)}
 .bar-val{position:relative}
 .grid-table.compact td{padding:6px 10px}
+.grid-table.sequence td{padding:2px 8px;font-size:13px;white-space:nowrap}.grid-table.sequence th{padding-top:4px;padding-bottom:4px}
 .survival{margin-top:18px}
 .enemy-attack{margin-top:6px}
 .enemy-attack>summary{cursor:pointer;list-style:none;font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);padding:10px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
@@ -187,6 +188,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
 .skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
 .skill-line{margin:2px 0}
+.skills-inline{display:inline-flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
 .deaths{list-style:none;margin:0;padding:0 0 8px;display:grid;gap:10px}
 .death-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .death-sources{margin:4px 0 0 32px}
