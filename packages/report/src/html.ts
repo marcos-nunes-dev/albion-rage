@@ -677,14 +677,6 @@ function defenseSummary(d: DefenseReport): string {
 
 function renderDefense(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
   const summary = defenseSummary(d)
-  if (!d.players.length) {
-    return `${summary}
-    ${survivalTable(d)}
-    ${helpTable(d, players)}
-    <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>
-    ${defenseChart(d, id)}
-    ${enemyAttackSection(d, id, players)}`
-  }
   const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
       const s = defenseStatusOf(r.status)
@@ -692,12 +684,32 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })
     .join('')
+  // the front line against the engage, in the same table: who put CC on the enemies opening it, and
+  // who could have (a CC skill ready, an engager within reach)
+  const stopRows = [
+    ...(d.stoppers?.did ?? []).map(
+      (
+        x,
+      ) => `<tr${rowAttrs(x.name, 0)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">Estopar o engage</td>
+        <td class="num mono">${signed(x.offsetMs)}</td><td><span class="badge tone-good">Estopou</span><div class="sub">CC em ${x.enemies.map(esc).join(', ')}</div></td></tr>`,
+    ),
+    ...(d.stoppers?.could ?? []).map(
+      (
+        x,
+      ) => `<tr${rowAttrs(x.name, 1)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">Estopar o engage</td>
+        <td class="num mono">—</td><td><span class="badge tone-warn">Podia estopar</span><div class="sub">skill pronta, a ${x.distance.toFixed(1)} m de quem abriu o engage (alcance ≈ ${x.reach.toFixed(1)} m)</div></td></tr>`,
+    ),
+  ].join('')
+  const table =
+    rows || stopRows
+      ? `<div class="table-scroll"><table class="grid-table">
+    <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
+    <tbody>${rows}${stopRows}</tbody>
+  </table>${FILTER_EMPTY}</div>`
+      : '<p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>'
   return `${summary}
   ${defenseChart(d, id)}
-  <div class="table-scroll"><table class="grid-table">
-    <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table>${FILTER_EMPTY}</div>
+  ${table}
   ${survivalTable(d)}
   ${helpTable(d, players)}
   ${enemyAttackSection(d, id, players)}`
@@ -706,9 +718,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
 /** Who helped hold the engage: healing on the other allies and support skills put on them, when. */
 function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string {
   const help = d.help ?? []
-  const did = d.stoppers?.did ?? []
-  const could = d.stoppers?.could ?? []
-  if (!help.length && !did.length && !could.length) return ''
+  if (!help.length) return ''
   const rows = help
     .map(
       (h) => `<tr${rowAttrs(h.name, 0)}><td>${whoCell(h.name, null, players, 18)}</td>
@@ -718,33 +728,10 @@ function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string
           .join('')}</span></td></tr>`,
     )
     .join('')
-  // the front line against the engage: who put CC on the enemies opening it, and who could have
-  const stopRows = [
-    ...did.map(
-      (x) => `<tr${rowAttrs(x.name, 0)}><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
-        <td class="num mono">${signed(x.offsetMs)}</td><td><span class="badge tone-good">Estopou</span> <span class="dim">${x.enemies.map(esc).join(', ')}</span></td></tr>`,
-    ),
-    ...could.map(
-      (x) => `<tr${rowAttrs(x.name, 1)}><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
-        <td class="num dim">—</td><td><span class="badge tone-warn">Podia estopar</span> <span class="dim">skill pronta, a ${x.distance.toFixed(1)} m (alcance ≈ ${x.reach.toFixed(1)} m)</span></td></tr>`,
-    ),
-  ].join('')
-  return `<figure class="panel-inset"><figcaption>Quem ajudou a defender <span class="hint">cura e skills de suporte em aliados atingidos durante o engage · momento = primeiro uso, relativo ao engage · defesas que só protegem quem usa (Pureza, Dragão, Clérigo) não entram</span></figcaption>
-  ${
-    rows
-      ? `<div class="table-scroll"><table class="grid-table compact sequence">
-    <thead><tr><th>Jogador</th><th class="num">Cura</th><th class="num">Overheal</th><th>Skills em aliados</th></tr></thead>
-    <tbody>${rows}</tbody></table>${FILTER_EMPTY}</div>`
-      : ''
-  }
-  ${
-    stopRows
-      ? `<div class="sub-head">Estopar o engage <span class="hint">CC nos inimigos que abriram o engage, até 3 s depois dele; e quem tinha uma skill de CC pronta com o engage no alcance e não usou</span></div>
+  return `<figure class="panel-inset"><figcaption>Quem ajudou a defender <span class="hint">cura e skills de suporte em aliados atingidos durante o engage · momento = primeiro uso, relativo ao engage · defesas que só protegem quem usa (Pureza, Dragão, Clérigo) não entram · quem estopou o engage está na tabela de reações</span></figcaption>
   <div class="table-scroll"><table class="grid-table compact sequence">
-    <thead><tr><th>Jogador</th><th>Skill</th><th class="num">Momento</th><th>O que fez</th></tr></thead>
-    <tbody>${stopRows}</tbody></table>${FILTER_EMPTY}</div>`
-      : ''
-  }</figure>`
+    <thead><tr><th>Jogador</th><th class="num">Cura</th><th class="num">Overheal</th><th>Skills em aliados</th></tr></thead>
+    <tbody>${rows}</tbody></table>${FILTER_EMPTY}</div></figure>`
 }
 
 // --- enemy attack ------------------------------------------------------------------------

@@ -313,7 +313,6 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 @media (max-width:720px){.role-row{grid-template-columns:1fr}}
 .lane-filter{font:500 12px var(--font-body);letter-spacing:0;text-transform:none;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;max-width:220px}
 .legend-slow{width:12px;height:12px;border-radius:50%;background:var(--series-1);box-shadow:0 0 0 2px var(--warn)}
-.sub-head{font:600 11px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);margin:14px 0 6px;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
 .help-list{display:inline-flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 .helper{display:inline-flex;align-items:center;gap:5px}
 .helper-text{display:flex;flex-direction:column;line-height:1.15;font-size:11px;color:var(--text-2)}
