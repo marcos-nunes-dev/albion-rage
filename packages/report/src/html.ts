@@ -454,7 +454,7 @@ function renderPhase(
     <span class="chev" aria-hidden="true"></span>
   </summary>
   <div class="phase-body">
-    ${p.attack ? renderAttack(p.attack, id, weaponOf) : ''}
+    ${p.attack ? renderAttack(p.attack, id, weaponOf, players) : ''}
     ${p.defense ? renderDefense(p.defense, id, players) : ''}
   </div>
 </details>`
@@ -487,7 +487,7 @@ function problemChips(p: PhaseReport): { count: number; html: string } {
   }
 }
 
-function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string | null>): string {
+function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string | null>, players: Map<string, PlayerReport>): string {
   const order = a.roleOrder.actual.map((g) => `<span class="order-step">${esc(g.label)}</span>`).join('<span class="order-arrow">›</span>')
   const rows = bySeverity(a.players, attackSeverity)
     .map((r) => {
@@ -527,7 +527,81 @@ function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string 
   <div class="table-scroll"><table class="grid-table">
     <thead><tr><th>Jogador</th><th>Função</th><th class="num" title="Tempo do 1º efeito em relação à âncora da comp">vs âncora</th><th class="num">Dist.</th><th class="num">Direção</th><th class="num">Alvos em comum</th><th class="num">Dano</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
-  </table>${FILTER_EMPTY}</div>`
+  </table>${FILTER_EMPTY}</div>
+  ${ourAttackSection(a, players)}`
+}
+
+/** Why a player did not drop, as one verdict: could they have, or not (cooldown, too far, unseen…)? */
+function dropVerdict(r: AttackRow): { label: string; tone: Tone; order: number } {
+  if (r.status === 'notUsed')
+    return r.distance != null && r.reach != null && r.distance <= r.reach.total
+      ? { label: 'Dava para dropar', tone: 'bad', order: 0 }
+      : { label: 'Não usou (posição não vista)', tone: 'warn', order: 1 }
+  if (r.status === 'far') return { label: 'Longe demais', tone: 'neutral', order: 2 }
+  if (r.status === 'cooldown' || r.status === 'maybeCooldown') return { label: statusOf(r.status).label, tone: 'neutral', order: 3 }
+  return { label: statusOf(r.status).label, tone: 'neutral', order: 4 }
+}
+
+const COOLDOWN_STATE: Record<string, string> = { ready: 'pronta', cooldown: 'em recarga', maybe: 'talvez', unknown: '?' }
+
+/** How far a player could have come: "skill 15 m + área 5 m + 17 m a pé em 3 s + Botas 7 m". */
+function reachText(r: NonNullable<AttackRow['reach']>): string {
+  const parts = [`skill ${r.skill} m`]
+  if (r.area) parts.push(`área ${r.area} m`)
+  parts.push(`${r.walk} m a pé em ${Math.round(r.seconds)} s`)
+  if (r.bootsSpell)
+    parts.push(
+      r.boots
+        ? `${spellName(r.bootsSpell)} ${r.boots} m`
+        : `${spellName(r.bootsSpell)} ${r.bootsState === 'cooldown' ? 'em recarga' : '0 m'}`,
+    )
+  return parts.join(' + ')
+}
+
+/** Our side of the drop, like the enemy's: the order our skills landed, and who did not drop and why. */
+function ourAttackSection(a: AttackReport, players: Map<string, PlayerReport>): string {
+  const sequence = a.sequence ?? []
+  const absent = a.players.filter((r) => r.castMs == null && r.status !== 'anchor')
+  if (!sequence.length && !absent.length) return ''
+  const seqRows = sequence
+    .map(
+      (
+        e,
+        i,
+      ) => `<tr${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono">${e.deltaMs == null ? '—' : signed(e.deltaMs)}</td>
+        <td>${whoCell(e.name, null, players, 18)}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
+        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : 'fora da comp'}</td>
+        <td class="num">${e.effectMs == null ? '<span class="dim" title="nenhum acerto visto">errou</span>' : dmg(e.damage)}</td><td class="num">${e.enemies || '—'}</td></tr>`,
+    )
+    .join('')
+  const absentRows = absent
+    .map((r) => ({ r, v: dropVerdict(r) }))
+    .sort((x, y) => x.v.order - y.v.order)
+    .map(({ r, v }) => {
+      const reach = r.reach ? `<span title="${esc(reachText(r.reach))}">≈ ${r.reach.total} m</span>` : '—'
+      return `<tr${rowAttrs(r.name, v.order === 0 ? ERROR_SEVERITY : 1)}><td>${whoCell(r.name, null, players, 18)}</td>
+        <td>${r.cooldown ? (COOLDOWN_STATE[r.cooldown.state] ?? '?') : '—'}</td>
+        <td class="num">${r.distance == null ? '<span class="dim">não vista</span>' : `${r.distance} m`}</td><td class="num">${reach}</td>
+        <td><span class="badge tone-${v.tone}">${esc(v.label)}</span></td></tr>`
+    })
+    .join('')
+  const couldHave = absent.filter((r) => dropVerdict(r).order === 0).length
+  return `<details class="enemy-attack our-attack"><summary>Nosso ataque <span class="hint">${count(sequence.length, 'skill', 'skills')} em ordem · ${count(absent.length, 'jogador não dropou', 'jogadores não droparam')}${couldHave ? ` · <b class="t-bad">${couldHave} dava${couldHave > 1 ? 'm' : ''} para dropar</b>` : ''}</span></summary>
+  <div class="enemy-attack-grid">
+    <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">0 = âncora (${esc(a.anchorLabel ?? 'início do drop')}) · aliados fora da comp aparecem esmaecidos</span></figcaption>
+      <div class="table-scroll"><table class="grid-table compact sequence">
+        <thead><tr><th class="num">#</th><th class="num">vs âncora</th><th>Jogador</th><th>Skill</th><th>Função</th><th class="num">Dano</th><th class="num">Inimigos</th></tr></thead>
+        <tbody>${seqRows}</tbody></table></div></figure>
+    ${
+      absentRows
+        ? `<figure class="panel-inset"><figcaption>Quem não dropou <span class="hint">distância de onde estava quando o drop abriu · alcance = skill + área + a pé até o fim da janela + bota (se pronta); passe o mouse para ver a conta</span></figcaption>
+      <div class="table-scroll"><table class="grid-table compact sequence">
+        <thead><tr><th>Jogador</th><th>Skill</th><th class="num">Distância</th><th class="num">Alcance</th><th>Veredito</th></tr></thead>
+        <tbody>${absentRows}</tbody></table></div></figure>`
+        : ''
+    }
+  </div>
+</details>`
 }
 
 /** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */

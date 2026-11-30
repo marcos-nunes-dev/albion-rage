@@ -13,7 +13,8 @@ import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
-import { between, damages } from './util'
+import { dropReach, type Reach } from './reach'
+import { between, damages, inFamily } from './util'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
 export type AttackStatus =
@@ -61,6 +62,9 @@ export interface AttackResult {
   boosts: CooldownInfo['boosts']
   /** Set when the only fault is landing before the previous group (its role id): that group may be the late one. */
   behind: string | null
+  /** Players who did not drop: how far from the drop they were when it started, and how far they could have come. */
+  distance: number | null
+  reach: Reach | null
 }
 
 export type ReferenceSource = 'manual' | 'anchor' | 'median' | null
@@ -93,6 +97,19 @@ export interface AttackEvaluation {
   followUp: { knockdowns: number; kills: number }
   enemiesHit: number
   damage: number
+  /** Every big skill of ours in the drop, in the order it landed (players outside the comp too). */
+  sequence: DropUse[]
+}
+
+export interface DropUse {
+  player: Player
+  spell: string
+  castT: number
+  /** First hit on an enemy; null = no hit seen. */
+  effectT: number | null
+  /** Damage of this use on enemy players (its hits within SEQUENCE_HIT_MS). */
+  damage: number
+  enemies: number
 }
 
 export interface EnemyDefense {
@@ -225,23 +242,29 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
         })
         continue
       }
-      // too far from where the drop was aimed to take part in it
-      const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
-      const reach = role.reachMeters ?? ATTACK_REACH_METERS
-      if (away != null && away > reach) {
-        results.push(emptyResult(p, role, 'far', `estava a ${Math.ceil(away)} m do drop (alcance ~${reach} m): fora do drop`, null))
+      // where they were when the drop started, and how far they could have come to drop: skill range +
+      // area + on foot until the last on-time moment + boots (when ready). Farther: out of the drop.
+      // the drop opens at the anchor ('start' mode; 'end' mode builds up to it from the first cast)
+      const opened = a.anchorMode === 'start' ? after : burst.start
+      const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), opened, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+      const seconds = Math.max(1, (after + roleWindow(role, comp)[1] - opened) / 1000)
+      const reach = dropReach(p, role, opened, seconds, world, gd, coverage)
+      const limit = role.reachMeters ?? reach.total
+      const placed = { distance: away, reach }
+      const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
+      if (away != null && away > limit) {
+        const why = role.reachMeters ? `alcance ~${limit} m` : `alcance ≈ ${Math.round(limit)} m: ${describeReach(reach, gd)}`
+        results.push({
+          ...emptyResult(p, role, 'far', `estava a ${Math.ceil(away)} m do drop (${why}): não dava para chegar`, cooldown),
+          ...placed,
+        })
         continue
       }
-      const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
-      results.push(
-        emptyResult(
-          p,
-          role,
-          status,
-          status === 'notUsed' && away == null ? `${issue} · ${unknownDistance('drop', dropPoints)}` : issue,
-          cooldown,
-        ),
-      )
+      const where =
+        away == null
+          ? unknownDistance('drop', dropPoints)
+          : `estava a ${Math.ceil(away)} m do drop, dava para chegar (alcance ≈ ${Math.round(limit)} m)`
+      results.push({ ...emptyResult(p, role, status, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown), ...placed })
       continue
     }
     results.push({
@@ -266,6 +289,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       // the skill was used, so only the resets that made it possible matter
       boosts: cooldownAt(p, role, action.castT, world, gd, coverage).boosts,
       behind: null,
+      distance: null,
+      reach: null,
     })
   }
 
@@ -288,6 +313,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     enemyDefenses: enemyDefenses(burst, world, gd, comp),
     anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
     followUp: followUp(burst, world),
+    sequence: dropSequence(burst, world),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
   }
@@ -369,6 +395,8 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
     cooldown,
     boosts: cooldown?.boosts ?? [],
     behind: null,
+    distance: null,
+    reach: null,
   }
 }
 
@@ -729,8 +757,6 @@ const ENGAGE_AFTER_MS = 6000
 const DEFENSE_REACH_METERS = 15
 /** A drop skill used this long after the anchor, once the drop was over, is late (not "did not use"). */
 const LATE_CAST_MS = 6000
-/** An attack role's reach when the comp gives none: a drop's skills are cast from up to ~15 m, plus their area. */
-const ATTACK_REACH_METERS = 25
 
 /** A position seen this close to the engage's start is where the player was at it. */
 const ENGAGE_POSITION_MS = 3000
@@ -769,6 +795,36 @@ function arrivedLate(
   return later
     ? ` · chegou e usou ${later.spellInfo ? gd.spellLabel(later.spellInfo.name) : 'a skill'} aos +${((later.t - start) / 1000).toFixed(1)}s`
     : ''
+}
+
+/** A use's hits count this long after its cast (channels like Arrow Rain keep hitting). */
+const SEQUENCE_HIT_MS = 4000
+
+/** Our big skills in the drop, in the order they landed, with the damage each did. */
+function dropSequence(burst: Burst, world: World): DropUse[] {
+  return burst.actions
+    .map((x) => {
+      let damage = 0
+      for (const h of between(world.hits, x.castT - 50, x.castT + SEQUENCE_HIT_MS)) {
+        if (h.change >= 0 || h.causerEntity?.kind !== 'player' || h.causerEntity.player !== x.player || !h.spellInfo) continue
+        if (h.targetEntity?.kind !== 'player' || h.targetEntity.player.friendly === x.player.friendly) continue
+        if (inFamily(h.spellInfo.name, x.spell)) damage -= h.change
+      }
+      return { player: x.player, spell: x.spell, castT: x.castT, effectT: x.effectT, damage, enemies: x.targets.size }
+    })
+    .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))
+}
+
+/** How a reach adds up: "skill 15 m + área 5 m + 16 m a pé em 3 s + Bota 7 m". */
+function describeReach(r: Reach, gd: GameData): string {
+  const parts = [`skill ${r.skill} m`]
+  if (r.area) parts.push(`área ${r.area} m`)
+  parts.push(`${Math.round(r.walk)} m a pé em ${r.seconds.toFixed(0)} s`)
+  if (r.bootsSpell) {
+    const boots = gd.spellLabel(r.bootsSpell)
+    parts.push(r.boots ? `${boots} ${Math.round(r.boots)} m` : r.bootsState === 'cooldown' ? `${boots} em recarga` : `${boots} 0 m`)
+  }
+  return parts.join(' + ')
 }
 
 /** Why a distance could not be measured (call when distanceTo gave null): where the skills landed, or where the player was. */

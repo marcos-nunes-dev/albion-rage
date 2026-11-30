@@ -4,7 +4,15 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLUSTER_NAMES_FILE, GENERATED_DIR, ITEM_NAMES_FILE, NAMES_DIR, SPELL_AREAS_FILE, SPELL_NAMES_FILE } from '../src/node'
+import {
+  CLUSTER_NAMES_FILE,
+  GENERATED_DIR,
+  ITEM_NAMES_FILE,
+  NAMES_DIR,
+  SPELL_AREAS_FILE,
+  SPELL_NAMES_FILE,
+  SPELL_REACH_FILE,
+} from '../src/node'
 import { scanTags } from '../src/xml-scan'
 
 const SOURCE = 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/localization.xml'
@@ -60,6 +68,34 @@ async function main(): Promise<void> {
     }
     writeFileSync(join(NAMES_DIR, SPELL_AREAS_FILE), `${JSON.stringify(areas)}\n`)
     console.log(`OK: ${Object.keys(areas).length} áreas de spells.`)
+
+    // How far each active spell reaches and moves its caster: cast range; a movement skill aimed at
+    // the ground moves the caster that far (blink, jump, dash); a move speed buff (bonus, seconds).
+    const reach: Record<string, [number, number, number, number]> = {}
+    let spell: string | null = null
+    for (const tag of scanTags(readFileSync(spellsXml, 'utf8'))) {
+      if (tag.type === 'close') {
+        if (tag.name === 'activespell') spell = null
+        continue
+      }
+      if (tag.name === 'activespell' && tag.attrs.uniquename) {
+        spell = tag.attrs.uniquename
+        const range = Number(tag.attrs.castrange) || 0
+        const dash = tag.attrs.uitype === 'movement' && tag.attrs.target === 'ground' ? range : 0
+        if (range > 0) reach[spell] = [range, dash, 0, 0]
+        continue
+      }
+      if (!spell) continue
+      const entry = reach[spell]
+      // a ground skill that moves its caster (a child with a movespeed: Purifying Dash, Jump) is a dash
+      if (entry && !entry[1] && tag.attrs.movespeed) entry[1] = entry[0]
+      // a speed buff on the caster (a slow on itself, like Arrow Rain's, does not help reach)
+      const bonus = Number(tag.attrs.value) || 0
+      if (tag.name === 'buffovertime' && tag.attrs.type === 'movespeedbonus' && bonus > 0 && !entry?.[2])
+        reach[spell] = [entry?.[0] ?? 0, entry?.[1] ?? 0, bonus, Number(tag.attrs.time) || 0]
+    }
+    writeFileSync(join(NAMES_DIR, SPELL_REACH_FILE), `${JSON.stringify(reach)}\n`)
+    console.log(`OK: ${Object.keys(reach).length} alcances de spells.`)
   }
   const sorted = Object.fromEntries(Object.entries(names).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(join(NAMES_DIR, SPELL_NAMES_FILE), `${JSON.stringify(sorted, null, 1)}\n`)

@@ -246,8 +246,10 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .enemy-attack>summary::-webkit-details-marker{display:none}
 .enemy-attack>summary::before{content:'▸';color:var(--text-3);transition:transform .12s}
 .enemy-attack[open]>summary::before{transform:rotate(90deg)}
+.sequence tr.outside td{opacity:.6}
 .enemy-attack-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
-@media (max-width:860px){.enemy-attack-grid{grid-template-columns:minmax(0,1fr)}}
+.our-attack .enemy-attack-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:860px){.enemy-attack-grid,.our-attack .enemy-attack-grid{grid-template-columns:minmax(0,1fr)}}
 .chart-enemy-map{aspect-ratio:1;max-height:520px;width:100%;margin:0 auto;cursor:grab}
 .panel-inset:fullscreen{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0;border-radius:0;padding:16px}
 .panel-inset:fullscreen .chart-enemy-map{width:min(88vh,96vw);max-height:none}

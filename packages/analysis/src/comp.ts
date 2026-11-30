@@ -41,7 +41,7 @@ const role = z.object({
 })
 
 const attackRole = role.extend({
-  /** Farther than this from where the drop was aimed, the player was not in it (default ATTACK_REACH_METERS). */
+  /** Farther than this from where the drop was aimed, the player was not in it (default: skill range + area + on foot + boots, see reach.ts). */
   reachMeters: z.number().positive().optional(),
   /** Expected damage order; equal order = land together. */
   order: z.number(),

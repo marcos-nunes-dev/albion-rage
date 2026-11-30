@@ -21,6 +21,7 @@ import {
 import { type Battle, mergeSegments } from './merge'
 import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
 import { findEngagements, type PhaseKind } from './phases'
+import type { Reach } from './reach'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, type World } from './world'
 
@@ -28,7 +29,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.10'
+export const ANALYSIS_VERSION = '2026-11-30.11'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -181,6 +182,25 @@ export interface AttackReport {
     /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood…). */
     boosts: CooldownInfo['boosts']
     issues: string[]
+    /** Did not drop: meters from the drop when it started, and how far they could have come (absent in older reports). */
+    distance?: number | null
+    reach?: Reach | null
+  }[]
+  /** Every big skill of ours in the drop, in the order it landed (absent in older reports). */
+  sequence?: {
+    name: string
+    /** The comp role, null for allies outside it. */
+    role: string | null
+    roleLabel: string | null
+    color: string | null
+    spell: string
+    /** ms relative to the phase start. */
+    castMs: number
+    effectMs: number | null
+    /** effect (else cast) - anchor (ms). */
+    deltaMs: number | null
+    damage: number
+    enemies: number
   }[]
 }
 
@@ -658,6 +678,25 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         cooldown: r.cooldown,
         boosts: r.boosts,
         issues: r.issues,
+        distance: r.distance == null ? null : Math.round(r.distance),
+        reach: r.reach && {
+          ...r.reach,
+          total: Math.round(r.reach.total),
+          walk: Math.round(r.reach.walk),
+          boots: Math.round(r.reach.boots),
+        },
+      })),
+      sequence: attack.sequence.map((x) => ({
+        name: x.player.name,
+        role: x.player.attackRole?.id ?? null,
+        roleLabel: x.player.attackRole?.label ?? null,
+        color: x.player.attackRole?.color ?? null,
+        spell: x.spell,
+        castMs: Math.round(x.castT - phase.start),
+        effectMs: x.effectT == null ? null : Math.round(x.effectT - phase.start),
+        deltaMs: attack.anchor == null ? null : Math.round((x.effectT ?? x.castT) - attack.anchor),
+        damage: Math.round(x.damage),
+        enemies: x.enemies,
       })),
     },
     defense: defense && {

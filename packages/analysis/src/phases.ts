@@ -16,7 +16,7 @@ import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
 import { inFamily } from './util'
-import { type Cast, dropSpells, type Hit, isDropSpell, type Mark, type Player, parentCasts, type World } from './world'
+import { type Cast, CHILD_CAST_MS, dropSpells, type Hit, isDropSpell, type Mark, type Player, parentCasts, type World } from './world'
 
 export type Side = 'ours' | 'theirs'
 export type PhaseKind = 'attack' | 'defense' | 'counter' | 'trade'
@@ -222,11 +222,20 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     const actionOf = new Map<Cast, MajorAction>()
     for (const c of casts) {
       if (!c.spellInfo || !isDropSpell(c.spellInfo, drop)) continue
-      const linked = effects.filter((e) => !used.has(e) && e.t >= c.t - 50 && e.t <= c.t + effectWindow && sameCast(e, c))
+      // the skill this cast belongs to: a child-named cast (COMBATSTAFF_SLASH_EFFECT) is its skill's
+      const root = drop.prefixes.find((x) => inFamily(c.spellInfo?.name ?? '', x)) ?? c.spellInfo.name
+      const linked = effects.filter(
+        (e) => !used.has(e) && e.t >= c.t - 50 && e.t <= c.t + effectWindow && (sameCast(e, c) || inFamily(e.spell.name, root)),
+      )
       for (const e of linked) used.add(e)
+      // ...and a child-named cast a little after a use of its skill is that use going on, not a new one
+      const recentUse =
+        root !== c.spellInfo.name
+          ? out.findLast((a) => a.player === p && a.spell === root && c.t - a.castT <= CHILD_CAST_MS + effectWindow)
+          : undefined
       const parent = children.get(c)
-      const parentAction = parent ? actionOf.get(parent) : undefined
-      if (parent) {
+      const parentAction = parent ? actionOf.get(parent) : recentUse
+      if (parent || recentUse) {
         // the follow-up's hits belong to the use that started it
         if (parentAction && linked.length) {
           const first = Math.min(...linked.map((e) => e.t))
@@ -240,10 +249,10 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
         side,
         castT: c.t,
         effectT: linked.length ? Math.min(...linked.map((e) => e.t)) : null,
-        spell: c.spellInfo.name,
+        spell: root,
         cast: c,
         targets: new Set(linked.map((e) => e.target)),
-        engage: isEngage(c.spellInfo.name),
+        engage: isEngage(root),
       }
       actionOf.set(c, action)
       out.push(action)
@@ -254,6 +263,16 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     const flush = () => {
       if (!group.length) return
       const first = group[0] as Effect
+      // the late effects of a use already seen (its cast's hits came after the effect window): that use's
+      const owner = out.find(
+        (a) => a.player === p && first.t >= a.castT && first.t - a.castT <= CHILD_CAST_MS && inFamily(first.spell.name, a.spell),
+      )
+      if (owner) {
+        owner.effectT ??= first.t
+        for (const e of group) owner.targets.add(e.target)
+        group = []
+        return
+      }
       // named by the skill, not by the effect seen (GLACIALFIELD, not GLACIALFIELD_EFFECT)
       const spell = drop.prefixes.find((x) => inFamily(first.spell.name, x)) ?? first.spell.name
       out.push({

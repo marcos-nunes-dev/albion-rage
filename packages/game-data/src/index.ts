@@ -65,6 +65,8 @@ export interface RawGameData {
   clusterNames?: Record<string, string>
   /** Spell unique name -> radius (m) of the area the game draws (optional, display only). */
   spellAreas?: Record<string, number>
+  /** Per spell: [cast range m, dash m (a movement skill aimed at the ground), move speed bonus, its seconds]. */
+  spellReach?: Record<string, [number, number, number, number]>
 }
 
 export interface SpellEffects {
@@ -73,6 +75,16 @@ export interface SpellEffects {
   pierce: PierceEffect[]
   reset: CooldownReset[]
   haste: CooldownHaste[]
+}
+
+export interface SpellReach {
+  /** Cast range (m): how far from the caster the skill can be aimed. */
+  range: number
+  /** A movement skill aimed at the ground (blink, jump, dash): meters it moves the caster. */
+  dash: number
+  /** A move speed buff: bonus (0.55 = +55%) and how long it lasts (s). */
+  speedBonus: number
+  speedSeconds: number
 }
 
 export interface Spell {
@@ -112,6 +124,8 @@ export interface GameData {
   clusterName(id: string | null): string | null
   /** Radius (m) of a spell's area (child spells take their parent's), null when it has none. */
   spellArea(name: string): number | null
+  /** How far a spell reaches and moves its caster (null when unknown). */
+  spellReach(name: string): SpellReach | null
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
@@ -165,6 +179,10 @@ export function createGameData(raw: RawGameData): GameData {
         if (radius) return radius
       }
       return null
+    },
+    spellReach: (name) => {
+      const r = raw.spellReach?.[name.split('#')[0] as string]
+      return r ? { range: r[0], dash: r[1], speedBonus: r[2], speedSeconds: r[3] } : null
     },
     itemLabel: (item) => {
       const pt = raw.itemNames?.[item.base]
