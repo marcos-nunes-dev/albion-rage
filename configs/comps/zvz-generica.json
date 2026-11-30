@@ -59,7 +59,13 @@
             "MAIN_SPEAR_KEEPER",
             "MAIN_FROSTSTAFF_AVALON",
             "2H_IRONGAUNTLETS_HELL",
-            "MAIN_CURSEDSTAFF_CRYSTAL"
+            "MAIN_CURSEDSTAFF_CRYSTAL",
+            "2H_DUALHAMMER_HELL",
+            "2H_FLAIL",
+            "2H_QUARTERSTAFF_AVALON",
+            "MAIN_SPEAR_LANCE_AVALON",
+            "2H_CLAYMORE_AVALON",
+            "MAIN_ROCKMACE_KEEPER"
           ]
         },
         "drop": {

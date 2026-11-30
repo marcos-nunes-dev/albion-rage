@@ -224,25 +224,27 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
 
   // where the drop was aimed: the ground points of our skills in it
   const dropPoints = burst.actions.flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
+  // the drop opens with its first skill landing (its first cast when nothing landed)
+  const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
+  const opened = landed.length ? Math.min(...landed) : burst.start
   const results: AttackResult[] = []
   for (const p of present) {
     const role = p.attackRole
     if (!role) continue
     const action = firstAction.get(p.name)
     if (!action) {
-      // used it with no hit seen (a transform, hits out of view) or after the drop was over: on time
-      // or late by the clock, not absent (nor far: they came)
-      const after = anchor ?? burst.start
+      // used it with no hit seen (a transform, hits out of view) or after the drop was over: not absent
+      // (nor far: they came). Measured from the drop's first skill, never from a comp's anchor.
       const drop = dropSpells(p, role, gd)
       const lateCast = (world.spellsByPlayer.get(p.name) ?? []).find(
-        (c) => c.t > after && c.t <= after + LATE_CAST_MS && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+        (c) => c.t > opened && c.t <= opened + LATE_CAST_MS && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
       )
       if (lateCast?.spellInfo) {
-        const offset = lateCast.t - after
-        const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(offset / 1000).toFixed(1)}s depois da âncora`
-        // a damage skill with no hit missed; a transform or buff (never hits) is judged by the clock
+        const offset = lateCast.t - opened
+        const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(offset / 1000).toFixed(1)}s depois da primeira skill do drop`
+        // after the drop ended: late; a damage skill with no hit: missed; a transform or buff: used
         const [status, issue]: [AttackStatus, string] =
-          offset > roleWindow(role, comp)[1]
+          lateCast.t > burst.end
             ? ['late', `${when}, com o drop já acabado`]
             : damages(world, lateCast.spellInfo.name)
               ? ['missed', `${when}: não acertou nenhum inimigo`]
@@ -254,13 +256,10 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
         })
         continue
       }
-      // where they were when the drop started, and how far they could have come to drop: skill range +
-      // area + on foot until the last on-time moment + boots (when ready). Farther: out of the drop.
-      // the drop opens at the anchor ('start' mode; 'end' mode builds up to it from the first cast)
-      const opened = a.anchorMode === 'start' ? after : burst.start
+      // where they were when the drop opened, and how far they could have come to drop: skill range +
+      // area + on foot in DROP_JOIN_SECONDS + boots (when ready). Farther: out of the drop.
       const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), opened, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
-      const seconds = Math.max(1, (after + roleWindow(role, comp)[1] - opened) / 1000)
-      const reach = dropReach(p, role, opened, seconds, world, gd, coverage)
+      const reach = dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage)
       const limit = role.reachMeters ?? reach.total
       const placed = { distance: away, reach }
       const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
@@ -763,8 +762,10 @@ const ENGAGE_AFTER_MS = 6000
 
 /** A defensive role's reach when the comp gives none (Hallowfall: 11 m cast range + its area). */
 const DEFENSE_REACH_METERS = 15
-/** A drop skill used this long after the anchor, once the drop was over, is late (not "did not use"). */
+/** A drop skill used this long after the drop opened, once the drop was over, is late (not "did not use"). */
 const LATE_CAST_MS = 6000
+/** Time a player has to get into a drop after it opens (on foot + boots, then cast). */
+const DROP_JOIN_SECONDS = 3
 
 /** A position seen this close to the engage's start is where the player was at it. */
 const ENGAGE_POSITION_MS = 3000

@@ -2,27 +2,15 @@
 //   ANG_SUPABASE_URL=… ANG_SUPABASE_SERVICE_KEY=… pnpm worker        (loop)
 //   … pnpm --filter @ang/worker run once                               (one pass)
 
-import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Comp, parseComp } from '@ang/analysis'
 import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
 import { refreshAfterDeletes } from './battles'
+import { loadComps } from './comps'
 
 const POLL_MS = 15_000
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-
-export function loadComps(dir = join(root, 'configs', 'comps')): Map<string, Comp> {
-  const comps = new Map<string, Comp>()
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
-    const comp = parseComp(JSON.parse(readFileSync(join(dir, f), 'utf8')))
-    comps.set(comp.name, comp)
-  }
-  return comps
-}
 
 async function main() {
   const url = process.env.ANG_SUPABASE_URL

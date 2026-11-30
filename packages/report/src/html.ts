@@ -870,4 +870,4 @@ function emptyState(report: BattleReport): string {
   <p>As gravações cobrem ${report.battles.length} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira a guilda/aliança em <code>configs/comps</code> e se a gravação começou antes da luta.</p></section>`
 }
 
-export { STATUS, statusOf } from './labels'
+export { attackStatusOf, STATUS, statusOf } from './labels'

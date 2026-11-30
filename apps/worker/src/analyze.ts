@@ -10,6 +10,7 @@ import { ANALYSIS_VERSION, analyzeBattles, type CallerSetup, type Comp, type Def
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkBattles } from './battles'
+import { compFor } from './comps'
 
 export interface SessionRow {
   id: string
@@ -54,7 +55,7 @@ export async function analyzeSession(
     if (!segments.length) throw new Error(`nenhuma gravação legível (${outcome.badFiles} arquivo(s) inválido(s))`)
 
     // The caller's own comp travels with the session; the bundled ones are the fallback.
-    const comp = sessionComp(session.comp_config) ?? comps.get(session.comp) ?? [...comps.values()][0]
+    const comp = compFor(comps, session.comp, sessionComp(session.comp_config))
     if (!comp) throw new Error('nenhuma comp configurada')
     const { report } = analyzeBattles(segments, gd, comp, {
       callers: session.callers ?? [],

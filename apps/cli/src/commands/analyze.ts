@@ -3,10 +3,10 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, fmtMs, parseComp } from '@ang/analysis'
+import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, parseComp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
-import { renderReport, statusOf } from '@ang/report'
+import { attackStatusOf, renderReport, statusOf } from '@ang/report'
 import { type InputSource, loadInput } from '../inputs'
 import { DEFAULT_COMP, GAME_DATA_DIR } from '../paths'
 
@@ -74,13 +74,14 @@ export function printSummary({ report, sources, htmlFile, jsonFile }: AnalyzeRes
     for (const e of b.engagements) {
       console.log(`   Engajamento #${e.index} ${clock(e.start)} (${e.durationSeconds}s) vs ${e.opponents.join(', ') || '?'}`)
       for (const p of e.phases) {
-        const score = p.attack?.score != null ? ` execução ${Math.round(p.attack.score * 100)}%` : ''
-        const order = p.attack ? ` ordem ${p.attack.roleOrder.correct ? 'OK' : 'ERRADA'}` : ''
-        console.log(`     ${clock(p.at)} ${KIND_PT[p.kind]}${score}${order}`)
+        // what happened, not a verdict: hits, kills, and who did not use their skill (and why)
+        const facts = p.attack
+          ? ` acertamos ${p.attack.enemiesHit}${p.attack.followUp.kills ? ` · ${p.attack.followUp.kills} abate(s)` : ''}`
+          : ''
+        console.log(`     ${clock(p.at)} ${KIND_PT[p.kind]}${facts}`)
         for (const pl of p.attack?.players ?? []) {
-          if (pl.status === 'ok' && !pl.outlier && !pl.wrongDirection) continue
-          const delta = pl.deltaMs == null ? '' : ` ${pl.deltaMs > 0 ? '+' : ''}${fmtMs(pl.deltaMs)}`
-          console.log(`        ${statusPt(pl.status)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)}${delta} ${pl.issues.join('; ')}`)
+          if (attackStatusOf(pl.status).label === 'Usou') continue
+          console.log(`        ${statusPt(pl.status)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)} ${pl.issues.join('; ')}`)
         }
         for (const pl of p.defense?.players ?? []) {
           if (pl.status === 'ok') continue

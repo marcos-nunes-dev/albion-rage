@@ -10,6 +10,7 @@ import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, 
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, mapLimit, sessionComp } from './analyze'
+import { compFor } from './comps'
 
 interface LinkedSession {
   id: string
@@ -136,7 +137,7 @@ export async function buildBattleReport(
     // The comp of our side's biggest session; its guilds/alliances become our side for the whole fight
     // (the other side's recorders are in the same data now and must stay enemies).
     const main = [...ours.items].sort((a, b) => b.recordings - a.recordings)[0] as LinkedSession
-    const base = sessionComp(main.compConfig) ?? comps.get(main.comp) ?? [...comps.values()][0]
+    const base = compFor(comps, main.comp, sessionComp(main.compConfig))
     if (!base) throw new Error('nenhuma comp configurada')
     const keys = [...ours.side]
     const comp: Comp = {

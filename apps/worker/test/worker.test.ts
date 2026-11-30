@@ -13,7 +13,7 @@ import { buildSimFightCaptures, SIM_CALLER } from '../../cli/src/sim/zvz-fight'
 import { runOnce } from '../src/analyze'
 import { rebuildBattles } from '../src/battle-report'
 import { refreshAfterDeletes } from '../src/battles'
-import { loadComps } from '../src/main'
+import { loadComps } from '../src/comps'
 
 const URL = 'http://127.0.0.1:54321'
 const SERVICE =

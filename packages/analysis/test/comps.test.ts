@@ -49,3 +49,15 @@ describe('enemy defense catalog', () => {
     expect(ENEMY_DEFENSES.map(key).sort()).toEqual(generic.defense.roles.map(key).sort())
   })
 })
+
+describe('the automatic comp (zvz-generica)', () => {
+  const generic = parseComp(JSON.parse(readFileSync(join(__dirname, '../../../configs/comps/zvz-generica.json'), 'utf8')))
+  const mapped = new Set(generic.attack.roles.flatMap((r) => r.match.weapons))
+  it('gives every engage weapon an attack role (nobody who opens fights is left out)', async () => {
+    const { weaponRole } = await import('../src/weapon-roles')
+    const src = readFileSync(join(__dirname, '../src/weapon-roles.ts'), 'utf8')
+    const curated = [...src.matchAll(/^\s+'?([A-Z0-9_]+)'?: 'Tanque \/ engage'/gm)].map((m) => m[1] as string)
+    expect(curated.length).toBeGreaterThan(10)
+    expect(curated.filter((w) => weaponRole(w) === 'Tanque / engage' && !mapped.has(w))).toEqual([])
+  })
+})
