@@ -27,6 +27,8 @@ export interface ReportSource {
 export interface RenderOptions {
   /** ECharts bundle to inline (hosts whose bundler rewrites module resolution pass it explicitly). */
   echartsSource?: string
+  /** Links shown at the start of the top bar (the site: back to the battles, who recorded). */
+  links?: { href: string; label: string }[]
 }
 
 const require = createRequire(import.meta.url)
@@ -167,7 +169,11 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">${logoSvg(22)}<span>Albion <span class="brand-sub">Rage</span></span> <span class="sep">/</span> ${esc(report.comp)}</div>
+  <div class="brand">${options.links?.length ? `<a class="brand-home" href="${esc(options.links[0]?.href ?? '/')}">` : ''}${logoSvg(22)}<span>Albion <span class="brand-sub">Rage</span></span>${options.links?.length ? '</a>' : ''}${(
+    options.links ?? []
+  )
+    .map((l) => ` <span class="sep">/</span> <a class="top-link" href="${esc(l.href)}">${esc(l.label)}</a>`)
+    .join('')}</div>
   ${fights.length ? FINDER : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
@@ -198,112 +204,262 @@ function phasesOf(b: BattleSummary): PhaseReport[] {
 
 function renderBattle(b: BattleSummary, bi: number): string {
   const phases = phasesOf(b)
-  const drops = phases.flatMap((p) => (p.attack ? [p.attack] : []))
-  const good = drops.reduce((n, a) => n + a.good, 0)
-  const graded = drops.reduce((n, a) => n + a.graded, 0)
-  const excused = drops.reduce((n, a) => n + a.excused, 0)
-  // one number that explains itself: right executions out of all graded ones (not an average of averages)
-  const avg = graded ? good / graded : null
   const weaponOf = new Map(b.players.map((p) => [p.name, p.weapon]))
   const players = new Map(b.players.map((p) => [p.name, p]))
   const ours = b.players.filter((p) => p.friendly)
-  const opponents = [...new Set(b.engagements.flatMap((e) => e.opponents))]
-  const coverage = ours.length ? ours.reduce((s, p) => s + p.metrics.coverage, 0) / ours.length : 0
+  const theirs = b.players.filter((p) => !p.friendly)
   const tally = playerTally(phases)
+  const tab = (id: string) => `b${bi}-${id}`
+  const drops = phases.filter((p) => p.attack).length
+  const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
 
   return `<section class="battle reveal">
-  <div class="hero">
-    <div class="hero-main">
-      <p class="eyebrow">${b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)}</p>
-      <h1>${opponents.length ? `vs ${esc(opponents.join(', '))}` : 'Luta'} <span class="dim">${duration(b.durationSeconds)}</span></h1>
-      <ul class="meta">
-        <li><b>${ours.length}</b> aliados</li>
-        <li><b>${b.players.length - ours.length}</b> inimigos</li>
-        <li><b>${b.recorders.length}</b> gravador${b.recorders.length === 1 ? '' : 'es'} <span class="dim">${esc(b.recorders.map((r) => r.name).join(', '))}</span></li>
-        <li><b>${pct(coverage)}</b> cobertura média</li>
-      </ul>
-      <div class="kinds">${kindCounts(phases)}</div>
+  ${fightHead(b, phases)}
+
+  <nav class="tabs" role="tablist" aria-label="Seções do relatório">
+    <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">Visão geral</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}">Drops e defesas <span class="tab-count">${phases.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">Jogadores <span class="tab-count">${b.players.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">Comps</button>
+  </nav>
+
+  <div class="tab-panel" id="${tab('overview')}" role="tabpanel">
+    ${comparison(b)}
+    <div class="panel rhythm">
+      <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">clique numa fase para ver o detalhe · roda do mouse = zoom</p></div>
+      <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
     </div>
-    <div class="verdict">
-      ${ring(avg, 'lg')}
-      <div><p class="verdict-label">Execução dos drops</p><p class="verdict-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado ou fora da visão não conta contra ninguém.">${good} de ${graded} execuções certas em ${drops.length} drop${drops.length === 1 ? '' : 's'}${excused ? ` · ${excused} dispensada${excused === 1 ? '' : 's'} (recarga, derrubado, fora da visão)` : ''}</p></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('phases')}" role="tabpanel" hidden>
+    <div class="phase-filters" role="group" aria-label="Filtrar fases">
+      <button type="button" class="chip-btn" aria-pressed="true" data-kinds="">Todas <span>${phases.length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="attack counter trade">Nossos drops <span>${drops}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="defense trade">Defesas <span>${phases.filter((p) => p.defense).length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="deaths">Com mortes nossas <span>${deaths}</span></button>
+    </div>
+    <div class="phases">
+      ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, weaponOf, players)).join('\n')}
     </div>
   </div>
 
-  ${fightSummary(phases, b)}
-
-  <div class="panel rhythm">
-    <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">clique numa fase para abrir o detalhe</p></div>
-    <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
+  <div class="tab-panel" id="${tab('players')}" role="tabpanel" hidden>
+    ${playersTable(ours, tally)}
+    ${enemiesTable(theirs)}
   </div>
 
-  <div class="phases">
-    ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, weaponOf, players)).join('\n')}
+  <div class="tab-panel" id="${tab('comps')}" role="tabpanel" hidden>
+    <div class="comps-grid">
+      <div class="panel"><div class="panel-head"><h2>Nossa comp <span class="dim">${ours.length}</span></h2></div>${guildComposition(ours)}</div>
+      <div class="panel"><div class="panel-head"><h2>Comps inimigas <span class="dim">${theirs.length}</span></h2></div>${guildComposition(theirs)}</div>
+    </div>
   </div>
-
-  ${playersTable(ours, tally)}
-  ${enemiesPanel(b.players.filter((p) => !p.friendly))}
 </section>`
 }
 
-/** The score of the fight, then how our drops did: kills and deaths, damage and healing on both sides. */
-function fightSummary(phases: PhaseReport[], b: BattleSummary): string {
-  const drops = phases.filter((p) => p.attack)
-  if (!b.players.length) return ''
+/** Guild names of one side with how many players each brought (alliance in parentheses). */
+function sideChips(list: PlayerReport[]): string {
+  const guilds = new Map<string, { n: number; alliance: string }>()
+  for (const p of list) {
+    const name = p.guild || '(sem guilda)'
+    guilds.set(name, { n: (guilds.get(name)?.n ?? 0) + 1, alliance: p.alliance })
+  }
+  return [...guilds]
+    .sort((a, b) => b[1].n - a[1].n)
+    .map(
+      ([name, g]) =>
+        `<span class="guild-chip"><b>${esc(name)}</b>${g.alliance ? ` <span class="dim">${esc(g.alliance)}</span>` : ''}<span class="guild-n">${g.n}</span></span>`,
+    )
+    .join('')
+}
+
+/** Who fought whom, where and when, and the numbers to read first. */
+function fightHead(b: BattleSummary, phases: PhaseReport[]): string {
   const ours = b.players.filter((p) => p.friendly)
   const theirs = b.players.filter((p) => !p.friendly)
+  const attacks = phases.flatMap((p) => (p.attack ? [p.attack] : []))
+  const good = attacks.reduce((n, a) => n + a.good, 0)
+  const graded = attacks.reduce((n, a) => n + a.graded, 0)
+  const excused = attacks.reduce((n, a) => n + a.excused, 0)
+  const coverage = ours.length ? ours.reduce((s, p) => s + p.metrics.coverage, 0) / ours.length : 0
+  const { kills, deaths, verdict } = scoreOf(b)
+  const kinds = ['attack', 'counter', 'trade', 'defense']
+    .map((k) => [k, phases.filter((p) => p.kind === k).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `<span class="kind-${k}">${n} ${esc((n === 1 ? KIND[k]?.label : KIND[k]?.plural)?.toLowerCase() ?? k)}</span>`)
+    .join('')
+  return `<header class="fight-head">
+    <p class="eyebrow">${b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)} · ${duration(b.durationSeconds)}</p>
+    <div class="sides">
+      <div class="side side-ours"><span class="side-label">Nós</span><div class="side-guilds">${sideChips(ours)}</div></div>
+      <span class="side-vs">×</span>
+      <div class="side side-theirs"><span class="side-label">Eles</span><div class="side-guilds">${sideChips(theirs)}</div></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi kpi-score tone-${verdict.tone}"><span class="kpi-label">Placar</span><b>${kills} × ${deaths}</b><span class="kpi-sub">${esc(verdict.text)}</span></div>
+      <div class="kpi"><span class="kpi-label">Execução dos drops</span>${ring(graded ? good / graded : null, 'sm')}<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado ou fora da visão não conta contra ninguém.">${good} de ${graded} certas${excused ? ` · ${excused} dispensadas` : ''}</span></div>
+      <div class="kpi"><span class="kpi-label">Fases</span><b>${phases.length}</b><span class="kpi-sub kinds-line">${kinds}</span></div>
+      <div class="kpi"><span class="kpi-label">Jogadores</span><b>${ours.length} × ${theirs.length}</b><span class="kpi-sub">nós × eles</span></div>
+      <div class="kpi"><span class="kpi-label">Cobertura</span><b>${pct(coverage)}</b><span class="kpi-sub">${count(b.recorders.length, 'gravador', 'gravadores')}: ${esc(b.recorders.map((r) => r.name).join(', '))}</span></div>
+    </div>
+  </header>`
+}
+
+/** Kills and deaths of the fight, and how it went. */
+function scoreOf(b: BattleSummary): { kills: number; deaths: number; verdict: { text: string; tone: Tone } } {
   const sum = (list: PlayerReport[], f: (m: PlayerReport['metrics']) => number) => list.reduce((n, p) => n + f(p.metrics), 0)
-  const falls = b.falls ?? []
+  const falls = b.falls
   // older reports have no falls: fall back on the players' counts
-  const kills = b.falls ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(theirs, (m) => m.deaths)
-  const deaths = b.falls ? falls.filter((f) => f.ours && f.type === 'death').length : sum(ours, (m) => m.deaths)
-  // some modes have no knockdowns at all: then "0 derrubados" would only mislead
-  const knockdowns = falls.some((f) => f.type === 'knockdown') || b.players.some((p) => p.metrics.knockedDown > 0)
-  const dealt = sum(ours, (m) => m.damageToPlayers)
-  const taken = sum(theirs, (m) => m.damageToPlayers)
-  const healed = sum(ours, (m) => m.healing)
-  const overheal = sum(ours, (m) => m.overhealing)
-  const theirHeal = sum(theirs, (m) => m.healing)
-  const converted = drops.filter((p) => (p.attack?.followUp.kills ?? 0) + (p.attack?.followUp.knockdowns ?? 0) > 0).length
+  const kills = falls
+    ? falls.filter((f) => !f.ours && f.type === 'death').length
+    : sum(
+        b.players.filter((p) => !p.friendly),
+        (m) => m.deaths,
+      )
+  const deaths = falls
+    ? falls.filter((f) => f.ours && f.type === 'death').length
+    : sum(
+        b.players.filter((p) => p.friendly),
+        (m) => m.deaths,
+      )
   const verdict: { text: string; tone: Tone } =
     kills > deaths
       ? { text: 'vencemos a troca', tone: 'good' }
       : kills === deaths
         ? { text: 'troca empatada', tone: 'warn' }
         : { text: 'perdemos a troca', tone: 'bad' }
-  const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)))
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-  const share = healed + overheal ? Math.round((overheal / (healed + overheal)) * 100) : 0
-  return `<div class="summary-strip tone-${verdict.tone}">
-    <div class="summary-verdict"><span class="label">Resumo da luta</span><b>${esc(verdict.text)}</b><span class="score">${kills} × ${deaths}</span></div>
-    <ul class="summary-facts">
-      <li><b>${plural(kills, 'abate', 'abates')}</b> · <b>${plural(deaths, 'morte', 'mortes')}</b> nossas</li>
-      <li>Dano: <b>${k(dealt)}</b> causado · <b>${k(taken)}</b> recebido</li>
-      <li>Cura: <b>${k(healed)}</b> nossa${overheal ? ` <span class="dim">(+${k(overheal)} de overheal, ${share}%)</span>` : ''} · <b>${k(theirHeal)}</b> deles</li>
-      ${
-        b.sides
-          ? `<li class="dim">CC <b>${b.sides.ours.cc} s</b> × ${b.sides.theirs.cc} s · purges <b>${b.sides.ours.purges}</b> × ${b.sides.theirs.purges} · cleanses <b>${b.sides.ours.cleanses}</b> × ${b.sides.theirs.cleanses} · desmontados <b>${b.sides.ours.dismounted}</b> × ${b.sides.theirs.dismounted} <span class="dim">(nosso × deles)</span></li>`
-          : ''
-      }
-      ${
-        drops.length
-          ? `<li>${plural(drops.length, 'drop nosso', 'drops nossos')} · ${converted} ${converted === 1 ? 'converteu' : 'converteram'} <span class="dim">(${knockdowns ? 'derrubou ou abateu' : 'abateu'} alguém em 5 s)</span></li>`
-          : ''
-      }
-    </ul>
+  return { kills, deaths, verdict }
+}
+
+/** Us and them, side by side: one row per number, bars sharing the row, the better side marked. */
+function comparison(b: BattleSummary): string {
+  const ours = b.players.filter((p) => p.friendly)
+  const theirs = b.players.filter((p) => !p.friendly)
+  const sum = (list: PlayerReport[], f: (m: PlayerReport['metrics']) => number) => list.reduce((n, p) => n + f(p.metrics), 0)
+  const { kills, deaths } = scoreOf(b)
+  const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('pt-BR'))
+  const rows: { label: string; hint?: string; ours: number; theirs: number; better: 'more' | 'less'; fmt?: (n: number) => string }[] = [
+    { label: 'Abates', ours: kills, theirs: deaths, better: 'more' },
+    {
+      label: 'Dano causado',
+      ours: sum(ours, (m) => m.damageToPlayers),
+      theirs: sum(theirs, (m) => m.damageToPlayers),
+      better: 'more',
+      fmt: k,
+    },
+    {
+      label: 'Cura',
+      hint: 'cura efetiva (sem o que passou da vida cheia)',
+      ours: sum(ours, (m) => m.healing),
+      theirs: sum(theirs, (m) => m.healing),
+      better: 'more',
+      fmt: k,
+    },
+    {
+      label: 'Overheal',
+      hint: 'cura além da vida que faltava',
+      ours: sum(ours, (m) => m.overhealing),
+      theirs: sum(theirs, (m) => m.overhealing),
+      better: 'less',
+      fmt: k,
+    },
+    {
+      label: 'CC aplicado',
+      hint: 'segundos de controle nas skills (nominal)',
+      ours: sum(ours, (m) => m.ccTotalSeconds),
+      theirs: sum(theirs, (m) => m.ccTotalSeconds),
+      better: 'more',
+      fmt: (n) => `${Math.round(n)} s`,
+    },
+    { label: 'Poções', ours: sum(ours, (m) => m.potions), theirs: sum(theirs, (m) => m.potions), better: 'more' },
+  ]
+  if (b.sides) {
+    rows.push(
+      {
+        label: 'Purges',
+        hint: 'buffs tirados do outro lado (Dispel Sagrado…)',
+        ours: b.sides.ours.purges,
+        theirs: b.sides.theirs.purges,
+        better: 'more',
+      },
+      { label: 'Cleanses', ours: b.sides.ours.cleanses, theirs: b.sides.theirs.cleanses, better: 'more' },
+      {
+        label: 'Desmontados',
+        hint: 'vezes que alguém do lado foi desmontado pelo outro',
+        ours: b.sides.ours.dismounted,
+        theirs: b.sides.theirs.dismounted,
+        better: 'less',
+      },
+    )
+  }
+  const body = rows
+    .map((r) => {
+      const total = Math.max(1, r.ours + r.theirs)
+      const fmt = r.fmt ?? ((n: number) => Math.round(n).toLocaleString('pt-BR'))
+      const win = r.ours === r.theirs ? '' : r.ours > r.theirs === (r.better === 'more') ? 'ours' : 'theirs'
+      return `<tr class="win-${win || 'none'}"><th scope="row"${r.hint ? ` title="${esc(r.hint)}"` : ''}>${esc(r.label)}</th>
+        <td class="num v-ours">${fmt(r.ours)}</td>
+        <td class="vs-bar"><span class="vb vb-ours" style="--w:${((r.ours / total) * 100).toFixed(1)}%"></span><span class="vb vb-theirs" style="--w:${((r.theirs / total) * 100).toFixed(1)}%"></span></td>
+        <td class="num v-theirs">${fmt(r.theirs)}</td></tr>`
+    })
+    .join('')
+  return `<div class="panel versus-panel">
+    <div class="panel-head"><h2>Nós × Eles</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>
+    <table class="versus-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>${body}</tbody></table>
   </div>`
 }
 
-function kindCounts(phases: PhaseReport[]): string {
-  const counts = new Map<string, number>()
-  for (const p of phases) counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1)
-  return ['attack', 'counter', 'defense', 'trade']
-    .filter((k) => counts.has(k))
-    .map((k) => {
-      const n = counts.get(k) ?? 0
-      return `<span class="kind-chip kind-${k}">${icon(KIND[k]?.icon ?? '')}${n} ${esc(n === 1 ? KIND[k]?.label : KIND[k]?.plural)}</span>`
+/**
+ * The role a weapon usually plays in a ZvZ (a hint for reading comps, not what the player did):
+ * support first (Oathkeepers is a mace), then healers, front line, everything else is damage.
+ */
+const WEAPON_ROLES: [label: string, test: RegExp][] = [
+  ['Suporte', /ARCANESTAFF|ARCANE_RINGPAIR|ENIGMATIC|DUALMACE_AVALON|CURSEDSTAFF_CRYSTAL/],
+  ['Cura', /HOLYSTAFF|NATURESTAFF/],
+  ['Tanque / engage', /MACE|HAMMER|QUARTERSTAFF|ROCKSTAFF|SHAPESHIFTER|COMBATSTAFF|RAM_KEEPER/],
+  ['Dano', /./],
+]
+const roleOf = (p: PlayerReport) => {
+  const base = (p.weaponId ?? '').replace(/^T\d_/, '').replace(/@\d$/, '')
+  return WEAPON_ROLES.find(([, test]) => test.test(base))?.[0] ?? 'Dano'
+}
+
+/** Each guild of a side: its weapons by usual role (same weapon at any tier counts together). */
+function guildComposition(list: PlayerReport[]): string {
+  if (!list.length) return '<p class="dim">—</p>'
+  const guilds = new Map<string, PlayerReport[]>()
+  for (const p of list) guilds.set(p.guild || '(sem guilda)', [...(guilds.get(p.guild || '(sem guilda)') ?? []), p])
+  const chips = (members: PlayerReport[]) => {
+    const weapons = new Map<string, { n: number; id: string | null; who: string[] }>()
+    for (const p of members) {
+      const name = (p.weapon ?? '?').replace(/ \d\.\d$/, '')
+      const w = weapons.get(name) ?? { n: 0, id: p.weaponId ?? null, who: [] }
+      w.n++
+      w.who.push(p.name)
+      weapons.set(name, w)
+    }
+    return [...weapons]
+      .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+      .map(
+        ([name, w]) =>
+          `<span class="weapon-chip" title="${esc(w.who.join(', '))}">${w.id ? iconImg('item', w.id, 24) : ''}<span>${esc(name)}</span>${w.n > 1 ? `<b>×${w.n}</b>` : ''}</span>`,
+      )
+      .join('')
+  }
+  return `<div class="guild-comps">${[...guilds]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([guild, members]) => {
+      const roles = WEAPON_ROLES.map(([label]) => [label, members.filter((p) => roleOf(p) === label)] as const)
+        .filter(([, m]) => m.length)
+        .map(
+          ([label, m]) =>
+            `<div class="role-row"><span class="role-label">${esc(label)} <b>${m.length}</b></span><div class="weapon-chips">${chips(m)}</div></div>`,
+        )
+        .join('')
+      return `<div class="guild-comp"><div class="guild-name"><b>${esc(guild)}</b> <span class="dim">${members.length}</span></div><div class="roles">${roles}</div></div>`
     })
-    .join('')
+    .join('')}</div>
+    <p class="hint comp-note">papel provável pela arma · passe o mouse numa arma para ver quem usou</p>`
 }
 
 interface Tally {
@@ -418,19 +574,20 @@ function renderPhase(
   // Roles set in the session are only hints: the report never says whose signal confirmed a phase.
   const confidence =
     p.confidence === 'confirmed' ? '<span class="conf conf-call" title="Um sinal da sessão coincidiu com a rajada">Confirmado</span>' : ''
-  if (p.defense)
+  if (p.defense) {
+    const dead = p.defense.survival.filter((x) => x.died).length
+    const enemies = new Set(p.defense.enemies.map((e) => e.name)).size
     facts.push(
-      `${count(new Set(p.defense.enemies.map((e) => e.name)).size, 'inimigo', 'inimigos')} no engage · ${count(p.defense.ourPlayersHit, 'aliado atingido', 'aliados atingidos')}${
-        p.defense.damageTaken < LOW_IMPACT_DAMAGE && !p.defense.survival.some((x) => x.died)
-          ? ' · <span class="dim">sem impacto</span>'
-          : ''
-      }`,
+      `${count(enemies, 'inimigo', 'inimigos')} no engage · ${count(p.defense.ourPlayersHit, 'aliado atingido', 'aliados atingidos')}`,
     )
+    if (dead) facts.push(`<span class="t-bad"><b>${count(dead, 'morto', 'mortos')}</b></span>`)
+    else if (p.defense.damageTaken < LOW_IMPACT_DAMAGE) facts.push('<span class="dim">sem impacto</span>')
+  }
 
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
   ]
-  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
+  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
@@ -727,30 +884,9 @@ function survivalTable(d: DefenseReport): string {
 const overhealShare = (m: PlayerReport['metrics']) =>
   `${Math.round(m.overhealing).toLocaleString('pt-BR')} <span class="dim">(${Math.round((m.overhealing / Math.max(1, m.healing + m.overhealing)) * 100)}%)</span>`
 
-/** The other side: what each guild brought (weapons) and what each enemy did. */
-function enemiesPanel(enemies: PlayerReport[]): string {
+/** What each enemy did, most damage first. */
+function enemiesTable(enemies: PlayerReport[]): string {
   if (!enemies.length) return ''
-  const guilds = new Map<string, PlayerReport[]>()
-  for (const p of enemies) guilds.set(p.guild || '(sem guilda)', [...(guilds.get(p.guild || '(sem guilda)') ?? []), p])
-  const comp = [...guilds]
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([guild, list]) => {
-      // same weapon at any tier counts together ("Queda Santa 8.3" and "Queda Santa 7.1")
-      const weapons = new Map<string, { n: number; id: string | null }>()
-      for (const p of list) {
-        const name = (p.weapon ?? '?').replace(/ \d\.\d$/, '')
-        weapons.set(name, { n: (weapons.get(name)?.n ?? 0) + 1, id: weapons.get(name)?.id ?? p.weaponId ?? null })
-      }
-      const items = [...weapons]
-        .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
-        .map(
-          ([name, w]) =>
-            `<span class="weapon-chip" title="${esc(name)}">${w.id ? iconImg('item', w.id, 22) : ''}<span>${esc(name)}</span>${w.n > 1 ? `<b>×${w.n}</b>` : ''}</span>`,
-        )
-        .join('')
-      return `<div class="guild-comp"><div class="guild-name"><b>${esc(guild)}</b> <span class="dim">${list.length}</span></div><div class="weapon-chips">${items}</div></div>`
-    })
-    .join('')
   const max = (f: (p: PlayerReport) => number) => Math.max(1, ...enemies.map(f))
   const dmgMax = max((p) => p.metrics.damageToPlayers)
   const healMax = max((p) => p.metrics.healing)
@@ -771,8 +907,7 @@ function enemiesPanel(enemies: PlayerReport[]): string {
     )
     .join('')
   return `<div class="panel players reveal">
-  <div class="panel-head"><h2>Inimigos <span class="dim">${enemies.length}</span></h2><p class="hint">composição por guilda e o que cada um fez · visto pelos gravadores</p></div>
-  <div class="guild-comps">${comp}</div>
+  <div class="panel-head"><h2>Inimigos <span class="dim">${enemies.length}</span></h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar</p></div>
   <div class="table-scroll tall"><table class="grid-table sortable compact">
     <thead><tr><th data-sort="text">Jogador</th><th data-sort="text">Guilda</th><th class="num" data-sort="num">Dano</th><th class="num" data-sort="num">Cura</th><th class="num" data-sort="num">CC (s)</th><th class="num" data-sort="num">Abates</th><th class="num" data-sort="num">Mortes</th></tr></thead>
     <tbody>${rows}</tbody>

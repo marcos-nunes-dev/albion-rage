@@ -584,6 +584,10 @@ tbody tr:hover {
 }
 .report {
   animation: enter var(--t) var(--ease-out);
+  /* the report breaks out of the page column: fights with many guilds and players need the room */
+  --report-w: min(1520px, calc(100vw - 32px));
+  width: var(--report-w);
+  margin-left: calc(50% - var(--report-w) / 2);
 }
 .report-bar {
   display: flex;

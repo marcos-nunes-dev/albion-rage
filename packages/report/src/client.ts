@@ -163,6 +163,8 @@ export const CLIENT_JS = String.raw`
   function openPhase(id) {
     const d = document.getElementById(id);
     if (!d) return;
+    showTab(d.closest('.tab-panel'));
+    d.classList.remove('kind-hidden');
     d.open = true;
     d.scrollIntoView({ behavior: 'smooth', block: 'start' });
     d.classList.remove('flash');
@@ -394,6 +396,7 @@ export const CLIENT_JS = String.raw`
     for (const el of document.querySelectorAll('[data-chart]')) {
       const details = el.closest('details');
       if (details && !details.open) continue;
+      if (el.closest('.tab-panel[hidden]')) continue;
       const kind = el.dataset.chart;
       if (kind === 'rhythm' && fixed.has(el)) continue;
       const source = kind === 'rhythm' ? data.battles[Number(el.dataset.battle)] : phases.get(el.dataset.phase);
@@ -413,6 +416,45 @@ export const CLIENT_JS = String.raw`
 
   let frame = 0;
   const scheduleRender = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => render(false)); };
+
+  // Tabs: one panel at a time; the chosen one is remembered in the address (#aba).
+  function showTab(panel) {
+    if (!panel || !panel.hidden && panel.dataset.shown) return;
+    const battle = panel.closest('.battle');
+    for (const t of battle.querySelectorAll('.tab')) {
+      const on = t.getAttribute('aria-controls') === panel.id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      const other = document.getElementById(t.getAttribute('aria-controls'));
+      if (other) other.hidden = !on;
+    }
+    panel.dataset.shown = '1';
+    try { history.replaceState(null, '', '#' + panel.id); } catch {}
+    scheduleRender();
+    setTimeout(() => resizeAll(), 30);
+  }
+  for (const t of document.querySelectorAll('.tab')) {
+    t.addEventListener('click', () => showTab(document.getElementById(t.getAttribute('aria-controls'))));
+    t.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const tabs = [...t.parentElement.querySelectorAll('.tab')];
+      const next = tabs[(tabs.indexOf(t) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  }
+  const initial = location.hash && document.getElementById(location.hash.slice(1));
+  if (initial && initial.classList.contains('tab-panel')) showTab(initial);
+  for (const group of document.querySelectorAll('.phase-filters')) {
+    for (const btn of group.querySelectorAll('.chip-btn')) btn.addEventListener('click', () => {
+      for (const b of group.querySelectorAll('.chip-btn')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
+      for (const d of group.parentElement.querySelectorAll('details.phase')) {
+        const show = !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind));
+        d.classList.toggle('kind-hidden', !show);
+      }
+    });
+  }
 
   // Charts inside collapsed phases are drawn when opened.
   for (const d of document.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
@@ -465,6 +507,11 @@ export const CLIENT_JS = String.raw`
       const hit = !filter.q || names.some(nameMatches);
       d.classList.toggle('phase-miss', !(hit && (!filter.problems || Number(d.dataset.sev) > 0)));
       if (filter.q && hit) d.open = true;
+    }
+    if (filter.q) {
+      const first = document.querySelector('details.phase:not(.phase-miss)');
+      const panel = first && first.closest('.tab-panel');
+      if (panel && panel.hidden && !document.querySelector('.tab-panel:not([hidden]) tr[data-player]:not(.is-hidden)')) showTab(panel);
     }
     const allies = [...document.querySelectorAll('.players tr[data-player]')];
     if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + ' de ' + allies.length : '';

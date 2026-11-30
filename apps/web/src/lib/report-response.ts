@@ -9,8 +9,8 @@ import { renderReport } from '@ang/report'
 let echarts: string | null = null
 const echartsSource = () => (echarts ??= readFileSync(join(process.cwd(), 'node_modules', 'echarts', 'dist', 'echarts.min.js'), 'utf8'))
 
-export function reportResponse(report: BattleReport): Response {
-  return new Response(renderReport(report, [], { echartsSource: echartsSource() }), {
+export function reportResponse(report: BattleReport, links: { href: string; label: string }[] = []): Response {
+  return new Response(renderReport(report, [], { echartsSource: echartsSource(), links }), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',

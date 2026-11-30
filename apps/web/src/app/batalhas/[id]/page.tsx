@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Guilds, hue, Stat } from '../../../components/ui'
 import { battle, fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
-import { ReportFrame } from '../../report-frame'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,11 +12,19 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: names.length ? names.join(' × ') : 'Batalha' }
 }
 
-export default async function Batalha({ params }: { params: Promise<{ id: string }> }) {
+export default async function Batalha({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ sessoes?: string }>
+}) {
   const { id } = await params
   const found = await battle(id)
   if (!found) notFound()
   const { battle: b, sessions, report } = found
+  // the report is the battle: open it directly (this page remains for who recorded it, or while it is prepared)
+  if (report.ready && !(await searchParams).sessoes) redirect(`/batalhas/${id}/relatorio`)
   const open = sessions.filter((x) => !x.protected)
   const locked = sessions.filter((x) => x.protected)
   const [first, second] = b.summary.guilds
@@ -92,14 +99,11 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
       </div>
 
       {report.ready ? (
-        <section className="report">
-          <div className="report-bar">
-            <a className="btn btn-ghost btn-s" href={`/batalhas/${id}/relatorio`} target="_blank" rel="noreferrer">
-              Abrir em tela cheia ↗
-            </a>
-          </div>
-          <ReportFrame src={`/batalhas/${id}/relatorio`} />
-        </section>
+        <p>
+          <Link className="btn btn-primary" href={`/batalhas/${id}/relatorio`}>
+            Abrir o relatório da batalha
+          </Link>
+        </p>
       ) : (
         <div className="empty">
           <h3>{report.error ? 'Não foi possível montar o relatório' : 'Relatório em preparo'}</h3>
@@ -107,7 +111,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
         </div>
       )}
 
-      <details className="who-recorded">
+      <details className="who-recorded" open>
         <summary>
           Quem gravou esta batalha{' '}
           <span className="muted">
