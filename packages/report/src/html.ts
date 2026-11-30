@@ -147,6 +147,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
             key: searchKey(r.name),
             severity: defenseSeverity(r),
           })),
+          survival: p.defense.survival.map((x) => ({ ...x, key: searchKey(x.name), severity: survivalSeverity(x) })),
         },
       })),
     })),
@@ -613,6 +614,14 @@ function enemyDefenseLine(a: AttackReport): string {
   return `<div class="order-line"><span class="label">Defesas inimigas</span>${a.enemyDefenses.map(item).join('')}<span class="hint">verde = queimada antes (isca funcionou) · vermelho = ativa quando o drop caiu</span></div>`
 }
 
+/** The engage ally by ally (client.ts defense()): lanes = enemies + each ally hit + defenders not hit. */
+function defenseChart(d: DefenseReport, id: string): string {
+  const hit = d.survival.filter((s) => s.hit || s.fall)
+  const lanes = 1 + hit.length + d.players.filter((p) => !hit.some((s) => s.name === p.name)).length
+  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado <span class="hint">0 = início do engage · ▲ skill inimiga (nº = ordem, como na tabela e no mapa) · <span class="t-good">■</span> o que o aliado usou em si · <span class="t-help">●</span> ajuda de outro aliado · ◆ reação da função · ✕ caiu</span></figcaption>
+    <div class="chart-scroll"><div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${lanes}" role="img" aria-label="O engage inimigo, aliado a aliado"></div></div></figure>`
+}
+
 function renderDefense(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
   const groups = d.groups
     .filter((g) => d.players.some((p) => p.role === g.role))
@@ -629,6 +638,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
     ${survivalTable(d)}
     ${helpTable(d, players)}
     <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>
+    ${defenseChart(d, id)}
     ${enemyAttackSection(d, id, players)}`
   }
   const rows = bySeverity(d.players, defenseSeverity)
@@ -639,8 +649,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
     })
     .join('')
   return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido ${groups}</div>
-  <figure class="panel-inset"><figcaption>Reações <span class="hint">0 = início do engage inimigo · ▲ skills inimigas · ● reações</span></figcaption>
-    <div class="chart-scroll"><div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${d.players.length + 1}" role="img" aria-label="Reações defensivas"></div></div></figure>
+  ${defenseChart(d, id)}
   <div class="table-scroll"><table class="grid-table">
     <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
@@ -763,11 +772,17 @@ function survivalTable(d: DefenseReport): string {
   if (!rows.length) return ''
   const used = rows.filter((s) => s.actions.some((a) => a.kind === 'potion')).length
   const offWindow = new Set(d.players.filter((x) => x.status === 'late' || x.status === 'early').map((x) => x.name))
+  // what they used, by name and icon, and when (every use of that kind in the engage)
   const cell = (s: SurvivalRow, kind: string) => {
-    const action = s.actions.find((a) => a.kind === kind)
-    if (!action) return '<td class="num dim">—</td>'
+    const actions = s.actions.filter((a) => a.kind === kind)
+    if (!actions.length) return '<td class="dim">—</td>'
     const late = kind !== 'potion' && kind !== 'food' && offWindow.has(s.name)
-    return `<td class="num"><span class="used${late ? ' off' : ''}" title="${esc(spellName(action.spell))}${late ? ' · fora da janela da função' : ''}">${late ? '!' : '✓'} ${signed(action.offsetMs)}</span></td>`
+    return `<td>${actions
+      .map(
+        (a) =>
+          `<span class="used${late ? ' off' : ''}" title="${esc(spellName(a.spell))} · ${signed(a.offsetMs)}${late ? ' · fora da janela da função' : ''}">${iconImg('spell', a.spell, 18)}<span class="used-name">${esc(spellName(a.spell))}</span> <span class="dim mono">${signed(a.offsetMs)}</span></span>`,
+      )
+      .join('')}</td>`
   }
   // reports from before the help data have no column
   const helped = rows.some((s) => s.helpedBy !== undefined)
@@ -779,7 +794,9 @@ function survivalTable(d: DefenseReport): string {
       .map(
         (h) =>
           `<span title="${esc(h.spells.map(spellName).join(', '))}">${esc(h.name)}${h.healing ? ` <span class="dim">${h.healing.toLocaleString('pt-BR')}</span>` : ''}${
-            h.spells.length ? ` <span class="dim">${h.spells.length} skill${h.spells.length > 1 ? 's' : ''}</span>` : ''
+            h.spells.length
+              ? ` <span class="help-skills">${h.spells.map((x) => `<span title="${esc(spellName(x))}">${iconImg('spell', x, 16)}</span>`).join('')}</span>`
+              : ''
           }</span>`,
       )
       .join('')}${list.length > 3 ? `<span class="dim">+${list.length - 3}</span>` : ''}</span>`
@@ -794,7 +811,7 @@ function survivalTable(d: DefenseReport): string {
     helped ? ' · ajuda recebida: cura e skills de aliados (nos mortos, nos 6 s antes da morte)' : ''
   }</span></figcaption>
   <div class="table-scroll"><table class="grid-table compact">
-    <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th class="num">${c.label}</th>`).join('')}<th>Resultado</th>${
+    <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th>${c.label}</th>`).join('')}<th>Resultado</th>${
       helped ? '<th>Ajuda recebida</th>' : ''
     }</tr></thead>
     <tbody>${rows

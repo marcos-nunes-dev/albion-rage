@@ -29,7 +29,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.11'
+export const ANALYSIS_VERSION = '2026-11-30.12'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -232,6 +232,8 @@ export interface DefenseReport {
     fall?: { offsetMs: number; type: 'death' | 'knockdown'; by: string | null } | null
     /** Who helped them (for the dead: in the seconds before). Absent in older reports. */
     helpedBy?: { name: string; healing: number; spells: string[] }[]
+    /** Each help on this ally in time order (offsets from the engage start). Absent in older reports. */
+    helpTimeline?: { name: string; spell: string; offsetMs: number; healing: number }[]
   }[]
   /** Who helped hold the engage: healing and support skills on the other allies. Absent in older reports. */
   help?: { name: string; healing: number; overheal: number; support: { spell: string; allies: number; offsetMs: number }[] }[]
@@ -729,6 +731,12 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         died: s.died,
         fall: s.fall ? { offsetMs: Math.round(s.fall.t - defense.enemyStart), type: s.fall.type, by: s.fall.by } : null,
         helpedBy: (defense.help.received.get(s.player.name) ?? []).map((r) => ({ ...r, healing: Math.round(r.healing) })),
+        helpTimeline: (defense.help.timeline.get(s.player.name) ?? []).map((e) => ({
+          name: e.name,
+          spell: e.spell,
+          offsetMs: Math.round(e.t - defense.enemyStart),
+          healing: Math.round(e.healing),
+        })),
       })),
       help: defense.help.helpers.map((h) => ({
         name: h.player.name,

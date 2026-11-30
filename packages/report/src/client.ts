@@ -180,7 +180,8 @@ export const CLIENT_JS = String.raw`
   // Lanes (one per player, top to bottom) with points at ms offsets; used by drop and defense charts.
   function lanesChart(t, lanes, points, opts) {
     const names = lanes.map((l) => l.name);
-    const statusOf = Object.fromEntries(lanes.map((l) => [l.name, l.status]));
+    // a lane's name in red (a fault, a death) or faded (excused); a lane may set its tone directly
+    const toneOf = Object.fromEntries(lanes.map((l) => [l.name, l.tone || (BAD.has(l.status) ? 'bad' : MUTED.has(l.status) ? 'muted' : '')]));
     const xs = points.map((p) => p.x).concat(opts.marks.map((m) => m.x)).concat(opts.bands.flatMap((b) => [b[0], b[1]]));
     const min = Math.floor((Math.min(-500, ...xs) - 250) / 500) * 500, max = Math.ceil((Math.max(500, ...xs) + 250) / 500) * 500;
     return Object.assign(base(t), {
@@ -196,13 +197,15 @@ export const CLIENT_JS = String.raw`
       ],
       xAxis: axis(t, { type: 'value', min, max, minInterval: 100, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
       yAxis: axis(t, { type: 'category', data: names, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
-        axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => BAD.has(statusOf[v]) ? '{bad|' + v + '}' : MUTED.has(statusOf[v]) ? '{muted|' + v + '}' : v,
+        axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => toneOf[v] ? '{' + toneOf[v] + '|' + v + '}' : v,
           rich: { bad: { color: t.bad, fontWeight: 600, fontSize: 12, fontFamily: t.font }, muted: { color: t.text3, fontSize: 12, fontFamily: t.font } } } }),
       series: [
         { type: 'scatter', name: 'cast', symbol: 'diamond', symbolSize: 11, z: 3,
           data: points.filter((p) => p.kind === 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, itemStyle: { color: t.inset, borderColor: t.text2, borderWidth: 1.5 } })) },
         { type: 'scatter', name: 'efeito', symbolSize: 13, z: 4,
-          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, symbol: p.kind === 'enemy' ? 'triangle' : p.kind === 'fall' ? CROSS : 'circle',
+          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip,
+            symbol: p.symbol || (p.kind === 'enemy' ? 'triangle' : p.kind === 'fall' ? CROSS : 'circle'), symbolSize: p.size || 13,
+            label: p.label ? { show: true, formatter: p.label, position: 'top', distance: 2, fontSize: 10, color: t.text3, fontFamily: t.font } : { show: false },
             itemStyle: { color: p.color, borderColor: p.bad ? t.bad : t.inset, borderWidth: p.bad ? 2.5 : 2 } })),
           markLine: { silent: true, symbol: 'none', label: { color: t.accent, fontFamily: t.display, fontSize: 11, fontWeight: 600, formatter: (p) => p.name, position: 'start' }, lineStyle: { color: t.accent, width: 2, type: 'solid' },
             data: opts.marks.map((m) => ({ xAxis: m.x, name: m.label })) },
@@ -232,34 +235,46 @@ export const CLIENT_JS = String.raw`
     return lanesChart(t, lanes, points, { marks, bands: anchor ? a.bands : [], bandColor: 'rgba(255,90,60,0.13)' });
   }
 
+  // The engage ally by ally: the enemy skills in order on top (numbered like the table and the map);
+  // then one lane per ally it hit, first hit first: the skills that hit them (▲ with their number),
+  // what they used themselves (■ potion, armor…), the help that came from others (●, who and with
+  // what), when they fell (✕); and the defensive roles' reaction (◆) on their own lane.
+  const SELF_KIND = { potion: 'Poção', armor: 'Armadura', head: 'Capacete', shoes: 'Botas', food: 'Comida' };
   function defense(el, phase, t) {
     const d = phase.defense;
-    const rows = d.players.filter(keep);
-    if (!rows.length && d.players.length) return NO_MATCH;
-    // our players who went down during the engage, on their own lane
-    const falls = (d.survival || []).filter((s) => s.fall);
-    el.style.setProperty('--lanes', rows.length + 1 + (falls.length ? 1 : 0));
-    const lanes = [{ name: 'Inimigos', status: '' }].concat(falls.length ? [{ name: 'Caídos', status: '' }] : [], rows.map((r) => ({ name: r.name, status: r.status })));
-    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: card(phase.gear, e.name, e.spell, [fmtMs(e.offsetMs) + ' do engage'], e.guild) }));
-    // falls within 400 ms share one mark (a drop kills several at once), every name in its tooltip
-    const groups = [];
-    for (const s of [...falls].sort((a, b) => a.fall.offsetMs - b.fall.offsetMs)) {
-      const last = groups[groups.length - 1];
-      if (last && s.fall.offsetMs - last[0].fall.offsetMs <= 400) last.push(s);
-      else groups.push([s]);
+    const seq = (d.enemyAttack && d.enemyAttack.sequence) || d.enemies.map((e) => ({ name: e.name, guild: e.guild, spell: e.spell, offsetMs: e.offsetMs, damage: 0, victims: [] }));
+    const hitAt = new Map();
+    seq.forEach((e) => { for (const v of e.victims || []) if (!hitAt.has(v)) hitAt.set(v, e.offsetMs); });
+    const first = (s) => hitAt.has(s.name) ? hitAt.get(s.name) : s.fall ? s.fall.offsetMs : (s.actions[0] || { offsetMs: 0 }).offsetMs;
+    const victims = (d.survival || []).filter((s) => s.hit || s.fall).filter((s) => keep(s)).sort((a, b) => first(a) - first(b));
+    const victimNames = new Set(victims.map((s) => s.name));
+    const reactions = d.players.filter(keep);
+    const defenders = reactions.filter((r) => !victimNames.has(r.name));
+    if (!victims.length && !defenders.length && (d.survival || []).length) return NO_MATCH;
+    const lanes = [{ name: 'Inimigos', status: '' }]
+      .concat(victims.map((s) => ({ name: s.name, status: '', tone: s.died ? 'bad' : '' })))
+      .concat(defenders.map((r) => ({ name: r.name, status: r.status })));
+    el.style.setProperty('--lanes', lanes.length);
+    const points = [];
+    seq.forEach((e, i) => {
+      const who = (e.victims || []).length ? 'acertou ' + e.victims.map(h).join(', ') : 'nenhum acerto visto';
+      points.push({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, label: String(i + 1),
+        tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + ' do engage' + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : ''), who], e.guild) });
+      for (const v of e.victims || []) if (victimNames.has(v))
+        points.push({ lane: v, x: e.offsetMs, kind: 'enemy', color: t.taken, size: 9,
+          tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' acertou <b>' + h(v) + '</b> · ' + fmtMs(e.offsetMs)], e.guild) });
+    });
+    for (const s of victims) {
+      for (const a of s.actions) points.push({ lane: s.name, x: a.offsetMs, kind: 'self', symbol: 'rect', size: 10, color: t.good,
+        tip: card(phase.gear, s.name, a.spell, [(SELF_KIND[a.kind] || a.kind) + ' · usou em si ' + fmtMs(a.offsetMs)]) });
+      for (const x of s.helpTimeline || []) points.push({ lane: s.name, x: x.offsetMs, kind: 'help', size: 10, color: t.dealt,
+        tip: card(phase.gear, x.name, x.spell, ['ajudou <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? ' · curou ' + x.healing.toLocaleString('pt-BR') : '')]) });
+      if (s.fall) points.push({ lane: s.name, x: s.fall.offsetMs, kind: 'fall', color: s.fall.type === 'death' ? t.bad : t.warn,
+        tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '') });
     }
-    for (const g of groups) {
-      const died = g.some((s) => s.fall.type === 'death');
-      points.push({ lane: 'Caídos', x: g[0].fall.offsetMs, kind: 'fall', color: died ? t.bad : t.warn, bad: false,
-        tip: g.map((s) => {
-          const gear = phase.gear[s.name];
-          return '<div style="display:flex;align-items:center;gap:6px;margin:2px 0">' + (gear && gear.weapon ? img('item', gear.weapon, 26) : '')
-            + '<span><b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' · ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '') + '</span></div>';
-        }).join('') });
-    }
-    for (const r of rows) {
-      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + DEFENSE_STATUS[r.status]]) });
-    }
+    for (const r of reactions) if (r.offsetMs != null)
+      points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', symbol: 'diamond', size: 14, color: r.color, bad: BAD.has(r.status),
+        tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + DEFENSE_STATUS[r.status]]) });
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }
 

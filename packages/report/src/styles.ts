@@ -31,7 +31,7 @@ a{color:inherit}
 code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
 .ico{width:15px;height:15px;fill:currentColor;flex:none}
 .dim{color:var(--text-3)}.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:13px}
-.t-good{color:var(--good)}.t-bad{color:var(--bad)}.t-warn{color:var(--warn)}
+.t-help{color:var(--series-1)}.t-good{color:var(--good)}.t-bad{color:var(--bad)}.t-warn{color:var(--warn)}
 
 .topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px clamp(16px,4vw,48px);
   background:color-mix(in oklch,var(--bg) 86%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--grid)}
@@ -273,7 +273,12 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .deaths{list-style:none;margin:0;padding:0 0 8px;display:grid;gap:10px}
 .death-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .death-sources{margin:4px 0 0 32px}
-.used{color:var(--good);font-weight:600}
+.used{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;margin-right:8px;color:var(--text);font-weight:500}
+.used .game-icon{border-radius:4px;box-shadow:0 0 0 1.5px var(--good)}
+.used.off .game-icon{box-shadow:0 0 0 1.5px var(--warn)}
+.used-name{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.help-skills{display:inline-flex;gap:2px;vertical-align:middle}
+.help-skills .game-icon{border-radius:3px}
 
 .callout{border-radius:8px;padding:12px 16px;margin:0 0 22px;font-size:14px;background:color-mix(in oklch,var(--tone) 12%,var(--surface));color:var(--text)}
 .callout p{margin:4px 0}.callout.good{--tone:var(--good)}.callout.warn{--tone:var(--warn)}

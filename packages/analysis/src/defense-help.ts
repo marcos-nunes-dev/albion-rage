@@ -17,6 +17,15 @@ export interface DefenseHelp {
   }[]
   /** Per ally (name): who helped them, most healing first. */
   received: Map<string, { name: string; healing: number; spells: string[] }[]>
+  /** Per ally (name): each help in time order — who, with what, when it first came, how much it healed. */
+  timeline: Map<string, HelpEvent[]>
+}
+
+export interface HelpEvent {
+  name: string
+  spell: string
+  t: number
+  healing: number
 }
 
 /** Help this long before a death counts as trying to save them. */
@@ -79,6 +88,20 @@ export function defenseHelp(
     return r
   }
 
+  // when each help came: one event per helper and skill on each ally (its first time, its healing)
+  const timeline = new Map<string, Map<string, HelpEvent>>()
+  const helpAt = (target: string, from: Player, spell: string, t: number, healing: number) => {
+    let byKey = timeline.get(target)
+    if (!byKey) {
+      byKey = new Map()
+      timeline.set(target, byKey)
+    }
+    const key = `${from.name}|${spell}`
+    const e = byKey.get(key)
+    if (e) e.healing += healing
+    else byKey.set(key, { name: from.name, spell, t, healing })
+  }
+
   // healing on another ally
   for (const h of between(world.hits, from, until)) {
     if (h.change <= 0) continue
@@ -89,7 +112,10 @@ export function defenseHelp(
     const entry = helper(healer)
     entry.healing += done
     entry.overheal += h.change - done
-    if (done > 0 && counts(target.name, h.t)) gotFrom(target.name, healer).healing += done
+    if (done > 0 && counts(target.name, h.t)) {
+      gotFrom(target.name, healer).healing += done
+      helpAt(target.name, healer, rootOf(healer, h.spellInfo?.name ?? 'HEAL'), h.t, done)
+    }
   }
   // skills applied on another ally (CastHit on a friendly target): cleanses, runes, shields, buffs
   for (const c of world.casts as Cast[]) {
@@ -104,7 +130,10 @@ export function defenseHelp(
     const s = support.get(spell) ?? { allies: new Set<string>(), t: c.t }
     s.allies.add(target.name)
     support.set(spell, s)
-    if (counts(target.name, c.t)) gotFrom(target.name, caster).spells.add(spell)
+    if (counts(target.name, c.t)) {
+      gotFrom(target.name, caster).spells.add(spell)
+      helpAt(target.name, caster, spell, c.t, 0)
+    }
   }
 
   return {
@@ -125,5 +154,6 @@ export function defenseHelp(
           .sort((a, b) => b.healing - a.healing || b.spells.length - a.spells.length),
       ]),
     ),
+    timeline: new Map([...timeline].map(([target, byKey]) => [target, [...byKey.values()].sort((a, b) => a.t - b.t)])),
   }
 }
