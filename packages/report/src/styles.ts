@@ -231,6 +231,8 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .chart-scroll{max-height:560px;overflow-y:auto;overscroll-behavior:contain}
 .chart-radar{aspect-ratio:1;max-height:320px;width:100%;margin:0 auto;cursor:grab}
 .panel-inset:fullscreen .chart-radar{width:min(88vh,96vw);max-height:none}
+.panel-inset:fullscreen .chart-scroll{width:96vw;overflow:auto}
+.panel-inset:fullscreen .chart-timeline,.panel-inset:fullscreen .chart-defense{width:100%;height:calc(var(--lanes)*34px + 90px);max-height:88vh}
 .legend{position:relative;display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-2);
   font:600 10px var(--font-display);letter-spacing:.1em;text-transform:uppercase;cursor:help;outline:none;vertical-align:middle}
 .legend .ico{width:13px;height:13px;fill:currentColor}
@@ -311,6 +313,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .weapon-chips{display:flex;flex-wrap:wrap;gap:6px 14px}
 .weapon-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.weapon-chip b{color:var(--text)}
 @media (max-width:720px){.role-row{grid-template-columns:1fr}}
+tr.pick-hidden{display:none}
 .lane-filter{font:500 12px var(--font-body);letter-spacing:0;text-transform:none;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;max-width:220px}
 .legend-slow{width:12px;height:12px;border-radius:50%;background:var(--series-1);box-shadow:0 0 0 2px var(--warn)}
 .help-list{display:inline-flex;gap:6px 12px;flex-wrap:wrap;align-items:center}

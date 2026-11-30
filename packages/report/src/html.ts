@@ -451,6 +451,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
   const fu = a.followUp
   const uses = a.sequence ?? []
   const lanes = new Set(uses.map((x) => x.name)).size
+  const picks = uses.map((x) => x.name)
   return `<div class="phase-summary">
     ${fact('Funções, na ordem em que caíram', `<span class="ps-order">${order || '—'}</span>`, '', true)}
     ${fact('Inimigos atingidos', String(a.enemiesHit))}
@@ -459,7 +460,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
     ${enemyDefenseFact(a)}
   </div>
   <div class="viz">
-    <figure class="panel-inset"><figcaption>O drop, skill a skill ${legend(
+    <figure class="panel-inset"><figcaption>O drop, skill a skill ${playerPick(id, picks)} ${legend(
       [
         ['<span class="legend-icon"></span>', 'skill de drop (E) de um jogador, maior, no momento em que caiu (nº = ordem no drop)'],
         [
@@ -475,7 +476,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
       '0 = primeira skill do drop. Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
     )}</figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + 1}" role="img" aria-label="O drop, skill a skill"></div></div></figure>
-    <figure class="panel-inset"><figcaption>Miras e inimigos ${legend(
+    <figure class="panel-inset"><figcaption>Miras e inimigos ${playerPick(id, picks)} ${legend(
       [
         [
           '<span class="legend-num">1</span>',
@@ -614,10 +615,7 @@ function defenseChart(d: DefenseReport, id: string): string {
       ...hit.flatMap((s) => (s.helpTimeline ?? []).map((x) => x.name)),
     ]),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const pick = `<select class="lane-filter" data-lane-filter="${id}" aria-label="Mostrar só um jogador"><option value="">Todos os jogadores</option>${names
-    .map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)
-    .join('')}</select>`
-  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado ${pick} ${legend(
+  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado ${playerPick(id, names)} ${legend(
     [
       ['<span class="t-taken">▲</span>', 'skill inimiga (nº = ordem, como na tabela e no mapa); na linha de um aliado: o acertou'],
       ['<span class="t-good">■</span>', 'o que o aliado usou em si (poção, armadura, capacete, botas)'],
@@ -645,6 +643,17 @@ function legend(items: [string, string][], note = ''): string {
   return `<span class="legend" tabindex="0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-1 6h2v7h-2Zm0-3h2v2h-2Z"/></svg>Legenda<span class="legend-pop" role="tooltip">${
     note ? `<span class="legend-note">${note}</span>` : ''
   }<span class="legend-list">${items.map(([sym, text]) => `<span class="legend-item"><span class="legend-sym">${sym}</span><span>${text}</span></span>`).join('')}</span></span></span>`
+}
+
+/**
+ * The player select of a phase's charts: picking someone in one chart shows only them in every chart
+ * of that phase (client.ts laneFilter, synced by phase id).
+ */
+function playerPick(id: string, names: string[]): string {
+  const sorted = [...new Set(names)].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  return `<select class="lane-filter" data-lane-filter="${id}" aria-label="Mostrar só um jogador"><option value="">Todos os jogadores</option>${sorted
+    .map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)
+    .join('')}</select>`
 }
 
 /** One labeled fact of a card's summary. */
@@ -797,7 +806,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Inimigo</th><th>Skill</th><th class="num">Dano</th><th class="num">Aliados</th></tr></thead>
         <tbody>${sequence}</tbody></table></div></figure>
-    <figure class="panel-inset"><figcaption>Onde aconteceu ${legend(
+    <figure class="panel-inset"><figcaption>Onde aconteceu ${playerPick(id, [...a.sequence.flatMap((e) => e.victims ?? []), ...a.deaths.map((x) => x.name)])} ${legend(
       [
         [
           '<span class="legend-num enemy">1</span>',

@@ -246,7 +246,7 @@ export const CLIENT_JS = String.raw`
   }
 
   // Lanes (one per player, top to bottom) with points at ms offsets; used by drop and defense charts.
-  function lanesChart(t, lanes, points, opts) {
+  function lanesChart(t, lanes, points, opts, el) {
     const names = lanes.map((l) => l.name);
     // a lane's name in red (a fault, a death) or faded (excused); a lane may set its tone directly
     const toneOf = Object.fromEntries(lanes.map((l) => [l.name, l.tone || (BAD.has(l.status) ? 'bad' : MUTED.has(l.status) ? 'muted' : '')]));
@@ -256,7 +256,7 @@ export const CLIENT_JS = String.raw`
       grid: { left: 140, right: 22, top: 26, bottom: 44 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data.tip }),
       // zoom into the time axis: wheel or the slider below, drag to move; ↻ resets
-      toolbox: { right: 4, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: 'Resetar zoom' } } },
+      toolbox: el ? mapTools(el, t) : { right: 4, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: 'Resetar zoom' } } },
       dataZoom: [
         { type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
         { type: 'slider', xAxisIndex: 0, filterMode: 'none', height: 12, bottom: 6, left: 140, right: 22, showDetail: false, borderColor: 'transparent',
@@ -291,7 +291,8 @@ export const CLIENT_JS = String.raw`
   function timeline(el, phase, t) {
     const a = phase.attack;
     const all = a.sequence || [];
-    const uses = all.filter((e) => nameMatches(norm(e.name)));
+    const only = laneFilter.get(phase.id) || '';
+    const uses = all.filter((e) => nameMatches(norm(e.name)) && (!only || e.name === only));
     if (!uses.length) return all.length ? NO_MATCH : 'Nenhuma skill de drop vista.';
     const landedAt = (e) => (e.effectMs != null ? e.effectMs : e.castMs);
     const ref = Math.min(...all.map(landedAt));
@@ -335,7 +336,7 @@ export const CLIENT_JS = String.raw`
     for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: 'Inimigos', x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
       tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? 'morreu' : 'derrubado') + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? ' · por ' + h(f.by) : '') });
     // the icons widen the axis like any point
-    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: '1ª skill' }], bands: [], bandColor: 'transparent' });
+    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: '1ª skill' }], bands: [], bandColor: 'transparent' }, el);
     option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
     option.series.push(
       { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
@@ -357,7 +358,13 @@ export const CLIENT_JS = String.raw`
     const sel = ev.target.closest && ev.target.closest('[data-lane-filter]');
     if (!sel) return;
     laneFilter.set(sel.dataset.laneFilter, sel.value);
-    scheduleRender();
+    for (const other of document.querySelectorAll('[data-lane-filter]')) if (other.dataset.laneFilter === sel.dataset.laneFilter) other.value = sel.value;
+    // the phase's tables follow too: only that player's rows
+    const card = document.getElementById(sel.dataset.laneFilter);
+    const key = norm(sel.value);
+    if (card) for (const row of card.querySelectorAll('tr[data-player]')) row.classList.toggle('pick-hidden', !!key && row.dataset.player !== key);
+    if (typeof applyFilter === 'function') applyFilter();
+    else scheduleRender();
   });
   // Could the help have come earlier? The earliest it could (the helper's skill ready and the ally
   // already hit) and whether the helper was within the skill's reach of the ally then. Slow = ready,
@@ -419,7 +426,7 @@ export const CLIENT_JS = String.raw`
     for (const r of reactions) if (r.offsetMs != null)
       points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', symbol: 'diamond', size: 14, color: r.color, bad: BAD.has(r.status),
         tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + DEFENSE_STATUS[r.status]]) });
-    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
+    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' }, el);
   }
 
   // Where it happened: our players (the dead where they died, the others where they were at the
@@ -429,8 +436,9 @@ export const CLIENT_JS = String.raw`
     const a = phase.defense.enemyAttack;
     if (!a) return 'Sem dados do ataque inimigo.';
     const m = a.map;
-    const allies = m.allies || [], enemies = m.enemies || [];
-    const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => originOf(x.e));
+    const allies = (m.allies || []).filter((x) => !laneFilter.get(phase.id) || x.name === laneFilter.get(phase.id)), enemies = m.enemies || [];
+    const only = laneFilter.get(phase.id) || '';
+    const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => originOf(x.e) && (!only || (x.e.victims || []).includes(only)));
     const unplaced = (a.deaths || []).filter((d) => !d.position).map((d) => d.name);
     const reachOf = (e) => (e.shape ? (e.shape.kind === 'line' ? e.shape.length : e.shape.radius) : e.radius || 0);
     const pts = aims.flatMap((x) => { const r = reachOf(x.e), p = originOf(x.e); return [[p[0] - r, p[1] - r], [p[0] + r, p[1] + r]]; })
@@ -521,7 +529,9 @@ export const CLIENT_JS = String.raw`
     if (!a.reference) return 'Sem posições de mira neste drop.';
     const center = a.reference;
     const R = LIMIT * 2.5; // display radius (m); farther points are pinned to the edge
-    const uses = (a.sequence || []).map((e, i) => ({ e, n: i + 1 })).filter((x) => originOf(x.e) && nameMatches(norm(x.e.name)));
+    const only = laneFilter.get(phase.id) || '';
+    const uses = (a.sequence || []).map((e, i) => ({ e, n: i + 1 })).filter((x) => originOf(x.e) && nameMatches(norm(x.e.name)) && (!only || x.e.name === only));
+    const mine = new Set(uses.map((x) => x.n));
     const pts = uses.map(({ e, n }) => {
       const o = originOf(e), mid = e.at || o;
       const dx = o[0] - center[0], dy = o[1] - center[1];
@@ -542,7 +552,7 @@ export const CLIENT_JS = String.raw`
     const areas = uses.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from,
       e.effectMs != null || e.enemies > 0, e.color || t.dealt, center)).filter((x) => x && Math.hypot(x.value[1], x.value[2]) <= R);
     // the enemies when the drop landed: hit (filled), not hit (ring), fell (✕); far ones pinned to the edge
-    const enemyPts = (a.enemies || []).filter((x) => nameMatches(norm(x.name)) || x.hitBy.length).map((x) => {
+    const enemyPts = (a.enemies || []).filter((x) => (nameMatches(norm(x.name)) || x.hitBy.length) && (!only || x.hitBy.some((n) => mine.has(n)))).map((x) => {
       const dx = x.position[0] - center[0], dy = x.position[1] - center[1];
       const d = Math.hypot(dx, dy);
       const pinned = d > R;
@@ -1019,7 +1029,7 @@ export const CLIENT_JS = String.raw`
     }
     for (const empty of document.querySelectorAll('.filter-empty')) {
       const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
-      empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden'));
+      empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden') && !r.classList.contains('pick-hidden'));
     }
     for (const d of document.querySelectorAll('details.phase')) {
       const names = d.dataset.players ? d.dataset.players.split('|') : [];
