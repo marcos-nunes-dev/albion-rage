@@ -74,9 +74,7 @@ export const CLIENT_JS = String.raw`
       series: [
         { name: 'Dano causado', type: 'line', data: battle.timeline.dealt, showSymbol: false, lineStyle: { width: 2, color: t.dealt }, itemStyle: { color: t.dealt }, areaStyle: { color: t.dealt, opacity: 0.12 },
           markArea: { silent: true, label: { show: false }, data: bands } },
-        { name: 'Dano recebido', type: 'line', data: battle.timeline.taken, showSymbol: false, lineStyle: { width: 2, color: t.taken }, itemStyle: { color: t.taken },
-          markLine: { silent: true, symbol: 'none', label: { show: false },
-            data: battle.calls.map((c) => ({ xAxis: String(near(c.sec)), lineStyle: { color: c.matched ? t.accent : t.text3, type: c.matched ? 'solid' : 'dashed', width: 1 } })) } },
+        { name: 'Dano recebido', type: 'line', data: battle.timeline.taken, showSymbol: false, lineStyle: { width: 2, color: t.taken }, itemStyle: { color: t.taken } },
       ],
     });
   }
@@ -125,7 +123,6 @@ export const CLIENT_JS = String.raw`
       if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
     }
     const marks = anchor ? [{ x: 0, label: a.anchorLabel || 'Âncora' }] : [];
-    if (phase.call) marks.push({ x: phase.call.offsetMs - ref, label: 'Call' });
     return lanesChart(t, lanes, points, { marks, bands: anchor ? a.bands : [], bandColor: 'rgba(255,90,60,0.13)' });
   }
 

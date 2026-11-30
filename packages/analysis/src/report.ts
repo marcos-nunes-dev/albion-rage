@@ -4,18 +4,7 @@
 
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
-import type { z } from 'zod'
-import {
-  alliesInView,
-  type Call,
-  type CallerSetup,
-  type CallKind,
-  type CallSource,
-  callerSchema,
-  type DefenseCallerSetup,
-  findCalls,
-  matchCalls,
-} from './calls'
+import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import type { Comp } from './comp'
 import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
@@ -37,7 +26,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-29.5'
+export const ANALYSIS_VERSION = '2026-11-29.6'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -47,8 +36,6 @@ export interface BattleReport {
   version: typeof REPORT_VERSION
   gameDataVersion: string
   comp: string
-  /** Callers of the session and how they call (re-used by corrections exported from the report). */
-  callers: z.output<typeof callerSchema>[]
   battles: BattleSummary[]
 }
 
@@ -69,22 +56,6 @@ export interface BattleSummary {
   damageTimeline: { bucketSeconds: number; dealt: number[]; taken: number[] }
   players: PlayerReport[]
   engagements: EngagementReport[]
-  /** Callers of the session (character names). */
-  callers: string[]
-  /** Drop calls during the fights; unmatched ones are "called, nobody dropped: check". */
-  calls: CallReport[]
-}
-
-export interface CallReport {
-  t: number
-  at: string
-  by: string
-  source: CallSource
-  /** attack = drop call; defense = defense mark. */
-  kind: CallKind
-  matched: boolean
-  /** Allies some recorder could see at that moment (0 = the guild was out of view, not "nobody dropped"). */
-  alliesInView: number
 }
 
 export interface PlayerReport {
@@ -96,7 +67,6 @@ export interface PlayerReport {
   weapon: string | null
   attackRole: string | null
   defenseRole: string | null
-  isCaller: boolean
   metrics: PlayerMetrics
 }
 
@@ -112,10 +82,11 @@ export interface EngagementReport {
 export interface PhaseReport {
   kind: PhaseKind
   labelSource: 'auto' | 'manual'
-  /** How sure we are this was a drop of ours: the caller called it, or only automatic detection. */
-  confidence: 'call' | 'auto'
-  /** The caller's call matched to this drop; offsetMs relative to the phase start (negative = before). */
-  call: { by: string; source: CallSource; kind: CallKind; offsetMs: number } | null
+  /**
+   * 'confirmed' = a signal of the session (a role someone set: key, skill) agreed with the burst. Roles
+   * are only hints that may be wrong: the report never says whose signal it was.
+   */
+  confidence: 'confirmed' | 'auto'
   t: number
   at: string
   durationMs: number
@@ -133,8 +104,6 @@ export interface AttackReport {
   /** Several only for a split drop set manually. */
   references: Vec2[]
   referenceSource: ReferenceSource
-  /** From the caller's call to the first skill of the drop (ms); null without a call. */
-  reactionMs: number | null
   spread80: number | null
   score: number | null
   /** The score as counts: right executions out of the graded ones; excused = cooldown/down/out of view (not counted). */
@@ -225,9 +194,6 @@ export interface AnalyzeOptions {
   corrections?: Corrections
 }
 
-/** Calls this far outside every engagement are ignored (farming, testing the key…). */
-const CALL_ENGAGEMENT_MARGIN_MS = 10_000
-
 export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp, options: AnalyzeOptions = {}): BattleAnalysis {
   const battles = mergeSegments(segments)
   const callers = options.callers?.length ? options.callers : (options.corrections?.callers ?? [])
@@ -236,7 +202,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
   const summaries = battles.map((battle) => {
     const world = buildWorld(battle, gd, comp)
     const key = battleKey(battle.server, battle.cluster)
-    const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [])
+    const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [], { world, gd })
     const engagements = findEngagements(world, gd, comp, calls)
     for (const e of engagements) e.phases = applyCorrections(e.phases, key, options.corrections?.phases ?? [])
     const phases = engagements.flatMap((e) => e.phases)
@@ -252,7 +218,6 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     for (const p of phases) {
       p.call = p.ours ? (attack.byStart.get(p.ours.start) ?? null) : p.theirs ? (defense.byStart.get(p.theirs.start) ?? null) : null
     }
-    const unmatched = [...attack.unmatched, ...defense.unmatched]
     const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp))
     blameLateGroups(
       evaluated.flat().flatMap((ev) => (ev.attack ? [ev.attack] : [])),
@@ -264,15 +229,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     }
     worlds.push(world)
     evaluations.push(evaluated)
-    const inFight = (c: Call) =>
-      engagements.some((e) => c.t >= e.start - CALL_ENGAGEMENT_MARGIN_MS && c.t <= e.end + CALL_ENGAGEMENT_MARGIN_MS)
-    const relevant = calls.filter((c) => !unmatched.includes(c) || inFight(c))
-    return summarize(world, engagements, evaluated, gd, comp, {
-      key,
-      callers: callers.map((c) => c.name),
-      calls: relevant,
-      unmatched: new Set(unmatched),
-    })
+    return summarize(world, engagements, evaluated, gd, comp, key)
   })
   return {
     report: {
@@ -280,19 +237,11 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
       version: REPORT_VERSION,
       gameDataVersion: gd.version,
       comp: comp.name,
-      callers: callers.map((c) => callerSchema.parse(c)),
       battles: summaries,
     },
     worlds,
     evaluations,
   }
-}
-
-interface CallContext {
-  key: string
-  callers: string[]
-  calls: Call[]
-  unmatched: Set<Call>
 }
 
 function summarize(
@@ -301,7 +250,7 @@ function summarize(
   evaluated: PhaseEvaluation[][],
   gd: GameData,
   comp: Comp,
-  ctx: CallContext,
+  key: string,
 ): BattleSummary {
   const { battle } = world
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
@@ -309,12 +258,11 @@ function summarize(
 
   const players = [...world.players.values()]
     .filter((p) => p.seen.length > 0 || p.recorder != null)
-    .map((p) => playerReport(p, metrics.get(p.name), ctx.callers.includes(p.name)))
+    .map((p) => playerReport(p, metrics.get(p.name)))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
-  const coverage = comp.detection.coverageWindowSeconds * 1000
   return {
-    key: ctx.key,
+    key,
     server: battle.server,
     cluster: battle.cluster,
     start: at(battle.start),
@@ -333,16 +281,6 @@ function summarize(
       durationSeconds: Math.round((e.end - e.start) / 1000),
       opponents: e.opponents,
       phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, comp)),
-    })),
-    callers: ctx.callers,
-    calls: ctx.calls.map((c) => ({
-      t: c.t,
-      at: at(c.t),
-      by: c.by,
-      source: c.source,
-      kind: c.kind,
-      matched: !ctx.unmatched.has(c),
-      alliesInView: alliesInView(world, c.t, coverage),
     })),
   }
 }
@@ -366,7 +304,7 @@ function damageTimeline(world: World, bucketSeconds: number): BattleSummary['dam
   return { bucketSeconds, dealt: dealt.map(Math.round), taken: taken.map(Math.round) }
 }
 
-function playerReport(p: Player, metrics: PlayerMetrics | undefined, isCaller: boolean): PlayerReport {
+function playerReport(p: Player, metrics: PlayerMetrics | undefined): PlayerReport {
   return {
     name: p.name,
     guild: p.guild,
@@ -376,7 +314,6 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, isCaller: b
     weapon: p.equipment[0]?.name || p.equipment[0]?.uniqueName || null,
     attackRole: p.attackRole?.label ?? null,
     defenseRole: p.defenseRole?.label ?? null,
-    isCaller,
     metrics: metrics as PlayerMetrics,
   }
 }
@@ -386,13 +323,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
   return {
     kind: phase.kind,
     labelSource: phase.labelSource,
-    confidence: phase.call ? 'call' : 'auto',
-    call: phase.call && {
-      by: phase.call.by,
-      source: phase.call.source,
-      kind: phase.call.kind,
-      offsetMs: Math.round(phase.call.t - phase.start),
-    },
+    confidence: phase.call ? 'confirmed' : 'auto',
     t: phase.start,
     at: at(phase.start),
     durationMs: Math.round(phase.end - phase.start),
@@ -403,7 +334,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       reference: attack.reference,
       references: attack.references,
       referenceSource: attack.referenceSource,
-      reactionMs: phase.call && phase.ours ? Math.round(phase.ours.start - phase.call.t) : null,
       spread80: attack.spread80,
       score: attack.score,
       good: attack.good,

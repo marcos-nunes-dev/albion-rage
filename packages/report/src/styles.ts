@@ -62,7 +62,6 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .conf-call{color:var(--accent);background:color-mix(in oklch,var(--accent) 16%,transparent)}
 .conf-auto{color:var(--text-3);border:1px dashed var(--line)}
 .phase-time .badge{margin-left:8px;vertical-align:middle}
-.calls-note ul{margin:6px 0 2px;padding-left:20px}.calls-note li{margin:3px 0}.calls-note .ico{vertical-align:-2px;color:var(--accent)}
 .filter-empty{margin:0;padding:16px 10px;color:var(--text-3);font-size:14px}
 .theme-toggle:focus-visible,.phase>summary:focus-visible,.rail-item:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
@@ -200,9 +199,6 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .summary-verdict{display:flex;flex-direction:column;gap:2px}.summary-verdict b{font:800 22px/1.15 var(--font-display);color:var(--tone)}
 .summary-facts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;color:var(--text-2);font-size:14px}.summary-facts b{color:var(--text)}
 .lessons ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px}.lessons li{font-size:14.5px}.lessons li::marker{color:var(--accent)}
-.calls-audit>summary{cursor:pointer;list-style:none;margin-bottom:0}.calls-audit>summary::-webkit-details-marker{display:none}.calls-audit[open]>summary{margin-bottom:12px}
-.calls-audit h2 .ico{width:18px;height:18px;vertical-align:-3px;color:var(--accent)}
-.calls-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px}.calls-list .mono{color:var(--text-3);margin-right:6px}
 @media (max-width:720px){.summary-strip{grid-template-columns:1fr}}
 .used.off{color:var(--warn)}
 .phase-problems .badge+.badge{margin-left:6px}

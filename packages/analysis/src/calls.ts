@@ -1,15 +1,19 @@
 // The caller's drop calls: a strong hint of WHEN a drop was meant to happen, never proof.
-// Sources (only for callers recording with the app):
-//  - slot: the caller cast the skill in the slot they configured as their "drop skill" (any weapon);
-//  - key:  the caller pressed the key they configured (app-side, works even when silenced).
+// Sources:
+//  - slot: a caller recording with the app cast the skill in the slot they configured (any weapon);
+//  - key:  a caller recording with the app pressed the key they configured (works even when silenced);
+//  - seen: a caller WITHOUT the app was seen by some recorder casting the skill in that slot (their
+//    loadout comes with NewCharacter). Roles are hints someone set and may be wrong: they only help
+//    detection, the report never says who called.
 // A call matches our burst when it falls in [burst start - before, burst start + after]. A burst
 // with a call needs fewer players to count; a call without a burst is only a "check this" note
 // (the caller may fake calls, cancel, or the guild may be out of every recorder's view).
 
+import type { GameData } from '@ang/game-data'
 import { z } from 'zod'
 import { SLOTS, type SlotName } from './comp'
 import type { Battle } from './merge'
-import { covered, type World } from './world'
+import { dropSpells, isDropSpell, type World } from './world'
 
 export const callerSchema = z.object({
   /** Character name of the caller. */
@@ -32,7 +36,7 @@ export interface DefenseCallerSetup {
   key?: string | null
 }
 
-export type CallSource = 'slot' | 'key'
+export type CallSource = 'slot' | 'key' | 'seen'
 export type CallKind = 'attack' | 'defense'
 
 export interface Call {
@@ -58,6 +62,7 @@ export function findCalls(
   callers: CallerSetup[],
   defenseCallers: DefenseCallerSetup[] = [],
   enemyCallers: CallerSetup[] = [],
+  seen?: { world: World; gd: GameData },
 ): Call[] {
   const attack = new Map(callers.map((c) => [c.name, c.dropSlot ? SLOTS[c.dropSlot] : null]))
   const defense = new Map(defenseCallers.map((c) => [c.name, c.slot ? SLOTS[c.slot] : null]))
@@ -85,8 +90,44 @@ export function findCalls(
       }
     }
   })
+  if (seen) calls.push(...seenCalls(battle, seen.world, seen.gd, attack, defense, enemy))
   return calls.sort((a, b) => a.t - b.t)
 }
+
+/** Calls of role holders who are not recording: their skill in the role's slot, as recorders saw it. */
+function seenCalls(
+  battle: Battle,
+  world: World,
+  gd: GameData,
+  attack: Map<string, number | null>,
+  defense: Map<string, number | null>,
+  enemy: Map<string, number | null>,
+): Call[] {
+  const recording = new Set(battle.recorders.map((r) => r.name))
+  const roles: [Map<string, number | null>, CallKind][] = [
+    [attack, 'attack'],
+    [defense, 'defense'],
+    [enemy, 'defense'],
+  ]
+  const calls: Call[] = []
+  for (const [holders, kind] of roles) {
+    for (const [name, slot] of holders) {
+      const p = world.players.get(name)
+      const slotName = slot == null ? null : SLOT_NAMES[slot]
+      if (!p || !slotName || recording.has(name)) continue
+      const drop = dropSpells(p, { drop: { slots: [slotName], spells: [], any: false } }, gd)
+      let last = Number.NEGATIVE_INFINITY
+      for (const c of world.spellsByPlayer.get(name) ?? []) {
+        if (!c.spellInfo || !isDropSpell(c.spellInfo, drop)) continue
+        if (c.t - last > SAME_CALL_MS) calls.push({ t: c.t, by: name, source: 'seen', kind })
+        last = c.t
+      }
+    }
+  }
+  return calls
+}
+
+const SLOT_NAMES = Object.fromEntries(Object.entries(SLOTS).map(([name, index]) => [index, name as SlotName])) as Record<number, SlotName>
 
 export function callNear(calls: Call[], start: number): Call | null {
   return calls.find((c) => c.t >= start - CALL_BEFORE_MS && c.t <= start + CALL_AFTER_MS) ?? null
@@ -111,11 +152,4 @@ export function matchCalls(calls: Call[], burstStarts: number[]): { byStart: Map
     }
   }
   return { byStart, unmatched: calls.filter((c) => !used.has(c)) }
-}
-
-/** Allies some recorder could see around t (to tell "nobody dropped" from "nobody was in view"). */
-export function alliesInView(world: World, t: number, windowMs: number): number {
-  let n = 0
-  for (const p of world.players.values()) if (p.friendly && covered(p, t, windowMs)) n++
-  return n
 }

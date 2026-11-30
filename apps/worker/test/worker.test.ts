@@ -89,8 +89,8 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       return data?.report.battles[0].engagements.flatMap((e: { phases: unknown[] }) => e.phases) as { kind: string; confidence: string }[]
     }
     // A: the caller's calls confirm 4 drops; B: same fight, no calls of its own (A's never leak into B)
-    expect((await phases(a)).filter((p) => p.confidence === 'call')).toHaveLength(4)
-    expect((await phases(b)).filter((p) => p.confidence === 'call')).toHaveLength(0)
+    expect((await phases(a)).filter((p) => p.confidence === 'confirmed')).toHaveLength(4)
+    expect((await phases(b)).filter((p) => p.confidence === 'confirmed')).toHaveLength(0)
 
     const { data: links } = await db.from('battle_sessions').select('battle_id').in('session_id', [a, b, c])
     const battles = new Set((links ?? []).map((l) => l.battle_id))
@@ -127,7 +127,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(one?.report.battles).toHaveLength(1)
     const merged = one?.report.battles[0].engagements.flatMap((e: { phases: { confidence: string }[] }) => e.phases)
     // the caller's calls from session A confirm the drops in the battle's report too
-    expect(merged.filter((p: { confidence: string }) => p.confidence === 'call').length).toBeGreaterThanOrEqual(4)
+    expect(merged.filter((p: { confidence: string }) => p.confidence === 'confirmed').length).toBeGreaterThanOrEqual(4)
 
     // the caller deletes C on the site: the battle's line drops it on the next pass
     await db

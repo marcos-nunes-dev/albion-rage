@@ -100,13 +100,10 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const quiet = report.battles.filter((b) => b.engagements.length === 0)
   const data = {
-    /** Identifies this fight for the corrections kept in the browser. */
-    callers: report.callers,
     battles: fights.map((b, bi) => ({
       id: bi,
       key: b.key,
       startT: b.startT,
-      calls: b.calls.map((c) => ({ sec: (c.t - b.startT) / 1000, by: c.by, matched: c.matched })),
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
       phases: phasesOf(b).map((p, pi) => ({
@@ -114,7 +111,6 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
         battleKey: b.key,
         t: p.t,
         kind: p.kind,
-        call: p.call,
         startSec: (p.t - b.startT) / 1000,
         endSec: (p.t + p.durationMs - b.startT) / 1000,
         attack: p.attack && {
@@ -213,10 +209,9 @@ function renderBattle(b: BattleSummary, bi: number): string {
     </div>
   </div>
 
-  ${fightSummary(b, phases, ours)}
+  ${fightSummary(phases, ours)}
   ${lessons(phases)}
   ${offenders(tally)}
-  ${callsPanel(b, phases)}
 
   <div class="panel rhythm">
     <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">Dano a cada ${b.damageTimeline.bucketSeconds}s · faixas = fases · arraste ou role para dar zoom</p></div>
@@ -232,72 +227,8 @@ function renderBattle(b: BattleSummary, bi: number): string {
 </section>`
 }
 
-/**
- * The caller's own audit: each drop and its call (reaction, who could not answer because of cooldown or
- * knockdown), drops without a call, and calls with nothing after them (feint, cancel, out of view:
- * never an accusation).
- */
-function callsPanel(b: BattleSummary, phases: PhaseReport[]): string {
-  if (!b.calls.length) return ''
-  const attack = b.calls.filter((c) => c.kind !== 'defense')
-  const defense = b.calls.filter((c) => c.kind === 'defense')
-  const head = [
-    attack.length
-      ? `${attack.length} call${attack.length === 1 ? '' : 's'} de drop · ${attack.filter((c) => c.matched).length} viraram drop`
-      : '',
-    defense.length
-      ? `${defense.length} marca${defense.length === 1 ? '' : 's'} de defesa · ${defense.filter((c) => c.matched).length} com engage inimigo`
-      : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  type Line = { t: number; html: string }
-  const lines: Line[] = []
-  for (const p of phases) {
-    if (!p.attack && !p.defense) continue
-    const players = [...(p.attack?.players ?? []), ...(p.defense?.players ?? [])]
-    const cooldown = [...new Set(players.filter((r) => r.status === 'cooldown' || r.status === 'maybeCooldown').map((r) => r.name))]
-    const down = [...new Set(players.filter((r) => r.status === 'down').map((r) => r.name))]
-    const what = p.attack
-      ? p.call
-        ? `<b>${esc(p.call.by)}</b> chamou${p.attack.reactionMs != null ? ` · grupo reagiu em ${(p.attack.reactionMs / 1000).toFixed(1)}s` : ''}`
-        : '<span class="t-warn">drop sem call</span>'
-      : `engage inimigo${p.call ? ` · marcado por <b>${esc(p.call.by)}</b>` : ''}`
-    const ready = cooldown.length
-      ? `<span class="t-warn">em recarga: ${esc(cooldown.join(', '))}</span>`
-      : '<span class="dim">todos com a skill pronta</span>'
-    lines.push({
-      t: p.t,
-      html: `<li><span class="mono">${clock(p.at)}</span> ${esc(KIND[p.kind]?.label ?? p.kind)} · ${what} · ${ready}${down.length ? ` · <span class="dim">derrubados: ${esc(down.join(', '))}</span>` : ''}</li>`,
-    })
-  }
-  for (const c of b.calls.filter((x) => !x.matched)) {
-    const how = c.source === 'key' ? 'tecla' : 'skill'
-    // a call with no drop right after, followed by an uncalled drop a few seconds later: probably the same one
-    const next = phases.find((p) => p.attack && !p.call && p.t > c.t && p.t - c.t <= 20_000)
-    const what =
-      c.kind === 'defense'
-        ? `${esc(c.by)} marcou defesa (${how}) e nenhum engage inimigo foi visto`
-        : next
-          ? `${esc(c.by)} chamou (${how}); o drop saiu ${Math.round((next.t - c.t) / 1000)} s depois, sem call: demorou para sair?`
-          : `${esc(c.by)} chamou (${how}) e nenhum drop veio depois`
-    const why = next
-      ? ''
-      : c.alliesInView
-        ? ` · ${c.alliesInView} aliados à vista: ${c.kind === 'defense' ? 'engage fora da tela ou marca por engano?' : 'finta, cancelamento ou drop que não saiu?'}`
-        : ' · nenhum aliado à vista dos gravadores'
-    lines.push({ t: c.t, html: `<li class="t-warn"><span class="mono">${clock(c.at)}</span> ${what}${why}</li>` })
-  }
-  const loose = b.calls.filter((x) => !x.matched)
-  const rows = lines.sort((x, y) => x.t - y.t).map((l) => l.html)
-  return `<details class="panel calls-audit"${loose.length ? ' open' : ''}>
-    <summary class="panel-head"><h2>${icon('call')} Suas calls</h2><p class="hint">${head}${loose.length ? ` · ${loose.length} para conferir` : ''}</p></summary>
-    <ul class="calls-list">${rows.join('')}</ul>
-  </details>`
-}
-
-/** The verdict a caller reads first: did the drops convert, what did it cost, how did the calls go. */
-function fightSummary(b: BattleSummary, phases: PhaseReport[], ours: PlayerReport[]): string {
+/** The verdict a caller reads first: did the drops convert, what did it cost, which phases a session signal confirmed. */
+function fightSummary(phases: PhaseReport[], ours: PlayerReport[]): string {
   const drops = phases.filter((p) => p.attack)
   if (!drops.length && !phases.some((p) => p.defense)) return ''
   const kills = drops.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0)
@@ -306,7 +237,6 @@ function fightSummary(b: BattleSummary, phases: PhaseReport[], ours: PlayerRepor
   const converted = drops.filter((p) => (p.attack?.followUp.kills ?? 0) + (p.attack?.followUp.knockdowns ?? 0) > 0).length
   const ourDeaths = ours.reduce((n, p) => n + p.metrics.deaths, 0)
   const ourDowns = ours.filter((p) => p.metrics.knockedDown > 0)
-  const calledDrops = drops.filter((p) => p.call).length
   const verdict: { text: string; tone: Tone } = !drops.length
     ? { text: 'só defendemos', tone: 'neutral' }
     : converted === 0
@@ -331,11 +261,6 @@ function fightSummary(b: BattleSummary, phases: PhaseReport[], ours: PlayerRepor
             )}${ourDowns.length > 4 ? '…' : ''})</span>`
           : ''
       }</li>
-      ${
-        b.calls.length
-          ? `<li>Calls: ${plural(b.calls.filter((c) => c.kind !== 'defense').length, 'call', 'calls')} · ${calledDrops} viraram drop · ${plural(drops.length - calledDrops, 'drop sem call', 'drops sem call')}</li>`
-          : ''
-      }
     </ul>
   </div>`
 }
@@ -534,7 +459,6 @@ function renderPhase(p: PhaseReport, id: string, index: number, weaponOf: Map<st
       )
     else facts.push('<span class="dim">nenhum derrubado em 5s</span>')
     if (p.attack.spread80 != null) facts.push(`80% das miras em ${p.attack.spread80.toFixed(1)} m`)
-    if (p.attack.reactionMs != null) facts.push(`reação ${(p.attack.reactionMs / 1000).toFixed(1)}s após a call`)
     const burned = p.attack.enemyDefenses.filter((d) => d.timing === 'burned').length
     const active = p.attack.enemyDefenses.filter((d) => d.timing === 'active').length
     if (burned)
@@ -543,11 +467,13 @@ function renderPhase(p: PhaseReport, id: string, index: number, weaponOf: Map<st
       )
     if (active) facts.push(`<span class="t-bad">caiu em ${active} defesa${active > 1 ? 's' : ''} ativa${active > 1 ? 's' : ''}</span>`)
   }
-  const confidence = p.call
-    ? `<span class="conf conf-call" title="${esc(p.call.by)} ${p.call.kind === 'defense' ? 'marcou a defesa' : 'chamou'} ${p.call.source === 'key' ? 'pela tecla' : 'pela skill'} ${signed(p.call.offsetMs)} do início">${icon('call')}${p.call.kind === 'defense' ? 'Marcada' : 'Call'}</span>`
-    : p.attack
-      ? '<span class="conf conf-auto" title="Detectado sem call do caller">Auto</span>'
-      : ''
+  // Roles set in the session are only hints: the report never says whose signal confirmed a phase.
+  const confidence =
+    p.confidence === 'confirmed'
+      ? '<span class="conf conf-call" title="Um sinal da sessão coincidiu com a rajada">Confirmado</span>'
+      : p.attack
+        ? '<span class="conf conf-auto" title="Detectado pela rajada do grupo">Auto</span>'
+        : ''
   if (p.defense) facts.push(`${p.defense.enemies.length} inimigos no engage · ${p.defense.ourPlayersHit} aliados atingidos`)
 
   const names = [
@@ -746,7 +672,7 @@ function playersTable(unsorted: PlayerReport[], tally: Map<string, Tally>): stri
   const rows = players
     .map(
       (p) => `<tr${rowAttrs(p.name, errors(p) + notes(p))}>
-      <td data-v="${esc(p.name)}"><b>${esc(p.name)}</b>${p.isCaller ? ' <span class="badge tone-accent">caller</span>' : ''}${p.hasApp ? ' <span class="badge tone-accent">app</span>' : ''}<div class="sub">${esc(p.weapon ?? '?')}</div></td>
+      <td data-v="${esc(p.name)}"><b>${esc(p.name)}</b>${p.hasApp ? ' <span class="badge tone-accent">app</span>' : ''}<div class="sub">${esc(p.weapon ?? '?')}</div></td>
       <td data-v="${errors(p) * 1000 + notes(p)}">${problems(p)}</td>
       <td class="dim" data-v="${esc(p.attackRole ?? p.defenseRole ?? '')}">${esc(p.attackRole ?? p.defenseRole ?? '—')}</td>
       <td class="num barcell" data-v="${p.metrics.damageToPlayers}">${bar(p.metrics.damageToPlayers, dmg, 'b-dealt')}</td>

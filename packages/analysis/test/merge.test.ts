@@ -103,7 +103,15 @@ describe('mergeSegments', () => {
   })
 
   it("finds a recorder's own character from its key presses when the session started inside the map (no Join)", () => {
-    const press = (ts: number, spell: number): AlbionEvent => ({ ts, tick: ts, type: 'selfCast', slot: 0, spell, aim: null, targetObject: null })
+    const press = (ts: number, spell: number): AlbionEvent => ({
+      ts,
+      tick: ts,
+      type: 'selfCast',
+      slot: 0,
+      spell,
+      aim: null,
+      targetObject: null,
+    })
     const cast = (ts: number, caster: number, spell: number): AlbionEvent => ({
       ts,
       tick: ts,

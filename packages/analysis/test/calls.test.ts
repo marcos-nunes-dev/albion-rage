@@ -1,5 +1,6 @@
+import type { GameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { applyCorrections, type Battle, findCalls, matchCalls, type Phase } from '../src'
+import { applyCorrections, type Battle, findCalls, matchCalls, type Phase, type World } from '../src'
 
 const battle = (own: Record<string, unknown>[]) =>
   ({ recorders: [{ name: 'Caller' }, { name: 'Outro' }], own: new Map([[0, own]]) }) as unknown as Battle
@@ -33,6 +34,29 @@ describe('findCalls', () => {
   it('ignores players that are not callers and callers without a recording', () => {
     const own = [{ type: 'signal', t: 1000, key: 'F9' }]
     expect(findCalls(battle(own), [{ name: 'Outro' }])).toEqual([])
+  })
+
+  it('a caller without the app: their skill in the slot, as recorders saw it (double casts merged)', () => {
+    const spell = (index: number, name: string) => ({ index, name, recast: 0, category: '' })
+    const cast = (t: number, index: number, name: string) => ({ t, kind: 'spell', spellInfo: spell(index, name) })
+    const casts = [
+      cast(1000, 77, 'HAMMER_E'),
+      cast(1800, 77, 'HAMMER_E'), // same call
+      cast(5000, 12, 'HAMMER_Q'), // not the E
+      cast(9000, 77, 'HAMMER_E'),
+    ]
+    const world = {
+      players: new Map([['Martelo', { name: 'Martelo', loadout: [12, 13, 77], equipment: [] }]]),
+      spellsByPlayer: new Map([['Martelo', casts]]),
+    } as unknown as World
+    const gd = { spell: (i: number) => spell(i, i === 77 ? 'HAMMER_E' : 'HAMMER_Q'), weaponESpells: () => [] } as unknown as GameData
+    const calls = findCalls(battle([]), [{ name: 'Martelo', dropSlot: 'E' }], [], [], { world, gd })
+    expect(calls).toEqual([
+      { t: 1000, by: 'Martelo', source: 'seen', kind: 'attack' },
+      { t: 9000, by: 'Martelo', source: 'seen', kind: 'attack' },
+    ])
+    // the same player recording with the app: only their own key presses count
+    expect(findCalls(battle([]), [{ name: 'Caller', dropSlot: 'E' }], [], [], { world, gd })).toEqual([])
   })
 })
 

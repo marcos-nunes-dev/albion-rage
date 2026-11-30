@@ -33,7 +33,7 @@ export interface CharacterEvent extends Base {
   alliance: string
   /** 10 item indices: main hand, off hand, head, chest, shoes, bag, cape, mount, potion, food. */
   equipment: number[]
-  /** 14 spell indices by slot (0 Q, 1 W, 2 E, 4 armor, 12 potion, 13 food); -1 = empty. */
+  /** 14 spell indices by slot (0 Q, 1 W, 2 E, 3 armor, 4 head, 5 shoes, 12 potion, 13 food); -1 = empty. */
   loadout: number[] | null
 }
 
@@ -198,7 +198,7 @@ export interface CooldownEvent extends Base {
 
 export interface SelfCastEvent extends Base {
   type: 'selfCast'
-  /** 0 Q, 1 W, 2 E, 4 armor, 12 potion, 13 food… */
+  /** 0 Q, 1 W, 2 E, 3 armor, 4 head, 5 shoes, 12 potion, 13 food… */
   slot: number
   spell: number
   aim: Vec2 | null

@@ -5,7 +5,7 @@ import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@a
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
-import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE, SIM_DROPS } from '../src/sim/zvz-fight'
+import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
 
 // End to end on the synthetic two-recorder fight (see src/sim/zvz-fight.ts for the planted mistakes).
 let result: AnalyzeResult
@@ -129,21 +129,10 @@ describe('player metrics', () => {
 })
 
 describe('caller calls', () => {
-  it('matches the caller drop calls with our drops and flags the call with no drop', () => {
-    expect(battle.callers).toEqual(['Caller'])
-    expect(phases.map((p) => p.confidence)).toEqual(['call', 'auto', 'auto', 'call', 'call', 'call'])
-    // the second drop was called by voice only: still detected, automatically
-    expect(phases[1]?.call).toBeNull()
-    const first = phases[0] as PhaseReport
-    expect(first.call).toMatchObject({ by: 'Caller', source: 'slot' })
-    expect(first.attack?.reactionMs).toBeGreaterThan(500)
-    const unmatched = battle.calls.filter((c) => !c.matched)
-    expect(unmatched).toHaveLength(1)
-    // the feint at 40 s (the battle starts ~1 s before the fight clock's zero)
-    const feint = (unmatched[0] as (typeof battle.calls)[number]).t - battle.startT
-    expect(feint).toBeGreaterThan(SIM_DROPS.first)
-    expect(feint).toBeLessThan(SIM_DROPS.second - 5000)
-    expect(unmatched[0]?.alliesInView).toBeGreaterThan(10)
-    expect(battle.players.find((p) => p.name === 'Caller')?.isCaller).toBe(true)
+  it('a call confirms the drop it matches; the report never says who called or how', () => {
+    expect(phases.map((p) => p.confidence)).toEqual(['confirmed', 'auto', 'auto', 'confirmed', 'confirmed', 'confirmed'])
+    // roles are hints that may be wrong: no caller name, signal source or call list in the published report
+    const json = JSON.stringify(battle)
+    expect(json).not.toMatch(/"(callers|calls|call|isCaller|reactionMs)"/)
   })
 })
