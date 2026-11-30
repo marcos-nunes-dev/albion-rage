@@ -1,0 +1,34 @@
+// What the report calls each status and phase kind, for the page (html.ts), its script (client.ts)
+// and the CLI: one place, so the three never disagree.
+import type { AttackStatus, DefenseStatus } from '@ang/analysis'
+
+export type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'accent'
+
+/**
+ * Each status: its label, its tone, and its severity for sorting problems first (>= ERROR_SEVERITY
+ * is an execution error; 1 is a note worth knowing that counts against no one).
+ */
+export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone: Tone; severity: number }> = {
+  ok: { label: 'No tempo', tone: 'good', severity: 0 },
+  late: { label: 'Atrasado', tone: 'bad', severity: 4 },
+  early: { label: 'Fora de ordem', tone: 'warn', severity: 3 },
+  missed: { label: 'Usou e errou', tone: 'bad', severity: 4 },
+  notUsed: { label: 'Não usou', tone: 'bad', severity: 5 },
+  cooldown: { label: 'Em recarga', tone: 'neutral', severity: 1 },
+  maybeCooldown: { label: 'Talvez em recarga', tone: 'neutral', severity: 1 },
+  down: { label: 'Derrubado', tone: 'neutral', severity: 1 },
+  uncovered: { label: 'Fora da visão', tone: 'neutral', severity: 1 },
+  far: { label: 'Fora do alcance', tone: 'neutral', severity: 1 },
+  anchor: { label: 'Âncora', tone: 'accent', severity: 0 },
+}
+
+export const ERROR_SEVERITY = 2
+
+export const statusOf = (status: string) => STATUS[status as AttackStatus] ?? { label: status, tone: 'neutral' as Tone, severity: 0 }
+
+export const KIND: Record<string, { label: string; plural: string; icon: string }> = {
+  attack: { label: 'Ataque', plural: 'Ataques', icon: 'sword' },
+  counter: { label: 'Contra-drop', plural: 'Contra-drops', icon: 'counter' },
+  trade: { label: 'Troca', plural: 'Trocas', icon: 'trade' },
+  defense: { label: 'Defesa', plural: 'Defesas', icon: 'shield' },
+}

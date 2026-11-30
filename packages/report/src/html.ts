@@ -17,6 +17,7 @@ import {
 import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
 import { CLIENT_JS } from './client'
 import { clock, date, duration, esc, json, pct, signed } from './format'
+import { ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
 import { CSS } from './styles'
 /** What the report says about each input file (CLI inputs fit it as they are). */
 export interface ReportSource {
@@ -40,29 +41,6 @@ function echarts(): string {
   return echartsSource
 }
 
-type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'accent'
-
-const STATUS: Record<string, { label: string; tone: Tone }> = {
-  ok: { label: 'No tempo', tone: 'good' },
-  late: { label: 'Atrasado', tone: 'bad' },
-  early: { label: 'Fora de ordem', tone: 'warn' },
-  missed: { label: 'Usou e errou', tone: 'bad' },
-  notUsed: { label: 'Não usou', tone: 'bad' },
-  cooldown: { label: 'Em recarga', tone: 'neutral' },
-  maybeCooldown: { label: 'Talvez em recarga', tone: 'neutral' },
-  down: { label: 'Derrubado', tone: 'neutral' },
-  uncovered: { label: 'Fora da visão', tone: 'neutral' },
-  far: { label: 'Longe do engage', tone: 'neutral' },
-  anchor: { label: 'Âncora', tone: 'accent' },
-}
-
-const KIND: Record<string, { label: string; plural: string; icon: string }> = {
-  attack: { label: 'Ataque', plural: 'Ataques', icon: 'sword' },
-  counter: { label: 'Contra-drop', plural: 'Contra-drops', icon: 'counter' },
-  trade: { label: 'Troca', plural: 'Trocas', icon: 'trade' },
-  defense: { label: 'Defesa', plural: 'Defesas', icon: 'shield' },
-}
-
 const ICONS: Record<string, string> = {
   sword: '<path d="M14.5 3H21v6.5L10 20.5 7.5 18 3 22l-1-1 4-4.5L3.5 14Z"/>',
   shield: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5Z"/>',
@@ -76,21 +54,9 @@ type AttackRow = AttackReport['players'][number]
 type DefenseRow = DefenseReport['players'][number]
 type SurvivalRow = DefenseReport['survival'][number]
 
-/** Problems first: errors (>= 2) above notes worth knowing (1: cooldown, knocked down, out of view), then the rest. */
-const SEVERITY: Record<string, number> = {
-  notUsed: 5,
-  missed: 4,
-  late: 4,
-  early: 3,
-  maybeCooldown: 1,
-  cooldown: 1,
-  down: 1,
-  uncovered: 1,
-  far: 1,
-}
-const ERROR_SEVERITY = 2
-const attackSeverity = (r: AttackRow) => (SEVERITY[r.status] ?? 0) + (r.outlier ? 2 : 0) + (r.wrongDirection ? 2 : 0)
-const defenseSeverity = (r: DefenseRow) => SEVERITY[r.status] ?? 0
+/** Problems first: errors (>= ERROR_SEVERITY) above notes worth knowing (cooldown, knocked down, out of view, far), then the rest. */
+const attackSeverity = (r: AttackRow) => statusOf(r.status).severity + (r.outlier ? 2 : 0) + (r.wrongDirection ? 2 : 0)
+const defenseSeverity = (r: DefenseRow) => statusOf(r.status).severity
 const survivalSeverity = (s: SurvivalRow) => (s.died ? 3 : s.knockedDown ? 2 : 0)
 /** Stable: rows with the same severity keep their (chronological) order. */
 const bySeverity = <T>(rows: T[], severity: (r: T) => number) => [...rows].sort((a, b) => severity(b) - severity(a))
@@ -187,7 +153,8 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   }
 
   // the order of the weapon roles (analysis/weapon-roles.ts), for the page script
-  Object.assign(data, { weaponRoles: WEAPON_ROLES })
+  // ...and the status labels and tones (labels.ts), so the charts say what the tables say
+  Object.assign(data, { weaponRoles: WEAPON_ROLES, status: STATUS })
   return `<!doctype html>
 <html lang="pt-BR" data-theme="dark">
 <head>
@@ -370,19 +337,19 @@ function playerTally(phases: PhaseReport[]): Map<string, Tally> {
       const severity = attackSeverity(r)
       // the worst thing of this drop names the incident
       const label =
-        (SEVERITY[r.status] ?? 0) >= ERROR_SEVERITY
-          ? (STATUS[r.status]?.label ?? r.status)
+        statusOf(r.status).severity >= ERROR_SEVERITY
+          ? statusOf(r.status).label
           : r.wrongDirection
             ? 'Direção errada'
             : r.outlier
               ? 'Fora do ponto'
-              : (STATUS[r.status]?.label ?? r.status)
+              : statusOf(r.status).label
       if (severity >= ERROR_SEVERITY) get(r.name).errors.push(label)
       else if (severity > 0) get(r.name).notes.push(label)
     }
     for (const r of p.defense?.players ?? []) {
-      const severity = SEVERITY[r.status] ?? 0
-      const label = `Defesa: ${STATUS[r.status]?.label.toLowerCase()}`
+      const severity = statusOf(r.status).severity
+      const label = `Defesa: ${statusOf(r.status).label.toLowerCase()}`
       if (severity >= ERROR_SEVERITY) get(r.name).errors.push(label)
       else if (severity > 0) get(r.name).notes.push(label)
     }
@@ -497,12 +464,12 @@ function problemChips(p: PhaseReport): { count: number; html: string } {
   const counts = new Map<string, { n: number; tone: Tone }>()
   const add = (label: string, tone: Tone) => counts.set(label, { n: (counts.get(label)?.n ?? 0) + 1, tone })
   for (const r of p.attack?.players ?? []) {
-    if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) add(STATUS[r.status]?.label ?? r.status, STATUS[r.status]?.tone ?? 'bad')
+    if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) add(statusOf(r.status).label, statusOf(r.status).tone)
     if (r.outlier) add('Fora do ponto', 'warn')
     if (r.wrongDirection) add('Direção errada', 'warn')
   }
   for (const r of p.defense?.players ?? []) {
-    if (['late', 'early', 'notUsed'].includes(r.status)) add(`Reação: ${STATUS[r.status]?.label.toLowerCase()}`, 'bad')
+    if (['late', 'early', 'notUsed'].includes(r.status)) add(`Reação: ${statusOf(r.status).label.toLowerCase()}`, 'bad')
   }
   for (const g of p.defense?.groups ?? []) {
     const mine = (p.defense?.players ?? []).filter((x) => x.role === g.role)
@@ -524,7 +491,7 @@ function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string 
   const order = a.roleOrder.actual.map((g) => `<span class="order-step">${esc(g.label)}</span>`).join('<span class="order-arrow">›</span>')
   const rows = bySeverity(a.players, attackSeverity)
     .map((r) => {
-      const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
+      const s = statusOf(r.status)
       const flags = `${r.outlier ? '<span class="badge tone-warn">Fora do ponto</span>' : ''}${r.wrongDirection ? '<span class="badge tone-warn">Direção errada</span>' : ''}`
       // resets used before this drop (the absent ones already mention them in the cooldown note)
       const boosts =
@@ -592,7 +559,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
   }
   const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
-      const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
+      const s = statusOf(r.status)
       return `<tr${rowAttrs(r.name, defenseSeverity(r))}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(spellName(r.spell))}</div></td><td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })
@@ -802,3 +769,5 @@ function emptyState(report: BattleReport): string {
   return `<section class="empty"><h1>Nenhum combate entre jogadores</h1>
   <p>As gravações cobrem ${report.battles.length} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira a guilda/aliança em <code>configs/comps</code> e se a gravação começou antes da luta.</p></section>`
 }
+
+export { STATUS, statusOf } from './labels'

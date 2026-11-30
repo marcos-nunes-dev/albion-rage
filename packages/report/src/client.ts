@@ -17,9 +17,11 @@ export const CLIENT_JS = String.raw`
   for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(p, { gear: b.gear || {} }));
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
-  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', cooldown: 'Em recarga', maybeCooldown: 'Talvez em recarga', down: 'Derrubado', uncovered: 'Sem cobertura', far: 'Longe do engage', anchor: 'Âncora' };
-  const MUTED = new Set(['uncovered', 'down', 'cooldown', 'maybeCooldown', 'far']);
-  const BAD = new Set(['late', 'missed', 'notUsed']);
+  // labels and tones of each status come with the data (labels.ts)
+  const STATUS = Object.fromEntries(Object.entries(data.status).map((e) => [e[0], e[1].label]));
+  const withTone = (tone) => new Set(Object.keys(data.status).filter((k) => data.status[k].tone === tone));
+  const MUTED = withTone('neutral');
+  const BAD = withTone('bad');
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
   const charts = [];
 

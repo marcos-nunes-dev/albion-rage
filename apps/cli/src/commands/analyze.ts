@@ -6,7 +6,7 @@ import { basename, extname, join, resolve } from 'node:path'
 import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, fmtMs, parseComp, parseCorrections } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
-import { renderReport } from '@ang/report'
+import { renderReport, statusOf } from '@ang/report'
 import { type InputSource, loadInput } from '../inputs'
 import { DEFAULT_COMP, GAME_DATA_DIR } from '../paths'
 
@@ -55,19 +55,7 @@ export function analyzeFiles(
   return { ...analysis, sources, comp, jsonFile, htmlFile }
 }
 
-const STATUS_PT: Record<string, string> = {
-  ok: 'ok',
-  late: 'atrasado',
-  early: 'adiantado',
-  missed: 'errou',
-  notUsed: 'não usou',
-  cooldown: 'em recarga',
-  maybeCooldown: 'talvez recarga',
-  down: 'derrubado',
-  uncovered: 'sem cobertura',
-  far: 'longe',
-  anchor: 'âncora',
-}
+const statusPt = (status: string) => statusOf(status).label.toLowerCase().padEnd(17)
 const KIND_PT: Record<string, string> = { attack: 'ATAQUE', defense: 'DEFESA', counter: 'CONTRA-ATAQUE', trade: 'TROCA' }
 
 export function printSummary({ report, sources, htmlFile, jsonFile }: AnalyzeResult): void {
@@ -95,15 +83,11 @@ export function printSummary({ report, sources, htmlFile, jsonFile }: AnalyzeRes
         for (const pl of p.attack?.players ?? []) {
           if (pl.status === 'ok' && !pl.outlier && !pl.wrongDirection) continue
           const delta = pl.deltaMs == null ? '' : ` ${pl.deltaMs > 0 ? '+' : ''}${fmtMs(pl.deltaMs)}`
-          console.log(
-            `        ${STATUS_PT[pl.status]?.padEnd(13)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)}${delta} ${pl.issues.join('; ')}`,
-          )
+          console.log(`        ${statusPt(pl.status)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)}${delta} ${pl.issues.join('; ')}`)
         }
         for (const pl of p.defense?.players ?? []) {
           if (pl.status === 'ok') continue
-          console.log(
-            `        ${STATUS_PT[pl.status]?.padEnd(13)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)} ${pl.issues.join('; ')}`,
-          )
+          console.log(`        ${statusPt(pl.status)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)} ${pl.issues.join('; ')}`)
         }
         for (const g of p.defense?.groups ?? []) {
           if (!g.ok && g.required > 1) console.log(`        ${g.label}: ${g.together}/${g.required} abriram juntos`)
