@@ -23,6 +23,7 @@ import zlib
 import numpy as np
 import UnityPy
 from Crypto.Cipher import DES
+from scipy.ndimage import distance_transform_edt
 from PIL import Image
 
 GAME = os.environ.get('ALBION_DATA', os.path.expandvars(r'%LOCALAPPDATA%\AlbionOnline\game\Albion-Online_Data'))
@@ -30,12 +31,6 @@ GD = os.path.join(GAME, 'StreamingAssets', 'GameData')
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'names')
 OUT = os.path.join(ROOT, 'minimaps')
 
-# The site's dark theme: ground, cliffs and edges, rocks, buildings, outside the zone.
-GROUND = np.array([34, 38, 46])
-EDGE = np.array([150, 170, 200])
-ROCK = np.array([110, 125, 150])
-BUILDING = np.array([200, 170, 110])
-VOID = np.array([14, 16, 20])
 # Collision bits: 8 blocks walking (cliffs, walls), 9 obstacles (rocks).
 WALL_BIT, ROCK_BIT = 8, 9
 
@@ -119,9 +114,43 @@ def textures():
     return out
 
 
+def walk_tiles(tiles, items, bx, bz, bdeg, fn):
+    """Calls fn(name, x, z, yaw) for each tile of a template (compound tiles expanded), moved by bx, bz and turned by bdeg."""
+    for kind, a in items:
+        px, _, pz = (vec(a['pos']) + [0, 0])[:3] if 'pos' in a else (0, 0, 0)
+        rx, rz = rotate(px, pz, bdeg)
+        wx, wz, deg = bx + rx, bz + rz, bdeg + yaw(a)
+        if kind == 'compoundtile':
+            for sub in tiles.comp.get(a['name'], []):
+                sx, _, sz = (vec(sub['pos']) + [0, 0])[:3] if 'pos' in sub else (0, 0, 0)
+                qx, qz = rotate(sx, sz, deg)
+                fn(sub['name'], wx + qx, wz + qz, deg + yaw(sub))
+        else:
+            fn(a['name'], wx, wz, deg)
+
+
+def footprint(tiles, name, wx, wz, deg, origin, shape, mask=None):
+    """Zone cells (rows, cols; z up) a tile covers: its whole footprint, or only where mask (per m²) is set."""
+    t = tiles.tiles.get(name)
+    if not t:
+        return None
+    tw, th = int(float(t['width'])), int(float(t['height']))
+    ox, oz = vec(t.get('offset', '0 0'))
+    if mask is None:
+        js, is_ = np.mgrid[0:th, 0:tw].reshape(2, -1)
+    else:
+        js, is_ = np.nonzero(mask.reshape(th, tw))
+    lx, lz = ox + is_ + 0.5, oz + js + 0.5
+    r = math.radians(deg)
+    c, s = math.cos(r), math.sin(r)
+    X = np.floor(wx + lx * c + lz * s - origin[0]).astype(int)
+    Z = np.floor(wz - lx * s + lz * c - origin[1]).astype(int)
+    ok = (X >= 0) & (X < shape[1]) & (Z >= 0) & (Z < shape[0])
+    return Z[ok], X[ok], js[ok], is_[ok]
+
+
 def stamp_collision(grid, origin, tiles, items, bx, bz, bdeg):
     """Draws the collision of a template's tiles (moved by bx, bz and turned by bdeg) into grid."""
-    h, w = grid.shape
 
     def tile(name, wx, wz, deg):
         t = tiles.tiles.get(name)
@@ -131,29 +160,30 @@ def stamp_collision(grid, origin, tiles, items, bx, bz, bdeg):
         cm = tiles.mask(int(t['collision']))
         if cm is None or len(cm) < tw * th:
             return
-        ox, oz = vec(t.get('offset', '0 0'))
-        js, is_ = np.nonzero(cm[: tw * th].reshape(th, tw))
-        if not len(js):
-            return
-        lx, lz = ox + is_ + 0.5, oz + js + 0.5
-        r = math.radians(deg)
-        c, s = math.cos(r), math.sin(r)
-        X = np.floor(wx + lx * c + lz * s - origin[0]).astype(int)
-        Z = np.floor(wz - lx * s + lz * c - origin[1]).astype(int)
-        ok = (X >= 0) & (X < w) & (Z >= 0) & (Z < h)
-        np.bitwise_or.at(grid, (Z[ok], X[ok]), cm[: tw * th].reshape(th, tw)[js, is_][ok])
+        cm = cm[: tw * th]
+        cells = footprint(tiles, name, wx, wz, deg, origin, grid.shape, cm)
+        if cells is not None:
+            Z, X, js, is_ = cells
+            np.bitwise_or.at(grid, (Z, X), cm.reshape(th, tw)[js, is_])
 
-    for kind, a in items:
-        px, _, pz = (vec(a['pos']) + [0, 0])[:3] if 'pos' in a else (0, 0, 0)
-        rx, rz = rotate(px, pz, bdeg)
-        wx, wz, deg = bx + rx, bz + rz, bdeg + yaw(a)
-        if kind == 'compoundtile':
-            for sub in tiles.comp.get(a['name'], []):
-                sx, _, sz = (vec(sub['pos']) + [0, 0])[:3] if 'pos' in sub else (0, 0, 0)
-                qx, qz = rotate(sx, sz, deg)
-                tile(sub['name'], wx + qx, wz + qz, deg + yaw(sub))
-        else:
-            tile(a['name'], wx, wz, deg)
+    walk_tiles(tiles, items, bx, bz, bdeg, tile)
+
+
+# Tiles named for what they are, drawn over the terrain: kind -> name pattern
+FEATURES = {'road': re.compile(r'ROAD'), 'water': re.compile(r'^(?!.*PUDDLE).*(WATER|RIVER|LAKE|POND)')}
+
+
+def stamp_features(layers, origin, tiles, items, bx, bz, bdeg):
+    """Marks the footprint of road and water tiles (see FEATURES) in layers."""
+
+    def tile(name, wx, wz, deg):
+        for kind, pattern in FEATURES.items():
+            if pattern.search(name):
+                cells = footprint(tiles, name, wx, wz, deg, origin, layers[kind].shape)
+                if cells is not None:
+                    layers[kind][cells[0], cells[1]] = True
+
+    walk_tiles(tiles, items, bx, bz, bdeg, tile)
 
 
 def template_items(x, active):
@@ -164,14 +194,38 @@ def template_items(x, active):
     return [(m.group(1), attrs(m.group(2))) for m in re.finditer(r'<(tile|compoundtile) ([^>]*?)/?>', x)]
 
 
-def recolor(rgb):
-    """The terrain texture's data colors to the site's palette (blue = edges, red = buildings)."""
-    a = rgb.astype(float)
-    r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    edge = np.clip((b - g * 0.4) / 180, 0, 1)[..., None]
-    building = np.clip((r - 40) / 120, 0, 1)[..., None]
-    out = GROUND * (1 - edge) + EDGE * edge
-    return out * (1 - building) + BUILDING * building
+# The terrain textures are data, one code per channel and square meter:
+#   green: height, in steps of 4 around 129 (the zone's base level); 153 = the mountains around the zone;
+#   blue: 8 = flat ground, any other value an edge (cliff, slope, wall; 205 the steepest);
+#   red: what stands there: 106/115 buildings and walls, 16 fortification ground, 41/49 small obstacles.
+FLAT, WALL_EDGE, OUTSIDE = 8, 205, 153
+BUILDINGS, FORT_GROUND, OBSTACLES = (106, 115), 16, (41, 49)
+
+
+def rgb(h):
+    return np.array([int(h[i : i + 2], 16) for i in (1, 3, 5)], dtype=float)
+
+
+# The site's dark palette: ground by height (low to high), edges, buildings, obstacles, road, water
+LOW, HIGH, OUTSIDE_C = rgb('#1b2128'), rgb('#3b4250'), rgb('#111418')
+EDGE_SOFT, EDGE_WALL = rgb('#6f7f99'), rgb('#a9bbd6')
+BUILDING_C, FORT_C = rgb('#c8aa6e'), rgb('#6e5f45')
+OBSTACLE_C = rgb('#56705a')
+ROAD_C, WATER_C = rgb('#7a6545'), rgb('#2f5f93')
+
+
+def colorize(R, G, B, road, water):
+    level = np.clip((G.astype(float) - 121) / 28, 0, 1)[..., None]  # walkable heights 121..149
+    out = LOW * (1 - level) + HIGH * level
+    out[G >= OUTSIDE] = OUTSIDE_C
+    out[road] = out[road] * 0.3 + ROAD_C * 0.7
+    out[water] = WATER_C
+    out[(B != FLAT) & (B != 0)] = EDGE_SOFT
+    out[B == WALL_EDGE] = EDGE_WALL
+    out[R == FORT_GROUND] = FORT_C
+    out[np.isin(R, OBSTACLES)] = OBSTACLE_C
+    out[np.isin(R, BUILDINGS)] = BUILDING_C
+    return out
 
 
 def zone(cluster_file, tex, tiles, templates):
@@ -179,9 +233,10 @@ def zone(cluster_file, tex, tiles, templates):
     head = attrs(re.match(r'<cluster ([^>]*)>', cl).group(1))
     origin, size = vec(head['origin']), vec(head['size'])
     W, H = int(size[0]), int(size[1])
-    img = np.zeros((H, W, 3))
+    data = np.zeros((H, W, 3), dtype=np.uint8)
     have = np.zeros((H, W), dtype=bool)
     grid = np.zeros((H, W), dtype=np.uint16)
+    layers = {k: np.zeros((H, W), dtype=bool) for k in FEATURES}
     placed = 0
     for m in re.finditer(r'<templateinstance ([^>]*?)(/>|>(.*?)</templateinstance>)', cl, re.S):
         a = attrs(m.group(1))
@@ -191,6 +246,8 @@ def zone(cluster_file, tex, tiles, templates):
         x = templates.get(ref)
         if x is None:
             continue
+        items = template_items(x, set(re.findall(r'activelayer id="([^"]*)"', m.group(3) or '')))
+        stamp_features(layers, origin, tiles, items, bx, bz, deg)
         o = tex.get(ref)
         if o is not None:
             t = attrs(re.match(r'<template ([^>]*)>', x).group(1))
@@ -204,21 +261,25 @@ def zone(cluster_file, tex, tiles, templates):
             r0 = int(round(H - (bz + cz - origin[1]) - h / 2))
             rs, cs = slice(max(r0, 0), min(r0 + h, H)), slice(max(c0, 0), min(c0 + w, W))
             sub = im[rs.start - r0 : rs.stop - r0, cs.start - c0 : cs.stop - c0]
-            filled = sub.sum(2) >= 30  # black = a hole left for another piece
-            img[rs, cs][filled] = recolor(sub)[filled]
+            filled = sub.astype(int).sum(2) >= 30  # black = a hole left for another piece
+            data[rs, cs][filled] = sub[filled]
             have[rs, cs] |= filled
             placed += 1
         else:
-            active = set(re.findall(r'activelayer id="([^"]*)"', m.group(3) or ''))
-            stamp_collision(grid, origin, tiles, template_items(x, active), bx, bz, deg)
+            stamp_collision(grid, origin, tiles, items, bx, bz, deg)
     if not placed:
         return None
-    # holes: drawn from the collision of the pieces with no texture (north up: flip rows)
+    # holes: drawn from the collision of the pieces with no texture, as the same codes (north up: flip rows)
     g = grid[::-1]
-    fill = np.zeros_like(img) + GROUND
-    fill[((g >> ROCK_BIT) & 1) == 1] = ROCK
-    fill[((g >> WALL_BIT) & 1) == 1] = EDGE
-    img[~have] = fill[~have]
+    wall, rock = ((g >> WALL_BIT) & 1) == 1, ((g >> ROCK_BIT) & 1) == 1
+    hole = np.zeros_like(data)
+    hole[..., 0] = np.where(rock & ~wall, OBSTACLES[1], 0)
+    # height: the nearest textured square's (outside the zone stays outside, the inside stays ground)
+    near = distance_transform_edt(~have, return_distances=False, return_indices=True)
+    hole[..., 1] = data[..., 1][near[0], near[1]]
+    hole[..., 2] = np.where(wall, WALL_EDGE, FLAT)
+    data[~have] = hole[~have]
+    img = colorize(data[..., 0], data[..., 1], data[..., 2], layers['road'][::-1], layers['water'][::-1])
     out = Image.fromarray(img.astype(np.uint8)).quantize(colors=32, method=Image.Quantize.MEDIANCUT)
     return out, [origin[0], origin[1], size[0], size[1]]
 
