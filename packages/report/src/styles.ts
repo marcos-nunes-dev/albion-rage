@@ -83,27 +83,47 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 
 /* header: where and when, us × them, the numbers to read first */
 .fight-head{margin-bottom:18px}
-.sides{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,2fr);gap:14px 18px;align-items:stretch;margin:6px 0 16px}
-.side{background:var(--surface);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
-.side-ours{box-shadow:inset 3px 0 0 var(--series-1)}.side-theirs{box-shadow:inset 3px 0 0 var(--series-2)}
-.side-label{font:600 11px var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--text-3)}
-.side-guilds{display:flex;flex-wrap:wrap;gap:6px}
-.side-vs{align-self:center;font:700 22px var(--font-display);color:var(--text-3)}
-.guild-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;background:var(--bg-2);border-radius:6px;font-size:14px;line-height:1.2;max-width:100%}
+.matchup-band{position:relative;overflow:hidden;border-radius:var(--radius-l,16px);padding:22px clamp(16px,3vw,32px) 20px;
+  background:
+    radial-gradient(900px 260px at 0% 0%,color-mix(in oklch,var(--series-1) 22%,transparent),transparent 70%),
+    radial-gradient(900px 260px at 100% 0%,color-mix(in oklch,var(--series-2) 22%,transparent),transparent 70%),
+    var(--surface);
+  border:1px solid var(--line)}
+.matchup-band .eyebrow{margin-bottom:14px}
+/* each side as wide as its alliances need */
+.matchup{display:grid;grid-template-columns:var(--cols,minmax(0,1fr) auto minmax(0,1fr));gap:16px 28px;align-items:start}
+.team{display:flex;flex-direction:column;gap:10px;min-width:0}
+.team-theirs{text-align:right;align-items:flex-end}
+.team-label{font:600 11px var(--font-display);letter-spacing:.16em;text-transform:uppercase;color:var(--text-3)}
+.team-name{font:800 clamp(26px,3.4vw,44px)/1.05 var(--font-display);letter-spacing:.01em;overflow-wrap:anywhere}
+.team-ours .team-name{color:var(--series-1)}.team-theirs .team-name{color:var(--series-2)}
+.team-name i{font-style:normal;color:var(--text-3);margin:0 .25em;font-weight:500}
+.team-name small{font-size:.45em;color:var(--text-3);margin-left:.4em;vertical-align:middle}
+.ally-groups{display:flex;flex-wrap:wrap;gap:10px;width:100%}
+.team-theirs .ally-groups{justify-content:flex-end}
+.ally-group{background:color-mix(in oklch,var(--bg-2) 80%,transparent);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%}
+.ally-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px}
+.ally-head b{font:700 14px var(--font-display);letter-spacing:.04em}.ally-head span{color:var(--text-3);font-size:12px}
+.ally-guilds{display:flex;flex-wrap:wrap;gap:6px}
+.team-theirs .ally-guilds{justify-content:flex-end}
+.guild-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 9px;background:var(--surface);border-radius:6px;font-size:13px;line-height:1.2;max-width:100%}
 .guild-chip b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.guild-chip .dim{font-size:12px;white-space:nowrap}
-.guild-n{min-width:22px;text-align:center;padding:1px 6px;border-radius:4px;background:var(--surface-2);font:700 12px var(--font-display);color:var(--text)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
-.kpi{background:var(--surface);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
-.kpi b{font:700 24px/1.1 var(--font-display);color:var(--text)}
-.kpi .ring{align-self:flex-start}
+.guild-n{min-width:20px;text-align:center;padding:1px 6px;border-radius:4px;background:var(--surface-2);font:700 12px var(--font-display);color:var(--text)}
+.vs-badge{align-self:center;display:grid;place-items:center;width:58px;height:58px;border-radius:50%;
+  background:conic-gradient(from 180deg,var(--series-2),var(--series-1),var(--series-2));padding:2px}
+.vs-badge span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:var(--surface);font:800 18px var(--font-display);letter-spacing:.06em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.kpi{background:color-mix(in oklch,var(--bg-2) 70%,transparent);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.kpi b{font:700 26px/1.1 var(--font-display);color:var(--text)}.kpi b i{font-style:normal;color:var(--text-3);font-weight:500}
+.kpi-row{display:flex;align-items:center;gap:10px}
 .kpi-label{font:600 11px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3)}
 .kpi-sub{font-size:12.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis}
-.kpi-score{box-shadow:inset 0 3px 0 var(--tone,var(--neutral))}.kpi-score b{font-size:30px}
+.kpi-score{box-shadow:inset 0 3px 0 var(--tone,var(--neutral))}.kpi-score b{font-size:32px}
 .kpi-score.tone-good{--tone:var(--good)}.kpi-score.tone-warn{--tone:var(--warn)}.kpi-score.tone-bad{--tone:var(--bad)}
 .kpi-score .kpi-sub{color:var(--tone);font-weight:600}
 .kinds-line{display:flex;flex-wrap:wrap;gap:2px 10px}
 .kinds-line .kind-attack,.kinds-line .kind-counter{color:var(--accent)}.kinds-line .kind-defense{color:#ec835a}
+@media (max-width:900px){.matchup{grid-template-columns:1fr}.team-theirs{text-align:left;align-items:flex-start}.team-theirs .ally-groups,.team-theirs .ally-guilds{justify-content:flex-start}.vs-badge{width:44px;height:44px}}
 
 /* tabs */
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 18px;overflow-x:auto;position:sticky;top:57px;z-index:5;background:var(--bg)}
@@ -134,7 +154,7 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .vb{display:block;height:10px;width:var(--w);min-width:2px;border-radius:3px}
 .vb-ours{background:var(--series-1)}.vb-theirs{background:var(--series-2)}
 .comps-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-@media (max-width:900px){.sides{grid-template-columns:1fr}.side-vs{display:none}.comps-grid{grid-template-columns:1fr}}
+@media (max-width:900px){.comps-grid{grid-template-columns:1fr}}
 
 .panel{background:var(--surface);border-radius:var(--radius);padding:20px 22px;margin-bottom:22px}
 .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:12px}

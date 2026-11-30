@@ -257,20 +257,50 @@ function renderBattle(b: BattleSummary, bi: number): string {
 </section>`
 }
 
-/** Guild names of one side with how many players each brought (alliance in parentheses). */
-function sideChips(list: PlayerReport[]): string {
-  const guilds = new Map<string, { n: number; alliance: string }>()
+/** One side's alliances, each with its guilds and players (guilds without an alliance last, together). */
+function alliancesOf(list: PlayerReport[]): { alliance: string; players: number; guilds: { name: string; players: number }[] }[] {
+  const groups = new Map<string, Map<string, number>>()
   for (const p of list) {
-    const name = p.guild || '(sem guilda)'
-    guilds.set(name, { n: (guilds.get(name)?.n ?? 0) + 1, alliance: p.alliance })
+    const alliance = p.alliance || ''
+    const guild = p.guild || '(sem guilda)'
+    const guilds = groups.get(alliance) ?? new Map<string, number>()
+    guilds.set(guild, (guilds.get(guild) ?? 0) + 1)
+    groups.set(alliance, guilds)
   }
-  return [...guilds]
-    .sort((a, b) => b[1].n - a[1].n)
+  return [...groups]
+    .map(([alliance, guilds]) => ({
+      alliance,
+      players: [...guilds.values()].reduce((a, b) => a + b, 0),
+      guilds: [...guilds].map(([name, players]) => ({ name, players })).sort((a, b) => b.players - a.players),
+    }))
+    .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.players - a.players)
+}
+
+/** A side of the matchup: its name in big letters, then each alliance with its guilds. */
+function team(list: PlayerReport[], label: string, cls: string): string {
+  const alliances = alliancesOf(list)
+  const named = alliances.filter((a) => a.alliance)
+  // the big name: the alliances, else the guilds (the biggest ones when there are many)
+  const title = named.length ? named.map((a) => a.alliance) : (alliances[0]?.guilds ?? []).map((g) => g.name)
+  const shown = title.slice(0, 3)
+  const groups = alliances
     .map(
-      ([name, g]) =>
-        `<span class="guild-chip"><b>${esc(name)}</b>${g.alliance ? ` <span class="dim">${esc(g.alliance)}</span>` : ''}<span class="guild-n">${g.n}</span></span>`,
+      (a) => `<div class="ally-group">
+        <div class="ally-head"><b>${a.alliance ? esc(a.alliance) : 'Sem aliança'}</b><span>${count(a.players, 'jogador', 'jogadores')}</span></div>
+        <div class="ally-guilds">${a.guilds
+          .map((g) => `<span class="guild-chip"><b>${esc(g.name)}</b><span class="guild-n">${g.players}</span></span>`)
+          .join('')}</div>
+      </div>`,
     )
     .join('')
+  // a single guild with no alliance is already the big name
+  const detail =
+    alliances.length === 1 && !named.length && (alliances[0]?.guilds.length ?? 0) <= 1 ? '' : `<div class="ally-groups">${groups}</div>`
+  return `<div class="team ${cls}">
+    <span class="team-label">${esc(label)} · ${count(list.length, 'jogador', 'jogadores')}</span>
+    <div class="team-name">${shown.map(esc).join('<i>·</i>')}${title.length > shown.length ? `<small>+${title.length - shown.length}</small>` : ''}</div>
+    ${detail}
+  </div>`
 }
 
 /** Who fought whom, where and when, and the numbers to read first. */
@@ -289,18 +319,19 @@ function fightHead(b: BattleSummary, phases: PhaseReport[]): string {
     .map(([k, n]) => `<span class="kind-${k}">${n} ${esc((n === 1 ? KIND[k]?.label : KIND[k]?.plural)?.toLowerCase() ?? k)}</span>`)
     .join('')
   return `<header class="fight-head">
-    <p class="eyebrow">${b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)} · ${duration(b.durationSeconds)}</p>
-    <div class="sides">
-      <div class="side side-ours"><span class="side-label">Nós</span><div class="side-guilds">${sideChips(ours)}</div></div>
-      <span class="side-vs">×</span>
-      <div class="side side-theirs"><span class="side-label">Eles</span><div class="side-guilds">${sideChips(theirs)}</div></div>
-    </div>
-    <div class="kpis">
-      <div class="kpi kpi-score tone-${verdict.tone}"><span class="kpi-label">Placar</span><b>${kills} × ${deaths}</b><span class="kpi-sub">${esc(verdict.text)}</span></div>
-      <div class="kpi"><span class="kpi-label">Execução dos drops</span>${ring(graded ? good / graded : null, 'sm')}<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado ou fora da visão não conta contra ninguém.">${good} de ${graded} certas${excused ? ` · ${excused} dispensadas` : ''}</span></div>
-      <div class="kpi"><span class="kpi-label">Fases</span><b>${phases.length}</b><span class="kpi-sub kinds-line">${kinds}</span></div>
-      <div class="kpi"><span class="kpi-label">Jogadores</span><b>${ours.length} × ${theirs.length}</b><span class="kpi-sub">nós × eles</span></div>
-      <div class="kpi"><span class="kpi-label">Cobertura</span><b>${pct(coverage)}</b><span class="kpi-sub">${count(b.recorders.length, 'gravador', 'gravadores')}: ${esc(b.recorders.map((r) => r.name).join(', '))}</span></div>
+    <div class="matchup-band">
+      <p class="eyebrow">${b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)} · ${duration(b.durationSeconds)}</p>
+      <div class="matchup" style="--cols:minmax(0,${Math.max(1, alliancesOf(ours).length)}fr) auto minmax(0,${Math.max(1, alliancesOf(theirs).length)}fr)">
+        ${team(ours, 'Nós', 'team-ours')}
+        <div class="vs-badge" aria-label="contra"><span>VS</span></div>
+        ${team(theirs, 'Eles', 'team-theirs')}
+      </div>
+      <div class="kpis">
+        <div class="kpi kpi-score tone-${verdict.tone}"><span class="kpi-label">Placar</span><b>${kills} <i>×</i> ${deaths}</b><span class="kpi-sub">${esc(verdict.text)}</span></div>
+        <div class="kpi"><span class="kpi-label">Execução dos drops</span><div class="kpi-row">${ring(graded ? good / graded : null, 'sm')}<span class="kpi-sub" title="Certo = no tempo, na ordem e no ponto. Em recarga, derrubado ou fora da visão não conta contra ninguém.">${good} de ${graded} certas${excused ? `<br>${excused} dispensadas` : ''}</span></div></div>
+        <div class="kpi"><span class="kpi-label">Fases</span><b>${phases.length}</b><span class="kpi-sub kinds-line">${kinds}</span></div>
+        <div class="kpi"><span class="kpi-label">Cobertura</span><b>${pct(coverage)}</b><span class="kpi-sub">${count(b.recorders.length, 'gravador', 'gravadores')}: ${esc(b.recorders.map((r) => r.name).join(', '))}</span></div>
+      </div>
     </div>
   </header>`
 }
