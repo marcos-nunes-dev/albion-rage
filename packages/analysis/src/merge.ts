@@ -156,16 +156,28 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
 
   // Process every recorder's events interleaved in server-tick order: matches are then found near the
   // end of each key's list and inserts are (almost always) appends, keeping the merge ~linear.
-  const stream: { r: number; event: AlbionEvent & { tick: number } }[] = []
-  for (const segment of segments) {
+  // seg: the segment an event came from. A recorder's segments may overlap (the same stretch uploaded
+  // again, an autosave and a final save): an event matches only occurrences no event of ITS segment
+  // took, so overlapping segments of one recorder collapse like two recorders do, while two equal
+  // events inside one segment stay two.
+  const stream: { r: number; seg: number; event: AlbionEvent & { tick: number } }[] = []
+  segments.forEach((segment, seg) => {
     const r = recorderIndex(segment)
-    for (const event of segment.events) if (event.tick != null) stream.push({ r, event: event as AlbionEvent & { tick: number } })
-  }
+    for (const event of segment.events) if (event.tick != null) stream.push({ r, seg, event: event as AlbionEvent & { tick: number } })
+  })
   stream.sort((a, b) => a.event.tick - b.event.tick)
+  // the recorder's own events (its moves, casts, key signals): the same one from overlapping segments once
+  const ownSeen = new Map<number, Map<string, number>>()
 
-  for (const { r, event } of stream) {
+  for (const { r, seg, event } of stream) {
     inputEvents++
     if (OWN_TYPES.has(event.type)) {
+      const seen = ownSeen.get(r) ?? new Map<string, number>()
+      ownSeen.set(r, seen)
+      const key = `${event.type}|${event.tick}|${JSON.stringify(event)}`
+      const from = seen.get(key)
+      if (from !== undefined && from !== seg) continue
+      seen.set(key, seg)
       const list = own.get(r) ?? []
       list.push({ ...event, t: event.tick, seenBy: [r] })
       own.set(r, list)
@@ -187,7 +199,7 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
       const c = candidates[i] as Occurrence
       if (c.t > tick + ESTIMATED_TOLERANCE_MS) break
       const tolerance = event.tickEstimated || c.event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
-      if (Math.abs(c.t - tick) <= tolerance && !c.seenBy.has(r)) {
+      if (Math.abs(c.t - tick) <= tolerance && !c.segs.has(seg)) {
         match = c
         matchIndex = i
         break
@@ -195,6 +207,7 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     }
     if (match) {
       match.seenBy.add(r)
+      match.segs.add(seg)
       // Prefer a real tick over an estimated one (and keep the list sorted by t).
       if (!event.tickEstimated && match.event.tickEstimated) {
         candidates.splice(matchIndex, 1)
@@ -203,7 +216,7 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
         candidates.splice(firstAt(candidates, tick), 0, match)
       }
     } else {
-      candidates.splice(firstAt(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })
+      candidates.splice(firstAt(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]), segs: new Set([seg]) })
     }
   }
 
@@ -234,7 +247,10 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
 interface Occurrence {
   t: number
   event: AlbionEvent
+  /** Recorders that saw it. */
   seenBy: Set<number>
+  /** Segments that saw it (a recorder's segments may overlap). */
+  segs: Set<number>
 }
 
 /** Identity of an event across recorders (time handled separately). */

@@ -64,6 +64,16 @@ describe('mergeSegments', () => {
     expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(2)
   })
 
+  it("collapses a recorder's overlapping segments (the same stretch uploaded twice, autosave + final save)", () => {
+    const signal = { ts: 1300, tick: 300, type: 'signal', key: 'Q', kind: 'attack' } as unknown as AlbionEvent
+    const once = mergeSegments([segment('A', [hit(100), hit(100), hit(200, 3), signal])])
+    const twice = mergeSegments([segment('A', [hit(100), hit(100), hit(200, 3), signal]), segment('A', [hit(100), hit(200, 3), signal])])
+    expect(twice[0]?.events.filter((e) => e.type === 'health')).toHaveLength(3)
+    expect(twice[0]?.events.length).toBe(once[0]?.events.length)
+    expect(twice[0]?.own.get(0)?.filter((e) => e.type === 'signal')).toHaveLength(1)
+    expect(twice[0]?.recorders).toHaveLength(1)
+  })
+
   it('unions what each recorder alone saw', () => {
     const [battle] = mergeSegments([segment('A', [hit(100), hit(200, 3)]), segment('B', [hit(100), hit(300, 4)])])
     expect(battle?.events.filter((e) => e.type === 'health')).toHaveLength(3)
