@@ -194,6 +194,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   // one number that explains itself: right executions out of all graded ones (not an average of averages)
   const avg = graded ? good / graded : null
   const weaponOf = new Map(b.players.map((p) => [p.name, p.weapon]))
+  const players = new Map(b.players.map((p) => [p.name, p]))
   const ours = b.players.filter((p) => p.friendly)
   const opponents = [...new Set(b.engagements.flatMap((e) => e.opponents))]
   const coverage = ours.length ? ours.reduce((s, p) => s + p.metrics.coverage, 0) / ours.length : 0
@@ -229,7 +230,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   </div>
 
   <div class="phases">
-    ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, weaponOf)).join('\n')}
+    ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, weaponOf, players)).join('\n')}
   </div>
 
   ${playersTable(ours, tally)}
@@ -451,7 +452,13 @@ function railItem(p: PhaseReport, id: string, left: number, row: number): string
 
 // --- phases --------------------------------------------------------------------------------
 
-function renderPhase(p: PhaseReport, id: string, index: number, weaponOf: Map<string, string | null>): string {
+function renderPhase(
+  p: PhaseReport,
+  id: string,
+  index: number,
+  weaponOf: Map<string, string | null>,
+  players: Map<string, PlayerReport>,
+): string {
   const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
   const problems = problemChips(p)
   const facts: string[] = []
@@ -501,7 +508,7 @@ function renderPhase(p: PhaseReport, id: string, index: number, weaponOf: Map<st
   </summary>
   <div class="phase-body">
     ${p.attack ? renderAttack(p.attack, id, weaponOf) : ''}
-    ${p.defense ? renderDefense(p.defense, id) : ''}
+    ${p.defense ? renderDefense(p.defense, id, players) : ''}
   </div>
 </details>`
 }
@@ -589,7 +596,7 @@ function enemyDefenseLine(a: AttackReport): string {
   return `<div class="order-line"><span class="label">Defesas inimigas</span>${a.enemyDefenses.map(item).join('')}<span class="hint">verde = queimada antes (isca funcionou) · vermelho = ativa quando o drop caiu</span></div>`
 }
 
-function renderDefense(d: DefenseReport, id: string): string {
+function renderDefense(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
   const groups = d.groups
     .filter((g) => d.players.some((p) => p.role === g.role))
     .map((g) => `<span class="badge tone-${g.ok ? 'good' : 'warn'}">${esc(g.label)}: ${g.together}/${g.required} juntos</span>`)
@@ -598,7 +605,8 @@ function renderDefense(d: DefenseReport, id: string): string {
   if (!d.players.length) {
     return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido</div>
     ${survivalTable(d)}
-    <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>`
+    <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>
+    ${enemyAttackSection(d, id, players)}`
   }
   const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
@@ -614,7 +622,86 @@ function renderDefense(d: DefenseReport, id: string): string {
     <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>${FILTER_EMPTY}</div>
-  ${survivalTable(d)}`
+  ${survivalTable(d)}
+  ${enemyAttackSection(d, id, players)}`
+}
+
+// --- enemy attack ------------------------------------------------------------------------
+
+/** Icons from the game's render service (allowed by the site's CSP). */
+const RENDER = 'https://render.albiononline.com/v1/'
+const iconImg = (kind: 'item' | 'spell', id: string, size: number) =>
+  `<img class="game-icon" src="${RENDER}${kind}/${encodeURIComponent(id)}.png?size=${size * 2}" width="${size}" height="${size}" alt="" loading="lazy">`
+
+/** In-game key of a spell in the player's seen loadout (child spells match their parent). */
+function keyOf(player: PlayerReport | undefined, spell: string): string | null {
+  for (const [key, base] of Object.entries(player?.loadout ?? {})) if (spell === base || spell.startsWith(`${base}_`)) return key
+  return null
+}
+
+function whoCell(name: string, guild: string | null, players: Map<string, PlayerReport>): string {
+  const p = players.get(name)
+  return `<span class="who">${p?.weaponId ? iconImg('item', p.weaponId, 26) : ''}<span><b>${esc(name)}</b>${guild ? `<span class="sub">${esc(guild)}</span>` : ''}</span></span>`
+}
+
+function skillCell(name: string, spell: string, players: Map<string, PlayerReport>): string {
+  if (!spell) return '—'
+  const key = keyOf(players.get(name), spell)
+  return `<span class="skill">${iconImg('spell', spell, 22)}${key ? `<kbd>${esc(key)}</kbd>` : ''}<span>${esc(spellName(spell))}</span></span>`
+}
+
+const dmg = (v: number) => (v ? v.toLocaleString('pt-BR') : '—')
+
+/** The enemy's side of the engage: order their skills landed, who dealt the damage, what killed, where. */
+function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
+  const a = d.enemyAttack
+  if (!a || (!a.sequence.length && !a.deaths.length)) return ''
+  const sequence = a.sequence
+    .map(
+      (e, i) => `<tr><td class="num dim">${i + 1}</td><td class="num mono">${signed(e.offsetMs)}</td>
+        <td>${whoCell(e.name, e.guild, players)}</td><td>${skillCell(e.name, e.spell, players)}</td>
+        <td class="num">${dmg(e.damage)}</td><td class="num">${e.allies || '—'}</td></tr>`,
+    )
+    .join('')
+  const byEnemy = a.byEnemy
+    .slice(0, 12)
+    .map(
+      (e) => `<tr><td>${whoCell(e.name, e.guild, players)}</td><td class="num">${dmg(e.damage)}</td><td class="num">${e.kills || '—'}</td>
+        <td>${e.spells.map((s) => `<div class="skill-line">${skillCell(e.name, s.spell, players)} <span class="dim">${dmg(s.damage)}</span></div>`).join('')}</td></tr>`,
+    )
+    .join('')
+  const deaths = a.deaths
+    .map(
+      (
+        x,
+      ) => `<li${rowAttrs(x.name, 3)}><div class="death-head">${whoCell(x.name, null, players)}<span class="badge tone-bad">Morreu ${signed(x.offsetMs)}</span>${x.by ? `<span class="dim">por <b>${esc(x.by)}</b></span>` : ''}</div>
+        ${
+          x.sources.length
+            ? `<div class="death-sources">${x.sources.map((s) => `<div class="skill-line">${skillCell(s.name, s.spell, players)} <span class="dim">de ${esc(s.name)} · ${dmg(s.damage)}</span></div>`).join('')}</div>`
+            : '<div class="sub">o dano que matou não chegou a nenhum gravador (longe de quem gravava)</div>'
+        }</li>`,
+    )
+    .join('')
+  const unseen = a.sequence.filter((e) => !e.damage).length
+  return `<details class="enemy-attack"><summary>Ataque inimigo <span class="hint">${a.sequence.length} skills em ordem · ${a.byEnemy.length} inimigos causaram dano · ${a.deaths.length} mortes</span></summary>
+  <div class="enemy-attack-grid">
+    <figure class="panel-inset"><figcaption>Ordem em que as skills caíram <span class="hint">0 = início do engage${unseen ? ` · dano — = cast visto, acerto fora da visão do gravador` : ''}</span></figcaption>
+      <div class="table-scroll"><table class="grid-table compact">
+        <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Inimigo</th><th>Skill</th><th class="num">Dano</th><th class="num">Aliados</th></tr></thead>
+        <tbody>${sequence}</tbody></table></div></figure>
+    <figure class="panel-inset"><figcaption>Onde caiu <span class="hint">números = ordem das skills · setas = puxões em aliados · linha = quem gravou</span></figcaption>
+      <div class="chart chart-enemy-map" data-chart="enemyMap" data-phase="${id}" role="img" aria-label="Mapa do ataque inimigo"></div></figure>
+  </div>
+  ${
+    byEnemy
+      ? `<figure class="panel-inset"><figcaption>Quem causou o dano <span class="hint">dano em aliados visto pelos gravadores</span></figcaption>
+    <div class="table-scroll"><table class="grid-table compact">
+      <thead><tr><th>Inimigo</th><th class="num">Dano</th><th class="num">Abates</th><th>Skills principais</th></tr></thead>
+      <tbody>${byEnemy}</tbody></table></div></figure>`
+      : ''
+  }
+  ${deaths ? `<figure class="panel-inset"><figcaption>O que matou cada aliado <span class="hint">dano recebido nos 6s antes da morte</span></figcaption><ul class="deaths">${deaths}</ul></figure>` : ''}
+</details>`
 }
 
 const SURVIVAL_COLUMNS: { kind: string; label: string }[] = [

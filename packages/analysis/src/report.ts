@@ -8,6 +8,7 @@ import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from
 import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
+import type { EnemyAttack } from './enemy-attack'
 import {
   type AttackStatus,
   blameLateGroups,
@@ -183,6 +184,16 @@ export interface DefenseReport {
     /** When they went down (relative to the engage) and who did it. Absent in older reports. */
     fall?: { offsetMs: number; type: 'death' | 'knockdown'; by: string | null } | null
   }[]
+  /** The enemy's side of the engage (offsets relative to its start). Absent in older reports. */
+  enemyAttack?: {
+    sequence: { name: string; guild: string; spell: string; offsetMs: number; damage: number; allies: number; aim: Vec2 | null }[]
+    byEnemy: { name: string; guild: string; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
+    deaths: { name: string; offsetMs: number; by: string | null; sources: { name: string; spell: string; damage: number }[] }[]
+    map: {
+      recorders: { name: string; offsetMs: number; position: Vec2 }[]
+      pulls: { name: string; victim: string; spell: string; offsetMs: number; from: Vec2; to: Vec2 }[]
+    }
+  }
 }
 
 export interface BattleAnalysis {
@@ -250,6 +261,39 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     },
     worlds,
     evaluations,
+  }
+}
+
+function enemyAttackReport(a: EnemyAttack, start: number): NonNullable<DefenseReport['enemyAttack']> {
+  const rel = (t: number) => Math.round(t - start)
+  const round = (v: Vec2): Vec2 => [Math.round(v[0] * 10) / 10, Math.round(v[1] * 10) / 10]
+  return {
+    sequence: a.sequence.map((e) => ({
+      name: e.player.name,
+      guild: e.player.guild,
+      spell: e.spell,
+      offsetMs: rel(e.t),
+      damage: Math.round(e.damage),
+      allies: e.allies,
+      aim: e.aim ? round(e.aim) : null,
+    })),
+    byEnemy: a.byEnemy.map((e) => ({
+      name: e.player.name,
+      guild: e.player.guild,
+      damage: Math.round(e.damage),
+      kills: e.kills,
+      spells: e.spells.map((s) => ({ spell: s.spell, damage: Math.round(s.damage) })),
+    })),
+    deaths: a.deaths.map((d) => ({
+      name: d.name,
+      offsetMs: rel(d.t),
+      by: d.by,
+      sources: d.sources.map((s) => ({ ...s, damage: Math.round(s.damage) })),
+    })),
+    map: {
+      recorders: a.map.recorders.map((r) => ({ name: r.name, offsetMs: rel(r.t), position: round(r.position) })),
+      pulls: a.map.pulls.map(({ t, from, to, ...p }) => ({ ...p, offsetMs: rel(t), from: round(from), to: round(to) })),
+    },
   }
 }
 
@@ -455,6 +499,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         died: s.died,
         fall: s.fall ? { offsetMs: Math.round(s.fall.t - defense.enemyStart), type: s.fall.type, by: s.fall.by } : null,
       })),
+      enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart),
     },
   }
 }

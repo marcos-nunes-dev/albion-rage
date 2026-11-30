@@ -147,8 +147,9 @@ export function createGameData(raw: RawGameData): GameData {
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     spellLabel: (name) => {
       const names = raw.spellNames ?? {}
-      // FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE, DIVINE_JUMP_COOLDOWN_REDUCTION -> DIVINE_JUMP
-      for (let key = name; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
+      if (name === 'AUTO_ATTACK') return 'Ataque básico'
+      // FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE, DIVINE_JUMP_COOLDOWN_REDUCTION -> DIVINE_JUMP, REFLECTAREA#CHANNEL -> REFLECTAREA
+      for (let key = name.split('#')[0] as string; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
         const label = names[key]
         if (label) return label
       }

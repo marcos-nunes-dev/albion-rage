@@ -181,6 +181,40 @@ export const CLIENT_JS = String.raw`
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }
 
+  // Where the enemy engage landed: skill aim points numbered in order, pulls on our players
+  // (arrows), our recorders' path. World coordinates, square, centered on the action.
+  function enemyMap(el, phase, t) {
+    const a = phase.defense.enemyAttack;
+    if (!a) return 'Sem dados do ataque inimigo.';
+    const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => x.e.aim);
+    const pts = aims.map((x) => x.e.aim).concat(a.map.pulls.flatMap((p) => [p.from, p.to])).concat(a.map.recorders.map((r) => r.position));
+    if (!pts.length) return 'Nenhuma posição vista neste engage.';
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const half = Math.max(8, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2) + 3;
+    const span = Math.max(1, Math.max(...a.sequence.map((e) => e.offsetMs), 1));
+    const byRecorder = new Map();
+    for (const r of a.map.recorders) { if (!byRecorder.has(r.name)) byRecorder.set(r.name, []); byRecorder.get(r.name).push(r); }
+    return Object.assign(base(t), {
+      grid: { left: 10, right: 10, top: 10, bottom: 10, containLabel: false },
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
+      xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
+      yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
+      series: [...byRecorder].map(([name, list]) => ({
+        type: 'line', data: list.map((r) => ({ value: r.position, tip: '<b>' + h(name) + '</b> (gravando) · ' + fmtMs(r.offsetMs) })),
+        showSymbol: false, lineStyle: { color: t.accent, width: 2, opacity: 0.8 }, z: 2,
+      })).concat([
+        { type: 'lines', coordinateSystem: 'cartesian2d', z: 3, symbol: ['none', 'arrow'], symbolSize: 8,
+          lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
+          data: a.map.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
+        { type: 'scatter', z: 4, symbolSize: 18,
+          data: aims.map(({ e, i }) => ({ value: e.aim, tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano em ' + e.allies + ' aliado(s)' : '')], e.guild),
+            itemStyle: { color: t.taken, opacity: 0.35 + 0.65 * (1 - Math.max(0, e.offsetMs) / span), borderColor: e.damage ? t.bad : t.inset, borderWidth: e.damage ? 2 : 1 },
+            label: { show: true, formatter: String(i + 1), color: t.text, fontSize: 10, fontWeight: 600 } })) },
+      ]),
+    });
+  }
+
   function radar(el, phase, t) {
     const a = phase.attack;
     if (!a.reference) return 'Sem posições de mira neste drop.';
@@ -221,7 +255,7 @@ export const CLIENT_JS = String.raw`
     });
   }
 
-  const BUILDERS = { rhythm, timeline, defense, radar };
+  const BUILDERS = { rhythm, timeline, defense, radar, enemyMap };
 
   function render() {
     for (const c of charts.splice(0)) c.dispose();
@@ -245,7 +279,7 @@ export const CLIENT_JS = String.raw`
   const scheduleRender = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(render); };
 
   // Charts inside collapsed phases are drawn when opened.
-  for (const d of document.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
+  for (const d of document.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
   window.addEventListener('resize', () => charts.forEach((c) => c.resize()));
 
   const saved = (() => { try { return localStorage.getItem('ang-theme'); } catch { return null; } })();

@@ -10,6 +10,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
+import { type EnemyAttack, enemyAttack } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { covered, dropSpells, isDropSpell, type Player, positionAt, type World } from './world'
 
@@ -126,6 +127,8 @@ export interface DefenseEvaluation {
   results: DefenseResult[]
   groups: { role: string; label: string; required: number; together: number; ok: boolean }[]
   survival: SurvivalEntry[]
+  /** The enemy's side of the engage: order, damage, what killed our dead, where. */
+  attack: EnemyAttack
 }
 
 export interface PhaseEvaluation {
@@ -609,6 +612,7 @@ function evaluateDefense(
     results,
     groups,
     survival: survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY),
+    attack: enemyAttack(burst, world, gd, Math.min(burst.end + 6000, nextEnemyStart ?? Number.POSITIVE_INFINITY)),
   }
 }
 

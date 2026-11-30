@@ -42,7 +42,13 @@ function player(name: string, friendly: boolean, e: number) {
 }
 type P = ReturnType<typeof player>
 
-function world(opts: { enemies: P[]; allies: P[]; casts: [P, number, number][]; deaths?: [P, number][]; hits?: [P, P, number][] }): World {
+function world(opts: {
+  enemies: P[]
+  allies: P[]
+  casts: [P, number, number][]
+  deaths?: [P, number][]
+  hits?: [P, P, number, number?][]
+}): World {
   const players = new Map([...opts.enemies, ...opts.allies].map((p) => [p.name, p]))
   const spellsByPlayer = new Map<string, unknown[]>()
   for (const [p, t, s] of opts.casts) {
@@ -54,13 +60,15 @@ function world(opts: { enemies: P[]; allies: P[]; casts: [P, number, number][]; 
     players,
     spellsByPlayer,
     casts: [],
-    hits: (opts.hits ?? []).map(([causer, target, t]) => ({
+    positions: new Map(),
+    pushes: [],
+    hits: (opts.hits ?? []).map(([causer, target, t, s = 2]) => ({
       t,
       change: -500,
       target: 0,
       causerEntity: { kind: 'player', player: causer },
       targetEntity: { kind: 'player', player: target },
-      spellInfo: spell(2),
+      spellInfo: spell(s),
       origin: 'spell',
     })),
     marks: (opts.deaths ?? []).map(([p, t]) => ({
@@ -148,6 +156,41 @@ describe('enemy engages', () => {
     expect(potions(a1)).toBe(0)
     // a3 drank 14 s after the engage: late, but still the reaction to it
     expect(potions(a3)).toBe(1)
+  })
+})
+
+describe('enemy attack breakdown', () => {
+  it('lists the skills in the order they landed and what killed each of our dead', () => {
+    const casts: [P, number, number][] = drop(10_000)
+    // the drop's FROST_ULTIMATE (spell 1) of e2 and e1 lands; e3 and e4 are only seen casting
+    const hits: [P, P, number, number][] = [
+      [e2, a1, 10_500, 1],
+      [e1, a1, 10_900, 1],
+      [e1, a2, 11_000, 1],
+    ]
+    const w = world({ enemies, allies, casts, hits, deaths: [[a1, 11_200]] })
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const a = ev?.defense?.attack
+    // landed skills at their first hit, the casts with no hit seen at their cast time
+    expect(a?.sequence.map((e) => [e.player.name, e.t, e.damage, e.allies])).toEqual([
+      ['e2', 10_500, 500, 1],
+      ['e3', 10_600, 0, 0],
+      ['e1', 10_900, 1000, 2],
+      ['e4', 10_900, 0, 0],
+    ])
+    expect(a?.byEnemy.map((e) => [e.player.name, e.damage])).toEqual([
+      ['e1', 1000],
+      ['e2', 500],
+    ])
+    expect(a?.deaths.map((d) => [d.name, d.sources.map((s) => [s.name, s.damage])])).toEqual([
+      [
+        'a1',
+        [
+          ['e2', 500],
+          ['e1', 500],
+        ],
+      ],
+    ])
   })
 })
 

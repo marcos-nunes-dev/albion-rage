@@ -172,6 +172,22 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .bar-val{position:relative}
 .grid-table.compact td{padding:6px 10px}
 .survival{margin-top:18px}
+.enemy-attack{margin-top:6px}
+.enemy-attack>summary{cursor:pointer;list-style:none;font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);padding:10px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.enemy-attack>summary::-webkit-details-marker{display:none}
+.enemy-attack>summary::before{content:'▸';color:var(--text-3);transition:transform .12s}
+.enemy-attack[open]>summary::before{transform:rotate(90deg)}
+.enemy-attack-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+@media (max-width:860px){.enemy-attack-grid{grid-template-columns:minmax(0,1fr)}}
+.chart-enemy-map{aspect-ratio:1;max-height:420px;width:100%;margin:0 auto}
+.game-icon{flex:none;border-radius:4px;background:var(--surface)}
+.who,.skill{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
+.skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
+.skill-line{margin:2px 0}
+.deaths{list-style:none;margin:0;padding:0 0 8px;display:grid;gap:10px}
+.death-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.death-sources{margin:4px 0 0 32px}
 .used{color:var(--good);font-weight:600}
 
 .callout{border-radius:8px;padding:12px 16px;margin:0 0 22px;font-size:14px;background:color-mix(in oklch,var(--tone) 12%,var(--surface));color:var(--text)}
