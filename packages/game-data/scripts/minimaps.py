@@ -171,11 +171,11 @@ def stamp_collision(grid, origin, tiles, items, bx, bz, bdeg):
 
 # Tiles named for what they are, drawn over the terrain: kind -> name pattern
 # (roads: the biomes' road and street overlays; Avalon's ROADS_* tiles are its whole ground)
-FEATURES = {'road': re.compile(r'_ROAD_(ROAD|STREET)'), 'water': re.compile(r'^(?!.*PUDDLE).*(WATER|RIVER|LAKE|POND)')}
+FEATURES = {'road': re.compile(r'_ROAD_(ROAD|STREET)')}
 
 
 def stamp_features(layers, origin, tiles, items, bx, bz, bdeg):
-    """Marks the footprint of road and water tiles (see FEATURES) in layers."""
+    """Marks the footprint of road tiles (see FEATURES) in layers."""
 
     def tile(name, wx, wz, deg):
         for kind, pattern in FEATURES.items():
@@ -197,39 +197,48 @@ def template_items(x, active):
 
 # The terrain textures are data, one code per channel and square meter:
 #   green: height, in steps of 4 around 129 (the zone's base level); 153 = the mountains around the zone;
-#   blue: 8 = flat ground, any other value an edge (cliff, slope, wall; 205 the steepest);
-#   red: what stands there: 106/115 buildings and walls, 16 fortification ground, 41/49 small obstacles.
+#   blue: 8 = flat ground, any other value an edge (cliff, slope, rock; 205 the steepest);
+#   red: what is there: 41/49 water (rivers, lakes, puddles: the lowest ground), 106/115 buildings and
+#   walls, 16 fortification ground.
 FLAT, WALL_EDGE, OUTSIDE = 8, 205, 153
-BUILDINGS, FORT_GROUND, OBSTACLES = (106, 115), 16, (41, 49)
+WATER, BUILDINGS, FORT_GROUND = (41, 49), (106, 115), 16
 
 
 def rgb(h):
     return np.array([int(h[i : i + 2], 16) for i in (1, 3, 5)], dtype=float)
 
 
-# The site's dark palette: ground by height (low to high), edges, buildings, obstacles, road, water
-LOW, HIGH, OUTSIDE_C = rgb('#1b2128'), rgb('#3b4250'), rgb('#111418')
-EDGE_SOFT, EDGE_WALL = rgb('#6f7f99'), rgb('#a9bbd6')
-BUILDING_C, FORT_C = rgb('#c8aa6e'), rgb('#6e5f45')
-OBSTACLE_C = rgb('#56705a')
-ROAD_C, WATER_C = rgb('#7a6545'), rgb('#2f5f93')
+# The game's minimap style: walkable ground light (the biome's color, lighter when higher), rocks and
+# cliffs dark, water blue, roads salmon, buildings grey; the mountains around the zone darkest.
+# Biome (the cluster file's third field) -> ground low, ground high, rocks and cliffs
+BIOMES = {
+    'MN': ('#bdb9d6', '#e4e2f2', '#4b4766'),  # mountain: snow
+    'FR': ('#9db488', '#c4d6aa', '#3c4a34'),  # forest
+    'SW': ('#8e9f88', '#b3c2a8', '#343e30'),  # swamp
+    'ST': ('#cdb98e', '#e8d8b0', '#65553b'),  # steppe
+    'HL': ('#b2b78c', '#d3d6ae', '#4a4d34'),  # highland
+}
+DEFAULT_BIOME = ('#b6b8c2', '#dadce2', '#464852')
+OUTSIDE_C, WATER_C, ROAD_C = rgb('#2a2e38'), rgb('#3a78b4'), rgb('#e3aa8c')
+BUILDING_C, FORT_C = rgb('#8d8c93'), rgb('#aaa497')
 
 
-def colorize(R, G, B, road, water):
+def colorize(R, G, B, road, biome):
+    low, high, rock = (rgb(c) for c in BIOMES.get(biome, DEFAULT_BIOME))
     level = np.clip((G.astype(float) - 121) / 28, 0, 1)[..., None]  # walkable heights 121..149
-    out = LOW * (1 - level) + HIGH * level
-    out[G >= OUTSIDE] = OUTSIDE_C
-    out[road] = out[road] * 0.3 + ROAD_C * 0.7
-    out[water] = WATER_C
-    out[(B != FLAT) & (B != 0)] = EDGE_SOFT
-    out[B == WALL_EDGE] = EDGE_WALL
+    out = low * (1 - level) + high * level
+    edge = (B != FLAT) & (B != 0)
+    out[edge] = rock
+    out[B == WALL_EDGE] = rock * 0.85
+    out[road & ~edge] = ROAD_C
+    out[np.isin(R, WATER)] = WATER_C
     out[R == FORT_GROUND] = FORT_C
-    out[np.isin(R, OBSTACLES)] = OBSTACLE_C
     out[np.isin(R, BUILDINGS)] = BUILDING_C
+    out[G >= OUTSIDE] = OUTSIDE_C
     return out
 
 
-def zone(cluster_file, tex, tiles, templates):
+def zone(cluster_file, tex, tiles, templates, biome=None):
     cl = decrypt(cluster_file)
     head = attrs(re.match(r'<cluster ([^>]*)>', cl).group(1))
     origin, size = vec(head['origin']), vec(head['size'])
@@ -274,13 +283,20 @@ def zone(cluster_file, tex, tiles, templates):
     g = grid[::-1]
     wall, rock = ((g >> WALL_BIT) & 1) == 1, ((g >> ROCK_BIT) & 1) == 1
     hole = np.zeros_like(data)
-    hole[..., 0] = np.where(rock & ~wall, OBSTACLES[1], 0)
+    hole[..., 0] = 0
     # height: the nearest textured square's (outside the zone stays outside, the inside stays ground)
     near = distance_transform_edt(~have, return_distances=False, return_indices=True)
     hole[..., 1] = data[..., 1][near[0], near[1]]
-    hole[..., 2] = np.where(wall, WALL_EDGE, FLAT)
+    hole[..., 2] = np.where(wall, WALL_EDGE, np.where(rock, 32, FLAT))  # rocks drawn as an edge
     data[~have] = hole[~have]
-    img = colorize(data[..., 0], data[..., 1], data[..., 2], layers['road'][::-1], layers['water'][::-1])
+    img = colorize(data[..., 0], data[..., 1], data[..., 2], layers['road'][::-1], biome)
+    # past the minimap's bounds (what the game's own map shows): the mountains around the zone
+    if 'minimapBoundsMin' in head:
+        lo, hi = vec(head['minimapBoundsMin']), vec(head['minimapBoundsMax'])
+        x = origin[0] + np.arange(W) + 0.5
+        z = origin[1] + (H - np.arange(H)) - 0.5
+        inside = ((x >= lo[0]) & (x <= hi[0]))[None, :] & ((z >= lo[1]) & (z <= hi[1]))[:, None]
+        img[~inside] = OUTSIDE_C
     out = Image.fromarray(img.astype(np.uint8)).quantize(colors=32, method=Image.Quantize.MEDIANCUT)
     return out, [origin[0], origin[1], size[0], size[1]]
 
@@ -297,7 +313,8 @@ def main():
     for f in files:
         cid = f.split('_')[0]
         try:
-            r = zone(os.path.join(GD, 'cluster', f), tex, tiles, templates)
+            parts = f.split('_')
+            r = zone(os.path.join(GD, 'cluster', f), tex, tiles, templates, parts[2] if len(parts) > 2 else None)
         except Exception as e:  # one broken zone does not stop the rest
             print('ERRO', cid, e, flush=True)
             continue
