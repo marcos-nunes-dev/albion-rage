@@ -536,6 +536,9 @@ function evaluateDefense(
 ): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
+  // one period for everything this engage did to us (damage, deaths, potions, the enemy's side):
+  // from just before it to a few seconds after, cut where the next enemy engage starts
+  const until = Math.min(burst.end + ENGAGE_AFTER_MS, nextEnemyStart ?? Number.POSITIVE_INFINITY)
   const results: DefenseResult[] = []
 
   for (const p of present) {
@@ -594,7 +597,7 @@ function evaluateDefense(
   const hitOurs = new Set<string>()
   let damageTaken = 0
   for (const h of world.hits) {
-    if (h.t < start - 500 || h.t > burst.end + 1500 || h.change >= 0) continue
+    if (h.t < start - ENGAGE_BEFORE_MS || h.t > until || h.change >= 0) continue
     if (
       h.targetEntity?.kind === 'player' &&
       h.targetEntity.player.friendly &&
@@ -614,9 +617,14 @@ function evaluateDefense(
     results,
     groups,
     survival: survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY),
-    attack: enemyAttack(burst, world, gd, Math.min(burst.end + 6000, nextEnemyStart ?? Number.POSITIVE_INFINITY)),
+    attack: enemyAttack(burst, world, gd, until),
   }
 }
+
+/** An engage's effects on us: from this long before it starts… */
+const ENGAGE_BEFORE_MS = 1000
+/** …to this long after it ends (unless the next enemy engage starts first). */
+const ENGAGE_AFTER_MS = 6000
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000
@@ -654,12 +662,12 @@ const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5:
 
 function survival(burst: Burst, present: Player[], world: World, comp: Comp, next: number): SurvivalEntry[] {
   const from = burst.start - 2000
-  const to = Math.min(burst.end + 6000, next)
+  const to = Math.min(burst.end + ENGAGE_AFTER_MS, next)
   // Potions are drunk when the health is already low, often well after the engage: their own window.
   const potionTo = Math.min(burst.end + comp.detection.potionWindowSeconds * 1000, next)
   const damage = new Map<string, number>()
   for (const h of world.hits) {
-    if (h.t < burst.start - 500 || h.t > burst.end + 1500 || h.change >= 0) continue
+    if (h.t < burst.start - ENGAGE_BEFORE_MS || h.t > to || h.change >= 0) continue
     if (h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
     damage.set(h.targetEntity.player.name, (damage.get(h.targetEntity.player.name) ?? 0) - h.change)
