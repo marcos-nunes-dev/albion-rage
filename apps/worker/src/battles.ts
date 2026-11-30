@@ -57,7 +57,10 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
     await db.from('battle_sessions').upsert({ battle_id: battleId, session_id: sessionId, battle_index: index })
     touched.push(battleId as string)
   }
-  for (const id of new Set([...touched, ...(before ?? []).map((r) => r.battle_id as string)])) await refreshSummary(db, id)
+  const previous = new Set((before ?? []).map((r) => r.battle_id as string))
+  const changed = [...touched.filter((id) => !previous.has(id)), ...[...previous].filter((id) => !touched.includes(id))]
+  if (changed.length) await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed)
+  for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
   return touched
 }
 

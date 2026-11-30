@@ -42,6 +42,9 @@ async function main() {
       }
       const refreshed = await refreshAfterDeletes(db)
       if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
+      // sessions left open (caller crashed or forgot) close after 12 h quiet
+      const { data: closed } = await db.rpc('close_stale_sessions')
+      if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
     } catch (error) {
       console.error(`falha: ${(error as Error).message}`)
     }

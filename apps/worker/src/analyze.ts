@@ -41,6 +41,8 @@ export async function analyzeSession(
   sessionId: string,
 ): Promise<AnalyzeOutcome> {
   const outcome: AnalyzeOutcome = { sessionId, recordings: 0, battles: 0, rejected: 0, badFiles: 0, publicBattles: 0, error: null }
+  // counted before analyzing: a session that crashes the worker (memory, time) is not retried forever
+  await db.rpc('begin_analysis', { p_session: sessionId })
   try {
     const { data: session, error } = await db
       .from('sessions')
@@ -71,6 +73,7 @@ export async function analyzeSession(
       generated_at: latest(lastUploadAt, session.roles_at) ?? new Date().toISOString(),
       analysis_version: ANALYSIS_VERSION,
       error: null,
+      attempts: 0,
     })
     if (saveError) throw new Error(saveError.message)
     outcome.publicBattles = (await linkBattles(db, sessionId, report)).length
@@ -80,14 +83,20 @@ export async function analyzeSession(
     // session (no readable file, no comp) is marked so it is not re-analyzed until something changes.
     const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
     if (!transient) {
-      await db
-        .from('reports')
-        .upsert({ session_id: sessionId, error: outcome.error, generated_at: new Date().toISOString(), analysis_version: ANALYSIS_VERSION })
+      await db.from('reports').upsert({
+        session_id: sessionId,
+        error: outcome.error,
+        generated_at: new Date().toISOString(),
+        analysis_version: ANALYSIS_VERSION,
+        attempts: 0,
+      })
     }
   }
   return outcome
 }
 
+/** A recording inflated past this is refused (hours of ZvZ are well under it). */
+const MAX_INFLATED_BYTES = 400 * 1024 * 1024
 /** Rows per page when listing recordings (the API returns at most 1000 per request). */
 const PAGE = 1000
 /** Downloaded files kept in memory, by path + upload time: a session's files are read again for its battles. */
@@ -142,20 +151,25 @@ export async function loadSegments(
   db: SupabaseClient,
   gd: GameData,
   sessionIds: string[],
+  /** Only the recordings of one fight: its map (or none known) and time, with a margin. */
+  fight?: { cluster: string | null; from: string; to: string },
 ): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
-  const rows: { storage_path: string; uploaded_at: string }[] = []
+  const rows: { storage_path: string; uploaded_at: string; session_id: string; user_id: string }[] = []
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db
-      .from('recordings')
-      .select('storage_path, uploaded_at')
-      .in('session_id', sessionIds)
-      .order('storage_path')
-      .range(from, from + PAGE - 1)
+    let query = db.from('recordings').select('storage_path, uploaded_at, session_id, user_id').in('session_id', sessionIds)
+    if (fight) {
+      query = query.lte('start_at', fight.to).gte('end_at', fight.from)
+      if (fight.cluster != null) query = query.or(`cluster.eq.${fight.cluster},cluster.is.null`)
+    }
+    const { data, error } = await query.order('storage_path').range(from, from + PAGE - 1)
     if (error) throw new Error(error.message)
     rows.push(...(data ?? []))
     if ((data ?? []).length < PAGE) break
   }
-  const files = await mapLimit(rows, DOWNLOADS_AT_ONCE, ({ storage_path, uploaded_at }) => download(db, storage_path, uploaded_at))
+  // a row points only into its own session/user folder (the database checks it too)
+  const files = await mapLimit(rows, DOWNLOADS_AT_ONCE, ({ storage_path, uploaded_at, session_id, user_id }) =>
+    storage_path.startsWith(`${session_id}/${user_id}/`) ? download(db, storage_path, uploaded_at) : Promise.resolve(null),
+  )
   const segments: RecordingSegment[] = []
   let rejected = 0
   let badFiles = 0
@@ -165,7 +179,10 @@ export async function loadSegments(
       continue
     }
     try {
-      const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8')
+      // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
+      const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes).toString(
+        'utf8',
+      )
       const parsed = parseSegment(text, gd)
       rejected += parsed.rejected
       segments.push(parsed.segment)
@@ -193,7 +210,8 @@ export function sessionComp(value: unknown): Comp | null {
  */
 /** `only`: these sessions alone (tests share the local database with real sessions). */
 export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>, only?: string[]): Promise<AnalyzeOutcome[]> {
-  const { data, error } = await db.rpc('sessions_to_analyze', { p_version: ANALYSIS_VERSION })
+  // uploads still landing wait 30 s (one analysis per burst); `only` (tests) analyzes at once
+  const { data, error } = await db.rpc('sessions_to_analyze', { p_version: ANALYSIS_VERSION, p_quiet: only ? '0 seconds' : '30 seconds' })
   if (error) throw new Error(error.message)
   const out: AnalyzeOutcome[] = []
   for (const { session_id } of (data ?? []) as { session_id: string }[]) {

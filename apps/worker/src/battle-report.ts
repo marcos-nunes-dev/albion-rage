@@ -80,6 +80,8 @@ export async function buildBattleReport(
   battleId: string,
 ): Promise<BattleOutcome> {
   const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], error: null }
+  // counted before building: a battle that crashes the worker is not retried forever
+  await db.rpc('begin_battle_rebuild', { p_battle: battleId })
   try {
     const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
     const { data: links, error } = await db
@@ -120,7 +122,7 @@ export async function buildBattleReport(
       // only protected/deleted sessions: no public report
       await db
         .from('battles')
-        .update({ report: null, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString() })
+        .update({ report: null, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
         .eq('id', battleId)
       return outcome
     }
@@ -146,13 +148,21 @@ export async function buildBattleReport(
       guilds: keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2)),
     }
 
+    const margin = 5 * 60_000
     const { segments } = await loadSegments(
       db,
       gd,
       open.map((s) => s.id),
+      battle
+        ? {
+            cluster: battle.cluster ?? null,
+            from: new Date(Date.parse(battle.start_at) - margin).toISOString(),
+            to: new Date(Date.parse(battle.end_at) + margin).toISOString(),
+          }
+        : undefined,
     )
     if (!segments.length) throw new Error('nenhuma gravação legível')
-    const { report } = analyzeBattles(onePerRecorder(segments), gd, comp, {
+    const { report } = analyzeBattles(segments, gd, comp, {
       callers: byName(ours.items.map((s) => s.callers)),
       defenseCallers: byName(ours.items.map((s) => s.defenseCallers)),
       enemyCallers: byName(others.map((s) => s.callers)),
@@ -172,7 +182,13 @@ export async function buildBattleReport(
     outcome.side = keys.map((k) => k.slice(2))
     await db
       .from('battles')
-      .update({ report: consolidated, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString() })
+      .update({
+        report: consolidated,
+        report_error: null,
+        report_version: ANALYSIS_VERSION,
+        report_at: new Date().toISOString(),
+        attempts: 0,
+      })
       .eq('id', battleId)
   } catch (error) {
     outcome.error = (error as Error).message
@@ -180,7 +196,7 @@ export async function buildBattleReport(
     if (!transient)
       await db
         .from('battles')
-        .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString() })
+        .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
         .eq('id', battleId)
   }
   return outcome

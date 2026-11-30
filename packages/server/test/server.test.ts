@@ -188,7 +188,8 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     for (let i = 0; i < 8; i++) await expect(unlockReport(anon, id, `errada${i}`)).rejects.toMatchObject({ code: 'password' })
     // locked: even the right password waits
     await expect(unlockReport(anon, id, 'certa123')).rejects.toThrow(/espere/)
-    await admin.from('session_secrets').update({ locked_until: null }).eq('session_id', id)
+    // the site has its own counter (a stranger on the site cannot lock players out of joining)
+    await admin.from('session_secrets').update({ site_locked_until: null }).eq('session_id', id)
     expect(await unlockReport(anon, id, ' certa123 ')).not.toBeNull()
   })
 
