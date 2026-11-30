@@ -11,7 +11,7 @@ import type { GameData, SpellShape } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
-import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
+import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
 import { between, damages, inFamily } from './util'
@@ -868,9 +868,6 @@ export function areaCenter(shape: SpellShape | null, aim: Vec2 | null, from: Vec
   return [from[0] + (dx / len) * along, from[1] + (dy / len) * along]
 }
 
-/** A caster position seen this close to the cast counts as where they cast from. */
-const CASTER_POSITION_MS = 2000
-
 /** A use's hits count this long after its cast (channels like Arrow Rain keep hitting). */
 const SEQUENCE_HIT_MS = 4000
 
@@ -905,7 +902,7 @@ function dropSequence(burst: Burst, world: World, gd: GameData): DropUse[] {
         enemies,
         victims: [...victims],
         aim: x.cast?.target ?? null,
-        from: trackAt(positions(world).get(x.player.name), x.castT, CASTER_POSITION_MS, CASTER_POSITION_MS),
+        from: castOrigin(world, gd, x.player.name, x.spell, x.castT, x.cast?.target ?? null),
         at: null as Vec2 | null,
       }
     })

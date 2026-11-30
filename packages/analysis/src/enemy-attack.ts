@@ -86,6 +86,22 @@ export function positions(world: World): Map<string, Track> {
   return out
 }
 
+/** A caster position seen this close to the cast counts as where they cast from. */
+const CASTER_POSITION_MS = 2000
+/** Slack over a skill's cast range before a caster position is too far from its aim to be right. */
+const CAST_RANGE_SLACK = 6
+
+/**
+ * Where a player stood when casting (cones and lines start there): the position seen closest to the
+ * cast. A position farther from the aim than the skill can reach is stale (they moved): unknown.
+ */
+export function castOrigin(world: World, gd: GameData, name: string, spell: string, t: number, aim: Vec2 | null): Vec2 | null {
+  const at = trackPositionAt(positions(world).get(name), t, CASTER_POSITION_MS, CASTER_POSITION_MS)
+  const range = gd.spellReach(spell)?.range
+  if (at && aim && range && Math.hypot(aim[0] - at[0], aim[1] - at[1]) > range + CAST_RANGE_SLACK) return null
+  return at
+}
+
 /** The position seen closest to t: up to `beforeMs` before (preferred) or `afterMs` after. */
 export function trackPositionAt(track: Track | undefined, t: number, beforeMs: number, afterMs: number): Vec2 | null {
   if (!track?.length) return null
@@ -166,7 +182,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       if (c.spellInfo && rootOf(e.player, c.spellInfo.name) === e.spell) aim = c.target
     }
     e.aim = aim
-    e.from = trackPositionAt(positions(world).get(e.player.name), e.t, 2000, 2000)
+    e.from = castOrigin(world, gd, e.player.name, e.spell, e.t, aim)
     e.allies = e.targets.size
     e.victims = [...e.targets]
   }
