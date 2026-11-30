@@ -198,6 +198,30 @@ describe('segments', () => {
     expect(segment.events).toEqual(segments[1]?.events)
   })
 
+  it('keeps one presence per character every PRESENCE_STEP_MS when reading a segment', () => {
+    const meta = {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: 'Rec', guid: null, objectId: null },
+      appVersion: 't',
+      gameDataVersion: 't',
+      server: 'srv',
+      cluster: null,
+      start: 0,
+      end: 0,
+      clock: { offset: 0, samples: 0, jitter: 0 },
+      stats: { messages: 0, events: 0, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    }
+    const presence = (ts: number, objectId: number): AlbionEvent => ({ ts, tick: ts, type: 'presence', objectId })
+    const events = [presence(0, 7), presence(100, 7), presence(200, 8), presence(600, 7), presence(700, 7)]
+    const { segment: parsed } = parseSegment(serializeSegment({ meta, events, raw: [] } as never), gd)
+    expect(parsed.events.map((e) => [e.ts, (e as { objectId: number }).objectId])).toEqual([
+      [0, 7],
+      [200, 8],
+      [600, 7],
+    ])
+  })
+
   it('estimates ticks for events that do not carry one', () => {
     const events: AlbionEvent[] = [
       { ts: 2000, tick: 1000, type: 'timeSync' },

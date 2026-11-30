@@ -190,6 +190,9 @@ export function serializeSegment(segment: RecordingSegment): string {
   return `${lines.join('\n')}\n`
 }
 
+/** At most one presence event per character in this long (see parseSegment). */
+export const PRESENCE_STEP_MS = 500
+
 export interface ParsedSegment {
   segment: RecordingSegment
   /** Events dropped because they failed validation (uploads are never trusted). */
@@ -206,11 +209,23 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
   const events: AlbionEvent[] = []
   const raw: RawMessage[] = []
   let rejected = 0
+  const lastPresence = new Map<number, number>()
   for (const line of lines.slice(1)) {
     const item = fromJson<{ e?: AlbionEvent; r?: RawMessage }>(line)
     if (item.e) {
-      if (validateEvent(item.e, gd) === null) events.push(item.e)
-      else rejected++
+      if (validateEvent(item.e, gd) !== null) {
+        rejected++
+        continue
+      }
+      // Presence (any visible character moved) comes many times a second per character and is most
+      // of a recording; it only says "seen at t" (coverage, in 3 s windows): one per PRESENCE_STEP_MS
+      // is all the analysis uses, and keeps memory flat with many recordings of a fight.
+      if (item.e.type === 'presence') {
+        const last = lastPresence.get(item.e.objectId)
+        if (last != null && item.e.ts - last < PRESENCE_STEP_MS) continue
+        lastPresence.set(item.e.objectId, item.e.ts)
+      }
+      events.push(item.e)
     } else if (item.r) raw.push(item.r)
   }
   return { segment: { meta, events: withFixedDecoders(events, raw, gd), raw }, rejected }
