@@ -223,10 +223,16 @@ export const CLIENT_JS = String.raw`
   };
   const mapZoom = (view) => [Object.assign({ xAxisIndex: 0 }, MAP_ZOOM, view ? { startValue: view[0], endValue: view[1] } : {}),
     Object.assign({ yAxisIndex: 0 }, MAP_ZOOM, view ? { startValue: view[2], endValue: view[3] } : {})];
+  const ZONE = 'path://M12,2L22,12L12,22L2,12ZM12,5L5,12L12,19L19,12ZM11,11H13V13H11Z';
   const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
-  const mapTools = (el, t) => ({ right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
+  const mapTools = (el, t, zone) => ({ right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
     feature: {
-      restore: { title: 'Resetar zoom' },
+      restore: { title: zone ? 'Voltar para a luta' : 'Resetar zoom' },
+      // the whole zone in one click (the wheel zooms ~10% a notch); ↻ comes back to the fight
+      myZone: { show: !!zone, title: 'Ver a zona inteira', icon: ZONE, onclick: () => {
+        const chart = echarts.getInstanceByDom(el);
+        if (chart) chart.dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, start: 0, end: 100 }, { dataZoomIndex: 1, start: 0, end: 100 }] });
+      } },
       myFull: { show: true, title: 'Tela cheia', icon: FULL, onclick: () => {
         const box = el.closest('figure') || el.parentElement;
         return document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen && box.requestFullscreen();
@@ -569,7 +575,7 @@ export const CLIENT_JS = String.raw`
       // click a layer to hide it: looking at one thing at a time
       // the layers are picked in the card's legend (checkboxes), not on the chart
       legend: { show: false, selected: layersOf(phase.id) },
-      toolbox: mapTools(el, t),
+      toolbox: mapTools(el, t, !!phase.minimap),
       dataZoom: mapZoom(view),
       xAxis: axis(t, { type: 'value', min: range[0], max: range[1], minInterval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       yAxis: axis(t, { type: 'value', min: range[2], max: range[3], minInterval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
@@ -671,7 +677,7 @@ export const CLIENT_JS = String.raw`
     return Object.assign(base(t), {
       grid: squareGrid(el, 24, 6, 6),
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
-      toolbox: mapTools(el, t),
+      toolbox: mapTools(el, t, !!phase.minimap),
       dataZoom: mapZoom(view),
       xAxis: { type: 'value', min: range[0], max: range[1], show: false }, yAxis: { type: 'value', min: range[2], max: range[3], show: false },
       series: [mapBackdrop(phase.minimap, center, t), ...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
