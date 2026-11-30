@@ -14,7 +14,13 @@ export async function savedPassword(sessionId: string): Promise<string | null> {
 }
 
 export async function rememberPassword(sessionId: string, password: string): Promise<void> {
-  ;(await cookies()).set(cookieName(sessionId), password, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 30 })
+  ;(await cookies()).set(cookieName(sessionId), password, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 30,
+  })
 }
 
 export async function forgetPassword(sessionId: string): Promise<void> {

@@ -1,10 +1,9 @@
-import { createClient } from '@supabase/supabase-js'
-import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../../lib/env'
+import { publicClient } from '../../lib/supabase'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Baixar() {
-  const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
+  const db = publicClient()
   const { data: v } = await db.from('app_versions').select('latest, notes, download_url, updated_at').eq('channel', 'stable').maybeSingle()
 
   return (

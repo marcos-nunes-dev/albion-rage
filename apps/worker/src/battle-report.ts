@@ -9,7 +9,7 @@ import type { RecordingSegment } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadSegments, sessionComp } from './analyze'
+import { loadSegments, mapLimit, sessionComp } from './analyze'
 
 interface LinkedSession {
   id: string
@@ -195,9 +195,10 @@ export async function rebuildBattles(
 ): Promise<BattleOutcome[]> {
   const { data, error } = await db.rpc('battles_to_rebuild', { p_version: ANALYSIS_VERSION })
   if (error) throw new Error(error.message)
-  const out: BattleOutcome[] = []
-  for (const { battle_id } of (data ?? []) as { battle_id: string }[]) {
-    if (!only || only.includes(battle_id)) out.push(await buildBattleReport(db, gd, comps, battle_id))
-  }
-  return out
+  const ids = ((data ?? []) as { battle_id: string }[]).map((r) => r.battle_id).filter((id) => !only || only.includes(id))
+  // each battle writes its own row: a few at once, so a version bump does not leave old reports up for long
+  return mapLimit(ids, REBUILDS_AT_ONCE, (id) => buildBattleReport(db, gd, comps, id))
 }
+
+/** Battles rebuilt at once (each holds its recordings in memory while it is analyzed). */
+const REBUILDS_AT_ONCE = 2
