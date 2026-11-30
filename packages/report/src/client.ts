@@ -210,6 +210,14 @@ export const CLIENT_JS = String.raw`
       ? { value: [1, sx, sy, ux, uy, shape.radius, shape.inner, shape.angle], hit, color }
       : { value: [2, sx, sy, ux, uy, shape.width, shape.length, 0], hit, color };
   }
+  // where a skill's number is drawn: the origin of its area (a circle's center; a cone or a line starts
+  // on the caster: the aim is only the cursor, giving the direction). The aim when the caster is unknown.
+  const originOf = (e) => {
+    const s = e.shape;
+    if (s && s.kind !== 'circle' && e.from) return e.from;
+    if (s && s.kind === 'circle' && s.atCaster && e.from) return e.from;
+    return e.aim;
+  };
   const shapeText = (e) => {
     const s = e.shape;
     if (!s) return e.radius ? 'área: círculo de ' + e.radius + ' m' : 'área desconhecida';
@@ -375,9 +383,10 @@ export const CLIENT_JS = String.raw`
     if (!a) return 'Sem dados do ataque inimigo.';
     const m = a.map;
     const allies = m.allies || [], enemies = m.enemies || [];
-    const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => x.e.aim);
+    const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => originOf(x.e));
     const unplaced = (a.deaths || []).filter((d) => !d.position).map((d) => d.name);
-    const pts = aims.flatMap((x) => { const r = x.e.radius || 0, p = x.e.aim; return [[p[0] - r, p[1] - r], [p[0] + r, p[1] + r]]; })
+    const reachOf = (e) => (e.shape ? (e.shape.kind === 'line' ? e.shape.length : e.shape.radius) : e.radius || 0);
+    const pts = aims.flatMap((x) => { const r = reachOf(x.e), p = originOf(x.e); return [[p[0] - r, p[1] - r], [p[0] + r, p[1] + r]]; })
       .concat(m.pulls.flatMap((p) => [p.from, p.to]), allies.map((x) => x.position), enemies.map((x) => x.position));
     if (!pts.length) return 'Nenhuma posição vista neste engage (longe de quem gravava).' + (unplaced.length ? ' Mortos: ' + unplaced.join(', ') + '.' : '');
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -389,7 +398,7 @@ export const CLIENT_JS = String.raw`
     const links = [];
     for (const { e } of aims) for (const v of e.victims || []) {
       const ally = hitAllies.get(v);
-      if (ally) links.push({ coords: [e.aim, ally.position], lineStyle: { color: ally.outcome === 'died' ? t.bad : t.taken } });
+      if (ally) links.push({ coords: [originOf(e), ally.position], lineStyle: { color: ally.outcome === 'died' ? t.bad : t.taken } });
     }
     const allyTip = (x) => {
       const d = deathOf.get(x.name);
@@ -444,7 +453,7 @@ export const CLIENT_JS = String.raw`
         { name: 'Inimigos', type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11, itemStyle: { color: t.taken },
           data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
         { name: 'Skills inimigas (ordem)', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
-          data: aims.map(({ e, i }) => ({ value: e.aim, symbolSize: e.damage ? 18 : 14,
+          data: aims.map(({ e, i }) => ({ value: originOf(e), symbolSize: e.damage ? 18 : 14,
             tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs), shapeText(e)]
               .concat(e.damage
                 ? ['<span style="color:' + t.taken + '">acertou ' + (e.victims || []).map(h).join(', ') + '</span> · ' + e.damage.toLocaleString('pt-BR') + ' de dano']
@@ -465,12 +474,13 @@ export const CLIENT_JS = String.raw`
     if (!a.reference) return 'Sem posições de mira neste drop.';
     const center = a.reference;
     const R = LIMIT * 2.5; // display radius (m); farther points are pinned to the edge
-    const uses = (a.sequence || []).map((e, i) => ({ e, n: i + 1 })).filter((x) => x.e.aim && nameMatches(norm(x.e.name)));
+    const uses = (a.sequence || []).map((e, i) => ({ e, n: i + 1 })).filter((x) => originOf(x.e) && nameMatches(norm(x.e.name)));
     const pts = uses.map(({ e, n }) => {
-      const dx = e.aim[0] - center[0], dy = e.aim[1] - center[1];
-      const d = Math.hypot(dx, dy);
-      const pinned = d > R;
-      const k = pinned ? (R * 0.94) / d : 1;
+      const o = originOf(e), mid = e.at || o;
+      const dx = o[0] - center[0], dy = o[1] - center[1];
+      const d = Math.hypot(mid[0] - center[0], mid[1] - center[1]);
+      const pinned = Math.hypot(dx, dy) > R;
+      const k = pinned ? (R * 0.94) / Math.hypot(dx, dy) : 1;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       return {
         value: [dx * k, dy * k],
@@ -483,7 +493,7 @@ export const CLIENT_JS = String.raw`
     });
     // areas of the skills seen landing inside the board (pinned aims have none)
     const areas = uses.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from,
-      e.effectMs != null || e.enemies > 0, e.color || t.dealt, center)).filter((x) => x && Math.hypot(x.value[1], x.value[2]) <= R * 1.2);
+      e.effectMs != null || e.enemies > 0, e.color || t.dealt, center)).filter((x) => x && Math.hypot(x.value[1], x.value[2]) <= R);
     // the enemies when the drop landed: hit (filled), not hit (ring), fell (✕); far ones pinned to the edge
     const enemyPts = (a.enemies || []).filter((x) => nameMatches(norm(x.name)) || x.hitBy.length).map((x) => {
       const dx = x.position[0] - center[0], dy = x.position[1] - center[1];

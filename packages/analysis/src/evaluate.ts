@@ -7,7 +7,7 @@
 // saw them, so we cannot tell) | anchor.
 
 import { median, type Vec2 } from '@ang/albion'
-import type { GameData } from '@ang/game-data'
+import type { GameData, SpellShape } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
@@ -124,6 +124,12 @@ export interface DropUse {
   aim: Vec2 | null
   /** Where the caster was when casting (cones and lines start there), when seen. */
   from: Vec2 | null
+  /**
+   * Where its area was: a circle's center (at the aim, or on the caster for skills around them), the
+   * middle of a cone or a line (they start on the caster and only take their direction from the aim:
+   * the aim is the cursor). The aim when the shape or the caster's position is unknown.
+   */
+  at: Vec2 | null
 }
 
 export interface EnemyDefense {
@@ -309,9 +315,9 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
 
   gradeTiming(results, anchor, comp, anchorMissing ? 'primeira skill do drop' : null)
   addDamage(results, burst, world)
-  const spatial = addSpatial(results, burst, world, gd, comp)
+  const sequence = dropSequence(burst, world, gd)
+  const spatial = addSpatial(results, burst, world, gd, comp, sequence)
 
-  const sequence = dropSequence(burst, world)
   const fu = followUp(burst, world)
   return {
     anchor,
@@ -514,20 +520,23 @@ function addDamage(results: AttackResult[], burst: Burst, world: World): void {
   }
 }
 
-function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: GameData, comp: Comp) {
+function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: GameData, comp: Comp, sequence: DropUse[]) {
   const s = comp.spatial
-  // The drop's center: where all our aims in it concentrate (the geometric median of every aimed
-  // skill, players outside the comp too: one far-off aim does not drag it). Not a "should": a fact.
-  const aims = burst.actions.flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
-  const reference = aims.length ? geometricMedian(aims) : null
+  // The drop's center: where our skills' areas concentrate (the geometric median of each area's
+  // middle, players outside the comp too: one far-off skill does not drag it). Not a "should": a fact.
+  const areas = sequence.flatMap((x) => (x.at ? [x.at] : []))
+  const reference = areas.length ? geometricMedian(areas) : null
+  const areaOf = new Map<string, Vec2>()
+  for (const x of sequence) if (x.at && !areaOf.has(x.player.name)) areaOf.set(x.player.name, x.at)
 
   const actions = new Map(burst.actions.map((x) => [x.player.name, x]))
 
   for (const r of results) {
     const action = actions.get(r.player.name)
-    if (reference && r.aim) {
+    const at = areaOf.get(r.player.name)
+    if (reference && r.aim && at) {
       const target = reference
-      r.distanceToReference = distance(r.aim, target)
+      r.distanceToReference = distance(at, target)
       r.outlier = r.distanceToReference > s.outlierMeters
 
       // Direction only makes sense for directional skills, and needs the caster's own position (app installed).
@@ -808,6 +817,20 @@ function arrivedLate(
     : ''
 }
 
+/** Where a skill's area was (see DropUse.at): its shape, the aim (cursor) and the caster's position. */
+export function areaCenter(shape: SpellShape | null, aim: Vec2 | null, from: Vec2 | null): Vec2 | null {
+  if (!aim) return from && shape?.kind === 'circle' && shape.atCaster ? from : null
+  if (!shape) return aim
+  if (shape.kind === 'circle') return shape.atCaster && from ? from : aim
+  if (!from) return aim
+  const dx = aim[0] - from[0]
+  const dy = aim[1] - from[1]
+  const len = Math.hypot(dx, dy)
+  if (len < 0.1) return from
+  const along = shape.offset + (shape.kind === 'cone' ? (shape.inner + shape.radius) / 2 : shape.length / 2)
+  return [from[0] + (dx / len) * along, from[1] + (dy / len) * along]
+}
+
 /** A caster position seen this close to the cast counts as where they cast from. */
 const CASTER_POSITION_MS = 2000
 
@@ -815,7 +838,7 @@ const CASTER_POSITION_MS = 2000
 const SEQUENCE_HIT_MS = 4000
 
 /** Our big skills in the drop, in the order they landed, with the damage each did. */
-function dropSequence(burst: Burst, world: World): DropUse[] {
+function dropSequence(burst: Burst, world: World, gd: GameData): DropUse[] {
   return burst.actions
     .map((x) => {
       let damage = 0
@@ -846,8 +869,10 @@ function dropSequence(burst: Burst, world: World): DropUse[] {
         victims: [...victims],
         aim: x.cast?.target ?? null,
         from: trackAt(positions(world).get(x.player.name), x.castT, CASTER_POSITION_MS, CASTER_POSITION_MS),
+        at: null as Vec2 | null,
       }
     })
+    .map((x) => Object.assign(x, { at: areaCenter(gd.spellShape(x.spell), x.aim, x.from) }))
     .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))
 }
 

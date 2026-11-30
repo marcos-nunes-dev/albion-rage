@@ -521,6 +521,10 @@ function reachText(r: NonNullable<AttackRow['reach']>): string {
   return parts.join(' + ')
 }
 
+/** Meters from a point to the drop's center, as a cell. */
+const distFrom = (p: [number, number] | null, center: [number, number] | null) =>
+  p && center ? `${Math.hypot(p[0] - center[0], p[1] - center[1]).toFixed(1)} m` : '—'
+
 /** Our side of the drop: every skill in the order it landed, and who did not drop and why. */
 function attackTables(a: AttackReport, players: Map<string, PlayerReport>): string {
   const sequence = a.sequence ?? []
@@ -539,7 +543,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
         <td>${whoCell(e.name, null, players, 18)}${boost}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
         <td class="dim">${e.roleLabel ? esc(e.roleLabel) : 'fora da comp'}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? '<span class="dim">errou</span>' : e.enemies || '—'}</td><td class="num">${dmg(e.damage)}</td>
-        <td class="num">${e.aim && a.reference ? `${Math.hypot(e.aim[0] - a.reference[0], e.aim[1] - a.reference[1]).toFixed(1)} m` : '—'}</td></tr>`
+        <td class="num">${distFrom(e.at ?? e.aim ?? null, a.reference)}</td></tr>`
     })
     .join('')
   const absentRows = absent

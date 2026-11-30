@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.19'
+export const ANALYSIS_VERSION = '2026-11-30.20'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -210,6 +210,8 @@ export interface AttackReport {
     /** The area's shape as the game draws it (circle, cone, line), and where the caster stood. */
     shape?: SpellShape | null
     from?: Vec2 | null
+    /** Where its area was (circle center, middle of a cone/line), see DropUse.at. */
+    at?: Vec2 | null
   }[]
 }
 
@@ -722,6 +724,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         radius: gd.spellArea(x.spell),
         shape: gd.spellShape(x.spell),
         from: x.from,
+        at: x.at,
       })),
     },
     defense: defense && {
