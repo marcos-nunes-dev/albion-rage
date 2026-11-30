@@ -461,7 +461,14 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
   <div class="viz">
     <figure class="panel-inset"><figcaption>O drop, skill a skill ${legend(
       [
-        ['<span class="legend-icon"></span>', 'skill de um jogador, no momento em que caiu (nº = ordem no drop)'],
+        [
+          '<span class="legend-icon framed"></span>',
+          'skill de drop (E) de um jogador, em destaque, no momento em que caiu (nº = ordem no drop)',
+        ],
+        [
+          '<span class="legend-icon small"></span>',
+          'as outras skills que ele usou em volta do drop (Q, W, armadura, capacete, bota, poção), com a tecla',
+        ],
         ['<span class="legend-icon faded"></span>', 'não acertou ninguém (ou acertou fora da visão de quem gravava)'],
         ['◇┄', 'cast: de quando ele começou até a skill cair'],
         ['<span class="t-good">■</span>', 'defesa inimiga queimada antes do drop'],

@@ -310,8 +310,20 @@ export const CLIENT_JS = String.raw`
         links.push([[e.castMs - ref, e.name], [at, e.name]]);
       }
       icons.push({ value: [at, e.name], tip: card(phase.gear, e.name, e.spell, lines),
-        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(e.spell) + '.png?size=48', symbolSize: 22, itemStyle: { opacity: hit ? 1 : 0.35 },
+        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(e.spell) + '.png?size=56', symbolSize: 24, itemStyle: { opacity: hit ? 1 : 0.35 }, ring: e.color || t.dealt, hit,
         label: { show: true, formatter: String(order.get(e)), position: 'top', distance: 1, fontSize: 10, fontWeight: 700, color: hit ? t.text2 : t.text3, fontFamily: t.font } });
+    }
+    // the rest of each player's combo around the drop (boots, helmet, Q/W, potion…): small icons with
+    // their key, faded a little; the drop skill itself is the big icon
+    const combo = [];
+    for (const name of names) for (const c of (a.combos || {})[name] || []) {
+      const at = c.castMs - ref;
+      if (uses.some((e) => e.name === name && Math.abs(e.castMs - c.castMs) < 80)) continue;
+      const key = keyOf(phase.gear[name], c.spell);
+      combo.push({ value: [at, name], tip: card(phase.gear, name, c.spell, ['usou ' + fmtMs(at) + (key ? ' · tecla ' + h(key) : '')]),
+        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(c.spell) + '.png?size=32', symbolSize: 15, itemStyle: { opacity: 0.85 },
+        label: { show: !!key, formatter: key || '', position: 'bottom', distance: 1, fontSize: 9, fontWeight: 700, color: t.text3, fontFamily: t.font } });
+      points.push({ lane: name, x: at, kind: 'none' });
     }
     // enemy defenses: offsets are from our first hit
     const hits = all.filter((e) => e.effectMs != null).map((e) => e.effectMs);
@@ -326,6 +338,10 @@ export const CLIENT_JS = String.raw`
     option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
     option.series.push(
       { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
+      { type: 'scatter', name: 'combo', z: 4, data: combo },
+      // the drop skill stands out: a frame in its role's color behind its icon (dashed when it hit nobody)
+      { type: 'scatter', name: 'destaque', z: 4, silent: true, symbol: 'roundRect', symbolSize: 30,
+        data: icons.map((i) => ({ value: i.value, itemStyle: { color: 'transparent', borderColor: i.ring, borderWidth: 2, borderType: i.hit ? 'solid' : 'dashed', opacity: i.hit ? 1 : 0.5 } })) },
       { type: 'scatter', name: 'skills', z: 5, data: icons },
     );
     return option;

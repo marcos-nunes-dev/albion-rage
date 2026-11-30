@@ -96,6 +96,11 @@ export interface AttackEvaluation {
   sequence: DropUse[]
   /** Where the enemies were when the drop landed: hit by it or not, fell after it. */
   enemies: DropEnemy[]
+  /**
+   * Every skill each player of the drop used around it (Q, W, armor, helmet, boots, potion…), in
+   * time order: the whole combo before and after their drop skill. Per player name.
+   */
+  combos: Map<string, { spell: string; t: number }[]>
 }
 
 export interface DropEnemy {
@@ -333,6 +338,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
     followUp: fu,
     sequence,
+    combos: dropCombos(burst, world, sequence),
     enemies: dropEnemies(world, sequence, fu),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
@@ -815,6 +821,34 @@ function arrivedLate(
   return later
     ? ` · chegou e usou ${later.spellInfo ? gd.spellLabel(later.spellInfo.name) : 'a skill'} aos +${((later.t - start) / 1000).toFixed(1)}s`
     : ''
+}
+
+/** The combo around a drop: skills used from this long before its first skill… */
+const COMBO_BEFORE_MS = 4000
+/** …to this long after its last one. */
+const COMBO_AFTER_MS = 3000
+/** Casts that are not part of a combo: mounting, respawn, passives, auto attacks, stacks and late effects of a skill. */
+const NOT_COMBO = /^(AUTO_ATTACK|PASSIVE_|MOUNT|DISMOUNT|T\d_MOUNT|HIDEOUT|SPAWN_)|MOUNTED$|_STACKS?$|_EFFECT\d*$|_BUFF$/
+
+/**
+ * Every skill each player of the drop used around it, in time order: what they did before and after
+ * their drop skill (boots in, helmet, Q/W, potion…). Follow-up casts of a skill (its children) are
+ * left out: they are the same use.
+ */
+function dropCombos(burst: Burst, world: World, sequence: DropUse[]): Map<string, { spell: string; t: number }[]> {
+  const out = new Map<string, { spell: string; t: number }[]>()
+  if (!sequence.length) return out
+  const from = Math.min(...sequence.map((x) => x.castT)) - COMBO_BEFORE_MS
+  const to = Math.max(...sequence.map((x) => x.effectT ?? x.castT), burst.end) + COMBO_AFTER_MS
+  for (const name of new Set(sequence.map((x) => x.player.name))) {
+    const casts = world.spellsByPlayer.get(name) ?? []
+    const children = parentCasts(casts)
+    const combo = casts
+      .filter((c) => c.t >= from && c.t <= to && c.spellInfo && !children.has(c) && !NOT_COMBO.test(c.spellInfo.name))
+      .map((c) => ({ spell: c.spellInfo?.name ?? '', t: c.t }))
+    if (combo.length) out.set(name, combo)
+  }
+  return out
 }
 
 /** Where a skill's area was (see DropUse.at): its shape, the aim (cursor) and the caster's position. */
