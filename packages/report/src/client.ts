@@ -609,16 +609,43 @@ export const CLIENT_JS = String.raw`
 
   // The zone's top-down image under a map, where it really is (world meters, north up; shift = the
   // chart's origin in the world). Clipped to the chart, follows zoom and pan.
+  // The zone image turned 45° like the positions, drawn ONCE into a canvas when first needed: a
+  // rotation applied on every zoom/scroll frame made the map flicker and lag. Until it is ready the
+  // map is drawn without the image (a render follows).
+  const turnedMaps = new Map();
+  function turnedImage(m) {
+    const ready = turnedMaps.get(m.src);
+    if (ready) return ready.src ? ready : null;
+    turnedMaps.set(m.src, {});
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth, hh = img.naturalHeight, side = Math.ceil((w + hh) * TURN);
+      const canvas = document.createElement('canvas');
+      canvas.width = side;
+      canvas.height = side;
+      const g = canvas.getContext('2d');
+      g.translate(side / 2, side / 2);
+      g.rotate(Math.PI / 4); // clockwise on screen, as turn() does to the positions
+      g.drawImage(img, -w / 2, -hh / 2);
+      // pixels -> meters of the zone (1 px = 1 m in the generated maps)
+      turnedMaps.set(m.src, { src: canvas.toDataURL('image/png'), meters: side * (m.bounds[2] / w) });
+      scheduleRender();
+    };
+    img.src = m.src;
+    return null;
+  }
+
   function mapBackdrop(m, shift, t) {
     if (!m) return null;
+    const turned = turnedImage(m);
+    if (!turned) return null;
     const [bx, by, w, hh] = m.bounds;
-    const c = turn([bx + w / 2, by + hh / 2]), cx = c[0] - shift[0], cy = c[1] - shift[1];
+    const c = turn([bx + w / 2, by + hh / 2]), cx = c[0] - shift[0], cy = c[1] - shift[1], half = turned.meters / 2;
     return { name: 'Mapa', type: 'custom', silent: true, z: -1, clip: true, data: [[cx, cy]], itemStyle: { color: t.text3 },
       renderItem: (params, api) => {
-        // the image around the zone's center, turned 45° clockwise like the positions (turn)
-        const p = api.coord([cx, cy]), k = api.coord([cx + 1, cy])[0] - p[0];
-        return { type: 'image', silent: true, x: p[0], y: p[1], rotation: -Math.PI / 4,
-          style: { image: m.src, x: (-w * k) / 2, y: (-hh * k) / 2, width: w * k, height: hh * k, opacity: 0.9 } };
+        // the turned zone (a diamond inside a square image), around its center: no transform per frame
+        const a = api.coord([cx - half, cy + half]), b = api.coord([cx + half, cy - half]);
+        return { type: 'image', silent: true, style: { image: turned.src, x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1], opacity: 0.9 } };
       } };
   }
 
