@@ -57,6 +57,21 @@ export interface BattleSummary {
   stats: Battle['stats']
   /** Damage between our side and enemy players per bucket, from startT. */
   damageTimeline: { bucketSeconds: number; dealt: number[]; taken: number[] }
+  /**
+   * Every death and knockdown of ours and every kill by ours, in time order (offsetMs from startT).
+   * Absent in older reports.
+   */
+  falls?: {
+    offsetMs: number
+    at: string
+    type: 'death' | 'knockdown'
+    /** true: one of ours went down; false: we killed/downed an enemy. */
+    ours: boolean
+    victim: string
+    victimGuild: string
+    by: string | null
+    byGuild: string
+  }[]
   players: PlayerReport[]
   engagements: EngagementReport[]
 }
@@ -370,6 +385,7 @@ function summarize(
     recorders: battle.recorders.map((r) => ({ name: r.name, segments: r.segments })),
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
+    falls: fallsOf(world, at),
     players,
     engagements: engagements.map((e, i) => ({
       index: e.index,
@@ -383,6 +399,31 @@ function summarize(
 }
 
 const TIMELINE_BUCKET_SECONDS = 5
+
+/** Our deaths/knockdowns and our kills/knockdowns of enemies, each with who did it. */
+function fallsOf(world: World, at: (t: number) => string): NonNullable<BattleSummary['falls']> {
+  const out: NonNullable<BattleSummary['falls']> = []
+  for (const m of world.marks) {
+    if (m.type !== 'death' && m.type !== 'knockdown') continue
+    const victim = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
+    const by = m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined
+    if (!victim) continue
+    const ours = victim.friendly
+    // enemies killing enemies (a third party) are not our fight
+    if (!ours && !by?.friendly) continue
+    out.push({
+      offsetMs: Math.round(m.t - world.battle.start),
+      at: at(m.t),
+      type: m.type,
+      ours,
+      victim: victim.name,
+      victimGuild: victim.guild,
+      by: by?.name ?? (m.byName || null),
+      byGuild: by?.guild ?? '',
+    })
+  }
+  return out
+}
 
 function damageTimeline(world: World, bucketSeconds: number): BattleSummary['damageTimeline'] {
   const { start, end } = world.battle

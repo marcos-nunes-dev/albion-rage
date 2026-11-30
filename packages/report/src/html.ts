@@ -113,6 +113,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
       startT: b.startT,
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
+      falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
       // weapon icon + keyed loadout of each player, for the chart tooltips
       gear: Object.fromEntries(b.players.map((p) => [p.name, { guild: p.guild, weapon: p.weaponId ?? null, loadout: p.loadout ?? {} }])),
       phases: phasesOf(b).map((p, pi) => ({
@@ -122,6 +123,10 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
         kind: p.kind,
         startSec: (p.t - b.startT) / 1000,
         endSec: (p.t + p.durationMs - b.startT) / 1000,
+        index: pi + 1,
+        clock: clock(p.at),
+        label: KIND[p.kind]?.label ?? p.kind,
+        ...stripOf(p),
         attack: p.attack && {
           ...p.attack,
           players: bySeverity(p.attack.players, attackSeverity).map((r) => ({
@@ -220,12 +225,9 @@ function renderBattle(b: BattleSummary, bi: number): string {
   </div>
 
   ${fightSummary(phases, ours)}
-  ${lessons(phases)}
-  ${offenders(tally)}
 
   <div class="panel rhythm">
-    <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">Dano a cada ${b.damageTimeline.bucketSeconds}s · faixas = fases · arraste ou role para dar zoom</p></div>
-    ${rail(phases, b, bi)}
+    <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">clique numa fase para abrir o detalhe</p></div>
     <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
   </div>
 
@@ -275,81 +277,6 @@ function fightSummary(phases: PhaseReport[], ours: PlayerReport[]): string {
   </div>`
 }
 
-/** "What to drill next": a few rules over the report, worst first. Each line says who and when. */
-function lessons(phases: PhaseReport[]): string {
-  const out: string[] = []
-  // a group that ran late against its own usual timing (blamed on it, not on whoever followed)
-  for (const p of phases) {
-    const late = (p.attack?.players ?? []).flatMap((r) => r.issues.filter((i) => / atrasou ~/.test(i)))
-    if (late[0])
-      out.push(
-        `${esc(late[0].replace(/ em relação.*/, ''))} no drop das ${clock(p.at)}: o resto do drop caiu no tempo de sempre (não culpe quem veio depois).`,
-      )
-  }
-  // skill ready and not used, repeatedly
-  const notUsed = new Map<string, number>()
-  for (const p of phases)
-    for (const r of p.attack?.players ?? []) if (r.status === 'notUsed') notUsed.set(r.name, (notUsed.get(r.name) ?? 0) + 1)
-  const repeat = [...notUsed].filter(([, n]) => n >= 2).sort((x, y) => y[1] - x[1])
-  if (repeat.length) out.push(`Não usaram a skill pronta em 2 ou mais drops: ${esc(repeat.map(([n, c]) => `${n} (${c}×)`).join(', '))}.`)
-  // a group landing after the next one (pierce after the bomb: the bomb hit full armor); a group
-  // already blamed as late against its usual timing is not repeated
-  for (const p of phases) {
-    const groups = new Map<string, { role: string; after: string; names: string[] }>()
-    for (const r of p.attack?.players ?? []) {
-      if (r.issues.some((i) => / atrasou ~/.test(i))) continue
-      const after = r.issues.map((i) => i.match(/ depois do grupo (.+)$/)?.[1]).find((x) => x != null)
-      if (!after) continue
-      const key = `${r.roleLabel}|${after}`
-      groups.set(key, { role: r.roleLabel, after, names: [...(groups.get(key)?.names ?? []), r.name] })
-    }
-    for (const g of groups.values())
-      out.push(`${esc(g.role)} caiu depois de ${esc(g.after)} no drop das ${clock(p.at)}: ${esc(g.names.join(', '))}.`)
-  }
-  // used and hit nobody
-  const missed = phases.flatMap((p) => (p.attack?.players ?? []).filter((r) => r.status === 'missed').map((r) => r.name))
-  if (missed.length) out.push(`Skill usada sem acertar ninguém: ${esc([...new Set(missed)].join(', '))} (mira ou alcance).`)
-  // drops into enemy defenses that were up
-  const intoDefense = phases.filter((p) => p.attack?.enemyDefenses.some((d) => d.timing === 'active'))
-  if (intoDefense.length) {
-    const names = [
-      ...new Set(intoDefense.flatMap((p) => (p.attack?.enemyDefenses ?? []).filter((d) => d.timing === 'active').map((d) => d.label))),
-    ]
-    out.push(
-      `${intoDefense.length === 1 ? '1 drop caiu' : `${intoDefense.length} drops caíram`} em defesa inimiga ativa (${esc(names.join(', '))}): espere a isca queimar.`,
-    )
-  }
-  // our defense missing because it had been spent
-  for (const p of phases) {
-    const d = p.defense
-    if (!d) continue
-    for (const g of d.groups) {
-      const mine = d.players.filter((x) => x.role === g.role)
-      if (mine.length && mine.every((x) => x.status === 'cooldown' || x.status === 'maybeCooldown')) {
-        // where they went: the last enemy engage before this one where they reacted
-        const spent = phases.filter((q) => q.t < p.t && q.defense?.players.some((x) => x.role === g.role && x.offsetMs != null)).at(-1)
-        const where = spent?.defense ? ` no engage de ${spent.defense.enemies.length} inimigos às ${clock(spent.at)}` : ' antes'
-        out.push(
-          `${esc(g.label)} indisponível às ${clock(p.at)}: ${mine.length === 1 ? 'estava' : `as ${mine.length} estavam`} em recarga, gastas${where}. Guarde uma para o engage seguinte.`,
-        )
-      }
-    }
-  }
-  // nothing converted
-  const drops = phases.filter((p) => p.attack)
-  const converted = drops.filter((p) => (p.attack?.followUp.kills ?? 0) + (p.attack?.followUp.knockdowns ?? 0) > 0).length
-  if (drops.length && converted < drops.length / 2)
-    // the fight's main lesson goes first
-    out.unshift(
-      `${converted === 0 ? 'Nenhum drop' : `Só ${converted} de ${drops.length} drops`} derrubou alguém em 5 s: confira o ponto (miras), se o pierce caiu antes do dano e se havia defesa inimiga ativa.`,
-    )
-  if (!out.length) return ''
-  return `<div class="panel lessons"><div class="panel-head"><h2>O que treinar</h2><p class="hint">gerado a partir desta luta</p></div><ul>${out
-    .slice(0, 5)
-    .map((x) => `<li>${x}</li>`)
-    .join('')}</ul></div>`
-}
-
 function kindCounts(phases: PhaseReport[]): string {
   const counts = new Map<string, number>()
   for (const p of phases) counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1)
@@ -361,9 +288,6 @@ function kindCounts(phases: PhaseReport[]): string {
     })
     .join('')
 }
-
-/** Severity by the label a tally line carries (worst first when counts tie). */
-const LABEL_SEVERITY = new Map(Object.entries(STATUS).map(([k, v]) => [v.label, SEVERITY[k] ?? 0]))
 
 interface Tally {
   /** Execution errors (late, did not use, off target…). */
@@ -405,49 +329,35 @@ function playerTally(phases: PhaseReport[]): Map<string, Tally> {
   return tally
 }
 
-const tallyText = (items: string[]) => {
-  const counts = new Map<string, number>()
-  for (const p of items) counts.set(p, (counts.get(p) ?? 0) + 1)
-  return [...counts].map(([k, n]) => `${esc(k)}${n > 1 ? ` ×${n}` : ''}`).join(' · ')
-}
-
-/** Who to talk to first: every player with execution errors, most first; a click filters the report by them. */
-function offenders(tally: Map<string, Tally>): string {
-  const worst = (t: Tally) => Math.max(0, ...t.errors.map((e) => LABEL_SEVERITY.get(e) ?? 2))
-  const list = [...tally]
-    .filter(([, t]) => t.errors.length)
-    .sort((a, b) => b[1].errors.length - a[1].errors.length || worst(b[1]) - worst(a[1]))
-  if (!list.length) return '<div class="callout good">Nenhum problema de execução detectado nas fases avaliadas.</div>'
-  return `<div class="panel offenders">
-    <div class="panel-head"><h2>Para conversar primeiro</h2><p class="hint">${list.length} jogador${list.length === 1 ? '' : 'es'} com problemas · clique para ver só o jogador</p></div>
-    <ol class="offender-list">${list
-      .map(
-        ([name, t]) =>
-          `<li${rowAttrs(name, t.errors.length)}><button type="button" class="off-btn" data-name="${esc(name)}"><span class="off-count">${t.errors.length}</span><span class="off-name">${esc(name)}</span><span class="off-why">${tallyText(t.errors)}</span></button></li>`,
-      )
-      .join('')}</ol>
-  </div>`
-}
-
 /** Phase markers above the rhythm chart; markers that would overlap go to the next row. */
-function rail(phases: PhaseReport[], b: BattleSummary, bi: number): string {
-  const MIN_GAP = 8
-  const lastLeftOfRow: number[] = []
-  const items = phases.map((p, pi) => {
-    const left = ((p.t - b.startT) / Math.max(1, b.endT - b.startT)) * 100
-    let row = lastLeftOfRow.findIndex((last) => left - last >= MIN_GAP)
-    if (row < 0) row = lastLeftOfRow.length
-    lastLeftOfRow[row] = left
-    return railItem(p, `b${bi}p${pi}`, left, row)
-  })
-  return `<div class="phase-rail" style="--rows:${Math.max(1, lastLeftOfRow.length)}">${items.join('')}</div>`
-}
-
-function railItem(p: PhaseReport, id: string, left: number, row: number): string {
-  const score = p.attack?.score
-  const tone = p.kind === 'defense' ? defenseTone(p.defense) : scoreTone(score)
-  const label = score != null ? pct(score) : (KIND[p.kind]?.label ?? '')
-  return `<a class="rail-item tone-${tone}" href="#${id}" style="--x:${left.toFixed(2)}%;--row:${row}" title="${esc(KIND[p.kind]?.label)} ${clock(p.at)}">${icon(KIND[p.kind]?.icon ?? '')}<span>${label}</span></a>`
+/** How a phase shows on the fight chart: color, short text, and the facts of its tooltip. */
+function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] } {
+  if (p.attack) {
+    const a = p.attack
+    const fu = a.followUp
+    return {
+      tone: scoreTone(a.score),
+      short: a.score != null ? pct(a.score) : '',
+      facts: [
+        a.score != null ? `execução ${pct(a.score)}` : '',
+        `${a.enemiesHit} inimigos atingidos`,
+        fu.kills || fu.knockdowns ? `${fu.knockdowns} derrubados · ${fu.kills} abates em 5s` : 'nenhum derrubado em 5s',
+      ].filter(Boolean),
+    }
+  }
+  const d = p.defense
+  const dead = d?.survival.filter((s) => s.died).map((s) => s.name) ?? []
+  return {
+    tone: dead.length ? 'bad' : d?.ourPlayersHit ? 'warn' : 'good',
+    short: dead.length ? `${dead.length}†` : '',
+    facts: d
+      ? [
+          `${new Set(d.enemies.map((e) => e.name)).size} inimigos no engage`,
+          `${d.damageTaken.toLocaleString('pt-BR')} de dano em ${d.ourPlayersHit} aliados`,
+          dead.length ? `mortos: ${dead.join(', ')}` : 'ninguém morreu',
+        ]
+      : [],
+  }
 }
 
 // --- phases --------------------------------------------------------------------------------
@@ -496,7 +406,7 @@ function renderPhase(
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
   ]
-  return `<details class="phase kind-${p.kind} reveal" id="${id}"${problems.count > 0 ? ' open' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
+  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
@@ -804,11 +714,6 @@ function ring(score: number | null | undefined, size: 'sm' | 'lg'): string {
 function scoreTone(score: number | null | undefined): Tone {
   if (score == null) return 'neutral'
   return score >= 0.8 ? 'good' : score >= 0.5 ? 'warn' : 'bad'
-}
-
-function defenseTone(d: DefenseReport | null): Tone {
-  if (!d?.players.length) return 'neutral'
-  return d.players.every((p) => p.status === 'ok') && d.groups.every((g) => g.ok || g.required <= 1) ? 'good' : 'bad'
 }
 
 function sourcesNote(sources: ReportSource[]): string {

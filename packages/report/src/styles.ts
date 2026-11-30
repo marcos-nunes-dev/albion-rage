@@ -26,7 +26,7 @@ export const CSS = `
 html{background:var(--bg)}
 body{margin:0;color:var(--text);font:15px/1.5 var(--font-body);font-variant-numeric:tabular-nums;
   background:radial-gradient(1200px 500px at 85% -10%,color-mix(in oklch,var(--accent) 7%,transparent),transparent 60%),var(--bg)}
-h1,h2,.eyebrow,.kind-tag,.kind-chip,.phase-index,.phase-time,.ring,.label,.order-step,.off-count,.brand,th{font-family:var(--font-display)}
+h1,h2,.eyebrow,.kind-tag,.kind-chip,.phase-index,.phase-time,.ring,.label,.order-step,.brand,th{font-family:var(--font-display)}
 a{color:inherit}
 code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
 .ico{width:15px;height:15px;fill:currentColor;flex:none}
@@ -63,7 +63,7 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .conf-auto{color:var(--text-3);border:1px dashed var(--line)}
 .phase-time .badge{margin-left:8px;vertical-align:middle}
 .filter-empty{margin:0;padding:16px 10px;color:var(--text-3);font-size:14px}
-.theme-toggle:focus-visible,.phase>summary:focus-visible,.rail-item:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.theme-toggle:focus-visible,.phase>summary:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 main{max-width:1240px;margin:0 auto;padding:clamp(20px,4vw,40px) clamp(16px,4vw,48px) 64px}
 .battle+.battle{margin-top:64px}
@@ -94,19 +94,10 @@ h1 .dim{font-weight:500;font-size:.55em;letter-spacing:.02em;margin-left:6px}
 h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .hint{margin:0;color:var(--text-3);font-size:13px;font-family:var(--font-body);font-weight:400;letter-spacing:0;text-transform:none}
 
-.offender-list{list-style:none;margin:0;padding:0 4px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 28px;max-height:290px;overflow-y:auto;overscroll-behavior:contain}
-.off-btn{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:10px;padding:9px 4px;border-bottom:1px solid var(--grid);cursor:pointer}
-.off-btn:hover .off-name{color:var(--accent)}.off-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.off-count{display:inline-grid;place-items:center;min-width:26px;height:22px;padding:0 6px;font-size:13px;font-weight:700;color:var(--bad);background:color-mix(in oklch,var(--bad) 16%,transparent);border-radius:4px}
-.off-name{font-weight:600}.off-why{color:var(--text-3);font-size:13px;text-align:right}
 
-.phase-rail{position:relative;height:calc(var(--rows)*30px);margin:0 18px 4px 56px;border-bottom:1px dashed var(--grid)}
-.rail-item{position:absolute;left:var(--x);top:calc(var(--row)*30px);transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font:600 11px var(--font-display);
-  text-decoration:none;color:var(--text);background:var(--surface-2);border-radius:4px;white-space:nowrap;border-bottom:2px solid var(--neutral)}
-.rail-item .ico{width:12px;height:12px}
-.rail-item.tone-good{border-color:var(--good)}.rail-item.tone-warn{border-color:var(--warn)}.rail-item.tone-bad{border-color:var(--bad)}
-.rail-item:hover{background:var(--line)}
-.chart-rhythm{height:250px}
+.chart-rhythm{height:460px}
+.phase.flash{animation:phase-flash 1.6s ease-out}
+@keyframes phase-flash{0%,30%{box-shadow:0 0 0 2px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 
 .phases{display:flex;flex-direction:column;gap:10px;margin-bottom:28px}
 .phase{background:var(--surface);border-radius:var(--radius);scroll-margin-top:80px;transition:opacity .2s}
@@ -211,14 +202,12 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
   .phase>summary{grid-template-columns:auto 1fr auto;grid-template-areas:"tag time ring" "facts facts facts" "problems problems problems"}
   .phase-index,.chev{display:none}.kind-tag{grid-area:tag}.phase-time{grid-area:time}.phase-facts{grid-area:facts}.phase-problems{grid-area:problems;justify-content:flex-start}
   .phase>summary>.ring,.ring-spacer{grid-area:ring}
-  .phase-rail{margin-left:8px}.off-why{text-align:left}
   .topbar{flex-wrap:wrap;row-gap:10px}.finder{order:3;flex-basis:100%;margin:0;justify-content:flex-start;flex-wrap:wrap}.search{flex:1 1 220px}
 }
 .summary-strip{display:grid;grid-template-columns:minmax(200px,auto) 1fr;gap:10px 28px;align-items:center;border-radius:var(--radius);padding:16px 22px;margin:0 0 18px;background:linear-gradient(90deg,color-mix(in oklch,var(--tone,var(--accent)) 16%,var(--surface)),var(--surface) 60%);border:1px solid color-mix(in oklch,var(--tone,var(--accent)) 35%,transparent)}
 .summary-strip.tone-good{--tone:var(--good)}.summary-strip.tone-warn{--tone:var(--warn)}.summary-strip.tone-bad{--tone:var(--bad)}.summary-strip.tone-neutral{--tone:var(--neutral)}
 .summary-verdict{display:flex;flex-direction:column;gap:2px}.summary-verdict b{font:800 22px/1.15 var(--font-display);color:var(--tone)}
 .summary-facts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;color:var(--text-2);font-size:14px}.summary-facts b{color:var(--text)}
-.lessons ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px}.lessons li{font-size:14.5px}.lessons li::marker{color:var(--accent)}
 @media (max-width:720px){.summary-strip{grid-template-columns:1fr}}
 .used.off{color:var(--warn)}
 .phase-problems .badge+.badge{margin-left:6px}
