@@ -113,6 +113,8 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
       startT: b.startT,
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
+      // weapon icon + keyed loadout of each player, for the chart tooltips
+      gear: Object.fromEntries(b.players.map((p) => [p.name, { guild: p.guild, weapon: p.weaponId ?? null, loadout: p.loadout ?? {} }])),
       phases: phasesOf(b).map((p, pi) => ({
         id: `b${bi}p${pi}`,
         battleKey: b.key,

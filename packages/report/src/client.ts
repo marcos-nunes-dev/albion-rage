@@ -14,7 +14,7 @@ export const CLIENT_JS = String.raw`
   const spell = (id) => (id && data.spellNames && data.spellNames[id]) || id || '—';
   const h = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const phases = new Map();
-  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, p);
+  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(p, { gear: b.gear || {} }));
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
   const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', cooldown: 'Em recarga', maybeCooldown: 'Talvez em recarga', down: 'Derrubado', uncovered: 'Sem cobertura', anchor: 'Âncora' };
@@ -22,6 +22,26 @@ export const CLIENT_JS = String.raw`
   const BAD = new Set(['late', 'missed', 'notUsed']);
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
   const charts = [];
+
+  // Tooltip card: weapon icon, player and guild; then the skill's icon, key and name (icons from the
+  // game's render service; reports from before the gear data show text only).
+  const RENDER = 'https://render.albiononline.com/v1/';
+  const img = (kind, id, size) => '<img src="' + RENDER + kind + '/' + encodeURIComponent(id) + '.png?size=' + size * 2 + '" width="' + size + '" height="' + size + '" alt="" style="flex:none;border-radius:4px">';
+  const keyOf = (g, id) => {
+    if (!g || !id) return null;
+    for (const [key, base] of Object.entries(g.loadout || {})) if (id === base || id.startsWith(base + '_')) return key;
+    return null;
+  };
+  function card(gear, name, spellId, lines, guild) {
+    const g = gear[name];
+    const head = '<div style="display:flex;align-items:center;gap:8px">' + (g && g.weapon ? img('item', g.weapon, 36) : '')
+      + '<div><b>' + h(name) + '</b>' + ((guild || (g && g.guild)) ? '<div style="opacity:.7">' + h(guild || g.guild) + '</div>' : '') + '</div></div>';
+    const key = keyOf(g, spellId);
+    const skill = spellId ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px">' + img('spell', spellId, 22)
+      + (key ? '<span style="font-weight:700;border:1px solid currentColor;border-radius:4px;padding:0 4px;font-size:11px">' + h(key) + '</span>' : '')
+      + '<span>' + h(spell(spellId)) + '</span></div>' : '';
+    return head + skill + (lines.length ? '<div style="margin-top:6px">' + lines.join('<br>') + '</div>' : '');
+  }
   // an ally who went down (death / knockdown)
   const CROSS = 'path://M-6,-4L-4,-6L0,-2L4,-6L6,-4L2,0L6,4L4,6L0,2L-4,6L-6,4L-2,0Z';
 
@@ -120,11 +140,11 @@ export const CLIENT_JS = String.raw`
     const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
     const points = [];
     for (const r of rows) {
-      const detail = '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(spell(r.spell)) + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
-        + (r.castMs != null && r.boostText ? '<br>↻ ' + h(r.boostText) : '')
-        + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.map(h).join('<br>') + '</span>' : '');
-      if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
-      if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: detail });
+      const lines = [h(r.roleLabel) + ' · ' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')]
+        .concat(r.castMs != null && r.boostText ? ['↻ ' + h(r.boostText)] : [])
+        .concat(r.issues.length ? ['<span style="opacity:.75">' + r.issues.map(h).join('<br>') + '</span>'] : []);
+      if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: card(phase.gear, r.name, r.spell, ['Cast'].concat(lines)) });
+      if (r.effectMs != null) points.push({ lane: r.name, x: r.effectMs - ref, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: card(phase.gear, r.name, r.spell, lines) });
     }
     const marks = anchor ? [{ x: 0, label: a.anchorLabel || 'Âncora' }] : [];
     return lanesChart(t, lanes, points, { marks, bands: anchor ? a.bands : [], bandColor: 'rgba(255,90,60,0.13)' });
@@ -138,7 +158,7 @@ export const CLIENT_JS = String.raw`
     const falls = (d.survival || []).filter((s) => s.fall);
     el.style.setProperty('--lanes', rows.length + 1 + (falls.length ? 1 : 0));
     const lanes = [{ name: 'Inimigos', status: '' }].concat(falls.length ? [{ name: 'Caídos', status: '' }] : [], rows.map((r) => ({ name: r.name, status: r.status })));
-    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + h(e.name) + '</b> · ' + h(e.guild) + '<br>' + h(spell(e.spell)) + ' · ' + fmtMs(e.offsetMs) }));
+    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: card(phase.gear, e.name, e.spell, [fmtMs(e.offsetMs) + ' do engage'], e.guild) }));
     // falls within 400 ms share one mark (a drop kills several at once), every name in its tooltip
     const groups = [];
     for (const s of [...falls].sort((a, b) => a.fall.offsetMs - b.fall.offsetMs)) {
@@ -149,10 +169,14 @@ export const CLIENT_JS = String.raw`
     for (const g of groups) {
       const died = g.some((s) => s.fall.type === 'death');
       points.push({ lane: 'Caídos', x: g[0].fall.offsetMs, kind: 'fall', color: died ? t.bad : t.warn, bad: false,
-        tip: g.map((s) => '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' · ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '')).join('<br>') });
+        tip: g.map((s) => {
+          const gear = phase.gear[s.name];
+          return '<div style="display:flex;align-items:center;gap:6px;margin:2px 0">' + (gear && gear.weapon ? img('item', gear.weapon, 26) : '')
+            + '<span><b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' · ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '') + '</span></div>';
+        }).join('') });
     }
     for (const r of rows) {
-      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(spell(r.spell)) + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
+      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + STATUS[r.status]]) });
     }
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }
@@ -172,7 +196,7 @@ export const CLIENT_JS = String.raw`
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 14 : 12,
-        tip: '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : ''),
+        tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + d.toFixed(1) + ' m do ponto' + (r.wrongDirection ? '<br>direção errada (' + Math.round(r.directionErrorDeg) + '°)' : '')]),
         itemStyle: { color: r.color, borderColor: bad ? t.bad : t.inset, borderWidth: bad ? 2.5 : 1.5 },
         label: { show: bad, formatter: r.name + (pinned ? ' · ' + Math.round(d) + ' m' : ''), color: t.text, fontSize: 11, fontFamily: t.font,
           position: dx * k > R * 0.3 ? 'left' : 'right' },

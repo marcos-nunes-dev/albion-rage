@@ -5,7 +5,7 @@
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
-import type { Comp } from './comp'
+import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
 import {
@@ -67,6 +67,10 @@ export interface PlayerReport {
   friendly: boolean
   hasApp: boolean
   weapon: string | null
+  /** Main hand unique name with tier/enchant (T8_MAIN_HOLYSTAFF_AVALON@3), for its icon. Absent in older reports. */
+  weaponId?: string | null
+  /** Spell unique name per key (Q, W, E, R chest, D head, F shoes, 1 potion, 2 food), as seen. Absent in older reports. */
+  loadout?: Record<string, string>
   attackRole: string | null
   defenseRole: string | null
   metrics: PlayerMetrics
@@ -280,7 +284,7 @@ function summarize(
 
   const players = [...world.players.values()]
     .filter((p) => p.seen.length > 0 || p.recorder != null)
-    .map((p) => playerReport(p, metrics.get(p.name)))
+    .map((p) => playerReport(p, metrics.get(p.name), gd))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
   return {
@@ -326,7 +330,24 @@ function damageTimeline(world: World, bucketSeconds: number): BattleSummary['dam
   return { bucketSeconds, dealt: dealt.map(Math.round), taken: taken.map(Math.round) }
 }
 
-function playerReport(p: Player, metrics: PlayerMetrics | undefined): PlayerReport {
+/** In-game key of each loadout slot. */
+const SLOT_KEYS: [keyof typeof SLOTS, string][] = [
+  ['Q', 'Q'],
+  ['W', 'W'],
+  ['E', 'E'],
+  ['armor', 'R'],
+  ['head', 'D'],
+  ['shoes', 'F'],
+  ['potion', '1'],
+  ['food', '2'],
+]
+
+function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameData): PlayerReport {
+  const loadout: Record<string, string> = {}
+  for (const [slot, key] of SLOT_KEYS) {
+    const index = p.loadout[SLOTS[slot]]
+    if (index != null && index > 0) loadout[key] = gd.spell(index).name
+  }
   return {
     name: p.name,
     guild: p.guild,
@@ -334,6 +355,8 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined): PlayerRepo
     friendly: p.friendly,
     hasApp: p.recorder != null,
     weapon: p.equipment[0]?.name || p.equipment[0]?.uniqueName || null,
+    weaponId: p.equipment[0]?.uniqueName || null,
+    loadout,
     attackRole: p.attackRole?.label ?? null,
     defenseRole: p.defenseRole?.label ?? null,
     metrics: metrics as PlayerMetrics,
