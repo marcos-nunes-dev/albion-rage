@@ -476,6 +476,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
         ['<span class="t-good">■</span>', 'defesa inimiga queimada antes do drop'],
         ['<span class="t-bad">■</span>', 'defesa inimiga ativa quando o drop caiu'],
         ['<span class="t-good">✕</span>', 'inimigo que caiu depois do drop'],
+        MAP_KEY,
       ],
       '0 = primeira skill do drop. Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
     )}</figcaption>
@@ -710,6 +711,12 @@ function playerPick(id: string, names: string[]): string {
     .join('')}</select>`
 }
 
+/** The zone's map under both maps (game-data scripts/minimaps.py colors). */
+const MAP_KEY: [string, string] = [
+  '<span class="legend-map"></span>',
+  'mapa do jogo, na posição real: chão (mais claro = mais alto), <span style="color:#a9bbd6">penhascos e bordas</span>, <span style="color:#7a9a7e">árvores e obstáculos</span>, <span style="color:#c8aa6e">construções</span>, <span style="color:#a08455">estrada</span>, <span style="color:#4f86c6">água</span>; o escuro em volta fica fora da zona · role para afastar e ver onde no mapa foi a luta',
+]
+
 /** The layers of 'Onde aconteceu' (series names in client.ts enemyMap) and whether each starts shown. */
 const ENEMY_MAP_LAYERS: Layer[] = [
   ['Mapa', true],
@@ -884,6 +891,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
         ['<span class="t-taken">▲</span>', 'inimigo, onde lançou a skill'],
         ['┄', 'skill → aliado que ela acertou'],
         ['<span class="t-warn">→</span>', 'puxão ou empurrão num aliado'],
+        MAP_KEY,
       ],
       'Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.',
       { phase: id, list: ENEMY_MAP_LAYERS },
