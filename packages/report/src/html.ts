@@ -352,7 +352,11 @@ function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] }
       facts: [
         a.score != null ? `execução ${pct(a.score)}` : '',
         `${a.enemiesHit} inimigos atingidos`,
-        fu.kills || fu.knockdowns ? `${fu.knockdowns} derrubados · ${fu.kills} abates em 5s` : 'nenhum derrubado em 5s',
+        fu.kills || fu.knockdowns
+          ? [fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : '', fu.kills ? count(fu.kills, 'abate', 'abates') : '']
+              .filter(Boolean)
+              .join(' · ') + ' em 5 s'
+          : 'ninguém caiu em 5 s',
       ].filter(Boolean),
     }
   }
@@ -395,7 +399,7 @@ function renderPhase(
       facts.push(
         `<span class="t-good">${[fu.knockdowns ? `${fu.knockdowns} derrubado${fu.knockdowns > 1 ? 's' : ''}` : '', fu.kills ? `${fu.kills} abate${fu.kills > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')} em 5s</span>`,
       )
-    else facts.push('<span class="dim">nenhum derrubado em 5s</span>')
+    else facts.push('<span class="dim">ninguém caiu em 5 s</span>')
     if (p.attack.spread80 != null) facts.push(`80% das miras em ${p.attack.spread80.toFixed(1)} m`)
     const burned = p.attack.enemyDefenses.filter((d) => d.timing === 'burned').length
     const active = p.attack.enemyDefenses.filter((d) => d.timing === 'active').length
@@ -530,6 +534,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
   if (!d.players.length) {
     return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido</div>
     ${survivalTable(d)}
+    ${helpTable(d, players)}
     <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>
     ${enemyAttackSection(d, id, players)}`
   }
@@ -548,7 +553,27 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
     <tbody>${rows}</tbody>
   </table>${FILTER_EMPTY}</div>
   ${survivalTable(d)}
+  ${helpTable(d, players)}
   ${enemyAttackSection(d, id, players)}`
+}
+
+/** Who helped hold the engage: healing on the other allies and support skills put on them, when. */
+function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string {
+  const help = d.help
+  if (!help?.length) return ''
+  const rows = help
+    .map(
+      (h) => `<tr${rowAttrs(h.name, 0)}><td>${whoCell(h.name, null, players, 18)}</td>
+        <td class="num">${dmg(h.healing)}</td><td class="num dim">${dmg(h.overheal)}</td>
+        <td><span class="skills-inline">${h.support
+          .map((x) => `${skillCell(h.name, x.spell, players, 18)} <span class="dim">em ${x.allies} · ${signed(x.offsetMs)}</span>`)
+          .join('')}</span></td></tr>`,
+    )
+    .join('')
+  return `<figure class="panel-inset"><figcaption>Quem ajudou a defender <span class="hint">cura e skills de suporte em outros aliados durante o engage · momento = primeiro uso, relativo ao engage</span></figcaption>
+  <div class="table-scroll"><table class="grid-table compact sequence">
+    <thead><tr><th>Jogador</th><th class="num">Cura</th><th class="num">Overheal</th><th>Skills em aliados</th></tr></thead>
+    <tbody>${rows}</tbody></table>${FILTER_EMPTY}</div></figure>`
 }
 
 // --- enemy attack ------------------------------------------------------------------------
@@ -651,21 +676,40 @@ function survivalTable(d: DefenseReport): string {
     const late = kind !== 'potion' && kind !== 'food' && offWindow.has(s.name)
     return `<td class="num"><span class="used${late ? ' off' : ''}" title="${esc(spellName(action.spell))}${late ? ' · fora da janela da função' : ''}">${late ? '!' : '✓'} ${signed(action.offsetMs)}</span></td>`
   }
+  // reports from before the help data have no column
+  const helped = rows.some((s) => s.helpedBy !== undefined)
+  const helpCell = (s: SurvivalRow) => {
+    const list = s.helpedBy ?? []
+    if (!list.length) return s.died ? '<span class="t-bad">ninguém</span>' : '<span class="dim">—</span>'
+    return `<span class="help-list">${list
+      .slice(0, 3)
+      .map(
+        (h) =>
+          `<span title="${esc(h.spells.map(spellName).join(', '))}">${esc(h.name)}${h.healing ? ` <span class="dim">${h.healing.toLocaleString('pt-BR')}</span>` : ''}${
+            h.spells.length ? ` <span class="dim">${h.spells.length} skill${h.spells.length > 1 ? 's' : ''}</span>` : ''
+          }</span>`,
+      )
+      .join('')}${list.length > 3 ? `<span class="dim">+${list.length - 3}</span>` : ''}</span>`
+  }
   const outcome = (s: SurvivalRow) =>
     s.died
       ? '<span class="badge tone-bad">Morreu</span>'
       : s.knockedDown
         ? '<span class="badge tone-warn">Derrubado</span>'
         : '<span class="badge tone-good">Sobreviveu</span>'
-  return `<figure class="panel-inset survival"><figcaption>Sobrevivência no engage <span class="hint">${count(rows.filter((s) => s.hit).length, 'atingido', 'atingidos')} · ${count(used, 'tomou', 'tomaram')} poção · momento relativo ao engage</span></figcaption>
+  return `<figure class="panel-inset survival"><figcaption>Sobrevivência no engage <span class="hint">${count(rows.filter((s) => s.hit).length, 'atingido', 'atingidos')} · ${count(used, 'tomou', 'tomaram')} poção · momento relativo ao engage${
+    helped ? ' · ajuda recebida: cura e skills de aliados (nos mortos, nos 6 s antes da morte)' : ''
+  }</span></figcaption>
   <div class="table-scroll"><table class="grid-table compact">
-    <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th class="num">${c.label}</th>`).join('')}<th>Resultado</th></tr></thead>
+    <thead><tr><th>Jogador</th><th class="num">Dano recebido</th>${SURVIVAL_COLUMNS.map((c) => `<th class="num">${c.label}</th>`).join('')}<th>Resultado</th>${
+      helped ? '<th>Ajuda recebida</th>' : ''
+    }</tr></thead>
     <tbody>${rows
       .map(
         (
           s,
         ) => `<tr${rowAttrs(s.name, survivalSeverity(s))}><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? s.damageTaken.toLocaleString('pt-BR') : '—'}</td>
-        ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td></tr>`,
+        ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td>${helped ? `<td>${helpCell(s)}</td>` : ''}</tr>`,
       )
       .join('')}</tbody>
   </table>${FILTER_EMPTY}</div></figure>`

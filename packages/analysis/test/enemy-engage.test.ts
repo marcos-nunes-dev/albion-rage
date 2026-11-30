@@ -49,7 +49,7 @@ function world(opts: {
   allies: P[]
   casts: [P, number, number][]
   deaths?: [P, number][]
-  hits?: [P, P, number, number?][]
+  hits?: [P, P, number, number?, number?][]
 }): World {
   const players = new Map([...opts.enemies, ...opts.allies].map((p) => [p.name, p]))
   const spellsByPlayer = new Map<string, unknown[]>()
@@ -61,12 +61,13 @@ function world(opts: {
   return {
     players,
     spellsByPlayer,
+    battle: { events: [] },
     casts: [],
     positions: new Map(),
     pushes: [],
-    hits: (opts.hits ?? []).map(([causer, target, t, s = 2]) => ({
+    hits: (opts.hits ?? []).map(([causer, target, t, s = 2, change = -500]) => ({
       t,
-      change: -500,
+      change,
       target: 0,
       causerEntity: { kind: 'player', player: causer },
       targetEntity: { kind: 'player', player: target },
@@ -211,6 +212,21 @@ describe('our drops', () => {
       ],
     })
     expect(findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => p.kind))).toEqual(['trade'])
+  })
+})
+
+describe('who helped hold an engage', () => {
+  it('counts healing on the others, and for the dead only what came in the seconds before', () => {
+    const a3 = allies[2] as P
+    const hits: [P, P, number, number, number][] = [
+      [a2, a1, 10_500, 1, 300], // a2 heals a1 before a1 dies: tried to save them
+      [a2, a1, 11_500, 1, 200], // after the death: not help to a1, but still a2's healing
+      [a3, a3, 10_600, 1, 400], // a3 healing itself is no help to the others
+    ]
+    const w = world({ enemies, allies, casts: drop(10_000), hits, deaths: [[a1, 11_000]] })
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    expect(ev?.defense?.help.helpers.map((h) => [h.player.name, h.healing])).toEqual([['a2', 500]])
+    expect(ev?.defense?.help.received.get('a1')).toEqual([{ name: 'a2', healing: 300, spells: [] }])
   })
 })
 

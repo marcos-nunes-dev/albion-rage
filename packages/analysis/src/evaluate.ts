@@ -10,6 +10,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
+import { type DefenseHelp, defenseHelp } from './defense-help'
 import { type EnemyAttack, enemyAttack } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
@@ -127,6 +128,8 @@ export interface DefenseEvaluation {
   results: DefenseResult[]
   groups: { role: string; label: string; required: number; together: number; ok: boolean }[]
   survival: SurvivalEntry[]
+  /** Our side's help: healing and support skills on the others, and who helped each ally hit. */
+  help: DefenseHelp
   /** The enemy's side of the engage: order, damage, what killed our dead, where. */
   attack: EnemyAttack
 }
@@ -608,6 +611,8 @@ function evaluateDefense(
     }
   }
 
+  const lived = survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY)
+  const deaths = new Map(lived.flatMap((s) => (s.died && s.fall ? [[s.player.name, s.fall.t] as const] : [])))
   return {
     enemyStart: start,
     enemies: burst.actions.map((x) => ({ name: x.player.name, guild: x.player.guild, spell: x.spell, t: x.castT })),
@@ -615,7 +620,8 @@ function evaluateDefense(
     damageTaken,
     results,
     groups,
-    survival: survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY),
+    survival: lived,
+    help: defenseHelp(burst, world, gd, until, deaths),
     attack: enemyAttack(burst, world, gd, until),
   }
 }

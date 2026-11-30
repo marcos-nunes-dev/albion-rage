@@ -200,7 +200,11 @@ export interface DefenseReport {
     died: boolean
     /** When they went down (relative to the engage) and who did it. Absent in older reports. */
     fall?: { offsetMs: number; type: 'death' | 'knockdown'; by: string | null } | null
+    /** Who helped them (for the dead: in the seconds before). Absent in older reports. */
+    helpedBy?: { name: string; healing: number; spells: string[] }[]
   }[]
+  /** Who helped hold the engage: healing and support skills on the other allies. Absent in older reports. */
+  help?: { name: string; healing: number; overheal: number; support: { spell: string; allies: number; offsetMs: number }[] }[]
   /** The enemy's side of the engage (offsets relative to its start). Absent in older reports. */
   enemyAttack?: {
     sequence: {
@@ -569,6 +573,13 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         knockedDown: s.knockedDown,
         died: s.died,
         fall: s.fall ? { offsetMs: Math.round(s.fall.t - defense.enemyStart), type: s.fall.type, by: s.fall.by } : null,
+        helpedBy: (defense.help.received.get(s.player.name) ?? []).map((r) => ({ ...r, healing: Math.round(r.healing) })),
+      })),
+      help: defense.help.helpers.map((h) => ({
+        name: h.player.name,
+        healing: Math.round(h.healing),
+        overheal: Math.round(h.overheal),
+        support: h.support.map((x) => ({ spell: x.spell, allies: x.allies, offsetMs: Math.round(x.t - defense.enemyStart) })),
       })),
       enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart),
     },

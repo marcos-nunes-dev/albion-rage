@@ -102,7 +102,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .phases{display:flex;flex-direction:column;gap:10px;margin-bottom:28px}
 .phase{background:var(--surface);border-radius:var(--radius);scroll-margin-top:80px;transition:opacity .2s}
 .phase.phase-miss{opacity:.38}.phase.phase-miss:hover{opacity:.7}
-.phase>summary{list-style:none;display:grid;grid-template-columns:auto auto auto 1fr auto auto auto;align-items:center;gap:14px;padding:14px 18px;cursor:pointer;border-radius:var(--radius)}
+.phase>summary{list-style:none;display:grid;grid-template-columns:auto auto auto minmax(240px,1fr) auto auto auto;align-items:center;gap:14px;padding:14px 18px;cursor:pointer;border-radius:var(--radius)}
 .phase>summary::-webkit-details-marker{display:none}
 .phase>summary:hover{background:color-mix(in oklch,var(--surface-2) 50%,transparent)}
 .phase[open]>summary{border-bottom:1px solid var(--grid);border-radius:var(--radius) var(--radius) 0 0}
@@ -116,7 +116,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .phase-time{font-size:15px;font-weight:600}
 .phase-facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--text-2);font-size:14px;min-width:0}
 .dot-sep{width:3px;height:3px;border-radius:50%;background:var(--text-3)}
-.phase-problems{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.phase-problems{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:320px}
 .chev{width:9px;height:9px;border-right:2px solid var(--text-3);border-bottom:2px solid var(--text-3);transform:rotate(45deg);transition:transform .25s cubic-bezier(.22,1,.36,1);margin:0 4px}
 .phase[open] .chev{transform:rotate(225deg)}
 .phase-body{padding:18px 18px 20px}
@@ -179,6 +179,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
 .skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
 .skill-line{margin:2px 0}
+.help-list{display:inline-flex;gap:4px 12px;flex-wrap:wrap}
 .skills-inline{display:inline-flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
 .deaths{list-style:none;margin:0;padding:0 0 8px;display:grid;gap:10px}
 .death-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
