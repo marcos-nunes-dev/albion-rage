@@ -557,10 +557,10 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     .map((r) => ({ r, v: dropVerdict(r) }))
     .sort((x, y) => x.v.order - y.v.order)
     .map(({ r, v }) => {
-      const reach = r.reach ? `<span title="${esc(reachText(r.reach))}">≈ ${r.reach.total} m</span>` : '—'
+      const reach = r.reach ? `<span title="${esc(reachText(r.reach))}">≈ ${r.reach.total.toFixed(1)} m</span>` : '—'
       return `<tr${rowAttrs(r.name, v.order === 0 ? ERROR_SEVERITY : 1)}><td>${whoCell(r.name, null, players, 18)}</td><td class="dim">${esc(r.roleLabel)}</td>
         <td>${r.cooldown ? (COOLDOWN_STATE[r.cooldown.state] ?? '?') : '—'}</td>
-        <td class="num">${r.distance == null ? '<span class="dim">não vista</span>' : `${r.distance} m`}</td><td class="num">${reach}</td>
+        <td class="num">${r.distance == null ? '<span class="dim">não vista</span>' : `${r.distance.toFixed(1)} m`}</td><td class="num">${reach}</td>
         <td><span class="badge tone-${v.tone}" title="${esc(r.issues.join(' · '))}">${esc(v.label)}</span></td></tr>`
     })
     .join('')

@@ -249,12 +249,13 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       // used it with no hit seen (a transform, hits out of view) or after the drop was over: not absent
       // (nor far: they came). Measured from the drop's first skill, never from a comp's anchor.
       const drop = dropSpells(p, role, gd)
+      // (also just before it opened: a transform or a buff the drop's hits did not pick up)
       const lateCast = (world.spellsByPlayer.get(p.name) ?? []).find(
-        (c) => c.t > opened && c.t <= opened + LATE_CAST_MS && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+        (c) => c.t >= burst.start - EARLY_CAST_MS && c.t <= opened + LATE_CAST_MS && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
       )
       if (lateCast?.spellInfo) {
         const offset = lateCast.t - opened
-        const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(offset / 1000).toFixed(1)}s depois da primeira skill do drop`
+        const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop`
         // after the drop ended: late; a damage skill with no hit: missed; a transform or buff: used
         const [status, issue]: [AttackStatus, string] =
           lateCast.t > burst.end
@@ -277,9 +278,9 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       const placed = { distance: away, reach }
       const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
       if (away != null && away > limit) {
-        const why = role.reachMeters ? `alcance ~${limit} m` : `alcance ≈ ${Math.round(limit)} m: ${describeReach(reach, gd)}`
+        const why = role.reachMeters ? `alcance ~${limit} m` : `alcance ≈ ${limit.toFixed(1)} m: ${describeReach(reach, gd)}`
         results.push({
-          ...emptyResult(p, role, 'far', `estava a ${Math.ceil(away)} m do drop (${why}): não dava para chegar`, cooldown),
+          ...emptyResult(p, role, 'far', `estava a ${away.toFixed(1)} m do drop (${why}): não dava para chegar`, cooldown),
           ...placed,
         })
         continue
@@ -287,7 +288,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       const where =
         away == null
           ? unknownDistance('drop', dropPoints)
-          : `estava a ${Math.ceil(away)} m do drop, dava para chegar (alcance ≈ ${Math.round(limit)} m)`
+          : `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
       results.push({ ...emptyResult(p, role, status, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown), ...placed })
       continue
     }
@@ -781,6 +782,8 @@ const ENGAGE_AFTER_MS = 6000
 const DEFENSE_REACH_METERS = 15
 /** A drop skill used this long after the drop opened, once the drop was over, is late (not "did not use"). */
 const LATE_CAST_MS = 6000
+/** A drop skill used this long before the drop's first cast still belongs to it (a transform, a buff). */
+const EARLY_CAST_MS = 2000
 /** Time a player has to get into a drop after it opens (on foot + boots, then cast). */
 const DROP_JOIN_SECONDS = 3
 

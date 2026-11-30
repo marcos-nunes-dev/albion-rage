@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.21'
+export const ANALYSIS_VERSION = '2026-11-30.22'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -701,10 +701,11 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         cooldown: r.cooldown,
         boosts: r.boosts,
         issues: r.issues,
-        distance: r.distance == null ? null : Math.round(r.distance),
+        // to 0.1 m: rounded apart, 16.6 m away and 17.4 m of reach would both read "17 m"
+        distance: r.distance == null ? null : Math.round(r.distance * 10) / 10,
         reach: r.reach && {
           ...r.reach,
-          total: Math.round(r.reach.total),
+          total: Math.round(r.reach.total * 10) / 10,
           walk: Math.round(r.reach.walk),
           boots: Math.round(r.reach.boots),
         },
