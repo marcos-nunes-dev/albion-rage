@@ -1,7 +1,7 @@
 // The app's brain, free of Electron APIs: capture helper + recorder + server link (login, the session
 // joined by link, its roles, uploads) + update check + key listener, folded into one AppState.
 
-import { SLOTS, type SlotName } from '@ang/analysis'
+import { AUTO_COMP, SLOTS, type SlotName } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import {
   callerHeartbeat,
@@ -235,7 +235,8 @@ export class AppController {
     const db = this.db()
     const me = this.recorder.live.identity
     if (!me) throw new Error('Entre no jogo com o app aberto: o personagem ainda não foi detectado.')
-    const entry = this.o.comps.get(r.comp)
+    // no comp picked: the automatic one
+    const entry = this.o.comps.get(r.comp || AUTO_COMP) ?? this.o.comps.get(AUTO_COMP)
     if (!entry) throw new Error('Escolha uma comp.')
     this.o.settings.update({ comp: r.comp, dropSlot: r.dropSlot, dropKey: r.dropKey })
     const { id, code } = await openSession(db, {

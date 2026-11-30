@@ -89,6 +89,12 @@ export const ENGAGE_SPELLS = [
   'MAJESTIC_SMASH', // 2H_CLAYMORE_AVALON (Kingmaker)
 ]
 
+/**
+ * The automatic comp (configs/comps/zvz-generica.json: every ZvZ weapon and defensive item mapped):
+ * what a session uses when nobody picks or makes one.
+ */
+export const AUTO_COMP = 'ZvZ genérica'
+
 export const compSchema = z.object({
   name: z.string().default('comp'),
   /** Our side. Empty = the recorders' guilds/alliances. */

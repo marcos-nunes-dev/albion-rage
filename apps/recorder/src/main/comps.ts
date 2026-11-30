@@ -4,7 +4,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Comp, checkComp, parseComp } from '@ang/analysis'
+import { AUTO_COMP, type Comp, checkComp, parseComp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { CompEntry, WeaponOption } from '../shared/api'
 
@@ -36,7 +36,9 @@ export class CompLibrary {
     const names = new Set(mine.map((c) => c.name))
     // A comp of mine with a template's name replaces it.
     const templates = this.templatesDir ? read(this.templatesDir, 'template').filter((c) => !names.has(c.name)) : []
-    return [...mine, ...templates].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    // the automatic comp first: it is the default, nobody has to pick or make one
+    const auto = (c: CompEntry) => (c.name === AUTO_COMP ? 0 : 1)
+    return [...mine, ...templates].sort((a, b) => auto(a) - auto(b) || a.name.localeCompare(b.name, 'pt-BR'))
   }
 
   get(name: string): CompEntry | null {
