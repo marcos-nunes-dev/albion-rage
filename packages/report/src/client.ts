@@ -233,7 +233,7 @@ export const CLIENT_JS = String.raw`
       grid: { left: 10, right: 10, top: 40, bottom: 10 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
-      legend: { top: 0, left: 0, right: 70, itemGap: 12, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
+      legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
       toolbox: { right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
         feature: {
           restore: { title: 'Resetar zoom' },
@@ -248,7 +248,7 @@ export const CLIENT_JS = String.raw`
           data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
         { name: 'Inimigos', type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11, itemStyle: { color: t.taken },
           data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
-        { name: 'Skills inimigas', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
+        { name: 'Skills inimigas (ordem)', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
           data: aims.map(({ e, i }) => ({ value: e.aim,
             tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : ' · acerto não visto')]
               .concat((e.victims || []).length ? ['em ' + e.victims.map(h).join(', ')] : []), e.guild),
