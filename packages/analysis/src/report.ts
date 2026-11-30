@@ -7,7 +7,6 @@ import type { GameData } from '@ang/game-data'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
-import { applyCorrections, battleKey, type Corrections } from './corrections'
 import type { EnemyAttack } from './enemy-attack'
 import {
   type AttackStatus,
@@ -15,7 +14,6 @@ import {
   type DefenseStatus,
   evaluateEngagement,
   type PhaseEvaluation,
-  type ReferenceSource,
   type SurvivalKind,
 } from './evaluate'
 import { type Battle, mergeSegments } from './merge'
@@ -29,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.16'
+export const ANALYSIS_VERSION = '2026-11-30.17'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -45,7 +43,7 @@ export interface BattleReport {
 }
 
 export interface BattleSummary {
-  /** Stable id of the battle for corrections (server|cluster). */
+  /** Stable id of the battle (server|cluster). */
   key: string
   server: string | null
   cluster: string | null
@@ -116,7 +114,6 @@ export interface EngagementReport {
 
 export interface PhaseReport {
   kind: PhaseKind
-  labelSource: 'auto' | 'manual'
   /**
    * 'confirmed' = a signal of the session (a role someone set: key, skill) agreed with the burst. Roles
    * are only hints that may be wrong: the report never says whose signal it was.
@@ -137,8 +134,6 @@ export interface AttackReport {
   anchorLabel: string | null
   reference: Vec2 | null
   /** Several only for a split drop set manually. */
-  references: Vec2[]
-  referenceSource: ReferenceSource
   spread80: number | null
   score: number | null
   /** The score as counts: right executions out of the graded ones; excused = cooldown/down/out of view (not counted). */
@@ -289,18 +284,21 @@ export interface BattleAnalysis {
 }
 
 export interface AnalyzeOptions {
-  /** Session callers (from the app's session or `--caller`); overrides the ones in the corrections. */
+  /** Session callers (from the app's session or `--caller`). */
   callers?: CallerSetup[]
   /** Players whose skill/key marks defenses (session roles). */
   defenseCallers?: DefenseCallerSetup[]
   /** The other side's callers, when they recorded the same fight: their drop calls mark the engages we defend. */
   enemyCallers?: CallerSetup[]
-  corrections?: Corrections
+}
+
+export function battleKey(server: string | null, cluster: string | null): string {
+  return `${server ?? '?'}|${cluster ?? '?'}`
 }
 
 export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp, options: AnalyzeOptions = {}): BattleAnalysis {
   const battles = mergeSegments(segments)
-  const callers = options.callers?.length ? options.callers : (options.corrections?.callers ?? [])
+  const callers = options.callers ?? []
   const worlds: World[] = []
   const evaluations: PhaseEvaluation[][][] = []
   const summaries = battles.map((battle) => {
@@ -308,7 +306,6 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     const key = battleKey(battle.server, battle.cluster)
     const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [], { world, gd })
     const engagements = findEngagements(world, gd, comp, calls)
-    for (const e of engagements) e.phases = applyCorrections(e.phases, key, options.corrections?.phases ?? [])
     const phases = engagements.flatMap((e) => e.phases)
     // drop calls confirm our drops; defense marks confirm the enemy engages we defended
     const attack = matchCalls(
@@ -635,7 +632,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
   const rel = (t: number | null) => (t == null ? null : Math.round(t - phase.start))
   return {
     kind: phase.kind,
-    labelSource: phase.labelSource,
     confidence: phase.call ? 'confirmed' : 'auto',
     t: phase.start,
     at: at(phase.start),
@@ -645,8 +641,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       anchorT: attack.anchor,
       anchorLabel: attack.anchorLabel,
       reference: attack.reference,
-      references: attack.references,
-      referenceSource: attack.referenceSource,
       spread80: attack.spread80,
       score: attack.score,
       good: attack.good,

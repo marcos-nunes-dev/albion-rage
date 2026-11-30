@@ -67,15 +67,10 @@ export interface AttackResult {
   reach: Reach | null
 }
 
-export type ReferenceSource = 'manual' | 'anchor' | 'median' | null
-
 export interface AttackEvaluation {
   anchor: number | null
   anchorLabel: string | null
   reference: Vec2 | null
-  /** All drop points (several only for a manual split drop). */
-  references: Vec2[]
-  referenceSource: ReferenceSource
   /** Radius (m) around the reference containing 80% of the aims. */
   spread80: number | null
   roleOrder: { actual: { role: string; label: string; median: number }[]; correct: boolean }
@@ -191,7 +186,7 @@ export function evaluateEngagement(engagement: Engagement, world: World, gd: Gam
   const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
   return engagement.phases.map((phase) => ({
     phase,
-    attack: phase.ours ? evaluateAttack(phase.ours, present, world, gd, comp, phase.references) : null,
+    attack: phase.ours ? evaluateAttack(phase.ours, present, world, gd, comp) : null,
     defense: phase.theirs
       ? evaluateDefense(phase.theirs, present, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
       : null,
@@ -205,7 +200,7 @@ function playersIn(engagement: Engagement, world: World): Player[] {
   )
 }
 
-function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp, manual: Vec2[] | null): AttackEvaluation {
+function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp): AttackEvaluation {
   const a = comp.attack
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const firstAction = new Map<string, MajorAction>()
@@ -313,7 +308,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
 
   gradeTiming(results, anchor, comp, anchorMissing ? 'primeira skill do drop' : null)
   addDamage(results, burst, world)
-  const spatial = addSpatial(results, burst, world, gd, comp, manual)
+  const spatial = addSpatial(results, burst, world, gd, comp)
 
   const sequence = dropSequence(burst, world)
   const fu = followUp(burst, world)
@@ -321,8 +316,6 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     anchor,
     anchorLabel: anchorMissing && anchor != null ? 'primeira skill do drop' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
     reference: spatial.reference,
-    references: spatial.references,
-    referenceSource: spatial.source,
     spread80: spatial.spread80,
     roleOrder: roleOrder(results),
     results: results.sort(
@@ -520,26 +513,19 @@ function addDamage(results: AttackResult[], burst: Burst, world: World): void {
   }
 }
 
-function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: GameData, comp: Comp, manual: Vec2[] | null) {
+function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: GameData, comp: Comp) {
   const s = comp.spatial
-  const anchorAims = results.filter((r) => r.role.id === comp.attack.anchorRole && r.aim).map((r) => r.aim as Vec2)
-  const aims = results.filter((r) => r.aim).map((r) => r.aim as Vec2)
-  // Where the drop should land: set by the caller after the fight > the anchor's aim > the geometric median.
-  const source: ReferenceSource = manual?.length ? 'manual' : anchorAims[0] ? 'anchor' : aims.length >= 2 ? 'median' : null
-  const references: Vec2[] = manual?.length ? manual : anchorAims[0] ? [anchorAims[0]] : aims.length >= 2 ? [geometricMedian(aims)] : []
-  // A split drop has several points: each aim is judged against the nearest one.
-  const nearest = (aim: Vec2) => references.reduce((best, ref) => (distance(aim, ref) < distance(aim, best) ? ref : best))
-  const reference = references[0] ?? null
+  // The drop's center: where all our aims in it concentrate (the geometric median of every aimed
+  // skill, players outside the comp too: one far-off aim does not drag it). Not a "should": a fact.
+  const aims = burst.actions.flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
+  const reference = aims.length ? geometricMedian(aims) : null
 
   const actions = new Map(burst.actions.map((x) => [x.player.name, x]))
-  const anchorTargets = new Set(
-    burst.actions.filter((x) => x.player.attackRole?.id === comp.attack.anchorRole).flatMap((x) => [...x.targets]),
-  )
 
   for (const r of results) {
     const action = actions.get(r.player.name)
     if (reference && r.aim) {
-      const target = nearest(r.aim)
+      const target = reference
       r.distanceToReference = distance(r.aim, target)
       r.outlier = r.distanceToReference > s.outlierMeters
 
@@ -553,10 +539,8 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
       }
     }
     if (action?.targets.size) {
-      const others = anchorTargets.size
-        ? anchorTargets
-        : new Set(burst.actions.filter((x) => x.player !== r.player).flatMap((x) => [...x.targets]))
-      if (others.size && r.role.id !== comp.attack.anchorRole) {
+      const others = new Set(burst.actions.filter((x) => x.player !== r.player).flatMap((x) => [...x.targets]))
+      if (others.size) {
         const shared = [...action.targets].filter((t) => others.has(t)).length
         r.targetOverlap = shared / action.targets.size
       }
@@ -571,7 +555,7 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
 
   const distances = results.flatMap((r) => (r.distanceToReference == null ? [] : [r.distanceToReference])).sort((x, y) => x - y)
   const spread80 = distances.length ? (distances[Math.min(distances.length - 1, Math.ceil(distances.length * 0.8) - 1)] as number) : null
-  return { reference, references, source, spread80 }
+  return { reference, spread80 }
 }
 
 function roleOrder(results: AttackResult[]): AttackEvaluation['roleOrder'] {

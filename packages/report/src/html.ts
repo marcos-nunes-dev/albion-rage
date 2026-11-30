@@ -475,7 +475,10 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
       [
         ['<span class="legend-num">1</span>', 'mira da nossa skill (nº = ordem no drop), na cor da função'],
         ['<span class="legend-area"></span>', 'área da skill · tracejada = não acertou ninguém'],
-        ['<span class="t-accent">✦</span>', 'centro do drop · círculo vermelho tracejado = 6 m'],
+        [
+          '<span class="t-accent">✦</span>',
+          'centro do drop: onde as nossas miras se concentraram (o ponto do meio de todas) · círculo vermelho tracejado = 6 m',
+        ],
         ['▲', 'na borda: mirou mais longe (a distância vem escrita)'],
         ['<span class="t-taken">●</span>', 'inimigo atingido pelo drop'],
         ['<span class="t-taken">○</span>', 'inimigo ali, não atingido'],

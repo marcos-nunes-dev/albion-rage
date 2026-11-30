@@ -8,10 +8,7 @@
 //
 // The caller's drop call (calls.ts) is strong evidence: one of our bursts with a call nearby needs
 // only 2 players instead of `burstMinPlayers`; likewise an enemy burst with a defense mark nearby.
-//
-// Labels are `auto`; the site lets an analyst override them (labelSource 'manual').
 
-import type { Vec2 } from '@ang/albion'
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
@@ -46,7 +43,6 @@ export interface Burst {
 
 export interface Phase {
   kind: PhaseKind
-  labelSource: 'auto' | 'manual'
   start: number
   end: number
   /** The burst that defines the phase (ours for attack/counter, theirs for defense; both for trade). */
@@ -54,8 +50,6 @@ export interface Phase {
   theirs: Burst | null
   /** The caller's call matched to our burst, if any. */
   call: Call | null
-  /** Drop point(s) set manually (corrections); several = split drop. */
-  references: Vec2[] | null
   /**
    * 1 = a fresh drop; 2, 3… = our next wave shortly after the previous one (re-drop after
    * Assassin Hood / Royal Jacket resets). Null for enemy-only phases.
@@ -458,13 +452,11 @@ function phase(kind: PhaseKind, ours: Burst | null, theirs: Burst | null): Phase
   const bursts = [ours, theirs].filter((b): b is Burst => b !== null)
   return {
     kind,
-    labelSource: 'auto',
     start: Math.min(...bursts.map((b) => b.start)),
     end: Math.max(...bursts.map((b) => b.end)),
     ours,
     theirs,
     call: null,
-    references: null,
     wave: null,
   }
 }

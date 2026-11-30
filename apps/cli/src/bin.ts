@@ -13,10 +13,9 @@ import { DEFAULT_COMP, userPath } from './paths'
 
 const USAGE = `Uso:
   pnpm ang analyze <gravações...> [--comp arquivo.json] [--out pasta] [--name nome]
-                   [--caller Nick[:slot]]... [--corrections correcoes.json]
+                   [--caller Nick[:slot]]...
       Junta as gravações (pcap/pcapng ou segmentos .ndjson.gz) da mesma luta e gera o relatório.
       --caller: quem chamou os drops; slot = skill que ele usa para chamar (Q, W, E, armor, head, shoes).
-      --corrections: correções exportadas do relatório (rótulos, ponto do drop).
       Pode passar a pasta do app de gravação inteira: o sessao-*.json salvo pelo app traz os callers.
   pnpm ang validate <gravações...>
       Confere a captura e as premissas da análise (use no primeiro teste real e após patches).
@@ -37,7 +36,6 @@ const { values, positionals } = parseArgs({
     name: { type: 'string' },
     dump: { type: 'string' },
     caller: { type: 'string', multiple: true },
-    corrections: { type: 'string' },
   },
 })
 
@@ -56,7 +54,6 @@ switch (command) {
         outDir,
         ...(values.name ? { name: values.name } : {}),
         callers: [...(values.caller ?? []).map(parseCaller), ...sessionFiles.flatMap(sessionCallers)],
-        ...(values.corrections ? { correctionsFile: userPath(values.corrections) } : {}),
       }),
     )
     break

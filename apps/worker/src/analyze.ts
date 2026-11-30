@@ -6,15 +6,7 @@
 
 import { gunzipSync } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
-import {
-  ANALYSIS_VERSION,
-  analyzeBattles,
-  type CallerSetup,
-  type Comp,
-  type DefenseCallerSetup,
-  parseComp,
-  parseCorrections,
-} from '@ang/analysis'
+import { ANALYSIS_VERSION, analyzeBattles, type CallerSetup, type Comp, type DefenseCallerSetup, parseComp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkBattles } from './battles'
@@ -64,12 +56,9 @@ export async function analyzeSession(
     // The caller's own comp travels with the session; the bundled ones are the fallback.
     const comp = sessionComp(session.comp_config) ?? comps.get(session.comp) ?? [...comps.values()][0]
     if (!comp) throw new Error('nenhuma comp configurada')
-    const { data: saved } = await db.from('reports').select('corrections').eq('session_id', sessionId).maybeSingle()
-    const corrections = saved?.corrections ? safeCorrections(saved.corrections) : undefined
     const { report } = analyzeBattles(segments, gd, comp, {
       callers: session.callers ?? [],
       defenseCallers: session.defense_callers ?? [],
-      ...(corrections ? { corrections } : {}),
     })
     outcome.battles = report.battles.length
 
@@ -135,14 +124,6 @@ export function sessionComp(value: unknown): Comp | null {
     return parseComp(value)
   } catch {
     return null
-  }
-}
-
-function safeCorrections(value: unknown) {
-  try {
-    return parseCorrections(value)
-  } catch {
-    return undefined
   }
 }
 

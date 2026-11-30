@@ -1,6 +1,6 @@
 import type { GameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { applyCorrections, type Battle, findCalls, matchCalls, type Phase, type World } from '../src'
+import { type Battle, findCalls, matchCalls, type World } from '../src'
 
 const battle = (own: Record<string, unknown>[]) =>
   ({ recorders: [{ name: 'Caller' }, { name: 'Outro' }], own: new Map([[0, own]]) }) as unknown as Battle
@@ -70,41 +70,5 @@ describe('matchCalls', () => {
     const { byStart, unmatched } = matchCalls(calls, [10_000])
     expect(byStart.get(10_000)?.t).toBe(9_200) // closest to ~1 s before the burst
     expect(unmatched.map((c) => c.t)).toEqual([8_500, 30_000])
-  })
-})
-
-describe('applyCorrections', () => {
-  const phase = (start: number, kind: Phase['kind']): Phase => ({
-    kind,
-    labelSource: 'auto',
-    start,
-    end: start + 2000,
-    ours: null,
-    theirs: null,
-    call: null,
-    references: null,
-    wave: null,
-  })
-
-  it('relabels, removes "not a drop" and sets split-drop references, only in its battle', () => {
-    const phases = [phase(10_000, 'attack'), phase(30_000, 'attack'), phase(50_000, 'defense')]
-    const out = applyCorrections(phases, 'srv|0309', [
-      { battle: 'srv|0309', t: 10_400, kind: 'counter' },
-      { battle: 'srv|0309', t: 30_000, kind: 'none' },
-      {
-        battle: 'srv|0309',
-        t: 50_000,
-        references: [
-          [1, 2],
-          [9, 9],
-        ],
-      },
-      { battle: 'outra|0309', t: 50_000, kind: 'none' },
-    ])
-    expect(out.map((p) => [p.start, p.kind, p.labelSource])).toEqual([
-      [10_000, 'counter', 'manual'],
-      [50_000, 'defense', 'auto'],
-    ])
-    expect(out[1]?.references).toHaveLength(2)
   })
 })
