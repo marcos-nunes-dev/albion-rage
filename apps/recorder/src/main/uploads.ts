@@ -1,7 +1,7 @@
 // Upload queue on disk: every saved segment gets `<file>.upload.json`; a segment is pending while it
 // was saved after its last upload. Survives restarts and offline periods (retried on the next run).
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { UploadInput } from '@ang/server'
 
@@ -19,6 +19,8 @@ export interface PendingUpload {
   uploadedAt: number | null
   /** The server refused this file for good (removed from the session, session deleted…): not retried. */
   failed?: string
+  /** Failed sends of this version of the file for another reason (too big, quota, server error). */
+  attempts?: number
 }
 
 const SUFFIX = '.upload.json'
@@ -31,7 +33,14 @@ export const readPending = (file: string): PendingUpload | null => {
   }
 }
 
-export const writePending = (file: string, p: PendingUpload) => writeFileSync(file + SUFFIX, JSON.stringify(p, null, 1))
+/** Replaces a file in one step (temp + rename): a reader never sees it half-written. */
+export function writeAtomic(file: string, data: string | Buffer): void {
+  const temp = `${file}.tmp`
+  writeFileSync(temp, data)
+  renameSync(temp, file)
+}
+
+export const writePending = (file: string, p: PendingUpload) => writeAtomic(file + SUFFIX, JSON.stringify(p, null, 1))
 
 /** Segment files still to upload under `baseDir` (one level of day folders). */
 export function pendingUploads(baseDir: string): string[] {
@@ -111,8 +120,13 @@ export class Uploader {
             writePending(file, { ...(readPending(file) ?? p), failed: lastError })
             continue
           }
-          // offline / server down / signed out: stop, retry on the next run
-          break
+          // offline / signed out: stop, everything is retried on the next run
+          if (code === 'network' || code === 'not_signed_in') break
+          // anything else (file too big, storage full, a server error) is this file's problem: retried on
+          // the next runs, given up after a few, and never holds back the other files
+          const attempts = (p.attempts ?? 0) + 1
+          writePending(file, { ...(readPending(file) ?? p), attempts, ...(attempts >= MAX_ATTEMPTS ? { failed: lastError } : {}) })
+          continue
         }
         // The file may have been re-saved meanwhile: keep it pending then.
         const now = readPending(file) ?? p
@@ -130,3 +144,5 @@ export class Uploader {
 
 /** Server answers that will not change by retrying the same file. */
 const PERMANENT = new Set(['forbidden', 'removed', 'closed', 'bad_code'])
+/** Sends of one file version that fail for another reason before it is given up. */
+const MAX_ATTEMPTS = 5

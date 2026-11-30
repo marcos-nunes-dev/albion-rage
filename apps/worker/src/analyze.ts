@@ -88,23 +88,82 @@ export async function analyzeSession(
   return outcome
 }
 
-/** Downloads and re-validates the recordings of these sessions (a few files at a time; one bad file never sinks the rest). */
+/** Rows per page when listing recordings (the API returns at most 1000 per request). */
+const PAGE = 1000
+/** Downloaded files kept in memory, by path + upload time: a session's files are read again for its battles. */
+const CACHE_BYTES = 256 * 1024 * 1024
+const cache = new Map<string, Buffer>()
+let cachedBytes = 0
+function remember(key: string, bytes: Buffer): void {
+  cache.set(key, bytes)
+  cachedBytes += bytes.length
+  for (const [k, v] of cache) {
+    if (cachedBytes <= CACHE_BYTES) break
+    cache.delete(k)
+    cachedBytes -= v.length
+  }
+}
+
+/** A storage error that will not go away by retrying (the file is gone or refused). */
+function permanent(error: { message?: string; status?: number; statusCode?: string | number } | null): boolean {
+  const status = Number(error?.status ?? error?.statusCode)
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return true
+  return /not.?found|does not exist|invalid/i.test(error?.message ?? '')
+}
+
+/** One file: from the cache, else downloaded (network errors retried with backoff); null = gone for good. */
+async function download(db: SupabaseClient, path: string, uploadedAt: string): Promise<Buffer | null> {
+  const key = `${path}|${uploadedAt}`
+  const hit = cache.get(key)
+  if (hit) {
+    cache.delete(key)
+    cache.set(key, hit)
+    return hit
+  }
+  for (let attempt = 0; ; attempt++) {
+    const { data: blob, error } = await db.storage.from('recordings').download(path)
+    if (blob && !error) {
+      const bytes = Buffer.from(await blob.arrayBuffer())
+      remember(key, bytes)
+      return bytes
+    }
+    if (permanent(error as never)) return null
+    if (attempt >= 2) throw new Error(`download ${path}: ${error?.message}`)
+    await new Promise((r) => setTimeout(r, 1000 * 3 ** attempt))
+  }
+}
+
+/**
+ * Downloads and re-validates the recordings of these sessions (a few files at a time). A file that is
+ * gone or unreadable is counted and skipped; only a network failure that outlasts the retries fails
+ * the run (retried on the next pass).
+ */
 export async function loadSegments(
   db: SupabaseClient,
   gd: GameData,
   sessionIds: string[],
 ): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
-  const { data: rows, error } = await db.from('recordings').select('storage_path, uploaded_at').in('session_id', sessionIds)
-  if (error) throw new Error(error.message)
-  const files = await mapLimit(rows ?? [], DOWNLOADS_AT_ONCE, async ({ storage_path }) => {
-    const { data: blob, error: downloadError } = await db.storage.from('recordings').download(storage_path)
-    if (downloadError || !blob) throw new Error(`download ${storage_path}: ${downloadError?.message}`)
-    return Buffer.from(await blob.arrayBuffer())
-  })
+  const rows: { storage_path: string; uploaded_at: string }[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from('recordings')
+      .select('storage_path, uploaded_at')
+      .in('session_id', sessionIds)
+      .order('storage_path')
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if ((data ?? []).length < PAGE) break
+  }
+  const files = await mapLimit(rows, DOWNLOADS_AT_ONCE, ({ storage_path, uploaded_at }) => download(db, storage_path, uploaded_at))
   const segments: RecordingSegment[] = []
   let rejected = 0
   let badFiles = 0
   for (const bytes of files) {
+    if (!bytes) {
+      badFiles++
+      continue
+    }
     try {
       const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8')
       const parsed = parseSegment(text, gd)
@@ -115,7 +174,7 @@ export async function loadSegments(
     }
   }
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
-  const lastUploadAt = (rows ?? []).reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
+  const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   return { segments, rejected, badFiles, lastUploadAt }
 }
 

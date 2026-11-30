@@ -16,6 +16,7 @@ const NOW = 1_000_000
 
 const session = (patch: Partial<SessionInfo> = {}): SessionInfo => ({
   id: 's1',
+  iAmCaller: false,
   comp: 'Comp',
   compConfig: null,
   caller: 'Caller',
