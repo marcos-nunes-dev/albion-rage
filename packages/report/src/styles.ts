@@ -147,7 +147,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .viz{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;margin-bottom:4px}
 .panel-inset{margin:0 0 14px;background:var(--bg-2);border-radius:8px;padding:12px 12px 4px}
 .panel-inset figcaption{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.chart-timeline,.chart-defense{height:calc(var(--lanes)*24px + 56px);min-height:110px}
+.chart-timeline,.chart-defense{height:calc(var(--lanes)*24px + 74px);min-height:128px}
 .chart-scroll{max-height:560px;overflow-y:auto;overscroll-behavior:contain}
 .chart-radar{aspect-ratio:1;max-height:300px;width:100%;margin:0 auto}
 .chart-empty{color:var(--text-3);font-size:14px;padding:40px 0;text-align:center;margin:0}

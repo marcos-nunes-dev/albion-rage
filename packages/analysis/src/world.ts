@@ -173,6 +173,25 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   }
 
+  // Players already on screen when the recording started never get a NewCharacter: their object id
+  // is unknown and every hit, cast and pull on them is lost (real session 2026-11-29: most of our
+  // dead). Died names the victim's and killer's object ids: bind them from the start, unless a
+  // NewCharacter named that id first (then it is someone else's, reused).
+  const named = new Set<number>()
+  for (const e of battle.events) {
+    if (e.type === 'character') named.add(e.objectId)
+    if (e.type !== 'death') continue
+    for (const [id, name, guild] of [
+      [e.victim, e.victimName, e.victimGuild],
+      [e.killer, e.killerName, e.killerGuild],
+    ] as const) {
+      if (id == null || !name || named.has(id) || entities.has(id)) continue
+      const p = player(name)
+      if (!p.guild && guild) p.guild = guild
+      entities.set(id, { kind: 'player', player: p })
+    }
+  }
+
   const resolve = (id: number | null): Entity | null => (id == null ? null : (entities.get(id) ?? null))
   const touch = (entity: Entity | null, t: number) => {
     if (entity?.kind === 'player') entity.player.seen.push(t)

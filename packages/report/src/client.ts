@@ -110,9 +110,17 @@ export const CLIENT_JS = String.raw`
     const xs = points.map((p) => p.x).concat(opts.marks.map((m) => m.x)).concat(opts.bands.flatMap((b) => [b[0], b[1]]));
     const min = Math.floor((Math.min(-500, ...xs) - 250) / 500) * 500, max = Math.ceil((Math.max(500, ...xs) + 250) / 500) * 500;
     return Object.assign(base(t), {
-      grid: { left: 140, right: 22, top: 26, bottom: 26 },
+      grid: { left: 140, right: 22, top: 26, bottom: 44 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data.tip }),
-      xAxis: axis(t, { type: 'value', min, max, interval: 500, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
+      // zoom into the time axis: wheel or the slider below, drag to move; ↻ resets
+      toolbox: { right: 4, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: 'Resetar zoom' } } },
+      dataZoom: [
+        { type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
+        { type: 'slider', xAxisIndex: 0, filterMode: 'none', height: 12, bottom: 6, left: 140, right: 22, showDetail: false, borderColor: 'transparent',
+          backgroundColor: 'transparent', fillerColor: 'rgba(128,140,160,0.18)', handleSize: '120%', handleStyle: { color: t.text3, borderColor: 'transparent' },
+          moveHandleSize: 0, dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } }, selectedDataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } } },
+      ],
+      xAxis: axis(t, { type: 'value', min, max, minInterval: 100, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
       yAxis: axis(t, { type: 'category', data: names, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
         axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => BAD.has(statusOf[v]) ? '{bad|' + v + '}' : MUTED.has(statusOf[v]) ? '{muted|' + v + '}' : v,
           rich: { bad: { color: t.bad, fontWeight: 600, fontSize: 12, fontFamily: t.font }, muted: { color: t.text3, fontSize: 12, fontFamily: t.font } } } }),
