@@ -450,7 +450,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
   <div class="viz">
     <figure class="panel-inset"><figcaption>O drop, skill a skill <span class="hint">0 = primeira skill do drop · ícone = onde a skill caiu (nº = ordem) · ◇ cast · apagado = não acertou ninguém · no topo: defesas inimigas (<span class="t-good">■</span> queimada antes, <span class="t-bad">■</span> ativa) e inimigos que caíram (✕)</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + 1}" role="img" aria-label="O drop, skill a skill"></div></div></figure>
-    <figure class="panel-inset"><figcaption>Miras <span class="hint">nº = ordem da skill · ✦ centro do drop · tracejado = 6 m · ▲ na borda = mirou mais longe</span></figcaption>
+    <figure class="panel-inset"><figcaption>Miras e inimigos <span class="hint">nº = nossa skill, na ordem · ✦ centro do drop · tracejado = 6 m · ▲ na borda = mirou mais longe · inimigos quando o drop caiu: <span class="t-taken">●</span> atingido, <span class="t-taken">○</span> não atingido, <span class="t-good">✕</span> caiu</span></figcaption>
       <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
   </div>
   ${attackTables(a, players)}`

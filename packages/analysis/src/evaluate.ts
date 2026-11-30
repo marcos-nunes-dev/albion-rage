@@ -99,6 +99,19 @@ export interface AttackEvaluation {
   damage: number
   /** Every big skill of ours in the drop, in the order it landed (players outside the comp too). */
   sequence: DropUse[]
+  /** Where the enemies were when the drop landed: hit by it or not, fell after it. */
+  enemies: DropEnemy[]
+}
+
+export interface DropEnemy {
+  name: string
+  guild: string
+  position: Vec2
+  /** No position seen: placed where the skill that hit them was aimed. */
+  approx: boolean
+  /** Numbers (1-based, in `sequence`) of our uses that hit them. */
+  hitBy: number[]
+  fell: 'death' | 'knockdown' | null
 }
 
 export interface DropUse {
@@ -302,6 +315,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   addDamage(results, burst, world)
   const spatial = addSpatial(results, burst, world, gd, comp, manual)
 
+  const sequence = dropSequence(burst, world)
+  const fu = followUp(burst, world)
   return {
     anchor,
     anchorLabel: anchorMissing && anchor != null ? 'primeira skill do drop' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
@@ -316,8 +331,9 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     ...tally(results),
     enemyDefenses: enemyDefenses(burst, world, gd, comp),
     anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
-    followUp: followUp(burst, world),
-    sequence: dropSequence(burst, world),
+    followUp: fu,
+    sequence,
+    enemies: dropEnemies(world, sequence, fu),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
   }
@@ -842,6 +858,39 @@ function dropSequence(burst: Burst, world: World): DropUse[] {
       }
     })
     .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))
+}
+
+/** An enemy position seen this close to the drop landing counts as where they were. */
+const ENEMY_POSITION_MS = 3000
+
+/**
+ * Where the enemies were when our drop landed (the position seen closest to it: skills aimed at
+ * them, their self-cast skills, pulls and knockbacks), hit by it or not. Hit ones never seen are
+ * placed where the skill that hit them was aimed (approx).
+ */
+function dropEnemies(world: World, sequence: DropUse[], fu: AttackEvaluation['followUp']): DropEnemy[] {
+  const landed = sequence.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
+  if (!landed.length) return []
+  const t0 = Math.min(...landed)
+  const hitBy = new Map<string, number[]>()
+  sequence.forEach((x, i) => {
+    for (const v of x.victims) hitBy.set(v, [...(hitBy.get(v) ?? []), i + 1])
+  })
+  const fell = new Map(fu.falls.map((f) => [f.name, f.type]))
+  const track = positions(world)
+  const out: DropEnemy[] = []
+  for (const p of world.players.values()) {
+    if (p.friendly) continue
+    const by = hitBy.get(p.name) ?? []
+    let position = trackAt(track.get(p.name), t0, ENEMY_POSITION_MS, ENEMY_POSITION_MS)
+    let approx = false
+    if (!position && by.length) {
+      position = sequence[(by[0] as number) - 1]?.aim ?? null
+      approx = position != null
+    }
+    if (position) out.push({ name: p.name, guild: p.guild, position, approx, hitBy: by, fell: fell.get(p.name) ?? null })
+  }
+  return out
 }
 
 /** How a reach adds up: "skill 15 m + área 5 m + 16 m a pé em 3 s + Bota 7 m". */

@@ -31,7 +31,7 @@ a{color:inherit}
 code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
 .ico{width:15px;height:15px;fill:currentColor;flex:none}
 .dim{color:var(--text-3)}.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:13px}
-.t-help{color:var(--series-1)}.t-good{color:var(--good)}.t-bad{color:var(--bad)}.t-warn{color:var(--warn)}
+.t-help{color:var(--series-1)}.t-taken{color:var(--series-2)}.t-good{color:var(--good)}.t-bad{color:var(--bad)}.t-warn{color:var(--warn)}
 
 .topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px clamp(16px,4vw,48px);
   background:color-mix(in oklch,var(--bg) 86%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--grid)}

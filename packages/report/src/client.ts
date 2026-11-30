@@ -433,6 +433,24 @@ export const CLIENT_JS = String.raw`
           position: pinned ? (dx * k > R * 0.3 ? 'left' : 'right') : 'inside' },
       };
     });
+    // the enemies when the drop landed: hit (filled), not hit (ring), fell (✕); far ones pinned to the edge
+    const enemyPts = (a.enemies || []).filter((x) => nameMatches(norm(x.name)) || x.hitBy.length).map((x) => {
+      const dx = x.position[0] - center[0], dy = x.position[1] - center[1];
+      const d = Math.hypot(dx, dy);
+      const pinned = d > R;
+      const k = pinned ? (R * 0.97) / d : 1;
+      const hit = x.hitBy.length > 0;
+      const lines = [h(x.guild || 'sem guilda') + ' · ' + d.toFixed(1) + ' m do centro',
+        hit ? 'atingido por #' + x.hitBy.join(', #') : 'não foi atingido pelo drop']
+        .concat(x.fell ? ['<span style="color:' + t.good + '">' + (x.fell === 'death' ? 'morreu' : 'derrubado') + ' depois do drop</span>'] : [])
+        .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caiu a skill que o acertou</span>'] : []);
+      return {
+        value: [dx * k, dy * k], tip: '<b>' + h(x.name) + '</b><br>' + lines.join('<br>'),
+        symbol: x.fell ? CROSS : 'circle', symbolSize: x.fell ? 13 : pinned ? 6 : 9,
+        itemStyle: x.fell ? { color: x.fell === 'death' ? t.good : t.warn, opacity: x.approx ? 0.6 : 1 }
+          : { color: hit ? t.taken : 'transparent', borderColor: t.taken, borderWidth: 1.5, opacity: (pinned ? 0.45 : 1) * (x.approx ? 0.6 : 1) },
+      };
+    });
     const far = R * 1.06;
     const circle = (r, c) => Array.from({ length: 73 }, (_, i) => [c[0] + r * Math.cos((i / 72) * 2 * Math.PI), c[1] + r * Math.sin((i / 72) * 2 * Math.PI)]);
     const ringLine = (r, kind, c) => ({ type: 'line', data: circle(r, c || [0, 0]), showSymbol: false, silent: true, z: 1,
@@ -445,6 +463,7 @@ export const CLIENT_JS = String.raw`
       xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
       series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
         { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
+        { type: 'scatter', data: enemyPts, z: 3 },
         { type: 'scatter', data: pts, z: 4 }],
     });
   }

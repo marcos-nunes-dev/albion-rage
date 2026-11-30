@@ -29,7 +29,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.14'
+export const ANALYSIS_VERSION = '2026-11-30.15'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -191,6 +191,8 @@ export interface AttackReport {
     distance?: number | null
     reach?: Reach | null
   }[]
+  /** Where the enemies were when the drop landed (absent in older reports). */
+  enemies?: { name: string; guild: string; position: Vec2; approx: boolean; hitBy: number[]; fell: 'death' | 'knockdown' | null }[]
   /** Every big skill of ours in the drop, in the order it landed (absent in older reports). */
   sequence?: {
     name: string
@@ -699,6 +701,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
           boots: Math.round(r.reach.boots),
         },
       })),
+      enemies: attack.enemies,
       sequence: attack.sequence.map((x) => ({
         name: x.player.name,
         role: x.player.attackRole?.id ?? null,
