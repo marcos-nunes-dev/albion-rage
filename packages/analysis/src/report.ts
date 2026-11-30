@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.5'
+export const ANALYSIS_VERSION = '2026-11-30.6'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -223,6 +223,8 @@ export interface DefenseReport {
       allies: number
       victims?: string[]
       aim: Vec2 | null
+      /** Radius (m) of the skill's area, when it has one. */
+      radius?: number | null
     }[]
     byEnemy: { name: string; guild: string; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
     deaths: {
@@ -309,7 +311,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
   }
 }
 
-function enemyAttackReport(a: EnemyAttack, start: number): NonNullable<DefenseReport['enemyAttack']> {
+function enemyAttackReport(a: EnemyAttack, start: number, gd: GameData): NonNullable<DefenseReport['enemyAttack']> {
   const rel = (t: number) => Math.round(t - start)
   const round = (v: Vec2): Vec2 => [Math.round(v[0] * 10) / 10, Math.round(v[1] * 10) / 10]
   return {
@@ -322,6 +324,7 @@ function enemyAttackReport(a: EnemyAttack, start: number): NonNullable<DefenseRe
       allies: e.allies,
       victims: e.victims,
       aim: e.aim ? round(e.aim) : null,
+      radius: gd.spellArea(e.spell),
     })),
     byEnemy: a.byEnemy.map((e) => ({
       name: e.player.name,
@@ -409,7 +412,7 @@ function summarize(
       end: at(e.end),
       durationSeconds: Math.round((e.end - e.start) / 1000),
       opponents: e.opponents,
-      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, comp)),
+      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, comp, gd)),
     })),
   }
 }
@@ -589,7 +592,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
   }
 }
 
-function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string, comp: Comp): PhaseReport {
+function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string, comp: Comp, gd: GameData): PhaseReport {
   const rel = (t: number | null) => (t == null ? null : Math.round(t - phase.start))
   return {
     kind: phase.kind,
@@ -688,7 +691,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         overheal: Math.round(h.overheal),
         support: h.support.map((x) => ({ spell: x.spell, allies: x.allies, offsetMs: Math.round(x.t - defense.enemyStart) })),
       })),
-      enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart),
+      enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart, gd),
     },
   }
 }

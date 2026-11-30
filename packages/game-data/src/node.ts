@@ -14,6 +14,8 @@ export const NAMES_DIR = join(PACKAGE_ROOT, 'names')
 export const SPELL_NAMES_FILE = 'spells.pt-BR.json'
 export const ITEM_NAMES_FILE = 'items.pt-BR.json'
 export const CLUSTER_NAMES_FILE = 'clusters.json'
+/** Radius (m) of the area the game draws for each spell. Display only, like the names. */
+export const SPELL_AREAS_FILE = 'spell-areas.json'
 /** Small sparse subset committed for offline tests and the demo. */
 export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
 
@@ -47,6 +49,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),
     clusterNames: readNames(CLUSTER_NAMES_FILE),
+    spellAreas: readNames(SPELL_AREAS_FILE) as unknown as Record<string, number>,
   }
 }
 

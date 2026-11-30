@@ -4,7 +4,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { CLUSTER_NAMES_FILE, GENERATED_DIR, ITEM_NAMES_FILE, NAMES_DIR, SPELL_NAMES_FILE } from '../src/node'
+import { CLUSTER_NAMES_FILE, GENERATED_DIR, ITEM_NAMES_FILE, NAMES_DIR, SPELL_AREAS_FILE, SPELL_NAMES_FILE } from '../src/node'
+import { scanTags } from '../src/xml-scan'
 
 const SOURCE = 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/localization.xml'
 const WORLD = 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/cluster/world.xml'
@@ -43,6 +44,23 @@ async function main(): Promise<void> {
     }
   }
   mkdirSync(NAMES_DIR, { recursive: true })
+  // The area the game draws for each spell (effectarearadius, on a child of the spell element)
+  if (existsSync(spellsXml)) {
+    const areas: Record<string, number> = {}
+    const SPELL_TAGS = new Set(['activespell', 'passivespell', 'togglespell'])
+    let current: string | null = null
+    for (const tag of scanTags(readFileSync(spellsXml, 'utf8'))) {
+      if (tag.type === 'close') {
+        if (SPELL_TAGS.has(tag.name)) current = null
+        continue
+      }
+      if (SPELL_TAGS.has(tag.name) && tag.attrs.uniquename) current = tag.attrs.uniquename
+      const radius = Number(tag.attrs.effectarearadius)
+      if (current && radius > 0 && areas[current] == null) areas[current] = radius
+    }
+    writeFileSync(join(NAMES_DIR, SPELL_AREAS_FILE), `${JSON.stringify(areas)}\n`)
+    console.log(`OK: ${Object.keys(areas).length} áreas de spells.`)
+  }
   const sorted = Object.fromEntries(Object.entries(names).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(join(NAMES_DIR, SPELL_NAMES_FILE), `${JSON.stringify(sorted, null, 1)}\n`)
   console.log(`OK: ${Object.keys(sorted).length} nomes de spells em PT-BR.`)

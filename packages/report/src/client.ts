@@ -270,20 +270,19 @@ export const CLIENT_JS = String.raw`
     const allies = m.allies || [], enemies = m.enemies || [];
     const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => x.e.aim);
     const unplaced = (a.deaths || []).filter((d) => !d.position).map((d) => d.name);
-    const pts = aims.map((x) => x.e.aim).concat(m.pulls.flatMap((p) => [p.from, p.to]), allies.map((x) => x.position), enemies.map((x) => x.position));
+    const pts = aims.flatMap((x) => { const r = x.e.radius || 0, p = x.e.aim; return [[p[0] - r, p[1] - r], [p[0] + r, p[1] + r]]; })
+      .concat(m.pulls.flatMap((p) => [p.from, p.to]), allies.map((x) => x.position), enemies.map((x) => x.position));
     if (!pts.length) return 'Nenhuma posição vista neste engage (longe de quem gravava).' + (unplaced.length ? ' Mortos: ' + unplaced.join(', ') + '.' : '');
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const half = Math.max(8, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2) + 3;
     const deathOf = new Map((a.deaths || []).map((d) => [d.name, d]));
-    // dead ally -> aim points of the skills that hit them in the seconds before
+    // each skill -> every ally it hit, from its aim to where that ally was (dead or alive)
+    const hitAllies = new Map(allies.filter((x) => x.outcome !== 'other').map((x) => [x.name, x]));
     const links = [];
-    for (const d of a.deaths || []) {
-      if (!d.position) continue;
-      for (const s of d.sources) {
-        const hit = aims.find((x) => x.e.name === s.name && x.e.spell === s.spell && (x.e.victims || []).includes(d.name));
-        if (hit) links.push({ coords: [hit.e.aim, d.position] });
-      }
+    for (const { e } of aims) for (const v of e.victims || []) {
+      const ally = hitAllies.get(v);
+      if (ally) links.push({ coords: [e.aim, ally.position], lineStyle: { color: ally.outcome === 'died' ? t.bad : t.taken } });
     }
     const allyTip = (x) => {
       const d = deathOf.get(x.name);
@@ -298,8 +297,10 @@ export const CLIENT_JS = String.raw`
     // fallen allies within 2 m share one label (several die on the same spot)
     const labelOf = new Map();
     const placed = [];
+    // the dead always named; survivors only when few (else their name shows on hover)
+    const fewAlive = allies.filter((x) => x.outcome === 'alive').length <= 4;
     for (const x of allies) {
-      if (x.outcome === 'other') continue;
+      if (x.outcome === 'other' || (x.outcome === 'alive' && !fewAlive)) continue;
       const spot = placed.find((p) => Math.hypot(p.position[0] - x.position[0], p.position[1] - x.position[1]) < 2);
       if (spot) spot.names.push(x.name);
       else { const p = { position: x.position, names: [x.name], first: x }; placed.push(p); labelOf.set(x, p); }
@@ -310,7 +311,8 @@ export const CLIENT_JS = String.raw`
       itemStyle: x.approx
         ? { color: OUTCOME[x.outcome].color, opacity: 0.45, borderColor: OUTCOME[x.outcome].color, borderWidth: 2 }
         : { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
-      label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') + (x.approx ? ' (aprox.)' : '') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } });
+      label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') + (x.approx ? ' (aprox.)' : '') : x.name, position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 },
+      emphasis: { label: { show: true } } });
     // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
     const zoom = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
     const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
@@ -331,17 +333,30 @@ export const CLIENT_JS = String.raw`
       xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       series: [
-        { name: 'O que acertou os mortos', type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.bad }, lineStyle: { color: t.bad, width: 1, type: 'dashed', opacity: 0.55 }, data: links },
+        // the area the game draws for each skill (a skill with no hit seen: faint and dashed)
+        { name: 'Área das skills', type: 'custom', z: 0, silent: true, itemStyle: { color: t.taken }, encode: { x: 0, y: 1 },
+          renderItem: (params, api) => {
+            const c = api.coord([api.value(0), api.value(1)]);
+            const r = Math.abs(api.coord([api.value(0) + api.value(2), api.value(1)])[0] - c[0]);
+            const hit = api.value(3) > 0;
+            return { type: 'circle', shape: { cx: c[0], cy: c[1], r },
+              style: hit ? { fill: t.taken, opacity: 0.13, stroke: t.taken, lineWidth: 1 } : { fill: 'none', stroke: t.text3, lineWidth: 1, lineDash: [3, 3], opacity: 0.45 } };
+          },
+          data: aims.filter((x) => x.e.radius).map((x) => [x.e.aim[0], x.e.aim[1], x.e.radius, x.e.damage]) },
+        { name: 'Acertos (skill → aliado)', type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.taken }, lineStyle: { color: t.taken, width: 1.2, type: 'dashed', opacity: 0.75 }, data: links },
         { name: 'Puxões', type: 'lines', coordinateSystem: 'cartesian2d', z: 2, itemStyle: { color: t.warn }, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
           data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
         { name: 'Inimigos', type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11, itemStyle: { color: t.taken },
           data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
         { name: 'Skills inimigas (ordem)', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
-          data: aims.map(({ e, i }) => ({ value: e.aim,
-            tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : ' · acerto não visto')]
-              .concat((e.victims || []).length ? ['em ' + e.victims.map(h).join(', ')] : []), e.guild),
-            itemStyle: { color: t.inset, borderColor: e.damage ? t.taken : t.text3, borderWidth: 1.5, opacity: 0.95 },
-            label: { show: true, formatter: String(i + 1), color: e.damage ? t.taken : t.text3, fontSize: 9, fontWeight: 600 } })) },
+          data: aims.map(({ e, i }) => ({ value: e.aim, symbolSize: e.damage ? 18 : 14,
+            tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.radius ? ' · área de ' + e.radius + ' m' : '')]
+              .concat(e.damage
+                ? ['<span style="color:' + t.taken + '">acertou ' + (e.victims || []).map(h).join(', ') + '</span> · ' + e.damage.toLocaleString('pt-BR') + ' de dano']
+                : ['<span style="opacity:.75">nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)</span>']), e.guild),
+            // a hit: filled; no hit seen: hollow and faded
+            itemStyle: e.damage ? { color: t.taken, borderColor: t.inset, borderWidth: 1.5 } : { color: t.inset, borderColor: t.text3, borderWidth: 1.2, opacity: 0.55 },
+            label: { show: true, formatter: String(i + 1), color: e.damage ? '#fff' : t.text3, fontSize: 9, fontWeight: 700 } })) },
         { name: 'Mortos e derrubados', type: 'scatter', z: 6, symbol: CROSS, itemStyle: { color: t.bad }, labelLayout: { moveOverlap: 'shiftY' },
           data: allies.filter((x) => x.outcome === 'died' || x.outcome === 'down').map(allyPoint) },
         { name: 'Atingidos que sobreviveram', type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },

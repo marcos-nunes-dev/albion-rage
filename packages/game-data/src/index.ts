@@ -63,6 +63,8 @@ export interface RawGameData {
   itemNames?: Record<string, string>
   /** Cluster id -> map name (optional, display only). */
   clusterNames?: Record<string, string>
+  /** Spell unique name -> radius (m) of the area the game draws (optional, display only). */
+  spellAreas?: Record<string, number>
 }
 
 export interface SpellEffects {
@@ -108,6 +110,8 @@ export interface GameData {
   itemLabel(item: Item): string
   /** Map name of a cluster id ("2340" -> "Skysand Ridge"), null when unknown. */
   clusterName(id: string | null): string | null
+  /** Radius (m) of a spell's area (child spells take their parent's), null when it has none. */
+  spellArea(name: string): number | null
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
@@ -154,6 +158,14 @@ export function createGameData(raw: RawGameData): GameData {
     },
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
+    spellArea: (name) => {
+      const areas = raw.spellAreas ?? {}
+      for (let key = name.split('#')[0] as string; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
+        const radius = areas[key]
+        if (radius) return radius
+      }
+      return null
+    },
     itemLabel: (item) => {
       const pt = raw.itemNames?.[item.base]
       if (!pt) return item.name || item.uniqueName
