@@ -678,8 +678,11 @@ export const CLIENT_JS = String.raw`
       const onClick = option.onClick, onZoom = option.onZoom;
       delete option.onClick;
       delete option.onZoom;
+      // maps: nothing drawn past the plot (areas, lines and points of a fight dragged off screen)
+      if (kind === 'radar' || kind === 'enemyMap') for (const x of option.series) x.clip = true;
       chart.setOption(option);
       if (onClick) chart.on('click', onClick);
+      if (kind === 'radar' || kind === 'enemyMap') keepSquare(chart, el);
       if (onZoom) {
         let timer = 0;
         const zoomed = () => {
@@ -695,6 +698,32 @@ export const CLIENT_JS = String.raw`
       if (kind === 'rhythm') fixed.set(el, chart);
       else charts.push(chart);
     }
+  }
+
+  // A map stays square in meters while zooming and dragging: at the zone's edge the chart clamps one
+  // axis and keeps zooming the other, which would stretch the map; the spans are made equal again (the
+  // larger one, kept inside the range). The zone image also stretches with the axes, never letterboxed.
+  function keepSquare(chart, el) {
+    let pending = 0;
+    const stretch = () => { for (const img of el.querySelectorAll('image')) img.setAttribute('preserveAspectRatio', 'none'); };
+    chart.on('finished', stretch);
+    chart.on('datazoom', () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        const o = chart.getOption();
+        const dz = o.dataZoom, x = dz[0], y = dz[1];
+        const sx = x.endValue - x.startValue, sy = y.endValue - y.startValue;
+        if (Math.abs(sx - sy) <= 0.005 * Math.max(sx, sy)) return;
+        const span = Math.max(sx, sy);
+        const fit = (d, ax) => {
+          const lo = ax.min, hi = ax.max, size = Math.min(span, hi - lo);
+          let a = (d.startValue + d.endValue) / 2 - size / 2;
+          a = Math.max(lo, Math.min(a, hi - size));
+          return { startValue: a, endValue: a + size };
+        };
+        chart.dispatchAction({ type: 'dataZoom', batch: [Object.assign({ dataZoomIndex: 0 }, fit(x, o.xAxis[0])), Object.assign({ dataZoomIndex: 1 }, fit(y, o.yAxis[0]))] });
+      });
+    });
   }
 
   let frame = 0;
