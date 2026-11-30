@@ -407,6 +407,12 @@ function friendlyPredicate(
     if (main?.startsWith('a:')) alliances.add(main.slice(2))
     else if (main?.startsWith('g:')) guilds.add(main.slice(2))
   }
+  // Other sides recording the same fight with us (an allied alliance, guilds without an alliance) are
+  // ours too when they heal each other and never hurt each other: nobody heals an enemy in Albion.
+  for (const side of alliedSides(recorderSides, guilds, alliances, hits)) {
+    if (side.startsWith('a:')) alliances.add(side.slice(2))
+    else guilds.add(side.slice(2))
+  }
   const ours = (side: string | null) => side != null && (side.startsWith('a:') ? alliances.has(side.slice(2)) : guilds.has(side.slice(2)))
   // a recorder whose side is unknown is taken as ours (it recorded our fight); a known other side is not
   const ourRecorders = new Set(battle.recorders.flatMap((_, i) => (recorderSides[i] == null || ours(recorderSides[i] ?? null) ? [i] : [])))
@@ -417,6 +423,31 @@ function friendlyPredicate(
     partyNames.has(p.name) ||
     (p.guild !== '' && guilds.has(p.guild)) ||
     (p.alliance !== '' && alliances.has(p.alliance))
+}
+
+/** Heals between two sides that make them allies (and no damage at all between them). */
+const ALLIED_HEALS = 3
+
+/** Recorder sides allied with ours: healed ours (or were healed) at least ALLIED_HEALS times, never hurt. */
+function alliedSides(recorderSides: (string | null)[], guilds: Set<string>, alliances: Set<string>, hits: Hit[]): string[] {
+  const keyOf = (p: Player) => (p.alliance ? `a:${p.alliance}` : p.guild ? `g:${p.guild}` : null)
+  const isOurs = (k: string) => (k.startsWith('a:') ? alliances.has(k.slice(2)) : guilds.has(k.slice(2)))
+  const candidates = new Set(recorderSides.filter((k): k is string => k != null && !isOurs(k)))
+  if (!candidates.size) return []
+  const heals = new Map<string, number>()
+  const hurt = new Set<string>()
+  for (const h of hits) {
+    if (h.causerEntity?.kind !== 'player' || h.targetEntity?.kind !== 'player') continue
+    const a = keyOf(h.causerEntity.player)
+    const b = keyOf(h.targetEntity.player)
+    if (!a || !b || a === b) continue
+    // one of them ours, the other a candidate side
+    const other = isOurs(a) && candidates.has(b) ? b : isOurs(b) && candidates.has(a) ? a : null
+    if (!other) continue
+    if (h.change < 0) hurt.add(other)
+    else if (h.change > 0) heals.set(other, (heals.get(other) ?? 0) + 1)
+  }
+  return [...candidates].filter((k) => !hurt.has(k) && (heals.get(k) ?? 0) >= ALLIED_HEALS)
 }
 
 /**
