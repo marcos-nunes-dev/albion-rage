@@ -7,6 +7,7 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
+import { firstAt, middle } from './util'
 import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
@@ -73,16 +74,6 @@ export function positions(world: World): Map<string, Track> {
   for (const list of out.values()) list.sort((a, b) => a.t - b.t)
   tracks.set(world, out)
   return out
-}
-
-/** Component-wise median: one far-off aim does not drag the estimate. */
-function middle(points: Vec2[]): Vec2 {
-  const med = (v: number[]) => {
-    const s = [...v].sort((a, b) => a - b)
-    const i = s.length >> 1
-    return s.length % 2 ? (s[i] as number) : ((s[i - 1] as number) + (s[i] as number)) / 2
-  }
-  return [med(points.map((p) => p[0])), med(points.map((p) => p[1]))]
 }
 
 /** The position seen closest to t: up to `beforeMs` before (preferred) or `afterMs` after. */
@@ -302,18 +293,6 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     deaths,
     map: { allies, enemies: [...enemyAt.values()], pulls },
   }
-}
-
-/** Index of the first event at or after t (events in time order). */
-function firstAt(events: { t: number }[], t: number): number {
-  let lo = 0
-  let hi = events.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if ((events[mid] as { t: number }).t < t) lo = mid + 1
-    else hi = mid
-  }
-  return lo
 }
 
 /** A child named with a part inside its parent's name: CURSE_SKELETON_BARF_DAMAGE_FDHR of CURSE_SKELETON_BARF_FDHR. */

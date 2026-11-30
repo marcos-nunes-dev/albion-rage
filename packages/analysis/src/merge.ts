@@ -7,6 +7,7 @@
 // merged multiplicity of a key is the max over recorders, not the sum.
 
 import { type AlbionEvent, median, type RecordingSegment } from '@ang/albion'
+import { firstAt } from './util'
 
 /** Ticks a recorder estimated from its own clock can drift by the network jitter. */
 const ESTIMATED_TOLERANCE_MS = 250
@@ -182,7 +183,7 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     // kept sorted by t, so only that window is scanned.
     let match: Occurrence | undefined
     let matchIndex = -1
-    for (let i = lowerBound(candidates, tick - ESTIMATED_TOLERANCE_MS); i < candidates.length; i++) {
+    for (let i = firstAt(candidates, tick - ESTIMATED_TOLERANCE_MS); i < candidates.length; i++) {
       const c = candidates[i] as Occurrence
       if (c.t > tick + ESTIMATED_TOLERANCE_MS) break
       const tolerance = event.tickEstimated || c.event.tickEstimated ? ESTIMATED_TOLERANCE_MS : 0
@@ -199,10 +200,10 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
         candidates.splice(matchIndex, 1)
         match.event = event
         match.t = tick
-        candidates.splice(lowerBound(candidates, tick), 0, match)
+        candidates.splice(firstAt(candidates, tick), 0, match)
       }
     } else {
-      candidates.splice(lowerBound(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })
+      candidates.splice(firstAt(candidates, tick), 0, { t: tick, event, seenBy: new Set([r]) })
     }
   }
 
@@ -234,17 +235,6 @@ interface Occurrence {
   t: number
   event: AlbionEvent
   seenBy: Set<number>
-}
-
-function lowerBound(list: Occurrence[], t: number): number {
-  let lo = 0
-  let hi = list.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if ((list[mid] as Occurrence).t < t) lo = mid + 1
-    else hi = mid
-  }
-  return lo
 }
 
 /** Identity of an event across recorders (time handled separately). */

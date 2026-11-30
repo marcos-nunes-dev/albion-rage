@@ -4,6 +4,7 @@
 
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
+import { effectiveHeal, maxHpOf } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -20,24 +21,6 @@ export interface DefenseHelp {
 
 /** Help this long before a death counts as trying to save them. */
 const BEFORE_DEATH_MS = 6000
-
-const maxHpCache = new WeakMap<World, Map<number, number>>()
-function maxHpOf(world: World): Map<number, number> {
-  let map = maxHpCache.get(world)
-  if (!map) {
-    map = new Map()
-    for (const e of world.battle.events) if (e.type === 'hitPoints') map.set(e.objectId, e.max)
-    maxHpCache.set(world, map)
-  }
-  return map
-}
-
-/** Healing above the target's missing health is overheal (same rule as the players' metrics). */
-function effective(h: Hit, maxHp: Map<number, number>): number {
-  const max = maxHp.get(h.target)
-  const before = h.newHealth != null ? h.newHealth - h.change : null
-  return max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
-}
 
 const ally = (e: Hit['causerEntity']): Player | null => (e?.kind === 'player' && e.player.friendly ? e.player : null)
 
@@ -102,7 +85,7 @@ export function defenseHelp(
     const healer = ally(h.causerEntity)
     const target = ally(h.targetEntity)
     if (!healer || !target || healer === target || !victims.has(target.name)) continue
-    const done = effective(h, maxHp)
+    const done = effectiveHeal(h, maxHp)
     const entry = helper(healer)
     entry.healing += done
     entry.overheal += h.change - done

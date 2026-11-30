@@ -6,7 +6,7 @@
 // silently missing: ok | late | early | missed (used, no effect) | notUsed | uncovered (no recorder
 // saw them, so we cannot tell) | anchor.
 
-import type { Vec2 } from '@ang/albion'
+import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
@@ -849,12 +849,6 @@ function geometricMedian(points: Vec2[]): Vec2 {
     y = ny / w
   }
   return [x, y]
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
 }
 
 export function fmtMs(ms: number): string {

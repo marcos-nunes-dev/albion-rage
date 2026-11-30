@@ -2,6 +2,7 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
+import { effectiveHeal, maxHpOf } from './util'
 import type { Entity, Player, World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
@@ -102,8 +103,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     return other != null && other.friendly !== a.friendly
   }
 
-  const maxHp = new Map<number, number>()
-  for (const e of world.battle.events) if (e.type === 'hitPoints') maxHp.set(e.objectId, e.max)
+  const maxHp = maxHpOf(world)
 
   for (const h of world.hits) {
     at = slot(h.t)
@@ -120,9 +120,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
         if (causer && opponents(target, h.causerEntity)) get(target).damageFromOpponents += -h.change
       }
     } else if (h.change > 0 && causer) {
-      const max = maxHp.get(h.target)
-      const before = h.newHealth != null ? h.newHealth - h.change : null
-      const effective = max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
+      const effective = effectiveHeal(h, maxHp)
       get(causer).healing += effective
       get(causer).overhealing += h.change - effective
     }

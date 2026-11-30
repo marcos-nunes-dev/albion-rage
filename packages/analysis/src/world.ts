@@ -7,6 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
+import { firstAt, lowerBound } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -483,13 +484,7 @@ export function parentCasts(casts: Cast[]): Map<Cast, Cast> {
 export function covered(p: Player, t: number, windowMs: number): boolean {
   if (p.recorder != null) return true
   const seen = p.seen
-  let lo = 0
-  let hi = seen.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if ((seen[mid] as number) < t - windowMs) lo = mid + 1
-    else hi = mid
-  }
+  const lo = lowerBound(seen, t - windowMs, (x) => x)
   return lo < seen.length && (seen[lo] as number) <= t + windowMs
 }
 
@@ -497,13 +492,7 @@ export function covered(p: Player, t: number, windowMs: number): boolean {
 export function positionAt(world: World, name: string, t: number): Vec2 | null {
   const list = world.positions.get(name)
   if (!list?.length) return null
-  let lo = 0
-  let hi = list.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if ((list[mid] as { t: number }).t < t) lo = mid + 1
-    else hi = mid
-  }
+  const lo = firstAt(list, t)
   const candidates = [list[lo - 1], list[lo]].filter((p): p is { t: number; position: Vec2 } => p != null && Math.abs(p.t - t) <= 1500)
   candidates.sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))
   return candidates[0]?.position ?? null
