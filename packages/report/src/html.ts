@@ -89,7 +89,12 @@ const searchKey = (name: string) =>
 const rowAttrs = (name: string, severity: number) => ` data-player="${esc(searchKey(name))}" data-sev="${severity}"`
 const FILTER_EMPTY = '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p>'
 
-const boostText = (boosts: AttackRow['boosts']) => boosts.map((b) => `${boostLabel(b.spell)} há ${Math.round(b.agoMs / 1000)}s`).join(', ')
+/** Display names (PT-BR) of the spells of the report being rendered (set by renderReport). */
+let spellNames: Record<string, string> = {}
+const spellName = (id: string | null | undefined) => (id ? (spellNames[id] ?? id) : '—')
+
+const boostText = (boosts: AttackRow['boosts']) =>
+  boosts.map((b) => `${boostLabel(b.spell, spellName)} há ${Math.round(b.agoMs / 1000)}s`).join(', ')
 
 /** Colors come from caller-made comps: only plain hex reaches a style attribute. */
 const safeColor = (c: string) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#888888')
@@ -97,9 +102,11 @@ const safeColor = (c: string) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#888888')
 const icon = (name: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg>`
 
 export function renderReport(report: BattleReport, sources: ReportSource[] = [], options: RenderOptions = {}): string {
+  spellNames = report.spellNames ?? {}
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const quiet = report.battles.filter((b) => b.engagements.length === 0)
   const data = {
+    spellNames,
     battles: fights.map((b, bi) => ({
       id: bi,
       key: b.key,
@@ -542,7 +549,7 @@ function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string 
           ? `<span class="badge tone-accent" title="Acelerou a recarga desde o drop anterior">↻ ${esc(boostText(r.boosts))}</span>`
           : ''
       return `<tr${rowAttrs(r.name, attackSeverity(r))}>
-        <td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub" title="${esc(r.spell ?? '')}">${esc(weaponOf.get(r.name) ?? r.spell ?? '—')}</div></td>
+        <td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub" title="${esc(spellName(r.spell))}">${esc(weaponOf.get(r.name) ?? spellName(r.spell))}</div></td>
         <td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.deltaMs == null ? '—' : signed(r.deltaMs)}</td>
         <td class="num">${r.distanceToReference == null ? '—' : `${r.distanceToReference.toFixed(1)} m`}</td>
@@ -576,7 +583,7 @@ function enemyDefenseLine(a: AttackReport): string {
   if (!a.enemyDefenses.length)
     return '<div class="order-line"><span class="label">Defesas inimigas</span><span class="dim">nenhuma vista perto do drop (Demon, Hallowfall, Knight, Locus…)</span></div>'
   const item = (d: AttackReport['enemyDefenses'][number]) =>
-    `<span class="badge tone-${d.timing === 'burned' ? 'good' : 'bad'}" title="${esc(d.name)} (${esc(d.guild)}) · ${esc(d.spell)} · ${signed(d.offsetMs)} do drop">${esc(d.label)} · ${esc(d.name)} ${signed(d.offsetMs)}</span>`
+    `<span class="badge tone-${d.timing === 'burned' ? 'good' : 'bad'}" title="${esc(d.name)} (${esc(d.guild)}) · ${esc(spellName(d.spell))} · ${signed(d.offsetMs)} do drop">${esc(d.label)} · ${esc(d.name)} ${signed(d.offsetMs)}</span>`
   return `<div class="order-line"><span class="label">Defesas inimigas</span>${a.enemyDefenses.map(item).join('')}<span class="hint">verde = queimada antes (isca funcionou) · vermelho = ativa quando o drop caiu</span></div>`
 }
 
@@ -594,7 +601,7 @@ function renderDefense(d: DefenseReport, id: string): string {
   const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
       const s = STATUS[r.status] ?? { label: r.status, tone: 'neutral' as Tone }
-      return `<tr${rowAttrs(r.name, defenseSeverity(r))}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(r.spell ?? '—')}</div></td><td class="dim">${esc(r.roleLabel)}</td>
+      return `<tr${rowAttrs(r.name, defenseSeverity(r))}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(spellName(r.spell))}</div></td><td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })
     .join('')
@@ -628,7 +635,7 @@ function survivalTable(d: DefenseReport): string {
     const action = s.actions.find((a) => a.kind === kind)
     if (!action) return '<td class="num dim">—</td>'
     const late = kind !== 'potion' && kind !== 'food' && offWindow.has(s.name)
-    return `<td class="num"><span class="used${late ? ' off' : ''}" title="${esc(action.spell)}${late ? ' · fora da janela da função' : ''}">${late ? '!' : '✓'} ${signed(action.offsetMs)}</span></td>`
+    return `<td class="num"><span class="used${late ? ' off' : ''}" title="${esc(spellName(action.spell))}${late ? ' · fora da janela da função' : ''}">${late ? '!' : '✓'} ${signed(action.offsetMs)}</span></td>`
   }
   const outcome = (s: SurvivalRow) =>
     s.died

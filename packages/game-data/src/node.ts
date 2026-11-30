@@ -9,6 +9,9 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** Output of `pnpm run game-data` (gitignored). */
 export const GENERATED_DIR = join(PACKAGE_ROOT, 'generated')
+/** Display names (committed, see scripts/names.ts): used with any data dir, fixtures included. */
+export const NAMES_DIR = join(PACKAGE_ROOT, 'names')
+export const SPELL_NAMES_FILE = 'spells.pt-BR.json'
 /** Small sparse subset committed for offline tests and the demo. */
 export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
 
@@ -39,7 +42,13 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     spellEffects: read(FILES.spellEffects),
     itemSpells: read(FILES.itemSpells),
     meta: read(FILES.meta),
+    spellNames: readSpellNames(),
   }
+}
+
+function readSpellNames(): Record<string, string> {
+  const file = join(NAMES_DIR, SPELL_NAMES_FILE)
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 }
 
 export function loadGameData(dir: string = GENERATED_DIR): GameData {

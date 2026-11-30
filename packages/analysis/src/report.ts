@@ -37,6 +37,8 @@ export interface BattleReport {
   gameDataVersion: string
   comp: string
   battles: BattleSummary[]
+  /** Display name (PT-BR) of every spell named in the report. Absent in older reports. */
+  spellNames?: Record<string, string>
 }
 
 export interface BattleSummary {
@@ -174,6 +176,8 @@ export interface DefenseReport {
     actions: { kind: SurvivalKind; spell: string; offsetMs: number }[]
     knockedDown: boolean
     died: boolean
+    /** When they went down (relative to the engage) and who did it. Absent in older reports. */
+    fall?: { offsetMs: number; type: 'death' | 'knockdown'; by: string | null } | null
   }[]
 }
 
@@ -238,10 +242,28 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
       gameDataVersion: gd.version,
       comp: comp.name,
       battles: summaries,
+      spellNames: spellNamesOf(summaries, gd),
     },
     worlds,
     evaluations,
   }
+}
+
+/** The display names of the spells the report mentions (every `spell` field, at any depth). */
+function spellNamesOf(value: unknown, gd: GameData): Record<string, string> {
+  const names: Record<string, string> = {}
+  const visit = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) visit(x)
+    else if (v && typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'spell' && typeof x === 'string' && !(x in names)) {
+          const label = gd.spellLabel(x)
+          if (label !== x) names[x] = label
+        } else visit(x)
+      }
+  }
+  visit(value)
+  return names
 }
 
 function summarize(
@@ -408,6 +430,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         actions: s.actions.map((a) => ({ kind: a.kind, spell: a.spell, offsetMs: Math.round(a.t - defense.enemyStart) })),
         knockedDown: s.knockedDown,
         died: s.died,
+        fall: s.fall ? { offsetMs: Math.round(s.fall.t - defense.enemyStart), type: s.fall.type, by: s.fall.by } : null,
       })),
     },
   }

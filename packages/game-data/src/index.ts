@@ -57,6 +57,8 @@ export interface RawGameData {
   /** Item base name -> selectable active spells (armor, helmet, shoes, offhand). */
   itemSpells: Record<string, string[]>
   meta: GameDataMeta
+  /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
+  spellNames?: Record<string, string>
 }
 
 export interface SpellEffects {
@@ -96,6 +98,8 @@ export interface GameData {
   itemIndex(uniqueName: string): number
   spellEffects(name: string): SpellEffects
   itemSpells(base: string | undefined): string[]
+  /** Display name of a spell (PT-BR); child spells (X_EFFECT…) take their parent's; else the unique name. */
+  spellLabel(name: string): string
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
@@ -141,6 +145,15 @@ export function createGameData(raw: RawGameData): GameData {
       return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [] } : NO_EFFECTS
     },
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
+    spellLabel: (name) => {
+      const names = raw.spellNames ?? {}
+      // FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE, DIVINE_JUMP_COOLDOWN_REDUCTION -> DIVINE_JUMP
+      for (let key = name; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
+        const label = names[key]
+        if (label) return label
+      }
+      return name
+    },
   }
 }
 

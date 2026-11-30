@@ -11,6 +11,7 @@ export const CLIENT_JS = String.raw`
     post();
   }
   // Tooltips are HTML: every name, label and spell comes from players/comps and is escaped.
+  const spell = (id) => (id && data.spellNames && data.spellNames[id]) || id || '—';
   const h = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const phases = new Map();
   for (const b of data.battles) for (const p of b.phases) phases.set(p.id, p);
@@ -21,6 +22,8 @@ export const CLIENT_JS = String.raw`
   const BAD = new Set(['late', 'missed', 'notUsed']);
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
   const charts = [];
+  // an ally who went down (death / knockdown)
+  const CROSS = 'path://M-6,-4L-4,-6L0,-2L4,-6L6,-4L2,0L6,4L4,6L0,2L-4,6L-6,4L-2,0Z';
 
   // Search + "only problems" filter, shared by tables and charts.
   const norm = (v) => String(v || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
@@ -33,7 +36,7 @@ export const CLIENT_JS = String.raw`
   function theme() {
     return {
       text: css('--text'), text2: css('--text-2'), text3: css('--text-3'), line: css('--line'), grid: css('--grid'),
-      surface: css('--surface'), inset: css('--bg-2'), accent: css('--accent'), bad: css('--bad'),
+      surface: css('--surface'), inset: css('--bg-2'), accent: css('--accent'), bad: css('--bad'), warn: css('--warn'),
       dealt: css('--series-1'), taken: css('--series-2'), font: css('--font-body'), display: css('--font-display'),
     };
   }
@@ -97,7 +100,7 @@ export const CLIENT_JS = String.raw`
         { type: 'scatter', name: 'cast', symbol: 'diamond', symbolSize: 11, z: 3,
           data: points.filter((p) => p.kind === 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, itemStyle: { color: t.inset, borderColor: t.text2, borderWidth: 1.5 } })) },
         { type: 'scatter', name: 'efeito', symbolSize: 13, z: 4,
-          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, symbol: p.kind === 'enemy' ? 'triangle' : 'circle',
+          data: points.filter((p) => p.kind !== 'cast').map((p) => ({ value: [p.x, p.lane], tip: p.tip, symbol: p.kind === 'enemy' ? 'triangle' : p.kind === 'fall' ? CROSS : 'circle',
             itemStyle: { color: p.color, borderColor: p.bad ? t.bad : t.inset, borderWidth: p.bad ? 2.5 : 2 } })),
           markLine: { silent: true, symbol: 'none', label: { color: t.accent, fontFamily: t.display, fontSize: 11, fontWeight: 600, formatter: (p) => p.name, position: 'start' }, lineStyle: { color: t.accent, width: 2, type: 'solid' },
             data: opts.marks.map((m) => ({ xAxis: m.x, name: m.label })) },
@@ -117,7 +120,7 @@ export const CLIENT_JS = String.raw`
     const lanes = rows.map((r) => ({ name: r.name, status: r.status }));
     const points = [];
     for (const r of rows) {
-      const detail = '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(r.spell || '—') + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
+      const detail = '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(spell(r.spell)) + '<br>' + STATUS[r.status] + (r.deltaMs != null ? ' · ' + fmtMs(r.deltaMs) + ' da âncora' : '')
         + (r.castMs != null && r.boostText ? '<br>↻ ' + h(r.boostText) : '')
         + (r.issues.length ? '<br><span style="opacity:.75">' + r.issues.map(h).join('<br>') + '</span>' : '');
       if (r.castMs != null) points.push({ lane: r.name, x: r.castMs - ref, kind: 'cast', tip: 'Cast · ' + detail });
@@ -131,11 +134,25 @@ export const CLIENT_JS = String.raw`
     const d = phase.defense;
     const rows = d.players.filter(keep);
     if (!rows.length && d.players.length) return NO_MATCH;
-    el.style.setProperty('--lanes', rows.length + 1);
-    const lanes = [{ name: 'Inimigos', status: '' }].concat(rows.map((r) => ({ name: r.name, status: r.status })));
-    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + h(e.name) + '</b> · ' + h(e.guild) + '<br>' + h(e.spell) + ' · ' + fmtMs(e.offsetMs) }));
+    // our players who went down during the engage, on their own lane
+    const falls = (d.survival || []).filter((s) => s.fall);
+    el.style.setProperty('--lanes', rows.length + 1 + (falls.length ? 1 : 0));
+    const lanes = [{ name: 'Inimigos', status: '' }].concat(falls.length ? [{ name: 'Caídos', status: '' }] : [], rows.map((r) => ({ name: r.name, status: r.status })));
+    const points = d.enemies.map((e) => ({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, tip: '<b>' + h(e.name) + '</b> · ' + h(e.guild) + '<br>' + h(spell(e.spell)) + ' · ' + fmtMs(e.offsetMs) }));
+    // falls within 400 ms share one mark (a drop kills several at once), every name in its tooltip
+    const groups = [];
+    for (const s of [...falls].sort((a, b) => a.fall.offsetMs - b.fall.offsetMs)) {
+      const last = groups[groups.length - 1];
+      if (last && s.fall.offsetMs - last[0].fall.offsetMs <= 400) last.push(s);
+      else groups.push([s]);
+    }
+    for (const g of groups) {
+      const died = g.some((s) => s.fall.type === 'death');
+      points.push({ lane: 'Caídos', x: g[0].fall.offsetMs, kind: 'fall', color: died ? t.bad : t.warn, bad: false,
+        tip: g.map((s) => '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' · ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '')).join('<br>') });
+    }
     for (const r of rows) {
-      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(r.spell || '—') + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
+      if (r.offsetMs != null) points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', color: r.color, bad: BAD.has(r.status), tip: '<b>' + h(r.name) + '</b> · ' + h(r.roleLabel) + '<br>' + h(spell(r.spell)) + ' · ' + fmtMs(r.offsetMs) + '<br>' + STATUS[r.status] });
     }
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }

@@ -37,8 +37,9 @@ export const BOOST_LABELS: Record<string, string> = {
   ROYAL_BANNER_EFFECT: 'Casaco Real de aliado',
 }
 
-export function boostLabel(spell: string): string {
-  return BOOST_LABELS[spell] ?? spell
+/** The item behind a boost (Capuz de Assassino…), else the spell's display name, else its unique name. */
+export function boostLabel(spell: string, label: (name: string) => string = (n) => n): string {
+  return BOOST_LABELS[spell] ?? label(spell)
 }
 
 export function cooldownAt(
@@ -136,10 +137,12 @@ function watchedThroughout(p: Player, from: number, to: number, coverageMs: numb
   return true
 }
 
-export function describeCooldown(c: CooldownInfo): string {
+export function describeCooldown(c: CooldownInfo, label?: (name: string) => string): string {
   const s = (ms: number) => `${Math.round(ms / 1000)}s`
   const how = c.source === 'app' ? '' : ' (estimado)'
-  const boosted = c.boosts.length ? ` · acelerou com ${c.boosts.map((b) => `${boostLabel(b.spell)} há ${s(b.agoMs)}`).join(', ')}` : ''
+  const boosted = c.boosts.length
+    ? ` · acelerou com ${c.boosts.map((b) => `${boostLabel(b.spell, label)} há ${s(b.agoMs)}`).join(', ')}`
+    : ''
   switch (c.state) {
     case 'cooldown':
       return c.source === 'app'

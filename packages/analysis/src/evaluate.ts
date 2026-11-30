@@ -114,6 +114,8 @@ export interface SurvivalEntry {
   actions: { kind: SurvivalKind; spell: string; t: number }[]
   knockedDown: boolean
   died: boolean
+  /** When they went down (death, else knockdown) and who did it, if seen. */
+  fall: { t: number; type: 'death' | 'knockdown'; by: string | null } | null
 }
 
 export interface DefenseEvaluation {
@@ -636,10 +638,10 @@ function whyAbsent(
   )
   if (down) return { status: 'down', cooldown: null, issue: ABSENCE_ISSUE.down }
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
-  if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown) }
+  if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
-  if (cooldown.state === 'maybe') return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown) }
-  return { status: 'notUsed', cooldown, issue: `${ABSENCE_ISSUE.notUsed} · ${describeCooldown(cooldown)}` }
+  if (cooldown.state === 'maybe') return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
+  return { status: 'notUsed', cooldown, issue: `${ABSENCE_ISSUE.notUsed} · ${describeCooldown(cooldown, gd.spellLabel)}` }
 }
 
 const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
@@ -685,7 +687,10 @@ function survival(burst: Burst, present: Player[], world: World, comp: Comp, nex
       if (c.t > end) continue
       actions.push({ kind, spell: name, t: c.t })
     }
-    const knockedDown = fall('knockdown') != null
+    const knockdown = fall('knockdown')
+    const knockedDown = knockdown != null
+    const down = death ?? knockdown
+    const by = down ? (down.by?.kind === 'player' ? down.by.player.name : down.byName || null) : null
     const hit = damage.has(p.name)
     // a death or knockdown is a hit too, even when the damage itself was out of the recorder's view
     if (!hit && !actions.length && !death && !knockedDown) continue
@@ -696,6 +701,7 @@ function survival(burst: Burst, present: Player[], world: World, comp: Comp, nex
       actions,
       knockedDown,
       died: death != null,
+      fall: down ? { t: down.t, type: down.type === 'death' ? 'death' : 'knockdown', by } : null,
     })
   }
   return entries.sort((a, b) => b.damageTaken - a.damageTaken)

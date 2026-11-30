@@ -150,3 +150,22 @@ describe('enemy engages', () => {
     expect(potions(a3)).toBe(1)
   })
 })
+
+describe('spell display names', () => {
+  const named = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: SPELLS,
+    items: {},
+    weaponSpells: {},
+    spellEffects: {},
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+    spellNames: { FROST_ULTIMATE: 'Cristal de Gelo', DIVINE_JUMP: 'Intervenção Divina' },
+  })
+  it('child spells take the name of their parent; unknown ones keep the id', () => {
+    expect(named.spellLabel('FROST_ULTIMATE')).toBe('Cristal de Gelo')
+    expect(named.spellLabel('FROST_ULTIMATE_EFFECT')).toBe('Cristal de Gelo')
+    expect(named.spellLabel('DIVINE_JUMP_COOLDOWN_REDUCTION')).toBe('Intervenção Divina')
+    expect(named.spellLabel('POTION_MAXHP_P5')).toBe('POTION_MAXHP_P5')
+  })
+})
