@@ -179,7 +179,26 @@ export const CLIENT_JS = String.raw`
 
   // The square maps (aims, where it happened): wheel = zoom, drag = move, ↻ resets, ⤢ full screen.
   const MAP_ZOOM = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
-  const mapZoom = () => [Object.assign({ xAxisIndex: 0 }, MAP_ZOOM), Object.assign({ yAxisIndex: 0 }, MAP_ZOOM)];
+  // view: the fight [x0, x1, y0, y1], where the map opens (and ↻ returns); the axes reach the whole
+  // zone (minimap bounds, shifted to the chart's origin), so zooming out shows where in the map it was
+  // Square in meters (both axes the same span), so zooming keeps 1 m the same on x and y
+  const mapRange = (view, m, shift) => {
+    if (!m) return view;
+    const x0 = m.bounds[0] - shift[0], y0 = m.bounds[1] - shift[1];
+    const r = [Math.min(view[0], x0), Math.max(view[1], x0 + m.bounds[2]), Math.min(view[2], y0), Math.max(view[3], y0 + m.bounds[3])];
+    const half = Math.max(r[1] - r[0], r[3] - r[2]) / 2, cx = (r[0] + r[1]) / 2, cy = (r[2] + r[3]) / 2;
+    return [cx - half, cx + half, cy - half, cy + half];
+  };
+  // A square plot inside the chart (pad: room for the toolbox on top and notes below): with the
+  // square ranges, the map image is never letterboxed and circles stay round
+  const squareGrid = (el, top, bottom, side) => {
+    const w = el.clientWidth - 2 * side, h = el.clientHeight - top - bottom;
+    if (!(w > 0 && h > 0)) return { left: side, right: side, top, bottom };
+    const size = Math.min(w, h);
+    return { left: (el.clientWidth - size) / 2, top: top + (h - size) / 2, width: size, height: size };
+  };
+  const mapZoom = (view) => [Object.assign({ xAxisIndex: 0 }, MAP_ZOOM, view ? { startValue: view[0], endValue: view[1] } : {}),
+    Object.assign({ yAxisIndex: 0 }, MAP_ZOOM, view ? { startValue: view[2], endValue: view[3] } : {})];
   const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
   const mapTools = (el, t) => ({ right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
     feature: {
@@ -478,6 +497,7 @@ export const CLIENT_JS = String.raw`
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const half = Math.max(8, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2) + 3;
+    const view = [cx - half, cx + half, cy - half, cy + half], range = mapRange(view, phase.minimap, [0, 0]);
     const deathOf = new Map((a.deaths || []).map((d) => [d.name, d]));
     // each skill -> every ally it hit, from its aim to where that ally was (dead or alive)
     const hitAllies = new Map(allies.filter((x) => x.outcome !== 'other').map((x) => [x.name, x]));
@@ -517,7 +537,7 @@ export const CLIENT_JS = String.raw`
       emphasis: { label: { show: true } } });
     // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
     return Object.assign(base(t), {
-      grid: { left: 10, right: 10, top: 30, bottom: 30 },
+      grid: squareGrid(el, 30, 30, 10),
       // the dead whose position no recorder saw (nor any skill aimed at them)
       graphic: [{ type: 'text', left: 10, bottom: 6, style: { fill: t.text3, font: '11px ' + t.font,
         text: !(a.deaths || []).length ? 'Ninguém nosso morreu neste engage' : unplaced.length ? 'Sem posição: ' + unplaced.join(', ') : '' } }],
@@ -526,9 +546,9 @@ export const CLIENT_JS = String.raw`
       // the layers are picked in the card's legend (checkboxes), not on the chart
       legend: { show: false, selected: layersOf(phase.id) },
       toolbox: mapTools(el, t),
-      dataZoom: mapZoom(),
-      xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
-      yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
+      dataZoom: mapZoom(view),
+      xAxis: axis(t, { type: 'value', min: range[0], max: range[1], minInterval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
+      yAxis: axis(t, { type: 'value', min: range[2], max: range[3], minInterval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       series: [
         mapBackdrop(phase.minimap, [0, 0], t),
         // the area the game draws for each skill (a skill with no hit seen: faint and dashed)
@@ -615,17 +635,18 @@ export const CLIENT_JS = String.raw`
       };
     });
     const far = R * 1.06;
+    const view = [-far, far, -far, far], range = mapRange(view, phase.minimap, center);
     const circle = (r, c) => Array.from({ length: 73 }, (_, i) => [c[0] + r * Math.cos((i / 72) * 2 * Math.PI), c[1] + r * Math.sin((i / 72) * 2 * Math.PI)]);
     const ringLine = (r, kind, c) => ({ type: 'line', data: circle(r, c || [0, 0]), showSymbol: false, silent: true, z: 1,
       lineStyle: { color: kind === 'limit' ? t.bad : t.line, width: 1, type: kind === 'limit' ? 'dashed' : 'solid', opacity: kind === 'limit' ? 0.8 : kind === 'inner' ? 0.6 : 1 } });
     const cross = [[[-R, 0], [R, 0]], [[0, -R], [0, R]]].map((d) => ({ type: 'line', data: d, showSymbol: false, silent: true, lineStyle: { color: t.grid, width: 1 } }));
     const STAR = 'path://M0,-6L1.5,-1.5L6,0L1.5,1.5L0,6L-1.5,1.5L-6,0L-1.5,-1.5Z';
     return Object.assign(base(t), {
-      grid: { left: 6, right: 6, top: 24, bottom: 6 },
+      grid: squareGrid(el, 24, 6, 6),
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       toolbox: mapTools(el, t),
-      dataZoom: mapZoom(),
-      xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
+      dataZoom: mapZoom(view),
+      xAxis: { type: 'value', min: range[0], max: range[1], show: false }, yAxis: { type: 'value', min: range[2], max: range[3], show: false },
       series: [mapBackdrop(phase.minimap, center, t), ...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
         { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
         // the area the game draws for each of our skills: circle, cone or line (no hit seen: faint and dashed)
