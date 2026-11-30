@@ -381,6 +381,25 @@ export const CLIENT_JS = String.raw`
   // Could the help have come earlier? The earliest it could (the helper's skill ready and the ally
   // already hit) and whether the helper was within the skill's reach of the ally then. Slow = ready,
   // in reach, and still 1.5 s+ later. Unknown positions are never called slow.
+  // Layers of a chart, from the checkboxes in its legend (per phase): { series name: shown }
+  function layersOf(phaseId) {
+    const out = {};
+    for (const box of document.querySelectorAll('[data-layer]')) if (box.dataset.layerPhase === phaseId) out[box.dataset.layer] = box.checked;
+    return out;
+  }
+  document.addEventListener('change', (ev) => {
+    if (ev.target.dataset && ev.target.dataset.layer != null) scheduleRender();
+  });
+  // a legend near the right edge opens to the left (no popover past the screen)
+  const placeLegend = (ev) => {
+    const lg = ev.target.closest && ev.target.closest('.legend');
+    if (!lg) return;
+    lg.classList.remove('flip');
+    const pop = lg.querySelector('.legend-pop');
+    if (pop && pop.getBoundingClientRect().right > document.documentElement.clientWidth - 8) lg.classList.add('flip');
+  };
+  document.addEventListener('mouseover', placeLegend);
+  document.addEventListener('focusin', placeLegend);
   const SLOW_HELP_MS = 1500;
   function helpPace(x) {
     const ready = x.readyMs == null ? 'skill pronta antes do engage (nenhum uso anterior visto)'
@@ -498,13 +517,14 @@ export const CLIENT_JS = String.raw`
       emphasis: { label: { show: true } } });
     // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
     return Object.assign(base(t), {
-      grid: { left: 10, right: 10, top: 40, bottom: 30 },
+      grid: { left: 10, right: 10, top: 30, bottom: 30 },
       // the dead whose position no recorder saw (nor any skill aimed at them)
       graphic: [{ type: 'text', left: 10, bottom: 6, style: { fill: t.text3, font: '11px ' + t.font,
         text: !(a.deaths || []).length ? 'Ninguém nosso morreu neste engage' : unplaced.length ? 'Sem posição: ' + unplaced.join(', ') : '' } }],
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
-      legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false, 'Outros aliados': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
+      // the layers are picked in the card's legend (checkboxes), not on the chart
+      legend: { show: false, selected: layersOf(phase.id) },
       toolbox: mapTools(el, t),
       dataZoom: mapZoom(),
       xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),

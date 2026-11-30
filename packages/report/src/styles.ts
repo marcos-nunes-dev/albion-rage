@@ -241,7 +241,12 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
   background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);color:var(--text);
   font:400 13px/1.45 var(--font-body);letter-spacing:0;text-transform:none;display:none;flex-direction:column;gap:10px}
 .legend:hover .legend-pop,.legend:focus-within .legend-pop{display:flex}
+.legend-pop::before{content:'';position:absolute;left:0;right:0;top:-10px;height:10px}
+.legend.flip .legend-pop{left:auto;right:0}
 .legend-note{color:var(--text-2);font-size:12px}
+.legend-layers{display:flex;flex-direction:column;gap:5px;padding-top:8px;border-top:1px solid var(--line)}
+.legend-toggle{display:flex;align-items:center;gap:7px;color:var(--text);font-size:12px;cursor:pointer}
+.legend-toggle input{accent-color:var(--accent);margin:0}
 .legend-list{display:flex;flex-direction:column;gap:7px}
 .legend-item{display:grid;grid-template-columns:30px 1fr;align-items:center;gap:8px}
 .legend-sym{display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--text-2)}
