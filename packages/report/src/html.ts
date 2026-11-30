@@ -679,10 +679,24 @@ function defenseChart(d: DefenseReport, id: string): string {
  * A chart's legend: a small "Legenda" chip that opens a popover on hover/focus (the legends stay
  * out of the way until asked for). Items are [symbol html, text]; `note` explains how to read it.
  */
-function legend(items: [string, string][], note = ''): string {
+/**
+ * A chart's layers, shown or hidden from inside its legend (client.ts: layer checkboxes, per phase).
+ * The names are the chart's series names.
+ */
+type Layer = [name: string, shownByDefault: boolean]
+
+function legend(items: [string, string][], note = '', layers: { phase: string; list: Layer[] } | null = null): string {
+  const toggles = layers
+    ? `<span class="legend-layers"><span class="legend-note">Camadas</span>${layers.list
+        .map(
+          ([name, on]) =>
+            `<label class="legend-toggle"><input type="checkbox" data-layer="${esc(name)}" data-layer-phase="${esc(layers.phase)}"${on ? ' checked' : ''}> ${esc(name)}</label>`,
+        )
+        .join('')}</span>`
+    : ''
   return `<span class="legend" tabindex="0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-1 6h2v7h-2Zm0-3h2v2h-2Z"/></svg>Legenda<span class="legend-pop" role="tooltip">${
     note ? `<span class="legend-note">${note}</span>` : ''
-  }<span class="legend-list">${items.map(([sym, text]) => `<span class="legend-item"><span class="legend-sym">${sym}</span><span>${text}</span></span>`).join('')}</span></span></span>`
+  }<span class="legend-list">${items.map(([sym, text]) => `<span class="legend-item"><span class="legend-sym">${sym}</span><span>${text}</span></span>`).join('')}</span>${toggles}</span></span>`
 }
 
 /**
@@ -695,6 +709,19 @@ function playerPick(id: string, names: string[]): string {
     .map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)
     .join('')}</select>`
 }
+
+/** The layers of 'Onde aconteceu' (series names in client.ts enemyMap) and whether each starts shown. */
+const ENEMY_MAP_LAYERS: Layer[] = [
+  ['Mapa', true],
+  ['Área das skills', true],
+  ['Acertos (skill → aliado)', true],
+  ['Puxões', false],
+  ['Inimigos', true],
+  ['Skills inimigas (ordem)', true],
+  ['Mortos e derrubados', true],
+  ['Atingidos que sobreviveram', true],
+  ['Outros aliados', false],
+]
 
 /** One labeled fact of a card's summary. */
 const fact = (label: string, value: string, sub = '', wide = false) =>
@@ -856,8 +883,10 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
         ['<span class="t-good">●</span>', 'aliado atingido que sobreviveu'],
         ['<span class="t-taken">▲</span>', 'inimigo, onde lançou a skill'],
         ['┄', 'skill → aliado que ela acertou'],
+        ['<span class="t-warn">→</span>', 'puxão ou empurrão num aliado'],
       ],
-      'Clique nos itens do topo do mapa para mostrar ou esconder camadas. Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.',
+      'Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.',
+      { phase: id, list: ENEMY_MAP_LAYERS },
     )}</figcaption>
       <div class="chart chart-enemy-map" data-chart="enemyMap" data-phase="${id}" role="img" aria-label="Mapa do ataque inimigo"></div></figure>
   </div>
