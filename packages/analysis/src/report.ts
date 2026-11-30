@@ -202,10 +202,11 @@ export interface DefenseReport {
       offsetMs: number
       by: string | null
       position?: Vec2 | null
+      approx?: boolean
       sources: { name: string; spell: string; damage: number }[]
     }[]
     map: {
-      allies?: { name: string; offsetMs: number; position: Vec2; outcome: 'died' | 'down' | 'alive' }[]
+      allies?: { name: string; offsetMs: number; position: Vec2; outcome: 'died' | 'down' | 'alive'; approx?: boolean }[]
       enemies?: { name: string; offsetMs: number; position: Vec2 }[]
       pulls: { name: string; victim: string; spell: string; offsetMs: number; from: Vec2; to: Vec2 }[]
     }
@@ -306,10 +307,17 @@ function enemyAttackReport(a: EnemyAttack, start: number): NonNullable<DefenseRe
       offsetMs: rel(d.t),
       by: d.by,
       position: d.position ? round(d.position) : null,
+      approx: d.approx,
       sources: d.sources.map((s) => ({ ...s, damage: Math.round(s.damage) })),
     })),
     map: {
-      allies: a.map.allies.map((x) => ({ name: x.name, offsetMs: rel(x.t), position: round(x.position), outcome: x.outcome })),
+      allies: a.map.allies.map((x) => ({
+        name: x.name,
+        offsetMs: rel(x.t),
+        position: round(x.position),
+        outcome: x.outcome,
+        approx: x.approx,
+      })),
       enemies: a.map.enemies.map((x) => ({ name: x.name, offsetMs: rel(x.t), position: round(x.position) })),
       pulls: a.map.pulls.map(({ t, from, to, ...p }) => ({ ...p, offsetMs: rel(t), from: round(from), to: round(to) })),
     },

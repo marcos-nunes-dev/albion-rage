@@ -20,11 +20,13 @@ export interface EnemyAttack {
     t: number
     by: string | null
     position: Vec2 | null
+    /** The position is estimated from where the skills that hit them were aimed (none of theirs was seen). */
+    approx: boolean
     sources: { name: string; spell: string; damage: number }[]
   }[]
   /** Where everyone was (when seen): our players at the engage (the dead where they died), the enemies when casting. */
   map: {
-    allies: { name: string; t: number; position: Vec2; outcome: 'died' | 'down' | 'alive' }[]
+    allies: { name: string; t: number; position: Vec2; outcome: 'died' | 'down' | 'alive'; approx: boolean }[]
     enemies: { name: string; t: number; position: Vec2 }[]
     pulls: { name: string; victim: string; spell: string; t: number; from: Vec2; to: Vec2 }[]
   }
@@ -70,6 +72,16 @@ export function positions(world: World): Map<string, Track> {
   for (const list of out.values()) list.sort((a, b) => a.t - b.t)
   tracks.set(world, out)
   return out
+}
+
+/** Component-wise median: one far-off aim does not drag the estimate. */
+function middle(points: Vec2[]): Vec2 {
+  const med = (v: number[]) => {
+    const s = [...v].sort((a, b) => a - b)
+    const i = s.length >> 1
+    return s.length % 2 ? (s[i] as number) : ((s[i - 1] as number) + (s[i] as number)) / 2
+  }
+  return [med(points.map((p) => p[0])), med(points.map((p) => p[1]))]
 }
 
 /** The position seen closest to t: up to `beforeMs` before (preferred) or `afterMs` after. */
@@ -213,11 +225,18 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       s.damage += -h.change
       sources.set(key, s)
     }
+    const seen = positionAt(track.get(victim), m.t, DEATH_POSITION_MS, 1500)
+    // not seen: the middle of where the area skills that hit them in the seconds before were aimed
+    const aims = sequence
+      .filter((e) => e.aim && e.t >= m.t - DEATH_SOURCES_MS && e.t <= m.t && e.targets.has(victim))
+      .map((e) => e.aim as Vec2)
+    const estimated = aims.length ? middle(aims) : null
     return {
       name: victim,
       t: m.t,
       by: killerName(m),
-      position: positionAt(track.get(victim), m.t, DEATH_POSITION_MS, 1500),
+      position: seen ?? estimated,
+      approx: !seen && estimated != null,
       sources: [...sources.values()].sort((a, b) => b.damage - a.damage).slice(0, 5),
     }
   })
@@ -229,13 +248,13 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       .filter((m) => m.t >= from && m.t <= to && (m.type === 'death' || m.type === 'knockdown'))
       .map((m) => [m.victim?.kind === 'player' ? m.victim.player.name : m.victimName, m]),
   )
-  for (const d of deaths) if (d.position) allies.push({ name: d.name, t: d.t, position: d.position, outcome: 'died' })
+  for (const d of deaths) if (d.position) allies.push({ name: d.name, t: d.t, position: d.position, outcome: 'died', approx: d.approx })
   for (const p of world.players.values()) {
     if (!p.friendly || allies.some((a) => a.name === p.name)) continue
     const fall = fallen.get(p.name)
     const t = fall?.type === 'knockdown' ? fall.t : burst.start
     const position = positionAt(track.get(p.name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
-    if (position) allies.push({ name: p.name, t, position, outcome: fall?.type === 'knockdown' ? 'down' : 'alive' })
+    if (position) allies.push({ name: p.name, t, position, outcome: fall?.type === 'knockdown' ? 'down' : 'alive', approx: false })
   }
   // the enemies where they were when they cast in the engage
   const enemyAt = new Map<string, EnemyAttack['map']['enemies'][number]>()

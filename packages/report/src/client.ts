@@ -190,8 +190,9 @@ export const CLIENT_JS = String.raw`
     const m = a.map;
     const allies = m.allies || [], enemies = m.enemies || [];
     const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => x.e.aim);
+    const unplaced = (a.deaths || []).filter((d) => !d.position).map((d) => d.name);
     const pts = aims.map((x) => x.e.aim).concat(m.pulls.flatMap((p) => [p.from, p.to]), allies.map((x) => x.position), enemies.map((x) => x.position));
-    if (!pts.length) return 'Nenhuma posição vista neste engage (longe de quem gravava).';
+    if (!pts.length) return 'Nenhuma posição vista neste engage (longe de quem gravava).' + (unplaced.length ? ' Mortos: ' + unplaced.join(', ') + '.' : '');
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const half = Math.max(8, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2) + 3;
@@ -209,6 +210,7 @@ export const CLIENT_JS = String.raw`
       const d = deathOf.get(x.name);
       const lines = x.outcome === 'died'
         ? ['<span style="color:' + t.bad + '">Morreu ' + fmtMs(x.offsetMs) + '</span>' + (d && d.by ? ' · por ' + h(d.by) : '')]
+          .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caíram as skills que o acertaram</span>'] : [])
           .concat(d && d.sources.length ? d.sources.map((s) => h(spell(s.spell)) + ' de ' + h(s.name) + ' · ' + s.damage.toLocaleString('pt-BR')) : ['dano que matou fora da visão do gravador'])
         : [x.outcome === 'down' ? 'Derrubado ' + fmtMs(x.offsetMs) : 'Sobreviveu · posição no engage'];
       return card(phase.gear, x.name, null, lines);
@@ -223,14 +225,19 @@ export const CLIENT_JS = String.raw`
       else { const p = { position: x.position, names: [x.name], first: x }; placed.push(p); labelOf.set(x, p); }
     }
     const OUTCOME = { died: { symbol: CROSS, size: 16, color: t.bad }, down: { symbol: CROSS, size: 13, color: t.warn }, alive: { symbol: 'circle', size: 10, color: t.good } };
-    const allyPoint = (x) => ({ value: x.position, tip: allyTip(x), symbol: OUTCOME[x.outcome].symbol, symbolSize: OUTCOME[x.outcome].size,
-      itemStyle: { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
-      label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } });
+    // an estimated position: a bigger, see-through cross with a solid outline
+    const allyPoint = (x) => ({ value: x.position, tip: allyTip(x), symbol: OUTCOME[x.outcome].symbol, symbolSize: OUTCOME[x.outcome].size + (x.approx ? 6 : 0),
+      itemStyle: x.approx
+        ? { color: 'rgba(255,90,60,0.25)', borderColor: OUTCOME[x.outcome].color, borderWidth: 2 }
+        : { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
+      label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') + (x.approx ? ' (aprox.)' : '') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } });
     // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
     const zoom = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
     const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
     return Object.assign(base(t), {
-      grid: { left: 10, right: 10, top: 40, bottom: 10 },
+      grid: { left: 10, right: 10, top: 40, bottom: unplaced.length ? 30 : 10 },
+      // the dead whose position no recorder saw (nor any skill aimed at them)
+      graphic: unplaced.length ? [{ type: 'text', left: 10, bottom: 6, style: { text: 'Sem posição (longe de quem gravava): ' + unplaced.join(', '), fill: t.text3, font: '11px ' + t.font } }] : [],
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
       legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
