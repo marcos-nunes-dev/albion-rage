@@ -714,7 +714,7 @@ function playerPick(id: string, names: string[]): string {
 /** The zone's map under both maps (game-data scripts/minimaps.py colors). */
 const MAP_KEY: [string, string] = [
   '<span class="legend-map"></span>',
-  'mapa do jogo, na posição real: chão (mais claro = mais alto), <span style="color:#a9bbd6">penhascos e bordas</span>, <span style="color:#7a9a7e">árvores e obstáculos</span>, <span style="color:#c8aa6e">construções</span>, <span style="color:#a08455">estrada</span>, <span style="color:#4f86c6">água</span>; o escuro em volta fica fora da zona · role para afastar e ver onde no mapa foi a luta',
+  'mapa do jogo, na posição real, nas cores do minimapa: chão claro na cor do bioma (mais claro = mais alto), pedras e penhascos escuros, <span style="color:#5b9be0">água</span>, <span style="color:#e3aa8c">estrada</span>, construções em cinza; o escuro em volta fica fora da zona · role para afastar e ver onde no mapa foi a luta',
 ]
 
 /** The layers of 'Onde aconteceu' (series names in client.ts enemyMap) and whether each starts shown. */

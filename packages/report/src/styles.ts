@@ -245,7 +245,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .legend.flip .legend-pop{left:auto;right:0}
 .legend-note{color:var(--text-2);font-size:12px}
 .legend-layers{display:flex;flex-direction:column;gap:5px;padding-top:8px;border-top:1px solid var(--line)}
-.legend-map{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#1b2128 0 40%,#a9bbd6 40% 52%,#3b4250 52% 70%,#c8aa6e 70%);box-shadow:0 0 0 1px var(--line)}
+.legend-map{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#cdb98e 0 38%,#4b4766 38% 52%,#e4e2f2 52% 70%,#3a78b4 70%);box-shadow:0 0 0 1px var(--line)}
 .legend-toggle{display:flex;align-items:center;gap:7px;color:var(--text);font-size:12px;cursor:pointer}
 .legend-toggle input{accent-color:var(--accent);margin:0}
 .legend-list{display:flex;flex-direction:column;gap:7px}
