@@ -109,7 +109,7 @@ const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category:
 export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const players = new Map<string, Player>()
   const entities = new Map<number, Entity>()
-  const partyNames = new Set<string>()
+  const parties: { names: string[]; seenBy: number[] }[] = []
   const hits: Hit[] = []
   const casts: Cast[] = []
   const pushes: Push[] = []
@@ -233,7 +233,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         // with a new 'character' event, which replaces the mapping.
         break
       case 'party':
-        for (const name of e.names) partyNames.add(name)
+        parties.push({ names: e.names, seenBy: e.seenBy })
         break
       case 'presence':
         touch(resolve(e.objectId), e.t)
@@ -325,7 +325,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   })
 
-  const friendly = friendlyPredicate(comp, battle, players, partyNames, hits)
+  const friendly = friendlyPredicate(comp, battle, players, parties, hits)
   for (const p of players.values()) {
     p.friendly = friendly(p)
     p.seen.sort((a, b) => a - b)
@@ -382,21 +382,33 @@ function friendlyPredicate(
   comp: Comp,
   battle: Battle,
   players: Map<string, Player>,
-  partyNames: Set<string>,
+  parties: { names: string[]; seenBy: number[] }[],
   hits: Hit[],
 ): (p: Player) => boolean {
   const guilds = new Set(comp.guilds)
   const alliances = new Set(comp.alliances)
-  if (!guilds.size && !alliances.size) {
-    for (const r of battle.recorders) {
-      const p = players.get(r.name)
-      const side = p?.alliance || p?.guild ? p : p && healedSide(p, hits)
-      if (side?.alliance) alliances.add(side.alliance)
-      else if (side?.guild) guilds.add(side.guild)
-    }
+  // The side of each recorder: its alliance, else its guild, else the side of whom it healed.
+  const sideOf = (p: Player | undefined) => {
+    const side = p?.alliance || p?.guild ? p : p && healedSide(p, hits)
+    return side?.alliance ? `a:${side.alliance}` : side?.guild ? `g:${side.guild}` : null
   }
+  const recorderSides = battle.recorders.map((r) => sideOf(players.get(r.name)))
+  if (!guilds.size && !alliances.size) {
+    // No side given: ours is the side most recorders are on (the other side may record the same
+    // fight too: its recorders must not make everyone "us").
+    const votes = new Map<string, number>()
+    for (const side of recorderSides) if (side) votes.set(side, (votes.get(side) ?? 0) + 1)
+    const main = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0]
+    if (main?.startsWith('a:')) alliances.add(main.slice(2))
+    else if (main?.startsWith('g:')) guilds.add(main.slice(2))
+  }
+  const ours = (side: string | null) => side != null && (side.startsWith('a:') ? alliances.has(side.slice(2)) : guilds.has(side.slice(2)))
+  // a recorder whose side is unknown is taken as ours (it recorded our fight); a known other side is not
+  const ourRecorders = new Set(battle.recorders.flatMap((_, i) => (recorderSides[i] == null || ours(recorderSides[i] ?? null) ? [i] : [])))
+  // party lists only from our recorders (an enemy recorder's party is the enemy)
+  const partyNames = new Set(parties.filter((x) => x.seenBy.some((r) => ourRecorders.has(r))).flatMap((x) => x.names))
   return (p) =>
-    p.recorder != null ||
+    (p.recorder != null && ourRecorders.has(p.recorder)) ||
     partyNames.has(p.name) ||
     (p.guild !== '' && guilds.has(p.guild)) ||
     (p.alliance !== '' && alliances.has(p.alliance))

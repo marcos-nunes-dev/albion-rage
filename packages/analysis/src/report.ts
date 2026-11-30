@@ -6,6 +6,7 @@ import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
+import { type WeaponRole, weaponRole } from './weapon-roles'
 import type { CooldownInfo } from './cooldown'
 import { applyCorrections, battleKey, type Corrections } from './corrections'
 import type { EnemyAttack } from './enemy-attack'
@@ -94,6 +95,8 @@ export interface PlayerReport {
   weapon: string | null
   /** Main hand unique name with tier/enchant (T8_MAIN_HOLYSTAFF_AVALON@3), for its icon. Absent in older reports. */
   weaponId?: string | null
+  /** The role the weapon usually plays in a ZvZ (weapon-roles.ts). Absent in older reports. */
+  weaponRole?: WeaponRole
   /** Spell unique name per key (Q, W, E, R chest, D head, F shoes, 1 potion, 2 food), as seen. Absent in older reports. */
   loadout?: Record<string, string>
   attackRole: string | null
@@ -587,6 +590,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     hasApp: p.recorder != null,
     weapon: p.equipment[0] ? gd.itemLabel(p.equipment[0]) : null,
     weaponId: p.equipment[0]?.uniqueName || null,
+    weaponRole: weaponRole(p.equipment[0]?.base),
     loadout,
     attackRole: p.attackRole?.label ?? null,
     defenseRole: p.defenseRole?.label ?? null,

@@ -1,0 +1,53 @@
+// The role a weapon usually plays in a ZvZ, for reading comps (a hint about the player's job, not
+// what they did in the fight). Curated for the ZvZ weapons (some read like support and are damage,
+// e.g. Evensong, Occult, Rotcaller); healers by family; anything else is damage.
+
+export type WeaponRole = 'Tanque / engage' | 'Suporte' | 'Cura' | 'Dano'
+
+/** Display order: front line first, damage last. */
+export const WEAPON_ROLES: WeaponRole[] = ['Tanque / engage', 'Suporte', 'Cura', 'Dano']
+
+/** Weapon base name (no tier/enchant) -> role, for the weapons whose ZvZ job is clear. */
+const CURATED: Record<string, WeaponRole> = {
+  // front line: pulls, stuns, knock-ups that open or hold a fight
+  '2H_HAMMER_AVALON': 'Tanque / engage', // Hand of Justice
+  '2H_HAMMER_UNDEAD': 'Tanque / engage', // Tombhammer
+  '2H_POLEHAMMER': 'Tanque / engage',
+  '2H_HAMMER': 'Tanque / engage', // Great Hammer
+  MAIN_HAMMER: 'Tanque / engage',
+  '2H_RAM_KEEPER': 'Tanque / engage', // Grovekeeper
+  '2H_DUALHAMMER_HELL': 'Tanque / engage', // Forge Hammers
+  '2H_HAMMER_CRYSTAL': 'Tanque / engage', // Truebolt Hammer
+  MAIN_ROCKMACE_KEEPER: 'Tanque / engage', // Bedrock Mace
+  '2H_MACE_MORGANA': 'Tanque / engage', // Camlann Mace
+  MAIN_MACE: 'Tanque / engage',
+  '2H_MACE': 'Tanque / engage', // Heavy Mace
+  '2H_FLAIL': 'Tanque / engage', // Morning Star
+  MAIN_MACE_CRYSTAL: 'Tanque / engage', // Dreadstorm Monarch
+  '2H_QUARTERSTAFF_AVALON': 'Tanque / engage', // Grailseeker
+  MAIN_ARCANESTAFF_UNDEAD: 'Tanque / engage', // Witchwork (black hole)
+  MAIN_SPEAR_LANCE_AVALON: 'Tanque / engage', // Daybreaker
+  '2H_IRONGAUNTLETS_HELL': 'Tanque / engage', // Black Hands
+  // support: shields, cleanses, resets, debuffs on the enemy
+  MAIN_ARCANESTAFF: 'Suporte',
+  '2H_ARCANESTAFF': 'Suporte', // Great Arcane
+  '2H_ENIGMATICSTAFF': 'Suporte',
+  '2H_ENIGMATICORB_MORGANA': 'Suporte', // Malevolent Locus
+  '2H_DUALMACE_AVALON': 'Suporte', // Oathkeepers
+  MAIN_MACE_HELL: 'Suporte', // Incubus
+  '2H_COMBATSTAFF_MORGANA': 'Suporte', // Black Monk
+  '2H_ROCKSTAFF_KEEPER': 'Suporte', // Rootbound
+  '2H_SHAPESHIFTER_AVALON': 'Suporte', // Lightcaller
+  '2H_SHAPESHIFTER_KEEPER': 'Suporte', // Earthrune
+  MAIN_CURSEDSTAFF_UNDEAD: 'Suporte', // Lifecurse
+  // damage that reads like support but is not
+  '2H_ARCANE_RINGPAIR_AVALON': 'Dano', // Evensong
+  '2H_ARCANESTAFF_HELL': 'Dano', // Occult
+  MAIN_CURSEDSTAFF_CRYSTAL: 'Dano', // Rotcaller
+}
+
+/** Role of a weapon base name: curated, else healers by family, else damage. */
+export function weaponRole(base: string | null | undefined): WeaponRole {
+  if (!base) return 'Dano'
+  return CURATED[base] ?? (/HOLYSTAFF|NATURESTAFF|WILDSTAFF/.test(base) ? 'Cura' : 'Dano')
+}

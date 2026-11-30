@@ -64,36 +64,29 @@ const defenseRole = role.extend({
   reachMeters: z.number().positive().optional(),
 })
 
-/** E skills that open ZvZ engages: pulls, black holes, big AoE crowd control and burst zones. */
+/**
+ * E skills that OPEN a ZvZ fight (pulls, stuns, black holes, knock-ups): in a burst each caster of
+ * one weighs as two players. Damage bombs (Fire Staff, Permafrost, Realmbreaker…) are part of a
+ * drop too, but do not open it: no extra weight. Matched by name prefix.
+ */
 export const ENGAGE_SPELLS = [
   'SPINNING_SMASH', // 2H_HAMMER_AVALON (Hand of Justice: pull)
-  'UNDEADHAND', // 2H_HAMMER_UNDEAD
+  'UNDEADHAND', // 2H_HAMMER_UNDEAD (Tombhammer)
   'GROUNDBREAKER2', // 2H_POLEHAMMER
-  'HAMMERTACKLE', // 2H_HAMMER
-  'RAM_CHARGE', // 2H_RAM_KEEPER
-  'GIANTSTEPS', // 2H_DUALHAMMER_HELL
-  'CRYSTALWAVE', // 2H_HAMMER_CRYSTAL
-  'BLACKHOLE', // MAIN_ARCANESTAFF_UNDEAD
-  'TIME_FREEZE', // 2H_ARCANESTAFF
-  'ARCANECORRIDOR', // 2H_ARCANESTAFF_HELL
-  'CURSEULTIMATE', // 2H_CURSEDSTAFF_MORGANA
-  'DYNAMIC_CURSE', // MAIN_CURSEDSTAFF_AVALON
-  'FROST_ULTIMATE', // 2H_ICECRYSTAL_UNDEAD
-  'GLACIALFIELD', // 2H_ICEGAUNTLETS_HELL
-  'FLAMEPILLAR', // 2H_FIRESTAFF
-  'METEOR', // 2H_FIRESTAFF_HELL
-  'FIREPHOENIX', // 2H_FIRE_RINGPAIR_AVALON
-  'LETHAL_CLEAVER', // 2H_AXE_AVALON
-  'SHOCKWAVE', // 2H_HALBERD_MORGANA
-  'VACUUMSLASH', // 2H_MACE_MORGANA
-  'SHRINKINGSMASH', // MAIN_MACE_HELL
-  'MAJESTIC_SMASH', // 2H_CLAYMORE_AVALON
-  'PRIMALSLAM', // MAIN_ROCKMACE_KEEPER
-  'TAINTED_STEEL', // 2H_HARPOON_HELL
-  'IMPULSE_PUNCH', // 2H_KNUCKLES_SET3
-  'TORNADO', // 2H_TWINSCYTHE_HELL
-  'BLADE_AREA', // 2H_DUALSCIMITAR_UNDEAD
-  'SCYTHESWING', // 2H_SCYTHE_HELL
+  'HAMMERTACKLE', // 2H_HAMMER (Great Hammer)
+  'RAM_CHARGE', // 2H_RAM_KEEPER (Grovekeeper)
+  'GIANTSTEPS', // 2H_DUALHAMMER_HELL (Forge Hammers)
+  'CRYSTALWAVE', // 2H_HAMMER_CRYSTAL (Truebolt Hammer)
+  'PRIMALSLAM', // MAIN_ROCKMACE_KEEPER (Bedrock Mace)
+  'VACUUMSLASH', // 2H_MACE_MORGANA (Camlann Mace)
+  'ROOTFIELD', // 2H_FLAIL (Morning Star)
+  'MACE_CRYSTAL_FRAGMENT_STORM', // MAIN_MACE_CRYSTAL (Dreadstorm Monarch)
+  'SOULSHAKER', // 2H_QUARTERSTAFF_AVALON (Grailseeker)
+  'BLACKHOLE', // MAIN_ARCANESTAFF_UNDEAD (Witchwork)
+  'TIME_FREEZE', // 2H_ARCANESTAFF (Great Arcane)
+  'LANCE_CHARGE', // MAIN_SPEAR_LANCE_AVALON (Daybreaker)
+  'PUNCHCOMBO', // 2H_IRONGAUNTLETS_HELL (Black Hands)
+  'MAJESTIC_SMASH', // 2H_CLAYMORE_AVALON (Kingmaker)
 ]
 
 export const compSchema = z.object({
@@ -143,10 +136,7 @@ export const compSchema = z.object({
       waveGapSeconds: z.number().min(0).default(12),
       /** Enemy defensive skills used this long before our drop count as burned (bait worked). */
       baitWindowSeconds: z.number().min(0).max(60).default(8),
-      /**
-       * Skills that typically open an enemy engage (pulls, black holes, big AoE CC): in an enemy
-       * burst each caster weighs as two players. Matched by name prefix.
-       */
+      /** Skills that open an engage (see ENGAGE_SPELLS): their casters weigh as two players in a burst. */
       engageSpells: z.array(z.string()).default(ENGAGE_SPELLS),
       /** An enemy burst starting this soon after the previous one ends is the same drop (its stragglers). */
       enemyFollowUpSeconds: z.number().min(0).max(30).default(4),

@@ -73,3 +73,42 @@ describe('players already on screen when the recording started', () => {
     expect(w.hits[0]?.targetEntity?.kind === 'player' && w.hits[0].targetEntity.player.name).toBe('Other')
   })
 })
+
+describe('the other side recording the same fight', () => {
+  const segmentOf = (recorder: string, objectId: number, events: AlbionEvent[]): RecordingSegment => ({
+    meta: {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: recorder, guid: null, objectId },
+      appVersion: 'test',
+      gameDataVersion: 'test',
+      server: 'srv',
+      cluster: '0309',
+      start: 1000,
+      end: 9000,
+      clock: { offset: 1000, samples: 1, jitter: 0 },
+      stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    },
+    events,
+    raw: [],
+  })
+  const join = (objectId: number, name: string, guild: string) =>
+    ({ ...at(50), type: 'join', objectId, guid: null, name, guild, alliance: '', cluster: '0309', position: null }) as AlbionEvent
+  const char = (objectId: number, name: string) =>
+    ({ ...at(70), type: 'character', objectId, guid: null, name, guild: '', alliance: '', equipment: [], loadout: [] }) as AlbionEvent
+  const party = (names: string[]) =>
+    ({ ...at(60), type: 'party', kind: 'joined', names, guids: names.map(() => '') }) as unknown as AlbionEvent
+
+  it("their recorder and its party stay on their side (no comp side given: ours is the recorders' majority)", () => {
+    const noSide = parseComp({ attack: { anchorRole: 'x', roles: [] } })
+    const segments = [
+      // Mate and FoeMate are guildless: only their party says which side they are on
+      segmentOf('Rec', 1, [join(1, 'Rec', 'OURS'), party(['Rec', 'Mate']), char(8, 'Mate')]),
+      segmentOf('Rec2', 2, [join(2, 'Rec2', 'OURS'), char(8, 'Mate')]),
+      segmentOf('Foe', 5, [join(5, 'Foe', 'THEM'), party(['Foe', 'FoeMate']), char(9, 'FoeMate')]),
+    ]
+    const w = buildWorld(mergeSegments(segments)[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd, noSide)
+    expect(['Rec', 'Rec2', 'Mate'].map((n) => w.players.get(n)?.friendly)).toEqual([true, true, true])
+    expect(['Foe', 'FoeMate'].map((n) => w.players.get(n)?.friendly ?? false)).toEqual([false, false])
+  })
+})

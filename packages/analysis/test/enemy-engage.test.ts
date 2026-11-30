@@ -65,15 +65,19 @@ function world(opts: {
     casts: [],
     positions: new Map(),
     pushes: [],
-    hits: (opts.hits ?? []).map(([causer, target, t, s = 2, change = -500]) => ({
-      t,
-      change,
-      target: 0,
-      causerEntity: { kind: 'player', player: causer },
-      targetEntity: { kind: 'player', player: target },
-      spellInfo: spell(s),
-      origin: 'spell',
-    })),
+    // the drop's skill (spell 1) hurts someone once, far from the tested moments, as in any real fight:
+    // a cast of it with no hit seen still counts (only skills that never hurt anyone are dropped)
+    hits: [...(opts.hits ?? []), [opts.enemies[0], opts.allies[0], 900_000, 1] as [P, P, number, number?, number?]].map(
+      ([causer, target, t, s = 2, change = -500]) => ({
+        t,
+        change,
+        target: 0,
+        causerEntity: { kind: 'player', player: causer },
+        targetEntity: { kind: 'player', player: target },
+        spellInfo: spell(s),
+        origin: 'spell',
+      }),
+    ),
     marks: (opts.deaths ?? []).map(([p, t]) => ({
       t,
       type: 'death',

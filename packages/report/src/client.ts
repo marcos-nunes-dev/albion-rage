@@ -549,9 +549,10 @@ export const CLIENT_JS = String.raw`
       ['Purges', 'buffs tirados do outro lado (Dispel Sagrado…)', sd.ours.purges, sd.theirs.purges, 'more', num],
       ['Cleanses', '', sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
+    for (const role of ROLES) rows.push([role, 'jogadores no trecho, pelo papel provável da arma', ours.filter((p) => roleOf(p) === role).length, theirs.filter((p) => roleOf(p) === role).length, 'none', num]);
     const body = rows.map((r) => {
       const total = Math.max(1, r[2] + r[3]);
-      const win = r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
+      const win = r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
       const bars = r[2] + r[3] === 0
         ? '<span class="vb vb-zero"></span>'
         : '<span class="vb vb-ours" style="--w:' + (r[2] / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / total * 100).toFixed(1) + '%"></span>';
@@ -628,16 +629,9 @@ export const CLIENT_JS = String.raw`
   }
 
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
-  const WEAPON_ROLES = [
-    ['Suporte', /ARCANESTAFF|ARCANE_RINGPAIR|ENIGMATIC|DUALMACE_AVALON|CURSEDSTAFF_CRYSTAL/],
-    ['Cura', /HOLYSTAFF|NATURESTAFF/],
-    ['Tanque / engage', /MACE|HAMMER|QUARTERSTAFF|ROCKSTAFF|SHAPESHIFTER|COMBATSTAFF|RAM_KEEPER/],
-    ['Dano', /./],
-  ];
-  const roleOf = (p) => {
-    const base = (p.weaponId || '').replace(/^T\d_/, '').replace(/@\d$/, '');
-    return (WEAPON_ROLES.find((r) => r[1].test(base)) || ['Dano'])[0];
-  };
+  // the role a weapon usually plays in a ZvZ comes with each player (analysis/weapon-roles.ts)
+  const ROLES = data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano'];
+  const roleOf = (p) => p.weaponRole || 'Dano';
   function composition(list) {
     if (!list.length) return '<p class="dim">Ninguém deste lado no trecho.</p>';
     const guilds = new Map();
@@ -653,7 +647,7 @@ export const CLIENT_JS = String.raw`
         + (x[1].id ? img('item', x[1].id, 24) : '') + '<span>' + h(x[0]) + '</span>' + (x[1].n > 1 ? '<b>×' + x[1].n + '</b>' : '') + '</span>').join('');
     };
     return '<div class="guild-comps">' + [...guilds].sort((a, b) => b[1].length - a[1].length).map((g) => {
-      const roles = WEAPON_ROLES.map((r) => [r[0], g[1].filter((p) => roleOf(p) === r[0])]).filter((r) => r[1].length)
+      const roles = ROLES.map((role) => [role, g[1].filter((p) => roleOf(p) === role)]).filter((r) => r[1].length)
         .map((r) => '<div class="role-row"><span class="role-label">' + h(r[0]) + ' <b>' + r[1].length + '</b></span><div class="weapon-chips">' + chips(r[1]) + '</div></div>').join('');
       return '<div class="guild-comp"><div class="guild-name"><b>' + h(g[0]) + '</b> <span class="dim">' + g[1].length + '</span></div><div class="roles">' + roles + '</div></div>';
     }).join('') + '</div><p class="hint comp-note">papel provável pela arma · passe o mouse numa arma para ver quem usou</p>';

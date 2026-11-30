@@ -12,6 +12,7 @@ import {
   type DefenseReport,
   type PhaseReport,
   type PlayerReport,
+  WEAPON_ROLES,
 } from '@ang/analysis'
 import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
 import { CLIENT_JS } from './client'
@@ -142,6 +143,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
         friendly: p.friendly,
         weapon: p.weapon,
         weaponId: p.weaponId ?? null,
+        weaponRole: p.weaponRole ?? 'Dano',
         hasApp: p.hasApp,
         role: p.attackRole ?? p.defenseRole ?? null,
         key: searchKey(p.name),
@@ -184,6 +186,8 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
     })),
   }
 
+  // the order of the weapon roles (analysis/weapon-roles.ts), for the page script
+  Object.assign(data, { weaponRoles: WEAPON_ROLES })
   return `<!doctype html>
 <html lang="pt-BR" data-theme="dark">
 <head>
