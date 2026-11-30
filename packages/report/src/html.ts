@@ -8,6 +8,7 @@ import {
   type BattleReport,
   type BattleSummary,
   boostLabel,
+  boostSummary,
   type DefenseReport,
   type PhaseReport,
   type PlayerReport,
@@ -101,8 +102,7 @@ const FILTER_EMPTY = '<p class="filter-empty" hidden>Nenhum jogador neste filtro
 let spellNames: Record<string, string> = {}
 const spellName = (id: string | null | undefined) => (id ? (spellNames[id] ?? id) : '—')
 
-const boostText = (boosts: AttackRow['boosts']) =>
-  boosts.map((b) => `${boostLabel(b.spell, spellName)} há ${Math.round(b.agoMs / 1000)}s`).join(', ')
+const boostText = (boosts: AttackRow['boosts']) => boostSummary(boosts, (spell) => boostLabel(spell, spellName))
 
 /** Colors come from caller-made comps: only plain hex reaches a style attribute. */
 const safeColor = (c: string) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : '#888888')

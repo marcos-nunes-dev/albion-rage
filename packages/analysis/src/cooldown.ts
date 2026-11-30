@@ -137,12 +137,27 @@ function watchedThroughout(p: Player, from: number, to: number, coverageMs: numb
   return true
 }
 
+/**
+ * "Casaco Real de aliado há 9s (×4), Lampejo Feroz há 80s": one entry per source, the most recent,
+ * with how many times it came (an ally's Royal Jacket can arrive four times in a row).
+ */
+export function boostSummary(boosts: { spell: string; agoMs: number }[], label: (spell: string) => string): string {
+  const by = new Map<string, { agoMs: number; n: number }>()
+  for (const b of boosts) {
+    const key = label(b.spell)
+    const known = by.get(key)
+    by.set(key, { agoMs: Math.min(known?.agoMs ?? Number.POSITIVE_INFINITY, b.agoMs), n: (known?.n ?? 0) + 1 })
+  }
+  return [...by]
+    .sort((a, b) => a[1].agoMs - b[1].agoMs)
+    .map(([name, x]) => `${name} há ${Math.round(x.agoMs / 1000)}s${x.n > 1 ? ` (×${x.n})` : ''}`)
+    .join(', ')
+}
+
 export function describeCooldown(c: CooldownInfo, label?: (name: string) => string): string {
   const s = (ms: number) => `${Math.round(ms / 1000)}s`
   const how = c.source === 'app' ? '' : ' (estimado)'
-  const boosted = c.boosts.length
-    ? ` · acelerou com ${c.boosts.map((b) => `${boostLabel(b.spell, label)} há ${s(b.agoMs)}`).join(', ')}`
-    : ''
+  const boosted = c.boosts.length ? ` · acelerou com ${boostSummary(c.boosts, (spell) => boostLabel(spell, label))}` : ''
   switch (c.state) {
     case 'cooldown':
       return c.source === 'app'
