@@ -65,6 +65,7 @@ const STATUS_PT: Record<string, string> = {
   maybeCooldown: 'talvez recarga',
   down: 'derrubado',
   uncovered: 'sem cobertura',
+  far: 'longe',
   anchor: 'âncora',
 }
 const KIND_PT: Record<string, string> = { attack: 'ATAQUE', defense: 'DEFESA', counter: 'CONTRA-ATAQUE', trade: 'TROCA' }

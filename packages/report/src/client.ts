@@ -17,8 +17,8 @@ export const CLIENT_JS = String.raw`
   for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(p, { gear: b.gear || {} }));
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
-  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', cooldown: 'Em recarga', maybeCooldown: 'Talvez em recarga', down: 'Derrubado', uncovered: 'Sem cobertura', anchor: 'Âncora' };
-  const MUTED = new Set(['uncovered', 'down', 'cooldown', 'maybeCooldown']);
+  const STATUS = { ok: 'No tempo', late: 'Atrasado', early: 'Fora de ordem', missed: 'Usou e errou', notUsed: 'Não usou', cooldown: 'Em recarga', maybeCooldown: 'Talvez em recarga', down: 'Derrubado', uncovered: 'Sem cobertura', far: 'Longe do engage', anchor: 'Âncora' };
+  const MUTED = new Set(['uncovered', 'down', 'cooldown', 'maybeCooldown', 'far']);
   const BAD = new Set(['late', 'missed', 'notUsed']);
   const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
   const charts = [];

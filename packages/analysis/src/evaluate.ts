@@ -11,15 +11,15 @@ import type { GameData } from '@ang/game-data'
 import type { AttackRole, Comp, DefenseRole } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
-import { type EnemyAttack, enemyAttack } from './enemy-attack'
+import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
 export type AttackStatus = 'ok' | 'late' | 'early' | 'missed' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'anchor'
-export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered'
+export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'far'
 
 /** Statuses that are not the player's fault: excluded from the score. */
-const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown'])
+const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far'])
 
 export interface AttackResult {
   player: Player
@@ -541,6 +541,8 @@ function evaluateDefense(
   // one period for everything this engage did to us (damage, deaths, potions, the enemy's side):
   // from just before it to a few seconds after, cut where the next enemy engage starts
   const until = Math.min(burst.end + ENGAGE_AFTER_MS, nextEnemyStart ?? Number.POSITIVE_INFINITY)
+  const attack = enemyAttack(burst, world, gd, until)
+  const where = engagePoints(attack, world, burst.start, until)
   const results: DefenseResult[] = []
 
   for (const p of present) {
@@ -552,6 +554,22 @@ function evaluateDefense(
       )
       const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
       if (!cast) {
+        // too far from where the engage landed: no one could ask them to react
+        const away = distanceTo(where, trackAt(positions(world).get(p.name), start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+        const reach = role.reachMeters ?? DEFENSE_REACH_METERS
+        if (away != null && away > reach) {
+          results.push({
+            player: p,
+            role,
+            status: 'far',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [`estava a ${Math.round(away)} m do engage (alcance ~${reach} m): não tinha como ajudar`],
+            cooldown: null,
+          })
+          continue
+        }
         const { status, cooldown, issue } = whyAbsent(p, role, start, coverage, world, gd)
         results.push({
           player: p,
@@ -560,7 +578,11 @@ function evaluateDefense(
           castT: null,
           offsetMs: null,
           spell: null,
-          issues: [status === 'notUsed' ? `não reagiu ao engage inimigo · ${issue}` : issue],
+          issues: [
+            status === 'notUsed'
+              ? `não reagiu ao engage inimigo · ${issue}${away == null ? ' · distância do engage desconhecida (posição não vista)' : ''}`
+              : issue,
+          ],
           cooldown,
         })
         continue
@@ -613,6 +635,7 @@ function evaluateDefense(
 
   const lived = survival(burst, present, world, comp, nextEnemyStart ?? Number.POSITIVE_INFINITY)
   const deaths = new Map(lived.flatMap((s) => (s.died && s.fall ? [[s.player.name, s.fall.t] as const] : [])))
+  const victims = new Set(lived.filter((s) => s.hit).map((s) => s.player.name))
   return {
     enemyStart: start,
     enemies: burst.actions.map((x) => ({ name: x.player.name, guild: x.player.guild, spell: x.spell, t: x.castT })),
@@ -621,8 +644,8 @@ function evaluateDefense(
     results,
     groups,
     survival: lived,
-    help: defenseHelp(burst, world, gd, until, deaths),
-    attack: enemyAttack(burst, world, gd, until),
+    help: defenseHelp(burst, world, gd, until, deaths, victims),
+    attack,
   }
 }
 
@@ -630,6 +653,36 @@ function evaluateDefense(
 const ENGAGE_BEFORE_MS = 1000
 /** …to this long after it ends (unless the next enemy engage starts first). */
 const ENGAGE_AFTER_MS = 6000
+
+/** A defensive role's reach when the comp gives none (Hallowfall: 11 m cast range + its area). */
+const DEFENSE_REACH_METERS = 15
+
+/** A position seen this close to the engage's start is where the player was at it. */
+const ENGAGE_POSITION_MS = 3000
+
+/**
+ * Where the engage landed on us: the aim of the enemy skills that hurt us, where our hit players
+ * were seen (around the hit) and where our dead died.
+ */
+function engagePoints(attack: EnemyAttack, world: World, from: number, until: number): Vec2[] {
+  const points: Vec2[] = []
+  for (const e of attack.sequence) if (e.damage > 0 && e.aim) points.push(e.aim)
+  for (const d of attack.deaths) if (d.position && !d.approx) points.push(d.position)
+  const track = positions(world)
+  for (const h of world.hits) {
+    if (h.t < from || h.t > until || h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
+    const at = trackAt(track.get(h.targetEntity.player.name), h.t, 1500, 1500)
+    if (at) points.push(at)
+  }
+  return points
+}
+
+/** Distance from a position to the nearest point of the engage (null when either is unknown). */
+function distanceTo(points: Vec2[], at: Vec2 | null): number | null {
+  if (!at || !points.length) return null
+  return Math.min(...points.map((q) => distance(q, at)))
+}
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000

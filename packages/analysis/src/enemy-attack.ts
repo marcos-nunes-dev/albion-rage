@@ -85,7 +85,7 @@ function middle(points: Vec2[]): Vec2 {
 }
 
 /** The position seen closest to t: up to `beforeMs` before (preferred) or `afterMs` after. */
-function positionAt(track: Track | undefined, t: number, beforeMs: number, afterMs: number): Vec2 | null {
+export function trackPositionAt(track: Track | undefined, t: number, beforeMs: number, afterMs: number): Vec2 | null {
   if (!track?.length) return null
   const i = firstAt(track, t + 1)
   const before = track[i - 1]
@@ -227,7 +227,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       s.damage += -h.change
       sources.set(key, s)
     }
-    const seen = positionAt(track.get(victim), m.t, DEATH_POSITION_MS, 1500)
+    const seen = trackPositionAt(track.get(victim), m.t, DEATH_POSITION_MS, 1500)
     // not seen: the middle of where the area skills that hit them in the seconds before were aimed
     const aims = sequence
       .filter((e) => e.aim && e.t >= m.t - DEATH_SOURCES_MS && e.t <= m.t && e.targets.has(victim))
@@ -255,14 +255,14 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     if (!p.friendly || allies.some((a) => a.name === p.name)) continue
     const fall = fallen.get(p.name)
     const t = fall?.type === 'knockdown' ? fall.t : burst.start
-    const position = positionAt(track.get(p.name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    const position = trackPositionAt(track.get(p.name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
     if (position) allies.push({ name: p.name, t, position, outcome: fall?.type === 'knockdown' ? 'down' : 'alive', approx: false })
   }
   // the enemies where they were when they cast in the engage
   const enemyAt = new Map<string, EnemyAttack['map']['enemies'][number]>()
   for (const e of sequence) {
     if (enemyAt.has(e.player.name)) continue
-    const position = positionAt(track.get(e.player.name), e.t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    const position = trackPositionAt(track.get(e.player.name), e.t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
     if (position) enemyAt.set(e.player.name, { name: e.player.name, t: e.t, position })
   }
   const pulls: EnemyAttack['map']['pulls'] = []

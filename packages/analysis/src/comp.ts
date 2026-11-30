@@ -58,6 +58,8 @@ const defenseRole = role.extend({
   togetherMs: z.number().min(0).default(1000),
   /** How long the skill protects after its cast (Demon Armor ~6 s, Hallowfall invulnerability 1 s…). */
   activeMs: z.number().min(0).max(60_000).default(4000),
+  /** Farther than this from where the engage landed, the player could not have helped (default DEFENSE_REACH_METERS). */
+  reachMeters: z.number().positive().optional(),
 })
 
 /** E skills that open ZvZ engages: pulls, black holes, big AoE crowd control and burst zones. */

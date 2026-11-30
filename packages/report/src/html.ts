@@ -51,6 +51,7 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   maybeCooldown: { label: 'Talvez em recarga', tone: 'neutral' },
   down: { label: 'Derrubado', tone: 'neutral' },
   uncovered: { label: 'Fora da visão', tone: 'neutral' },
+  far: { label: 'Longe do engage', tone: 'neutral' },
   anchor: { label: 'Âncora', tone: 'accent' },
 }
 
@@ -75,7 +76,17 @@ type DefenseRow = DefenseReport['players'][number]
 type SurvivalRow = DefenseReport['survival'][number]
 
 /** Problems first: errors (>= 2) above notes worth knowing (1: cooldown, knocked down, out of view), then the rest. */
-const SEVERITY: Record<string, number> = { notUsed: 5, missed: 4, late: 4, early: 3, maybeCooldown: 1, cooldown: 1, down: 1, uncovered: 1 }
+const SEVERITY: Record<string, number> = {
+  notUsed: 5,
+  missed: 4,
+  late: 4,
+  early: 3,
+  maybeCooldown: 1,
+  cooldown: 1,
+  down: 1,
+  uncovered: 1,
+  far: 1,
+}
 const ERROR_SEVERITY = 2
 const attackSeverity = (r: AttackRow) => (SEVERITY[r.status] ?? 0) + (r.outlier ? 2 : 0) + (r.wrongDirection ? 2 : 0)
 const defenseSeverity = (r: DefenseRow) => SEVERITY[r.status] ?? 0

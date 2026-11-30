@@ -41,7 +41,18 @@ function effective(h: Hit, maxHp: Map<number, number>): number {
 
 const ally = (e: Hit['causerEntity']): Player | null => (e?.kind === 'player' && e.player.friendly ? e.player : null)
 
-export function defenseHelp(burst: Burst, world: World, gd: GameData, until: number, deaths: Map<string, number>): DefenseHelp {
+/**
+ * `victims`: our players the engage hit or dropped. Help counts only on them: two healers topping
+ * each other up during an engage on someone else did not help hold it.
+ */
+export function defenseHelp(
+  burst: Burst,
+  world: World,
+  gd: GameData,
+  until: number,
+  deaths: Map<string, number>,
+  victims: Set<string>,
+): DefenseHelp {
   const from = burst.start - 1000
   const maxHp = maxHpOf(world)
   const roots = new Map<Player, string[]>()
@@ -90,7 +101,7 @@ export function defenseHelp(burst: Burst, world: World, gd: GameData, until: num
     if (h.t < from || h.t > until || h.change <= 0) continue
     const healer = ally(h.causerEntity)
     const target = ally(h.targetEntity)
-    if (!healer || !target || healer === target) continue
+    if (!healer || !target || healer === target || !victims.has(target.name)) continue
     const done = effective(h, maxHp)
     const entry = helper(healer)
     entry.healing += done
@@ -102,7 +113,7 @@ export function defenseHelp(burst: Burst, world: World, gd: GameData, until: num
     if (c.t < from || c.t > until || c.kind !== 'hit' || !c.spellInfo) continue
     const caster = ally(c.casterEntity)
     const target = ally(c.targetEntity)
-    if (!caster || !target || caster === target) continue
+    if (!caster || !target || caster === target || !victims.has(target.name)) continue
     const name = c.spellInfo.name
     if (name === 'AUTO_ATTACK' || name.startsWith('PASSIVE_')) continue
     const spell = rootOf(caster, name)

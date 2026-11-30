@@ -230,6 +230,39 @@ describe('who helped hold an engage', () => {
   })
 })
 
+describe('defenders far from the engage', () => {
+  it('a defender who did not react and was out of reach is "far", not a fault; one in reach did not react', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: { roles: [{ id: 'hf', label: 'Queda Santa', match: { weapons: ['X'] }, windowMs: [0, 3000] }] },
+    }).defense.roles[0]
+    const near = { ...player('near', true, 1), defenseRoles: [role] } as P
+    const far = { ...player('far', true, 1), defenseRoles: [role] } as P
+    const w = world({ enemies, allies: [a1, near, far], casts: drop(10_000), hits: [[e1, a1, 10_500, 1]] })
+    // where everyone was: the hit ally at the origin, one defender 5 m away, the other 40 m
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 10_000, position: [5, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('far', [{ t: 10_000, position: [40, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    expect(ev?.defense?.results.map((r) => [r.player.name, r.status])).toEqual([
+      ['near', 'notUsed'],
+      ['far', 'far'],
+    ])
+  })
+
+  it('help counts only on the allies the engage hit', () => {
+    const a3 = allies[2] as P
+    const hits: [P, P, number, number, number][] = [
+      [e1, a1, 10_400, 1, -500], // the engage hits a1 only
+      [a2, a1, 10_500, 1, 300], // a2 heals a1: help
+      [a2, a3, 10_600, 1, 300], // a2 heals a3, untouched by the engage: not help to hold it
+    ]
+    const w = world({ enemies, allies, casts: drop(10_000), hits })
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    expect(ev?.defense?.help.helpers.map((h) => [h.player.name, h.healing])).toEqual([['a2', 300]])
+  })
+})
+
 describe('enemy attack breakdown', () => {
   it('lists the skills in the order they landed and what killed each of our dead', () => {
     const casts: [P, number, number][] = drop(10_000)
