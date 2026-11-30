@@ -405,28 +405,12 @@ function renderPhase(
   startSec: number,
 ): string {
   const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
-  const problems = problemChips(p)
+  const problems = problemCount(p)
   const facts: string[] = []
   if (p.attack) {
-    facts.push(
-      `<span class="${p.attack.roleOrder.correct ? 't-good' : 't-bad'}">${p.attack.roleOrder.correct ? '✓ ordem correta' : '✕ ordem errada'}</span>`,
-    )
-    facts.push(`${p.attack.enemiesHit} inimigos atingidos`)
-    if (p.attack.anchorTargets) facts.push(`${esc(p.attack.anchorLabel ?? 'âncora')} pegou ${p.attack.anchorTargets}`)
+    facts.push(`acertamos ${p.attack.enemiesHit}`)
     const fu = p.attack.followUp
-    if (fu.kills || fu.knockdowns)
-      facts.push(
-        `<span class="t-good">${[fu.knockdowns ? `${fu.knockdowns} derrubado${fu.knockdowns > 1 ? 's' : ''}` : '', fu.kills ? `${fu.kills} abate${fu.kills > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')} em 5s</span>`,
-      )
-    else facts.push('<span class="dim">ninguém caiu em 5 s</span>')
-    if (p.attack.spread80 != null) facts.push(`80% das miras em ${p.attack.spread80.toFixed(1)} m`)
-    const burned = p.attack.enemyDefenses.filter((d) => d.timing === 'burned').length
-    const active = p.attack.enemyDefenses.filter((d) => d.timing === 'active').length
-    if (burned)
-      facts.push(
-        `<span class="t-good">${burned} defesa${burned > 1 ? 's' : ''} inimiga${burned > 1 ? 's' : ''} queimada${burned > 1 ? 's' : ''} antes</span>`,
-      )
-    if (active) facts.push(`<span class="t-bad">caiu em ${active} defesa${active > 1 ? 's' : ''} ativa${active > 1 ? 's' : ''}</span>`)
+    if (fu.kills) facts.push(`<span class="t-good">${count(fu.kills, 'abate', 'abates')}</span>`)
   }
   // Roles set in the session are only hints: the report never says whose signal confirmed a phase.
   const confidence =
@@ -434,9 +418,7 @@ function renderPhase(
   if (p.defense) {
     const dead = p.defense.survival.filter((x) => x.died).length
     const enemies = new Set(p.defense.enemies.map((e) => e.name)).size
-    facts.push(
-      `${count(enemies, 'inimigo', 'inimigos')} no engage · ${count(p.defense.ourPlayersHit, 'aliado atingido', 'aliados atingidos')}`,
-    )
+    facts.push(`${count(enemies, 'inimigo acertou', 'inimigos acertaram')} ${count(p.defense.ourPlayersHit, 'aliado', 'aliados')}`)
     if (dead) facts.push(`<span class="t-bad"><b>${count(dead, 'morto', 'mortos')}</b></span>`)
     else if (p.defense.damageTaken < LOW_IMPACT_DAMAGE) facts.push('<span class="dim">sem impacto</span>')
   }
@@ -444,13 +426,12 @@ function renderPhase(
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
   ]
-  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}" data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems.count}">
+  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}" data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
     <span class="phase-time">${clock(p.at)}${confidence}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
-    <span class="phase-problems">${problems.html}</span>
     ${p.attack ? ring(p.attack.score, 'sm') : '<span class="ring-spacer"></span>'}
     <span class="chev" aria-hidden="true"></span>
   </summary>
@@ -461,31 +442,16 @@ function renderPhase(
 </details>`
 }
 
-function problemChips(p: PhaseReport): { count: number; html: string } {
-  const counts = new Map<string, { n: number; tone: Tone }>()
-  const add = (label: string, tone: Tone) => counts.set(label, { n: (counts.get(label)?.n ?? 0) + 1, tone })
+/** How many problems a phase has (errors and notes): drives the 'only problems' filter, not shown. */
+function problemCount(p: PhaseReport): number {
+  let n = 0
   for (const r of p.attack?.players ?? []) {
-    if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) add(statusOf(r.status).label, statusOf(r.status).tone)
-    if (r.outlier) add('Fora do ponto', 'warn')
-    if (r.wrongDirection) add('Direção errada', 'warn')
+    if (['late', 'early', 'missed', 'notUsed'].includes(r.status)) n++
+    if (r.outlier) n++
+    if (r.wrongDirection) n++
   }
-  for (const r of p.defense?.players ?? []) {
-    if (['late', 'early', 'notUsed'].includes(r.status)) add(`Reação: ${defenseStatusOf(r.status).label.toLowerCase()}`, 'bad')
-  }
-  for (const g of p.defense?.groups ?? []) {
-    const mine = (p.defense?.players ?? []).filter((x) => x.role === g.role)
-    if (!g.ok && g.required > 1 && mine.length) {
-      // nobody could react: say why instead of "separated"
-      if (mine.every((x) => x.status === 'cooldown' || x.status === 'maybeCooldown'))
-        add(`sem ${g.label} (${mine.length} em recarga)`, 'bad')
-      else if (mine.some((x) => x.offsetMs != null)) add(`${g.label} separadas`, 'warn')
-    }
-  }
-  const count = [...counts.values()].reduce((s, c) => s + c.n, 0)
-  return {
-    count,
-    html: [...counts].map(([label, c]) => `<span class="badge tone-${c.tone}">${esc(label)}${c.n > 1 ? ` ×${c.n}` : ''}</span>`).join(''),
-  }
+  for (const r of p.defense?.players ?? []) if (['late', 'early', 'notUsed'].includes(r.status)) n++
+  return n
 }
 
 function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string | null>, players: Map<string, PlayerReport>): string {
@@ -511,14 +477,25 @@ function renderAttack(a: AttackReport, id: string, weaponOf: Map<string, string 
       </tr>`
     })
     .join('')
-  return `<div class="order-line"><span class="label">Ordem real</span>${order || '—'}<span class="hint">${
+  const anchorHint =
     a.anchorLabel === NO_ANCHOR
-      ? 'ninguém da âncora da comp usou a skill: tempos medidos a partir da primeira skill do drop'
+      ? 'ninguém da âncora usou a skill: tempos a partir da primeira skill do drop'
       : a.anchorMode === 'start'
-        ? `âncora abre o drop (${esc(a.anchorLabel ?? '')}): o resto cai logo depois`
-        : `âncora fecha o drop (${esc(a.anchorLabel ?? '')}): o resto cai antes`
-  }</span></div>
-  ${enemyDefenseLine(a)}
+        ? `a âncora (${esc(a.anchorLabel ?? '')}) abre o drop`
+        : `a âncora (${esc(a.anchorLabel ?? '')}) fecha o drop`
+  const fu = a.followUp
+  return `<div class="phase-summary">
+    ${fact(
+      'Ordem real',
+      `<span class="ps-order">${order || '—'}</span>`,
+      `${a.roleOrder.correct ? '<span class="t-good">✓ ordem certa</span>' : '<span class="t-bad">✕ ordem errada</span>'} · ${anchorHint}`,
+      true,
+    )}
+    ${fact('Inimigos atingidos', String(a.enemiesHit), a.anchorTargets ? `${esc(a.anchorLabel ?? 'âncora')} pegou ${a.anchorTargets}` : '')}
+    ${fact('Dano', dmg(a.damage), a.spread80 != null ? `80% das miras em ${a.spread80.toFixed(1)} m` : '')}
+    ${fact('Em 5 s', fu.kills || fu.knockdowns ? [fu.kills ? count(fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : '<span class="dim">ninguém caiu</span>')}
+    ${enemyDefenseFact(a)}
+  </div>
   <div class="viz">
     <figure class="panel-inset"><figcaption>Linha do tempo do drop <span class="hint">◆ cast · ● 1º efeito · linha dourada = âncora (${esc(a.anchorLabel ?? 'âncora da comp')}) · faixa = tarde demais</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${a.players.length}" role="img" aria-label="Linha do tempo do drop"></div></div></figure>
@@ -606,12 +583,25 @@ function ourAttackSection(a: AttackReport, players: Map<string, PlayerReport>): 
 }
 
 /** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */
-function enemyDefenseLine(a: AttackReport): string {
-  if (!a.enemyDefenses.length)
-    return '<div class="order-line"><span class="label">Defesas inimigas</span><span class="dim">nenhuma vista perto do drop (Demon, Hallowfall, Knight, Locus…)</span></div>'
-  const item = (d: AttackReport['enemyDefenses'][number]) =>
-    `<span class="badge tone-${d.timing === 'burned' ? 'good' : 'bad'}" title="${esc(d.name)} (${esc(d.guild)}) · ${esc(spellName(d.spell))} · ${signed(d.offsetMs)} do drop">${esc(d.label)} · ${esc(d.name)} ${signed(d.offsetMs)}</span>`
-  return `<div class="order-line"><span class="label">Defesas inimigas</span>${a.enemyDefenses.map(item).join('')}<span class="hint">verde = queimada antes (isca funcionou) · vermelho = ativa quando o drop caiu</span></div>`
+function enemyDefenseFact(a: AttackReport): string {
+  const burned = a.enemyDefenses.filter((d) => d.timing === 'burned')
+  const active = a.enemyDefenses.filter((d) => d.timing === 'active')
+  const list = (xs: AttackReport['enemyDefenses']) => xs.map((d) => `${d.label} · ${d.name} ${signed(d.offsetMs)}`).join('\n')
+  if (!a.enemyDefenses.length) return fact('Defesas inimigas', '<span class="dim">nenhuma vista</span>')
+  return fact(
+    'Defesas inimigas',
+    [
+      burned.length
+        ? `<span class="t-good" title="${esc(list(burned))}">${burned.length} queimada${burned.length > 1 ? 's' : ''} antes</span>`
+        : '',
+      active.length
+        ? `<span class="t-bad" title="${esc(list(active))}">${active.length} ativa${active.length > 1 ? 's' : ''} no drop</span>`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('<br>'),
+    'passe o mouse para ver quais',
+  )
 }
 
 /** The engage ally by ally (client.ts defense()): lanes = enemies + each ally hit + defenders not hit. */
@@ -622,19 +612,38 @@ function defenseChart(d: DefenseReport, id: string): string {
     <div class="chart-scroll"><div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${lanes}" role="img" aria-label="O engage inimigo, aliado a aliado"></div></div></figure>`
 }
 
-function renderDefense(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
-  const groups = d.groups
-    .filter((g) => d.players.some((p) => p.role === g.role))
-    .map(
-      (g) =>
-        `<span class="badge tone-${g.ok ? 'good' : 'warn'}">${esc(g.label)}: ${
-          g.required <= 1 ? (g.together ? 'usada' : 'não usada') : `${g.together} de ${g.required} juntas`
-        }</span>`,
-    )
+/** One labeled fact of a card's summary. */
+const fact = (label: string, value: string, sub = '', wide = false) =>
+  `<div class="ps${wide ? ' ps-wide' : ''}"><span class="ps-label">${label}</span><span class="ps-value">${value}</span>${sub ? `<span class="ps-sub">${sub}</span>` : ''}</div>`
+
+/** The top of a defense: who came, what it cost, and how many of each defensive role reacted. */
+function defenseSummary(d: DefenseReport): string {
+  const guilds = [...new Set(d.enemies.map((e) => e.guild).filter(Boolean))]
+  const dead = d.survival.filter((x) => x.died).length
+  const roles = d.groups
+    .map((g) => {
+      const mine = d.players.filter((p) => p.role === g.role)
+      const used = mine.filter((p) => p.offsetMs != null).length
+      return { label: g.label, used, of: mine.length }
+    })
+    .filter((r) => r.of > 0)
+    .map((r) => {
+      const tone = r.used === r.of ? 'good' : r.used ? 'warn' : 'bad'
+      return `<li><span class="ps-dot tone-${tone}"></span>${esc(r.label)}<b>${r.used} de ${r.of}</b></li>`
+    })
     .join('')
-  const guilds = [...new Set(d.enemies.map((e) => e.guild))].join(', ') || '?'
+  return `<div class="phase-summary">
+    ${fact('Quem atacou', guilds.length ? guilds.map(esc).join('<br>') : '?')}
+    ${fact('Dano recebido', d.damageTaken.toLocaleString('pt-BR'))}
+    ${fact('Aliados atingidos', String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(dead, 'morto', 'mortos')}</span>` : 'ninguém morreu')}
+    ${roles ? fact('Reagiram (função defensiva)', `<ul class="ps-roles">${roles}</ul>`, '', true) : ''}
+  </div>`
+}
+
+function renderDefense(d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
+  const summary = defenseSummary(d)
   if (!d.players.length) {
-    return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido</div>
+    return `${summary}
     ${survivalTable(d)}
     ${helpTable(d, players)}
     <p class="dim">Nenhum jogador com função defensiva da comp estava na luta.</p>
@@ -648,7 +657,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })
     .join('')
-  return `<div class="order-line"><span class="label">Engage inimigo</span>${esc(guilds)} · ${d.damageTaken.toLocaleString('pt-BR')} de dano recebido ${groups}</div>
+  return `${summary}
   ${defenseChart(d, id)}
   <div class="table-scroll"><table class="grid-table">
     <thead><tr><th>Jogador</th><th>Reação</th><th class="num">Momento</th><th>Status</th></tr></thead>
@@ -780,7 +789,7 @@ function survivalTable(d: DefenseReport): string {
     return `<td>${actions
       .map(
         (a) =>
-          `<span class="used${late ? ' off' : ''}" title="${esc(spellName(a.spell))} · ${signed(a.offsetMs)}${late ? ' · fora da janela da função' : ''}">${iconImg('spell', a.spell, 18)}<span class="used-name">${esc(spellName(a.spell))}</span> <span class="dim mono">${signed(a.offsetMs)}</span></span>`,
+          `<span class="used${late ? ' off' : ''}" title="${esc(spellName(a.spell))} · ${signed(a.offsetMs)}${late ? ' · fora da janela da função' : ''}">${iconImg('spell', a.spell, 24)}<span class="dim mono">${signed(a.offsetMs)}</span></span>`,
       )
       .join('')}</td>`
   }
