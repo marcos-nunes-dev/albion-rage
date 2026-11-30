@@ -177,6 +177,19 @@ export const CLIENT_JS = String.raw`
     d.classList.add('flash');
   }
 
+  // The square maps (aims, where it happened): wheel = zoom, drag = move, ↻ resets, ⤢ full screen.
+  const MAP_ZOOM = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
+  const mapZoom = () => [Object.assign({ xAxisIndex: 0 }, MAP_ZOOM), Object.assign({ yAxisIndex: 0 }, MAP_ZOOM)];
+  const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
+  const mapTools = (el, t) => ({ right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
+    feature: {
+      restore: { title: 'Resetar zoom' },
+      myFull: { show: true, title: 'Tela cheia', icon: FULL, onclick: () => {
+        const box = el.closest('figure') || el.parentElement;
+        return document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen && box.requestFullscreen();
+      } },
+    } });
+
   // Lanes (one per player, top to bottom) with points at ms offsets; used by drop and defense charts.
   function lanesChart(t, lanes, points, opts) {
     const names = lanes.map((l) => l.name);
@@ -361,8 +374,6 @@ export const CLIENT_JS = String.raw`
       label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') + (x.approx ? ' (aprox.)' : '') : x.name, position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 },
       emphasis: { label: { show: true } } });
     // navigable: wheel zooms, drag pans (both axes together, so the map stays square)
-    const zoom = { type: 'inside', filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false };
-    const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
     return Object.assign(base(t), {
       grid: { left: 10, right: 10, top: 40, bottom: 30 },
       // the dead whose position no recorder saw (nor any skill aimed at them)
@@ -371,12 +382,8 @@ export const CLIENT_JS = String.raw`
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
       legend: { top: 0, left: 0, right: 70, itemGap: 12, selected: { 'Puxões': false, 'Outros aliados': false }, itemWidth: 12, itemHeight: 10, textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 }, inactiveColor: t.line },
-      toolbox: { right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
-        feature: {
-          restore: { title: 'Resetar zoom' },
-          myFull: { show: true, title: 'Tela cheia', icon: FULL, onclick: () => (document.fullscreenElement ? document.exitFullscreen() : el.parentElement.requestFullscreen && el.parentElement.requestFullscreen()) },
-        } },
-      dataZoom: [Object.assign({ xAxisIndex: 0 }, zoom), Object.assign({ yAxisIndex: 0 }, zoom)],
+      toolbox: mapTools(el, t),
+      dataZoom: mapZoom(),
       xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
       series: [
@@ -462,8 +469,10 @@ export const CLIENT_JS = String.raw`
     const cross = [[[-R, 0], [R, 0]], [[0, -R], [0, R]]].map((d) => ({ type: 'line', data: d, showSymbol: false, silent: true, lineStyle: { color: t.grid, width: 1 } }));
     const STAR = 'path://M0,-6L1.5,-1.5L6,0L1.5,1.5L0,6L-1.5,1.5L-6,0L-1.5,-1.5Z';
     return Object.assign(base(t), {
-      grid: { left: 6, right: 6, top: 6, bottom: 6 },
+      grid: { left: 6, right: 6, top: 24, bottom: 6 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
+      toolbox: mapTools(el, t),
+      dataZoom: mapZoom(),
       xAxis: { type: 'value', min: -far, max: far, show: false }, yAxis: { type: 'value', min: -far, max: far, show: false },
       series: [...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
         { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },

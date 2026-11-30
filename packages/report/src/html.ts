@@ -213,7 +213,18 @@ function renderBattle(b: BattleSummary, bi: number): string {
   ${fightHead(b, bi)}
 
   <div class="panel rhythm">
-    <div class="panel-head"><h2>Ritmo da luta</h2><p class="hint">arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele · clique numa fase para o detalhe</p></div>
+    <div class="panel-head"><h2>Ritmo da luta</h2>${legend(
+      [
+        [
+          '<span class="t-help">▮</span><span class="t-taken">▮</span>',
+          'dano causado (para cima) e recebido (para baixo), a cada poucos segundos',
+        ],
+        ['<span class="sw-block"></span>', 'fases: ataque, contra-drop, troca, defesa (cor = como foi); clique para abrir'],
+        ['<span class="t-good">●</span>', 'inimigo abatido'],
+        ['<span class="t-bad">✕</span>', 'aliado morto'],
+      ],
+      'Arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele.',
+    )}</div>
     <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
   </div>
   <div class="range-bar" data-range-bar hidden><span data-range-text></span><button type="button" class="chip-btn" data-range-clear>ver a luta inteira</button></div>
@@ -448,9 +459,30 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
     ${enemyDefenseFact(a)}
   </div>
   <div class="viz">
-    <figure class="panel-inset"><figcaption>O drop, skill a skill <span class="hint">0 = primeira skill do drop · ícone = onde a skill caiu (nº = ordem) · ◇ cast · apagado = não acertou ninguém · no topo: defesas inimigas (<span class="t-good">■</span> queimada antes, <span class="t-bad">■</span> ativa) e inimigos que caíram (✕)</span></figcaption>
+    <figure class="panel-inset"><figcaption>O drop, skill a skill ${legend(
+      [
+        ['<span class="legend-icon"></span>', 'skill de um jogador, no momento em que caiu (nº = ordem no drop)'],
+        ['<span class="legend-icon faded"></span>', 'não acertou ninguém (ou acertou fora da visão de quem gravava)'],
+        ['◇┄', 'cast: de quando ele começou até a skill cair'],
+        ['<span class="t-good">■</span>', 'defesa inimiga queimada antes do drop'],
+        ['<span class="t-bad">■</span>', 'defesa inimiga ativa quando o drop caiu'],
+        ['<span class="t-good">✕</span>', 'inimigo que caiu depois do drop'],
+      ],
+      '0 = primeira skill do drop. Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
+    )}</figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + 1}" role="img" aria-label="O drop, skill a skill"></div></div></figure>
-    <figure class="panel-inset"><figcaption>Miras e inimigos <span class="hint">nº = nossa skill, na ordem (círculo = área da skill; tracejado = não acertou) · ✦ centro do drop · tracejado = 6 m · ▲ na borda = mirou mais longe · inimigos quando o drop caiu: <span class="t-taken">●</span> atingido, <span class="t-taken">○</span> não atingido, <span class="t-good">✕</span> caiu</span></figcaption>
+    <figure class="panel-inset"><figcaption>Miras e inimigos ${legend(
+      [
+        ['<span class="legend-num">1</span>', 'mira da nossa skill (nº = ordem no drop), na cor da função'],
+        ['<span class="legend-area"></span>', 'área da skill · tracejada = não acertou ninguém'],
+        ['<span class="t-accent">✦</span>', 'centro do drop · círculo vermelho tracejado = 6 m'],
+        ['▲', 'na borda: mirou mais longe (a distância vem escrita)'],
+        ['<span class="t-taken">●</span>', 'inimigo atingido pelo drop'],
+        ['<span class="t-taken">○</span>', 'inimigo ali, não atingido'],
+        ['<span class="t-good">✕</span>', 'inimigo que caiu depois do drop'],
+      ],
+      'Inimigos onde estavam quando o drop caiu (os apagados: posição aproximada). Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.',
+    )}</figcaption>
       <div class="chart chart-radar" data-chart="radar" data-phase="${id}" role="img" aria-label="Mapa das miras"></div></figure>
   </div>
   ${attackTables(a, players)}`
@@ -557,8 +589,27 @@ function enemyDefenseFact(a: AttackReport): string {
 function defenseChart(d: DefenseReport, id: string): string {
   const hit = d.survival.filter((s) => s.hit || s.fall)
   const lanes = 1 + hit.length + d.players.filter((p) => !hit.some((s) => s.name === p.name)).length
-  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado <span class="hint">0 = início do engage · ▲ skill inimiga (nº = ordem, como na tabela e no mapa) · <span class="t-good">■</span> o que o aliado usou em si · <span class="t-help">●</span> ajuda de outro aliado · ◆ reação da função · ✕ caiu</span></figcaption>
+  return `<figure class="panel-inset"><figcaption>O engage, aliado a aliado ${legend(
+    [
+      ['<span class="t-taken">▲</span>', 'skill inimiga (nº = ordem, como na tabela e no mapa); na linha de um aliado: o acertou'],
+      ['<span class="t-good">■</span>', 'o que o aliado usou em si (poção, armadura, capacete, botas)'],
+      ['<span class="t-help">●</span>', 'ajuda que chegou de outro aliado (cura, escudo, cleanse…)'],
+      ['◆', 'reação da função defensiva'],
+      ['<span class="t-bad">✕</span>', 'aliado caiu (vermelho = morreu, amarelo = derrubado)'],
+    ],
+    '0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.',
+  )}</figcaption>
     <div class="chart-scroll"><div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${lanes}" role="img" aria-label="O engage inimigo, aliado a aliado"></div></div></figure>`
+}
+
+/**
+ * A chart's legend: a small "Legenda" chip that opens a popover on hover/focus (the legends stay
+ * out of the way until asked for). Items are [symbol html, text]; `note` explains how to read it.
+ */
+function legend(items: [string, string][], note = ''): string {
+  return `<span class="legend" tabindex="0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-1 6h2v7h-2Zm0-3h2v2h-2Z"/></svg>Legenda<span class="legend-pop" role="tooltip">${
+    note ? `<span class="legend-note">${note}</span>` : ''
+  }<span class="legend-list">${items.map(([sym, text]) => `<span class="legend-item"><span class="legend-sym">${sym}</span><span>${text}</span></span>`).join('')}</span></span></span>`
 }
 
 /** One labeled fact of a card's summary. */
@@ -699,7 +750,16 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Inimigo</th><th>Skill</th><th class="num">Dano</th><th class="num">Aliados</th></tr></thead>
         <tbody>${sequence}</tbody></table></div></figure>
-    <figure class="panel-inset"><figcaption>Onde aconteceu</figcaption>
+    <figure class="panel-inset"><figcaption>Onde aconteceu ${legend(
+      [
+        ['<span class="legend-num enemy">1</span>', 'mira de uma skill inimiga (nº = ordem); círculo = área'],
+        ['<span class="t-bad">✕</span>', 'aliado que morreu, onde morreu'],
+        ['<span class="t-good">●</span>', 'aliado atingido que sobreviveu'],
+        ['<span class="t-taken">▲</span>', 'inimigo, onde lançou a skill'],
+        ['┄', 'skill → aliado que ela acertou'],
+      ],
+      'Clique nos itens do topo do mapa para mostrar ou esconder camadas. Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.',
+    )}</figcaption>
       <div class="chart chart-enemy-map" data-chart="enemyMap" data-phase="${id}" role="img" aria-label="Mapa do ataque inimigo"></div></figure>
   </div>
   ${
