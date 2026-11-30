@@ -148,8 +148,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   }
 
   const setGear = (p: Player, equipment: number[], loadout: number[] | null) => {
-    if (equipment.length) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
-    if (loadout?.length) p.loadout = loadout
+    // A dead player's update comes all zeros (real session, 2026-11-29): keep the gear they fought with.
+    if (equipment.some((i) => i > 0)) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
+    if (loadout?.some((i) => i > 0)) p.loadout = loadout
     p.attackRole = matchRole(comp.attack.roles, p)
     p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p))
     p.defenseRole = p.defenseRoles[0] ?? null
@@ -268,6 +269,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         marks.push({ t: e.t, type: 'kill', victim: resolve(e.victim), victimName: e.victimName, by: resolve(e.killer), byName: '' })
         break
       case 'death':
+        // the only place a recorder without Join gets its guild
+        for (const [name, guild] of [
+          [e.victimName, e.victimGuild],
+          [e.killerName, e.killerGuild],
+        ]) {
+          const p = name ? players.get(name) : undefined
+          if (p && !p.guild && guild) p.guild = guild
+        }
         marks.push({
           t: e.t,
           type: 'death',
@@ -297,7 +306,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   })
 
-  const friendly = friendlyPredicate(comp, battle, players, partyNames)
+  const friendly = friendlyPredicate(comp, battle, players, partyNames, hits)
   for (const p of players.values()) {
     p.friendly = friendly(p)
     p.seen.sort((a, b) => a - b)
@@ -344,14 +353,21 @@ function matches(r: Role, p: Player): boolean {
   return (weapon != null && r.match.weapons.includes(weapon)) || r.match.items.some((i) => p.equipment.some((e) => e?.base === i))
 }
 
-function friendlyPredicate(comp: Comp, battle: Battle, players: Map<string, Player>, partyNames: Set<string>): (p: Player) => boolean {
+function friendlyPredicate(
+  comp: Comp,
+  battle: Battle,
+  players: Map<string, Player>,
+  partyNames: Set<string>,
+  hits: Hit[],
+): (p: Player) => boolean {
   const guilds = new Set(comp.guilds)
   const alliances = new Set(comp.alliances)
   if (!guilds.size && !alliances.size) {
     for (const r of battle.recorders) {
       const p = players.get(r.name)
-      if (p?.alliance) alliances.add(p.alliance)
-      else if (p?.guild) guilds.add(p.guild)
+      const side = p?.alliance || p?.guild ? p : p && healedSide(p, hits)
+      if (side?.alliance) alliances.add(side.alliance)
+      else if (side?.guild) guilds.add(side.guild)
     }
   }
   return (p) =>
@@ -359,6 +375,28 @@ function friendlyPredicate(comp: Comp, battle: Battle, players: Map<string, Play
     partyNames.has(p.name) ||
     (p.guild !== '' && guilds.has(p.guild)) ||
     (p.alliance !== '' && alliances.has(p.alliance))
+}
+
+/**
+ * A recorder with no guild known (no Join, never died or killed): the side of the players it healed or
+ * was healed by most, which is its own side.
+ */
+function healedSide(p: Player, hits: Hit[]): Player | null {
+  const votes = new Map<Player, number>()
+  for (const h of hits) {
+    if (h.change <= 0 || h.causerEntity?.kind !== 'player' || h.targetEntity?.kind !== 'player') continue
+    const [causer, target] = [h.causerEntity.player, h.targetEntity.player]
+    const other = causer === p && target !== p ? target : target === p && causer !== p ? causer : null
+    if (other && (other.guild || other.alliance)) votes.set(other, (votes.get(other) ?? 0) + h.change)
+  }
+  const bySide = new Map<string, { player: Player; amount: number }>()
+  for (const [other, amount] of votes) {
+    const key = other.alliance ? `a:${other.alliance}` : `g:${other.guild}`
+    const side = bySide.get(key) ?? { player: other, amount: 0 }
+    side.amount += amount
+    bySide.set(key, side)
+  }
+  return [...bySide.values()].sort((a, b) => b.amount - a.amount)[0]?.player ?? null
 }
 
 /** Spell indices that count as this player's drop skill for a role. */

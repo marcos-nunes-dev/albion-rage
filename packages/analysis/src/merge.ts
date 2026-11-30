@@ -46,6 +46,11 @@ export interface Battle {
   stats: { inputEvents: number; mergedEvents: number; corroborated: number }
 }
 
+/** A recorder's cast request is answered by its CastSpell within this window (capture clock). */
+const SELF_CAST_BEFORE_MS = 200
+const SELF_CAST_AFTER_MS = 1500
+const SELF_CAST_MIN_MATCHES = 3
+
 const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'cooldown', 'join', 'cluster', 'gameServer', 'signal'])
 
 export function mergeSegments(segments: RecordingSegment[]): Battle[] {
@@ -101,17 +106,46 @@ function coherent(group: RecordingSegment[], candidate: RecordingSegment): boole
   return shared === 0 || conflicts / shared < 0.2
 }
 
+/**
+ * The recorder's own object id. From its Join; a session opened inside the map has none (real session,
+ * 2026-11-29), so then from its key presses: the caster whose CastSpell follows the recorder's own cast
+ * requests (116 of 117 on that session).
+ */
+function selfObjectId(events: AlbionEvent[]): number | null {
+  const join = events.find((e) => e.type === 'join')
+  if (join?.type === 'join') return join.objectId
+  const presses = events.filter((e) => e.type === 'selfCast').sort((a, b) => a.ts - b.ts)
+  const casts = events.filter((e) => e.type === 'cast' && e.kind === 'spell').sort((a, b) => a.ts - b.ts)
+  const votes = new Map<number, number>()
+  let from = 0
+  for (const press of presses) {
+    if (press.type !== 'selfCast') continue
+    while (from < casts.length && (casts[from] as AlbionEvent).ts < press.ts - SELF_CAST_BEFORE_MS) from++
+    const casters = new Set<number>()
+    for (let i = from; i < casts.length; i++) {
+      const c = casts[i] as AlbionEvent
+      if (c.ts > press.ts + SELF_CAST_AFTER_MS) break
+      if (c.type === 'cast' && c.spell === press.spell) casters.add(c.caster)
+    }
+    for (const caster of casters) votes.set(caster, (votes.get(caster) ?? 0) + 1)
+  }
+  const [best, second] = [...votes].sort((a, b) => b[1] - a[1])
+  if (!best || best[1] < SELF_CAST_MIN_MATCHES || best[1] < 2 * (second?.[1] ?? 0)) return null
+  return best[0]
+}
+
 function mergeInstance(segments: RecordingSegment[]): Battle {
   const recorders: BattleRecorder[] = []
   const recorderIndex = (s: RecordingSegment): number => {
     const name = s.meta.recorder?.name ?? `gravador ${recorders.length + 1}`
     let i = recorders.findIndex((r) => r.name === name)
     if (i < 0) {
-      const join = s.events.find((e) => e.type === 'join')
-      recorders.push({ name, guid: s.meta.recorder?.guid ?? null, objectId: join?.type === 'join' ? join.objectId : null, segments: 0 })
+      recorders.push({ name, guid: s.meta.recorder?.guid ?? null, objectId: null, segments: 0 })
       i = recorders.length - 1
     }
-    ;(recorders[i] as BattleRecorder).segments++
+    const recorder = recorders[i] as BattleRecorder
+    recorder.objectId ??= selfObjectId(s.events)
+    recorder.segments++
     return i
   }
 

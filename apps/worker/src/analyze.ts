@@ -148,11 +148,14 @@ function safeCorrections(value: unknown) {
  * (Re)analyzes every session whose report is stale. Sessions go one at a time: two sessions of the same
  * fight analyzed together could both create its public battle.
  */
-export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>): Promise<AnalyzeOutcome[]> {
+/** `only`: these sessions alone (tests share the local database with real sessions). */
+export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>, only?: string[]): Promise<AnalyzeOutcome[]> {
   const { data, error } = await db.rpc('sessions_to_analyze', { p_version: ANALYSIS_VERSION })
   if (error) throw new Error(error.message)
   const out: AnalyzeOutcome[] = []
-  for (const { session_id } of (data ?? []) as { session_id: string }[]) out.push(await analyzeSession(db, gd, comps, session_id))
+  for (const { session_id } of (data ?? []) as { session_id: string }[]) {
+    if (!only || only.includes(session_id)) out.push(await analyzeSession(db, gd, comps, session_id))
+  }
   return out
 }
 

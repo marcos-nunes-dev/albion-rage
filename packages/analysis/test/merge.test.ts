@@ -101,4 +101,27 @@ describe('mergeSegments', () => {
     const battles = mergeSegments([segment('A', [character('Ana'), hit(100)]), segment('B', [character('Beto'), hit(100)])])
     expect(battles).toHaveLength(2)
   })
+
+  it("finds a recorder's own character from its key presses when the session started inside the map (no Join)", () => {
+    const press = (ts: number, spell: number): AlbionEvent => ({ ts, tick: ts, type: 'selfCast', slot: 0, spell, aim: null, targetObject: null })
+    const cast = (ts: number, caster: number, spell: number): AlbionEvent => ({
+      ts,
+      tick: ts,
+      type: 'cast',
+      kind: 'spell',
+      caster,
+      spell,
+      seq: 1,
+      target: null,
+      targetObject: null,
+    })
+    const events: AlbionEvent[] = []
+    for (const [i, spell] of [5, 6, 5, 7].entries()) {
+      const t = 10_000 * (i + 1)
+      events.push(press(t, spell), cast(t + 150, 69055, spell))
+      if (i === 0) events.push(cast(t + 300, 70001, spell)) // someone else casting the same spell
+    }
+    const [battle] = mergeSegments([segment('A', events)])
+    expect(battle?.recorders[0]?.objectId).toBe(69055)
+  })
 })

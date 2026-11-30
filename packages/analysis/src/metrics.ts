@@ -4,6 +4,9 @@
 import type { GameData } from '@ang/game-data'
 import type { Entity, Player, World } from './world'
 
+/** A KilledPlayer and a Died this close apart about the same victim are one kill. */
+const KILL_MATCH_MS = 3000
+
 export interface PlayerMetrics {
   damageToPlayers: number
   damageToMobs: number
@@ -109,9 +112,12 @@ export function computeMetrics(world: World, gd: GameData, coverageWindowMs: num
       if (victim) get(victim).knockedDown++
       if (by) get(by).knockdowns++
     } else if (mark.type === 'kill') {
-      if (by) get(by).kills++
-    } else if (victim) {
-      get(victim).deaths++
+      // The Died event names the killer too (and is the one a real session had): count the kill once.
+      const died = world.marks.some((m) => m.type === 'death' && m.victimName === mark.victimName && Math.abs(m.t - mark.t) < KILL_MATCH_MS)
+      if (by && !died) get(by).kills++
+    } else {
+      if (victim) get(victim).deaths++
+      if (by && by !== victim) get(by).kills++
     }
   }
 

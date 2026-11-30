@@ -186,10 +186,18 @@ export async function buildBattleReport(
 }
 
 /** Rebuilds the consolidated report of every battle that changed (new session report, deletion, new analysis). */
-export async function rebuildBattles(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>): Promise<BattleOutcome[]> {
+/** `only`: these battles alone (tests share the local database with real battles). */
+export async function rebuildBattles(
+  db: SupabaseClient,
+  gd: GameData,
+  comps: Map<string, Comp>,
+  only?: string[],
+): Promise<BattleOutcome[]> {
   const { data, error } = await db.rpc('battles_to_rebuild', { p_version: ANALYSIS_VERSION })
   if (error) throw new Error(error.message)
   const out: BattleOutcome[] = []
-  for (const { battle_id } of (data ?? []) as { battle_id: string }[]) out.push(await buildBattleReport(db, gd, comps, battle_id))
+  for (const { battle_id } of (data ?? []) as { battle_id: string }[]) {
+    if (!only || only.includes(battle_id)) out.push(await buildBattleReport(db, gd, comps, battle_id))
+  }
   return out
 }

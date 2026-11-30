@@ -81,7 +81,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     const c = await session({ protected: true })
     await upload(c, socador.recorder, socador.pcap)
 
-    const outcomes = await runOnce(db, gd, loadComps())
+    const outcomes = await runOnce(db, gd, loadComps(), [a, b, c])
     for (const id of [a, b, c]) expect(outcomes.find((o) => o.sessionId === id)).toMatchObject({ error: null, publicBattles: 1 })
 
     const phases = async (id: string) => {
@@ -117,7 +117,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(battle?.search).toContain('sliced')
 
     // one report for the battle: A and B analyzed together (C is protected and stays out)
-    const rebuilt = await rebuildBattles(db, gd, loadComps())
+    const rebuilt = await rebuildBattles(db, gd, loadComps(), [...battles])
     expect(rebuilt.find((r) => r.battleId === [...battles][0])).toMatchObject({ error: null })
     const { data: one } = await db
       .from('battles')
@@ -143,6 +143,6 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(after?.summary).toMatchObject({ sessions: before.sessions - 1, protectedSessions: before.protectedSessions - 1 })
 
     // up to date: nothing to do on the next pass
-    expect((await runOnce(db, gd, loadComps())).filter((o) => ([a, b, c] as string[]).includes(o.sessionId))).toEqual([])
+    expect((await runOnce(db, gd, loadComps(), [a, b, c])).filter((o) => ([a, b, c] as string[]).includes(o.sessionId))).toEqual([])
   }, 90_000)
 })
