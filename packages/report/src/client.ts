@@ -310,7 +310,7 @@ export const CLIENT_JS = String.raw`
         links.push([[e.castMs - ref, e.name], [at, e.name]]);
       }
       icons.push({ value: [at, e.name], tip: card(phase.gear, e.name, e.spell, lines),
-        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(e.spell) + '.png?size=56', symbolSize: 24, itemStyle: { opacity: hit ? 1 : 0.35 }, ring: e.color || t.dealt, hit,
+        symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(e.spell) + '.png?size=56', symbolSize: 24, itemStyle: { opacity: hit ? 1 : 0.35 },
         label: { show: true, formatter: String(order.get(e)), position: 'top', distance: 1, fontSize: 10, fontWeight: 700, color: hit ? t.text2 : t.text3, fontFamily: t.font } });
     }
     // the rest of each player's combo around the drop (boots, helmet, Q/W, potion…): small icons with
@@ -339,9 +339,6 @@ export const CLIENT_JS = String.raw`
     option.series.push(
       { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
       { type: 'scatter', name: 'combo', z: 4, data: combo },
-      // the drop skill stands out: a frame in its role's color behind its icon (dashed when it hit nobody)
-      { type: 'scatter', name: 'destaque', z: 4, silent: true, symbol: 'roundRect', symbolSize: 30,
-        data: icons.map((i) => ({ value: i.value, itemStyle: { color: 'transparent', borderColor: i.ring, borderWidth: 2, borderType: i.hit ? 'solid' : 'dashed', opacity: i.hit ? 1 : 0.5 } })) },
       { type: 'scatter', name: 'skills', z: 5, data: icons },
     );
     return option;
