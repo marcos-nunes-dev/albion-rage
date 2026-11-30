@@ -156,6 +156,13 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .vs-bar{display:flex;align-items:center;gap:3px}
 .vb{display:block;height:10px;width:var(--w);min-width:2px;border-radius:3px}
 .vb-ours{background:var(--series-1)}.vb-theirs{background:var(--series-2)}
+.vb-zero{width:100%;background:var(--grid)}
+/* players: dense rows, the name column stays while scrolling sideways */
+.grid-table.compact.sticky-first td{padding:4px 8px;white-space:nowrap}.grid-table.compact.sticky-first th{padding:6px 8px}
+.grid-table.sticky-first td:first-child,.grid-table.sticky-first th:first-child{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line)}
+.grid-table.sticky-first thead th:first-child{z-index:3}
+.grid-table.sticky-first .who .sub{font-size:11.5px}
+.grid-table.sticky-first .badge{padding:1px 6px;font-size:11px}
 .comps-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 @media (max-width:900px){.comps-grid{grid-template-columns:1fr}}
 

@@ -19,6 +19,8 @@ export interface PlayerMetrics {
   /** Seconds of crowd control applied to opponents, by type (stun, root, silence, knockback…). */
   ccSeconds: Record<string, number>
   ccTotalSeconds: number
+  /** Seconds of crowd control the other side's skills put on this player (nominal, like ccTotalSeconds). */
+  ccReceivedSeconds: number
   /** Armor / magic resistance reductions applied to opponents. */
   pierceApplications: number
   pierceSeconds: number
@@ -143,6 +145,8 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
         m.ccSeconds[type] = (m.ccSeconds[type] ?? 0) + seconds
         m.ccTotalSeconds += seconds
       }
+      const target = asPlayer(c.targetEntity)
+      if (target) for (const [, seconds] of effects.cc) get(target).ccReceivedSeconds += seconds
       if (effects.pierce.length) {
         m.pierceApplications++
         m.pierceSeconds += Math.max(...effects.pierce.map((x) => x[2]))
@@ -211,6 +215,7 @@ function empty(): PlayerMetrics {
     reflectTaken: 0,
     ccSeconds: {},
     ccTotalSeconds: 0,
+    ccReceivedSeconds: 0,
     pierceApplications: 0,
     pierceSeconds: 0,
     pushesCaused: 0,

@@ -27,7 +27,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.2'
+export const ANALYSIS_VERSION = '2026-11-30.3'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -430,6 +430,7 @@ export const SERIES_COLUMNS = [
   'pierceApplications',
   'pushesCaused',
   'damageFromOpponents',
+  'ccReceivedSeconds',
 ] as const
 
 export interface BattleSeries {
@@ -483,7 +484,9 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
   const players: Record<string, number[][]> = {}
   for (const [slot, byPlayer] of computeMetricSeries(world, gd, sliceMs)) {
     for (const [name, m] of byPlayer) {
-      const row = SERIES_COLUMNS.map((c) => (c === 'ccTotalSeconds' ? Math.round(m[c] * 10) / 10 : Math.round(m[c])))
+      const row = SERIES_COLUMNS.map((c) =>
+        c === 'ccTotalSeconds' || c === 'ccReceivedSeconds' ? Math.round(m[c] * 10) / 10 : Math.round(m[c]),
+      )
       if (!row.some((v) => v !== 0)) continue
       const rows = players[name] ?? []
       rows.push([slot, ...row])

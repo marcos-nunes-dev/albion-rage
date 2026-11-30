@@ -435,7 +435,7 @@ export const CLIENT_JS = String.raw`
   // --- the numbers of the stretch shown -------------------------------------------------------
   // Cards, us × them, players and comps are drawn here from the data: for the whole fight, or for
   // the stretch picked on the fight chart (each player's numbers come per time slice).
-  const COLS = ['damageToPlayers', 'healing', 'overhealing', 'damageTaken', 'ccTotalSeconds', 'potions', 'foods', 'kills', 'deaths', 'pierceApplications', 'pushesCaused', 'damageFromOpponents'];
+  const COLS = ['damageToPlayers', 'healing', 'overhealing', 'damageTaken', 'ccTotalSeconds', 'potions', 'foods', 'kills', 'deaths', 'pierceApplications', 'pushesCaused', 'damageFromOpponents', 'ccReceivedSeconds'];
   const KINDS = { attack: ['ataque', 'ataques'], counter: ['contra-drop', 'contra-drops'], trade: ['troca', 'trocas'], defense: ['defesa', 'defesas'] };
   const ranges = new Map();
   const num = (v) => Math.round(v).toLocaleString('pt-BR');
@@ -461,7 +461,8 @@ export const CLIENT_JS = String.raw`
         const at = row[0] * s.sliceSeconds;
         if (!inRange(range, at, at + s.sliceSeconds)) continue;
         active = true;
-        for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1];
+        // reports from before a column existed have shorter rows
+        for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
       }
       const first = Math.floor(range[0] / s.sliceSeconds), last = Math.floor(range[1] / s.sliceSeconds);
       let seen = 0;
@@ -534,9 +535,12 @@ export const CLIENT_JS = String.raw`
     const body = rows.map((r) => {
       const total = Math.max(1, r[2] + r[3]);
       const win = r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
+      const bars = r[2] + r[3] === 0
+        ? '<span class="vb vb-zero"></span>'
+        : '<span class="vb vb-ours" style="--w:' + (r[2] / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / total * 100).toFixed(1) + '%"></span>';
       return '<tr class="win-' + win + '"><th scope="row"' + (r[1] ? ' title="' + h(r[1]) + '"' : '') + '>' + h(r[0]) + '</th>'
         + '<td class="num v-ours">' + r[5](r[2]) + '</td>'
-        + '<td class="vs-bar"><span class="vb vb-ours" style="--w:' + (r[2] / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / total * 100).toFixed(1) + '%"></span></td>'
+        + '<td class="vs-bar">' + bars + '</td>'
         + '<td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
     return '<div class="panel versus-panel"><div class="panel-head"><h2>Nós × Eles</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>'
@@ -577,33 +581,33 @@ export const CLIENT_JS = String.raw`
     const oursRows = ours.map((p) => {
       const m = p.m, x = t(p);
       return '<tr data-player="' + h(p.key) + '" data-sev="' + (x.errors.length + x.notes.length) + '">'
-        + '<td data-v="' + h(p.name) + '">' + who(p, 26) + '</td>'
+        + '<td data-v="' + h(p.name) + '">' + who(p, 20) + '</td>'
         + '<td data-v="' + (x.errors.length * 1000 + x.notes.length) + '">' + problems(p) + '</td>'
         + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + '</td>'
         + barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt')
         + barCell(m.healing, max(ours, 'healing'), 'b-heal')
         + '<td class="num dim" data-v="' + m.overhealing + '">' + share(m) + '</td>'
         + barCell(m.damageTaken, max(ours, 'damageTaken'), 'b-taken')
-        + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1))
+        + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
         + '<td class="num ' + (m.coverage < 0.5 ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
     }).join('');
     const theirRows = theirs.map((p) => {
       const m = p.m;
-      return '<tr><td data-v="' + h(p.name) + '">' + who(p, 22) + '</td><td class="dim" data-v="' + h(p.guild) + '">' + h(p.guild || '—') + '</td>'
+      return '<tr><td data-v="' + h(p.name) + '">' + who(p, 20) + '</td><td class="dim" data-v="' + h(p.guild) + '">' + h(p.guild || '—') + '</td>'
         + barCell(m.damageToPlayers, max(theirs, 'damageToPlayers'), 'b-taken') + barCell(m.healing, max(theirs, 'healing'), 'b-heal')
-        + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
+        + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
     const th = (label, sort, cls, title) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-sort="' + sort + '"' + (title ? ' title="' + title + '"' : '') + '>' + label + '</th>';
     return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">com problemas primeiro · erros de execução e avisos (recarga, derrubado, fora da visão) · clique no cabeçalho para ordenar</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable"><thead><tr>' + th('Jogador', 'text') + th('Problemas', 'num') + th('Função', 'text')
-      + th('Dano', 'num', 'num') + th('Cura', 'num', 'num') + th('Overheal', 'num', 'num', 'cura além da vida que faltava') + th('Recebido', 'num', 'num') + th('CC (s)', 'num', 'num')
+      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Problemas', 'num') + th('Função', 'text')
+      + th('Dano', 'num', 'num') + th('Cura', 'num', 'num') + th('Overheal', 'num', 'num', 'cura além da vida que faltava') + th('Recebido', 'num', 'num') + th('CC causado', 'num', 'num', 'segundos de controle aplicados no outro lado (nominal)') + th('CC recebido', 'num', 'num', 'segundos de controle que o outro lado aplicou neste jogador (nominal)')
       + th('Pierce', 'num', 'num') + th('Puxões', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + th('Poções', 'num', 'num')
       + th('Comida', 'num', 'num', 'comida usada no período (quem comeu antes não aparece)') + th('Cobertura', 'num', 'num') + '</tr></thead><tbody>' + oursRows + '</tbody></table>'
       + '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p></div></div>'
       + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span></h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable compact"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text') + th('Dano', 'num', 'num')
-      + th('Cura', 'num', 'num') + th('CC (s)', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text') + th('Dano', 'num', 'num')
+      + th('Cura', 'num', 'num') + th('CC causado', 'num', 'num') + th('CC recebido', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
