@@ -56,7 +56,7 @@ export const CLIENT_JS = String.raw`
   function theme() {
     return {
       text: css('--text'), text2: css('--text-2'), text3: css('--text-3'), line: css('--line'), grid: css('--grid'),
-      surface: css('--surface'), inset: css('--bg-2'), accent: css('--accent'), bad: css('--bad'), warn: css('--warn'),
+      surface: css('--surface'), inset: css('--bg-2'), accent: css('--accent'), bad: css('--bad'), warn: css('--warn'), good: css('--good'),
       dealt: css('--series-1'), taken: css('--series-2'), font: css('--font-body'), display: css('--font-display'),
     };
   }
@@ -181,37 +181,70 @@ export const CLIENT_JS = String.raw`
     return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' });
   }
 
-  // Where the enemy engage landed: skill aim points numbered in order, pulls on our players
-  // (arrows), our recorders' path. World coordinates, square, centered on the action.
+  // Where it happened: our players (the dead where they died, the others where they were at the
+  // engage), the enemies where they cast, the enemy skills' aim points in order, pulls on us, and a
+  // dashed line from each of our dead to the skills that hit them. World coordinates, square.
   function enemyMap(el, phase, t) {
     const a = phase.defense.enemyAttack;
     if (!a) return 'Sem dados do ataque inimigo.';
+    const m = a.map;
+    const allies = m.allies || [], enemies = m.enemies || [];
     const aims = a.sequence.map((e, i) => ({ e, i })).filter((x) => x.e.aim);
-    const pts = aims.map((x) => x.e.aim).concat(a.map.pulls.flatMap((p) => [p.from, p.to])).concat(a.map.recorders.map((r) => r.position));
-    if (!pts.length) return 'Nenhuma posição vista neste engage.';
+    const pts = aims.map((x) => x.e.aim).concat(m.pulls.flatMap((p) => [p.from, p.to]), allies.map((x) => x.position), enemies.map((x) => x.position));
+    if (!pts.length) return 'Nenhuma posição vista neste engage (longe de quem gravava).';
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const half = Math.max(8, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2) + 3;
-    const span = Math.max(1, Math.max(...a.sequence.map((e) => e.offsetMs), 1));
-    const byRecorder = new Map();
-    for (const r of a.map.recorders) { if (!byRecorder.has(r.name)) byRecorder.set(r.name, []); byRecorder.get(r.name).push(r); }
+    const deathOf = new Map((a.deaths || []).map((d) => [d.name, d]));
+    // dead ally -> aim points of the skills that hit them in the seconds before
+    const links = [];
+    for (const d of a.deaths || []) {
+      if (!d.position) continue;
+      for (const s of d.sources) {
+        const hit = aims.find((x) => x.e.name === s.name && x.e.spell === s.spell && (x.e.victims || []).includes(d.name));
+        if (hit) links.push({ coords: [hit.e.aim, d.position] });
+      }
+    }
+    const allyTip = (x) => {
+      const d = deathOf.get(x.name);
+      const lines = x.outcome === 'died'
+        ? ['<span style="color:' + t.bad + '">Morreu ' + fmtMs(x.offsetMs) + '</span>' + (d && d.by ? ' · por ' + h(d.by) : '')]
+          .concat(d && d.sources.length ? d.sources.map((s) => h(spell(s.spell)) + ' de ' + h(s.name) + ' · ' + s.damage.toLocaleString('pt-BR')) : ['dano que matou fora da visão do gravador'])
+        : [x.outcome === 'down' ? 'Derrubado ' + fmtMs(x.offsetMs) : 'Sobreviveu · posição no engage'];
+      return card(phase.gear, x.name, null, lines);
+    };
+    // fallen allies within 2 m share one label (several die on the same spot)
+    const labelOf = new Map();
+    const placed = [];
+    for (const x of allies) {
+      if (x.outcome === 'alive') continue;
+      const spot = placed.find((p) => Math.hypot(p.position[0] - x.position[0], p.position[1] - x.position[1]) < 2);
+      if (spot) spot.names.push(x.name);
+      else { const p = { position: x.position, names: [x.name], first: x }; placed.push(p); labelOf.set(x, p); }
+    }
+    const OUTCOME = { died: { symbol: CROSS, size: 16, color: t.bad }, down: { symbol: CROSS, size: 13, color: t.warn }, alive: { symbol: 'circle', size: 10, color: t.good } };
     return Object.assign(base(t), {
-      grid: { left: 10, right: 10, top: 10, bottom: 10, containLabel: false },
+      grid: { left: 10, right: 10, top: 10, bottom: 10 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
-      xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
-      yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
-      series: [...byRecorder].map(([name, list]) => ({
-        type: 'line', data: list.map((r) => ({ value: r.position, tip: '<b>' + h(name) + '</b> (gravando) · ' + fmtMs(r.offsetMs) })),
-        showSymbol: false, lineStyle: { color: t.accent, width: 2, opacity: 0.8 }, z: 2,
-      })).concat([
-        { type: 'lines', coordinateSystem: 'cartesian2d', z: 3, symbol: ['none', 'arrow'], symbolSize: 8,
-          lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
-          data: a.map.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
-        { type: 'scatter', z: 4, symbolSize: 18,
-          data: aims.map(({ e, i }) => ({ value: e.aim, tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano em ' + e.allies + ' aliado(s)' : '')], e.guild),
-            itemStyle: { color: t.taken, opacity: 0.35 + 0.65 * (1 - Math.max(0, e.offsetMs) / span), borderColor: e.damage ? t.bad : t.inset, borderWidth: e.damage ? 2 : 1 },
-            label: { show: true, formatter: String(i + 1), color: t.text, fontSize: 10, fontWeight: 600 } })) },
-      ]),
+      xAxis: axis(t, { type: 'value', min: cx - half, max: cx + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
+      yAxis: axis(t, { type: 'value', min: cy - half, max: cy + half, interval: 5, axisLabel: { show: false }, splitLine: { lineStyle: { color: t.grid } } }),
+      series: [
+        { type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, lineStyle: { color: t.bad, width: 1, type: 'dashed', opacity: 0.55 }, data: links },
+        { type: 'lines', coordinateSystem: 'cartesian2d', z: 2, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
+          data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
+        { type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11,
+          data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
+        { type: 'scatter', z: 4, symbolSize: 16,
+          data: aims.map(({ e, i }) => ({ value: e.aim,
+            tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : ' · acerto não visto')]
+              .concat((e.victims || []).length ? ['em ' + e.victims.map(h).join(', ')] : []), e.guild),
+            itemStyle: { color: t.inset, borderColor: e.damage ? t.taken : t.text3, borderWidth: 1.5, opacity: 0.95 },
+            label: { show: true, formatter: String(i + 1), color: e.damage ? t.taken : t.text3, fontSize: 9, fontWeight: 600 } })) },
+        { type: 'scatter', z: 5, labelLayout: { moveOverlap: 'shiftY' },
+          data: allies.map((x) => ({ value: x.position, tip: allyTip(x), symbol: OUTCOME[x.outcome].symbol, symbolSize: OUTCOME[x.outcome].size,
+            itemStyle: { color: OUTCOME[x.outcome].color, borderColor: t.inset, borderWidth: x.outcome === 'alive' ? 1.5 : 0 },
+            label: { show: labelOf.has(x), formatter: labelOf.has(x) ? labelOf.get(x).names.join(', ') : '', position: x.position[0] > cx ? 'left' : 'right', color: t.text, fontSize: 10 } })) },
+      ],
     });
   }
 

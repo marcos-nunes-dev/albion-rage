@@ -1,7 +1,8 @@
 // What the enemy did in one of their engages: the order their skills landed on us, who dealt the
 // damage, what killed each of our dead, and where it happened (skill aim points, pulls on our
-// players, our recorders' positions). Only what some recorder saw: positions of other players are
-// obfuscated by the game, the aim of a skill and the start/end of a pull are not.
+// players, where each player was). Only what some recorder saw. Move events hide other players'
+// positions, but a skill aimed at a player carries that player's position (verified against the
+// recorder's own: within ~2 m), and so do pulls/pushes: that is where everyone's positions come from.
 
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
@@ -10,14 +11,21 @@ import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
   /** Each enemy skill in the order it landed on us (its first hit), or was cast when no hit was seen. */
-  sequence: { player: Player; spell: string; t: number; damage: number; allies: number; aim: Vec2 | null }[]
+  sequence: { player: Player; spell: string; t: number; damage: number; allies: number; victims: string[]; aim: Vec2 | null }[]
   /** Damage on our players per enemy, most first. */
   byEnemy: { player: Player; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
   /** Our dead: who killed them and what hit them in the seconds before. */
-  deaths: { name: string; t: number; by: string | null; sources: { name: string; spell: string; damage: number }[] }[]
-  /** Our recorders' positions and the pulls/pushes enemies did on our players. */
+  deaths: {
+    name: string
+    t: number
+    by: string | null
+    position: Vec2 | null
+    sources: { name: string; spell: string; damage: number }[]
+  }[]
+  /** Where everyone was (when seen): our players at the engage (the dead where they died), the enemies when casting. */
   map: {
-    recorders: { name: string; t: number; position: Vec2 }[]
+    allies: { name: string; t: number; position: Vec2; outcome: 'died' | 'down' | 'alive' }[]
+    enemies: { name: string; t: number; position: Vec2 }[]
     pulls: { name: string; victim: string; spell: string; t: number; from: Vec2; to: Vec2 }[]
   }
 }
@@ -27,6 +35,52 @@ const RECAST_GAP_MS = 3000
 /** Damage taken this long before a death counts as what killed. */
 const DEATH_SOURCES_MS = 6000
 const MAX_SEQUENCE = 60
+/** A position seen this long before a death (or a bit after) is where they died. */
+const DEATH_POSITION_MS = 4000
+/** A position seen this close to the engage is where the player was at it. */
+const ENGAGE_POSITION_MS = 3000
+
+type Track = { t: number; position: Vec2 }[]
+
+const tracks = new WeakMap<World, Map<string, Track>>()
+
+/**
+ * Every position seen of each player, in time order: skills aimed at them (the cast carries the
+ * target's position), pulls/pushes (where they were and where they landed), recorders' own moves.
+ */
+export function positions(world: World): Map<string, Track> {
+  const cached = tracks.get(world)
+  if (cached) return cached
+  const out = new Map<string, Track>()
+  const add = (name: string, t: number, position: Vec2) => {
+    let list = out.get(name)
+    if (!list) {
+      list = []
+      out.set(name, list)
+    }
+    list.push({ t, position })
+  }
+  for (const c of world.casts) if (c.target && c.targetEntity?.kind === 'player') add(c.targetEntity.player.name, c.t, c.target)
+  for (const p of world.pushes) {
+    if (p.movedEntity?.kind !== 'player') continue
+    add(p.movedEntity.player.name, p.t, p.from)
+    add(p.movedEntity.player.name, p.t + 300, p.to)
+  }
+  for (const [name, list] of world.positions) for (const x of list) add(name, x.t, x.position)
+  for (const list of out.values()) list.sort((a, b) => a.t - b.t)
+  tracks.set(world, out)
+  return out
+}
+
+/** The position seen closest to t: up to `beforeMs` before (preferred) or `afterMs` after. */
+function positionAt(track: Track | undefined, t: number, beforeMs: number, afterMs: number): Vec2 | null {
+  if (!track?.length) return null
+  const i = firstAt(track, t + 1)
+  const before = track[i - 1]
+  if (before && t - before.t <= beforeMs) return before.position
+  const after = track[i]
+  return after && after.t - t <= afterMs ? after.position : null
+}
 
 export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number): EnemyAttack {
   const from = burst.start - 1000
@@ -60,7 +114,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     const key = `${p.name}|${spell}`
     let entry = open.get(key)
     if (!entry || h.t - entry.last > RECAST_GAP_MS) {
-      entry = { player: p, spell, t: h.t, damage: 0, allies: 0, aim: null, last: h.t, targets: new Set() }
+      entry = { player: p, spell, t: h.t, damage: 0, allies: 0, victims: [], aim: null, last: h.t, targets: new Set() }
       open.set(key, entry)
       sequence.push(entry)
     }
@@ -72,7 +126,18 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
   for (const a of burst.actions) {
     const spell = rootOf(a.player, a.spell)
     const seen = sequence.some((e) => e.player === a.player && e.spell === spell && Math.abs(e.t - a.castT) <= RECAST_GAP_MS)
-    if (!seen) sequence.push({ player: a.player, spell, t: a.castT, damage: 0, allies: 0, aim: null, last: a.castT, targets: new Set() })
+    if (!seen)
+      sequence.push({
+        player: a.player,
+        spell,
+        t: a.castT,
+        damage: 0,
+        allies: 0,
+        victims: [],
+        aim: null,
+        last: a.castT,
+        targets: new Set(),
+      })
   }
   // aim: the ground point of the cast just before the first hit
   for (const e of sequence) {
@@ -85,6 +150,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     }
     e.aim = aim
     e.allies = e.targets.size
+    e.victims = [...e.targets]
   }
   sequence.sort((a, b) => a.t - b.t)
 
@@ -131,7 +197,8 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     }))
     .sort((a, b) => b.damage - a.damage || b.kills - a.kills)
 
-  // what killed each of our dead
+  const track = positions(world)
+  // what killed each of our dead, and where they fell
   const deaths = deathsOfOurs.map((m) => {
     const victim = m.victim?.kind === 'player' ? m.victim.player.name : m.victimName
     const sources = new Map<string, { name: string; spell: string; damage: number }>()
@@ -150,14 +217,32 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
       name: victim,
       t: m.t,
       by: killerName(m),
+      position: positionAt(track.get(victim), m.t, DEATH_POSITION_MS, 1500),
       sources: [...sources.values()].sort((a, b) => b.damage - a.damage).slice(0, 5),
     }
   })
 
-  const recorders: EnemyAttack['map']['recorders'] = []
-  for (const [name, list] of world.positions) {
-    if (!world.players.get(name)?.friendly) continue
-    for (const x of list) if (x.t >= from && x.t <= to) recorders.push({ name, t: x.t, position: x.position })
+  // our players: the dead where they died, the others where they were at the engage
+  const allies: EnemyAttack['map']['allies'] = []
+  const fallen = new Map(
+    world.marks
+      .filter((m) => m.t >= from && m.t <= to && (m.type === 'death' || m.type === 'knockdown'))
+      .map((m) => [m.victim?.kind === 'player' ? m.victim.player.name : m.victimName, m]),
+  )
+  for (const d of deaths) if (d.position) allies.push({ name: d.name, t: d.t, position: d.position, outcome: 'died' })
+  for (const p of world.players.values()) {
+    if (!p.friendly || allies.some((a) => a.name === p.name)) continue
+    const fall = fallen.get(p.name)
+    const t = fall?.type === 'knockdown' ? fall.t : burst.start
+    const position = positionAt(track.get(p.name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    if (position) allies.push({ name: p.name, t, position, outcome: fall?.type === 'knockdown' ? 'down' : 'alive' })
+  }
+  // the enemies where they were when they cast in the engage
+  const enemyAt = new Map<string, EnemyAttack['map']['enemies'][number]>()
+  for (const e of sequence) {
+    if (enemyAt.has(e.player.name)) continue
+    const position = positionAt(track.get(e.player.name), e.t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    if (position) enemyAt.set(e.player.name, { name: e.player.name, t: e.t, position })
   }
   const pulls: EnemyAttack['map']['pulls'] = []
   for (const push of world.pushes) {
@@ -178,10 +263,10 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
   return {
     sequence: sequence
       .slice(0, MAX_SEQUENCE)
-      .map(({ player, spell, t, damage, allies, aim }) => ({ player, spell, t, damage, allies, aim })),
+      .map(({ player, spell, t, damage, allies, victims, aim }) => ({ player, spell, t, damage, allies, victims, aim })),
     byEnemy,
     deaths,
-    map: { recorders, pulls },
+    map: { allies, enemies: [...enemyAt.values()], pulls },
   }
 }
 

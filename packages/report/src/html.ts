@@ -689,7 +689,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
       <div class="table-scroll"><table class="grid-table compact">
         <thead><tr><th class="num">#</th><th class="num">Momento</th><th>Inimigo</th><th>Skill</th><th class="num">Dano</th><th class="num">Aliados</th></tr></thead>
         <tbody>${sequence}</tbody></table></div></figure>
-    <figure class="panel-inset"><figcaption>Onde caiu <span class="hint">números = ordem das skills · setas = puxões em aliados · linha = quem gravou</span></figcaption>
+    <figure class="panel-inset"><figcaption>Onde aconteceu <span class="hint">✕ vermelho = morreu · ✕ amarelo = derrubado · ● verde = sobreviveu · ▲ inimigo · números = skills inimigas na ordem · tracejado = skill que acertou o morto · seta = puxão · grade de 5 m</span></figcaption>
       <div class="chart chart-enemy-map" data-chart="enemyMap" data-phase="${id}" role="img" aria-label="Mapa do ataque inimigo"></div></figure>
   </div>
   ${
