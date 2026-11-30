@@ -4,7 +4,7 @@
 
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
-import { effectiveHeal, maxHpOf } from './util'
+import { between, effectiveHeal, maxHpOf } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -80,8 +80,8 @@ export function defenseHelp(
   }
 
   // healing on another ally
-  for (const h of world.hits) {
-    if (h.t < from || h.t > until || h.change <= 0) continue
+  for (const h of between(world.hits, from, until)) {
+    if (h.change <= 0) continue
     const healer = ally(h.causerEntity)
     const target = ally(h.targetEntity)
     if (!healer || !target || healer === target || !victims.has(target.name)) continue

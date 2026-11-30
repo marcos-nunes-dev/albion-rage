@@ -13,6 +13,7 @@ import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
+import { between } from './util'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
 export type AttackStatus =
@@ -418,8 +419,8 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
 
 function addDamage(results: AttackResult[], burst: Burst, world: World): void {
   const byName = new Map(results.map((r) => [r.player.name, r]))
-  for (const h of world.hits) {
-    if (h.t < burst.start - 1000 || h.t > burst.end + 1500 || h.change >= 0) continue
+  for (const h of between(world.hits, burst.start - 1000, burst.end + 1500)) {
+    if (h.change >= 0) continue
     if (
       h.causerEntity?.kind === 'player' &&
       h.targetEntity?.kind === 'player' &&
@@ -653,8 +654,8 @@ function evaluateDefense(
 
   const hitOurs = new Set<string>()
   let damageTaken = 0
-  for (const h of world.hits) {
-    if (h.t < start - ENGAGE_BEFORE_MS || h.t > until || h.change >= 0) continue
+  for (const h of between(world.hits, start - ENGAGE_BEFORE_MS, until)) {
+    if (h.change >= 0) continue
     if (
       h.targetEntity?.kind === 'player' &&
       h.targetEntity.player.friendly &&
@@ -704,8 +705,8 @@ function engagePoints(attack: EnemyAttack, world: World, from: number, until: nu
   for (const e of attack.sequence) if (e.damage > 0 && e.aim) points.push(e.aim)
   for (const d of attack.deaths) if (d.position && !d.approx) points.push(d.position)
   const track = positions(world)
-  for (const h of world.hits) {
-    if (h.t < from || h.t > until || h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
+  for (const h of between(world.hits, from, until)) {
+    if (h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
     const at = trackAt(track.get(h.targetEntity.player.name), h.t, 1500, 1500)
     if (at) points.push(at)
@@ -764,8 +765,8 @@ function survival(burst: Burst, present: Player[], world: World, comp: Comp, nex
   // Potions are drunk when the health is already low, often well after the engage: their own window.
   const potionTo = Math.min(burst.end + comp.detection.potionWindowSeconds * 1000, next)
   const damage = new Map<string, number>()
-  for (const h of world.hits) {
-    if (h.t < burst.start - ENGAGE_BEFORE_MS || h.t > to || h.change >= 0) continue
+  for (const h of between(world.hits, burst.start - ENGAGE_BEFORE_MS, to)) {
+    if (h.change >= 0) continue
     if (h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
     damage.set(h.targetEntity.player.name, (damage.get(h.targetEntity.player.name) ?? 0) - h.change)

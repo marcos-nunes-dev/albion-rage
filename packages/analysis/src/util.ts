@@ -17,6 +17,10 @@ export function lowerBound<T>(items: readonly T[], x: number, key: (item: T) => 
 /** Index of the first event at or after t (events in time order). */
 export const firstAt = (events: readonly { t: number }[], t: number): number => lowerBound(events, t, (e) => e.t)
 
+/** The events from `from` to `to` (inclusive), by binary search: a phase reads its seconds, not the whole fight. */
+export const between = <T extends { t: number }>(events: readonly T[], from: number, to: number): readonly T[] =>
+  events.slice(firstAt(events, from), firstAt(events, to + 1))
+
 /** Component-wise median: one far-off point does not drag the estimate. */
 export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0])), median(points.map((p) => p[1]))]
 

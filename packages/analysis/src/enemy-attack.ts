@@ -7,7 +7,7 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
-import { firstAt, middle } from './util'
+import { between, firstAt, middle } from './util'
 import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
@@ -106,7 +106,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     h.targetEntity.player.friendly &&
     h.causerEntity?.kind === 'player' &&
     !h.causerEntity.player.friendly
-  const hits = world.hits.filter((h) => onUs(h, from, to))
+  const hits = between(world.hits, from, to).filter((h) => onUs(h, from, to))
 
   // sequence: one entry per enemy skill use, at its first hit on us
   type Entry = EnemyAttack['sequence'][number] & { last: number; targets: Set<string> }
