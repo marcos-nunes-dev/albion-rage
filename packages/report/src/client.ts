@@ -1172,43 +1172,52 @@ export const CLIENT_JS = String.raw`
     const fighting = tile(secs(b.activeS), 'na luta', awayS >= 15 ? secs(awayS) + ' afastado' : 'vivo, à vista e perto da ação');
     const common = [
       tile(short(t.taken), 'dano recebido'),
-      tile(t.potions, t.potions === 1 ? 'poção' : 'poções', null, t.potions ? null : t.taken > 3000 ? 'warn' : null),
+      tile(t.potions, t.potions === 1 ? 'poção' : 'poções', b.lowHealth.length ? b.lowHealth.length + '× vida baixa com poção pronta' : null, b.lowHealth.length ? 'warn' : null),
       tile(t.deaths, t.deaths === 1 ? 'morte' : 'mortes', null, t.deaths ? 'bad' : null),
     ];
-    const kpis = b.role === 'Cura'
+    const d = b.drops;
+    const dropsTile = d && d.graded ? tile(d.good + '/' + d.graded, 'drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis', d.good / d.graded < 0.5 ? 'warn' : null) : null;
+    const rankTile = b.rank ? tile(b.rank.place + 'º/' + b.rank.of, (b.rank.metric === 'healing' ? 'cura' : b.rank.metric === 'damage' ? 'dano' : 'CC') + ' por minuto', 'entre a mesma função') : null;
+    const he = b.healedEngages, st = b.stops;
+    const kpis = (b.role === 'Cura'
       ? [fighting, tile(short(t.healing), 'cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct : '')),
-        tile(b.potential.healing ? '+' + short(b.potential.healing) : '—', 'cura que cabia', 'skills prontas e paradas', b.potential.healing ? 'warn' : null),
-        tile(short(t.selfHealing), 'em si mesmo', t.healing ? Math.round(t.selfHealing / t.healing * 100) + '% da cura' : '')].concat(common)
+        he && he.of ? tile(he.healed + '/' + he.of, 'engages com cura', 'que pegaram 3+ aliados', he.healed / he.of < 0.6 ? 'warn' : null) : null, rankTile]
       : b.role === 'Dano'
-        ? [fighting, tile(short(t.damage), 'dano', perMin(t.damage)),
-          tile(b.potential.damage ? '+' + short(b.potential.damage) : '—', 'dano que cabia', 'skills prontas e paradas', b.potential.damage ? 'warn' : null),
-          tile(t.ccS.toFixed(1) + ' s', 'CC aplicado')].concat(common)
-        : [fighting, tile(t.ccS.toFixed(1) + ' s', 'CC aplicado', 'nominal'), tile(short(t.damage), 'dano', perMin(t.damage)), tile(short(t.healing), 'cura')].concat(common);
+        ? [fighting, tile(short(t.damage), 'dano', perMin(t.damage)), dropsTile, rankTile]
+        : [fighting, dropsTile, st ? tile(st.did + '', 'engages parados', st.could ? st.could + ' com CC pronto sem usar' : null, st.could > st.did ? 'warn' : null) : null,
+          tile(t.ccS.toFixed(1) + ' s', 'CC aplicado', 'nominal')]).filter(Boolean).concat(common);
+    const judged = (x) => !x.situational && !x.held && (b.role === 'Cura' ? x.healing > x.damage && x.healing > 0 : b.role === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
     const rows = b.slots.map((x) => {
-      const share = b.activeS ? Math.min(1, x.idleS / b.activeS) : 0;
       const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + ' dano</span>' : '', x.healing ? '<span class="t-good">' + short(x.healing) + ' cura</span>' : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
+      const rate = x.key === 'C' || x.key === '2' ? '<span class="dim">—</span>' : x.perMin.toLocaleString('pt-BR') + (x.peers ? '<span class="sub">mesma arma: ' + x.peers.median.toLocaleString('pt-BR') + '</span>' : '');
+      const idle = x.held ? '<span class="badge tone-neutral" title="skill de drop: guardar para o call é o certo; julgada pelos drops">guardada p/ drop</span>'
+        : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
+        : '<span class="dim" title="' + (x.situational ? 'situacional: usada quando a situação pede' : 'utilidade / engage: o que importa é o momento, não o ritmo') + '">—</span>';
       return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
         + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 22) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + '</span></span></span></td>'
         + '<td class="num">' + x.uses.length + '</td>'
+        + '<td class="num">' + rate + '</td>'
         + '<td class="num dim">' + (x.recastS ? x.recastS + ' s' : '—') + '</td>'
-        + '<td class="num barcell"><span class="bar ' + (x.core ? 'b-idle' : 'b-idle-soft') + '" style="--w:' + (share * 100).toFixed(1) + '%"></span><span class="bar-val">' + (x.idleS ? secs(x.idleS) : '<span class="dim">—</span>') + '</span></td>'
-        + '<td class="num">' + (x.missed ? '<b class="t-warn">~' + x.missed + '</b>' : '<span class="dim">—</span>') + '</td>'
+        + '<td class="num">' + idle + '</td>'
         + '<td>' + effect + '</td></tr>';
     }).join('');
     const tags = '<span class="badge tone-neutral">' + h(b.role) + '</span>'
       + (b.source === 'app' ? '<span class="badge tone-accent">app · exato</span>' : '<span class="badge tone-neutral" title="Visto pelos gravadores; recargas pela base do jogo, sem redução">estimado</span>');
+    const judges = b.role === 'Cura' ? 'cura parada só conta enquanto os aliados tomavam muito dano'
+      : b.role === 'Dano' ? 'dano parado só conta em contato com o inimigo'
+        : 'tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo';
     pbDialog.innerHTML = '<div class="pb-head"><div class="pb-who">' + who(p, 40) + '<div class="pb-tags">' + tags + '</div></div>'
       + '<button type="button" class="pb-close" aria-label="Fechar">×</button></div>'
       + '<div class="pb-body"><div class="pb-kpis">' + kpis.join('') + '</div>'
       + (b.notes.length ? '<ul class="pb-notes">' + b.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '')
-      + '<figure class="panel-inset pb-chart-box"><figcaption>Linha do tempo <span class="dim">ponto = uso · âmbar = skill da arma pronta e sem uso na luta · cinza = peito, cabeça, bota e poção prontos (situacionais) · faixa clara = luta · role ou arraste para dar zoom</span></figcaption>'
+      + '<figure class="panel-inset pb-chart-box"><figcaption>Linha do tempo <span class="dim">ponto = uso · âmbar = pronta e parada 8 s ou mais quando importava · faixa clara = luta · role ou arraste para dar zoom</span></figcaption>'
       + '<div class="pb-chart" style="height:' + (26 + (b.slots.length + 1) * 24 + 22 + 110 + 40) + 'px"></div></figure>'
-      + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th><th class="num">Recarga</th>'
-      + '<th class="num" title="tempo em que a skill estava pronta, o jogador na luta, e não foi usada">Pronta sem uso</th>'
-      + '<th class="num" title="usos que cabiam nesse tempo (tempo ÷ recarga); Q e skills de spam não contam">Cabiam</th><th>O que fez</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-      + '<p class="hint">Tempo de luta = quando os dois lados trocavam dano e o jogador estava vivo, à vista de um gravador e perto da ação. '
-      + (b.source === 'app' ? 'Recargas exatas (o jogador gravou).' : 'Recargas pela base do jogo, sem redução de recarga: o tempo parado só conta quando a skill com certeza já tinha voltado.')
-      + ' O que "cabia" usa a média de cada uso do próprio jogador: é uma estimativa, não uma nota.</p></div>';
+      + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th>'
+      + '<th class="num" title="usos por minuto de luta; e a mediana de quem usou a mesma arma nesta luta">Por min</th><th class="num">Recarga</th>'
+      + '<th class="num" title="trechos de 8 s ou mais com a skill pronta quando importava; fora de CC e de trechos sem visão">Pronta e parada</th><th>O que fez</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + '<p class="hint">Só os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista e perto da ação; ' + judges + '; '
+      + (b.source === 'app' ? 'recargas exatas (o jogador gravou).' : 'recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista.')
+      + ' Comparações só com a mesma arma ou a mesma função, na mesma luta.</p></div>';
     pbDialog.showModal();
     pbDialog.scrollTop = 0;
     pbChart = echarts.init(pbDialog.querySelector('.pb-chart'), null, { renderer: 'svg' });
@@ -1233,7 +1242,7 @@ export const CLIENT_JS = String.raw`
       for (const s of list || []) status.push({ value: [s[0], s[1], 0, size || 0.55], itemStyle: { color }, tip: '<b>' + label + '</b><br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
     };
     put(b.active, 'Na luta', 'rgba(128,140,160,0.35)', 0.22);
-    put(b.still, 'Parado: nenhuma ação', t.warn);
+    put(b.controlled, 'Sob CC do inimigo', 'rgba(160,120,220,0.55)');
     put(b.away, 'Afastado da luta', 'rgba(224,184,90,0.45)');
     put(b.mounted, 'Montado', t.text3);
     put(b.unseen, 'Fora da visão dos gravadores', 'rgba(128,140,160,0.18)');
@@ -1241,7 +1250,7 @@ export const CLIENT_JS = String.raw`
     const idle = [], uses = [];
     b.slots.forEach((x, i) => {
       const lane = i + 1;
-      for (const s of x.idle) idle.push({ value: [s[0], s[1], lane, 0.5], itemStyle: { color: x.core ? 'rgba(224,184,90,0.6)' : 'rgba(128,140,160,0.22)' },
+      for (const s of x.idle) idle.push({ value: [s[0], s[1], lane, 0.5], itemStyle: { color: 'rgba(224,184,90,0.6)' },
         tip: '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b> pronta e sem uso<br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
       const color = x.healing > x.damage ? t.good : x.damage ? t.dealt : x.key === 'C' ? t.text3 : t.text2;
       for (const u of x.uses) uses.push({ value: [u, lane], itemStyle: { color },

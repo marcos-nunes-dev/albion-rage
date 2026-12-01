@@ -6,7 +6,7 @@ import { buildWorld, fightWindows, mergeSegments, parseComp, playerBreakdowns } 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
   spells: { 10: ['FIRE_BOLT', 2, ''], 11: ['HEAL_WAVE', 10, ''], 12: ['BIG_HEAL', 30, ''] },
-  items: {},
+  items: { 7: ['T8_MAIN_HOLYSTAFF', 'Holy Staff'] },
   weaponSpells: {},
   spellEffects: {} as never,
   itemSpells: {},
@@ -14,9 +14,9 @@ const gd = createGameData({
 })
 const comp = parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } })
 const at = (tick: number) => ({ ts: tick + 1000, tick })
-// loadout by slot: Q 10, W 11, E 12
+// a healer (holy staff); loadout by slot: Q 10, W 11, E 12
 const char = (objectId: number, name: string, guild: string) =>
-  ({ ...at(10), type: 'character', objectId, guid: null, name, guild, alliance: '', equipment: [], loadout: [10, 11, 12] }) as AlbionEvent
+  ({ ...at(10), type: 'character', objectId, guid: null, name, guild, alliance: '', equipment: [7], loadout: [10, 11, 12] }) as AlbionEvent
 const health = (tick: number, causer: number, target: number, change: number, spell: number) =>
   ({ ...at(tick), type: 'health', target, causer, change, newHealth: 100, effectType: 1, effectOrigin: 2, spell }) as AlbionEvent
 const cast = (tick: number, caster: number, spell: number, seq: number) =>
@@ -44,9 +44,9 @@ function world(events: AlbionEvent[]) {
 }
 
 describe('a player over the fight', () => {
-  // the two sides trade damage from 10 s to 40 s (several hits a second); Rec heals once with W at 12 s
+  // the two sides trade damage from 10 s to 55 s (several hits a second); Rec heals once with W at 12 s
   const events: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS')]
-  for (let t = 10_000; t <= 40_000; t += 250) events.push(health(t, 2, 1, -50, 10), health(t + 100, 1, 2, -40, 10))
+  for (let t = 10_000; t <= 55_000; t += 250) events.push(health(t, 2, 1, -50, 10), health(t + 100, 1, 2, -40, 10))
   events.push(cast(12_000, 1, 11, 1), health(12_200, 1, 1, 300, 11))
   events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
   const w = world(events)
@@ -54,7 +54,7 @@ describe('a player over the fight', () => {
   it('finds when the sides were fighting', () => {
     const [win] = fightWindows(w)
     expect(win?.[0]).toBeLessThanOrEqual(w.battle.start + 10_000)
-    expect(win?.[1]).toBeGreaterThanOrEqual(w.battle.start + 40_000)
+    expect(win?.[1]).toBeGreaterThanOrEqual(w.battle.start + 55_000)
   })
 
   it('breaks down only our players, with the time a skill sat ready and unused', () => {
@@ -65,12 +65,23 @@ describe('a player over the fight', () => {
     const heal = b?.slots.find((s) => s.key === 'W')
     expect(heal?.uses).toHaveLength(1)
     expect(heal?.healing).toBeGreaterThan(0)
-    // back at 22 s, the fight goes on to ~42 s: about 20 s ready and unused, two uses that fit
-    expect(heal?.idleS).toBeGreaterThanOrEqual(18)
-    expect(heal?.missed).toBe(2)
-    // the Q is a filler: idle time, never "uses that fit"
-    expect(b?.slots.find((s) => s.key === 'Q')?.missed).toBe(0)
+    // back at 22 s; our side under pressure the whole time: ~35 s ready and unused, one stretch of 8 s or more
+    expect(heal?.idleS).toBeGreaterThanOrEqual(30)
+    expect(heal?.idle).toHaveLength(1)
+    // nothing theoretical: no "uses that fit", no potential
+    expect(heal).not.toHaveProperty('missed')
+    expect(b).not.toHaveProperty('potential')
     expect(b?.totals.taken).toBeGreaterThan(0)
-    expect(b?.notes.some((n) => n.includes('pronta sem uso'))).toBe(true)
+    expect(b?.notes.some((n) => n.includes('pronta e parada'))).toBe(true)
+  })
+
+  it('never counts a healing skill as idle while nobody needs healing', () => {
+    // same fight, but only Rec hits: our side takes no damage, so the heal sitting ready is fine
+    const calm: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS')]
+    for (let t = 10_000; t <= 40_000; t += 250) calm.push(health(t, 1, 2, -40, 10))
+    calm.push(cast(12_000, 1, 11, 1), health(12_200, 1, 1, 300, 11))
+    calm.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const heal = playerBreakdowns(world(calm), gd, 3000).Rec?.slots.find((s) => s.key === 'W')
+    expect(heal?.idleS).toBe(0)
   })
 })

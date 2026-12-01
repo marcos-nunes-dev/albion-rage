@@ -1,13 +1,26 @@
-// One of our players over the fight, only while there was fighting: what each skill did, how long it
-// sat ready and unused, what that idle time could have been worth, the potions, boots and cape, the
-// stretches standing still, dead or out of sight, and a few plain facts for the player's role.
+// One of our players over the fight, only while there was fighting, judged only on what is fair and
+// can be checked:
 //
-// Cooldowns are conservative: players without the app get the full recast from spells.xml (no
-// cooldown reduction), so "ready and unused" is only claimed when it held even without reduction;
-// recorders get the server's own recalculations. Resets (Assassin Hood…) bring a skill back early.
+//  - drops: the comp-aware verdicts of every drop (on time, late, not used with the skill ready and in
+//    reach); cooldown, out of reach, knocked down or out of sight never count against the player. A
+//    drop executor's E is held for the call, so its idle time is never "wasted";
+//  - enemy engages: hit and reacted (defensive, potion, boots); healers: healed in the engages that
+//    caught several allies; front line: stopped the engage, or had CC ready with an opener in reach;
+//  - deaths: which defensives were ready when they fell; low health with the potion ready and unused;
+//  - skills sitting ready: only the job's own skills (a DPS's damage skills while in contact with the
+//    enemy, a healer's heals while our side took heavy damage), stretches of 8 s or more, never under
+//    CC, and never right after the player was out of sight (they may have used it unseen). Tanks and
+//    supports are judged by drops and engages: their skills are timing tools, not rotations;
+//  - comparisons only like for like: use rate against allies with the same weapon in the same fight;
+//    output per minute ranked among the same role.
+//
+// There is no "theoretical maximum": nobody presses a skill the instant it comes back, walks and kites
+// without casting, or heals people at full health. Cooldowns are conservative (full recast from
+// spells.xml without reduction for players without the app; the server's own for recorders).
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
+import type { PhaseEvaluation } from './evaluate'
 import { effectiveHeal, inFamily, maxHpOf } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { type Cast, covered, type Entity, type Player, type World } from './world'
@@ -23,27 +36,33 @@ const KEYS: [SlotName, string][] = [
   ['potion', '1'],
   ['food', '2'],
 ]
-/** Skills whose idle time is the job (weapon skills); the rest are situational (armor, boots, potion…). */
-const WEAPON_KEYS = new Set(['Q', 'W', 'E'])
+/** Defensive / escape slots checked at a death. */
+const DEFENSIVE_KEYS = ['R', 'D', 'F', '1']
 const CAPE_SLOT = 6
 
-/** Fighting: a second with at least this many hits between the two sides (one stray hit is a poke, not a fight). */
+/** Fighting: a second with at least this many hits between the two sides (one stray hit is a poke). */
 const FIGHT_HITS = 3
 /** Pauses up to this long stay in the window. */
 const FIGHT_GAP_MS = 6000
 /** A window needs this many fighting seconds, and is padded by this much on each side. */
 const FIGHT_MIN_SECONDS = 4
 const FIGHT_PAD_MS = 2000
-/** Ready-and-unused stretches shorter than this are reaction time, not idling. */
-const IDLE_MIN_MS = 1500
-/** No action at all for this long while in the fight counts as standing still. */
-const STILL_MS = 5000
+/** A skill ready and unused for less than this is positioning, waiting for targets, reaction time. */
+const IDLE_GAP_MS = 8000
+/** In contact: dealt damage to, or took damage from, the other side this recently (a target was there). */
+const CONTACT_MS = 3000
 /** The player is in the fight this close to something of their own (a skill, a hit dealt, taken or healed). */
 const NEAR_MS = 12_000
-/** Q and skills that come back this fast are fillers: their idle time shows, but not as "uses that fit". */
-const SPAM_RECAST_MS = 5000
 /** After a death the player is out until they act again, at least this long. */
 const DEAD_MIN_MS = 5000
+/** Health below this share is "low". */
+const LOW_HP = 0.3
+/** After going low, a potion this soon counts as taken. */
+const POTION_REACTION_MS = 5000
+/** An enemy engage that hits at least this many of ours needs healing. */
+const ENGAGE_NEEDS_HEAL = 3
+/** Comparisons need this much fighting time from each player. */
+const PEER_MIN_ACTIVE_S = 60
 const SLICE_MS = 2000
 
 type Span = [number, number]
@@ -56,13 +75,17 @@ export interface SlotBreakdown {
   recastS: number | null
   /** Seconds from the battle start of each use (cape: each proc). */
   uses: number[]
-  /** When the skill was ready and unused while the player was in the fight. */
+  /** Uses per minute in the fight. */
+  perMin: number
+  /** Stretches of 8 s or more the skill sat ready and unused while it mattered (see `held`, `situational`). */
   idle: Span[]
   idleS: number
-  /** Uses that fit in the idle time (idle ÷ recast). */
-  missed: number
-  /** Weapon skill (Q/W/E): idle time is lost output; the others are situational. */
-  core: boolean
+  /** The player's drop skill (comp role): held for the call, judged by the drops instead. */
+  held: boolean
+  /** Chest, head, boots, potion, food, cape: used when the situation asks; never "idle". */
+  situational: boolean
+  /** Allies with the same weapon in this fight: their uses per minute (median, best). */
+  peers: { n: number; median: number; best: number } | null
   damage: number
   healing: number
   overheal: number
@@ -74,17 +97,17 @@ export interface PlayerBreakdown {
   role: WeaponRole
   /** 'app': exact (the player recorded); 'estimate': seen through the recorders, cooldowns from spells.xml. */
   source: 'app' | 'estimate'
-  /** Stretches of the fight in which this player could act: alive and in sight of a recorder. */
+  /** Stretches of the fight in which this player could act: alive, in sight and near the action. */
   active: Span[]
   activeS: number
   dead: Span[]
   /** Fighting while no recorder saw the player: nothing there is known. */
   unseen: Span[]
-  /** The group was fighting and this player did, dealt and took nothing for a while: away from the fight. */
+  /** The group was fighting and this player did, dealt and took nothing for a while. */
   away: Span[]
   mounted: Span[]
-  /** In the fight and no action at all for 5 s or more. */
-  still: Span[]
+  /** Under crowd control from the other side (nominal durations). */
+  controlled: Span[]
   slots: SlotBreakdown[]
   autoAttack: { hits: number; damage: number }
   /** [slice, damage dealt to players, effective healing, overheal, damage taken], 2 s slices, non-empty only. */
@@ -102,9 +125,23 @@ export interface PlayerBreakdown {
     potions: number
     deaths: number
   }
-  /** What the weapon skills' idle time was worth at the player's own average per use (estimate). */
-  potential: { damage: number; healing: number }
-  /** Plain facts for the role, most useful first. */
+  /** The comp's verdicts on the drops this player took part in (null: not a drop executor). */
+  drops: { graded: number; good: number; late: number; early: number; notUsed: number; missed: number; excused: number } | null
+  /** Enemy engages that hit this player, and in how many they used something to survive. */
+  engages: { hit: number; reacted: number; died: number }
+  /** Healers: enemy engages that caught several allies, in how many the player healed, and how much on average. */
+  healedEngages: { of: number; healed: number; average: number } | null
+  /** Front line: engages stopped with CC, and engages with CC ready and an opener in reach left unused. */
+  stops: { did: number; could: number } | null
+  /** At each death: the defensive slots that were ready. */
+  deaths: { t: number; ready: string[] }[]
+  /** Below 30% health with the potion ready and no potion right after. */
+  lowHealth: { t: number; pct: number }[]
+  /** Drops and enemy engages while the player was alive and in sight, and how many had no action of theirs. */
+  quietPhases: { quiet: number; of: number }
+  /** Output per minute ranked among the same role in this fight (damage, healing or CC). */
+  rank: { metric: 'damage' | 'healing' | 'cc'; perMin: number; place: number; of: number } | null
+  /** Plain facts, most useful first. */
   notes: string[]
 }
 
@@ -138,26 +175,61 @@ export function fightWindows(world: World): Span[] {
     .map((w): Span => [Math.max(start, w.from - FIGHT_PAD_MS), Math.min(end, w.to + FIGHT_PAD_MS)])
 }
 
-export function playerBreakdowns(world: World, gd: GameData, coverageMs: number): Record<string, PlayerBreakdown> {
+/**
+ * When our side was under heavy pressure: the seconds whose last-3-seconds damage taken was in the
+ * upper half of the fight's. Healing skills are only "idle" here.
+ */
+function pressureOf(world: World, fight: Span[]): Span[] {
+  const { start } = world.battle
+  const taken = new Map<number, number>()
+  for (const h of world.hits) {
+    if (h.change >= 0) continue
+    const target = asPlayer(h.targetEntity)
+    if (!target?.friendly) continue
+    const s = Math.floor((h.t - start) / 1000)
+    taken.set(s, (taken.get(s) ?? 0) - h.change)
+  }
+  const seconds: { s: number; v: number }[] = []
+  for (const [a, b] of fight)
+    for (let s = Math.floor((a - start) / 1000); s < Math.ceil((b - start) / 1000); s++)
+      seconds.push({ s, v: (taken.get(s) ?? 0) + (taken.get(s - 1) ?? 0) + (taken.get(s - 2) ?? 0) })
+  if (!seconds.length) return []
+  const values = seconds.map((x) => x.v).sort((x, y) => x - y)
+  const median = values[Math.floor(values.length / 2)] ?? 0
+  return merge(seconds.filter((x) => x.v > 0 && x.v >= median).map((x): Span => [start + x.s * 1000, start + (x.s + 1) * 1000]))
+}
+
+export function playerBreakdowns(
+  world: World,
+  gd: GameData,
+  coverageMs: number,
+  evaluated: PhaseEvaluation[] = [],
+): Record<string, PlayerBreakdown> {
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
   if (!fight.length) return out
-  const maxHp = maxHpOf(world)
+  const context = { fight, pressure: pressureOf(world, fight), maxHp: maxHpOf(world), evaluated, coverageMs }
   for (const p of world.players.values()) {
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
-    out[p.name] = breakdownOf(p, world, gd, fight, coverageMs, maxHp)
+    out[p.name] = breakdownOf(p, world, gd, context)
+  }
+  compare(world, out)
+  for (const [name, b] of Object.entries(out)) {
+    const weapon = world.players.get(name)?.equipment[0]
+    b.notes = notesOf(b, gd, weapon ? gd.itemLabel(weapon).replace(/ \d\.\d$/, '') : null)
   }
   return out
 }
 
-function breakdownOf(
-  p: Player,
-  world: World,
-  gd: GameData,
-  fight: Span[],
-  coverageMs: number,
-  maxHp: Map<number, number>,
-): PlayerBreakdown {
+interface Context {
+  fight: Span[]
+  pressure: Span[]
+  maxHp: Map<number, number>
+  evaluated: PhaseEvaluation[]
+  coverageMs: number
+}
+
+function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): PlayerBreakdown {
   const { start, end } = world.battle
   const sec = (t: number) => Math.round((t - start) / 100) / 10
   const span = (s: Span): Span => [sec(s[0]), sec(s[1])]
@@ -179,36 +251,63 @@ function breakdownOf(
     const back = actions.find((t) => t > m.t + DEAD_MIN_MS) ?? end
     dead.push([m.t, back])
   }
-  const alive = subtract(fight, dead)
-  const seenSpans = p.recorder != null ? [[start, end] as Span] : sightOf(p, alive, coverageMs)
+  const alive = subtract(ctx.fight, dead)
+  const seenSpans = p.recorder != null ? [[start, end] as Span] : sightOf(p, alive, ctx.coverageMs)
   const visible = intersect(alive, seenSpans)
   const unseen = subtract(alive, seenSpans)
-  // fighting nearby: within NEAR_MS of something of their own; the rest of the fight they were away
   const near = merge(involved.map((t): Span => [t - NEAR_MS, t + NEAR_MS]))
   const active = intersect(visible, near)
   const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
   const activeMs = total(active)
+  const minutes = Math.max(1 / 60, activeMs / 60_000)
 
-  // ---- per slot: uses, cooldown, idle, what it did
+  // ---- under crowd control: nobody casts while stunned or silenced
+  const controlled: Span[] = []
+  for (const c of world.casts) {
+    if (c.kind !== 'hit' || asPlayer(c.targetEntity) !== p || !c.spellInfo) continue
+    const caster = asPlayer(c.casterEntity)
+    if (!caster || caster.friendly === p.friendly) continue
+    const seconds = Math.max(0, ...gd.spellEffects(c.spellInfo.name).cc.map(([, s]) => s))
+    if (seconds > 0) controlled.push([c.t, c.t + seconds * 1000])
+  }
+  const free = subtract(active, controlled)
+  // in contact with the enemy: dealt or took their damage in the last few seconds
+  const contactTimes: number[] = []
+  for (const h of world.hits) {
+    if (h.change >= 0) continue
+    const a = asPlayer(h.causerEntity)
+    const b = asPlayer(h.targetEntity)
+    if (!a || !b || a.friendly === b.friendly) continue
+    if (a === p || b === p) contactTimes.push(h.t)
+  }
+  const contact = merge(contactTimes.map((t): Span => [t, t + CONTACT_MS]))
+  // out of sight: what happened is unknown, so a skill may have been used there
+  const blind = p.recorder != null ? [] : subtract([[start, end]], seenSpans.length ? sightOf(p, [[start, end]], ctx.coverageMs) : [])
+
+  // ---- the drop skill (comp role): held for the call
+  const dropSpell = p.attackRole ? p.loadout[SLOTS.E] : -1
+
+  // ---- per slot: uses, cooldown, what it did, stretches ready and unused
+  const busyBySlot = new Map<string, Span[]>()
   const loadout = KEYS.map(([slot, key]) => ({ key, slot: SLOTS[slot], index: p.loadout[SLOTS[slot]] ?? -1 })).filter((s) => s.index > 0)
   const slots: SlotBreakdown[] = loadout.map(({ key, slot, index }) => {
     const spell = gd.spell(index)
     const uses = casts.filter((c) => c.spell === index)
     const recastMs = spell.recast * 1000
-    const food = key === '2'
-    const busy = food || recastMs <= 0 ? [] : cooldowns(p, world, slot, uses, recastMs)
-    const idle = food || recastMs <= 0 ? [] : subtract(active, busy).filter((s) => s[1] - s[0] >= IDLE_MIN_MS)
-    const idleMs = total(idle)
+    const busy =
+      recastMs > 0 ? merge([...cooldowns(p, world, slot, uses, recastMs), ...blind.map((b): Span => [b[0], b[1] + recastMs])]) : []
+    busyBySlot.set(key, busy)
     return {
       key,
       spell: spell.name,
       recastS: recastMs > 0 ? Math.round(recastMs / 100) / 10 : null,
       uses: uses.map((c) => sec(c.t)),
-      idle: idle.map(span),
-      idleS: Math.round(idleMs / 1000),
-      // only the weapon's W/E: armor, boots and potion are situational, Q is a filler
-      missed: WEAPON_KEYS.has(key) && key !== 'Q' && recastMs >= SPAM_RECAST_MS ? Math.floor(idleMs / recastMs) : 0,
-      core: WEAPON_KEYS.has(key),
+      perMin: Math.round((uses.filter((c) => inside(active, c.t)).length / minutes) * 10) / 10,
+      idle: [],
+      idleS: 0,
+      held: key === 'E' && index === dropSpell,
+      situational: !['Q', 'W', 'E'].includes(key),
+      peers: null,
       damage: 0,
       healing: 0,
       overheal: 0,
@@ -216,22 +315,21 @@ function breakdownOf(
       hits: 0,
     }
   })
-  // the cape's passive: its procs and what they did
   const cape = p.equipment[CAPE_SLOT]
   const capeSpells = cape ? gd.itemSpells(cape.base) : []
   if (capeSpells.length) {
-    const procs = (world.spellsByPlayer.get(p.name) ?? []).filter(
-      (c) => c.spellInfo && capeSpells.some((s) => inFamily(c.spellInfo?.name ?? '', s)),
-    )
+    const procs = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => capeSpells.some((s) => inFamily(c.spellInfo?.name ?? '', s)))
     slots.push({
       key: 'C',
       spell: capeSpells[0] ?? null,
       recastS: null,
       uses: procs.map((c) => sec(c.t)),
+      perMin: 0,
       idle: [],
       idleS: 0,
-      missed: 0,
-      core: false,
+      held: false,
+      situational: true,
+      peers: null,
       damage: 0,
       healing: 0,
       overheal: 0,
@@ -240,9 +338,8 @@ function breakdownOf(
     })
   }
   const slotOf = (spellName: string): SlotBreakdown | null => {
-    for (const s of slots) {
+    for (const s of slots)
       if (s.key === 'C' ? capeSpells.some((c) => inFamily(spellName, c)) : s.spell && inFamily(spellName, s.spell)) return s
-    }
     return null
   }
 
@@ -269,27 +366,47 @@ function breakdownOf(
     deaths: dead.length,
   }
   const autoAttack = { hits: 0, damage: 0 }
+  const lowHealth: { t: number; pct: number }[] = []
+  const potionBusy = busyBySlot.get('1') ?? null
+  const potions = slots.find((s) => s.key === '1')
   for (const h of world.hits) {
     const causer = asPlayer(h.causerEntity)
     const target = asPlayer(h.targetEntity)
     if (target === p && h.change < 0) {
       totals.taken += -h.change
       ;(row(h.t)[4] as number) += -h.change
+      // low health with the potion ready, and no potion right after
+      const max = ctx.maxHp.get(h.target)
+      if (
+        potions &&
+        potionBusy &&
+        max &&
+        h.newHealth != null &&
+        h.newHealth > 0 &&
+        h.newHealth / max < LOW_HP &&
+        !inside(potionBusy, h.t)
+      ) {
+        const drank = potions.uses.some((u) => u * 1000 + start >= h.t && u * 1000 + start <= h.t + POTION_REACTION_MS)
+        const last = lowHealth[lowHealth.length - 1]
+        if (!drank && (!last || h.t - (last.t * 1000 + start) > 20_000))
+          lowHealth.push({ t: sec(h.t), pct: Math.round((h.newHealth / max) * 100) })
+      }
     }
     if (causer !== p) continue
-    const s = h.spellInfo.name === 'AUTO_ATTACK' || h.spell <= 0 ? null : slotOf(h.spellInfo.name)
+    const auto = h.spell <= 0 || h.spellInfo.name === 'AUTO_ATTACK'
+    const s = auto ? null : slotOf(h.spellInfo.name)
     if (h.change < 0 && target && target.friendly !== p.friendly && h.origin !== 'reflect') {
       totals.damage += -h.change
       ;(row(h.t)[1] as number) += -h.change
       if (s) {
         s.damage += -h.change
         s.hits++
-      } else if (h.spell <= 0 || h.spellInfo.name === 'AUTO_ATTACK') {
+      } else if (auto) {
         autoAttack.damage += -h.change
         autoAttack.hits++
       }
     } else if (h.change > 0) {
-      const effective = effectiveHeal(h, maxHp)
+      const effective = effectiveHeal(h, ctx.maxHp)
       totals.healing += effective
       totals.overheal += h.change - effective
       if (target === p) totals.selfHealing += effective
@@ -313,9 +430,23 @@ function breakdownOf(
     const s = slotOf(c.spellInfo.name)
     if (s) s.ccS += cc
   }
-  totals.potions = slots.find((s) => s.key === '1')?.uses.length ?? casts.filter((c) => c.spellInfo?.name.startsWith('POTION_')).length
+  totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo?.name.startsWith('POTION_')).length
 
-  // ---- mounted and standing still during the fight
+  // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure
+  const role = weaponRole(p.equipment[0]?.base)
+  for (const s of slots) {
+    if (s.situational || s.held) continue
+    const heals = s.healing > s.damage
+    // the job's own output: a healer's heals, a DPS's damage; tanks and supports are judged elsewhere
+    if (!(role === 'Cura' && heals && s.healing > 0) && !(role === 'Dano' && !heals && s.damage > 0)) continue
+    const busy = busyBySlot.get(s.key) ?? []
+    const window = heals ? intersect(free, ctx.pressure) : intersect(free, contact)
+    const idle = subtract(window, busy).filter((x) => x[1] - x[0] >= IDLE_GAP_MS)
+    s.idle = idle.map(span)
+    s.idleS = Math.round(total(idle) / 1000)
+  }
+
+  // ---- mounted during the fight
   const mounted: Span[] = []
   let since: number | null = null
   for (const m of world.mounts.get(p.name) ?? []) {
@@ -326,41 +457,81 @@ function breakdownOf(
     }
   }
   if (since != null) mounted.push([since, end])
-  const mountedInFight = intersect(mounted, active)
-  const still: Span[] = []
-  for (const [a, b] of active) {
-    let last = a
-    for (const t of actions) {
-      if (t < a) continue
-      if (t > b) break
-      if (t - last >= STILL_MS) still.push([last, t])
-      last = t
+
+  // ---- deaths: which defensives were ready
+  // (busy already covers the stretches out of sight, so "ready" means seen ready)
+  const deaths = dead.map(([t]) => ({
+    t: sec(t),
+    ready: DEFENSIVE_KEYS.filter((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], t - 500)),
+  }))
+
+  // ---- drops, enemy engages, quiet phases (from the phase verdicts)
+  let drops: PlayerBreakdown['drops'] = null
+  const engages = { hit: 0, reacted: 0, died: 0 }
+  let healedEngages: PlayerBreakdown['healedEngages'] = null
+  let stops: PlayerBreakdown['stops'] = null
+  const quietPhases = { quiet: 0, of: 0 }
+  const isHealer = role === 'Cura'
+  const healed: number[] = []
+  for (const ev of ctx.evaluated) {
+    const r = ev.attack?.results.find((x) => x.player === p)
+    if (r) {
+      drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, excused: 0 }
+      if (['cooldown', 'maybeCooldown', 'far', 'down', 'uncovered'].includes(r.status)) drops.excused++
+      else {
+        drops.graded++
+        if (r.status === 'ok' || r.status === 'anchor') drops.good++
+        else if (r.status === 'late') drops.late++
+        else if (r.status === 'early') drops.early++
+        else if (r.status === 'notUsed') drops.notUsed++
+        else if (r.status === 'missed') drops.missed++
+      }
     }
-    if (b - last >= STILL_MS) still.push([last, b])
+    const d = ev.defense
+    if (d) {
+      const s = d.survival.find((x) => x.player === p)
+      if (s?.hit) {
+        engages.hit++
+        if (s.actions.length) engages.reacted++
+        if (s.died) engages.died++
+      }
+      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+        healedEngages ??= { of: 0, healed: 0, average: 0 }
+        healedEngages.of++
+        const help = d.help.helpers.find((x) => x.player === p)
+        if (help && help.healing > 0) {
+          healedEngages.healed++
+          healed.push(help.healing)
+        }
+      }
+      const did = d.stoppers.did.some((x) => x.player === p)
+      const could = d.stoppers.could.some((x) => x.player === p)
+      if (did || could) {
+        stops ??= { did: 0, could: 0 }
+        if (did) stops.did++
+        else stops.could++
+      }
+    }
+    // a drop or engage while alive and in sight: did the player do anything in it?
+    const { start: a, end: b } = ev.phase
+    const mid = (a + b) / 2
+    if (inside(alive, mid) && (p.recorder != null || covered(p, mid, ctx.coverageMs))) {
+      quietPhases.of++
+      if (!actions.some((t) => t >= a - 3000 && t <= b + 3000)) quietPhases.quiet++
+    }
   }
-  // standing still while dead-mounted or out of sight is already elsewhere; on a mount it is travel
-  const stillInFight = subtract(still, mountedInFight)
+  if (healedEngages) healedEngages.average = healed.length ? Math.round(healed.reduce((x, y) => x + y, 0) / healed.length) : 0
 
-  // ---- what the idle weapon skills were worth, at the player's own average per use
-  const potential = { damage: 0, healing: 0 }
-  for (const s of slots) {
-    if (!s.core || !s.uses.length || !s.missed) continue
-    potential.damage += (s.damage / s.uses.length) * s.missed
-    potential.healing += (s.healing / s.uses.length) * s.missed
-  }
-  potential.damage = Math.round(potential.damage)
-  potential.healing = Math.round(potential.healing)
-
-  const result: PlayerBreakdown = {
-    role: weaponRole(p.equipment[0]?.base),
+  return {
+    role,
     source: p.recorder != null ? 'app' : 'estimate',
     active: active.map(span),
     activeS: Math.round(activeMs / 1000),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= 2000).map(span),
     away: away.map(span),
-    mounted: mountedInFight.map(span),
-    still: stillInFight.map(span),
+    mounted: intersect(mounted, active).map(span),
+    controlled: intersect(controlled, active).map(span),
     slots: slots.map((s) => ({
       ...s,
       damage: Math.round(s.damage),
@@ -380,11 +551,38 @@ function breakdownOf(
       taken: Math.round(totals.taken),
       ccS: Math.round(totals.ccS * 10) / 10,
     },
-    potential,
+    drops,
+    engages,
+    healedEngages,
+    stops,
+    deaths,
+    lowHealth,
+    quietPhases,
+    rank: null,
     notes: [],
   }
-  result.notes = notesOf(result, gd)
-  return result
+}
+
+/** Like for like: skill use rate against the same weapon, output per minute within the same role. */
+function compare(world: World, all: Record<string, PlayerBreakdown>): void {
+  const enough = Object.entries(all).filter(([, b]) => b.activeS >= PEER_MIN_ACTIVE_S)
+  const weapon = (name: string) => world.players.get(name)?.equipment[0]?.base ?? null
+  for (const [name, b] of enough) {
+    const same = enough.filter(([n]) => n !== name && weapon(n) && weapon(n) === weapon(name)).map(([, x]) => x)
+    for (const s of b.slots) {
+      if (s.situational || !same.length) continue
+      const rates = same
+        .map((x) => x.slots.find((y) => y.key === s.key && y.spell === s.spell)?.perMin)
+        .filter((v): v is number => v != null)
+      if (rates.length) s.peers = { n: rates.length, median: medianOf(rates), best: Math.max(...rates) }
+    }
+    const metric = b.role === 'Cura' ? 'healing' : b.role === 'Dano' ? 'damage' : 'cc'
+    const value = (x: PlayerBreakdown) =>
+      (metric === 'healing' ? x.totals.healing : metric === 'damage' ? x.totals.damage : x.totals.ccS) / Math.max(1, x.activeS / 60)
+    const role = enough.filter(([, x]) => x.role === b.role).map(([, x]) => value(x))
+    if (role.length >= 3)
+      b.rank = { metric, perMin: Math.round(value(b) * 10) / 10, place: role.filter((v) => v > value(b)).length + 1, of: role.length }
+  }
 }
 
 /** Cooldown stretches of one slot: from each use until the skill was ready again. */
@@ -430,6 +628,13 @@ function sightOf(p: Player, within: Span[], coverageMs: number): Span[] {
 }
 
 const asPlayer = (e: Entity | null): Player | null => (e?.kind === 'player' ? e.player : null)
+const inside = (spans: Span[], t: number) => spans.some((s) => t >= s[0] && t < s[1])
+const total = (spans: Span[]) => spans.reduce((n, s) => n + s[1] - s[0], 0)
+const medianOf = (values: number[]) => {
+  const v = [...values].sort((a, b) => a - b)
+  const m = Math.floor(v.length / 2)
+  return v.length % 2 ? (v[m] as number) : ((v[m - 1] as number) + (v[m] as number)) / 2
+}
 
 function merge(spans: Span[]): Span[] {
   const sorted = [...spans].filter((s) => s[1] > s[0]).sort((a, b) => a[0] - b[0])
@@ -469,69 +674,98 @@ function subtract(a: Span[], b: Span[]): Span[] {
   return out
 }
 
-const total = (spans: Span[]) => spans.reduce((n, s) => n + s[1] - s[0], 0)
-
 const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('pt-BR'))
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const pct = (part: number, whole: number) => `${Math.round((part / Math.max(1, whole)) * 100)}%`
+const rate = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+const SLOT_WORD: Record<string, string> = { R: 'peito', D: 'cabeça', F: 'bota', '1': 'poção' }
+const ROLE_GROUP: Record<WeaponRole, string> = { Cura: 'curandeiros', Dano: 'DPS', 'Tanque / engage': 'tanques', Suporte: 'suportes' }
+const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
-/** Plain facts for the player's role, most useful first: what was done, what sat unused. */
-function notesOf(b: PlayerBreakdown, gd: GameData): string[] {
+/** Plain facts, most useful first: only what the player can act on, with the context to read it. */
+function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): string[] {
   const notes: string[] = []
-  const label = (s: SlotBreakdown) => `${s.key} (${s.spell ? gd.spellLabel(s.spell) : '?'})`
-  const core = b.slots.filter((s) => s.core)
-  const minutes = Math.max(1, b.activeS / 60)
+  const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? gd.spellLabel(s.spell) : '?'})`
   const t = b.totals
 
+  // drops: the comp's own verdicts
+  const d = b.drops
+  if (d?.graded) {
+    const off = [
+      d.late && `${d.late} atrasado${d.late > 1 ? 's' : ''}`,
+      d.early && `${d.early} adiantado${d.early > 1 ? 's' : ''}`,
+      d.missed && `${d.missed} sem acertar ninguém`,
+      d.notUsed && `${d.notUsed} sem usar com a skill pronta e no alcance`,
+    ]
+      .filter(Boolean)
+      .join(', ')
+    notes.push(
+      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
+    )
+  }
+  // the role's job in enemy engages
+  const he = b.healedEngages
+  if (he?.of)
+    notes.push(
+      `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: curou em ${he.healed} de ${he.of}${he.healed ? ` (média ${k(he.average)} por engage)` : ''}.`,
+    )
+  const st = b.stops
+  if (st && (st.did || st.could) && (b.role === 'Tanque / engage' || b.role === 'Suporte'))
+    notes.push(
+      `Engages inimigos: parou ${st.did}×${st.could ? `; em ${st.could} tinha CC pronto e quem abria no alcance e não usou` : ''}.`,
+    )
+  // deaths and low health: what was ready
+  for (const x of b.deaths)
+    notes.push(
+      x.ready.length
+        ? `Morreu aos ${clock(x.t)} com ${x.ready.map((key) => SLOT_WORD[key] ?? key).join(', ')} pront${x.ready.length > 1 ? 'os' : 'o'}.`
+        : `Morreu aos ${clock(x.t)} com as defensivas em recarga.`,
+    )
+  for (const x of b.lowHealth.slice(0, 2)) notes.push(`Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`)
+  if (b.lowHealth.length > 2)
+    notes.push(`E mais ${b.lowHealth.length - 2} vez${b.lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
+  if (b.engages.hit >= 3 && b.engages.reacted / b.engages.hit < 0.5)
+    notes.push(`Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)
+  // weapon skills: long stretches ready, and the same weapon's rhythm
+  for (const s of b.slots) {
+    if (s.situational || s.held || s.idleS < (s.healing > s.damage ? 30 : 20)) continue
+    const longest = s.idle.reduce((m, x) => (x[1] - x[0] > m[1] - m[0] ? x : m), [0, 0] as Span)
+    const heals = s.healing > s.damage
+    notes.push(
+      `${name(s)} ficou pronta e parada por trechos de 8 s ou mais ${heals ? 'enquanto os aliados tomavam muito dano' : 'em contato com o inimigo'}: ${s.idleS} s no total (maior ${Math.round(longest[1] - longest[0])} s, aos ${clock(longest[0])}).`,
+    )
+  }
+  for (const s of b.slots) {
+    const peers = s.peers
+    if (!peers || s.perMin >= peers.median * 0.6 || peers.median < 0.5) continue
+    notes.push(
+      `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
+    )
+  }
+  // role context
   if (b.role === 'Cura') {
-    notes.push(
-      `Curou ${k(t.healing)} em ${Math.round(b.activeS)} s de luta (${k(t.healing / minutes)}/min), ${pct(t.selfHealing, t.healing)} em si mesmo; overheal ${pct(t.overheal, t.healing + t.overheal)}.`,
-    )
-    if (b.potential.healing > 0)
-      notes.push(
-        `Com as skills de cura prontas e paradas, cabiam ~${k(b.potential.healing)} de cura a mais (estimativa pela média de cada uso).`,
-      )
-  } else if (b.role === 'Tanque / engage' || b.role === 'Suporte') {
-    const e = b.slots.find((s) => s.key === 'E')
-    notes.push(
-      `${e ? `${label(e)} usada ${e.uses.length}× · ` : ''}CC aplicado ${t.ccS.toFixed(1)} s (nominal) · dano recebido ${k(t.taken)}.`,
-    )
-  } else {
-    notes.push(`Dano ${k(t.damage)} em ${Math.round(b.activeS)} s de luta (${k(t.damage / minutes)}/min).`)
-    if (b.potential.damage > 0)
-      notes.push(
-        `Com as skills de dano prontas e paradas, cabiam ~${k(b.potential.damage)} de dano a mais (estimativa pela média de cada uso).`,
-      )
+    const over = t.overheal / Math.max(1, t.healing + t.overheal)
+    if (over >= 0.4) notes.push(`${Math.round(over * 100)}% da cura foi overheal: muita cura caiu em quem já estava cheio.`)
   }
-
-  for (const s of core) {
-    if (s.idleS < 10) continue
-    const longest = Math.max(0, ...s.idle.map((x) => x[1] - x[0]))
+  const r = b.rank
+  if (r)
     notes.push(
-      s.missed
-        ? `${label(s)} ficou ${s.idleS} s pronta sem uso na luta (maior trecho ${Math.round(longest)} s): cabiam ~${s.missed} ${s.missed === 1 ? 'uso' : 'usos'}.`
-        : `${label(s)} (skill de spam) ficou ${s.idleS} s sem uso na luta (maior trecho ${Math.round(longest)} s).`,
+      `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${ROLE_GROUP[b.role]}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
     )
-  }
+  const q = b.quietPhases
+  if (q.quiet >= 3 && q.quiet / Math.max(1, q.of) >= 0.25)
+    notes.push(
+      `Sem nenhuma skill ou acerto em ${q.quiet} de ${q.of} drops e engages em que estava vivo e à vista: pode estar reposicionando, mas vale conferir.`,
+    )
+  // what was used, for reference
   const potion = b.slots.find((s) => s.key === '1')
-  if (potion?.uses.length) notes.push(`Poção: ${potion.uses.length}× (${potion.uses.map(clock).join(', ')}).`)
-  else if (t.taken > 0) notes.push(`Não usou poção; tomou ${k(t.taken)} de dano.`)
   const boots = b.slots.find((s) => s.key === 'F')
-  if (boots) notes.push(boots.uses.length ? `Bota: ${boots.uses.length}× na luta.` : 'Não usou a bota na luta.')
   const cape = b.slots.find((s) => s.key === 'C')
-  if (cape?.uses.length) notes.push(`Capa (passiva): ${cape.uses.length} ${cape.uses.length === 1 ? 'ativação' : 'ativações'}.`)
-  const still = b.still.reduce((n, s) => n + s[1] - s[0], 0)
-  if (still >= 10) {
-    const longest = b.still.reduce((m, s) => (s[1] - s[0] > m[1] - m[0] ? s : m))
-    notes.push(
-      `Ficou ${Math.round(still)} s sem nenhuma ação em plena luta (maior: ${Math.round(longest[1] - longest[0])} s aos ${clock(longest[0])}).`,
-    )
-  }
-  const away = b.away.reduce((n, s) => n + s[1] - s[0], 0)
-  if (away >= 15) notes.push(`Afastado da luta por ${Math.round(away)} s: o grupo lutava e ele não fez, causou nem tomou nada.`)
-  const mounted = b.mounted.reduce((n, s) => n + s[1] - s[0], 0)
-  if (mounted >= 5) notes.push(`Montado ${Math.round(mounted)} s durante a luta.`)
-  for (const d of b.dead) notes.push(`Morreu aos ${clock(d[0])}${d[1] > d[0] ? `: ${Math.round(d[1] - d[0])} s fora` : ''}.`)
+  const used = [
+    potion && (potion.uses.length ? `poção ${potion.uses.length}× (${potion.uses.map(clock).join(', ')})` : 'nenhuma poção'),
+    boots && `bota ${boots.uses.length}×`,
+    cape?.uses.length && `capa ${cape.uses.length} ativaç${cape.uses.length > 1 ? 'ões' : 'ão'}`,
+  ].filter(Boolean)
+  if (used.length) notes.push(`Na luta: ${used.join(' · ')}.`)
   if (b.source === 'estimate') notes.push('Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
   return notes
 }
