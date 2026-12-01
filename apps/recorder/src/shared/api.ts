@@ -22,6 +22,8 @@ export interface CaptureInfo {
   packets: number
   character: { name: string; guild: string; alliance: string } | null
   cluster: string | null
+  /** The zone's name ("Frostseep Crevasse"), when the game data knows it. */
+  clusterName: string | null
   /** Where this run is being written. */
   folder: string | null
   savedSegments: number
@@ -45,7 +47,8 @@ export interface SessionView {
   link: string | null
   myRoles: Role[]
   /** Only for the caller. */
-  roster: Roster | null
+  /** The caller's roster, with the name of the zone where the fight is. */
+  roster: (Roster & { fightClusterName: string | null }) | null
 }
 
 export interface AppState {
@@ -83,7 +86,10 @@ export interface OpenSessionRequest {
 
 export interface WeaponOption {
   base: string
+  /** Name in the Brazilian client ("Quebra-reino"). */
   name: string
+  /** English name ("Realmbreaker"): many players know the weapons by it. */
+  en: string
 }
 
 export interface RecorderApi {

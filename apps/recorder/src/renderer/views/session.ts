@@ -60,7 +60,7 @@ export function youCard({ s }: Ctx): string {
     ${facts([
       ['Guilda', who?.guild ? esc(who.guild) : '—'],
       ['Aliança', who?.alliance ? esc(who.alliance) : '—'],
-      ['Mapa', cap.cluster ? esc(cap.cluster) : '—'],
+      ['Mapa', cap.cluster ? esc(cap.clusterName ?? cap.cluster) : '—'],
       ['Pacotes', cap.packets.toLocaleString('pt-BR')],
     ])}
     ${when(note, () => hint(esc(note), cap.status === 'recording' ? 'muted' : 'warn'))}

@@ -144,7 +144,11 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     if (!list) return
     const all = [...(ui.catalog?.weapons ?? []), ...(ui.catalog?.items ?? [])]
     const text = t.value.trim()
-    const base = all.find((o) => o.base === text.toUpperCase() || o.name.toLowerCase() === text.toLowerCase())?.base ?? text.toUpperCase()
+    const lower = text.toLowerCase()
+    // by the Brazilian name, the English one or the id
+    const base =
+      all.find((o) => o.base === text.toUpperCase() || o.name.toLowerCase() === lower || o.en.toLowerCase() === lower)?.base ??
+      text.toUpperCase()
     if (!list.includes(base)) list.push(base)
     t.value = ''
     render()
