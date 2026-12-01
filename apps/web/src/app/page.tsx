@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { HeroBackdrop } from '../components/hero-bg'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
+import { OpenSource } from '../components/open-source'
 import { Showcase } from '../components/showcase'
 import { Pill } from '../components/ui'
 import { BattleHeader, BattleItem } from '../components/visual'
@@ -157,6 +158,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           ))}
         </dl>
       </section>
+
+      <OpenSource />
 
       <section className="wrap cta reveal">
         <h2>

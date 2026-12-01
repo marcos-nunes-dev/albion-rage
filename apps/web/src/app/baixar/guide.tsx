@@ -2,6 +2,7 @@
 // app itself (its preview mode, scripts/build.ts --preview: a simulated session, no real players).
 
 import type { ReactNode } from 'react'
+import { REPO_URL } from '../../components/open-source'
 
 interface Step {
   title: string
@@ -220,8 +221,11 @@ export function SmartScreen() {
           um app ser &quot;reconhecido&quot;. O Albion Rage é gratuito e não vamos pagar esse valor, então o aviso aparece.
         </p>
         <p>
-          Clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. O app só lê o tráfego de rede do jogo, como os damage
-          meters.
+          Clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. E não precisa confiar no escuro: o código é{' '}
+          <a href={REPO_URL} target="_blank" rel="noreferrer">
+            aberto no GitHub
+          </a>
+          , qualquer um pode conferir o que o app faz. Ele só lê o tráfego de rede do jogo, como os damage meters.
         </p>
       </div>
     </section>

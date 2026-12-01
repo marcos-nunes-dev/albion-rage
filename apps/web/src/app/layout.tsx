@@ -4,6 +4,7 @@ import { Inter, JetBrains_Mono, Saira } from 'next/font/google'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { CopyText } from '../components/copy'
+import { GitHubIcon, REPO_URL } from '../components/open-source'
 import { Logo } from '../components/ui'
 import { publicClient } from '../lib/supabase'
 import './globals.css'
@@ -47,6 +48,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <Link href="/batalhas">Batalhas</Link>
               <Link href="/#como-funciona">Como funciona</Link>
               <Link href="/baixar">Download</Link>
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="nav-gh" title="Código aberto no GitHub">
+                <GitHubIcon /> Código
+              </a>
               <span className="nav-sep" />
               <Link href="/baixar" className="btn btn-light btn-s">
                 Baixar o app
@@ -67,6 +71,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <Link href="/batalhas">Batalhas</Link>
               <Link href="/#como-funciona">Como funciona</Link>
               <Link href="/baixar">Download</Link>
+              <a href={REPO_URL} target="_blank" rel="noreferrer">
+                Código aberto (GitHub)
+              </a>
             </div>
             <div className="foot-col">
               <span>Captura passiva</span>
