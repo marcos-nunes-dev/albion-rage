@@ -224,20 +224,38 @@ export interface ParsedSegment {
   rejected: number
 }
 
+/** A segment covers minutes of play: hours in one file is not a recording. */
+const MAX_SEGMENT_MS = 6 * 3600_000
+/** A recording with this many invalid events (and this share of them) was edited: refused whole. */
+const IMPLAUSIBLE_MIN = 50
+const IMPLAUSIBLE_SHARE = 0.05
+
 export function parseSegment(text: string, gd: GameData): ParsedSegment {
   const lines = text.split('\n').filter((l) => l.trim() !== '')
   const head = fromJson<{ meta?: SegmentMeta }>(lines[0] ?? '{}')
   const meta = head.meta
   if (meta?.format !== SEGMENT_FORMAT) throw new Error('não é um segmento ang-segment')
   if (meta.version !== SEGMENT_VERSION) throw new Error(`versão de segmento não suportada: ${meta.version}`)
+  // the app writes its events in time order between meta.start and meta.end: anything else was edited by hand
+  if (!Number.isFinite(meta.start) || !Number.isFinite(meta.end) || meta.end < meta.start || meta.end - meta.start > MAX_SEGMENT_MS)
+    throw new Error('segmento com horário impossível')
 
   const events: AlbionEvent[] = []
   const raw: RawMessage[] = []
   let rejected = 0
+  let total = 0
+  let lastTs = meta.start
   const lastPresence = new Map<number, number>()
   for (const line of lines.slice(1)) {
     const item = fromJson<{ e?: AlbionEvent; r?: RawMessage }>(line)
     if (item.e) {
+      total++
+      const ts = item.e.ts
+      if (!Number.isFinite(ts) || ts < meta.start || ts > meta.end || ts < lastTs) {
+        rejected++
+        continue
+      }
+      lastTs = ts
       if (validateEvent(item.e, gd) !== null) {
         rejected++
         continue
@@ -245,6 +263,7 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
       if (keepPresence(lastPresence, item.e)) events.push(item.e)
     } else if (item.r) raw.push(item.r)
   }
+  if (rejected > IMPLAUSIBLE_MIN && rejected > total * IMPLAUSIBLE_SHARE) throw new Error('segmento com eventos inválidos demais')
   return { segment: { meta, events: withFixedDecoders(events, raw, gd), raw }, rejected }
 }
 

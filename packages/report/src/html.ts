@@ -37,6 +37,8 @@ export interface RenderOptions {
   echartsSource?: string
   /** Links shown at the start of the top bar (the site: back to the battles, who recorded). */
   links?: { href: string; label: string }[]
+  /** A seal in the top bar (the site: whether the game's killboard confirmed the battle). */
+  seal?: { ok: boolean; text: string; title: string }
 }
 
 const require = createRequire(import.meta.url)
@@ -180,7 +182,9 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
     options.links ?? []
   )
     .map((l) => ` <a class="top-back" href="${esc(l.href)}"><span aria-hidden="true">←</span> ${esc(l.label)}</a>`)
-    .join('')}</div>
+    .join(
+      '',
+    )}${options.seal ? ` <span class="top-seal${options.seal.ok ? ' ok' : ''}" title="${esc(options.seal.title)}">${options.seal.ok ? '✓ ' : ''}${esc(options.seal.text)}</span>` : ''}</div>
   ${fights.length ? FINDER : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>

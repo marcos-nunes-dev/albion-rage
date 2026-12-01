@@ -208,7 +208,7 @@ describe('segments', () => {
       server: 'srv',
       cluster: null,
       start: 0,
-      end: 0,
+      end: 700,
       clock: { offset: 0, samples: 0, jitter: 0 },
       stats: { messages: 0, events: 0, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
     }
@@ -220,6 +220,34 @@ describe('segments', () => {
       [200, 8],
       [600, 7],
     ])
+  })
+
+  it('refuses events out of the segment time or order, and segments edited by hand', () => {
+    const meta = {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: 'Rec', guid: null, objectId: null },
+      appVersion: 't',
+      gameDataVersion: 't',
+      server: 'srv',
+      cluster: null,
+      start: 1000,
+      end: 2000,
+      clock: { offset: 0, samples: 0, jitter: 0 },
+      stats: { messages: 0, events: 0, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    }
+    const presence = (ts: number, objectId: number): AlbionEvent => ({ ts, tick: ts, type: 'presence', objectId })
+    const read = (events: AlbionEvent[], m: object = meta) => parseSegment(serializeSegment({ meta: m, events, raw: [] } as never), gd)
+    // before the start, after the end, back in time
+    const { segment, rejected } = read([presence(500, 1), presence(1000, 1), presence(1800, 2), presence(1500, 3), presence(2500, 4)])
+    expect(rejected).toBe(3)
+    expect(segment.events.map((e) => e.ts)).toEqual([1000, 1800])
+    // most events invalid: the whole file is refused
+    const bad = Array.from({ length: 80 }, (_, i) => presence(3000 + i, i))
+    expect(() => read([presence(1000, 1), ...bad])).toThrow()
+    // impossible time span
+    expect(() => read([], { ...meta, end: 1000 + 7 * 3600_000 })).toThrow()
+    expect(() => read([], { ...meta, end: 500 })).toThrow()
   })
 
   it('estimates ticks for events that do not carry one', () => {

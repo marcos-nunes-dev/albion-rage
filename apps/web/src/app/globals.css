@@ -1489,6 +1489,37 @@ main.page {
   font-size: 0.5em;
   color: var(--text-3);
 }
+.kb-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 14px 0 0;
+  max-width: 560px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.kb-check b {
+  font-weight: 550;
+  color: var(--text-2);
+}
+.kb-check span {
+  flex-basis: 100%;
+  line-height: 1.5;
+}
+.kb-check.ok svg,
+.kb-check.ok b {
+  color: var(--good, #4cb782);
+}
+.kb-check i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.kb-check.pending i {
+  background: #f2c94c;
+}
 .opening-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

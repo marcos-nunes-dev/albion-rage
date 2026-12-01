@@ -4,7 +4,7 @@
 //
 // Timeline (seconds after the start of the fight; offsets are relative to each drop's anchor (the comp's anchorRole)):
 //   20    attack   clean, except: Archeiro aims 12 m off; Socador throws his directional E backwards
-//                  (wrong direction, hits nobody). Justiceiro's clap pulls 3 enemies. Danado kills one.
+//                  (wrong direction, hits nobody). Justiceiro's clap pulls 3 enemies. Danado kills one (Archeiro another on the third drop).
 //   55    attack   Reinolino doesn't use E; Socador lands after the anchor; Talhador inside the last
 //                  500 ms; Archeiro before the clap; Punhos eats Demon Armor reflect; Cravadinho was
 //                  knocked down just before (must not be blamed).
@@ -321,9 +321,12 @@ export function buildSimFightCaptures(gd: GameData, startTs = Date.UTC(2026, 10,
       const by = enemies[1] as Actor
       emit(drop.at - 4000, eventMessage(ev('KnockedDown'), { 0: P.int(victim.id), 2: P.int(by.id), 3: P.str(by.name) }), [victim])
     }
-    if (drop.at === SIM_DROPS.first) {
-      const victim = enemies[0] as Actor
-      const killer = get('Danado')
+    // a public battle needs people dying: Danado kills one on the first drop, Archeiro another on the third
+    const kill =
+      drop.at === SIM_DROPS.first ? { victim: 0, by: 'Danado' } : drop.at === SIM_DROPS.third ? { victim: 2, by: 'Archeiro' } : null
+    if (kill) {
+      const victim = enemies[kill.victim] as Actor
+      const killer = get(kill.by)
       emit(drop.at + 400, eventMessage(ev('KilledPlayer'), { 0: P.int(killer.id), 1: P.int(victim.id), 2: P.str(victim.name) }), [
         killer,
         victim,
