@@ -3,8 +3,13 @@
 
 import type { BattleSummary } from './report'
 
-/** A fight smaller than this is not listed (training dummies, small skirmishes). */
-export const MIN_PLAYERS = 10
+/**
+ * A fight is listed only when both sides really fought: at least this many players on EACH side dealt
+ * or took player damage (a gank of 1-2 victims, mist duos, PvE and gathering never qualify; a 5x5 does).
+ */
+export const MIN_FIGHTERS_PER_SIDE = 4
+/** Deaths (either side) the recording saw: a fight with no one dying is a skirmish. */
+export const MIN_DEATHS = 2
 
 export interface GuildLine {
   name: string
@@ -25,8 +30,24 @@ export interface PublicBattleSummary {
   protectedSessions: number
 }
 
-/** Listed only when it is a real fight: enough players and at least one drop/defense phase. */
+/** Players of each side that dealt or took player damage in the fight. */
+export function fightersOf(b: BattleSummary): { ours: number; theirs: number } {
+  let ours = 0
+  let theirs = 0
+  for (const p of b.players) {
+    if (p.metrics.damageToPlayers <= 0 && p.metrics.damageFromOpponents <= 0) continue
+    if (p.friendly) ours++
+    else theirs++
+  }
+  return { ours, theirs }
+}
+
+/**
+ * A real fight, small or large: both sides with enough fighters and people dying. The killboard check
+ * (worker) still has to confirm it before the site lists it.
+ */
 export function isRealBattle(b: BattleSummary): boolean {
-  const phases = b.engagements.reduce((n, e) => n + e.phases.length, 0)
-  return b.players.length >= MIN_PLAYERS && phases > 0
+  const { ours, theirs } = fightersOf(b)
+  const deaths = b.players.reduce((n, p) => n + p.metrics.deaths, 0)
+  return ours >= MIN_FIGHTERS_PER_SIDE && theirs >= MIN_FIGHTERS_PER_SIDE && deaths >= MIN_DEATHS
 }

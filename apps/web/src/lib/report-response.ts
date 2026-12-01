@@ -3,14 +3,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BattleReport } from '@ang/analysis'
-import { renderReport } from '@ang/report'
+import { type RenderOptions, renderReport } from '@ang/report'
 
 // The site's bundler rewrites module resolution, so the chart library is read from the app's own deps.
 let echarts: string | null = null
 const echartsSource = () => (echarts ??= readFileSync(join(process.cwd(), 'node_modules', 'echarts', 'dist', 'echarts.min.js'), 'utf8'))
 
-export function reportResponse(report: BattleReport, links: { href: string; label: string }[] = []): Response {
-  return new Response(renderReport(report, [], { echartsSource: echartsSource(), links }), {
+export function reportResponse(
+  report: BattleReport,
+  links: { href: string; label: string }[] = [],
+  seal?: RenderOptions['seal'],
+): Response {
+  return new Response(renderReport(report, [], { echartsSource: echartsSource(), links, seal }), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',

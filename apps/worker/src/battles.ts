@@ -1,6 +1,7 @@
 // Public battles: the fights of every session's report, grouped across sessions (server + map +
 // overlapping time). The same fight recorded by several sessions (allies, or both sides) is one battle
-// with one report per session. Only real battles are listed: enough players and at least one drop.
+// with one report per session. Only real fights become battles (both sides fighting, people dying), and
+// the site lists them only once the game's killboard confirms them (killboard.ts).
 // Protected sessions add their report behind a password and nothing to the public summary but counts.
 
 import { type BattleReport, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
@@ -60,6 +61,9 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
   const previous = new Set((before ?? []).map((r) => r.battle_id as string))
   const changed = [...touched.filter((id) => !previous.has(id)), ...[...previous].filter((id) => !touched.includes(id))]
   if (changed.length) await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed)
+  // new deaths to look up on the killboard: an unconfirmed battle starts its checks over
+  if (changed.length)
+    await db.from('battles').update({ verify_tries: 0, verify_at: new Date().toISOString() }).in('id', changed).is('verified_at', null)
   for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
   return touched
 }

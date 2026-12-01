@@ -47,7 +47,7 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
 | `/s/<código>` | Convite: abre o app na sessão |
 | `/baixar` | Versão atual, novidades, instalador e o passo a passo do Npcap |
 
-- Só aparecem **batalhas reais**: pelo menos 10 jogadores e uma fase de luta.
+- Só aparecem **batalhas reais**: 4+ jogadores lutando de cada lado (gank, mist e PvE ficam de fora), 2+ mortes, e **confirmadas no killboard oficial** do Albion (as mortes gravadas precisam existir lá, entre os mesmos jogadores, na mesma hora; fama oficial de 300k+). Até a confirmação, a batalha abre pelo link da sessão com o aviso "não confirmada".
 - A mesma luta gravada por várias sessões (aliados, ou os dois lados) é **uma batalha**: mesmo servidor, mesmo mapa e horários sobrepostos (±2 min).
 - **Relatório da batalha:** uma batalha é uma só, não importa quantos callers. O servidor junta as gravações de todas as sessões abertas da luta (cada gravador conta uma vez por trecho de tempo) e as calls de todos os callers do mesmo lado. O ponto de vista é o do lado com mais sessões; se o inimigo também gravou, as gravações dele aumentam a cobertura e as calls do caller dele marcam os engages que tivemos de defender.
 - **Sessão com senha:** fica fora do relatório público da batalha (os dados são dela). Tem o próprio relatório, aberto com a senha na lista "Quem gravou esta batalha"; a senha fica num cookie só daquele navegador.

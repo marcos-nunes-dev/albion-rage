@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { fightersOf, isRealBattle } from '../src/public-battle'
+import type { BattleSummary } from '../src/report'
+
+const player = (friendly: boolean, dealt: number, taken: number, deaths = 0) =>
+  ({ name: Math.random().toString(36), friendly, metrics: { damageToPlayers: dealt, damageFromOpponents: taken, deaths } }) as never
+const battle = (players: unknown[]) => ({ players }) as unknown as BattleSummary
+
+describe('real battles', () => {
+  it('lists a 5x5 with deaths', () => {
+    const b = battle([
+      ...Array.from({ length: 5 }, (_, i) => player(true, 1000, 500, i < 1 ? 1 : 0)),
+      ...Array.from({ length: 5 }, (_, i) => player(false, 800, 900, i < 2 ? 1 : 0)),
+    ])
+    expect(fightersOf(b)).toEqual({ ours: 5, theirs: 5 })
+    expect(isRealBattle(b)).toBe(true)
+  })
+
+  it('never lists a gank, PvE or a fight with nobody dying', () => {
+    // 6 gankers on 1 victim
+    const gank = battle([...Array.from({ length: 6 }, () => player(true, 900, 0)), player(false, 0, 5000, 1), player(false, 0, 3000, 1)])
+    expect(isRealBattle(gank)).toBe(false)
+    // players around who never touched the enemy (PvE, passing by)
+    const pve = battle([
+      ...Array.from({ length: 10 }, () => player(true, 0, 0, 1)),
+      ...Array.from({ length: 10 }, () => player(false, 0, 0, 1)),
+    ])
+    expect(isRealBattle(pve)).toBe(false)
+    const skirmish = battle([
+      ...Array.from({ length: 6 }, () => player(true, 900, 900)),
+      ...Array.from({ length: 6 }, () => player(false, 900, 900)),
+    ])
+    expect(isRealBattle(skirmish)).toBe(false)
+  })
+})

@@ -454,6 +454,8 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
 .theme-toggle,.top-back{border-radius:999px;font-weight:500;font-size:12.5px}
 .top-back:hover{border-color:rgb(255 255 255 / .25)}
+.top-seal{margin-left:10px;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--text-3);font:500 12px var(--font-body);letter-spacing:0;text-transform:none;white-space:nowrap}.top-seal.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 35%,transparent)}
+@media (max-width:720px){.top-seal{display:none}}
 .topbar{background:rgb(8 9 10 / .8);backdrop-filter:blur(20px);border-bottom-color:var(--grid)}
 .search input{border-radius:8px;border-color:var(--grid)}
 .search input:focus{border-color:rgb(255 255 255 / .25);box-shadow:none}

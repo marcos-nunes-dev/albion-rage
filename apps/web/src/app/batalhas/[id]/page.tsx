@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { hue } from '../../../components/ui'
 import { ZoneMap, zoneLabel } from '../../../components/visual'
-import { battle, fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
+import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { OpenReport } from './open-report'
 
 export const dynamic = 'force-dynamic'
@@ -20,7 +20,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
   const { id } = await params
   const found = await battle(id)
   if (!found) notFound()
-  const { battle: b, report } = found
+  const { battle: b, check, report } = found
   const [first, second] = b.summary.guilds
   const failed = !report.ready && report.error
 
@@ -70,6 +70,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
               <dd>{b.summary.phases}</dd>
             </div>
           </dl>
+          <KillboardCheck check={check} />
         </div>
         <div className="opening-status">
           {report.ready ? (
@@ -87,5 +88,37 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
         </div>
       </section>
     </main>
+  )
+}
+
+const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
+  listed: ['Confirmada no killboard oficial', 'As mortes gravadas batem com o killboard do Albion.'],
+  small: ['Confirmada, mas fora da lista', 'O killboard confirma a luta, mas ela foi pequena demais para a lista de batalhas.'],
+  pending: ['Aguardando o killboard oficial', 'A batalha entra na lista quando o killboard do Albion confirmar as mortes gravadas.'],
+  unconfirmed: [
+    'Não confirmada no killboard oficial',
+    'As mortes gravadas não apareceram no killboard do Albion: esta batalha fica fora da lista.',
+  ],
+}
+
+/** The seal: whether the game's own killboard confirmed this fight (made-up recordings never are). */
+function KillboardCheck({ check }: { check: BattleCheck }) {
+  const [title, text] = CHECK_TEXT[check.state]
+  const ok = check.state === 'listed' || check.state === 'small'
+  return (
+    <p className={`kb-check ${ok ? 'ok' : check.state}`}>
+      {ok ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
+          <path d="m5 12 5 5L20 7" />
+        </svg>
+      ) : (
+        <i aria-hidden="true" />
+      )}
+      <b>{title}</b>
+      <span>
+        {text}
+        {ok && check.fame ? ` Fama oficial ${fmtNumber(check.fame)} · ${fmtNumber(check.kills)} abates.` : ''}
+      </span>
+    </p>
   )
 }

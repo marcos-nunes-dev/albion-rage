@@ -55,7 +55,7 @@ export default async function Sessao({
               ))}
             </ul>
           ) : (
-            <p className="muted">Ainda sem batalha grande o bastante para a lista pública (10+ jogadores).</p>
+            <p className="muted">Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.</p>
           )}
           <p className="muted small">Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.</p>
         </div>

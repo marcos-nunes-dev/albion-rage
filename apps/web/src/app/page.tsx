@@ -107,7 +107,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
           ) : (
             <div className="empty">
               <b>Nenhuma batalha ainda</b>
-              <p>Elas aparecem aqui quando alguém grava uma luta com o app. Só entram batalhas de verdade: 10 jogadores ou mais.</p>
+              <p>
+                Elas aparecem aqui quando alguém grava uma luta com o app. Só entram lutas de verdade, confirmadas no killboard oficial do
+                Albion.
+              </p>
             </div>
           )}
         </div>

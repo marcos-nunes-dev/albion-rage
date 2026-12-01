@@ -9,6 +9,7 @@ import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
 import { refreshAfterDeletes } from './battles'
 import { loadComps } from './comps'
+import { verifyBattles } from './killboard'
 
 const POLL_MS = 15_000
 
@@ -38,6 +39,17 @@ async function main() {
           b.error
             ? `batalha ${b.battleId}: ERRO ${b.error}`
             : `batalha ${b.battleId}: relatório único com ${b.sessions} sessão(ões), ${b.recordings} gravações · lado ${b.side.join(', ') || '?'}`,
+        )
+      }
+      for (const k of await verifyBattles(db)) {
+        const v = k.v
+        console.log(
+          `batalha ${k.battleId}: killboard ${v.confirmed}/${v.checked} mortes confirmadas, ${v.battles.length} batalha(s) oficial(is), fama ${v.fame}` +
+            (v.verified
+              ? v.relevant
+                ? ' · listada'
+                : ` · fora da lista (${v.reason})`
+              : ` · ${v.reason}${k.final ? ' (desistindo)' : ', nova tentativa depois'}`),
         )
       }
       const refreshed = await refreshAfterDeletes(db)

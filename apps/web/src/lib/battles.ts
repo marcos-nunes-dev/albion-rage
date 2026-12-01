@@ -13,6 +13,15 @@ export interface BattleRow {
   summary: PublicBattleSummary
 }
 
+/** What the game's killboard said about a battle (killboard.ts in the worker). */
+export interface BattleCheck {
+  /** confirmed: the killboard has its deaths; listed: and the fight was big enough for the site's list. */
+  state: 'listed' | 'small' | 'pending' | 'unconfirmed'
+  /** Official fame and kills of the fight (all its official battles). */
+  fame: number
+  kills: number
+}
+
 export interface BattleSessionRow {
   id: string
   comp: string
@@ -71,7 +80,8 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   total: number
 }> {
   const page = Math.min(Math.max(0, requested), MAX_PAGE)
-  let query = publicClient().from('battles').select('id, cluster, start_at, end_at, summary', { count: 'exact' })
+  // only battles the game's killboard confirmed and that were real fights (the worker decides)
+  let query = publicClient().from('battles').select('id, cluster, start_at, end_at, summary', { count: 'exact' }).eq('listed', true)
   if (sort === 'players') query = query.order('players', { ascending: false })
   if (sort === 'kills') query = query.order('kills', { ascending: false })
   query = query.order('start_at', { ascending: false }).range(page * size, page * size + size - 1)
@@ -87,13 +97,18 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   return { battles: rows, more: (page + 1) * size < total, total }
 }
 
-export async function battle(
-  id: string,
-): Promise<{ battle: BattleRow; sessions: BattleSessionRow[]; report: { ready: boolean; error: string | null } } | null> {
+export async function battle(id: string): Promise<{
+  battle: BattleRow
+  check: BattleCheck
+  sessions: BattleSessionRow[]
+  report: { ready: boolean; error: string | null }
+} | null> {
   const db = publicClient()
   const { data: b } = await db
     .from('battles')
-    .select('id, cluster, start_at, end_at, summary, report_error, report_at, has_report:report->>format')
+    .select(
+      'id, cluster, start_at, end_at, summary, report_error, report_at, has_report:report->>format, listed, verified_at, verify_at, verification',
+    )
     .eq('id', id)
     .maybeSingle()
   if (!b) return null
@@ -129,8 +144,15 @@ export async function battle(
         ]
       : []
   })
+  const v = (b.verification ?? {}) as { fame?: number; kills?: number }
+  const check: BattleCheck = {
+    state: b.listed ? 'listed' : b.verified_at ? 'small' : b.verify_at ? 'pending' : 'unconfirmed',
+    fame: typeof v.fame === 'number' ? v.fame : 0,
+    kills: typeof v.kills === 'number' ? v.kills : 0,
+  }
   return {
     battle: { id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) },
+    check,
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
     report: { ready: !!b.has_report, error: (b.report_error as string | null) ?? null },
   }
