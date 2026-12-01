@@ -93,6 +93,14 @@ export interface SlotBreakdown {
   hits: number
 }
 
+/** One fact about the player: something to work on, something done well, or context. */
+export interface BreakdownNote {
+  tone: 'good' | 'warn' | 'bad' | 'info'
+  text: string
+  /** Seconds from the battle start the fact points at (the timeline jumps there). */
+  at?: number
+}
+
 export interface PlayerBreakdown {
   role: WeaponRole
   /** 'app': exact (the player recorded); 'estimate': seen through the recorders, cooldowns from spells.xml. */
@@ -141,8 +149,8 @@ export interface PlayerBreakdown {
   quietPhases: { quiet: number; of: number }
   /** Output per minute ranked among the same role in this fight (damage, healing or CC). */
   rank: { metric: 'damage' | 'healing' | 'cc'; perMin: number; place: number; of: number } | null
-  /** Plain facts, most useful first. */
-  notes: string[]
+  /** Plain facts, most useful first, each with its tone and, when it points at a moment, the second. */
+  notes: BreakdownNote[]
 }
 
 /** When the two sides were actually fighting (ms on the battle clock). */
@@ -682,8 +690,9 @@ const ROLE_GROUP: Record<WeaponRole, string> = { Cura: 'curandeiros', Dano: 'DPS
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
-function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): string[] {
-  const notes: string[] = []
+function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): BreakdownNote[] {
+  const notes: BreakdownNote[] = []
+  const add = (tone: BreakdownNote['tone'], text: string, at?: number) => notes.push(at == null ? { tone, text } : { tone, text, at })
   const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? gd.spellLabel(s.spell) : '?'})`
   const t = b.totals
 
@@ -698,63 +707,79 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): strin
     ]
       .filter(Boolean)
       .join(', ')
-    notes.push(
+    const share = d.good / d.graded
+    add(
+      share >= 0.7 ? 'good' : share >= 0.5 ? 'info' : 'warn',
       `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
     )
   }
   // the role's job in enemy engages
   const he = b.healedEngages
   if (he?.of)
-    notes.push(
+    add(
+      he.healed / he.of >= 0.8 ? 'good' : 'warn',
       `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: curou em ${he.healed} de ${he.of}${he.healed ? ` (média ${k(he.average)} por engage)` : ''}.`,
     )
   const st = b.stops
-  if (st && (st.did || st.could) && (b.role === 'Tanque / engage' || b.role === 'Suporte'))
-    notes.push(
-      `Engages inimigos: parou ${st.did}×${st.could ? `; em ${st.could} tinha CC pronto e quem abria no alcance e não usou` : ''}.`,
-    )
+  if (st && (st.did || st.could) && (b.role === 'Tanque / engage' || b.role === 'Suporte')) {
+    if (st.did) add('good', `Parou ${st.did} engage${st.did > 1 ? 's' : ''} inimigo${st.did > 1 ? 's' : ''} com CC.`)
+    if (st.could)
+      add(
+        'warn',
+        `Em ${st.could} engage${st.could > 1 ? 's' : ''} inimigo${st.could > 1 ? 's' : ''} tinha CC pronto e quem abria no alcance, e não usou.`,
+      )
+  }
   // deaths and low health: what was ready
   for (const x of b.deaths)
-    notes.push(
-      x.ready.length
-        ? `Morreu aos ${clock(x.t)} com ${x.ready.map((key) => SLOT_WORD[key] ?? key).join(', ')} pront${x.ready.length > 1 ? 'os' : 'o'}.`
-        : `Morreu aos ${clock(x.t)} com as defensivas em recarga.`,
-    )
-  for (const x of b.lowHealth.slice(0, 2)) notes.push(`Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`)
+    x.ready.length
+      ? add(
+          'bad',
+          `Morreu aos ${clock(x.t)} com ${x.ready.map((key) => SLOT_WORD[key] ?? key).join(', ')} pront${x.ready.length > 1 ? 'os' : 'o'}.`,
+          x.t,
+        )
+      : add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
+  for (const x of b.lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
   if (b.lowHealth.length > 2)
-    notes.push(`E mais ${b.lowHealth.length - 2} vez${b.lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
-  if (b.engages.hit >= 3 && b.engages.reacted / b.engages.hit < 0.5)
-    notes.push(`Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)
+    add('warn', `E mais ${b.lowHealth.length - 2} vez${b.lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
+  if (b.engages.hit >= 3)
+    b.engages.reacted / b.engages.hit < 0.5
+      ? add('warn', `Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)
+      : add('good', `Reagiu (defensiva, poção ou bota) em ${b.engages.reacted} dos ${b.engages.hit} engages inimigos em que foi atingido.`)
   // weapon skills: long stretches ready, and the same weapon's rhythm
   for (const s of b.slots) {
     if (s.situational || s.held || s.idleS < (s.healing > s.damage ? 30 : 20)) continue
     const longest = s.idle.reduce((m, x) => (x[1] - x[0] > m[1] - m[0] ? x : m), [0, 0] as Span)
     const heals = s.healing > s.damage
-    notes.push(
+    add(
+      'warn',
       `${name(s)} ficou pronta e parada por trechos de 8 s ou mais ${heals ? 'enquanto os aliados tomavam muito dano' : 'em contato com o inimigo'}: ${s.idleS} s no total (maior ${Math.round(longest[1] - longest[0])} s, aos ${clock(longest[0])}).`,
+      longest[0],
     )
   }
   for (const s of b.slots) {
     const peers = s.peers
     if (!peers || s.perMin >= peers.median * 0.6 || peers.median < 0.5) continue
-    notes.push(
+    add(
+      'warn',
       `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
     )
   }
   // role context
   if (b.role === 'Cura') {
     const over = t.overheal / Math.max(1, t.healing + t.overheal)
-    if (over >= 0.4) notes.push(`${Math.round(over * 100)}% da cura foi overheal: muita cura caiu em quem já estava cheio.`)
+    if (over >= 0.4) add('warn', `${Math.round(over * 100)}% da cura foi overheal: muita cura caiu em quem já estava cheio.`)
   }
-  const r = b.rank
-  if (r)
-    notes.push(
-      `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${ROLE_GROUP[b.role]}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
-    )
   const q = b.quietPhases
   if (q.quiet >= 3 && q.quiet / Math.max(1, q.of) >= 0.25)
-    notes.push(
+    add(
+      'warn',
       `Sem nenhuma skill ou acerto em ${q.quiet} de ${q.of} drops e engages em que estava vivo e à vista: pode estar reposicionando, mas vale conferir.`,
+    )
+  const r = b.rank
+  if (r)
+    add(
+      r.place <= Math.ceil(r.of / 3) ? 'good' : 'info',
+      `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${ROLE_GROUP[b.role]}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
     )
   // what was used, for reference
   const potion = b.slots.find((s) => s.key === '1')
@@ -765,7 +790,7 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): strin
     boots && `bota ${boots.uses.length}×`,
     cape?.uses.length && `capa ${cape.uses.length} ativaç${cape.uses.length > 1 ? 'ões' : 'ão'}`,
   ].filter(Boolean)
-  if (used.length) notes.push(`Na luta: ${used.join(' · ')}.`)
-  if (b.source === 'estimate') notes.push('Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
+  if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
+  if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
   return notes
 }
