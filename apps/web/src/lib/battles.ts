@@ -133,3 +133,35 @@ export const fmtDuration = (seconds: number) => {
 }
 
 export const fmtNumber = (n: number | null | undefined) => (n ? n.toLocaleString('pt-BR') : '—')
+
+/** "há 3 min", "há 2 h", "há 4 dias" (server time; a battle page is never cached). */
+export function fmtAgo(iso: string): string {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000)
+  if (s < 90) return 'agora há pouco'
+  if (s < 3600) return `há ${Math.round(s / 60)} min`
+  if (s < 86_400) return `há ${Math.round(s / 3600)} h`
+  const d = Math.round(s / 86_400)
+  return d === 1 ? 'ontem' : `há ${d} dias`
+}
+
+export interface SiteStats {
+  battles: number
+  players: number
+  kills: number
+  hours: number
+  lastAt: string | null
+}
+
+/** Totals over the public battles (the listing's numbers; protected sessions count in the summaries too). */
+export async function siteStats(): Promise<SiteStats> {
+  const { data } = await publicClient().from('battles').select('start_at, summary').order('start_at', { ascending: false }).limit(5000)
+  const rows = data ?? []
+  const stats: SiteStats = { battles: rows.length, players: 0, kills: 0, hours: 0, lastAt: rows[0]?.start_at ?? null }
+  for (const r of rows) {
+    const s = summaryOf(r.summary)
+    stats.players += s.players
+    stats.kills += s.kills
+    stats.hours += s.durationSeconds / 3600
+  }
+  return stats
+}

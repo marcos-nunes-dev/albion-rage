@@ -1,6 +1,40 @@
+import type { Metadata } from 'next'
+import { Logo } from '../../components/ui'
+import { fmtDate } from '../../lib/battles'
 import { publicClient } from '../../lib/supabase'
 
 export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Baixar o app' }
+
+const STEPS: [string, string][] = [
+  ['Instale o Npcap', 'O leitor de rede que o Windows não traz. Use as opções padrão do instalador.'],
+  ['Instale o Albion Rage', 'Se o Windows avisar "editor desconhecido": Mais informações → Executar assim mesmo.'],
+  ['Entre com o Discord', 'Uma vez só. É com essa conta que você entra nas sessões do caller.'],
+  ['Abra e jogue', 'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga.'],
+]
+
+const FEATURES: [string, string][] = [
+  ['Captura passiva', 'Só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion.'],
+  ['Sessão do caller', 'Um link do caller coloca todo mundo na mesma sessão, com papéis e sinal de drop.'],
+  ['Envio automático', 'As gravações sobem no fim de cada luta. Caiu a internet? Elas esperam e sobem depois.'],
+  ['Atualiza sozinho', 'Quando sai uma versão nova, o app avisa e se atualiza com um clique.'],
+]
+
+const FAQ: [string, string][] = [
+  [
+    'É seguro? Pode dar ban?',
+    'O app não lê a memória do jogo, não injeta nada, não envia pacotes e não automatiza nada: ele só escuta o tráfego de rede, do mesmo jeito que os damage meters e as ferramentas de mercado da comunidade.',
+  ],
+  [
+    'Funciona com ExitLag, NoPing ou VPN?',
+    'Não durante as lutas: eles passam o tráfego por um túnel que o app não consegue ler. Desligue para gravar.',
+  ],
+  [
+    'O que é enviado para o servidor?',
+    'Só os eventos da luta decodificados (dano, cura, skills, mortes) dos trechos em que você estava numa sessão. Nada do seu PC além disso.',
+  ],
+  ['Preciso deixar aberto o tempo todo?', 'Só enquanto joga. Ele fica quietinho e grava quando há combate; o envio é automático.'],
+]
 
 export default async function Baixar() {
   const db = publicClient()
@@ -8,43 +42,80 @@ export default async function Baixar() {
 
   return (
     <main>
-      <section className="hero">
-        <div>
-          <p className="eyebrow">Windows · versão {v?.latest ?? '—'}</p>
-          <h1>Baixar o Albion Rage</h1>
-          <p className="lead">
-            Instale, entre com o Discord e deixe aberto enquanto joga. O app grava sozinho, entra na sessão do caller e envia as lutas no
-            fim de cada combate. Quando sair uma versão nova, ele avisa e se atualiza com um clique.
-          </p>
-          {v?.notes ? <p className="muted">Novidades: {v.notes}</p> : null}
+      <section className="wrap hero hero-s">
+        <h1 className="blur-in">
+          Grave suas lutas.
+          <br />
+          <span>Entenda cada drop.</span>
+        </h1>
+        <div className="hero-row blur-in d1">
+          <p className="lead">Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.</p>
+        </div>
+      </section>
+
+      <section className="wrap dl blur-in d2">
+        <div className="window dl-card">
+          <div className="app-id">
+            <span className="app-icon" aria-hidden="true">
+              <Logo size={26} />
+            </span>
+            <div>
+              <b>Albion Rage para Windows</b>
+              <span className="mono muted">v{v?.latest ?? '—'} · Windows 10 e 11</span>
+            </div>
+          </div>
           <div className="actions">
             {v?.download_url ? (
-              <a className="btn btn-primary btn-l" href={v.download_url}>
+              <a className="btn btn-light" href={v.download_url}>
                 Baixar instalador
               </a>
             ) : (
               <span className="pill tone-warn">Instalador ainda não publicado</span>
             )}
-            <a className="btn btn-ghost btn-l" href="https://npcap.com/#download" target="_blank" rel="noreferrer">
-              Npcap (necessário)
+            <a className="btn btn-dark" href="https://npcap.com/#download" target="_blank" rel="noreferrer">
+              Npcap (necessário) ↗
             </a>
           </div>
+          {v?.notes ? (
+            <div className="dl-notes">
+              <span className="mono">Novidades{v.updated_at ? ` · ${fmtDate(v.updated_at)}` : ''}</span>
+              <p>{v.notes}</p>
+            </div>
+          ) : null}
         </div>
         <ol className="steps">
-          <li>
-            <b>Instale o Npcap</b> com as opções padrão (o leitor de rede que o Windows não traz).
-          </li>
-          <li>
-            <b>Instale o Albion Rage</b>. Se o Windows avisar &quot;editor desconhecido&quot;, clique em &quot;Mais informações&quot; →
-            &quot;Executar assim mesmo&quot;.
-          </li>
-          <li>
-            <b>Desligue ExitLag/VPN</b> durante as lutas: eles escondem o tráfego do jogo.
-          </li>
-          <li>
-            <b>Abra o app e entre no jogo.</b> Ele detecta seu personagem e sua guilda sozinho.
-          </li>
+          {STEPS.map(([t, d], i) => (
+            <li key={t}>
+              <span className="mono">0{i + 1}</span>
+              <div>
+                <b>{t}</b>
+                <p>{d}</p>
+              </div>
+            </li>
+          ))}
         </ol>
+      </section>
+
+      <section className="wrap cols4 reveal">
+        {FEATURES.map(([t, d], i) => (
+          <div key={t}>
+            <span className="fig-label">0.{i + 1}</span>
+            <h3>{t}</h3>
+            <p>{d}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="wrap split reveal">
+        <h2>Perguntas</h2>
+        <div className="faq">
+          {FAQ.map(([q, a]) => (
+            <details key={q}>
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
       </section>
     </main>
   )

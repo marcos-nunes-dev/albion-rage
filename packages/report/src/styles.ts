@@ -64,6 +64,7 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .phase-time .badge{margin-left:8px;vertical-align:middle}
 .filter-empty{margin:0;padding:16px 10px;color:var(--text-3);font-size:14px}
 .brand-home{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:none}
+.top-back{margin-left:14px;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--text-2);font:600 12px var(--font-body);letter-spacing:0;text-transform:none;text-decoration:none;transition:color .15s,border-color .15s,background .15s}.top-back:hover{color:var(--text);border-color:var(--accent);background:var(--surface-2)}
 .top-link{color:var(--text-2);text-decoration:none;font-weight:500;letter-spacing:.04em}.top-link:hover{color:var(--text)}
 .theme-toggle:focus-visible,.phase>summary:focus-visible,.sortable th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
