@@ -34,6 +34,7 @@ const kite: Comp = parseComp({
   },
 })
 let comps: CompEntry[] = [
+  { name: 'ZvZ genérica', source: 'template', comp: { ...structuredClone(kite), name: 'ZvZ genérica' } },
   { name: 'Kite SLICED', source: 'template', comp: kite },
   { name: 'Brawl da guilda', source: 'mine', comp: { ...structuredClone(kite), name: 'Brawl da guilda' } },
 ]
