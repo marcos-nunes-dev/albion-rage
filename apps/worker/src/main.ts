@@ -44,12 +44,12 @@ async function main() {
       for (const k of await verifyBattles(db)) {
         const v = k.v
         console.log(
-          `batalha ${k.battleId}: killboard ${v.confirmed}/${v.checked} mortes confirmadas, ${v.battles.length} batalha(s) oficial(is), fama ${v.fame}` +
+          `batalha ${k.battleId}: killboard ${v.confirmed}/${v.checked} mortes confirmadas, ${v.battles.length} batalha(s) oficial(is)${v.byGuild ? ` (${v.byGuild} pelas guildas)` : ''}, fama ${v.fame}` +
             (v.verified
               ? v.relevant
-                ? ' · listada'
+                ? ' · confirmada'
                 : ` · fora da lista (${v.reason})`
-              : ` · ${v.reason}${k.final ? ' (desistindo)' : ', nova tentativa depois'}`),
+              : ` · ${v.reason}${k.final ? ' · desistindo, fora da lista' : ', nova tentativa depois'}`),
         )
       }
       const refreshed = await refreshAfterDeletes(db)

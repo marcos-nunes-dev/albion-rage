@@ -1489,6 +1489,16 @@ main.page {
   font-size: 0.5em;
   color: var(--text-3);
 }
+.brow-where .unconfirmed {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
 .kb-check {
   display: flex;
   flex-wrap: wrap;

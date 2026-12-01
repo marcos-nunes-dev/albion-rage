@@ -40,7 +40,14 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
         <ZoneMap cluster={b.cluster} />
         <span className="brow-where">
           <b>{zoneLabel(b.cluster)}</b>
-          <small>{clock ? fmtTime(b.startAt) : fmtAgo(b.startAt)}</small>
+          <small>
+            {clock ? fmtTime(b.startAt) : fmtAgo(b.startAt)}
+            {b.confirmed ? null : (
+              <em className="unconfirmed" title="O killboard oficial do Albion ainda não mostrou esta luta (costuma levar horas).">
+                não confirmada
+              </em>
+            )}
+          </small>
         </span>
         <span className="brow-guilds">
           {guilds.length ? (

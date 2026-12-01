@@ -44,7 +44,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
         <p className="muted">
           {total.toLocaleString('pt-BR')} {total === 1 ? 'batalha' : 'batalhas'}
           {q ? ` com "${q}"` : ''}
-          {min ? ` de ${min}+ jogadores` : ''} · todas confirmadas no killboard oficial do Albion
+          {min ? ` de ${min}+ jogadores` : ''} · conferidas no killboard oficial do Albion
         </p>
       </header>
       <div className="window">
