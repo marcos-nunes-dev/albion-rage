@@ -2,7 +2,7 @@
 // the update banner, the toast and the blocking "update required" screen.
 
 import { BRAND, logoSvg } from '@ang/brand'
-import { alert, button, progress } from '../lib/components'
+import { alert, armed, armKey, button, progress } from '../lib/components'
 import { esc, join, when } from '../lib/html'
 import { type IconName, icon } from '../lib/icons'
 import { CAPTURE_STATUS, type Ctx, type Page } from '../state'
@@ -56,7 +56,12 @@ function account({ s }: Ctx): string {
     : `<span class="avatar-fallback">${esc(s.account.name.slice(0, 1).toUpperCase())}</span>`
   return `<div class="rail-account" title="${esc(s.account.name)}">
     ${avatar}
-    <button type="button" class="rail-signout" data-act="sign-out" title="Sair da conta" aria-label="Sair da conta">${icon('logout', 16)}</button>
+    ${(() => {
+      // armed by a first click (actions.ts confirmTwice): highlighted until the second click
+      const on = (armed.get(armKey('sign-out', [])) ?? 0) > Date.now()
+      const tip = on ? 'Clique de novo para sair' : 'Sair da conta'
+      return `<button type="button" class="rail-signout${on ? ' armed' : ''}" data-act="sign-out" title="${tip}" aria-label="${tip}">${icon('logout', 16)}</button>`
+    })()}
   </div>`
 }
 
