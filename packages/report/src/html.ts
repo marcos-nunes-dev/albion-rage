@@ -19,6 +19,7 @@ import { logoSvg } from '@ang/brand'
 
 // the site's fonts (the report matches the site)
 const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;700&display=swap'
+
 import { CLIENT_JS } from './client'
 import { clock, date, duration, esc, json, signed } from './format'
 import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, EFFECT_LABELS, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
