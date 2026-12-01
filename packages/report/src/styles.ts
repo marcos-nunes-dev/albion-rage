@@ -356,6 +356,44 @@ tr.pick-hidden{display:none}
   .phase>summary>.ring,.ring-spacer{grid-area:ring}
   .topbar{flex-wrap:wrap;row-gap:10px}.finder{order:3;flex-basis:100%;margin:0;justify-content:flex-start;flex-wrap:wrap}.search{flex:1 1 220px}
 }
-@media (max-width:720px){.used.off{color:var(--warn)}
+@media (max-width:720px){.used.off{color:var(--warn)}}
 .embedded .topbar .brand{display:none}
+
+/* The site's look (linear.app style): near-black, hairline borders, Inter, sentence-case labels,
+   red only where it means something. Overrides the brand defaults above; the charts keep their colors. */
+:root{
+  --font-display:'Inter','Segoe UI',system-ui,sans-serif;
+  --font-body:'Inter','Segoe UI',system-ui,sans-serif;
+  --bg:#08090a;--bg-2:#0d0e10;--surface:#101113;--surface-2:#16171a;
+  --line:rgb(255 255 255 / .09);--grid:rgb(255 255 255 / .06);
+  --text:#f7f8f8;--text-2:#d0d6e0;--text-3:#8a8f98;
+  --accent:#ff5470;
+}
+:root[data-theme="light"]{--font-display:'Inter','Segoe UI',system-ui,sans-serif;--font-body:'Inter','Segoe UI',system-ui,sans-serif}
+body{background:var(--bg);font-feature-settings:"cv01","ss03";-webkit-font-smoothing:antialiased}
+.mono{font-family:'JetBrains Mono',ui-monospace,"Cascadia Mono",Consolas,monospace}
+h1{font-weight:600;letter-spacing:-.03em}
+h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
+.legend{text-transform:none;letter-spacing:normal;font-weight:500;font-size:11.5px}
+.brand,.eyebrow,.team-label,.kpi-label,.tab,th,.versus-table thead th,.grid-table th,.kind-tag,.ps-label,.label,
+.panel-inset figcaption,.enemy-attack>summary,.phase-part,.role-label,.conf,.theme-toggle,.finder-count{text-transform:none;letter-spacing:normal}
+.brand{font-size:15px;font-weight:600;letter-spacing:-.01em}.brand-sub{color:inherit}
+.eyebrow{color:var(--text-3);font-weight:500;font-size:13px}
+.team-label,.kpi-label,.ps-label,.label,th,.versus-table thead th,.grid-table th,.role-label{font-weight:500;font-size:12px;color:var(--text-3)}
+.tab{font-weight:500;font-size:13.5px}
+.tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
+.theme-toggle,.top-back{border-radius:999px;font-weight:500;font-size:12.5px}
+.top-back:hover{border-color:rgb(255 255 255 / .25)}
+.topbar{background:rgb(8 9 10 / .8);backdrop-filter:blur(20px);border-bottom-color:var(--grid)}
+.search input{border-radius:8px;border-color:var(--grid)}
+.search input:focus{border-color:rgb(255 255 255 / .25);box-shadow:none}
+.toggle input:checked{background:var(--text)}
+.chip-btn[aria-pressed="true"]{background:#e6e6e6;color:#08090a}.chip-btn[aria-pressed="true"] span{color:#08090a;opacity:.55}
+.matchup-band{background:linear-gradient(180deg,rgb(255 255 255 / .035),rgb(255 255 255 / .01) 40%),var(--bg-2);
+  box-shadow:0 0 0 1px rgb(0 0 0 / .4),0 40px 80px -30px rgb(0 0 0 / .8)}
+.matchup-band::before{content:"";position:absolute;top:0;left:15%;right:15%;height:1px;background:linear-gradient(90deg,transparent,rgb(255 255 255 / .35),transparent)}
+.team-name{font-weight:600;letter-spacing:-.03em;font-size:clamp(26px,3.2vw,40px)}
+.vs-badge{width:44px;height:44px;background:var(--line);padding:1px}
+.vs-badge span{font:500 13px var(--font-body);letter-spacing:0;color:var(--text-3)}
+.guild-n{font:500 11.5px 'JetBrains Mono',ui-monospace,monospace;color:var(--text-2)}
 `
