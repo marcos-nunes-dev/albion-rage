@@ -15,7 +15,10 @@ import {
   type SingleFall,
   WEAPON_ROLES,
 } from '@ang/analysis'
-import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
+import { logoSvg } from '@ang/brand'
+
+// the site's fonts (the report matches the site)
+const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;700&display=swap'
 import { CLIENT_JS } from './client'
 import { clock, date, duration, esc, json, signed } from './format'
 import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, EFFECT_LABELS, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
@@ -164,7 +167,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 <title>${esc(report.comp)} · Albion Rage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="${GOOGLE_FONTS_URL}" rel="stylesheet">
+<link href="${FONTS_URL}" rel="stylesheet">
 <style>${CSS}</style>
 </head>
 <body>
