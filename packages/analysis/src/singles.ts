@@ -1,7 +1,8 @@
-// Falls outside any drop: a death or knockdown (ours, or an enemy we brought down) that no attack or
-// defense phase explains (a pick, a straggler caught, a 1v1 between drops). Each one gets the story the
-// phases tell: who did the damage and with what, in which order, the CC, the help the player got and
-// what they used themselves, in the seconds before they went down.
+// Every fall of the fight: a death or knockdown (ours, or an enemy we brought down), each with the story
+// the phases tell: who did the damage and with what, in which order, the CC, the help the player got and
+// what they used themselves, in the seconds before they went down. Each one says the phase it happened
+// in (a drop, an engage of theirs), or none (a pick, a straggler caught, a 1v1 between drops): the
+// Eventos tab lists them all, and in a brawl, where there are no drops to explain them, they are the story.
 
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
@@ -65,10 +66,20 @@ export interface SingleFall {
   help: { name: string; healing: number; spells: { spell: string; amount: number; count: number }[] }[]
   /** Their own skills, in order (ms relative to the fall). */
   own: { offsetMs: number; spell: string }[]
+  /** The phase it happened in (index in the fight's phases, in order), null outside every phase. Absent in older reports (all outside). */
+  phase?: number | null
 }
 
 export function singleFalls(world: World, gd: GameData, phases: Phase[], at: (t: number) => string): SingleFall[] {
-  const inPhase = (t: number) => phases.some((p) => t >= p.start - PHASE_BEFORE_MS && t <= p.end + PHASE_AFTER_MS)
+  // the phase a fall belongs to: the one whose window holds it, the closest start when several do
+  const phaseOf = (t: number) => {
+    let best = -1
+    phases.forEach((p, i) => {
+      if (t < p.start - PHASE_BEFORE_MS || t > p.end + PHASE_AFTER_MS) return
+      if (best < 0 || Math.abs(t - p.start) < Math.abs(t - (phases[best] as Phase).start)) best = i
+    })
+    return best < 0 ? null : best
+  }
   const out: SingleFall[] = []
   for (const m of world.marks) {
     if (m.type !== 'death' && m.type !== 'knockdown') continue
@@ -77,8 +88,7 @@ export function singleFalls(world: World, gd: GameData, phases: Phase[], at: (t:
     if (!victim) continue
     // enemies falling to a third party are not our fight
     if (!victim.friendly && !by?.friendly) continue
-    if (inPhase(m.t)) continue
-    out.push(story(world, gd, victim, by, m.t, m.type, at, out.length))
+    out.push({ ...story(world, gd, victim, by, m.t, m.type, at, out.length), phase: phaseOf(m.t) })
   }
   return out
 }

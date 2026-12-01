@@ -402,6 +402,16 @@ tr.pick-hidden{display:none}
 @media (max-width:720px){.mode-bar{width:100%}.mode-seg{width:100%}.mode-seg .chip-btn{flex:1;padding:0 8px}.fm-mode{display:none}}
 .brawl-warn{margin:0 0 12px}
 .brawl-small{margin:10px 2px 0}
+/* Eventos: where each fall happened, and the filters */
+.ev-filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.ev-hidden{display:none!important}
+.ev-ctx{display:inline-flex;align-items:center;height:20px;margin-left:8px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--text-3);font:500 11px var(--font-body);letter-spacing:0;text-transform:none;white-space:nowrap;cursor:help;vertical-align:1px}
+button.ev-ctx{cursor:pointer;color:var(--text-2)}
+button.ev-ctx:hover{color:var(--text);border-color:var(--text-3)}
+.ev-ctx.ctx-defense,.ev-ctx.ctx-trade{border-color:color-mix(in srgb,#ec835a 45%,transparent)}
+.ev-ctx.ctx-attack,.ev-ctx.ctx-counter{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+/* without a count our "drops" are not shown: their tag would lead nowhere */
+section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="brawl"] .ev-ctx.ctx-counter{display:none}
 .control-table tr.cc-kind th{padding-left:22px;font-weight:500;color:var(--text-2)}
 .brawl-group{margin:22px 0 10px;font-size:16px;font-weight:600;letter-spacing:-.01em}.brawl-group:first-child{margin-top:0}
 .brawl-sub{display:flex;align-items:center;margin:18px 0 8px;font-size:13.5px;font-weight:600}

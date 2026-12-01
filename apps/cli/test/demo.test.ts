@@ -147,4 +147,11 @@ describe('caller calls', () => {
     expect(html).toContain('data-mode-bar')
     expect(html).toContain('data-view="brawl"')
   })
+
+  it('lists every fall in Eventos, saying the phase it fell in', () => {
+    // Danado's kill lands inside the first drop: an event now, tagged with that drop
+    const kill = (battle.singles ?? []).find((s) => s.victim === 'Inimigo01' && s.type === 'death')
+    expect(kill?.phase).not.toBeNull()
+    expect(phases[kill?.phase as number]?.attack).toBeTruthy()
+  })
 })

@@ -120,7 +120,7 @@ export const CLIENT_JS = String.raw`
       const what = f.ours ? (f.type === 'death' ? 'morreu' : 'derrubado') : f.type === 'death' ? 'abatido' : 'derrubado';
       return card(battle.gear || {}, f.victim, null, [
         '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + '</span> às ' + h(f.clock) + (f.by ? ' · por <b>' + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
-        p ? 'em ' + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : '<span style="color:' + t.warn + '">fora de qualquer drop</span> · clique para ver o que aconteceu',
+        p ? 'em ' + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : (brawlMode ? 'clique para ver o que aconteceu' : '<span style="color:' + t.warn + '">fora de qualquer drop</span> · clique para ver o que aconteceu'),
       ], f.victimGuild);
     };
     const deaths = battle.falls.filter((f) => f.ours);
@@ -2053,6 +2053,11 @@ export const CLIENT_JS = String.raw`
     // mixed: who brawled leaves the drop tables (they were never in the count)
     const brawlers = new Set(battle.players.filter((p) => p.friendly && lensOf(battle, p.name) === 'brawl').map((p) => p.key));
     for (const tr of section.querySelectorAll('.attack-tables tr[data-player]')) tr.classList.toggle('mode-hidden', mode === 'mixed' && brawlers.has(tr.dataset.player));
+    // with a count the events open on the falls outside every phase, when there are any (the phases tell the
+    // rest); without one, on all
+    const evGroup = section.querySelector('.ev-filters');
+    const outside = section.querySelectorAll('details.kind-single[data-ctx="out"]').length;
+    if (evGroup && !evGroup.dataset.touched) filterEvents(evGroup, mode === 'count' && outside ? 'out' : '');
     const current = section.querySelector('.tab[aria-selected="true"]');
     if (current && current.hidden) showTab(document.getElementById(section.querySelector('.tab').getAttribute('aria-controls')));
     applyRange(section, ranges.get(battle.id) || null);
@@ -2131,12 +2136,12 @@ export const CLIENT_JS = String.raw`
     }
     // phases of the stretch only (a phase overlapping it counts)
     let shown = 0;
-    for (const d of section.querySelectorAll('details.phase')) {
+    for (const d of section.querySelectorAll('details.phase:not(.kind-single)')) {
       const out = !inRange(range, Number(d.dataset.start), Number(d.dataset.end));
       d.classList.toggle('range-hidden', out);
       if (!out && !d.classList.contains('mode-hidden')) shown++;
     }
-    const counts = { phases: shown, players: players.length };
+    const counts = { phases: shown, players: players.length, events: section.querySelectorAll('details.kind-single').length };
     for (const c of section.querySelectorAll('[data-count]')) c.textContent = counts[c.dataset.count];
     const empty = section.querySelector('[data-range-empty]');
     if (empty) empty.hidden = shown > 0;
@@ -2209,6 +2214,28 @@ export const CLIENT_JS = String.raw`
       }
     });
   }
+
+  // Eventos: filter chips (all, our deaths, our kills, outside every phase) and the link to the phase
+  function filterEvents(group, kind) {
+    for (const b of group.querySelectorAll('[data-ev]')) b.setAttribute('aria-pressed', b.dataset.ev === kind ? 'true' : 'false');
+    for (const d of group.parentElement.querySelectorAll('details.kind-single')) {
+      const show = !kind || (kind === 'ours' ? d.dataset.ours === '1' : kind === 'kills' ? d.dataset.ours === '0' : d.dataset.ctx === 'out');
+      d.classList.toggle('ev-hidden', !show);
+    }
+  }
+  for (const group of document.querySelectorAll('.ev-filters')) {
+    for (const btn of group.querySelectorAll('[data-ev]')) btn.addEventListener('click', () => {
+      group.dataset.touched = '1';
+      filterEvents(group, btn.dataset.ev);
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest && e.target.closest('[data-open-phase]');
+    if (!link) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openPhase(link.dataset.openPhase);
+  }, true);
 
   // Charts inside collapsed phases are drawn when opened.
   for (const d of document.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
