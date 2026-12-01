@@ -1,0 +1,298 @@
+// Fight styles: with a count (the caller counts, the team drops together: each drop is judged) or without
+// one (brawl: the team goes in and hits the softest targets until they fall: judged by pressure, focus and
+// presence). Big fights mix both (a brawl front, a bomb squad, a clap front with a count), so the style is
+// read per player and per group, and the report keeps both readings: the page opens on the detected style
+// and the reader can switch or regroup without any new analysis (docs/estilos-de-luta.md).
+
+import { fightWindows } from './breakdown'
+import type { PhaseEvaluation } from './evaluate'
+import { effectiveHeal, maxHpOf } from './util'
+import { weaponRole } from './weapon-roles'
+import type { Player, World } from './world'
+
+export type FightStyle = 'count' | 'brawl' | 'mixed'
+/** How a player is read: by the drops (count), by the brawl numbers, or as a healer / support (both). */
+export type PlayerStyle = 'count' | 'brawl' | 'heal' | 'support'
+export type Armor = 'cloth' | 'leather' | 'plate'
+
+export interface StyleReport {
+  detected: FightStyle
+  /** Too little to tell (few damage dealers, little damage seen): fell back to 'count', as before. */
+  weak: boolean
+  /** Why, in short facts for the reader (pt-BR). */
+  reasons: string[]
+  /** Our drops found, and those with several players together (the mark of a count). */
+  drops: number
+  syncedDrops: number
+  /** Our players: the lens, the share of their damage that landed in synced drops, their synced drops. */
+  players: Record<string, { style: PlayerStyle; inDrops: number; synced: number }>
+  brawl: BrawlData
+}
+
+/** Our damage on each enemy and what saved them, per time slice, compact (the page sums it per group and stretch). */
+export interface BrawlData {
+  sliceSeconds: number
+  /** Our players who hit an enemy (index → name). */
+  allies: string[]
+  /** Enemies we hit (index → who). */
+  targets: { name: string; guild: string; armor: Armor | null; healer: boolean; died: boolean }[]
+  /** [slice, ally, target, damage]: our damage on each enemy, per slice of the fight (small hits dropped). */
+  hits: number[][]
+  /** [slice, target, healing]: effective healing each target got from its side, per slice. */
+  healed: number[][]
+  /** [target, seconds from the start, lowest health %, died (1) or healed back (0), ...allies who hit it in the 10 s before]. */
+  near: number[][]
+}
+
+const SLICE_MS = 5000
+/** Hits below this, summed per slice, are pings (dots, splashes): left out of the compact table. */
+const MIN_CELL = 300
+/** A drop is synced when this share of the burst players (at least MIN_SYNCED, at most MAX_NEEDED) used their big skill in it… */
+const SYNC_SHARE = 0.4
+const MIN_SYNCED = 3
+const MAX_NEEDED = 4
+/** …and 80% of the skills landed this close together (or the session's call matched it). */
+const SYNC_SPREAD_M = 12
+/** Damage counted as part of a drop: from just before the burst to a little after it. */
+const DROP_BEFORE_MS = 1000
+const DROP_AFTER_MS = 3000
+/**
+ * With a count, most of the damage lands in the synced drops, far beyond the share of time they take
+ * (calibrated on real fights: Kite comps 85-89% of the damage in 36-42% of the time; brawls 25-49% in 18-28%).
+ */
+const COUNT_SHARE_FIGHT = 0.6
+const COUNT_LIFT = 1.9
+/** A brawl: little of the damage in drops, or no more than the time they take. */
+const BRAWL_SHARE_FIGHT = 0.35
+const BRAWL_LIFT = 1.8
+/** Too little to tell. */
+const MIN_DEALERS = 3
+const MIN_DAMAGE = 20_000
+/** Near kill: under this health share, with our damage on the target in the WHO_MS before. */
+const LOW_HP = 0.3
+const RECOVERED_HP = 0.6
+const WHO_MS = 10_000
+
+const armorOf = (p: Player): Armor | null => {
+  const chest = p.equipment[3]?.base ?? ''
+  return chest.includes('CLOTH') ? 'cloth' : chest.includes('LEATHER') ? 'leather' : chest.includes('PLATE') ? 'plate' : null
+}
+
+export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleReport {
+  const start = world.battle.start
+  const slice = (t: number) => Math.floor((t - start) / SLICE_MS)
+  const player = (e: unknown) => ((e as { kind?: string } | null)?.kind === 'player' ? (e as { player: Player }).player : null)
+
+  // ---- our damage on enemy players: per player, and per slice × ally × target
+  const fight = fightWindows(world)
+  const inFight = (t: number) => fight.some(([a, b]) => t >= a && t <= b)
+  const damageOf = new Map<string, number>()
+  const ourHits: { t: number; ally: string; target: Player; damage: number }[] = []
+  for (const h of world.hits) {
+    if (h.change >= 0 || h.origin === 'reflect') continue
+    const c = player(h.causerEntity)
+    const t = player(h.targetEntity)
+    if (!c || !t || !c.friendly || t.friendly) continue
+    damageOf.set(c.name, (damageOf.get(c.name) ?? 0) - h.change)
+    ourHits.push({ t: h.t, ally: c.name, target: t, damage: -h.change })
+  }
+
+  // ---- our drops: which ones were synced (several burst players together, tight, or called)
+  const roleOf = (p: Player) => weaponRole(p.equipment[0]?.base)
+  const allies = [...world.players.values()].filter((p) => p.friendly)
+  const dealers = allies.filter(
+    (p) => (damageOf.get(p.name) ?? 0) > 0 && (roleOf(p) === 'Dano' || roleOf(p) === 'Tanque / engage' || p.attackRole),
+  )
+  const need = Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(dealers.length * SYNC_SHARE)))
+  const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours)
+  const usersPerDrop: number[] = []
+  const synced: { from: number; to: number; users: Set<string> }[] = []
+  for (const ev of attacks) {
+    const a = ev.attack as NonNullable<PhaseEvaluation['attack']>
+    const users = new Set(a.sequence.filter((u) => u.player.friendly).map((u) => u.player.name))
+    usersPerDrop.push(users.size)
+    const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
+    if ((users.size >= need && tight) || (ev.phase.call && users.size >= MIN_SYNCED)) {
+      const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
+      synced.push({ from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS, users })
+    }
+  }
+  const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
+  const dropDamage = new Map<string, number>()
+  for (const x of ourHits) if (inDrop(x.t)) dropDamage.set(x.ally, (dropDamage.get(x.ally) ?? 0) + x.damage)
+  // Share of the fighting time the synced drops take: a long brawl has bursts of 4 by chance too, so what
+  // tells a count is the damage piling into the drops beyond the time they take ("lift").
+  const fightMs = fight.reduce((n, [a, b]) => n + b - a, 0)
+  let dropMs = 0
+  for (const [a, b] of fight) for (let t = a; t < b; t += 250) if (inDrop(t)) dropMs += Math.min(250, b - t)
+  const timeShare = fightMs ? Math.min(1, dropMs / fightMs) : 0
+  const lift = (share: number) => (timeShare > 0 ? share / timeShare : 0)
+
+  // ---- the fight first, by the whole side's damage: does it pile into the synced drops beyond the time they take?
+  const total = dealers.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
+  const dropTotal = (list: Player[]) => list.reduce((n, p) => n + (dropDamage.get(p.name) ?? 0), 0)
+  const damageTotal = (list: Player[]) => list.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
+  const dropShare = total ? dropTotal(dealers) / total : 0
+  const reads = (share: number): 'count' | 'brawl' | null =>
+    share >= COUNT_SHARE_FIGHT && lift(share) >= COUNT_LIFT
+      ? 'count'
+      : share < BRAWL_SHARE_FIGHT || lift(share) < BRAWL_LIFT
+        ? 'brawl'
+        : null
+  const weak = dealers.length < MIN_DEALERS || total < MIN_DAMAGE
+  // A big fight can be both: a guild dropping on a count next to a guild brawling. Each guild with enough
+  // damage dealers is read on its own; two guilds reading opposite ways make the fight mixed.
+  const guilds = new Map<string, Player[]>()
+  for (const p of dealers) guilds.set(p.guild, [...(guilds.get(p.guild) ?? []), p])
+  const guildStyle = new Map<string, 'count' | 'brawl' | null>()
+  for (const [g, list] of guilds) {
+    const dmg = damageTotal(list)
+    guildStyle.set(g, list.length >= MIN_DEALERS && dmg ? reads(dropTotal(list) / dmg) : null)
+  }
+  const groupStyles = new Set([...guildStyle.values()].filter(Boolean))
+  const overall = synced.length < 2 ? 'brawl' : reads(dropShare)
+  const detected: FightStyle = weak ? 'count' : groupStyles.size > 1 ? 'mixed' : (overall ?? 'mixed')
+
+  // ---- then each of ours: the fight's style; in a mixed fight, their guild's, else their own pattern
+  const players: StyleReport['players'] = {}
+  for (const p of allies) {
+    const dmg = damageOf.get(p.name) ?? 0
+    const share = dmg ? (dropDamage.get(p.name) ?? 0) / dmg : 0
+    const syncedUses = synced.filter((d) => d.users.has(p.name)).length
+    const role = roleOf(p)
+    const own = syncedUses >= 2 ? (reads(share) ?? 'count') : 'brawl'
+    const style: PlayerStyle =
+      role === 'Cura'
+        ? 'heal'
+        : role === 'Suporte' && !p.attackRole
+          ? 'support'
+          : detected === 'mixed'
+            ? (guildStyle.get(p.guild) ?? own)
+            : detected
+    players[p.name] = { style, inDrops: Math.round(share * 100) / 100, synced: syncedUses }
+  }
+
+  const mean = usersPerDrop.length ? usersPerDrop.reduce((a, b) => a + b, 0) / usersPerDrop.length : 0
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const reasons = weak
+    ? [
+        dealers.length < MIN_DEALERS
+          ? `só ${dealers.length} jogador${dealers.length === 1 ? '' : 'es'} de dano visto${dealers.length === 1 ? '' : 's'}: pouco para deduzir`
+          : 'pouco dano visto para deduzir',
+      ]
+    : [
+        `${synced.length} de ${attacks.length} drops nossos com ${need}+ jogadores juntos${attacks.length ? ` (média de ${mean.toFixed(1).replace('.', ',')} por rajada)` : ''}`,
+        `os drops juntos ocupam ${pct(timeShare)} do tempo de luta e concentram ${pct(dropShare)} do nosso dano`,
+        ...(detected === 'mixed'
+          ? [
+              [...guildStyle]
+                .filter(([, st]) => st)
+                .map(([g, st]) => `${g || 'sem guilda'}: ${st === 'count' ? 'com contagem' : 'sem contagem'}`)
+                .join(' · '),
+            ]
+          : []),
+      ]
+
+  // ---- the compact tables: who we hit, how much, what healed them, who almost fell
+  const targetIndex = new Map<string, number>()
+  const targets: BrawlData['targets'] = []
+  const allyIndex = new Map<string, number>()
+  const allyNames: string[] = []
+  const died = new Set(world.marks.filter((m) => m.type === 'death').map((m) => m.victimName))
+  const indexOf = (p: Player) => {
+    let i = targetIndex.get(p.name)
+    if (i == null) {
+      i = targets.length
+      targetIndex.set(p.name, i)
+      targets.push({ name: p.name, guild: p.guild, armor: armorOf(p), healer: roleOf(p) === 'Cura', died: died.has(p.name) })
+    }
+    return i
+  }
+  const allyOf = (name: string) => {
+    let i = allyIndex.get(name)
+    if (i == null) {
+      i = allyNames.length
+      allyIndex.set(name, i)
+      allyNames.push(name)
+    }
+    return i
+  }
+  const cells = new Map<string, number[]>()
+  for (const x of ourHits) {
+    if (!inFight(x.t)) continue
+    const key = `${slice(x.t)}|${allyOf(x.ally)}|${indexOf(x.target)}`
+    const cell = cells.get(key) ?? [slice(x.t), allyOf(x.ally), indexOf(x.target), 0]
+    cell[3] = (cell[3] as number) + x.damage
+    cells.set(key, cell)
+  }
+  const hits = [...cells.values()]
+    .filter((c) => (c[3] as number) >= MIN_CELL)
+    .map((c) => [c[0], c[1], c[2], Math.round(c[3] as number)] as number[])
+
+  const maxHp = maxHpOf(world)
+  const healedCells = new Map<string, number[]>()
+  for (const h of world.hits) {
+    if (h.change <= 0) continue
+    const c = player(h.causerEntity)
+    const t = player(h.targetEntity)
+    if (!c || !t || c.friendly || t.friendly || !targetIndex.has(t.name) || !inFight(h.t)) continue
+    const key = `${slice(h.t)}|${targetIndex.get(t.name)}`
+    const cell = healedCells.get(key) ?? [slice(h.t), targetIndex.get(t.name) as number, 0]
+    cell[2] = (cell[2] as number) + effectiveHeal(h, maxHp)
+    healedCells.set(key, cell)
+  }
+  const healed = [...healedCells.values()]
+    .filter((c) => (c[2] as number) >= MIN_CELL)
+    .map((c) => [c[0], c[1], Math.round(c[2] as number)] as number[])
+
+  // near kills: health from every hit on the target (any side), low after our damage, then healed back or dead
+  const near: number[][] = []
+  const byTarget = new Map<string, { t: number; pct: number }[]>()
+  for (const h of world.hits) {
+    const t = player(h.targetEntity)
+    const max = maxHp.get(h.target)
+    if (!t || t.friendly || !targetIndex.has(t.name) || h.newHealth == null || !max) continue
+    const list = byTarget.get(t.name) ?? []
+    list.push({ t: h.t, pct: h.newHealth / max })
+    byTarget.set(t.name, list)
+  }
+  const deadAt = new Map<string, number[]>()
+  for (const m of world.marks) if (m.type === 'death' && m.victimName) deadAt.set(m.victimName, [...(deadAt.get(m.victimName) ?? []), m.t])
+  const record = (name: string, low: { t: number; pct: number }, outcome: number) => {
+    const target = targetIndex.get(name) as number
+    const who = [
+      ...new Set(ourHits.filter((x) => x.target.name === name && x.t <= low.t && x.t >= low.t - WHO_MS).map((x) => allyOf(x.ally))),
+    ]
+    if (who.length) near.push([target, Math.round((low.t - start) / 100) / 10, Math.round(low.pct * 100), outcome, ...who])
+  }
+  for (const [name, list] of byTarget) {
+    list.sort((a, b) => a.t - b.t)
+    const deaths = deadAt.get(name) ?? []
+    let low: { t: number; pct: number } | null = null
+    for (const x of list) {
+      if (low && deaths.some((d) => d >= low!.t && d <= x.t)) {
+        record(name, low, 1)
+        low = null
+      }
+      if (x.pct <= 0) continue
+      if (!low) {
+        if (x.pct < LOW_HP) low = { t: x.t, pct: x.pct }
+      } else if (x.pct < low.pct) low.pct = x.pct
+      else if (x.pct >= RECOVERED_HP) {
+        record(name, low, 0)
+        low = null
+      }
+    }
+    if (low && deaths.some((d) => d >= low!.t)) record(name, low, 1)
+  }
+
+  return {
+    detected,
+    weak,
+    reasons,
+    drops: attacks.length,
+    syncedDrops: synced.length,
+    players,
+    brawl: { sliceSeconds: SLICE_MS / 1000, allies: allyNames, targets, hits, healed, near },
+  }
+}

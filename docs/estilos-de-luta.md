@@ -1,0 +1,125 @@
+# Estilos de luta: com contagem, sem contagem (brawl) e misto
+
+O relatório nasceu para lutas **com contagem**: o caller conta, o time dropa junto, e a análise julga cada
+drop (quem usou, quando, onde, quem caiu). Muitas guildas jogam **sem contagem**: brawl, o time entra no
+meio deles e bate em quem estiver mais frágil até matar. E lutas grandes misturam os dois: uma front de
+brawl, um bomb squad e uma front de clap com contagem, de guildas diferentes da mesma aliança.
+
+Julgar um brawl como drop é pior do que não julgar: na luta de 01/12 (Sandmount Ascent, 13 x 35, comp de
+brawl) o relatório mostrou 25 "drops" e 65 "não usou", e a pergunta real ("por que não matamos?") só
+apareceu numa análise feita à mão: o dano se espalhou por 32 alvos (15 por trecho de 5 s, o principal com
+19% do dano), quase 2/3 em placa e couro, e a cura deles foi o dobro do nosso dano em todas as janelas.
+
+## A ideia
+
+1. O servidor calcula **sempre as duas leituras** para todos os jogadores: a de drops (a de hoje) e a de
+   brawl (nova), e guarda as duas no relatório.
+2. Ele **deduz o estilo** de cada aliado e da luta (com contagem, sem contagem ou misto) e diz por quê.
+3. O relatório abre no estilo deduzido. Um seletor troca na hora (nada é recalculado no servidor).
+4. No misto, uma aba **Configuração** diz quem jogava em cada estilo e em qual grupo, por guilda ou por
+   jogador. Vem preenchida pela dedução; quem lê só corrige. A troca fica no navegador de quem mexeu e no
+   link (para mandar a configuração certa para a guilda).
+
+Nada muda no app gravador nem no banco: nenhuma flag no launcher, nenhuma migração.
+
+## Como cada estilo é lido
+
+| Modo | Abas | O que é julgado |
+|---|---|---|
+| Com contagem | Visão geral · Drops e defesas · Jogadores · Comps · Eventos | Como hoje: cada drop, cada defesa |
+| Sem contagem | Visão geral · **Brawl** · **Defesas** · Jogadores · Comps · Eventos | Como atacamos (brawl) e como defendemos (os engages deles) |
+| Misto | Visão geral · Drops e defesas · **Brawl** · Jogadores · Comps · Eventos · **Configuração** | Cada grupo pela sua lente |
+
+A aba **Brawl**, por grupo (no sem contagem, um grupo só: todo o nosso lado):
+
+- **Dano × cura**, janela a janela: o dano do grupo contra a cura de todo o lado deles e contra o dano que
+  o grupo recebeu. Mostra onde viramos (dano acima da cura) e onde a cura venceu.
+- **Foco**: quantos alvos apanhavam ao mesmo tempo (por trecho de 5 s), quanto do dano foi no alvo
+  principal do trecho, dano por armadura (pano, couro, placa) e os alvos mais batidos: dano levado, cura
+  recebida, se morreram.
+- **Curadores deles**: quanto cada curador inimigo curou e quanto dano levou do grupo.
+- **Quase-abates**: inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados) ou morreram.
+  É onde faltou só mais um no mesmo alvo.
+- **Presença**: para cada jogador, quanto da luta passou batendo, dano por minuto de luta, tempo longe da
+  ação, quanto do dano foi em pano e em quantos alvos se espalhou.
+
+Na **modal do jogador**, quem joga brawl perde os blocos e notas de drop (não existiam drops para ele) e
+ganha os de brawl: presença, foco, dano em pano. A skill de drop (o E), que no modo de contagem é
+"guardada para o call" e nunca conta como parada, passa a contar: no brawl ela é dano como qualquer outra.
+
+## Como o estilo é deduzido
+
+Para cada aliado de dano (DPS, tanque/engage), olhando os nossos drops que a análise já acha:
+
+- **drop sincronizado**: um drop nosso em que vários jogadores de burst soltaram a skill juntos (4 ou mais,
+  ou 40%+ dos jogadores de burst da comp, o que for menor, no mínimo 3) com as áreas concentradas (80%
+  delas em até 12 m), ou confirmado por um sinal da sessão (tecla ou skill do caller);
+- **parte do dano em drops sincronizados**: quanto do dano do jogador caiu dentro desses drops.
+
+Um aliado é **de contagem** quando participou de 2+ drops sincronizados e 35%+ do dano dele caiu neles;
+**de brawl** quando bateu e quase nada (menos de 15%) do dano dele foi em drops sincronizados; entre um e
+outro fica com o estilo do seu grupo (guilda). Quem cura e quem dá suporte é lido pelo que já é (cura,
+engages ajudados) nos dois estilos.
+
+A luta é **com contagem** quando 80%+ do dano dos aliados de dano veio de jogadores de contagem, **sem
+contagem** quando 80%+ veio de jogadores de brawl (ou quando houve menos de 2 drops sincronizados), e
+**mista** no resto. Na dúvida (poucos jogadores de dano, pouco dano visto), fica com contagem, que é o
+comportamento de hoje, e o seletor avisa que a dedução é fraca.
+
+O seletor mostra o motivo ("sem contagem: nenhum drop com 4+ jogadores juntos; 3 de 9 em média, áreas a
+17-47 m umas das outras"), para quem achar estranho saber o que olhar.
+
+## Revisão adversária: onde isso pode dar errado
+
+### Tamanho da luta
+
+- **5x5, 7x7**: poucos jogadores de burst, então "4+ juntos" seria impossível. O mínimo é relativo (40%
+  dos jogadores de burst, no mínimo 3). Com menos de 3 aliados de dano, nem tenta: abre em contagem e diz
+  que a luta é pequena demais para deduzir. A aba Brawl continua disponível (num 5x5 o foco importa ainda
+  mais).
+- **20-40 (o normal)**: o caso calibrado (lutas reais com comp de drop e a de brawl de 01/12).
+- **100-300, várias fronts**: o estilo é por jogador e por grupo, não pela luta, então um bomb squad no
+  meio de um brawl aparece como contagem e o resto como brawl (modo misto). Grupos vêm por guilda e podem
+  ser renomeados e redivididos por jogador na Configuração (front A, front B). Cada front precisa de
+  alguém gravando: o relatório avisa a cobertura de cada grupo.
+- **Tamanho do relatório**: o dano por alvo é guardado por trecho de 5 s, só em trechos de luta, sem golpes
+  pequenos (menos de 300). Na luta de 48 jogadores são uns 50 KB; numa de 300 jogadores, algumas centenas
+  de KB. Aceitável para uma página que já tem gráficos de mais de 1 MB.
+
+### Estilos e comps
+
+- **Kite (engage/disengage)**: tem contagem (o engage é o drop). Deve sair como contagem; se o time kitar
+  sem dropar junto, o relatório mostrará brawl, e é justamente o que aconteceu.
+- **Clap (puxão + bomba)**: o puxão é setup, a bomba é o drop sincronizado. Contagem.
+- **Brawl com um "drop" de abertura**: o primeiro engage pode ser sincronizado e o resto não. Um drop
+  sincronizado só não basta (precisa de 2+), e a parte do dano em drops fica baixa: brawl.
+- **Comp genérica, sem caller**: sem sinal da sessão, a dedução usa só o padrão do dano. Funciona (é o caso
+  de 01/12).
+- **Ataque de bomba isolado num brawl grande**: o bomb squad fica de contagem, o resto de brawl: misto.
+
+### Gravação
+
+- **Um gravador só, na retaguarda**: golpes de melee em inimigos fora da tela não entram, então o foco e a
+  presença dos melees ficam subestimados. A aba Brawl mostra a cobertura e avisa quando só há um gravador.
+- **Inimigos pouco vistos**: a cura deles fica subestimada (a comparação dano × cura fica a favor de nós).
+  O texto diz "cura vista".
+- **Duas sessões do mesmo lado na mesma batalha**: a batalha junta as gravações e calcula uma vez; a
+  dedução usa tudo.
+- **Os dois lados gravando**: cada sessão é do seu lado; a batalha pública é do lado da maioria dos
+  gravadores, como hoje.
+
+### Leitura
+
+- **Trecho escolhido no gráfico**: a aba Brawl segue o trecho (os dados são por trecho de 5 s).
+- **"Só problemas e avisos"**: no brawl, os "problemas" de drop não existem para quem jogava brawl; o
+  filtro ignora os drops desses jogadores.
+- **Relatórios antigos** (sem as duas leituras): nenhum seletor, tudo como hoje.
+- **Sessões com senha**: nada muda (a parte pública continua de fora).
+- **Configuração errada mandada por link**: só muda o que quem abriu o link vê; o relatório guardado não
+  muda.
+
+## Fora desta entrega
+
+- Salvar a configuração como padrão para todos (precisaria de uma coluna e de permissão de caller). O link
+  já leva a configuração.
+- Separar fronts automaticamente pela posição no mapa: os grupos vêm por guilda e se ajustam à mão.

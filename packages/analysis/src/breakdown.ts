@@ -131,6 +131,8 @@ export interface BreakdownNote {
   text: string
   /** Seconds from the battle start the fact points at (the timeline jumps there). */
   at?: number
+  /** 'drop': about our drops, only read with a count (a brawler's dialog leaves it out). */
+  topic?: 'drop'
 }
 
 export interface PlayerBreakdown {
@@ -499,10 +501,11 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
   totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo?.name.startsWith('POTION_')).length
 
-  // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure
+  // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure. The held
+  // drop skill gets it too: never judged with a count, it is plain damage in a brawl (the page picks the lens)
   const role = weaponRole(p.equipment[0]?.base)
   for (const s of slots) {
-    if (s.situational || s.held) continue
+    if (s.situational) continue
     const heals = s.healing > s.damage
     // the job's own output: a healer's heals, a DPS's damage; tanks and supports are judged elsewhere
     if (!(role === 'Cura' && heals && s.healing > 0) && !(role === 'Dano' && !heals && s.damage > 0)) continue
@@ -869,7 +872,8 @@ const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
 function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): BreakdownNote[] {
   const notes: BreakdownNote[] = []
-  const add = (tone: BreakdownNote['tone'], text: string, at?: number) => notes.push(at == null ? { tone, text } : { tone, text, at })
+  const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
+    notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
   const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? gd.spellLabel(s.spell) : '?'})`
   const t = b.totals
 
@@ -888,6 +892,8 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
     add(
       share >= 0.7 ? 'good' : share >= 0.5 ? 'info' : 'warn',
       `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
+      undefined,
+      'drop',
     )
   }
   // the role's job in enemy engages
@@ -917,6 +923,8 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
       dps
         ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.`
         : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${ROLE_GROUP[b.role]}: ${rate(out.peer)}` : ''}.`,
+      undefined,
+      'drop',
     )
   }
   const su = b.setup
@@ -924,6 +932,8 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
     add(
       'good',
       `Preparou ${su.drops} drop${su.drops > 1 ? 's' : ''} com ${[su.cc && `${su.cc} CC`, su.purges && `${su.purges} purge${su.purges > 1 ? 's' : ''}`].filter(Boolean).join(' e ')} nos inimigos em volta.`,
+      undefined,
+      'drop',
     )
   const se = b.supportedEngages
   if (se?.of)
