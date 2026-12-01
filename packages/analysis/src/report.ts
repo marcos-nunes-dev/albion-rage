@@ -20,6 +20,7 @@ import { type Battle, mergeSegments } from './merge'
 import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
 import { findEngagements, type PhaseKind } from './phases'
 import type { Reach } from './reach'
+import { type SingleFall, singleFalls } from './singles'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, type World } from './world'
 
@@ -27,7 +28,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.31'
+export const ANALYSIS_VERSION = '2026-11-30.32'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -65,6 +66,8 @@ export interface BattleSummary {
    * Every death and knockdown of ours and every kill by ours, in time order (offsetMs from startT).
    * Absent in older reports.
    */
+  /** Deaths and knockdowns outside every drop, each with its story (absent in older reports). */
+  singles?: SingleFall[]
   falls?: {
     offsetMs: number
     at: string
@@ -471,6 +474,12 @@ function summarize(
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     falls: fallsOf(world, at),
+    singles: singleFalls(
+      world,
+      gd,
+      engagements.flatMap((e) => e.phases),
+      at,
+    ),
     sides: sidesOf(world, metrics),
     series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,

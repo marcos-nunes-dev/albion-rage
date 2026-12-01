@@ -12,6 +12,7 @@ import {
   type DefenseReport,
   type PhaseReport,
   type PlayerReport,
+  type SingleFall,
   WEAPON_ROLES,
 } from '@ang/analysis'
 import { GOOGLE_FONTS_URL, logoSvg } from '@ang/brand'
@@ -206,6 +207,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   const players = new Map(b.players.map((p) => [p.name, p]))
   const tab = (id: string) => `b${bi}-${id}`
   const drops = phases.filter((p) => p.attack).length
+  const singles = b.singles ?? []
   const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
 
   // The numbers (cards, us × them, players, comps) are drawn by the page script from the data, for
@@ -235,6 +237,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
     <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}">Drops e defesas <span class="tab-count" data-count="phases">${phases.length}</span></button>
     <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">Jogadores <span class="tab-count" data-count="players">${b.players.length}</span></button>
     <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">Comps</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('events')}">Eventos <span class="tab-count" data-count="events">${singles.length}</span></button>
   </nav>
 
   <div class="tab-panel" id="${tab('overview')}" role="tabpanel">
@@ -260,6 +263,15 @@ function renderBattle(b: BattleSummary, bi: number): string {
 
   <div class="tab-panel" id="${tab('comps')}" role="tabpanel" hidden>
     <div data-view="comps"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('events')}" role="tabpanel" hidden>
+    <p class="hint events-intro">Mortes e abates fora de qualquer drop (um pick, alguém pego sozinho, uma troca entre drops), cada um com o que aconteceu nos 15 s antes. Na linha do tempo da luta, clique numa morte ou abate fora de drop para abrir o dele.</p>
+    ${
+      singles.length
+        ? `<div class="phases events">${singles.map((s, i) => renderSingle(s, `${tab('ev')}-${s.id}`, i + 1, players, 0)).join('\n')}</div>`
+        : '<p class="dim">Nenhuma morte ou abate fora de drop nesta luta.</p>'
+    }
   </div>
 </section>`
 }
@@ -815,6 +827,116 @@ function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string
   <div class="table-scroll"><table class="grid-table compact sequence">
     <thead><tr><th>Jogador</th><th class="num">Cura</th><th class="num">Overheal</th><th>Skills em aliados</th></tr></thead>
     <tbody>${rows}</tbody></table>${FILTER_EMPTY}</div></figure>`
+}
+
+// --- single events: deaths and kills outside every drop -----------------------------------
+
+/** Seconds before the fall, as "-3.2 s" ("0 s" at the fall). */
+const beforeFall = (ms: number) => (Math.abs(ms) < 50 ? '0 s' : `${(ms / 1000).toFixed(1).replace('.', ',')} s`)
+
+const CC_LABEL: Record<string, string> = {
+  stun: 'atordoado',
+  root: 'enraizado',
+  silence: 'silenciado',
+  knockback: 'empurrado',
+  pull: 'puxado',
+  slow: 'lento',
+  fear: 'com medo',
+  knockdown: 'derrubado',
+}
+
+function renderSingle(s: SingleFall, id: string, index: number, players: Map<string, PlayerReport>, startSec: number): string {
+  const verb = s.ours ? (s.type === 'death' ? 'morreu' : 'foi derrubado') : s.type === 'death' ? 'abatido' : 'derrubado'
+  const tone = s.ours ? 't-bad' : 't-good'
+  const top = s.attackers[0]
+  const helped = s.help.reduce((n, x) => n + x.healing, 0)
+  const facts = [
+    `<span class="${tone}"><b>${esc(s.victim)}</b> ${verb}</span>`,
+    s.by ? `por <b>${esc(s.by)}</b>` : '',
+    s.attackers.length ? count(s.attackers.length, 'atacante', 'atacantes') : '',
+  ].filter(Boolean)
+  const attackerRows = s.attackers
+    .map(
+      (a) => `<tr${rowAttrs(a.name, 0)}><td>${whoCell(a.name, a.guild, players, 20)}</td><td class="num">${dmg(a.damage)}</td>
+        <td class="num dim">${s.damage ? `${Math.round((a.damage / s.damage) * 100)}%` : '—'}</td><td class="num dim">${a.hits}</td>
+        <td><span class="skills-inline">${a.spells
+          .slice(0, 4)
+          .map((x) => `${skillCell(a.name, x.spell, players, 18)} <span class="dim">${dmg(x.damage)}</span>`)
+          .join('')}</span></td></tr>`,
+    )
+    .join('')
+  const sequenceRows = s.sequence
+    .map((l) => {
+      const what =
+        l.kind === 'damage'
+          ? `<span class="t-taken">−${dmg(l.amount)}</span>`
+          : l.kind === 'heal'
+            ? `<span class="t-good">+${dmg(l.amount)}</span>`
+            : `<span class="t-warn">${esc(CC_LABEL[l.cc ?? ''] ?? l.cc ?? 'CC')}</span>`
+      return `<tr${rowAttrs(l.name, 0)}><td class="num mono">${beforeFall(l.offsetMs)}</td><td>${whoCell(l.name, null, players, 18)}</td>
+        <td>${skillCell(l.name, l.spell, players, 18)}</td><td>${what}${l.count > 1 ? ` <span class="dim">×${l.count}</span>` : ''}</td></tr>`
+    })
+    .join('')
+  const helpRows = s.help
+    .map(
+      (x) => `<tr${rowAttrs(x.name, 0)}><td>${whoCell(x.name, null, players, 18)}</td><td class="num">${dmg(x.healing)}</td>
+        <td><span class="skills-inline">${x.spells.map((y) => skillCell(x.name, y.spell, players, 18)).join('')}</span></td></tr>`,
+    )
+    .join('')
+  const own = s.own.length
+    ? `<span class="skills-inline">${s.own
+        .map((o) => `${skillCell(s.victim, o.spell, players, 18)} <span class="dim">${beforeFall(o.offsetMs)}</span>`)
+        .join('')}</span>`
+    : '<span class="dim">nenhuma skill vista nos 15 s antes</span>'
+  const summary = `<div class="phase-summary">
+    ${fact(s.ours ? 'Quem caiu' : 'Inimigo', whoCell(s.victim, s.victimGuild, players, 22))}
+    ${fact(s.ours ? 'Matou' : 'Golpe final', s.by ? whoCell(s.by, s.byGuild, players, 22) : '<span class="dim">não visto</span>')}
+    ${fact('Tempo até cair', s.ttkMs != null ? beforeFall(s.ttkMs).replace('-', '') : '—', 'do primeiro golpe visto à queda')}
+    ${fact('Dano recebido', dmg(s.damage), top ? `${Math.round((top.damage / Math.max(1, s.damage)) * 100)}% de ${esc(top.name)}` : '')}
+    ${fact(
+      'Ajuda recebida',
+      helped ? `+${dmg(helped)}` : '<span class="dim">nenhuma cura de aliado</span>',
+      `${count(s.help.length, 'aliado ajudou', 'aliados ajudaram')}${s.healing > helped ? ` · +${dmg(s.healing - helped)} da própria cura` : ''}`,
+    )}
+  </div>`
+  const names = [...new Set([s.victim, ...(s.by ? [s.by] : []), ...s.attackers.map((a) => a.name), ...s.help.map((h) => h.name)])].map(
+    searchKey,
+  )
+  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}" data-sev="${s.ours ? 1 : 0}">
+  <summary>
+    <span class="phase-index">${String(index).padStart(2, '0')}</span>
+    <span class="kind-tag kind-${s.ours ? 'defense' : 'attack'}">${s.ours ? (s.type === 'death' ? 'Morte' : 'Derrubado') : s.type === 'death' ? 'Abate' : 'Derrubada'}</span>
+    <span class="phase-time">${clock(s.at)}</span>
+    <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
+    <span class="ring-spacer"></span>
+    <span class="chev" aria-hidden="true"></span>
+  </summary>
+  <div class="phase-body">
+    ${summary}
+    <figure class="panel-inset"><figcaption>Quem deu dano <span class="hint">nos 15 s antes da queda · % = parte do dano que ${s.ours ? 'ele' : 'o inimigo'} recebeu</span></figcaption>
+      ${
+        attackerRows
+          ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th>Jogador</th><th class="num">Dano</th><th class="num">%</th><th class="num">Golpes</th><th>Skills</th></tr></thead><tbody>${attackerRows}</tbody></table>${FILTER_EMPTY}</div>`
+          : '<p class="dim">Nenhum dano visto (fora da visão de quem gravava).</p>'
+      }</figure>
+    <figure class="panel-inset"><figcaption>O que aconteceu, em ordem <span class="hint">tempo até a queda · dano, cura e CC que ${s.ours ? 'ele' : 'o inimigo'} recebeu (golpes seguidos da mesma skill juntos)</span></figcaption>
+      ${
+        sequenceRows
+          ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th class="num">Momento</th><th>Quem</th><th>Skill</th><th>Efeito</th></tr></thead><tbody>${sequenceRows}</tbody></table>${FILTER_EMPTY}</div>`
+          : '<p class="dim">Nada visto antes da queda.</p>'
+      }</figure>
+    <div class="attack-tables">
+      <figure class="panel-inset"><figcaption>Ajuda recebida <span class="hint">curas e skills de aliados nele</span></figcaption>
+        ${
+          helpRows
+            ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th>Aliado</th><th class="num">Cura</th><th>Skills</th></tr></thead><tbody>${helpRows}</tbody></table>${FILTER_EMPTY}</div>`
+            : '<p class="dim">Ninguém ajudou (ou fora da visão de quem gravava).</p>'
+        }</figure>
+      <figure class="panel-inset"><figcaption>O que ${s.ours ? 'ele' : 'o inimigo'} usou <span class="hint">as próprias skills nos 15 s antes</span></figcaption>
+        <p>${own}</p></figure>
+    </div>
+  </div>
+</details>`
 }
 
 // --- enemy attack ------------------------------------------------------------------------

@@ -117,7 +117,7 @@ export const CLIENT_JS = String.raw`
       const what = f.ours ? (f.type === 'death' ? 'morreu' : 'derrubado') : f.type === 'death' ? 'abatido' : 'derrubado';
       return card(battle.gear || {}, f.victim, null, [
         '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + '</span> às ' + h(f.clock) + (f.by ? ' · por <b>' + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
-        p ? 'em ' + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : '<span style="color:' + t.warn + '">fora de qualquer drop</span>',
+        p ? 'em ' + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : '<span style="color:' + t.warn + '">fora de qualquer drop</span> · clique para ver o que aconteceu',
       ], f.victimGuild);
     };
     const deaths = battle.falls.filter((f) => f.ours);
@@ -178,11 +178,17 @@ export const CLIENT_JS = String.raw`
     });
     // zooming the chart picks the stretch of the fight everything below shows
     option.onZoom = (from, to) => applyRange(el.closest('.battle'), from <= 0.5 && to >= end - 0.5 ? null : [Math.max(0, from), Math.min(end, to)]);
-    // a click on a phase (or a kill/death inside one) opens that phase's detail
+    // a click on a phase (or a kill/death inside one) opens that phase's detail; a kill/death outside
+    // every phase opens its own panel in the Eventos tab
     option.onClick = (params) => {
       const d = params.data || {};
       const id = d.id || (d.sec != null ? (phaseAt(d.sec) || {}).id : null);
-      if (id) openPhase(id);
+      if (id) return openPhase(id);
+      if (d.sec == null) return;
+      const section = el.closest('.battle');
+      const events = [...section.querySelectorAll('.events [data-sec]')];
+      const near = events.map((x) => ({ x, gap: Math.abs(Number(x.dataset.sec) - d.sec) })).sort((a, b) => a.gap - b.gap)[0];
+      if (near && near.gap <= 1.5) openPhase(near.x.id);
     };
     return option;
   }
