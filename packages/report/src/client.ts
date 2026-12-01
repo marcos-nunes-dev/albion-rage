@@ -1094,6 +1094,18 @@ export const CLIENT_JS = String.raw`
   const who = (p, size) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>'
     + (p.hasApp ? ' <span class="badge tone-accent">app</span>' : '') + '<span class="sub">' + h(p.weapon || '?') + '</span></span></span>';
 
+  // the allies' average in the stretch shown, under the table (not sorted with the rows)
+  function averageRow(list) {
+    if (list.length < 2) return '';
+    const avg = (key) => list.reduce((n, p) => n + (p.m[key] || 0), 0) / list.length;
+    const one = (v, digits) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
+    const cell = (v, digits) => '<td class="num">' + one(v, digits) + '</td>';
+    return '<tfoot><tr class="avg-row"><td colspan="3">Média dos ' + list.length + ' aliados</td>'
+      + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageTaken')))
+      + cell(avg('ccTotalSeconds'), 1) + cell(avg('ccReceivedSeconds'), 1) + cell(avg('pierceApplications'), 1) + cell(avg('pushesCaused'), 1)
+      + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
+      + '<td class="num">' + Math.round(avg('coverage') * 100) + '%</td></tr></tfoot>';
+  }
   function playersView(battle, range, players) {
     const tally = tallyIn(battle, range);
     const t = (p) => tally.get(p.name) || { errors: [], notes: [] };
@@ -1133,7 +1145,7 @@ export const CLIENT_JS = String.raw`
       + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Problemas', 'num') + th('Função', 'text')
       + th('Dano', 'num', 'num') + th('Cura', 'num', 'num') + th('Overheal', 'num', 'num', 'cura além da vida que faltava') + th('Recebido', 'num', 'num') + th('CC causado', 'num', 'num', 'segundos de controle aplicados no outro lado (nominal)') + th('CC recebido', 'num', 'num', 'segundos de controle que o outro lado aplicou neste jogador (nominal)')
       + th('Pierce', 'num', 'num') + th('Puxões', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + th('Poções', 'num', 'num')
-      + th('Comida', 'num', 'num', 'comida usada no período (quem comeu antes não aparece)') + th('Cobertura', 'num', 'num') + '</tr></thead><tbody>' + oursRows + '</tbody></table>'
+      + th('Comida', 'num', 'num', 'comida usada no período (quem comeu antes não aparece)') + th('Cobertura', 'num', 'num') + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
       + '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p></div></div>'
       + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span></h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar</p></div>'
       + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text') + th('Dano', 'num', 'num')
@@ -1217,40 +1229,68 @@ export const CLIENT_JS = String.raw`
 
   function breakdownHtml(battle, p, b, allies, index) {
     const t = b.totals;
-    const tile = (value, label, sub, tone) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
-    const perMin = (v) => short(v / Math.max(1, b.activeS / 60)) + '/min';
+    // the guild's average in this battle (or the allies'), next to each number: ▲▼ and a tone only when the gap matters
+    const A = b.average;
+    const scopeWord = A ? (A.scope === 'guild' ? 'guild' : 'aliados') : '';
+    const fmtNum = (v) => (Math.abs(v) >= 1000 ? short(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+    const fmtPct = (v) => Math.round(v * 100) + '%';
+    // better: 1 higher is better, -1 lower is better, 0 just context
+    const cmp = (mine, avg, fmt, better, compact) => {
+      if (!A || avg == null || mine == null) return '';
+      const gap = avg ? (mine - avg) / Math.abs(avg) : 0;
+      const tone = !better || Math.abs(gap) < 0.15 ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
+      const title = ' title="média de ' + h(A.name) + ' nesta batalha"';
+      // chips and table cells: short; tiles: spelled out so the arrow cannot be read the other way
+      if (compact) return '<span class="pb-cmp ' + tone + '"' + title + '>' + scopeWord + ' ' + fmt(avg) + '</span>';
+      const where = Math.abs(gap) < 0.05 ? '= na média da ' : gap > 0 ? '▲ acima da ' : '▼ abaixo da ';
+      return '<span class="pb-cmp ' + tone + '"' + title + '>' + where + scopeWord + ' (' + fmt(avg) + ')</span>';
+    };
+    const tile = (value, label, sub, tone, vs) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + '</span><b>' + value + '</b>'
+      + (sub ? '<small>' + sub + '</small>' : '') + (vs || '') + '</div>';
+    const minutes = Math.max(1, b.activeS / 60);
+    const perMin = (v) => short(v / minutes) + '/min';
     const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) : 0;
     const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
-    const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', 'Drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis', d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null) : null;
+    const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', 'Drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis',
+      d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1)) : null;
     const rankTile = r ? tile(r.place + 'º<span> de ' + r.of + '</span>', (r.metric === 'healing' ? 'Cura' : r.metric === 'damage' ? 'Dano' : 'CC') + ' por minuto', 'na mesma função', r.place <= Math.ceil(r.of / 3) ? 'good' : null) : null;
     const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;
     const vsTone = (mine, peer) => (!peer ? null : mine >= peer * 1.2 ? 'good' : mine < peer * 0.4 ? 'warn' : null);
     const outTile = out && out.drops >= 2
       ? (b.role === 'Dano'
-        ? tile(short(out.damage), 'Dano por drop', out.targets.toLocaleString('pt-BR') + ' inimigos/drop' + (out.peer ? ' · DPS: ' + short(out.peer) : ''), vsTone(out.damage, out.peer))
-        : tile(out.targets.toLocaleString('pt-BR'), 'Inimigos por drop', out.peer ? 'mediana da função: ' + out.peer.toLocaleString('pt-BR') : 'pegos pela skill de drop', vsTone(out.targets, out.peer)))
+        ? tile(short(out.damage), 'Dano por drop', out.targets.toLocaleString('pt-BR') + ' inimigos/drop', vsTone(out.damage, out.peer), cmp(out.damage, A && A.dropDamage, fmtNum, 1))
+        : tile(out.targets.toLocaleString('pt-BR'), 'Inimigos por drop', 'pegos pela skill de drop', vsTone(out.targets, out.peer), cmp(out.targets, A && A.dropTargets, fmtNum, 1)))
       : null;
-    const killTile = kl && kl.of >= 3 ? tile(kl.took + '<span>/' + kl.of + '</span>', 'Abates com participação', 'acertou a vítima nos 10 s antes', b.role === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null) : null;
+    const killTile = kl && kl.of >= 3 ? tile(kl.took + '<span>/' + kl.of + '</span>', 'Abates com participação', 'acertou a vítima nos 10 s antes',
+      b.role === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null, cmp(kl.took / kl.of, A && A.killShare, fmtPct, b.role === 'Dano' ? 1 : 0)) : null;
     const stopTile = st && (st.did || st.could) ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null) : null;
     const frontTile = fr ? tile(fr.place + 'º<span> de ' + fr.of + '</span>', 'Linha de frente', short(fr.perMin) + ' de dano recebido/min') : null;
     const setupTile = su && su.drops >= 2 ? tile(su.drops + '', 'Drops preparados', [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good') : null;
-    const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', 'Engages com suporte', 'que pegaram 3+ aliados', se.helped / se.of >= 0.7 ? 'good' : 'warn') : null;
+    const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', 'Engages com suporte', 'que pegaram 3+ aliados', se.helped / se.of >= 0.7 ? 'good' : 'warn',
+      cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1)) : null;
+    const ccTile = tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', (t.ccS / minutes).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min · nominal', null,
+      cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min', 1));
     const tiles = (b.role === 'Cura'
-      ? [tile(short(t.healing), 'Cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null),
-        he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', 'Engages com cura', 'que pegaram 3+ aliados', he.healed / he.of >= 0.8 ? 'good' : 'warn') : null, rankTile]
+      ? [tile(short(t.healing), 'Cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null,
+          cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1)),
+        he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', 'Engages com cura', 'que pegaram 3+ aliados', he.healed / he.of >= 0.8 ? 'good' : 'warn',
+          cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1)) : null, rankTile]
       : b.role === 'Dano'
-        ? [tile(short(t.damage), 'Dano', perMin(t.damage)), dropsTile, outTile, killTile]
+        ? [tile(short(t.damage), 'Dano', perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1)), dropsTile, outTile, killTile]
         : b.role === 'Suporte'
-          ? [supportTile, dropsTile, setupTile || tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', 'nominal'), stopTile]
-          : [dropsTile, outTile, stopTile, frontTile || tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', 'nominal')]).filter(Boolean);
+          ? [supportTile, dropsTile, setupTile || ccTile, stopTile]
+          : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
+    const controlled = spanSum(b.controlled);
     const facts = [
       ['Na luta', secs(b.activeS)],
-      ['Dano recebido', short(t.taken)],
-      ['Poções', String(t.potions)],
-      ['Mortes', String(t.deaths), t.deaths ? 'bad' : null],
-      spanSum(b.controlled) >= 3 ? ['Sob CC', secs(spanSum(b.controlled))] : null,
+      ['Dano recebido', perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true)],
+      ['Poções', String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true)],
+      ['Mortes', String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true)],
+      controlled >= 3 ? ['Sob CC', secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true)] : null,
       spanSum(b.away) >= 15 ? ['Afastado', secs(spanSum(b.away)), 'warn'] : null,
-    ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + '</span><b>' + f[1] + '</b></span>').join('');
+    ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + '</span><b>' + f[1] + '</b>' + (f[3] || '') + '</span>').join('');
+    const versus = A ? '<p class="pb-versus dim small">Comparado com a média ' + (A.scope === 'guild' ? 'da guild <b>' + h(A.name) + '</b>' : 'dos <b>aliados</b> (a guild tinha poucos jogadores aqui)')
+      + ' nesta batalha: ' + A.players + ' jogadores' + (A.sameRole > 1 && A.sameRole !== A.players ? '; nos números da função, os ' + A.sameRole + ' da mesma função' : '') + '.</p>' : '';
 
     const notes = (b.notes || []).map(noteOf);
     const item = (n) => '<li class="pb-note t-' + n.tone + '"><span class="pb-dot"></span><span>' + h(n.text) + '</span>'
@@ -1268,6 +1308,7 @@ export const CLIENT_JS = String.raw`
         : x.perMin.toLocaleString('pt-BR') + (x.peers ? '<span class="sub" title="mediana de quem usou a mesma arma nesta luta">mesma arma ' + x.peers.median.toLocaleString('pt-BR') + '</span>' : '');
       const idle = x.held ? '<span class="pb-tag" title="skill de drop: guardar para o call é o certo; julgada pelos drops">guardada p/ drop</span>'
         : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
+          + '<span class="sub">' + (b.activeS ? fmtPct(x.idleS / b.activeS) + ' da luta' : '') + (A && A.idleShare && A.idleShare[x.key] != null ? ' · ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true) : '') + '</span>'
         : '<span class="dim" title="' + (x.situational ? 'situacional: usada quando a situação pede' : 'utilidade / engage: importa o momento, não o ritmo') + '">—</span>';
       return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
         + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 24) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') + '</span></span></span></td>'
@@ -1289,7 +1330,7 @@ export const CLIENT_JS = String.raw`
     return '<header class="pb-head"><div class="pb-who">' + who(p, 44) + '<div class="pb-tags">' + roleTag + '</div></div>'
       + '<div class="pb-head-actions">' + nav + '<button type="button" class="pb-close" aria-label="Fechar (Esc)" title="Fechar (Esc)">×</button></div></header>'
       + '<div class="pb-body">'
-      + '<section class="pb-summary"><div class="pb-tiles">' + tiles.join('') + '</div><div class="pb-facts">' + facts + '</div></section>'
+      + '<section class="pb-summary"><div class="pb-tiles">' + tiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section>'
       + '<section class="pb-insights">' + group('Pontos de atenção', attention, 'Nada a apontar.') + group('Pontos fortes', strong, 'Nada que se destaque.') + group('Contexto', context, '—') + '</section>'
       + '<section class="pb-section"><div class="pb-section-head"><h3>Linha do tempo</h3><div class="pb-legend">' + legend + '</div></div>'
       + '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + (30 + (b.slots.length + 2) * 26 + 26 + 100 + 40) + 'px"></div></figure>'
