@@ -1,0 +1,82 @@
+'use client'
+
+// Real screenshots of a report (production data, current style), one at a time: a list of what each
+// shows on the left, the picture in a window on the right. Advances on its own, pauses on hover.
+
+import { useEffect, useState } from 'react'
+
+const SHOTS = [
+  {
+    src: '/shots/ritmo.jpg',
+    w: 2658,
+    h: 1070,
+    title: 'Ritmo da luta',
+    text: 'Cada ataque, defesa, abate e morte na linha do tempo, com o dano causado e recebido segundo a segundo.',
+  },
+  {
+    src: '/shots/drop.jpg',
+    w: 1954,
+    h: 712,
+    title: 'O drop, skill a skill',
+    text: 'Quem soltou o quê e quando, contado a partir da primeira skill, jogador por jogador.',
+  },
+  {
+    src: '/shots/miras.jpg',
+    w: 600,
+    h: 712,
+    title: 'Miras e inimigos',
+    text: 'Onde cada skill caiu sobre o mapa real da zona, a área de cada uma e os inimigos em volta.',
+  },
+  {
+    src: '/shots/ordem.jpg',
+    w: 2586,
+    h: 724,
+    title: 'Ordem das skills',
+    text: 'A sequência completa: momento, função na comp, inimigos atingidos, dano e distância do centro do drop.',
+  },
+]
+
+const EVERY_MS = 7000
+
+export function Showcase() {
+  const [on, setOn] = useState(0)
+  const [paused, setPaused] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `on` restarts the timer whenever the shot changes (a click too)
+  useEffect(() => {
+    if (paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setTimeout(() => setOn((i) => (i + 1) % SHOTS.length), EVERY_MS)
+    return () => clearTimeout(timer)
+  }, [on, paused])
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover only pauses the slideshow
+    <div className="showcase" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <ol className="show-list">
+        {SHOTS.map((s, i) => (
+          <li key={s.src}>
+            <button type="button" className={i === on ? 'on' : undefined} onClick={() => setOn(i)} aria-pressed={i === on}>
+              <span className="fig-label">0{i + 1}</span>
+              <b>{s.title}</b>
+              <span className="show-text">{s.text}</span>
+              {i === on ? <i className={`show-progress${paused ? ' paused' : ''}`} style={{ animationDuration: `${EVERY_MS}ms` }} /> : null}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="window show-frame">
+        {SHOTS.map((s, i) => (
+          // biome-ignore lint/performance/noImgElement: static screenshots served as they are
+          <img
+            key={s.src}
+            src={s.src}
+            width={s.w}
+            height={s.h}
+            alt={`${s.title}: captura de um relatório real`}
+            className={i === on ? 'on' : undefined}
+            loading={i ? 'lazy' : 'eager'}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}

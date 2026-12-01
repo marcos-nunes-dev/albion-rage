@@ -1,23 +1,9 @@
-// The listing's pieces: a numbers tile, a zone's map thumbnail, one battle row.
+// The listing's pieces: a zone's map thumbnail, one battle row, the day groups.
 
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
 import { hasMinimap, zoneName } from '../lib/zones'
-import { Counter } from './counter'
-
-/** A labeled number that counts up when it appears. */
-export function Kpi({ value, label, suffix = '', decimals = 0 }: { value: number; label: string; suffix?: string; decimals?: number }) {
-  return (
-    <div className="kpi">
-      <b>
-        <Counter to={value} decimals={decimals} />
-        {suffix ? <small>{suffix}</small> : null}
-      </b>
-      <span>{label}</span>
-    </div>
-  )
-}
 
 /** The zone's map turned 45° like the game camera; a plain tile when there is none. */
 export function ZoneMap({ cluster, size = 44 }: { cluster: string | null; size?: number }) {

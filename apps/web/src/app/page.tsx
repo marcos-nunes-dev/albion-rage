@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { HeroBackdrop } from '../components/hero-bg'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
+import { Showcase } from '../components/showcase'
 import { Pill } from '../components/ui'
-import { BattleHeader, BattleItem, Kpi } from '../components/visual'
+import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
 import { hasMinimap } from '../lib/zones'
 
@@ -55,8 +56,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
             <p className="lead">
               O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.
             </p>
-            <Link className="hero-new" href="/#como-funciona">
-              <b>Novo</b> Aba de eventos →
+            <Link className="hero-new" href="#relatorio">
+              <b>Novo</b> Mapa real da zona em cada drop →
             </Link>
           </div>
         </section>
@@ -132,11 +133,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         ))}
       </section>
 
-      <section className="wrap numbers reveal">
-        <Kpi value={stats.battles} label="Batalhas analisadas" />
-        <Kpi value={stats.players} label="Jogadores vistos" />
-        <Kpi value={stats.kills} label="Abates" />
-        <Kpi value={stats.hours} label="Horas de luta" decimals={1} suffix="h" />
+      <section className="wrap shots reveal" id="relatorio">
+        <h2>
+          Veja cada drop.
+          <br />
+          <span>Exatamente como no relatório.</span>
+        </h2>
+        <Showcase />
       </section>
 
       <section className="wrap split reveal">
