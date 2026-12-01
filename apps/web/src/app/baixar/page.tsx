@@ -2,13 +2,17 @@ import type { Metadata } from 'next'
 import { Logo } from '../../components/ui'
 import { fmtDate } from '../../lib/battles'
 import { publicClient } from '../../lib/supabase'
+import { Guide, SmartScreen } from './guide'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Baixar o app' }
 
 const STEPS: [string, string][] = [
   ['Instale o Npcap', 'O leitor de rede que o Windows não traz. Use as opções padrão do instalador.'],
-  ['Instale o Albion Rage', 'Se o Windows avisar "editor desconhecido": Mais informações → Executar assim mesmo.'],
+  [
+    'Instale o Albion Rage',
+    'Se o Windows disser "aplicativo não reconhecido": Mais informações → Executar assim mesmo (veja abaixo por quê).',
+  ],
   ['Entre com o Discord', 'Uma vez só. É com essa conta que você entra nas sessões do caller.'],
   ['Abra e jogue', 'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga.'],
 ]
@@ -50,6 +54,9 @@ export default async function Baixar() {
         </h1>
         <div className="hero-row blur-in d1">
           <p className="lead">Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.</p>
+          <a className="hero-new" href="#como-usar">
+            <b>Guia</b> Como usar o app →
+          </a>
         </div>
       </section>
 
@@ -95,6 +102,9 @@ export default async function Baixar() {
           ))}
         </ol>
       </section>
+
+      <SmartScreen />
+      <Guide />
 
       <section className="wrap cols4 reveal">
         {FEATURES.map(([t, d], i) => (
