@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
 import { publicClient } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
@@ -47,7 +48,7 @@ export default async function Sessao({
               {battles.map((b) => (
                 <li key={b.id}>
                   <Link href={`/batalhas/${b.id}`}>
-                    Batalha das {fmtDate(b.start_at)} · {b.cluster ? `mapa ${b.cluster}` : 'mapa ?'}
+                    Batalha das {fmtDate(b.start_at)} · {zoneLabel(b.cluster)}
                     {b.summary.players ? ` · ${b.summary.players} jogadores` : ''} →
                   </Link>
                 </li>

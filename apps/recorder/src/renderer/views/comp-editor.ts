@@ -80,12 +80,12 @@ export function newComp(): Comp {
 type Catalog = { weapons: WeaponOption[]; items: WeaponOption[] } | null
 
 export function compEditor(comp: Comp, catalog: Catalog, saved: string | null): string {
-  const names = new Map([...(catalog?.weapons ?? []), ...(catalog?.items ?? [])].map((o) => [o.base, o.name]))
+  const names = new Map([...(catalog?.weapons ?? []), ...(catalog?.items ?? [])].map((o) => [o.base, o]))
   const chips = (path: string, list: string[], kind: 'weapons' | 'items') => `<div class="chips-edit">
       ${list
         .map(
           (base, i) =>
-            `<span class="chip" title="${esc(base)}">${esc(names.get(base) ?? base)}<button type="button" class="chip-x" data-act="chip-del" data-path="${path}" data-index="${i}" aria-label="remover">${icon('x', 12)}</button></span>`,
+            `<span class="chip" title="${esc([names.get(base)?.en, base].filter(Boolean).join(' · '))}"><img src="https://render.albiononline.com/v1/item/T8_${encodeURIComponent(base)}.png?size=40" alt="" width="20" height="20" loading="lazy">${esc(names.get(base)?.name ?? base)}<button type="button" class="chip-x" data-act="chip-del" data-path="${path}" data-index="${i}" aria-label="remover">${icon('x', 12)}</button></span>`,
         )
         .join('')}
       <input data-chips="${path}" list="dl-${kind}" placeholder="${kind === 'weapons' ? 'Adicionar arma…' : 'Adicionar item…'}" autocomplete="off">
@@ -136,8 +136,8 @@ export function compEditor(comp: Comp, catalog: Catalog, saved: string | null): 
     .join('')
 
   return `<form class="card form comp-form enter" autocomplete="off">
-    <datalist id="dl-weapons">${(catalog?.weapons ?? []).map((o) => `<option value="${esc(o.name)}">${esc(o.base)}</option>`).join('')}</datalist>
-    <datalist id="dl-items">${(catalog?.items ?? []).map((o) => `<option value="${esc(o.name)}">${esc(o.base)}</option>`).join('')}</datalist>
+    <datalist id="dl-weapons">${(catalog?.weapons ?? []).map((o) => `<option value="${esc(o.name)}">${esc(o.en)}</option>`).join('')}</datalist>
+    <datalist id="dl-items">${(catalog?.items ?? []).map((o) => `<option value="${esc(o.name)}">${esc(o.en)}</option>`).join('')}</datalist>
     <label class="field"><span>Nome da comp</span><input class="input-title" data-field="name" value="${esc(comp.name)}"></label>
 
     <div class="section-head"><h3>${icon('sword', 17)} Ataque</h3>${button({ act: 'role-add', label: 'Função', icon: 'plus', small: true, attrs: { kind: 'attack' } })}</div>

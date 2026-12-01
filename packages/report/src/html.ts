@@ -186,7 +186,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 </header>
 <main>
   ${fights.length ? fights.map((b, i) => renderBattle(b, i)).join('\n') : emptyState(report)}
-  ${quiet.length ? `<p class="quiet">Sem combate entre jogadores em: ${quiet.map((b) => `mapa ${esc(b.cluster ?? '?')} (${b.durationSeconds}s)`).join(' · ')}.</p>` : ''}
+  ${quiet.length ? `<p class="quiet">Sem combate entre jogadores em: ${quiet.map((b) => `${esc(b.clusterName ?? `mapa ${b.cluster ?? '?'}`)} (${b.durationSeconds}s)`).join(' · ')}.</p>` : ''}
   ${sourcesNote(sources)}
   <footer class="foot" title="dados do jogo ${esc(report.gameDataVersion)}">CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
 </main>

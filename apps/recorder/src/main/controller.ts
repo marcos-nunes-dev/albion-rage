@@ -25,6 +25,7 @@ import {
   emptyPresence,
   PresenceClient,
   type RecorderPresence,
+  type Roster,
   rolesOf,
   type SessionInfo,
   type SessionTransport,
@@ -195,7 +196,8 @@ export class AppController {
             code: isCaller ? this.code : null,
             link: isCaller && this.code ? this.linkOf(this.code) : null,
             myRoles,
-            roster: isCaller && this.presence ? buildRoster(session, this.presence.presences(), this.known, Date.now()) : null,
+            roster:
+              isCaller && this.presence ? this.rosterOf(buildRoster(session, this.presence.presences(), this.known, Date.now())) : null,
           }
         : null,
       pendingJoin: this.pendingJoin,
@@ -567,6 +569,11 @@ export class AppController {
     }
   }
 
+  /** The roster with the zone's name where the fight is (the renderer has no game data). */
+  private rosterOf(roster: Roster): Roster & { fightClusterName: string | null } {
+    return { ...roster, fightClusterName: roster.fightCluster ? this.o.gd.clusterName(roster.fightCluster) : null }
+  }
+
   private captureInfo(): CaptureInfo {
     const live = this.recorder.live
     return {
@@ -577,6 +584,7 @@ export class AppController {
       packets: this.recorder.packets,
       character: live.identity,
       cluster: live.cluster,
+      clusterName: live.cluster ? this.o.gd.clusterName(live.cluster) : null,
       folder: this.recorder.folder,
       savedSegments: this.recorder.savedSegments,
       keyHook: this.o.keys.available,

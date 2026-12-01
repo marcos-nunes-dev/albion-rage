@@ -9,12 +9,12 @@ import type { Ctx } from '../state'
 /** Row severity (0 fine … 4 broken) to a tone. */
 const toneOf = (severity: number): Tone => (severity >= 3 ? 'bad' : severity >= 1 ? 'warn' : 'good')
 
-export function roster({ ui }: Ctx, r: Roster): string {
+export function roster({ ui }: Ctx, r: Roster & { fightClusterName: string | null }): string {
   const inView = r.withoutApp.filter((p) => p.inView).length
   const q = norm(ui.search)
   const rows = r.rows.filter((row) => !q || norm(row.character).includes(q))
   return `<div class="stats enter">
-      ${stat(r.recording, `gravando na luta${r.fightCluster ? ` · mapa ${esc(r.fightCluster)}` : ''}`, 'good')}
+      ${stat(r.recording, `gravando na luta${r.fightCluster ? ` · ${esc(r.fightClusterName ?? `mapa ${r.fightCluster}`)}` : ''}`, 'good')}
       ${stat(r.problems, 'com problema', r.problems ? 'bad' : 'neutral')}
       ${stat(inView, 'na luta sem o app', inView ? 'warn' : 'neutral')}
     </div>

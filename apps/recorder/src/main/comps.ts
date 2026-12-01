@@ -72,17 +72,20 @@ export class CompLibrary {
 
 /** Weapons and items the editor offers (base names, with the English name to search). */
 export function itemCatalog(gd: GameData): { weapons: WeaponOption[]; items: WeaponOption[] } {
-  const weapons = new Map<string, string>()
-  const items = new Map<string, string>()
+  const weapons = new Map<string, { name: string; en: string }>()
+  const items = new Map<string, { name: string; en: string }>()
   for (let i = 1; i < 20_000; i++) {
     const it = gd.item(i)
     if (!it) continue
     if (!/^T8_/.test(it.uniqueName) || it.uniqueName.includes('@')) continue
-    const name = it.name.replace(/^Elder's /, '')
-    if (/^(MAIN|2H)_/.test(it.base)) weapons.set(it.base, name)
-    else if (/^(ARMOR|HEAD|SHOES|OFF)_/.test(it.base)) items.set(it.base, name)
+    // the Brazilian client's name, as the site and the report show it; the English one to search by
+    const en = it.name.replace(/^Elder's /, '')
+    const name = gd.itemLabel(it).replace(/ \d\.\d$/, '') || en
+    if (/^(MAIN|2H)_/.test(it.base)) weapons.set(it.base, { name, en })
+    else if (/^(ARMOR|HEAD|SHOES|OFF)_/.test(it.base)) items.set(it.base, { name, en })
   }
-  const list = (m: Map<string, string>) => [...m].map(([base, name]) => ({ base, name })).sort((a, b) => a.name.localeCompare(b.name))
+  const list = (m: Map<string, { name: string; en: string }>) =>
+    [...m].map(([base, x]) => ({ base, name: x.name, en: x.en })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   return { weapons: list(weapons), items: list(items) }
 }
 
