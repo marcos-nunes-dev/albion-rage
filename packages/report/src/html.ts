@@ -119,6 +119,9 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
         metrics: p.metrics,
       })),
       series: b.series ?? null,
+      // each of our players over the fight (breakdown.ts) and when the sides were fighting
+      breakdowns: b.breakdowns ?? null,
+      fight: b.fight ?? null,
       sides: b.sides ?? null,
       // weapon icon + keyed loadout of each player, for the chart tooltips
       minimap: b.minimap ?? null,

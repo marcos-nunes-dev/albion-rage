@@ -1111,7 +1111,7 @@ export const CLIENT_JS = String.raw`
     const oursRows = ours.map((p) => {
       const m = p.m, x = t(p);
       return '<tr data-player="' + h(p.key) + '" data-sev="' + (x.errors.length + x.notes.length) + '">'
-        + '<td data-v="' + h(p.name) + '">' + who(p, 20) + '</td>'
+        + '<td data-v="' + h(p.name) + '"><span class="who-row">' + who(p, 20) + breakdownButton(battle, p) + '</span></td>'
         + '<td data-v="' + (x.errors.length * 1000 + x.notes.length) + '">' + problems(p) + '</td>'
         + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + '</td>'
         + barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt')
@@ -1139,6 +1139,152 @@ export const CLIENT_JS = String.raw`
       + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text') + th('Dano', 'num', 'num')
       + th('Cura', 'num', 'num') + th('CC causado', 'num', 'num') + th('CC recebido', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
+
+  // --- one player's fight (analysis/breakdown.ts): a dialog with the numbers for the role, what stands
+  // out, a timeline with a lane per skill (uses, and when it sat ready and unused while fighting) and
+  // what they dealt, healed and took every 2 s. Only while there was fighting.
+  const ICON_TIMELINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h7M3 12h3M10 12h11M3 18h11M18 18h3"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>';
+  function breakdownButton(battle, p) {
+    if (!battle.breakdowns || !battle.breakdowns[p.name]) return '';
+    return '<button type="button" class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="A luta de ' + h(p.name) + ': skills, tempo parado, potencial">' + ICON_TIMELINE + '</button>';
+  }
+  const SLOT_NAMES = { Q: 'Q', W: 'W', E: 'E', R: 'Peito', D: 'Cabeça', F: 'Bota', 1: 'Poção', 2: 'Comida', C: 'Capa' };
+  const spanSum = (list) => (list || []).reduce((n, x) => n + x[1] - x[0], 0);
+  const secs = (v) => Math.round(v) + ' s';
+  const clockAt = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+  let pbDialog = null, pbChart = null;
+  function openBreakdown(battle, name) {
+    const b = battle.breakdowns && battle.breakdowns[name];
+    const p = battle.players.find((x) => x.name === name);
+    if (!b || !p) return;
+    if (!pbDialog) {
+      pbDialog = document.createElement('dialog');
+      pbDialog.className = 'pb-dialog';
+      document.body.append(pbDialog);
+      pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } });
+      pbDialog.addEventListener('click', (e) => { if (e.target === pbDialog || (e.target.closest && e.target.closest('.pb-close'))) pbDialog.close(); });
+    }
+    const t = b.totals;
+    const tile = (value, label, sub, tone) => '<div class="pb-kpi' + (tone ? ' t-' + tone : '') + '"><b>' + value + '</b><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+    const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) + '% overheal' : '';
+    const perMin = (v) => short(v / Math.max(1, b.activeS / 60)) + '/min';
+    const awayS = spanSum(b.away);
+    const fighting = tile(secs(b.activeS), 'na luta', awayS >= 15 ? secs(awayS) + ' afastado' : 'vivo, à vista e perto da ação');
+    const common = [
+      tile(short(t.taken), 'dano recebido'),
+      tile(t.potions, t.potions === 1 ? 'poção' : 'poções', null, t.potions ? null : t.taken > 3000 ? 'warn' : null),
+      tile(t.deaths, t.deaths === 1 ? 'morte' : 'mortes', null, t.deaths ? 'bad' : null),
+    ];
+    const kpis = b.role === 'Cura'
+      ? [fighting, tile(short(t.healing), 'cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct : '')),
+        tile(b.potential.healing ? '+' + short(b.potential.healing) : '—', 'cura que cabia', 'skills prontas e paradas', b.potential.healing ? 'warn' : null),
+        tile(short(t.selfHealing), 'em si mesmo', t.healing ? Math.round(t.selfHealing / t.healing * 100) + '% da cura' : '')].concat(common)
+      : b.role === 'Dano'
+        ? [fighting, tile(short(t.damage), 'dano', perMin(t.damage)),
+          tile(b.potential.damage ? '+' + short(b.potential.damage) : '—', 'dano que cabia', 'skills prontas e paradas', b.potential.damage ? 'warn' : null),
+          tile(t.ccS.toFixed(1) + ' s', 'CC aplicado')].concat(common)
+        : [fighting, tile(t.ccS.toFixed(1) + ' s', 'CC aplicado', 'nominal'), tile(short(t.damage), 'dano', perMin(t.damage)), tile(short(t.healing), 'cura')].concat(common);
+    const rows = b.slots.map((x) => {
+      const share = b.activeS ? Math.min(1, x.idleS / b.activeS) : 0;
+      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + ' dano</span>' : '', x.healing ? '<span class="t-good">' + short(x.healing) + ' cura</span>' : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
+      return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
+        + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 22) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + '</span></span></span></td>'
+        + '<td class="num">' + x.uses.length + '</td>'
+        + '<td class="num dim">' + (x.recastS ? x.recastS + ' s' : '—') + '</td>'
+        + '<td class="num barcell"><span class="bar ' + (x.core ? 'b-idle' : 'b-idle-soft') + '" style="--w:' + (share * 100).toFixed(1) + '%"></span><span class="bar-val">' + (x.idleS ? secs(x.idleS) : '<span class="dim">—</span>') + '</span></td>'
+        + '<td class="num">' + (x.missed ? '<b class="t-warn">~' + x.missed + '</b>' : '<span class="dim">—</span>') + '</td>'
+        + '<td>' + effect + '</td></tr>';
+    }).join('');
+    const tags = '<span class="badge tone-neutral">' + h(b.role) + '</span>'
+      + (b.source === 'app' ? '<span class="badge tone-accent">app · exato</span>' : '<span class="badge tone-neutral" title="Visto pelos gravadores; recargas pela base do jogo, sem redução">estimado</span>');
+    pbDialog.innerHTML = '<div class="pb-head"><div class="pb-who">' + who(p, 40) + '<div class="pb-tags">' + tags + '</div></div>'
+      + '<button type="button" class="pb-close" aria-label="Fechar">×</button></div>'
+      + '<div class="pb-body"><div class="pb-kpis">' + kpis.join('') + '</div>'
+      + (b.notes.length ? '<ul class="pb-notes">' + b.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '')
+      + '<figure class="panel-inset pb-chart-box"><figcaption>Linha do tempo <span class="dim">ponto = uso · âmbar = skill da arma pronta e sem uso na luta · cinza = peito, cabeça, bota e poção prontos (situacionais) · faixa clara = luta · role ou arraste para dar zoom</span></figcaption>'
+      + '<div class="pb-chart" style="height:' + (26 + (b.slots.length + 1) * 24 + 22 + 110 + 40) + 'px"></div></figure>'
+      + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th><th class="num">Recarga</th>'
+      + '<th class="num" title="tempo em que a skill estava pronta, o jogador na luta, e não foi usada">Pronta sem uso</th>'
+      + '<th class="num" title="usos que cabiam nesse tempo (tempo ÷ recarga); Q e skills de spam não contam">Cabiam</th><th>O que fez</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + '<p class="hint">Tempo de luta = quando os dois lados trocavam dano e o jogador estava vivo, à vista de um gravador e perto da ação. '
+      + (b.source === 'app' ? 'Recargas exatas (o jogador gravou).' : 'Recargas pela base do jogo, sem redução de recarga: o tempo parado só conta quando a skill com certeza já tinha voltado.')
+      + ' O que "cabia" usa a média de cada uso do próprio jogador: é uma estimativa, não uma nota.</p></div>';
+    pbDialog.showModal();
+    pbDialog.scrollTop = 0;
+    pbChart = echarts.init(pbDialog.querySelector('.pb-chart'), null, { renderer: 'svg' });
+    pbChart.setOption(breakdownChart(battle, b, theme()));
+  }
+  function breakdownChart(battle, b, t) {
+    const end = Math.max(1, battle.durationSeconds);
+    const lanes = ['Situação'].concat(b.slots.map((x) => x.key + ' · ' + (x.spell ? spell(x.spell) : SLOT_NAMES[x.key])));
+    const LEFT = 150, RIGHT = 18, LANE = 24, TOP = 26;
+    const laneH = lanes.length * LANE;
+    const grids = [{ left: LEFT, right: RIGHT, top: TOP, height: laneH }, { left: LEFT, right: RIGHT, top: TOP + laneH + 22, height: 110 }];
+    const starts = b.active.map((s) => s[0]), ends = b.active.map((s) => s[1]);
+    const from = starts.length ? Math.max(0, Math.min(...starts) - 15) : 0;
+    const to = ends.length ? Math.min(end, Math.max(...ends) + 15) : end;
+    const rect = (params, api) => {
+      const a = api.coord([api.value(0), api.value(2)]), c = api.coord([api.value(1), api.value(2)]);
+      const hgt = api.size([0, 1])[1] * (api.value(3) || 0.5);
+      return { type: 'rect', shape: { x: a[0], y: a[1] - hgt / 2, width: Math.max(c[0] - a[0], 2), height: hgt, r: 2 }, style: api.style() };
+    };
+    const status = [];
+    const put = (list, label, color, size) => {
+      for (const s of list || []) status.push({ value: [s[0], s[1], 0, size || 0.55], itemStyle: { color }, tip: '<b>' + label + '</b><br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
+    };
+    put(b.active, 'Na luta', 'rgba(128,140,160,0.35)', 0.22);
+    put(b.still, 'Parado: nenhuma ação', t.warn);
+    put(b.away, 'Afastado da luta', 'rgba(224,184,90,0.45)');
+    put(b.mounted, 'Montado', t.text3);
+    put(b.unseen, 'Fora da visão dos gravadores', 'rgba(128,140,160,0.18)');
+    put(b.dead, 'Morto', t.bad);
+    const idle = [], uses = [];
+    b.slots.forEach((x, i) => {
+      const lane = i + 1;
+      for (const s of x.idle) idle.push({ value: [s[0], s[1], lane, 0.5], itemStyle: { color: x.core ? 'rgba(224,184,90,0.6)' : 'rgba(128,140,160,0.22)' },
+        tip: '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b> pronta e sem uso<br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
+      const color = x.healing > x.damage ? t.good : x.damage ? t.dealt : x.key === 'C' ? t.text3 : t.text2;
+      for (const u of x.uses) uses.push({ value: [u, lane], itemStyle: { color },
+        tip: '<div style="display:flex;align-items:center;gap:6px">' + (x.spell ? img('spell', x.spell, 22) : '') + '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b></div>' + clockAt(u) + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') });
+    });
+    const step = b.sliceSeconds;
+    const col = (i, sign) => b.series.map((r) => ({ value: [r[0] * step + step / 2, sign * r[i]],
+      tip: '<b>' + clockAt(r[0] * step) + '</b><br>dano ' + num(r[1]) + '<br>cura ' + num(r[2]) + (r[3] ? ' (+' + num(r[3]) + ' overheal)' : '') + '<br>recebido ' + num(r[4]) }));
+    const bars = (i, sign, color, name) => ({ name, type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barGap: '-100%', barMaxWidth: 8, itemStyle: { color }, data: col(i, sign) });
+    return Object.assign(base(t), {
+      grid: grids,
+      tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (q) => q.data && q.data.tip }),
+      legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 10, data: ['Dano', 'Cura', 'Recebido'], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
+      dataZoom: [
+        { type: 'inside', xAxisIndex: [0, 1], filterMode: 'none', startValue: from, endValue: to },
+        { type: 'slider', xAxisIndex: [0, 1], filterMode: 'none', height: 14, bottom: 6, left: LEFT, right: RIGHT, showDetail: false, borderColor: 'transparent', backgroundColor: 'transparent',
+          fillerColor: 'rgba(128,140,160,0.14)', handleStyle: { color: t.text3, borderColor: 'transparent' }, moveHandleSize: 0, startValue: from, endValue: to },
+      ],
+      xAxis: [0, 1].map((i) => axis(t, { type: 'value', gridIndex: i, min: 0, max: end,
+        axisLabel: { show: i === 1, color: t.text3, fontSize: 11, formatter: clockAt, hideOverlap: true }, splitLine: { show: true, lineStyle: { color: t.grid } } })),
+      yAxis: [
+        axis(t, { type: 'category', gridIndex: 0, data: lanes, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
+          axisLabel: { color: t.text2, fontSize: 11, width: LEFT - 16, overflow: 'truncate' } }),
+        axis(t, { type: 'value', gridIndex: 1, axisLabel: { color: t.text3, fontSize: 10, formatter: (v) => { const a = Math.abs(v); return a >= 1000 ? Math.round(a / 1000) + 'k' : a; } } }),
+      ],
+      series: [
+        // the fight's windows behind every lane
+        { type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: [], silent: true,
+          markArea: { silent: true, itemStyle: { color: 'rgba(128,140,160,0.08)' }, data: (battle.fight || []).map((f) => [{ xAxis: f[0] }, { xAxis: f[1] }]) } },
+        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, renderItem: rect, encode: { x: [0, 1], y: 2 }, data: status, z: 2 },
+        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, renderItem: rect, encode: { x: [0, 1], y: 2 }, data: idle, z: 2 },
+        { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 8, data: uses, z: 3 },
+        bars(1, 1, t.dealt, 'Dano'), bars(2, 1, t.good, 'Cura'), bars(4, -1, t.taken, 'Recebido'),
+      ],
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.pb-btn');
+    if (!btn) return;
+    e.stopPropagation();
+    const battle = data.battles[Number(btn.dataset.battle)];
+    if (battle) openBreakdown(battle, btn.dataset.pb);
+  });
 
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
   // the role a weapon usually plays in a ZvZ comes with each player (analysis/weapon-roles.ts)

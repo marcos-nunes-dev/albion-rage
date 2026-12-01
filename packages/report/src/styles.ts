@@ -359,6 +359,35 @@ tr.pick-hidden{display:none}
 @media (max-width:720px){.used.off{color:var(--warn)}}
 .embedded .topbar .brand{display:none}
 
+/* One player's fight: the button by the name and the dialog (client.ts openBreakdown). */
+.who-row{display:inline-flex;align-items:center;gap:8px}
+.pb-btn{display:inline-grid;place-items:center;width:26px;height:26px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--text-3);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.pb-btn:hover,.pb-btn:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
+.pb-dialog{width:min(1180px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg-2);color:var(--text);overflow:auto;
+  box-shadow:0 40px 100px -30px rgb(0 0 0 / .85);animation:pb-in .28s cubic-bezier(.22,1,.36,1)}
+.pb-dialog::backdrop{background:rgb(0 0 0 / .6);backdrop-filter:blur(3px)}
+@keyframes pb-in{from{opacity:0;transform:translateY(10px) scale(.985)}}
+.pb-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;background:var(--bg-2);border-bottom:1px solid var(--grid)}
+.pb-who{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pb-who .who b{font-size:18px}
+.pb-tags{display:flex;gap:6px;flex-wrap:wrap}
+.pb-close{width:32px;height:32px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:20px;line-height:1;cursor:pointer}
+.pb-close:hover{color:var(--text);border-color:var(--text-3)}
+.pb-body{padding:18px 20px 22px;display:flex;flex-direction:column;gap:16px}
+.pb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.pb-kpi{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--grid)}
+.pb-kpi b{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.pb-kpi span{font-size:12px;color:var(--text-3)}
+.pb-kpi small{font-size:11.5px;color:var(--text-3)}
+.pb-kpi.t-warn b{color:var(--warn)}.pb-kpi.t-bad b{color:var(--bad)}
+.pb-notes{margin:0;padding:12px 16px 12px 30px;border-radius:10px;background:var(--surface);border:1px solid var(--grid);display:grid;gap:6px;font-size:13.5px;color:var(--text-2)}
+.pb-notes li::marker{color:var(--text-3)}
+.pb-chart-box{margin:0}
+.pb-chart{width:100%}
+.pb-key{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:5px;border:1px solid var(--line);font:600 11.5px var(--font-body);color:var(--text-2)}
+.b-idle{--bar:var(--warn)}.b-idle-soft{--bar:var(--text-3)}
+@media (max-width:720px){.pb-body{padding:14px}.pb-head{padding:12px 14px}}
+
 /* The site's look (linear.app style): near-black, hairline borders, Inter, sentence-case labels,
    red only where it means something. Overrides the brand defaults above; the charts keep their colors. */
 :root{

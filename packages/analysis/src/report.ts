@@ -4,6 +4,7 @@
 
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData, Minimap, SpellShape } from '@ang/game-data'
+import { fightWindows, type PlayerBreakdown, playerBreakdowns } from './breakdown'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
@@ -28,7 +29,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-11-30.33'
+export const ANALYSIS_VERSION = '2026-12-01.34'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -68,6 +69,10 @@ export interface BattleSummary {
    */
   /** Deaths and knockdowns outside every drop, each with its story (absent in older reports). */
   singles?: SingleFall[]
+  /** Each of our players over the fight, while there was fighting (breakdown.ts). Absent in older reports. */
+  breakdowns?: Record<string, PlayerBreakdown>
+  /** When the two sides were fighting, seconds from the start. Absent in older reports. */
+  fight?: [number, number][]
   falls?: {
     offsetMs: number
     at: string
@@ -481,6 +486,8 @@ function summarize(
       at,
     ),
     sides: sidesOf(world, metrics),
+    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000),
+    fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
     series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,
     engagements: engagements.map((e, i) => ({
