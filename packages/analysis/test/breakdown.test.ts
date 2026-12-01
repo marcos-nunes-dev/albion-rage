@@ -72,7 +72,7 @@ describe('a player over the fight', () => {
     expect(heal).not.toHaveProperty('missed')
     expect(b).not.toHaveProperty('potential')
     expect(b?.totals.taken).toBeGreaterThan(0)
-    expect(b?.notes.some((n) => n.includes('pronta e parada'))).toBe(true)
+    expect(b?.notes.some((n) => n.tone === 'warn' && n.text.includes('pronta e parada') && n.at != null)).toBe(true)
   })
 
   it('never counts a healing skill as idle while nobody needs healing', () => {

@@ -1140,19 +1140,26 @@ export const CLIENT_JS = String.raw`
       + th('Cura', 'num', 'num') + th('CC causado', 'num', 'num') + th('CC recebido', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
-  // --- one player's fight (analysis/breakdown.ts): a dialog with the numbers for the role, what stands
-  // out, a timeline with a lane per skill (uses, and when it sat ready and unused while fighting) and
-  // what they dealt, healed and took every 2 s. Only while there was fighting.
+  // --- one player's fight (analysis/breakdown.ts). A dialog read top to bottom: who (and the next
+  // ally with ← →), the role's numbers, what to work on / what went well / context (a fact with a
+  // moment zooms the timeline there), the timeline (phases, situation, one lane per skill, output),
+  // and the skills (weapon first, situational after). Only while there was fighting.
   const ICON_TIMELINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h7M3 12h3M10 12h11M3 18h11M18 18h3"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>';
   function breakdownButton(battle, p) {
     if (!battle.breakdowns || !battle.breakdowns[p.name]) return '';
-    return '<button type="button" class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="A luta de ' + h(p.name) + ': skills, tempo parado, potencial">' + ICON_TIMELINE + '</button>';
+    return '<button type="button" class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="Ver a luta de ' + h(p.name) + '">' + ICON_TIMELINE + '</button>';
   }
   const SLOT_NAMES = { Q: 'Q', W: 'W', E: 'E', R: 'Peito', D: 'Cabeça', F: 'Bota', 1: 'Poção', 2: 'Comida', C: 'Capa' };
   const spanSum = (list) => (list || []).reduce((n, x) => n + x[1] - x[0], 0);
   const secs = (v) => Math.round(v) + ' s';
   const clockAt = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
-  let pbDialog = null, pbChart = null;
+  const PB = { idle: 'rgba(224,184,90,0.75)', cc: 'rgba(168,128,230,0.7)', away: 'rgba(224,184,90,0.35)', unseen: 'rgba(128,140,160,0.22)', active: 'rgba(128,140,160,0.32)' };
+  let pbDialog = null, pbChart = null, pbState = null;
+
+  // older reports keep plain strings
+  const noteOf = (n) => (typeof n === 'string' ? { tone: 'info', text: n } : n);
+  const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
+
   function openBreakdown(battle, name) {
     const b = battle.breakdowns && battle.breakdowns[name];
     const p = battle.players.find((x) => x.name === name);
@@ -1160,129 +1167,190 @@ export const CLIENT_JS = String.raw`
     if (!pbDialog) {
       pbDialog = document.createElement('dialog');
       pbDialog.className = 'pb-dialog';
+      pbDialog.setAttribute('aria-label', 'A luta do jogador');
       document.body.append(pbDialog);
-      pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } });
-      pbDialog.addEventListener('click', (e) => { if (e.target === pbDialog || (e.target.closest && e.target.closest('.pb-close'))) pbDialog.close(); });
+      pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } pbState = null; });
+      pbDialog.addEventListener('click', (e) => {
+        if (e.target === pbDialog || (e.target.closest && e.target.closest('.pb-close'))) return pbDialog.close();
+        const nav = e.target.closest && e.target.closest('[data-pb-go]');
+        if (nav && pbState) return step(Number(nav.dataset.pbGo));
+        const at = e.target.closest && e.target.closest('[data-pb-at]');
+        if (at) focusAt(Number(at.dataset.pbAt));
+      });
+      pbDialog.addEventListener('keydown', (e) => {
+        if (!pbState || e.target.closest('input, select, textarea')) return;
+        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      });
     }
-    const t = b.totals;
-    const tile = (value, label, sub, tone) => '<div class="pb-kpi' + (tone ? ' t-' + tone : '') + '"><b>' + value + '</b><span>' + label + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
-    const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) + '% overheal' : '';
-    const perMin = (v) => short(v / Math.max(1, b.activeS / 60)) + '/min';
-    const awayS = spanSum(b.away);
-    const fighting = tile(secs(b.activeS), 'na luta', awayS >= 15 ? secs(awayS) + ' afastado' : 'vivo, à vista e perto da ação');
-    const common = [
-      tile(short(t.taken), 'dano recebido'),
-      tile(t.potions, t.potions === 1 ? 'poção' : 'poções', b.lowHealth.length ? b.lowHealth.length + '× vida baixa com poção pronta' : null, b.lowHealth.length ? 'warn' : null),
-      tile(t.deaths, t.deaths === 1 ? 'morte' : 'mortes', null, t.deaths ? 'bad' : null),
-    ];
-    const d = b.drops;
-    const dropsTile = d && d.graded ? tile(d.good + '/' + d.graded, 'drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis', d.good / d.graded < 0.5 ? 'warn' : null) : null;
-    const rankTile = b.rank ? tile(b.rank.place + 'º/' + b.rank.of, (b.rank.metric === 'healing' ? 'cura' : b.rank.metric === 'damage' ? 'dano' : 'CC') + ' por minuto', 'entre a mesma função') : null;
-    const he = b.healedEngages, st = b.stops;
-    const kpis = (b.role === 'Cura'
-      ? [fighting, tile(short(t.healing), 'cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct : '')),
-        he && he.of ? tile(he.healed + '/' + he.of, 'engages com cura', 'que pegaram 3+ aliados', he.healed / he.of < 0.6 ? 'warn' : null) : null, rankTile]
-      : b.role === 'Dano'
-        ? [fighting, tile(short(t.damage), 'dano', perMin(t.damage)), dropsTile, rankTile]
-        : [fighting, dropsTile, st ? tile(st.did + '', 'engages parados', st.could ? st.could + ' com CC pronto sem usar' : null, st.could > st.did ? 'warn' : null) : null,
-          tile(t.ccS.toFixed(1) + ' s', 'CC aplicado', 'nominal')]).filter(Boolean).concat(common);
-    const judged = (x) => !x.situational && !x.held && (b.role === 'Cura' ? x.healing > x.damage && x.healing > 0 : b.role === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
-    const rows = b.slots.map((x) => {
-      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + ' dano</span>' : '', x.healing ? '<span class="t-good">' + short(x.healing) + ' cura</span>' : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
-      const rate = x.key === 'C' || x.key === '2' ? '<span class="dim">—</span>' : x.perMin.toLocaleString('pt-BR') + (x.peers ? '<span class="sub">mesma arma: ' + x.peers.median.toLocaleString('pt-BR') + '</span>' : '');
-      const idle = x.held ? '<span class="badge tone-neutral" title="skill de drop: guardar para o call é o certo; julgada pelos drops">guardada p/ drop</span>'
-        : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
-        : '<span class="dim" title="' + (x.situational ? 'situacional: usada quando a situação pede' : 'utilidade / engage: o que importa é o momento, não o ritmo') + '">—</span>';
-      return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
-        + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 22) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + '</span></span></span></td>'
-        + '<td class="num">' + x.uses.length + '</td>'
-        + '<td class="num">' + rate + '</td>'
-        + '<td class="num dim">' + (x.recastS ? x.recastS + ' s' : '—') + '</td>'
-        + '<td class="num">' + idle + '</td>'
-        + '<td>' + effect + '</td></tr>';
-    }).join('');
-    const tags = '<span class="badge tone-neutral">' + h(b.role) + '</span>'
-      + (b.source === 'app' ? '<span class="badge tone-accent">app · exato</span>' : '<span class="badge tone-neutral" title="Visto pelos gravadores; recargas pela base do jogo, sem redução">estimado</span>');
-    const judges = b.role === 'Cura' ? 'cura parada só conta enquanto os aliados tomavam muito dano'
-      : b.role === 'Dano' ? 'dano parado só conta em contato com o inimigo'
-        : 'tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo';
-    pbDialog.innerHTML = '<div class="pb-head"><div class="pb-who">' + who(p, 40) + '<div class="pb-tags">' + tags + '</div></div>'
-      + '<button type="button" class="pb-close" aria-label="Fechar">×</button></div>'
-      + '<div class="pb-body"><div class="pb-kpis">' + kpis.join('') + '</div>'
-      + (b.notes.length ? '<ul class="pb-notes">' + b.notes.map((n) => '<li>' + h(n) + '</li>').join('') + '</ul>' : '')
-      + '<figure class="panel-inset pb-chart-box"><figcaption>Linha do tempo <span class="dim">ponto = uso · âmbar = pronta e parada 8 s ou mais quando importava · faixa clara = luta · role ou arraste para dar zoom</span></figcaption>'
-      + '<div class="pb-chart" style="height:' + (26 + (b.slots.length + 1) * 24 + 22 + 110 + 40) + 'px"></div></figure>'
-      + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th>'
-      + '<th class="num" title="usos por minuto de luta; e a mediana de quem usou a mesma arma nesta luta">Por min</th><th class="num">Recarga</th>'
-      + '<th class="num" title="trechos de 8 s ou mais com a skill pronta quando importava; fora de CC e de trechos sem visão">Pronta e parada</th><th>O que fez</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-      + '<p class="hint">Só os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista e perto da ação; ' + judges + '; '
-      + (b.source === 'app' ? 'recargas exatas (o jogador gravou).' : 'recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista.')
-      + ' Comparações só com a mesma arma ou a mesma função, na mesma luta.</p></div>';
-    pbDialog.showModal();
+    if (pbChart) { pbChart.dispose(); pbChart = null; }
+    const allies = alliesOf(battle);
+    const index = allies.findIndex((x) => x.name === name);
+    pbState = { battle, allies, index };
+    pbDialog.innerHTML = breakdownHtml(battle, p, b, allies, index);
+    if (!pbDialog.open) pbDialog.showModal();
     pbDialog.scrollTop = 0;
     pbChart = echarts.init(pbDialog.querySelector('.pb-chart'), null, { renderer: 'svg' });
     pbChart.setOption(breakdownChart(battle, b, theme()));
   }
+  function step(dir) {
+    const s = pbState;
+    if (!s || !s.allies.length) return;
+    const next = s.allies[(s.index + dir + s.allies.length) % s.allies.length];
+    openBreakdown(s.battle, next.name);
+  }
+  // a fact with a moment: zoom the timeline there and bring it into view
+  function focusAt(sec) {
+    if (!pbChart) return;
+    pbChart.dispatchAction({ type: 'dataZoom', startValue: Math.max(0, sec - 25), endValue: sec + 25 });
+    const box = pbDialog.querySelector('.pb-chart-box');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    box && box.classList.remove('pb-flash');
+    box && void box.offsetWidth;
+    box && box.classList.add('pb-flash');
+  }
+
+  function breakdownHtml(battle, p, b, allies, index) {
+    const t = b.totals;
+    const tile = (value, label, sub, tone) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+    const perMin = (v) => short(v / Math.max(1, b.activeS / 60)) + '/min';
+    const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) : 0;
+    const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
+    const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', 'Drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis', d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null) : null;
+    const rankTile = r ? tile(r.place + 'º<span> de ' + r.of + '</span>', (r.metric === 'healing' ? 'Cura' : r.metric === 'damage' ? 'Dano' : 'CC') + ' por minuto', 'na mesma função', r.place <= Math.ceil(r.of / 3) ? 'good' : null) : null;
+    const tiles = (b.role === 'Cura'
+      ? [tile(short(t.healing), 'Cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null),
+        he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', 'Engages com cura', 'que pegaram 3+ aliados', he.healed / he.of >= 0.8 ? 'good' : 'warn') : null, rankTile]
+      : b.role === 'Dano'
+        ? [tile(short(t.damage), 'Dano', perMin(t.damage)), dropsTile, rankTile]
+        : [dropsTile, st ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null) : null,
+          tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', 'nominal'), rankTile]).filter(Boolean);
+    const facts = [
+      ['Na luta', secs(b.activeS)],
+      ['Dano recebido', short(t.taken)],
+      ['Poções', String(t.potions)],
+      ['Mortes', String(t.deaths), t.deaths ? 'bad' : null],
+      spanSum(b.controlled) >= 3 ? ['Sob CC', secs(spanSum(b.controlled))] : null,
+      spanSum(b.away) >= 15 ? ['Afastado', secs(spanSum(b.away)), 'warn'] : null,
+    ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + '</span><b>' + f[1] + '</b></span>').join('');
+
+    const notes = (b.notes || []).map(noteOf);
+    const item = (n) => '<li class="pb-note t-' + n.tone + '"><span class="pb-dot"></span><span>' + h(n.text) + '</span>'
+      + (n.at != null ? '<button type="button" class="pb-at" data-pb-at="' + n.at + '" title="Ver na linha do tempo">' + clockAt(n.at) + ' →</button>' : '') + '</li>';
+    const group = (title, list, empty) => '<div class="pb-group"><h3>' + title + ' <span class="dim">' + list.length + '</span></h3>'
+      + (list.length ? '<ul>' + list.map(item).join('') + '</ul>' : '<p class="dim small">' + empty + '</p>') + '</div>';
+    const attention = notes.filter((n) => n.tone === 'bad' || n.tone === 'warn');
+    const strong = notes.filter((n) => n.tone === 'good');
+    const context = notes.filter((n) => n.tone === 'info');
+
+    const judged = (x) => !x.situational && !x.held && (b.role === 'Cura' ? x.healing > x.damage && x.healing > 0 : b.role === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
+    const row = (x) => {
+      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + ' dano</span>' : '', x.healing ? '<span class="t-good">' + short(x.healing) + ' cura</span>' : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
+      const rate = x.key === 'C' || x.key === '2' ? '<span class="dim">—</span>'
+        : x.perMin.toLocaleString('pt-BR') + (x.peers ? '<span class="sub" title="mediana de quem usou a mesma arma nesta luta">mesma arma ' + x.peers.median.toLocaleString('pt-BR') + '</span>' : '');
+      const idle = x.held ? '<span class="pb-tag" title="skill de drop: guardar para o call é o certo; julgada pelos drops">guardada p/ drop</span>'
+        : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
+        : '<span class="dim" title="' + (x.situational ? 'situacional: usada quando a situação pede' : 'utilidade / engage: importa o momento, não o ritmo') + '">—</span>';
+      return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
+        + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 24) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') + '</span></span></span></td>'
+        + '<td class="num">' + x.uses.length + '</td><td class="num">' + rate + '</td><td class="num">' + idle + '</td><td>' + effect + '</td></tr>';
+    };
+    const weapon = b.slots.filter((x) => !x.situational), situational = b.slots.filter((x) => x.situational);
+    const sub = (label, list) => (list.length ? '<tr class="pb-sub"><th colspan="6">' + label + '</th></tr>' + list.map(row).join('') : '');
+    const judges = b.role === 'Cura' ? 'Cura parada só conta enquanto os aliados tomavam muito dano.'
+      : b.role === 'Dano' ? 'Dano parado só conta em contato com o inimigo.'
+        : 'Tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo.';
+    const legend = [['pb-l-use', 'uso'], ['pb-l-idle', 'pronta e parada (8 s ou mais, quando importava)'], ['pb-l-cc', 'sob CC'], ['pb-l-dead', 'morto'], ['pb-l-unseen', 'fora de vista'], ['pb-l-fight', 'luta']]
+      .map((x) => '<span class="pb-legend-item"><i class="' + x[0] + '"></i>' + x[1] + '</span>').join('');
+    const roleTag = '<span class="badge tone-neutral">' + h(b.role) + '</span>'
+      + (b.source === 'app' ? '<span class="badge tone-accent" title="O jogador gravou: recargas exatas">app · exato</span>' : '<span class="badge tone-neutral" title="Visto pelos gravadores; recargas pela base do jogo, sem redução">estimado</span>');
+    const nav = allies.length > 1
+      ? '<div class="pb-nav"><button type="button" data-pb-go="-1" title="Aliado anterior (←)" aria-label="Aliado anterior">‹</button><span>' + (index + 1) + ' / ' + allies.length + '</span><button type="button" data-pb-go="1" title="Próximo aliado (→)" aria-label="Próximo aliado">›</button></div>'
+      : '';
+
+    return '<header class="pb-head"><div class="pb-who">' + who(p, 44) + '<div class="pb-tags">' + roleTag + '</div></div>'
+      + '<div class="pb-head-actions">' + nav + '<button type="button" class="pb-close" aria-label="Fechar (Esc)" title="Fechar (Esc)">×</button></div></header>'
+      + '<div class="pb-body">'
+      + '<section class="pb-summary"><div class="pb-tiles">' + tiles.join('') + '</div><div class="pb-facts">' + facts + '</div></section>'
+      + '<section class="pb-insights">' + group('Pontos de atenção', attention, 'Nada a apontar.') + group('Pontos fortes', strong, 'Nada que se destaque.') + group('Contexto', context, '—') + '</section>'
+      + '<section class="pb-section"><div class="pb-section-head"><h3>Linha do tempo</h3><div class="pb-legend">' + legend + '</div></div>'
+      + '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + (30 + (b.slots.length + 2) * 26 + 26 + 100 + 40) + 'px"></div></figure>'
+      + '<p class="dim small pb-tip">Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.</p></section>'
+      + '<section class="pb-section"><div class="pb-section-head"><h3>Skills</h3></div>'
+      + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th>'
+      + '<th class="num" title="usos por minuto de luta">Por min</th><th class="num" title="trechos de 8 s ou mais com a skill pronta quando importava; fora de CC e de trechos sem visão">Pronta e parada</th><th>O que fez</th></tr></thead><tbody>'
+      + sub('Arma', weapon) + sub('Situacionais · usadas quando a situação pede', situational) + '</tbody></table></div></section>'
+      + '<details class="pb-how"><summary>Como ler</summary><p>Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ' + judges + ' '
+      + (b.source === 'app' ? 'Recargas exatas: o jogador gravou.' : 'Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".')
+      + ' Comparações só com a mesma arma ou a mesma função, na mesma luta. São fatos para conversar, não uma nota.</p></details>'
+      + '</div>';
+  }
+
   function breakdownChart(battle, b, t) {
     const end = Math.max(1, battle.durationSeconds);
-    const lanes = ['Situação'].concat(b.slots.map((x) => x.key + ' · ' + (x.spell ? spell(x.spell) : SLOT_NAMES[x.key])));
-    const LEFT = 150, RIGHT = 18, LANE = 24, TOP = 26;
+    const lanes = ['Fases', 'Situação'].concat(b.slots.map((x) => x.key + '  ' + (x.spell ? spell(x.spell) : SLOT_NAMES[x.key])));
+    const LEFT = 168, RIGHT = 16, LANE = 26, TOP = 8;
     const laneH = lanes.length * LANE;
-    const grids = [{ left: LEFT, right: RIGHT, top: TOP, height: laneH }, { left: LEFT, right: RIGHT, top: TOP + laneH + 22, height: 110 }];
+    const grids = [{ left: LEFT, right: RIGHT, top: TOP, height: laneH }, { left: LEFT, right: RIGHT, top: TOP + laneH + 26, height: 100 }];
     const starts = b.active.map((s) => s[0]), ends = b.active.map((s) => s[1]);
     const from = starts.length ? Math.max(0, Math.min(...starts) - 15) : 0;
     const to = ends.length ? Math.min(end, Math.max(...ends) + 15) : end;
     const rect = (params, api) => {
       const a = api.coord([api.value(0), api.value(2)]), c = api.coord([api.value(1), api.value(2)]);
       const hgt = api.size([0, 1])[1] * (api.value(3) || 0.5);
-      return { type: 'rect', shape: { x: a[0], y: a[1] - hgt / 2, width: Math.max(c[0] - a[0], 2), height: hgt, r: 2 }, style: api.style() };
+      return { type: 'rect', shape: { x: a[0], y: a[1] - hgt / 2, width: Math.max(c[0] - a[0], 2), height: hgt, r: 3 }, style: api.style() };
     };
-    const status = [];
-    const put = (list, label, color, size) => {
-      for (const s of list || []) status.push({ value: [s[0], s[1], 0, size || 0.55], itemStyle: { color }, tip: '<b>' + label + '</b><br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
+    const bands = [];
+    const band = (lane, list, label, color, size) => {
+      for (const s of list || []) bands.push({ value: [s[0], s[1], lane, size || 0.5], itemStyle: { color }, tip: '<b>' + label + '</b><br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
     };
-    put(b.active, 'Na luta', 'rgba(128,140,160,0.35)', 0.22);
-    put(b.controlled, 'Sob CC do inimigo', 'rgba(160,120,220,0.55)');
-    put(b.away, 'Afastado da luta', 'rgba(224,184,90,0.45)');
-    put(b.mounted, 'Montado', t.text3);
-    put(b.unseen, 'Fora da visão dos gravadores', 'rgba(128,140,160,0.18)');
-    put(b.dead, 'Morto', t.bad);
-    const idle = [], uses = [];
+    for (const ph of battle.phases || []) {
+      const ours = ph.kind !== 'defense';
+      bands.push({ value: [ph.startSec, Math.max(ph.endSec, ph.startSec + 2), 0, 0.5], itemStyle: { color: ours ? t.dealt : t.taken, opacity: 0.85 },
+        tip: '<b>' + h(ph.label) + ' ' + ph.index + '</b> · ' + h(ph.clock) });
+    }
+    band(1, b.active, 'Na luta', PB.active, 0.2);
+    band(1, b.away, 'Afastado da luta', PB.away);
+    band(1, b.unseen, 'Fora da visão dos gravadores', PB.unseen);
+    band(1, b.controlled, 'Sob CC do inimigo', PB.cc);
+    band(1, b.mounted, 'Montado', t.text3);
+    band(1, b.dead, 'Morto', t.bad, 0.6);
+    const uses = [];
     b.slots.forEach((x, i) => {
-      const lane = i + 1;
-      for (const s of x.idle) idle.push({ value: [s[0], s[1], lane, 0.5], itemStyle: { color: 'rgba(224,184,90,0.6)' },
-        tip: '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b> pronta e sem uso<br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
+      const lane = i + 2;
+      for (const s of x.idle) bands.push({ value: [s[0], s[1], lane, 0.45], itemStyle: { color: PB.idle },
+        tip: '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b> pronta e parada<br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
       const color = x.healing > x.damage ? t.good : x.damage ? t.dealt : x.key === 'C' ? t.text3 : t.text2;
-      for (const u of x.uses) uses.push({ value: [u, lane], itemStyle: { color },
+      for (const u of x.uses) uses.push({ value: [u, lane], itemStyle: { color, borderColor: t.surface, borderWidth: 1 },
         tip: '<div style="display:flex;align-items:center;gap:6px">' + (x.spell ? img('spell', x.spell, 22) : '') + '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b></div>' + clockAt(u) + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') });
     });
-    const step = b.sliceSeconds;
-    const col = (i, sign) => b.series.map((r) => ({ value: [r[0] * step + step / 2, sign * r[i]],
-      tip: '<b>' + clockAt(r[0] * step) + '</b><br>dano ' + num(r[1]) + '<br>cura ' + num(r[2]) + (r[3] ? ' (+' + num(r[3]) + ' overheal)' : '') + '<br>recebido ' + num(r[4]) }));
-    const bars = (i, sign, color, name) => ({ name, type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barGap: '-100%', barMaxWidth: 8, itemStyle: { color }, data: col(i, sign) });
+    const stepS = b.sliceSeconds;
+    const col = (i, sign) => b.series.map((r) => ({ value: [r[0] * stepS + stepS / 2, sign * r[i]],
+      tip: '<b>' + clockAt(r[0] * stepS) + '</b><br>dano ' + num(r[1]) + '<br>cura ' + num(r[2]) + (r[3] ? ' (+' + num(r[3]) + ' overheal)' : '') + '<br>recebido ' + num(r[4]) }));
+    const bars = (i, sign, color, name) => ({ name, type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barGap: '-100%', barMaxWidth: 8, itemStyle: { color }, data: col(i, sign), clip: true });
     return Object.assign(base(t), {
       grid: grids,
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (q) => q.data && q.data.tip }),
-      legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 10, data: ['Dano', 'Cura', 'Recebido'], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
+      legend: { bottom: 26, left: LEFT, itemWidth: 10, itemHeight: 10, data: ['Dano', 'Cura', 'Recebido'], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
       dataZoom: [
         { type: 'inside', xAxisIndex: [0, 1], filterMode: 'none', startValue: from, endValue: to },
-        { type: 'slider', xAxisIndex: [0, 1], filterMode: 'none', height: 14, bottom: 6, left: LEFT, right: RIGHT, showDetail: false, borderColor: 'transparent', backgroundColor: 'transparent',
+        { type: 'slider', xAxisIndex: [0, 1], filterMode: 'none', height: 14, bottom: 4, left: LEFT, right: RIGHT, showDetail: false, borderColor: 'transparent', backgroundColor: 'transparent',
           fillerColor: 'rgba(128,140,160,0.14)', handleStyle: { color: t.text3, borderColor: 'transparent' }, moveHandleSize: 0, startValue: from, endValue: to },
       ],
       xAxis: [0, 1].map((i) => axis(t, { type: 'value', gridIndex: i, min: 0, max: end,
-        axisLabel: { show: i === 1, color: t.text3, fontSize: 11, formatter: clockAt, hideOverlap: true }, splitLine: { show: true, lineStyle: { color: t.grid } } })),
+        axisLabel: { show: i === 0, color: t.text3, fontSize: 10, formatter: clockAt, hideOverlap: true }, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } } })),
       yAxis: [
         axis(t, { type: 'category', gridIndex: 0, data: lanes, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
-          axisLabel: { color: t.text2, fontSize: 11, width: LEFT - 16, overflow: 'truncate' } }),
-        axis(t, { type: 'value', gridIndex: 1, axisLabel: { color: t.text3, fontSize: 10, formatter: (v) => { const a = Math.abs(v); return a >= 1000 ? Math.round(a / 1000) + 'k' : a; } } }),
+          axisLabel: { color: t.text2, fontSize: 11, width: LEFT - 14, overflow: 'truncate', formatter: (v, i) => (i < 2 ? '{s|' + v + '}' : v),
+            rich: { s: { color: t.text3, fontSize: 11, fontWeight: 600 } } } }),
+        axis(t, { type: 'value', gridIndex: 1, splitNumber: 2, axisLabel: { color: t.text3, fontSize: 10, formatter: (v) => { const a = Math.abs(v); return a >= 1000 ? Math.round(a / 1000) + 'k' : a; } } }),
       ],
       series: [
         // the fight's windows behind every lane
         { type: 'line', xAxisIndex: 0, yAxisIndex: 0, data: [], silent: true,
-          markArea: { silent: true, itemStyle: { color: 'rgba(128,140,160,0.08)' }, data: (battle.fight || []).map((f) => [{ xAxis: f[0] }, { xAxis: f[1] }]) } },
-        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, renderItem: rect, encode: { x: [0, 1], y: 2 }, data: status, z: 2 },
-        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, renderItem: rect, encode: { x: [0, 1], y: 2 }, data: idle, z: 2 },
-        { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 8, data: uses, z: 3 },
+          markArea: { silent: true, itemStyle: { color: 'rgba(128,140,160,0.07)' }, data: (battle.fight || []).map((f) => [{ xAxis: f[0] }, { xAxis: f[1] }]) } },
+        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, renderItem: rect, encode: { x: [0, 1], y: 2 }, data: bands, z: 2, clip: true },
+        { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 9, data: uses, z: 3, clip: true },
         bars(1, 1, t.dealt, 'Dano'), bars(2, 1, t.good, 'Cura'), bars(4, -1, t.taken, 'Recebido'),
       ],
     });
