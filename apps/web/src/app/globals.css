@@ -1102,6 +1102,117 @@ a.brow:hover .zmap img {
   max-width: 64ch;
   animation: fade-up 300ms var(--ease);
 }
+/* --- open source ----------------------------------------------------------------------------------- */
+
+.nav-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.oss {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+  padding-top: 160px;
+}
+.oss-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.oss-copy h2 {
+  font-size: clamp(30px, 4vw, 48px);
+  letter-spacing: -0.035em;
+}
+.oss-copy h2 span {
+  color: var(--text-3);
+}
+.oss-checks {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.oss-checks li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+}
+.oss-checks svg {
+  margin-top: 3px;
+  color: var(--turq);
+}
+.oss-checks b {
+  display: block;
+  font-weight: 590;
+}
+.oss-checks span {
+  color: var(--text-3);
+  font-size: 14.5px;
+}
+.oss .btn svg {
+  margin-right: 2px;
+}
+.oss-term {
+  padding: 0;
+  overflow: hidden;
+}
+.oss-term-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.oss-term-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+.oss-term-bar span {
+  margin-left: 8px;
+  font: 500 12px var(--font-mono);
+  color: var(--text-4);
+}
+.oss-term pre {
+  margin: 0;
+  padding: 20px 22px 24px;
+  font: 500 13px / 1.75 var(--font-mono);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.oss-term .dim {
+  color: var(--text-4);
+}
+.oss-term .t-dir {
+  color: #7aa2f7;
+}
+.oss-term .t-ok {
+  color: var(--turq);
+}
+.oss-caret {
+  display: inline-block;
+  width: 8px;
+  height: 15px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  background: var(--text-2);
+  animation: caret 1s steps(1) infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.ss-copy a {
+  color: var(--text-1);
+}
+
 /* --- download: Windows warning + how-to guide ---------------------------------------------------- */
 
 .smartscreen {
@@ -1823,6 +1934,7 @@ input[type="password"]:focus {
   }
   .dl,
   .split,
+  .oss,
   .smartscreen,
   .guide-steps > li {
     grid-template-columns: 1fr;
