@@ -61,6 +61,8 @@ const LOW_HP = 0.3
 const POTION_REACTION_MS = 5000
 /** An enemy engage that hits at least this many of ours needs healing. */
 const ENGAGE_NEEDS_HEAL = 3
+/** A kill counts for a player who hit the victim this shortly before it fell. */
+const ASSIST_MS = 10_000
 /** Comparisons need this much fighting time from each player. */
 const PEER_MIN_ACTIVE_S = 60
 const SLICE_MS = 2000
@@ -141,6 +143,22 @@ export interface PlayerBreakdown {
   healedEngages: { of: number; healed: number; average: number } | null
   /** Front line: engages stopped with CC, and engages with CC ready and an opener in reach left unused. */
   stops: { did: number; could: number } | null
+  /** The drops this player's drop skill went out in: average damage and enemies hit per drop. */
+  dropOutput: {
+    drops: number
+    damage: number
+    targets: number
+    /** The same role's median (3+ drops each): damage per drop for DPS, enemies caught for the rest. */
+    peer: number | null
+  } | null
+  /** Our drops this player set up with CC or a purge on the enemies around it (not the drop skill). */
+  setup: { drops: number; cc: number; purges: number } | null
+  /** Supports: enemy engages that caught several allies, in how many the player helped them (shield, cleanse, buff, heal). */
+  supportedEngages: { of: number; helped: number; allies: number } | null
+  /** Enemy deaths while this player fought, and in how many they had hit the victim in the last 10 s. */
+  kills: { took: number; of: number }
+  /** Front line: damage taken per minute ranked among the same role (who held the front). */
+  frontRank: { perMin: number; place: number; of: number } | null
   /** At each death: the defensive slots that were ready. */
   deaths: { t: number; ready: string[] }[]
   /** Below 30% health with the potion ready and no potion right after. */
@@ -374,6 +392,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     deaths: dead.length,
   }
   const autoAttack = { hits: 0, damage: 0 }
+  const hitVictims = new Map<string, number[]>()
   const lowHealth: { t: number; pct: number }[] = []
   const potionBusy = busyBySlot.get('1') ?? null
   const potions = slots.find((s) => s.key === '1')
@@ -404,6 +423,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const auto = h.spell <= 0 || h.spellInfo.name === 'AUTO_ATTACK'
     const s = auto ? null : slotOf(h.spellInfo.name)
     if (h.change < 0 && target && target.friendly !== p.friendly && h.origin !== 'reflect') {
+      const times = hitVictims.get(target.name) ?? []
+      times.push(h.t)
+      hitVictims.set(target.name, times)
       totals.damage += -h.change
       ;(row(h.t)[1] as number) += -h.change
       if (s) {
@@ -481,8 +503,26 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const quietPhases = { quiet: 0, of: 0 }
   const isHealer = role === 'Cura'
   const healed: number[] = []
+  const dropDamage: number[] = []
+  const dropTargets: number[] = []
+  let setup: PlayerBreakdown['setup'] = null
+  let supportedEngages: PlayerBreakdown['supportedEngages'] = null
+  const supportedAllies: number[] = []
   for (const ev of ctx.evaluated) {
     const r = ev.attack?.results.find((x) => x.player === p)
+    if (r && r.castT != null && ['ok', 'late', 'early', 'missed', 'anchor'].includes(r.status)) {
+      dropDamage.push(r.damage)
+      dropTargets.push(r.targets)
+    }
+    const mine = (ev.attack?.setup ?? []).filter((x) => x.player === p)
+    if (mine.length) {
+      setup ??= { drops: 0, cc: 0, purges: 0 }
+      setup.drops++
+      for (const x of mine) {
+        if (x.effect === 'purge') setup.purges++
+        else setup.cc++
+      }
+    }
     if (r) {
       drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, excused: 0 }
       if (['cooldown', 'maybeCooldown', 'far', 'down', 'uncovered'].includes(r.status)) drops.excused++
@@ -512,6 +552,15 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
           healed.push(help.healing)
         }
       }
+      if (role === 'Suporte' && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+        supportedEngages ??= { of: 0, helped: 0, allies: 0 }
+        supportedEngages.of++
+        const help = d.help.helpers.find((x) => x.player === p)
+        if (help && (help.support.length || help.healing > 0)) {
+          supportedEngages.helped++
+          supportedAllies.push(Math.max(0, ...help.support.map((x) => x.allies)))
+        }
+      }
       const did = d.stoppers.did.some((x) => x.player === p)
       const could = d.stoppers.could.some((x) => x.player === p)
       if (did || could) {
@@ -529,6 +578,21 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     }
   }
   if (healedEngages) healedEngages.average = healed.length ? Math.round(healed.reduce((x, y) => x + y, 0) / healed.length) : 0
+  const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0)
+  if (supportedEngages) supportedEngages.allies = Math.round(avg(supportedAllies) * 10) / 10
+  const dropOutput = dropDamage.length
+    ? { drops: dropDamage.length, damage: Math.round(avg(dropDamage)), targets: Math.round(avg(dropTargets) * 10) / 10, peer: null }
+    : null
+  // enemy deaths while this player fought, and the ones they had a hand in
+  const kills = { took: 0, of: 0 }
+  for (const m of world.marks) {
+    if (m.type !== 'death') continue
+    const victim = asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null
+    // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
+    if (!victim || victim.friendly === p.friendly || !(inside(alive, m.t) || inside(alive, m.t - 1))) continue
+    kills.of++
+    if ((hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t)) kills.took++
+  }
 
   return {
     role,
@@ -563,6 +627,11 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     engages,
     healedEngages,
     stops,
+    dropOutput,
+    setup,
+    supportedEngages,
+    kills,
+    frontRank: null,
     deaths,
     lowHealth,
     quietPhases,
@@ -588,6 +657,19 @@ function compare(world: World, all: Record<string, PlayerBreakdown>): void {
     const value = (x: PlayerBreakdown) =>
       (metric === 'healing' ? x.totals.healing : metric === 'damage' ? x.totals.damage : x.totals.ccS) / Math.max(1, x.activeS / 60)
     const role = enough.filter(([, x]) => x.role === b.role).map(([, x]) => value(x))
+    const out = b.dropOutput
+    if (out && out.drops >= 3) {
+      // DPS by damage per drop; tanks and supports by the enemies their drop skill caught (CC, not damage)
+      const metric = (x: PlayerBreakdown) => (b.role === 'Dano' ? (x.dropOutput?.damage ?? 0) : (x.dropOutput?.targets ?? 0))
+      const others = enough.filter(([n, x]) => n !== name && x.role === b.role && (x.dropOutput?.drops ?? 0) >= 3).map(([, x]) => metric(x))
+      if (others.length >= 2) out.peer = Math.round(medianOf(others) * 10) / 10
+    }
+    if (b.role === 'Tanque / engage') {
+      const taken = (x: PlayerBreakdown) => x.totals.taken / Math.max(1, x.activeS / 60)
+      const tanks = enough.filter(([, x]) => x.role === b.role).map(([, x]) => taken(x))
+      if (tanks.length >= 3)
+        b.frontRank = { perMin: Math.round(taken(b)), place: tanks.filter((v) => v > taken(b)).length + 1, of: tanks.length }
+    }
     if (role.length >= 3)
       b.rank = { metric, perMin: Math.round(value(b) * 10) / 10, place: role.filter((v) => v > value(b)).length + 1, of: role.length }
   }
@@ -729,6 +811,40 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
         `Em ${st.could} engage${st.could > 1 ? 's' : ''} inimigo${st.could > 1 ? 's' : ''} tinha CC pronto e quem abria no alcance, e não usou.`,
       )
   }
+  // the role's job in our drops and kills
+  const out = b.dropOutput
+  if (out && out.drops >= 2) {
+    const dps = b.role === 'Dano'
+    const mine = dps ? out.damage : out.targets
+    const tone = out.peer == null || out.peer <= 0 ? 'info' : mine >= out.peer * 1.2 ? 'good' : mine < out.peer * 0.4 ? 'warn' : 'info'
+    add(
+      tone,
+      dps
+        ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.`
+        : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${ROLE_GROUP[b.role]}: ${rate(out.peer)}` : ''}.`,
+    )
+  }
+  const su = b.setup
+  if (su && su.drops >= 2 && b.role !== 'Cura')
+    add(
+      'good',
+      `Preparou ${su.drops} drop${su.drops > 1 ? 's' : ''} com ${[su.cc && `${su.cc} CC`, su.purges && `${su.purges} purge${su.purges > 1 ? 's' : ''}`].filter(Boolean).join(' e ')} nos inimigos em volta.`,
+    )
+  const se = b.supportedEngages
+  if (se?.of)
+    add(
+      se.helped / se.of >= 0.7 ? 'good' : 'warn',
+      `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: ajudou (escudo, limpeza, buff ou cura) em ${se.helped} de ${se.of}${se.allies ? ` (até ${rate(se.allies)} aliados por vez, em média)` : ''}.`,
+    )
+  if (b.kills.of >= 3 && b.role !== 'Cura') {
+    const share = b.kills.took / b.kills.of
+    add(
+      b.role === 'Dano' ? (share >= 0.4 ? 'good' : share < 0.15 ? 'warn' : 'info') : 'info',
+      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava.`,
+    )
+  }
+  const fr = b.frontRank
+  if (fr) add('info', `Dano recebido por minuto: ${fr.place}º de ${fr.of} tanques (quem mais segurou a frente).`)
   // deaths and low health: what was ready
   for (const x of b.deaths)
     x.ready.length

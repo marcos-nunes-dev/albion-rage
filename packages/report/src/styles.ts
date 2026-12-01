@@ -366,7 +366,7 @@ tr.pick-hidden{display:none}
 .pb-dialog{width:min(1160px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg-2);color:var(--text);overflow:auto;overscroll-behavior:contain;
   box-shadow:0 40px 100px -30px rgb(0 0 0 / .85);animation:pb-in .28s cubic-bezier(.22,1,.36,1)}
 .pb-dialog::backdrop{background:rgb(0 0 0 / .6);backdrop-filter:blur(3px)}
-@keyframes pb-in{from{opacity:0;transform:translateY(10px) scale(.985)}}
+@keyframes pb-in{from{transform:translateY(10px) scale(.985)}}
 .pb-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;background:color-mix(in oklch,var(--bg-2) 92%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--grid)}
 .pb-who{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
 .pb-who .who b{font-size:18px}

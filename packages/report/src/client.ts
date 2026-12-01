@@ -1190,8 +1190,13 @@ export const CLIENT_JS = String.raw`
     pbDialog.innerHTML = breakdownHtml(battle, p, b, allies, index);
     if (!pbDialog.open) pbDialog.showModal();
     pbDialog.scrollTop = 0;
-    pbChart = echarts.init(pbDialog.querySelector('.pb-chart'), null, { renderer: 'svg' });
-    pbChart.setOption(breakdownChart(battle, b, theme()));
+    // the chart right after the dialog shows: building it first stalled the opening
+    const el = pbDialog.querySelector('.pb-chart');
+    requestAnimationFrame(() => setTimeout(() => {
+      if (!pbDialog.open || !el.isConnected) return;
+      pbChart = echarts.init(el, null, { renderer: 'svg' });
+      pbChart.setOption(breakdownChart(battle, b, theme()));
+    }, 0));
   }
   function step(dir) {
     const s = pbState;
@@ -1218,13 +1223,26 @@ export const CLIENT_JS = String.raw`
     const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
     const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', 'Drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis', d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null) : null;
     const rankTile = r ? tile(r.place + 'º<span> de ' + r.of + '</span>', (r.metric === 'healing' ? 'Cura' : r.metric === 'damage' ? 'Dano' : 'CC') + ' por minuto', 'na mesma função', r.place <= Math.ceil(r.of / 3) ? 'good' : null) : null;
+    const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;
+    const vsTone = (mine, peer) => (!peer ? null : mine >= peer * 1.2 ? 'good' : mine < peer * 0.4 ? 'warn' : null);
+    const outTile = out && out.drops >= 2
+      ? (b.role === 'Dano'
+        ? tile(short(out.damage), 'Dano por drop', out.targets.toLocaleString('pt-BR') + ' inimigos/drop' + (out.peer ? ' · DPS: ' + short(out.peer) : ''), vsTone(out.damage, out.peer))
+        : tile(out.targets.toLocaleString('pt-BR'), 'Inimigos por drop', out.peer ? 'mediana da função: ' + out.peer.toLocaleString('pt-BR') : 'pegos pela skill de drop', vsTone(out.targets, out.peer)))
+      : null;
+    const killTile = kl && kl.of >= 3 ? tile(kl.took + '<span>/' + kl.of + '</span>', 'Abates com participação', 'acertou a vítima nos 10 s antes', b.role === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null) : null;
+    const stopTile = st && (st.did || st.could) ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null) : null;
+    const frontTile = fr ? tile(fr.place + 'º<span> de ' + fr.of + '</span>', 'Linha de frente', short(fr.perMin) + ' de dano recebido/min') : null;
+    const setupTile = su && su.drops >= 2 ? tile(su.drops + '', 'Drops preparados', [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good') : null;
+    const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', 'Engages com suporte', 'que pegaram 3+ aliados', se.helped / se.of >= 0.7 ? 'good' : 'warn') : null;
     const tiles = (b.role === 'Cura'
       ? [tile(short(t.healing), 'Cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null),
         he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', 'Engages com cura', 'que pegaram 3+ aliados', he.healed / he.of >= 0.8 ? 'good' : 'warn') : null, rankTile]
       : b.role === 'Dano'
-        ? [tile(short(t.damage), 'Dano', perMin(t.damage)), dropsTile, rankTile]
-        : [dropsTile, st ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null) : null,
-          tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', 'nominal'), rankTile]).filter(Boolean);
+        ? [tile(short(t.damage), 'Dano', perMin(t.damage)), dropsTile, outTile, killTile]
+        : b.role === 'Suporte'
+          ? [supportTile, dropsTile, setupTile || tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', 'nominal'), stopTile]
+          : [dropsTile, outTile, stopTile, frontTile || tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', 'nominal')]).filter(Boolean);
     const facts = [
       ['Na luta', secs(b.activeS)],
       ['Dano recebido', short(t.taken)],
