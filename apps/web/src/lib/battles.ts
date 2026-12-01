@@ -11,12 +11,14 @@ export interface BattleRow {
   startAt: string
   endAt: string
   summary: PublicBattleSummary
+  /** The game's killboard confirmed it (it lags hours: recent battles show "not confirmed yet"). */
+  confirmed: boolean
 }
 
 /** What the game's killboard said about a battle (killboard.ts in the worker). */
 export interface BattleCheck {
-  /** confirmed: the killboard has its deaths; listed: and the fight was big enough for the site's list. */
-  state: 'listed' | 'small' | 'pending' | 'unconfirmed'
+  /** confirmed (and listed); small: confirmed but too small for the list; pending: waiting for the killboard; unconfirmed: it never showed. */
+  state: 'confirmed' | 'small' | 'pending' | 'unconfirmed'
   /** Official fame and kills of the fight (all its official battles). */
   fame: number
   kills: number
@@ -80,8 +82,11 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   total: number
 }> {
   const page = Math.min(Math.max(0, requested), MAX_PAGE)
-  // only battles the game's killboard confirmed and that were real fights (the worker decides)
-  let query = publicClient().from('battles').select('id, cluster, start_at, end_at, summary', { count: 'exact' }).eq('listed', true)
+  // real fights (the worker decides): confirmed by the killboard, or still waiting for it
+  let query = publicClient()
+    .from('battles')
+    .select('id, cluster, start_at, end_at, summary, verified_at', { count: 'exact' })
+    .eq('listed', true)
   if (sort === 'players') query = query.order('players', { ascending: false })
   if (sort === 'kills') query = query.order('kills', { ascending: false })
   query = query.order('start_at', { ascending: false }).range(page * size, page * size + size - 1)
@@ -91,7 +96,14 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   const { data, error, count } = await query
   if (error) throw new Error(`Não foi possível listar as batalhas: ${error.message}`)
   const rows = (data ?? []).map(
-    (b): BattleRow => ({ id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) }),
+    (b): BattleRow => ({
+      id: b.id,
+      cluster: b.cluster,
+      startAt: b.start_at,
+      endAt: b.end_at,
+      summary: summaryOf(b.summary),
+      confirmed: !!b.verified_at,
+    }),
   )
   const total = count ?? rows.length
   return { battles: rows, more: (page + 1) * size < total, total }
@@ -146,12 +158,19 @@ export async function battle(id: string): Promise<{
   })
   const v = (b.verification ?? {}) as { fame?: number; kills?: number }
   const check: BattleCheck = {
-    state: b.listed ? 'listed' : b.verified_at ? 'small' : b.verify_at ? 'pending' : 'unconfirmed',
+    state: b.verified_at ? (b.listed ? 'confirmed' : 'small') : b.verify_at ? 'pending' : 'unconfirmed',
     fame: typeof v.fame === 'number' ? v.fame : 0,
     kills: typeof v.kills === 'number' ? v.kills : 0,
   }
   return {
-    battle: { id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) },
+    battle: {
+      id: b.id,
+      cluster: b.cluster,
+      startAt: b.start_at,
+      endAt: b.end_at,
+      summary: summaryOf(b.summary),
+      confirmed: !!b.verified_at,
+    },
     check,
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
     report: { ready: !!b.has_report, error: (b.report_error as string | null) ?? null },

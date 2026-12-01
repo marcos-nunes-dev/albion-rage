@@ -115,7 +115,7 @@ Para cada estilo: como ele joga, como se defende, o que o app detecta e com que 
 - **Como joga:** clap de 1 ou 2 jogadores, mais pierce e dano; Bedrock como peel.
 - ✅ **Rajada mínima de 2:** um drop de 4 pessoas é detectado.
 - ✅ **Bedrock como reação defensiva:** a E empurra o mergulho inimigo, avaliada na janela de 0 a 2 s.
-- **Lista pública:** entra toda luta de verdade, inclusive 5v5: 4+ jogadores lutando de cada lado, 2+ mortes, e confirmada no killboard oficial (mortes gravadas batendo com as do jogo, fama oficial de 300k+).
+- **Lista pública:** entra toda luta de verdade, inclusive 5v5: 4+ jogadores lutando de cada lado, 2+ mortes. Entra na hora como "não confirmada" e é conferida no killboard oficial, que demora horas (mortes gravadas ou batalhas oficiais das guildas batendo; fama oficial de 300k+).
 
 ## ZvZ genérica — `zvz-generica.json`
 

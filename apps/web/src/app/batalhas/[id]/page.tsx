@@ -92,19 +92,22 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
 }
 
 const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
-  listed: ['Confirmada no killboard oficial', 'As mortes gravadas batem com o killboard do Albion.'],
+  confirmed: ['Confirmada no killboard oficial', 'A luta aparece no killboard do Albion com os mesmos jogadores, na mesma hora.'],
   small: ['Confirmada, mas fora da lista', 'O killboard confirma a luta, mas ela foi pequena demais para a lista de batalhas.'],
-  pending: ['Aguardando o killboard oficial', 'A batalha entra na lista quando o killboard do Albion confirmar as mortes gravadas.'],
+  pending: [
+    'Ainda não confirmada',
+    'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos de tempos em tempos até ele confirmar.',
+  ],
   unconfirmed: [
     'Não confirmada no killboard oficial',
-    'As mortes gravadas não apareceram no killboard do Albion: esta batalha fica fora da lista.',
+    'A luta não apareceu no killboard do Albion em um dia: ela saiu da lista de batalhas.',
   ],
 }
 
 /** The seal: whether the game's own killboard confirmed this fight (made-up recordings never are). */
 function KillboardCheck({ check }: { check: BattleCheck }) {
   const [title, text] = CHECK_TEXT[check.state]
-  const ok = check.state === 'listed' || check.state === 'small'
+  const ok = check.state === 'confirmed' || check.state === 'small'
   return (
     <p className={`kb-check ${ok ? 'ok' : check.state}`}>
       {ok ? (
