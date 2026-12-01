@@ -85,7 +85,8 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 /* header: where and when, us × them with the score between, the numbers to read first */
 .fight-head{margin-bottom:18px}
 .matchup-band{position:relative;overflow:hidden;border-radius:var(--radius-l,16px);padding:20px clamp(16px,3vw,32px) 0;background:var(--surface);border:1px solid var(--line)}
-.fh-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 18px;font-size:13px;color:var(--text-3)}
+.fh-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin:0 0 18px}
+.fh-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0;font-size:13px;color:var(--text-3)}
 .fh-meta b{color:var(--text-2);font-weight:500}
 .matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px 32px;align-items:start}
 .team{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -388,10 +389,17 @@ tr.pick-hidden{display:none}
 /* One player's fight: the button by the name and the dialog (client.ts openBreakdown). */
 /* fight styles: the switch above the tabs, the Brawl tab, the setup of a mixed fight */
 .mode-hidden,.tab[hidden]{display:none!important}
-.mode-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
-.mode-label{display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-3)}
-.mode-seg{display:inline-flex;flex-wrap:wrap;gap:4px}
-.mode-detected{margin-left:4px;font-size:10.5px;font-weight:500;opacity:.6}
+/* the style switch: at the top of the battle's header, where it changes everything below */
+.mode-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.mode-label{display:inline-flex;align-items:center;font-size:13px;font-weight:500;color:var(--text-2)}
+.mode-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2)}
+.mode-seg .chip-btn{height:30px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--text-2);font:500 13px var(--font-body);letter-spacing:0;text-transform:none;cursor:pointer}
+.mode-seg .chip-btn:hover{color:var(--text)}
+.mode-seg .chip-btn[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.mode-seg .chip-btn[aria-pressed="true"] .mode-detected{color:var(--bg);opacity:.6}
+.mode-detected{margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid currentColor;font-size:10.5px;font-weight:500;opacity:.55}
+.fm-mode{font-size:12px;color:var(--text-3);white-space:nowrap}
+@media (max-width:720px){.mode-bar{width:100%}.mode-seg{width:100%}.mode-seg .chip-btn{flex:1;padding:0 8px}.fm-mode{display:none}}
 .brawl-warn{margin:0 0 12px}
 .brawl-group{margin:22px 0 10px;font-size:16px;font-weight:600;letter-spacing:-.01em}.brawl-group:first-child{margin-top:0}
 .brawl-sub{display:flex;align-items:center;margin:18px 0 8px;font-size:13.5px;font-weight:600}

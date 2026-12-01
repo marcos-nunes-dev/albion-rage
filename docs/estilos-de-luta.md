@@ -106,13 +106,14 @@ rajada); os drops juntos ocupam 18% do tempo de luta e concentram 25% do nosso d
   que a luta é pequena demais para deduzir. A aba Brawl continua disponível (num 5x5 o foco importa ainda
   mais).
 - **20-40 (o normal)**: o caso calibrado (lutas reais com comp de drop e a de brawl de 01/12).
-- **100-300, várias fronts**: o estilo é por jogador e por grupo, não pela luta, então um bomb squad no
-  meio de um brawl aparece como contagem e o resto como brawl (modo misto). Grupos vêm por guilda e podem
-  ser renomeados e redivididos por jogador na Configuração (front A, front B). Cada front precisa de
-  alguém gravando: o relatório avisa a cobertura de cada grupo.
+- **100-300, várias fronts**: cada guilda é lida sozinha, então uma guilda de bomb ao lado de uma guilda
+  de brawl aparece como misto, cada uma com a sua lente. Grupos vêm por guilda e podem ser renomeados e
+  redivididos por jogador na Configuração (front A, front B), inclusive um bomb squad dentro da mesma
+  guilda. Cada front precisa de alguém gravando: a aba Brawl avisa quando só há um gravador.
 - **Tamanho do relatório**: o dano por alvo é guardado por trecho de 5 s, só em trechos de luta, sem golpes
-  pequenos (menos de 300). Na luta de 48 jogadores são uns 50 KB; numa de 300 jogadores, algumas centenas
-  de KB. Aceitável para uma página que já tem gráficos de mais de 1 MB.
+  pequenos (menos de 300). Medido nas lutas reais: 3 KB (35 jogadores, 10 min), 12 KB (64 jogadores,
+  23 min), 19 KB (48 jogadores, 20 min). Uma de 300 jogadores deve ficar em algumas centenas de KB, pouco
+  para uma página que já passa de 1 MB.
 
 ### Estilos e comps
 
