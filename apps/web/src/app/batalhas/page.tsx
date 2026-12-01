@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { LISTED_TIP, Tip } from '../../components/tip'
 import { BattleDays, BattleHeader, BattleItem } from '../../components/visual'
 import { type BattleSort, listBattles } from '../../lib/battles'
 
@@ -45,6 +46,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
           {total.toLocaleString('pt-BR')} {total === 1 ? 'batalha' : 'batalhas'}
           {q ? ` com "${q}"` : ''}
           {min ? ` de ${min}+ jogadores` : ''} · conferidas no killboard oficial do Albion
+          <Tip text={LISTED_TIP} below />
         </p>
       </header>
       <div className="window">
@@ -58,7 +60,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
             {sort !== 'recent' ? <input type="hidden" name="ordem" value={sort} /> : null}
             {min ? <input type="hidden" name="min" value={min} /> : null}
           </form>
-          <nav className="seg" aria-label="Tamanho">
+          <nav className="seg" aria-label="Tamanho" title="Só batalhas com pelo menos este número de jogadores (dos dois lados)">
             {SIZES.map((n) => (
               <Link key={n} href={link({ min: n })} className={n === min ? 'on' : undefined}>
                 {n ? `${n}+` : 'Todas'}

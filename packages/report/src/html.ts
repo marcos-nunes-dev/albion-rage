@@ -203,7 +203,9 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 
 const FINDER = `<div class="finder" role="search">
     <label class="search">${icon('search')}<input type="search" placeholder="Buscar jogador" aria-label="Buscar jogador" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
-    <label class="toggle"><input type="checkbox" class="only-problems"> Só problemas e avisos</label>
+    <label class="toggle"><input type="checkbox" class="only-problems"> Só problemas e avisos</label>${tip(
+      'Mostra só os jogadores e as fases com algum erro (drop que dava para dar e não saiu, defesa atrasada ou não usada) ou aviso (skill em recarga, derrubado, fora da visão, longe demais).',
+    )}
     <span class="finder-count" aria-live="polite"></span>
   </div>`
 
@@ -228,7 +230,9 @@ function renderBattle(b: BattleSummary, bi: number): string {
   ${fightHead(b, bi)}
 
   <div class="panel rhythm">
-    <div class="panel-head"><h2>Ritmo da luta</h2>${legend(
+    <div class="panel-head"><h2>Ritmo da luta${tip(
+      'Só dano entre jogadores dos dois lados, somado a cada 5 s: para cima o que causamos, para baixo o que recebemos. Dano em mobs e reflexo de dano ficam de fora. Arraste as pontas da barra de baixo para escolher um trecho: o resto da página passa a contar só ele.',
+    )}</h2>${legend(
       [
         [
           '<span class="t-help">▮</span><span class="t-taken">▮</span>',
@@ -262,6 +266,9 @@ function renderBattle(b: BattleSummary, bi: number): string {
       <button type="button" class="chip-btn" aria-pressed="false" data-kinds="attack counter trade">Nossos drops <span>${drops}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-kinds="defense trade">Defesas <span>${phases.filter((p) => p.defense).length}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-kinds="deaths">Com mortes nossas <span>${deaths}</span></button>
+      ${tip(
+        'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante.',
+      )}
     </div>
     <p class="filter-empty" data-range-empty hidden>Nenhuma fase neste trecho.</p>
     <div class="phases">
@@ -353,7 +360,7 @@ function fightHead(b: BattleSummary, bi: number): string {
   const { zone, when } = whereWhen(b)
   return `<header class="fight-head">
     <div class="matchup-band">
-      <p class="fh-meta"><b>${zone}</b><span>${when}</span></p>
+      <p class="fh-meta"><b>${zone}</b><span class="has-tip" data-tip="Horário do PC de quem gravou: do começo ao fim do que as gravações juntaram desta luta.">${when}</span></p>
       <div class="matchup" data-view="matchup">
         ${team(ours, 'Nós', 'team-ours')}
         <div class="fh-score"></div>
@@ -443,6 +450,13 @@ function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] }
 
 // --- phases --------------------------------------------------------------------------------
 
+const KIND_TIPS: Record<string, string> = {
+  attack: 'Ataque: nosso drop, sem um drop deles logo antes.',
+  counter: 'Contra-drop: nosso drop logo depois de um drop deles, respondendo.',
+  trade: 'Troca: nós e eles dropamos quase no mesmo instante.',
+  defense: 'Defesa: eles dropam em nós.',
+}
+
 function renderPhase(p: PhaseReport, id: string, index: number, players: Map<string, PlayerReport>, startSec: number): string {
   const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
   const problems = problemCount(p)
@@ -469,7 +483,7 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
   return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}" data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
-    <span class="kind-tag kind-${p.kind}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
+    <span class="kind-tag kind-${p.kind}" data-tip="${esc(KIND_TIPS[p.kind] ?? '')}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
     <span class="phase-time">${clock(p.at)}${confidence}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
     <span class="ring-spacer"></span>
@@ -502,11 +516,11 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
   const picks = [...uses.map((x) => x.name), ...(a.setup ?? []).map((x) => x.name)]
   const setupOnly = new Set((a.setup ?? []).map((x) => x.name).filter((n) => !uses.some((u) => u.name === n))).size
   return `<div class="phase-summary">
-    ${fact('Funções, na ordem em que caíram', `<span class="ps-order">${order || '—'}</span>`, '', true)}
-    ${fact('Inimigos atingidos', String(a.enemiesHit))}
-    ${fact('Dano', dmg(a.damage), a.spread80 != null ? `80% das miras em ${a.spread80.toFixed(1)} m` : '')}
+    ${fact('Funções, na ordem em que caíram', `<span class="ps-order">${order || '—'}</span>`, '', true, 'A ordem em que cada função da comp acertou o drop, pela primeira skill de cada uma. Compare com a ordem planejada da comp.')}
+    ${fact('Inimigos atingidos', String(a.enemiesHit), '', false, 'Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.')}
+    ${fact('Dano', dmg(a.damage), a.spread80 != null ? `80% das miras em ${a.spread80.toFixed(1)} m` : '', false, 'Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.')}
     ${setupFact(a)}
-    ${fact('Em 5 s', fu.kills || fu.knockdowns ? [fu.kills ? count(fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : '<span class="dim">ninguém caiu</span>')}
+    ${fact('Em 5 s', fu.kills || fu.knockdowns ? [fu.kills ? count(fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : '<span class="dim">ninguém caiu</span>', '', false, 'Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.')}
     ${enemyDefenseFact(a)}
   </div>
   <div class="viz">
@@ -662,11 +676,13 @@ const effectLabel = (e: string) => EFFECT_LABELS[e] ?? e
 /** The drop's setup in one fact: how many players put CC or purges on how many enemies. */
 function setupFact(a: AttackReport): string {
   const setup = a.setup ?? []
-  if (!setup.length) return fact('Setup', '<span class="dim">nenhum CC fora do drop</span>')
+  const info =
+    'CC (stun, silêncio, puxão…) e purge nos inimigos de 3 s antes do drop até 2 s depois, com skills que não são a de drop: o que segura os inimigos no lugar para o drop pegar.'
+  if (!setup.length) return fact('Setup', '<span class="dim">nenhum CC fora do drop</span>', '', false, info)
   const players = new Set(setup.map((x) => x.name)).size
   const enemies = new Set(setup.flatMap((x) => x.enemies)).size
   const kinds = [...new Set(setup.map((x) => effectLabel(x.effect)))].join(', ')
-  return fact('Setup', `${count(players, 'jogador', 'jogadores')}`, `${kinds} em ${count(enemies, 'inimigo', 'inimigos')}`)
+  return fact('Setup', `${count(players, 'jogador', 'jogadores')}`, `${kinds} em ${count(enemies, 'inimigo', 'inimigos')}`, false, info)
 }
 
 /** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */
@@ -674,7 +690,9 @@ function enemyDefenseFact(a: AttackReport): string {
   const burned = a.enemyDefenses.filter((d) => d.timing === 'burned')
   const active = a.enemyDefenses.filter((d) => d.timing === 'active')
   const list = (xs: AttackReport['enemyDefenses']) => xs.map((d) => `${d.label} · ${d.name} ${signed(d.offsetMs)}`).join('\n')
-  if (!a.enemyDefenses.length) return fact('Defesas inimigas', '<span class="dim">nenhuma vista</span>')
+  const info =
+    'Defesas inimigas (escudos, imunidades, cleanses de área) em volta do nosso drop. Queimada antes: usada antes de o drop cair, ou seja, a isca funcionou. Ativa no drop: estava de pé quando o drop caiu e segurou parte dele.'
+  if (!a.enemyDefenses.length) return fact('Defesas inimigas', '<span class="dim">nenhuma vista</span>', '', false, info)
   return fact(
     'Defesas inimigas',
     [
@@ -688,6 +706,8 @@ function enemyDefenseFact(a: AttackReport): string {
       .filter(Boolean)
       .join('<br>'),
     'passe o mouse para ver quais',
+    false,
+    info,
   )
 }
 
@@ -778,8 +798,13 @@ const ENEMY_MAP_LAYERS: Layer[] = [
 ]
 
 /** One labeled fact of a card's summary. */
-const fact = (label: string, value: string, sub = '', wide = false) =>
-  `<div class="ps${wide ? ' ps-wide' : ''}"><span class="ps-label">${label}</span><span class="ps-value">${value}</span>${sub ? `<span class="ps-sub">${sub}</span>` : ''}</div>`
+/** An "i" with the rules behind a number, shown in the page's hover box. */
+function tip(text: string): string {
+  return `<span class="tip" tabindex="0" role="note" aria-label="${esc(text)}" data-tip="${esc(text)}">i</span>`
+}
+
+const fact = (label: string, value: string, sub = '', wide = false, info = '') =>
+  `<div class="ps${wide ? ' ps-wide' : ''}"><span class="ps-label">${label}${info ? tip(info) : ''}</span><span class="ps-value">${value}</span>${sub ? `<span class="ps-sub">${sub}</span>` : ''}</div>`
 
 /** The top of a defense: who came, what it cost, and how many of each defensive role reacted. */
 function defenseSummary(d: DefenseReport): string {
@@ -799,9 +824,9 @@ function defenseSummary(d: DefenseReport): string {
     .join('')
   return `<div class="phase-summary">
     ${fact('Quem atacou', guilds.length ? guilds.map(esc).join('<br>') : '?')}
-    ${fact('Dano recebido', d.damageTaken.toLocaleString('pt-BR'))}
-    ${fact('Aliados atingidos', String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(dead, 'morto', 'mortos')}</span>` : 'ninguém morreu')}
-    ${roles ? fact('Reagiram (função defensiva)', `<ul class="ps-roles">${roles}</ul>`, '', true) : ''}
+    ${fact('Dano recebido', d.damageTaken.toLocaleString('pt-BR'), '', false, 'Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".')}
+    ${fact('Aliados atingidos', String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(dead, 'morto', 'mortos')}</span>` : 'ninguém morreu', false, 'Aliados diferentes acertados pelas skills do engage.')}
+    ${roles ? fact('Reagiram (função defensiva)', `<ul class="ps-roles">${roles}</ul>`, '', true, 'Para cada função defensiva da comp (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.') : ''}
   </div>`
 }
 

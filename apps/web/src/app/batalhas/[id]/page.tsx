@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { CSSProperties } from 'react'
+import { STAT_TIPS, Tip } from '../../../components/tip'
 import { hue } from '../../../components/ui'
 import { ZoneMap, zoneLabel } from '../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
@@ -54,19 +55,31 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
           )}
           <dl className="opening-stats">
             <div>
-              <dt>Jogadores</dt>
+              <dt>
+                Jogadores
+                <Tip text={STAT_TIPS.players} />
+              </dt>
               <dd>{fmtNumber(b.summary.players)}</dd>
             </div>
             <div>
-              <dt>Abates</dt>
+              <dt>
+                Abates
+                <Tip text={STAT_TIPS.kills} />
+              </dt>
               <dd className="hot">{fmtNumber(b.summary.kills)}</dd>
             </div>
             <div>
-              <dt>Duração</dt>
+              <dt>
+                Duração
+                <Tip text={STAT_TIPS.duration} />
+              </dt>
               <dd>{fmtDuration(b.summary.durationSeconds)}</dd>
             </div>
             <div>
-              <dt>Fases</dt>
+              <dt>
+                Fases
+                <Tip text={STAT_TIPS.phases} />
+              </dt>
               <dd>{b.summary.phases}</dd>
             </div>
           </dl>

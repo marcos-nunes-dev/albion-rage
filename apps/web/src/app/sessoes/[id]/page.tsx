@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { Tip } from '../../../components/tip'
 import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
 import { publicClient } from '../../../lib/supabase'
@@ -57,7 +58,10 @@ export default async function Sessao({
           ) : (
             <p className="muted">Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.</p>
           )}
-          <p className="muted small">Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.</p>
+          <p className="muted small">
+            Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.
+            <Tip text="O relatório da sessão usa só as gravações desta sessão e mostra todas as lutas dela, até as pequenas. A página de cada batalha junta as gravações de todas as sessões que gravaram a mesma luta." />
+          </p>
         </div>
       </div>
       <SessionReport id={id} back={`/sessoes/${id}?gerenciar=1`} error={erro} />

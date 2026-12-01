@@ -3,6 +3,7 @@ import { HeroBackdrop } from '../components/hero-bg'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
 import { OpenSource } from '../components/open-source'
 import { Showcase } from '../components/showcase'
+import { LISTED_TIP, Tip } from '../components/tip'
 import { Pill } from '../components/ui'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
@@ -73,6 +74,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               </svg>
               Batalhas recentes
               <span className="window-count">{total}</span>
+              <Tip text={LISTED_TIP} below />
             </span>
             <form className="window-search" action="/batalhas">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

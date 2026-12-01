@@ -386,7 +386,15 @@ tr.pick-hidden{display:none}
 .embedded .topbar .brand{display:none}
 
 /* One player's fight: the button by the name and the dialog (client.ts openBreakdown). */
-.who-row{display:inline-flex;align-items:center;gap:8px}
+/* hover info: a small "i" (or a dotted label) whose text shows in one floating box (client.ts) */
+.tip{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:6px;border-radius:50%;border:1px solid var(--line);color:var(--text-3);font:600 9.5px/1 var(--font-body);font-style:normal;letter-spacing:0;text-transform:none;vertical-align:1px;cursor:help;flex:none;transition:color .15s,border-color .15s}
+.tip:hover,.tip:focus-visible{color:var(--text);border-color:var(--text-3);outline:none}
+.has-tip{cursor:help;text-decoration:underline dotted color-mix(in srgb,var(--text-3) 70%,transparent);text-underline-offset:3px}
+.kind-tag[data-tip]{cursor:help}
+.tipbox{position:fixed;z-index:100;max-width:min(340px,calc(100vw - 16px));padding:9px 11px;border-radius:9px;background:#1b1c20;border:1px solid rgb(255 255 255 / .1);color:#e6e6e6;font:450 12.5px/1.5 var(--font-body);letter-spacing:normal;text-transform:none;white-space:pre-line;box-shadow:0 12px 32px rgb(0 0 0 / .5);pointer-events:none}
+:root[data-theme="light"] .tipbox{background:#fff;color:#1b1c20;border-color:rgb(0 0 0 / .12);box-shadow:0 12px 32px rgb(0 0 0 / .15)}
+/* the dialog button at the right edge of the name cell: every row's lines up */
+.who-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .pb-btn{display:inline-grid;place-items:center;width:26px;height:26px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--text-3);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
 .pb-btn:hover,.pb-btn:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
 .pb-dialog{width:min(1160px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg-2);color:var(--text);overflow:auto;overscroll-behavior:contain;
