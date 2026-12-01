@@ -154,9 +154,20 @@ export async function loadSegments(
   /** Only the recordings of one fight: its map (or none known) and time, with a margin. */
   fight?: { cluster: string | null; from: string; to: string },
 ): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
-  const rows: { storage_path: string; uploaded_at: string; session_id: string; user_id: string }[] = []
+  const rows: {
+    storage_path: string
+    uploaded_at: string
+    session_id: string
+    user_id: string
+    cluster: string | null
+    start_at: string
+    end_at: string
+  }[] = []
   for (let from = 0; ; from += PAGE) {
-    let query = db.from('recordings').select('storage_path, uploaded_at, session_id, user_id').in('session_id', sessionIds)
+    let query = db
+      .from('recordings')
+      .select('storage_path, uploaded_at, session_id, user_id, cluster, start_at, end_at')
+      .in('session_id', sessionIds)
     if (fight) {
       query = query.lte('start_at', fight.to).gte('end_at', fight.from)
       if (fight.cluster != null) query = query.or(`cluster.eq.${fight.cluster},cluster.is.null`)
@@ -166,8 +177,17 @@ export async function loadSegments(
     rows.push(...(data ?? []))
     if ((data ?? []).length < PAGE) break
   }
+  // The same stretch uploaded twice by one account under another name (apps before 0.5.0 renamed and
+  // re-sent every part when the player switched characters): the first upload is kept, it carries
+  // the character that really recorded it.
+  const byStretch = new Map<string, (typeof rows)[number]>()
+  for (const r of [...rows].sort((a, b) => (a.uploaded_at < b.uploaded_at ? -1 : 1))) {
+    const key = `${r.session_id}|${r.user_id}|${r.cluster}|${r.start_at}|${r.end_at}`
+    if (!byStretch.has(key)) byStretch.set(key, r)
+  }
+  const unique = [...byStretch.values()]
   // a row points only into its own session/user folder (the database checks it too)
-  const files = await mapLimit(rows, DOWNLOADS_AT_ONCE, ({ storage_path, uploaded_at, session_id, user_id }) =>
+  const files = await mapLimit(unique, DOWNLOADS_AT_ONCE, ({ storage_path, uploaded_at, session_id, user_id }) =>
     storage_path.startsWith(`${session_id}/${user_id}/`) ? download(db, storage_path, uploaded_at) : Promise.resolve(null),
   )
   const segments: RecordingSegment[] = []
