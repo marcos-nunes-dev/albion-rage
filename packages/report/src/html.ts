@@ -224,6 +224,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   // The numbers (cards, us × them, players, comps) are drawn by the page script from the data, for
   // the whole fight or the stretch picked on the fight chart: [data-view] marks where each goes.
   return `<section class="battle reveal" data-battle="${bi}">
+  ${fightMini(b)}
   ${fightHead(b, bi)}
 
   <div class="panel rhythm">
@@ -306,48 +307,71 @@ function alliancesOf(list: PlayerReport[]): { alliance: string; players: number;
     .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.players - a.players)
 }
 
-/** A side of the matchup: its name in big letters, then each alliance with its guilds. */
+/** Guild chips shown per alliance; the rest is counted ("+3"). */
+const GUILDS_SHOWN = 4
+
+/** A side of the matchup: its name, its players, and each alliance's biggest guilds (the page redraws it per stretch). */
 function team(list: PlayerReport[], label: string, cls: string): string {
   const alliances = alliancesOf(list)
   const named = alliances.filter((a) => a.alliance)
-  // the big name: the alliances, else the guilds (the biggest ones when there are many)
+  // the name: the alliances, else the guilds (the biggest ones when there are many)
   const title = named.length ? named.map((a) => a.alliance) : (alliances[0]?.guilds ?? []).map((g) => g.name)
   const shown = title.slice(0, 3)
+  // a single guild with no alliance is already the name
+  const single = alliances.length === 1 && !named.length && (alliances[0]?.guilds.length ?? 0) <= 1
   const groups = alliances
     .map(
-      (a) => `<div class="ally-group">
-        <div class="ally-head"><b>${a.alliance ? esc(a.alliance) : 'Sem aliança'}</b><span>${count(a.players, 'jogador', 'jogadores')}</span></div>
-        <div class="ally-guilds">${a.guilds
-          .map((g) => `<span class="guild-chip"><b>${esc(g.name)}</b><span class="guild-n">${g.players}</span></span>`)
-          .join('')}</div>
-      </div>`,
+      (a) =>
+        `<span class="ally">${a.alliance ? `<b>${esc(a.alliance)}</b>` : '<b class="dim">sem aliança</b>'}${a.guilds
+          .slice(0, GUILDS_SHOWN)
+          .map((g) => `<span class="guild-chip">${esc(g.name)}<span class="guild-n">${g.players}</span></span>`)
+          .join('')}${a.guilds.length > GUILDS_SHOWN ? `<span class="guild-more">+${a.guilds.length - GUILDS_SHOWN}</span>` : ''}</span>`,
     )
     .join('')
-  // a single guild with no alliance is already the big name
-  const detail =
-    alliances.length === 1 && !named.length && (alliances[0]?.guilds.length ?? 0) <= 1 ? '' : `<div class="ally-groups">${groups}</div>`
   return `<div class="team ${cls}">
-    <span class="team-label">${esc(label)} · ${count(list.length, 'jogador', 'jogadores')}</span>
+    <span class="team-label"><i class="side-dot"></i>${esc(label)} · ${count(list.length, 'jogador', 'jogadores')}</span>
     <div class="team-name">${shown.map(esc).join('<i>·</i>')}${title.length > shown.length ? `<small>+${title.length - shown.length}</small>` : ''}</div>
-    ${detail}
+    ${single || !list.length ? '' : `<div class="team-guilds">${groups}</div>`}
   </div>`
 }
 
-/** Who fought whom, where and when; the key numbers (drawn by the page for the stretch shown) below. */
+/** Where and when: the map's name, the day, the clock and the length. */
+function whereWhen(b: BattleSummary): { zone: string; when: string } {
+  return {
+    zone: b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`,
+    when: `${date(b.start)} · ${clock(b.start)}–${clock(b.end)} · ${duration(b.durationSeconds)}`,
+  }
+}
+
+/**
+ * Who fought whom, where and when, the score between them and the key numbers (the page draws the
+ * numbers for the stretch shown). Scrolled past, it folds into the slim bar of fightMini.
+ */
 function fightHead(b: BattleSummary, bi: number): string {
   const ours = b.players.filter((p) => p.friendly)
   const theirs = b.players.filter((p) => !p.friendly)
+  const { zone, when } = whereWhen(b)
   return `<header class="fight-head">
     <div class="matchup-band">
-      <p class="eyebrow">${b.clusterName ? esc(b.clusterName) : `Mapa ${esc(b.cluster ?? '?')}`} · ${date(b.start)} · ${clock(b.start)}–${clock(b.end)} · ${duration(b.durationSeconds)}</p>
-      <div class="matchup" data-view="matchup" style="--cols:minmax(0,${Math.max(1, alliancesOf(ours).length)}fr) auto minmax(0,${Math.max(1, alliancesOf(theirs).length)}fr)">
+      <p class="fh-meta"><b>${zone}</b><span>${when}</span></p>
+      <div class="matchup" data-view="matchup">
         ${team(ours, 'Nós', 'team-ours')}
-        <div class="vs-badge" aria-label="contra"><span>VS</span></div>
+        <div class="fh-score"></div>
         ${team(theirs, 'Eles', 'team-theirs')}
       </div>
       <div class="kpis" data-view="kpis" data-battle="${bi}"></div>
     </div>
   </header>`
+}
+
+/** The header folded: a slim bar that stays at the top while the battle scrolls (shown by the page script). */
+function fightMini(b: BattleSummary): string {
+  const { zone } = whereWhen(b)
+  return `<div class="fight-mini-wrap"><div class="fight-mini" aria-hidden="true">
+    <div class="fm-match" data-view="mini"></div>
+    <span class="fm-where">${zone} · ${duration(b.durationSeconds)}</span>
+    <button type="button" class="fm-top" data-mini-top tabindex="-1" title="Voltar ao topo da batalha">↑</button>
+  </div></div>`
 }
 
 interface Tally {
