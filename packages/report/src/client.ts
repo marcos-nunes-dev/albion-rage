@@ -1771,7 +1771,9 @@ export const CLIENT_JS = String.raw`
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
     + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
-  const tipCard = (html) => ' data-tip-html="' + h(html) + '"';
+  // the only way to open a card: a small "who did it" button next to what it explains
+  const ICON_PEOPLE = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+  const cardBtn = (html, label) => '<button type="button" class="card-btn" aria-label="' + h(label || 'Ver quem fez') + '" data-tip-html="' + h(html) + '">' + ICON_PEOPLE + '</button>';
   /** A player in a table cell: weapon icon, name, and a line under it. */
   const personCell = (battle, name, line) => '<span class="who">' + personIcon(battle, name, 20) + '<span><b>' + h(name) + '</b>' + (line ? '<span class="sub">' + line + '</span>' : '') + '</span></span>';
   const ARMOR_DOT = (k) => '<span class="armor-tag"><i class="armor-' + (k || 'other') + '"></i>' + ARMOR_LABEL[k || 'other'] + '</span>';
@@ -1845,13 +1847,13 @@ export const CLIENT_JS = String.raw`
       const bars = r[2] + r[3] === 0 ? '<span class="vb vb-zero"></span>'
         : '<span class="vb vb-ours" style="--w:' + (r[2] / sumv * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / sumv * 100).toFixed(1) + '%"></span>';
       // the hover card: what it counts, then who did it on each side (and, for CC, who of ours sat under it)
-      const card = tipCard(richCard(r[0], r[1],
+      const card = cardBtn(richCard(r[0], r[1],
         cardList(battle, titled ? 'Do grupo' : 'Nós', 'ours', r[7], r[5])
         + cardList(battle, 'Eles' + (r[9] && titled ? ' (em todo o nosso lado)' : ''), 'theirs', r[8], r[5])
         + (r[9] ? cardList(battle, 'Quem ' + (titled ? 'do grupo' : 'de nós') + ' mais ficou preso', 'neutral', r[9], r[5], 5) : ''),
         '<span class="tc-vs"><i class="tc-dot tc-ours"></i>' + r[5](r[2]) + ' <em>×</em> <i class="tc-dot tc-theirs"></i>' + r[5](r[3]) + '</span>'));
-      return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row" class="has-tip"' + card + '>' + h(r[0]) + '</th>'
-        + '<td class="num v-ours">' + r[5](r[2]) + '</td><td class="vs-bar has-card"' + card + '>' + bars + '</td><td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
+      return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row"><span class="with-card">' + h(r[0]) + card + '</span></th>'
+        + '<td class="num v-ours">' + r[5](r[2]) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
     const perHead = members.size ? sumOf(allCc.onUs) / members.size : 0;
     const read = [];
@@ -1865,8 +1867,8 @@ export const CLIENT_JS = String.raw`
     }
     if (sumOf(c.defensives.theirs) > sumOf(c.defensives.ours) * 1.5 && sumOf(c.defensives.theirs) >= 5) read.push('eles usaram bem mais defensivas');
     if (sumOf(c.purges.theirs) > sumOf(c.purges.ours) * 1.5 && sumOf(c.purges.theirs) >= 3) read.push('eles tiraram mais buffs nossos do que nós os deles');
-    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "Nós" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "Eles", o lado todo deles. Passe o mouse no nome ou na barra de uma linha para ver quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.') + '</h2>'
-      + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + ' · passe o mouse numa linha para ver quem fez</p></div>'
+    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "Nós" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "Eles", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.') + '</h2>'
+      + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + ' · o ícone de pessoas em cada linha mostra quem fez</p></div>'
       + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
   function brawlView(battle, range) {
@@ -1893,10 +1895,10 @@ export const CLIENT_JS = String.raw`
     const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, 'jogador', 'jogadores') + '</span></h3>' : '';
     const winRows = x.windows.map((w) => {
       const r = w.heal ? w.dmg / w.heal : null;
-      const card = tipCard(richCard('Janela ' + timeOf(battle, w.from) + '–' + timeOf(battle, w.to), 'Quem mais bateu do nosso lado e quem mais curou do lado deles nesta janela.',
+      const card = cardBtn(richCard('Janela ' + timeOf(battle, w.from) + '–' + timeOf(battle, w.to), 'Quem mais bateu do nosso lado e quem mais curou do lado deles nesta janela.',
         cardList(battle, 'Nosso dano', 'ours', w.dealers, short) + cardList(battle, 'Cura deles', 'theirs', w.healers, short),
         r == null ? '' : '<span class="tc-vs ' + (r >= 1 ? 't-good' : 't-warn') + '">' + times(r) + '</span>'));
-      return '<tr class="has-card"' + card + '><td class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></td>'
+      return '<tr><td><span class="with-card"><span class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></span>' + card + '</span></td>'
         + '<td class="num">' + short(w.dmg) + '</td><td class="num">' + short(w.heal) + '</td>'
         + '<td class="num ' + (r == null ? 'dim' : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? '—' : times(r)) + '</td>'
         + '<td class="num">' + short(w.hurt) + '</td></tr>';
@@ -1912,9 +1914,9 @@ export const CLIENT_JS = String.raw`
     for (const n of x.near) { const v = nearOf.get(n[0]) || { saved: 0, died: 0 }; n[3] ? v.died++ : v.saved++; nearOf.set(n[0], v); }
     const top = [...x.target].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, d]) => {
       const tg = B.targets[t] || {}, nv = nearOf.get(t);
-      const card = tipCard(richCard(tg.name || '?', 'Quem do nosso lado bateu nele, e quanto. ' + (tg.died ? 'Morreu.' : nv && nv.saved ? 'Chegou abaixo de 30% e foi curado de volta ' + plural(nv.saved, 'vez', 'vezes') + '.' : 'Sobreviveu.'),
+      const card = cardBtn(richCard(tg.name || '?', 'Quem do nosso lado bateu nele, e quanto. ' + (tg.died ? 'Morreu.' : nv && nv.saved ? 'Chegou abaixo de 30% e foi curado de volta ' + plural(nv.saved, 'vez', 'vezes') + '.' : 'Sobreviveu.'),
         cardList(battle, 'Quem bateu', 'ours', x.pairs.get(t) || new Map(), short), ARMOR_DOT(tg.armor) + ' · cura recebida ' + short(x.healed.get(t) || 0)));
-      return '<tr class="has-card"' + card + '><td>' + personCell(battle, tg.name || '?', h(tg.guild || '') + (tg.healer ? ' · <span class="t-good">curador</span>' : '')) + '</td>'
+      return '<tr><td><span class="with-card">' + personCell(battle, tg.name || '?', h(tg.guild || '') + (tg.healer ? ' · <span class="t-good">curador</span>' : '')) + card + '</span></td>'
         + '<td>' + ARMOR_DOT(tg.armor) + '</td><td class="num">' + short(d) + ' <span class="dim">' + pctTxt(d / Math.max(1, x.total)) + '</span></td>'
         + '<td class="num">' + short(x.healed.get(t) || 0) + '</td>'
         + '<td>' + (tg.died ? '<span class="t-good">morreu</span>' : nv && nv.saved ? '<span class="t-warn">' + plural(nv.saved, 'quase-abate', 'quase-abates') + '</span>' : '<span class="dim">—</span>') + '</td></tr>';
@@ -1933,9 +1935,9 @@ export const CLIENT_JS = String.raw`
       + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Curador</th><th class="num">Cura vista</th><th class="num">Dano do grupo nele</th><th>Resultado</th></tr></thead><tbody>'
       + healers.map((o) => {
         const t = B.targets.findIndex((tg) => tg.name === o.name);
-        const card = tipCard(richCard(o.name, 'Quem do nosso lado pressionou este curador. Quanto mais dano nele, menos ele cura os outros.',
+        const card = cardBtn(richCard(o.name, 'Quem do nosso lado pressionou este curador. Quanto mais dano nele, menos ele cura os outros.',
           cardList(battle, 'Quem bateu nele', 'ours', x.pairs.get(t) || new Map(), short), 'cura vista ' + short(o.heal)));
-        return '<tr class="has-card"' + card + '><td>' + personCell(battle, o.name, h(o.guild)) + '</td><td class="num">' + short(o.heal) + '</td><td class="num">' + short(o.dmg) + '</td><td>' + (o.died ? '<span class="t-good">morreu</span>' : '<span class="dim">sobreviveu</span>') + '</td></tr>';
+        return '<tr><td><span class="with-card">' + personCell(battle, o.name, h(o.guild)) + card + '</span></td><td class="num">' + short(o.heal) + '</td><td class="num">' + short(o.dmg) + '</td><td>' + (o.died ? '<span class="t-good">morreu</span>' : '<span class="dim">sobreviveu</span>') + '</td></tr>';
       }).join('')
       + '</tbody></table></div></div>' : '';
     const died = x.near.filter((n) => n[3]).length;
@@ -1952,9 +1954,9 @@ export const CLIENT_JS = String.raw`
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
       return { p, pr, a, away };
     }).sort((u, v) => ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
-    const presRows = people.map((o) => '<tr class="has-card"' + tipCard(richCard(o.p.name, 'Onde foi o dano dele nos inimigos, e quanto em cada um.',
+    const presRows = people.map((o) => '<tr><td><span class="with-card">' + who(o.p, 20) + cardBtn(richCard(o.p.name, 'Onde foi o dano dele nos inimigos, e quanto em cada um.',
         cardList(battle, 'Alvos', 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
-        o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + '% em pano · ' + plural(o.a.targets.size, 'alvo', 'alvos') : '')) + '><td>' + who(o.p, 20) + '</td>'
+        o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + '% em pano · ' + plural(o.a.targets.size, 'alvo', 'alvos') : ''), 'Ver onde foi o dano de ' + o.p.name) + '</span></td>'
       + (o.pr ? '<td class="num barcell" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
       + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>'
       + '<td class="num">' + (o.a ? o.a.targets.size : '—') + '</td>'
@@ -2299,7 +2301,7 @@ export const CLIENT_JS = String.raw`
     }
     return el && (el.dataset.tip || el.dataset.tipHtml) ? el : null;
   };
-  const showTip = (el, point) => {
+  const showTip = (el) => {
     tipFor = el;
     // an open dialog sits above the page: the box goes inside it to show on top
     const host = el.closest('dialog') || document.body;
@@ -2315,10 +2317,12 @@ export const CLIENT_JS = String.raw`
     const origin = tipBox.getBoundingClientRect();
     const r = el.getBoundingClientRect(), b = origin;
     let left, top;
-    if (tipBox.classList.contains('rich') && point) {
-      // a card: beside the mouse (right, else left), never under it, always on screen
-      left = point.x + 18 + b.width <= innerWidth - 8 ? point.x + 18 : Math.max(8, point.x - 18 - b.width);
-      top = Math.max(8, Math.min(point.y - 28, innerHeight - b.height - 8));
+    if (tipBox.classList.contains('rich')) {
+      // a card: past the cell holding its button (so it never covers the buttons of the rows around),
+      // right of it, else left; level with the button; always on screen
+      const cell = (el.closest('td, th') || el).getBoundingClientRect();
+      left = cell.right + 12 + b.width <= innerWidth - 8 ? cell.right + 12 : Math.max(8, cell.left - 12 - b.width);
+      top = Math.max(8, Math.min(r.top + r.height / 2 - 28, innerHeight - b.height - 8));
     } else {
       left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), innerWidth - b.width - 8);
       const above = r.top - b.height - 8;
@@ -2334,7 +2338,7 @@ export const CLIENT_JS = String.raw`
   const onTip = (e) => {
     if (tipBox.contains(e.target)) { clearTimeout(hideTimer); return; }
     const el = tipTarget(e.target);
-    if (el && el !== tipFor) { clearTimeout(hideTimer); showTip(el, e.type === 'mouseover' ? { x: e.clientX, y: e.clientY } : null); }
+    if (el && el !== tipFor) { clearTimeout(hideTimer); showTip(el); }
     else if (el && el === tipFor) clearTimeout(hideTimer);
     else if (!el && tipFor) hideSoon();
   };
