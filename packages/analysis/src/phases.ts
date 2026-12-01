@@ -379,6 +379,8 @@ function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Bu
         const landed = new Set(g.filter((a) => a.effectT != null).map((a) => a.player.name)).size
         if (score >= d.burstMinPlayers && landed >= MIN_PLAYERS_WITH_CALL) return true
         if (players >= OURS_WITH_KILL && falls > 0) return true
+        // a small bomb squad (2 players diving with burst) that drops several enemies is a drop too
+        if (players >= MIN_PLAYERS_WITH_CALL && landed >= MIN_PLAYERS_WITH_CALL && falls >= d.fallClusterPlayers) return true
         // many of ours opening together is a drop even when nothing it hit was seen (it missed)
         if (players >= d.burstMinPlayers + OURS_UNSEEN_EXTRA) return true
         return players >= MIN_PLAYERS_WITH_CALL && call !== null
