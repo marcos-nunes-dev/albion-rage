@@ -297,11 +297,17 @@ function renderBattle(b: BattleSummary, bi: number): string {
   </div>
 
   <div class="tab-panel" id="${tab('events')}" role="tabpanel" hidden>
-    <p class="hint events-intro">Mortes e abates fora de qualquer drop (um pick, alguém pego sozinho, uma troca entre drops), cada um com o que aconteceu nos 15 s antes. Na linha do tempo da luta, clique numa morte ou abate fora de drop para abrir o dele.</p>
+    <p class="hint events-intro">Todas as mortes nossas e os inimigos que derrubamos, em ordem, cada um com o que aconteceu nos 15 s antes. A etiqueta diz onde aconteceu: num drop ou engage (o card da fase tem a análise completa) ou fora de drop (um pick, alguém pego sozinho, uma troca entre os drops).</p>
     ${
       singles.length
-        ? `<div class="phases events">${singles.map((s, i) => renderSingle(s, `${tab('ev')}-${s.id}`, i + 1, players, 0)).join('\n')}</div>`
-        : '<p class="dim">Nenhuma morte ou abate fora de drop nesta luta.</p>'
+        ? `<div class="ev-filters" role="group" aria-label="Filtrar eventos">
+      <button type="button" class="chip-btn" aria-pressed="true" data-ev="">Todos <span>${singles.length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-ev="ours">Mortes nossas <span>${singles.filter((s) => s.ours).length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-ev="kills">Abates <span>${singles.filter((s) => !s.ours).length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-ev="out">Fora de drop <span>${singles.filter((s) => s.phase == null).length}</span></button>
+    </div>
+    <div class="phases events">${singles.map((s, i) => renderSingle(s, `${tab('ev')}-${s.id}`, i + 1, players, 0, phases, bi)).join('\n')}</div>`
+        : '<p class="dim">Nenhuma morte ou abate nesta luta.</p>'
     }
   </div>
 </section>`
@@ -920,7 +926,20 @@ const CC_LABEL: Record<string, string> = {
   knockdown: 'derrubado',
 }
 
-function renderSingle(s: SingleFall, id: string, index: number, players: Map<string, PlayerReport>, startSec: number): string {
+function renderSingle(
+  s: SingleFall,
+  id: string,
+  index: number,
+  players: Map<string, PlayerReport>,
+  startSec: number,
+  phases: PhaseReport[],
+  bi: number,
+): string {
+  // where it happened: a phase (its card has the full analysis) or outside every phase
+  const ph = s.phase != null ? phases[s.phase] : undefined
+  const ctx = ph
+    ? `<button type="button" class="ev-ctx ctx-${ph.kind}" data-open-phase="b${bi}p${s.phase}" data-tip="Aconteceu durante esta fase: o card dela tem a análise completa (quem dropou, quem defendeu, quem caiu). Clique para abrir.">${esc(KIND[ph.kind]?.label ?? ph.kind)} ${String((s.phase as number) + 1).padStart(2, '0')} →</button>`
+    : '<span class="ev-ctx ctx-out" data-tip="Fora de qualquer drop ou engage: um pick, alguém pego sozinho, uma troca entre os drops.">fora de drop</span>'
   const verb = s.ours ? (s.type === 'death' ? 'morreu' : 'foi derrubado') : s.type === 'death' ? 'abatido' : 'derrubado'
   const tone = s.ours ? 't-bad' : 't-good'
   const top = s.attackers[0]
@@ -977,11 +996,11 @@ function renderSingle(s: SingleFall, id: string, index: number, players: Map<str
   const names = [...new Set([s.victim, ...(s.by ? [s.by] : []), ...s.attackers.map((a) => a.name), ...s.help.map((h) => h.name)])].map(
     searchKey,
   )
-  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}" data-sev="${s.ours ? 1 : 0}">
+  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-ctx="${ph ? ph.kind : 'out'}" data-ours="${s.ours ? 1 : 0}" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}" data-sev="${s.ours ? 1 : 0}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${s.ours ? 'defense' : 'attack'}">${s.ours ? (s.type === 'death' ? 'Morte' : 'Derrubado') : s.type === 'death' ? 'Abate' : 'Derrubada'}</span>
-    <span class="phase-time">${clock(s.at)}</span>
+    <span class="phase-time">${clock(s.at)}${ctx}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
     <span class="ring-spacer"></span>
     <span class="chev" aria-hidden="true"></span>

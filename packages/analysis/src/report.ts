@@ -30,7 +30,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-01.40'
+export const ANALYSIS_VERSION = '2026-12-01.41'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -68,7 +68,7 @@ export interface BattleSummary {
    * Every death and knockdown of ours and every kill by ours, in time order (offsetMs from startT).
    * Absent in older reports.
    */
-  /** Deaths and knockdowns outside every drop, each with its story (absent in older reports). */
+  /** Every death and knockdown with its story and the phase it fell in (older reports: only the ones outside every phase). */
   singles?: SingleFall[]
   /** Each of our players over the fight, while there was fighting (breakdown.ts). Absent in older reports. */
   breakdowns?: Record<string, PlayerBreakdown>

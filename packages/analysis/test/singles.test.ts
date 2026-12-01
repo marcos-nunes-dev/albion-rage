@@ -81,10 +81,12 @@ describe('falls outside every drop', () => {
     expect(s?.ttkMs).toBe(3100)
   })
 
-  it('leaves out falls a phase already covers', () => {
+  it('keeps every fall, saying the phase it happened in (or none)', () => {
     const w = world(events)
     const phase = { kind: 'defense', start: 22_000, end: 22_500, ours: null, theirs: null, call: null, wave: null } as Phase
-    expect(singleFalls(w, gd, [phase], String)).toEqual([])
+    const far = { kind: 'attack', start: 80_000, end: 81_000, ours: null, theirs: null, call: null, wave: null } as Phase
+    expect(singleFalls(w, gd, [far, phase], String).map((s) => s.phase)).toEqual([1])
+    expect(singleFalls(w, gd, [far], String).map((s) => s.phase)).toEqual([null])
   })
 
   it('ignores enemies falling to a third party', () => {
