@@ -1098,7 +1098,7 @@ export const CLIENT_JS = String.raw`
     const avg = (key) => list.reduce((n, p) => n + (p.m[key] || 0), 0) / list.length;
     const one = (v, digits) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
     const cell = (v, digits) => '<td class="num">' + one(v, digits) + '</td>';
-    return '<tfoot><tr class="avg-row"><td colspan="3">Média dos ' + list.length + ' aliados</td>'
+    return '<tfoot><tr class="avg-row"><td colspan="2">Média dos ' + list.length + ' aliados</td>'
       + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageTaken')))
       + cell(avg('ccTotalSeconds'), 1) + cell(avg('ccReceivedSeconds'), 1) + cell(avg('pierceApplications'), 1) + cell(avg('pushesCaused'), 1)
       + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
@@ -1107,22 +1107,15 @@ export const CLIENT_JS = String.raw`
   function playersView(battle, range, players) {
     const tally = tallyIn(battle, range);
     const t = (p) => tally.get(p.name) || { errors: [], notes: [] };
-    const ours = players.filter((p) => p.friendly)
-      .sort((a, b) => t(b).errors.length - t(a).errors.length || t(b).notes.length - t(a).notes.length || b.m.damageToPlayers - a.m.damageToPlayers);
+    // each player's errors and notes live in their dialog now; the count only feeds the "only problems" filter
+    const ours = players.filter((p) => p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const theirs = players.filter((p) => !p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const max = (list, key) => Math.max(1, ...list.map((p) => p.m[key] || 0));
-    const problems = (p) => {
-      const x = t(p);
-      if (!x.errors.length && !x.notes.length) return '<span class="dim">—</span>';
-      return (x.errors.length ? '<span class="badge tone-bad" title="' + h(x.errors.join(' · ')) + '">' + plural(x.errors.length, 'erro', 'erros') + '</span>' : '')
-        + (x.notes.length ? '<span class="badge tone-neutral" title="' + h(x.notes.join(' · ')) + '">' + plural(x.notes.length, 'aviso', 'avisos') + '</span>' : '');
-    };
     const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + Math.round(m.overhealing / Math.max(1, m.healing + m.overhealing) * 100) + '%)</span>' : '—');
     const oursRows = ours.map((p) => {
       const m = p.m, x = t(p);
       return '<tr data-player="' + h(p.key) + '" data-sev="' + (x.errors.length + x.notes.length) + '">'
         + '<td data-v="' + h(p.name) + '"><span class="who-row">' + who(p, 20) + breakdownButton(battle, p) + '</span></td>'
-        + '<td data-v="' + (x.errors.length * 1000 + x.notes.length) + '">' + problems(p) + '</td>'
         + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + '</td>'
         + barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt')
         + barCell(m.healing, max(ours, 'healing'), 'b-heal')
@@ -1139,8 +1132,8 @@ export const CLIENT_JS = String.raw`
         + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
     const th = (label, sort, cls, title) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-sort="' + sort + '"' + (title ? ' title="' + title + '"' : '') + '>' + label + '</th>';
-    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">com problemas primeiro · erros de execução e avisos (recarga, derrubado, fora da visão, longe) · clique no cabeçalho para ordenar</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Problemas', 'num') + th('Função', 'text')
+    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">clique no cabeçalho para ordenar · o ícone ao lado do nome abre a luta do jogador</p></div>'
+      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Função', 'text')
       + th('Dano', 'num', 'num') + th('Cura', 'num', 'num') + th('Overheal', 'num', 'num', 'cura além da vida que faltava') + th('Recebido', 'num', 'num') + th('CC causado', 'num', 'num', 'segundos de controle aplicados no outro lado (nominal)') + th('CC recebido', 'num', 'num', 'segundos de controle que o outro lado aplicou neste jogador (nominal)')
       + th('Pierce', 'num', 'num') + th('Puxões', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + th('Poções', 'num', 'num')
       + th('Comida', 'num', 'num', 'comida usada no período (quem comeu antes não aparece)') + th('Cobertura', 'num', 'num') + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
