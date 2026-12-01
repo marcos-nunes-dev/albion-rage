@@ -1719,6 +1719,85 @@ export const CLIENT_JS = String.raw`
     near: 'Inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.',
     presence: 'Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.',
   };
+  const CC_LABEL = { stun: 'Stun', silence: 'Silêncio', root: 'Root', knockback: 'Empurrão', pull: 'Puxão', forcedmovement: 'Deslocamento' };
+  const CC_TIP = {
+    stun: 'Atordoado: não anda nem usa skill.',
+    silence: 'Silenciado: não usa skill (anda e bate normal). Num brawl, silêncio nos curadores deles corta a cura.',
+    root: 'Preso no lugar: usa skill, mas não anda.',
+    knockback: 'Empurrado para longe: tira o alvo da luta e do alcance dos aliados.',
+    pull: 'Puxado para perto: tira o alvo do grupo dele e o traz para o nosso.',
+    forcedmovement: 'Deslocado à força (outros movimentos forçados).',
+  };
+  // the group's control and survival over the stretch: CC both ways by kind, defensives, purges, potions
+  function controlOf(battle, range, members, allyIdx) {
+    const B = battle.style.brawl, sl = B.sliceSeconds, S = battle.series;
+    const inR = (slice) => inRange(range, slice * sl, slice * sl + sl);
+    const byKind = (rows) => {
+      const out = new Map();
+      for (const r of rows || []) if (allyIdx.has(r[1]) && inR(r[0])) out.set(r[2], (out.get(r[2]) || 0) + r[3]);
+      return out;
+    };
+    const dealt = byKind(B.ccDealt), taken = byKind(B.ccTaken);
+    let ourDef = 0, theirDef = 0;
+    for (const r of B.defensives || []) {
+      if (!inR(r[0])) continue;
+      if (r[1] === 0 && allyIdx.has(r[2])) ourDef += r[3];
+      else if (r[1] === 1) theirDef += r[3];
+    }
+    // purges and cleanses come per side (the whole side); potions and pierce: the group's against their side's
+    const purges = [0, 0], cleanses = [0, 0], potions = [0, 0], pierce = [0, 0];
+    if (S && S.sides) [['ours', 0], ['theirs', 1]].forEach((x) => {
+      for (const row of S.sides[x[0]] || []) if (inR(row[0])) { purges[x[1]] += row[1] || 0; cleanses[x[1]] += row[2] || 0; }
+    });
+    if (S) for (const p of battle.players) {
+      if (p.friendly && !members.has(p.name)) continue;
+      const i = p.friendly ? 0 : 1;
+      for (const r of S.players[p.name] || []) if (inR(r[0])) { potions[i] += r[6] || 0; pierce[i] += r[10] || 0; }
+    }
+    return { dealt, taken, ourDef, theirDef, purges, cleanses, potions, pierce };
+  }
+  function controlPanel(battle, range, x, members, titled) {
+    const B = x.B, c = controlOf(battle, range, members, x.allyIdx);
+    const secsTxt = (v) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : '0');
+    const total = (m) => [...m.values()].reduce((n, v) => n + v, 0);
+    const kinds = [...new Set([...c.dealt.keys(), ...c.taken.keys()])].sort((a, b) => ((c.dealt.get(b) || 0) + (c.taken.get(b) || 0)) - ((c.dealt.get(a) || 0) + (c.taken.get(a) || 0)));
+    const rows = [
+      ['CC total', 'Segundos de controle (pela duração nominal das skills) que o grupo pôs neles, contra o que eles puseram no grupo. Quem fica preso não bate nem cura.', total(c.dealt), total(c.taken), 'more', secsTxt, false],
+    ].concat(kinds.map((k) => {
+      const name = B.ccTypes[k];
+      return [CC_LABEL[name] || name, CC_TIP[name] || '', c.dealt.get(k) || 0, c.taken.get(k) || 0, 'more', secsTxt, true];
+    })).concat([
+      ['Defensivas usadas', 'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Do nosso lado, as do grupo; do lado deles, as de todos. Mais defensivas deles = mais drops e burst absorvidos.', c.ourDef, c.theirDef, 'none', num, false],
+      ['Purges', 'Buffs tirados do outro lado (as defensivas deles desligadas na hora). Lado todo, dos dois lados.', c.purges[0], c.purges[1], 'more', num, false],
+      ['Cleanses', 'CC e debuffs tirados dos próprios aliados. Lado todo, dos dois lados.', c.cleanses[0], c.cleanses[1], 'more', num, false],
+      ['Poções', 'Poções bebidas: as do grupo contra as de todo o lado deles.', c.potions[0], c.potions[1], 'none', num, false],
+      ['Pierce', 'Acertos com skills que tiram resistência: o grupo contra todo o lado deles. Pierce faz o dano entrar mais no alvo.', c.pierce[0], c.pierce[1], 'more', num, false],
+    ]);
+    const body = rows.map((r) => {
+      const sumv = Math.max(1, r[2] + r[3]);
+      const win = r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
+      const bars = r[2] + r[3] === 0 ? '<span class="vb vb-zero"></span>'
+        : '<span class="vb vb-ours" style="--w:' + (r[2] / sumv * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / sumv * 100).toFixed(1) + '%"></span>';
+      return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row"' + (r[1] ? ' title="' + h(r[1]) + '"' : '') + '>' + h(r[0]) + '</th>'
+        + '<td class="num v-ours">' + r[5](r[2]) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
+    }).join('');
+    const perHead = members.size ? total(c.taken) / members.size : 0;
+    const read = [];
+    // the kinds where one side clearly controlled the other (1.5× and 10 s or more), the biggest gaps first
+    const gaps = kinds.map((k) => ({ k, mine: c.dealt.get(k) || 0, theirs: c.taken.get(k) || 0 }))
+      .filter((g) => Math.max(g.mine, g.theirs) >= 10 && (g.theirs > g.mine * 1.5 || g.mine > g.theirs * 1.5))
+      .sort((a, b) => Math.abs(b.theirs - b.mine) - Math.abs(a.theirs - a.mine)).slice(0, 2);
+    for (const g of gaps) {
+      const label = (CC_LABEL[B.ccTypes[g.k]] || B.ccTypes[g.k]).toLowerCase();
+      read.push(g.theirs > g.mine ? 'eles nos deram mais ' + label + ': ' + secsTxt(g.theirs) + ' contra ' + secsTxt(g.mine) : 'demos mais ' + label + ': ' + secsTxt(g.mine) + ' contra ' + secsTxt(g.theirs));
+    }
+    if (total(c.taken) > total(c.dealt) * 1.3 && total(c.taken) >= 10) read.push('passamos mais tempo presos do que prendemos');
+    if (c.theirDef > c.ourDef * 1.5 && c.theirDef >= 5) read.push('eles usaram bem mais defensivas');
+    if (c.purges[1] > c.purges[0] * 1.5 && c.purges[1] >= 3) read.push('eles tiraram mais buffs nossos do que nós os deles');
+    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "Nós" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "Eles", o lado todo deles. Só conta o que caiu nas janelas de luta.') + '</h2>'
+      + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + '</p></div>'
+      + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
   function brawlView(battle, range) {
     if (!battle.style) return '<div class="panel"><p class="dim">Relatório antigo, sem a leitura de brawl. Ele é refeito sozinho em alguns minutos.</p></div>';
     const mode = modeOf(battle);
@@ -1801,7 +1880,8 @@ export const CLIENT_JS = String.raw`
     const presence = '<div class="panel"><div class="panel-head"><h2>Presença' + tip(BRAWL_TIPS.presence) + '</h2></div>'
       + '<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>Jogador</th><th class="num has-tip" data-tip="Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.">Batendo</th><th class="num has-tip" data-tip="Dano por minuto nos trechos de luta em que estava à vista.">Dano/min</th><th class="num has-tip" data-tip="Inimigos diferentes em que deu dano.">Alvos</th><th class="num has-tip" data-tip="Parte do dano dele que foi em inimigos de pano.">Em pano</th><th class="num has-tip" data-tip="Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 1 min ou mais.">Afastado</th></tr></thead><tbody>'
       + presRows + '</tbody></table></div></div>';
-    return '<section class="brawl">' + head + pressure + focus + healersPanel + nearPanel + presence + '</section>';
+    const control = B.ccTypes ? controlPanel(battle, range, x, members, titled) : '';
+    return '<section class="brawl">' + head + pressure + control + focus + healersPanel + nearPanel + presence + '</section>';
   }
 
   // the setup of a mixed fight: who played which style, in which group (by guild, or player by player)

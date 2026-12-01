@@ -4,9 +4,10 @@
 // read per player and per group, and the report keeps both readings: the page opens on the detected style
 // and the reader can switch or regroup without any new analysis (docs/estilos-de-luta.md).
 
+import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'
 import type { PhaseEvaluation } from './evaluate'
-import { effectiveHeal, maxHpOf } from './util'
+import { effectiveHeal, inFamily, maxHpOf } from './util'
 import { weaponRole } from './weapon-roles'
 import type { Player, World } from './world'
 
@@ -44,6 +45,14 @@ export interface BrawlData {
   healed: number[][]
   /** [target, seconds from the start, lowest health %, died (1) or healed back (0), ...allies who hit it in the 10 s before]. */
   near: number[][]
+  /** Crowd control kinds (index → stun, silence, root…), for the two CC tables. */
+  ccTypes: string[]
+  /** [slice, ally, kind, seconds]: CC each of ours put on them (nominal seconds of the skills that landed). */
+  ccDealt: number[][]
+  /** [slice, ally, kind, seconds]: CC they put on each of ours. */
+  ccTaken: number[][]
+  /** [slice, side (0 ours, 1 theirs), ally (ours) or -1, uses]: armor and helmet skills used (the defensives). */
+  defensives: number[][]
 }
 
 const SLICE_MS = 5000
@@ -85,7 +94,7 @@ const armorOf = (p: Player): Armor | null => {
   return chest.includes('CLOTH') ? 'cloth' : chest.includes('LEATHER') ? 'leather' : chest.includes('PLATE') ? 'plate' : null
 }
 
-export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleReport {
+export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluation[]): StyleReport {
   const start = world.battle.start
   const slice = (t: number) => Math.floor((t - start) / SLICE_MS)
   const player = (e: unknown) => ((e as { kind?: string } | null)?.kind === 'player' ? (e as { player: Player }).player : null)
@@ -323,6 +332,59 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
     if (last && diedAfter(last, Number.POSITIVE_INFINITY)) record(name, last, 1)
   }
 
+  // ---- control and defensives: CC both ways by kind, armor/helmet skills used
+  const ccTypes: string[] = []
+  const kindOf = (k: string) => {
+    let i = ccTypes.indexOf(k)
+    if (i < 0) i = ccTypes.push(k) - 1
+    return i
+  }
+  const ccCells = (cells: Map<string, number[]>, slot: number, ally: number, kind: number, sec: number) => {
+    const key = `${slot}|${ally}|${kind}`
+    const c = cells.get(key) ?? [slot, ally, kind, 0]
+    c[3] = (c[3] as number) + sec
+    cells.set(key, c)
+  }
+  const dealtCells = new Map<string, number[]>()
+  const takenCells = new Map<string, number[]>()
+  const defCells = new Map<string, number[]>()
+  const defensiveSpells = new Map<string, string[]>()
+  const defensivesOf = (p: Player) => {
+    let list = defensiveSpells.get(p.name)
+    if (!list) {
+      // head (2) and chest (3): the armor and helmet skills
+      list = [p.equipment[2]?.base, p.equipment[3]?.base].flatMap((b) => gd.itemSpells(b))
+      defensiveSpells.set(p.name, list)
+    }
+    return list
+  }
+  for (const c of world.casts) {
+    if (!c.spellInfo || !inFight(c.t)) continue
+    const caster = player(c.casterEntity)
+    if (!caster) continue
+    if (c.kind === 'hit') {
+      const target = player(c.targetEntity)
+      if (!target || target.friendly === caster.friendly) continue
+      for (const [kind, sec] of gd.spellEffects(c.spellInfo.name).cc) {
+        if (caster.friendly) ccCells(dealtCells, slice(c.t), allyOf(caster.name), kindOf(kind), sec)
+        else ccCells(takenCells, slice(c.t), allyOf(target.name), kindOf(kind), sec)
+      }
+    } else if (
+      c.kind === 'spell' &&
+      (c.seq == null || c.seq > 0) &&
+      defensivesOf(caster).some((d) => inFamily(c.spellInfo?.name ?? '', d))
+    ) {
+      const side = caster.friendly ? 0 : 1
+      const ally = caster.friendly ? allyOf(caster.name) : -1
+      const key = `${slice(c.t)}|${side}|${ally}`
+      const cell = defCells.get(key) ?? [slice(c.t), side, ally, 0]
+      cell[3] = (cell[3] as number) + 1
+      defCells.set(key, cell)
+    }
+  }
+  const tenths = (cells: Map<string, number[]>) =>
+    [...cells.values()].map((c) => [c[0], c[1], c[2], Math.round((c[3] as number) * 10) / 10] as number[])
+
   return {
     detected,
     weak,
@@ -331,6 +393,17 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
     drops: attacks.length,
     syncedDrops: synced.length,
     players,
-    brawl: { sliceSeconds: SLICE_MS / 1000, allies: allyNames, targets, hits, healed, near },
+    brawl: {
+      sliceSeconds: SLICE_MS / 1000,
+      allies: allyNames,
+      targets,
+      hits,
+      healed,
+      near,
+      ccTypes,
+      ccDealt: tenths(dealtCells),
+      ccTaken: tenths(takenCells),
+      defensives: [...defCells.values()],
+    },
   }
 }

@@ -30,7 +30,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-01.39'
+export const ANALYSIS_VERSION = '2026-12-01.40'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -491,7 +491,7 @@ function summarize(
     sides: sidesOf(world, metrics),
     breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat()),
     fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
-    style: fightStyles(world, evaluated.flat()),
+    style: fightStyles(world, gd, evaluated.flat()),
     series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,
     engagements: engagements.map((e, i) => ({
