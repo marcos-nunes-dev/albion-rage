@@ -1893,20 +1893,25 @@ export const CLIENT_JS = String.raw`
     const totalHeal = x.windows.reduce((n, w) => n + w.heal, 0), totalDmg = x.windows.reduce((n, w) => n + w.dmg, 0);
     const ratio = totalHeal ? totalDmg / totalHeal : null;
     const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, 'jogador', 'jogadores') + '</span></h3>' : '';
-    const winRows = x.windows.map((w) => {
+    // a tiny window (a pick, a poke: under 5k between damage, healing and damage taken) says nothing about
+    // damage against healing: it leaves the table and is mentioned under it
+    const TINY = 5000;
+    const small = x.windows.filter((w) => w.dmg + w.heal + w.hurt < TINY);
+    const winRows = x.windows.filter((w) => w.dmg + w.heal + w.hurt >= TINY).map((w) => {
       const r = w.heal ? w.dmg / w.heal : null;
       const card = cardBtn(richCard('Janela ' + timeOf(battle, w.from) + '–' + timeOf(battle, w.to), 'Quem mais bateu do nosso lado e quem mais curou do lado deles nesta janela.',
         cardList(battle, 'Nosso dano', 'ours', w.dealers, short) + cardList(battle, 'Cura deles', 'theirs', w.healers, short),
         r == null ? '' : '<span class="tc-vs ' + (r >= 1 ? 't-good' : 't-warn') + '">' + times(r) + '</span>'));
       return '<tr><td><span class="with-card"><span class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></span>' + card + '</span></td>'
         + '<td class="num">' + short(w.dmg) + '</td><td class="num">' + short(w.heal) + '</td>'
-        + '<td class="num ' + (r == null ? 'dim' : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? '—' : times(r)) + '</td>'
+        + '<td class="num ' + (r == null ? (w.dmg ? 't-good' : 'dim') : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? (w.dmg ? 'sem cura deles' : '—') : times(r)) + '</td>'
         + '<td class="num">' + short(w.hurt) + '</td></tr>';
     }).join('');
     const pressure = '<div class="panel"><div class="panel-head"><h2>Dano × cura deles' + tip(BRAWL_TIPS.pressure) + '</h2>'
       + (ratio != null ? '<p class="hint">nas janelas de luta: <b class="' + (ratio >= 1 ? 't-good' : 't-warn') + '">' + times(ratio) + '</b> · ' + short(totalDmg) + ' de dano contra ' + short(totalHeal) + ' de cura vista</p>' : '') + '</div>'
       + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Janela de luta</th><th class="num">Nosso dano</th><th class="num">Cura deles</th><th class="num">Dano ÷ cura</th><th class="num">Dano recebido</th></tr></thead><tbody>'
-      + (winRows || '<tr><td colspan="5" class="dim">Nenhuma janela de luta neste trecho.</td></tr>') + '</tbody></table></div></div>';
+      + (winRows || '<tr><td colspan="5" class="dim">Nenhuma janela de luta com troca de verdade neste trecho.</td></tr>') + '</tbody></table></div>'
+      + (small.length ? '<p class="hint brawl-small">' + plural(small.length, 'trecho pequeno', 'trechos pequenos') + ' fora da tabela (' + small.map((w) => h(timeOf(battle, w.from)) + ', ' + short(w.dmg + w.heal + w.hurt)).join(' · ') + ' somando dano e cura): um pick ou uma troca rápida, sem luta de verdade entre os grupos.</p>' : '') + '</div>';
     const armorTotal = Math.max(1, x.armor.cloth + x.armor.leather + x.armor.plate + x.armor.other);
     const armorBar = '<div class="armor-bar">' + ['cloth', 'leather', 'plate', 'other'].filter((k) => x.armor[k]).map((k) => '<span class="armor-' + k + '" style="--w:' + (x.armor[k] / armorTotal * 100).toFixed(1) + '%" title="' + ARMOR_LABEL[k] + ': ' + short(x.armor[k]) + '"></span>').join('') + '</div>'
       + '<div class="armor-legend">' + ['cloth', 'leather', 'plate'].map((k) => '<span><i class="armor-' + k + '"></i>' + ARMOR_LABEL[k] + ' <b>' + pctTxt(x.armor[k] / armorTotal) + '</b></span>').join('') + '</div>';
