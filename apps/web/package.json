@@ -15,6 +15,7 @@
   "dependencies": {
     "@ang/analysis": "workspace:*",
     "@ang/brand": "workspace:*",
+    "@ang/game-data": "workspace:*",
     "@ang/report": "workspace:*",
     "@supabase/supabase-js": "^2.119.2",
     "echarts": "^6.1.0",

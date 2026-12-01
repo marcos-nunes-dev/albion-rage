@@ -10,9 +10,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params
   const { data } = await publicClient().from('battles').select('report').eq('id', id).maybeSingle()
   if (!data?.report) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
-  // shown as the battle page itself: back to the list, and the page with who recorded it
-  return reportResponse(data.report as BattleReport, [
-    { href: '/', label: 'Batalhas' },
-    { href: `/batalhas/${id}?sessoes=1`, label: 'Quem gravou' },
-  ])
+  // shown as the battle page itself: a way back to the list
+  return reportResponse(data.report as BattleReport, [{ href: '/', label: 'Batalhas' }])
 }

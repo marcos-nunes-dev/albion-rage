@@ -172,7 +172,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   <div class="brand">${options.links?.length ? `<a class="brand-home" href="${esc(options.links[0]?.href ?? '/')}">` : ''}${logoSvg(22)}<span>Albion <span class="brand-sub">Rage</span></span>${options.links?.length ? '</a>' : ''}${(
     options.links ?? []
   )
-    .map((l) => ` <span class="sep">/</span> <a class="top-link" href="${esc(l.href)}">${esc(l.label)}</a>`)
+    .map((l) => ` <a class="top-back" href="${esc(l.href)}"><span aria-hidden="true">←</span> ${esc(l.label)}</a>`)
     .join('')}</div>
   ${fights.length ? FINDER : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>

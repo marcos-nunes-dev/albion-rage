@@ -35,7 +35,7 @@ export default async function Sessao({
   if (battles.length === 1 && !erro && !gerenciar) redirect(`/batalhas/${battles[0]?.id}`)
 
   return (
-    <main>
+    <main className="wrap page">
       <div className="head">
         <div>
           <p className="eyebrow">

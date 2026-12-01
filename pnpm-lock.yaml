@@ -102,6 +102,9 @@ importers:
       '@ang/brand':
         specifier: workspace:*
         version: link:../../packages/brand
+      '@ang/game-data':
+        specifier: workspace:*
+        version: link:../../packages/game-data
       '@ang/report':
         specifier: workspace:*
         version: link:../../packages/report
