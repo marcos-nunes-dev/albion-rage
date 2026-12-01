@@ -51,8 +51,14 @@ export interface BrawlData {
   ccDealt: number[][]
   /** [slice, ally, kind, seconds]: CC they put on each of ours. */
   ccTaken: number[][]
-  /** [slice, side (0 ours, 1 theirs), ally (ours) or -1, uses]: armor and helmet skills used (the defensives). */
+  /** Their players who did something counted here (index → name): who put CC on us, used defensives… */
+  foes: string[]
+  /** [slice, foe, kind, seconds]: CC each of theirs put on us. */
+  ccByFoe: number[][]
+  /** [slice, side (0 ours, 1 theirs), ally or foe, uses]: armor and helmet skills used (the defensives). */
   defensives: number[][]
+  /** [slice, side (0 ours, 1 theirs), ally or foe, what (0 purge, 1 cleanse), uses]. */
+  cleans: number[][]
 }
 
 const SLICE_MS = 5000
@@ -347,7 +353,22 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   }
   const dealtCells = new Map<string, number[]>()
   const takenCells = new Map<string, number[]>()
+  const byFoeCells = new Map<string, number[]>()
   const defCells = new Map<string, number[]>()
+  const cleanCells = new Map<string, number[]>()
+  const foes: string[] = []
+  const foeOf = (name: string) => {
+    let i = foes.indexOf(name)
+    if (i < 0) i = foes.push(name) - 1
+    return i
+  }
+  // one more use in the cell of these keys (the row is the keys plus the count)
+  const count = (cells: Map<string, number[]>, key: number[]) => {
+    const k = key.join('|')
+    const c = cells.get(k) ?? [...key, 0]
+    c[c.length - 1] = (c[c.length - 1] as number) + 1
+    cells.set(k, c)
+  }
   const defensiveSpells = new Map<string, string[]>()
   const defensivesOf = (p: Player) => {
     let list = defensiveSpells.get(p.name)
@@ -367,19 +388,19 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       if (!target || target.friendly === caster.friendly) continue
       for (const [kind, sec] of gd.spellEffects(c.spellInfo.name).cc) {
         if (caster.friendly) ccCells(dealtCells, slice(c.t), allyOf(caster.name), kindOf(kind), sec)
-        else ccCells(takenCells, slice(c.t), allyOf(target.name), kindOf(kind), sec)
+        else {
+          ccCells(takenCells, slice(c.t), allyOf(target.name), kindOf(kind), sec)
+          ccCells(byFoeCells, slice(c.t), foeOf(caster.name), kindOf(kind), sec)
+        }
       }
-    } else if (
-      c.kind === 'spell' &&
-      (c.seq == null || c.seq > 0) &&
-      defensivesOf(caster).some((d) => inFamily(c.spellInfo?.name ?? '', d))
-    ) {
+    } else if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
       const side = caster.friendly ? 0 : 1
-      const ally = caster.friendly ? allyOf(caster.name) : -1
-      const key = `${slice(c.t)}|${side}|${ally}`
-      const cell = defCells.get(key) ?? [slice(c.t), side, ally, 0]
-      cell[3] = (cell[3] as number) + 1
-      defCells.set(key, cell)
+      const who = caster.friendly ? allyOf(caster.name) : foeOf(caster.name)
+      const name = c.spellInfo.name
+      if (defensivesOf(caster).some((d) => inFamily(name, d))) count(defCells, [slice(c.t), side, who])
+      // the same spell names as the side totals (report.ts)
+      if (/DISPEL|PURGE/.test(name)) count(cleanCells, [slice(c.t), side, who, 0])
+      else if (/CLEANSE/.test(name)) count(cleanCells, [slice(c.t), side, who, 1])
     }
   }
   const tenths = (cells: Map<string, number[]>) =>
@@ -403,7 +424,10 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       ccTypes,
       ccDealt: tenths(dealtCells),
       ccTaken: tenths(takenCells),
+      foes,
+      ccByFoe: tenths(byFoeCells),
       defensives: [...defCells.values()],
+      cleans: [...cleanCells.values()],
     },
   }
 }

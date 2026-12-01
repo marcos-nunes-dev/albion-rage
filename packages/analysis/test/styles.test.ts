@@ -344,6 +344,8 @@ describe('fight styles', () => {
     const sum = (rows: number[][]) => rows.filter((r) => r[2] === silence).reduce((n, r) => n + (r[3] as number), 0)
     expect(sum(b.ccDealt)).toBe(4)
     expect(sum(b.ccTaken)).toBe(2)
+    // who of theirs put it on us
+    expect(b.ccByFoe.filter((r) => r[2] === silence).map((r) => b.foes[r[1] as number])).toEqual(['E1'])
     expect(b.defensives.filter((d) => d[1] === 0).reduce((n, d) => n + (d[3] as number), 0)).toBe(1)
     expect(b.defensives.filter((d) => d[1] === 1).reduce((n, d) => n + (d[3] as number), 0)).toBe(1)
   })

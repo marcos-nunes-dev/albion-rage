@@ -426,6 +426,39 @@ tr.pick-hidden{display:none}
 .has-tip{cursor:help;text-decoration:underline dotted color-mix(in srgb,var(--text-3) 70%,transparent);text-underline-offset:3px}
 .kind-tag[data-tip]{cursor:help}
 .tipbox{position:fixed;z-index:100;max-width:min(340px,calc(100vw - 16px));padding:9px 11px;border-radius:9px;background:#1b1c20;border:1px solid rgb(255 255 255 / .1);color:#e6e6e6;font:450 12.5px/1.5 var(--font-body);letter-spacing:normal;text-transform:none;white-space:pre-line;box-shadow:0 12px 32px rgb(0 0 0 / .5);pointer-events:none}
+.tipbox.rich{max-width:min(400px,calc(100vw - 16px));max-height:min(520px,calc(100vh - 16px));padding:0;white-space:normal;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin;scrollbar-color:rgb(255 255 255 / .2) transparent}
+.tipbox.rich .tc-head{position:sticky;top:0;z-index:1;padding-bottom:6px;background:#1b1c20}
+:root[data-theme="light"] .tipbox.rich .tc-head{background:#fff}
+.tc-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:11px 13px 0}
+.tc-head b{font-size:13.5px;font-weight:600;color:#fff;letter-spacing:-.01em}
+.tc-head span{font-size:12px;color:#a4a6ad;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.tc-vs{font-weight:600;color:#e6e6e6}.tc-vs em{font-style:normal;color:#6b6e76;margin:0 2px}.tc-vs.t-good{color:var(--good)}.tc-vs.t-warn{color:var(--warn)}
+.tc-desc{margin:5px 13px 9px;font-size:12px;line-height:1.45;color:#a4a6ad}
+.tc-sec{padding:9px 13px 10px;border-top:1px solid rgb(255 255 255 / .07)}
+.tc-sec-head{display:flex;align-items:center;gap:7px;margin-bottom:6px;font-size:11.5px;font-weight:600;color:#c9cbd1}
+.tc-total{margin-left:auto;font-weight:500;color:#8a8d95}
+.tc-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:#8a8d95}
+.tc-dot.tc-ours{background:var(--series-1)}.tc-dot.tc-theirs{background:var(--series-2)}
+.tc-row{display:grid;grid-template-columns:minmax(0,1fr) auto 78px;align-items:center;gap:10px;padding:3px 0}
+.tc-who{display:flex;align-items:center;gap:8px;min-width:0}
+.tc-who>span{min-width:0}
+.tc-who b{display:block;font-size:12.5px;font-weight:500;color:#e6e6e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-who small{display:block;font-size:11px;color:#8a8d95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-noicon{display:inline-block;flex:none;border-radius:4px;background:rgb(255 255 255 / .06)}
+.tc-val{font-size:12.5px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-share{display:flex;align-items:center;gap:6px}
+.tc-share small{min-width:28px;text-align:right;font-size:11px;color:#8a8d95;font-variant-numeric:tabular-nums}
+.tc-bar{flex:1;height:4px;border-radius:2px;--c:#8a8d95;background:linear-gradient(90deg,var(--c) var(--w),rgb(255 255 255 / .08) var(--w))}
+.tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
+.tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
+.has-card{cursor:help}
+.armor-tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.armor-tag i{display:inline-block;width:8px;height:8px;border-radius:2px}
+.who-chips{display:flex;flex-wrap:wrap;gap:4px}
+.who-chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px 0 3px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--text-2);white-space:nowrap}
+:root[data-theme="light"] .tipbox.rich .tc-head b,:root[data-theme="light"] .tipbox.rich .tc-val,:root[data-theme="light"] .tipbox.rich .tc-who b,:root[data-theme="light"] .tipbox.rich .tc-vs{color:#1b1c20}
+:root[data-theme="light"] .tc-sec{border-top-color:rgb(0 0 0 / .08)}
+:root[data-theme="light"] .tc-bar{background:linear-gradient(90deg,var(--c) var(--w),rgb(0 0 0 / .08) var(--w))}
 :root[data-theme="light"] .tipbox{background:#fff;color:#1b1c20;border-color:rgb(0 0 0 / .12);box-shadow:0 12px 32px rgb(0 0 0 / .15)}
 /* the dialog button at the right edge of the name cell: every row's lines up */
 .who-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
