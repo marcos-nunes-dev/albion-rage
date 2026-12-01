@@ -2056,3 +2056,89 @@ input[type="password"]:focus {
     gap: 4px;
   }
 }
+
+/* hover info: a small "i" whose text opens in a box on hover or focus (components/tip.tsx) */
+.tip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--text-3);
+  font:
+    600 9.5px / 1 var(--font-inter),
+    system-ui,
+    sans-serif;
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: 1px;
+  cursor: help;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+.tip:hover,
+.tip:focus-visible {
+  color: var(--text);
+  border-color: var(--text-3);
+  outline: none;
+}
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background: #1b1c20;
+  color: #e6e6e6;
+  font:
+    450 12.5px / 1.5 var(--font-inter),
+    system-ui,
+    sans-serif;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s,
+    visibility 0.15s;
+  pointer-events: none;
+}
+.tip-below::after {
+  bottom: auto;
+  top: calc(100% + 8px);
+  transform: translate(-50%, -4px);
+}
+.tip:hover::after,
+.tip:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+/* near the right edge (numbers columns), the box opens to the left */
+.brow-n .tip::after {
+  left: auto;
+  right: -8px;
+  transform: translate(0, -4px);
+}
+.brow-n .tip:hover::after {
+  transform: translate(0, 0);
+}
+.brow-th .brow-n {
+  white-space: nowrap;
+}
+.brow-th .tip {
+  margin-left: 4px;
+}

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
 import { hasMinimap, zoneName } from '../lib/zones'
+import { STAT_TIPS, Tip } from './tip'
 
 /** The zone's map turned 45° like the game camera; a plain tile when there is none. */
 export function ZoneMap({ cluster, size = 44 }: { cluster: string | null; size?: number }) {
@@ -43,7 +44,10 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
           <small>
             {clock ? fmtTime(b.startAt) : fmtAgo(b.startAt)}
             {b.confirmed ? null : (
-              <em className="unconfirmed" title="O killboard oficial do Albion ainda não mostrou esta luta (costuma levar horas).">
+              <em
+                className="unconfirmed"
+                title="O killboard oficial do Albion ainda não mostrou esta luta (costuma levar horas). Ela segue na lista enquanto isso."
+              >
                 não confirmada
               </em>
             )}
@@ -100,14 +104,26 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
 /** The listing's column titles. */
 export function BattleHeader() {
   return (
-    <div className="brow brow-th" aria-hidden="true">
+    <div className="brow brow-th">
       <span />
       <span>Local</span>
       <span>Guildas</span>
-      <span className="brow-n">Jogadores</span>
-      <span className="brow-n">Abates</span>
-      <span className="brow-n">Duração</span>
-      <span className="brow-n">Fases</span>
+      <span className="brow-n">
+        Jogadores
+        <Tip text={STAT_TIPS.players} below focusable={false} />
+      </span>
+      <span className="brow-n">
+        Abates
+        <Tip text={STAT_TIPS.kills} below focusable={false} />
+      </span>
+      <span className="brow-n">
+        Duração
+        <Tip text={STAT_TIPS.duration} below focusable={false} />
+      </span>
+      <span className="brow-n">
+        Fases
+        <Tip text={STAT_TIPS.phases} below focusable={false} />
+      </span>
       <span />
     </div>
   )

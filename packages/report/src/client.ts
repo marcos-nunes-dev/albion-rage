@@ -1024,10 +1024,10 @@ export const CLIENT_JS = String.raw`
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
     const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, 'aliado', 'aliados') + ' fora da comp (não contados)</span>' : '';
     const chances = used + missedChance;
-    return '<div class="kpi"><span class="kpi-label">Skills de drop usadas</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
+    return '<div class="kpi"><span class="kpi-label">Skills de drop usadas' + tip('Em cada drop nosso, dos jogadores da comp que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.') + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
       + '<span class="kpi-sub" title="Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.">' + used + ' usaram' + (missedChance ? '<br>' + missedChance + ' podiam e não usaram' : '') + outsideLine + '</span></div></div>'
-      + '<div class="kpi"><span class="kpi-label">Fases</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
-      + '<div class="kpi"><span class="kpi-label">Cobertura</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
+      + '<div class="kpi"><span class="kpi-label">Fases' + tip('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.') + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
+      + '<div class="kpi"><span class="kpi-label">Cobertura' + tip('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.') + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }
 
   function sides(battle, range) {
@@ -1048,16 +1048,16 @@ export const CLIENT_JS = String.raw`
     const { kills, deaths } = score(battle, range, players);
     const sd = sides(battle, range);
     const rows = [
-      ['Abates', '', kills, deaths, 'more', num],
-      ['Dano causado', '', sum(ours, 'damageToPlayers'), sum(theirs, 'damageToPlayers'), 'more', short],
+      ['Abates', 'inimigos que morreram pelas mãos do lado (derrubados não contam)', kills, deaths, 'more', num],
+      ['Dano causado', 'dano em jogadores do outro lado; mobs e reflexo de dano não contam', sum(ours, 'damageToPlayers'), sum(theirs, 'damageToPlayers'), 'more', short],
       ['Cura', 'cura efetiva (sem o que passou da vida cheia)', sum(ours, 'healing'), sum(theirs, 'healing'), 'more', short],
       ['Overheal', 'cura além da vida que faltava', sum(ours, 'overhealing'), sum(theirs, 'overhealing'), 'less', short],
       ['CC aplicado', 'segundos de controle nas skills (nominal)', sum(ours, 'ccTotalSeconds'), sum(theirs, 'ccTotalSeconds'), 'more', (v) => Math.round(v) + ' s'],
-      ['Poções', '', sum(ours, 'potions'), sum(theirs, 'potions'), 'more', num],
+      ['Poções', 'poções bebidas na luta, vistas pelos gravadores', sum(ours, 'potions'), sum(theirs, 'potions'), 'more', num],
     ];
     if (sd) rows.push(
       ['Purges', 'buffs tirados do outro lado (Dispel Sagrado…)', sd.ours.purges, sd.theirs.purges, 'more', num],
-      ['Cleanses', '', sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
+      ['Cleanses', 'efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados', sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
     for (const role of ROLES) rows.push([role, 'jogadores no trecho, pelo papel provável da arma', ours.filter((p) => roleOf(p) === role).length, theirs.filter((p) => roleOf(p) === role).length, 'none', num]);
     const body = rows.map((r) => {
@@ -1071,7 +1071,7 @@ export const CLIENT_JS = String.raw`
         + '<td class="vs-bar">' + bars + '</td>'
         + '<td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
-    return '<div class="panel versus-panel"><div class="panel-head"><h2>Nós × Eles</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>'
+    return '<div class="panel versus-panel"><div class="panel-head"><h2>Nós × Eles' + tip('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.') + '</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>'
       + '<table class="versus-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
@@ -1089,6 +1089,8 @@ export const CLIENT_JS = String.raw`
 
   const barCell = (v, max, cls) => '<td class="num barcell" data-v="' + v + '"><span class="bar ' + cls + '" style="--w:' + (v / Math.max(1, max) * 100).toFixed(1) + '%"></span><span class="bar-val">' + (v ? num(v) : '—') + '</span></td>';
   const numCell = (v, text) => '<td class="num" data-v="' + v + '">' + (v ? (text || num(v)) : '—') + '</td>';
+  // an "i" with the rules behind a number, shown in the hover box (see the tip box at the end)
+  const tip = (text) => '<span class="tip" tabindex="0" role="note" aria-label="' + h(text) + '" data-tip="' + h(text) + '">i</span>';
   const who = (p, size) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>'
     + (p.hasApp ? ' <span class="badge tone-accent">app</span>' : '') + '<span class="sub">' + h(p.weapon || '?') + '</span></span></span>';
 
@@ -1098,7 +1100,7 @@ export const CLIENT_JS = String.raw`
     const avg = (key) => list.reduce((n, p) => n + (p.m[key] || 0), 0) / list.length;
     const one = (v, digits) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
     const cell = (v, digits) => '<td class="num">' + one(v, digits) + '</td>';
-    return '<tfoot><tr class="avg-row"><td colspan="2">Média dos ' + list.length + ' aliados</td>'
+    return '<tfoot><tr class="avg-row"><td colspan="2">Média dos ' + list.length + ' aliados' + tip('Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.') + '</td>'
       + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageTaken')))
       + cell(avg('ccTotalSeconds'), 1) + cell(avg('ccReceivedSeconds'), 1) + cell(avg('pierceApplications'), 1) + cell(avg('pushesCaused'), 1)
       + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
@@ -1131,16 +1133,29 @@ export const CLIENT_JS = String.raw`
         + barCell(m.damageToPlayers, max(theirs, 'damageToPlayers'), 'b-taken') + barCell(m.healing, max(theirs, 'healing'), 'b-heal')
         + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
-    const th = (label, sort, cls, title) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-sort="' + sort + '"' + (title ? ' title="' + title + '"' : '') + '>' + label + '</th>';
+    const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
+    const T = {
+      role: 'A função do jogador na comp da sessão, pela arma que usou. "—" = arma fora da comp.',
+      damage: 'Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.',
+      healing: 'Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.',
+      taken: 'Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).',
+      pierce: 'Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).',
+      pulls: 'Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).',
+      kills: 'Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.',
+      deaths: 'Vezes que morreu (não só derrubado).',
+      potions: 'Poções bebidas na luta, vistas pelos gravadores.',
+      coverage: 'Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.',
+      guild: 'Guilda do jogador no jogo.',
+    };
     return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">clique no cabeçalho para ordenar · o ícone ao lado do nome abre a luta do jogador</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Função', 'text')
-      + th('Dano', 'num', 'num') + th('Cura', 'num', 'num') + th('Overheal', 'num', 'num', 'cura além da vida que faltava') + th('Recebido', 'num', 'num') + th('CC causado', 'num', 'num', 'segundos de controle aplicados no outro lado (nominal)') + th('CC recebido', 'num', 'num', 'segundos de controle que o outro lado aplicou neste jogador (nominal)')
-      + th('Pierce', 'num', 'num') + th('Puxões', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + th('Poções', 'num', 'num')
-      + th('Comida', 'num', 'num', 'comida usada no período (quem comeu antes não aparece)') + th('Cobertura', 'num', 'num') + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
+      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Função', 'text', '', T.role)
+      + th('Dano', 'num', 'num', T.damage) + th('Cura', 'num', 'num', T.healing) + th('Overheal', 'num', 'num', 'Cura além da vida que faltava (a vida já estava cheia). Entre parênteses: a parte da cura total que foi overheal.') + th('Recebido', 'num', 'num', T.taken) + th('CC causado', 'num', 'num', 'Segundos de controle (stun, silêncio, root, slow…) aplicados no outro lado, pela duração nominal das skills: antes de redução por resistência e de cleanses.') + th('CC recebido', 'num', 'num', 'Segundos de controle que o outro lado aplicou neste jogador, pela duração nominal das skills.')
+      + th('Pierce', 'num', 'num', T.pierce) + th('Puxões', 'num', 'num', T.pulls) + th('Abates', 'num', 'num', T.kills) + th('Mortes', 'num', 'num', T.deaths) + th('Poções', 'num', 'num', T.potions)
+      + th('Comida', 'num', 'num', 'Comida usada durante a luta. Quem comeu antes de a luta começar não aparece aqui.') + th('Cobertura', 'num', 'num', T.coverage) + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
       + '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p></div></div>'
-      + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span></h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text') + th('Dano', 'num', 'num')
-      + th('Cura', 'num', 'num') + th('CC causado', 'num', 'num') + th('CC recebido', 'num', 'num') + th('Abates', 'num', 'num') + th('Mortes', 'num', 'num') + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+      + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span>' + tip('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.') + '</h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar</p></div>'
+      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text', '', T.guild) + th('Dano', 'num', 'num', T.damage)
+      + th('Cura', 'num', 'num', T.healing) + th('CC causado', 'num', 'num', 'Segundos de controle aplicados em nós, pela duração nominal das skills.') + th('CC recebido', 'num', 'num', 'Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.') + th('Abates', 'num', 'num', T.kills) + th('Mortes', 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // --- one player's fight (analysis/breakdown.ts). A dialog read top to bottom: who (and the next
@@ -1236,57 +1251,75 @@ export const CLIENT_JS = String.raw`
       const where = Math.abs(gap) < 0.05 ? '= na média da ' : gap > 0 ? '▲ acima da ' : '▼ abaixo da ';
       return '<span class="pb-cmp ' + tone + '"' + title + '>' + where + scopeWord + ' (' + fmt(avg) + ')</span>';
     };
-    const tile = (value, label, sub, tone, vs) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + '</span><b>' + value + '</b>'
+    const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
       + (sub ? '<small>' + sub + '</small>' : '') + (vs || '') + '</div>';
     const minutes = Math.max(1, b.activeS / 60);
     const perMin = (v) => short(v / minutes) + '/min';
     const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) : 0;
     const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
     const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', 'Drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis',
-      d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1)) : null;
-    const rankTile = r ? tile(r.place + 'º<span> de ' + r.of + '</span>', (r.metric === 'healing' ? 'Cura' : r.metric === 'damage' ? 'Dano' : 'CC') + ' por minuto', 'na mesma função', r.place <= Math.ceil(r.of / 3) ? 'good' : null) : null;
+      d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1),
+      'Drops nossos em que ele usou a skill de drop no tempo e acertou alguém. Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.') : null;
+    const rankTile = r ? tile(r.place + 'º<span> de ' + r.of + '</span>', (r.metric === 'healing' ? 'Cura' : r.metric === 'damage' ? 'Dano' : 'CC') + ' por minuto', 'na mesma função', r.place <= Math.ceil(r.of / 3) ? 'good' : null, null,
+      'Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou 1 min ou mais, para comparar tempos parecidos.') : null;
     const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;
     const vsTone = (mine, peer) => (!peer ? null : mine >= peer * 1.2 ? 'good' : mine < peer * 0.4 ? 'warn' : null);
     const outTile = out && out.drops >= 2
       ? (b.role === 'Dano'
-        ? tile(short(out.damage), 'Dano por drop', out.targets.toLocaleString('pt-BR') + ' inimigos/drop', vsTone(out.damage, out.peer), cmp(out.damage, A && A.dropDamage, fmtNum, 1))
-        : tile(out.targets.toLocaleString('pt-BR'), 'Inimigos por drop', 'pegos pela skill de drop', vsTone(out.targets, out.peer), cmp(out.targets, A && A.dropTargets, fmtNum, 1)))
+        ? tile(short(out.damage), 'Dano por drop', out.targets.toLocaleString('pt-BR') + ' inimigos/drop', vsTone(out.damage, out.peer), cmp(out.damage, A && A.dropDamage, fmtNum, 1),
+          'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.')
+        : tile(out.targets.toLocaleString('pt-BR'), 'Inimigos por drop', 'pegos pela skill de drop', vsTone(out.targets, out.peer), cmp(out.targets, A && A.dropTargets, fmtNum, 1),
+          'Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.'))
       : null;
     const killTile = kl && kl.of >= 3 ? tile(kl.took + '<span>/' + kl.of + '</span>', 'Abates com participação', 'acertou a vítima nos 10 s antes',
-      b.role === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null, cmp(kl.took / kl.of, A && A.killShare, fmtPct, b.role === 'Dano' ? 1 : 0)) : null;
-    const stopTile = st && (st.did || st.could) ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null) : null;
-    const frontTile = fr ? tile(fr.place + 'º<span> de ' + fr.of + '</span>', 'Linha de frente', short(fr.perMin) + ' de dano recebido/min') : null;
-    const setupTile = su && su.drops >= 2 ? tile(su.drops + '', 'Drops preparados', [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good') : null;
+      b.role === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null, cmp(kl.took / kl.of, A && A.killShare, fmtPct, b.role === 'Dano' ? 1 : 0),
+      'Dos inimigos que morreram enquanto ele estava na luta, em quantos ele deu dano nos 10 s antes da morte. Não precisa ser o golpe final. Mostrado a partir de 3 abates.') : null;
+    const stopTile = st && (st.did || st.could) ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null, null,
+      'Engages inimigos em que ele pôs CC (stun, silêncio, root) em quem estava entrando, a tempo de atrapalhar. "Com CC pronto sem usar": tinha a skill pronta, estava no alcance e não usou.') : null;
+    const frontTile = fr ? tile(fr.place + 'º<span> de ' + fr.of + '</span>', 'Linha de frente', short(fr.perMin) + ' de dano recebido/min', null, null,
+      'Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou 1 min ou mais.') : null;
+    const setupTile = su && su.drops >= 2 ? tile(su.drops + '', 'Drops preparados', [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good', null,
+      'Drops em que ele pôs CC ou tirou buffs dos inimigos de 3 s antes até 2 s depois do drop, com skills que não são a de drop. Mostrado a partir de 2.') : null;
     const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', 'Engages com suporte', 'que pegaram 3+ aliados', se.helped / se.of >= 0.7 ? 'good' : 'warn',
-      cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1)) : null;
+      cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1),
+      'Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.') : null;
     const ccTile = tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', (t.ccS / minutes).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min · nominal', null,
-      cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min', 1));
+      cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min', 1),
+      'Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).');
     const tiles = (b.role === 'Cura'
       ? [tile(short(t.healing), 'Cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null,
-          cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1)),
+          cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1),
+          'Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (40%+ fica amarelo).'),
         he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', 'Engages com cura', 'que pegaram 3+ aliados', he.healed / he.of >= 0.8 ? 'good' : 'warn',
-          cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1)) : null, rankTile]
+          cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1),
+          'Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.') : null, rankTile]
       : b.role === 'Dano'
-        ? [tile(short(t.damage), 'Dano', perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1)), dropsTile, outTile, killTile]
+        ? [tile(short(t.damage), 'Dano', perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1),
+          'Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.'), dropsTile, outTile, killTile]
         : b.role === 'Suporte'
           ? [supportTile, dropsTile, setupTile || ccTile, stopTile]
           : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
     const controlled = spanSum(b.controlled);
     const facts = [
-      ['Na luta', secs(b.activeS)],
-      ['Dano recebido', perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true)],
-      ['Poções', String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true)],
-      ['Mortes', String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true)],
-      controlled >= 3 ? ['Sob CC', secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true)] : null,
-      spanSum(b.away) >= 15 ? ['Afastado', secs(spanSum(b.away)), 'warn'] : null,
-    ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + '</span><b>' + f[1] + '</b>' + (f[3] || '') + '</span>').join('');
+      ['Na luta', secs(b.activeS), null, '', 'Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação (12 s). Todos os números desta janela usam só esse tempo.'],
+      ['Dano recebido', perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true), 'Dano recebido por minuto de luta efetiva, de qualquer fonte.'],
+      ['Poções', String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true), 'Poções bebidas na luta.'],
+      ['Mortes', String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true), 'Vezes que morreu (não só derrubado).'],
+      controlled >= 3 ? ['Sob CC', secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true), 'Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.'] : null,
+      spanSum(b.away) >= 15 ? ['Afastado', secs(spanSum(b.away)), 'warn', '', 'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 15 s.'] : null,
+    ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + (f[4] ? tip(f[4]) : '') + '</span><b>' + f[1] + '</b>' + (f[3] || '') + '</span>').join('');
     const versus = A ? '<p class="pb-versus dim small">Comparado com a média ' + (A.scope === 'guild' ? 'da guild <b>' + h(A.name) + '</b>' : 'dos <b>aliados</b> (a guild tinha poucos jogadores aqui)')
       + ' nesta batalha: ' + A.players + ' jogadores' + (A.sameRole > 1 && A.sameRole !== A.players ? '; nos números da função, os ' + A.sameRole + ' da mesma função' : '') + '.</p>' : '';
 
     const notes = (b.notes || []).map(noteOf);
     const item = (n) => '<li class="pb-note t-' + n.tone + '"><span class="pb-dot"></span><span>' + h(n.text) + '</span>'
       + (n.at != null ? '<button type="button" class="pb-at" data-pb-at="' + n.at + '" title="Ver na linha do tempo">' + clockAt(n.at) + ' →</button>' : '') + '</li>';
-    const group = (title, list, empty) => '<div class="pb-group"><h3>' + title + ' <span class="dim">' + list.length + '</span></h3>'
+    const GROUP_TIPS = {
+      'Pontos de atenção': 'O que mais custou nesta luta, do mais grave ao menos: drops que dava para dar, mortes com defensivas prontas, vida baixa com poção pronta, skills paradas quando importava. Clique no horário para ver o momento.',
+      'Pontos fortes': 'O que ele fez acima da média da mesma função ou da mesma arma nesta luta.',
+      'Contexto': 'Fatos que explicam os números sem serem erro: quanto tempo ficou fora de vista, sob CC, morto, e de onde vêm as recargas.',
+    };
+    const group = (title, list, empty) => '<div class="pb-group"><h3>' + title + (GROUP_TIPS[title] ? tip(GROUP_TIPS[title]) : '') + ' <span class="dim">' + list.length + '</span></h3>'
       + (list.length ? '<ul>' + list.map(item).join('') + '</ul>' : '<p class="dim small">' + empty + '</p>') + '</div>';
     const attention = notes.filter((n) => n.tone === 'bad' || n.tone === 'warn');
     const strong = notes.filter((n) => n.tone === 'good');
@@ -1323,12 +1356,14 @@ export const CLIENT_JS = String.raw`
       + '<div class="pb-body">'
       + '<section class="pb-summary"><div class="pb-tiles">' + tiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section>'
       + '<section class="pb-insights">' + group('Pontos de atenção', attention, 'Nada a apontar.') + group('Pontos fortes', strong, 'Nada que se destaque.') + group('Contexto', context, '—') + '</section>'
-      + '<section class="pb-section"><div class="pb-section-head"><h3>Linha do tempo</h3><div class="pb-legend">' + legend + '</div></div>'
+      + '<section class="pb-section"><div class="pb-section-head"><h3>Linha do tempo' + tip('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.') + '</h3><div class="pb-legend">' + legend + '</div></div>'
       + '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + (30 + (b.slots.length + 2) * 26 + 26 + 100 + 40) + 'px"></div></figure>'
       + '<p class="dim small pb-tip">Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.</p></section>'
-      + '<section class="pb-section"><div class="pb-section-head"><h3>Skills</h3></div>'
+      + '<section class="pb-section"><div class="pb-section-head"><h3>Skills' + tip('Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas.') + '</h3></div>'
       + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th>'
-      + '<th class="num" title="usos por minuto de luta">Por min</th><th class="num" title="trechos de 8 s ou mais com a skill pronta quando importava; fora de CC e de trechos sem visão">Pronta e parada</th><th>O que fez</th></tr></thead><tbody>'
+      + '<th class="num has-tip" data-tip="Usos por minuto de luta efetiva. Embaixo, a mediana de quem usou a mesma arma nesta luta.">Por min</th>'
+      + '<th class="num has-tip" data-tip="Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.">Pronta e parada</th>'
+      + '<th class="has-tip" data-tip="Dano, cura e segundos de CC (nominais) que a skill fez na luta.">O que fez</th></tr></thead><tbody>'
       + sub('Arma', weapon) + sub('Situacionais · usadas quando a situação pede', situational) + '</tbody></table></div></section>'
       + '<details class="pb-how"><summary>Como ler</summary><p>Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ' + judges + ' '
       + (b.source === 'app' ? 'Recargas exatas: o jogador gravou.' : 'Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".')
@@ -1439,8 +1474,8 @@ export const CLIENT_JS = String.raw`
   }
   function compsView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
-    return '<div class="comps-grid"><div class="panel"><div class="panel-head"><h2>Nossa comp <span class="dim">' + ours.length + '</span></h2></div>' + composition(ours) + '</div>'
-      + '<div class="panel"><div class="panel-head"><h2>Comps inimigas <span class="dim">' + theirs.length + '</span></h2></div>' + composition(theirs) + '</div></div>';
+    return '<div class="comps-grid"><div class="panel"><div class="panel-head"><h2>Nossa comp <span class="dim">' + ours.length + '</span>' + tip('As armas que cada guilda levou para a luta, pela arma vista em cada jogador. Passe o mouse numa arma para ver quem usou.') + '</h2></div>' + composition(ours) + '</div>'
+      + '<div class="panel"><div class="panel-head"><h2>Comps inimigas <span class="dim">' + theirs.length + '</span>' + tip('As armas dos inimigos que os gravadores viram. Quem não foi visto (ou só de longe, sem o equipamento) fica de fora ou aparece como "?".') + '</h2></div>' + composition(theirs) + '</div></div>';
   }
 
   // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
@@ -1464,7 +1499,10 @@ export const CLIENT_JS = String.raw`
       + a.guilds.slice(0, GUILDS_SHOWN).map((g) => '<span class="guild-chip">' + h(g[0]) + '<span class="guild-n">' + g[1] + '</span></span>').join('')
       + (a.guilds.length > GUILDS_SHOWN ? '<span class="guild-more">+' + (a.guilds.length - GUILDS_SHOWN) + '</span>' : '') + '</span>').join('');
     const single = alliances.length === 1 && !named.length && alliances[0].guilds.length <= 1;
-    return '<div class="team ' + cls + '"><span class="team-label"><i class="side-dot"></i>' + label + ' · ' + plural(list.length, 'jogador', 'jogadores') + '</span>'
+    const sideTip = cls === 'team-ours'
+      ? 'Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores), mais quem luta junto: lados que se curam e nunca se atacam. Conta todo jogador que algum gravador viu na luta.'
+      : 'Eles: todos os outros jogadores que algum gravador viu na luta, de qualquer guilda.';
+    return '<div class="team ' + cls + '"><span class="team-label"><i class="side-dot"></i>' + label + ' · ' + plural(list.length, 'jogador', 'jogadores') + tip(sideTip) + '</span>'
       + '<div class="team-name">' + (shown.length ? shown.map(h).join('<i>·</i>') : '—') + (title.length > shown.length ? '<small>+' + (title.length - shown.length) + '</small>' : '') + '</div>'
       + (single || !list.length ? '' : '<div class="team-guilds">' + groups + '</div>') + '</div>';
   }
@@ -1479,7 +1517,7 @@ export const CLIENT_JS = String.raw`
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const { kills, deaths, verdict } = score(battle, range, players);
     return team(ours, 'Nós', 'team-ours')
-      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + '</span></div>'
+      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + tip('Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.') + '</span></div>'
       + team(theirs, 'Eles', 'team-theirs');
   }
   // the header folded into the slim bar: who, the score, how it went
@@ -1669,6 +1707,51 @@ export const CLIENT_JS = String.raw`
 
   // every battle's numbers, for the whole fight to start with
   for (const section of document.querySelectorAll('section.battle[data-battle]')) applyRange(section, null);
+
+  // --- the hover box: every [data-tip] (and every old title=, turned into one) shows its text in one
+  // floating box, never cut by a scrolling table. Mouse, keyboard focus and touch all open it.
+  const tipBox = document.createElement('div');
+  tipBox.className = 'tipbox';
+  tipBox.setAttribute('role', 'tooltip');
+  tipBox.hidden = true;
+  document.body.appendChild(tipBox);
+  let tipFor = null;
+  const tipTarget = (node) => {
+    const el = node && node.closest ? node.closest('[data-tip],[title]') : null;
+    if (el && el.hasAttribute('title')) {
+      if (el.getAttribute('title')) el.dataset.tip = el.getAttribute('title');
+      el.removeAttribute('title');
+    }
+    return el && el.dataset.tip ? el : null;
+  };
+  const showTip = (el) => {
+    tipFor = el;
+    // an open dialog sits above the page: the box goes inside it to show on top
+    const host = el.closest('dialog') || document.body;
+    if (tipBox.parentNode !== host) host.appendChild(tipBox);
+    tipBox.textContent = el.dataset.tip;
+    tipBox.hidden = false;
+    tipBox.style.left = '0px';
+    tipBox.style.top = '0px';
+    // where (0, 0) landed: a transformed parent moves "fixed" boxes
+    const origin = tipBox.getBoundingClientRect();
+    const r = el.getBoundingClientRect(), b = origin;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), innerWidth - b.width - 8);
+    const top = r.top - b.height - 8 >= 8 ? r.top - b.height - 8 : r.bottom + 8;
+    tipBox.style.left = (left - origin.left) + 'px';
+    tipBox.style.top = (top - origin.top) + 'px';
+  };
+  const hideTip = () => { tipFor = null; tipBox.hidden = true; };
+  const onTip = (e) => {
+    const el = tipTarget(e.target);
+    if (el && el !== tipFor) showTip(el);
+    else if (!el && tipFor) hideTip();
+  };
+  document.addEventListener('mouseover', onTip);
+  document.addEventListener('focusin', onTip);
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  addEventListener('scroll', hideTip, true);
 
   // the battle's header folds into the slim bar once scrolled past it, and unfolds back at the top
   for (const section of document.querySelectorAll('section.battle[data-battle]')) {
