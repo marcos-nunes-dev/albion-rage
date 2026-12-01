@@ -49,25 +49,53 @@ ganha os de brawl: presença, foco, dano em pano. A skill de drop (o E), que no 
 
 ## Como o estilo é deduzido
 
-Para cada aliado de dano (DPS, tanque/engage), olhando os nossos drops que a análise já acha:
+A análise já acha os nossos "drops" (rajadas de skills grandes). Num brawl longo ela também acha rajadas
+de 4 jogadores por acaso, então contar drops não basta. O que separa os estilos é **onde o dano cai**:
 
-- **drop sincronizado**: um drop nosso em que vários jogadores de burst soltaram a skill juntos (4 ou mais,
-  ou 40%+ dos jogadores de burst da comp, o que for menor, no mínimo 3) com as áreas concentradas (80%
-  delas em até 12 m), ou confirmado por um sinal da sessão (tecla ou skill do caller);
-- **parte do dano em drops sincronizados**: quanto do dano do jogador caiu dentro desses drops.
+- **drop junto**: uma rajada nossa em que vários jogadores de burst soltaram a skill (40% dos jogadores de
+  dano da luta, no mínimo 3 e no máximo 4 exigidos) com as áreas concentradas (80% delas em até 12 m), ou
+  confirmada por um sinal da sessão (tecla ou skill do caller);
+- **concentração**: a parte do nosso dano que caiu nos drops juntos, comparada com a parte do tempo de luta
+  que esses drops ocupam.
 
-Um aliado é **de contagem** quando participou de 2+ drops sincronizados e 35%+ do dano dele caiu neles;
-**de brawl** quando bateu e quase nada (menos de 15%) do dano dele foi em drops sincronizados; entre um e
-outro fica com o estilo do seu grupo (guilda). Quem cura e quem dá suporte é lido pelo que já é (cura,
-engages ajudados) nos dois estilos.
+Com contagem, o dano se empilha nos drops: 60%+ do dano, e pelo menos 1,9 vez a parte do tempo. Sem
+contagem, a parte do dano nos drops fica perto da parte do tempo (abaixo de 1,8 vez) ou é pequena (menos de
+35%). Calibrado nas lutas reais:
 
-A luta é **com contagem** quando 80%+ do dano dos aliados de dano veio de jogadores de contagem, **sem
-contagem** quando 80%+ veio de jogadores de brawl (ou quando houve menos de 2 drops sincronizados), e
-**mista** no resto. Na dúvida (poucos jogadores de dano, pouco dano visto), fica com contagem, que é o
-comportamento de hoje, e o seletor avisa que a dedução é fraca.
+| Luta | Comp | Drops juntos ocupam | Dano neles | Resultado |
+|---|---|---|---|---|
+| Frostseep Crevasse, 35 jog. | Kite | 42% do tempo | 89% | com contagem |
+| Frostseep Crevasse, 64 jog. | Kite | 36% | 85% | com contagem |
+| Sandmount Strand, 107 jog. | brawl | 28% | 49% | sem contagem |
+| Sandmount Ascent, 48 jog. | brawl | 18% | 25% | sem contagem |
+| Skysand Ridge, 68 jog. | Demon (brawl 40) | 16% | 35% | sem contagem, **no limite** |
+| luta sintética de drops (testes) | Kite | 29% | 93% | com contagem |
 
-O seletor mostra o motivo ("sem contagem: nenhum drop com 4+ jogadores juntos; 3 de 9 em média, áreas a
-17-47 m umas das outras"), para quem achar estranho saber o que olhar.
+**Misto** é quando grupos jogaram de jeitos opostos: cada guilda com 3+ jogadores de dano é lida sozinha, e
+duas guildas lidas ao contrário fazem a luta mista (os jogadores ficam com o estilo da sua guilda). Um bomb
+squad dentro da mesma guilda não dá para separar sozinho: quem lê escolhe "Misto" e marca na Configuração.
+
+**No limite** (entre os dois limiares) decide a metade maior (metade ou mais do dano em drops: com
+contagem) e o seletor avisa "detectado, no limite". **Pouco para deduzir** (menos de 3 jogadores de dano, ou
+menos de 20 mil de dano visto): fica com contagem, que é o comportamento de antes, sem o selo "detectado".
+
+Quem cura e quem dá suporte (pela arma) é lido pelo que já é, nos dois estilos.
+
+O seletor mostra o motivo, por exemplo: "10 de 25 drops nossos com 4+ jogadores juntos (média de 4,0 por
+rajada); os drops juntos ocupam 18% do tempo de luta e concentram 25% do nosso dano".
+
+## Detalhes da leitura
+
+- **Abas**: no sem contagem a ordem é Visão geral, Brawl, Defesas; a aba de fases passa a se chamar
+  Defesas e mostra só os engages deles (e as trocas, que têm o engage deles). O gráfico "Ritmo da luta" deixa
+  de marcar os nossos "ataques". Trocar de modo volta o gráfico para a luta inteira.
+- **Topo**: com contagem, skills de drop usadas, fases e cobertura (como antes); sem contagem, dano × cura
+  deles, engages deles e cobertura; misto, skills de drop usadas (só de quem jogava com contagem), dano × cura
+  deles e cobertura.
+- **Aba Brawl**: conta só o que caiu nas janelas de luta (os dois lados trocando dano), por isso o total pode
+  ser menor que o do topo; o texto diz isso.
+- **Link**: `?modo=contagem|brawl|misto` escolhe o modo e `cfg0=...` (por luta da página) leva a
+  configuração. O botão "Copiar link com esta configuração" monta os dois.
 
 ## Revisão adversária: onde isso pode dar errado
 

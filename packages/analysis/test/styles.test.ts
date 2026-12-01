@@ -1,0 +1,234 @@
+import type { AlbionEvent, RecordingSegment } from '@ang/albion'
+import { createGameData } from '@ang/game-data'
+import { describe, expect, it } from 'vitest'
+import { buildWorld, fightStyles, mergeSegments, type PhaseEvaluation, parseComp, type World } from '../src'
+
+const gd = createGameData({
+  codes: { events: {}, operations: {} },
+  spells: { 10: ['FIRE_BOLT', 2, ''], 11: ['HEAL_WAVE', 10, ''] },
+  items: { 7: ['T8_MAIN_FIRESTAFF', 'Fire Staff'], 8: ['T8_MAIN_HOLYSTAFF', 'Holy Staff'], 9: ['T8_ARMOR_CLOTH_SET1', 'Scholar Robe'] },
+  weaponSpells: {},
+  spellEffects: {} as never,
+  itemSpells: {},
+  meta: { version: 'test' } as never,
+})
+const at = (tick: number) => ({ ts: tick + 1000, tick })
+const char = (objectId: number, name: string, guild: string, weapon = 7) =>
+  ({
+    ...at(10),
+    type: 'character',
+    objectId,
+    guid: null,
+    name,
+    guild,
+    alliance: '',
+    equipment: [weapon, 0, 0, 9],
+    loadout: [10, 11],
+  }) as AlbionEvent
+const health = (tick: number, causer: number, target: number, change: number, newHealth = 1000) =>
+  ({
+    ...at(tick),
+    type: 'health',
+    target,
+    causer,
+    change,
+    newHealth,
+    effectType: 1,
+    effectOrigin: 2,
+    spell: change < 0 ? 10 : 11,
+  }) as AlbionEvent
+const hp = (objectId: number) => ({ ...at(20), type: 'hitPoints', objectId, current: 1000, max: 1000 }) as AlbionEvent
+
+function world(events: AlbionEvent[], guilds = ['OURS']): World {
+  events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+  const segment: RecordingSegment = {
+    meta: {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: 'A1', guid: null, objectId: 1 },
+      appVersion: 'test',
+      gameDataVersion: 'test',
+      server: 'srv',
+      cluster: '0309',
+      start: 0,
+      end: 120_000,
+      clock: { offset: 1000, samples: 1, jitter: 0 },
+      stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    },
+    events,
+    raw: [],
+  }
+  const comp = parseComp({ guilds, attack: { anchorRole: 'x', roles: [] } })
+  return buildWorld(mergeSegments([segment])[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd, comp)
+}
+
+/** Our players 1..n (guild by id), enemies 11..13; each of ours hits an enemy every `every` ms in [from, to). */
+function brawlEvents(ours: [number, string][], from: number, to: number, every = 250): AlbionEvent[] {
+  const events: AlbionEvent[] = [
+    ...ours.map(([id, guild]) => char(id, `A${id}`, guild)),
+    char(11, 'E1', 'THEIRS'),
+    char(12, 'E2', 'THEIRS'),
+    char(13, 'E3', 'THEIRS'),
+  ]
+  for (let t = from; t < to; t += every)
+    for (const [id] of ours) events.push(health(t + id, id, 11 + (Math.floor(t / 1000) % 3), -300), health(t + 50 + id, 11, id, -100))
+  return events
+}
+
+/** A synced drop of ours over [start, end] used by these players (what the drop evaluation would give). */
+const drop = (w: World, start: number, end: number, names: string[]) =>
+  ({
+    phase: {
+      kind: 'attack',
+      start: w.battle.start + start,
+      end: w.battle.start + end,
+      ours: { side: 'ours', start: w.battle.start + start, end: w.battle.start + end, actions: [] },
+      theirs: null,
+      call: null,
+      wave: 1,
+    },
+    attack: { sequence: names.map((n) => ({ player: w.players.get(n) })), spread80: 5 },
+    defense: null,
+  }) as unknown as PhaseEvaluation
+
+describe('fight styles', () => {
+  it('a brawl: steady damage, no drops together', () => {
+    const w = world(
+      brawlEvents(
+        [
+          [1, 'OURS'],
+          [2, 'OURS'],
+          [3, 'OURS'],
+          [4, 'OURS'],
+        ],
+        10_000,
+        70_000,
+      ),
+    )
+    const s = fightStyles(w, [])
+    expect(s.detected).toBe('brawl')
+    expect(s.weak).toBe(false)
+    expect(Object.values(s.players).every((p) => p.style === 'brawl')).toBe(true)
+    // our damage on each enemy, per 5 s slice: 4 allies, 3 targets, all in cloth
+    expect(s.brawl.allies).toHaveLength(4)
+    expect(s.brawl.targets.map((t) => t.armor)).toEqual(['cloth', 'cloth', 'cloth'])
+    const total = s.brawl.hits.reduce((n, h) => n + (h[3] as number), 0)
+    expect(total).toBeGreaterThan(200_000)
+    expect(s.reasons.join(' ')).toMatch(/0 de 0 drops/)
+  })
+
+  it('too few damage dealers to tell: falls back to the count, flagged as weak', () => {
+    const s = fightStyles(
+      world(
+        brawlEvents(
+          [
+            [1, 'OURS'],
+            [2, 'OURS'],
+          ],
+          10_000,
+          70_000,
+        ),
+      ),
+      [],
+    )
+    expect(s).toMatchObject({ detected: 'count', weak: true })
+  })
+
+  it('with a count: the damage piles into a few synced drops', () => {
+    // continuous pokes all fight long, and big damage in four short drops of all four
+    const ours: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+      [3, 'OURS'],
+      [4, 'OURS'],
+    ]
+    const events = brawlEvents(ours, 10_000, 90_000, 2000)
+    const drops = [20_000, 40_000, 60_000, 80_000]
+    for (const d of drops) for (let t = d; t < d + 1500; t += 100) for (const [id] of ours) events.push(health(t + id, id, 11, -2000))
+    const w = world(events)
+    const names = ours.map(([id]) => `A${id}`)
+    const s = fightStyles(
+      w,
+      drops.map((d) => drop(w, d, d + 1500, names)),
+    )
+    expect(s.detected).toBe('count')
+    expect(s.syncedDrops).toBe(4)
+    expect(Object.values(s.players).every((p) => p.style === 'count')).toBe(true)
+  })
+
+  it('mixed: one guild drops on a count while the other brawls', () => {
+    const bomb: [number, string][] = [
+      [1, 'BOMB'],
+      [2, 'BOMB'],
+      [3, 'BOMB'],
+    ]
+    const front: [number, string][] = [
+      [4, 'FRONT'],
+      [5, 'FRONT'],
+      [6, 'FRONT'],
+    ]
+    const events = [
+      ...brawlEvents(front, 10_000, 90_000),
+      ...brawlEvents(bomb, 10_000, 90_000, 4000).filter(
+        (e) => e.type !== 'character' || !['E1', 'E2', 'E3'].includes((e as { name: string }).name),
+      ),
+    ]
+    const drops = [20_000, 40_000, 60_000, 80_000]
+    for (const d of drops) for (let t = d; t < d + 1500; t += 100) for (const [id] of bomb) events.push(health(t + id, id, 12, -2000))
+    const w = world(events, ['BOMB', 'FRONT'])
+    const s = fightStyles(
+      w,
+      drops.map((d) =>
+        drop(
+          w,
+          d,
+          d + 1500,
+          bomb.map(([id]) => `A${id}`),
+        ),
+      ),
+    )
+    expect(s.detected).toBe('mixed')
+    expect(s.players.A1?.style).toBe('count')
+    expect(s.players.A4?.style).toBe('brawl')
+    expect(s.reasons.join(' ')).toMatch(/BOMB: com contagem · FRONT: sem contagem|FRONT: sem contagem · BOMB: com contagem/)
+  })
+
+  it('a healer is read as a healer whatever the fight', () => {
+    const events = [
+      ...brawlEvents(
+        [
+          [1, 'OURS'],
+          [2, 'OURS'],
+          [3, 'OURS'],
+        ],
+        10_000,
+        70_000,
+      ),
+      char(5, 'Healer', 'OURS', 8),
+    ]
+    expect(fightStyles(world(events), []).players.Healer?.style).toBe('heal')
+  })
+
+  it('near kills: an enemy we brought under 30% that got healed back, and one that died', () => {
+    const ours: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+      [3, 'OURS'],
+    ]
+    const events = [...brawlEvents(ours, 10_000, 70_000, 1000), hp(11), hp(12)]
+    // E1 down to 20% at 30 s, healed to 90% at 32 s; E2 down to 10% at 50 s, then dies
+    events.push(health(30_000, 1, 11, -500, 200), health(32_000, 11, 11, 700, 900))
+    events.push(health(50_000, 2, 12, -500, 100), {
+      ...at(51_000),
+      type: 'death',
+      victim: 12,
+      killer: 2,
+      victimName: 'E2',
+      killerName: 'A2',
+    } as unknown as AlbionEvent)
+    const s = fightStyles(world(events), [])
+    const near = s.brawl.near.map((n) => [s.brawl.targets[n[0] as number]?.name, n[2], n[3]])
+    expect(near).toContainEqual(['E1', 20, 0])
+    expect(near).toContainEqual(['E2', 10, 1])
+  })
+})

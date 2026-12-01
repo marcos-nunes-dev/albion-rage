@@ -19,6 +19,8 @@ export interface StyleReport {
   detected: FightStyle
   /** Too little to tell (few damage dealers, little damage seen): fell back to 'count', as before. */
   weak: boolean
+  /** In between the two styles: the bigger half decided (the reader is told to check). */
+  close: boolean
   /** Why, in short facts for the reader (pt-BR). */
   reasons: string[]
   /** Our drops found, and those with several players together (the mark of a count). */
@@ -150,8 +152,12 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
     guildStyle.set(g, list.length >= MIN_DEALERS && dmg ? reads(dropTotal(list) / dmg) : null)
   }
   const groupStyles = new Set([...guildStyle.values()].filter(Boolean))
-  const overall = synced.length < 2 ? 'brawl' : reads(dropShare)
-  const detected: FightStyle = weak ? 'count' : groupStyles.size > 1 ? 'mixed' : (overall ?? 'mixed')
+  // in between (a count used now and then, a brawl with some synced bursts): the bigger half decides, and the
+  // reader is told it was close. Mixed only when groups really played opposite ways.
+  const clear = synced.length < 2 ? 'brawl' : reads(dropShare)
+  const close = !weak && clear == null
+  const overall = clear ?? (dropShare >= 0.5 ? 'count' : 'brawl')
+  const detected: FightStyle = weak ? 'count' : groupStyles.size > 1 ? 'mixed' : overall
 
   // ---- then each of ours: the fight's style; in a mixed fight, their guild's, else their own pattern
   const players: StyleReport['players'] = {}
@@ -191,7 +197,8 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
                 .join(' · '),
             ]
           : []),
-      ]
+        ...(close ? ['no limite entre os dois estilos: confira e troque se precisar'] : []),
+      ].filter(Boolean)
 
   // ---- the compact tables: who we hit, how much, what healed them, who almost fell
   const targetIndex = new Map<string, number>()
@@ -270,7 +277,8 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
     const deaths = deadAt.get(name) ?? []
     let low: { t: number; pct: number } | null = null
     for (const x of list) {
-      if (low && deaths.some((d) => d >= low!.t && d <= x.t)) {
+      const since = low?.t
+      if (low && since != null && deaths.some((d) => d >= since && d <= x.t)) {
         record(name, low, 1)
         low = null
       }
@@ -283,12 +291,14 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
         low = null
       }
     }
-    if (low && deaths.some((d) => d >= low!.t)) record(name, low, 1)
+    const lastLow = low as { t: number; pct: number } | null
+    if (lastLow && deaths.some((d) => d >= lastLow.t)) record(name, lastLow, 1)
   }
 
   return {
     detected,
     weak,
+    close,
     reasons,
     drops: attacks.length,
     syncedDrops: synced.length,
