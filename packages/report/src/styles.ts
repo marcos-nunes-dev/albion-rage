@@ -401,6 +401,7 @@ tr.pick-hidden{display:none}
 .fm-mode{font-size:12px;color:var(--text-3);white-space:nowrap}
 @media (max-width:720px){.mode-bar{width:100%}.mode-seg{width:100%}.mode-seg .chip-btn{flex:1;padding:0 8px}.fm-mode{display:none}}
 .brawl-warn{margin:0 0 12px}
+.brawl-small{margin:10px 2px 0}
 .control-table tr.cc-kind th{padding-left:22px;font-weight:500;color:var(--text-2)}
 .brawl-group{margin:22px 0 10px;font-size:16px;font-weight:600;letter-spacing:-.01em}.brawl-group:first-child{margin-top:0}
 .brawl-sub{display:flex;align-items:center;margin:18px 0 8px;font-size:13.5px;font-weight:600}
