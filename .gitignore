@@ -11,3 +11,16 @@ apps/recorder/resources/bin
 apps/recorder/resources/server.json
 recorder-py/.venv
 recorder-py/.build
+
+# never commit secrets, anywhere (examples are fine)
+.env
+.env.*
+!.env*.example
+*.pem
+*.key
+*.p12
+*.pfx
+# real recordings carry players' names
+*.pcap
+*.pcapng
+.next/

@@ -124,3 +124,15 @@ Detalhes e como rodar: [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 ## Termos de uso
 
 A ferramenta só **lê** o tráfego. Não modifica o jogo nem injeta pacotes. Não implementamos nem recomendamos MITM/descriptografia.
+
+## Contribuindo
+
+O código é aberto: veja, estude, abra issues e pull requests ([`CONTRIBUTING.md`](CONTRIBUTING.md)). O mantenedor revisa cada PR e é o único que faz merge e publica (site, analisador, app).
+
+## Segurança
+
+Encontrou uma falha? Não abra issue pública: fale em privado (veja [`SECURITY.md`](SECURITY.md)).
+
+## Licença
+
+[GPL-3.0](LICENSE).

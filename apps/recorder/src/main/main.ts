@@ -106,6 +106,16 @@ function siteUrl(): string {
 
 /** Session links open the app: albion-rage://join/<code> (the site's /s/<code> page uses it). */
 const PROTOCOL = BRAND.protocol
+/** Opens a web page in the browser: https only (and http on this PC, for local development). */
+const openSafe = async (url: string): Promise<void> => {
+  try {
+    const u = new URL(url)
+    if (u.protocol === 'https:' || (u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname)))
+      await shell.openExternal(u.toString())
+  } catch {
+    // not a URL: ignored
+  }
+}
 const joinLinkIn = (argv: string[]) => argv.find((a) => a.startsWith(`${PROTOCOL}://`)) ?? null
 
 // Development only: several app instances side by side (one per test player).
@@ -132,7 +142,7 @@ app.whenReady().then(async () => {
   const gd = loadGameData(gameDataDir())
   const comps = new CompLibrary(templatesDir(), join(app.getPath('userData'), 'comps'))
   const server = serverConfig()
-  const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => shell.openExternal(url) }) : null
+  const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => openSafe(url) }) : null
   let controller: AppController
   let installing = false
   const feed = releasesUrl()
@@ -141,7 +151,7 @@ app.whenReady().then(async () => {
     current: APP_VERSION,
     fetch: async () => (link ? fetchVersion(link.db) : null),
     installer,
-    openUrl: (url) => shell.openExternal(url),
+    openUrl: (url) => openSafe(url),
     beforeInstall: async () => {
       installing = true
       await controller.stop()
@@ -182,6 +192,18 @@ app.whenReady().then(async () => {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#0e1015', symbolColor: '#b0b3ba', height: 52 },
       webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
+    })
+    // The window only ever shows the app's own page: no new windows, no navigating away (a link that
+    // escaped would hand the preload's API to a remote page); web links open in the browser instead.
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      void openSafe(url)
+      return { action: 'deny' }
+    })
+    window.webContents.on('will-navigate', (e, url) => {
+      if (!url.startsWith('file:')) {
+        e.preventDefault()
+        void openSafe(url)
+      }
     })
     void window.loadFile(join(here, 'renderer', 'index.html'))
     window.on('close', (e) => {
