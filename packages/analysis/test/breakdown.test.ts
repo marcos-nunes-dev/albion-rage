@@ -84,4 +84,22 @@ describe('a player over the fight', () => {
     const heal = playerBreakdowns(world(calm), gd, 3000).Rec?.slots.find((s) => s.key === 'W')
     expect(heal?.idleS).toBe(0)
   })
+
+  it('counts a kill for whoever hit the victim shortly before it fell', () => {
+    const fight: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS')]
+    for (let t = 10_000; t <= 30_000; t += 250) fight.push(health(t, 2, 1, -50, 10), health(t + 100, 1, 2, -40, 10))
+    fight.push({
+      ...at(30_200),
+      tickEstimated: true,
+      type: 'death',
+      victim: 2,
+      victimName: 'Foe',
+      victimGuild: 'THEIRS',
+      killer: 1,
+      killerName: 'Rec',
+      killerGuild: 'OURS',
+    } as AlbionEvent)
+    const b = playerBreakdowns(world(fight), gd, 3000).Rec
+    expect(b?.kills).toEqual({ took: 1, of: 1 })
+  })
 })
