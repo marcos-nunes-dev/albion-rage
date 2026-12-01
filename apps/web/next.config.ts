@@ -7,6 +7,22 @@ const config: NextConfig = {
   typescript: { ignoreBuildErrors: true },
   // Development: the app talks to the local Supabase on 127.0.0.1.
   allowedDevOrigins: ['127.0.0.1'],
+  // Basic hardening for every page (the reports add their own strict Content-Security-Policy).
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // only this site may frame its pages (the session page embeds its report)
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+        ],
+      },
+    ]
+  },
 }
 
 export default config
