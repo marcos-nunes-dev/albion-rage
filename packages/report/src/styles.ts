@@ -451,7 +451,13 @@ tr.pick-hidden{display:none}
 .tc-bar{flex:1;height:4px;border-radius:2px;--c:#8a8d95;background:linear-gradient(90deg,var(--c) var(--w),rgb(255 255 255 / .08) var(--w))}
 .tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
 .tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
-.has-card{cursor:help}
+/* the "who did it" button at the right edge of the first cell: one aligned column in every table */
+.with-card{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0}
+.with-card>.who,.with-card>.mono{min-width:0}
+.control-table th .with-card{font-weight:inherit}
+.control-table tr.cc-kind th .with-card{padding-left:0}
+.card-btn{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;padding:0;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--text-3);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+.card-btn:hover,.card-btn:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface);outline:none}
 .armor-tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .armor-tag i{display:inline-block;width:8px;height:8px;border-radius:2px}
 .who-chips{display:flex;flex-wrap:wrap;gap:4px}
