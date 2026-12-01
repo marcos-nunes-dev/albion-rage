@@ -95,6 +95,36 @@ export interface SlotBreakdown {
   hits: number
 }
 
+/** Averages to read one player's numbers against (see PlayerBreakdown.average). */
+export interface BreakdownAverage {
+  /** Over whom: the player's guild, or every ally of ours when the guild was too small here. */
+  scope: 'guild' | 'allies'
+  name: string
+  /** Players averaged (everyone) and of the same role. */
+  players: number
+  sameRole: number
+  // everyone
+  takenPerMin: number | null
+  potions: number | null
+  deaths: number | null
+  controlledS: number | null
+  // the same role
+  damagePerMin: number | null
+  healingPerMin: number | null
+  ccPerMin: number | null
+  /** Share of graded drops done right. */
+  dropsGood: number | null
+  dropDamage: number | null
+  dropTargets: number | null
+  /** Share of the enemy deaths with a hit in the 10 s before. */
+  killShare: number | null
+  /** Share of the big enemy engages healed (healers) / helped (supports). */
+  healedShare: number | null
+  supportedShare: number | null
+  /** Per key (Q W E): share of the fighting time the skill sat ready and unused, where it is judged. */
+  idleShare: Record<string, number>
+}
+
 /** One fact about the player: something to work on, something done well, or context. */
 export interface BreakdownNote {
   tone: 'good' | 'warn' | 'bad' | 'info'
@@ -105,6 +135,7 @@ export interface BreakdownNote {
 
 export interface PlayerBreakdown {
   role: WeaponRole
+  guild: string
   /** 'app': exact (the player recorded); 'estimate': seen through the recorders, cooldowns from spells.xml. */
   source: 'app' | 'estimate'
   /** Stretches of the fight in which this player could act: alive, in sight and near the action. */
@@ -159,6 +190,11 @@ export interface PlayerBreakdown {
   kills: { took: number; of: number }
   /** Front line: damage taken per minute ranked among the same role (who held the front). */
   frontRank: { perMin: number; place: number; of: number } | null
+  /**
+   * The same numbers averaged over the player's guild in this battle (the allies, when the guild had
+   * fewer than 3 players here): role numbers over the same role only. Null fields: not enough to average.
+   */
+  average: BreakdownAverage | null
   /** At each death: the defensive slots that were ready. */
   deaths: { t: number; ready: string[] }[]
   /** Below 30% health with the potion ready and no potion right after. */
@@ -240,6 +276,7 @@ export function playerBreakdowns(
     out[p.name] = breakdownOf(p, world, gd, context)
   }
   compare(world, out)
+  averages(out)
   for (const [name, b] of Object.entries(out)) {
     const weapon = world.players.get(name)?.equipment[0]
     b.notes = notesOf(b, gd, weapon ? gd.itemLabel(weapon).replace(/ \d\.\d$/, '') : null)
@@ -596,6 +633,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   return {
     role,
+    guild: p.guild,
     source: p.recorder != null ? 'app' : 'estimate',
     active: active.map(span),
     activeS: Math.round(activeMs / 1000),
@@ -632,12 +670,69 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     supportedEngages,
     kills,
     frontRank: null,
+    average: null,
     deaths,
     lowHealth,
     quietPhases,
     rank: null,
     notes: [],
   }
+}
+
+/** A guild with fewer players than this in the battle is averaged with every ally instead. */
+const GUILD_MIN_PLAYERS = 3
+
+/** Each player's numbers against the average of their guild in this battle (or every ally of ours). */
+function averages(all: Record<string, PlayerBreakdown>): void {
+  const list = Object.values(all).filter((b) => b.activeS >= PEER_MIN_ACTIVE_S)
+  const mean = (values: (number | null | undefined)[]) => {
+    const v = values.filter((x): x is number => x != null && Number.isFinite(x))
+    return v.length >= 2 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
+  }
+  const perMin = (x: PlayerBreakdown, v: number) => v / Math.max(1, x.activeS / 60)
+  for (const b of Object.values(all)) {
+    const guild = list.filter((x) => x.guild === b.guild && b.guild)
+    const scope: BreakdownAverage['scope'] = guild.length >= GUILD_MIN_PLAYERS ? 'guild' : 'allies'
+    const group = scope === 'guild' ? guild : list
+    if (group.length < 2) continue
+    const same = group.filter((x) => x.role === b.role)
+    const idleShare: Record<string, number> = {}
+    for (const key of ['Q', 'W', 'E']) {
+      const shares = same.map((x) => {
+        const s = x.slots.find((y) => y.key === key)
+        return s && judged(x, s) && x.activeS ? s.idleS / x.activeS : null
+      })
+      const m = mean(shares)
+      if (m != null) idleShare[key] = m
+    }
+    b.average = {
+      scope,
+      name: scope === 'guild' ? b.guild : 'aliados',
+      players: group.length,
+      sameRole: same.length,
+      takenPerMin: mean(group.map((x) => perMin(x, x.totals.taken))),
+      potions: mean(group.map((x) => x.totals.potions)),
+      deaths: mean(group.map((x) => x.totals.deaths)),
+      controlledS: mean(group.map((x) => x.controlled.reduce((n, s) => n + s[1] - s[0], 0))),
+      damagePerMin: mean(same.map((x) => perMin(x, x.totals.damage))),
+      healingPerMin: mean(same.map((x) => perMin(x, x.totals.healing))),
+      ccPerMin: mean(same.map((x) => perMin(x, x.totals.ccS))),
+      dropsGood: mean(same.map((x) => (x.drops?.graded ? x.drops.good / x.drops.graded : null))),
+      dropDamage: mean(same.map((x) => (x.dropOutput && x.dropOutput.drops >= 2 ? x.dropOutput.damage : null))),
+      dropTargets: mean(same.map((x) => (x.dropOutput && x.dropOutput.drops >= 2 ? x.dropOutput.targets : null))),
+      killShare: mean(same.map((x) => (x.kills.of >= 3 ? x.kills.took / x.kills.of : null))),
+      healedShare: mean(same.map((x) => (x.healedEngages?.of ? x.healedEngages.healed / x.healedEngages.of : null))),
+      supportedShare: mean(same.map((x) => (x.supportedEngages?.of ? x.supportedEngages.helped / x.supportedEngages.of : null))),
+      idleShare,
+    }
+  }
+}
+
+/** Is a skill's idle time judged for this player (the job's own output: a healer's heals, a DPS's damage)? */
+function judged(b: PlayerBreakdown, s: SlotBreakdown): boolean {
+  if (s.situational || s.held) return false
+  const heals = s.healing > s.damage
+  return (b.role === 'Cura' && heals && s.healing > 0) || (b.role === 'Dano' && !heals && s.damage > 0)
 }
 
 /** Like for like: skill use rate against the same weapon, output per minute within the same role. */
