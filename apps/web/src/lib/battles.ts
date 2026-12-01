@@ -52,21 +52,39 @@ export const searchTerm = (query: string) =>
     .replace(/_/g, '\\_')
     .slice(0, 60)
 
-export async function recentBattles(query: string, requested: number): Promise<{ battles: BattleRow[]; more: boolean }> {
+export type BattleSort = 'recent' | 'players' | 'kills'
+
+export interface BattleQuery {
+  q?: string
+  page?: number
+  sort?: BattleSort
+  /** at least this many players */
+  min?: number
+  /** rows per page (the home shows a few, the listing a full page) */
+  size?: number
+}
+
+/** A page of public battles, newest (or largest) first, with the total that matches. */
+export async function listBattles({ q = '', page: requested = 0, sort = 'recent', min = 0, size = PAGE }: BattleQuery = {}): Promise<{
+  battles: BattleRow[]
+  more: boolean
+  total: number
+}> {
   const page = Math.min(Math.max(0, requested), MAX_PAGE)
-  let q = publicClient()
-    .from('battles')
-    .select('id, cluster, start_at, end_at, summary')
-    .order('start_at', { ascending: false })
-    .range(page * PAGE, page * PAGE + PAGE)
-  const term = searchTerm(query)
-  if (term) q = q.ilike('search', `%${term}%`)
-  const { data, error } = await q
+  let query = publicClient().from('battles').select('id, cluster, start_at, end_at, summary', { count: 'exact' })
+  if (sort === 'players') query = query.order('players', { ascending: false })
+  if (sort === 'kills') query = query.order('kills', { ascending: false })
+  query = query.order('start_at', { ascending: false }).range(page * size, page * size + size - 1)
+  if (min > 0) query = query.gte('players', min)
+  const term = searchTerm(q)
+  if (term) query = query.ilike('search', `%${term}%`)
+  const { data, error, count } = await query
   if (error) throw new Error(`Não foi possível listar as batalhas: ${error.message}`)
   const rows = (data ?? []).map(
     (b): BattleRow => ({ id: b.id, cluster: b.cluster, startAt: b.start_at, endAt: b.end_at, summary: summaryOf(b.summary) }),
   )
-  return { battles: rows.slice(0, PAGE), more: rows.length > PAGE }
+  const total = count ?? rows.length
+  return { battles: rows, more: (page + 1) * size < total, total }
 }
 
 export async function battle(
@@ -152,16 +170,30 @@ export interface SiteStats {
   lastAt: string | null
 }
 
-/** Totals over the public battles (the listing's numbers; protected sessions count in the summaries too). */
+/** Totals over the public battles, summed by the database (battle_stats). */
 export async function siteStats(): Promise<SiteStats> {
-  const { data } = await publicClient().from('battles').select('start_at, summary').order('start_at', { ascending: false }).limit(5000)
-  const rows = data ?? []
-  const stats: SiteStats = { battles: rows.length, players: 0, kills: 0, hours: 0, lastAt: rows[0]?.start_at ?? null }
-  for (const r of rows) {
-    const s = summaryOf(r.summary)
-    stats.players += s.players
-    stats.kills += s.kills
-    stats.hours += s.durationSeconds / 3600
+  const { data } = await publicClient().rpc('battle_stats').maybeSingle()
+  const r = data as { battles: number; players: number; kills: number; seconds: number; last_at: string | null } | null
+  return {
+    battles: Number(r?.battles ?? 0),
+    players: Number(r?.players ?? 0),
+    kills: Number(r?.kills ?? 0),
+    hours: Number(r?.seconds ?? 0) / 3600,
+    lastAt: r?.last_at ?? null,
   }
-  return stats
 }
+
+/** "Hoje", "Ontem", "sáb., 28 de nov." — the listing's day headers (Brazil time). */
+export function dayLabel(iso: string): string {
+  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+  const d = new Date(iso)
+  const today = day(new Date())
+  const yesterday = day(new Date(Date.now() - 86_400_000))
+  if (day(d) === today) return 'Hoje'
+  if (day(d) === yesterday) return 'Ontem'
+  return d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' })
+}
+
+/** "21:32" (Brazil time). */
+export const fmtTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })

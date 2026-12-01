@@ -9,7 +9,7 @@ export default function NotFound() {
         <h1>Esta página não existe</h1>
         <p className="muted">A batalha ou sessão pode ter sido excluída por quem gravou, ou o link está incompleto.</p>
         <div className="actions">
-          <Link className="btn btn-primary" href="/">
+          <Link className="btn btn-primary" href="/batalhas">
             Ver as batalhas
           </Link>
           <Link className="btn btn-ghost" href="/baixar">

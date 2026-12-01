@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { Inter, JetBrains_Mono, Saira } from 'next/font/google'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { CopyText } from '../components/copy'
 import { Logo } from '../components/ui'
 import { publicClient } from '../lib/supabase'
 import './globals.css'
@@ -43,7 +44,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <span>Albion Rage</span>
             </Link>
             <nav className="nav">
-              <Link href="/#batalhas">Batalhas</Link>
+              <Link href="/batalhas">Batalhas</Link>
               <Link href="/#como-funciona">Como funciona</Link>
               <Link href="/baixar">Download</Link>
               <span className="nav-sep" />
@@ -59,10 +60,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <div className="foot-brand">
               <Logo size={18} />
               {version ? <span className="mono">app v{version}</span> : null}
+              <p>Não é afiliado à Sandbox Interactive.</p>
             </div>
             <div className="foot-col">
               <span>Produto</span>
-              <Link href="/#batalhas">Batalhas</Link>
+              <Link href="/batalhas">Batalhas</Link>
               <Link href="/#como-funciona">Como funciona</Link>
               <Link href="/baixar">Download</Link>
             </div>
@@ -71,8 +73,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <p>O app só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion nem alterado nele.</p>
             </div>
             <div className="foot-col">
-              <span>Albion Rage</span>
-              <p>Não é afiliado à Sandbox Interactive.</p>
+              <span>Contato</span>
+              <p>
+                Feito por <b>Marcos &quot;Sabio&quot; Nunes</b>.
+              </p>
+              <p>Bugs, ideias e dúvidas no Discord:</p>
+              <CopyText text="marcosnunes_" />
             </div>
           </div>
         </footer>

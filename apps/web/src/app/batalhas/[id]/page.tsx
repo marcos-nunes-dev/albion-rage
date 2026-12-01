@@ -28,7 +28,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
   return (
     <main className="wrap page">
       <nav className="crumbs" aria-label="Caminho">
-        <Link href="/">Batalhas</Link>
+        <Link href="/batalhas">Batalhas</Link>
         <span>/</span>
         <span>{label}</span>
       </nav>

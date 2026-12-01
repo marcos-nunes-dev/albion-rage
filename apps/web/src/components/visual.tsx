@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
-import { type BattleRow, fmtAgo, fmtDuration, fmtNumber } from '../lib/battles'
+import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
 import { hasMinimap, zoneName } from '../lib/zones'
 import { Counter } from './counter'
 
@@ -46,7 +46,7 @@ function initials(name: string): string {
 }
 
 /** One battle in the listing: map, where and when, the guilds, the numbers. */
-export function BattleItem({ b, index = 0 }: { b: BattleRow; index?: number }) {
+export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; index?: number; clock?: boolean }) {
   const guilds = b.summary.guilds
   return (
     <li style={{ ['--i' as string]: Math.min(index, 14) } as CSSProperties}>
@@ -54,7 +54,7 @@ export function BattleItem({ b, index = 0 }: { b: BattleRow; index?: number }) {
         <ZoneMap cluster={b.cluster} />
         <span className="brow-where">
           <b>{zoneLabel(b.cluster)}</b>
-          <small>{fmtAgo(b.startAt)}</small>
+          <small>{clock ? fmtTime(b.startAt) : fmtAgo(b.startAt)}</small>
         </span>
         <span className="brow-guilds">
           {guilds.length ? (
@@ -101,5 +101,50 @@ export function BattleItem({ b, index = 0 }: { b: BattleRow; index?: number }) {
         </svg>
       </Link>
     </li>
+  )
+}
+
+/** The listing's column titles. */
+export function BattleHeader() {
+  return (
+    <div className="brow brow-th" aria-hidden="true">
+      <span />
+      <span>Local</span>
+      <span>Guildas</span>
+      <span className="brow-n">Jogadores</span>
+      <span className="brow-n">Abates</span>
+      <span className="brow-n">Duração</span>
+      <span className="brow-n">Fases</span>
+      <span />
+    </div>
+  )
+}
+
+/** Battles under day headers ("Hoje", "Ontem", "sáb., 28 de nov."), each row with its time. */
+export function BattleDays({ battles }: { battles: BattleRow[] }) {
+  const days: { label: string; rows: BattleRow[] }[] = []
+  for (const b of battles) {
+    const label = dayLabel(b.startAt)
+    const last = days[days.length - 1]
+    if (last?.label === label) last.rows.push(b)
+    else days.push({ label, rows: [b] })
+  }
+  let i = 0
+  return (
+    <>
+      {days.map((d) => (
+        <section key={d.label} className="bday">
+          <h3 className="bday-head">
+            {d.label}
+            <span>{d.rows.length}</span>
+          </h3>
+          <ol className="blist">
+            {d.rows.map((b) => (
+              <BattleItem key={b.id} b={b} index={i++} clock />
+            ))}
+          </ol>
+        </section>
+      ))}
+    </>
   )
 }
