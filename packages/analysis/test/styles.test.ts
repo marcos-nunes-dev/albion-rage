@@ -75,6 +75,8 @@ function brawlEvents(ours: [number, string][], from: number, to: number, every =
   return events
 }
 
+const styles = (w: World, evaluated: PhaseEvaluation[]) => fightStyles(w, gd, evaluated)
+
 /** A synced drop of ours over [start, end] used by these players (what the drop evaluation would give). */
 const drop = (w: World, start: number, end: number, names: string[]) =>
   ({
@@ -105,7 +107,7 @@ describe('fight styles', () => {
         70_000,
       ),
     )
-    const s = fightStyles(w, [])
+    const s = styles(w, [])
     expect(s.detected).toBe('brawl')
     expect(s.weak).toBe(false)
     expect(Object.values(s.players).every((p) => p.style === 'brawl')).toBe(true)
@@ -118,7 +120,7 @@ describe('fight styles', () => {
   })
 
   it('too few damage dealers to tell: falls back to the count, flagged as weak', () => {
-    const s = fightStyles(
+    const s = styles(
       world(
         brawlEvents(
           [
@@ -147,7 +149,7 @@ describe('fight styles', () => {
     for (const d of drops) for (let t = d; t < d + 1500; t += 100) for (const [id] of ours) events.push(health(t + id, id, 11, -2000))
     const w = world(events)
     const names = ours.map(([id]) => `A${id}`)
-    const s = fightStyles(
+    const s = styles(
       w,
       drops.map((d) => drop(w, d, d + 1500, names)),
     )
@@ -176,7 +178,7 @@ describe('fight styles', () => {
     const drops = [20_000, 40_000, 60_000, 80_000]
     for (const d of drops) for (let t = d; t < d + 1500; t += 100) for (const [id] of bomb) events.push(health(t + id, id, 12, -2000))
     const w = world(events, ['BOMB', 'FRONT'])
-    const s = fightStyles(
+    const s = styles(
       w,
       drops.map((d) =>
         drop(
@@ -206,7 +208,7 @@ describe('fight styles', () => {
       ),
       char(5, 'Healer', 'OURS', 8),
     ]
-    expect(fightStyles(world(events), []).players.Healer?.style).toBe('heal')
+    expect(styles(world(events), []).players.Healer?.style).toBe('heal')
   })
 
   it('near kills: an enemy we brought under 30% that got healed back, and one that died', () => {
@@ -226,7 +228,7 @@ describe('fight styles', () => {
       victimName: 'E2',
       killerName: 'A2',
     } as unknown as AlbionEvent)
-    const s = fightStyles(world(events), [])
+    const s = styles(world(events), [])
     const near = s.brawl.near.map((n) => [s.brawl.targets[n[0] as number]?.name, n[2], n[3]])
     expect(near).toContainEqual(['E1', 20, 0])
     expect(near).toContainEqual(['E2', 10, 1])
@@ -246,7 +248,7 @@ describe('fight styles', () => {
     const drops = [20_000, 40_000, 60_000, 80_000]
     for (const d of drops) for (let t = d; t < d + 1500; t += 100) for (const [id] of ours) events.push(health(t + id, id, 11, -2000))
     const w = world(events, ['OURS', 'LATE'])
-    const s = fightStyles(
+    const s = styles(
       w,
       drops.map((d) =>
         drop(
@@ -278,12 +280,71 @@ describe('fight styles', () => {
       victimName: 'E1',
       killerName: 'A1',
     } as unknown as AlbionEvent)
-    const s = fightStyles(world(events), [])
+    const s = styles(world(events), [])
     const lows = s.brawl.near
       .filter((n) => s.brawl.targets[n[0] as number]?.name === 'E1')
       .map((n) => [Math.round(n[1] as number), n[2], n[3]])
     expect(lows[0]).toEqual([expect.any(Number), 20, 0])
     expect(lows.at(-1)?.[2]).toBe(1)
     expect(lows.at(-1)?.[0]).toBeGreaterThan(80)
+  })
+
+  it('control and defensives: CC by kind both ways, armor and helmet skills used', () => {
+    const gdCc = createGameData({
+      codes: { events: {}, operations: {} },
+      spells: { 10: ['FIRE_BOLT', 2, ''], 11: ['HEAL_WAVE', 10, ''], 12: ['SILENCE_BOLT', 10, ''], 13: ['GUARDIAN_SHIELD', 30, ''] },
+      items: { 7: ['T8_MAIN_FIRESTAFF', 'Fire Staff'], 9: ['T8_ARMOR_CLOTH_SET1', 'Scholar Robe'] },
+      weaponSpells: {},
+      spellEffects: { SILENCE_BOLT: { t: 'other', cc: [['silence', 2]] } } as never,
+      itemSpells: { ARMOR_CLOTH_SET1: ['GUARDIAN_SHIELD'] },
+      meta: { version: 'test' } as never,
+    })
+    const ours: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+      [3, 'OURS'],
+    ]
+    const events = brawlEvents(ours, 10_000, 70_000, 500)
+    const castAt = (tick: number, caster: number, spell: number, kind: 'hit' | 'spell', target: number | null) =>
+      ({
+        ...at(tick),
+        type: 'cast',
+        kind,
+        caster,
+        spell,
+        seq: kind === 'spell' ? 1 : null,
+        target: null,
+        targetObject: target,
+      }) as AlbionEvent
+    // A1 silences E1 twice; E1 silences A2 once; A3 and E2 use their armor skill
+    events.push(castAt(20_000, 1, 12, 'hit', 11), castAt(30_000, 1, 12, 'hit', 11), castAt(25_000, 11, 12, 'hit', 2))
+    events.push(castAt(40_000, 3, 13, 'spell', null), castAt(41_000, 12, 13, 'spell', null))
+    events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const segment: RecordingSegment = {
+      meta: {
+        format: 'ang-segment',
+        version: 1,
+        recorder: { name: 'A1', guid: null, objectId: 1 },
+        appVersion: 'test',
+        gameDataVersion: 'test',
+        server: 'srv',
+        cluster: '0309',
+        start: 0,
+        end: 120_000,
+        clock: { offset: 1000, samples: 1, jitter: 0 },
+        stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+      },
+      events,
+      raw: [],
+    }
+    const comp = parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } })
+    const w = buildWorld(mergeSegments([segment])[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gdCc, comp)
+    const b = fightStyles(w, gdCc, []).brawl
+    const silence = b.ccTypes.indexOf('silence')
+    const sum = (rows: number[][]) => rows.filter((r) => r[2] === silence).reduce((n, r) => n + (r[3] as number), 0)
+    expect(sum(b.ccDealt)).toBe(4)
+    expect(sum(b.ccTaken)).toBe(2)
+    expect(b.defensives.filter((d) => d[1] === 0).reduce((n, d) => n + (d[3] as number), 0)).toBe(1)
+    expect(b.defensives.filter((d) => d[1] === 1).reduce((n, d) => n + (d[3] as number), 0)).toBe(1)
   })
 })
