@@ -23,3 +23,24 @@ export function CopyCode({ code }: { code: string }) {
     </button>
   )
 }
+
+/** A name to paste somewhere else (the author's Discord): click to copy, "copiado" for a moment. */
+export function CopyText({ text, label }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button
+      type="button"
+      className={`copy-text${done ? ' copied' : ''}`}
+      title={`Copiar ${text}`}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setDone(true)
+          setTimeout(() => setDone(false), 1600)
+        })
+      }}
+    >
+      {label ?? text}
+      <small>{done ? 'copiado ✓' : 'copiar'}</small>
+    </button>
+  )
+}
