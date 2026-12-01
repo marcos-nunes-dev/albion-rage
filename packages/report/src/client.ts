@@ -1010,7 +1010,6 @@ export const CLIENT_JS = String.raw`
 
   function kpisView(battle, range, players) {
     const phases = phasesIn(battle, range);
-    const { kills, deaths, verdict } = score(battle, range, players);
     // of the comp's players who could drop (skill ready, within reach), how many did: a fact, not a grade
     let used = 0, missedChance = 0;
     for (const p of phases) if (p.attack) for (const r of p.attack.players) {
@@ -1025,8 +1024,7 @@ export const CLIENT_JS = String.raw`
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
     const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, 'aliado', 'aliados') + ' fora da comp (não contados)</span>' : '';
     const chances = used + missedChance;
-    return '<div class="kpi kpi-score tone-' + verdict[1] + '"><span class="kpi-label">Placar</span><b>' + kills + ' <i>×</i> ' + deaths + '</b><span class="kpi-sub">' + verdict[0] + '</span></div>'
-      + '<div class="kpi"><span class="kpi-label">Skills de drop usadas</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
+    return '<div class="kpi"><span class="kpi-label">Skills de drop usadas</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
       + '<span class="kpi-sub" title="Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.">' + used + ' usaram' + (missedChance ? '<br>' + missedChance + ' podiam e não usaram' : '') + outsideLine + '</span></div></div>'
       + '<div class="kpi"><span class="kpi-label">Fases</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + '<div class="kpi"><span class="kpi-label">Cobertura</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
@@ -1463,29 +1461,49 @@ export const CLIENT_JS = String.raw`
     return [...groups].map((g) => ({ alliance: g[0], players: [...g[1].values()].reduce((a, b) => a + b, 0), guilds: [...g[1]].sort((a, b) => b[1] - a[1]) }))
       .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.players - a.players);
   }
+  const GUILDS_SHOWN = 4;
   function team(list, label, cls) {
     const alliances = alliancesOf(list);
     const named = alliances.filter((a) => a.alliance);
     const title = named.length ? named.map((a) => a.alliance) : (alliances[0] ? alliances[0].guilds.map((g) => g[0]) : []);
     const shown = title.slice(0, 3);
-    const groups = alliances.map((a) => '<div class="ally-group"><div class="ally-head"><b>' + (a.alliance ? h(a.alliance) : 'Sem aliança') + '</b><span>' + plural(a.players, 'jogador', 'jogadores') + '</span></div>'
-      + '<div class="ally-guilds">' + a.guilds.map((g) => '<span class="guild-chip"><b>' + h(g[0]) + '</b><span class="guild-n">' + g[1] + '</span></span>').join('') + '</div></div>').join('');
+    const groups = alliances.map((a) => '<span class="ally">' + (a.alliance ? '<b>' + h(a.alliance) + '</b>' : '<b class="dim">sem aliança</b>')
+      + a.guilds.slice(0, GUILDS_SHOWN).map((g) => '<span class="guild-chip">' + h(g[0]) + '<span class="guild-n">' + g[1] + '</span></span>').join('')
+      + (a.guilds.length > GUILDS_SHOWN ? '<span class="guild-more">+' + (a.guilds.length - GUILDS_SHOWN) + '</span>' : '') + '</span>').join('');
     const single = alliances.length === 1 && !named.length && alliances[0].guilds.length <= 1;
-    return '<div class="team ' + cls + '"><span class="team-label">' + label + ' · ' + plural(list.length, 'jogador', 'jogadores') + '</span>'
+    return '<div class="team ' + cls + '"><span class="team-label"><i class="side-dot"></i>' + label + ' · ' + plural(list.length, 'jogador', 'jogadores') + '</span>'
       + '<div class="team-name">' + (shown.length ? shown.map(h).join('<i>·</i>') : '—') + (title.length > shown.length ? '<small>+' + (title.length - shown.length) + '</small>' : '') + '</div>'
-      + (single || !list.length ? '' : '<div class="ally-groups">' + groups + '</div>') + '</div>';
+      + (single || !list.length ? '' : '<div class="team-guilds">' + groups + '</div>') + '</div>';
   }
-  function matchupView(battle, range, players, el) {
+  // the short name of a side: its alliances (else its biggest guild), for the folded bar
+  function sideName(list) {
+    const alliances = alliancesOf(list);
+    const named = alliances.filter((a) => a.alliance).map((a) => a.alliance);
+    const names = named.length ? named : (alliances[0] ? [alliances[0].guilds[0][0]] : ['—']);
+    return h(names.slice(0, 2).join(' · ')) + (names.length > 2 ? ' +' + (names.length - 2) : '');
+  }
+  function matchupView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
-    el.style.setProperty('--cols', 'minmax(0,' + Math.max(1, alliancesOf(ours).length) + 'fr) auto minmax(0,' + Math.max(1, alliancesOf(theirs).length) + 'fr)');
-    return team(ours, 'Nós', 'team-ours') + '<div class="vs-badge" aria-label="contra"><span>VS</span></div>' + team(theirs, 'Eles', 'team-theirs');
+    const { kills, deaths, verdict } = score(battle, range, players);
+    return team(ours, 'Nós', 'team-ours')
+      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + '</span></div>'
+      + team(theirs, 'Eles', 'team-theirs');
+  }
+  // the header folded into the slim bar: who, the score, how it went
+  function miniView(battle, range, players) {
+    const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
+    const { kills, deaths, verdict } = score(battle, range, players);
+    return '<span class="fm-side fm-ours"><i class="side-dot"></i><b>' + sideName(ours) + '</b><small>' + ours.length + '</small></span>'
+      + '<span class="fm-score tone-' + verdict[1] + '">' + kills + '<i>×</i>' + deaths + '</span>'
+      + '<span class="fm-side fm-theirs"><b>' + sideName(theirs) + '</b><small>' + theirs.length + '</small><i class="side-dot"></i></span>'
+      + '<span class="fm-verdict tone-' + verdict[1] + '">' + verdict[0] + '</span>';
   }
 
   const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString('pt-BR');
   const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
 
   // draw every view of a battle for its stretch (null = the whole fight)
-  const VIEWS = { kpis: kpisView, versus: versusView, players: playersView, comps: compsView, matchup: matchupView };
+  const VIEWS = { kpis: kpisView, versus: versusView, players: playersView, comps: compsView, matchup: matchupView, mini: miniView };
   function drawView(el, battle, range, players) {
     el.innerHTML = VIEWS[el.dataset.view](battle, range, players, el);
     delete el.dataset.dirty;
@@ -1658,6 +1676,17 @@ export const CLIENT_JS = String.raw`
 
   // every battle's numbers, for the whole fight to start with
   for (const section of document.querySelectorAll('section.battle[data-battle]')) applyRange(section, null);
+
+  // the battle's header folds into the slim bar once scrolled past it, and unfolds back at the top
+  for (const section of document.querySelectorAll('section.battle[data-battle]')) {
+    const head = section.querySelector('.fight-head');
+    const up = section.querySelector('[data-mini-top]');
+    if (up) up.addEventListener('click', () => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (!head || !('IntersectionObserver' in window)) continue;
+    new IntersectionObserver((entries) => {
+      for (const e of entries) section.classList.toggle('compact', !e.isIntersecting && e.boundingClientRect.top < 0);
+    }, { rootMargin: '-110px 0px 0px 0px' }).observe(head);
+  }
   render();
 })();
 `
