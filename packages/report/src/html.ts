@@ -249,7 +249,6 @@ function renderBattle(b: BattleSummary, bi: number): string {
     <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
   </div>
   <div class="range-bar" data-range-bar hidden><span data-range-text></span><button type="button" class="chip-btn" data-range-clear>ver a luta inteira</button></div>
-  ${b.style ? '<div class="mode-bar" data-mode-bar hidden></div>' : ''}
 
   <nav class="tabs" role="tablist" aria-label="Seções do relatório">
     <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">Visão geral</button>
@@ -373,7 +372,10 @@ function fightHead(b: BattleSummary, bi: number): string {
   const { zone, when } = whereWhen(b)
   return `<header class="fight-head">
     <div class="matchup-band">
-      <p class="fh-meta"><b>${zone}</b><span class="has-tip" data-tip="Horário do PC de quem gravou: do começo ao fim do que as gravações juntaram desta luta.">${when}</span></p>
+      <div class="fh-top">
+        <p class="fh-meta"><b>${zone}</b><span class="has-tip" data-tip="Horário do PC de quem gravou: do começo ao fim do que as gravações juntaram desta luta.">${when}</span></p>
+        ${b.style ? '<div class="mode-bar" data-mode-bar hidden></div>' : ''}
+      </div>
       <div class="matchup" data-view="matchup">
         ${team(ours, 'Nós', 'team-ours')}
         <div class="fh-score"></div>

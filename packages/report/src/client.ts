@@ -109,9 +109,10 @@ export const CLIENT_JS = String.raw`
     const end = Math.max(step, battle.durationSeconds);
     const clockOf = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
     const TONE = { good: t.good, warn: t.warn, bad: t.bad, neutral: t.text3 };
-    const ROW = { attack: 0, counter: 0, trade: 0, defense: 1 };
-    // without a count there were no drops of ours: only their engages (and trades) are marked
-    const shown = modeOf(battle) === 'brawl' ? battle.phases.filter((p) => p.kind !== 'attack' && p.kind !== 'counter') : battle.phases;
+    // without a count there were no drops of ours: only their engages (trades included) are marked, on one row
+    const brawlMode = modeOf(battle) === 'brawl';
+    const ROW = brawlMode ? { trade: 0, defense: 0 } : { attack: 0, counter: 0, trade: 0, defense: 1 };
+    const shown = brawlMode ? battle.phases.filter((p) => p.kind !== 'attack' && p.kind !== 'counter') : battle.phases;
     const phaseAt = (sec) => shown.find((p) => sec >= p.startSec - 3 && sec <= p.endSec + 8);
     const phaseTip = (p) => '<b>' + h(p.label) + ' ' + p.index + '</b> · ' + h(p.clock) + '<br>' + p.facts.map(h).join('<br>') + '<br><span style="opacity:.7">clique para abrir o detalhe</span>';
     const fallTip = (f) => {
@@ -148,7 +149,7 @@ export const CLIENT_JS = String.raw`
       ],
       xAxis,
       yAxis: [
-        lane(0, ['Ataques', 'Defesas']),
+        lane(0, brawlMode ? ['Engages deles'] : ['Ataques', 'Defesas']),
         lane(1, ['Abates', 'Mortes']),
         axis(t, { type: 'value', gridIndex: 2, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => { const a = Math.abs(v); return a >= 1000 ? (a / 1000).toFixed(0) + 'k' : a; } } }),
       ],
@@ -1556,7 +1557,8 @@ export const CLIENT_JS = String.raw`
     return '<span class="fm-side fm-ours"><i class="side-dot"></i><b>' + sideName(ours) + '</b><small>' + ours.length + '</small></span>'
       + '<span class="fm-score tone-' + verdict[1] + '">' + kills + '<i>×</i>' + deaths + '</span>'
       + '<span class="fm-side fm-theirs"><b>' + sideName(theirs) + '</b><small>' + theirs.length + '</small><i class="side-dot"></i></span>'
-      + '<span class="fm-verdict tone-' + verdict[1] + '">' + verdict[0] + '</span>';
+      + '<span class="fm-verdict tone-' + verdict[1] + '">' + verdict[0] + '</span>'
+      + (battle.style ? '<span class="fm-mode">· ' + MODE_LABEL[modeOf(battle)].toLowerCase() + '</span>' : '');
   }
 
   // --- fight styles (analysis/styles.ts): with a count (each drop judged), without one (brawl: pressure,
