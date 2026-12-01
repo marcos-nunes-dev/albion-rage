@@ -2,6 +2,7 @@
 
 import { inviteText } from '@ang/session'
 import type { AppState, RecorderApi } from '../shared/api'
+import { armed, armKey } from './lib/components'
 import { mySignal, type Page, type Ui } from './state'
 import { getList, newComp, newRole } from './views/comp-editor'
 
@@ -16,19 +17,26 @@ export interface ActionKit {
 
 type Handler = (el: HTMLElement, s: AppState, k: ActionKit) => void
 
-/** A click arms the button ("Confirmar?"); a second click within 3 s confirms. */
-function confirmTwice(el: HTMLElement): boolean {
-  if (el.dataset.armed === '1') return true
-  el.dataset.armed = '1'
-  el.classList.add('armed')
-  const label = el.querySelector('span') ?? el
-  const original = label.textContent
-  label.textContent = 'Confirmar?'
+/**
+ * A click arms the button ("Confirmar?"); a second click within 3 s confirms. The armed state lives
+ * outside the element (components.ts `armed`): re-renders keep it.
+ */
+const CONFIRM_MS = 3000
+function confirmTwice(el: HTMLElement, k: ActionKit): boolean {
+  const { act = '', ...rest } = el.dataset
+  const key = armKey(act, Object.values(rest))
+  if ((armed.get(key) ?? 0) > Date.now()) {
+    armed.delete(key)
+    return true
+  }
+  armed.set(key, Date.now() + CONFIRM_MS)
+  k.render()
   setTimeout(() => {
-    el.dataset.armed = ''
-    el.classList.remove('armed')
-    label.textContent = original
-  }, 3000)
+    if ((armed.get(key) ?? 0) <= Date.now()) {
+      armed.delete(key)
+      k.render()
+    }
+  }, CONFIRM_MS + 50)
   return false
 }
 
@@ -47,7 +55,7 @@ export const ACTIONS: Record<string, Handler> = {
   },
   'sign-in': (_el, _s, k) => void k.run(() => k.api.signIn()),
   'sign-out': (el, _s, k) => {
-    if (confirmTwice(el)) void k.run(() => k.api.signOut())
+    if (confirmTwice(el, k)) void k.run(() => k.api.signOut())
   },
   update: (_el, _s, k) => void k.run(() => k.api.installUpdate()),
   open: (_el, _s, k) =>
@@ -72,23 +80,23 @@ export const ACTIONS: Record<string, Handler> = {
     void k.run(() => k.api.dismissJoin())
   },
   leave: (el, _s, k) => {
-    if (confirmTwice(el)) void k.run(() => k.api.leaveSession())
+    if (confirmTwice(el, k)) void k.run(() => k.api.leaveSession())
   },
   role: (el, _s, k) => {
     const d = el.dataset
     void k.run(() => k.api.setRole(d.name as string, d.role as 'caller' | 'subCaller' | 'defense', d.on === '1'))
   },
   remove: (el, _s, k) => {
-    if (confirmTwice(el)) void k.run(() => k.api.removePlayer(el.dataset.user as string))
+    if (confirmTwice(el, k)) void k.run(() => k.api.removePlayer(el.dataset.user as string))
   },
   renew: (el, _s, k) => {
-    if (confirmTwice(el)) void k.run(() => k.api.renewCode().then(() => k.toast('Código novo: o anterior não funciona mais.')))
+    if (confirmTwice(el, k)) void k.run(() => k.api.renewCode().then(() => k.toast('Código novo: o anterior não funciona mais.')))
   },
   close: (el, _s, k) => {
-    if (confirmTwice(el)) void k.run(() => k.api.closeSession())
+    if (confirmTwice(el, k)) void k.run(() => k.api.closeSession())
   },
   delete: (el, _s, k) => {
-    if (confirmTwice(el)) void k.run(() => k.api.deleteSession().then(() => k.toast('Sessão excluída do site.')))
+    if (confirmTwice(el, k)) void k.run(() => k.api.deleteSession().then(() => k.toast('Sessão excluída do site.')))
   },
   copy: (el, _s, k) => {
     el.classList.remove('copied')
@@ -161,7 +169,7 @@ export const ACTIONS: Record<string, Handler> = {
     })
   },
   'comp-delete': (el, _s, k) => {
-    if (!confirmTwice(el)) return
+    if (!confirmTwice(el, k)) return
     void k.run(async () => {
       await k.api.deleteComp(el.dataset.name as string)
       k.ui.compDraft = null

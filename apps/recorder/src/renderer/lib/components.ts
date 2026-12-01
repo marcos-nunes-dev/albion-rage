@@ -16,11 +16,24 @@ export interface ButtonOptions {
   attrs?: Record<string, string | number | null | undefined>
 }
 
+/**
+ * Buttons waiting for a second click ("Confirmar?"), by action and its data, until when. Kept here and
+ * not on the element: the window is re-rendered many times a second and would reset it.
+ */
+export const armed = new Map<string, number>()
+export const armKey = (act: string, values: unknown[]) =>
+  `${act}|${values
+    .filter((v) => v != null)
+    .map(String)
+    .sort()
+    .join(',')}`
+
 export function button(o: ButtonOptions): string {
-  const cls = ['btn', `btn-${o.variant ?? 'ghost'}`, o.small ? 'btn-s' : ''].filter(Boolean).join(' ')
+  const on = (armed.get(armKey(o.act, Object.values(o.attrs ?? {}))) ?? 0) > Date.now()
+  const cls = ['btn', `btn-${o.variant ?? 'ghost'}`, o.small ? 'btn-s' : '', on ? 'armed' : ''].filter(Boolean).join(' ')
   return `<button type="button" class="${cls}" data-act="${esc(o.act)}"${data(o.attrs ?? {})}${o.disabled ? ' disabled' : ''}${
     o.title ? ` title="${esc(o.title)}"` : ''
-  }>${o.icon ? icon(o.icon, o.small ? 15 : 17) : ''}<span>${esc(o.label)}</span></button>`
+  }>${o.icon ? icon(o.icon, o.small ? 15 : 17) : ''}<span>${esc(on ? 'Confirmar?' : o.label)}</span></button>`
 }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral' | 'primary'
