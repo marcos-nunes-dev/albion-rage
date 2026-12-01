@@ -1642,11 +1642,19 @@ export const CLIENT_JS = String.raw`
     const inR = (s) => inRange(range, s * sl, s * sl + sl);
     const allyIdx = new Map();
     B.allies.forEach((n, i) => { if (members.has(n)) allyIdx.set(i, n); });
-    const target = new Map(), slices = new Map(), ally = new Map();
+    const target = new Map(), slices = new Map(), ally = new Map(), pairs = new Map(), byAlly = new Map();
     for (const row of B.hits) {
       const s = row[0], a = row[1], t = row[2], d = row[3];
       if (!allyIdx.has(a) || !inR(s)) continue;
       target.set(t, (target.get(t) || 0) + d);
+      // who of ours hit this target, and where each of ours put their damage
+      const who = allyIdx.get(a), tg = (B.targets[t] || {}).name || '?';
+      const onT = pairs.get(t) || new Map();
+      onT.set(who, (onT.get(who) || 0) + d);
+      pairs.set(t, onT);
+      const mine = byAlly.get(who) || new Map();
+      mine.set(tg, (mine.get(tg) || 0) + d);
+      byAlly.set(who, mine);
       const m = slices.get(s) || new Map();
       m.set(t, (m.get(t) || 0) + d);
       slices.set(s, m);
@@ -1679,17 +1687,22 @@ export const CLIENT_JS = String.raw`
     }
     const windows = (battle.fight || []).filter((w) => inRange(range, w[0], w[1])).map((w) => {
       let dmg = 0, heal = 0, hurt = 0;
-      for (let s = Math.floor(w[0] / sl); s * sl < w[1]; s++) {
+      const first = Math.floor(w[0] / sl), inW = (slice) => slice >= first && slice * sl < w[1] && inR(slice);
+      for (let s = first; s * sl < w[1]; s++) {
         if (!inR(s)) continue;
         const m = slices.get(s);
         if (m) for (const v of m.values()) dmg += v;
         heal += enemyHeal.get(s) || 0;
         hurt += taken.get(s) || 0;
       }
-      return { from: w[0], to: w[1], dmg, heal, hurt };
+      // who of ours hit most, and who of theirs healed most, in this window
+      const dealers = new Map(), healers = new Map();
+      for (const row of B.hits) if (allyIdx.has(row[1]) && inW(row[0])) dealers.set(allyIdx.get(row[1]), (dealers.get(allyIdx.get(row[1])) || 0) + row[3]);
+      if (S) for (const p of battle.players) if (!p.friendly) for (const r of S.players[p.name] || []) if (r[2] && inW(r[0])) healers.set(p.name, (healers.get(p.name) || 0) + r[2]);
+      return { from: w[0], to: w[1], dmg, heal, hurt, dealers, healers };
     });
     const near = B.near.filter((n) => inRange(range, n[1], n[1]) && n.slice(4).some((a) => allyIdx.has(a)));
-    return { B, target, healed, total, armor, focus, windows, near, ally, allyIdx, healerHeal };
+    return { B, target, healed, total, armor, focus, windows, near, ally, allyIdx, healerHeal, pairs, byAlly };
   }
   // how much of the fight a player spent hitting someone (slices they were seen in while the sides fought)
   function presenceOf(battle, range, name) {
@@ -1729,73 +1742,131 @@ export const CLIENT_JS = String.raw`
     forcedmovement: 'Deslocado à força (outros movimentos forçados).',
   };
   // the group's control and survival over the stretch: CC both ways by kind, defensives, purges, potions
+  // --- hover cards: a title, what it counts, then who did it (weapon icon, guild, how much, their share)
+  const peopleOf = new Map();
+  function personOf(battle, name) {
+    let m = peopleOf.get(battle.id);
+    if (!m) { m = new Map(battle.players.map((p) => [p.name, p])); peopleOf.set(battle.id, m); }
+    return m.get(name);
+  }
+  const personIcon = (battle, name, size) => {
+    const p = personOf(battle, name);
+    return p && p.weaponId ? img('item', p.weaponId, size) : '<i class="tc-noicon" style="width:' + size + 'px;height:' + size + 'px"></i>';
+  };
+  /** One side of a card: its players, most first. side: 'ours' | 'theirs' | 'neutral'. */
+  function cardList(battle, title, side, map, fmt, max) {
+    const list = [...map].filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]);
+    const total = list.reduce((n, e) => n + e[1], 0);
+    const shown = max || 10;
+    const rows = list.slice(0, shown).map((e) => {
+      const p = personOf(battle, e[0]);
+      const share = total ? e[1] / total : 0;
+      return '<div class="tc-row"><span class="tc-who">' + personIcon(battle, e[0], 22) + '<span><b>' + h(e[0]) + '</b>' + (p ? '<small>' + h(p.weapon || p.guild || '') + '</small>' : '') + '</span></span>'
+        + '<span class="tc-val">' + fmt(e[1]) + '</span>'
+        + '<span class="tc-share"><i class="tc-bar tc-' + side + '" style="--w:' + Math.round(share * 100) + '%"></i><small>' + Math.round(share * 100) + '%</small></span></div>';
+    }).join('');
+    return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
+      + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, 'jogador', 'jogadores') + '</span>' : '') + '</div>'
+      + (rows || '<p class="tc-empty">ninguém</p>') + (list.length > shown ? '<p class="tc-more">+' + (list.length - shown) + ' outros</p>' : '') + '</div>';
+  }
+  const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
+    + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
+  const tipCard = (html) => ' data-tip-html="' + h(html) + '"';
+  /** A player in a table cell: weapon icon, name, and a line under it. */
+  const personCell = (battle, name, line) => '<span class="who">' + personIcon(battle, name, 20) + '<span><b>' + h(name) + '</b>' + (line ? '<span class="sub">' + line + '</span>' : '') + '</span></span>';
+  const ARMOR_DOT = (k) => '<span class="armor-tag"><i class="armor-' + (k || 'other') + '"></i>' + ARMOR_LABEL[k || 'other'] + '</span>';
+
   function controlOf(battle, range, members, allyIdx) {
     const B = battle.style.brawl, sl = B.sliceSeconds, S = battle.series;
     const inR = (slice) => inRange(range, slice * sl, slice * sl + sl);
-    const byKind = (rows) => {
-      const out = new Map();
-      for (const r of rows || []) if (allyIdx.has(r[1]) && inR(r[0])) out.set(r[2], (out.get(r[2]) || 0) + r[3]);
-      return out;
-    };
-    const dealt = byKind(B.ccDealt), taken = byKind(B.ccTaken);
-    let ourDef = 0, theirDef = 0;
+    const foe = (i) => (B.foes || [])[i] || '?';
+    const add = (m, name, v) => m.set(name, (m.get(name) || 0) + v);
+    const pair = () => ({ ours: new Map(), theirs: new Map() });
+    // CC per kind: who of ours put it on them, who of theirs put it on us, who of ours sat under it
+    const cc = new Map();
+    const ccOf = (k) => { let v = cc.get(k); if (!v) { v = { ours: new Map(), theirs: new Map(), onUs: new Map() }; cc.set(k, v); } return v; };
+    for (const r of B.ccDealt || []) if (allyIdx.has(r[1]) && inR(r[0])) add(ccOf(r[2]).ours, allyIdx.get(r[1]), r[3]);
+    for (const r of B.ccTaken || []) if (allyIdx.has(r[1]) && inR(r[0])) add(ccOf(r[2]).onUs, allyIdx.get(r[1]), r[3]);
+    for (const r of B.ccByFoe || []) if (inR(r[0])) add(ccOf(r[2]).theirs, foe(r[1]), r[3]);
+    const defensives = pair(), purges = pair(), cleanses = pair(), potions = pair(), pierce = pair();
     for (const r of B.defensives || []) {
       if (!inR(r[0])) continue;
-      if (r[1] === 0 && allyIdx.has(r[2])) ourDef += r[3];
-      else if (r[1] === 1) theirDef += r[3];
+      if (r[1] === 0) { if (allyIdx.has(r[2])) add(defensives.ours, allyIdx.get(r[2]), r[3]); }
+      else add(defensives.theirs, foe(r[2]), r[3]);
     }
-    // purges and cleanses come per side (the whole side); potions and pierce: the group's against their side's
-    const purges = [0, 0], cleanses = [0, 0], potions = [0, 0], pierce = [0, 0];
-    if (S && S.sides) [['ours', 0], ['theirs', 1]].forEach((x) => {
-      for (const row of S.sides[x[0]] || []) if (inR(row[0])) { purges[x[1]] += row[1] || 0; cleanses[x[1]] += row[2] || 0; }
+    for (const r of B.cleans || []) {
+      if (!inR(r[0])) continue;
+      const target = r[3] === 0 ? purges : cleanses;
+      if (r[1] === 0) { if (allyIdx.has(r[2])) add(target.ours, allyIdx.get(r[2]), r[4]); }
+      else add(target.theirs, foe(r[2]), r[4]);
+    }
+    // a report from before the per-player purges and cleanses: the side totals, without names
+    if (!B.cleans && S && S.sides) [['ours', 'nosso lado'], ['theirs', 'lado deles']].forEach((x) => {
+      for (const row of S.sides[x[0]] || []) if (inR(row[0])) { add(purges[x[0]], x[1], row[1] || 0); add(cleanses[x[0]], x[1], row[2] || 0); }
     });
     if (S) for (const p of battle.players) {
       if (p.friendly && !members.has(p.name)) continue;
-      const i = p.friendly ? 0 : 1;
-      for (const r of S.players[p.name] || []) if (inR(r[0])) { potions[i] += r[6] || 0; pierce[i] += r[10] || 0; }
+      const side = p.friendly ? 'ours' : 'theirs';
+      for (const r of S.players[p.name] || []) {
+        if (!inR(r[0])) continue;
+        if (r[6]) add(potions[side], p.name, r[6]);
+        if (r[10]) add(pierce[side], p.name, r[10]);
+      }
     }
-    return { dealt, taken, ourDef, theirDef, purges, cleanses, potions, pierce };
+    return { cc, defensives, purges, cleanses, potions, pierce };
   }
-  function controlPanel(battle, range, x, members, titled) {
-    const B = x.B, c = controlOf(battle, range, members, x.allyIdx);
+  function controlPanel(battle, range, x, group, titled) {
+    // the whole side when there are no groups: healers and supports get CC'd too (a silenced healer heals nobody)
+    const B = x.B;
+    const members = titled ? group : new Set(battle.players.filter((p) => p.friendly).map((p) => p.name));
+    const allyIdx = new Map();
+    B.allies.forEach((n, i) => { if (members.has(n)) allyIdx.set(i, n); });
+    const c = controlOf(battle, range, members, allyIdx);
     const secsTxt = (v) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : '0');
-    const total = (m) => [...m.values()].reduce((n, v) => n + v, 0);
-    const kinds = [...new Set([...c.dealt.keys(), ...c.taken.keys()])].sort((a, b) => ((c.dealt.get(b) || 0) + (c.taken.get(b) || 0)) - ((c.dealt.get(a) || 0) + (c.taken.get(a) || 0)));
-    const rows = [
-      ['CC total', 'Segundos de controle (pela duração nominal das skills) que o grupo pôs neles, contra o que eles puseram no grupo. Quem fica preso não bate nem cura.', total(c.dealt), total(c.taken), 'more', secsTxt, false],
-    ].concat(kinds.map((k) => {
-      const name = B.ccTypes[k];
-      return [CC_LABEL[name] || name, CC_TIP[name] || '', c.dealt.get(k) || 0, c.taken.get(k) || 0, 'more', secsTxt, true];
-    })).concat([
-      ['Defensivas usadas', 'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Do nosso lado, as do grupo; do lado deles, as de todos. Mais defensivas deles = mais drops e burst absorvidos.', c.ourDef, c.theirDef, 'none', num, false],
-      ['Purges', 'Buffs tirados do outro lado (as defensivas deles desligadas na hora). Lado todo, dos dois lados.', c.purges[0], c.purges[1], 'more', num, false],
-      ['Cleanses', 'CC e debuffs tirados dos próprios aliados. Lado todo, dos dois lados.', c.cleanses[0], c.cleanses[1], 'more', num, false],
-      ['Poções', 'Poções bebidas: as do grupo contra as de todo o lado deles.', c.potions[0], c.potions[1], 'none', num, false],
-      ['Pierce', 'Acertos com skills que tiram resistência: o grupo contra todo o lado deles. Pierce faz o dano entrar mais no alvo.', c.pierce[0], c.pierce[1], 'more', num, false],
-    ]);
+    const sumOf = (m) => [...m.values()].reduce((n, v) => n + v, 0);
+    const merge = (maps) => { const out = new Map(); for (const m of maps) for (const e of m) out.set(e[0], (out.get(e[0]) || 0) + e[1]); return out; };
+    const us = titled ? 'o grupo' : 'nós';
+    const kinds = [...c.cc.keys()].sort((a, b) => (sumOf(c.cc.get(b).ours) + sumOf(c.cc.get(b).onUs)) - (sumOf(c.cc.get(a).ours) + sumOf(c.cc.get(a).onUs)));
+    const allCc = { ours: merge(kinds.map((k) => c.cc.get(k).ours)), theirs: merge(kinds.map((k) => c.cc.get(k).theirs)), onUs: merge(kinds.map((k) => c.cc.get(k).onUs)) };
+    // a row: [label, what it counts, ours, theirs, which is better, format, a CC kind (indented), who of ours, who of theirs, who of ours took it]
+    const ccRow = (label, desc, v, kind) => [label, desc, sumOf(v.ours), sumOf(v.onUs), 'more', secsTxt, kind, v.ours, v.theirs, v.onUs];
+    const rows = [ccRow('CC total', 'Segundos de controle (pela duração nominal das skills que acertaram) que ' + us + ' pôs neles, contra o que eles puseram em ' + us + '. Quem fica preso não bate nem cura.', allCc, false)]
+      .concat(kinds.map((k) => { const name = B.ccTypes[k]; return ccRow(CC_LABEL[name] || name, CC_TIP[name] || '', c.cc.get(k), true); }))
+      .concat([
+        ['Defensivas usadas', 'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.', sumOf(c.defensives.ours), sumOf(c.defensives.theirs), 'none', num, false, c.defensives.ours, c.defensives.theirs],
+        ['Purges', 'Buffs tirados do outro lado (as defensivas deles desligadas na hora).', sumOf(c.purges.ours), sumOf(c.purges.theirs), 'more', num, false, c.purges.ours, c.purges.theirs],
+        ['Cleanses', 'CC e debuffs tirados dos próprios aliados.', sumOf(c.cleanses.ours), sumOf(c.cleanses.theirs), 'more', num, false, c.cleanses.ours, c.cleanses.theirs],
+        ['Poções', 'Poções bebidas.', sumOf(c.potions.ours), sumOf(c.potions.theirs), 'none', num, false, c.potions.ours, c.potions.theirs],
+        ['Pierce', 'Acertos com skills que tiram resistência: o dano entra mais no alvo.', sumOf(c.pierce.ours), sumOf(c.pierce.theirs), 'more', num, false, c.pierce.ours, c.pierce.theirs],
+      ]);
     const body = rows.map((r) => {
       const sumv = Math.max(1, r[2] + r[3]);
       const win = r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
       const bars = r[2] + r[3] === 0 ? '<span class="vb vb-zero"></span>'
         : '<span class="vb vb-ours" style="--w:' + (r[2] / sumv * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / sumv * 100).toFixed(1) + '%"></span>';
-      return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row"' + (r[1] ? ' title="' + h(r[1]) + '"' : '') + '>' + h(r[0]) + '</th>'
-        + '<td class="num v-ours">' + r[5](r[2]) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
+      // the hover card: what it counts, then who did it on each side (and, for CC, who of ours sat under it)
+      const card = tipCard(richCard(r[0], r[1],
+        cardList(battle, titled ? 'Do grupo' : 'Nós', 'ours', r[7], r[5])
+        + cardList(battle, 'Eles' + (r[9] && titled ? ' (em todo o nosso lado)' : ''), 'theirs', r[8], r[5])
+        + (r[9] ? cardList(battle, 'Quem ' + (titled ? 'do grupo' : 'de nós') + ' mais ficou preso', 'neutral', r[9], r[5], 5) : ''),
+        '<span class="tc-vs"><i class="tc-dot tc-ours"></i>' + r[5](r[2]) + ' <em>×</em> <i class="tc-dot tc-theirs"></i>' + r[5](r[3]) + '</span>'));
+      return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row" class="has-tip"' + card + '>' + h(r[0]) + '</th>'
+        + '<td class="num v-ours">' + r[5](r[2]) + '</td><td class="vs-bar has-card"' + card + '>' + bars + '</td><td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
-    const perHead = members.size ? total(c.taken) / members.size : 0;
+    const perHead = members.size ? sumOf(allCc.onUs) / members.size : 0;
     const read = [];
     // the kinds where one side clearly controlled the other (1.5× and 10 s or more), the biggest gaps first
-    const gaps = kinds.map((k) => ({ k, mine: c.dealt.get(k) || 0, theirs: c.taken.get(k) || 0 }))
+    const gaps = kinds.map((k) => ({ k, mine: sumOf(c.cc.get(k).ours), theirs: sumOf(c.cc.get(k).onUs) }))
       .filter((g) => Math.max(g.mine, g.theirs) >= 10 && (g.theirs > g.mine * 1.5 || g.mine > g.theirs * 1.5))
       .sort((a, b) => Math.abs(b.theirs - b.mine) - Math.abs(a.theirs - a.mine)).slice(0, 2);
     for (const g of gaps) {
       const label = (CC_LABEL[B.ccTypes[g.k]] || B.ccTypes[g.k]).toLowerCase();
       read.push(g.theirs > g.mine ? 'eles nos deram mais ' + label + ': ' + secsTxt(g.theirs) + ' contra ' + secsTxt(g.mine) : 'demos mais ' + label + ': ' + secsTxt(g.mine) + ' contra ' + secsTxt(g.theirs));
     }
-    if (total(c.taken) > total(c.dealt) * 1.3 && total(c.taken) >= 10) read.push('passamos mais tempo presos do que prendemos');
-    if (c.theirDef > c.ourDef * 1.5 && c.theirDef >= 5) read.push('eles usaram bem mais defensivas');
-    if (c.purges[1] > c.purges[0] * 1.5 && c.purges[1] >= 3) read.push('eles tiraram mais buffs nossos do que nós os deles');
-    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "Nós" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "Eles", o lado todo deles. Só conta o que caiu nas janelas de luta.') + '</h2>'
-      + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + '</p></div>'
+    if (sumOf(c.defensives.theirs) > sumOf(c.defensives.ours) * 1.5 && sumOf(c.defensives.theirs) >= 5) read.push('eles usaram bem mais defensivas');
+    if (sumOf(c.purges.theirs) > sumOf(c.purges.ours) * 1.5 && sumOf(c.purges.theirs) >= 3) read.push('eles tiraram mais buffs nossos do que nós os deles');
+    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "Nós" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "Eles", o lado todo deles. Passe o mouse no nome ou na barra de uma linha para ver quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.') + '</h2>'
+      + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + ' · passe o mouse numa linha para ver quem fez</p></div>'
       + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
   function brawlView(battle, range) {
@@ -1822,7 +1893,10 @@ export const CLIENT_JS = String.raw`
     const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, 'jogador', 'jogadores') + '</span></h3>' : '';
     const winRows = x.windows.map((w) => {
       const r = w.heal ? w.dmg / w.heal : null;
-      return '<tr><td class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></td>'
+      const card = tipCard(richCard('Janela ' + timeOf(battle, w.from) + '–' + timeOf(battle, w.to), 'Quem mais bateu do nosso lado e quem mais curou do lado deles nesta janela.',
+        cardList(battle, 'Nosso dano', 'ours', w.dealers, short) + cardList(battle, 'Cura deles', 'theirs', w.healers, short),
+        r == null ? '' : '<span class="tc-vs ' + (r >= 1 ? 't-good' : 't-warn') + '">' + times(r) + '</span>'));
+      return '<tr class="has-card"' + card + '><td class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></td>'
         + '<td class="num">' + short(w.dmg) + '</td><td class="num">' + short(w.heal) + '</td>'
         + '<td class="num ' + (r == null ? 'dim' : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? '—' : times(r)) + '</td>'
         + '<td class="num">' + short(w.hurt) + '</td></tr>';
@@ -1838,8 +1912,10 @@ export const CLIENT_JS = String.raw`
     for (const n of x.near) { const v = nearOf.get(n[0]) || { saved: 0, died: 0 }; n[3] ? v.died++ : v.saved++; nearOf.set(n[0], v); }
     const top = [...x.target].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, d]) => {
       const tg = B.targets[t] || {}, nv = nearOf.get(t);
-      return '<tr><td><b>' + h(tg.name || '?') + '</b>' + (tg.healer ? ' <span class="badge tone-neutral">cura</span>' : '') + '<div class="sub">' + h(tg.guild || '') + '</div></td>'
-        + '<td>' + ARMOR_LABEL[tg.armor || 'other'] + '</td><td class="num">' + short(d) + ' <span class="dim">' + pctTxt(d / Math.max(1, x.total)) + '</span></td>'
+      const card = tipCard(richCard(tg.name || '?', 'Quem do nosso lado bateu nele, e quanto. ' + (tg.died ? 'Morreu.' : nv && nv.saved ? 'Chegou abaixo de 30% e foi curado de volta ' + plural(nv.saved, 'vez', 'vezes') + '.' : 'Sobreviveu.'),
+        cardList(battle, 'Quem bateu', 'ours', x.pairs.get(t) || new Map(), short), ARMOR_DOT(tg.armor) + ' · cura recebida ' + short(x.healed.get(t) || 0)));
+      return '<tr class="has-card"' + card + '><td>' + personCell(battle, tg.name || '?', h(tg.guild || '') + (tg.healer ? ' · <span class="t-good">curador</span>' : '')) + '</td>'
+        + '<td>' + ARMOR_DOT(tg.armor) + '</td><td class="num">' + short(d) + ' <span class="dim">' + pctTxt(d / Math.max(1, x.total)) + '</span></td>'
         + '<td class="num">' + short(x.healed.get(t) || 0) + '</td>'
         + '<td>' + (tg.died ? '<span class="t-good">morreu</span>' : nv && nv.saved ? '<span class="t-warn">' + plural(nv.saved, 'quase-abate', 'quase-abates') + '</span>' : '<span class="dim">—</span>') + '</td></tr>';
     }).join('');
@@ -1855,14 +1931,19 @@ export const CLIENT_JS = String.raw`
       .sort((a, b) => b.heal - a.heal);
     const healersPanel = healers.length ? '<div class="panel"><div class="panel-head"><h2>Curadores deles' + tip(BRAWL_TIPS.healers) + '</h2></div>'
       + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Curador</th><th class="num">Cura vista</th><th class="num">Dano do grupo nele</th><th>Resultado</th></tr></thead><tbody>'
-      + healers.map((o) => '<tr><td><b>' + h(o.name) + '</b><div class="sub">' + h(o.guild) + '</div></td><td class="num">' + short(o.heal) + '</td><td class="num">' + short(o.dmg) + '</td><td>' + (o.died ? '<span class="t-good">morreu</span>' : '<span class="dim">sobreviveu</span>') + '</td></tr>').join('')
+      + healers.map((o) => {
+        const t = B.targets.findIndex((tg) => tg.name === o.name);
+        const card = tipCard(richCard(o.name, 'Quem do nosso lado pressionou este curador. Quanto mais dano nele, menos ele cura os outros.',
+          cardList(battle, 'Quem bateu nele', 'ours', x.pairs.get(t) || new Map(), short), 'cura vista ' + short(o.heal)));
+        return '<tr class="has-card"' + card + '><td>' + personCell(battle, o.name, h(o.guild)) + '</td><td class="num">' + short(o.heal) + '</td><td class="num">' + short(o.dmg) + '</td><td>' + (o.died ? '<span class="t-good">morreu</span>' : '<span class="dim">sobreviveu</span>') + '</td></tr>';
+      }).join('')
       + '</tbody></table></div></div>' : '';
     const died = x.near.filter((n) => n[3]).length;
     const nearRows = x.near.slice().sort((a, b) => a[1] - b[1]).slice(0, 15).map((n) => {
       const tg = B.targets[n[0]] || {};
-      return '<tr><td class="mono">' + h(timeOf(battle, n[1])) + '</td><td><b>' + h(tg.name || '?') + '</b> <span class="dim">' + ARMOR_LABEL[tg.armor || 'other'] + '</span></td><td class="num">' + n[2] + '%</td>'
+      return '<tr><td class="mono">' + h(timeOf(battle, n[1])) + '</td><td>' + personCell(battle, tg.name || '?', ARMOR_DOT(tg.armor)) + '</td><td class="num">' + n[2] + '%</td>'
         + '<td>' + (n[3] ? '<span class="t-good">morreu</span>' : '<span class="t-warn">curado de volta</span>') + '</td>'
-        + '<td class="dim small">' + n.slice(4).map((a) => h(B.allies[a] || '?')).join(', ') + '</td></tr>';
+        + '<td><span class="who-chips">' + n.slice(4).map((a) => '<span class="who-chip" title="' + h(B.allies[a] || '?') + '">' + personIcon(battle, B.allies[a] || '?', 18) + h(B.allies[a] || '?') + '</span>').join('') + '</span></td></tr>';
     }).join('');
     const nearPanel = '<div class="panel"><div class="panel-head"><h2>Quase-abates' + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, 'inimigo levado', 'inimigos levados') + ' abaixo de 30% · ' + died + ' morreram · ' + (x.near.length - died) + ' curados de volta</p></div>'
       + (nearRows ? '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Quando</th><th>Inimigo</th><th class="num">Menor vida</th><th>Resultado</th><th>Quem bateu (10 s antes)</th></tr></thead><tbody>' + nearRows + '</tbody></table></div>' : '<p class="dim">Nenhum inimigo levado abaixo de 30% neste trecho.</p>') + '</div>';
@@ -1871,7 +1952,9 @@ export const CLIENT_JS = String.raw`
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
       return { p, pr, a, away };
     }).sort((u, v) => ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
-    const presRows = people.map((o) => '<tr><td>' + who(o.p, 20) + '</td>'
+    const presRows = people.map((o) => '<tr class="has-card"' + tipCard(richCard(o.p.name, 'Onde foi o dano dele nos inimigos, e quanto em cada um.',
+        cardList(battle, 'Alvos', 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
+        o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + '% em pano · ' + plural(o.a.targets.size, 'alvo', 'alvos') : '')) + '><td>' + who(o.p, 20) + '</td>'
       + (o.pr ? '<td class="num barcell" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
       + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>'
       + '<td class="num">' + (o.a ? o.a.targets.size : '—') + '</td>'
@@ -2209,41 +2292,58 @@ export const CLIENT_JS = String.raw`
   document.body.appendChild(tipBox);
   let tipFor = null;
   const tipTarget = (node) => {
-    const el = node && node.closest ? node.closest('[data-tip],[title]') : null;
+    const el = node && node.closest ? node.closest('[data-tip],[data-tip-html],[title]') : null;
     if (el && el.hasAttribute('title')) {
       if (el.getAttribute('title')) el.dataset.tip = el.getAttribute('title');
       el.removeAttribute('title');
     }
-    return el && el.dataset.tip ? el : null;
+    return el && (el.dataset.tip || el.dataset.tipHtml) ? el : null;
   };
-  const showTip = (el) => {
+  const showTip = (el, point) => {
     tipFor = el;
     // an open dialog sits above the page: the box goes inside it to show on top
     const host = el.closest('dialog') || document.body;
     if (tipBox.parentNode !== host) host.appendChild(tipBox);
-    tipBox.textContent = el.dataset.tip;
+    tipBox.scrollTop = 0;
+    // a card built by this page (every name in it escaped where it was built), else plain text
+    if (el.dataset.tipHtml) { tipBox.innerHTML = el.dataset.tipHtml; tipBox.classList.add('rich'); }
+    else { tipBox.textContent = el.dataset.tip; tipBox.classList.remove('rich'); }
     tipBox.hidden = false;
     tipBox.style.left = '0px';
     tipBox.style.top = '0px';
     // where (0, 0) landed: a transformed parent moves "fixed" boxes
     const origin = tipBox.getBoundingClientRect();
     const r = el.getBoundingClientRect(), b = origin;
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), innerWidth - b.width - 8);
-    const top = r.top - b.height - 8 >= 8 ? r.top - b.height - 8 : r.bottom + 8;
+    let left, top;
+    if (tipBox.classList.contains('rich') && point) {
+      // a card: beside the mouse (right, else left), never under it, always on screen
+      left = point.x + 18 + b.width <= innerWidth - 8 ? point.x + 18 : Math.max(8, point.x - 18 - b.width);
+      top = Math.max(8, Math.min(point.y - 28, innerHeight - b.height - 8));
+    } else {
+      left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), innerWidth - b.width - 8);
+      const above = r.top - b.height - 8;
+      top = Math.max(8, Math.min(above >= 8 ? above : r.bottom + 8, innerHeight - b.height - 8));
+    }
     tipBox.style.left = (left - origin.left) + 'px';
     tipBox.style.top = (top - origin.top) + 'px';
   };
-  const hideTip = () => { tipFor = null; tipBox.hidden = true; };
+  let hideTimer = 0;
+  const hideTip = () => { clearTimeout(hideTimer); tipFor = null; tipBox.hidden = true; };
+  // a card waits a moment before going: the mouse can travel into it, scroll it and read it all
+  const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hideTip, tipBox.classList.contains('rich') ? 350 : 0); };
   const onTip = (e) => {
+    if (tipBox.contains(e.target)) { clearTimeout(hideTimer); return; }
     const el = tipTarget(e.target);
-    if (el && el !== tipFor) showTip(el);
-    else if (!el && tipFor) hideTip();
+    if (el && el !== tipFor) { clearTimeout(hideTimer); showTip(el, e.type === 'mouseover' ? { x: e.clientX, y: e.clientY } : null); }
+    else if (el && el === tipFor) clearTimeout(hideTimer);
+    else if (!el && tipFor) hideSoon();
   };
   document.addEventListener('mouseover', onTip);
   document.addEventListener('focusin', onTip);
-  document.addEventListener('focusout', hideTip);
+  document.addEventListener('focusout', (e) => { if (!tipBox.contains(e.relatedTarget)) hideSoon(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
-  addEventListener('scroll', hideTip, true);
+  // scrolling the page closes it; scrolling inside the card does not
+  addEventListener('scroll', (e) => { if (!tipBox.contains(e.target) && e.target !== tipBox) hideTip(); }, true);
 
   // the battle's header folds into the slim bar once scrolled past it, and unfolds back at the top
   for (const section of document.querySelectorAll('section.battle[data-battle]')) {
