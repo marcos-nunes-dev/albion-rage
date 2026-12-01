@@ -386,6 +386,31 @@ tr.pick-hidden{display:none}
 .embedded .topbar .brand{display:none}
 
 /* One player's fight: the button by the name and the dialog (client.ts openBreakdown). */
+/* fight styles: the switch above the tabs, the Brawl tab, the setup of a mixed fight */
+.mode-hidden,.tab[hidden]{display:none!important}
+.mode-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.mode-label{display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-3)}
+.mode-seg{display:inline-flex;flex-wrap:wrap;gap:4px}
+.mode-detected{margin-left:4px;font-size:10.5px;font-weight:500;opacity:.6}
+.brawl-warn{margin:0 0 12px}
+.brawl-group{margin:22px 0 10px;font-size:16px;font-weight:600;letter-spacing:-.01em}.brawl-group:first-child{margin-top:0}
+.brawl-sub{display:flex;align-items:center;margin:18px 0 8px;font-size:13.5px;font-weight:600}
+.brawl-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.brawl-kpis .kpi{border-left:1px solid var(--line);padding:12px 14px}.brawl-kpis .kpi:first-child{border-left:0}
+.brawl-kpis .kpi-wide{grid-column:span 2}
+.armor-bar{display:flex;height:10px;margin:8px 0 6px;border-radius:999px;overflow:hidden;background:var(--surface-2)}
+.armor-bar span{width:var(--w)}
+.armor-cloth{background:#e0b85a}.armor-leather{background:#4cb7a5}.armor-plate{background:#7d8aa0}.armor-other{background:var(--text-3)}
+.armor-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-3)}
+.armor-legend i{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px}
+.armor-legend b{color:var(--text);font-weight:600}
+.config-panel .panel-head{flex-wrap:wrap;gap:8px}
+.cfg-actions{display:flex;flex-wrap:wrap;gap:6px}
+.config-table select,.config-table input{height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:500 12.5px var(--font-body);min-width:0}
+.config-table input{width:160px}
+.config-table select:focus,.config-table input:focus{outline:none;border-color:var(--text-3)}
+.config-table .cfg-guild th,.config-table .cfg-guild td{background:var(--surface-2);font-weight:600}
+@media (max-width:720px){.brawl-kpis{grid-template-columns:1fr 1fr}.brawl-kpis .kpi-wide{grid-column:span 2}.config-table input{width:110px}}
 /* hover info: a small "i" (or a dotted label) whose text shows in one floating box (client.ts) */
 .tip{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:6px;border-radius:50%;border:1px solid var(--line);color:var(--text-3);font:600 9.5px/1 var(--font-body);font-style:normal;letter-spacing:0;text-transform:none;vertical-align:1px;cursor:help;flex:none;transition:color .15s,border-color .15s}
 .tip:hover,.tip:focus-visible{color:var(--text);border-color:var(--text-3);outline:none}

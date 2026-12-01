@@ -124,6 +124,8 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
       // each of our players over the fight (breakdown.ts) and when the sides were fighting
       breakdowns: b.breakdowns ?? null,
       fight: b.fight ?? null,
+      // with a count, brawl or mixed, and the brawl reading (analysis/styles.ts)
+      style: b.style ?? null,
       sides: b.sides ?? null,
       // weapon icon + keyed loadout of each player, for the chart tooltips
       minimap: b.minimap ?? null,
@@ -247,13 +249,16 @@ function renderBattle(b: BattleSummary, bi: number): string {
     <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="Dano causado e recebido ao longo da luta"></div>
   </div>
   <div class="range-bar" data-range-bar hidden><span data-range-text></span><button type="button" class="chip-btn" data-range-clear>ver a luta inteira</button></div>
+  ${b.style ? '<div class="mode-bar" data-mode-bar hidden></div>' : ''}
 
   <nav class="tabs" role="tablist" aria-label="Seções do relatório">
     <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">Visão geral</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}">Drops e defesas <span class="tab-count" data-count="phases">${phases.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('brawl')}" data-mode-tab="brawl mixed" hidden>Brawl</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}"><span data-phases-label>Drops e defesas</span> <span class="tab-count" data-count="phases">${phases.length}</span></button>
     <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">Jogadores <span class="tab-count" data-count="players">${b.players.length}</span></button>
     <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">Comps</button>
     <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('events')}">Eventos <span class="tab-count" data-count="events">${singles.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('config')}" data-mode-tab="mixed" hidden>Configuração</button>
   </nav>
 
   <div class="tab-panel" id="${tab('overview')}" role="tabpanel">
@@ -274,6 +279,14 @@ function renderBattle(b: BattleSummary, bi: number): string {
     <div class="phases">
       ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000)).join('\n')}
     </div>
+  </div>
+
+  <div class="tab-panel" id="${tab('brawl')}" role="tabpanel" hidden>
+    <div data-view="brawl"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('config')}" role="tabpanel" hidden>
+    <div data-view="config"></div>
   </div>
 
   <div class="tab-panel" id="${tab('players')}" role="tabpanel" hidden>

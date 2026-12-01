@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@ang/analysis'
@@ -134,5 +134,17 @@ describe('caller calls', () => {
     // roles are hints that may be wrong: no caller name, signal source or call list in the published report
     const json = JSON.stringify(battle)
     expect(json).not.toMatch(/"(callers|calls|call|isCaller|reactionMs)"/)
+  })
+
+  it('reads the planted drops as a fight with a count, and keeps the brawl reading too', () => {
+    const style = battle.style
+    expect(style?.detected).toBe('count')
+    expect(style?.syncedDrops).toBeGreaterThanOrEqual(2)
+    // the brawl reading is there for the switch: our damage per enemy, compact
+    expect(style?.brawl.allies.length).toBeGreaterThan(0)
+    expect(style?.brawl.hits.every((h) => h.length === 4)).toBe(true)
+    const html = readFileSync(result.htmlFile, 'utf8')
+    expect(html).toContain('data-mode-bar')
+    expect(html).toContain('data-view="brawl"')
   })
 })
