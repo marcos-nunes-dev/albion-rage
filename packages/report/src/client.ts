@@ -1030,8 +1030,15 @@ export const CLIENT_JS = String.raw`
     const chances = used + missedChance;
     const mode = modeOf(battle);
     const coverageKpi = '<div class="kpi"><span class="kpi-label">Cobertura' + tip('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.') + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
-    const theirs = players.filter((p) => !p.friendly);
-    const dealt = sum(ours, 'damageToPlayers'), healedBack = sum(theirs, 'healing');
+    const dealt = sum(ours, 'damageToPlayers');
+    // every enemy's healing in the stretch (a healer nobody hit is not in the stretch's player list)
+    let healedBack = 0;
+    for (const p of battle.players) {
+      if (p.friendly) continue;
+      if (!range || !battle.series) { healedBack += p.metrics.healing || 0; continue; }
+      const sl = battle.series.sliceSeconds;
+      for (const r of battle.series.players[p.name] || []) if (inRange(range, r[0] * sl, r[0] * sl + sl)) healedBack += r[2] || 0;
+    }
     const pressureKpi = '<div class="kpi"><span class="kpi-label">Dano × cura deles' + tip('Nosso dano nos inimigos dividido pela cura de todo o lado deles, no trecho mostrado. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.') + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + ' de dano · ' + short(healedBack) + ' de cura deles</span></div>';
     if (mode === 'brawl') {
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
@@ -1337,7 +1344,7 @@ export const CLIENT_JS = String.raw`
     const versus = A ? '<p class="pb-versus dim small">Comparado com a média ' + (A.scope === 'guild' ? 'da guild <b>' + h(A.name) + '</b>' : 'dos <b>aliados</b> (a guild tinha poucos jogadores aqui)')
       + ' nesta batalha: ' + A.players + ' jogadores' + (A.sameRole > 1 && A.sameRole !== A.players ? '; nos números da função, os ' + A.sameRole + ' da mesma função' : '') + '.</p>' : '';
 
-    const notes = (b.notes || []).map(noteOf).filter((n) => !(brawl && n.topic === 'drop'));
+    const notes = (b.notes || []).map(noteOf).filter((n) => (brawl ? n.topic !== 'drop' : n.topic !== 'brawl'));
     const item = (n) => '<li class="pb-note t-' + n.tone + '"><span class="pb-dot"></span><span>' + h(n.text) + '</span>'
       + (n.at != null ? '<button type="button" class="pb-at" data-pb-at="' + n.at + '" title="Ver na linha do tempo">' + clockAt(n.at) + ' →</button>' : '') + '</li>';
     const GROUP_TIPS = {
@@ -1358,7 +1365,7 @@ export const CLIENT_JS = String.raw`
         : x.perMin.toLocaleString('pt-BR') + (x.peers ? '<span class="sub" title="mediana de quem usou a mesma arma nesta luta">mesma arma ' + x.peers.median.toLocaleString('pt-BR') + '</span>' : '');
       const idle = x.held && !brawl ? '<span class="pb-tag" title="skill de drop: guardar para o call é o certo; julgada pelos drops">guardada p/ drop</span>'
         : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
-          + '<span class="sub">' + (b.activeS ? fmtPct(x.idleS / b.activeS) + ' da luta' : '') + (A && A.idleShare && A.idleShare[x.key] != null ? ' · ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true) : '') + '</span>'
+          + '<span class="sub">' + (b.activeS ? fmtPct(x.idleS / b.activeS) + ' da luta' : '') + (A && A.idleShare && A.idleShare[x.key] != null && !x.held ? ' · ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true) : '') + '</span>'
         : '<span class="dim" title="' + (x.situational ? 'situacional: usada quando a situação pede' : 'utilidade / engage: importa o momento, não o ritmo') + '">—</span>';
       return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
         + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 24) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') + '</span></span></span></td>'
@@ -1572,15 +1579,35 @@ export const CLIENT_JS = String.raw`
   const ARMOR_LABEL = { cloth: 'pano', leather: 'couro', plate: 'placa', other: '?' };
   const linkParams = new URLSearchParams(location.search);
   const settings = new Map();
+  let keepSetup = false;
   const settingsKey = (battle) => 'ar-estilo:' + battle.key + ':' + battle.startT;
   function settingsOf(battle) {
     let s = settings.get(battle.id);
     if (!s) {
       s = { mode: null, players: {} };
-      try { Object.assign(s, JSON.parse(localStorage.getItem(settingsKey(battle)) || '{}')); } catch {}
+      // only known modes and, per player, a known style and a short group name (from the link or this
+      // browser: anything else is dropped)
+      const cleanPlayers = (raw) => {
+        const out = {};
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+        for (const name of Object.keys(raw)) {
+          const v = raw[name];
+          if (!v || typeof v !== 'object' || name === '__proto__') continue;
+          const o = {};
+          if (v.style === 'count' || v.style === 'brawl') o.style = v.style;
+          if (typeof v.group === 'string' && v.group.trim()) o.group = v.group.trim().slice(0, 40);
+          if (o.style || o.group) out[name] = o;
+        }
+        return out;
+      };
+      try {
+        const stored = JSON.parse(localStorage.getItem(settingsKey(battle)) || '{}') || {};
+        if (MODE_LABEL[stored.mode]) s.mode = stored.mode;
+        s.players = cleanPlayers(stored.players);
+      } catch {}
       // a shared link wins over what this browser had
       const fromLink = linkParams.get('cfg' + battle.id);
-      if (fromLink) { try { s.players = JSON.parse(fromLink) || {}; } catch {} }
+      if (fromLink) { try { s.players = cleanPlayers(JSON.parse(fromLink)); } catch {} }
       const m = PARAM_MODE[linkParams.get('modo') || ''];
       if (m) s.mode = m;
       settings.set(battle.id, s);
@@ -1670,9 +1697,13 @@ export const CLIENT_JS = String.raw`
     if (!S) return null;
     const sl = S.sliceSeconds, fs = fightSlicesOf(battle, sl);
     const rows = new Map((S.players[name] || []).map((r) => [r[0], r]));
+    // dead or out of sight (the dialog's spans): those slices do not count
+    const bd = battle.breakdowns && battle.breakdowns[name];
+    const off = bd ? (bd.dead || []).concat(bd.unseen || []) : [];
+    const away = (s) => off.some((x) => s * sl + sl / 2 >= x[0] && s * sl + sl / 2 <= x[1]);
     let seen = 0, hit = 0, dmg = 0;
     for (const s of S.seen[name] || []) {
-      if (!fs.has(s) || !inRange(range, s * sl, s * sl + sl)) continue;
+      if (!fs.has(s) || !inRange(range, s * sl, s * sl + sl) || away(s)) continue;
       seen++;
       const r = rows.get(s);
       if (r && r[1] > 0) { hit++; dmg += r[1]; }
@@ -1681,7 +1712,7 @@ export const CLIENT_JS = String.raw`
   }
   const BRAWL_TIPS = {
     pressure: 'Janela a janela de luta: o dano do grupo nos inimigos contra a cura de todo o lado deles (o que os curadores deles devolveram). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.',
-    focus: 'Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta.',
+    focus: 'Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta. Golpes pequenos (menos de 300 num trecho, num alvo) ficam de fora.',
     armor: 'Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.',
     targets: 'Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.',
     healers: 'Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.',
@@ -1791,7 +1822,7 @@ export const CLIENT_JS = String.raw`
         + '<td><input data-cfg-guild-group="' + h(g) + '" list="cfg-groups-' + battle.id + '" placeholder="Grupo de toda a guilda" aria-label="Grupo de toda a guilda ' + h(g) + '"></td><td></td></tr>';
       const body = list.map((p) => {
         const st = battle.style.players[p.name], own = s.players[p.name] || {};
-        return '<tr data-player="' + h(p.key) + '"><td>' + who(p, 20) + '</td>'
+        return '<tr data-cfg-player="' + h(p.key) + '"><td>' + who(p, 20) + '</td>'
           + '<td>' + (fixedRole(battle, p.name) ? '<span class="dim">' + STYLE_LABEL[baseStyle(battle, p.name)] + ' (nas duas leituras)</span>'
             : '<select data-cfg-style="' + h(p.name) + '" aria-label="Estilo de ' + h(p.name) + '">' + opt('count', lensOf(battle, p.name), 'Com contagem') + opt('brawl', lensOf(battle, p.name), 'Brawl') + '</select>') + '</td>'
           + '<td><input data-cfg-group="' + h(p.name) + '" list="cfg-groups-' + battle.id + '" value="' + h(own.group || '') + '" placeholder="' + h(p.guild || 'Sem guilda') + '" aria-label="Grupo de ' + h(p.name) + '"></td>'
@@ -1822,7 +1853,7 @@ export const CLIENT_JS = String.raw`
       scheduleRender();
     }
     const mode = modeOf(battle);
-    section.dataset.mode = mode;
+    section.dataset.fightMode = mode;
     const bar = section.querySelector('[data-mode-bar]');
     if (bar) { bar.hidden = false; bar.innerHTML = modeBar(battle); }
     for (const t of section.querySelectorAll('[data-mode-tab]')) t.hidden = !t.dataset.modeTab.split(' ').includes(mode);
@@ -1830,7 +1861,25 @@ export const CLIENT_JS = String.raw`
     if (label) label.textContent = mode === 'brawl' ? 'Defesas' : 'Drops e defesas';
     // without a count there were no drops of ours to judge: only their engages stay
     for (const d of section.querySelectorAll('details.phase')) d.classList.toggle('mode-hidden', mode === 'brawl' && (d.dataset.kind === 'attack' || d.dataset.kind === 'counter'));
-    for (const c of section.querySelectorAll('.phase-filters [data-kinds="attack counter trade"]')) c.hidden = mode === 'brawl';
+    for (const c of section.querySelectorAll('.phase-filters [data-kinds="attack counter trade"]')) {
+      c.hidden = mode === 'brawl';
+      if (c.hidden && c.getAttribute('aria-pressed') === 'true') {
+        const all = c.parentElement.querySelector('[data-kinds=""]');
+        if (all) all.click();
+      }
+    }
+    for (const d of section.querySelectorAll('details.phase')) {
+      if (d.dataset.sevAll == null) d.dataset.sevAll = d.dataset.sev || '0';
+      const ph = battle.phases.find((x) => x.id === d.id);
+      if (mode === 'count' || !ph || !ph.tally) { d.dataset.sev = d.dataset.sevAll; continue; }
+      let n = 0;
+      for (const name of Object.keys(ph.tally)) {
+        const t = ph.tally[name];
+        const keep = lensOf(battle, name) === 'brawl' ? (x) => x.indexOf('Defesa') === 0 : () => true;
+        n += t.errors.filter(keep).length + t.notes.filter(keep).length;
+      }
+      d.dataset.sev = String(n);
+    }
     // mixed: who brawled leaves the drop tables (they were never in the count)
     const brawlers = new Set(battle.players.filter((p) => p.friendly && lensOf(battle, p.name) === 'brawl').map((p) => p.key));
     for (const tr of section.querySelectorAll('.attack-tables tr[data-player]')) tr.classList.toggle('mode-hidden', mode === 'mixed' && brawlers.has(tr.dataset.player));
@@ -1882,7 +1931,10 @@ export const CLIENT_JS = String.raw`
     else if (el.hasAttribute('data-cfg-group')) set(el.dataset.cfgGroup, 'group', el.value.trim());
     else return;
     saveSettings(battle);
+    // a name typed in a box: the table stays as it is (focus, scroll); the rest follows the new groups
+    keepSetup = el.tagName === 'INPUT';
     applyMode(section);
+    keepSetup = false;
   });
 
   const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString('pt-BR');
@@ -1891,6 +1943,7 @@ export const CLIENT_JS = String.raw`
   // draw every view of a battle for its stretch (null = the whole fight)
   const VIEWS = { kpis: kpisView, versus: versusView, players: playersView, comps: compsView, matchup: matchupView, mini: miniView, brawl: brawlView, config: configView };
   function drawView(el, battle, range, players) {
+    if (keepSetup && el.dataset.view === 'config') return;
     el.innerHTML = VIEWS[el.dataset.view](battle, range, players, el);
     delete el.dataset.dirty;
   }
@@ -1967,14 +2020,15 @@ export const CLIENT_JS = String.raw`
     t.addEventListener('click', () => showTab(document.getElementById(t.getAttribute('aria-controls'))));
     t.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const tabs = [...t.parentElement.querySelectorAll('.tab')];
+      const tabs = [...t.parentElement.querySelectorAll('.tab:not([hidden])')];
       const next = tabs[(tabs.indexOf(t) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
       next.focus();
       next.click();
     });
   }
   const initial = location.hash && document.getElementById(location.hash.slice(1));
-  if (initial && initial.classList.contains('tab-panel')) showTab(initial);
+  const initialTab = initial && document.querySelector('.tab[aria-controls="' + initial.id + '"]');
+  if (initial && initial.classList.contains('tab-panel') && !(initialTab && initialTab.hidden)) showTab(initial);
   for (const group of document.querySelectorAll('.phase-filters')) {
     for (const btn of group.querySelectorAll('.chip-btn')) btn.addEventListener('click', () => {
       for (const b of group.querySelectorAll('.chip-btn')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');

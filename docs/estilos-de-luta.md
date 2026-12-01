@@ -152,3 +152,26 @@ rajada); os drops juntos ocupam 18% do tempo de luta e concentram 25% do nosso d
 - Salvar a configuração como padrão para todos (precisaria de uma coluna e de permissão de caller). O link
   já leva a configuração.
 - Separar fronts automaticamente pela posição no mapa: os grupos vêm por guilda e se ajustam à mão.
+
+## Revisão independente do código (antes de pedir aprovação)
+
+Um revisor separado leu a branch procurando defeitos. Encontrou 11; nenhum era travamento nem XSS (todo
+nome de jogador, guilda, grupo digitado e parâmetro de link passa por escape). Todos foram corrigidos:
+
+- uma guilda pequena ou que mal lutou fazia a luta inteira virar mista: agora uma guilda só decide com 3+
+  jogadores de dano, 20 mil de dano e 15% do dano do lado, e precisa de 2+ drops juntos próprios para ser lida
+  com contagem;
+- quase-abate: um alvo curado só até a metade ficava "baixo" para sempre e herdava uma morte de minutos
+  depois; agora ele conta como salvo depois de 15 s fora de perigo, e a morte só vale até 15 s depois do
+  ponto mais baixo;
+- quem bateu no alvo antes do quase-abate era procurado em todos os golpes da luta a cada caso (lento numa
+  luta de 300): agora por alvo, em ordem de tempo;
+- "Presença" contava o tempo morto de quem gravava: agora tira os trechos morto e fora de vista;
+- "Dano × cura deles" no topo perdia a cura dos curadores inimigos que ninguém acertou no trecho;
+- um filtro de fases escondido pela troca de modo continuava ativo; agora volta para "Todas";
+- as setas do teclado abriam abas escondidas;
+- "Só problemas e avisos" esvaziava a tabela de Configuração;
+- digitar um nome de grupo redesenhava a tabela embaixo do cursor;
+- configurações vindas do link ou do navegador agora são validadas (modo e estilo conhecidos, grupo curto);
+- a skill de drop parada de um brawler agora gera a nota em "Pontos de atenção" (só na leitura de brawl),
+  sem comparar com uma média que não a inclui.

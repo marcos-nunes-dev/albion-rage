@@ -131,8 +131,8 @@ export interface BreakdownNote {
   text: string
   /** Seconds from the battle start the fact points at (the timeline jumps there). */
   at?: number
-  /** 'drop': about our drops, only read with a count (a brawler's dialog leaves it out). */
-  topic?: 'drop'
+  /** 'drop': about our drops, read only with a count; 'brawl': read only without one (the held drop skill sitting idle). */
+  topic?: 'drop' | 'brawl'
 }
 
 export interface PlayerBreakdown {
@@ -968,13 +968,15 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
       : add('good', `Reagiu (defensiva, poção ou bota) em ${b.engages.reacted} dos ${b.engages.hit} engages inimigos em que foi atingido.`)
   // weapon skills: long stretches ready, and the same weapon's rhythm
   for (const s of b.slots) {
-    if (s.situational || s.held || s.idleS < (s.healing > s.damage ? 30 : 20)) continue
+    if (s.situational || s.idleS < (s.healing > s.damage ? 30 : 20)) continue
     const longest = s.idle.reduce((m, x) => (x[1] - x[0] > m[1] - m[0] ? x : m), [0, 0] as Span)
     const heals = s.healing > s.damage
     add(
       'warn',
       `${name(s)} ficou pronta e parada por trechos de 8 s ou mais ${heals ? 'enquanto os aliados tomavam muito dano' : 'em contato com o inimigo'}: ${s.idleS} s no total (maior ${Math.round(longest[1] - longest[0])} s, aos ${clock(longest[0])}).`,
       longest[0],
+      // the drop skill held for the call: idle only in a brawl
+      s.held ? 'brawl' : undefined,
     )
   }
   for (const s of b.slots) {
