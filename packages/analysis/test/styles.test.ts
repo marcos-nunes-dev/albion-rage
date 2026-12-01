@@ -231,4 +231,59 @@ describe('fight styles', () => {
     expect(near).toContainEqual(['E1', 20, 0])
     expect(near).toContainEqual(['E2', 10, 1])
   })
+
+  it('a small guild that barely fought does not make a fight mixed', () => {
+    // four of OURS drop together on a count; three of LATE poke a little, outside the drops
+    const ours: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+      [3, 'OURS'],
+      [4, 'OURS'],
+    ]
+    const events = brawlEvents(ours, 10_000, 90_000, 2000)
+    events.push(char(5, 'A5', 'LATE'), char(6, 'A6', 'LATE'), char(7, 'A7', 'LATE'))
+    for (const id of [5, 6, 7]) events.push(health(70_000 + id, id, 13, -500))
+    const drops = [20_000, 40_000, 60_000, 80_000]
+    for (const d of drops) for (let t = d; t < d + 1500; t += 100) for (const [id] of ours) events.push(health(t + id, id, 11, -2000))
+    const w = world(events, ['OURS', 'LATE'])
+    const s = fightStyles(
+      w,
+      drops.map((d) =>
+        drop(
+          w,
+          d,
+          d + 1500,
+          ours.map(([id]) => `A${id}`),
+        ),
+      ),
+    )
+    expect(s.detected).toBe('count')
+  })
+
+  it('a target healed only part of the way is saved after a while, and a much later death is not this low', () => {
+    const ours: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+      [3, 'OURS'],
+    ]
+    const events = [...brawlEvents(ours, 10_000, 100_000, 1000), hp(11)]
+    // E1 down to 20% at 30 s, healed to 50% at 32 s and stays there; dies at 90 s in another engage
+    events.push(health(30_000, 1, 11, -500, 200), health(32_000, 11, 11, 300, 500))
+    for (let t = 33_000; t < 89_000; t += 2000) events.push(health(t, 11, 11, 0, 500))
+    events.push(health(89_500, 1, 11, -480, 20), {
+      ...at(90_000),
+      type: 'death',
+      victim: 11,
+      killer: 1,
+      victimName: 'E1',
+      killerName: 'A1',
+    } as unknown as AlbionEvent)
+    const s = fightStyles(world(events), [])
+    const lows = s.brawl.near
+      .filter((n) => s.brawl.targets[n[0] as number]?.name === 'E1')
+      .map((n) => [Math.round(n[1] as number), n[2], n[3]])
+    expect(lows[0]).toEqual([expect.any(Number), 20, 0])
+    expect(lows.at(-1)?.[2]).toBe(1)
+    expect(lows.at(-1)?.[0]).toBeGreaterThan(80)
+  })
 })

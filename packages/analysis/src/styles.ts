@@ -69,11 +69,16 @@ const BRAWL_SHARE_FIGHT = 0.35
 const BRAWL_LIFT = 1.8
 /** Too little to tell. */
 const MIN_DEALERS = 3
+/** A guild decides its own style (in a mixed fight) only with this share of the side's damage. */
+const MIN_GROUP_SHARE = 0.15
 const MIN_DAMAGE = 20_000
 /** Near kill: under this health share, with our damage on the target in the WHO_MS before. */
 const LOW_HP = 0.3
 const RECOVERED_HP = 0.6
 const WHO_MS = 10_000
+/** A low ends as saved after this long above LOW_HP (healed partly, out of the fight); a death counts within DEATH_MS of the lowest point. */
+const LOW_MS = 15_000
+const DEATH_MS = 15_000
 
 const armorOf = (p: Player): Armor | null => {
   const chest = p.equipment[3]?.base ?? ''
@@ -142,14 +147,19 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
         ? 'brawl'
         : null
   const weak = dealers.length < MIN_DEALERS || total < MIN_DAMAGE
-  // A big fight can be both: a guild dropping on a count next to a guild brawling. Each guild with enough
-  // damage dealers is read on its own; two guilds reading opposite ways make the fight mixed.
+  // A big fight can be both: a guild dropping on a count next to a guild brawling. Each guild that really
+  // fought (enough dealers, enough damage, a real share of the side's) is read on its own, with the same
+  // rules as the fight (a count needs 2+ synced drops of its own); two guilds reading opposite ways make the
+  // fight mixed. A small guild that arrived late or barely fought does not decide anything.
   const guilds = new Map<string, Player[]>()
   for (const p of dealers) guilds.set(p.guild, [...(guilds.get(p.guild) ?? []), p])
   const guildStyle = new Map<string, 'count' | 'brawl' | null>()
   for (const [g, list] of guilds) {
     const dmg = damageTotal(list)
-    guildStyle.set(g, list.length >= MIN_DEALERS && dmg ? reads(dropTotal(list) / dmg) : null)
+    const names = new Set(list.map((p) => p.name))
+    const ownDrops = synced.filter((d) => [...d.users].some((n) => names.has(n))).length
+    const counts = list.length >= MIN_DEALERS && dmg >= MIN_DAMAGE && total > 0 && dmg / total >= MIN_GROUP_SHARE
+    guildStyle.set(g, counts ? (ownDrops < 2 ? 'brawl' : reads(dropTotal(list) / dmg)) : null)
   }
   const groupStyles = new Set([...guildStyle.values()].filter(Boolean))
   // in between (a count used now and then, a brawl with some synced bursts): the bigger half decides, and the
@@ -265,34 +275,52 @@ export function fightStyles(world: World, evaluated: PhaseEvaluation[]): StyleRe
   }
   const deadAt = new Map<string, number[]>()
   for (const m of world.marks) if (m.type === 'death' && m.victimName) deadAt.set(m.victimName, [...(deadAt.get(m.victimName) ?? []), m.t])
+  // our hits per target, in time order: who hit it in the seconds before its lowest point
+  const hitsOn = new Map<string, { t: number; ally: string }[]>()
+  for (const x of ourHits) {
+    const list = hitsOn.get(x.target.name) ?? []
+    list.push({ t: x.t, ally: x.ally })
+    hitsOn.set(x.target.name, list)
+  }
+  for (const list of hitsOn.values()) list.sort((a, b) => a.t - b.t)
   const record = (name: string, low: { t: number; pct: number }, outcome: number) => {
-    const target = targetIndex.get(name) as number
-    const who = [
-      ...new Set(ourHits.filter((x) => x.target.name === name && x.t <= low.t && x.t >= low.t - WHO_MS).map((x) => allyOf(x.ally))),
-    ]
-    if (who.length) near.push([target, Math.round((low.t - start) / 100) / 10, Math.round(low.pct * 100), outcome, ...who])
+    const list = hitsOn.get(name) ?? []
+    let lo = 0
+    let hi = list.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if ((list[mid] as { t: number }).t < low.t - WHO_MS) lo = mid + 1
+      else hi = mid
+    }
+    const who = new Set<number>()
+    for (let i = lo; i < list.length && (list[i] as { t: number }).t <= low.t; i++) who.add(allyOf((list[i] as { ally: string }).ally))
+    if (who.size)
+      near.push([targetIndex.get(name) as number, Math.round((low.t - start) / 100) / 10, Math.round(low.pct * 100), outcome, ...who])
   }
   for (const [name, list] of byTarget) {
     list.sort((a, b) => a.t - b.t)
     const deaths = deadAt.get(name) ?? []
+    // the death that ends a low: within DEATH_MS of its lowest point
+    const diedAfter = (low: { t: number }, until: number) => deaths.some((d) => d >= low.t && d <= Math.min(until, low.t + DEATH_MS))
     let low: { t: number; pct: number } | null = null
     for (const x of list) {
-      const since = low?.t
-      if (low && since != null && deaths.some((d) => d >= since && d <= x.t)) {
-        record(name, low, 1)
-        low = null
+      if (low) {
+        if (diedAfter(low, x.t)) {
+          record(name, low, 1)
+          low = null
+        } else if (x.pct >= RECOVERED_HP || (x.t - low.t > LOW_MS && x.pct >= LOW_HP)) {
+          // healed back, or out of danger for a while: saved
+          record(name, low, 0)
+          low = null
+        }
       }
       if (x.pct <= 0) continue
       if (!low) {
         if (x.pct < LOW_HP) low = { t: x.t, pct: x.pct }
-      } else if (x.pct < low.pct) low.pct = x.pct
-      else if (x.pct >= RECOVERED_HP) {
-        record(name, low, 0)
-        low = null
-      }
+      } else if (x.pct < low.pct) low = { t: x.t, pct: x.pct }
     }
-    const lastLow = low as { t: number; pct: number } | null
-    if (lastLow && deaths.some((d) => d >= lastLow.t)) record(name, lastLow, 1)
+    const last = low as { t: number; pct: number } | null
+    if (last && diedAfter(last, Number.POSITIVE_INFINITY)) record(name, last, 1)
   }
 
   return {
