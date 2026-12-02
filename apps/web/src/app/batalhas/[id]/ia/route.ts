@@ -8,6 +8,7 @@ import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath, slugify } from '../../../../lib/links'
 import { cachedHtml, textResponse } from '../../../../lib/report-response'
+import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -33,7 +34,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const url = new URL(request.url)
   const sides = sidesOf(data.sides)
   const side = pickSide(sides, url.searchParams.get('lado'))
-  const page = `${url.origin}${battlePath(id, guilds)}${sideQuery(sides, side)}`
+  // the address the visitor used: request.url is the server's own (0.0.0.0:8080 behind the proxy)
+  const page = `${await siteOrigin()}${battlePath(id, guilds)}${sideQuery(sides, side)}`
   const doc = await cachedHtml(`ia|${id}|${data.report_at}|${side?.key ?? ''}`, async () => {
     const report = await battleReport(id, side?.key)
     return report ? renderReportMarkdown(report, { title: side ? `${title} (visão de ${side.label})` : title, url: page }) : null
