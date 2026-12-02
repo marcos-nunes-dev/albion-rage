@@ -43,6 +43,28 @@ export interface BattleReport {
   battles: BattleSummary[]
   /** Display name (PT-BR) of every spell named in the report. Absent in older reports. */
   spellNames?: Record<string, string>
+  /**
+   * Set when more than one side recorded the fight: each recorded side gets its own report from all the
+   * recordings, "ours" being that side. Absent when only one side recorded (the usual case).
+   */
+  perspective?: Perspective
+}
+
+/** The side a report is written for, among every side that recorded the same fight. */
+export interface Perspective {
+  /** Key of this side (in links: ?lado=<key>). */
+  key: string
+  /** Its alliance (or guild) tag, e.g. "CURE". */
+  label: string
+  /** Every side that recorded, the default one (most people recording) first. */
+  sides: PerspectiveSide[]
+}
+
+export interface PerspectiveSide {
+  key: string
+  label: string
+  /** People (accounts) who recorded on this side. */
+  accounts: number
 }
 
 export interface BattleSummary {

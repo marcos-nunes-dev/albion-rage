@@ -167,5 +167,40 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       .eq('id', a)
     expect((await runOnce(db, gd, loadComps(), [a])).map((o) => o.sessionId)).toEqual([a])
     expect(await runOnce(db, gd, loadComps(), [a])).toEqual([])
-  }, 90_000)
+
+    // The other side recorded the same fight too (here: a RIVAIS session, another account): each side
+    // gets its own report from all the recordings, the side with more people recording by default.
+    const { data: rival } = await db.auth.admin.createUser({
+      email: `wk-rival-${run}@test.local`,
+      password: 'test-password-1',
+      email_confirm: true,
+    })
+    const d = await session({ comp_config: { ...compConfig, guilds: ['RIVAIS'] }, callers: [], caller: null, opened_by: rival.user?.id })
+    await upload(d, socador.recorder, socador.pcap)
+    await db.from('recordings').update({ user_id: rival.user?.id }).eq('session_id', d)
+    expect((await runOnce(db, gd, loadComps(), [d]))[0]).toMatchObject({ error: null, publicBattles: 1 })
+    const battleId = [...battles][0] as string
+    const twoSides = await rebuildBattles(db, gd, loadComps(), [battleId])
+    expect(twoSides[0]).toMatchObject({ error: null, copied: false })
+    expect(twoSides[0]?.sides).toBeGreaterThanOrEqual(2)
+    const { data: withSides } = await db.from('battles').select('sides').eq('id', battleId).single()
+    const sides = withSides?.sides as { key: string; label: string; sessions: string[]; players: string[] }[]
+    expect(sides[0]).toMatchObject({ key: 'sliced', label: 'SLICED' })
+    const rivais = sides.find((s) => s.key === 'rivais')
+    expect(rivais).toMatchObject({ label: 'RIVAIS', sessions: [d] })
+    expect(rivais?.players).toContain('Inimigo01')
+    expect(rivais?.players).not.toContain('Caller')
+    const ours = await readReportFile<BattleReport>(db, 'battles', battleId)
+    const theirs = await readReportFile<BattleReport>(db, 'battles', `${battleId}.side-rivais`)
+    expect(ours?.perspective).toMatchObject({ key: 'sliced', label: 'SLICED' })
+    expect(theirs?.perspective).toMatchObject({ key: 'rivais', label: 'RIVAIS' })
+    expect(theirs?.perspective?.sides.map((s) => s.key)).toEqual(sides.map((s) => s.key))
+    const friendly = (r: BattleReport | null, name: string) => r?.battles[0]?.players.find((p) => p.name === name)?.friendly
+    expect([friendly(ours, 'Caller'), friendly(ours, 'Inimigo01')]).toEqual([true, false])
+    expect([friendly(theirs, 'Caller'), friendly(theirs, 'Inimigo01')]).toEqual([false, true])
+    // the same fight read from both sides: same people, same falls
+    const deaths = (r: BattleReport | null) => r?.battles[0]?.players.reduce((n, p) => n + p.metrics.deaths, 0)
+    expect(deaths(theirs)).toBe(deaths(ours))
+    expect(theirs?.battles[0]?.players).toHaveLength(ours?.battles[0]?.players.length as number)
+  }, 120_000)
 })
