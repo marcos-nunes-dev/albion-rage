@@ -17,3 +17,16 @@ Data that differs from the site
 Tooling notes (Windows)
 - `tools/stills.mjs --sheet` calls `python3`, which is not the venv: build sheets with `.venv/Scripts/python`.
 - `detect-beats.py` may segfault in librosa's numba cache: set `NUMBA_CACHE_DIR` to a fresh folder.
+
+## Wave 1 (2026-12-02): full build after the approved checkpoint
+
+Copy changes from the approved script (owner can veto; each is the data's truth on screen)
+- Scene 4: "Cada drop: quem soltou, quem atrasou, quem errou." became "Cada drop." with a slot roll "quem soltou." / "quem errou.": the line did not fit one line at the film's size, and the phase shown (01) has a miss (Socador, 39.5 m) but nobody late. No demo phase has both.
+- Scene 6: "Cada jogador: skill parada, presença, mortes." became "Cada jogador." with "drops certos." / "pontos fortes." / "pontos de atenção.": the captured dialog (Rotten) shows those; he had no idle skill.
+- Scene 7: "Dano contra a cura deles." became "A luta inteira, segundo a segundo." on the Ritmo da luta chart: the demo fight has no enemy healing ("sem cura deles").
+
+Data that differs from the site
+- Phase 01, row 6 (Golemzin): the report shows the raw id "SHAPESHIFT" with a broken icon; the film shows "Transformação" (the game's name for it).
+
+Measured, not watched
+- check-copy: 98 words, 2.75 words/s, 0 tells. Nobody has watched the film or heard it against the track.

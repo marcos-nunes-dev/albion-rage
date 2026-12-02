@@ -74,6 +74,13 @@ const SCENE_ENDS = {
   hook: backbeatFrame(3),
   killboard: backbeatFrame(8),
   report: backbeatFrame(12),
+  // the product, one moment per scene (the lift, beat 32, falls inside drops)
+  drops: backbeatFrame(17),
+  death: backbeatFrame(21),
+  player: backbeatFrame(25),
+  rhythm: backbeatFrame(28),
+  // the close: the logo lands on the swell at beat 60
+  close: backbeatFrame(33),
 };
 
 export type SceneName = keyof typeof SCENE_ENDS;

@@ -23,18 +23,20 @@ Calm, confident, dark, in Linear's grammar (`references/linear-breakdown.md`). A
 - **Signature move (one): "A luta entra em foco".** Scenes 1 to 3: the report tilted about 30 degrees and defocused, every player row of the fight streaming past (the demo has 34; chaos, no accent); a rack focus lands on the one row where the fight turned and it takes the first accent; the plane rotates to frontal, focus opens, the rows re-flow into the report's real summary and the tone steps up. Happens once.
 - **Pacing:** 8 to 10 cuts in 35 s, average shot 3.5 to 4.5 s, shortest 1 s (inserts only); hook fast, the signature slow, proof at 2 to 4 s per report moment, close slow with the logo held 2 s or more. Most beats are empty.
 
-## Script and scenes (DRAFT - every line is a placeholder until the checkpoint)
+## Script and scenes (checkpoint approved 2026-12-02; scenes 4-8 built after it)
 
 | # | About | On screen (exact words) | What moves | Transition out |
 |---|---|---|---|---|
 | 1 | 0-3.7 s (backbeat 3) | "A luta acabou." | SIGNATURE stage 1: the report tilted about 30 degrees and defocused, the fight's player rows streaming; the line blur-resolves | hard cut (new drifting angle) |
 | 2 | 3.7-9.0 s (backbeat 8) | "O killboard diz quem morreu." then "Não diz por quê." | another angle of the same surface; stage 2: rack focus onto the one row where the fight turned (first accent) | the plane starts turning |
 | 3 | 9.0-13.3 s (backbeat 12) | "Um relatório por luta." | stage 3: the plane turns frontal, focus opens, rows re-flow into the report header (demo: SLICED 2 x 0 RIVAIS, KPIs), tone steps up | scroll push-through |
-| 4 | 12-17 s | drop card: who used, late, missed; "Cada drop: quem soltou, quem atrasou, quem errou." | the drop's skill-by-skill rows land on beats, a rack focus lands on the late row (accent) | scroll push-through |
-| 5 | 17-22 s | death card + the 15 s before; "Cada morte, com os 15 s antes." | the event rows stream in like the report renders them | scroll push-through |
-| 6 | 22-27 s | player view: idle skill, presence; "Cada jogador: skill parada, presença, mortes." | the player's skill timeline draws in, one idle band takes the accent | hard cut |
-| 7 | 27-31 s | Brawl: damage x their healing; "Dano contra a cura deles." | the two numbers count up on beats | pull-out |
-| 8 | 31-36 s | "Agora você sabe por quê."; logo; "albionrage.com" | the whole frame blurs out, the line resolves, then the logo; held 2 s+ | end |
+| 4 | 13.3-18.6 s (backbeat 17) | "Cada drop." + slot "quem soltou." then "quem errou." | phase 01's "Ordem em que as skills caíram" rows arrive; on the lift (beat 32, 17.0 s) the focus narrows onto Socador "errou · 39.5 m" (accent) | hard cut |
+| 5 | 18.6-22.8 s (backbeat 21) | "Cada morte,
+com os 15 s antes." | kill card "Inimigo01 abatido por Danado": facts, then "O que aconteceu, em ordem" from -10,2 s to -0,2 s | hard cut |
+| 6 | 22.8-27.1 s (backbeat 25) | "Cada jogador." + slot "drops certos." / "pontos fortes." / "pontos de atenção." | the player dialog (Rotten) lands on the swell (beat 44); a focus band walks the three regions | hard cut |
+| 7 | 27.1-30.3 s (backbeat 28) | "A luta inteira,
+segundo a segundo." | the Ritmo da luta chart draws left to right | hard cut |
+| 8 | 30.3-35.6 s (backbeat 33) | "Agora você sabe por quê."; logo "Albion Rage"; "albionrage.com" | the line resolves and leaves; the logo lands on the swell (beat 60, 31.9 s); fade out | end |
 
 About 50 on-screen words in the headlines plus 15 to 25 per product card: within the 4 words a second budget.
 
