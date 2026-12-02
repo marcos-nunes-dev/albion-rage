@@ -10,6 +10,7 @@
   "include": ["src", "test", "next.config.ts"],
   "references": [
     { "path": "../../packages/brand" },
+    { "path": "../../packages/i18n" },
     { "path": "../../packages/analysis" },
     { "path": "../../packages/report" },
     { "path": "../../packages/server" }

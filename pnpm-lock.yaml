@@ -105,6 +105,9 @@ importers:
       '@ang/game-data':
         specifier: workspace:*
         version: link:../../packages/game-data
+      '@ang/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@ang/report':
         specifier: workspace:*
         version: link:../../packages/report
@@ -190,6 +193,8 @@ importers:
 
   packages/game-data: {}
 
+  packages/i18n: {}
+
   packages/protocol: {}
 
   packages/report:
@@ -200,6 +205,9 @@ importers:
       '@ang/brand':
         specifier: workspace:*
         version: link:../brand
+      '@ang/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       echarts:
         specifier: ^6.1.0
         version: 6.1.0

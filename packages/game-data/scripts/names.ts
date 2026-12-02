@@ -7,9 +7,11 @@ import { join } from 'node:path'
 import {
   CLUSTER_NAMES_FILE,
   GENERATED_DIR,
+  ITEM_NAMES_EN_FILE,
   ITEM_NAMES_FILE,
   NAMES_DIR,
   SPELL_AREAS_FILE,
+  SPELL_NAMES_EN_FILE,
   SPELL_NAMES_FILE,
   SPELL_REACH_FILE,
   SPELL_SHAPES_FILE,
@@ -34,12 +36,16 @@ async function main(): Promise<void> {
   // <tu tuid="@SPELLS_NAME"> ... <tuv xml:lang="PT-BR"><seg>Nome</seg></tuv> ... </tu>
   const UNIT = /<tu tuid="@SPELLS_([A-Z0-9_]+)">([\s\S]*?)<\/tu>/g
   const PT = /<tuv xml:lang="PT-BR">\s*<seg>([\s\S]*?)<\/seg>/
+  const EN = /<tuv xml:lang="EN-US">\s*<seg>([\s\S]*?)<\/seg>/
   const names: Record<string, string> = {}
+  const namesEn: Record<string, string> = {}
   for (let m = UNIT.exec(xml); m; m = UNIT.exec(xml)) {
     const [, key = '', body = ''] = m
     if (key.endsWith('_DESC')) continue
     const name = PT.exec(body)?.[1]?.trim()
     if (name) names[key] = decode(name)
+    const en = EN.exec(body)?.[1]?.trim()
+    if (en) namesEn[key] = decode(en)
   }
   // A spell whose name is another's (namelocatag="@SPELLS_GROUNDFREEZE" on SHATTER_Q) takes that one
   const spellsXml = join(GENERATED_DIR, 'raw', 'spells.xml')
@@ -50,6 +56,8 @@ async function main(): Promise<void> {
       const [, spell = '', key = ''] = m
       const name = names[key]
       if (!names[spell] && name) names[spell] = name
+      const en = namesEn[key]
+      if (!namesEn[spell] && en) namesEn[spell] = en
     }
   }
   mkdirSync(NAMES_DIR, { recursive: true })
@@ -105,20 +113,39 @@ async function main(): Promise<void> {
   const sorted = Object.fromEntries(Object.entries(names).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(join(NAMES_DIR, SPELL_NAMES_FILE), `${JSON.stringify(sorted, null, 1)}\n`)
   console.log(`OK: ${Object.keys(sorted).length} nomes de spells em PT-BR.`)
+  const sortedEn = Object.fromEntries(Object.entries(namesEn).sort(([a], [b]) => a.localeCompare(b)))
+  writeFileSync(
+    join(NAMES_DIR, SPELL_NAMES_EN_FILE),
+    `${JSON.stringify(sortedEn, null, 1)}
+`,
+  )
+  console.log(`OK: ${Object.keys(sortedEn).length} nomes de spells em EN-US.`)
 
   // Items by base name (no tier): "Queda Santa do Ancião" (T8) -> "Queda Santa"
   const ITEM = /<tu tuid="@ITEMS_T[1-8]_([A-Z0-9_]+)">([\s\S]*?)<\/tu>/g
   const TIER = / d[oa] (Iniciante|Novato|Aprendiz|Adepto|Perito|Mestre|Grão-mestre|Ancião)$/
+  // English: "Elder's Holy Staff" -> "Holy Staff"
+  const TIER_EN = /^(Beginner's|Novice's|Journeyman's|Adept's|Expert's|Master's|Grandmaster's|Elder's) /
   const items: Record<string, string> = {}
+  const itemsEn: Record<string, string> = {}
   for (let m = ITEM.exec(xml); m; m = ITEM.exec(xml)) {
     const [, base = '', body = ''] = m
-    if (items[base] || base.endsWith('_DESC')) continue
+    if (base.endsWith('_DESC')) continue
     const name = PT.exec(body)?.[1]?.trim()
-    if (name) items[base] = decode(name).replace(TIER, '')
+    if (name && !items[base]) items[base] = decode(name).replace(TIER, '')
+    const en = EN.exec(body)?.[1]?.trim()
+    if (en && !itemsEn[base]) itemsEn[base] = decode(en).replace(TIER_EN, '')
   }
   const sortedItems = Object.fromEntries(Object.entries(items).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(join(NAMES_DIR, ITEM_NAMES_FILE), `${JSON.stringify(sortedItems, null, 1)}\n`)
   console.log(`OK: ${Object.keys(sortedItems).length} nomes de itens em PT-BR.`)
+  const sortedItemsEn = Object.fromEntries(Object.entries(itemsEn).sort(([a], [b]) => a.localeCompare(b)))
+  writeFileSync(
+    join(NAMES_DIR, ITEM_NAMES_EN_FILE),
+    `${JSON.stringify(sortedItemsEn, null, 1)}
+`,
+  )
+  console.log(`OK: ${Object.keys(sortedItemsEn).length} nomes de itens em EN-US.`)
 
   // Map names by cluster id (the game shows them in English in every language)
   const worldFile = join(GENERATED_DIR, 'raw', 'world.xml')

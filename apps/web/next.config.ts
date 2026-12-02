@@ -4,6 +4,7 @@ const config: NextConfig = {
   // Workspace packages ship TypeScript sources.
   transpilePackages: [
     '@ang/brand',
+    '@ang/i18n',
     '@ang/report',
     '@ang/analysis',
     '@ang/albion',
