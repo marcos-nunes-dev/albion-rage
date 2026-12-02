@@ -150,6 +150,23 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect((await admin.from('recordings').select('id').eq('session_id', id)).data).toHaveLength(1)
     await expect(upload(users.stranger)).rejects.toBeInstanceOf(ServerError)
     await expect(upload(users.caller, users.member.id)).rejects.toBeInstanceOf(ServerError)
+
+    // the 24 h purge marks a recording without making it look new (that would re-analyze its session
+    // without the files); a real re-upload brings it back
+    const row = async () =>
+      (await admin.from('recordings').select('id, uploaded_at, purged_at').eq('session_id', id).single()).data as {
+        id: string
+        uploaded_at: string
+        purged_at: string | null
+      }
+    const before = await row()
+    const session = async () => (await admin.from('sessions').select('last_upload_at').eq('id', id).single()).data?.last_upload_at
+    const lastUpload = await session()
+    await admin.from('recordings').update({ purged_at: new Date().toISOString() }).eq('id', before.id)
+    expect(await row()).toMatchObject({ uploaded_at: before.uploaded_at, purged_at: expect.any(String) })
+    expect(await session()).toBe(lastUpload)
+    await upload(users.member)
+    expect((await row()).purged_at).toBeNull()
   })
 
   it('protected session: password to join and to see the report; caller password deletes (soft)', async () => {

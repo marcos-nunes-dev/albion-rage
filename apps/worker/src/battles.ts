@@ -8,6 +8,14 @@ import { type BattleReport, type GuildLine, isRealBattle, type PublicBattleSumma
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+/**
+ * Recordings stay whole on the server this long after their upload, and a battle takes new sessions
+ * this long after it was created (the user's decision, 2026-12-02): time for everyone in the fight to
+ * upload and to reprocess after a bug fix. Then the files go (purgeRecordings) and the battle freezes.
+ * The database functions (link_fight, claim_*) hold the same 24 h.
+ */
+export const FREEZE_MS = 24 * 3600_000
+
 /** Re-links a session's fights to battles (after each analysis of the session). */
 export async function linkBattles(db: SupabaseClient, sessionId: string, report: BattleReport): Promise<string[]> {
   // battles this session was in before: their line must lose it if the session moved
@@ -33,12 +41,15 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
       p_fight: fightLine(b),
       p_prefer: mine,
     })
-    if (error || !battleId) throw new Error(error?.message ?? 'link_fight sem batalha')
-    touched.push(battleId as string)
+    if (error) throw new Error(error.message)
+    // null: its battle froze (24 h after it was created) without this session: a late upload, ignored
+    if (battleId) touched.push(battleId as string)
   }
   const previous = new Set((before ?? []).map((r) => r.battle_id as string))
   const changed = [...touched.filter((id) => !previous.has(id)), ...[...previous].filter((id) => !touched.includes(id))]
-  if (changed.length) await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed)
+  // a frozen battle (FREEZE_MS after it was created) keeps its report and checks: it is never rebuilt
+  const live = new Date(Date.now() - FREEZE_MS).toISOString()
+  if (changed.length) await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed).gt('created_at', live)
   // new deaths to look up on the killboard: an unconfirmed battle starts its checks over
   if (changed.length)
     await db
@@ -46,6 +57,7 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
       .update({ listed: true, verify_tries: 0, verify_at: new Date().toISOString() })
       .in('id', changed)
       .is('verified_at', null)
+      .gt('created_at', live)
   for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
   return touched
 }
@@ -188,4 +200,33 @@ export async function refreshAfterDeletes(db: SupabaseClient): Promise<number> {
   )
   for (const id of stale) await refreshSummary(db, id)
   return stale.size
+}
+
+/**
+ * Removes from storage the recordings uploaded more than FREEZE_MS ago (their battles froze), 100 at
+ * a time (their ids go in the request's address); the row stays, marked purged_at. The reports keep
+ * everything the site shows, and each player keeps the full recording on their PC.
+ */
+export async function purgeRecordings(db: SupabaseClient, batch = 100): Promise<number> {
+  const before = new Date(Date.now() - FREEZE_MS).toISOString()
+  const { data, error } = await db
+    .from('recordings')
+    .select('id, storage_path')
+    .is('purged_at', null)
+    .lt('uploaded_at', before)
+    .limit(batch)
+  if (error) throw new Error(error.message)
+  const rows = (data ?? []) as { id: string; storage_path: string }[]
+  if (!rows.length) return 0
+  const { error: removeError } = await db.storage.from('recordings').remove(rows.map((r) => r.storage_path))
+  if (removeError) throw new Error(removeError.message)
+  const { error: markError } = await db
+    .from('recordings')
+    .update({ purged_at: new Date().toISOString() })
+    .in(
+      'id',
+      rows.map((r) => r.id),
+    )
+  if (markError) throw new Error(markError.message)
+  return rows.length
 }

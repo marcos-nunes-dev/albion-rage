@@ -73,6 +73,16 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     // same fight (here the second recorder alone, without calls). C: protected.
     const [caller, socador] = buildSimFightCaptures(gd)
     if (!caller || !socador) throw new Error('sim')
+    // earlier runs' battle of this synthetic fight (always the same date) would count as frozen 24 h
+    // after it was created; in real life a fight's battle is created when it is first uploaded
+    const sim = recordPcap(caller.pcap, gd).segments[0]
+    if (sim)
+      await db
+        .from('battles')
+        .update({ created_at: new Date().toISOString() })
+        .eq('cluster', sim.meta.cluster)
+        .lte('start_at', new Date(sim.meta.end + 3_600_000).toISOString())
+        .gte('end_at', new Date(sim.meta.start - 3_600_000).toISOString())
     const a = await session({})
     await upload(a, caller.recorder, caller.pcap)
     await upload(a, socador.recorder, socador.pcap)

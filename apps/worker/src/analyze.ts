@@ -251,6 +251,8 @@ export interface RecordingRow {
   cluster: string | null
   start_at: string
   end_at: string
+  /** The file was removed from storage (24 h after its upload): only the row is left. */
+  purged_at?: string | null
 }
 
 /**
@@ -278,7 +280,7 @@ export async function recordingRows(
   for (let from = 0; ; from += PAGE) {
     let query = db
       .from('recordings')
-      .select('storage_path, uploaded_at, session_id, user_id, cluster, start_at, end_at')
+      .select('storage_path, uploaded_at, session_id, user_id, cluster, start_at, end_at, purged_at')
       .in('session_id', sessionIds)
     if (fight) {
       query = query.lte('start_at', fight.to).gte('end_at', fight.from)
@@ -341,9 +343,10 @@ export async function readRows(
   let budgetLeft = FULL_EVENTS
   const read = await mapLimit(rows, DOWNLOADS_AT_ONCE, async (row) => {
     // a row points only into its own session/user folder (the database checks it too)
-    const bytes = row.storage_path.startsWith(`${row.session_id}/${row.user_id}/`)
-      ? await download(db, row.storage_path, row.uploaded_at)
-      : null
+    const bytes =
+      !row.purged_at && row.storage_path.startsWith(`${row.session_id}/${row.user_id}/`)
+        ? await download(db, row.storage_path, row.uploaded_at)
+        : null
     const parsed = bytes ? readSegment(bytes, gd) : null
     if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0 }
     const events = parsed.segment.events.length
