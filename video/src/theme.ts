@@ -1,28 +1,36 @@
 // theme.ts - brand tokens: colors, fonts, canvas size.
 //
-// Every value in `colors` and `fonts` is a PLACEHOLDER. Replace them with the
-// product's real brand before the first render. Components read these tokens
-// and never hard-code a hex value, so the whole film re-skins from this file.
+// Albion Rage's brand (packages/brand) and the report's own data colors. Components
+// read these tokens and never hard-code a hex value, so the whole film re-skins here.
 // If you change a font family here, change the matching loadFont() in Root.tsx.
 
 export const colors = {
-  accent: "#4F46E5", // primary brand color: buttons, cursor, highlights
-  accentSoft: "rgba(79, 70, 229, 0.2)", // translucent accent for ambient shapes
-  onAccent: "#FFFFFF", // text and icons sitting on the accent color
-  background: "#F7F7F5", // default scene background
-  surface: "#FFFFFF", // cards and panels
-  ink: "#111827", // headings and dark blocks
-  inkSoft: "#374151", // second stop of dark gradients
-  inkMuted: "#6B7280", // body copy and labels
-  border: "rgba(17, 24, 39, 0.08)",
-  shadowTint: "rgba(79, 70, 229, 0.25)", // colored offset shadow under cards and the cursor
+  accent: "#f5003d", // brand red: the one thing per frame that matters, the CTA
+  accentSoft: "rgba(245, 0, 61, 0.18)",
+  onAccent: "#ffffff",
+  background: "#0e1015", // the ink field the whole film shares
+  bg1: "#13161c",
+  surface: "#181b22", // the report's panels
+  surface2: "#1f232b",
+  surface3: "#2a2e37",
+  ink: "#f3f4f6", // headings (light on the dark field)
+  inkSoft: "#b0b3ba",
+  inkMuted: "#7d818b",
+  inkFaint: "#575b64",
+  border: "#2c3039",
+  borderSoft: "#22262e",
+  shadowTint: "rgba(0, 0, 0, 0.45)",
+  // the report's data colors
+  turq: "#2ee6d6", // us, good
+  red: "#ff5a3c", // them, damage taken
+  gold: "#f6c46a", // warning, late
+  blue: "#3ea6ff", // damage dealt
 } as const;
 
 export const fonts = {
-  display: "Plus Jakarta Sans, system-ui, sans-serif",
-  editorial: "Roboto Slab, Georgia, serif",
-  ui: "Inter, system-ui, sans-serif",
-  mono: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  display: "Saira, system-ui, sans-serif",
+  ui: "Figtree, system-ui, sans-serif",
+  mono: "JetBrains Mono, ui-monospace, Menlo, monospace",
 } as const;
 
 // 16:9 master, and the 9:16 size used by the optional vertical master.

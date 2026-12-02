@@ -1,6 +1,7 @@
-node_modules/
-out/
+.DS_Store
 .env
 .env.local
-.DS_Store
 .venv/
+node_modules/
+out/
+public/music-candidates/
