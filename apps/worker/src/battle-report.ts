@@ -94,6 +94,14 @@ export interface BattleSide {
 }
 
 type Tagged = { name: string; guild: string; alliance: string }
+/** Sessions of one side; `players`: its players as a reading of all the recordings had them (a merged side). */
+type Group = { items: LinkedSession[]; side: Set<string>; players?: Tagged[] }
+
+/** Another side's players are mostly friends in this side's reading: they are the same side. */
+export function sameSide(players: { name: string }[], friends: Set<string>): boolean {
+  if (!players.length) return false
+  return players.filter((p) => friends.has(p.name.toLowerCase())).length * 2 >= players.length
+}
 
 /** The friendly players of a side's sessions, once each. */
 function friendlyOf(items: LinkedSession[]): Tagged[] {
@@ -236,22 +244,11 @@ export async function buildBattleReport(
       )
     const accountsOf = (items: LinkedSession[]) =>
       new Set((uploaders ?? []).filter((u) => items.some((i) => i.id === u.session_id)).map((u) => u.user_id as string)).size
-    const groups = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.fight) }))).sort(
-      (a, b) =>
-        accountsOf(b.items) - accountsOf(a.items) ||
-        b.items.length - a.items.length ||
-        Math.min(...a.items.map((s) => Date.parse(s.openedAt))) - Math.min(...b.items.map((s) => Date.parse(s.openedAt))),
-    )
-    // names and link keys first: every side's report lists all of them
-    const labels = uniqueLabels(groups.map((g) => sideLabel(friendlyOf(g.items))))
-    const taken = new Set<string>()
-    const sides: BattleSide[] = groups.map((g, i) => ({
-      key: sideKey(labels[i] as string, taken),
-      label: labels[i] as string,
-      accounts: accountsOf(g.items),
-      sessions: g.items.map((s) => s.id),
-      players: [],
-    }))
+    const byWeight = (a: Group, b: Group) =>
+      accountsOf(b.items) - accountsOf(a.items) ||
+      b.items.length - a.items.length ||
+      Math.min(...a.items.map((s) => Date.parse(s.openedAt))) - Math.min(...b.items.map((s) => Date.parse(s.openedAt)))
+    let groups: Group[] = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.fight) }))).sort(byWeight)
 
     const margin = 5 * 60_000
     const { segments } = await loadSegments(
@@ -271,9 +268,8 @@ export async function buildBattleReport(
     const end = Date.parse(battle?.end_at as string)
     const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
 
-    const multi = groups.length > 1
-    for (const [i, group] of groups.entries()) {
-      const side = sides[i] as BattleSide
+    // One side's reading of the fight, from all the recordings.
+    const read = (group: Group) => {
       const others = groups.filter((g) => g !== group).flatMap((g) => g.items)
       // The comp of this side's biggest session; its guilds/alliances become "ours" for the whole fight
       // (the other sides' recorders are in the same data and must stay enemies).
@@ -295,24 +291,62 @@ export async function buildBattleReport(
       const fight = report.battles
         .filter((b) => (battle?.cluster == null || b.cluster === battle.cluster) && overlap(b) > -120_000)
         .sort((a, b) => overlap(b) - overlap(a))[0]
-      side.players = fight?.players.filter((p) => p.friendly).map((p) => p.name) ?? []
-      const consolidated: BattleReport = { ...report, battles: fight ? [fight] : [] }
-      if (multi)
-        consolidated.perspective = {
-          key: side.key,
-          label: side.label,
-          sides: sides.map((s) => ({ key: s.key, label: s.label, accounts: s.accounts })),
+      return { report, fight, keys }
+    }
+
+    // Two "sides" that are one (allied guilds that each recorded, a recorder without a guild): a side's
+    // reading of all the recordings takes the other's players as friends (they heal each other, never
+    // hurt each other). They become one side and are read again: never a report calling an ally the enemy.
+    // Each merge leaves one side fewer: it ends.
+    let sides: BattleSide[] = []
+    for (let settled = false; !settled; ) {
+      settled = true
+      // names and link keys first: every side's report lists all of them
+      const labels = uniqueLabels(groups.map((g) => sideLabel(g.players ?? friendlyOf(g.items))))
+      const taken = new Set<string>()
+      sides = groups.map((g, i) => ({
+        key: sideKey(labels[i] as string, taken),
+        label: labels[i] as string,
+        accounts: accountsOf(g.items),
+        sessions: g.items.map((s) => s.id),
+        players: [],
+      }))
+      const multi = groups.length > 1
+      for (const [i, group] of groups.entries()) {
+        const side = sides[i] as BattleSide
+        const { report, fight, keys } = read(group)
+        const friends = new Set(fight?.players.filter((p) => p.friendly).map((p) => p.name.toLowerCase()) ?? [])
+        const allies = groups.filter((g) => g !== group && sameSide(friendlyOf(g.items), friends))
+        if (allies.length) {
+          const merged: Group = {
+            items: [group, ...allies].flatMap((g) => g.items),
+            side: new Set([group, ...allies].flatMap((g) => [...g.side])),
+            // named by this reading (the sessions' own lines may tag the same people differently)
+            players: fight?.players.filter((p) => p.friendly) ?? [],
+          }
+          groups = [merged, ...groups.filter((g) => g !== group && !allies.includes(g))].sort(byWeight)
+          settled = false
+          break
         }
-      // the default side's report at the battle's own file (what older links and the previews read)
-      await saveReportFile(db, 'battles', i === 0 ? battleId : sideFile(battleId, side.key), consolidated)
-      if (i === 0) {
-        outcome.side = keys.map((k) => k.slice(2))
-        outcome.recordings = segments.length
+        side.players = fight?.players.filter((p) => p.friendly).map((p) => p.name) ?? []
+        const consolidated: BattleReport = { ...report, battles: fight ? [fight] : [] }
+        if (multi)
+          consolidated.perspective = {
+            key: side.key,
+            label: side.label,
+            sides: sides.map((s) => ({ key: s.key, label: s.label, accounts: s.accounts })),
+          }
+        // the default side's report at the battle's own file (what older links and the previews read)
+        await saveReportFile(db, 'battles', i === 0 ? battleId : sideFile(battleId, side.key), consolidated)
+        if (i === 0) {
+          outcome.side = keys.map((k) => k.slice(2))
+          outcome.recordings = segments.length
+        }
       }
     }
     outcome.sessions = open.length
     outcome.sides = sides.length
-    await markSaved(db, battleId, multi ? sides : [])
+    await markSaved(db, battleId, sides.length > 1 ? sides : [])
   } catch (error) {
     outcome.error = (error as Error).message
     const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
