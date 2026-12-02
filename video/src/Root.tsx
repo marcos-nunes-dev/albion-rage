@@ -1,8 +1,8 @@
 // Root - registers the master composition and one debug composition per scene.
 
-import { loadFont as loadUi } from "@remotion/google-fonts/Inter";
-import { loadFont as loadDisplay } from "@remotion/google-fonts/PlusJakartaSans";
-import { loadFont as loadEditorial } from "@remotion/google-fonts/RobotoSlab";
+import { loadFont as loadUi } from "@remotion/google-fonts/Figtree";
+import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
+import { loadFont as loadDisplay } from "@remotion/google-fonts/Saira";
 import { Composition } from "remotion";
 import { Master } from "./Master";
 import { ExampleScene } from "./scenes/ExampleScene";
@@ -10,13 +10,12 @@ import { SubClock } from "./SubClock";
 import { canvas } from "./theme";
 import { FPS, SCENES, TOTAL_FRAMES } from "./timing";
 
-// Placeholder fonts: load the brand's families here and name them in theme.ts.
-// Naming the weights and the "latin" subset keeps this to a few requests; left
-// out, every weight of every subset is fetched and the render can time out.
-loadDisplay("normal", { weights: ["600", "700", "800"], subsets: ["latin"] });
-loadUi("normal", { weights: ["400", "500", "600", "700"], subsets: ["latin"] });
-// Roboto Slab ships no italic. Load "normal" and set fontStyle: "italic" where it is used.
-loadEditorial("normal", { weights: ["400", "500", "600"], subsets: ["latin"] });
+// The brand's families (packages/brand): Saira for display, Figtree for the report's UI,
+// JetBrains Mono for numbers. Naming the weights and the "latin" subset keeps this to a
+// few requests; left out, every weight of every subset is fetched and the render can time out.
+loadDisplay("normal", { weights: ["500", "600", "700", "800"], subsets: ["latin", "latin-ext"] });
+loadUi("normal", { weights: ["400", "500", "600", "700"], subsets: ["latin", "latin-ext"] });
+loadMono("normal", { weights: ["500", "700"], subsets: ["latin"] });
 
 /** The film with no sound, on the shutter's clock. tools/mb renders this for real motion blur. */
 const MasterSub: React.FC<{ times: number[] | null }> = ({ times }) => (

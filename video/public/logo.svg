@@ -1,0 +1,5 @@
+<svg width="512" height="512" viewBox="0 0 32 32" role="img" aria-label="Albion Rage" xmlns="http://www.w3.org/2000/svg">
+  <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff2b5e"/><stop offset="1" stop-color="#c8002f"/></linearGradient></defs>
+  <path d="M16 1.5 29 9v14l-13 7.5L3 23V9Z" fill="url(#rg)"/>
+  <path d="M19.8 6.5 9.2 19.2h6.1l-3.1 6.3 10.6-12.7h-6.1Z" fill="#0e1015"/>
+</svg>
