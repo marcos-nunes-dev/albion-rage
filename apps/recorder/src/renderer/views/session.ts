@@ -47,13 +47,17 @@ function signIn({ s }: Ctx): string {
   </div>`
 }
 
+/** The game names our character only on entering a map: an app opened after the game has to wait for it. */
+const CHAR_PENDING =
+  'O app abriu com o jogo já rodando e ainda não sabe qual é o seu personagem. Troque de mapa (passe por um portal, entre numa casa ou ilha) ou relogue o personagem e o botão libera.'
+
 export function youCard({ s }: Ctx): string {
   const cap = s.capture
   const st = CAPTURE_STATUS[cap.status] ?? { label: cap.status, hint: '', tone: 'warn' as const }
   const who = cap.character
   const note =
     st.hint ||
-    (!who && cap.status === 'recording' ? 'Troque de mapa (ou relogue) para o app detectar seu personagem.' : '') ||
+    (!who && cap.status === 'recording' ? CHAR_PENDING : '') ||
     (cap.helper === 'searching' ? 'Procurando o tráfego do jogo nas placas de rede…' : '')
   return card(
     `<div class="you-name">${who ? esc(who.name) : '<span class="muted">personagem não detectado</span>'}</div>
@@ -63,7 +67,7 @@ export function youCard({ s }: Ctx): string {
       ['Mapa', cap.cluster ? esc(cap.clusterName ?? cap.cluster) : '—'],
       ['Pacotes', cap.packets.toLocaleString('pt-BR')],
     ])}
-    ${when(note, () => hint(esc(note), cap.status === 'recording' ? 'muted' : 'warn'))}
+    ${when(note, () => hint(esc(note), cap.status === 'recording' && who ? 'muted' : 'warn'))}
     ${when(cap.error && cap.status !== 'recording', () => hint(esc(cap.error), 'bad'))}`,
     { cls: 'you', eyebrow: 'Você' },
   )
@@ -109,7 +113,12 @@ function openCard(c: Ctx): string {
         </div>
       </details>
       <div class="actions">${button({ act: 'open', label: 'Abrir sessão', variant: 'primary', icon: 'bolt', disabled: noChar })}</div>
-      ${when(noChar, () => hint('Entre no jogo: a sessão fica no nome do seu personagem.', 'warn'))}
+      ${when(noChar, () =>
+        hint(
+          s.capture.status === 'recording' ? CHAR_PENDING : 'Entre no jogo: a sessão fica no nome do seu personagem.',
+          'warn',
+        ),
+      )}
     </form>`,
     { eyebrow: 'Gravar com o grupo', title: 'Abrir sessão', cls: 'enter' },
   )
