@@ -1683,13 +1683,12 @@ export const CLIENT_JS = String.raw`
       targets: busy.reduce((n, m) => n + m.size, 0) / busy.length,
       top: busy.reduce((n, m) => { const v = [...m.values()]; return n + Math.max(...v) / v.reduce((a, b) => a + b, 0); }, 0) / busy.length,
     } : null;
-    // their side's healing (every enemy) and the group's damage taken, per slice, from the players' series
-    const enemyHeal = new Map(), healerHeal = new Map(), taken = new Map(), fighting = fightSlicesOf(battle, sl);
+    // their healers' healing and the group's damage taken, per slice, from the players' series
+    const healerHeal = new Map(), taken = new Map(), fighting = fightSlicesOf(battle, sl);
     if (S) for (const p of battle.players) {
       const rows = S.players[p.name] || [];
       if (!p.friendly) {
         for (const r of rows) {
-          enemyHeal.set(r[0], (enemyHeal.get(r[0]) || 0) + (r[2] || 0));
           if (inR(r[0]) && fighting.has(r[0])) healerHeal.set(p.name, (healerHeal.get(p.name) || 0) + (r[2] || 0));
         }
       } else if (members.has(p.name)) for (const r of rows) taken.set(r[0], (taken.get(r[0]) || 0) + (r[12] || 0));
@@ -1697,13 +1696,16 @@ export const CLIENT_JS = String.raw`
     const windows = (battle.fight || []).filter((w) => inRange(range, w[0], w[1])).map((w) => {
       let dmg = 0, heal = 0, hurt = 0;
       const first = Math.floor(w[0] / sl), inW = (slice) => slice >= first && slice * sl < w[1] && inR(slice);
+      const hitHere = new Set();
       for (let s = first; s * sl < w[1]; s++) {
         if (!inR(s)) continue;
         const m = slices.get(s);
-        if (m) for (const v of m.values()) dmg += v;
-        heal += enemyHeal.get(s) || 0;
+        if (m) for (const [t, v] of m) { dmg += v; hitHere.add(t); }
         hurt += taken.get(s) || 0;
       }
+      // the healing that undid this group's damage: what the enemies it hit got back in the window (another
+      // group's targets, healed on another flank, are not this group's business)
+      for (const row of B.healed) if (inW(row[0]) && hitHere.has(row[1])) heal += row[2];
       // who of ours hit most, and who of theirs healed most, in this window
       const dealers = new Map(), healers = new Map();
       for (const row of B.hits) if (allyIdx.has(row[1]) && inW(row[0])) dealers.set(allyIdx.get(row[1]), (dealers.get(allyIdx.get(row[1])) || 0) + row[3]);
@@ -1733,7 +1735,7 @@ export const CLIENT_JS = String.raw`
     return seen ? { share: hit / seen, perMin: dmg / ((seen * sl) / 60), seen } : null;
   }
   const BRAWL_TIPS = {
-    pressure: 'Janela a janela de luta: o dano do grupo nos inimigos contra a cura de todo o lado deles (o que os curadores deles devolveram). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.',
+    pressure: 'Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.',
     focus: 'Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta. Golpes pequenos (menos de 300 num trecho, num alvo) ficam de fora.',
     armor: 'Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.',
     targets: 'Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.',
@@ -1921,8 +1923,8 @@ export const CLIENT_JS = String.raw`
         + '<td class="num">' + short(w.hurt) + '</td></tr>';
     }).join('');
     const pressure = '<div class="panel"><div class="panel-head"><h2>Dano × cura deles' + tip(BRAWL_TIPS.pressure) + '</h2>'
-      + (ratio != null ? '<p class="hint">nas janelas de luta: <b class="' + (ratio >= 1 ? 't-good' : 't-warn') + '">' + times(ratio) + '</b> · ' + short(totalDmg) + ' de dano contra ' + short(totalHeal) + ' de cura vista</p>' : '') + '</div>'
-      + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Janela de luta</th><th class="num">Nosso dano</th><th class="num">Cura deles</th><th class="num">Dano ÷ cura</th><th class="num">Dano recebido</th></tr></thead><tbody>'
+      + (ratio != null ? '<p class="hint">nas janelas de luta: <b class="' + (ratio >= 1 ? 't-good' : 't-warn') + '">' + times(ratio) + '</b> · ' + short(totalDmg) + ' de dano contra ' + short(totalHeal) + ' de cura vista nos alvos do grupo</p>' : '') + '</div>'
+      + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Janela de luta</th><th class="num">Nosso dano</th><th class="num">Cura nos alvos</th><th class="num">Dano ÷ cura</th><th class="num">Dano recebido</th></tr></thead><tbody>'
       + (winRows || '<tr><td colspan="5" class="dim">Nenhuma janela de luta com troca de verdade neste trecho.</td></tr>') + '</tbody></table></div>'
       + (small.length ? '<p class="hint brawl-small">' + plural(small.length, 'trecho pequeno', 'trechos pequenos') + ' fora da tabela (' + small.map((w) => h(timeOf(battle, w.from)) + ', ' + short(w.dmg + w.heal + w.hurt)).join(' · ') + ' somando dano e cura): um pick ou uma troca rápida, sem luta de verdade entre os grupos.</p>' : '') + '</div>';
     const armorTotal = Math.max(1, x.armor.cloth + x.armor.leather + x.armor.plate + x.armor.other);
