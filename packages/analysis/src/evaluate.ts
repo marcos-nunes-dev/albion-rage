@@ -213,8 +213,8 @@ export interface PhaseEvaluation {
 const GROUP_IN_DROP = 2
 
 /**
- * `dropGroup`: the players our calls are for (dropGroup below); the drops judge only them. The others
- * still count in the phase (damage, deaths, who held the engage).
+ * `dropGroup`: the players our calls are for (dropGroup below); the drops and the reactions to enemy
+ * engages judge only them. The others still count in the phase (damage, deaths, survival, who held the engage).
  */
 export function evaluateEngagement(
   engagement: Engagement,
@@ -238,7 +238,7 @@ export function evaluateEngagement(
         : { ...evaluateAttack(phase.ours, [], world, gd, comp), otherGroup: true }
       : null,
     defense: phase.theirs
-      ? evaluateDefense(phase.theirs, present, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
+      ? evaluateDefense(phase.theirs, present, onCall, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
       : null,
   }))
 }
@@ -700,10 +700,14 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
   return out.sort((a, b) => a.offsetMs - b.offsetMs)
 }
 
-/** `nextEnemyStart`: the next enemy engage; deaths and potions from then on belong to it. */
+/**
+ * `nextEnemyStart`: the next enemy engage; deaths and potions from then on belong to it. `judged`: whose
+ * reactions are graded (the call's group); survival and who stopped the engage count everyone present.
+ */
 function evaluateDefense(
   burst: Burst,
   present: Player[],
+  judged: Player[],
   world: World,
   gd: GameData,
   comp: Comp,
@@ -725,7 +729,7 @@ function evaluateDefense(
   // who this engage struck: the allies its skills hit, and its dead
   const struck = new Set([...attack.sequence.flatMap((e) => e.victims), ...attack.deaths.map((d) => d.name)])
 
-  for (const p of present) {
+  for (const p of judged) {
     for (const role of p.defenseRoles) {
       const drop = dropSpells(p, role, gd)
       // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
@@ -1215,7 +1219,9 @@ function whyAbsent(
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
-  if (cooldown.state === 'maybe') return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
+  // out of view before (cooldown unknown) is no proof they could: not blamed, like a maybe
+  if (cooldown.state === 'maybe' || cooldown.state === 'unknown')
+    return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   // name what they did not use: the skill itself when known (Meteoro), else the role (Robe da Pureza)
   const spell = cooldown.spell ?? dropSpells(p, role, gd).prefixes[0]
   const skill = spell ? gd.spellLabel(spell) : null
