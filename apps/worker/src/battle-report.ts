@@ -1,9 +1,10 @@
 // One battle -> one report. Every open session that recorded the fight is analyzed TOGETHER: all
 // recordings (more eyes = more coverage), all callers' calls (several callers of the same side all help
 // to find the drops), one comp. When the other side also recorded, its recordings still add coverage,
-// and its callers' drop calls mark the engages we had to defend. The report is written from the point
-// of view of the side with the most sessions. Protected sessions stay out (their data is behind a
-// password); deleted ones too.
+// and its callers' drop calls mark the engages we had to defend. Every side that recorded gets a report
+// from its own point of view (battles.sides); the default one is the side with the most people
+// recording. A side nobody recorded gets none (only what others saw of it). Protected sessions stay out
+// (their data is behind a password); deleted ones too.
 
 import type { RecordingSegment } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
@@ -32,6 +33,8 @@ export interface BattleOutcome {
   sessions: number
   recordings: number
   side: string[]
+  /** Sides with their own report (1 when only one side recorded). */
+  sides: number
   /** Copied from its only session's report instead of analyzed again. */
   copied: boolean
   error: string | null
@@ -78,13 +81,74 @@ export function onePerRecorder(segments: RecordingSegment[]): RecordingSegment[]
 
 const byName = <T extends { name: string }>(lists: T[][]) => [...new Map(lists.flat().map((x) => [x.name, x])).values()]
 
+/** A side that recorded the battle, as battles.sides lists it (default first). */
+export interface BattleSide {
+  /** In links: ?lado=<key>. */
+  key: string
+  label: string
+  /** Distinct accounts that recorded on this side. */
+  accounts: number
+  sessions: string[]
+  /** Its players in its own report (a player's link opens on their side). */
+  players: string[]
+}
+
+type Tagged = { name: string; guild: string; alliance: string }
+
+/** The friendly players of a side's sessions, once each. */
+function friendlyOf(items: LinkedSession[]): Tagged[] {
+  return [...new Map(items.flatMap((s) => s.fight?.players.filter((p) => p.friendly) ?? []).map((p) => [p.name, p])).values()]
+}
+
+/**
+ * A side's name: the alliance (else guild) most of its players are in, and the second one when it is a
+ * real part of the side too ("CURE + TIMBA"). "Sem guilda" when nobody has one.
+ */
+export function sideLabel(players: Tagged[]): string {
+  const counts = new Map<string, number>()
+  for (const p of players) {
+    const tag = p.alliance || p.guild
+    if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+  }
+  const [first, second] = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  if (!first) return 'Sem guilda'
+  return second && second[1] * 3 >= first[1] ? `${first[0]} + ${second[0]}` : first[0]
+}
+
+/** Two sides never share a name (two sides without guild: "Sem guilda" and "Sem guilda (2)"). */
+export function uniqueLabels(labels: string[]): string[] {
+  const seen = new Map<string, number>()
+  return labels.map((label) => {
+    const n = (seen.get(label.toLowerCase()) ?? 0) + 1
+    seen.set(label.toLowerCase(), n)
+    return n > 1 ? `${label} (${n})` : label
+  })
+}
+
+/** The side's key in links and file names: its name in [a-z0-9-], unique in the battle. */
+export function sideKey(label: string, taken: Set<string>): string {
+  const slug = label
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30)
+  // a name without latin letters ("天下") still makes a readable key
+  const base = /[a-z]/.test(slug) ? slug : ['lado', slug].filter(Boolean).join('-')
+  let key = base
+  for (let n = 2; taken.has(key); n++) key = `${base}-${n}`
+  taken.add(key)
+  return key
+}
+
 export async function buildBattleReport(
   db: SupabaseClient,
   gd: GameData,
   comps: Map<string, Comp>,
   battleId: string,
 ): Promise<BattleOutcome> {
-  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], copied: false, error: null }
+  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, error: null }
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
     const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
@@ -131,6 +195,7 @@ export async function buildBattleReport(
         .update({
           report: null,
           report_stored: false,
+          sides: [],
           report_error: null,
           report_version: ANALYSIS_VERSION,
           report_at: new Date().toISOString(),
@@ -147,17 +212,21 @@ export async function buildBattleReport(
       const own = await storedSessionReport(db, only.id)
       const fight = own?.report?.battles[only.index]
       if (own?.report && fight && own.analysis_version === ANALYSIS_VERSION) {
-        await saveReport(db, battleId, { ...own.report, battles: [fight] })
+        await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
+        await markSaved(db, battleId, [])
         outcome.sessions = 1
         outcome.recordings = only.recordings
         outcome.copied = true
+        outcome.sides = 1
         outcome.side = [...sideOf(only.fight)].map((k) => k.slice(2))
         return outcome
       }
     }
 
-    // Our side = the group recorded by the most distinct accounts (one person opening several sessions,
-    // even with made-up recordings, counts once); ties: more sessions, then the one that opened first.
+    // Every side that recorded gets its own report from ALL the recordings (more eyes, the other sides'
+    // calls mark the engages to defend), "ours" being that side. Sides = sessions grouped by the
+    // alliances/guilds they fought for. The default side is the one recorded by the most distinct accounts
+    // (one person opening several sessions counts once); ties: more sessions, then the one that opened first.
     const { data: uploaders } = await db
       .from('recordings')
       .select('session_id, user_id')
@@ -173,20 +242,16 @@ export async function buildBattleReport(
         b.items.length - a.items.length ||
         Math.min(...a.items.map((s) => Date.parse(s.openedAt))) - Math.min(...b.items.map((s) => Date.parse(s.openedAt))),
     )
-    const ours = groups[0] as { items: LinkedSession[]; side: Set<string> }
-    const others = groups.slice(1).flatMap((g) => g.items)
-
-    // The comp of our side's biggest session; its guilds/alliances become our side for the whole fight
-    // (the other side's recorders are in the same data now and must stay enemies).
-    const main = [...ours.items].sort((a, b) => b.recordings - a.recordings)[0] as LinkedSession
-    const base = compFor(comps, main.comp, sessionComp(main.compConfig))
-    if (!base) throw new Error('nenhuma comp configurada')
-    const keys = [...ours.side]
-    const comp: Comp = {
-      ...base,
-      alliances: keys.filter((k) => k.startsWith('a:')).map((k) => k.slice(2)),
-      guilds: keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2)),
-    }
+    // names and link keys first: every side's report lists all of them
+    const labels = uniqueLabels(groups.map((g) => sideLabel(friendlyOf(g.items))))
+    const taken = new Set<string>()
+    const sides: BattleSide[] = groups.map((g, i) => ({
+      key: sideKey(labels[i] as string, taken),
+      label: labels[i] as string,
+      accounts: accountsOf(g.items),
+      sessions: g.items.map((s) => s.id),
+      players: [],
+    }))
 
     const margin = 5 * 60_000
     const { segments } = await loadSegments(
@@ -202,25 +267,53 @@ export async function buildBattleReport(
         : undefined,
     )
     if (!segments.length) throw new Error('nenhuma gravação legível')
-    const { report } = analyzeBattles(segments, gd, comp, {
-      callers: byName(ours.items.map((s) => s.callers)),
-      defenseCallers: byName(ours.items.map((s) => s.defenseCallers)),
-      enemyCallers: byName(others.map((s) => s.callers)),
-    })
-
-    // Keep the fight of this battle (the recordings may cover other maps or moments too).
     const start = Date.parse(battle?.start_at as string)
     const end = Date.parse(battle?.end_at as string)
     const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
-    const fight = report.battles
-      .filter((b) => (battle?.cluster == null || b.cluster === battle.cluster) && overlap(b) > -120_000)
-      .sort((a, b) => overlap(b) - overlap(a))[0]
-    const consolidated: BattleReport = { ...report, battles: fight ? [fight] : [] }
 
+    const multi = groups.length > 1
+    const written: BattleSide[] = []
+    for (const [i, group] of groups.entries()) {
+      const side = sides[i] as BattleSide
+      const others = groups.filter((g) => g !== group).flatMap((g) => g.items)
+      // The comp of this side's biggest session; its guilds/alliances become "ours" for the whole fight
+      // (the other sides' recorders are in the same data and must stay enemies).
+      const main = [...group.items].sort((a, b) => b.recordings - a.recordings)[0] as LinkedSession
+      const base = compFor(comps, main.comp, sessionComp(main.compConfig))
+      if (!base) throw new Error('nenhuma comp configurada')
+      const keys = [...group.side]
+      const comp: Comp = {
+        ...base,
+        alliances: keys.filter((k) => k.startsWith('a:')).map((k) => k.slice(2)),
+        guilds: keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2)),
+      }
+      const { report } = analyzeBattles(segments, gd, comp, {
+        callers: byName(group.items.map((s) => s.callers)),
+        defenseCallers: byName(group.items.map((s) => s.defenseCallers)),
+        enemyCallers: byName(others.map((s) => s.callers)),
+      })
+      // Keep the fight of this battle (the recordings may cover other maps or moments too).
+      const fight = report.battles
+        .filter((b) => (battle?.cluster == null || b.cluster === battle.cluster) && overlap(b) > -120_000)
+        .sort((a, b) => overlap(b) - overlap(a))[0]
+      side.players = fight?.players.filter((p) => p.friendly).map((p) => p.name) ?? []
+      const consolidated: BattleReport = { ...report, battles: fight ? [fight] : [] }
+      if (multi)
+        consolidated.perspective = {
+          key: side.key,
+          label: side.label,
+          sides: sides.map((s) => ({ key: s.key, label: s.label, accounts: s.accounts })),
+        }
+      // the default side's report at the battle's own file (what older links and the previews read)
+      await saveReportFile(db, 'battles', i === 0 ? battleId : sideFile(battleId, side.key), consolidated)
+      if (i === 0) {
+        outcome.side = keys.map((k) => k.slice(2))
+        outcome.recordings = segments.length
+      }
+    }
     outcome.sessions = open.length
-    outcome.recordings = segments.length
-    outcome.side = keys.map((k) => k.slice(2))
-    await saveReport(db, battleId, consolidated)
+    outcome.sides = sides.length
+    await markSaved(db, battleId, multi ? sides : [])
   } catch (error) {
     outcome.error = (error as Error).message
     const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
@@ -235,15 +328,18 @@ export async function buildBattleReport(
   return outcome
 }
 
-/** The battle's report, written (a failed write throws: the rebuild is retried, never taken as done). */
-async function saveReport(db: SupabaseClient, battleId: string, report: BattleReport): Promise<void> {
-  // the report goes to storage, gzipped; the row keeps what the site and the queues check
-  await saveReportFile(db, 'battles', battleId, report)
+/** A side's report beside the battle's (reports/battles/<id>.side-<key>.json.gz). */
+export const sideFile = (battleId: string, key: string) => `${battleId}.side-${key}`
+
+/** The battle row once its reports are written (a failed write throws: retried, never taken as done). */
+async function markSaved(db: SupabaseClient, battleId: string, sides: BattleSide[]): Promise<void> {
+  // the reports are in storage, gzipped; the row keeps what the site and the queues check
   const { error } = await db
     .from('battles')
     .update({
       report: null,
       report_stored: true,
+      sides,
       report_error: null,
       report_version: ANALYSIS_VERSION,
       report_at: new Date().toISOString(),
@@ -277,7 +373,7 @@ export async function rebuildBattles(
         () => buildBattleReport(db, gd, comps, id as string),
         (b) => ({
           ok: !b.error,
-          detail: { error: b.error ?? undefined, sessions: b.sessions, recordings: b.recordings, copied: b.copied },
+          detail: { error: b.error ?? undefined, sessions: b.sessions, recordings: b.recordings, sides: b.sides, copied: b.copied },
         }),
       ),
     )
