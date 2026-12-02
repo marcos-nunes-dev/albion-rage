@@ -71,9 +71,9 @@ export const isBackbeat = (frame: number, tolerance = 1): boolean =>
 // ---------------------------------------------------------------------------
 const SCENE_ENDS = {
   // the signature, "A luta entra em foco" (brief): scenes 1 to 3
-  hook: backbeatFrame(4),
-  killboard: backbeatFrame(10),
-  report: backbeatFrame(15),
+  hook: backbeatFrame(3),
+  killboard: backbeatFrame(8),
+  report: backbeatFrame(12),
 };
 
 export type SceneName = keyof typeof SCENE_ENDS;
