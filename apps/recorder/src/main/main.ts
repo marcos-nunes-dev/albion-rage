@@ -168,7 +168,7 @@ app.whenReady().then(async () => {
     siteUrl: siteUrl(),
     keys: createKeyListener(),
     link,
-    transport: (l) => new SupabaseTransport({ client: l.db, privateChannels: true }),
+    transport: (l) => new SupabaseTransport({ client: l.db }),
     updates,
   })
 

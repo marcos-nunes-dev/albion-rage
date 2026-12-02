@@ -165,4 +165,46 @@ describe('presence on a session channel', () => {
     const peer = a.presences().find((p) => p.character === 'B')
     expect(peer && !isStale(peer, clock)).toBe(true)
   })
+
+  it('never sends for the packet clock alone; a small change waits, the state goes at once', async () => {
+    const hub = new MemoryHub()
+    let clock = NOW
+    let sends = 0
+    const join = hub.join.bind(hub)
+    hub.join = (name, id, onSync) => {
+      const ch = join(name, id, onSync)
+      const track = async (me: RecorderPresence) => {
+        sends++
+        return ch.track(me)
+      }
+      return { ...ch, track }
+    }
+    const a = new PresenceClient(hub, presence('A', { clientId: 'A' }), () => clock)
+    a.join('s1')
+    await flush()
+    const start = sends
+    for (let i = 0; i < 3; i++) {
+      clock += 1_000
+      await a.update({ lastPacketAt: clock, lastCombatAt: clock })
+    }
+    expect(sends).toBe(start)
+    clock += 1_000
+    await a.update({ seen: ['Mate'] })
+    expect(sends).toBe(start) // within minGapMs of the last send
+    await a.update({ status: 'noTraffic' })
+    expect(sends).toBe(start + 1) // the state at once (with the waiting change)
+  })
+
+  it('reads the others only while listening (the caller, the sub-callers)', async () => {
+    const hub = new MemoryHub()
+    const calls: boolean[] = []
+    const join = hub.join.bind(hub)
+    hub.join = (name, id, onSync) => ({ ...join(name, id, onSync), listen: (on: boolean) => void calls.push(on) })
+    const a = new PresenceClient(hub, presence('A'))
+    a.join('s1')
+    a.setListening(true)
+    a.setListening(true)
+    a.setListening(false)
+    expect(calls).toEqual([false, true, false])
+  })
 })

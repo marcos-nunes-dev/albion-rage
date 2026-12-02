@@ -3,6 +3,8 @@
 
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { gunzip, gzip } from 'node:zlib'
 import type { UploadInput } from '@ang/server'
 
 export interface PendingUpload {
@@ -59,6 +61,24 @@ export function pendingUploads(baseDir: string): string[] {
   return out.sort()
 }
 
+const gunzipAsync = promisify(gunzip)
+const gzipAsync = promisify(gzip)
+
+/**
+ * The file as sent: without the raw game messages. They stay in the file on this PC (to re-decode it
+ * if a decoder is fixed later); the server only reads the decoded events, and the raw lines were more
+ * than half of every file, of its upload, of the storage and of the analysis' memory.
+ */
+export async function withoutRaw(bytes: Buffer): Promise<Buffer> {
+  const zipped = bytes[0] === 0x1f && bytes[1] === 0x8b
+  const text = (zipped ? await gunzipAsync(bytes) : bytes).toString('utf8')
+  const kept = text
+    .split('\n')
+    .filter((line) => !line.startsWith('{"r":'))
+    .join('\n')
+  return gzipAsync(Buffer.from(kept, 'utf8'))
+}
+
 export interface UploadStatus {
   pending: number
   uploading: boolean
@@ -105,7 +125,7 @@ export class Uploader {
             guild: p.guild,
             sessionId: p.sessionId,
             fileName: p.fileName,
-            bytes: readFileSync(file),
+            bytes: await withoutRaw(readFileSync(file)),
             server: p.server,
             cluster: p.cluster,
             start: p.start,

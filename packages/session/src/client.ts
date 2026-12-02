@@ -21,6 +21,8 @@ export class PresenceClient {
   private readonly heard = new Map<string, { sent: number; at: number }>()
   /** What was last published (without updatedAt), and when. */
   private published: { content: string; at: number } | null = null
+  /** Whether this app needs the others' presence (see setListening). */
+  private listening = false
 
   /** Joins (or switches to) a session's channel. Joining the same session again does nothing. */
   join(sessionId: string): void {
@@ -43,7 +45,18 @@ export class PresenceClient {
         })
       this.emit()
     })
+    this.channel.listen?.(this.listening)
     void this.publish()
+  }
+
+  /**
+   * Only the apps that show the others need them: the caller (the list) and the sub-callers (taking
+   * over when the caller drops). The others only publish their own presence.
+   */
+  setListening(on: boolean): void {
+    if (this.listening === on) return
+    this.listening = on
+    this.channel?.listen?.(on)
   }
 
   async leave(): Promise<void> {
@@ -60,16 +73,24 @@ export class PresenceClient {
   }
 
   /**
-   * Local facts from the capture; call it every few seconds. Sent only when something changed, or as a
-   * keepalive (well within staleMs): with 50-100 recorders, a track every few seconds each would
-   * flood the channel (every track reaches every member).
+   * Local facts from the capture; call it every few seconds. Sent when something changed, or as a
+   * keepalive (well within staleMs): with dozens of fights of 50-100 recorders, a write every few
+   * seconds each adds up. The packet and combat clocks change all the time and are not a change by
+   * themselves; a small change (who is on screen, the upload queue) waits PRESENCE_LIMITS.minGapMs,
+   * the state, the map and the character go at once.
    */
   async update(patch: Partial<Omit<RecorderPresence, 'clientId' | 'updatedAt'>>): Promise<void> {
+    const before = this.me
     this.me = { ...this.me, ...patch, seen: (patch.seen ?? this.me.seen).slice(0, PRESENCE_LIMITS.maxSeen) }
-    const { updatedAt: _at, ...content } = this.me
-    const key = JSON.stringify(content)
+    const key = contentKey(this.me)
     const now = this.now()
-    if (this.published && this.published.content === key && now - this.published.at < PRESENCE_LIMITS.keepaliveMs) return
+    const last = this.published
+    if (last) {
+      const age = now - last.at
+      const urgent = this.me.status !== before.status || this.me.cluster !== before.cluster || this.me.character !== before.character
+      if (last.content === key && age < PRESENCE_LIMITS.keepaliveMs) return
+      if (last.content !== key && !urgent && age < PRESENCE_LIMITS.minGapMs) return
+    }
     await this.publish()
   }
 
@@ -85,8 +106,7 @@ export class PresenceClient {
 
   private async publish(): Promise<void> {
     this.me = { ...this.me, updatedAt: this.now() }
-    const { updatedAt: _at, ...content } = this.me
-    this.published = { content: JSON.stringify(content), at: this.me.updatedAt }
+    this.published = { content: contentKey(this.me), at: this.me.updatedAt }
     await this.channel?.track(this.me)
     this.emit()
   }
@@ -95,6 +115,12 @@ export class PresenceClient {
     const all = this.presences()
     for (const l of this.listeners) l(all)
   }
+}
+
+/** What counts as a change of a presence: all of it but the clocks that move with every packet. */
+function contentKey(p: RecorderPresence): string {
+  const { updatedAt: _at, lastPacketAt: _packet, lastCombatAt: _combat, ...content } = p
+  return JSON.stringify(content)
 }
 
 export function emptyPresence(clientId: string, appVersion: string, gameDataVersion: string, now = Date.now()): RecorderPresence {

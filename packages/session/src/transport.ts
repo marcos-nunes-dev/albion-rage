@@ -1,5 +1,6 @@
-// How presence travels between apps. The production transport is Supabase Realtime (supabase.ts);
-// the in-memory hub runs several clients in one process (tests, UI preview).
+// How presence travels between apps. The production transport is a table on the server (supabase.ts:
+// each app writes its row, only those who show the list read it); the in-memory hub runs several
+// clients in one process (tests, UI preview).
 
 import type { RecorderPresence } from './model'
 
@@ -7,6 +8,11 @@ export interface PresenceChannel {
   /** Publishes (or replaces) this client's presence on the channel. */
   track(me: RecorderPresence): Promise<void>
   leave(): Promise<void>
+  /**
+   * Whether this client needs the others' presence (the caller's list, a sub-caller's take-over). A
+   * transport may skip reading it otherwise; the in-memory hub always delivers it.
+   */
+  listen?(on: boolean): void
 }
 
 export interface SessionTransport {
