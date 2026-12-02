@@ -6,8 +6,8 @@
 // yet", checked every so often for ~24 h, and also looked up in the official battles of the fight's
 // guilds (no last-10 limit): an official battle at that time with the same players confirms it.
 
-import type { BattleReport, BattleSummary } from '@ang/analysis'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { battleFights } from './battles'
 
 const HOSTS = {
   americas: 'gameinfo.albiononline.com',
@@ -292,21 +292,17 @@ async function battleFight(
   db: SupabaseClient,
   battle: { id: string; server: string | null; start_at: string; end_at: string },
 ): Promise<RecordedFight> {
-  const { data } = await db.from('battle_sessions').select('battle_index, sessions(deleted_at, reports(report))').eq('battle_id', battle.id)
+  // battleFights throws on a failed read: it must not look like "no death recorded" (off the list)
   const deaths = new Map<string, RecordedDeath>()
   const names = new Set<string>()
   const guilds = new Map<string, Set<string>>()
-  for (const link of data ?? []) {
-    const s = link.sessions as unknown as { deleted_at: string | null; reports: { report: BattleReport | null } | null } | null
-    if (!s || s.deleted_at) continue
-    const b: BattleSummary | undefined = s.reports?.report?.battles[link.battle_index]
+  for (const { fight: b } of await battleFights(db, battle.id)) {
     if (!b) continue
     for (const p of b.players) {
       names.add(p.name.toLowerCase())
       if (p.guild) guilds.set(p.guild, (guilds.get(p.guild) ?? new Set<string>()).add(p.name))
     }
-    for (const f of b.falls ?? []) {
-      if (f.type !== 'death') continue
+    for (const f of b.deaths ?? []) {
       // the same death seen by several sessions: once
       const key = `${f.victim.toLowerCase()}|${Math.round(Date.parse(f.at) / 30_000)}`
       if (!deaths.has(key)) deaths.set(key, { victim: f.victim, guild: f.victimGuild || undefined, by: f.by, at: f.at })

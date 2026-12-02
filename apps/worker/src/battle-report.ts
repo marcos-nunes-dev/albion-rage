@@ -10,6 +10,7 @@ import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, 
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, mapLimit, sessionComp } from './analyze'
+import { battleFights, type FightLine } from './battles'
 import { compFor } from './comps'
 
 interface LinkedSession {
@@ -21,7 +22,7 @@ interface LinkedSession {
   defenseCallers: DefenseCallerSetup[]
   openedAt: string
   recordings: number
-  report: BattleReport | null
+  fight: FightLine | null
 }
 
 export interface BattleOutcome {
@@ -33,8 +34,8 @@ export interface BattleOutcome {
 }
 
 /** Our side as a session sees it: the alliances (or guilds, when there is no alliance) of its friendly players. */
-export function sideOf(report: BattleReport | null, index: number): Set<string> {
-  const players = report?.battles[index]?.players.filter((p) => p.friendly) ?? []
+export function sideOf(fight: FightLine | null): Set<string> {
+  const players = fight?.players.filter((p) => p.friendly) ?? []
   return new Set(players.map((p) => (p.alliance ? `a:${p.alliance}` : `g:${p.guild}`)).filter((k) => k.length > 2))
 }
 
@@ -87,10 +88,12 @@ export async function buildBattleReport(
     const { data: links, error } = await db
       .from('battle_sessions')
       .select(
-        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, opened_at, protected, deleted_at, reports(report, recordings))',
+        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, opened_at, protected, deleted_at, reports(recordings))',
       )
       .eq('battle_id', battleId)
     if (error) throw new Error(error.message)
+    // each session's fight, cut down by the database (whole reports of big fights timed out)
+    const fights = new Map((await battleFights(db, battleId)).map((f) => [f.sessionId, f.fight]))
     const open: LinkedSession[] = (links ?? []).flatMap((l) => {
       const s = l.sessions as unknown as {
         id: string
@@ -101,7 +104,7 @@ export async function buildBattleReport(
         opened_at: string
         protected: boolean
         deleted_at: string | null
-        reports: { report: BattleReport | null; recordings: number } | null
+        reports: { recordings: number } | null
       }
       if (s.deleted_at || s.protected) return []
       return [
@@ -114,7 +117,7 @@ export async function buildBattleReport(
           defenseCallers: s.defense_callers ?? [],
           openedAt: s.opened_at,
           recordings: s.reports?.recordings ?? 0,
-          report: s.reports?.report ?? null,
+          fight: fights.get(s.id) ?? null,
         },
       ]
     })
@@ -138,7 +141,7 @@ export async function buildBattleReport(
       )
     const accountsOf = (items: LinkedSession[]) =>
       new Set((uploaders ?? []).filter((u) => items.some((i) => i.id === u.session_id)).map((u) => u.user_id as string)).size
-    const groups = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.report, s.index) }))).sort(
+    const groups = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.fight) }))).sort(
       (a, b) =>
         accountsOf(b.items) - accountsOf(a.items) ||
         b.items.length - a.items.length ||
