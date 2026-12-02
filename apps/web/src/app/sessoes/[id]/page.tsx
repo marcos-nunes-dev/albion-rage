@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { Tip } from '../../../components/tip'
 import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
+import { battlePath } from '../../../lib/links'
 import { publicClient } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
 
@@ -31,10 +32,15 @@ export default async function Sessao({
     .eq('session_id', id)
     .order('battle_index')
   const battles = (links ?? []).flatMap((l) => {
-    const b = l.battles as unknown as { id: string; cluster: string | null; start_at: string; summary: { players?: number } } | null
+    const b = l.battles as unknown as {
+      id: string
+      cluster: string | null
+      start_at: string
+      summary: { players?: number; guilds?: { name: string }[] }
+    } | null
     return b ? [b] : []
   })
-  if (battles.length === 1 && !erro && !gerenciar) redirect(`/batalhas/${battles[0]?.id}`)
+  if (battles.length === 1 && !erro && !gerenciar) redirect(battlePath(battles[0]?.id ?? '', battles[0]?.summary.guilds ?? []))
 
   return (
     <main className="wrap page">
@@ -48,7 +54,7 @@ export default async function Sessao({
             <ul className="session-battles">
               {battles.map((b) => (
                 <li key={b.id}>
-                  <Link href={`/batalhas/${b.id}`}>
+                  <Link href={battlePath(b.id, b.summary.guilds ?? [])}>
                     Batalha das {fmtDate(b.start_at)} · {zoneLabel(b.cluster)}
                     {b.summary.players ? ` · ${b.summary.players} jogadores` : ''} →
                   </Link>

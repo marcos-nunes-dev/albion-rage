@@ -39,6 +39,11 @@ export interface RenderOptions {
   links?: { href: string; label: string }[]
   /** A seal in the top bar (the site: whether the game's killboard confirmed the battle). */
   seal?: { ok: boolean; text: string; title: string }
+  /**
+   * The site's friendly address of this report (/batalhas/f0a2fef7-a-x-b): each tab and each player's
+   * fight gets its own path under it in the address bar (…/jogadores, …/jogadores/Nome), to share.
+   */
+  share?: { base: string; title?: string }
 }
 
 const require = createRequire(import.meta.url)
@@ -168,11 +173,11 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, { weaponRoles: WEAPON_ROLES, status: STATUS, defenseLabels: DEFENSE_LABELS, effectLabels: EFFECT_LABELS })
   return `<!doctype html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="dark"${options.share ? ` data-share-base="${esc(options.share.base)}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(report.comp)} · Albion Rage</title>
+<title>${esc(options.share?.title ?? report.comp)} · Albion Rage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="${FONTS_URL}" rel="stylesheet">
@@ -188,6 +193,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
       '',
     )}${options.seal ? ` <span class="top-seal${options.seal.ok ? ' ok' : ''}" title="${esc(options.seal.title)}">${options.seal.ok ? '✓ ' : ''}${esc(options.seal.text)}</span>` : ''}</div>
   ${fights.length ? FINDER : ''}
+  ${options.share ? '<button class="share-link" type="button" data-share-copy title="Copia o endereço do que está na tela: a aba, ou o jogador aberto">Copiar link</button>' : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
 <main>

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
+import { battlePath } from '../lib/links'
 import { hasMinimap, zoneName } from '../lib/zones'
 import { STAT_TIPS, Tip } from './tip'
 
@@ -37,7 +38,7 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
   const guilds = b.summary.guilds
   return (
     <li style={{ ['--i' as string]: Math.min(index, 14) } as CSSProperties}>
-      <Link href={`/batalhas/${b.id}`} className="brow">
+      <Link href={battlePath(b.id, guilds)} className="brow">
         <ZoneMap cluster={b.cluster} />
         <span className="brow-where">
           <b>{zoneLabel(b.cluster)}</b>

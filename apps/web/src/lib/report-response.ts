@@ -13,8 +13,9 @@ export function reportResponse(
   report: BattleReport,
   links: { href: string; label: string }[] = [],
   seal?: RenderOptions['seal'],
+  share?: RenderOptions['share'],
 ): Response {
-  return new Response(renderReport(report, [], { echartsSource: echartsSource(), links, seal }), {
+  return new Response(renderReport(report, [], { echartsSource: echartsSource(), links, seal, share }), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',
