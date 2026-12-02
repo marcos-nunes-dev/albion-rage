@@ -3,6 +3,10 @@
 export const CLIENT_JS = String.raw`
 (() => {
   const data = JSON.parse(document.getElementById('report-data').textContent);
+  // several sides recorded: this is one side's reading, named wherever "we" would mislead a shared link
+  const SIDE = data.perspective || null;
+  const US = SIDE ? SIDE.label : 'Nós';
+  const THEM = SIDE ? 'Adversários' : 'Eles';
   // Embedded on the site (sandboxed iframe): tell the page our height, so there is one scroll, not two.
   if (window.parent !== window) {
     root.classList.add('embedded');
@@ -1009,7 +1013,7 @@ export const CLIENT_JS = String.raw`
     const falls = fallsIn(battle, range);
     const kills = battle.falls.length || !players ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(players.filter((p) => !p.friendly), 'deaths');
     const deaths = battle.falls.length || !players ? falls.filter((f) => f.ours && f.type === 'death').length : sum(players.filter((p) => p.friendly), 'deaths');
-    const verdict = kills > deaths ? ['vencemos a troca', 'good'] : kills === deaths ? ['troca empatada', 'warn'] : ['perdemos a troca', 'bad'];
+    const verdict = kills > deaths ? [SIDE ? h(SIDE.label) + ' venceu a troca' : 'vencemos a troca', 'good'] : kills === deaths ? ['troca empatada', 'warn'] : [SIDE ? h(SIDE.label) + ' perdeu a troca' : 'perdemos a troca', 'bad'];
     return { kills, deaths, verdict };
   }
 
@@ -1094,8 +1098,8 @@ export const CLIENT_JS = String.raw`
         + '<td class="vs-bar">' + bars + '</td>'
         + '<td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
-    return '<div class="panel versus-panel"><div class="panel-head"><h2>Nós × Eles' + tip('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.') + '</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>'
-      + '<table class="versus-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+    return '<div class="panel versus-panel"><div class="panel-head"><h2>' + h(US) + ' × ' + THEM + tip('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.') + '</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>'
+      + '<table class="versus-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
   const barCell = (v, max, cls) => '<td class="num barcell" data-v="' + v + '"><span class="bar ' + cls + '" style="--w:' + (v / Math.max(1, max) * 100).toFixed(1) + '%"></span><span class="bar-val">' + (v ? num(v) : '—') + '</span></td>';
@@ -1524,8 +1528,8 @@ export const CLIENT_JS = String.raw`
       + (a.guilds.length > GUILDS_SHOWN ? '<span class="guild-more">+' + (a.guilds.length - GUILDS_SHOWN) + '</span>' : '') + '</span>').join('');
     const single = alliances.length === 1 && !named.length && alliances[0].guilds.length <= 1;
     const sideTip = cls === 'team-ours'
-      ? 'Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores), mais quem luta junto: lados que se curam e nunca se atacam. Conta todo jogador que algum gravador viu na luta.'
-      : 'Eles: todos os outros jogadores que algum gravador viu na luta, de qualquer guilda.';
+      ? (SIDE ? SIDE.label + ': o lado deste ponto de vista (mais de um lado gravou a luta)' : 'Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores)') + ', mais quem luta junto: lados que se curam e nunca se atacam. Conta todo jogador que algum gravador viu na luta.'
+      : (SIDE ? 'Adversários' : 'Eles') + ': todos os outros jogadores que algum gravador viu na luta, de qualquer guilda.';
     return '<div class="team ' + cls + '"><span class="team-label"><i class="side-dot"></i>' + label + ' · ' + plural(list.length, 'jogador', 'jogadores') + tip(sideTip) + '</span>'
       + '<div class="team-name">' + (shown.length ? shown.map(h).join('<i>·</i>') : '—') + (title.length > shown.length ? '<small>+' + (title.length - shown.length) + '</small>' : '') + '</div>'
       + (single || !list.length ? '' : '<div class="team-guilds">' + groups + '</div>') + '</div>';
@@ -1540,9 +1544,9 @@ export const CLIENT_JS = String.raw`
   function matchupView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const { kills, deaths, verdict } = score(battle, range, players);
-    return team(ours, 'Nós', 'team-ours')
+    return team(ours, h(US), 'team-ours')
       + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + tip('Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.') + '</span></div>'
-      + team(theirs, 'Eles', 'team-theirs');
+      + team(theirs, THEM, 'team-theirs');
   }
   // the header folded into the slim bar: who, the score, how it went
   function miniView(battle, range, players) {
@@ -1852,8 +1856,8 @@ export const CLIENT_JS = String.raw`
         : '<span class="vb vb-ours" style="--w:' + (r[2] / sumv * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / sumv * 100).toFixed(1) + '%"></span>';
       // the hover card: what it counts, then who did it on each side (and, for CC, who of ours sat under it)
       const card = cardBtn(richCard(r[0], r[1],
-        cardList(battle, titled ? 'Do grupo' : 'Nós', 'ours', r[7], r[5])
-        + cardList(battle, 'Eles' + (r[9] && titled ? ' (em todo o nosso lado)' : ''), 'theirs', r[8], r[5])
+        cardList(battle, titled ? 'Do grupo' : h(US), 'ours', r[7], r[5])
+        + cardList(battle, THEM + (r[9] && titled ? ' (em todo o nosso lado)' : ''), 'theirs', r[8], r[5])
         + (r[9] ? cardList(battle, 'Quem ' + (titled ? 'do grupo' : 'de nós') + ' mais ficou preso', 'neutral', r[9], r[5], 5) : ''),
         '<span class="tc-vs"><i class="tc-dot tc-ours"></i>' + r[5](r[2]) + ' <em>×</em> <i class="tc-dot tc-theirs"></i>' + r[5](r[3]) + '</span>'));
       return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row"><span class="with-card">' + h(r[0]) + card + '</span></th>'
@@ -1871,9 +1875,9 @@ export const CLIENT_JS = String.raw`
     }
     if (sumOf(c.defensives.theirs) > sumOf(c.defensives.ours) * 1.5 && sumOf(c.defensives.theirs) >= 5) read.push('eles usaram bem mais defensivas');
     if (sumOf(c.purges.theirs) > sumOf(c.purges.ours) * 1.5 && sumOf(c.purges.theirs) >= 3) read.push('eles tiraram mais buffs nossos do que nós os deles');
-    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "Nós" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "Eles", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.') + '</h2>'
+    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "' + (titled ? 'Nós' : US) + '" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "' + THEM + '", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.') + '</h2>'
       + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + ' · o ícone de pessoas em cada linha mostra quem fez</p></div>'
-      + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">' + (titled ? 'Nós' : h(US)) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
   function brawlView(battle, range) {
     if (!battle.style) return '<div class="panel"><p class="dim">Relatório antigo, sem a leitura de brawl. Ele é refeito sozinho em alguns minutos.</p></div>';
@@ -2513,6 +2517,17 @@ export const CLIENT_JS = String.raw`
       setAddress(playerPath(p.name));
     } else setAddress(tabPath);
   }
+  // another side's reading: the same spot (tab, player) of the same battle, from that side
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest && e.target.closest('a[data-side]');
+    if (!link || !SIDE || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const url = new URL(location.href);
+    url.hash = '';
+    if (link.dataset.side === SIDE.sides[0].key) url.searchParams.delete('lado');
+    else url.searchParams.set('lado', link.dataset.side);
+    (window.top || window).location.href = url.toString();
+  });
   // the question for an AI, with the document's address, for an AI the menu does not open
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-ai-copy]');

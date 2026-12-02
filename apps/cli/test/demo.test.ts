@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
-import { renderReportMarkdown } from '@ang/report'
+import { renderReport, renderReportMarkdown } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
 import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
@@ -172,5 +172,44 @@ describe('the report for an AI', () => {
     // the synthetic caller's character is named "Caller": its name may appear as a player, never the role
     const withoutNames = battle.players.reduce((text, p) => text.split(p.name).join('<jogador>'), md)
     expect(withoutNames).not.toMatch(/caller|chamou|call de|pela tecla|pela skill/i)
+  })
+})
+
+describe('one side’s reading, when several sides recorded', () => {
+  const sides = [
+    { key: 'sliced', label: 'SLICED', accounts: 2 },
+    { key: 'rivais', label: 'RIVAIS <b>', accounts: 1 },
+  ]
+  const as = (key: string, label: string) => ({ ...result.report, perspective: { key, label, sides } })
+  const share = { base: '/batalhas/x', ai: 'https://site/batalhas/x/ia' }
+
+  it('names the side wherever "we" would mislead, and switches to the other side', () => {
+    const html = renderReport(as('sliced', 'SLICED'), [], { share })
+    expect(html).toContain('class="sides-bar"')
+    expect(html).toContain('ponto de vista de <b>SLICED</b>')
+    expect(html).toContain('href="?lado=rivais"')
+    expect(html).toContain('RIVAIS &lt;b&gt;')
+    expect(html).not.toContain('RIVAIS <b>')
+    expect(html).toMatch(/team-label"><i class="side-dot"><\/i>SLICED · /)
+    expect(html).toMatch(/team-label"><i class="side-dot"><\/i>Adversários · /)
+    expect(html).toContain(encodeURIComponent('"nós" é o lado SLICED'))
+  })
+
+  it('without a site, says whose it is but links nowhere', () => {
+    const html = renderReport(as('rivais', 'RIVAIS <b>'), [], {})
+    expect(html).toContain('class="sides-bar"')
+    expect(html).not.toContain('?lado=')
+  })
+
+  it('one side only: the report as always', () => {
+    const html = renderReport({ ...result.report, perspective: { key: 'sliced', label: 'SLICED', sides: [sides[0] as (typeof sides)[0]] } }, [], { share })
+    expect(html).not.toContain('class="sides-bar"')
+    expect(html).toMatch(/team-label"><i class="side-dot"><\/i>Nós · /)
+  })
+
+  it('the AI document says whose reading it is', () => {
+    const md = renderReportMarkdown(as('rivais', 'RIVAIS'))
+    expect(md).toContain('**Ponto de vista: RIVAIS.**')
+    expect(md).toContain('"nós" = RIVAIS; "eles" = SLICED')
   })
 })

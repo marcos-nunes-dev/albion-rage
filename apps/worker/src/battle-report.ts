@@ -272,7 +272,6 @@ export async function buildBattleReport(
     const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
 
     const multi = groups.length > 1
-    const written: BattleSide[] = []
     for (const [i, group] of groups.entries()) {
       const side = sides[i] as BattleSide
       const others = groups.filter((g) => g !== group).flatMap((g) => g.items)

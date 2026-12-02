@@ -10,6 +10,7 @@ import {
   boostLabel,
   boostSummary,
   type DefenseReport,
+  type Perspective,
   type PhaseReport,
   type PlayerReport,
   type SingleFall,
@@ -103,6 +104,9 @@ const LOW_IMPACT_DAMAGE = 1000
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const FILTER_EMPTY = '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p>'
 
+/** The side the report being rendered is written for, when several sides recorded (set by renderReport). */
+let side: Perspective | null = null
+
 /** Display names (PT-BR) of the spells of the report being rendered (set by renderReport). */
 let spellNames: Record<string, string> = {}
 const spellName = (id: string | null | undefined) => (id ? (spellNames[id] ?? id) : '—')
@@ -116,10 +120,13 @@ const icon = (name: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden
 
 export function renderReport(report: BattleReport, sources: ReportSource[] = [], options: RenderOptions = {}): string {
   spellNames = report.spellNames ?? {}
+  // several sides recorded: this report is one side's reading, and says whose everywhere "we" would mislead
+  side = report.perspective && report.perspective.sides.length > 1 ? report.perspective : null
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const quiet = report.battles.filter((b) => b.engagements.length === 0)
   const data = {
     spellNames,
+    perspective: side,
     battles: fights.map((b, bi) => ({
       id: bi,
       key: b.key,
@@ -217,12 +224,13 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   </div>
   ${fights.length ? FINDER : ''}
   <div class="tb-actions">
-    ${options.share?.ai ? aiMenu(options.share.ai) : ''}
+    ${options.share?.ai ? aiMenu(options.share.ai, side?.label) : ''}
     ${options.share ? `<button class="tb-btn" type="button" data-share-copy title="Copia o endereço do que está na tela: a aba, ou o jogador aberto">${hicon('link')}<span class="tb-label">Copiar link</span></button>` : ''}
     <button class="tb-btn tb-icon theme-toggle" type="button" aria-label="Alternar tema claro/escuro" title="Tema claro/escuro">${hicon('sun', 'i-sun')}${hicon('moon', 'i-moon')}</button>
   </div>
 </header>
 <main>
+  ${side && fights.length ? sidesBar(side, !!options.share) : ''}
   ${fights.length ? fights.map((b, i) => renderBattle(b, i, options.panelsUrl)).join('\n') : emptyState(report)}
   ${quiet.length ? `<p class="quiet">Sem combate entre jogadores em: ${quiet.map((b) => `${esc(b.clusterName ?? `mapa ${b.cluster ?? '?'}`)} (${b.durationSeconds}s)`).join(' · ')}.</p>` : ''}
   ${sourcesNote(sources)}
@@ -257,10 +265,10 @@ const FINDER = `<div class="finder" role="search">
  * Ask an AI about the fight, the reader's own: the document for AIs to download and attach anywhere,
  * or ChatGPT / Claude opened with a first question and the document's address (they read it).
  */
-function aiMenu(doc: string): string {
+function aiMenu(doc: string, sideLabel?: string): string {
   const ask = `Leia o relatório desta luta de Albion Online: ${doc}
 
-Nele, "nós" é o lado que gravou a luta. Me dê um resumo: quem levou a melhor e por quê, os 3 principais erros do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre a luta. Responda em português e use os números do relatório.`
+Nele, "nós" é ${sideLabel ? `o lado ${sideLabel} (mais de um lado gravou a luta; este relatório é o ponto de vista de ${sideLabel})` : 'o lado que gravou a luta'}. Me dê um resumo: quem levou a melhor e por quê, os 3 principais erros do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre a luta. Responda em português e use os números do relatório.`
   const q = encodeURIComponent(ask)
   return `<details class="ai-menu">
     <summary title="Use a sua IA para perguntar sobre esta luta">${hicon('sparkle')}<span class="tb-label">Perguntar à IA</span>${hicon('chevron', 'tb-chev')}</summary>
@@ -274,6 +282,25 @@ Nele, "nós" é o lado que gravou a luta. Me dê um resumo: quem levou a melhor 
   </details>`
 }
 
+/**
+ * Several sides recorded the fight: each has its own report from everyone's recordings. Says whose
+ * this one is (a shared link must never pass one side's reading off as the other's) and switches.
+ */
+function sidesBar(p: Perspective, links: boolean): string {
+  const others = p.sides.length === 2 ? `<b>${esc(p.sides.find((s) => s.key !== p.key)?.label ?? '')}</b>` : 'todos os outros lados'
+  const pill = (s: Perspective['sides'][number]) => {
+    const body = `${esc(s.label)}<span>${s.accounts === 1 ? '1 gravou' : `${s.accounts} gravaram`}</span>`
+    if (s.key === p.key) return `<span class="side-pill current" aria-current="true">${body}</span>`
+    return links
+      ? `<a class="side-pill" href="?lado=${esc(s.key)}" data-side="${esc(s.key)}" target="_top">${body}</a>`
+      : `<span class="side-pill">${body}</span>`
+  }
+  return `<nav class="sides-bar" aria-label="Lados que gravaram a luta">
+    <p><b>${p.sides.length} lados gravaram esta luta.</b> Este é o ponto de vista de <b>${esc(p.label)}</b>: aqui, "nós" é ${esc(p.label)} e os adversários são ${others}. Cada lado tem o seu relatório, feito com as gravações de todos.</p>
+    <div class="sides-pick"><span class="dim">Ver pelo lado de</span>${p.sides.map(pill).join('')}</div>
+  </nav>`
+}
+
 function phasesOf(b: BattleSummary): PhaseReport[] {
   return b.engagements.flatMap((e) => e.phases)
 }
@@ -282,7 +309,8 @@ function phasesOf(b: BattleSummary): PhaseReport[] {
 
 function renderBattle(b: BattleSummary, bi: number, panelsUrl?: string): string {
   const lazy = !!panelsUrl
-  const lazyAttr = (which: string) => (lazy ? ` data-lazy="${esc(`${panelsUrl}?b=${bi}&aba=${which}`)}"` : '')
+  const lazyAttr = (which: string) =>
+    lazy ? ` data-lazy="${esc(`${panelsUrl}${panelsUrl?.includes('?') ? '&' : '?'}b=${bi}&aba=${which}`)}"` : ''
   const phases = phasesOf(b)
   const tab = (id: string) => `b${bi}-${id}`
   const singles = b.singles ?? []
@@ -400,6 +428,8 @@ function eventsPanel(b: BattleSummary, bi: number): string {
 export function renderReportPanel(report: BattleReport, bi: number, which: 'phases' | 'events'): string | null {
   const b = report.battles.filter((x) => x.engagements.length > 0)[bi]
   if (!b) return null
+  spellNames = report.spellNames ?? {}
+  side = report.perspective && report.perspective.sides.length > 1 ? report.perspective : null
   return which === 'phases' ? phasesPanel(b, bi) : eventsPanel(b, bi)
 }
 
@@ -473,9 +503,9 @@ function fightHead(b: BattleSummary, bi: number): string {
         ${b.style ? '<div class="mode-bar" data-mode-bar hidden></div>' : ''}
       </div>
       <div class="matchup" data-view="matchup">
-        ${team(ours, 'Nós', 'team-ours')}
+        ${team(ours, side ? side.label : 'Nós', 'team-ours')}
         <div class="fh-score"></div>
-        ${team(theirs, 'Eles', 'team-theirs')}
+        ${team(theirs, side ? 'Adversários' : 'Eles', 'team-theirs')}
       </div>
       <div class="kpis" data-view="kpis" data-battle="${bi}"></div>
     </div>
