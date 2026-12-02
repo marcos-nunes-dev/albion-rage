@@ -114,10 +114,7 @@ function openCard(c: Ctx): string {
       </details>
       <div class="actions">${button({ act: 'open', label: 'Abrir sessão', variant: 'primary', icon: 'bolt', disabled: noChar })}</div>
       ${when(noChar, () =>
-        hint(
-          s.capture.status === 'recording' ? CHAR_PENDING : 'Entre no jogo: a sessão fica no nome do seu personagem.',
-          'warn',
-        ),
+        hint(s.capture.status === 'recording' ? CHAR_PENDING : 'Entre no jogo: a sessão fica no nome do seu personagem.', 'warn'),
       )}
     </form>`,
     { eyebrow: 'Gravar com o grupo', title: 'Abrir sessão', cls: 'enter' },

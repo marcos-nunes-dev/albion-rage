@@ -1,6 +1,6 @@
 // Public battles: the fights of every session's report, grouped across sessions (server + map +
-// overlapping time). The same fight recorded by several sessions (allies, or both sides) is one battle
-// with one report per session. Only real fights become battles (both sides fighting, people dying); the
+// overlapping time; a part saved mid-map may lack the server). The same fight recorded by several sessions
+// (allies, or both sides) is one battle with one report per session. Only real fights become battles (both sides fighting, people dying); the
 // site lists them at once as "not confirmed yet" until the game's killboard confirms them (killboard.ts).
 // Protected sessions add their report behind a password and nothing to the public summary but counts.
 
@@ -17,25 +17,28 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
   const { data: before } = await db.from('battle_sessions').select('battle_id').eq('session_id', sessionId)
   await db.from('battle_sessions').delete().eq('session_id', sessionId)
   const touched: string[] = []
+  const mine = new Set((before ?? []).map((r) => r.battle_id as string))
   for (const [index, b] of report.battles.entries()) {
     if (!isRealBattle(b)) continue
     const start = Date.parse(b.start)
     const end = Date.parse(b.end)
     // Same server + map + overlapping time; without a known server or map, never merge (unknown = not the same).
     let found: { id: string; start_at: string; end_at: string } | undefined
-    if (b.server != null && b.cluster != null) {
-      const { data: candidates } = await db
+    if (b.cluster != null) {
+      // Same map, overlapping time, and the same server when both are known (a part saved mid-map may lack
+      // it). The battle this session was already in comes first: reanalyzing must never make a new one.
+      let query = db
         .from('battles')
-        .select('id, start_at, end_at')
-        .eq('server', b.server)
+        .select('id, start_at, end_at, server')
         .eq('cluster', b.cluster)
         .lte('start_at', new Date(end + SAME_BATTLE_MS).toISOString())
         .gte('end_at', new Date(start - SAME_BATTLE_MS).toISOString())
-        .limit(10)
-      // several near: the one overlapping this fight the most
+        .limit(20)
+      if (b.server != null) query = query.or(`server.eq.${b.server},server.is.null`)
+      const { data: candidates } = await query
       const overlap = (c: { start_at: string; end_at: string }) =>
         Math.min(end, Date.parse(c.end_at)) - Math.max(start, Date.parse(c.start_at))
-      found = (candidates ?? []).sort((x, y) => overlap(y) - overlap(x))[0]
+      found = (candidates ?? []).sort((x, y) => Number(mine.has(y.id)) - Number(mine.has(x.id)) || overlap(y) - overlap(x))[0]
     }
     let battleId = found?.id
     if (found) {
@@ -140,7 +143,24 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
     protectedSessions,
   }
   const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
-  await db.from('battles').update({ summary, search, updated_at: new Date().toISOString() }).eq('id', battleId)
+  // a battle no session points at any more (its session moved, or was deleted) leaves the list
+  await db
+    .from('battles')
+    .update({ summary, search, updated_at: new Date().toISOString(), ...(sessions === 0 ? { listed: false } : {}) })
+    .eq('id', battleId)
+}
+
+/** Listed battles that no session points at (left behind by older analyses): out of the list. */
+export async function unlistOrphans(db: SupabaseClient): Promise<number> {
+  const since = new Date(Date.now() - 30 * 24 * 3600_000).toISOString()
+  const { data: listed } = await db.from('battles').select('id').eq('listed', true).gte('start_at', since).limit(1000)
+  const ids = (listed ?? []).map((b) => b.id as string)
+  if (!ids.length) return 0
+  const { data: links } = await db.from('battle_sessions').select('battle_id').in('battle_id', ids)
+  const linked = new Set((links ?? []).map((l) => l.battle_id as string))
+  const orphans = ids.filter((id) => !linked.has(id))
+  if (orphans.length) await db.from('battles').update({ listed: false }).in('id', orphans)
+  return orphans.length
 }
 
 /** Battles that still show a session deleted (on the site) since their last refresh: refresh them. */

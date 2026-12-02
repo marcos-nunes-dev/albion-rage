@@ -29,6 +29,8 @@ export interface StyleReport {
   syncedDrops: number
   /** Our players: the lens, the share of their damage that landed in synced drops, their synced drops. */
   players: Record<string, { style: PlayerStyle; inDrops: number; synced: number }>
+  /** Our guilds with damage dealers: the style read from their own damage, null when too little was seen to read it. */
+  guilds?: Record<string, 'count' | 'brawl' | null>
   brawl: BrawlData
 }
 
@@ -414,6 +416,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     drops: attacks.length,
     syncedDrops: synced.length,
     players,
+    guilds: Object.fromEntries(guildStyle),
     brawl: {
       sliceSeconds: SLICE_MS / 1000,
       allies: allyNames,

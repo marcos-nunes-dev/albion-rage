@@ -7,7 +7,7 @@ import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
-import { refreshAfterDeletes } from './battles'
+import { refreshAfterDeletes, unlistOrphans } from './battles'
 import { loadComps } from './comps'
 import { verifyBattles } from './killboard'
 
@@ -52,6 +52,8 @@ async function main() {
               : ` · ${v.reason}${k.final ? ' · desistindo, fora da lista' : ', nova tentativa depois'}`),
         )
       }
+      const orphans = await unlistOrphans(db)
+      if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
       const refreshed = await refreshAfterDeletes(db)
       if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
       // sessions left open (caller crashed or forgot) close after 12 h quiet

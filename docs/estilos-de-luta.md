@@ -175,3 +175,26 @@ nome de jogador, guilda, grupo digitado e parâmetro de link passa por escape). 
 - configurações vindas do link ou do navegador agora são validadas (modo e estilo conhecidos, grupo curto);
 - a skill de drop parada de um brawler agora gera a nota em "Pontos de atenção" (só na leitura de brawl),
   sem comparar com uma média que não a inclui.
+
+## Luta mista: o alerta no topo
+
+Quando a análise deduz uma luta mista, o relatório abre com um alerta no topo da batalha: quais guildas
+foram lidas com contagem e quais sem contagem, quais foram pouco vistas para a análise ler sozinha, por que
+a Configuração importa (quem brawlava marcado como contagem é cobrado por drops que nunca fez; quem dropava
+marcado como brawl some das tabelas de drop; a análise separa por guilda, então um bomb squad dentro de
+uma guilda ou um front de várias guildas só fica certo se for marcado) e o que fazer (abrir a
+Configuração, conferir cada guilda, mudar os jogadores que jogavam diferente, dar nome aos grupos e mandar
+o link com a configuração). "Já conferi" recolhe o alerta numa linha.
+
+## O que a luta grande de 01/12 mostrou (255 jogadores, Battlebrae Plain)
+
+- **Batalhas duplicadas**: o servidor do jogo só chega quando o gravador entra no mapa; as partes salvas
+  depois, no mesmo mapa, vinham sem servidor, e sem servidor a luta nunca era juntada à batalha que já
+  existia. Cada reanálise da sessão (as gravações chegam aos poucos) criava uma batalha nova, e as antigas
+  ficavam listadas, vazias. Agora o servidor que falta vem das outras partes do mesmo gravador no mesmo
+  mapa, a batalha em que a sessão já estava é reaproveitada, e uma batalha sem nenhuma sessão sai da lista.
+- **Região do killboard**: o mesmo nome existe em outras regiões (outro jogador). A região só é aceita
+  quando o jogador encontrado está na guilda que a gravação viu.
+- **Guildas pouco vistas**: com um gravador só, a maior guilda do nosso lado foi vista 7% do tempo; ela não
+  decide o estilo e o alerta diz que precisa ser conferida.
+- **Tamanho**: o relatório dessa luta tem 2 MB de dados e a página 5,6 MB, mas vai comprimida (0,9 MB).
