@@ -1159,14 +1159,14 @@ export const CLIENT_JS = String.raw`
       coverage: 'Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.',
       guild: 'Guilda do jogador no jogo.',
     };
-    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">clique no cabeçalho para ordenar · o ícone ao lado do nome abre a luta do jogador</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Função', 'text', '', T.role)
+    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">clique no cabeçalho para ordenar (de novo inverte, a 3ª volta à ordem original) · o ícone ao lado do nome abre a luta do jogador</p></div>'
+      + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Função', 'text', '', T.role)
       + th('Dano', 'num', 'num', T.damage) + th('Cura', 'num', 'num', T.healing) + th('Overheal', 'num', 'num', 'Cura além da vida que faltava (a vida já estava cheia). Entre parênteses: a parte da cura total que foi overheal.') + th('Recebido', 'num', 'num', T.taken) + th('CC causado', 'num', 'num', 'Segundos de controle (stun, silêncio, root, slow…) aplicados no outro lado, pela duração nominal das skills: antes de redução por resistência e de cleanses.') + th('CC recebido', 'num', 'num', 'Segundos de controle que o outro lado aplicou neste jogador, pela duração nominal das skills.')
       + th('Pierce', 'num', 'num', T.pierce) + th('Puxões', 'num', 'num', T.pulls) + th('Abates', 'num', 'num', T.kills) + th('Mortes', 'num', 'num', T.deaths) + th('Poções', 'num', 'num', T.potions)
       + th('Comida', 'num', 'num', 'Comida usada durante a luta. Quem comeu antes de a luta começar não aparece aqui.') + th('Cobertura', 'num', 'num', T.coverage) + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
       + '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p></div></div>'
-      + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span>' + tip('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.') + '</h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table sortable compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text', '', T.guild) + th('Dano', 'num', 'num', T.damage)
+      + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span>' + tip('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.') + '</h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)</p></div>'
+      + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text', '', T.guild) + th('Dano', 'num', 'num', T.damage)
       + th('Cura', 'num', 'num', T.healing) + th('CC causado', 'num', 'num', 'Segundos de controle aplicados em nós, pela duração nominal das skills.') + th('CC recebido', 'num', 'num', 'Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.') + th('Abates', 'num', 'num', T.kills) + th('Mortes', 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
@@ -2351,23 +2351,69 @@ export const CLIENT_JS = String.raw`
     render(true);
   });
 
-  // Sortable tables (delegated: the players' tables are redrawn for each stretch).
-  document.addEventListener('click', (e) => {
-    const th = e.target.closest && e.target.closest('table.sortable th');
-    if (!th) return;
+  // Every data table sorts by its header (delegated: tables are redrawn for each stretch and tab).
+  // Each click cycles: sorted (numbers high first, text A→Z), reversed, then back to the original order.
+  // A row spanning the whole table (a group title, an "empty" line) splits it: each group sorts on its
+  // own. Cells with no value ("—") stay at the bottom either way.
+  const cellNum = (cell) => {
+    if (cell.dataset.v != null) return cell.dataset.v === '' ? NaN : Number(cell.dataset.v);
+    const t = cell.textContent.trim().replace(/−/g, '-');
+    let m = t.match(/^([+-]?)(\d+)m(\d+)s/);
+    if (m) return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+    m = t.match(/^([+-]?[\d.,]*\d)\s*(ms|s|k|M)?(?![a-zA-Z])/);
+    if (!m) return NaN;
+    // pt-BR: "1.234" is a thousand (a dot before exactly 3 digits), "12,5" and "1.23" are decimals
+    const raw = /\.\d{3}(?!\d)/.test(m[1]) ? m[1].replace(/\./g, '').replace(',', '.') : m[1].replace(',', '.');
+    const v = Number(raw);
+    return m[2] === 'ms' ? v / 1000 : m[2] === 'k' ? v * 1e3 : m[2] === 'M' ? v * 1e6 : v;
+  };
+  const cellText = (cell) => {
+    const t = (cell.dataset.v ?? cell.textContent).trim();
+    return t === '—' || t === '-' ? '' : t;
+  };
+  const sortTable = (th) => {
     const table = th.closest('table');
     const col = [...th.parentElement.children].indexOf(th);
-    const tbody = table.tBodies[0];
-    const dir = th.dataset.dir === 'desc' ? 'asc' : 'desc';
-    table.querySelectorAll('th').forEach((x) => delete x.dataset.dir);
-    th.dataset.dir = dir;
-    const isNum = th.dataset.sort === 'num';
-    const rows = [...tbody.rows].sort((a, b) => {
-      const va = a.cells[col].dataset.v ?? a.cells[col].textContent, vb = b.cells[col].dataset.v ?? b.cells[col].textContent;
-      const cmp = isNum ? Number(va) - Number(vb) : String(va).localeCompare(String(vb), 'pt-BR');
-      return dir === 'asc' ? cmp : -cmp;
-    });
-    tbody.append(...rows);
+    // a column of durations ("+600ms", "−1.20s") is a number column even without the "num" class
+    const durations = () => [...table.tBodies].flatMap((b) => [...b.rows]).map((r) => r.cells[col]).filter((c) => c && cellText(c))
+      .every((c) => /^[+−-]?[\d.,]+\s?(ms|s)$/.test(c.textContent.trim()));
+    const isNum = th.dataset.sort ? th.dataset.sort === 'num' : th.classList.contains('num') || durations();
+    const first = isNum ? 'desc' : 'asc', second = isNum ? 'asc' : 'desc';
+    const dir = !th.dataset.dir ? first : th.dataset.dir === first ? second : null;
+    table.querySelectorAll('thead th').forEach((x) => { delete x.dataset.dir; x.removeAttribute('aria-sort'); });
+    if (dir) { th.dataset.dir = dir; th.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending'); }
+    for (const tbody of table.tBodies) {
+      const rows = [...tbody.rows];
+      rows.forEach((r, i) => { if (r.dataset.o == null) r.dataset.o = String(i); });
+      const key = (r) => {
+        const cell = r.cells[col];
+        if (!cell) return null;
+        const v = isNum ? cellNum(cell) : cellText(cell);
+        return isNum ? (Number.isFinite(v) ? v : null) : v || null;
+      };
+      const cmp = (a, b) => {
+        if (!dir) return a.dataset.o - b.dataset.o;
+        const va = key(a), vb = key(b);
+        if (va == null || vb == null) return va == null && vb == null ? a.dataset.o - b.dataset.o : va == null ? 1 : -1;
+        const c = isNum ? va - vb : va.localeCompare(vb, 'pt-BR', { numeric: true, sensitivity: 'base' });
+        return (dir === 'asc' ? c : -c) || a.dataset.o - b.dataset.o;
+      };
+      // groups between full-width rows, each sorted in place
+      const out = [];
+      let group = [];
+      const flush = () => { out.push(...group.sort(cmp)); group = []; };
+      for (const r of rows.sort((a, b) => a.dataset.o - b.dataset.o)) {
+        if (r.cells.length === 1 && r.cells[0].colSpan > 1) { flush(); out.push(r); } else group.push(r);
+      }
+      flush();
+      tbody.append(...out);
+    }
+  };
+  const sortHead = (e) => e.target.closest && e.target.closest('table.grid-table thead th');
+  document.addEventListener('click', (e) => { const th = sortHead(e); if (th) sortTable(th); });
+  document.addEventListener('keydown', (e) => {
+    const th = sortHead(e);
+    if (th && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sortTable(th); }
   });
 
   const search = document.querySelector('.finder input[type=search]');
