@@ -16,6 +16,7 @@
     "@ang/analysis": "workspace:*",
     "@ang/brand": "workspace:*",
     "@ang/game-data": "workspace:*",
+    "@ang/i18n": "workspace:*",
     "@ang/report": "workspace:*",
     "@ang/server": "workspace:*",
     "@supabase/supabase-js": "^2.119.2",

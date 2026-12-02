@@ -8,6 +8,7 @@
     { "path": "packages/session" },
     { "path": "packages/server" },
     { "path": "packages/brand" },
+    { "path": "packages/i18n" },
     { "path": "packages/report" },
     { "path": "apps/cli" },
     { "path": "apps/recorder" },

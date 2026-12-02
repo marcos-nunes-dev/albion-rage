@@ -61,6 +61,9 @@ export interface RawGameData {
   spellNames?: Record<string, string>
   /** Item base name (no tier) -> Brazilian Portuguese display name (optional, display only). */
   itemNames?: Record<string, string>
+  /** The same names in English (optional, display only: the site in English). */
+  spellNamesEn?: Record<string, string>
+  itemNamesEn?: Record<string, string>
   /** Cluster id -> map name (optional, display only). */
   clusterNames?: Record<string, string>
   /** Spell unique name -> radius (m) of the area the game draws (optional, display only). */
@@ -138,10 +141,10 @@ export interface GameData {
   itemIndex(uniqueName: string): number
   spellEffects(name: string): SpellEffects
   itemSpells(base: string | undefined): string[]
-  /** Display name of a spell (PT-BR); child spells (X_EFFECT…) take their parent's; else the unique name. */
-  spellLabel(name: string): string
-  /** Display name of an item: PT-BR base name + tier.enchant ("Queda Santa 8.3"), else its English name. */
-  itemLabel(item: Item): string
+  /** Display name of a spell (PT-BR, or English); child spells (X_EFFECT…) take their parent's; else the unique name. */
+  spellLabel(name: string, lang?: 'pt' | 'en'): string
+  /** Display name of an item: base name + tier.enchant ("Queda Santa 8.3", "Hallowfall 8.3"), else its English name. */
+  itemLabel(item: Item, lang?: 'pt' | 'en'): string
   /** Map name of a cluster id ("2340" -> "Skysand Ridge"), null when unknown. */
   clusterName(id: string | null): string | null
   /** Top-down image of a cluster, null when none was generated. */
@@ -223,16 +226,16 @@ export function createGameData(raw: RawGameData): GameData {
       const r = raw.spellReach?.[name.split('#')[0] as string]
       return r ? { range: r[0], dash: r[1], speedBonus: r[2], speedSeconds: r[3] } : null
     },
-    itemLabel: (item) => {
-      const pt = raw.itemNames?.[item.base]
+    itemLabel: (item, lang = 'pt') => {
+      const pt = (lang === 'en' ? raw.itemNamesEn : raw.itemNames)?.[item.base]
       if (!pt) return item.name || item.uniqueName
       const tier = /^T(\d)_/.exec(item.uniqueName)?.[1]
       const enchant = /@(\d)$/.exec(item.uniqueName)?.[1] ?? '0'
       return tier ? `${pt} ${tier}.${enchant}` : pt
     },
-    spellLabel: (name) => {
-      const names = raw.spellNames ?? {}
-      if (name === 'AUTO_ATTACK') return 'Ataque básico'
+    spellLabel: (name, lang = 'pt') => {
+      const names = (lang === 'en' ? raw.spellNamesEn : raw.spellNames) ?? {}
+      if (name === 'AUTO_ATTACK') return lang === 'en' ? 'Basic attack' : 'Ataque básico'
       // FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE, DIVINE_JUMP_COOLDOWN_REDUCTION -> DIVINE_JUMP, REFLECTAREA#CHANNEL -> REFLECTAREA
       for (let key = name.split('#')[0] as string; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
         const label = names[key]

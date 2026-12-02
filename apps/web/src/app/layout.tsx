@@ -6,8 +6,10 @@ import type { ReactNode } from 'react'
 import { CopyText } from '../components/copy'
 import { GitHubIcon, REPO_URL } from '../components/open-source'
 import { Logo } from '../components/ui'
+import { getLang } from '../lib/i18n'
 import { publicClient } from '../lib/supabase'
 import './globals.css'
+import { LangSwitch } from './lang-switch'
 
 // Self-hosted at build time; the CSS variables feed the brand tokens' font stacks.
 const body = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter', display: 'swap' })
@@ -30,9 +32,9 @@ async function appVersion(): Promise<string | null> {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const version = await appVersion()
+  const [version, lang] = await Promise.all([appVersion(), getLang()])
   return (
-    <html lang="pt-BR" className={`${body.variable} ${display.variable} ${mono.variable}`}>
+    <html lang={lang === 'en' ? 'en' : 'pt-BR'} className={`${body.variable} ${display.variable} ${mono.variable}`}>
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static design tokens from @ang/brand */}
         <style dangerouslySetInnerHTML={{ __html: TOKENS_CSS }} />
@@ -52,6 +54,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 <GitHubIcon /> Código
               </a>
               <span className="nav-sep" />
+              <LangSwitch lang={lang} />
               <Link href="/baixar" className="btn btn-light btn-s">
                 Baixar o app
               </Link>

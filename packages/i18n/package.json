@@ -1,0 +1,14 @@
+{
+  "name": "@ang/i18n",
+  "version": "0.1.0",
+  "description": "Albion Rage languages: the site and the report in Portuguese (the source text) and English.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -b"
+  },
+  "license": "GPL-3.0-only"
+}
