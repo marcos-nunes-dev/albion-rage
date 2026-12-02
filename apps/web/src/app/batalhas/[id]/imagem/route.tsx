@@ -53,6 +53,8 @@ const NEEDS: Partial<Record<AreaSlug | 'player', string>> = {
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  // the fonts load while the battle is read (the first preview of a server fetches them)
+  const fonts = ogFonts()
   const url = new URL(request.url)
   const id = await resolveBattleId((await params).id)
   if (!id) return new Response('Batalha não encontrada.', { status: 404 })
@@ -171,7 +173,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     {
       width: 1200,
       height: 630,
-      fonts: await ogFonts(),
+      fonts: await fonts,
       // previews are fetched once per link and version (?v=): cache them
       headers: { 'Cache-Control': 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400' },
     },
@@ -278,18 +280,26 @@ function TopPlayers({ players }: { players: PlayerReport[] }) {
  * The weapon's icon from the game's render service, embedded: the renderer would wait for it as long
  * as it takes (15 s seen), and chat apps give up on a slow preview. Without it in time, no icon.
  */
-async function weaponIcon(weaponId: string | null | undefined): Promise<string | null> {
-  if (!weaponId) return null
-  try {
-    const res = await fetch(`https://render.albiononline.com/v1/item/${encodeURIComponent(weaponId)}.png?size=160`, {
-      signal: AbortSignal.timeout(3_000),
+function weaponIcon(weaponId: string | null | undefined): Promise<string | null> {
+  if (!weaponId) return Promise.resolve(null)
+  let icon = icons.get(weaponId)
+  if (!icon) {
+    icon = fetch(`https://render.albiononline.com/v1/item/${encodeURIComponent(weaponId)}.png?size=160`, {
+      signal: AbortSignal.timeout(4_000),
     })
-    if (!res.ok) return null
-    return `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
-  } catch {
-    return null
+      .then(async (res) => (res.ok ? `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}` : null))
+      .catch(() => null)
+    // a miss (slow or down) is tried again on a later preview
+    void icon.then((found) => {
+      if (!found) icons.delete(weaponId)
+    })
+    if (icons.size > 500) icons.clear()
+    icons.set(weaponId, icon)
   }
+  return icon
 }
+/** Icons already fetched, by weapon (the same weapons show up in preview after preview). */
+const icons = new Map<string, Promise<string | null>>()
 
 function PlayerCard({ p, icon }: { p: PlayerReport; icon: string | null }) {
   const m = p.metrics
