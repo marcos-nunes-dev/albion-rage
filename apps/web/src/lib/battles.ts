@@ -122,7 +122,7 @@ export async function battle(id: string): Promise<{
   const { data: b } = await db
     .from('battles')
     .select(
-      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report:report->>format, listed, verified_at, verify_at, verification',
+      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, listed, verified_at, verify_at, verification',
     )
     .eq('id', id)
     .maybeSingle()

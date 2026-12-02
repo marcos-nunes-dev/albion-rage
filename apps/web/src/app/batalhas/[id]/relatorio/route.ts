@@ -3,7 +3,7 @@
 import type { BattleReport, GuildLine } from '@ang/analysis'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath } from '../../../../lib/links'
-import { reportResponse, textResponse } from '../../../../lib/report-response'
+import { cachedHtml, htmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
@@ -11,8 +11,13 @@ export const runtime = 'nodejs'
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse('Batalha não encontrada.', 404)
-  const { data } = await publicClient().from('battles').select('report, summary, verified_at, verify_at').eq('id', id).maybeSingle()
-  if (!data?.report) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  // what the page depends on, without the report itself: a rendered page of this version is reused
+  const { data } = await publicClient()
+    .from('battles')
+    .select('summary, verified_at, verify_at, report_at, has_report')
+    .eq('id', id)
+    .maybeSingle()
+  if (!data?.has_report) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
   // shown as the battle page itself: a way back to the list
   const seal = data.verified_at
     ? {
@@ -29,7 +34,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       : { ok: false, text: 'Não confirmada no killboard', title: 'A luta não apareceu no killboard oficial do Albion.' }
   // the address bar follows the reader on the battle's friendly paths (…/jogadores, …/jogadores/Nome)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
-  return reportResponse(data.report as BattleReport, [{ href: '/batalhas', label: 'Batalhas' }], seal, {
+  const share = {
     base: battlePath(id, guilds),
     title: guilds.length
       ? guilds
@@ -37,5 +42,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           .map((g) => g.name)
           .join(' × ')
       : undefined,
+  }
+  const html = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}`, async () => {
+    const { data: r } = await publicClient().from('battles').select('report').eq('id', id).maybeSingle()
+    return r?.report ? reportHtml(r.report as BattleReport, [{ href: '/batalhas', label: 'Batalhas' }], seal, share) : null
   })
+  return html ? htmlResponse(html) : textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
 }
