@@ -23,6 +23,7 @@ import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkBattles } from './battles'
 import { compFor } from './comps'
+import { io, tracked } from './ops'
 
 export interface SessionRow {
   id: string
@@ -228,11 +229,16 @@ function permanent(error: { message?: string; status?: number; statusCode?: stri
 async function download(db: SupabaseClient, path: string, uploadedAt: string): Promise<Buffer | null> {
   const key = `${path}|${uploadedAt}`
   const hit = await fromCache(key)
-  if (hit) return hit
+  if (hit) {
+    io.cacheHits++
+    return hit
+  }
   for (let attempt = 0; ; attempt++) {
     const { data: blob, error } = await db.storage.from('recordings').download(path)
     if (blob && !error) {
       const bytes = Buffer.from(await blob.arrayBuffer())
+      io.downloads++
+      io.downloadedBytes += bytes.length
       await remember(key, bytes)
       return bytes
     }
@@ -355,7 +361,9 @@ export async function readRows(
     // past the budget, files are held light from here on (the whole ones so far are lightened below)
     return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events }
   })
+  io.events += read.reduce((n, r) => n + r.events, 0)
   if (budgetLeft < 0) {
+    io.overBudget++
     for (const r of read) if (r.segment) r.segment = lighten(r.segment)
     const chosen = chooseFull(
       read.filter((r) => r.segment),
@@ -371,6 +379,11 @@ export async function readRows(
   let rejected = 0
   let badFiles = 0
   for (const r of read) {
+    if (r.segment) {
+      // lightened here (over the budget); a light copy sent by the app counts as a file
+      if (r.segment.events.length < r.events) io.lightened++
+      else io.files++
+    }
     if (!r.segment) badFiles++
     else {
       segments.push(r.segment)
@@ -492,7 +505,25 @@ export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<strin
     })
     if (error) throw new Error(error.message)
     if (!id) return out
-    out.push(await analyzeSession(db, gd, comps, id as string))
+    out.push(
+      await tracked(
+        db,
+        'session_analysis',
+        id as string,
+        () => analyzeSession(db, gd, comps, id as string),
+        (o) => ({
+          ok: !o.error,
+          detail: {
+            error: o.error ?? undefined,
+            recordings: o.recordings,
+            battles: o.battles,
+            linked: o.publicBattles,
+            rejected: o.rejected,
+            bad_files: o.badFiles,
+          },
+        }),
+      ),
+    )
   }
 }
 

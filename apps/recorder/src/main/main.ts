@@ -14,6 +14,7 @@ import { helperCommand } from './capture'
 import { CompLibrary, itemCatalog } from './comps'
 import { AppController } from './controller'
 import { createKeyListener } from './keys'
+import { AppOps } from './ops'
 import { ServerLink } from './server'
 import { SettingsFile } from './settings'
 import { type Installer, Updates } from './updates'
@@ -143,6 +144,11 @@ app.whenReady().then(async () => {
   const comps = new CompLibrary(templatesDir(), join(app.getPath('userData'), 'comps'))
   const server = serverConfig()
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => openSafe(url) }) : null
+  // the app's own state to the server: its start and its failures (ops.ts)
+  const ops = new AppOps(() => link?.db ?? null, APP_VERSION)
+  ops.started(gd.version)
+  process.on('uncaughtException', (error) => ops.failed('crash', error))
+  process.on('unhandledRejection', (error) => ops.failed('crash', error, { rejection: true }))
   let controller: AppController
   let installing = false
   const feed = releasesUrl()
@@ -170,6 +176,7 @@ app.whenReady().then(async () => {
     link,
     transport: (l) => new SupabaseTransport({ client: l.db }),
     updates,
+    ops,
   })
 
   const icon = nativeImage.createFromPath(join(resources, 'icon.png'))

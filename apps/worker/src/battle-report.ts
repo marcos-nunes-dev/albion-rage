@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, sessionComp } from './analyze'
 import { battleFights, type FightLine } from './battles'
 import { compFor } from './comps'
+import { tracked } from './ops'
 
 interface LinkedSession {
   id: string
@@ -30,6 +31,8 @@ export interface BattleOutcome {
   sessions: number
   recordings: number
   side: string[]
+  /** Copied from its only session's report instead of analyzed again. */
+  copied: boolean
   error: string | null
 }
 
@@ -80,7 +83,7 @@ export async function buildBattleReport(
   comps: Map<string, Comp>,
   battleId: string,
 ): Promise<BattleOutcome> {
-  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], error: null }
+  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], copied: false, error: null }
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
     const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
@@ -149,6 +152,7 @@ export async function buildBattleReport(
         await saveReport(db, battleId, { ...head, battles: [fight] })
         outcome.sessions = 1
         outcome.recordings = only.recordings
+        outcome.copied = true
         outcome.side = [...sideOf(only.fight)].map((k) => k.slice(2))
         return outcome
       }
@@ -258,6 +262,17 @@ export async function rebuildBattles(
     const { data: id, error } = await db.rpc('claim_battle_rebuild', { p_version: ANALYSIS_VERSION, p_only: only ?? null })
     if (error) throw new Error(error.message)
     if (!id) return out
-    out.push(await buildBattleReport(db, gd, comps, id as string))
+    out.push(
+      await tracked(
+        db,
+        'battle_rebuild',
+        id as string,
+        () => buildBattleReport(db, gd, comps, id as string),
+        (b) => ({
+          ok: !b.error,
+          detail: { error: b.error ?? undefined, sessions: b.sessions, recordings: b.recordings, copied: b.copied },
+        }),
+      ),
+    )
   }
 }
