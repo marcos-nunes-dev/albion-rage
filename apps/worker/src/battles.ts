@@ -75,12 +75,34 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
   return touched
 }
 
+/** What the worker needs of a session's fight (the database cuts it down: see battle_fights). */
+export interface FightLine {
+  durationSeconds: number
+  phases: number
+  players: { name: string; guild: string; alliance: string; friendly: boolean; kills: number; deaths: number }[]
+  deaths: { victim: string; victimGuild?: string; by: string | null; at: string }[]
+}
+
+/**
+ * The fight of each open (not deleted) session of a battle. A session's whole report is megabytes;
+ * reading them all through the API hit the 8 s statement timeout on big fights (2026-12-02), so the
+ * database returns only these few fields. A failed read throws: it must never look like "no session".
+ */
+export async function battleFights(
+  db: SupabaseClient,
+  battleId: string,
+): Promise<{ sessionId: string; protected: boolean; fight: FightLine | null }[]> {
+  const { data, error } = await db.rpc('battle_fights', { p_battle: battleId })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as { session_id: string; protected: boolean; fight: FightLine | null }[]).map((r) => ({
+    sessionId: r.session_id,
+    protected: r.protected,
+    fight: r.fight,
+  }))
+}
+
 /** The public line of a battle, from the reports of its open sessions (protected ones count only). */
 export async function refreshSummary(db: SupabaseClient, battleId: string): Promise<void> {
-  const { data: links } = await db
-    .from('battle_sessions')
-    .select('battle_index, sessions(id, protected, deleted_at, reports(report))')
-    .eq('battle_id', battleId)
   const guilds = new Map<string, GuildLine>()
   const players = new Set<string>()
   let kills = 0
@@ -88,21 +110,12 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
   let phases = 0
   let sessions = 0
   let protectedSessions = 0
-  for (const link of links ?? []) {
-    const s = link.sessions as unknown as {
-      protected: boolean
-      deleted_at: string | null
-      reports: { report: BattleReport | null } | null
-    } | null
-    if (!s || s.deleted_at) continue
+  for (const s of await battleFights(db, battleId)) {
     sessions++
-    const b = s.reports?.report?.battles[link.battle_index]
+    const b = s.fight
     if (!b) continue
-    duration = Math.max(duration, b.durationSeconds)
-    phases = Math.max(
-      phases,
-      b.engagements.reduce((n, e) => n + e.phases.length, 0),
-    )
+    duration = Math.max(duration, b.durationSeconds ?? 0)
+    phases = Math.max(phases, b.phases ?? 0)
     if (s.protected) {
       protectedSessions++
       continue
@@ -110,7 +123,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
     let sessionKills = 0
     for (const p of b.players) {
       players.add(p.name)
-      sessionKills += p.friendly ? p.metrics.kills : 0
+      sessionKills += p.friendly ? (p.kills ?? 0) : 0
       const key = p.guild || '(sem guilda)'
       const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
       guilds.set(key, g)
@@ -121,8 +134,8 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
       const key = p.guild || '(sem guilda)'
       const g = perGuild.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
       g.players++
-      g.kills += p.metrics.kills
-      g.deaths += p.metrics.deaths
+      g.kills += p.kills ?? 0
+      g.deaths += p.deaths ?? 0
       perGuild.set(key, g)
     }
     for (const [key, g] of perGuild) {
