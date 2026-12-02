@@ -128,7 +128,7 @@ const STEPS: Step[] = [
             <b>Gravando</b>: tudo certo. <b>Em outro mapa</b>: não conta na luta atual.
           </li>
           <li>
-            <b>Sem tráfego do jogo</b>: o app não vê o jogo, quase sempre por ExitLag ou VPN. <b>Captura não iniciou</b>: falta o Npcap ou a
+            <b>Sem tráfego do jogo</b>: o app não vê o jogo, quase sempre por NoPing, WTFast ou VPN (o ExitLag funciona). <b>Captura não iniciou</b>: falta o Npcap ou a
             permissão do Windows.
           </li>
           <li>
@@ -326,7 +326,7 @@ const STEPS_EN: Step[] = [
             <B pt="Gravando" en="Recording" />: all good. <B pt="Em outro mapa" en="On another map" />: doesn't count in the current fight.
           </li>
           <li>
-            <B pt="Sem tráfego do jogo" en="No game traffic" />: the app can't see the game, almost always because of ExitLag or a VPN.{' '}
+            <B pt="Sem tráfego do jogo" en="No game traffic" />: the app can't see the game, almost always because of NoPing, WTFast or a VPN (ExitLag works).{' '}
             <B pt="Captura não iniciou" en="Capture didn't start" />: Npcap or the Windows permission is missing.
           </li>
           <li>

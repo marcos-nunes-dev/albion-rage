@@ -21,7 +21,7 @@ O ideal é ter de 6 a 15 jogadores e, na luta, pelo menos **um drop de ataque e 
 1. Instale o [Npcap](https://npcap.com). Deixe a opção padrão; não precisa do modo WinPcap.
 2. Instale o [Python 3](https://www.python.org/downloads/) e rode: `pip install scapy`.
 3. Pegue o arquivo `recorder-py/record.py` deste repositório.
-4. **Desligue ExitLag, NoPing, WTFast ou VPN** durante o teste. Eles passam o tráfego por um túnel e o gravador não vê nada.
+4. **Desligue NoPing, WTFast ou VPN** durante o teste. Eles passam o tráfego por um túnel e o gravador não vê nada. O ExitLag funciona: o gravador lê o jogo dentro do túnel dele.
 
 ## 3. No dia
 
@@ -96,7 +96,7 @@ Depois disso seguimos para o app instalável e o site.
 
 | Sintoma | O que fazer |
 |---|---|
-| "Nenhum tráfego do Albion encontrado" | Entre no personagem antes de iniciar. Desligue ExitLag/VPN. Ou rode `python record.py --list` e depois `--iface "Wi-Fi"`. |
-| "nenhum pacote do Albion há 30 s" durante a gravação | O jogo fechou ou caiu, ou o túnel (ExitLag) foi ligado. |
+| "Nenhum tráfego do Albion encontrado" | Entre no personagem antes de iniciar. Desligue NoPing/WTFast/VPN. Ou rode `python record.py --list` e depois `--iface "Wi-Fi"`. |
+| "nenhum pacote do Albion há 30 s" durante a gravação | O jogo fechou ou caiu, ou um túnel (NoPing, WTFast, VPN) foi ligado. |
 | Relatório sem drops | Confira se os jogadores aparecem como aliados. Se a guilda não for detectada, preencha `guilds` / `alliances` no arquivo da comp em `configs/comps/`. |
 | Funções erradas (ex.: Golem não reconhecido) | Ajuste `match.weapons` / `drop` da função na config da comp. |

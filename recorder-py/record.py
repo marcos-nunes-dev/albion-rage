@@ -29,8 +29,11 @@ from scapy.arch.windows import get_windows_if_list
 ALBION_PORTS = (5055, 5056, 5058)
 # Igual ao StatisticsAnalysisTool: portas do Photon + qualquer fragmento IP
 # (fragmentos não-iniciais não têm cabeçalho UDP, então o filtro de porta não os pega).
-BPF_FILTER = "(udp and ({})) or (ip[6:2] & 0x3fff != 0)".format(
-    " or ".join(f"port {p}" for p in ALBION_PORTS)
+# ExitLag leva os pacotes do jogo para os relays dele, sem criptografia, num embrulho próprio
+# (packages/protocol/src/pcap.ts unwrapExitLag): pega pelos três primeiros campos do embrulho.
+EXITLAG = "udp[12:2] = 0x0501 and udp[16:2] = 0x0502 and udp[20:2] = 0x0503"
+BPF_FILTER = "(udp and ({})) or (udp and {}) or (ip[6:2] & 0x3fff != 0)".format(
+    " or ".join(f"port {p}" for p in ALBION_PORTS), EXITLAG
 )
 
 

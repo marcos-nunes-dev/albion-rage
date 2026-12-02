@@ -277,8 +277,8 @@ export const WEB: Record<string, string> = {
   'O app não lê a memória do jogo, não injeta nada, não envia pacotes e não automatiza nada: ele só escuta o tráfego de rede, do mesmo jeito que os damage meters e as ferramentas de mercado da comunidade.':
     "The app doesn't read the game's memory, injects nothing, sends no packets and automates nothing: it only listens to the network traffic, the same way the community's damage meters and market tools do.",
   'Funciona com ExitLag, NoPing ou VPN?': 'Does it work with ExitLag, NoPing or a VPN?',
-  'Não durante as lutas: eles passam o tráfego por um túnel que o app não consegue ler. Desligue para gravar.':
-    "Not during fights: they route the traffic through a tunnel the app can't read. Turn them off to record.",
+  'O ExitLag funciona: o app lê o jogo dentro do túnel dele. NoPing, WTFast e VPNs ainda não: desligue durante a luta para gravar.':
+    "ExitLag works: the app reads the game inside its tunnel. NoPing, WTFast and VPNs don't yet: turn them off during the fight to record.",
   'O que é enviado para o servidor?': 'What is sent to the server?',
   'Só os eventos da luta decodificados (dano, cura, skills, mortes) dos trechos em que você estava numa sessão. Nada do seu PC além disso.':
     'Only the decoded fight events (damage, healing, skills, deaths) from the stretches when you were in a session. Nothing else from your PC.',
