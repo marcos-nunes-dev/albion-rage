@@ -16,24 +16,25 @@ The viewer sees one killboard line ("X matou Y") open into the 15 seconds that e
 
 ## Look
 
-Calm, confident, dark. An ink field (the brand's `#0e1015`) that the whole film shares, with the report's own panels as the objects in it; nothing glows, nothing bobs. Type is large and flush left on the grid, one weight, entering line by line through its own mask, the same move every time. The camera drifts slowly in holds and pushes through on the cut; the accent red marks one thing per frame (the death, the late player, the CTA). Tonal arc: the fight in near-black, the report a step lighter (its surfaces), the close on the brand red.
+Calm, confident, dark, in Linear's grammar (`references/linear-breakdown.md`). A flat ink field (`#0e1015`, at most a vignette) that the whole film shares, with the report's own panels as the one world: the report is a physical surface seen from changing angles, never a slide. Nothing glows, nothing bobs; UI and text are still once settled while the camera creeps 1 to 3 % per second. The accent red marks one thing per frame (the decisive moment, the late player, the CTA). Tonal arc: the fight in near-black and defocused, the report a step lighter once it is frontal, the close on the brand red.
 
-- **Transitions in use:** push-through into the report (pivot), match-cut zoom from the killboard line into the death card (the signature), hard cuts on backbeats elsewhere, a pull-out into the logo for the close. To be checked against the Linear breakdown.
-- **Signature move (one):** the killboard line from the pain scene stays on screen and becomes the header of the death card that explains it (scene 5); the "why" the pain asked for, answered in the same object.
-- **Pacing:** shots of about 3.5 to 5 s, 8 scenes, medium, medium, fast (product), slow (close)
+- **The one text move:** blur resolve (16 px to 0, opacity 0 to 1, no travel, about 0.45 s), a hold of at least 0.9 s, blur out (about 0.35 s) or out with the scene. Single lines, sentence case, Saira 500 to 600 at about 100 to 110 px. No type-on, no per-letter stagger, no colored or italic word.
+- **Transitions in use:** hard cuts between drifting angles for chapter changes; scroll push-through (vertical move with motion blur) for every move inside the report; blur-out of the whole frame into the close.
+- **Signature move (one): "A luta entra em foco".** Scenes 1 to 3: the report tilted about 30 degrees and defocused, 150 player rows streaming past (chaos, no accent); a rack focus lands on the one row where the fight turned and it takes the first accent; the plane rotates to frontal, focus opens, the rows re-flow into the report's real summary and the tone steps up. Happens once.
+- **Pacing:** 8 to 10 cuts in 35 s, average shot 3.5 to 4.5 s, shortest 1 s (inserts only); hook fast, the signature slow, proof at 2 to 4 s per report moment, close slow with the logo held 2 s or more. Most beats are empty.
 
 ## Script and scenes (DRAFT - every line is a placeholder until the checkpoint)
 
 | # | About | On screen (exact words) | What moves | Transition out |
 |---|---|---|---|---|
-| 1 | 0-4 s | "150 jogadores.\n3 minutos de luta." | a field of dots (the two sides) drifting on the zone map, headline rises line by line | hard cut |
-| 2 | 4-8 s | killboard line "Archeiro matou Lanceiro"; "O killboard diz quem morreu.\nNão diz por quê." | the line lands first, the headline rises beside it | push-through |
-| 3 | 8-12 s | "Albion Rage"; "Todas as gravações da guilda.\nUm relatório por luta." | report header (SLICED 22 x 13 RIVAIS, KPIs) arrives in the shared field | hard cut |
-| 4 | 12-17 s | drop card: who used, late, missed; "Cada drop: quem soltou, quem atrasou, quem errou." | the drop's skill-by-skill rows land on beats, the late row takes the accent | hard cut |
-| 5 | 17-22 s | death card "Archeiro matou Lanceiro" + the 15 s before; "Cada morte, com os 15 s antes." | SIGNATURE: the killboard line from scene 2 returns and opens into the card | hard cut |
+| 1 | 0-4 s | "150 jogadores. 3 minutos de luta." | SIGNATURE stage 1: the report tilted about 30 degrees and defocused, 150 player rows streaming; the line blur-resolves | hard cut (new drifting angle) |
+| 2 | 4-8 s | "O killboard diz quem morreu." then "Não diz por quê." | another angle of the same surface; stage 2: rack focus onto the one row where the fight turned (first accent) | the plane starts turning |
+| 3 | 8-12 s | "Um relatório por luta." | stage 3: the plane turns frontal, focus opens, rows re-flow into the report header (SLICED 22 x 13 RIVAIS, KPIs), tone steps up | scroll push-through |
+| 4 | 12-17 s | drop card: who used, late, missed; "Cada drop: quem soltou, quem atrasou, quem errou." | the drop's skill-by-skill rows land on beats, a rack focus lands on the late row (accent) | scroll push-through |
+| 5 | 17-22 s | death card + the 15 s before; "Cada morte, com os 15 s antes." | the event rows stream in like the report renders them | scroll push-through |
 | 6 | 22-27 s | player view: idle skill, presence; "Cada jogador: skill parada, presença, mortes." | the player's skill timeline draws in, one idle band takes the accent | hard cut |
 | 7 | 27-31 s | Brawl: damage x their healing; "Dano contra a cura deles." | the two numbers count up on beats | pull-out |
-| 8 | 31-36 s | "Agora você sabe por quê."; logo; "albionrage.com" | the field resolves to the brand red behind the logo | end |
+| 8 | 31-36 s | "Agora você sabe por quê."; logo; "albionrage.com" | the whole frame blurs out, the line resolves, then the logo; held 2 s+ | end |
 
 About 50 on-screen words in the headlines plus 15 to 25 per product card: within the 4 words a second budget.
 
