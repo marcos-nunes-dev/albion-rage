@@ -224,6 +224,33 @@ export interface ParsedSegment {
   rejected: number
 }
 
+/**
+ * What a recorder alone has, the rest of a fight being seen by many: its own moves, skills, cooldowns
+ * and signals, its identity and clock, who is who, and the falls. A fight with many recorders gets
+ * the whole recording of a few and this light copy of the others (the app sends it, the worker keeps
+ * it when over its memory budget).
+ */
+export const LIGHT_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'selfMove',
+  'selfCast',
+  'cooldown',
+  'join',
+  'cluster',
+  'gameServer',
+  'signal',
+  'timeSync',
+  'character',
+  'equipment',
+  'party',
+  'death',
+  'kill',
+  'knockdown',
+])
+
+export function lightSegment(segment: RecordingSegment): RecordingSegment {
+  return { ...segment, events: segment.events.filter((e) => LIGHT_EVENT_TYPES.has(e.type)), raw: [] }
+}
+
 /** A segment covers minutes of play: hours in one file is not a recording. */
 const MAX_SEGMENT_MS = 6 * 3600_000
 /** A recording with this many invalid events (and this share of them) was edited: refused whole. */

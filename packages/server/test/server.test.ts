@@ -169,6 +169,38 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect((await row()).purged_at).toBeNull()
   })
 
+  it('the first accounts of a fight upload it whole, the next light; each keeps its mode', async () => {
+    const { id, code } = await open()
+    await joinSession(users.member.db, code, `Leve${run}`)
+    const cluster = `T${run}`.slice(0, 12)
+    const start = Date.now() - 60_000
+    const stretch = {
+      p_session: id,
+      p_server: 'srv',
+      p_cluster: cluster,
+      p_start: new Date(start).toISOString(),
+      p_end: new Date().toISOString(),
+    }
+    const mode = async (u: TestUser) => (await u.db.rpc('upload_mode', { ...stretch, p_full: 1 })).data
+    expect(await mode(users.caller)).toBe('full')
+    await uploadRecording(users.caller.db, {
+      userId: users.caller.id,
+      character: 'C',
+      guild: 'SLICED',
+      sessionId: id,
+      fileName: 'whole.ndjson.gz',
+      bytes: new TextEncoder().encode('x'),
+      server: 'srv',
+      cluster,
+      start,
+      end: Date.now(),
+    })
+    expect(await mode(users.member)).toBe('light')
+    // the first one stays whole even past the count
+    expect(await mode(users.caller)).toBe('full')
+    expect((await users.stranger.db.rpc('upload_mode', stretch)).error).not.toBeNull()
+  })
+
   it('protected session: password to join and to see the report; caller password deletes (soft)', async () => {
     const { id, code } = await open({ sessionPassword: 'guilda123', callerPassword: 'caller456' })
     await expect(joinSession(users.member.db, code, 'M')).rejects.toMatchObject({ code: 'password' })

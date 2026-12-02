@@ -129,6 +129,7 @@ export class AppController {
           o.recordingsDir,
           (u) => link.upload(u),
           () => this.emit(),
+          (p) => link.uploadMode({ sessionId: p.sessionId, server: p.server, cluster: p.cluster, start: p.start, end: p.end }),
         )
       : null
     // a lapsed sign-in (expired token, offline start) keeps the session: only signOut() leaves it

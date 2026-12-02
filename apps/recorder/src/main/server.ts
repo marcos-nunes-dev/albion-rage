@@ -3,7 +3,7 @@
 // operations use @ang/server with this client (`db`).
 
 import { createServer, type Server } from 'node:http'
-import { ServerError, type UploadInput, uploadRecording } from '@ang/server'
+import { ServerError, type UploadInput, uploadMode, uploadRecording } from '@ang/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { KeyValueStore } from './settings'
 
@@ -121,6 +121,12 @@ export class ServerLink {
 
   async signOut(): Promise<void> {
     await this.db.auth.signOut()
+  }
+
+  /** Whole or light for this stretch of a fight (see uploadMode); signed out: whole. */
+  async uploadMode(u: Pick<UploadInput, 'sessionId' | 'server' | 'cluster' | 'start' | 'end'>): Promise<'full' | 'light'> {
+    if (!this.account) return 'full'
+    return uploadMode(this.db, u)
   }
 
   async upload(u: Omit<UploadInput, 'userId'>): Promise<string> {
