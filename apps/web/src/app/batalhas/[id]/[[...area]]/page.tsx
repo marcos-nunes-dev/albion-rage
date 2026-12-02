@@ -8,32 +8,43 @@ import { ZoneMap, zoneLabel } from '../../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
 import { AREAS, type Area, battlePath, parseArea } from '../../../../lib/links'
 import { battleMetadata } from '../../../../lib/share'
+import { type BattleSide, pickSide, sideOfPlayer, sideQuery } from '../../../../lib/sides'
 import { OpenReport } from '../open-report'
 
 export const dynamic = 'force-dynamic'
 
 type Params = Promise<{ id: string; area?: string[] }>
+type Search = Promise<{ lado?: string | string[] }>
 
-/** The battle an address points at, and where in it (null: no such battle). */
-async function load(params: Params) {
+/**
+ * The battle an address points at, where in it, and whose reading (several sides recorded): the side
+ * ?lado names, else the player's own side for a player's link, else the default side.
+ */
+async function load(params: Params, searchParams: Search) {
   const { id: ref, area: segments } = await params
+  const { lado } = await searchParams
   const id = await resolveBattleId(ref)
   const found = id ? await battle(id) : null
-  return found ? { found, area: parseArea(segments) } : null
+  if (!found) return null
+  const area = parseArea(segments)
+  const sides = found.battle.sides ?? []
+  const asked = typeof lado === 'string' ? lado : null
+  const side = (!asked && area?.player ? sideOfPlayer(sides, area.player) : null) ?? pickSide(sides, asked)
+  return { found, area, side }
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: Search }): Promise<Metadata> {
   // decided here, before the page streams: a real 404 / redirect (and no empty preview for a bad link)
-  const loaded = await load(params)
+  const loaded = await load(params, searchParams)
   if (!loaded) notFound()
   const b = loaded.found.battle
   if (!loaded.area) redirect(battlePath(b.id, b.summary.guilds))
-  return battleMetadata(b, loaded.area)
+  return battleMetadata(b, loaded.area, loaded.side)
 }
 
-/** The report's address for an area: the tab and the player it opens on. */
-function reportHref(id: string, area: Area): string {
-  const q = new URLSearchParams()
+/** The report's address for an area: the tab and the player it opens on, and the side's reading. */
+function reportHref(id: string, area: Area, sides: BattleSide[], side: BattleSide | null): string {
+  const q = new URLSearchParams(sideQuery(sides, side))
   if (area.tab) q.set('aba', area.tab)
   if (area.player) q.set('jogador', area.player)
   const rest = q.toString()
@@ -45,10 +56,10 @@ function reportHref(id: string, area: Area): string {
  * /jogadores/Nome): a loading screen with its numbers while the report opens on that spot (or while it
  * is prepared). Its link previews show that spot too (share.ts, imagem/route.tsx).
  */
-export default async function Batalha({ params }: { params: Params }) {
-  const loaded = await load(params)
+export default async function Batalha({ params, searchParams }: { params: Params; searchParams: Search }) {
+  const loaded = await load(params, searchParams)
   if (!loaded) notFound()
-  const { found, area } = loaded
+  const { found, area, side } = loaded
   const { battle: b, check, report } = found
   // an address inside the battle that the report does not have: the battle itself
   if (!area) redirect(battlePath(b.id, b.summary.guilds))
@@ -78,6 +89,7 @@ export default async function Batalha({ params }: { params: Params }) {
         <div className="opening-info">
           <p className="muted small">
             {fmtDate(b.startAt)} · {label}
+            {side ? ` · visão de ${side.label}` : ''}
           </p>
           {first ? (
             <h1 className="versus">
@@ -127,7 +139,7 @@ export default async function Batalha({ params }: { params: Params }) {
         </div>
         <div className="opening-status">
           {report.ready ? (
-            <OpenReport href={reportHref(id, area)} ready />
+            <OpenReport href={reportHref(id, area, b.sides ?? [], side)} ready />
           ) : (
             <>
               <b>{failed ? 'Não foi possível montar o relatório' : 'Relatório em preparo'}</b>
@@ -135,7 +147,7 @@ export default async function Batalha({ params }: { params: Params }) {
                 {failed ?? 'O servidor está juntando as gravações de todas as sessões desta luta. Esta tela se atualiza sozinha.'}
               </p>
               {failed ? null : <div className="progress indeterminate" />}
-              <OpenReport href={reportHref(id, area)} ready={false} />
+              <OpenReport href={reportHref(id, area, b.sides ?? [], side)} ready={false} />
             </>
           )}
         </div>

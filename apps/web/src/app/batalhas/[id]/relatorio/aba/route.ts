@@ -5,6 +5,7 @@
 import { renderReportPanel } from '@ang/report'
 import { resolveBattleId } from '../../../../../lib/battles'
 import { cachedHtml, cachedHtmlResponse, textResponse } from '../../../../../lib/report-response'
+import { pickSide, sidesOf } from '../../../../../lib/sides'
 import { battleReport } from '../../../../../lib/stored-reports'
 import { publicClient } from '../../../../../lib/supabase'
 
@@ -17,10 +18,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse('Aba desconhecida.', 400)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse('Batalha não encontrada.', 404)
-  const { data } = await publicClient().from('battles').select('report_at, has_report, report_stored').eq('id', id).maybeSingle()
+  const { data } = await publicClient().from('battles').select('report_at, has_report, report_stored, sides').eq('id', id).maybeSingle()
   if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
-  const panel = await cachedHtml(`panel|${id}|${data.report_at}|${bi}|${which}`, async () => {
-    const report = await battleReport(id)
+  const side = pickSide(sidesOf(data.sides), url.searchParams.get('lado'))
+  const panel = await cachedHtml(`panel|${id}|${data.report_at}|${side?.key ?? ''}|${bi}|${which}`, async () => {
+    const report = await battleReport(id, side?.key)
     return report ? renderReportPanel(report, bi, which) : null
   })
   return panel ? cachedHtmlResponse(panel) : textResponse('Aba não encontrada.', 404)
