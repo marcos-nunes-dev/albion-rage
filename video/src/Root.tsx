@@ -5,6 +5,7 @@ import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
 import { loadFont as loadDisplay } from "@remotion/google-fonts/Saira";
 import { Composition } from "remotion";
 import { Master } from "./Master";
+import { CloseScene, DeathScene, DropsScene, PlayerScene, RhythmScene } from "./scenes/Product";
 import { HookScene, KillboardScene, ReportScene } from "./scenes/Signature";
 import { SubClock } from "./SubClock";
 import { canvas } from "./theme";
@@ -85,6 +86,46 @@ export const RemotionRoot: React.FC = () => (
       id="Scene-Report"
       component={ReportScene}
       durationInFrames={SCENES.report.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Drops"
+      component={DropsScene}
+      durationInFrames={SCENES.drops.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Death"
+      component={DeathScene}
+      durationInFrames={SCENES.death.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Player"
+      component={PlayerScene}
+      durationInFrames={SCENES.player.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Rhythm"
+      component={RhythmScene}
+      durationInFrames={SCENES.rhythm.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Close"
+      component={CloseScene}
+      durationInFrames={SCENES.close.duration}
       fps={FPS}
       width={canvas.width}
       height={canvas.height}

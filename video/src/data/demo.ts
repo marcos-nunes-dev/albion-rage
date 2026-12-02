@@ -464,3 +464,60 @@ export const THEIRS: PlayerRow[] = [
   "potions": 0
  }
 ];
+
+/** Drops e defesas, phase 01 of the demo fight: the card's header and "Ordem em que as skills caíram" (verbatim). */
+export const DROP = {
+  index: "01",
+  kind: "Ataque",
+  clock: "20:00:36",
+  badge: "Confirmado",
+  facts: "acertamos 18",
+  kills: "1 abate",
+  rows: [
+    { n: 1, at: "0ms", name: "Rotten", skill: "Lâminas Debilitantes", role: "Pierce", enemies: "3", damage: "3.355", dist: "0.2 m" },
+    { n: 2, at: "+98ms", name: "Danado", skill: "Cataclismo", role: "Pierce", enemies: "6", damage: "5.966", dist: "0.8 m" },
+    { n: 3, at: "+196ms", name: "Talhador", skill: "Pancada Destemida", role: "Pierce", enemies: "6", damage: "4.747", dist: "1.5 m" },
+    { n: 4, at: "+302ms", name: "Arpoador", skill: "Aço Corrompido", role: "Pierce", enemies: "4", damage: "3.166", dist: "0.4 m" },
+    { n: 5, at: "+405ms", name: "Reinolino", skill: "Tremor Posterior", role: "Pierce", enemies: "6", damage: "5.074", dist: "0.6 m" },
+    { n: 6, at: "+653ms", name: "Golemzin", skill: "Transformação", role: "Clap (Golem/HoJ)", enemies: "6", damage: "4.777", dist: "0.4 m" },
+    { n: 7, at: "+758ms", name: "Justiceiro", skill: "Massacre", role: "Clap (Golem/HoJ)", enemies: "4", damage: "3.544", dist: "1.2 m" },
+    { n: 8, at: "+1.05s", name: "Socador", skill: "Colapso Gravitacional", role: "Spiked", enemies: "errou", damage: "—", dist: "39.5 m" },
+    { n: 9, at: "+1.25s", name: "Punhos", skill: "Colapso Gravitacional", role: "Spiked", enemies: "6", damage: "4.933", dist: "1.4 m" },
+    { n: 10, at: "+1.31s", name: "Cravadinho", skill: "Colapso Gravitacional", role: "Spiked", enemies: "5", damage: "3.934", dist: "0.1 m" },
+    { n: 11, at: "+1.36s", name: "Archeiro", skill: "Lanço", role: "Glaive", enemies: "6", damage: "4.776", dist: "13.5 m" },
+    { n: 12, at: "+1.40s", name: "Fenda", skill: "Fio da Navalha", role: "Glaive", enemies: "4", damage: "2.998", dist: "0.5 m" },
+    { n: 13, at: "+1.46s", name: "Lanceiro", skill: "Lanço", role: "Glaive", enemies: "4", damage: "3.117", dist: "0.1 m" },
+    { n: 14, at: "+2.26s", name: "Geleira", skill: "Cristal de Gelo", role: "Perma", enemies: "12", damage: "7.057", dist: "1.1 m" },
+    { n: 15, at: "+2.32s", name: "Prismatico", skill: "Cristal de Gelo", role: "Perma", enemies: "12", damage: "6.063", dist: "1.1 m" },
+  ],
+  /** The one who used the drop skill and hit nobody: the row the rack focus lands on. */
+  missed: 7,
+} as const;
+
+/** Eventos, kill 01 of the demo fight: "Inimigo01 abatido por Danado" (verbatim). */
+export const KILL = {
+  index: "01",
+  clock: "20:00:38",
+  title: "Inimigo01 abatido",
+  by: "Danado",
+  attackers: "8 atacantes",
+  facts: [
+    { label: "Inimigo", value: "Inimigo01", sub: "RIVAIS" },
+    { label: "Golpe final", value: "Danado", sub: "SLICED" },
+    { label: "Tempo até cair", value: "10,2 s", sub: "do primeiro golpe visto à queda" },
+    { label: "Dano recebido", value: "4.494", sub: "26% de Danado" },
+  ],
+  steps: [
+    { at: "-10,2 s", who: "Prismatico", skill: "Ataque básico", effect: "-134" },
+    { at: "-6,6 s", who: "Arpoador", skill: "Ataque básico", effect: "-124" },
+    { at: "-2,5 s", who: "Danado", skill: "Cataclismo", effect: "-916" },
+    { at: "-2,2 s", who: "Reinolino", skill: "Tremor Posterior", effect: "-833" },
+    { at: "-2,0 s", who: "Danado", skill: "Cataclismo", effect: "-120" },
+    { at: "-1,5 s", who: "Danado", skill: "Cataclismo", effect: "-120" },
+    { at: "-1,3 s", who: "Cravadinho", skill: "Colapso Gravitacional", effect: "-808" },
+    { at: "-1,3 s", who: "Punhos", skill: "Colapso Gravitacional", effect: "-831" },
+    { at: "-0,3 s", who: "Geleira", skill: "Cristal de Gelo", effect: "atordoado" },
+    { at: "-0,3 s", who: "Geleira", skill: "Cristal de Gelo", effect: "-486" },
+    { at: "-0,2 s", who: "Golemzin", skill: "Ataque básico", effect: "-122" },
+  ],
+} as const;
