@@ -20,6 +20,7 @@ import {
   parseComp,
 } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
+import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkBattles } from './battles'
 import { compFor } from './comps'
@@ -101,9 +102,12 @@ export async function analyzeSession(
     const report: BattleReport = { ...base, battles: battles.sort((a, b) => Date.parse(a.start) - Date.parse(b.start)), spellNames }
     outcome.battles = report.battles.length
 
+    // the report goes to storage, gzipped; the row keeps what the queues and the site check
+    await saveReportFile(db, 'sessions', sessionId, report)
     const { error: saveError } = await db.from('reports').upsert({
       session_id: sessionId,
-      report,
+      report: null,
+      report_stored: true,
       recordings: outcome.recordings,
       // "fresh up to this upload / role change": compared with uploaded_at and roles_at (database clock)
       generated_at: latest(lastUploadAt, session.roles_at) ?? new Date().toISOString(),
@@ -143,22 +147,36 @@ async function previousReport(
   sessionId: string,
   rolesAt: string | null,
 ): Promise<{ generatedAt: string; head: BattleReport; battles: BattleReport['battles']; spellNames: Record<string, string> } | null> {
-  const { data, error } = await db
-    .from('reports')
-    .select('generated_at, analysis_version, error, report')
-    .eq('session_id', sessionId)
-    .maybeSingle()
-  if (error) throw new Error(error.message)
-  const r = data as {
-    generated_at: string | null
-    analysis_version: string | null
-    error: string | null
-    report: BattleReport | null
-  } | null
+  const r = await storedSessionReport(db, sessionId)
   if (!r?.report || !r.generated_at || r.error || r.analysis_version !== ANALYSIS_VERSION) return null
   if (rolesAt && Date.parse(rolesAt) > Date.parse(r.generated_at)) return null
   const { battles, spellNames, ...head } = r.report
   return { generatedAt: r.generated_at, head: { ...head, battles: [] }, battles: battles ?? [], spellNames: spellNames ?? {} }
+}
+
+/**
+ * A session's report row and its report: from storage when stored there, else the database column
+ * (older reports), read only then (a column with megabytes is never read for nothing).
+ */
+export async function storedSessionReport(
+  db: SupabaseClient,
+  sessionId: string,
+): Promise<{ generated_at: string | null; analysis_version: string | null; error: string | null; report: BattleReport | null } | null> {
+  const { data, error } = await db
+    .from('reports')
+    .select('generated_at, analysis_version, error, report_stored')
+    .eq('session_id', sessionId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const row = data as { generated_at: string | null; analysis_version: string | null; error: string | null; report_stored: boolean }
+  let report: BattleReport | null = row.report_stored ? await readReportFile<BattleReport>(db, 'sessions', sessionId) : null
+  if (!report) {
+    const { data: old, error: oldError } = await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()
+    if (oldError) throw new Error(oldError.message)
+    report = (old?.report as BattleReport | null) ?? null
+  }
+  return { ...row, report }
 }
 
 /** A fight of a report that comes from these files (their map, within their time). */

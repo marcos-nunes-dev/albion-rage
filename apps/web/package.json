@@ -17,11 +17,13 @@
     "@ang/brand": "workspace:*",
     "@ang/game-data": "workspace:*",
     "@ang/report": "workspace:*",
+    "@ang/server": "workspace:*",
     "@supabase/supabase-js": "^2.119.2",
     "echarts": "^6.1.0",
     "next": "^16.4.6",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

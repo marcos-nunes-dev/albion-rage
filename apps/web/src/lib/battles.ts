@@ -122,7 +122,7 @@ export async function battle(id: string): Promise<{
   const { data: b } = await db
     .from('battles')
     .select(
-      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, listed, verified_at, verify_at, verification',
+      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification',
     )
     .eq('id', id)
     .maybeSingle()
@@ -177,7 +177,7 @@ export async function battle(id: string): Promise<{
     },
     check,
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
-    report: { ready: !!b.has_report, error: (b.report_error as string | null) ?? null },
+    report: { ready: !!b.has_report || !!b.report_stored, error: (b.report_error as string | null) ?? null },
   }
 }
 

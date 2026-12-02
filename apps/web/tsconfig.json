@@ -8,5 +8,10 @@
     "types": ["node", "react", "react-dom"]
   },
   "include": ["src", "test", "next.config.ts"],
-  "references": [{ "path": "../../packages/brand" }, { "path": "../../packages/analysis" }, { "path": "../../packages/report" }]
+  "references": [
+    { "path": "../../packages/brand" },
+    { "path": "../../packages/analysis" },
+    { "path": "../../packages/report" },
+    { "path": "../../packages/server" }
+  ]
 }

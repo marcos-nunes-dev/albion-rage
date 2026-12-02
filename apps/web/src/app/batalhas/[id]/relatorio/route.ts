@@ -1,9 +1,10 @@
 // The battle's single report: every open session that recorded the fight, analyzed together.
 
-import type { BattleReport, GuildLine } from '@ang/analysis'
+import type { GuildLine } from '@ang/analysis'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath } from '../../../../lib/links'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
+import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
@@ -14,10 +15,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   // what the page depends on, without the report itself: a rendered page of this version is reused
   const { data } = await publicClient()
     .from('battles')
-    .select('summary, verified_at, verify_at, report_at, has_report')
+    .select('summary, verified_at, verify_at, report_at, has_report, report_stored')
     .eq('id', id)
     .maybeSingle()
-  if (!data?.has_report) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
   // shown as the battle page itself: a way back to the list
   const seal = data.verified_at
     ? {
@@ -44,8 +45,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       : undefined,
   }
   const page = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}`, async () => {
-    const { data: r } = await publicClient().from('battles').select('report').eq('id', id).maybeSingle()
-    return r?.report ? reportHtml(r.report as BattleReport, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, true) : null
+    const report = await battleReport(id)
+    return report ? reportHtml(report, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, true) : null
   })
   return page ? cachedHtmlResponse(page) : textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
 }

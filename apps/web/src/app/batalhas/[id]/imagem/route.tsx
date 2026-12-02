@@ -3,13 +3,14 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import type { PlayerReport, PublicBattleSummary } from '@ang/analysis'
+import type { BattleReport, PlayerReport, PublicBattleSummary } from '@ang/analysis'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../../../components/visual'
 import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
 import { AREAS, type AreaSlug } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
+import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
@@ -42,14 +43,21 @@ type Phase = {
   attack: { good: number; graded: number; followUp: { kills: number } } | null
 }
 
-/** What each area needs of the report (only that part is read: a whole report is megabytes). */
-const NEEDS: Partial<Record<AreaSlug | 'player', string>> = {
-  player: 'players:report->battles->0->players',
-  jogadores: 'players:report->battles->0->players',
-  comps: 'players:report->battles->0->players',
-  brawl: 'players:report->battles->0->players',
-  eventos: 'falls:report->battles->0->falls',
-  drops: 'engagements:report->battles->0->engagements, players:report->battles->0->players',
+/** The areas drawn from the report itself (the others only need the battle's summary). */
+const FROM_REPORT = new Set<AreaSlug | 'player'>(['player', 'jogadores', 'comps', 'brawl', 'eventos', 'drops'])
+
+/** The fight's report, parsed, kept by battle and version: a link pasted in a chat is previewed many times. */
+const fights = new Map<string, Promise<BattleReport['battles'][number] | null>>()
+function fightOf(id: string, version: string): Promise<BattleReport['battles'][number] | null> {
+  const key = `${id}|${version}`
+  let fight = fights.get(key)
+  if (!fight) {
+    fight = battleReport(id).then((r) => r?.battles[0] ?? null)
+    fight.catch(() => fights.delete(key))
+    if (fights.size > 20) fights.delete(fights.keys().next().value as string)
+    fights.set(key, fight)
+  }
+  return fight
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -61,21 +69,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const asked = url.searchParams.get('aba')
   const tab = asked && asked in AREAS ? (asked as AreaSlug) : null
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
-  const need = NEEDS[playerName ? 'player' : (tab ?? 'configuracao')]
   const { data: b } = await publicClient()
     .from('battles')
-    .select(['cluster, start_at, summary, verified_at', need].filter(Boolean).join(', '))
+    .select('cluster, start_at, summary, verified_at, report_at')
     .eq('id', id)
     .maybeSingle()
   if (!b) return new Response('Batalha não encontrada.', { status: 404 })
-  const row = b as unknown as {
-    cluster: string | null
-    start_at: string
-    summary: PublicBattleSummary | null
-    verified_at: string | null
-    players?: PlayerReport[] | null
-    falls?: Fall[] | null
-    engagements?: { phases: Phase[] }[] | null
+  const fight = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao')) ? await fightOf(id, String(b.report_at)) : null
+  const row = {
+    ...(b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }),
+    players: fight?.players as PlayerReport[] | undefined,
+    falls: fight?.falls as Fall[] | undefined,
+    engagements: fight?.engagements as unknown as { phases: Phase[] }[] | undefined,
   }
   const s = row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as PublicBattleSummary)
   const players = row.players ?? []
