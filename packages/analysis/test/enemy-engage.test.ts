@@ -273,6 +273,38 @@ describe('defenders far from the engage', () => {
     ])
   })
 
+  it('an engage on a few of a big group: a defender whose position nobody saw is not blamed; on most of it, they are', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const watched = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
+    const unseen = { ...player('unseen', true, 6), defenseRoles: [role], seen: watched } as P
+    const group = ['g1', 'g2', 'g3', 'g4'].map((n) => player(n, true, 1))
+    const statusOf = (hit: P[]) => {
+      const w = world({
+        enemies,
+        allies: [unseen, ...group],
+        casts: drop(10_000),
+        hits: hit.map((a, i) => [e1, a, 10_500 + i, 1] as [P, P, number, number]),
+      })
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'unseen')?.status
+    }
+    expect(statusOf(group.slice(0, 1))).toBe('uncovered') // 1 of 5: one flank
+    expect(statusOf(group.slice(0, 3))).toBe('notUsed') // 3 of 5: the group was caught
+  })
+
   it('help counts only on the allies the engage hit', () => {
     const a3 = allies[2] as P
     const hits: [P, P, number, number, number][] = [

@@ -209,6 +209,9 @@ export interface PhaseEvaluation {
   defense: DefenseEvaluation | null
 }
 
+/** An enemy engage that struck this share of the judged group caught the whole group. */
+const GROUP_CAUGHT = 0.25
+
 /** Players of the call's group in a burst for it to be the group's drop. */
 const GROUP_IN_DROP = 2
 
@@ -728,6 +731,9 @@ function evaluateDefense(
   const results: DefenseResult[] = []
   // who this engage struck: the allies its skills hit, and its dead
   const struck = new Set([...attack.sequence.flatMap((e) => e.victims), ...attack.deaths.map((d) => d.name)])
+  // an engage on a few of the group (one flank of a big fight): someone whose position nobody saw may have
+  // been far from it; one that caught a good part of the group caught everyone near it
+  const local = judged.length > 0 && judged.filter((p) => struck.has(p.name)).length < judged.length * GROUP_CAUGHT
 
   for (const p of judged) {
     for (const role of p.defenseRoles) {
@@ -757,6 +763,19 @@ function evaluateDefense(
             issues: [
               `estava a ${Math.ceil(away)} m do engage (alcance ~${reach} m): não tinha como ajudar${arrivedLate(p, drop, start + to, until, world, gd, start)}`,
             ],
+            cooldown: null,
+          })
+          continue
+        }
+        if (away == null && local && !struck.has(p.name)) {
+          results.push({
+            player: p,
+            role,
+            status: 'uncovered',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: ['posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto'],
             cooldown: null,
           })
           continue
