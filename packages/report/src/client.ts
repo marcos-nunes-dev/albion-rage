@@ -70,11 +70,11 @@ export const CLIENT_JS = String.raw`
   // an ally who went down (death / knockdown)
   const CROSS = 'path://M-6,-4L-4,-6L0,-2L4,-6L6,-4L2,0L6,4L4,6L0,2L-4,6L-6,4L-2,0Z';
 
-  // Search + "only problems" filter, shared by tables and charts.
+  // The search, shared by tables and charts.
   const norm = (v) => String(v || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-  const filter = { q: '', problems: false };
+  const filter = { q: '' };
   const nameMatches = (key) => !filter.q || key.includes(filter.q);
-  const keep = (r) => r.status === 'anchor' || (nameMatches(r.key) && (!filter.problems || r.severity > 0));
+  const keep = (r) => r.status === 'anchor' || nameMatches(r.key);
   const NO_MATCH = 'Nenhum jogador neste filtro.';
   const LIMIT = 6;
 
@@ -1098,19 +1098,6 @@ export const CLIENT_JS = String.raw`
       + '<table class="versus-table"><thead><tr><th></th><th class="num">Nós</th><th></th><th class="num">Eles</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
-  // the errors and notes of each player in the phases shown
-  function tallyIn(battle, range) {
-    const out = new Map();
-    for (const p of phasesIn(battle, range)) for (const name of Object.keys(p.tally || {})) {
-      const t = out.get(name) || { errors: [], notes: [] };
-      const keep = lensOf(battle, name) === 'brawl' ? (x) => x.indexOf('Defesa') === 0 : () => true;
-      t.errors.push.apply(t.errors, p.tally[name].errors.filter(keep));
-      t.notes.push.apply(t.notes, p.tally[name].notes.filter(keep));
-      if (t.errors.length || t.notes.length) out.set(name, t);
-    }
-    return out;
-  }
-
   const barCell = (v, max, cls) => '<td class="num barcell" data-v="' + v + '"><span class="bar ' + cls + '" style="--w:' + (v / Math.max(1, max) * 100).toFixed(1) + '%"></span><span class="bar-val">' + (v ? num(v) : '—') + '</span></td>';
   const numCell = (v, text) => '<td class="num" data-v="' + v + '">' + (v ? (text || num(v)) : '—') + '</td>';
   // an "i" with the rules behind a number, shown in the hover box (see the tip box at the end)
@@ -1131,16 +1118,13 @@ export const CLIENT_JS = String.raw`
       + '<td class="num">' + Math.round(avg('coverage') * 100) + '%</td></tr></tfoot>';
   }
   function playersView(battle, range, players) {
-    const tally = tallyIn(battle, range);
-    const t = (p) => tally.get(p.name) || { errors: [], notes: [] };
-    // each player's errors and notes live in their dialog now; the count only feeds the "only problems" filter
     const ours = players.filter((p) => p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const theirs = players.filter((p) => !p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const max = (list, key) => Math.max(1, ...list.map((p) => p.m[key] || 0));
     const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + Math.round(m.overhealing / Math.max(1, m.healing + m.overhealing) * 100) + '%)</span>' : '—');
     const oursRows = ours.map((p) => {
-      const m = p.m, x = t(p);
-      return '<tr data-player="' + h(p.key) + '" data-sev="' + (x.errors.length + x.notes.length) + '">'
+      const m = p.m;
+      return '<tr data-player="' + h(p.key) + '">'
         + '<td data-v="' + h(p.name) + '"><span class="who-row">' + who(p, 20) + breakdownButton(battle, p) + '</span></td>'
         + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + '</td>'
         + barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt')
@@ -2101,18 +2085,6 @@ export const CLIENT_JS = String.raw`
         if (all) all.click();
       }
     }
-    for (const d of section.querySelectorAll('details.phase')) {
-      if (d.dataset.sevAll == null) d.dataset.sevAll = d.dataset.sev || '0';
-      const ph = battle.phases.find((x) => x.id === d.id);
-      if (mode === 'count' || !ph || !ph.tally) { d.dataset.sev = d.dataset.sevAll; continue; }
-      let n = 0;
-      for (const name of Object.keys(ph.tally)) {
-        const t = ph.tally[name];
-        const keep = lensOf(battle, name) === 'brawl' ? (x) => x.indexOf('Defesa') === 0 : () => true;
-        n += t.errors.filter(keep).length + t.notes.filter(keep).length;
-      }
-      d.dataset.sev = String(n);
-    }
     // mixed: who brawled leaves the drop tables (they were never in the count)
     const brawlers = new Set(battle.players.filter((p) => p.friendly && lensOf(battle, p.name) === 'brawl').map((p) => p.key));
     for (const tr of section.querySelectorAll('.attack-tables tr[data-player]')) tr.classList.toggle('mode-hidden', mode === 'mixed' && brawlers.has(tr.dataset.player));
@@ -2395,16 +2367,14 @@ export const CLIENT_JS = String.raw`
   });
 
   const search = document.querySelector('.finder input[type=search]');
-  const onlyProblems = document.querySelector('.finder .only-problems');
   const count = document.querySelector('.finder-count');
   function applyFilter() {
     filter.q = norm(search ? search.value : '');
     // a search looks in every tab: the ones not fetched yet come first (each runs this again)
     if (filter.q && lazyLeft()) hydrateAll();
-    filter.problems = !!(onlyProblems && onlyProblems.checked);
-    const active = !!filter.q || filter.problems;
+    const active = !!filter.q;
     for (const row of document.querySelectorAll('[data-player]')) {
-      const show = nameMatches(row.dataset.player) && (!filter.problems || Number(row.dataset.sev) > 0);
+      const show = nameMatches(row.dataset.player);
       row.classList.toggle('is-hidden', !show);
     }
     for (const empty of document.querySelectorAll('.filter-empty')) {
@@ -2414,7 +2384,7 @@ export const CLIENT_JS = String.raw`
     for (const d of document.querySelectorAll('details.phase')) {
       const names = d.dataset.players ? d.dataset.players.split('|') : [];
       const hit = !filter.q || names.some(nameMatches);
-      d.classList.toggle('phase-miss', !(hit && (!filter.problems || Number(d.dataset.sev) > 0)));
+      d.classList.toggle('phase-miss', !hit);
       if (filter.q && hit) d.open = true;
     }
     if (filter.q) {
@@ -2427,7 +2397,6 @@ export const CLIENT_JS = String.raw`
     scheduleRender();
   }
   search?.addEventListener('input', applyFilter);
-  onlyProblems?.addEventListener('change', applyFilter);
   search?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; applyFilter(); search.blur(); } });
   document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || !search || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
@@ -2555,8 +2524,16 @@ export const CLIENT_JS = String.raw`
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-share-copy]');
     if (!btn) return;
-    btn.dataset.label = btn.dataset.label || btn.textContent;
-    const done = () => { btn.textContent = 'Link copiado'; setTimeout(() => { btn.textContent = btn.dataset.label; }, 1800); };
+    // only the label changes (the header's button keeps its icon; icon only, the hint says it)
+    const label = btn.querySelector('.tb-label') || btn;
+    label.dataset.label = label.dataset.label || label.textContent;
+    btn.dataset.title = btn.dataset.title || btn.title;
+    const done = () => {
+      label.textContent = 'Link copiado';
+      btn.title = 'Link copiado';
+      btn.classList.add('copied');
+      setTimeout(() => { label.textContent = label.dataset.label; btn.title = btn.dataset.title; btn.classList.remove('copied'); }, 1800);
+    };
     if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, () => {});
   });
   render();

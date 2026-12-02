@@ -95,7 +95,8 @@ const searchKey = (name: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
-const rowAttrs = (name: string, severity: number) => ` data-player="${esc(searchKey(name))}" data-sev="${severity}"`
+/** A table row of a player, found by the search. */
+const rowAttrs = (name: string) => ` data-player="${esc(searchKey(name))}"`
 /** An enemy engage dealing less than this to us, with nobody dead, barely touched us. */
 const LOW_IMPACT_DAMAGE = 1000
 /** "1 aliado atingido" / "3 aliados atingidos". */
@@ -206,17 +207,20 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">${options.links?.length ? `<a class="brand-home" href="${esc(options.links[0]?.href ?? '/')}">` : ''}${logoSvg(22)}<span>Albion <span class="brand-sub">Rage</span></span>${options.links?.length ? '</a>' : ''}${(
-    options.links ?? []
-  )
-    .map((l) => ` <a class="top-back" href="${esc(l.href)}"><span aria-hidden="true">←</span> ${esc(l.label)}</a>`)
-    .join(
-      '',
-    )}${options.seal ? ` <span class="top-seal${options.seal.ok ? ' ok' : ''}" title="${esc(options.seal.title)}">${options.seal.ok ? '✓ ' : ''}${esc(options.seal.text)}</span>` : ''}</div>
+  <div class="tb-left">
+    ${options.links?.length ? `<a class="tb-logo" href="${esc(options.links[0]?.href ?? '/')}" aria-label="Albion Rage: início">${logoSvg(30)}</a>` : `<span class="tb-logo">${logoSvg(30)}</span>`}
+    <nav class="tb-crumbs" aria-label="Caminho">
+      ${options.links?.length ? options.links.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a><span class="tb-sep" aria-hidden="true">/</span>`).join('') : '<span class="tb-brand">Albion Rage</span><span class="tb-sep" aria-hidden="true">/</span>'}
+      <span class="tb-title" title="${esc(options.share?.title ?? report.comp)}">${esc(options.share?.title ?? report.comp)}</span>
+      ${options.seal ? `<span class="tb-seal${options.seal.ok ? ' ok' : ''}" role="img" aria-label="${esc(options.seal.text)}" data-tip="${esc(`${options.seal.text}. ${options.seal.title}`)}" tabindex="0">${hicon(options.seal.ok ? 'check' : 'clock')}</span>` : ''}
+    </nav>
+  </div>
   ${fights.length ? FINDER : ''}
-  ${options.share?.ai ? aiMenu(options.share.ai) : ''}
-  ${options.share ? '<button class="share-link" type="button" data-share-copy title="Copia o endereço do que está na tela: a aba, ou o jogador aberto">Copiar link</button>' : ''}
-  <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
+  <div class="tb-actions">
+    ${options.share?.ai ? aiMenu(options.share.ai) : ''}
+    ${options.share ? `<button class="tb-btn" type="button" data-share-copy title="Copia o endereço do que está na tela: a aba, ou o jogador aberto">${hicon('link')}<span class="tb-label">Copiar link</span></button>` : ''}
+    <button class="tb-btn tb-icon theme-toggle" type="button" aria-label="Alternar tema claro/escuro" title="Tema claro/escuro">${hicon('sun', 'i-sun')}${hicon('moon', 'i-moon')}</button>
+  </div>
 </header>
 <main>
   ${fights.length ? fights.map((b, i) => renderBattle(b, i, options.panelsUrl)).join('\n') : emptyState(report)}
@@ -231,12 +235,22 @@ ${options.echartsUrl ? `<script src="${esc(options.echartsUrl)}"></script>` : `<
 </html>`
 }
 
+/** The header's icons: drawn with a stroke, lighter than the report's filled ones next to the buttons. */
+const HEADER_ICONS: Record<string, string> = {
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.1 1.1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.1-1.1"/>',
+  sparkle:
+    '<path d="M11 3.5 12.6 8 17 9.6l-4.4 1.6L11 15.7l-1.6-4.5L5 9.6 9.4 8z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  moon: '<path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/>',
+  chevron: '<path d="m7 10 5 5 5-5"/>',
+}
+const hicon = (name: string, cls = '') =>
+  `<svg class="hico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HEADER_ICONS[name] ?? ''}</svg>`
+
 const FINDER = `<div class="finder" role="search">
-    <label class="search">${icon('search')}<input type="search" placeholder="Buscar jogador" aria-label="Buscar jogador" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
-    <label class="toggle"><input type="checkbox" class="only-problems"> Só problemas e avisos</label>${tip(
-      'Mostra só os jogadores e as fases com algum erro (drop que dava para dar e não saiu, defesa atrasada ou não usada) ou aviso (skill em recarga, derrubado, fora da visão, longe demais).',
-    )}
-    <span class="finder-count" aria-live="polite"></span>
+    <label class="search">${icon('search')}<input type="search" placeholder="Buscar jogador" aria-label="Buscar jogador" autocomplete="off" spellcheck="false"><span class="finder-count" aria-live="polite"></span><kbd>/</kbd></label>
   </div>`
 
 /**
@@ -249,13 +263,13 @@ function aiMenu(doc: string): string {
 Nele, "nós" é o lado que gravou a luta. Me dê um resumo: quem levou a melhor e por quê, os 3 principais erros do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre a luta. Responda em português e use os números do relatório.`
   const q = encodeURIComponent(ask)
   return `<details class="ai-menu">
-    <summary title="Use a sua IA para perguntar sobre esta luta">Perguntar a uma IA</summary>
+    <summary title="Use a sua IA para perguntar sobre esta luta">${hicon('sparkle')}<span class="tb-label">Perguntar à IA</span>${hicon('chevron', 'tb-chev')}</summary>
     <div class="ai-menu-body">
       <a href="${esc(`${doc}?baixar=1`)}" download>Baixar o relatório para IA <span class="dim">(.md)</span></a>
       <a href="https://chatgpt.com/?q=${q}" target="_blank" rel="noopener">Abrir no ChatGPT</a>
       <a href="https://claude.ai/new?q=${q}" target="_blank" rel="noopener">Abrir no Claude</a>
       <button type="button" data-ai-copy="${esc(ask)}">Copiar o pedido para outra IA</button>
-      <p class="dim small">O arquivo traz a luta inteira, como neste relatório, num tamanho que cabe numa conversa. Anexe na IA que preferir (Gemini, Copilot, DeepSeek…).</p>
+      <p>A luta inteira num arquivo que cabe numa conversa. Anexe na IA que preferir.</p>
     </div>
   </details>`
 }
@@ -556,7 +570,6 @@ const KIND_TIPS: Record<string, string> = {
 
 function renderPhase(p: PhaseReport, id: string, index: number, players: Map<string, PlayerReport>, startSec: number): string {
   const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
-  const problems = problemCount(p)
   const facts: string[] = []
   if (p.attack) {
     facts.push(`acertamos ${p.attack.enemiesHit}`)
@@ -577,7 +590,7 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
   ]
-  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}" data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}" data-sev="${problems}">
+  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}" data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}" data-tip="${esc(KIND_TIPS[p.kind] ?? '')}">${icon(kind.icon)}${esc(kind.label)}${p.wave && p.wave > 1 ? `<span class="wave" title="Re-drop: ${p.wave}ª onda logo depois da anterior">${p.wave}ª onda</span>` : ''}</span>
@@ -593,16 +606,6 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
     ${p.defense ? renderDefense(p.defense, id, players) : ''}
   </div>
 </details>`
-}
-
-/** How many problems a phase has (errors and notes): drives the 'only problems' filter, not shown. */
-function problemCount(p: PhaseReport): number {
-  let n = 0
-  for (const r of p.attack?.players ?? []) {
-    if (r.status === 'missed' || r.status === 'notUsed') n++
-  }
-  for (const r of p.defense?.players ?? []) if (['late', 'early', 'notUsed'].includes(r.status)) n++
-  return n
 }
 
 function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerReport>): string {
@@ -712,7 +715,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
         ? ` <span class="boost" title="Acelerou a recarga desde o drop anterior: ${esc(boostText(r.boosts))}">↻</span>`
         : ''
       const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
-      return `<tr${rowAttrs(e.name, e.effectMs == null ? 1 : 0)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono">${signed((e.effectMs ?? e.castMs) - ref)}</td>
+      return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono">${signed((e.effectMs ?? e.castMs) - ref)}</td>
         <td>${whoCell(e.name, null, players, 18)}${boost}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
         <td class="dim">${e.roleLabel ? esc(e.roleLabel) : 'fora da comp'}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? '<span class="dim">errou</span>' : e.enemies || '—'}</td><td class="num">${dmg(e.damage)}</td>
@@ -724,7 +727,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     .sort((x, y) => x.v.order - y.v.order)
     .map(({ r, v }) => {
       const reach = r.reach ? `<span title="${esc(reachText(r.reach))}">≈ ${r.reach.total.toFixed(1)} m</span>` : '—'
-      return `<tr${rowAttrs(r.name, v.order === 0 ? ERROR_SEVERITY : 1)}><td>${whoCell(r.name, null, players, 18)}</td><td class="dim">${esc(r.roleLabel)}</td>
+      return `<tr${rowAttrs(r.name)}><td>${whoCell(r.name, null, players, 18)}</td><td class="dim">${esc(r.roleLabel)}</td>
         <td>${r.cooldown ? (COOLDOWN_STATE[r.cooldown.state] ?? '?') : '—'}</td>
         <td class="num">${r.distance == null ? '<span class="dim">não vista</span>' : `${r.distance.toFixed(1)} m`}</td><td class="num">${reach}</td>
         <td><span class="badge tone-${v.tone}" title="${esc(r.issues.join(' · '))}">${esc(v.label)}</span>${
@@ -740,7 +743,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     .map(
       (
         x,
-      ) => `<tr${rowAttrs(x.name, 0)}><td class="num mono">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
+      ) => `<tr${rowAttrs(x.name)}><td class="num mono">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
         <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : 'fora da comp'}</td></tr>`,
     )
     .join('')
@@ -932,7 +935,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
   const rows = bySeverity(d.players, defenseSeverity)
     .map((r) => {
       const s = defenseStatusOf(r.status)
-      return `<tr${rowAttrs(r.name, defenseSeverity(r))}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(spellName(r.spell))}</div></td><td class="dim">${esc(r.roleLabel)}</td>
+      return `<tr${rowAttrs(r.name)}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(spellName(r.spell))}</div></td><td class="dim">${esc(r.roleLabel)}</td>
         <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${s.label}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
     })
     .join('')
@@ -942,13 +945,13 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
     ...(d.stoppers?.did ?? []).map(
       (
         x,
-      ) => `<tr${rowAttrs(x.name, 0)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">Estopar o engage</td>
+      ) => `<tr${rowAttrs(x.name)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">Estopar o engage</td>
         <td class="num mono">${signed(x.offsetMs)}</td><td><span class="badge tone-good">Estopou</span><div class="sub">CC em ${x.enemies.map(esc).join(', ')}</div></td></tr>`,
     ),
     ...(d.stoppers?.could ?? []).map(
       (
         x,
-      ) => `<tr${rowAttrs(x.name, 1)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">Estopar o engage</td>
+      ) => `<tr${rowAttrs(x.name)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">Estopar o engage</td>
         <td class="num mono">—</td><td><span class="badge tone-warn">Podia estopar</span><div class="sub">skill pronta, a ${x.distance.toFixed(1)} m de quem abriu o engage (alcance ≈ ${x.reach.toFixed(1)} m)</div></td></tr>`,
     ),
   ].join('')
@@ -973,7 +976,7 @@ function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string
   if (!help.length) return ''
   const rows = help
     .map(
-      (h) => `<tr${rowAttrs(h.name, 0)}><td>${whoCell(h.name, null, players, 18)}</td>
+      (h) => `<tr${rowAttrs(h.name)}><td>${whoCell(h.name, null, players, 18)}</td>
         <td class="num">${dmg(h.healing)}</td><td class="num dim">${dmg(h.overheal)}</td>
         <td><span class="skills-inline">${h.support
           .map((x) => `${skillCell(h.name, x.spell, players, 18)} <span class="dim">em ${x.allies} · ${signed(x.offsetMs)}</span>`)
@@ -1027,7 +1030,7 @@ function renderSingle(
   ].filter(Boolean)
   const attackerRows = s.attackers
     .map(
-      (a) => `<tr${rowAttrs(a.name, 0)}><td>${whoCell(a.name, a.guild, players, 20)}</td><td class="num">${dmg(a.damage)}</td>
+      (a) => `<tr${rowAttrs(a.name)}><td>${whoCell(a.name, a.guild, players, 20)}</td><td class="num">${dmg(a.damage)}</td>
         <td class="num dim">${s.damage ? `${Math.round((a.damage / s.damage) * 100)}%` : '—'}</td><td class="num dim">${a.hits}</td>
         <td><span class="skills-inline">${a.spells
           .slice(0, 4)
@@ -1043,13 +1046,13 @@ function renderSingle(
           : l.kind === 'heal'
             ? `<span class="t-good">+${dmg(l.amount)}</span>`
             : `<span class="t-warn">${esc(CC_LABEL[l.cc ?? ''] ?? l.cc ?? 'CC')}</span>`
-      return `<tr${rowAttrs(l.name, 0)}><td class="num mono">${beforeFall(l.offsetMs)}</td><td>${whoCell(l.name, null, players, 18)}</td>
+      return `<tr${rowAttrs(l.name)}><td class="num mono">${beforeFall(l.offsetMs)}</td><td>${whoCell(l.name, null, players, 18)}</td>
         <td>${skillCell(l.name, l.spell, players, 18)}</td><td>${what}${l.count > 1 ? ` <span class="dim">×${l.count}</span>` : ''}</td></tr>`
     })
     .join('')
   const helpRows = s.help
     .map(
-      (x) => `<tr${rowAttrs(x.name, 0)}><td>${whoCell(x.name, null, players, 18)}</td><td class="num">${dmg(x.healing)}</td>
+      (x) => `<tr${rowAttrs(x.name)}><td>${whoCell(x.name, null, players, 18)}</td><td class="num">${dmg(x.healing)}</td>
         <td><span class="skills-inline">${x.spells.map((y) => skillCell(x.name, y.spell, players, 18)).join('')}</span></td></tr>`,
     )
     .join('')
@@ -1072,7 +1075,7 @@ function renderSingle(
   const names = [...new Set([s.victim, ...(s.by ? [s.by] : []), ...s.attackers.map((a) => a.name), ...s.help.map((h) => h.name)])].map(
     searchKey,
   )
-  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-ctx="${ph ? ph.kind : 'out'}" data-ours="${s.ours ? 1 : 0}" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}" data-sev="${s.ours ? 1 : 0}">
+  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-ctx="${ph ? ph.kind : 'out'}" data-ours="${s.ours ? 1 : 0}" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${s.ours ? 'defense' : 'attack'}">${s.ours ? (s.type === 'death' ? 'Morte' : 'Derrubado') : s.type === 'death' ? 'Abate' : 'Derrubada'}</span>
@@ -1157,7 +1160,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
     .map(
       (
         x,
-      ) => `<li${rowAttrs(x.name, 3)}><div class="death-head">${whoCell(x.name, null, players)}<span class="badge tone-bad">Morreu ${signed(x.offsetMs)}</span>${x.by ? `<span class="dim">por <b>${esc(x.by)}</b></span>` : ''}</div>
+      ) => `<li${rowAttrs(x.name)}><div class="death-head">${whoCell(x.name, null, players)}<span class="badge tone-bad">Morreu ${signed(x.offsetMs)}</span>${x.by ? `<span class="dim">por <b>${esc(x.by)}</b></span>` : ''}</div>
         ${
           x.sources.length
             ? `<div class="death-sources">${x.sources.map((s) => `<div class="skill-line">${skillCell(s.name, s.spell, players)} <span class="dim">de ${esc(s.name)} · ${dmg(s.damage)}</span></div>`).join('')}</div>`
@@ -1265,7 +1268,7 @@ function survivalTable(d: DefenseReport): string {
       .map(
         (
           s,
-        ) => `<tr${rowAttrs(s.name, survivalSeverity(s))}><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? s.damageTaken.toLocaleString('pt-BR') : '—'}</td>
+        ) => `<tr${rowAttrs(s.name)}><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? s.damageTaken.toLocaleString('pt-BR') : '—'}</td>
         ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td>${helped ? `<td>${helpCell(s)}</td>` : ''}</tr>`,
       )
       .join('')}</tbody>
