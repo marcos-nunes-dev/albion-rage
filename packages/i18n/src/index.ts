@@ -6,6 +6,7 @@
 // (localize), by the same dictionaries plus patterns for the ones built from parts.
 
 import { ANALYSIS, ANALYSIS_PATTERNS } from './dict/analysis'
+import { CLIENT } from './dict/client'
 import { REPORT } from './dict/report'
 import { WEB } from './dict/web'
 
@@ -31,7 +32,7 @@ export const LOCALE: Record<Lang, string> = { pt: 'pt-BR', en: 'en-US' }
 export const TIME_ZONE: Record<Lang, string> = { pt: 'America/Sao_Paulo', en: 'UTC' }
 
 /** Every Portuguese → English text. */
-export const EN: Record<string, string> = { ...ANALYSIS, ...REPORT, ...WEB }
+export const EN: Record<string, string> = { ...ANALYSIS, ...CLIENT, ...REPORT, ...WEB }
 
 /** {name} placeholders filled from `vars`. */
 export function fill(text: string, vars?: Record<string, string | number>): string {
