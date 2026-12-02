@@ -34,20 +34,23 @@ export function reportResponse(
 }
 
 /**
- * A report page. `external`: the chart library from its own cached file (the battle's page). A
- * session's report keeps it inline: it runs in a sandboxed frame, self-contained.
+ * A report page. A session's report keeps everything inline: it runs in a sandboxed frame,
+ * self-contained.
  */
 export function reportHtml(
   report: BattleReport,
   links: { href: string; label: string }[] = [],
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
-  external = false,
+  /** The battle's page: the chart library from its own file, the two heaviest tabs fetched when opened. */
+  site?: { panelsUrl: string },
 ): string {
   return renderReport(
     report,
     [],
-    external ? { echartsUrl: echartsUrl(), links, seal, share } : { echartsSource: echartsSource(), links, seal, share },
+    site
+      ? { echartsUrl: echartsUrl(), panelsUrl: site.panelsUrl, links, seal, share }
+      : { echartsSource: echartsSource(), links, seal, share },
   )
 }
 
@@ -85,9 +88,12 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
   return gz
 }
 
-/** The report's isolation: its own inline script and styles, fonts, the game's icons; `self` for the chart library's file. */
+/**
+ * The report's isolation: its own inline script and styles, fonts, the game's icons; `self` for the
+ * chart library's file and the tabs fetched when opened.
+ */
 const csp = (self: boolean) =>
-  `default-src 'none'; script-src 'unsafe-inline'${self ? " 'self'" : ''}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`
+  `default-src 'none'; script-src 'unsafe-inline'${self ? " 'self'" : ''};${self ? " connect-src 'self';" : ''} style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`
 
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
