@@ -104,6 +104,33 @@ export async function openSession(db: SupabaseClient, o: OpenSessionInput): Prom
   return { id: row.session_id, code: row.code }
 }
 
+/**
+ * Opens a session after the fact, for a fight recorded without one (the app always records): the window
+ * is the fight's, in the past and already closed. Same rules as open_session; the server refuses a
+ * window over 6 hours, older than 7 days or ending in the future.
+ */
+export async function openPastSession(
+  db: SupabaseClient,
+  o: OpenSessionInput & { from: number; to: number },
+): Promise<{ id: string; code: string }> {
+  const { data, error } = await db.rpc('open_past_session', {
+    p_character: o.character,
+    p_guild: o.guild,
+    p_comp: o.comp,
+    p_comp_config: o.compConfig,
+    p_drop_slot: o.dropSlot,
+    p_drop_key: o.dropKey,
+    p_from: new Date(o.from).toISOString(),
+    p_to: new Date(o.to).toISOString(),
+    p_session_password: o.sessionPassword || null,
+    p_caller_password: o.callerPassword || null,
+  })
+  if (error) fail(error)
+  const row = (data as { session_id: string; code: string }[])[0]
+  if (!row) fail(null, 'sessão não criada')
+  return { id: row.session_id, code: row.code }
+}
+
 /** Accepts the code alone or any link that contains it (site link, app link). */
 export function parseSessionCode(text: string): string | null {
   const m = text.toUpperCase().match(/([23456789A-HJ-NP-Z]{4})-?([23456789A-HJ-NP-Z]{3})(?![A-Z0-9])/)

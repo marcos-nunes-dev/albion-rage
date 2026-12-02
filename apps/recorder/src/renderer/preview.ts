@@ -179,6 +179,36 @@ const api: RecorderApi = {
     session = null
     emit()
   },
+  pastFights: async () => {
+    const at = Date.now() - 2 * 3600_000
+    return [
+      {
+        id: 'demo@1',
+        files: [],
+        folder: '',
+        from: at,
+        to: at + 154_000,
+        cluster: '0317',
+        clusterName: 'Battlebrae Plain',
+        recorder: me,
+        deaths: 13,
+        ourDeaths: 0,
+        ourKills: 13,
+        players: [
+          { name: me, guild: 'SLICED', ours: true },
+          { name: 'Arpoador', guild: 'SLICED', ours: true },
+          { name: 'Socador', guild: 'SLICED', ours: true },
+          { name: 'Inimigo01', guild: 'RIVAIS', ours: false },
+        ],
+        guilds: [
+          { name: 'RIVAIS', players: 15, ours: false },
+          { name: 'SLICED', players: 11, ours: true },
+        ],
+        sent: false,
+      },
+    ]
+  },
+  sendPastFight: async () => ({ link: 'https://albionrage.com/s/DEMO-123' }),
   dismissJoin: async () => emit(),
   setRole: async (character, role, on) => {
     if (!session) return

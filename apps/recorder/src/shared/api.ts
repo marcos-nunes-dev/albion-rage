@@ -92,6 +92,37 @@ export interface WeaponOption {
   en: string
 }
 
+/** A fight found in this PC's recordings made without a session (main/past-fights.ts). */
+export interface PastFight {
+  id: string
+  files: string[]
+  folder: string
+  from: number
+  to: number
+  cluster: string | null
+  /** The zone's name, when the game data knows it. */
+  clusterName: string | null
+  recorder: string | null
+  deaths: number
+  ourDeaths: number
+  ourKills: number
+  players: { name: string; guild: string; ours: boolean }[]
+  guilds: { name: string; players: number; ours: boolean }[]
+  /** Some of it already went up in a session. */
+  sent: boolean
+}
+
+/** Sending a fight recorded without a session: a session is opened for its window, after the fact. */
+export interface SendPastFightRequest {
+  fightId: string
+  comp: string
+  /** Who called the drops (characters seen in the fight); empty = nobody marked. */
+  callers: string[]
+  dropSlot: SlotName | null
+  sessionPassword: string
+  callerPassword: string
+}
+
 export interface RecorderApi {
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): () => void
@@ -123,6 +154,10 @@ export interface RecorderApi {
   openFolder(): Promise<void>
   /** Opens the current (or last) session's report on the site. */
   openReport(): Promise<void>
+  /** Fights in this PC's recordings of the last days made without a session (reads the files: slow). */
+  pastFights(): Promise<PastFight[]>
+  /** Opens a session for that fight's window, after the fact, and queues its parts for upload. */
+  sendPastFight(request: SendPastFightRequest): Promise<{ link: string | null }>
   installUpdate(): Promise<void>
 }
 
