@@ -138,6 +138,8 @@ export function sideKey(label: string, taken: Set<string>): string {
   const slug = label
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
+    // "S L I C E D" is SLICED (guild names spelled out letter by letter)
+    .replace(/(?<=^|\s)(\p{L}) (?=\p{L}(?:\s|$))/gu, '$1')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
