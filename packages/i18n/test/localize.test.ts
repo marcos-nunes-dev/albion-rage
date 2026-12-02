@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { localize, localizeText } from '../src'
+
+const en = (s: string) => localizeText('en', s)
+
+describe("the analysis' sentences in English", () => {
+  it('a drop issue with distance and reach, the boots named as the English client does', () => {
+    expect(en('estava a 73.5 m do drop (alcance ≈ 30.5 m: skill 0 m + 17 m a pé em 3 s + Salto Evasivo 14 m): não dava para chegar')).toBe(
+      "was 73.5 m from the drop (reach ≈ 30.5 m: skill 0 m + 17 m on foot in 3 s + Evasive Jump 14 m): couldn't make it",
+    )
+  })
+
+  it('a sentence built from parts, each part on its own (skill and role names included)', () => {
+    expect(
+      en(
+        'não reagiu ao engage inimigo · não usou Parede de Vento (Armadura de Cavaleiro (muralha)) · skill estava pronta: nenhum uso nos 40s anteriores · distância do engage desconhecida (posição não vista)',
+      ),
+    ).toBe(
+      "didn't react to the enemy engage · didn't use Windwall (Knight Armor (wall)) · skill was ready: not used in the previous 40s · distance to the engage unknown (position not seen)",
+    )
+  })
+
+  it('cooldowns, with what sped them up', () => {
+    expect(
+      en(
+        'skill em recarga: usou há 14s, volta em até 16s (estimado) (antes, se tiver redução de recarga) · acelerou com Casaco Real de aliado há 0s (×2)',
+      ),
+    ).toBe(
+      "skill on cooldown: used 14s ago, back within 16s (estimated) (sooner with cooldown reduction) · sped up by an ally's Royal Jacket 0s ago (×2)",
+    )
+  })
+
+  it("a player's notes, numbers in English format", () => {
+    expect(en('Nos 7 drops em que soltou a skill: média de 1.082 de dano e 1,6 inimigos acertados por drop; mediana dos DPS: 670.')).toBe(
+      'In the 7 drops they used the skill: average 1,082 damage and 1.6 enemies hit per drop; DPS median: 670.',
+    )
+    expect(
+      en('Drops: certo em 3 de 8 (2 atrasados, 2 sem acertar ninguém); outros 1 não contam (recarga, longe, derrubado ou fora de vista).'),
+    ).toBe("Drops: right in 3 of 8 (2 late, 2 hitting no one); 1 other doesn't count (cooldown, far, knocked down or out of view).")
+    expect(en('Na luta: poção 2× (10:03, 11:11) · bota 6×.')).toBe('In the fight: potion 2× (10:03, 11:11) · boots 6×.')
+    expect(en('Cura por minuto na luta: 2º de 12 curandeiros (cada arma rende diferente: compare com cuidado).')).toBe(
+      'Healing per minute in the fight: 2nd of 12 healers (each weapon yields differently: compare with care).',
+    )
+  })
+
+  it("the fight style's reasons", () => {
+    expect(en('6 de 13 drops nossos com 4+ jogadores juntos (média de 13,6 por rajada)')).toBe(
+      '6 of our 13 drops with 4+ players together (average 13.6 per burst)',
+    )
+    expect(en('desavence: sem contagem · Ignum: com contagem')).toBe('desavence: no count · Ignum: on a count')
+  })
+
+  it('anything unknown stays as written', () => {
+    expect(en('SHAPESHIFT')).toBe('SHAPESHIFT')
+    expect(en('uma frase nova que ninguém traduziu')).toBe('uma frase nova que ninguém traduziu')
+  })
+})
+
+describe('a stored report', () => {
+  const report = {
+    players: [{ name: 'Cura', guild: 'Dano', weaponRole: 'Cura', attackRole: 'CC / puxão', metrics: { kills: 1 } }],
+    issues: ['usou a skill mas não acertou nenhum inimigo'],
+  }
+
+  it('in Portuguese, untouched', () => {
+    expect(localize('pt', report)).toBe(report)
+  })
+
+  it('in English: texts translated, names and compared values (weapon roles) kept, numbers as they were', () => {
+    const out = localize('en', report)
+    expect(out.players[0]).toEqual({ name: 'Cura', guild: 'Dano', weaponRole: 'Cura', attackRole: 'CC / pull', metrics: { kills: 1 } })
+    expect(out.issues).toEqual(['used the skill but hit no enemy'])
+    expect(report.issues[0]).toBe('usou a skill mas não acertou nenhum inimigo')
+  })
+})
