@@ -2159,7 +2159,8 @@ export const CLIENT_JS = String.raw`
     keepSetup = false;
   });
 
-  const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString('pt-BR');
+  // the report's one clock (format.ts TIME_ZONE), never the reader's own zone
+  const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' });
   const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
 
   // draw every view of a battle for its stretch (null = the whole fight)
