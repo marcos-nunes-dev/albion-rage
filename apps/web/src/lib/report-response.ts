@@ -2,13 +2,27 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import type { BattleReport } from '@ang/analysis'
 import { type RenderOptions, renderReport } from '@ang/report'
 import { report, reportCache } from './ops'
 
 // The site's bundler rewrites module resolution, so the chart library is read from the app's own deps.
+const echartsDir = join(process.cwd(), 'node_modules', 'echarts')
 let echarts: string | null = null
-const echartsSource = () => (echarts ??= readFileSync(join(process.cwd(), 'node_modules', 'echarts', 'dist', 'echarts.min.js'), 'utf8'))
+export const echartsSource = () => (echarts ??= readFileSync(join(echartsDir, 'dist', 'echarts.min.js'), 'utf8'))
+let echartsAddress: string | null = null
+/**
+ * The chart library as its own file (app/vendor/echarts/route.ts), its version in the address so the
+ * browser keeps it for good: ~1 MB less in every battle report page.
+ */
+export function echartsUrl(): string {
+  if (!echartsAddress) {
+    const { version } = JSON.parse(readFileSync(join(echartsDir, 'package.json'), 'utf8')) as { version: string }
+    echartsAddress = `/vendor/echarts?v=${version}`
+  }
+  return echartsAddress
+}
 
 export function reportResponse(
   report: BattleReport,
@@ -19,24 +33,34 @@ export function reportResponse(
   return htmlResponse(reportHtml(report, links, seal, share))
 }
 
+/**
+ * A report page. `external`: the chart library from its own cached file (the battle's page). A
+ * session's report keeps it inline: it runs in a sandboxed frame, self-contained.
+ */
 export function reportHtml(
   report: BattleReport,
   links: { href: string; label: string }[] = [],
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
+  external = false,
 ): string {
-  return renderReport(report, [], { echartsSource: echartsSource(), links, seal, share })
+  return renderReport(
+    report,
+    [],
+    external ? { echartsUrl: echartsUrl(), links, seal, share } : { echartsSource: echartsSource(), links, seal, share },
+  )
 }
 
 /**
- * Rendered reports kept in memory by what they depend on (the battle and its report's version): a
- * fight shared in a guild's Discord is opened by dozens at once, and each render read megabytes from
- * the database and built megabytes of page. The least recently used go past HTML_CACHE_BYTES.
+ * Rendered reports kept in memory, compressed, by what they depend on (the battle and its report's
+ * version): a fight shared in a guild's Discord is opened by dozens at once, and each render read
+ * megabytes from the database and built megabytes of page. Kept gzipped (~8x smaller: that many more
+ * fights in the same memory); the least recently used go past HTML_CACHE_BYTES.
  */
 const HTML_CACHE_BYTES = 200 * 1024 * 1024
-const htmlCache = new Map<string, string>()
+const htmlCache = new Map<string, Buffer>()
 let htmlBytes = 0
-export async function cachedHtml(key: string, render: () => Promise<string | null>): Promise<string | null> {
+export async function cachedHtml(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
   const hit = htmlCache.get(key)
   if (hit != null) {
     htmlCache.delete(key)
@@ -47,31 +71,40 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
   const started = performance.now()
   const html = await render()
   if (html == null) return null
+  const gz = gzipSync(html)
   reportCache.renders++
-  void report('report_render', true, key.split('|')[1] ?? null, { bytes: html.length }, performance.now() - started)
-  htmlCache.set(key, html)
-  htmlBytes += html.length
+  void report('report_render', true, key.split('|')[1] ?? null, { bytes: html.length, gzip_bytes: gz.length }, performance.now() - started)
+  htmlCache.set(key, gz)
+  htmlBytes += gz.length
   for (const [k, v] of htmlCache) {
     if (htmlBytes <= HTML_CACHE_BYTES) break
     htmlCache.delete(k)
     htmlBytes -= v.length
   }
   reportCache.bytes = htmlBytes
-  return html
+  return gz
+}
+
+/** The report's isolation: its own inline script and styles, fonts, the game's icons; `self` for the chart library's file. */
+const csp = (self: boolean) =>
+  `default-src 'none'; script-src 'unsafe-inline'${self ? " 'self'" : ''}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`
+
+const HTML_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'private, no-store',
+  'X-Content-Type-Options': 'nosniff',
 }
 
 export function htmlResponse(html: string): Response {
-  return new Response(html, {
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'private, no-store',
-      // The report is self-contained: its own inline script and styles, the brand fonts and the game's
-      // item/spell icons (Albion's render service), nothing else.
-      'Content-Security-Policy':
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-      'X-Content-Type-Options': 'nosniff',
-    },
-  })
+  return new Response(html, { headers: { ...HTML_HEADERS, 'Content-Security-Policy': csp(false) } })
+}
+
+/**
+ * A cached report page (kept gzipped), inflated to send: Next compresses route responses itself and
+ * ignores a Content-Encoding set here (it gzipped the gzip: seen 2026-12-02).
+ */
+export function cachedHtmlResponse(gz: Buffer): Response {
+  return new Response(new Uint8Array(gunzipSync(gz)), { headers: { ...HTML_HEADERS, 'Content-Security-Policy': csp(true) } })
 }
 
 export const textResponse = (text: string, status: number) =>

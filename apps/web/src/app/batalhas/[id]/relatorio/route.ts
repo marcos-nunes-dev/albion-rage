@@ -3,7 +3,7 @@
 import type { BattleReport, GuildLine } from '@ang/analysis'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath } from '../../../../lib/links'
-import { cachedHtml, htmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
+import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
@@ -43,9 +43,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           .join(' × ')
       : undefined,
   }
-  const html = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}`, async () => {
+  const page = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}`, async () => {
     const { data: r } = await publicClient().from('battles').select('report').eq('id', id).maybeSingle()
-    return r?.report ? reportHtml(r.report as BattleReport, [{ href: '/batalhas', label: 'Batalhas' }], seal, share) : null
+    return r?.report ? reportHtml(r.report as BattleReport, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, true) : null
   })
-  return html ? htmlResponse(html) : textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  return page ? cachedHtmlResponse(page) : textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
 }
