@@ -58,7 +58,10 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
       if (error) throw new Error(error.message)
       battleId = data.id
     }
-    await db.from('battle_sessions').upsert({ battle_id: battleId, session_id: sessionId, battle_index: index })
+    const { error: linkError } = await db
+      .from('battle_sessions')
+      .upsert({ battle_id: battleId, session_id: sessionId, battle_index: index, fight: fightLine(b) })
+    if (linkError) throw new Error(linkError.message)
     touched.push(battleId as string)
   }
   const previous = new Set((before ?? []).map((r) => r.battle_id as string))
@@ -75,7 +78,7 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
   return touched
 }
 
-/** What the worker needs of a session's fight (the database cuts it down: see battle_fights). */
+/** What the worker needs of a session's fight: who was there, who died, how long, how many phases. */
 export interface FightLine {
   durationSeconds: number
   phases: number
@@ -83,10 +86,29 @@ export interface FightLine {
   deaths: { victim: string; victimGuild?: string; by: string | null; at: string }[]
 }
 
+/** The fight line, stored with the session's link (same fields as the database's battle_fight_line). */
+export function fightLine(b: BattleReport['battles'][number]): FightLine {
+  return {
+    durationSeconds: b.durationSeconds,
+    phases: b.engagements.reduce((n, e) => n + e.phases.length, 0),
+    players: b.players.map((p) => ({
+      name: p.name,
+      guild: p.guild,
+      alliance: p.alliance,
+      friendly: p.friendly,
+      kills: p.metrics.kills,
+      deaths: p.metrics.deaths,
+    })),
+    deaths: (b.falls ?? []).flatMap((f) =>
+      f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, at: f.at }] : [],
+    ),
+  }
+}
+
 /**
  * The fight of each open (not deleted) session of a battle. A session's whole report is megabytes;
- * reading them all through the API hit the 8 s statement timeout on big fights (2026-12-02), so the
- * database returns only these few fields. A failed read throws: it must never look like "no session".
+ * reading them all through the API hit the 8 s statement timeout on big fights (2026-12-02), so each
+ * link keeps its fight line (a few kB). A failed read throws: it must never look like "no session".
  */
 export async function battleFights(
   db: SupabaseClient,
