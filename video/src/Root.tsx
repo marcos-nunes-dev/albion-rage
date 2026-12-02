@@ -5,7 +5,7 @@ import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
 import { loadFont as loadDisplay } from "@remotion/google-fonts/Saira";
 import { Composition } from "remotion";
 import { Master } from "./Master";
-import { ExampleScene } from "./scenes/ExampleScene";
+import { HookScene, KillboardScene, ReportScene } from "./scenes/Signature";
 import { SubClock } from "./SubClock";
 import { canvas } from "./theme";
 import { FPS, SCENES, TOTAL_FRAMES } from "./timing";
@@ -66,9 +66,25 @@ export const RemotionRoot: React.FC = () => (
     {/* One debug composition per scene, so a scene renders alone in seconds.
         IDs take letters, digits and hyphens only: an underscore is rejected at render time. */}
     <Composition
-      id="Scene-Example"
-      component={ExampleScene}
-      durationInFrames={SCENES.example.duration}
+      id="Scene-Hook"
+      component={HookScene}
+      durationInFrames={SCENES.hook.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Killboard"
+      component={KillboardScene}
+      durationInFrames={SCENES.killboard.duration}
+      fps={FPS}
+      width={canvas.width}
+      height={canvas.height}
+    />
+    <Composition
+      id="Scene-Report"
+      component={ReportScene}
+      durationInFrames={SCENES.report.duration}
       fps={FPS}
       width={canvas.width}
       height={canvas.height}
