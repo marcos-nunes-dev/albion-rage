@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, healedBy, mergeSegments, parseComp } from '../src'
+import { buildWorld, dropGroup, healedBy, mergeSegments, parseComp } from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -141,5 +141,31 @@ describe('healing that really gave health back', () => {
     expect(healedBy(80, 3539, undefined, 3539)).toBe(0)
     expect(healedBy(80, 3000, undefined, 3539)).toBe(80)
     expect(healedBy(80, null, 3000, 3539)).toBe(80)
+  })
+})
+
+describe('who the drops judge when our side is several guilds', () => {
+  const player = (name: string, guild: string, opts: { recorder?: number; friendly?: boolean } = {}) =>
+    [name, { name, guild, friendly: opts.friendly ?? true, recorder: opts.recorder ?? null }] as const
+  const world = (players: (readonly [string, object])[], squad: string[] = []) =>
+    ({ players: new Map(players), squad: new Set(squad) }) as unknown as Parameters<typeof dropGroup>[0]
+
+  it("the recorders' and callers' guilds and the recorders' parties, not the whole alliance", () => {
+    const w = world(
+      [
+        player('Rec', 'A', { recorder: 0 }),
+        player('Mate', 'A'),
+        player('Ally', 'B'),
+        player('PartyAlly', 'B'),
+        player('Call', 'C'),
+        player('Foe', 'X', { friendly: false }),
+      ],
+      ['Rec', 'PartyAlly'],
+    )
+    expect([...(dropGroup(w, ['Call']) ?? [])].sort()).toEqual(['Call', 'Mate', 'PartyAlly', 'Rec'])
+  })
+  it('one guild, or nothing to tell apart: everyone', () => {
+    expect(dropGroup(world([player('Rec', 'A', { recorder: 0 }), player('Mate', 'A')]), [])).toBeNull()
+    expect(dropGroup(world([player('Rec', '', { recorder: 0 }), player('Mate', 'B')]), [])).toBeNull()
   })
 })

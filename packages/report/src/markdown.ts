@@ -4,8 +4,8 @@
 // came from: the session's roles only helped the analysis.
 
 import { type BattleReport, type BattleSummary, type PlayerReport, tally } from '@ang/analysis'
-import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, KIND } from './labels'
 import { clock as clockOf, date } from './format'
+import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, KIND } from './labels'
 
 export interface MarkdownOptions {
   /** The battle's address on the site (the source an AI can cite). */
@@ -185,6 +185,10 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
   const phases = b.engagements.flatMap((e) => e.phases)
   const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
   out.push(`### Fases (${phases.length}), em ordem`)
+  if (b.dropGroup)
+    out.push(
+      `Os drops julgam só quem joga nas nossas calls: ${b.dropGroup.guilds.join(', ')} e o grupo de quem gravou (${b.dropGroup.players} jogadores). As outras guildas do nosso lado têm outro caller e ficam fora da nota do drop.`,
+    )
   phases.forEach((p, i) => {
     const sec = (p.t - b.startT) / 1000
     const lines = [
