@@ -1,6 +1,7 @@
 // Public battles (built by the server's analyzer from every session's report).
 
 import type { PublicBattleSummary } from '@ang/analysis'
+import { battleRefId } from './links'
 import { publicClient } from './supabase'
 
 export type { GuildLine } from '@ang/analysis'
@@ -13,6 +14,8 @@ export interface BattleRow {
   summary: PublicBattleSummary
   /** The game's killboard confirmed it (it lags hours: recent battles show "not confirmed yet"). */
   confirmed: boolean
+  /** Changes whenever the battle's numbers or report change (busts the link previews' caches). */
+  version?: string
 }
 
 /** What the game's killboard said about a battle (killboard.ts in the worker). */
@@ -119,7 +122,7 @@ export async function battle(id: string): Promise<{
   const { data: b } = await db
     .from('battles')
     .select(
-      'id, cluster, start_at, end_at, summary, report_error, report_at, has_report:report->>format, listed, verified_at, verify_at, verification',
+      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report:report->>format, listed, verified_at, verify_at, verification',
     )
     .eq('id', id)
     .maybeSingle()
@@ -170,6 +173,7 @@ export async function battle(id: string): Promise<{
       endAt: b.end_at,
       summary: summaryOf(b.summary),
       confirmed: !!b.verified_at,
+      version: String(Date.parse(b.report_at ?? b.updated_at ?? b.start_at) || 0),
     },
     check,
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
@@ -238,3 +242,18 @@ export function dayLabel(iso: string): string {
 /** "21:32" (Brazil time). */
 export const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
+
+/** The battle's full id from an address: the full id, or its first 8 hex digits (the latest such battle). */
+export async function resolveBattleId(ref: string): Promise<string | null> {
+  const parsed = battleRefId(ref)
+  if (!parsed) return null
+  if ('full' in parsed) return parsed.full
+  const { data } = await publicClient()
+    .from('battles')
+    .select('id')
+    .gte('id', `${parsed.short}-0000-0000-0000-000000000000`)
+    .lte('id', `${parsed.short}-ffff-ffff-ffff-ffffffffffff`)
+    .order('start_at', { ascending: false })
+    .limit(1)
+  return (data?.[0]?.id as string | undefined) ?? null
+}

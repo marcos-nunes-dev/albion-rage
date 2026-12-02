@@ -1,37 +1,77 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import type { CSSProperties } from 'react'
-import { STAT_TIPS, Tip } from '../../../components/tip'
-import { hue } from '../../../components/ui'
-import { ZoneMap, zoneLabel } from '../../../components/visual'
-import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
-import { OpenReport } from './open-report'
+import { STAT_TIPS, Tip } from '../../../../components/tip'
+import { hue } from '../../../../components/ui'
+import { ZoneMap, zoneLabel } from '../../../../components/visual'
+import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
+import { AREAS, type Area, battlePath, parseArea } from '../../../../lib/links'
+import { battleMetadata } from '../../../../lib/share'
+import { OpenReport } from '../open-report'
 
 export const dynamic = 'force-dynamic'
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const found = await battle((await params).id)
-  const names = found?.battle.summary.guilds.slice(0, 2).map((g) => g.name) ?? []
-  return { title: names.length ? names.join(' × ') : 'Batalha' }
+type Params = Promise<{ id: string; area?: string[] }>
+
+/** The battle an address points at, and where in it (null: no such battle). */
+async function load(params: Params) {
+  const { id: ref, area: segments } = await params
+  const id = await resolveBattleId(ref)
+  const found = id ? await battle(id) : null
+  return found ? { found, area: parseArea(segments) } : null
 }
 
-/** The battle: a loading screen with its numbers while the report opens (or while it is prepared). */
-export default async function Batalha({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const found = await battle(id)
-  if (!found) notFound()
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  // decided here, before the page streams: a real 404 / redirect (and no empty preview for a bad link)
+  const loaded = await load(params)
+  if (!loaded) notFound()
+  const b = loaded.found.battle
+  if (!loaded.area) redirect(battlePath(b.id, b.summary.guilds))
+  return battleMetadata(b, loaded.area)
+}
+
+/** The report's address for an area: the tab and the player it opens on. */
+function reportHref(id: string, area: Area): string {
+  const q = new URLSearchParams()
+  if (area.tab) q.set('aba', area.tab)
+  if (area.player) q.set('jogador', area.player)
+  const rest = q.toString()
+  return `/batalhas/${id}/relatorio${rest ? `?${rest}` : ''}`
+}
+
+/**
+ * The battle (/batalhas/f0a2fef7-a-x-b, a tab under it: /jogadores, /eventos…, or a player:
+ * /jogadores/Nome): a loading screen with its numbers while the report opens on that spot (or while it
+ * is prepared). Its link previews show that spot too (share.ts, imagem/route.tsx).
+ */
+export default async function Batalha({ params }: { params: Params }) {
+  const loaded = await load(params)
+  if (!loaded) notFound()
+  const { found, area } = loaded
   const { battle: b, check, report } = found
+  // an address inside the battle that the report does not have: the battle itself
+  if (!area) redirect(battlePath(b.id, b.summary.guilds))
+  const id = b.id
   const [first, second] = b.summary.guilds
   const failed = !report.ready && report.error
 
   const label = zoneLabel(b.cluster)
+  const where = area.player ?? (area.tab ? AREAS[area.tab].label : null)
   return (
     <main className="wrap page">
       <nav className="crumbs" aria-label="Caminho">
         <Link href="/batalhas">Batalhas</Link>
         <span>/</span>
-        <span>{label}</span>
+        {where ? (
+          <>
+            <Link href={battlePath(id, b.summary.guilds)}>{label}</Link>
+            <span>/</span>
+            <span>{where}</span>
+          </>
+        ) : (
+          <span>{label}</span>
+        )}
       </nav>
       <section className="window opening">
         <ZoneMap cluster={b.cluster} size={132} />
@@ -87,7 +127,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
         </div>
         <div className="opening-status">
           {report.ready ? (
-            <OpenReport href={`/batalhas/${id}/relatorio`} ready />
+            <OpenReport href={reportHref(id, area)} ready />
           ) : (
             <>
               <b>{failed ? 'Não foi possível montar o relatório' : 'Relatório em preparo'}</b>
@@ -95,7 +135,7 @@ export default async function Batalha({ params }: { params: Promise<{ id: string
                 {failed ?? 'O servidor está juntando as gravações de todas as sessões desta luta. Esta tela se atualiza sozinha.'}
               </p>
               {failed ? null : <div className="progress indeterminate" />}
-              <OpenReport href={`/batalhas/${id}/relatorio`} ready={false} />
+              <OpenReport href={reportHref(id, area)} ready={false} />
             </>
           )}
         </div>

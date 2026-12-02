@@ -1209,7 +1209,7 @@ export const CLIENT_JS = String.raw`
       pbDialog.className = 'pb-dialog';
       pbDialog.setAttribute('aria-label', 'A luta do jogador');
       document.body.append(pbDialog);
-      pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } pbState = null; });
+      pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } pbState = null; setAddress(tabPath); });
       pbDialog.addEventListener('click', (e) => {
         if (e.target === pbDialog || (e.target.closest && e.target.closest('.pb-close'))) return pbDialog.close();
         const nav = e.target.closest && e.target.closest('[data-pb-go]');
@@ -1230,6 +1230,7 @@ export const CLIENT_JS = String.raw`
     pbDialog.innerHTML = breakdownHtml(battle, p, b, allies, index);
     if (!pbDialog.open) pbDialog.showModal();
     pbDialog.scrollTop = 0;
+    setAddress(playerPath(name));
     // the chart right after the dialog shows: building it first stalled the opening
     const el = pbDialog.querySelector('.pb-chart');
     requestAnimationFrame(() => setTimeout(() => {
@@ -1386,7 +1387,7 @@ export const CLIENT_JS = String.raw`
       : '';
 
     return '<header class="pb-head"><div class="pb-who">' + who(p, 44) + '<div class="pb-tags">' + roleTag + '</div></div>'
-      + '<div class="pb-head-actions">' + nav + '<button type="button" class="pb-close" aria-label="Fechar (Esc)" title="Fechar (Esc)">×</button></div></header>'
+      + '<div class="pb-head-actions">' + nav + (shareBase ? '<button type="button" class="pb-share" data-share-copy title="Copia o link direto para a luta deste jogador">Copiar link</button>' : '') + '<button type="button" class="pb-close" aria-label="Fechar (Esc)" title="Fechar (Esc)">×</button></div></header>'
       + '<div class="pb-body">'
       + '<section class="pb-summary"><div class="pb-tiles">' + shownTiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section>'
       + '<section class="pb-insights">' + group('Pontos de atenção', attention, 'Nada a apontar.') + group('Pontos fortes', strong, 'Nada que se destaque.') + group('Contexto', context, '—') + '</section>'
@@ -1577,6 +1578,22 @@ export const CLIENT_JS = String.raw`
   const PARAM_MODE = { contagem: 'count', brawl: 'brawl', misto: 'mixed' };
   const STYLE_LABEL = { count: 'Com contagem', brawl: 'Brawl', heal: 'Cura', support: 'Suporte' };
   const ARMOR_LABEL = { cloth: 'pano', leather: 'couro', plate: 'placa', other: '?' };
+  // --- the site's friendly addresses: each tab and each player's fight has its own path under the
+  // battle's (…/jogadores, …/eventos, …/jogadores/Nome), kept in the address bar so whatever is on
+  // screen can be shared. Elsewhere (the CLI's file, a session's report) the tab stays in the #hash.
+  const shareBase = document.documentElement.dataset.shareBase || '';
+  const TAB_SLUG = { overview: '', brawl: 'brawl', phases: 'drops', players: 'jogadores', comps: 'comps', events: 'eventos', config: 'configuracao' };
+  let tabPath = '';
+  function setAddress(path) {
+    if (!shareBase) return;
+    // the site's own hand-over (aba, jogador) leaves the address; the view's settings (modo, cfg) stay
+    const q = new URLSearchParams(location.search);
+    q.delete('aba');
+    q.delete('jogador');
+    const rest = q.toString();
+    try { history.replaceState(null, '', shareBase + path + (rest ? '?' + rest : '')); } catch {}
+  }
+  const playerPath = (name) => '/jogadores/' + encodeURIComponent(name);
   const linkParams = new URLSearchParams(location.search);
   const settings = new Map();
   let keepSetup = false;
@@ -2239,7 +2256,10 @@ export const CLIENT_JS = String.raw`
       for (const el of dirty) drawView(el, b, range, players);
       if (typeof applyFilter === 'function') applyFilter();
     }
-    try { history.replaceState(null, '', '#' + panel.id); } catch {}
+    const slug = TAB_SLUG[panel.id.replace(/^b\d+-/, '')];
+    tabPath = slug ? '/' + slug : '';
+    if (!shareBase) { try { history.replaceState(null, '', '#' + panel.id); } catch {} }
+    else if (!(pbDialog && pbDialog.open)) setAddress(tabPath);
     scheduleRender();
     setTimeout(() => resizeAll(), 30);
   }
@@ -2443,6 +2463,42 @@ export const CLIENT_JS = String.raw`
       for (const e of entries) section.classList.toggle('compact', !e.isIntersecting && e.boundingClientRect.top < 0);
     }, { rootMargin: '-110px 0px 0px 0px' }).observe(head);
   }
+
+  // a shared address: open on the tab (…/jogadores) and the player (…/jogadores/Nome) it points at, and
+  // copy whatever is on screen
+  if (shareBase) {
+    const section = document.querySelector('section.battle[data-battle]');
+    const battle = section && data.battles[Number(section.dataset.battle)];
+    const wantTab = linkParams.get('aba');
+    const tabId = wantTab ? Object.keys(TAB_SLUG).find((k) => TAB_SLUG[k] === wantTab) : null;
+    const panelOf = (id) => section && section.querySelector('.tab-panel[id$="-' + id + '"]');
+    const visible = (panel) => panel && !(section.querySelector('.tab[aria-controls="' + panel.id + '"]') || {}).hidden;
+    // the Brawl and Configuração tabs live in some readings only: their link switches to one (for this
+    // visit, nothing saved)
+    const needs = { brawl: 'brawl', config: 'mixed' }[tabId];
+    if (needs && battle && battle.style && panelOf(tabId) && !visible(panelOf(tabId))) {
+      settingsOf(battle).mode = needs;
+      applyMode(section, true);
+    }
+    if (tabId && visible(panelOf(tabId))) showTab(panelOf(tabId));
+    const who = (linkParams.get('jogador') || '').toLowerCase();
+    const p = who && battle ? battle.players.find((x) => x.name.toLowerCase() === who) : null;
+    if (p && battle.breakdowns && battle.breakdowns[p.name]) openBreakdown(battle, p.name);
+    else if (p) {
+      // no fight of their own to open (an enemy): the search finds them, and moves on to the first tab
+      // that has them when the players' tables do not (an enemy's kills and deaths, in Eventos)
+      if (visible(panelOf('players'))) showTab(panelOf('players'));
+      if (search) { search.value = p.name; applyFilter(); }
+      setAddress(playerPath(p.name));
+    } else setAddress(tabPath);
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-share-copy]');
+    if (!btn) return;
+    btn.dataset.label = btn.dataset.label || btn.textContent;
+    const done = () => { btn.textContent = 'Link copiado'; setTimeout(() => { btn.textContent = btn.dataset.label; }, 1800); };
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, () => {});
+  });
   render();
 })();
 `

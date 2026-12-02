@@ -41,6 +41,13 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .theme-toggle{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);background:transparent;border:1px solid var(--line);
   padding:6px 12px;border-radius:6px;cursor:pointer}
 .theme-toggle:hover{color:var(--text);border-color:var(--text-3)}
+.share-link{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text);background:transparent;border:1px solid var(--accent);
+  padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:8px;white-space:nowrap}
+.share-link:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.share-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pb-share{font:600 11px var(--font-display);letter-spacing:.08em;text-transform:uppercase;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text-2);cursor:pointer;white-space:nowrap}
+.pb-share:hover{color:var(--text);border-color:var(--text-3)}
+@media (max-width:720px){.share-link{padding:6px 9px;margin-right:6px}}
 .finder{display:flex;align-items:center;gap:16px;flex:1;justify-content:flex-end;margin-right:16px;min-width:0}
 .search{position:relative;flex:0 1 300px;min-width:160px}
 .search .ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
