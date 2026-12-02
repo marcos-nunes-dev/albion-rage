@@ -1,6 +1,6 @@
 import type { RecordingSegment } from '@ang/albion'
 import { describe, expect, it } from 'vitest'
-import { groupBySide, onePerRecorder, sideKey, sideLabel, uniqueLabels } from '../src/battle-report'
+import { groupBySide, onePerRecorder, sameSide, sideKey, sideLabel, uniqueLabels } from '../src/battle-report'
 
 describe('groupBySide', () => {
   it('joins sessions of the same alliance (even through a guild they share) and keeps the enemy apart', () => {
@@ -48,5 +48,15 @@ describe('side names and keys', () => {
       'lado',
       'lado-2',
     ])
+  })
+})
+
+describe('sameSide', () => {
+  const players = (...names: string[]) => names.map((name) => ({ name }))
+  it('another side whose players are mostly friends in this reading is this side', () => {
+    expect(sameSide(players('Ana', 'Beto', 'Caio'), new Set(['ana', 'beto', 'x']))).toBe(true)
+    expect(sameSide(players('Ana', 'Beto', 'Caio'), new Set(['ana']))).toBe(false)
+    // nothing known of it: not merged
+    expect(sameSide([], new Set(['ana']))).toBe(false)
   })
 })

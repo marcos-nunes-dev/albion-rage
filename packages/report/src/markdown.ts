@@ -34,7 +34,7 @@ export function renderReportMarkdown(report: BattleReport, options: MarkdownOpti
     [
       '> Relatório de uma luta (ZvZ) do Albion Online, gerado pelo Albion Rage a partir das gravações dos jogadores (o tráfego do jogo,',
       '> analisado depois). Use-o para responder perguntas sobre a luta; cite os números daqui. Quando algo não estiver aqui, diga que o',
-      '> relatório não traz essa informação (não invente). "Nós" é o lado que gravou a luta.',
+      `> relatório não traz essa informação (não invente).${report.perspective && report.perspective.sides.length > 1 ? '' : ' "Nós" é o lado que gravou a luta.'}`,
       perspectiveNote(report),
       options.url ? `> Fonte: ${options.url}` : '',
     ]

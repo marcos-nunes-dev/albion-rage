@@ -202,5 +202,20 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     const deaths = (r: BattleReport | null) => r?.battles[0]?.players.reduce((n, p) => n + p.metrics.deaths, 0)
     expect(deaths(theirs)).toBe(deaths(ours))
     expect(theirs?.battles[0]?.players).toHaveLength(ours?.battles[0]?.players.length as number)
+
+    // the same people seen under another tag by one session (their guild joined an alliance that day):
+    // another "side" by its line, but SLICED's reading has its players as friends: one side, not three
+    const { data: bLink } = await db.from('battle_sessions').select('fight').eq('session_id', b).single()
+    const line = bLink?.fight as { players: { alliance: string; friendly: boolean }[] }
+    await db
+      .from('battle_sessions')
+      .update({ fight: { ...line, players: line.players.map((p) => (p.friendly ? { ...p, alliance: 'OUTRA' } : p)) } })
+      .eq('session_id', b)
+    await db.from('battles').update({ report_at: null }).eq('id', battleId)
+    expect((await rebuildBattles(db, gd, loadComps(), [battleId]))[0]).toMatchObject({ error: null })
+    const { data: three } = await db.from('battles').select('sides').eq('id', battleId).single()
+    const merged3 = three?.sides as { key: string; sessions: string[] }[]
+    expect(merged3.map((x) => x.key).sort()).toEqual(['rivais', 'sliced'])
+    expect(merged3.find((x) => x.key === 'sliced')?.sessions).toContain(b)
   }, 120_000)
 })
