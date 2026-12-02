@@ -99,10 +99,15 @@ export const KillboardScene: React.FC = () => {
 export const ReportScene: React.FC = () => {
   const frame = useCurrentFrame();
   const { duration } = SCENES.report;
-  // the turn: from the killboard angle to frontal, landing on the scene's third beat
-  const landAt = beat("report", 3);
-  const turn = interpolate(frame, [0, landAt], [0, 1], { ...clamp, easing: settle });
-  const header = interpolate(frame, [landAt - 10, landAt + 6], [0, 1], clamp);
+  // 1. the frame defocuses and dims (Linear's whole-frame defocus) so the line reads alone;
+  // 2. the line leaves on the scene's third beat; 3. the plane turns frontal and comes into focus,
+  //    the header resolving above the rows, landing on the sixth beat; then a short drifting hold.
+  const textOut = beat("report", 3);
+  const turnFrom = textOut;
+  const landAt = beat("report", 6);
+  const veil = interpolate(frame, [0, 8, textOut, turnFrom + 10], [0, 1, 1, 0], { ...clamp, easing: settle });
+  const turn = interpolate(frame, [turnFrom, landAt], [0, 1], { ...clamp, easing: settle });
+  const header = interpolate(frame, [landAt - 12, landAt + 4], [0, 1], clamp);
   const hold = interpolate(frame, [landAt, duration], [0, 1], { ...clamp, easing: drift });
   return (
     <AbsoluteFill>
@@ -120,14 +125,15 @@ export const ReportScene: React.FC = () => {
           row: TURN_ROW,
           spread: interpolate(turn, [0, 1], [2.2, 0]),
           max: interpolate(turn, [0, 1], [9, 0]),
+          global: veil * 6,
         }}
         header={header}
         accentRow={TURN_ROW}
-        accentLevel={interpolate(turn, [0, 0.6], [1, 0], clamp)}
-        tone={interpolate(turn, [0, 1], [0.62, 1])}
+        accentLevel={interpolate(frame, [0, 8], [1, 0], clamp)}
+        tone={interpolate(turn, [0, 1], [0.62, 1]) - veil * 0.3}
       />
       <TextBlock>
-        <BlurText text="Um relatório por luta." enterAt={beat("report", 0) + 2} exitAt={landAt - 14} />
+        <BlurText text="Um relatório por luta." enterAt={4} exitAt={textOut - 4} />
       </TextBlock>
     </AbsoluteFill>
   );

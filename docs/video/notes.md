@@ -1,0 +1,19 @@
+# Albion Rage promo - notes
+
+## Wave 0 (2026-12-02): intake, look, checkpoint
+
+Decisions
+- Owner: 16:9, Portuguese, "tech clean (Linear-style)", soundtrack picked by Claude.
+- Look from `references/linear-breakdown.md`: one text move (blur resolve, hold, blur out), hard cuts between drifting angles, scroll push-through inside the report, one signature: "A luta entra em foco" (scenes 1-3).
+- The report UI is rebuilt in code from the DOM (`docs/video/ui-capture.md`) with the report's computed tokens (Inter, `#08090a`, `#101113`, `#ff5470`): the report renders today with an override over the brand file's Saira/Figtree. Film headlines stay in Saira (brand display face); the brand red `#f5003d` is kept for the logo and CTA.
+- Sample data: the CLI demo fight (SLICED 16 x RIVAIS 18, Widemoor Shore, 2 x 0), `src/data/demo.ts`. The opening line "150 jogadores. 3 minutos de luta." became "A luta acabou." so the copy never contradicts the demo on screen.
+- The turn row (rack focus, first accent) is the ally with the fight's first kill (Danado).
+- Scene 3: the frame defocuses and dims under "Um relatório por luta." before the plane turns, so the line never sits over sharp rows (first cut had them collide at 9.2-10.4 s).
+- Track: "Solitude" (A. M., Mixkit free license), 112.9 BPM, good grid. Cuts: backbeats 3, 8, 12.
+
+Data that differs from the site
+- The empty-cell glyph "—" in the rebuilt tables is the report's own; it is kept although the skill's copy check flags the character.
+
+Tooling notes (Windows)
+- `tools/stills.mjs --sheet` calls `python3`, which is not the venv: build sheets with `.venv/Scripts/python`.
+- `detect-beats.py` may segfault in librosa's numba cache: set `NUMBA_CACHE_DIR` to a fresh folder.

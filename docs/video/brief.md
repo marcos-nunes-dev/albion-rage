@@ -6,7 +6,7 @@
 - **Logo:** the brand mark from `@ang/brand` (`logoSvg`, inline SVG: red gradient tile, dark bolt), wordmark "Albion Rage" set in Saira
 - **Colors:** the field and the UI use the report's computed tokens (bg `#08090a`, cards `#101113`, text `#f7f8f8`/`#d0d6e0`/`#8a8f98`, report accent `#ff5470`, us `#3ea6ff`, them `#ff7a45`); the brand red `#f5003d` is kept for the logo and CTA. Brand file values: accent `#f5003d` (brand red), dark `#0e1015`, surfaces `#13161c` `#181b22` `#1f232b`, lines `#2c3039`, text `#f3f4f6` / `#b0b3ba` / `#7d818b`; data colors from the report: turquoise `#2ee6d6` (us, good), red-orange `#ff5a3c` (them, damage taken), gold `#f6c46a` (warning), blue `#3ea6ff` (damage dealt)
 - **Fonts:** film headlines Saira 500/600 (brand display face); rebuilt report UI in Inter 400-700 and JetBrains Mono 500/700, as the report renders today (ui-capture.md)
-- **Soundtrack:** `public/soundtrack.mp3`, picked by measurement (see `references/music/README.md`), BPM and grid verdict filled in after detection
+- **Soundtrack:** `public/soundtrack.mp3`, "Solitude" by Alejandro Magaña (Mixkit, Stock Music Free License: commercial use, no attribution), 112.9 BPM, grid reliability good, backbeat confidence 0.96; hit at 14.9 s (beat 28), lift at 17.0 s (beat 32) for the main reveal, swells at 23.4 s and 31.9 s. Runner-up: "Electron 01". Picked by measurement: nobody has listened yet.
 - **Beat sync:** yes, cuts on the backbeat
 - **References:** `references/linear-breakdown.md` (Linear launch films, owner's chosen look "tech clean, Linear-style")
 
@@ -27,9 +27,9 @@ Calm, confident, dark, in Linear's grammar (`references/linear-breakdown.md`). A
 
 | # | About | On screen (exact words) | What moves | Transition out |
 |---|---|---|---|---|
-| 1 | 0-4 s | "A luta acabou." | SIGNATURE stage 1: the report tilted about 30 degrees and defocused, the fight's player rows streaming; the line blur-resolves | hard cut (new drifting angle) |
-| 2 | 4-8 s | "O killboard diz quem morreu." then "Não diz por quê." | another angle of the same surface; stage 2: rack focus onto the one row where the fight turned (first accent) | the plane starts turning |
-| 3 | 8-12 s | "Um relatório por luta." | stage 3: the plane turns frontal, focus opens, rows re-flow into the report header (demo: SLICED 2 x 0 RIVAIS, KPIs), tone steps up | scroll push-through |
+| 1 | 0-3.7 s (backbeat 3) | "A luta acabou." | SIGNATURE stage 1: the report tilted about 30 degrees and defocused, the fight's player rows streaming; the line blur-resolves | hard cut (new drifting angle) |
+| 2 | 3.7-9.0 s (backbeat 8) | "O killboard diz quem morreu." then "Não diz por quê." | another angle of the same surface; stage 2: rack focus onto the one row where the fight turned (first accent) | the plane starts turning |
+| 3 | 9.0-13.3 s (backbeat 12) | "Um relatório por luta." | stage 3: the plane turns frontal, focus opens, rows re-flow into the report header (demo: SLICED 2 x 0 RIVAIS, KPIs), tone steps up | scroll push-through |
 | 4 | 12-17 s | drop card: who used, late, missed; "Cada drop: quem soltou, quem atrasou, quem errou." | the drop's skill-by-skill rows land on beats, a rack focus lands on the late row (accent) | scroll push-through |
 | 5 | 17-22 s | death card + the 15 s before; "Cada morte, com os 15 s antes." | the event rows stream in like the report renders them | scroll push-through |
 | 6 | 22-27 s | player view: idle skill, presence; "Cada jogador: skill parada, presença, mortes." | the player's skill timeline draws in, one idle band takes the accent | hard cut |
