@@ -54,7 +54,12 @@ export interface RenderOptions {
    * The site's friendly address of this report (/batalhas/f0a2fef7-a-x-b): each tab and each player's
    * fight gets its own path under it in the address bar (…/jogadores, …/jogadores/Nome), to share.
    */
-  share?: { base: string; title?: string }
+  share?: {
+    base: string
+    title?: string
+    /** The battle as a document for an AI (absolute address): the "Perguntar a uma IA" menu. */
+    ai?: string
+  }
 }
 
 const require = createRequire(import.meta.url)
@@ -191,7 +196,12 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
 <title>${esc(options.share?.title ?? report.comp)} · Albion Rage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="${FONTS_URL}" rel="stylesheet">
+<link href="${FONTS_URL}" rel="stylesheet">${
+    options.share?.ai
+      ? `
+<link rel="alternate" type="text/markdown" title="Relatório para IA" href="${esc(options.share.ai)}">`
+      : ''
+  }
 <style>${CSS}</style>
 </head>
 <body>
@@ -204,6 +214,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
       '',
     )}${options.seal ? ` <span class="top-seal${options.seal.ok ? ' ok' : ''}" title="${esc(options.seal.title)}">${options.seal.ok ? '✓ ' : ''}${esc(options.seal.text)}</span>` : ''}</div>
   ${fights.length ? FINDER : ''}
+  ${options.share?.ai ? aiMenu(options.share.ai) : ''}
   ${options.share ? '<button class="share-link" type="button" data-share-copy title="Copia o endereço do que está na tela: a aba, ou o jogador aberto">Copiar link</button>' : ''}
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
@@ -227,6 +238,27 @@ const FINDER = `<div class="finder" role="search">
     )}
     <span class="finder-count" aria-live="polite"></span>
   </div>`
+
+/**
+ * Ask an AI about the fight, the reader's own: the document for AIs to download and attach anywhere,
+ * or ChatGPT / Claude opened with a first question and the document's address (they read it).
+ */
+function aiMenu(doc: string): string {
+  const ask = `Leia o relatório desta luta de Albion Online: ${doc}
+
+Nele, "nós" é o lado que gravou a luta. Me dê um resumo: quem levou a melhor e por quê, os 3 principais erros do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre a luta. Responda em português e use os números do relatório.`
+  const q = encodeURIComponent(ask)
+  return `<details class="ai-menu">
+    <summary title="Use a sua IA para perguntar sobre esta luta">Perguntar a uma IA</summary>
+    <div class="ai-menu-body">
+      <a href="${esc(`${doc}?baixar=1`)}" download>Baixar o relatório para IA <span class="dim">(.md)</span></a>
+      <a href="https://chatgpt.com/?q=${q}" target="_blank" rel="noopener">Abrir no ChatGPT</a>
+      <a href="https://claude.ai/new?q=${q}" target="_blank" rel="noopener">Abrir no Claude</a>
+      <button type="button" data-ai-copy="${esc(ask)}">Copiar o pedido para outra IA</button>
+      <p class="dim small">O arquivo traz a luta inteira, como neste relatório, num tamanho que cabe numa conversa. Anexe na IA que preferir (Gemini, Copilot, DeepSeek…).</p>
+    </div>
+  </details>`
+}
 
 function phasesOf(b: BattleSummary): PhaseReport[] {
   return b.engagements.flatMap((e) => e.phases)
@@ -1265,3 +1297,5 @@ function emptyState(report: BattleReport): string {
 }
 
 export { attackStatusOf, STATUS, statusOf } from './labels'
+
+export { type MarkdownOptions, renderReportMarkdown } from './markdown'

@@ -4,6 +4,7 @@ import type { GuildLine } from '@ang/analysis'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath } from '../../../../lib/links'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
+import { siteOrigin } from '../../../../lib/share'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
@@ -37,6 +38,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
   const share = {
     base: battlePath(id, guilds),
+    // the battle as a document for an AI (the "Perguntar a uma IA" menu), at the site's public address
+    ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia`,
     title: guilds.length
       ? guilds
           .slice(0, 2)
@@ -44,7 +47,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           .join(' × ')
       : undefined,
   }
-  const page = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}`, async () => {
+  const page = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}|${share.ai}`, async () => {
     const report = await battleReport(id)
     return report
       ? reportHtml(report, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, { panelsUrl: `/batalhas/${id}/relatorio/aba` })

@@ -2544,6 +2544,14 @@ export const CLIENT_JS = String.raw`
       setAddress(playerPath(p.name));
     } else setAddress(tabPath);
   }
+  // the question for an AI, with the document's address, for an AI the menu does not open
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-ai-copy]');
+    if (!btn) return;
+    btn.dataset.label = btn.dataset.label || btn.textContent;
+    const done = () => { btn.textContent = 'Pedido copiado: cole na sua IA'; setTimeout(() => { btn.textContent = btn.dataset.label; }, 2200); };
+    if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.aiCopy).then(done, () => {});
+  });
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-share-copy]');
     if (!btn) return;

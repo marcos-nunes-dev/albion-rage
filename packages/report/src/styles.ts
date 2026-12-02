@@ -45,6 +45,15 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
   padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:8px;white-space:nowrap}
 .share-link:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .share-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ai-menu{position:relative;margin-right:8px}
+.ai-menu>summary{list-style:none;font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text);border:1px solid var(--line);padding:6px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.ai-menu>summary::-webkit-details-marker{display:none}
+.ai-menu[open]>summary,.ai-menu>summary:hover{border-color:var(--accent)}
+.ai-menu-body{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:300px;display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface,var(--bg));box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.ai-menu-body a,.ai-menu-body button{all:unset;cursor:pointer;padding:8px 10px;border-radius:6px;font:500 13.5px var(--font-body);color:var(--text)}
+.ai-menu-body a:hover,.ai-menu-body button:hover,.ai-menu-body a:focus-visible,.ai-menu-body button:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.ai-menu-body p{margin:6px 10px 2px;line-height:1.4}
+@media (max-width:720px){.ai-menu>summary{padding:6px 9px}.ai-menu-body{position:fixed;left:12px;right:12px;width:auto;top:56px}}
 .pb-share{font:600 11px var(--font-display);letter-spacing:.08em;text-transform:uppercase;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text-2);cursor:pointer;white-space:nowrap}
 .pb-share:hover{color:var(--text);border-color:var(--text-3)}
 @media (max-width:720px){.share-link{padding:6px 9px;margin-right:6px}}

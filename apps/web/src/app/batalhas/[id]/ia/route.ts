@@ -1,0 +1,45 @@
+// The battle as a document for an AI (@ang/report's renderReportMarkdown): read by an AI that browses
+// (ChatGPT, Claude, Gemini… given this address), or downloaded (?baixar=1) to attach to any chat. The
+// same facts as the report page, in a size a chat takes; kept by report version, like the page.
+
+import { gunzipSync } from 'node:zlib'
+import type { GuildLine } from '@ang/analysis'
+import { renderReportMarkdown } from '@ang/report'
+import { resolveBattleId } from '../../../../lib/battles'
+import { battlePath, slugify } from '../../../../lib/links'
+import { cachedHtml, textResponse } from '../../../../lib/report-response'
+import { battleReport } from '../../../../lib/stored-reports'
+import { publicClient } from '../../../../lib/supabase'
+
+export const runtime = 'nodejs'
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const id = await resolveBattleId((await params).id)
+  if (!id) return textResponse('Batalha não encontrada.', 404)
+  const { data } = await publicClient().from('battles').select('summary, report_at, has_report, report_stored').eq('id', id).maybeSingle()
+  if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
+  const title = guilds.length
+    ? guilds
+        .slice(0, 2)
+        .map((g) => g.name)
+        .join(' × ')
+    : 'Batalha'
+  const url = new URL(request.url)
+  const page = `${url.origin}${battlePath(id, guilds)}`
+  const doc = await cachedHtml(`ia|${id}|${data.report_at}`, async () => {
+    const report = await battleReport(id)
+    return report ? renderReportMarkdown(report, { title, url: page }) : null
+  })
+  if (!doc) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  const download = url.searchParams.has('baixar')
+  return new Response(new Uint8Array(gunzipSync(doc)), {
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+      ...(download ? { 'Content-Disposition': `attachment; filename="albion-rage-${slugify(title) || id.slice(0, 8)}.md"` } : {}),
+    },
+  })
+}
