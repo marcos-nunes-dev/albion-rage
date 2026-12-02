@@ -30,8 +30,8 @@ export const MIN_OFFICIAL_KILLS = 2
 const RETRY_MINUTES = [10, 15, 20, 30, 45, 60, 60, 90, 90, 120, 120, 180, 240, 360, 480]
 /** Guilds of the fight whose official battles are looked up, the largest first. */
 const GUILDS_PER_TRY = 3
-/** An official battle this close to the recording, sharing this many of its players (and this share), is the fight. */
-const SAME_FIGHT_MS = 10 * 60_000
+/** An official battle overlapping the recording (this much clock slack), sharing this many of its players (and this share), is the fight. */
+const CLOCK_SLACK_MS = 3 * 60_000
 const MIN_SHARED_PLAYERS = 3
 const MIN_SHARED_SHARE = 0.4
 
@@ -43,7 +43,7 @@ interface KillEvent {
   Victim: { Name: string }
 }
 
-interface OfficialBattle {
+export interface OfficialBattle {
   id: number
   startTime: string
   endTime: string
@@ -262,18 +262,27 @@ async function check(fight: RecordedFight): Promise<Verification> {
   return { ...base, reason: 'jogadores não encontrados no killboard' }
 }
 
-/** Official battles of the fight's guilds at the fight's time, sharing enough of their players with it. */
+/**
+ * Official battles of the fight's guilds that are this fight: overlapping its time (a few minutes of
+ * clock slack), sharing enough of its players, and with its dead among their players. A guild fights
+ * several times a night with the same people: a window of minutes around the fight and shared players
+ * alone took the fight before it (2026-12-02: a 00:23 fight matched the guild's 00:16 battle).
+ */
+export function sameFight(fight: Pick<RecordedFight, 'start' | 'end' | 'names' | 'deaths'>, b: OfficialBattle): boolean {
+  const from = Date.parse(fight.start) - CLOCK_SLACK_MS
+  const to = Date.parse(fight.end) + CLOCK_SLACK_MS
+  if (parseTime(b.endTime) < from || parseTime(b.startTime) > to) return false
+  const players = new Set(Object.values(b.players).map((p) => p.name.toLowerCase()))
+  const shared = [...players].filter((n) => fight.names.has(n)).length
+  if (shared < MIN_SHARED_PLAYERS || shared < players.size * MIN_SHARED_SHARE) return false
+  const victims = [...new Set(fight.deaths.map((d) => d.victim.toLowerCase()))]
+  return victims.filter((v) => players.has(v)).length >= Math.min(MIN_CONFIRMED, victims.length)
+}
+
 async function guildFights(kb: Killboard, fight: RecordedFight): Promise<OfficialBattle[]> {
-  const from = Date.parse(fight.start) - SAME_FIGHT_MS
-  const to = Date.parse(fight.end) + SAME_FIGHT_MS
   const out = new Map<number, OfficialBattle>()
   for (const guild of fight.guilds.slice(0, GUILDS_PER_TRY)) {
-    for (const b of await kb.guildBattles(guild)) {
-      if (parseTime(b.endTime) < from || parseTime(b.startTime) > to) continue
-      const players = Object.values(b.players).map((p) => p.name.toLowerCase())
-      const shared = players.filter((n) => fight.names.has(n)).length
-      if (shared >= MIN_SHARED_PLAYERS && shared >= players.length * MIN_SHARED_SHARE) out.set(b.id, b)
-    }
+    for (const b of await kb.guildBattles(guild)) if (sameFight(fight, b)) out.set(b.id, b)
     if (out.size) break
   }
   return [...out.values()]
