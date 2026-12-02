@@ -107,9 +107,24 @@ export async function battleFights(
   }))
 }
 
+/**
+ * The guilds, the two the battle is named after first: the one most in the fight (kills + deaths, then
+ * players), then the one most in it on the other side; the rest the same way. The biggest guild may have
+ * barely fought (seen far off, on another flank): "TU MAMMA × Smogg" for a fight Smogg watched.
+ */
+export function titleOrder(list: GuildLine[], ours: Map<string, boolean>): GuildLine[] {
+  const sorted = [...list].sort((a, b) => b.kills + b.deaths - (a.kills + a.deaths) || b.players - a.players)
+  const [first] = sorted
+  if (!first) return sorted
+  const other = sorted.find((g) => ours.has(g.name) && ours.get(g.name) !== ours.get(first.name))
+  return other ? [first, other, ...sorted.filter((g) => g !== first && g !== other)] : sorted
+}
+
 /** The public line of a battle, from the reports of its open sessions (protected ones count only). */
 export async function refreshSummary(db: SupabaseClient, battleId: string): Promise<void> {
   const guilds = new Map<string, GuildLine>()
+  // each guild's side, as the first session that saw it read it (for the title: one guild of each side)
+  const ours = new Map<string, boolean>()
   const players = new Set<string>()
   let kills = 0
   let duration = 0
@@ -133,6 +148,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
       const key = p.guild || '(sem guilda)'
       const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
       guilds.set(key, g)
+      if (!ours.has(key)) ours.set(key, p.friendly)
     }
     // per guild: the largest view among the sessions (they may see different parts of the fight)
     const perGuild = new Map<string, GuildLine>()
@@ -157,7 +173,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
     kills,
     durationSeconds: duration,
     phases,
-    guilds: [...guilds.values()].sort((a, b) => b.players - a.players),
+    guilds: titleOrder([...guilds.values()], ours),
     sessions,
     protectedSessions,
   }
