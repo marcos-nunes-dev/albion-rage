@@ -3,11 +3,13 @@
 // Opens the battle's report (a large, self-contained page) while this screen keeps animating: the
 // browser shows it until the report paints. Not ready yet: checks again every few seconds.
 
+import { type Lang, translator } from '@ang/i18n/web'
 import { useEffect, useState } from 'react'
 
 const STEPS = ['Baixando as gravações', 'Juntando os pontos de vista', 'Montando drops e defesas', 'Desenhando os mapas']
 
-export function OpenReport({ href, ready }: { href: string; ready: boolean }) {
+export function OpenReport({ href, ready, lang = 'pt' }: { href: string; ready: boolean; lang?: Lang }) {
+  const t = translator(lang)
   const [step, setStep] = useState(0)
   useEffect(() => {
     const timer = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 900)
@@ -25,13 +27,13 @@ export function OpenReport({ href, ready }: { href: string; ready: boolean }) {
   if (!ready) return null
   return (
     <>
-      <b>Abrindo o relatório</b>
+      <b>{t('Abrindo o relatório')}</b>
       <div className="progress" style={{ ['--p' as string]: (step + 1) / STEPS.length }} />
       <ol className="load-steps" aria-live="polite">
         {STEPS.map((s, i) => (
           <li key={s} className={i < step ? 'done' : i === step ? 'now' : ''}>
             <i />
-            {s}
+            {t(s)}
           </li>
         ))}
       </ol>

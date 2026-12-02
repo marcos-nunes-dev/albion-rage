@@ -1,6 +1,9 @@
 // The download page's guide: the Windows warning, then the app step by step with screenshots of the
 // app itself (its preview mode, scripts/build.ts --preview: a simulated session, no real players).
+// The steps are rich text (bold labels of the app's own buttons), so each language has its own copy;
+// the app itself is in Portuguese, so the English copy names its buttons as they read, with a gloss.
 
+import { type Lang, translator } from '@ang/i18n'
 import type { ReactNode } from 'react'
 import { REPO_URL } from '../../components/open-source'
 
@@ -199,52 +202,276 @@ const STEPS: Step[] = [
   },
 ]
 
-export function SmartScreen() {
+/** The app's button labels (Portuguese, as the app shows them) with their English meaning. */
+const B = ({ pt, en }: { pt: string; en: string }) => (
+  <>
+    <b>{pt}</b> ({en})
+  </>
+)
+
+const STEPS_EN: Step[] = [
+  {
+    title: 'Sign in with Discord',
+    shot: { src: '/guia/login.jpg', w: 2360, h: 960, alt: "The app's start screen with the Sign in with Discord button" },
+    body: (
+      <>
+        <p>
+          The first time, click <B pt="Entrar com Discord" en="Sign in with Discord" />. It's a one-time step: it lets you open sessions,
+          join them and upload your recordings.
+        </p>
+        <p>
+          The app records without signing in too, but the recordings stay on your PC until you join a session. In the sidebar,{' '}
+          <B pt="Gravações" en="Recordings" /> shows what was saved.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'Open the session (caller)',
+    shot: {
+      src: '/guia/abrir.jpg',
+      w: 1444,
+      h: 1286,
+      alt: 'The Open session form: comp, I am the caller of this fight, drop signal and passwords',
+    },
+    body: (
+      <>
+        <p>Whoever calls the fight opens the session. The rest of the guild joins it through the link.</p>
+        <dl className="guide-terms">
+          <div>
+            <dt>Comp</dt>
+            <dd>
+              Tells which weapons play which role (pierce, perma, engage…), the drop order and the defensive reactions. The analysis uses it
+              to tell whether each drop went out in the right order and who could have dropped but didn't. Without a comp of your own, use{' '}
+              <b>ZvZ genérica</b> (generic ZvZ): it already knows the ZvZ weapons and items and finds the drops of any comp. Under{' '}
+              <b>Comps</b> you create your own, edit a template or import the file another caller sent you.
+            </dd>
+          </div>
+          <div>
+            <dt>Sou o caller desta luta (I am the caller of this fight)</dt>
+            <dd>Tick it if you are the one calling the drops. If not, see the next step.</dd>
+          </div>
+          <div>
+            <dt>Seu sinal de drop (your drop signal)</dt>
+            <dd>
+              A skill (on any weapon) or a key you press when you call. Every time you use it, the app marks a <b>likely drop</b>: it helps
+              the analysis find the right drops, but it doesn't show in the report. The key works even with Discord muted.
+            </dd>
+          </div>
+          <div>
+            <dt>Senhas (passwords, optional)</dt>
+            <dd>
+              The <b>session password</b> is asked to join the session and to see the full report on the site; empty, the session is open.
+              The <b>caller password</b> also unlocks the report and lets you remove it from the site later.
+            </dd>
+          </div>
+        </dl>
+      </>
+    ),
+  },
+  {
+    title: "You're not the one calling?",
+    shot: { src: '/guia/abrir-sem-caller.jpg', w: 1444, h: 700, alt: 'Open session with I am the caller of this fight unticked' },
+    body: (
+      <>
+        <p>
+          Untick <B pt="Sou o caller desta luta" en="I am the caller of this fight" />. You open and manage the session, but your skills
+          don't count as calls.
+        </p>
+        <p>
+          Once connected, mark in the recorder list who the <b>Caller</b> is (and who does <b>Defesa</b>, the defense). To hand the session
+          over for good, use <B pt="Passar a sessão" en="Hand over the session" /> on the player's row: they become its manager.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'The open session',
+    shot: { src: '/guia/sessao.jpg', w: 2208, h: 1120, alt: 'An open session: code, buttons, drop signal, close and counters' },
+    body: (
+      <>
+        <ul className="guide-list">
+          <li>
+            <B pt="Código da sessão" en="Session code" />: players join with it. <B pt="Copiar link" en="Copy link" /> copies the invite to
+            post on Discord; whoever clicks it lands straight in the app. <B pt="Novo código" en="New code" /> changes the code if it leaked
+            (the old one stops working).
+          </li>
+          <li>
+            <B pt="Relatório" en="Report" /> opens this session's report on the site, updated as the recordings arrive.
+          </li>
+          <li>
+            The tags show the other <b>callers</b> and who is on <b>defense</b>. <B pt="Não sou o caller" en="I'm not the caller" /> takes
+            you off the callers without closing the session.
+          </li>
+          <li>
+            <B pt="Seu sinal de drop" en="Your drop signal" /> stays here to adjust during the fight;{' '}
+            <B pt="Call registrada" en="Call registered" /> flashes when the app caught your signal.
+          </li>
+          <li>
+            The counters show how many are <b>recording in the fight</b> (and on which map), how many <b>have a problem</b> and how many
+            players in the fight are <b>without the app</b>. Right below come the tips on what to do.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    title: "Who's recording",
+    shot: { src: '/guia/gravadores.jpg', w: 2076, h: 1088, alt: 'Recorder list with status, roles and actions' },
+    body: (
+      <>
+        <p>The list shows every player in the session, problems first, with what to ask them to do:</p>
+        <ul className="guide-list">
+          <li>
+            <B pt="Gravando" en="Recording" />: all good. <B pt="Em outro mapa" en="On another map" />: doesn't count in the current fight.
+          </li>
+          <li>
+            <B pt="Sem tráfego do jogo" en="No game traffic" />: the app can't see the game, almost always because of ExitLag or a VPN.{' '}
+            <B pt="Captura não iniciou" en="Capture didn't start" />: Npcap or the Windows permission is missing.
+          </li>
+          <li>
+            <B pt="App desatualizado" en="App out of date" />: ask them to update. <B pt="Caiu" en="Dropped" />: the app closed or lost its
+            connection.
+          </li>
+          <li>
+            Under <B pt="Papéis" en="Roles" />, click <b>Caller</b> or <b>Defesa</b> (defense) to mark who calls the drop and who calls the
+            defense. <B pt="Remover" en="Remove" /> takes the player out of the session.
+          </li>
+        </ul>
+        <p>
+          Further down, <B pt="Na luta sem o app" en="In the fight without the app" /> lists who was fighting with you and isn't recording,
+          with a button to copy the invite.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'Join a session (player)',
+    shot: { src: '/guia/convite.jpg', w: 1444, h: 628, alt: 'An invite opened in the app with the session code and password' },
+    body: (
+      <>
+        <p>
+          Click the link the caller sent: the app opens with the code filled in. Or paste the code (or the link) into{' '}
+          <B pt="Entrar numa sessão" en="Join a session" /> on the start screen.
+        </p>
+        <p>
+          If the session has a password, the app asks for the <b>session password</b>. After that, just play: your recordings upload on
+          their own at the end of each fight.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'Inside the session (player)',
+    shot: { src: '/guia/membro.jpg', w: 2208, h: 880, alt: "The player's view inside the session: role, signals and buttons" },
+    body: (
+      <>
+        <ul className="guide-list">
+          <li>
+            The top shows whose session it is, <b>your role</b> and who the callers and the defense are.
+          </li>
+          <li>
+            If the caller marked you as <b>Caller</b>, your drop signal shows up. If they marked you as <b>Defesa</b> (defense), the{' '}
+            <b>defense signal</b> shows up: the skill of your reaction (e.g. Demon Armor on the chest) or a key, so the app marks the moment
+            of the defense.
+          </li>
+          <li>
+            <B pt="Abrir relatório" en="Open report" /> takes you to the session's report on the site.{' '}
+            <B pt="Sair da sessão" en="Leave the session" /> stops sending your recordings to it.
+          </li>
+          <li>
+            <B pt="Você" en="You" /> shows the character, guild and map the app sees: if it's wrong, change maps so it updates.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    title: 'Close the session',
+    shot: { src: '/guia/encerrar.jpg', w: 1022, h: 362, alt: 'The Close card with the Close session and Remove from site buttons' },
+    body: (
+      <>
+        <p>
+          At the end of the night, the caller clicks <B pt="Encerrar sessão" en="Close session" />: it stops receiving recordings and the
+          report stays on the site.
+        </p>
+        <p>
+          <B pt="Excluir do site" en="Remove from site" /> takes the session off the site for everyone (the data is kept). The buttons ask
+          for confirmation: click <B pt="Confirmar?" en="Confirm?" /> again. A player who just wants to leave uses{' '}
+          <B pt="Sair da sessão" en="Leave the session" />.
+        </p>
+      </>
+    ),
+  },
+]
+
+export function SmartScreen({ lang = 'pt' }: { lang?: Lang }) {
+  const t = translator(lang)
   return (
     <section className="wrap smartscreen reveal">
       <div className="ss-art" aria-hidden="true">
         <div className="ss-dialog">
-          <b>O Windows protegeu o computador</b>
-          <p>O Microsoft Defender SmartScreen impediu a inicialização de um aplicativo não reconhecido…</p>
-          <span className="ss-more">Mais informações</span>
+          <b>{t('O Windows protegeu o computador')}</b>
+          <p>{t('O Microsoft Defender SmartScreen impediu a inicialização de um aplicativo não reconhecido…')}</p>
+          <span className="ss-more">{t('Mais informações')}</span>
           <div className="ss-buttons">
-            <span className="ss-run">Executar assim mesmo</span>
-            <span>Não executar</span>
+            <span className="ss-run">{t('Executar assim mesmo')}</span>
+            <span>{t('Não executar')}</span>
           </div>
         </div>
       </div>
       <div className="ss-copy">
-        <span className="fig-label">Antes de instalar</span>
-        <h2>&quot;Aplicativo não reconhecido&quot;?</h2>
-        <p>
-          O Windows mostra esse aviso para programas que não pagaram por um certificado de assinatura, o que a Microsoft cobra todo ano para
-          um app ser &quot;reconhecido&quot;. O Albion Rage é gratuito e não vamos pagar esse valor, então o aviso aparece.
-        </p>
-        <p>
-          Clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. E não precisa confiar no escuro: o código é{' '}
-          <a href={REPO_URL} target="_blank" rel="noreferrer">
-            aberto no GitHub
-          </a>
-          , qualquer um pode conferir o que o app faz. Ele só lê o tráfego de rede do jogo, como os damage meters.
-        </p>
+        <span className="fig-label">{t('Antes de instalar')}</span>
+        <h2>{t('"Aplicativo não reconhecido"?')}</h2>
+        {lang === 'en' ? (
+          <>
+            <p>
+              Windows shows this warning for programs that haven't paid for a code-signing certificate, which Microsoft charges for every
+              year for an app to be &quot;recognized&quot;. Albion Rage is free and we won't pay that fee, so the warning shows up.
+            </p>
+            <p>
+              Click <b>More info</b> and then <b>Run anyway</b>. And you don't have to trust it blindly: the code is{' '}
+              <a href={REPO_URL} target="_blank" rel="noreferrer">
+                open on GitHub
+              </a>
+              , anyone can check what the app does. It only reads the game's network traffic, like damage meters do.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              O Windows mostra esse aviso para programas que não pagaram por um certificado de assinatura, o que a Microsoft cobra todo ano
+              para um app ser &quot;reconhecido&quot;. O Albion Rage é gratuito e não vamos pagar esse valor, então o aviso aparece.
+            </p>
+            <p>
+              Clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. E não precisa confiar no escuro: o código é{' '}
+              <a href={REPO_URL} target="_blank" rel="noreferrer">
+                aberto no GitHub
+              </a>
+              , qualquer um pode conferir o que o app faz. Ele só lê o tráfego de rede do jogo, como os damage meters.
+            </p>
+          </>
+        )}
       </div>
     </section>
   )
 }
 
-export function Guide() {
+export function Guide({ lang = 'pt' }: { lang?: Lang }) {
+  const t = translator(lang)
+  const steps = lang === 'en' ? STEPS_EN : STEPS
   return (
     <section className="wrap guide" id="como-usar">
       <h2 className="reveal">
-        Como usar.
+        {t('Como usar.')}
         <br />
-        <span>Da instalação à primeira luta gravada.</span>
+        <span>{t('Da instalação à primeira luta gravada.')}</span>
       </h2>
       <ol className="guide-steps">
-        {STEPS.map((s, i) => (
-          <li key={s.title} className={s.shot.w / s.shot.h > 1.9 && s.shot.w > 1800 ? 'reveal wide' : 'reveal'}>
+        {steps.map((s, i) => (
+          <li key={s.shot.src} className={s.shot.w / s.shot.h > 1.9 && s.shot.w > 1800 ? 'reveal wide' : 'reveal'}>
             <div className="guide-copy">
-              <span className="fig-label">Passo {String(i + 1).padStart(2, '0')}</span>
+              <span className="fig-label">{t('Passo {n}', { n: String(i + 1).padStart(2, '0') })}</span>
               <h3>{s.title}</h3>
               {s.body}
             </div>

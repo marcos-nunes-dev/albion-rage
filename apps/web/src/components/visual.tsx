@@ -1,5 +1,6 @@
 // The listing's pieces: a zone's map thumbnail, one battle row, the day groups.
 
+import { type Lang, t } from '@ang/i18n'
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
@@ -19,7 +20,8 @@ export function ZoneMap({ cluster, size = 44 }: { cluster: string | null; size?:
   )
 }
 
-export const zoneLabel = (cluster: string | null) => zoneName(cluster) ?? (cluster ? `Mapa ${cluster}` : 'Mapa desconhecido')
+export const zoneLabel = (cluster: string | null, lang: Lang = 'pt') =>
+  zoneName(cluster) ?? (cluster ? t(lang, 'Mapa {id}', { id: cluster }) : t(lang, 'Mapa desconhecido'))
 
 /** Up to two letters for a guild's avatar: "Clap in Down" -> "CD", "SLICED" -> "SL". */
 function initials(name: string): string {
@@ -34,22 +36,25 @@ function initials(name: string): string {
 }
 
 /** One battle in the listing: map, where and when, the guilds, the numbers. */
-export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; index?: number; clock?: boolean }) {
+export function BattleItem({ b, index = 0, clock = false, lang = 'pt' }: { b: BattleRow; index?: number; clock?: boolean; lang?: Lang }) {
   const guilds = b.summary.guilds
   return (
     <li style={{ ['--i' as string]: Math.min(index, 14) } as CSSProperties}>
       <Link href={battlePath(b.id, guilds)} className="brow">
         <ZoneMap cluster={b.cluster} />
         <span className="brow-where">
-          <b>{zoneLabel(b.cluster)}</b>
+          <b>{zoneLabel(b.cluster, lang)}</b>
           <small>
-            {clock ? fmtTime(b.startAt) : fmtAgo(b.startAt)}
+            {clock ? fmtTime(b.startAt, lang) : fmtAgo(b.startAt, lang)}
             {b.confirmed ? null : (
               <em
                 className="unconfirmed"
-                title="O killboard oficial do Albion ainda não mostrou esta luta (costuma levar horas). Ela segue na lista enquanto isso."
+                title={t(
+                  lang,
+                  'O killboard oficial do Albion ainda não mostrou esta luta (costuma levar horas). Ela segue na lista enquanto isso.',
+                )}
               >
-                não confirmada
+                {t(lang, 'não confirmada')}
               </em>
             )}
           </small>
@@ -59,7 +64,7 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
             <>
               {guilds.slice(0, 2).map((g, i) => (
                 <span key={g.name} className="gchip">
-                  {i ? <em>vs</em> : null}
+                  {i ? <em>{t(lang, 'vs')}</em> : null}
                   <i>{initials(g.name)}</i>
                   <span>{g.name}</span>
                   <small>{g.players}</small>
@@ -78,11 +83,11 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
               ) : null}
             </>
           ) : (
-            <small>Sessões protegidas por senha</small>
+            <small>{t(lang, 'Sessões protegidas por senha')}</small>
           )}
         </span>
-        <span className="brow-n">{fmtNumber(b.summary.players)}</span>
-        <span className="brow-n hot">{fmtNumber(b.summary.kills)}</span>
+        <span className="brow-n">{fmtNumber(b.summary.players, lang)}</span>
+        <span className="brow-n hot">{fmtNumber(b.summary.kills, lang)}</span>
         <span className="brow-n">{fmtDuration(b.summary.durationSeconds)}</span>
         <span className="brow-n">{b.summary.phases}</span>
         <svg
@@ -103,27 +108,27 @@ export function BattleItem({ b, index = 0, clock = false }: { b: BattleRow; inde
 }
 
 /** The listing's column titles. */
-export function BattleHeader() {
+export function BattleHeader({ lang = 'pt' }: { lang?: Lang }) {
   return (
     <div className="brow brow-th">
       <span />
-      <span>Local</span>
-      <span>Guildas</span>
+      <span>{t(lang, 'Local')}</span>
+      <span>{t(lang, 'Guildas')}</span>
       <span className="brow-n">
-        Jogadores
-        <Tip text={STAT_TIPS.players} below focusable={false} />
+        {t(lang, 'Jogadores')}
+        <Tip text={t(lang, STAT_TIPS.players)} below focusable={false} />
       </span>
       <span className="brow-n">
-        Abates
-        <Tip text={STAT_TIPS.kills} below focusable={false} />
+        {t(lang, 'Abates')}
+        <Tip text={t(lang, STAT_TIPS.kills)} below focusable={false} />
       </span>
       <span className="brow-n">
-        Duração
-        <Tip text={STAT_TIPS.duration} below focusable={false} />
+        {t(lang, 'Duração')}
+        <Tip text={t(lang, STAT_TIPS.duration)} below focusable={false} />
       </span>
       <span className="brow-n">
-        Fases
-        <Tip text={STAT_TIPS.phases} below focusable={false} />
+        {t(lang, 'Fases')}
+        <Tip text={t(lang, STAT_TIPS.phases)} below focusable={false} />
       </span>
       <span />
     </div>
@@ -131,10 +136,10 @@ export function BattleHeader() {
 }
 
 /** Battles under day headers ("Hoje", "Ontem", "sáb., 28 de nov."), each row with its time. */
-export function BattleDays({ battles }: { battles: BattleRow[] }) {
+export function BattleDays({ battles, lang = 'pt' }: { battles: BattleRow[]; lang?: Lang }) {
   const days: { label: string; rows: BattleRow[] }[] = []
   for (const b of battles) {
-    const label = dayLabel(b.startAt)
+    const label = dayLabel(b.startAt, lang)
     const last = days[days.length - 1]
     if (last?.label === label) last.rows.push(b)
     else days.push({ label, rows: [b] })
@@ -150,7 +155,7 @@ export function BattleDays({ battles }: { battles: BattleRow[] }) {
           </h3>
           <ol className="blist">
             {d.rows.map((b) => (
-              <BattleItem key={b.id} b={b} index={i++} clock />
+              <BattleItem key={b.id} b={b} index={i++} clock lang={lang} />
             ))}
           </ol>
         </section>

@@ -1,6 +1,7 @@
 // Public battles (built by the server's analyzer from every session's report).
 
 import type { PublicBattleSummary } from '@ang/analysis'
+import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
 import { battleRefId } from './links'
 import { type BattleSide, sidesOf } from './sides'
 import { publicClient } from './supabase'
@@ -185,30 +186,31 @@ export async function battle(id: string): Promise<{
   }
 }
 
-export const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', {
+/** "28/11, 21:32" (Brazil time); English: "11/28, 12:32 AM UTC" (the game's server time). */
+export const fmtDate = (iso: string, lang: Lang = 'pt') =>
+  new Date(iso).toLocaleString(LOCALE[lang], {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: 'America/Sao_Paulo',
-  })
+    timeZone: TIME_ZONE[lang],
+  }) + (lang === 'en' ? ' UTC' : '')
 
 export const fmtDuration = (seconds: number) => {
   const s = Math.max(0, Math.round(seconds))
   return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
 }
 
-export const fmtNumber = (n: number | null | undefined) => (n ? n.toLocaleString('pt-BR') : '—')
+export const fmtNumber = (n: number | null | undefined, lang: Lang = 'pt') => (n ? n.toLocaleString(LOCALE[lang]) : '—')
 
 /** "há 3 min", "há 2 h", "há 4 dias" (server time; a battle page is never cached). */
-export function fmtAgo(iso: string): string {
+export function fmtAgo(iso: string, lang: Lang = 'pt'): string {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000)
-  if (s < 90) return 'agora há pouco'
-  if (s < 3600) return `há ${Math.round(s / 60)} min`
-  if (s < 86_400) return `há ${Math.round(s / 3600)} h`
+  if (s < 90) return t(lang, 'agora há pouco')
+  if (s < 3600) return t(lang, 'há {n} min', { n: Math.round(s / 60) })
+  if (s < 86_400) return t(lang, 'há {n} h', { n: Math.round(s / 3600) })
   const d = Math.round(s / 86_400)
-  return d === 1 ? 'ontem' : `há ${d} dias`
+  return d === 1 ? t(lang, 'ontem') : t(lang, 'há {n} dias', { n: d })
 }
 
 export interface SiteStats {
@@ -232,20 +234,22 @@ export async function siteStats(): Promise<SiteStats> {
   }
 }
 
-/** "Hoje", "Ontem", "sáb., 28 de nov." — the listing's day headers (Brazil time). */
-export function dayLabel(iso: string): string {
-  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+/** "Hoje", "Ontem", "sáb., 28 de nov." — the listing's day headers (Brazil time; English: UTC). */
+export function dayLabel(iso: string, lang: Lang = 'pt'): string {
+  const zone = TIME_ZONE[lang]
+  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: zone })
   const d = new Date(iso)
   const today = day(new Date())
   const yesterday = day(new Date(Date.now() - 86_400_000))
-  if (day(d) === today) return 'Hoje'
-  if (day(d) === yesterday) return 'Ontem'
-  return d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' })
+  if (day(d) === today) return t(lang, 'Hoje')
+  if (day(d) === yesterday) return t(lang, 'Ontem')
+  return d.toLocaleDateString(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone })
 }
 
-/** "21:32" (Brazil time). */
-export const fmtTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
+/** "21:32" (Brazil time); English: "12:32 AM UTC". */
+export const fmtTime = (iso: string, lang: Lang = 'pt') =>
+  new Date(iso).toLocaleTimeString(LOCALE[lang], { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE[lang] }) +
+  (lang === 'en' ? ' UTC' : '')
 
 /** The battle's full id from an address: the full id, or its first 8 hex digits (the latest such battle). */
 export async function resolveBattleId(ref: string): Promise<string | null> {

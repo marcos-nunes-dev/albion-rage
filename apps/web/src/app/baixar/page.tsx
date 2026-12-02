@@ -1,11 +1,15 @@
 import type { Metadata } from 'next'
 import { Logo } from '../../components/ui'
 import { fmtDate } from '../../lib/battles'
+import { i18n } from '../../lib/i18n'
 import { publicClient } from '../../lib/supabase'
 import { Guide, SmartScreen } from './guide'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Baixar o app' }
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await i18n()
+  return { title: t('Baixar o app') }
+}
 
 const STEPS: [string, string][] = [
   ['Instale o Npcap', 'O leitor de rede que o Windows não traz. Use as opções padrão do instalador.'],
@@ -41,6 +45,7 @@ const FAQ: [string, string][] = [
 ]
 
 export default async function Baixar() {
+  const { lang, t } = await i18n()
   const db = publicClient()
   const { data: v } = await db.from('app_versions').select('latest, notes, download_url, updated_at').eq('channel', 'stable').maybeSingle()
 
@@ -48,14 +53,14 @@ export default async function Baixar() {
     <main>
       <section className="wrap hero hero-s">
         <h1 className="blur-in">
-          Grave suas lutas.
+          {t('Grave suas lutas.')}
           <br />
-          <span>Entenda cada drop.</span>
+          <span>{t('Entenda cada drop.')}</span>
         </h1>
         <div className="hero-row blur-in d1">
-          <p className="lead">Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.</p>
+          <p className="lead">{t('Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.')}</p>
           <a className="hero-new" href="#como-usar">
-            <b>Guia</b> Como usar o app →
+            <b>{t('Guia')}</b> {t('Como usar o app →')}
           </a>
         </div>
       </section>
@@ -67,62 +72,67 @@ export default async function Baixar() {
               <Logo size={26} />
             </span>
             <div>
-              <b>Albion Rage para Windows</b>
-              <span className="mono muted">v{v?.latest ?? '—'} · Windows 10 e 11</span>
+              <b>{t('Albion Rage para Windows')}</b>
+              <span className="mono muted">
+                v{v?.latest ?? '—'} · {t('Windows 10 e 11')}
+              </span>
             </div>
           </div>
           <div className="actions">
             {v?.download_url ? (
               <a className="btn btn-light" href={v.download_url}>
-                Baixar instalador
+                {t('Baixar instalador')}
               </a>
             ) : (
-              <span className="pill tone-warn">Instalador ainda não publicado</span>
+              <span className="pill tone-warn">{t('Instalador ainda não publicado')}</span>
             )}
             <a className="btn btn-dark" href="https://npcap.com/#download" target="_blank" rel="noreferrer">
-              Npcap (necessário) ↗
+              {t('Npcap (necessário) ↗')}
             </a>
           </div>
           {v?.notes ? (
             <div className="dl-notes">
-              <span className="mono">Novidades{v.updated_at ? ` · ${fmtDate(v.updated_at)}` : ''}</span>
+              <span className="mono">
+                {t('Novidades')}
+                {v.updated_at ? ` · ${fmtDate(v.updated_at, lang)}` : ''}
+              </span>
               <p>{v.notes}</p>
             </div>
           ) : null}
         </div>
         <ol className="steps">
-          {STEPS.map(([t, d], i) => (
-            <li key={t}>
+          {STEPS.map(([title, d], i) => (
+            <li key={title}>
               <span className="mono">0{i + 1}</span>
               <div>
-                <b>{t}</b>
-                <p>{d}</p>
+                <b>{t(title)}</b>
+                <p>{t(d)}</p>
               </div>
             </li>
           ))}
         </ol>
       </section>
 
-      <SmartScreen />
-      <Guide />
+      <SmartScreen lang={lang} />
+      <Guide lang={lang} />
 
       <section className="wrap cols4 reveal">
-        {FEATURES.map(([t, d], i) => (
-          <div key={t}>
+        {FEATURES.map(([title, d], i) => (
+          <div key={title}>
             <span className="fig-label">0.{i + 1}</span>
-            <h3>{t}</h3>
-            <p>{d}</p>
+            <h3>{t(title)}</h3>
+            <p>{t(d)}</p>
           </div>
         ))}
       </section>
 
       <section className="wrap split reveal">
-        <h2>Perguntas</h2>
+        <h2>{t('Perguntas')}</h2>
         <div className="faq">
           {FAQ.map(([q, a]) => (
             <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
+              <summary>{t(q)}</summary>
+              <p>{t(a)}</p>
             </details>
           ))}
         </div>

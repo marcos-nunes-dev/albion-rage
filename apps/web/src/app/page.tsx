@@ -1,3 +1,4 @@
+import { LOCALE } from '@ang/i18n'
 import Link from 'next/link'
 import { HeroBackdrop } from '../components/hero-bg'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
@@ -7,6 +8,7 @@ import { LISTED_TIP, Tip } from '../components/tip'
 import { Pill } from '../components/ui'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
+import { i18n } from '../lib/i18n'
 import { hasMinimap } from '../lib/zones'
 
 // a large open-world zone for the backdrop when no recent battle has a map
@@ -41,6 +43,7 @@ const REPORT: [string, string][] = [
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ excluida?: string }> }) {
   const { excluida } = await searchParams
+  const { lang, t } = await i18n()
   const [{ battles, total }, stats] = await Promise.all([listBattles({ size: 8 }), siteStats()])
   const backdrop = battles.find((b) => hasMinimap(b.cluster))?.cluster ?? (hasMinimap(BACKDROP_ZONE) ? BACKDROP_ZONE : null)
 
@@ -50,16 +53,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         <HeroBackdrop cluster={backdrop} />
         <section className="wrap hero">
           <h1 className="blur-in">
-            A análise de ZvZ
+            {t('A análise de ZvZ')}
             <br />
-            feita pela sua guilda
+            {t('feita pela sua guilda')}
           </h1>
           <div className="hero-row blur-in d1">
             <p className="lead">
-              O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.
+              {t('O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.')}
             </p>
             <Link className="hero-new" href="#relatorio">
-              <b>Novo</b> Mapa real da zona em cada drop →
+              <b>{t('Novo')}</b> {t('Mapa real da zona em cada drop →')}
             </Link>
           </div>
         </section>
@@ -72,46 +75,47 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M4 20 14 10m-2-6 8 8-3 1-4 4-1 3-8-8 3-1 4-4Z" />
               </svg>
-              Batalhas recentes
+              {t('Batalhas recentes')}
               <span className="window-count">{total}</span>
-              <Tip text={LISTED_TIP} below />
+              <Tip text={t(LISTED_TIP)} below />
             </span>
             <form className="window-search" action="/batalhas">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <circle cx="10.5" cy="10.5" r="6.5" />
                 <path d="m15.5 15.5 5 5" />
               </svg>
-              <input name="q" type="search" placeholder="Guilda, aliança ou jogador" aria-label="Buscar batalhas" />
+              <input name="q" type="search" placeholder={t('Guilda, aliança ou jogador')} aria-label={t('Buscar batalhas')} />
             </form>
             {stats.lastAt ? (
               <span className="window-live">
-                <i /> última luta {fmtAgo(stats.lastAt)}
+                <i /> {t('última luta {ago}', { ago: fmtAgo(stats.lastAt, lang) })}
               </span>
             ) : null}
           </div>
           {excluida ? (
             <p className="notice">
-              <Pill tone="good">Sessão excluída</Pill> ela não aparece mais para ninguém.
+              <Pill tone="good">{t('Sessão excluída')}</Pill> {t('ela não aparece mais para ninguém.')}
             </p>
           ) : null}
           {battles.length ? (
             <>
-              <BattleHeader />
+              <BattleHeader lang={lang} />
               <ol className="blist">
                 {battles.map((b, i) => (
-                  <BattleItem key={b.id} b={b} index={i} />
+                  <BattleItem key={b.id} b={b} index={i} lang={lang} />
                 ))}
               </ol>
               <Link className="window-foot" href="/batalhas">
-                Ver todas as {total.toLocaleString('pt-BR')} batalhas <span>→</span>
+                {t('Ver todas as {n} batalhas', { n: total.toLocaleString(LOCALE[lang]) })} <span>→</span>
               </Link>
             </>
           ) : (
             <div className="empty">
-              <b>Nenhuma batalha ainda</b>
+              <b>{t('Nenhuma batalha ainda')}</b>
               <p>
-                Elas aparecem aqui quando alguém grava uma luta com o app. Só entram lutas de verdade, conferidas no killboard oficial do
-                Albion.
+                {t(
+                  'Elas aparecem aqui quando alguém grava uma luta com o app. Só entram lutas de verdade, conferidas no killboard oficial do Albion.',
+                )}
               </p>
             </div>
           )}
@@ -120,10 +124,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
 
       <section className="wrap statement reveal">
         <p>
-          Um relatório por luta.{' '}
+          {t('Um relatório por luta.')}{' '}
           <span>
-            Todas as gravações da guilda juntas num lugar só, sem contar nada em dobro, para o caller ver o que funcionou e o que precisa
-            mudar no próximo drop.
+            {t(
+              'Todas as gravações da guilda juntas num lugar só, sem contar nada em dobro, para o caller ver o que funcionou e o que precisa mudar no próximo drop.',
+            )}
           </span>
         </p>
       </section>
@@ -132,52 +137,52 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         {FIGS.map((f, i) => (
           <div key={f.title} className="fig reveal">
             <span className="fig-label">FIG 0.{i + 1}</span>
-            <Iso boxes={f.fig} label={f.title} />
-            <h3>{f.title}</h3>
-            <p>{f.text}</p>
+            <Iso boxes={f.fig} label={t(f.title)} />
+            <h3>{t(f.title)}</h3>
+            <p>{t(f.text)}</p>
           </div>
         ))}
       </section>
 
       <section className="wrap shots reveal" id="relatorio">
         <h2>
-          Veja cada drop.
+          {t('Veja cada drop.')}
           <br />
-          <span>Exatamente como no relatório.</span>
+          <span>{t('Exatamente como no relatório.')}</span>
         </h2>
-        <Showcase />
+        <Showcase lang={lang} />
       </section>
 
       <section className="wrap split reveal">
         <h2>
-          O que tem
+          {t('O que tem')}
           <br />
-          no relatório
+          {t('no relatório')}
         </h2>
         <dl className="rows">
-          {REPORT.map(([t, d]) => (
-            <div key={t}>
-              <dt>{t}</dt>
-              <dd>{d}</dd>
+          {REPORT.map(([title, d]) => (
+            <div key={title}>
+              <dt>{t(title)}</dt>
+              <dd>{t(d)}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <OpenSource />
+      <OpenSource lang={lang} />
 
       <section className="wrap cta reveal">
         <h2>
-          Grave a próxima luta.
+          {t('Grave a próxima luta.')}
           <br />
-          <span>Disponível hoje.</span>
+          <span>{t('Disponível hoje.')}</span>
         </h2>
         <div className="actions">
           <Link className="btn btn-light" href="/baixar">
-            Baixar para Windows
+            {t('Baixar para Windows')}
           </Link>
           <Link className="btn btn-dark" href="/batalhas">
-            Ver batalhas
+            {t('Ver batalhas')}
           </Link>
         </div>
       </section>

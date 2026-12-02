@@ -3,6 +3,7 @@
 // Real screenshots of a report (production data, current style), one at a time: a list of what each
 // shows on the left, the picture in a window on the right. Advances on its own, pauses on hover.
 
+import { type Lang, translator } from '@ang/i18n/web'
 import { useEffect, useState } from 'react'
 
 const SHOTS = [
@@ -38,7 +39,8 @@ const SHOTS = [
 
 const EVERY_MS = 7000
 
-export function Showcase() {
+export function Showcase({ lang }: { lang: Lang }) {
+  const t = translator(lang)
   const [on, setOn] = useState(0)
   const [paused, setPaused] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `on` restarts the timer whenever the shot changes (a click too)
@@ -56,8 +58,8 @@ export function Showcase() {
           <li key={s.src}>
             <button type="button" className={i === on ? 'on' : undefined} onClick={() => setOn(i)} aria-pressed={i === on}>
               <span className="fig-label">0{i + 1}</span>
-              <b>{s.title}</b>
-              <span className="show-text">{s.text}</span>
+              <b>{t(s.title)}</b>
+              <span className="show-text">{t(s.text)}</span>
               {i === on ? <i className={`show-progress${paused ? ' paused' : ''}`} style={{ animationDuration: `${EVERY_MS}ms` }} /> : null}
             </button>
           </li>
@@ -71,7 +73,7 @@ export function Showcase() {
             src={s.src}
             width={s.w}
             height={s.h}
-            alt={`${s.title}: captura de um relatório real`}
+            alt={t('{title}: captura de um relatório real', { title: t(s.title) })}
             className={i === on ? 'on' : undefined}
             loading={i ? 'lazy' : 'eager'}
           />

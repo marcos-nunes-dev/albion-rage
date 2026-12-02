@@ -2,9 +2,11 @@
 // report page when the tab opens (@ang/report's panelsUrl): half of a big fight's page, only for who
 // looks at it. Kept rendered and compressed by report version, like the page.
 
+import { translator } from '@ang/i18n'
 import { renderReportPanel } from '@ang/report'
 import { resolveBattleId } from '../../../../../lib/battles'
-import { cachedHtml, cachedHtmlResponse, textResponse } from '../../../../../lib/report-response'
+import { reportLang } from '../../../../../lib/i18n'
+import { cachedHtml, cachedHtmlResponse, languageOptions, textResponse } from '../../../../../lib/report-response'
 import { pickSide, sidesOf } from '../../../../../lib/sides'
 import { battleReport } from '../../../../../lib/stored-reports'
 import { publicClient } from '../../../../../lib/supabase'
@@ -13,17 +15,19 @@ export const runtime = 'nodejs'
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const url = new URL(request.url)
+  const lang = await reportLang(request)
+  const t = translator(lang)
   const which = url.searchParams.get('aba')
   const bi = Number(url.searchParams.get('b') ?? '0')
-  if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse('Aba desconhecida.', 400)
+  if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
   const id = await resolveBattleId((await params).id)
-  if (!id) return textResponse('Batalha não encontrada.', 404)
+  if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   const { data } = await publicClient().from('battles').select('report_at, has_report, report_stored, sides').eq('id', id).maybeSingle()
-  if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const side = pickSide(sidesOf(data.sides), url.searchParams.get('lado'))
-  const panel = await cachedHtml(`panel|${id}|${data.report_at}|${side?.key ?? ''}|${bi}|${which}`, async () => {
+  const panel = await cachedHtml(`panel|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${bi}|${which}`, async () => {
     const report = await battleReport(id, side?.key)
-    return report ? renderReportPanel(report, bi, which) : null
+    return report ? renderReportPanel(report, bi, which, languageOptions(lang)) : null
   })
-  return panel ? cachedHtmlResponse(panel) : textResponse('Aba não encontrada.', 404)
+  return panel ? cachedHtmlResponse(panel) : textResponse(t('Aba não encontrada.'), 404)
 }

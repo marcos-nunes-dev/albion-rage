@@ -4,10 +4,12 @@
 
 import { gunzipSync } from 'node:zlib'
 import type { GuildLine } from '@ang/analysis'
+import { translator } from '@ang/i18n'
 import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
+import { reportLang } from '../../../../lib/i18n'
 import { battlePath, slugify } from '../../../../lib/links'
-import { cachedHtml, textResponse } from '../../../../lib/report-response'
+import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
@@ -16,31 +18,40 @@ import { publicClient } from '../../../../lib/supabase'
 export const runtime = 'nodejs'
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const lang = await reportLang(request)
+  const t = translator(lang)
   const id = await resolveBattleId((await params).id)
-  if (!id) return textResponse('Batalha não encontrada.', 404)
+  if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   const { data } = await publicClient()
     .from('battles')
     .select('summary, report_at, has_report, report_stored, sides')
     .eq('id', id)
     .maybeSingle()
-  if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
   const title = guilds.length
     ? guilds
         .slice(0, 2)
         .map((g) => g.name)
         .join(' × ')
-    : 'Batalha'
+    : t('Batalha')
   const url = new URL(request.url)
   const sides = sidesOf(data.sides)
   const side = pickSide(sides, url.searchParams.get('lado'))
   // the address the visitor used: request.url is the server's own (0.0.0.0:8080 behind the proxy)
-  const page = `${await siteOrigin()}${battlePath(id, guilds)}${sideQuery(sides, side)}`
-  const doc = await cachedHtml(`ia|${id}|${data.report_at}|${side?.key ?? ''}`, async () => {
+  const lado = sideQuery(sides, side)
+  const page = `${await siteOrigin()}${battlePath(id, guilds)}${lado}${lang === 'en' ? `${lado ? '&' : '?'}lang=en` : ''}`
+  const doc = await cachedHtml(`ia|${lang}|${id}|${data.report_at}|${side?.key ?? ''}`, async () => {
     const report = await battleReport(id, side?.key)
-    return report ? renderReportMarkdown(report, { title: side ? `${title} (visão de ${side.label})` : title, url: page }) : null
+    return report
+      ? renderReportMarkdown(report, {
+          title: side ? t('{title} (visão de {side})', { title, side: side.label }) : title,
+          url: page,
+          ...languageOptions(lang),
+        })
+      : null
   })
-  if (!doc) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
+  if (!doc) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const download = url.searchParams.has('baixar')
   return new Response(new Uint8Array(gunzipSync(doc)), {
     headers: {

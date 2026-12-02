@@ -1,4 +1,5 @@
 import { BRAND, TOKENS_CSS } from '@ang/brand'
+import { translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import { Inter, JetBrains_Mono, Saira } from 'next/font/google'
 import Link from 'next/link'
@@ -6,7 +7,7 @@ import type { ReactNode } from 'react'
 import { CopyText } from '../components/copy'
 import { GitHubIcon, REPO_URL } from '../components/open-source'
 import { Logo } from '../components/ui'
-import { getLang } from '../lib/i18n'
+import { getLang, i18n } from '../lib/i18n'
 import { publicClient } from '../lib/supabase'
 import './globals.css'
 import { LangSwitch } from './lang-switch'
@@ -16,9 +17,12 @@ const body = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter', 
 const display = Saira({ subsets: ['latin', 'latin-ext'], weight: ['500', '600', '700', '800'], variable: '--font-saira', display: 'swap' })
 const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['500', '700'], variable: '--font-jetbrains', display: 'swap' })
 
-export const metadata: Metadata = {
-  title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
-  description: BRAND.tagline,
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await i18n()
+  return {
+    title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
+    description: t(BRAND.tagline),
+  }
 }
 
 /** The published app version (header badge); null when the server is out. */
@@ -33,6 +37,7 @@ async function appVersion(): Promise<string | null> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [version, lang] = await Promise.all([appVersion(), getLang()])
+  const t = translator(lang)
   return (
     <html lang={lang === 'en' ? 'en' : 'pt-BR'} className={`${body.variable} ${display.variable} ${mono.variable}`}>
       <head>
@@ -42,21 +47,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <header className="top">
           <div className="top-inner">
-            <Link href="/" className="brand" aria-label={`${BRAND.name}: início`}>
+            <Link href="/" className="brand" aria-label={`${BRAND.name}: ${t('início')}`}>
               <Logo size={22} />
               <span>Albion Rage</span>
             </Link>
             <nav className="nav">
-              <Link href="/batalhas">Batalhas</Link>
-              <Link href="/#como-funciona">Como funciona</Link>
-              <Link href="/baixar">Download</Link>
-              <a href={REPO_URL} target="_blank" rel="noreferrer" className="nav-gh" title="Código aberto no GitHub">
-                <GitHubIcon /> Código
+              <Link href="/batalhas">{t('Batalhas')}</Link>
+              <Link href="/#como-funciona">{t('Como funciona')}</Link>
+              <Link href="/baixar">{t('Download')}</Link>
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="nav-gh" title={t('Código aberto no GitHub')}>
+                <GitHubIcon /> {t('Código')}
               </a>
               <span className="nav-sep" />
               <LangSwitch lang={lang} />
               <Link href="/baixar" className="btn btn-light btn-s">
-                Baixar o app
+                {t('Baixar o app')}
               </Link>
             </nav>
           </div>
@@ -67,28 +72,28 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <div className="foot-brand">
               <Logo size={18} />
               {version ? <span className="mono">app v{version}</span> : null}
-              <p>Não é afiliado à Sandbox Interactive.</p>
+              <p>{t('Não é afiliado à Sandbox Interactive.')}</p>
             </div>
             <div className="foot-col">
-              <span>Produto</span>
-              <Link href="/batalhas">Batalhas</Link>
-              <Link href="/#como-funciona">Como funciona</Link>
-              <Link href="/baixar">Download</Link>
+              <span>{t('Produto')}</span>
+              <Link href="/batalhas">{t('Batalhas')}</Link>
+              <Link href="/#como-funciona">{t('Como funciona')}</Link>
+              <Link href="/baixar">{t('Download')}</Link>
               <a href={REPO_URL} target="_blank" rel="noreferrer">
-                Código aberto (GitHub)
+                {t('Código aberto (GitHub)')}
               </a>
             </div>
             <div className="foot-col">
-              <span>Captura passiva</span>
-              <p>O app só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion nem alterado nele.</p>
+              <span>{t('Captura passiva')}</span>
+              <p>{t('O app só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion nem alterado nele.')}</p>
             </div>
             <div className="foot-col">
-              <span>Contato</span>
+              <span>{t('Contato')}</span>
               <p>
-                Feito por <b>Marcos &quot;Sabio&quot; Nunes</b>.
+                {t('Feito por')} <b>Marcos &quot;Sabio&quot; Nunes</b>.
               </p>
-              <p>Bugs, ideias e dúvidas no Discord:</p>
-              <CopyText text="marcosnunes_" />
+              <p>{t('Bugs, ideias e dúvidas no Discord:')}</p>
+              <CopyText text="marcosnunes_" lang={lang} />
             </div>
           </div>
         </footer>

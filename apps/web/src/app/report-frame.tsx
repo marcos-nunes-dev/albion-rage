@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export function ReportFrame({ src }: { src: string }) {
+export function ReportFrame({ src, title }: { src: string; title: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState<number | null>(null)
   useEffect(() => {
@@ -22,7 +22,7 @@ export function ReportFrame({ src }: { src: string }) {
       ref={ref}
       className="report-frame"
       src={src}
-      title="Relatório da sessão"
+      title={title}
       // the report runs its charts but never sees the site's cookies or page
       sandbox="allow-scripts allow-popups"
       // the engage map's full-screen button

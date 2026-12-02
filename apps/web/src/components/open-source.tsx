@@ -1,5 +1,7 @@
 // The project is open source: anyone can read the code and check what the app does.
 
+import { type Lang, translator } from '@ang/i18n'
+
 export const REPO_URL = 'https://github.com/marcos-nunes-dev/albion-rage'
 
 export function GitHubIcon({ size = 16 }: { size?: number }) {
@@ -23,39 +25,41 @@ const CHECKS: [string, string][] = [
 ]
 
 /** The home's open source section: what anyone can check, and a terminal-like window to clone it. */
-export function OpenSource() {
+export function OpenSource({ lang }: { lang: Lang }) {
+  const t = translator(lang)
   return (
     <section className="wrap oss reveal" id="codigo-aberto">
       <div className="oss-copy">
-        <span className="fig-label">Código aberto</span>
+        <span className="fig-label">{t('Código aberto')}</span>
         <h2>
-          Não precisa confiar.
+          {t('Não precisa confiar.')}
           <br />
-          <span>Confira você mesmo.</span>
+          <span>{t('Confira você mesmo.')}</span>
         </h2>
         <p className="lead">
-          Todo o código do app, do site e da análise é público. Qualquer pessoa pode ler, compilar e ver exatamente o que o Albion Rage faz
-          no seu PC.
+          {t(
+            'Todo o código do app, do site e da análise é público. Qualquer pessoa pode ler, compilar e ver exatamente o que o Albion Rage faz no seu PC.',
+          )}
         </p>
         <ul className="oss-checks">
-          {CHECKS.map(([t, d]) => (
-            <li key={t}>
+          {CHECKS.map(([title, d]) => (
+            <li key={title}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
                 <path d="m5 12 5 5L20 7" />
               </svg>
               <div>
-                <b>{t}</b>
-                <span>{d}</span>
+                <b>{t(title)}</b>
+                <span>{t(d)}</span>
               </div>
             </li>
           ))}
         </ul>
         <div className="actions">
           <a className="btn btn-light" href={REPO_URL} target="_blank" rel="noreferrer">
-            <GitHubIcon /> Ver o código no GitHub
+            <GitHubIcon /> {t('Ver o código no GitHub')}
           </a>
           <a className="btn btn-dark" href={`${REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noreferrer">
-            Achou uma falha?
+            {t('Achou uma falha?')}
           </a>
         </div>
       </div>
@@ -83,7 +87,7 @@ export function OpenSource() {
           {'\n'}
           <span className="t-dir">supabase/</span>
           {'  '}
-          <span className="dim">regras de acesso do banco</span>
+          <span className="dim">{t('regras de acesso do banco')}</span>
           {'\n'}
           LICENSE{'    '}
           <span className="dim">GPL-3.0</span>
@@ -92,7 +96,7 @@ export function OpenSource() {
           {'\n\n'}
           <span className="dim">$</span> pnpm test
           {'\n'}
-          <span className="t-ok">✓</span> todos os testes passaram
+          <span className="t-ok">✓</span> {t('todos os testes passaram')}
           <span className="oss-caret" />
         </pre>
       </div>

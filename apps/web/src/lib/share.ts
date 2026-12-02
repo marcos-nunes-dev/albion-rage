@@ -1,10 +1,12 @@
 // What a battle's link shows when shared (Discord, WhatsApp, X…): a title, a line, and a picture of the
 // part of the fight the link points at (imagem/route.tsx draws it).
 
+import { type Lang, t, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
 import { type BattleRow, fmtDuration, fmtNumber } from './battles'
+import { getLang } from './i18n'
 import { AREAS, type Area, areaPath, battlePath } from './links'
 import { type BattleSide, sideQuery } from './sides'
 
@@ -17,9 +19,9 @@ export async function siteOrigin(): Promise<string> {
 }
 
 /** "STEELBOUND × FINAL ASCENT" (the two biggest guilds), or a neutral name. */
-export function versus(b: BattleRow): string {
+export function versus(b: BattleRow, lang: Lang = 'pt'): string {
   const names = b.summary.guilds.slice(0, 2).map((g) => g.name)
-  return names.length ? names.join(' × ') : 'Batalha'
+  return names.length ? names.join(' × ') : t(lang, 'Batalha')
 }
 
 const AREA_LINE: Record<keyof typeof AREAS, string> = {
@@ -33,23 +35,24 @@ const AREA_LINE: Record<keyof typeof AREAS, string> = {
 
 /** `side`: the side whose reading the link opens, when several sides recorded (named in the preview). */
 export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide | null = null): Promise<Metadata> {
-  const origin = await siteOrigin()
+  const [origin, lang] = await Promise.all([siteOrigin(), getLang()])
+  const tr = translator(lang)
   const s = b.summary
   const sides = b.sides ?? []
-  const fight = `${versus(b)}${side ? ` · visão de ${side.label}` : ''}`
-  const title = area.player ? `${area.player} · ${fight}` : area.tab ? `${AREAS[area.tab].label} · ${fight}` : fight
+  const fight = `${versus(b, lang)}${side ? tr(' · visão de {side}', { side: side.label }) : ''}`
+  const title = area.player ? `${area.player} · ${fight}` : area.tab ? `${tr(AREAS[area.tab].label)} · ${fight}` : fight
   const facts = [
-    zoneLabel(b.cluster),
-    `${fmtNumber(s.players)} jogadores`,
-    `${fmtNumber(s.kills)} abates`,
+    zoneLabel(b.cluster, lang),
+    tr('{n} jogadores', { n: fmtNumber(s.players, lang) }),
+    tr('{n} abates', { n: fmtNumber(s.kills, lang) }),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
   ]
     .filter(Boolean)
     .join(' · ')
   const description = area.player
-    ? `A luta de ${area.player} em ${fight}: dano, cura, abates e mortes. ${facts}.`
+    ? `${tr('A luta de {player} em {fight}: dano, cura, abates e mortes.', { player: area.player, fight })} ${facts}.`
     : area.tab
-      ? `${AREA_LINE[area.tab]} ${facts}.`
+      ? `${tr(AREA_LINE[area.tab])} ${facts}.`
       : `${s.guilds
           .slice(0, 4)
           .map((g) => g.name)
@@ -60,12 +63,22 @@ export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide 
   if (area.player) image.searchParams.set('jogador', area.player)
   if (side && side.key !== sides[0]?.key) image.searchParams.set('lado', side.key)
   if (b.version) image.searchParams.set('v', b.version)
+  // crawlers send no cookie: the preview's language goes in its address
+  if (lang === 'en') image.searchParams.set('lang', 'en')
   const images = [{ url: image.toString(), width: 1200, height: 630, alt: title }]
   return {
     title,
     description,
     alternates: { canonical: `${origin}${path}` },
-    openGraph: { type: 'website', siteName: 'Albion Rage', url: `${origin}${path}`, title, description, images, locale: 'pt_BR' },
+    openGraph: {
+      type: 'website',
+      siteName: 'Albion Rage',
+      url: `${origin}${path}`,
+      title,
+      description,
+      images,
+      locale: lang === 'en' ? 'en_US' : 'pt_BR',
+    },
     twitter: { card: 'summary_large_image', title, description, images: images.map((i) => i.url) },
   }
 }
