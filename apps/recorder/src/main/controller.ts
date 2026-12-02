@@ -35,6 +35,7 @@ import type { AppSettings, AppState, CaptureInfo, HelperState, OpenSessionReques
 import { CaptureHelper, isGameRunning } from './capture'
 import type { CompLibrary } from './comps'
 import type { KeyListener } from './keys'
+import type { AppOps } from './ops'
 import { Recorder } from './recorder'
 import type { ServerLink } from './server'
 import type { SettingsFile } from './settings'
@@ -42,6 +43,8 @@ import type { Updates } from './updates'
 import { Uploader } from './uploads'
 
 export interface ControllerOptions {
+  /** Reports the app's failures to the server (ops.ts). */
+  ops?: AppOps
   gd: GameData
   settings: SettingsFile
   recordingsDir: string
@@ -120,6 +123,7 @@ export class AppController {
         this.helperState = state
         if (detail.iface) this.iface = detail.iface
         this.helperError = state === 'error' ? (detail.error ?? null) : null
+        if (state === 'error') o.ops?.failed('capture_error', new Error(detail.error ?? 'captura parada'))
         this.emit()
       },
     })
@@ -130,6 +134,7 @@ export class AppController {
           (u) => link.upload(u),
           () => this.emit(),
           (p) => link.uploadMode({ sessionId: p.sessionId, server: p.server, cluster: p.cluster, start: p.start, end: p.end }),
+          (error, p) => o.ops?.failed('upload_error', error, { code: (error as { code?: string }).code, mode: p.mode }),
         )
       : null
     // a lapsed sign-in (expired token, offline start) keeps the session: only signOut() leaves it

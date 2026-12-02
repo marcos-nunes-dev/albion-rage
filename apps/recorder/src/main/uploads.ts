@@ -115,6 +115,8 @@ export class Uploader {
     private readonly onChange: () => void,
     /** Whole or light for a file's stretch of a fight (the server decides); absent: whole. */
     private readonly modeOf?: (p: PendingUpload) => Promise<'full' | 'light'>,
+    /** Told of every failed send but the offline ones (observability). */
+    private readonly onError?: (error: unknown, p: PendingUpload) => void,
   ) {
     this.refresh()
   }
@@ -161,6 +163,7 @@ export class Uploader {
         } catch (error) {
           const code = (error as { code?: string }).code
           lastError = (error as Error).message
+          if (code !== 'network' && code !== 'not_signed_in') this.onError?.(error, p)
           // refused for good: skip this file, keep sending the others
           if (code && PERMANENT.has(code)) {
             writePending(file, { ...(readPending(file) ?? p), failed: lastError })

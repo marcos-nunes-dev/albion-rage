@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BattleReport } from '@ang/analysis'
 import { type RenderOptions, renderReport } from '@ang/report'
+import { report, reportCache } from './ops'
 
 // The site's bundler rewrites module resolution, so the chart library is read from the app's own deps.
 let echarts: string | null = null
@@ -40,10 +41,14 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
   if (hit != null) {
     htmlCache.delete(key)
     htmlCache.set(key, hit)
+    reportCache.hits++
     return hit
   }
+  const started = performance.now()
   const html = await render()
   if (html == null) return null
+  reportCache.renders++
+  void report('report_render', true, key.split('|')[1] ?? null, { bytes: html.length }, performance.now() - started)
   htmlCache.set(key, html)
   htmlBytes += html.length
   for (const [k, v] of htmlCache) {
@@ -51,6 +56,7 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
     htmlCache.delete(k)
     htmlBytes -= v.length
   }
+  reportCache.bytes = htmlBytes
   return html
 }
 

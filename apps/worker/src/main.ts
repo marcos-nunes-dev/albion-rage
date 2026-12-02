@@ -10,6 +10,7 @@ import { rebuildBattles } from './battle-report'
 import { purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
 import { loadComps } from './comps'
 import { verifyBattles } from './killboard'
+import { heartbeat, record, snapshot } from './ops'
 
 const POLL_MS = 15_000
 
@@ -61,6 +62,21 @@ async function main() {
       async () => {
         for (const k of await verifyBattles(db)) {
           const v = k.v
+          await record(db, {
+            kind: 'killboard',
+            ref: k.battleId,
+            // the game's API down or slow is the failure worth watching (a battle not yet there is normal)
+            ok: !/indisponível/.test(v.reason ?? ''),
+            detail: {
+              verified: v.verified,
+              relevant: v.relevant,
+              confirmed: v.confirmed,
+              checked: v.checked,
+              fame: v.fame,
+              final: k.final,
+              error: v.reason ?? undefined,
+            },
+          })
           console.log(
             `batalha ${k.battleId}: killboard ${v.confirmed}/${v.checked} mortes confirmadas, ${v.battles.length} batalha(s) oficial(is)${v.byGuild ? ` (${v.byGuild} pelas guildas)` : ''}, fama ${v.fame}` +
               (v.verified
@@ -79,7 +95,10 @@ async function main() {
         const orphans = await unlistOrphans(db)
         if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
         const purged = await purgeRecordings(db)
-        if (purged) console.log(`${purged} gravação(ões) com mais de 24 h removida(s) do armazenamento`)
+        if (purged) {
+          console.log(`${purged} gravação(ões) com mais de 24 h removida(s) do armazenamento`)
+          await record(db, { kind: 'purge', ok: true, detail: { files: purged } })
+        }
         const refreshed = await refreshAfterDeletes(db)
         if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
         // sessions left open (caller crashed or forgot) close after 12 h quiet
@@ -87,12 +106,16 @@ async function main() {
         if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
       },
     ],
+    // observability (ops.ts, docs/observabilidade.md): how the process is doing, and the system's picture
+    ['saúde', HEARTBEAT_MS, () => heartbeat(db)],
+    ['foto', SNAPSHOT_MS, () => snapshot(db)],
   ]
   const pass = async (name: string, run: () => Promise<void>) => {
     try {
       await run()
     } catch (error) {
       console.error(`falha (${name}): ${(error as Error).message}`)
+      await record(db, { kind: 'queue_error', ref: name, ok: false, detail: { error: (error as Error).message } })
     }
   }
   if (once) {
@@ -111,5 +134,8 @@ async function main() {
 
 /** Orphans, deletions and forgotten sessions: checked once a minute. */
 const HOUSEKEEPING_MS = 60_000
+/** The process's heartbeat (memory, CPU, event-loop lag) and the system's picture (ops_snapshot). */
+const HEARTBEAT_MS = 5 * 60_000
+const SNAPSHOT_MS = 60 * 60_000
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) void main()
