@@ -51,7 +51,9 @@ export const ACTIONS: Record<string, Handler> = {
         k.ui.catalog = c
         k.render()
       })
-    k.render()
+    // coming from "Esqueceu de abrir a sessão?": the fights are listed without one more click
+    if (k.ui.page === 'recordings' && !k.ui.past.fights && !k.ui.past.loading) ACTIONS['past-scan']?.(el, _s, k)
+    else k.render()
   },
   'sign-in': (_el, _s, k) => void k.run(() => k.api.signIn()),
   'sign-out': (el, _s, k) => {

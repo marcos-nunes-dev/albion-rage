@@ -29,7 +29,7 @@ export function sessionPage(c: Ctx): string {
           },
         )
       : ''
-    return `${offline}<div class="grid-main"><div class="stack">${openCard(c)}${joinCard(c, false)}</div><div class="stack">${last}${youCard(c)}</div></div>`
+    return `${offline}<div class="grid-main"><div class="stack">${openCard(c)}${joinCard(c, false)}</div><div class="stack">${last}${youCard(c)}${forgotCard()}</div></div>`
   }
   return v.myRoles.includes('caller') ? callerView(c, v) : memberView(c, v)
 }
@@ -70,6 +70,16 @@ export function youCard({ s }: Ctx): string {
     ${when(note, () => hint(esc(note), cap.status === 'recording' && who ? 'muted' : 'warn'))}
     ${when(cap.error && cap.status !== 'recording', () => hint(esc(cap.error), 'bad'))}`,
     { cls: 'you', eyebrow: 'Você' },
+  )
+}
+
+/** The way back for a fight recorded without a session: the recording is still on this PC (recordings.ts pastCard). */
+function forgotCard(): string {
+  return card(
+    `<p class="small">Calma: <b>a luta não se perdeu</b>. O app grava o tempo todo, mesmo sem sessão, e guarda as gravações dos últimos 7 dias neste PC.</p>
+    <p class="small muted">Em Gravações, escolha a luta, marque o caller e envie: o relatório sai igual.</p>
+    <div class="actions">${button({ act: 'nav', label: 'Enviar uma luta já gravada', icon: 'record', small: true, attrs: { page: 'recordings' } })}</div>`,
+    { eyebrow: 'Esqueceu de abrir a sessão?', cls: 'forgot' },
   )
 }
 
