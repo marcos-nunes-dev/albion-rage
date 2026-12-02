@@ -481,6 +481,26 @@ function spellNamesOf(value: unknown, gd: GameData): Record<string, string> {
   return names
 }
 
+/** A guild with this many players in the fight fought: its idle players stay in the report. */
+const FIGHTING_GUILD = 2
+
+/**
+ * Someone who took part in the fight: hurt or was hurt by the other side, healed, controlled or was
+ * controlled, killed, died or went down. Idle players stay when their guild fought (summarize); the rest
+ * only passed by (a lone ganker on a mount, a gatherer, a scout) and leave the report, its counts and comps.
+ */
+function inFight(m: PlayerMetrics | undefined): boolean {
+  return (
+    m != null &&
+    (m.damageToPlayers > 0 ||
+      m.damageFromOpponents > 0 ||
+      m.healing + m.overhealing > 0 ||
+      m.ccTotalSeconds > 0 ||
+      m.ccReceivedSeconds > 0 ||
+      m.kills + m.deaths + m.knockdowns + m.knockedDown > 0)
+  )
+}
+
 function summarize(
   world: World,
   engagements: ReturnType<typeof findEngagements>,
@@ -494,8 +514,20 @@ function summarize(
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
   const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000)
 
+  // who fought, and the guilds that fought (FIGHTING_GUILD of their players did something): an idle
+  // player of such a guild stays (AFK in the middle of the fight is worth seeing); an idle one of a guild
+  // that only passed by, or with no guild, is noise
+  const active = new Set([...world.players.values()].filter((p) => inFight(metrics.get(p.name))).map((p) => p.name))
+  const activeByGuild = new Map<string, number>()
+  for (const p of world.players.values())
+    if (p.guild && active.has(p.name)) activeByGuild.set(p.guild, (activeByGuild.get(p.guild) ?? 0) + 1)
+  const stays = (p: Player) =>
+    p.recorder != null ||
+    active.has(p.name) ||
+    (p.guild !== '' && (activeByGuild.get(p.guild) ?? 0) >= FIGHTING_GUILD) ||
+    (p.friendly && group?.has(p.name) === true)
   const players = [...world.players.values()]
-    .filter((p) => p.seen.length > 0 || p.recorder != null)
+    .filter((p) => (p.seen.length > 0 || p.recorder != null) && stays(p))
     .map((p) => playerReport(p, metrics.get(p.name), gd))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
