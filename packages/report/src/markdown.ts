@@ -121,7 +121,8 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
     [
       `- Duração: ${clock(b.durationSeconds)} (min:s)`,
       `- Nós: ${ourGuilds.join(', ')} — ${ours.length} jogadores, ${kills(ours)} abates, ${deaths(ours)} mortes, ${k(sum(ours, (p) => p.metrics.damageToPlayers))} de dano, ${k(sum(ours, (p) => p.metrics.healing))} de cura`,
-      `- Eles: ${theirs.length} jogadores, ${kills(theirs)} abates, ${deaths(theirs)} mortes, ${k(sum(theirs, (p) => p.metrics.damageToPlayers))} de dano, ${k(sum(theirs, (p) => p.metrics.healing))} de cura`,
+      // their kills and deaths against us only, as on the page: a third party killing them is not our fight
+      `- Eles: ${theirs.length} jogadores, ${deaths(ours)} abates (em nós), ${kills(ours)} mortes (por nós), ${k(sum(theirs, (p) => p.metrics.damageToPlayers))} de dano, ${k(sum(theirs, (p) => p.metrics.healing))} de cura`,
       b.sides
         ? `- CC aplicado: nós ${n(b.sides.ours.cc)} s, eles ${n(b.sides.theirs.cc)} s · purges: nós ${b.sides.ours.purges}, eles ${b.sides.theirs.purges} · cleanses: nós ${b.sides.ours.cleanses}, eles ${b.sides.theirs.cleanses}`
         : '',
