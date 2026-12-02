@@ -18,7 +18,7 @@ const at = (tick: number) => ({ ts: tick + 1000, tick })
 const char = (objectId: number, name: string, guild: string) =>
   ({ ...at(10), type: 'character', objectId, guid: null, name, guild, alliance: '', equipment: [7], loadout: [10, 11, 12] }) as AlbionEvent
 const health = (tick: number, causer: number, target: number, change: number, spell: number) =>
-  ({ ...at(tick), type: 'health', target, causer, change, newHealth: 100, effectType: 1, effectOrigin: 2, spell }) as AlbionEvent
+  ({ ...at(tick), type: 'health', target, causer, change, newHealth: null, effectType: 1, effectOrigin: 2, spell }) as AlbionEvent
 const cast = (tick: number, caster: number, spell: number, seq: number) =>
   ({ ...at(tick), type: 'cast', kind: 'spell', caster, spell, seq, target: null, targetObject: null }) as AlbionEvent
 

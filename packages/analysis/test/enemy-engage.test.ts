@@ -76,6 +76,7 @@ function world(opts: {
         targetEntity: { kind: 'player', player: target },
         spellInfo: spell(s),
         origin: 'spell',
+        healed: Math.max(0, change),
       }),
     ),
     marks: (opts.deaths ?? []).map(([p, t]) => ({

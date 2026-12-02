@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, mergeSegments, parseComp } from '../src'
+import { buildWorld, healedBy, mergeSegments, parseComp } from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -128,5 +128,18 @@ describe('the other side recording the same fight', () => {
     const w = buildWorld(mergeSegments(segments)[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd, noSide)
     expect(['Rec', 'Rec2', 'Ally'].map((n) => w.players.get(n)?.friendly)).toEqual([true, true, true])
     expect(w.players.get('Foe')?.friendly ?? false).toBe(false)
+  })
+})
+
+describe('healing that really gave health back', () => {
+  it('the game reports the full heal even at full health: only the rise counts', () => {
+    expect(healedBy(80, 3539, 3539, 3751)).toBe(0) // at full health (its known max went up later)
+    expect(healedBy(80, 3539, 3500, 3539)).toBe(39) // topped up: the rest is overheal
+    expect(healedBy(80, 3000, 2900, 3539)).toBe(80)
+  })
+  it('first seen: all of it, unless it already sits at its known max', () => {
+    expect(healedBy(80, 3539, undefined, 3539)).toBe(0)
+    expect(healedBy(80, 3000, undefined, 3539)).toBe(80)
+    expect(healedBy(80, null, 3000, 3539)).toBe(80)
   })
 })

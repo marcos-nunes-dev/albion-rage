@@ -43,12 +43,8 @@ export function maxHpOf(world: World): Map<number, number> {
   return map
 }
 
-/** Healing that filled missing health; the rest of h.change is overheal. Unknown health: all of it. */
-export function effectiveHeal(h: Hit, maxHp: Map<number, number>): number {
-  const max = maxHp.get(h.target)
-  const before = h.newHealth != null ? h.newHealth - h.change : null
-  return max != null && before != null ? Math.max(0, Math.min(h.change, max - before)) : h.change
-}
+/** Healing that filled missing health (worked out once, in buildWorld); the rest of h.change is overheal. */
+export const effectiveHeal = (h: Hit): number => h.healed
 
 const damagingCache = new WeakMap<World, Set<string>>()
 /** A skill seen doing damage at least once in the fight (under its own name or a child's, e.g. X_EFFECT). */
