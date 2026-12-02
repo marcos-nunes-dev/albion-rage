@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { BattleReport } from '@ang/analysis'
+import type { Lang } from '@ang/i18n'
 import { type RenderOptions, renderReport } from '@ang/report'
+import { englishNames } from './game-names'
 import { report, reportCache } from './ops'
 
 // The site's bundler rewrites module resolution, so the chart library is read from the app's own deps.
@@ -29,9 +31,14 @@ export function reportResponse(
   links: { href: string; label: string }[] = [],
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
+  lang: Lang = 'pt',
 ): Response {
-  return htmlResponse(reportHtml(report, links, seal, share))
+  return htmlResponse(reportHtml(report, links, seal, share, undefined, lang))
 }
+
+/** What a report in this language needs besides its texts: the game's English names. */
+export const languageOptions = (lang: Lang): Pick<RenderOptions, 'lang' | 'names'> =>
+  lang === 'en' ? { lang, names: englishNames() } : { lang }
 
 /**
  * A report page. A session's report keeps everything inline: it runs in a sandboxed frame,
@@ -44,13 +51,14 @@ export function reportHtml(
   share?: RenderOptions['share'],
   /** The battle's page: the chart library from its own file, the two heaviest tabs fetched when opened. */
   site?: { panelsUrl: string },
+  lang: Lang = 'pt',
 ): string {
   return renderReport(
     report,
     [],
     site
-      ? { echartsUrl: echartsUrl(), panelsUrl: site.panelsUrl, links, seal, share }
-      : { echartsSource: echartsSource(), links, seal, share },
+      ? { echartsUrl: echartsUrl(), panelsUrl: site.panelsUrl, links, seal, share, ...languageOptions(lang) }
+      : { echartsSource: echartsSource(), links, seal, share, ...languageOptions(lang) },
   )
 }
 

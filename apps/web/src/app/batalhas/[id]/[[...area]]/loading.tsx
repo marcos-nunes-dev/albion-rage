@@ -1,9 +1,12 @@
+import { i18n } from '../../../../lib/i18n'
+
 /** While the battle's data is read (the instant state of a click on a battle). */
-export default function Loading() {
+export default async function Loading() {
+  const { t } = await i18n()
   return (
     <main className="wrap page">
-      <nav className="crumbs" aria-label="Caminho">
-        <span>Batalhas</span>
+      <nav className="crumbs" aria-label={t('Caminho')}>
+        <span>{t('Batalhas')}</span>
         <span>/</span>
         <span className="skeleton skeleton-line" />
       </nav>
@@ -19,7 +22,7 @@ export default function Loading() {
           </div>
         </div>
         <div className="opening-status">
-          <b>Abrindo a batalha</b>
+          <b>{t('Abrindo a batalha')}</b>
           <div className="progress indeterminate" />
         </div>
       </section>

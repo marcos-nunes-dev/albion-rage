@@ -1,3 +1,4 @@
+import { type Lang, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
@@ -6,6 +7,7 @@ import { STAT_TIPS, Tip } from '../../../../components/tip'
 import { hue } from '../../../../components/ui'
 import { ZoneMap, zoneLabel } from '../../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
+import { i18n } from '../../../../lib/i18n'
 import { AREAS, type Area, battlePath, parseArea } from '../../../../lib/links'
 import { battleMetadata } from '../../../../lib/share'
 import { type BattleSide, pickSide, sideOfPlayer, sideQuery } from '../../../../lib/sides'
@@ -61,18 +63,19 @@ export default async function Batalha({ params, searchParams }: { params: Params
   if (!loaded) notFound()
   const { found, area, side } = loaded
   const { battle: b, check, report } = found
+  const { lang, t } = await i18n()
   // an address inside the battle that the report does not have: the battle itself
   if (!area) redirect(battlePath(b.id, b.summary.guilds))
   const id = b.id
   const [first, second] = b.summary.guilds
   const failed = !report.ready && report.error
 
-  const label = zoneLabel(b.cluster)
-  const where = area.player ?? (area.tab ? AREAS[area.tab].label : null)
+  const label = zoneLabel(b.cluster, lang)
+  const where = area.player ?? (area.tab ? t(AREAS[area.tab].label) : null)
   return (
     <main className="wrap page">
-      <nav className="crumbs" aria-label="Caminho">
-        <Link href="/batalhas">Batalhas</Link>
+      <nav className="crumbs" aria-label={t('Caminho')}>
+        <Link href="/batalhas">{t('Batalhas')}</Link>
         <span>/</span>
         {where ? (
           <>
@@ -88,66 +91,66 @@ export default async function Batalha({ params, searchParams }: { params: Params
         <ZoneMap cluster={b.cluster} size={132} />
         <div className="opening-info">
           <p className="muted small">
-            {fmtDate(b.startAt)} · {label}
-            {side ? ` · visão de ${side.label}` : ''}
+            {fmtDate(b.startAt, lang)} · {label}
+            {side ? t(' · visão de {side}', { side: side.label }) : ''}
           </p>
           {first ? (
             <h1 className="versus">
               <span style={{ ['--h' as string]: hue(first.name) } as CSSProperties}>{first.name}</span>
               {second ? (
                 <>
-                  <i>vs</i>
+                  <i>{t('vs')}</i>
                   <span style={{ ['--h' as string]: hue(second.name) } as CSSProperties}>{second.name}</span>
                 </>
               ) : null}
               {b.summary.guilds.length > 2 ? <small>+{b.summary.guilds.length - 2}</small> : null}
             </h1>
           ) : (
-            <h1>Batalha protegida</h1>
+            <h1>{t('Batalha protegida')}</h1>
           )}
           <dl className="opening-stats">
             <div>
               <dt>
-                Jogadores
-                <Tip text={STAT_TIPS.players} />
+                {t('Jogadores')}
+                <Tip text={t(STAT_TIPS.players)} />
               </dt>
-              <dd>{fmtNumber(b.summary.players)}</dd>
+              <dd>{fmtNumber(b.summary.players, lang)}</dd>
             </div>
             <div>
               <dt>
-                Abates
-                <Tip text={STAT_TIPS.kills} />
+                {t('Abates')}
+                <Tip text={t(STAT_TIPS.kills)} />
               </dt>
-              <dd className="hot">{fmtNumber(b.summary.kills)}</dd>
+              <dd className="hot">{fmtNumber(b.summary.kills, lang)}</dd>
             </div>
             <div>
               <dt>
-                Duração
-                <Tip text={STAT_TIPS.duration} />
+                {t('Duração')}
+                <Tip text={t(STAT_TIPS.duration)} />
               </dt>
               <dd>{fmtDuration(b.summary.durationSeconds)}</dd>
             </div>
             <div>
               <dt>
-                Fases
-                <Tip text={STAT_TIPS.phases} />
+                {t('Fases')}
+                <Tip text={t(STAT_TIPS.phases)} />
               </dt>
               <dd>{b.summary.phases}</dd>
             </div>
           </dl>
-          <KillboardCheck check={check} />
+          <KillboardCheck check={check} lang={lang} />
         </div>
         <div className="opening-status">
           {report.ready ? (
-            <OpenReport href={reportHref(id, area, b.sides ?? [], side)} ready />
+            <OpenReport href={reportHref(id, area, b.sides ?? [], side)} ready lang={lang} />
           ) : (
             <>
-              <b>{failed ? 'Não foi possível montar o relatório' : 'Relatório em preparo'}</b>
+              <b>{failed ? t('Não foi possível montar o relatório') : t('Relatório em preparo')}</b>
               <p className="muted small">
-                {failed ?? 'O servidor está juntando as gravações de todas as sessões desta luta. Esta tela se atualiza sozinha.'}
+                {failed ?? t('O servidor está juntando as gravações de todas as sessões desta luta. Esta tela se atualiza sozinha.')}
               </p>
               {failed ? null : <div className="progress indeterminate" />}
-              <OpenReport href={reportHref(id, area, b.sides ?? [], side)} ready={false} />
+              <OpenReport href={reportHref(id, area, b.sides ?? [], side)} ready={false} lang={lang} />
             </>
           )}
         </div>
@@ -170,8 +173,9 @@ const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
 }
 
 /** The seal: whether the game's own killboard confirmed this fight (made-up recordings never are). */
-function KillboardCheck({ check }: { check: BattleCheck }) {
-  const [title, text] = CHECK_TEXT[check.state]
+function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
+  const t = translator(lang)
+  const [title, text] = CHECK_TEXT[check.state].map((x) => t(x))
   const ok = check.state === 'confirmed' || check.state === 'small'
   return (
     <p className={`kb-check ${ok ? 'ok' : check.state}`}>
@@ -185,7 +189,9 @@ function KillboardCheck({ check }: { check: BattleCheck }) {
       <b>{title}</b>
       <span>
         {text}
-        {ok && check.fame ? ` Fama oficial ${fmtNumber(check.fame)} · ${fmtNumber(check.kills)} abates.` : ''}
+        {ok && check.fame
+          ? t(' Fama oficial {fame} · {kills} abates.', { fame: fmtNumber(check.fame, lang), kills: fmtNumber(check.kills, lang) })
+          : ''}
       </span>
     </p>
   )

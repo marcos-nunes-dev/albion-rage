@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { Tip } from '../../../components/tip'
 import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
+import { i18n } from '../../../lib/i18n'
 import { battlePath } from '../../../lib/links'
 import { sideOfSession, sideQuery, sidesOf } from '../../../lib/sides'
 import { publicClient } from '../../../lib/supabase'
@@ -24,6 +25,7 @@ export default async function Sessao({
 }) {
   const { id } = await params
   const { erro, gerenciar } = await searchParams
+  const { lang, t } = await i18n()
   const db = publicClient()
   const { data: s } = await db.from('sessions').select('id, comp, caller, opener_character, opened_at').eq('id', id).maybeSingle()
   if (!s) notFound()
@@ -52,26 +54,32 @@ export default async function Sessao({
       <div className="head">
         <div>
           <p className="eyebrow">
-            {s.comp} · {fmtDate(s.opened_at)}
+            {s.comp} · {fmtDate(s.opened_at, lang)}
           </p>
-          <h1>Sessão de {s.caller ?? s.opener_character}</h1>
+          <h1>{t('Sessão de {name}', { name: s.caller ?? s.opener_character })}</h1>
           {battles.length ? (
             <ul className="session-battles">
               {battles.map((b) => (
                 <li key={b.id}>
                   <Link href={b.href}>
-                    Batalha das {fmtDate(b.start_at)} · {zoneLabel(b.cluster)}
-                    {b.summary.players ? ` · ${b.summary.players} jogadores` : ''} →
+                    {t('Batalha das {when}', { when: fmtDate(b.start_at, lang) })} · {zoneLabel(b.cluster, lang)}
+                    {b.summary.players ? ` · ${t('{n} jogadores', { n: b.summary.players })}` : ''} →
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="muted">Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.</p>
+            <p className="muted">
+              {t('Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.')}
+            </p>
           )}
           <p className="muted small">
-            Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.
-            <Tip text="O relatório da sessão usa só as gravações desta sessão e mostra todas as lutas dela, até as pequenas. A página de cada batalha junta as gravações de todas as sessões que gravaram a mesma luta." />
+            {t('Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.')}
+            <Tip
+              text={t(
+                'O relatório da sessão usa só as gravações desta sessão e mostra todas as lutas dela, até as pequenas. A página de cada batalha junta as gravações de todas as sessões que gravaram a mesma luta.',
+              )}
+            />
           </p>
         </div>
       </div>

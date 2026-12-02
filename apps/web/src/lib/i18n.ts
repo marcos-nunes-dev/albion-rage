@@ -15,3 +15,11 @@ export async function i18n(): Promise<{ lang: Lang; t: ReturnType<typeof transla
   const lang = await getLang()
   return { lang, t: translator(lang) }
 }
+
+/**
+ * A report's language: ?lang= first (the report runs in a sandboxed frame and fetches its tabs from
+ * there: no cookie goes with those requests), else the reader's.
+ */
+export async function reportLang(request: Request): Promise<Lang> {
+  return parseLang(new URL(request.url).searchParams.get('lang')) ?? (await getLang())
+}

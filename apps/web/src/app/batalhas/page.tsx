@@ -1,11 +1,16 @@
+import { LOCALE } from '@ang/i18n'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LISTED_TIP, Tip } from '../../components/tip'
 import { BattleDays, BattleHeader, BattleItem } from '../../components/visual'
 import { type BattleSort, listBattles } from '../../lib/battles'
+import { i18n } from '../../lib/i18n'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Batalhas' }
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await i18n()
+  return { title: t('Batalhas') }
+}
 
 const PAGE = 30
 const SORTS: [BattleSort, string][] = [
@@ -20,6 +25,7 @@ type Params = { q?: string; p?: string; ordem?: string; min?: string }
 /** Every public battle: search, size and order, a page at a time, newest grouped by day. */
 export default async function Batalhas({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams
+  const { lang, t } = await i18n()
   const q = params.q ?? ''
   const page = Math.max(0, Number.parseInt(params.p ?? '0', 10) || 0)
   const sort: BattleSort = SORTS.some(([s]) => s === params.ordem) ? (params.ordem as BattleSort) : 'recent'
@@ -41,12 +47,12 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
   return (
     <main className="wrap page">
       <header className="list-head">
-        <h1>Batalhas</h1>
+        <h1>{t('Batalhas')}</h1>
         <p className="muted">
-          {total.toLocaleString('pt-BR')} {total === 1 ? 'batalha' : 'batalhas'}
-          {q ? ` com "${q}"` : ''}
-          {min ? ` de ${min}+ jogadores` : ''} · conferidas no killboard oficial do Albion
-          <Tip text={LISTED_TIP} below />
+          {total.toLocaleString(LOCALE[lang])} {total === 1 ? t('batalha') : t('batalhas')}
+          {q ? t(' com "{q}"', { q }) : ''}
+          {min ? t(' de {n}+ jogadores', { n: min }) : ''} · {t('conferidas no killboard oficial do Albion')}
+          <Tip text={t(LISTED_TIP)} below />
         </p>
       </header>
       <div className="window">
@@ -56,58 +62,66 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
               <circle cx="10.5" cy="10.5" r="6.5" />
               <path d="m15.5 15.5 5 5" />
             </svg>
-            <input name="q" type="search" defaultValue={q} placeholder="Guilda, aliança ou jogador" aria-label="Buscar batalhas" />
+            <input
+              name="q"
+              type="search"
+              defaultValue={q}
+              placeholder={t('Guilda, aliança ou jogador')}
+              aria-label={t('Buscar batalhas')}
+            />
             {sort !== 'recent' ? <input type="hidden" name="ordem" value={sort} /> : null}
             {min ? <input type="hidden" name="min" value={min} /> : null}
           </form>
-          <nav className="seg" aria-label="Tamanho" title="Só batalhas com pelo menos este número de jogadores (dos dois lados)">
+          <nav className="seg" aria-label={t('Tamanho')} title={t('Só batalhas com pelo menos este número de jogadores (dos dois lados)')}>
             {SIZES.map((n) => (
               <Link key={n} href={link({ min: n })} className={n === min ? 'on' : undefined}>
-                {n ? `${n}+` : 'Todas'}
+                {n ? `${n}+` : t('Todas')}
               </Link>
             ))}
           </nav>
-          <nav className="seg" aria-label="Ordem">
+          <nav className="seg" aria-label={t('Ordem')}>
             {SORTS.map(([s, label]) => (
               <Link key={s} href={link({ ordem: s })} className={s === sort ? 'on' : undefined}>
-                {label}
+                {t(label)}
               </Link>
             ))}
           </nav>
         </div>
         {battles.length ? (
           <>
-            <BattleHeader />
+            <BattleHeader lang={lang} />
             {sort === 'recent' ? (
-              <BattleDays battles={battles} />
+              <BattleDays battles={battles} lang={lang} />
             ) : (
               <ol className="blist">
                 {battles.map((b, i) => (
-                  <BattleItem key={b.id} b={b} index={i} />
+                  <BattleItem key={b.id} b={b} index={i} lang={lang} />
                 ))}
               </ol>
             )}
           </>
         ) : (
           <div className="empty">
-            <b>Nenhuma batalha encontrada</b>
+            <b>{t('Nenhuma batalha encontrada')}</b>
             <p>
-              {q || min ? 'Tente outro nome ou tire o filtro de tamanho.' : 'Elas aparecem aqui quando alguém grava uma luta com o app.'}
+              {q || min
+                ? t('Tente outro nome ou tire o filtro de tamanho.')
+                : t('Elas aparecem aqui quando alguém grava uma luta com o app.')}
             </p>
             {q || min ? (
               <Link className="btn btn-dark btn-s" href="/batalhas">
-                Limpar filtros
+                {t('Limpar filtros')}
               </Link>
             ) : null}
           </div>
         )}
         {pages > 1 ? (
-          <nav className="pager" aria-label="Páginas">
-            {page > 0 ? <Link href={link({ p: page - 1 })}>← Anterior</Link> : <span />}
+          <nav className="pager" aria-label={t('Páginas')}>
+            {page > 0 ? <Link href={link({ p: page - 1 })}>{t('← Anterior')}</Link> : <span />}
             <span className="mono muted">
               {page + 1} / {pages}
             </span>
-            {more ? <Link href={link({ p: page + 1 })}>Próxima →</Link> : <span />}
+            {more ? <Link href={link({ p: page + 1 })}>{t('Próxima →')}</Link> : <span />}
           </nav>
         ) : null}
       </div>

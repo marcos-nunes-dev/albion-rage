@@ -4,10 +4,12 @@
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
 import type { BattleReport, PlayerReport, PublicBattleSummary } from '@ang/analysis'
+import { type Lang, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../../../components/visual'
 import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
+import { getLang } from '../../../../lib/i18n'
 import { AREAS, type AreaSlug } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { pickSide, sidesOf } from '../../../../lib/sides'
@@ -68,8 +70,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // the fonts load while the battle is read (the first preview of a server fetches them)
   const fonts = ogFonts()
   const url = new URL(request.url)
+  // the language in the address (link previews: crawlers send no cookie), else the reader's
+  const lang: Lang = parseLang(url.searchParams.get('lang')) ?? (await getLang())
+  const t = translator(lang)
   const id = await resolveBattleId((await params).id)
-  if (!id) return new Response('Batalha não encontrada.', { status: 404 })
+  if (!id) return new Response(t('Batalha não encontrada.'), { status: 404 })
   const asked = url.searchParams.get('aba')
   const tab = asked && asked in AREAS ? (asked as AreaSlug) : null
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
@@ -78,7 +83,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .select('cluster, start_at, summary, verified_at, report_at, sides')
     .eq('id', id)
     .maybeSingle()
-  if (!b) return new Response('Batalha não encontrada.', { status: 404 })
+  if (!b) return new Response(t('Batalha não encontrada.'), { status: 404 })
   // several sides recorded: the picture says whose reading it shows ("ours" in it is that side)
   const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))
   const fight = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao'))
@@ -94,28 +99,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const players = row.players ?? []
   const player = playerName ? players.find((p) => p.name.toLowerCase() === playerName.toLowerCase()) : undefined
 
-  let label: string | null = tab ? AREAS[tab].label : null
+  let label: string | null = tab ? t(AREAS[tab].label) : null
   let body: ReactNode
   if (player) {
-    label = 'Jogador'
-    body = <PlayerCard p={player} icon={await weaponIcon(player.weaponId)} />
-  } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} />
-  else if (tab === 'eventos' && row.falls?.length) body = <Falls falls={row.falls} />
+    label = t('Jogador')
+    body = <PlayerCard p={player} icon={await weaponIcon(player.weaponId)} t={t} lang={lang} />
+  } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
+  else if (tab === 'eventos' && row.falls?.length) body = <Falls falls={row.falls} t={t} />
   else if (tab === 'drops' && row.engagements)
-    body = <Drops phases={row.engagements.flatMap((e) => e.phases)} side={sideOfPlayers(players)} />
-  else if (tab === 'comps' && players.length) body = <Comps players={players} />
-  else if (tab === 'brawl' && players.length) body = <Brawl players={players} />
-  else body = <Guilds s={s} />
+    body = <Drops phases={row.engagements.flatMap((e) => e.phases)} side={sideOfPlayers(players)} t={t} />
+  else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
+  else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
+  else body = <Guilds s={s} t={t} />
 
   const names = s.guilds.slice(0, 2).map((g) => g.name)
-  const title = names.length ? names.join(' × ') : 'Batalha'
+  const title = names.length ? names.join(' × ') : t('Batalha')
   const facts = [
-    side && fight ? `Visão de ${side.label}` : null,
-    zoneLabel(row.cluster),
-    fmtDate(row.start_at),
+    side && fight ? t('Visão de {side}', { side: side.label }) : null,
+    zoneLabel(row.cluster, lang),
+    fmtDate(row.start_at, lang),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
-    `${s.players} jogadores`,
-    `${s.kills} abates`,
+    t('{n} jogadores', { n: s.players }),
+    t('{n} abates', { n: s.kills }),
   ].filter(Boolean)
 
   return new ImageResponse(
@@ -153,7 +158,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           ) : null}
         </div>
         <span style={{ display: 'flex', fontSize: 20, color: row.verified_at ? C.good : C.text3 }}>
-          {row.verified_at ? '✓ Confirmada no killboard' : 'Ainda não confirmada no killboard'}
+          {row.verified_at ? t('✓ Confirmada no killboard') : t('Ainda não confirmada no killboard')}
         </span>
       </div>
       <div
@@ -195,13 +200,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
-const short = (n: number) =>
+type T = ReturnType<typeof translator>
+/** "12,3k" (Portuguese) / "12.3k" (English). */
+const short = (n: number, lang: Lang = 'pt') =>
   n >= 1_000_000
-    ? `${(n / 1_000_000).toFixed(1).replace('.', ',')}M`
+    ? `${(n / 1_000_000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}M`
     : n >= 10_000
       ? `${Math.round(n / 1000)}k`
       : n >= 1000
-        ? `${(n / 1000).toFixed(1).replace('.', ',')}k`
+        ? `${(n / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}k`
         : String(Math.round(n))
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`
 
@@ -254,10 +261,10 @@ function Table({ head, rows }: { head: string[]; rows: { key: string; cells: Rea
   )
 }
 
-function Guilds({ s }: { s: PublicBattleSummary }) {
+function Guilds({ s, t }: { s: PublicBattleSummary; t: T }) {
   return (
     <Table
-      head={['Guilda', 'Jogadores', 'Abates', 'Mortes']}
+      head={[t('Guilda'), t('Jogadores'), t('Abates'), t('Mortes')]}
       rows={s.guilds.slice(0, 6).map((g) => ({
         key: g.name,
         cells: [clip(g.name, 30), g.players, g.kills, g.deaths],
@@ -267,11 +274,11 @@ function Guilds({ s }: { s: PublicBattleSummary }) {
   )
 }
 
-function TopPlayers({ players }: { players: PlayerReport[] }) {
+function TopPlayers({ players, t, lang }: { players: PlayerReport[]; t: T; lang: Lang }) {
   const top = [...players].sort((a, b) => b.metrics.damageToPlayers - a.metrics.damageToPlayers).slice(0, 6)
   return (
     <Table
-      head={['Jogador · maior dano', 'Dano', 'Cura', 'Abates', 'Mortes']}
+      head={[t('Jogador · maior dano'), t('Dano'), t('Cura'), t('Abates'), t('Mortes')]}
       rows={top.map((p) => ({
         key: p.name,
         cells: [
@@ -279,8 +286,8 @@ function TopPlayers({ players }: { players: PlayerReport[] }) {
             <span style={{ display: 'flex' }}>{clip(p.name, 18)}</span>
             <span style={{ display: 'flex', fontSize: 19, color: C.text3 }}>{clip(p.guild, 18)}</span>
           </span>,
-          short(p.metrics.damageToPlayers),
-          short(p.metrics.healing),
+          short(p.metrics.damageToPlayers, lang),
+          short(p.metrics.healing, lang),
           p.metrics.kills,
           p.metrics.deaths,
         ],
@@ -315,15 +322,15 @@ function weaponIcon(weaponId: string | null | undefined): Promise<string | null>
 /** Icons already fetched, by weapon (the same weapons show up in preview after preview). */
 const icons = new Map<string, Promise<string | null>>()
 
-function PlayerCard({ p, icon }: { p: PlayerReport; icon: string | null }) {
+function PlayerCard({ p, icon, t, lang }: { p: PlayerReport; icon: string | null; t: T; lang: Lang }) {
   const m = p.metrics
   const tiles: [string, string, string][] = [
-    ['Dano causado', short(m.damageToPlayers), C.gold],
-    ['Cura', short(m.healing), C.good],
-    ['Dano recebido', short(m.damageTaken), C.text],
-    ['Abates', String(m.kills), C.good],
-    ['Mortes', String(m.deaths), C.bad],
-    ['CC aplicado', `${Math.round(m.ccTotalSeconds)} s`, C.blue],
+    [t('Dano causado'), short(m.damageToPlayers, lang), C.gold],
+    [t('Cura'), short(m.healing, lang), C.good],
+    [t('Dano recebido'), short(m.damageTaken, lang), C.text],
+    [t('Abates'), String(m.kills), C.good],
+    [t('Mortes'), String(m.deaths), C.bad],
+    [t('CC aplicado'), `${Math.round(m.ccTotalSeconds)} s`, C.blue],
   ]
   return (
     <div style={{ display: 'flex', width: '100%', gap: 34, alignItems: 'center' }}>
@@ -334,12 +341,14 @@ function PlayerCard({ p, icon }: { p: PlayerReport; icon: string | null }) {
         ) : (
           <div style={{ display: 'flex', width: 170, height: 170, borderRadius: 20, background: C.bg }} />
         )}
-        <span style={{ display: 'flex', marginTop: 6, fontSize: 20, color: C.text2 }}>{clip(p.weapon ?? p.weaponRole ?? '', 22)}</span>
+        <span style={{ display: 'flex', marginTop: 6, fontSize: 20, color: C.text2 }}>
+          {clip(p.weapon ?? (p.weaponRole ? t(p.weaponRole) : ''), 22)}
+        </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
         <span style={{ display: 'flex', fontFamily: 'Saira', fontWeight: 700, fontSize: 50, lineHeight: 1 }}>{clip(p.name, 22)}</span>
         <span style={{ display: 'flex', marginTop: 8, fontSize: 24, color: C.text2 }}>
-          {[p.guild, p.alliance && `[${p.alliance}]`, p.weaponRole].filter(Boolean).join('  ·  ')}
+          {[p.guild, p.alliance && `[${p.alliance}]`, p.weaponRole && t(p.weaponRole)].filter(Boolean).join('  ·  ')}
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 20 }}>
           {tiles.map(([k, v, color]) => (
@@ -357,7 +366,7 @@ function PlayerCard({ p, icon }: { p: PlayerReport; icon: string | null }) {
   )
 }
 
-function Falls({ falls }: { falls: Fall[] }) {
+function Falls({ falls, t }: { falls: Fall[]; t: T }) {
   const deaths = falls.filter((f) => f.type === 'death')
   const ourDeaths = deaths.filter((f) => f.ours).length
   const ourKills = deaths.length - ourDeaths
@@ -367,12 +376,12 @@ function Falls({ falls }: { falls: Fall[] }) {
   return (
     <div style={{ display: 'flex', width: '100%', gap: 36 }}>
       <div style={{ display: 'flex', flexDirection: 'column', width: 250, gap: 14, justifyContent: 'center' }}>
-        <Big label={side ? `Abates · ${clip(side, 14)}` : 'Abates'} value={ourKills} color={C.good} />
-        <Big label={side ? `Mortes · ${clip(side, 14)}` : 'Mortes'} value={ourDeaths} color={C.bad} />
+        <Big label={side ? `${t('Abates')} · ${clip(side, 14)}` : t('Abates')} value={ourKills} color={C.good} />
+        <Big label={side ? `${t('Mortes')} · ${clip(side, 14)}` : t('Mortes')} value={ourDeaths} color={C.bad} />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
         <span style={{ display: 'flex', fontSize: 17, fontWeight: 700, letterSpacing: 1.5, color: C.text3, paddingBottom: 8 }}>
-          AS PRIMEIRAS MORTES
+          {t('AS PRIMEIRAS MORTES')}
         </span>
         {recent.map((f) => (
           <div
@@ -382,7 +391,9 @@ function Falls({ falls }: { falls: Fall[] }) {
             <span style={{ display: 'flex', width: 70, color: C.text3, fontSize: 20 }}>{clock(f.offsetMs)}</span>
             <span style={{ display: 'flex', color: f.ours ? C.bad : C.good, fontWeight: 700 }}>{clip(f.victim, 18)}</span>
             <span style={{ display: 'flex', color: C.text3, fontSize: 19 }}>{clip(f.victimGuild, 16)}</span>
-            {f.by ? <span style={{ display: 'flex', color: C.text2, fontSize: 21 }}>{`por ${clip(f.by, 18)}`}</span> : null}
+            {f.by ? (
+              <span style={{ display: 'flex', color: C.text2, fontSize: 21 }}>{t('por {name}', { name: clip(f.by, 18) })}</span>
+            ) : null}
           </div>
         ))}
       </div>
@@ -409,19 +420,19 @@ function mostCommon(values: string[]): string | null {
 /** The guild of the side that recorded (its friendly players' most common guild). */
 const sideOfPlayers = (players: PlayerReport[]) => mostCommon(players.filter((p) => p.friendly).map((p) => p.guild))
 
-function Drops({ phases, side }: { phases: Phase[]; side: string | null }) {
+function Drops({ phases, side, t }: { phases: Phase[]; side: string | null; t: T }) {
   const attacks = phases.filter((p) => p.kind === 'attack' && p.attack)
   const good = attacks.reduce((n, p) => n + (p.attack?.good ?? 0), 0)
   const graded = attacks.reduce((n, p) => n + (p.attack?.graded ?? 0), 0)
   const kills = attacks.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0)
   const count = (kind: Phase['kind']) => phases.filter((p) => p.kind === kind).length
   const tiles: [string, ReactNode, string][] = [
-    [side ? `Drops · ${clip(side, 16)}` : 'Drops', attacks.length, C.text],
-    ['Acerto nos drops', graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold],
-    ['Abates até 5 s depois', kills, C.good],
-    ['Defesas', count('defense'), C.blue],
-    ['Contra-drops', count('counter'), C.text],
-    ['Trocas', count('trade'), C.text],
+    [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), attacks.length, C.text],
+    [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold],
+    [t('Abates até 5 s depois'), kills, C.good],
+    [t('Defesas'), count('defense'), C.blue],
+    [t('Contra-drops'), count('counter'), C.text],
+    [t('Trocas'), count('trade'), C.text],
   ]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', justifyContent: 'center' }}>
@@ -437,19 +448,19 @@ function Drops({ phases, side }: { phases: Phase[]; side: string | null }) {
 }
 
 /** Per guild (the biggest four): how many of each weapon role. */
-function Comps({ players }: { players: PlayerReport[] }) {
+function Comps({ players, t }: { players: PlayerReport[]; t: T }) {
   const roles = ['Tanque / engage', 'Suporte', 'Cura', 'Dano'] as const
   const guilds = new Map<string, Record<string, number>>()
   for (const p of players) {
-    const g = guilds.get(p.guild || '(sem guilda)') ?? {}
+    const g = guilds.get(p.guild || t('(sem guilda)')) ?? {}
     g[p.weaponRole ?? 'Dano'] = (g[p.weaponRole ?? 'Dano'] ?? 0) + 1
     g.total = (g.total ?? 0) + 1
-    guilds.set(p.guild || '(sem guilda)', g)
+    guilds.set(p.guild || t('(sem guilda)'), g)
   }
   const top = [...guilds].sort((a, b) => (b[1].total ?? 0) - (a[1].total ?? 0)).slice(0, 5)
   return (
     <Table
-      head={['Guilda', 'Tanques', 'Suportes', 'Curas', 'Dano']}
+      head={[t('Guilda'), t('Tanques'), t('Suportes'), t('Curas'), t('Dano')]}
       rows={top.map(([name, g]) => ({
         key: name,
         cells: [clip(name, 26), ...roles.map((r) => g[r] ?? 0)],
@@ -460,10 +471,10 @@ function Comps({ players }: { players: PlayerReport[] }) {
 }
 
 /** Per guild (the biggest five): damage dealt, healing, damage taken. */
-function Brawl({ players }: { players: PlayerReport[] }) {
+function Brawl({ players, t, lang }: { players: PlayerReport[]; t: T; lang: Lang }) {
   const guilds = new Map<string, { n: number; dmg: number; heal: number; taken: number }>()
   for (const p of players) {
-    const key = p.guild || '(sem guilda)'
+    const key = p.guild || t('(sem guilda)')
     const g = guilds.get(key) ?? { n: 0, dmg: 0, heal: 0, taken: 0 }
     g.n++
     g.dmg += p.metrics.damageToPlayers
@@ -474,10 +485,10 @@ function Brawl({ players }: { players: PlayerReport[] }) {
   const top = [...guilds].sort((a, b) => b[1].n - a[1].n).slice(0, 5)
   return (
     <Table
-      head={['Guilda', 'Dano', 'Cura', 'Recebido']}
+      head={[t('Guilda'), t('Dano'), t('Cura'), t('Recebido')]}
       rows={top.map(([name, g]) => ({
         key: name,
-        cells: [clip(name, 28), short(g.dmg), short(g.heal), short(g.taken)],
+        cells: [clip(name, 28), short(g.dmg, lang), short(g.heal, lang), short(g.taken, lang)],
         colors: [undefined, C.gold, C.good, C.bad],
       }))}
     />
