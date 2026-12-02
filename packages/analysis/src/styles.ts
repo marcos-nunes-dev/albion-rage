@@ -272,7 +272,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     if (!c || !t || c.friendly || t.friendly || !targetIndex.has(t.name) || !inFight(h.t)) continue
     const key = `${slice(h.t)}|${targetIndex.get(t.name)}`
     const cell = healedCells.get(key) ?? [slice(h.t), targetIndex.get(t.name) as number, 0]
-    cell[2] = (cell[2] as number) + effectiveHeal(h, maxHp)
+    cell[2] = (cell[2] as number) + effectiveHeal(h)
     healedCells.set(key, cell)
   }
   const healed = [...healedCells.values()]

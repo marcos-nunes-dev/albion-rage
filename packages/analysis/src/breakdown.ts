@@ -475,7 +475,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         autoAttack.hits++
       }
     } else if (h.change > 0) {
-      const effective = effectiveHeal(h, ctx.maxHp)
+      const effective = effectiveHeal(h)
       totals.healing += effective
       totals.overheal += h.change - effective
       if (target === p) totals.selfHealing += effective

@@ -51,6 +51,8 @@ export type Hit = MergedEvent &
     targetEntity: Entity | null
     spellInfo: Spell
     origin: string
+    /** A heal: the health it really gave back (the rest was overheal). 0 for damage. */
+    healed: number
   }
 
 export type Cast = MergedEvent &
@@ -105,6 +107,17 @@ export interface World {
   boosts: Map<string, CooldownBoost[]>
 }
 
+/**
+ * What a heal of `change` really gave back: how much the target's health rose since its last known
+ * value. Its health unknown so far: all of it, unless it now sits at its known maximum (a player at
+ * full health being healed, the usual case of someone first seen that way).
+ */
+export function healedBy(change: number, now: number | null, before: number | undefined, max: number | undefined): number {
+  if (now == null) return change
+  if (before == null) return max != null && now >= max ? 0 : change
+  return Math.max(0, Math.min(change, now - before))
+}
+
 const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category: '' }
 
 export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
@@ -112,6 +125,10 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const entities = new Map<number, Entity>()
   const parties: { names: string[]; seenBy: number[] }[] = []
   const hits: Hit[] = []
+  // Each object's health as last reported (hit points updates and every hit's new health), so a heal
+  // counts only what it really gave back: the game reports the heal's full size even at full health.
+  const health = new Map<number, number>()
+  const maxHealth = new Map<number, number>()
   const casts: Cast[] = []
   const pushes: Push[] = []
   const marks: Mark[] = []
@@ -255,11 +272,17 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         }
         break
       }
+      case 'hitPoints':
+        health.set(e.objectId, e.current)
+        maxHealth.set(e.objectId, e.max)
+        break
       case 'health': {
         const causerEntity = resolve(e.causer)
         const targetEntity = resolve(e.target)
         const spellInfo = e.spell > 0 ? gd.spell(e.spell) : AUTO_ATTACK
-        hits.push({ ...e, causerEntity, targetEntity, spellInfo, origin: EFFECT_ORIGIN[e.effectOrigin ?? -1] ?? '?' })
+        const healed = e.change > 0 ? healedBy(e.change, e.newHealth, health.get(e.target), maxHealth.get(e.target)) : 0
+        if (e.newHealth != null) health.set(e.target, e.newHealth)
+        hits.push({ ...e, causerEntity, targetEntity, spellInfo, origin: EFFECT_ORIGIN[e.effectOrigin ?? -1] ?? '?', healed })
         touch(causerEntity, e.t)
         touch(targetEntity, e.t)
         break

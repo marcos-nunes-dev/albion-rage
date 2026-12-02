@@ -5,7 +5,7 @@
 import type { GameData } from '@ang/game-data'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
-import { between, effectiveHeal, inFamily, maxHpOf } from './util'
+import { between, effectiveHeal, inFamily } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -65,7 +65,6 @@ export function defenseHelp(
   victims: Set<string>,
 ): DefenseHelp {
   const from = burst.start - 1000
-  const maxHp = maxHpOf(world)
   const roots = new Map<Player, string[]>()
   // a skill's effects arrive under child spells (HOLYORB_EFFECT…): name them by the loadout spell
   const rootOf = (p: Player, spell: string) => {
@@ -163,7 +162,7 @@ export function defenseHelp(
     const healer = ally(h.causerEntity)
     const target = ally(h.targetEntity)
     if (!healer || !target || healer === target || !victims.has(target.name)) continue
-    const done = effectiveHeal(h, maxHp)
+    const done = effectiveHeal(h)
     const entry = helper(healer)
     entry.healing += done
     entry.overheal += h.change - done
