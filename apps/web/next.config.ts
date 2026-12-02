@@ -16,6 +16,18 @@ const config: NextConfig = {
   typescript: { ignoreBuildErrors: true },
   // Development: the app talks to the local Supabase on 127.0.0.1.
   allowedDevOrigins: ['127.0.0.1'],
+  // One address for the site: www.albionrage.com goes to albionrage.com (the old Railway address keeps
+  // working as it is: installed apps and shared links point at it)
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.albionrage.com' }],
+        destination: 'https://albionrage.com/:path*',
+        permanent: true,
+      },
+    ]
+  },
   // Basic hardening for every page (the reports add their own strict Content-Security-Policy).
   async headers() {
     return [
