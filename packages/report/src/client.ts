@@ -1762,6 +1762,10 @@ export const CLIENT_JS = String.raw`
     const p = personOf(battle, name);
     return p && p.weaponId ? img('item', p.weaponId, size) : '<i class="tc-noicon" style="width:' + size + 'px;height:' + size + 'px"></i>';
   };
+  // who hit an enemy: a big fight puts 30+ names on one line; the first few, the rest on hover
+  const CHIPS_SHOWN = 8;
+  const chipsOf = (battle, names) => names.slice(0, CHIPS_SHOWN).map((x) => '<span class="who-chip" title="' + h(x) + '">' + personIcon(battle, x, 18) + h(x) + '</span>').join('')
+    + (names.length > CHIPS_SHOWN ? '<span class="who-chip more" title="' + h(names.slice(CHIPS_SHOWN).join(', ')) + '">+' + (names.length - CHIPS_SHOWN) + '</span>' : '');
   /** One side of a card: its players, most first. side: 'ours' | 'theirs' | 'neutral'. */
   function cardList(battle, title, side, map, fmt, max) {
     const list = [...map].filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]);
@@ -1959,7 +1963,7 @@ export const CLIENT_JS = String.raw`
       const tg = B.targets[n[0]] || {};
       return '<tr><td class="mono">' + h(timeOf(battle, n[1])) + '</td><td>' + personCell(battle, tg.name || '?', ARMOR_DOT(tg.armor)) + '</td><td class="num">' + n[2] + '%</td>'
         + '<td>' + (n[3] ? '<span class="t-good">morreu</span>' : '<span class="t-warn">curado de volta</span>') + '</td>'
-        + '<td><span class="who-chips">' + n.slice(4).map((a) => '<span class="who-chip" title="' + h(B.allies[a] || '?') + '">' + personIcon(battle, B.allies[a] || '?', 18) + h(B.allies[a] || '?') + '</span>').join('') + '</span></td></tr>';
+        + '<td><span class="who-chips">' + chipsOf(battle, n.slice(4).map((a) => B.allies[a] || '?')) + '</span></td></tr>';
     }).join('');
     const nearPanel = '<div class="panel"><div class="panel-head"><h2>Quase-abates' + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, 'inimigo levado', 'inimigos levados') + ' abaixo de 30% · ' + died + ' morreram · ' + (x.near.length - died) + ' curados de volta</p></div>'
       + (nearRows ? '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Quando</th><th>Inimigo</th><th class="num">Menor vida</th><th>Resultado</th><th>Quem bateu (10 s antes)</th></tr></thead><tbody>' + nearRows + '</tbody></table></div>' : '<p class="dim">Nenhum inimigo levado abaixo de 30% neste trecho.</p>') + '</div>';

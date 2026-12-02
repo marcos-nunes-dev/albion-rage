@@ -141,7 +141,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
   out.push('### Guildas')
   out.push(
     table(
-      ['Guilda', 'Aliança', 'Lado', 'Jogadores', 'Dano', 'Cura', 'Abates', 'Mortes'],
+      ['Guilda', 'Aliança', 'Lado', 'Jogadores', 'Dano', 'Cura', 'Abates', 'Mortes', 'Vista'],
       [...guilds]
         .sort((x, y) => y[1].length - x[1].length)
         .map(([g, list]) => [
@@ -153,8 +153,12 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
           k(sum(list, (p) => p.metrics.healing)),
           kills(list),
           deaths(list),
+          `${Math.round((sum(list, (p) => p.metrics.coverage) / list.length) * 100)}%`,
         ]),
     ),
+  )
+  out.push(
+    '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.',
   )
 
   // players
