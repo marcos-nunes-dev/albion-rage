@@ -6,11 +6,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { recordPcap, serializeSegment } from '@ang/albion'
+import type { BattleReport } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
+import { readReportFile } from '@ang/server/reports'
 import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { buildSimFightCaptures, SIM_CALLER } from '../../cli/src/sim/zvz-fight'
-import { runOnce } from '../src/analyze'
+import { runOnce, storedSessionReport } from '../src/analyze'
 import { rebuildBattles } from '../src/battle-report'
 import { refreshAfterDeletes } from '../src/battles'
 import { loadComps } from '../src/comps'
@@ -95,8 +97,9 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     for (const id of [a, b, c]) expect(outcomes.find((o) => o.sessionId === id)).toMatchObject({ error: null, publicBattles: 1 })
 
     const phases = async (id: string) => {
-      const { data } = await db.from('reports').select('report').eq('session_id', id).single()
-      return data?.report.battles[0].engagements.flatMap((e: { phases: unknown[] }) => e.phases) as { kind: string; confidence: string }[]
+      // the report is in storage now (report_stored), not in the row
+      const row = await storedSessionReport(db, id)
+      return row?.report?.battles[0]?.engagements.flatMap((e) => e.phases) as unknown as { kind: string; confidence: string }[]
     }
     // A: the caller's calls confirm 4 drops; B: same fight, no calls of its own (A's never leak into B)
     expect((await phases(a)).filter((p) => p.confidence === 'confirmed')).toHaveLength(4)
@@ -129,13 +132,15 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     // one report for the battle: A and B analyzed together (C is protected and stays out)
     const rebuilt = await rebuildBattles(db, gd, loadComps(), [...battles])
     expect(rebuilt.find((r) => r.battleId === [...battles][0])).toMatchObject({ error: null })
-    const { data: one } = await db
+    const { data: row } = await db
       .from('battles')
-      .select('report')
+      .select('report, report_stored')
       .eq('id', [...battles][0] as string)
       .single()
-    expect(one?.report.battles).toHaveLength(1)
-    const merged = one?.report.battles[0].engagements.flatMap((e: { phases: { confidence: string }[] }) => e.phases)
+    expect(row).toMatchObject({ report: null, report_stored: true })
+    const one = { report: await readReportFile<BattleReport>(db, 'battles', [...battles][0] as string) }
+    expect(one.report?.battles).toHaveLength(1)
+    const merged = one.report?.battles[0]?.engagements.flatMap((e) => e.phases) ?? []
     // the caller's calls from session A confirm the drops in the battle's report too
     expect(merged.filter((p: { confidence: string }) => p.confidence === 'confirmed').length).toBeGreaterThanOrEqual(4)
 

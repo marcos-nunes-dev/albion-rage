@@ -32,19 +32,28 @@ export async function forgetPassword(sessionId: string): Promise<void> {
 }
 
 /** The report of a session: public ones directly, protected ones with the saved password. */
+/** The report files are read on the server only (stored-reports.ts), loaded when needed. */
+const sessionReportFile = async (id: string) => (await import('./stored-reports')).sessionReportFile(id)
+
 export async function sessionReport(sessionId: string): Promise<{ report: unknown; canDelete: boolean; locked: boolean } | null> {
   const db = publicClient()
   const { data: session } = await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle()
   if (!session) return null
   if (!session.protected) {
-    const { data } = await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()
-    return data?.report ? { report: data.report, canDelete: false, locked: false } : null
+    const { data } = await db.from('reports').select('report_stored').eq('session_id', sessionId).maybeSingle()
+    if (!data) return null
+    const report = data.report_stored
+      ? await sessionReportFile(sessionId)
+      : (await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()).data?.report
+    return report ? { report, canDelete: false, locked: false } : null
   }
   const password = await savedPassword(sessionId)
   if (!password) return { report: null, canDelete: false, locked: true }
   const { data, error } = await db.rpc('unlock_report', { p_session: sessionId, p_password: password })
   const row = (data as { report: unknown; can_delete: boolean; ok: boolean }[] | null)?.[0]
   if (error || !row?.ok) return { report: null, canDelete: false, locked: true }
-  // right password, analysis still running: "in preparation", not the password form again
-  return row.report ? { report: row.report, canDelete: row.can_delete, locked: false } : null
+  // right password: the report (its file, for the newer ones); analysis still running: "in
+  // preparation", not the password form again
+  const report = row.report ?? (await sessionReportFile(sessionId))
+  return report ? { report, canDelete: row.can_delete, locked: false } : null
 }

@@ -8,8 +8,9 @@
 import type { RecordingSegment } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
+import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadSegments, sessionComp } from './analyze'
+import { loadSegments, sessionComp, storedSessionReport } from './analyze'
 import { battleFights, type FightLine } from './battles'
 import { compFor } from './comps'
 import { tracked } from './ops'
@@ -127,7 +128,14 @@ export async function buildBattleReport(
       // only protected/deleted sessions: no public report
       await db
         .from('battles')
-        .update({ report: null, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
+        .update({
+          report: null,
+          report_stored: false,
+          report_error: null,
+          report_version: ANALYSIS_VERSION,
+          report_at: new Date().toISOString(),
+          attempts: 0,
+        })
         .eq('id', battleId)
       return outcome
     }
@@ -136,20 +144,10 @@ export async function buildBattleReport(
     // recordings, comp and calls. Copied instead of downloading and analyzing everything again.
     const only = open.length === 1 ? (open[0] as LinkedSession) : null
     if (only && Number.isInteger(only.index)) {
-      const { data: own, error: ownError } = await db
-        .from('reports')
-        .select(
-          `analysis_version, format:report->format, version:report->version, gameDataVersion:report->gameDataVersion, comp:report->comp, spellNames:report->spellNames, fight:report->battles->${only.index}`,
-        )
-        .eq('session_id', only.id)
-        .maybeSingle()
-      if (ownError) throw new Error(ownError.message)
-      const o = own as unknown as
-        | (Omit<BattleReport, 'battles'> & { analysis_version: string; fight: BattleReport['battles'][number] | null })
-        | null
-      if (o?.fight && o.analysis_version === ANALYSIS_VERSION) {
-        const { analysis_version: _version, fight, ...head } = o
-        await saveReport(db, battleId, { ...head, battles: [fight] })
+      const own = await storedSessionReport(db, only.id)
+      const fight = own?.report?.battles[only.index]
+      if (own?.report && fight && own.analysis_version === ANALYSIS_VERSION) {
+        await saveReport(db, battleId, { ...own.report, battles: [fight] })
         outcome.sessions = 1
         outcome.recordings = only.recordings
         outcome.copied = true
@@ -239,9 +237,18 @@ export async function buildBattleReport(
 
 /** The battle's report, written (a failed write throws: the rebuild is retried, never taken as done). */
 async function saveReport(db: SupabaseClient, battleId: string, report: BattleReport): Promise<void> {
+  // the report goes to storage, gzipped; the row keeps what the site and the queues check
+  await saveReportFile(db, 'battles', battleId, report)
   const { error } = await db
     .from('battles')
-    .update({ report, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
+    .update({
+      report: null,
+      report_stored: true,
+      report_error: null,
+      report_version: ANALYSIS_VERSION,
+      report_at: new Date().toISOString(),
+      attempts: 0,
+    })
     .eq('id', battleId)
   if (error) throw new Error(error.message)
 }

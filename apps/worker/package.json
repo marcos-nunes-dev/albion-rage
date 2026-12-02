@@ -13,6 +13,7 @@
     "@ang/albion": "workspace:*",
     "@ang/analysis": "workspace:*",
     "@ang/game-data": "workspace:*",
+    "@ang/server": "workspace:*",
     "@supabase/supabase-js": "^2.119.2"
   },
   "license": "GPL-3.0-only"
