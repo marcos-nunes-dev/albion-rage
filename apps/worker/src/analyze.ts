@@ -9,7 +9,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { parseSegment, type RecordingSegment } from '@ang/albion'
+import { lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
 import {
   ANALYSIS_VERSION,
   analyzeBattles,
@@ -403,26 +403,8 @@ function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; 
  */
 export const FULL_EVENTS = 3_000_000
 
-/** What a recorder alone knows (its own moves, skills, cooldowns, identity, clock) and the falls. */
-const LIGHT_TYPES = new Set([
-  'selfMove',
-  'selfCast',
-  'cooldown',
-  'join',
-  'cluster',
-  'gameServer',
-  'signal',
-  'timeSync',
-  'character',
-  'equipment',
-  'party',
-  'death',
-  'kill',
-  'knockdown',
-])
-export function lighten(segment: RecordingSegment): RecordingSegment {
-  return { ...segment, events: segment.events.filter((e) => LIGHT_TYPES.has(e.type)), raw: [] }
-}
+/** The light copy of a recording (@ang/albion's lightSegment): what only its own recorder has. */
+export const lighten = lightSegment
 
 /** What a file sees of its fight: each character on screen, minute by minute, on its map. */
 export function coverageUnits(segment: RecordingSegment): Set<string> {

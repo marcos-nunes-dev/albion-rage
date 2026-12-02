@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileS
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
+import { LIGHT_EVENT_TYPES } from '@ang/albion'
 import type { UploadInput } from '@ang/server'
 
 export interface PendingUpload {
@@ -23,6 +24,8 @@ export interface PendingUpload {
   failed?: string
   /** Failed sends of this version of the file for another reason (too big, quota, server error). */
   attempts?: number
+  /** Sent whole or light (the server's call for this fight, kept for the file's later versions). */
+  mode?: 'full' | 'light'
 }
 
 const SUFFIX = '.upload.json'
@@ -79,6 +82,22 @@ export async function withoutRaw(bytes: Buffer): Promise<Buffer> {
   return gzipAsync(Buffer.from(kept, 'utf8'))
 }
 
+/** The light copy sent by a recorder past a fight's first few: what only it has (lightSegment's events). */
+export async function lightCopy(bytes: Buffer): Promise<Buffer> {
+  const zipped = bytes[0] === 0x1f && bytes[1] === 0x8b
+  const text = (zipped ? await gunzipAsync(bytes) : bytes).toString('utf8')
+  const kept = text.split('\n').filter((line) => {
+    if (line.startsWith('{"meta":')) return true
+    if (!line.startsWith('{"e":')) return false
+    try {
+      return LIGHT_EVENT_TYPES.has((JSON.parse(line) as { e: { type: string } }).e.type)
+    } catch {
+      return false
+    }
+  })
+  return gzipAsync(Buffer.from(`${kept.join('\n')}\n`, 'utf8'))
+}
+
 export interface UploadStatus {
   pending: number
   uploading: boolean
@@ -94,6 +113,8 @@ export class Uploader {
     private readonly baseDir: string,
     private readonly send: (u: Omit<UploadInput, 'userId'>) => Promise<unknown>,
     private readonly onChange: () => void,
+    /** Whole or light for a file's stretch of a fight (the server decides); absent: whole. */
+    private readonly modeOf?: (p: PendingUpload) => Promise<'full' | 'light'>,
   ) {
     this.refresh()
   }
@@ -120,17 +141,22 @@ export class Uploader {
         if (!p) continue
         const startedAt = Date.now()
         try {
+          // the server's call, once per file: the first recorders of a fight send it whole, the others
+          // what only they have (the whole file stays here); unknown (offline, old server): whole
+          const mode = p.mode ?? (this.modeOf ? await this.modeOf(p).catch(() => 'full' as const) : 'full')
+          if (!p.mode) writePending(file, { ...(readPending(file) ?? p), mode })
+          const bytes = readFileSync(file)
           await this.send({
             character: p.character,
             guild: p.guild,
             sessionId: p.sessionId,
             fileName: p.fileName,
-            bytes: await withoutRaw(readFileSync(file)),
+            bytes: mode === 'light' ? await lightCopy(bytes) : await withoutRaw(bytes),
             server: p.server,
             cluster: p.cluster,
             start: p.start,
             end: p.end,
-            meta: p.meta,
+            meta: mode === 'light' ? { ...p.meta, light: true } : p.meta,
           })
         } catch (error) {
           const code = (error as { code?: string }).code

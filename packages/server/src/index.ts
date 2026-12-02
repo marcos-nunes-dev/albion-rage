@@ -267,6 +267,25 @@ export async function uploadRecording(db: SupabaseClient, u: UploadInput): Promi
   return path
 }
 
+/**
+ * Whether this stretch of a fight goes up whole or light: the first accounts of a fight send it whole,
+ * the rest only what they alone have (upload_mode). Anything unexpected: whole, as before.
+ */
+export async function uploadMode(
+  db: SupabaseClient,
+  u: Pick<UploadInput, 'sessionId' | 'server' | 'cluster' | 'start' | 'end'>,
+): Promise<'full' | 'light'> {
+  const { data, error } = await db.rpc('upload_mode', {
+    p_session: u.sessionId,
+    p_server: u.server,
+    p_cluster: u.cluster,
+    p_start: new Date(u.start).toISOString(),
+    p_end: new Date(u.end).toISOString(),
+  })
+  if (error) fail(error)
+  return data === 'light' ? 'light' : 'full'
+}
+
 // --- app versions -------------------------------------------------------------------------------------
 
 export interface AppVersion {
