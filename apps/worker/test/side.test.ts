@@ -40,6 +40,7 @@ describe('side names and keys', () => {
   it('two sides never share a name or a key', () => {
     expect(uniqueLabels(['Sem guilda', 'CURE', 'Sem guilda'])).toEqual(['Sem guilda', 'CURE', 'Sem guilda (2)'])
     const taken = new Set<string>()
+    expect(sideKey('S L I C E D', new Set())).toBe('sliced')
     expect(['CURE + TIMBA', 'Sem guilda', 'Sem guilda (2)', 'Ação', '天下', '天下 (2)'].map((l) => sideKey(l, taken))).toEqual([
       'cure-timba',
       'sem-guilda',
