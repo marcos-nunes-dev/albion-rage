@@ -1508,20 +1508,29 @@ export const CLIENT_JS = String.raw`
   }
 
   // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
+  // the ones most in the fight first (damage dealt and taken against the other side, healing; html.ts alliancesOf)
   function alliancesOf(list) {
-    const groups = new Map();
+    const groups = new Map(), weight = new Map();
     for (const p of list) {
       const guilds = groups.get(p.alliance || '') || new Map();
       guilds.set(p.guild || '(sem guilda)', (guilds.get(p.guild || '(sem guilda)') || 0) + 1);
       groups.set(p.alliance || '', guilds);
+      const m = p.m || p.metrics || {};
+      weight.set(p.alliance || '', (weight.get(p.alliance || '') || 0) + (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0));
     }
-    return [...groups].map((g) => ({ alliance: g[0], players: [...g[1].values()].reduce((a, b) => a + b, 0), guilds: [...g[1]].sort((a, b) => b[1] - a[1]) }))
-      .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.players - a.players);
+    return [...groups].map((g) => ({ alliance: g[0], players: [...g[1].values()].reduce((a, b) => a + b, 0), weight: weight.get(g[0]) || 0, guilds: [...g[1]].sort((a, b) => b[1] - a[1]) }))
+      .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players);
   }
+  // an alliance with less than this share of its side's fighting is a third party: not in the side's name
+  const NAME_SHARE = 0.05;
+  const fought = (alliances) => {
+    const total = alliances.reduce((n, a) => n + a.weight, 0);
+    return alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE));
+  };
   const GUILDS_SHOWN = 4;
   function team(list, label, cls) {
     const alliances = alliancesOf(list);
-    const named = alliances.filter((a) => a.alliance);
+    const named = fought(alliances);
     const title = named.length ? named.map((a) => a.alliance) : (alliances[0] ? alliances[0].guilds.map((g) => g[0]) : []);
     const shown = title.slice(0, 3);
     const groups = alliances.map((a) => '<span class="ally">' + (a.alliance ? '<b>' + h(a.alliance) + '</b>' : '<b class="dim">sem aliança</b>')
@@ -1538,7 +1547,7 @@ export const CLIENT_JS = String.raw`
   // the short name of a side: its alliances (else its biggest guild), for the folded bar
   function sideName(list) {
     const alliances = alliancesOf(list);
-    const named = alliances.filter((a) => a.alliance).map((a) => a.alliance);
+    const named = fought(alliances).map((a) => a.alliance);
     const names = named.length ? named : (alliances[0] ? [alliances[0].guilds[0][0]] : ['—']);
     return h(names.slice(0, 2).join(' · ')) + (names.length > 2 ? ' +' + (names.length - 2) : '');
   }
