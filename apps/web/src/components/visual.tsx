@@ -1,6 +1,6 @@
 // The listing's pieces: a zone's map thumbnail, one battle row, the day groups.
 
-import { type Lang, t } from '@ang/i18n'
+import { guildLabel, type Lang, t } from '@ang/i18n'
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
@@ -66,7 +66,7 @@ export function BattleItem({ b, index = 0, clock = false, lang = 'pt' }: { b: Ba
                 <span key={g.name} className="gchip">
                   {i ? <em>{t(lang, 'vs')}</em> : null}
                   <i>{initials(g.name)}</i>
-                  <span>{g.name}</span>
+                  <span>{guildLabel(g.name, lang)}</span>
                   <small>{g.players}</small>
                 </span>
               ))}
@@ -75,7 +75,7 @@ export function BattleItem({ b, index = 0, clock = false, lang = 'pt' }: { b: Ba
                   className="gmore"
                   title={guilds
                     .slice(2)
-                    .map((g) => `${g.name} (${g.players})`)
+                    .map((g) => `${guildLabel(g.name, lang)} (${g.players})`)
                     .join(', ')}
                 >
                   +{guilds.length - 2}

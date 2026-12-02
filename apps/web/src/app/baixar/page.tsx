@@ -96,7 +96,9 @@ export default async function Baixar() {
                 {t('Novidades')}
                 {v.updated_at ? ` · ${fmtDate(v.updated_at, lang)}` : ''}
               </span>
-              <p>{v.notes}</p>
+              {/* the release notes are written in Portuguese when the version is published */}
+              <p lang="pt-BR">{v.notes}</p>
+              {lang === 'en' ? <p className="muted small">{t('(notas da versão em português)')}</p> : null}
             </div>
           ) : null}
         </div>

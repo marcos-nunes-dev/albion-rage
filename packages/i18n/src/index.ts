@@ -142,3 +142,5 @@ export function localize<T>(lang: Lang, value: T): T {
   }
   return walk(value, null) as T
 }
+
+export { guildLabel } from './web'

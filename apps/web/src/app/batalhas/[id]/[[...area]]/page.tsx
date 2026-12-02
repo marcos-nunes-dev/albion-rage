@@ -1,4 +1,4 @@
-import { type Lang, translator } from '@ang/i18n'
+import { guildLabel, type Lang, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
@@ -96,11 +96,11 @@ export default async function Batalha({ params, searchParams }: { params: Params
           </p>
           {first ? (
             <h1 className="versus">
-              <span style={{ ['--h' as string]: hue(first.name) } as CSSProperties}>{first.name}</span>
+              <span style={{ ['--h' as string]: hue(first.name) } as CSSProperties}>{guildLabel(first.name, lang)}</span>
               {second ? (
                 <>
                   <i>{t('vs')}</i>
-                  <span style={{ ['--h' as string]: hue(second.name) } as CSSProperties}>{second.name}</span>
+                  <span style={{ ['--h' as string]: hue(second.name) } as CSSProperties}>{guildLabel(second.name, lang)}</span>
                 </>
               ) : null}
               {b.summary.guilds.length > 2 ? <small>+{b.summary.guilds.length - 2}</small> : null}
