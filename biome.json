@@ -9,6 +9,7 @@
       "!**/fixtures",
       "!**/*.md",
       "!captures",
+      "!video",
       "!out",
       "!data",
       "!**/.playwright-mcp",
