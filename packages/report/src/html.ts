@@ -35,6 +35,11 @@ export interface ReportSource {
 export interface RenderOptions {
   /** ECharts bundle to inline (hosts whose bundler rewrites module resolution pass it explicitly). */
   echartsSource?: string
+  /**
+   * Load the chart library from this address instead of inlining it (the site: one cached file instead
+   * of ~1 MB more in every report page). The CLI's file keeps it inline (self-contained).
+   */
+  echartsUrl?: string
   /** Links shown at the start of the top bar (the site: back to the battles, who recorded). */
   links?: { href: string; label: string }[]
   /** A seal in the top bar (the site: whether the game's killboard confirmed the battle). */
@@ -203,7 +208,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   <footer class="foot" title="dados do jogo ${esc(report.gameDataVersion)}">CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
 </main>
 <script type="application/json" id="report-data">${json(data)}</script>
-<script>${options.echartsSource ?? echarts()}</script>
+${options.echartsUrl ? `<script src="${esc(options.echartsUrl)}"></script>` : `<script>${options.echartsSource ?? echarts()}</script>`}
 <script>${CLIENT_JS}</script>
 </body>
 </html>`
