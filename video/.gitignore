@@ -5,3 +5,6 @@
 node_modules/
 out/
 public/music-candidates/
+
+# Mixkit license: use in the video, no redistribution of the file. Keep it local (see docs/video/brief.md).
+public/soundtrack.mp3
