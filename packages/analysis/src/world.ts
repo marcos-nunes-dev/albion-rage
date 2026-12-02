@@ -105,6 +105,8 @@ export interface World {
   cooldownUpdates: Map<string, { t: number; slot: number; end: number }[]>
   /** Cooldown resets and cooldown-rate buffs, by player name, in time order. */
   boosts: Map<string, CooldownBoost[]>
+  /** Members of our recorders' parties: the groups that play on the calls the recorders hear. */
+  squad: Set<string>
 }
 
 /**
@@ -361,6 +363,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   }
 
+  const ourRecorders = new Set([...players.values()].flatMap((p) => (p.friendly && p.recorder != null ? [p.recorder] : [])))
+  const squad = new Set(parties.filter((x) => x.seenBy.some((r) => ourRecorders.has(r))).flatMap((x) => x.names))
+
   const positions = new Map<string, { t: number; position: Vec2 }[]>()
   for (const [r, list] of battle.own) {
     const name = battle.recorders[r]?.name
@@ -393,7 +398,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts }
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player): R | null {

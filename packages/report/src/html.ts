@@ -398,6 +398,11 @@ function phasesPanel(b: BattleSummary, bi: number): string {
         'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante.',
       )}
     </div>
+    ${
+      b.dropGroup
+        ? `<p class="hint">Os drops julgam só quem joga nas nossas calls: ${esc(b.dropGroup.guilds.join(', '))} e o grupo de quem gravou (${b.dropGroup.players} jogadores). As outras guildas do nosso lado têm outro caller: aparecem no dano, nas mortes e nas defesas, não na nota do drop.</p>`
+        : ''
+    }
     <p class="filter-empty" data-range-empty hidden>Nenhuma fase neste trecho.</p>
     <div class="phases">
       ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000)).join('\n')}

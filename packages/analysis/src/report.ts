@@ -13,6 +13,7 @@ import {
   type AttackStatus,
   blameLateGroups,
   type DefenseStatus,
+  dropGroup,
   evaluateEngagement,
   type PhaseEvaluation,
   type SurvivalKind,
@@ -98,6 +99,8 @@ export interface BattleSummary {
   fight?: [number, number][]
   /** The fight's style (with a count, brawl, mixed) and the brawl reading (styles.ts). Absent in older reports. */
   style?: StyleReport
+  /** Our side was several guilds: the drops judged only the group on our calls (evaluate.ts dropGroup). */
+  dropGroup?: { guilds: string[]; players: number } | null
   falls?: {
     offsetMs: number
     at: string
@@ -382,7 +385,11 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     for (const p of phases) {
       p.call = p.ours ? (attack.byStart.get(p.ours.start) ?? null) : p.theirs ? (defense.byStart.get(p.theirs.start) ?? null) : null
     }
-    const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp))
+    const group = dropGroup(
+      world,
+      callers.map((c) => c.name),
+    )
+    const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp, group))
     blameLateGroups(
       evaluated.flat().flatMap((ev) => (ev.attack ? [ev.attack] : [])),
       comp,
@@ -393,7 +400,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     }
     worlds.push(world)
     evaluations.push(evaluated)
-    return summarize(world, engagements, evaluated, gd, comp, key)
+    return summarize(world, engagements, evaluated, gd, comp, key, group)
   })
   return {
     report: {
@@ -479,6 +486,7 @@ function summarize(
   gd: GameData,
   comp: Comp,
   key: string,
+  group: Set<string> | null = null,
 ): BattleSummary {
   const { battle } = world
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
@@ -514,6 +522,12 @@ function summarize(
     breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat()),
     fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
     style: fightStyles(world, gd, evaluated.flat()),
+    dropGroup: group
+      ? {
+          guilds: [...new Set([...group].map((n) => world.players.get(n)?.guild || '(sem guilda)'))].sort(),
+          players: group.size,
+        }
+      : null,
     series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,
     engagements: engagements.map((e, i) => ({

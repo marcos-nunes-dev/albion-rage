@@ -207,16 +207,39 @@ export interface PhaseEvaluation {
   defense: DefenseEvaluation | null
 }
 
-export function evaluateEngagement(engagement: Engagement, world: World, gd: GameData, comp: Comp): PhaseEvaluation[] {
+/**
+ * `dropGroup`: the players our calls are for (dropGroup below); the drops judge only them. The others
+ * still count in the phase (damage, deaths, who held the engage).
+ */
+export function evaluateEngagement(
+  engagement: Engagement,
+  world: World,
+  gd: GameData,
+  comp: Comp,
+  dropGroup: Set<string> | null = null,
+): PhaseEvaluation[] {
   const present = playersIn(engagement, world)
+  const onCall = dropGroup ? present.filter((p) => dropGroup.has(p.name)) : present
   const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
   return engagement.phases.map((phase) => ({
     phase,
-    attack: phase.ours ? evaluateAttack(phase.ours, present, world, gd, comp) : null,
+    attack: phase.ours ? evaluateAttack(phase.ours, onCall, world, gd, comp) : null,
     defense: phase.theirs
       ? evaluateDefense(phase.theirs, present, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
       : null,
   }))
+}
+
+/**
+ * Who plays on our calls when our side is several guilds (an alliance, allies joining): the recorders'
+ * parties, and the guilds of the recorders and of the callers. A caller's call is for their group,
+ * never for a whole alliance of 100+. Null (everyone) when that tells nothing apart.
+ */
+export function dropGroup(world: World, callers: string[]): Set<string> | null {
+  const ours = [...world.players.values()].filter((p) => p.friendly)
+  const guilds = new Set(ours.flatMap((p) => ((p.recorder != null || callers.includes(p.name)) && p.guild ? [p.guild] : [])))
+  const group = new Set(ours.flatMap((p) => (world.squad.has(p.name) || guilds.has(p.guild) ? [p.name] : [])))
+  return group.size && group.size < ours.length ? group : null
 }
 
 /** Friendly players seen at some point of the engagement. */
@@ -364,7 +387,12 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
 const SAME_PACK = 0.5
 
 /** A drop's grade over these players: who did it well, out of those who could. */
-export function tally(results: readonly Pick<AttackResult, 'status' | 'outlier' | 'wrongDirection'>[]): { score: number | null; good: number; graded: number; excused: number } {
+export function tally(results: readonly Pick<AttackResult, 'status' | 'outlier' | 'wrongDirection'>[]): {
+  score: number | null
+  good: number
+  graded: number
+  excused: number
+} {
   const graded = results.filter((r) => !NOT_GRADED.has(r.status))
   const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   const excused = results.filter((r) => NOT_GRADED.has(r.status) && r.status !== 'anchor').length
