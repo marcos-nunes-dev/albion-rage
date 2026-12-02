@@ -5,6 +5,7 @@
 
 import type { BattleReport, BattleSummary, PlayerReport } from '@ang/analysis'
 import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, KIND } from './labels'
+import { clock as clockOf, date } from './format'
 
 export interface MarkdownOptions {
   /** The battle's address on the site (the source an AI can cite). */
@@ -114,7 +115,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
   const ourGuilds = [...new Set(ours.map((p) => p.guild || '(sem guilda)'))]
 
   out.push(
-    `## ${index ? `Luta ${index}: ` : ''}${b.clusterName ?? `mapa ${b.cluster ?? '?'}`}, ${new Date(b.start).toISOString().replace('T', ' ').slice(0, 16)} UTC`,
+    `## ${index ? `Luta ${index}: ` : ''}${b.clusterName ?? `mapa ${b.cluster ?? '?'}`}, ${date(b.start)} ${clockOf(b.start).slice(0, 5)} (horário de Brasília)`,
   )
   out.push(
     [
