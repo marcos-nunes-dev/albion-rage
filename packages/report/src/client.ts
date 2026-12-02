@@ -26,7 +26,8 @@ export const CLIENT_JS = String.raw`
     const a = p.attack, e = p.defense && p.defense.enemyAttack;
     const uses = (list) => { for (const x of list || []) { x.aim = turn(x.aim); x.from = turn(x.from); x.at = turn(x.at); } };
     if (a) {
-      a.reference = turn(a.reference);
+      // (the details sent with the drops tab come without it: the page already turned it)
+      if ('reference' in a) a.reference = turn(a.reference);
       uses(a.sequence);
       for (const x of a.enemies || []) x.position = turn(x.position);
     }
@@ -2309,6 +2310,18 @@ export const CLIENT_JS = String.raw`
         .then((html) => {
           panel.innerHTML = html;
           delete panel.dataset.lazy;
+          // the phases' details (their charts' data) come with the drops tab: into the phases the page has
+          const details = panel.querySelector('script[data-phase-data]');
+          if (details) {
+            for (const [id, x] of Object.entries(JSON.parse(details.textContent))) {
+              const p = phases.get(id);
+              if (!p) continue;
+              turnPhase(x);
+              if (p.attack && x.attack) Object.assign(p.attack, x.attack);
+              if (p.defense && x.defense) Object.assign(p.defense, x.defense);
+            }
+            details.remove();
+          }
           bindPanels(panel);
           const section = panel.closest('section.battle[data-battle]');
           const b = section && data.battles[Number(section.dataset.battle)];
