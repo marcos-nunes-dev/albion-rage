@@ -46,7 +46,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   }
   const page = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}`, async () => {
     const report = await battleReport(id)
-    return report ? reportHtml(report, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, true) : null
+    return report
+      ? reportHtml(report, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, { panelsUrl: `/batalhas/${id}/relatorio/aba` })
+      : null
   })
   return page ? cachedHtmlResponse(page) : textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
 }

@@ -40,6 +40,12 @@ export interface RenderOptions {
    * of ~1 MB more in every report page). The CLI's file keeps it inline (self-contained).
    */
   echartsUrl?: string
+  /**
+   * The two heaviest tabs (drops and defenses, events: most of a big fight's page) come empty and are
+   * fetched when opened, from `${panelsUrl}?b=<battle>&aba=phases|events` (renderReportPanel). The
+   * CLI's file keeps everything inline.
+   */
+  panelsUrl?: string
   /** Links shown at the start of the top bar (the site: back to the battles, who recorded). */
   links?: { href: string; label: string }[]
   /** A seal in the top bar (the site: whether the game's killboard confirmed the battle). */
@@ -202,7 +208,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
   <button class="theme-toggle" type="button" aria-label="Alternar tema claro/escuro">Tema</button>
 </header>
 <main>
-  ${fights.length ? fights.map((b, i) => renderBattle(b, i)).join('\n') : emptyState(report)}
+  ${fights.length ? fights.map((b, i) => renderBattle(b, i, options.panelsUrl)).join('\n') : emptyState(report)}
   ${quiet.length ? `<p class="quiet">Sem combate entre jogadores em: ${quiet.map((b) => `${esc(b.clusterName ?? `mapa ${b.cluster ?? '?'}`)} (${b.durationSeconds}s)`).join(' · ')}.</p>` : ''}
   ${sourcesNote(sources)}
   <footer class="foot" title="dados do jogo ${esc(report.gameDataVersion)}">CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.</footer>
@@ -228,13 +234,12 @@ function phasesOf(b: BattleSummary): PhaseReport[] {
 
 // --- battle --------------------------------------------------------------------------------
 
-function renderBattle(b: BattleSummary, bi: number): string {
+function renderBattle(b: BattleSummary, bi: number, panelsUrl?: string): string {
+  const lazy = !!panelsUrl
+  const lazyAttr = (which: string) => (lazy ? ` data-lazy="${esc(`${panelsUrl}?b=${bi}&aba=${which}`)}"` : '')
   const phases = phasesOf(b)
-  const players = new Map(b.players.map((p) => [p.name, p]))
   const tab = (id: string) => `b${bi}-${id}`
-  const drops = phases.filter((p) => p.attack).length
   const singles = b.singles ?? []
-  const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
 
   // The numbers (cards, us × them, players, comps) are drawn by the page script from the data, for
   // the whole fight or the stretch picked on the fight chart: [data-view] marks where each goes.
@@ -276,20 +281,8 @@ function renderBattle(b: BattleSummary, bi: number): string {
     <div data-view="versus"></div>
   </div>
 
-  <div class="tab-panel" id="${tab('phases')}" role="tabpanel" hidden>
-    <div class="phase-filters" role="group" aria-label="Filtrar fases">
-      <button type="button" class="chip-btn" aria-pressed="true" data-kinds="">Todas <span>${phases.length}</span></button>
-      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="attack counter trade">Nossos drops <span>${drops}</span></button>
-      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="defense trade">Defesas <span>${phases.filter((p) => p.defense).length}</span></button>
-      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="deaths">Com mortes nossas <span>${deaths}</span></button>
-      ${tip(
-        'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante.',
-      )}
-    </div>
-    <p class="filter-empty" data-range-empty hidden>Nenhuma fase neste trecho.</p>
-    <div class="phases">
-      ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000)).join('\n')}
-    </div>
+  <div class="tab-panel" id="${tab('phases')}" role="tabpanel" hidden${lazyAttr('phases')}>
+${lazy ? LAZY_PLACEHOLDER : phasesPanel(b, bi)}
   </div>
 
   <div class="tab-panel" id="${tab('brawl')}" role="tabpanel" hidden>
@@ -308,8 +301,42 @@ function renderBattle(b: BattleSummary, bi: number): string {
     <div data-view="comps"></div>
   </div>
 
-  <div class="tab-panel" id="${tab('events')}" role="tabpanel" hidden>
-    <p class="hint events-intro">Todas as mortes nossas e os inimigos que derrubamos, em ordem, cada um com o que aconteceu nos 15 s antes. A etiqueta diz onde aconteceu: num drop ou engage (o card da fase tem a análise completa) ou fora de drop (um pick, alguém pego sozinho, uma troca entre os drops).</p>
+  <div class="tab-panel" id="${tab('events')}" role="tabpanel" hidden${lazyAttr('events')}>
+${lazy ? LAZY_PLACEHOLDER : eventsPanel(b, bi)}
+  </div>
+</section>`
+}
+
+const LAZY_PLACEHOLDER = '    <p class="dim lazy-loading">Carregando…</p>'
+
+/** The drops and defenses tab's content (inline, or fetched when opened: renderReportPanel). */
+function phasesPanel(b: BattleSummary, bi: number): string {
+  const phases = phasesOf(b)
+  const players = new Map(b.players.map((p) => [p.name, p]))
+  const drops = phases.filter((p) => p.attack).length
+  const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
+  return `    <div class="phase-filters" role="group" aria-label="Filtrar fases">
+      <button type="button" class="chip-btn" aria-pressed="true" data-kinds="">Todas <span>${phases.length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="attack counter trade">Nossos drops <span>${drops}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="defense trade">Defesas <span>${phases.filter((p) => p.defense).length}</span></button>
+      <button type="button" class="chip-btn" aria-pressed="false" data-kinds="deaths">Com mortes nossas <span>${deaths}</span></button>
+      ${tip(
+        'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante.',
+      )}
+    </div>
+    <p class="filter-empty" data-range-empty hidden>Nenhuma fase neste trecho.</p>
+    <div class="phases">
+      ${phases.map((p, pi) => renderPhase(p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000)).join('\n')}
+    </div>`
+}
+
+/** The events tab's content (inline, or fetched when opened: renderReportPanel). */
+function eventsPanel(b: BattleSummary, bi: number): string {
+  const phases = phasesOf(b)
+  const players = new Map(b.players.map((p) => [p.name, p]))
+  const singles = b.singles ?? []
+  const tab = (id: string) => `b${bi}-${id}`
+  return `    <p class="hint events-intro">Todas as mortes nossas e os inimigos que derrubamos, em ordem, cada um com o que aconteceu nos 15 s antes. A etiqueta diz onde aconteceu: num drop ou engage (o card da fase tem a análise completa) ou fora de drop (um pick, alguém pego sozinho, uma troca entre os drops).</p>
     ${
       singles.length
         ? `<div class="ev-filters" role="group" aria-label="Filtrar eventos">
@@ -320,9 +347,14 @@ function renderBattle(b: BattleSummary, bi: number): string {
     </div>
     <div class="phases events">${singles.map((s, i) => renderSingle(s, `${tab('ev')}-${s.id}`, i + 1, players, 0, phases, bi)).join('\n')}</div>`
         : '<p class="dim">Nenhuma morte ou abate nesta luta.</p>'
-    }
-  </div>
-</section>`
+    }`
+}
+
+/** One tab's content of a report rendered with panelsUrl (what its page fetches when the tab opens). */
+export function renderReportPanel(report: BattleReport, bi: number, which: 'phases' | 'events'): string | null {
+  const b = report.battles.filter((x) => x.engagements.length > 0)[bi]
+  if (!b) return null
+  return which === 'phases' ? phasesPanel(b, bi) : eventsPanel(b, bi)
 }
 
 /** One side's alliances, each with its guilds and players (guilds without an alliance last, together). */

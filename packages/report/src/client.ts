@@ -189,6 +189,7 @@ export const CLIENT_JS = String.raw`
       if (id) return openPhase(id);
       if (d.sec == null) return;
       const section = el.closest('.battle');
+      if (section.querySelector('.tab-panel[data-lazy]')) return void hydrateAll().then(() => option.onClick(params));
       const events = [...section.querySelectorAll('.events [data-sec]')];
       const near = events.map((x) => ({ x, gap: Math.abs(Number(x.dataset.sec) - d.sec) })).sort((a, b) => a.gap - b.gap)[0];
       if (near && near.gap <= 1.5) openPhase(near.x.id);
@@ -198,7 +199,8 @@ export const CLIENT_JS = String.raw`
 
   function openPhase(id) {
     const d = document.getElementById(id);
-    if (!d) return;
+    // in a tab not fetched yet: fetched, then opened
+    if (!d) { if (lazyLeft()) hydrateAll().then(() => { if (document.getElementById(id)) openPhase(id); }); return; }
     showTab(d.closest('.tab-panel'));
     d.classList.remove('kind-hidden');
     d.open = true;
@@ -2211,7 +2213,13 @@ export const CLIENT_JS = String.raw`
       if (!out && !d.classList.contains('mode-hidden')) shown++;
     }
     const counts = { phases: shown, players: players.length, events: section.querySelectorAll('details.kind-single').length };
-    for (const c of section.querySelectorAll('[data-count]')) c.textContent = counts[c.dataset.count];
+    // a tab not fetched yet: its phases counted from the data, its events count left as sent
+    if (section.querySelector('.tab-panel[data-lazy][id$="-phases"]')) {
+      const brawl = section.dataset.fightMode === 'brawl';
+      counts.phases = (battle.phases || []).filter((p) => inRange(range, p.startSec, p.endSec) && !(brawl && (p.kind === 'attack' || p.kind === 'counter'))).length;
+    }
+    if (section.querySelector('.tab-panel[data-lazy][id$="-events"]')) delete counts.events;
+    for (const c of section.querySelectorAll('[data-count]')) if (counts[c.dataset.count] != null) c.textContent = counts[c.dataset.count];
     const empty = section.querySelector('[data-range-empty]');
     if (empty) empty.hidden = shown > 0;
     for (const btn of section.querySelectorAll('.phase-filters .chip-btn')) {
@@ -2239,6 +2247,7 @@ export const CLIENT_JS = String.raw`
   // Tabs: one panel at a time; the chosen one is remembered in the address (#aba).
   function showTab(panel) {
     if (!panel || !panel.hidden && panel.dataset.shown) return;
+    if (panel.dataset.lazy) hydrate(panel);
     const battle = panel.closest('.battle');
     for (const t of battle.querySelectorAll('.tab')) {
       const on = t.getAttribute('aria-controls') === panel.id;
@@ -2276,17 +2285,6 @@ export const CLIENT_JS = String.raw`
   const initial = location.hash && document.getElementById(location.hash.slice(1));
   const initialTab = initial && document.querySelector('.tab[aria-controls="' + initial.id + '"]');
   if (initial && initial.classList.contains('tab-panel') && !(initialTab && initialTab.hidden)) showTab(initial);
-  for (const group of document.querySelectorAll('.phase-filters')) {
-    for (const btn of group.querySelectorAll('.chip-btn')) btn.addEventListener('click', () => {
-      for (const b of group.querySelectorAll('.chip-btn')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-      const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
-      for (const d of group.parentElement.querySelectorAll('details.phase')) {
-        const show = !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind));
-        d.classList.toggle('kind-hidden', !show);
-      }
-    });
-  }
-
   // Eventos: filter chips (all, our deaths, our kills, outside every phase) and the link to the phase
   function filterEvents(group, kind) {
     for (const b of group.querySelectorAll('[data-ev]')) b.setAttribute('aria-pressed', b.dataset.ev === kind ? 'true' : 'false');
@@ -2295,12 +2293,66 @@ export const CLIENT_JS = String.raw`
       d.classList.toggle('ev-hidden', !show);
     }
   }
-  for (const group of document.querySelectorAll('.ev-filters')) {
-    for (const btn of group.querySelectorAll('[data-ev]')) btn.addEventListener('click', () => {
-      group.dataset.touched = '1';
-      filterEvents(group, btn.dataset.ev);
-    });
+
+  // the chips and cards of the drops and events tabs: bound for the page, and again for a tab fetched
+  // when opened (hydrate)
+  function bindPanels(root) {
+    for (const group of root.querySelectorAll('.phase-filters')) {
+      for (const btn of group.querySelectorAll('.chip-btn')) btn.addEventListener('click', () => {
+        for (const b of group.querySelectorAll('.chip-btn')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
+        for (const d of group.parentElement.querySelectorAll('details.phase')) {
+          const show = !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind));
+          d.classList.toggle('kind-hidden', !show);
+        }
+      });
+    }
+
+    for (const group of root.querySelectorAll('.ev-filters')) {
+      for (const btn of group.querySelectorAll('[data-ev]')) btn.addEventListener('click', () => {
+        group.dataset.touched = '1';
+        filterEvents(group, btn.dataset.ev);
+      });
+    }
+    // Charts inside collapsed phases are drawn when opened.
+    for (const d of root.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
   }
+  bindPanels(document);
+
+  // --- the site sends the two heaviest tabs (drops and defenses, events: half of a big fight's page)
+  // empty, with data-lazy: fetched once when opened (or when a search, a link or the chart needs them),
+  // then bound and brought to the page's state (reading mode, stretch, search)
+  const lazyLoads = new Map();
+  function hydrate(panel) {
+    if (!panel || !panel.dataset.lazy) return Promise.resolve();
+    let load = lazyLoads.get(panel);
+    if (!load) {
+      load = fetch(panel.dataset.lazy)
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+        .then((html) => {
+          panel.innerHTML = html;
+          delete panel.dataset.lazy;
+          bindPanels(panel);
+          const section = panel.closest('section.battle[data-battle]');
+          const b = section && data.battles[Number(section.dataset.battle)];
+          if (b && b.style) applyMode(section); else if (section) applyRange(section, ranges.get(b && b.id) || null);
+          scheduleRender();
+        })
+        .catch((error) => {
+          console.error('aba sob demanda', error);
+          lazyLoads.delete(panel);
+          panel.innerHTML = '<p class="dim">Não foi possível carregar esta aba. <button type="button" class="chip-btn" data-lazy-retry>Tentar de novo</button></p>';
+        });
+      lazyLoads.set(panel, load);
+    }
+    return load;
+  }
+  const lazyLeft = () => document.querySelector('.tab-panel[data-lazy]');
+  const hydrateAll = () => Promise.all([...document.querySelectorAll('.tab-panel[data-lazy]')].map(hydrate));
+  document.addEventListener('click', (e) => {
+    const retry = e.target.closest && e.target.closest('[data-lazy-retry]');
+    if (retry) hydrate(retry.closest('.tab-panel'));
+  });
   document.addEventListener('click', (e) => {
     const link = e.target.closest && e.target.closest('[data-open-phase]');
     if (!link) return;
@@ -2309,8 +2361,6 @@ export const CLIENT_JS = String.raw`
     openPhase(link.dataset.openPhase);
   }, true);
 
-  // Charts inside collapsed phases are drawn when opened.
-  for (const d of document.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
   const resizeAll = () => { charts.forEach((c) => c.resize()); fixed.forEach((c) => c.resize()); };
   window.addEventListener('resize', resizeAll);
   // tooltips go to <body> (no clipping) but only the full-screen element shows: draw the charts again
@@ -2349,6 +2399,8 @@ export const CLIENT_JS = String.raw`
   const count = document.querySelector('.finder-count');
   function applyFilter() {
     filter.q = norm(search ? search.value : '');
+    // a search looks in every tab: the ones not fetched yet come first (each runs this again)
+    if (filter.q && lazyLeft()) hydrateAll();
     filter.problems = !!(onlyProblems && onlyProblems.checked);
     const active = !!filter.q || filter.problems;
     for (const row of document.querySelectorAll('[data-player]')) {
