@@ -80,6 +80,8 @@ export interface AttackEvaluation {
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null
   /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
+  /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluateEngagement). */
+  otherGroup?: boolean
   good: number
   graded: number
   excused: number
@@ -207,6 +209,9 @@ export interface PhaseEvaluation {
   defense: DefenseEvaluation | null
 }
 
+/** Players of the call's group in a burst for it to be the group's drop. */
+const GROUP_IN_DROP = 2
+
 /**
  * `dropGroup`: the players our calls are for (dropGroup below); the drops judge only them. The others
  * still count in the phase (damage, deaths, who held the engage).
@@ -220,10 +225,18 @@ export function evaluateEngagement(
 ): PhaseEvaluation[] {
   const present = playersIn(engagement, world)
   const onCall = dropGroup ? present.filter((p) => dropGroup.has(p.name)) : present
+  // a burst by another of our groups (another guild's drop, a brawl push) is not our call's drop: the
+  // group is not judged on it, unless a call of ours confirms it or the group took part
+  const ofGroup = (burst: Burst) =>
+    !dropGroup || new Set(burst.actions.filter((a) => dropGroup.has(a.player.name)).map((a) => a.player.name)).size >= GROUP_IN_DROP
   const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
   return engagement.phases.map((phase) => ({
     phase,
-    attack: phase.ours ? evaluateAttack(phase.ours, onCall, world, gd, comp) : null,
+    attack: phase.ours
+      ? phase.call || ofGroup(phase.ours)
+        ? evaluateAttack(phase.ours, onCall, world, gd, comp)
+        : { ...evaluateAttack(phase.ours, [], world, gd, comp), otherGroup: true }
+      : null,
     defense: phase.theirs
       ? evaluateDefense(phase.theirs, present, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
       : null,
