@@ -6,7 +6,15 @@
 
 import { gunzipSync } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
-import { ANALYSIS_VERSION, analyzeBattles, type CallerSetup, type Comp, type DefenseCallerSetup, parseComp } from '@ang/analysis'
+import {
+  ANALYSIS_VERSION,
+  analyzeBattles,
+  type BattleReport,
+  type CallerSetup,
+  type Comp,
+  type DefenseCallerSetup,
+  parseComp,
+} from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { linkBattles } from './battles'
@@ -41,8 +49,7 @@ export async function analyzeSession(
   sessionId: string,
 ): Promise<AnalyzeOutcome> {
   const outcome: AnalyzeOutcome = { sessionId, recordings: 0, battles: 0, rejected: 0, badFiles: 0, publicBattles: 0, error: null }
-  // counted before analyzing: a session that crashes the worker (memory, time) is not retried forever
-  await db.rpc('begin_analysis', { p_session: sessionId })
+  // claimed (and counted) by claim_session_analysis: a session that crashes the worker is not retried forever
   try {
     const { data: session, error } = await db
       .from('sessions')
@@ -50,25 +57,49 @@ export async function analyzeSession(
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
-    const { segments, rejected, badFiles, lastUploadAt } = await loadSegments(db, gd, [sessionId])
-    outcome.rejected = rejected
-    outcome.badFiles = badFiles
-    outcome.recordings = segments.length
-    if (!segments.length) throw new Error(`nenhuma gravação legível (${outcome.badFiles} arquivo(s) inválido(s))`)
-
     // The caller's own comp travels with the session; the bundled ones are the fallback.
     const comp = compFor(comps, session.comp, sessionComp(session.comp_config))
     if (!comp) throw new Error('nenhuma comp configurada')
-    const { report } = analyzeBattles(segments, gd, comp, {
-      callers: session.callers ?? [],
-      defenseCallers: session.defense_callers ?? [],
-    })
+    const rows = await recordingRows(db, [sessionId])
+    const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
+    const previous = await previousReport(db, sessionId, session.roles_at)
+    // one fight at a time: only its files are in memory while it is analyzed
+    let base: BattleReport | null = null
+    const battles: BattleReport['battles'] = []
+    const spellNames: Record<string, string> = { ...previous?.spellNames }
+    // Fights with nothing new since the last analysis are kept as they were: a long session re-analyzes
+    // only the fight going on, not every fight since the start. A kept fight never overlaps a re-analyzed one.
+    const groups = fightGroups(rows).map((g) => ({ rows: g, changed: !previous || g.some((r) => r.uploaded_at > previous.generatedAt) }))
+    if (previous) {
+      const changed = groups.filter((g) => g.changed)
+      battles.push(
+        ...previous.battles.filter((b) => !changed.some((g) => inGroup(b, g.rows)) && groups.some((g) => !g.changed && inGroup(b, g.rows))),
+      )
+      outcome.recordings += groups.filter((g) => !g.changed).reduce((n, g) => n + g.rows.length, 0)
+    }
+    for (const { rows: group } of groups.filter((g) => g.changed)) {
+      const { segments, rejected, badFiles } = await readRows(db, gd, group)
+      outcome.rejected += rejected
+      outcome.badFiles += badFiles
+      outcome.recordings += segments.length
+      if (!segments.length) continue
+      const part = analyzeBattles(segments, gd, comp, {
+        callers: session.callers ?? [],
+        defenseCallers: session.defense_callers ?? [],
+      }).report
+      base ??= part
+      battles.push(...part.battles)
+      Object.assign(spellNames, part.spellNames)
+    }
+    base ??= previous?.head ?? null
+    if (!base) throw new Error(`nenhuma gravação legível (${outcome.badFiles} arquivo(s) inválido(s))`)
+    const report: BattleReport = { ...base, battles: battles.sort((a, b) => Date.parse(a.start) - Date.parse(b.start)), spellNames }
     outcome.battles = report.battles.length
 
     const { error: saveError } = await db.from('reports').upsert({
       session_id: sessionId,
       report,
-      recordings: segments.length,
+      recordings: outcome.recordings,
       // "fresh up to this upload / role change": compared with uploaded_at and roles_at (database clock)
       generated_at: latest(lastUploadAt, session.roles_at) ?? new Date().toISOString(),
       analysis_version: ANALYSIS_VERSION,
@@ -91,8 +122,46 @@ export async function analyzeSession(
         attempts: 0,
       })
     }
+  } finally {
+    // the claim goes: another pass (or worker) may take the session again when something changes
+    await db.from('reports').update({ claimed_until: null }).eq('session_id', sessionId)
   }
   return outcome
+}
+
+/**
+ * The last report, when its fights can be kept for what has not changed: same analysis version, made
+ * after the last change of roles (callers mark drops in every fight), and without an error.
+ */
+async function previousReport(
+  db: SupabaseClient,
+  sessionId: string,
+  rolesAt: string | null,
+): Promise<{ generatedAt: string; head: BattleReport; battles: BattleReport['battles']; spellNames: Record<string, string> } | null> {
+  const { data, error } = await db
+    .from('reports')
+    .select('generated_at, analysis_version, error, report')
+    .eq('session_id', sessionId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  const r = data as {
+    generated_at: string | null
+    analysis_version: string | null
+    error: string | null
+    report: BattleReport | null
+  } | null
+  if (!r?.report || !r.generated_at || r.error || r.analysis_version !== ANALYSIS_VERSION) return null
+  if (rolesAt && Date.parse(rolesAt) > Date.parse(r.generated_at)) return null
+  const { battles, spellNames, ...head } = r.report
+  return { generatedAt: r.generated_at, head: { ...head, battles: [] }, battles: battles ?? [], spellNames: spellNames ?? {} }
+}
+
+/** A fight of a report that comes from these files (their map, within their time). */
+function inGroup(b: BattleReport['battles'][number], group: RecordingRow[]): boolean {
+  const from = Math.min(...group.map((r) => Date.parse(r.start_at))) - FIGHT_GAP_MS
+  const to = Math.max(...group.map((r) => Date.parse(r.end_at))) + FIGHT_GAP_MS
+  const clusters = new Set(group.map((r) => r.cluster))
+  return (clusters.has(b.cluster) || clusters.has(null)) && Date.parse(b.start) <= to && Date.parse(b.end) >= from
 }
 
 /** A recording inflated past this is refused (hours of ZvZ are well under it). */
@@ -142,6 +211,17 @@ async function download(db: SupabaseClient, path: string, uploadedAt: string): P
   }
 }
 
+/** A recording's row: where its file is and what it covers. */
+export interface RecordingRow {
+  storage_path: string
+  uploaded_at: string
+  session_id: string
+  user_id: string
+  cluster: string | null
+  start_at: string
+  end_at: string
+}
+
 /**
  * Downloads and re-validates the recordings of these sessions (a few files at a time). A file that is
  * gone or unreadable is counted and skipped; only a network failure that outlasts the retries fails
@@ -154,15 +234,16 @@ export async function loadSegments(
   /** Only the recordings of one fight: its map (or none known) and time, with a margin. */
   fight?: { cluster: string | null; from: string; to: string },
 ): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
-  const rows: {
-    storage_path: string
-    uploaded_at: string
-    session_id: string
-    user_id: string
-    cluster: string | null
-    start_at: string
-    end_at: string
-  }[] = []
+  return readRows(db, gd, await recordingRows(db, sessionIds, fight))
+}
+
+/** The recordings' rows of these sessions (only their metadata: no file is read). */
+export async function recordingRows(
+  db: SupabaseClient,
+  sessionIds: string[],
+  fight?: { cluster: string | null; from: string; to: string },
+): Promise<RecordingRow[]> {
+  const rows: RecordingRow[] = []
   for (let from = 0; ; from += PAGE) {
     let query = db
       .from('recordings')
@@ -180,40 +261,173 @@ export async function loadSegments(
   // The same stretch uploaded twice by one account under another name (apps before 0.5.0 renamed and
   // re-sent every part when the player switched characters): the first upload is kept, it carries
   // the character that really recorded it.
-  const byStretch = new Map<string, (typeof rows)[number]>()
+  const byStretch = new Map<string, RecordingRow>()
   for (const r of [...rows].sort((a, b) => (a.uploaded_at < b.uploaded_at ? -1 : 1))) {
     const key = `${r.session_id}|${r.user_id}|${r.cluster}|${r.start_at}|${r.end_at}`
     if (!byStretch.has(key)) byStretch.set(key, r)
   }
-  const unique = [...byStretch.values()]
-  // a row points only into its own session/user folder (the database checks it too)
-  const files = await mapLimit(unique, DOWNLOADS_AT_ONCE, ({ storage_path, uploaded_at, session_id, user_id }) =>
-    storage_path.startsWith(`${session_id}/${user_id}/`) ? download(db, storage_path, uploaded_at) : Promise.resolve(null),
-  )
+  return [...byStretch.values()]
+}
+
+/**
+ * The rows split by fight: the same map at touching times (FIGHT_GAP_MS apart at most, through any
+ * recorder). One fight's analysis never needs another's files, so a long session is read and analyzed
+ * one fight at a time instead of all of it at once.
+ */
+export function fightGroups(rows: RecordingRow[]): RecordingRow[][] {
+  const groups: { cluster: string | null; from: number; to: number; rows: RecordingRow[] }[] = []
+  const sorted = [...rows].sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
+  for (const r of sorted) {
+    const from = Date.parse(r.start_at)
+    const to = Date.parse(r.end_at)
+    // a part saved before its map was known joins the fight it overlaps the most
+    const overlap = (x: (typeof groups)[number]) => Math.min(to, x.to) - Math.max(from, x.from)
+    const g = groups
+      .filter((x) => (x.cluster === r.cluster || r.cluster == null) && overlap(x) >= -FIGHT_GAP_MS)
+      .sort((x, y) => overlap(y) - overlap(x))[0]
+    if (g) {
+      g.rows.push(r)
+      g.from = Math.min(g.from, from)
+      g.to = Math.max(g.to, to)
+    } else groups.push({ cluster: r.cluster, from, to, rows: [r] })
+  }
+  return groups.map((g) => g.rows)
+}
+
+/** Parts of one map this far apart in time (between any of its recorders) are still one fight. */
+const FIGHT_GAP_MS = 10 * 60_000
+
+/** Downloads and reads these rows' files within the FULL_EVENTS budget (see below). */
+export async function readRows(
+  db: SupabaseClient,
+  gd: GameData,
+  rows: RecordingRow[],
+): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
+  // One file at a time from download to its parsed events (a few downloads ahead): the compressed files
+  // are never all held at once. Each read file is kept whole while the fight fits FULL_EVENTS; past it,
+  // every file keeps only what its own recorder alone has (lighten) and the files that see the most of
+  // the fight are read whole again (chooseFull).
+  let budgetLeft = FULL_EVENTS
+  const read = await mapLimit(rows, DOWNLOADS_AT_ONCE, async (row) => {
+    // a row points only into its own session/user folder (the database checks it too)
+    const bytes = row.storage_path.startsWith(`${row.session_id}/${row.user_id}/`)
+      ? await download(db, row.storage_path, row.uploaded_at)
+      : null
+    const parsed = bytes ? readSegment(bytes, gd) : null
+    if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0 }
+    const events = parsed.segment.events.length
+    const units = coverageUnits(parsed.segment)
+    budgetLeft -= events
+    // past the budget, files are held light from here on (the whole ones so far are lightened below)
+    return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events }
+  })
+  if (budgetLeft < 0) {
+    for (const r of read) if (r.segment) r.segment = lighten(r.segment)
+    const chosen = chooseFull(
+      read.filter((r) => r.segment),
+      FULL_EVENTS,
+    )
+    for (const r of chosen) {
+      const bytes = await download(db, r.row.storage_path, r.row.uploaded_at)
+      const parsed = bytes ? readSegment(bytes, gd) : null
+      if (parsed) r.segment = parsed.segment
+    }
+  }
   const segments: RecordingSegment[] = []
   let rejected = 0
   let badFiles = 0
-  for (const bytes of files) {
-    if (!bytes) {
-      badFiles++
-      continue
-    }
-    try {
-      // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
-      const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes).toString(
-        'utf8',
-      )
-      const parsed = parseSegment(text, gd)
-      rejected += parsed.rejected
-      segments.push(parsed.segment)
-    } catch {
-      badFiles++
+  for (const r of read) {
+    if (!r.segment) badFiles++
+    else {
+      segments.push(r.segment)
+      rejected += r.rejected
     }
   }
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   fillServers(segments)
   return { segments, rejected, badFiles, lastUploadAt }
+}
+
+/** A file's bytes as a re-validated segment; null when it is not a readable recording. */
+function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number } | null {
+  try {
+    // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
+    const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes).toString(
+      'utf8',
+    )
+    return parseSegment(text, gd)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Events held whole at once in one analysis (all its files together). Measured 2026-12-02: ~140 bytes
+ * an event once read, so ~400 MB; a 69-player fight is ~175k events per recorder, a 400-player one
+ * about six times that, and a fight can have dozens of recorders seeing nearly the same thing.
+ */
+export const FULL_EVENTS = 3_000_000
+
+/** What a recorder alone knows (its own moves, skills, cooldowns, identity, clock) and the falls. */
+const LIGHT_TYPES = new Set([
+  'selfMove',
+  'selfCast',
+  'cooldown',
+  'join',
+  'cluster',
+  'gameServer',
+  'signal',
+  'timeSync',
+  'character',
+  'equipment',
+  'party',
+  'death',
+  'kill',
+  'knockdown',
+])
+export function lighten(segment: RecordingSegment): RecordingSegment {
+  return { ...segment, events: segment.events.filter((e) => LIGHT_TYPES.has(e.type)), raw: [] }
+}
+
+/** What a file sees of its fight: each character on screen, minute by minute, on its map. */
+export function coverageUnits(segment: RecordingSegment): Set<string> {
+  const units = new Set<string>()
+  const where = `${segment.meta.server ?? ''}|${segment.meta.cluster ?? ''}`
+  for (const e of segment.events) if (e.type === 'presence') units.add(`${where}|${e.objectId}|${Math.floor(e.ts / 60_000)}`)
+  return units
+}
+
+/**
+ * The files to read whole, within `budget` events: greedily the one that adds the most not yet seen
+ * (characters × minutes), so two recorders side by side count about once and a recorder elsewhere in
+ * the fight is taken early. Stops when nothing more is added or the budget is spent.
+ */
+export function chooseFull<T extends { units: Set<string>; events: number }>(items: T[], budget: number): T[] {
+  const seen = new Set<string>()
+  const left = [...items]
+  const chosen: T[] = []
+  let spent = 0
+  while (left.length) {
+    let best = -1
+    let gain = 0
+    for (let i = 0; i < left.length; i++) {
+      const item = left[i] as T
+      if (spent + item.events > budget && chosen.length) continue
+      let g = 0
+      for (const u of item.units) if (!seen.has(u)) g++
+      if (g > gain) {
+        gain = g
+        best = i
+      }
+    }
+    if (best < 0 || gain === 0) break
+    const [item] = left.splice(best, 1) as [T]
+    chosen.push(item)
+    spent += item.events
+    for (const u of item.units) seen.add(u)
+  }
+  return chosen
 }
 
 /**
@@ -247,19 +461,23 @@ export function sessionComp(value: unknown): Comp | null {
 }
 
 /**
- * (Re)analyzes every session whose report is stale. Sessions go one at a time: two sessions of the same
- * fight analyzed together could both create its public battle.
+ * (Re)analyzes every session whose report is stale, one claimed at a time (claim_session_analysis):
+ * several workers can run side by side, each taking a different session.
  */
 /** `only`: these sessions alone (tests share the local database with real sessions). */
 export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>, only?: string[]): Promise<AnalyzeOutcome[]> {
-  // uploads still landing wait 30 s (one analysis per burst); `only` (tests) analyzes at once
-  const { data, error } = await db.rpc('sessions_to_analyze', { p_version: ANALYSIS_VERSION, p_quiet: only ? '0 seconds' : '30 seconds' })
-  if (error) throw new Error(error.message)
   const out: AnalyzeOutcome[] = []
-  for (const { session_id } of (data ?? []) as { session_id: string }[]) {
-    if (!only || only.includes(session_id)) out.push(await analyzeSession(db, gd, comps, session_id))
+  for (;;) {
+    // uploads still landing wait 30 s (one analysis per burst); `only` (tests) analyzes at once
+    const { data: id, error } = await db.rpc('claim_session_analysis', {
+      p_version: ANALYSIS_VERSION,
+      p_quiet: only ? '0 seconds' : '30 seconds',
+      p_only: only ?? null,
+    })
+    if (error) throw new Error(error.message)
+    if (!id) return out
+    out.push(await analyzeSession(db, gd, comps, id as string))
   }
-  return out
 }
 
 /**

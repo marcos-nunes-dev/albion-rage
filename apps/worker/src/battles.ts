@@ -8,60 +8,32 @@ import { type BattleReport, type GuildLine, isRealBattle, type PublicBattleSumma
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-/** Sessions whose fights start/end this close are the same battle. */
-const SAME_BATTLE_MS = 2 * 60_000
-
 /** Re-links a session's fights to battles (after each analysis of the session). */
 export async function linkBattles(db: SupabaseClient, sessionId: string, report: BattleReport): Promise<string[]> {
   // battles this session was in before: their line must lose it if the session moved
-  const { data: before } = await db.from('battle_sessions').select('battle_id').eq('session_id', sessionId)
-  await db.from('battle_sessions').delete().eq('session_id', sessionId)
+  const { data: before, error: beforeError } = await db.from('battle_sessions').select('battle_id').eq('session_id', sessionId)
+  if (beforeError) throw new Error(beforeError.message)
+  const { error: clearError } = await db.from('battle_sessions').delete().eq('session_id', sessionId)
+  if (clearError) throw new Error(clearError.message)
   const touched: string[] = []
-  const mine = new Set((before ?? []).map((r) => r.battle_id as string))
+  const mine = [...new Set((before ?? []).map((r) => r.battle_id as string))]
   for (const [index, b] of report.battles.entries()) {
     if (!isRealBattle(b)) continue
-    const start = Date.parse(b.start)
-    const end = Date.parse(b.end)
-    // Same server + map + overlapping time; without a known server or map, never merge (unknown = not the same).
-    let found: { id: string; start_at: string; end_at: string } | undefined
-    if (b.cluster != null) {
-      // Same map, overlapping time, and the same server when both are known (a part saved mid-map may lack
-      // it). The battle this session was already in comes first: reanalyzing must never make a new one.
-      let query = db
-        .from('battles')
-        .select('id, start_at, end_at, server')
-        .eq('cluster', b.cluster)
-        .lte('start_at', new Date(end + SAME_BATTLE_MS).toISOString())
-        .gte('end_at', new Date(start - SAME_BATTLE_MS).toISOString())
-        .limit(20)
-      if (b.server != null) query = query.or(`server.eq.${b.server},server.is.null`)
-      const { data: candidates } = await query
-      const overlap = (c: { start_at: string; end_at: string }) =>
-        Math.min(end, Date.parse(c.end_at)) - Math.max(start, Date.parse(c.start_at))
-      found = (candidates ?? []).sort((x, y) => Number(mine.has(y.id)) - Number(mine.has(x.id)) || overlap(y) - overlap(x))[0]
-    }
-    let battleId = found?.id
-    if (found) {
-      await db
-        .from('battles')
-        .update({
-          start_at: new Date(Math.min(start, Date.parse(found.start_at))).toISOString(),
-          end_at: new Date(Math.max(end, Date.parse(found.end_at))).toISOString(),
-        })
-        .eq('id', found.id)
-    } else {
-      const { data, error } = await db
-        .from('battles')
-        .insert({ server: b.server, cluster: b.cluster, start_at: b.start, end_at: b.end, listed: true })
-        .select('id')
-        .single()
-      if (error) throw new Error(error.message)
-      battleId = data.id
-    }
-    const { error: linkError } = await db
-      .from('battle_sessions')
-      .upsert({ battle_id: battleId, session_id: sessionId, battle_index: index, fight: fightLine(b) })
-    if (linkError) throw new Error(linkError.message)
+    // Same map, overlapping time (2 min apart at most), and the same server when both are known (a part
+    // saved mid-map may lack it); the battle this session was already in comes first, so reanalyzing
+    // never makes a new one. Found or created in the database under a lock per map: two workers linking
+    // two sessions of the same fight at once still make one battle.
+    const { data: battleId, error } = await db.rpc('link_fight', {
+      p_session: sessionId,
+      p_index: index,
+      p_server: b.server,
+      p_cluster: b.cluster,
+      p_start: b.start,
+      p_end: b.end,
+      p_fight: fightLine(b),
+      p_prefer: mine,
+    })
+    if (error || !battleId) throw new Error(error?.message ?? 'link_fight sem batalha')
     touched.push(battleId as string)
   }
   const previous = new Set((before ?? []).map((r) => r.battle_id as string))

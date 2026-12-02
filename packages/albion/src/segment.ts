@@ -230,6 +230,10 @@ const MAX_SEGMENT_MS = 6 * 3600_000
 const IMPLAUSIBLE_MIN = 50
 const IMPLAUSIBLE_SHARE = 0.05
 
+/**
+ * Reads (and re-validates) a saved segment. Its `raw` keeps only the messages of the re-decoded types
+ * (REDECODED); the events are what the analysis reads.
+ */
 export function parseSegment(text: string, gd: GameData): ParsedSegment {
   const lines = text.split('\n').filter((l) => l.trim() !== '')
   const head = fromJson<{ meta?: SegmentMeta }>(lines[0] ?? '{}')
@@ -247,6 +251,9 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
   let lastTs = meta.start
   const lastPresence = new Map<number, number>()
   for (const line of lines.slice(1)) {
+    // raw messages are read only for the decoders fixed since (REDECODED): the rest were 4/5 of a read
+    // segment's memory and a good part of its parse time, for nothing
+    if (line.startsWith('{"r":') && !REDECODED_LINE.test(line)) continue
     const item = fromJson<{ e?: AlbionEvent; r?: RawMessage }>(line)
     if (item.e) {
       total++
@@ -272,6 +279,8 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
  * segment's raw messages, so old recordings are read right too. (Mounted: mount vs dismount, 2026-11-29.)
  */
 const REDECODED: Record<string, AlbionEvent['type']> = { Mounted: 'mounted' }
+/** A raw message line of one of those (the only raw lines read). */
+const REDECODED_LINE = new RegExp(`"name":"(?:${Object.keys(REDECODED).join('|')})"`)
 
 function withFixedDecoders(events: AlbionEvent[], raw: RawMessage[], gd: GameData): AlbionEvent[] {
   let out = events

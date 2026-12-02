@@ -9,7 +9,7 @@ import type { RecordingSegment } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadSegments, mapLimit, sessionComp } from './analyze'
+import { loadSegments, sessionComp } from './analyze'
 import { battleFights, type FightLine } from './battles'
 import { compFor } from './comps'
 
@@ -81,8 +81,7 @@ export async function buildBattleReport(
   battleId: string,
 ): Promise<BattleOutcome> {
   const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], error: null }
-  // counted before building: a battle that crashes the worker is not retried forever
-  await db.rpc('begin_battle_rebuild', { p_battle: battleId })
+  // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
     const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
     const { data: links, error } = await db
@@ -128,6 +127,31 @@ export async function buildBattleReport(
         .update({ report: null, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
         .eq('id', battleId)
       return outcome
+    }
+
+    // One session recorded it (the usual case): its report already is this fight's, from the same
+    // recordings, comp and calls. Copied instead of downloading and analyzing everything again.
+    const only = open.length === 1 ? (open[0] as LinkedSession) : null
+    if (only && Number.isInteger(only.index)) {
+      const { data: own, error: ownError } = await db
+        .from('reports')
+        .select(
+          `analysis_version, format:report->format, version:report->version, gameDataVersion:report->gameDataVersion, comp:report->comp, spellNames:report->spellNames, fight:report->battles->${only.index}`,
+        )
+        .eq('session_id', only.id)
+        .maybeSingle()
+      if (ownError) throw new Error(ownError.message)
+      const o = own as unknown as
+        | (Omit<BattleReport, 'battles'> & { analysis_version: string; fight: BattleReport['battles'][number] | null })
+        | null
+      if (o?.fight && o.analysis_version === ANALYSIS_VERSION) {
+        const { analysis_version: _version, fight, ...head } = o
+        await saveReport(db, battleId, { ...head, battles: [fight] })
+        outcome.sessions = 1
+        outcome.recordings = only.recordings
+        outcome.side = [...sideOf(only.fight)].map((k) => k.slice(2))
+        return outcome
+      }
     }
 
     // Our side = the group recorded by the most distinct accounts (one person opening several sessions,
@@ -194,16 +218,7 @@ export async function buildBattleReport(
     outcome.sessions = open.length
     outcome.recordings = segments.length
     outcome.side = keys.map((k) => k.slice(2))
-    await db
-      .from('battles')
-      .update({
-        report: consolidated,
-        report_error: null,
-        report_version: ANALYSIS_VERSION,
-        report_at: new Date().toISOString(),
-        attempts: 0,
-      })
-      .eq('id', battleId)
+    await saveReport(db, battleId, consolidated)
   } catch (error) {
     outcome.error = (error as Error).message
     const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
@@ -212,11 +227,25 @@ export async function buildBattleReport(
         .from('battles')
         .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
         .eq('id', battleId)
+  } finally {
+    await db.from('battles').update({ claimed_until: null }).eq('id', battleId)
   }
   return outcome
 }
 
-/** Rebuilds the consolidated report of every battle that changed (new session report, deletion, new analysis). */
+/** The battle's report, written (a failed write throws: the rebuild is retried, never taken as done). */
+async function saveReport(db: SupabaseClient, battleId: string, report: BattleReport): Promise<void> {
+  const { error } = await db
+    .from('battles')
+    .update({ report, report_error: null, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
+    .eq('id', battleId)
+  if (error) throw new Error(error.message)
+}
+
+/**
+ * Rebuilds the consolidated report of every battle that changed (new session report, deletion, new
+ * analysis), one claimed at a time (claim_battle_rebuild): several workers can run side by side.
+ */
 /** `only`: these battles alone (tests share the local database with real battles). */
 export async function rebuildBattles(
   db: SupabaseClient,
@@ -224,12 +253,11 @@ export async function rebuildBattles(
   comps: Map<string, Comp>,
   only?: string[],
 ): Promise<BattleOutcome[]> {
-  const { data, error } = await db.rpc('battles_to_rebuild', { p_version: ANALYSIS_VERSION })
-  if (error) throw new Error(error.message)
-  const ids = ((data ?? []) as { battle_id: string }[]).map((r) => r.battle_id).filter((id) => !only || only.includes(id))
-  // each battle writes its own row: a few at once, so a version bump does not leave old reports up for long
-  return mapLimit(ids, REBUILDS_AT_ONCE, (id) => buildBattleReport(db, gd, comps, id))
+  const out: BattleOutcome[] = []
+  for (;;) {
+    const { data: id, error } = await db.rpc('claim_battle_rebuild', { p_version: ANALYSIS_VERSION, p_only: only ?? null })
+    if (error) throw new Error(error.message)
+    if (!id) return out
+    out.push(await buildBattleReport(db, gd, comps, id as string))
+  }
 }
-
-/** Battles rebuilt at once (each holds its recordings in memory while it is analyzed). */
-const REBUILDS_AT_ONCE = 2
