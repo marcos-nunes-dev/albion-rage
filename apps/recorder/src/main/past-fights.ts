@@ -1,0 +1,187 @@
+// Fights in recordings made without a session. The app records all the time (recorder.ts) but only
+// uploads the stretches inside a session window; a player who forgot to open one still has the fight on
+// this PC. This finds the fights in those recordings (player-vs-player damage between sides that are
+// not allied, and player deaths, close in time), so the player can pick one and send it with a session
+// opened after the fact (controller.ts sendPastFight).
+//
+// A cheap local filter, looser than the site's rule (public-battle.ts: 4+ fighters each side, 2+ deaths):
+// one recorder sees only part of a big fight. The server still decides what becomes a public battle.
+
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { gunzip } from 'node:zlib'
+import { parseSegment, type RecordingSegment } from '@ang/albion'
+import type { GameData } from '@ang/game-data'
+import type { PastFight } from '../shared/api'
+import { readPending } from './uploads'
+
+const gunzipAsync = promisify(gunzip)
+
+/** Fighting this far apart (ms) is one fight. */
+const FIGHT_GAP_MS = 60_000
+/** Margin kept before the first and after the last hit, so the drop's setup and the last deaths are in. */
+const MARGIN_MS = 20_000
+/** How far back recordings are looked at (the server accepts fights up to 7 days old). */
+export const PAST_DAYS = 7
+
+export type { PastFight }
+
+type Player = { name: string; guild: string; alliance: string }
+
+/** The fights in one run's segments (in time order). */
+export function findFights(segments: RecordingSegment[], files: string[] = []): Omit<PastFight, 'folder' | 'sent' | 'clusterName'>[] {
+  const recorder = segments.find((s) => s.meta.recorder?.name)?.meta.recorder?.name ?? null
+  const byId = new Map<number, Player>()
+  const byName = new Map<string, Player>()
+  const points: { t: number; names: string[]; death?: { victim: string; killer: string } }[] = []
+  // one pass in time order: who each object is, then the hits between players and the deaths
+  for (const seg of segments)
+    for (const e of seg.events) {
+      if (e.type === 'join' || e.type === 'character') {
+        const p = { name: e.name, guild: e.guild, alliance: e.alliance }
+        byId.set(e.objectId, p)
+        byName.set(e.name, p)
+      } else if (e.type === 'health' && e.change < 0) {
+        const a = byId.get(e.causer)
+        const b = byId.get(e.target)
+        if (a && b && a.name !== b.name && !allied(a, b)) points.push({ t: e.ts, names: [a.name, b.name] })
+      } else if (e.type === 'death' && e.victimName) {
+        const names = [e.victimName, ...(e.killerName ? [e.killerName] : [])]
+        for (const [name, guild] of [
+          [e.victimName, e.victimGuild],
+          [e.killerName, e.killerGuild],
+        ] as const)
+          if (name && !byName.has(name)) byName.set(name, { name, guild, alliance: '' })
+        points.push({ t: e.ts, names, death: { victim: e.victimName, killer: e.killerName } })
+      }
+    }
+  points.sort((a, b) => a.t - b.t)
+  const me = recorder ? byName.get(recorder) : undefined
+  const ours = (p: Player | undefined) => !!p && !!me && (p.name === me.name || allied(p, me))
+
+  // a fight never crosses maps: a zone change starts a new group even when the fighting goes on
+  const segOf = (t: number) => segments.find((s) => t >= s.meta.start && t <= s.meta.end) ?? segments[0]
+  const groups: (typeof points)[] = []
+  for (const p of points) {
+    const last = groups.at(-1)
+    const prev = last?.at(-1)
+    if (last && prev && p.t - prev.t <= FIGHT_GAP_MS && segOf(p.t)?.meta.cluster === segOf(prev.t)?.meta.cluster) last.push(p)
+    else groups.push([p])
+  }
+  const out: Omit<PastFight, 'folder' | 'sent' | 'clusterName'>[] = []
+  for (const g of groups) {
+    const deaths = g.filter((p) => p.death)
+    const hits = g.length - deaths.length
+    const names = new Set(g.flatMap((p) => p.names))
+    // a fight: someone died with 4+ players involved, or a real exchange of damage between 6+
+    if (!((deaths.length >= 1 && names.size >= 4) || (hits >= 40 && names.size >= 6))) continue
+    // the margin stays inside the fight's own map (its segment)
+    const seg = segOf((g[0] as (typeof g)[number]).t)
+    const from = Math.max(seg?.meta.start ?? 0, (g[0] as (typeof g)[number]).t - MARGIN_MS)
+    const to = Math.min(seg?.meta.end ?? Number.POSITIVE_INFINITY, (g.at(-1) as (typeof g)[number]).t + MARGIN_MS)
+    const players = [...names]
+      .map((name) => {
+        const p = byName.get(name)
+        return { name, guild: p?.guild ?? '', ours: ours(p) }
+      })
+      .sort((a, b) => Number(b.ours) - Number(a.ours) || a.name.localeCompare(b.name))
+    const guildCount = new Map<string, { players: number; ours: boolean }>()
+    for (const p of players) {
+      const key = p.guild || '(sem guilda)'
+      const c = guildCount.get(key) ?? { players: 0, ours: p.ours }
+      c.players++
+      guildCount.set(key, c)
+    }
+    out.push({
+      id: `${files[0] ?? recorder ?? 'gravacao'}@${Math.round(from)}`,
+      files: files.filter((_, i) => {
+        const s = segments[i]
+        return !!s && s.meta.end > from && s.meta.start < to
+      }),
+      from,
+      to,
+      cluster: seg?.meta.cluster ?? null,
+      recorder,
+      deaths: deaths.length,
+      ourDeaths: deaths.filter((d) => ours(byName.get(d.death?.victim ?? ''))).length,
+      ourKills: deaths.filter((d) => !ours(byName.get(d.death?.victim ?? '')) && ours(byName.get(d.death?.killer ?? ''))).length,
+      players,
+      guilds: [...guildCount]
+        .map(([name, c]) => ({ name, ...c }))
+        .sort((a, b) => b.players - a.players)
+        .slice(0, 6),
+    })
+  }
+  return out
+}
+
+/** Same alliance (when both have one) or same guild (when both have one): never hurt each other. */
+function allied(a: Player, b: Player): boolean {
+  if (a.alliance && b.alliance) return a.alliance === b.alliance
+  return !!a.guild && a.guild === b.guild
+}
+
+/** A run's whole segments: `<who>-<stamp>.<n>-<cluster>.ndjson.gz`, never the session parts. */
+const RUN_FILE = /^(.+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.(\d+)-[\w-]+\.ndjson\.gz$/
+
+/**
+ * The fights in this PC's recordings of the last PAST_DAYS days, newest first. Reads the files (a few
+ * MB each), so it runs when the player asks; `cache` keeps what was read by file size and date.
+ */
+export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN_CACHE, now = Date.now()): Promise<PastFight[]> {
+  if (!existsSync(baseDir)) return []
+  const out: PastFight[] = []
+  for (const day of readdirSync(baseDir).sort().reverse()) {
+    const folder = join(baseDir, day)
+    if (!statSync(folder).isDirectory() || Date.parse(day) < now - (PAST_DAYS + 1) * 86_400_000) continue
+    const runs = new Map<string, string[]>()
+    for (const f of readdirSync(folder)) {
+      const m = RUN_FILE.exec(f)
+      if (!m || f.includes('.sessao-')) continue
+      runs.set(m[1] as string, [...(runs.get(m[1] as string) ?? []), f])
+    }
+    // what already went up in a session from this folder (any part, any run)
+    const sent = readdirSync(folder)
+      .filter((f) => f.endsWith('.upload.json'))
+      .map((f) => readPending(join(folder, f.slice(0, -'.upload.json'.length))))
+      .filter((p) => p?.uploadedAt != null)
+    for (const [run, names] of runs) {
+      const ordered = names.sort((a, b) => Number(RUN_FILE.exec(a)?.[2]) - Number(RUN_FILE.exec(b)?.[2]))
+      const files = ordered.map((n) => join(folder, n))
+      const segments: RecordingSegment[] = []
+      for (const file of files) {
+        const seg = await readCached(file, gd, cache)
+        if (seg) segments.push(seg)
+      }
+      if (!segments.length) continue
+      for (const f of findFights(segments, files)) {
+        if (f.to < now - PAST_DAYS * 86_400_000) continue
+        const already = sent.some((p) => p?.fileName.startsWith(run) && p.end >= f.from && p.start <= f.to)
+        out.push({ ...f, folder, sent: already, clusterName: gd.clusterName(f.cluster) })
+      }
+    }
+  }
+  return out.sort((a, b) => b.from - a.from)
+}
+
+const SCAN_CACHE = new Map<string, { key: string; segment: RecordingSegment | null }>()
+
+/** One whole segment file of this PC, or null when it cannot be read. */
+export async function readSegmentFile(file: string, gd: GameData): Promise<RecordingSegment | null> {
+  try {
+    return parseSegment((await gunzipAsync(readFileSync(file))).toString('utf8'), gd).segment
+  } catch {
+    return null
+  }
+}
+
+async function readCached(file: string, gd: GameData, cache: typeof SCAN_CACHE): Promise<RecordingSegment | null> {
+  const st = statSync(file)
+  const key = `${st.size}:${st.mtimeMs}`
+  const hit = cache.get(file)
+  if (hit?.key === key) return hit.segment
+  const segment = await readSegmentFile(file, gd)
+  cache.set(file, { key, segment })
+  return segment
+}

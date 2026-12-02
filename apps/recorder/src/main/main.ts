@@ -9,7 +9,7 @@ import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { fetchVersion } from '@ang/server'
 import { SupabaseTransport } from '@ang/session/supabase'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
-import type { OpenSessionRequest } from '../shared/api'
+import type { OpenSessionRequest, SendPastFightRequest } from '../shared/api'
 import { helperCommand } from './capture'
 import { CompLibrary, itemCatalog } from './comps'
 import { AppController } from './controller'
@@ -251,6 +251,8 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('getState', () => controller.state())
   ipcMain.handle('openSession', (_e, request: OpenSessionRequest) => controller.openSession(request))
+  ipcMain.handle('pastFights', () => controller.pastFights())
+  ipcMain.handle('sendPastFight', (_e, request: SendPastFightRequest) => controller.sendPastFight(request))
   ipcMain.handle('joinSession', (_e, code: string, password?: string) => controller.joinSession(code, password))
   ipcMain.handle('leaveSession', () => controller.leaveSession())
   ipcMain.handle('dismissJoin', () => controller.dismissJoin())

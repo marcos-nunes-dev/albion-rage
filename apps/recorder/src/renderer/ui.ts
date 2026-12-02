@@ -102,11 +102,15 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     if (t.name === 'join-password') ui.join.password = t.value
     if (t.name === 'session-password') openDraft().sessionPassword = t.value
     if (t.name === 'caller-password') openDraft().callerPassword = t.value
+    if (t.name === 'past-password') ui.past.draft.sessionPassword = t.value
     if (t.dataset.field && ui.compDraft && t.tagName !== 'SELECT') setPath(ui.compDraft, t.dataset.field, fieldValue(t))
   })
   root.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement
     if (t.name === 'open-comp') openDraft().comp = t.value
+    if (t.name === 'past-comp') ui.past.draft.comp = t.value
+    if (t.name === 'past-caller') ui.past.draft.caller = t.value
+    if (t.name === 'past-slot') ui.past.draft.dropSlot = (t.value || null) as SlotName | null
     if (t.name === 'open-caller') {
       openDraft().iAmCaller = t.checked
       render()

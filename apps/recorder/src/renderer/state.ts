@@ -1,7 +1,7 @@
 // What the window keeps besides the main process' AppState: navigation, drafts, transient feedback.
 
 import type { Comp, SlotName } from '@ang/analysis'
-import type { AppState, SessionView, WeaponOption } from '../shared/api'
+import type { AppState, PastFight, SessionView, WeaponOption } from '../shared/api'
 
 export interface OpenDraft {
   comp: string
@@ -10,6 +10,26 @@ export interface OpenDraft {
   dropKey: string | null
   sessionPassword: string
   callerPassword: string
+}
+
+/** Sending a fight recorded without a session (Gravações page). */
+export interface PastDraft {
+  comp: string
+  /** Who called the drops; '' = nobody marked. */
+  caller: string
+  dropSlot: SlotName | null
+  sessionPassword: string
+}
+
+export interface PastUi {
+  loading: boolean
+  fights: PastFight[] | null
+  /** The fight whose send form is open. */
+  open: string | null
+  draft: PastDraft
+  sending: boolean
+  /** The link of the session just sent, to share. */
+  sent: { id: string; link: string | null } | null
 }
 
 export type Page = 'session' | 'comps' | 'recordings'
@@ -27,6 +47,7 @@ export interface Ui {
   compDraft: Comp | null
   compPrevious: string | null
   catalog: { weapons: WeaponOption[]; items: WeaponOption[] } | null
+  past: PastUi
 }
 
 export const initialUi = (): Ui => ({
@@ -40,6 +61,14 @@ export const initialUi = (): Ui => ({
   compDraft: null,
   compPrevious: null,
   catalog: null,
+  past: {
+    loading: false,
+    fights: null,
+    open: null,
+    draft: { comp: '', caller: '', dropSlot: 'E', sessionPassword: '' },
+    sending: false,
+    sent: null,
+  },
 })
 
 /** Everything a view needs. */

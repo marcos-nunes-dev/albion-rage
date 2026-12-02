@@ -98,6 +98,68 @@ export const ACTIONS: Record<string, Handler> = {
   delete: (el, _s, k) => {
     if (confirmTwice(el, k)) void k.run(() => k.api.deleteSession().then(() => k.toast('Sessão excluída do site.')))
   },
+  // fights recorded without a session (Gravações)
+  'past-scan': (_el, _s, k) => {
+    const p = k.ui.past
+    p.loading = true
+    p.sent = null
+    k.render()
+    void k
+      .run(async () => {
+        p.fights = await k.api.pastFights()
+      })
+      .finally(() => {
+        p.loading = false
+        k.render()
+      })
+  },
+  'past-open': (el, s, k) => {
+    const p = k.ui.past
+    const fight = p.fights?.find((f) => f.id === el.dataset.id)
+    if (!fight) return
+    const me = fight.recorder ?? ''
+    // the session's comp chosen last, and the recorder as the caller when they were on our side
+    p.draft = {
+      comp: s.settings.comp && s.comps.some((c) => c.name === s.settings.comp) ? s.settings.comp : (s.comps[0]?.name ?? ''),
+      caller: fight.players.some((x) => x.name === me && x.ours) ? me : '',
+      dropSlot: s.settings.dropSlot ?? 'E',
+      sessionPassword: '',
+    }
+    p.open = fight.id
+    p.sent = null
+    k.render()
+  },
+  'past-cancel': (_el, _s, k) => {
+    k.ui.past.open = null
+    k.render()
+  },
+  'past-send': (_el, _s, k) => {
+    const p = k.ui.past
+    const id = p.open
+    if (!id || p.sending) return
+    p.sending = true
+    k.render()
+    void k
+      .run(async () => {
+        const { link } = await k.api.sendPastFight({
+          fightId: id,
+          comp: p.draft.comp,
+          callers: p.draft.caller ? [p.draft.caller] : [],
+          dropSlot: p.draft.dropSlot,
+          sessionPassword: p.draft.sessionPassword,
+          callerPassword: '',
+        })
+        const fight = p.fights?.find((f) => f.id === id)
+        if (fight) fight.sent = true
+        p.open = null
+        p.sent = { id, link }
+        k.toast('Luta enviada: o relatório fica pronto em alguns minutos.')
+      })
+      .finally(() => {
+        p.sending = false
+        k.render()
+      })
+  },
   copy: (el, _s, k) => {
     el.classList.remove('copied')
     void el.offsetWidth // restart the animation

@@ -1,6 +1,7 @@
 // The app's brain, free of Electron APIs: capture helper + recorder + server link (login, the session
 // joined by link, its roles, uploads) + update check + key listener, folded into one AppState.
 
+import { basename } from 'node:path'
 import { AUTO_COMP, SLOTS, type SlotName } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import {
@@ -10,6 +11,7 @@ import {
   deleteSession,
   fetchSession,
   joinSession,
+  openPastSession,
   openSession,
   removeMember,
   ServerError,
@@ -31,12 +33,13 @@ import {
   type SessionTransport,
   shouldClaimCaller,
 } from '@ang/session'
-import type { AppSettings, AppState, CaptureInfo, HelperState, OpenSessionRequest } from '../shared/api'
+import type { AppSettings, AppState, CaptureInfo, HelperState, OpenSessionRequest, PastFight, SendPastFightRequest } from '../shared/api'
 import { CaptureHelper, isGameRunning } from './capture'
 import type { CompLibrary } from './comps'
 import type { KeyListener } from './keys'
 import type { AppOps } from './ops'
-import { Recorder } from './recorder'
+import { type PastFight as FoundFight, readSegmentFile, scanPastFights } from './past-fights'
+import { Recorder, writeSessionParts } from './recorder'
 import type { ServerLink } from './server'
 import type { SettingsFile } from './settings'
 import type { Updates } from './updates'
@@ -272,6 +275,62 @@ export class AppController {
     if (this.sessionId && this.sessionId !== id) await this.leaveSession()
     this.enter(id, code)
     await this.refreshSession()
+  }
+
+  // --- fights recorded without a session ----------------------------------------------------------
+
+  /** The last scan's fights, by id: sending one never trusts a path sent back by the window. */
+  private readonly pastFightsById = new Map<string, FoundFight>()
+
+  /** Fights in this PC's recordings of the last days made without a session (past-fights.ts). */
+  async pastFights(): Promise<PastFight[]> {
+    await this.saveNow().catch(() => undefined)
+    const found = await scanPastFights(this.o.recordingsDir, this.o.gd)
+    this.pastFightsById.clear()
+    for (const f of found) this.pastFightsById.set(f.id, f)
+    return found
+  }
+
+  /**
+   * Sends a fight recorded without a session: opens a session for its window after the fact (the server
+   * checks the window), marks who called, and queues the window's parts of each segment for upload, the
+   * same parts a live session would have produced.
+   */
+  async sendPastFight(r: SendPastFightRequest): Promise<{ link: string | null }> {
+    const db = this.db()
+    const fight = this.pastFightsById.get(r.fightId)
+    if (!fight) throw new Error('Luta não encontrada: procure as lutas de novo.')
+    if (fight.sent) throw new Error('Essa luta já foi enviada numa sessão.')
+    const entry = this.o.comps.get(r.comp || AUTO_COMP) ?? this.o.comps.get(AUTO_COMP)
+    if (!entry) throw new Error('Escolha uma comp.')
+    const character = fight.recorder ?? this.recorder.live.identity?.name ?? 'desconhecido'
+    const guild = fight.players.find((p) => p.name === character)?.guild ?? ''
+    const { id, code } = await openPastSession(db, {
+      character,
+      guild,
+      comp: entry.name,
+      compConfig: entry.comp,
+      dropSlot: r.dropSlot,
+      dropKey: null,
+      sessionPassword: r.sessionPassword,
+      callerPassword: r.callerPassword,
+      from: fight.from,
+      to: fight.to,
+    })
+    await updateRoles(db, id, { callers: r.callers.map((name) => ({ name, dropSlot: r.dropSlot, dropKey: null })) })
+    const window = { id, from: fight.from, to: fight.to }
+    for (const file of fight.files) {
+      const segment = await readSegmentFile(file, this.o.gd)
+      if (!segment) continue
+      const base = basename(file).replace(/\.ndjson\.gz$/, '')
+      await writeSessionParts(segment, { folder: fight.folder, base, character, guild, window })
+    }
+    fight.sent = true
+    this.previousSessionId = id
+    this.uploader?.refresh()
+    if (this.canUpload()) void this.uploader?.run()
+    this.emit()
+    return { link: this.linkOf(code) }
   }
 
   async joinSession(codeOrLink: string, password?: string): Promise<void> {

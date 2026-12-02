@@ -90,33 +90,8 @@ export class Recorder {
       files.push(file)
       // a recorder whose character is not known yet (started inside the map, no zone change) still
       // uploads: the analysis finds it by its own casts
-      for (const w of this.windows)
-        for (const [k, part] of sessionParts(segment, w)) {
-          const partFile = join(this.folder, `${base}.sessao-${w.id.slice(0, 8)}-${w.from}.p${k}.ndjson.gz`)
-          const previous = readPending(partFile)
-          const last = part.meta.end
-          if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
-          writeAtomic(partFile, await gzip(serializeSegment(part)))
-          const pending: PendingUpload = {
-            fileName: basename(partFile),
-            character: character ?? 'desconhecido',
-            guild: segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : '',
-            sessionId: w.id,
-            server: part.meta.server,
-            cluster: part.meta.cluster,
-            start: part.meta.start,
-            end: part.meta.end,
-            meta: {
-              events: part.events.length,
-              lastTs: last,
-              appVersion: part.meta.appVersion,
-              gameDataVersion: part.meta.gameDataVersion,
-            },
-            savedAt: Date.now(),
-            uploadedAt: previous?.uploadedAt ?? null,
-          }
-          writePending(partFile, pending)
-        }
+      const guild = segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : ''
+      for (const w of this.windows) await writeSessionParts(segment, { folder: this.folder, base, character, guild, window: w })
     }
     if (session) writeFileSync(join(this.folder, `sessao-${session.id}.json`), JSON.stringify(session, null, 2))
     this.savedSegments = files.length
@@ -146,6 +121,47 @@ export class Recorder {
 export const PART_MS = 10 * 60_000
 
 /** The parts (index, part) of a segment inside a session window. */
+/**
+ * Writes the parts (PART_MS each) of a segment inside a session window, each queued for upload
+ * (`<file>.upload.json`, uploads.ts). A part is re-queued only when it changed. Used by the live save
+ * and by a fight sent after the fact from a recording made without a session (past-fights.ts).
+ */
+export async function writeSessionParts(
+  segment: RecordingSegment,
+  o: { folder: string; base: string; character: string | null; guild: string; window: { id: string; from: number; to: number | null } },
+): Promise<string[]> {
+  const files: string[] = []
+  const w = o.window
+  for (const [k, part] of sessionParts(segment, w)) {
+    const partFile = join(o.folder, `${o.base}.sessao-${w.id.slice(0, 8)}-${w.from}.p${k}.ndjson.gz`)
+    const previous = readPending(partFile)
+    const last = part.meta.end
+    if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
+    writeAtomic(partFile, await gzip(serializeSegment(part)))
+    const pending: PendingUpload = {
+      fileName: basename(partFile),
+      character: o.character ?? 'desconhecido',
+      guild: o.guild,
+      sessionId: w.id,
+      server: part.meta.server,
+      cluster: part.meta.cluster,
+      start: part.meta.start,
+      end: part.meta.end,
+      meta: {
+        events: part.events.length,
+        lastTs: last,
+        appVersion: part.meta.appVersion,
+        gameDataVersion: part.meta.gameDataVersion,
+      },
+      savedAt: Date.now(),
+      uploadedAt: previous?.uploadedAt ?? null,
+    }
+    writePending(partFile, pending)
+    files.push(partFile)
+  }
+  return files
+}
+
 export function sessionParts(segment: RecordingSegment, w: { from: number; to: number | null }): [number, RecordingSegment][] {
   const until = w.to ?? Number.POSITIVE_INFINITY
   const first = segment.events[0]?.ts
