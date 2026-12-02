@@ -15,7 +15,47 @@ export function reportResponse(
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
 ): Response {
-  return new Response(renderReport(report, [], { echartsSource: echartsSource(), links, seal, share }), {
+  return htmlResponse(reportHtml(report, links, seal, share))
+}
+
+export function reportHtml(
+  report: BattleReport,
+  links: { href: string; label: string }[] = [],
+  seal?: RenderOptions['seal'],
+  share?: RenderOptions['share'],
+): string {
+  return renderReport(report, [], { echartsSource: echartsSource(), links, seal, share })
+}
+
+/**
+ * Rendered reports kept in memory by what they depend on (the battle and its report's version): a
+ * fight shared in a guild's Discord is opened by dozens at once, and each render read megabytes from
+ * the database and built megabytes of page. The least recently used go past HTML_CACHE_BYTES.
+ */
+const HTML_CACHE_BYTES = 200 * 1024 * 1024
+const htmlCache = new Map<string, string>()
+let htmlBytes = 0
+export async function cachedHtml(key: string, render: () => Promise<string | null>): Promise<string | null> {
+  const hit = htmlCache.get(key)
+  if (hit != null) {
+    htmlCache.delete(key)
+    htmlCache.set(key, hit)
+    return hit
+  }
+  const html = await render()
+  if (html == null) return null
+  htmlCache.set(key, html)
+  htmlBytes += html.length
+  for (const [k, v] of htmlCache) {
+    if (htmlBytes <= HTML_CACHE_BYTES) break
+    htmlCache.delete(k)
+    htmlBytes -= v.length
+  }
+  return html
+}
+
+export function htmlResponse(html: string): Response {
+  return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'private, no-store',
