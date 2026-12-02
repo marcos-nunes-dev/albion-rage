@@ -4,6 +4,7 @@ import { Tip } from '../../../components/tip'
 import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
 import { battlePath } from '../../../lib/links'
+import { sideOfSession, sideQuery, sidesOf } from '../../../lib/sides'
 import { publicClient } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
 
@@ -28,7 +29,7 @@ export default async function Sessao({
   if (!s) notFound()
   const { data: links } = await db
     .from('battle_sessions')
-    .select('battle_index, battles(id, cluster, start_at, summary)')
+    .select('battle_index, battles(id, cluster, start_at, summary, sides)')
     .eq('session_id', id)
     .order('battle_index')
   const battles = (links ?? []).flatMap((l) => {
@@ -37,10 +38,14 @@ export default async function Sessao({
       cluster: string | null
       start_at: string
       summary: { players?: number; guilds?: { name: string }[] }
+      sides: unknown
     } | null
-    return b ? [b] : []
+    if (!b) return []
+    // several sides recorded: the session's own side's reading
+    const sides = sidesOf(b.sides)
+    return [{ ...b, href: `${battlePath(b.id, b.summary.guilds ?? [])}${sideQuery(sides, sideOfSession(sides, id))}` }]
   })
-  if (battles.length === 1 && !erro && !gerenciar) redirect(battlePath(battles[0]?.id ?? '', battles[0]?.summary.guilds ?? []))
+  if (battles.length === 1 && !erro && !gerenciar) redirect(battles[0]?.href ?? '/batalhas')
 
   return (
     <main className="wrap page">
@@ -54,7 +59,7 @@ export default async function Sessao({
             <ul className="session-battles">
               {battles.map((b) => (
                 <li key={b.id}>
-                  <Link href={battlePath(b.id, b.summary.guilds ?? [])}>
+                  <Link href={b.href}>
                     Batalha das {fmtDate(b.start_at)} · {zoneLabel(b.cluster)}
                     {b.summary.players ? ` · ${b.summary.players} jogadores` : ''} →
                   </Link>

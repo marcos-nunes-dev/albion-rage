@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
 import { type BattleRow, fmtDuration, fmtNumber } from './battles'
 import { AREAS, type Area, areaPath, battlePath } from './links'
+import { type BattleSide, sideQuery } from './sides'
 
 /** This site's address as the visitor reached it (links in previews must be absolute). */
 export async function siteOrigin(): Promise<string> {
@@ -30,10 +31,12 @@ const AREA_LINE: Record<keyof typeof AREAS, string> = {
   configuracao: 'Como a luta foi lida: o estilo de cada guilda e de cada jogador.',
 }
 
-export async function battleMetadata(b: BattleRow, area: Area): Promise<Metadata> {
+/** `side`: the side whose reading the link opens, when several sides recorded (named in the preview). */
+export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide | null = null): Promise<Metadata> {
   const origin = await siteOrigin()
   const s = b.summary
-  const fight = versus(b)
+  const sides = b.sides ?? []
+  const fight = `${versus(b)}${side ? ` · visão de ${side.label}` : ''}`
   const title = area.player ? `${area.player} · ${fight}` : area.tab ? `${AREAS[area.tab].label} · ${fight}` : fight
   const facts = [
     zoneLabel(b.cluster),
@@ -51,10 +54,11 @@ export async function battleMetadata(b: BattleRow, area: Area): Promise<Metadata
           .slice(0, 4)
           .map((g) => g.name)
           .join(', ')}. ${facts}.`
-  const path = `${battlePath(b.id, s.guilds)}${areaPath(area)}`
+  const path = `${battlePath(b.id, s.guilds)}${areaPath(area)}${sideQuery(sides, side)}`
   const image = new URL(`${origin}${battlePath(b.id, s.guilds)}/imagem`)
   if (area.tab) image.searchParams.set('aba', area.tab)
   if (area.player) image.searchParams.set('jogador', area.player)
+  if (side && side.key !== sides[0]?.key) image.searchParams.set('lado', side.key)
   if (b.version) image.searchParams.set('v', b.version)
   const images = [{ url: image.toString(), width: 1200, height: 630, alt: title }]
   return {

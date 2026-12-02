@@ -8,6 +8,7 @@ import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath, slugify } from '../../../../lib/links'
 import { cachedHtml, textResponse } from '../../../../lib/report-response'
+import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
@@ -16,7 +17,11 @@ export const runtime = 'nodejs'
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse('Batalha não encontrada.', 404)
-  const { data } = await publicClient().from('battles').select('summary, report_at, has_report, report_stored').eq('id', id).maybeSingle()
+  const { data } = await publicClient()
+    .from('battles')
+    .select('summary, report_at, has_report, report_stored, sides')
+    .eq('id', id)
+    .maybeSingle()
   if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
   const title = guilds.length
@@ -26,10 +31,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         .join(' × ')
     : 'Batalha'
   const url = new URL(request.url)
-  const page = `${url.origin}${battlePath(id, guilds)}`
-  const doc = await cachedHtml(`ia|${id}|${data.report_at}`, async () => {
-    const report = await battleReport(id)
-    return report ? renderReportMarkdown(report, { title, url: page }) : null
+  const sides = sidesOf(data.sides)
+  const side = pickSide(sides, url.searchParams.get('lado'))
+  const page = `${url.origin}${battlePath(id, guilds)}${sideQuery(sides, side)}`
+  const doc = await cachedHtml(`ia|${id}|${data.report_at}|${side?.key ?? ''}`, async () => {
+    const report = await battleReport(id, side?.key)
+    return report ? renderReportMarkdown(report, { title: side ? `${title} (visão de ${side.label})` : title, url: page }) : null
   })
   if (!doc) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
   const download = url.searchParams.has('baixar')
@@ -39,7 +46,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
-      ...(download ? { 'Content-Disposition': `attachment; filename="albion-rage-${slugify(title) || id.slice(0, 8)}.md"` } : {}),
+      ...(download
+        ? {
+            'Content-Disposition': `attachment; filename="albion-rage-${[slugify(title) || id.slice(0, 8), side?.key].filter(Boolean).join('-')}.md"`,
+          }
+        : {}),
     },
   })
 }

@@ -1,22 +1,24 @@
-// The battle's single report: every open session that recorded the fight, analyzed together.
+// The battle's report: every open session that recorded the fight, analyzed together. Several sides
+// recorded: one report per side (?lado=<key>, sides.ts), the default side's without it.
 
 import type { GuildLine } from '@ang/analysis'
 import { resolveBattleId } from '../../../../lib/battles'
 import { battlePath } from '../../../../lib/links'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
+import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse('Batalha não encontrada.', 404)
   // what the page depends on, without the report itself: a rendered page of this version is reused
   const { data } = await publicClient()
     .from('battles')
-    .select('summary, verified_at, verify_at, report_at, has_report, report_stored')
+    .select('summary, verified_at, verify_at, report_at, has_report, report_stored, sides')
     .eq('id', id)
     .maybeSingle()
   if (!data?.has_report && !data?.report_stored) return textResponse('O relatório desta batalha ainda está sendo preparado.', 404)
@@ -34,23 +36,26 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           title: 'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos até ele confirmar.',
         }
       : { ok: false, text: 'Não confirmada no killboard', title: 'A luta não apareceu no killboard oficial do Albion.' }
+  const sides = sidesOf(data.sides)
+  const side = pickSide(sides, new URL(request.url).searchParams.get('lado'))
+  const lado = sideQuery(sides, side)
   // the address bar follows the reader on the battle's friendly paths (…/jogadores, …/jogadores/Nome)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
   const share = {
     base: battlePath(id, guilds),
     // the battle as a document for an AI (the "Perguntar a uma IA" menu), at the site's public address
-    ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia`,
+    ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia${lado}`,
     title: guilds.length
       ? guilds
           .slice(0, 2)
           .map((g) => g.name)
-          .join(' × ')
+          .join(' × ') + (side ? ` · visão de ${side.label}` : '')
       : undefined,
   }
-  const page = await cachedHtml(`battle|${id}|${data.report_at}|${seal.text}|${share.base}|${share.ai}`, async () => {
-    const report = await battleReport(id)
+  const page = await cachedHtml(`battle|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}`, async () => {
+    const report = await battleReport(id, side?.key)
     return report
-      ? reportHtml(report, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, { panelsUrl: `/batalhas/${id}/relatorio/aba` })
+      ? reportHtml(report, [{ href: '/batalhas', label: 'Batalhas' }], seal, share, { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}` })
       : null
   })
   return page ? cachedHtmlResponse(page) : textResponse('O relatório desta batalha ainda está sendo preparado.', 404)

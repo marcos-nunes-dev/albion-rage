@@ -10,6 +10,7 @@ import { zoneLabel } from '../../../../components/visual'
 import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
 import { AREAS, type AreaSlug } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
+import { pickSide, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
@@ -46,13 +47,16 @@ type Phase = {
 /** The areas drawn from the report itself (the others only need the battle's summary). */
 const FROM_REPORT = new Set<AreaSlug | 'player'>(['player', 'jogadores', 'comps', 'brawl', 'eventos', 'drops'])
 
-/** The fight's report, parsed, kept by battle and version: a link pasted in a chat is previewed many times. */
+/**
+ * The fight's report (one side's reading, when several sides recorded), parsed, kept by battle,
+ * version and side: a link pasted in a chat is previewed many times.
+ */
 const fights = new Map<string, Promise<BattleReport['battles'][number] | null>>()
-function fightOf(id: string, version: string): Promise<BattleReport['battles'][number] | null> {
-  const key = `${id}|${version}`
+function fightOf(id: string, version: string, lado: string | null): Promise<BattleReport['battles'][number] | null> {
+  const key = `${id}|${version}|${lado ?? ''}`
   let fight = fights.get(key)
   if (!fight) {
-    fight = battleReport(id).then((r) => r?.battles[0] ?? null)
+    fight = battleReport(id, lado).then((r) => r?.battles[0] ?? null)
     fight.catch(() => fights.delete(key))
     if (fights.size > 20) fights.delete(fights.keys().next().value as string)
     fights.set(key, fight)
@@ -71,11 +75,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
   const { data: b } = await publicClient()
     .from('battles')
-    .select('cluster, start_at, summary, verified_at, report_at')
+    .select('cluster, start_at, summary, verified_at, report_at, sides')
     .eq('id', id)
     .maybeSingle()
   if (!b) return new Response('Batalha não encontrada.', { status: 404 })
-  const fight = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao')) ? await fightOf(id, String(b.report_at)) : null
+  // several sides recorded: the picture says whose reading it shows ("ours" in it is that side)
+  const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))
+  const fight = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao'))
+    ? await fightOf(id, String(b.report_at), side?.key ?? null)
+    : null
   const row = {
     ...(b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }),
     players: fight?.players as PlayerReport[] | undefined,
@@ -102,6 +110,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const names = s.guilds.slice(0, 2).map((g) => g.name)
   const title = names.length ? names.join(' × ') : 'Batalha'
   const facts = [
+    side && fight ? `Visão de ${side.label}` : null,
     zoneLabel(row.cluster),
     fmtDate(row.start_at),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,

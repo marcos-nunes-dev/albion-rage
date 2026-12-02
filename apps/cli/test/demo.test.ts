@@ -202,7 +202,11 @@ describe('one side’s reading, when several sides recorded', () => {
   })
 
   it('one side only: the report as always', () => {
-    const html = renderReport({ ...result.report, perspective: { key: 'sliced', label: 'SLICED', sides: [sides[0] as (typeof sides)[0]] } }, [], { share })
+    const html = renderReport(
+      { ...result.report, perspective: { key: 'sliced', label: 'SLICED', sides: [sides[0] as (typeof sides)[0]] } },
+      [],
+      { share },
+    )
     expect(html).not.toContain('class="sides-bar"')
     expect(html).toMatch(/team-label"><i class="side-dot"><\/i>Nós · /)
   })

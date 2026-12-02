@@ -2,6 +2,7 @@
 
 import type { PublicBattleSummary } from '@ang/analysis'
 import { battleRefId } from './links'
+import { type BattleSide, sidesOf } from './sides'
 import { publicClient } from './supabase'
 
 export type { GuildLine } from '@ang/analysis'
@@ -16,6 +17,8 @@ export interface BattleRow {
   confirmed: boolean
   /** Changes whenever the battle's numbers or report change (busts the link previews' caches). */
   version?: string
+  /** The sides that recorded it, each with its own report (sides.ts); empty: one side only. */
+  sides?: BattleSide[]
 }
 
 /** What the game's killboard said about a battle (killboard.ts in the worker). */
@@ -122,7 +125,7 @@ export async function battle(id: string): Promise<{
   const { data: b } = await db
     .from('battles')
     .select(
-      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification',
+      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification, sides',
     )
     .eq('id', id)
     .maybeSingle()
@@ -174,6 +177,7 @@ export async function battle(id: string): Promise<{
       summary: summaryOf(b.summary),
       confirmed: !!b.verified_at,
       version: String(Date.parse(b.report_at ?? b.updated_at ?? b.start_at) || 0),
+      sides: sidesOf(b.sides),
     },
     check,
     sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
