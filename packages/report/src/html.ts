@@ -159,37 +159,7 @@ export function renderReport(report: BattleReport, sources: ReportSource[] = [],
       // weapon icon + keyed loadout of each player, for the chart tooltips
       minimap: b.minimap ?? null,
       gear: Object.fromEntries(b.players.map((p) => [p.name, { guild: p.guild, weapon: p.weaponId ?? null, loadout: p.loadout ?? {} }])),
-      phases: phasesOf(b).map((p, pi) => ({
-        id: `b${bi}p${pi}`,
-        battleKey: b.key,
-        t: p.t,
-        kind: p.kind,
-        startSec: (p.t - b.startT) / 1000,
-        endSec: (p.t + p.durationMs - b.startT) / 1000,
-        index: pi + 1,
-        clock: clock(p.at),
-        label: KIND[p.kind]?.label ?? p.kind,
-        ...stripOf(p),
-        tally: Object.fromEntries(playerTally([p])),
-        attack: p.attack && {
-          ...p.attack,
-          players: bySeverity(p.attack.players, attackSeverity).map((r) => ({
-            ...r,
-            key: searchKey(r.name),
-            severity: attackSeverity(r),
-            boostText: boostText(r.boosts),
-          })),
-        },
-        defense: p.defense && {
-          ...p.defense,
-          players: bySeverity(p.defense.players, defenseSeverity).map((r) => ({
-            ...r,
-            key: searchKey(r.name),
-            severity: defenseSeverity(r),
-          })),
-          survival: p.defense.survival.map((x) => ({ ...x, key: searchKey(x.name), severity: survivalSeverity(x) })),
-        },
-      })),
+      phases: phasesOf(b).map((p, pi) => (options.panelsUrl ? lightPhase(phaseData(b, bi, p, pi)) : phaseData(b, bi, p, pi))),
     })),
   }
 
@@ -429,13 +399,89 @@ function eventsPanel(b: BattleSummary, bi: number): string {
     }`
 }
 
+/** A phase as the page script reads it (its charts, tables and the overview's numbers). */
+function phaseData(b: BattleSummary, bi: number, p: PhaseReport, pi: number) {
+  return {
+    id: `b${bi}p${pi}`,
+    battleKey: b.key,
+    t: p.t,
+    kind: p.kind,
+    startSec: (p.t - b.startT) / 1000,
+    endSec: (p.t + p.durationMs - b.startT) / 1000,
+    index: pi + 1,
+    clock: clock(p.at),
+    label: KIND[p.kind]?.label ?? p.kind,
+    ...stripOf(p),
+    tally: Object.fromEntries(playerTally([p])),
+    attack: p.attack && {
+      ...p.attack,
+      players: bySeverity(p.attack.players, attackSeverity).map((r) => ({
+        ...r,
+        key: searchKey(r.name),
+        severity: attackSeverity(r),
+        boostText: boostText(r.boosts),
+      })),
+    },
+    defense: p.defense && {
+      ...p.defense,
+      players: bySeverity(p.defense.players, defenseSeverity).map((r) => ({
+        ...r,
+        key: searchKey(r.name),
+        severity: defenseSeverity(r),
+      })),
+      survival: p.defense.survival.map((x) => ({ ...x, key: searchKey(x.name), severity: survivalSeverity(x) })),
+    },
+  }
+}
+type PhaseData = ReturnType<typeof phaseData>
+
+/** What only a phase's own card draws (its charts and tables): sent with the drops tab when it is fetched. */
+const HEAVY_ATTACK = ['sequence', 'setup', 'combos', 'enemies', 'enemyDefenses', 'players'] as const
+const HEAVY_DEFENSE = ['survival', 'enemyAttack', 'help', 'groups', 'stoppers', 'enemies', 'players'] as const
+const pick = <T extends object>(o: T, keys: readonly string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)))
+const omit = <T extends object>(o: T, keys: readonly string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)))
+
+/**
+ * A phase without its card's details, for a page whose drops tab is fetched when opened: the overview
+ * needs only when it was, its numbers and who could drop (the "skills de drop usadas" count).
+ */
+function lightPhase(p: PhaseData) {
+  return {
+    ...p,
+    attack: p.attack && {
+      ...omit(p.attack, HEAVY_ATTACK),
+      players: p.attack.players.map((r) => ({
+        name: r.name,
+        castMs: r.castMs,
+        status: r.status,
+        distance: r.distance ?? null,
+        reach: r.reach ? { total: r.reach.total } : null,
+      })),
+    },
+    defense: p.defense && omit(p.defense, HEAVY_DEFENSE),
+  }
+}
+
+/** The details lightPhase left out, by phase id (the page script merges them in when the tab arrives). */
+function heavyPhases(b: BattleSummary, bi: number): Record<string, unknown> {
+  return Object.fromEntries(
+    phasesOf(b).map((p, pi) => {
+      const d = phaseData(b, bi, p, pi)
+      return [d.id, { attack: d.attack && pick(d.attack, HEAVY_ATTACK), defense: d.defense && pick(d.defense, HEAVY_DEFENSE) }]
+    }),
+  )
+}
+
 /** One tab's content of a report rendered with panelsUrl (what its page fetches when the tab opens). */
 export function renderReportPanel(report: BattleReport, bi: number, which: 'phases' | 'events'): string | null {
   const b = report.battles.filter((x) => x.engagements.length > 0)[bi]
   if (!b) return null
   spellNames = report.spellNames ?? {}
   side = report.perspective && report.perspective.sides.length > 1 ? report.perspective : null
-  return which === 'phases' ? phasesPanel(b, bi) : eventsPanel(b, bi)
+  return which === 'phases'
+    ? `${phasesPanel(b, bi)}
+    <script type="application/json" data-phase-data>${json(heavyPhases(b, bi))}</script>`
+    : eventsPanel(b, bi)
 }
 
 /** One side's alliances, each with its guilds and players (guilds without an alliance last, together). */
