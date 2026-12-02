@@ -32,6 +32,7 @@ ALBION_PORTS = (5055, 5056, 5058)
 # ExitLag leva os pacotes do jogo para os relays dele, sem criptografia, num embrulho próprio
 # (packages/protocol/src/pcap.ts unwrapExitLag): pega pelos três primeiros campos do embrulho.
 EXITLAG = "udp[12:2] = 0x0501 and udp[16:2] = 0x0502 and udp[20:2] = 0x0503"
+SILENCE_SECONDS = 20
 BPF_FILTER = "(udp and ({})) or (udp and {}) or (ip[6:2] & 0x3fff != 0)".format(
     " or ".join(f"port {p}" for p in ALBION_PORTS), EXITLAG
 )
@@ -83,26 +84,38 @@ def run_stdout(args, candidates):
     """Modo do app: espera o jogo aparecer, grava em pcap contínuo na saída padrão."""
     # O app fecha a entrada padrão ao sair: encerra junto, sem deixar processo órfão.
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
-    iface = args.iface
-    while not iface:
-        status("searching", interfaces=len(candidates))
-        iface = detect_interface(candidates, seconds=6, quiet=True)
-        if not iface:
-            status("noTraffic")
-            time.sleep(4)
-            candidates = interfaces()
-    status("capturing", iface=iface)
     writer = PcapWriter(sys.stdout.buffer, append=False, sync=True, linktype=1)
     lock = threading.Lock()
+    last = [time.time()]
 
     def save(pkt):
         with lock:
             writer.write(pkt)
+            last[0] = time.time()
 
-    sniffer = AsyncSniffer(iface=iface, filter=BPF_FILTER, prn=save, store=False)
-    sniffer.start()
     while True:
-        time.sleep(3600)
+        iface = args.iface
+        while not iface:
+            status("searching", interfaces=len(candidates))
+            iface = detect_interface(candidates, seconds=6, quiet=True)
+            if not iface:
+                status("noTraffic")
+                time.sleep(4)
+                candidates = interfaces()
+        status("capturing", iface=iface)
+        last[0] = time.time()
+        sniffer = AsyncSniffer(iface=iface, filter=BPF_FILTER, prn=save, store=False)
+        sniffer.start()
+        # O jogo manda pacotes o tempo todo enquanto está conectado. Silêncio longo: o jogo fechou, a
+        # placa caiu ou o tráfego mudou de caminho (VPN ligada, Wi-Fi trocado). Volta a procurar em
+        # todas as placas. Com --iface fixo, fica nela.
+        while args.iface or time.time() - last[0] < SILENCE_SECONDS:
+            time.sleep(2)
+        try:
+            sniffer.stop()
+        except Exception:
+            pass
+        candidates = interfaces()
 
 
 def main():
