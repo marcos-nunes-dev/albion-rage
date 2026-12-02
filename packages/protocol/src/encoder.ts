@@ -177,6 +177,8 @@ function photonPacket(commands: Buffer[]): Buffer {
 export interface UdpOptions {
   /** Split the datagram into IPv4 fragments carrying at most this many payload bytes. */
   ipMtu?: number
+  /** Ports other than the game's (5056 -> 50000), e.g. a tunnel's. */
+  ports?: [number, number]
 }
 
 export class PcapWriter {
@@ -194,10 +196,10 @@ export class PcapWriter {
   }
 
   /** Server -> client UDP datagram. */
-  udp(tsMs: number, payload: Buffer, { ipMtu = 0 }: UdpOptions = {}): void {
+  udp(tsMs: number, payload: Buffer, { ipMtu = 0, ports = [5056, 50000] }: UdpOptions = {}): void {
     const udp = Buffer.alloc(8)
-    udp.writeUInt16BE(5056, 0)
-    udp.writeUInt16BE(50000, 2)
+    udp.writeUInt16BE(ports[0], 0)
+    udp.writeUInt16BE(ports[1], 2)
     udp.writeUInt16BE(8 + payload.length, 4)
     const datagram = Buffer.concat([udp, payload])
     const id = this.ipId++

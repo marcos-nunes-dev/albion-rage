@@ -1,6 +1,7 @@
 // Minimal pcap / pcapng reader that yields Albion UDP payloads.
 // Handles Ethernet, raw IP, BSD loopback and Linux SLL link types and
-// reassembles IPv4 fragments (large Photon datagrams get fragmented at IP level).
+// reassembles IPv4 fragments (large Photon datagrams get fragmented at IP level). Also unwraps the
+// game packets that a ping booster carries in its own tunnel (see unwrapExitLag).
 
 export const ALBION_UDP_PORTS: ReadonlySet<number> = new Set([5055, 5056, 5058])
 
@@ -39,13 +40,14 @@ interface IpDatagram {
 
 export function* readAlbionUdp(capture: Buffer): Generator<UdpDatagram> {
   const reassembler = new Ipv4Reassembler()
+  const tunnel = new TunnelDedupe()
   for (const frame of readFrames(capture)) {
-    const udp = albionUdp(frame, reassembler)
+    const udp = albionUdp(frame, reassembler, tunnel)
     if (udp) yield udp
   }
 }
 
-function albionUdp(frame: Frame, reassembler: Ipv4Reassembler): UdpDatagram | null {
+function albionUdp(frame: Frame, reassembler: Ipv4Reassembler, tunnel: TunnelDedupe): UdpDatagram | null {
   const ip = ipFromFrame(frame.linkType, frame.data)
   if (!ip) return null
   const datagram = 'raw' in ip ? reassembler.push(ip.raw, frame.ts) : ip
@@ -54,8 +56,72 @@ function albionUdp(frame: Frame, reassembler: Ipv4Reassembler): UdpDatagram | nu
   if (udp.length < 8) return null
   const srcPort = udp.readUInt16BE(0)
   const dstPort = udp.readUInt16BE(2)
-  if (!ALBION_UDP_PORTS.has(srcPort) && !ALBION_UDP_PORTS.has(dstPort)) return null
+  if (!ALBION_UDP_PORTS.has(srcPort) && !ALBION_UDP_PORTS.has(dstPort)) {
+    const inner = unwrapExitLag(udp.subarray(8))
+    if (!inner || tunnel.seen(inner)) return null
+    // one endpoint per game connection and direction, whatever relay route the copy took
+    const server = `exitlag-${inner.flow.slice(0, 8)}`
+    return inner.fromServer
+      ? { ts: frame.ts, src: server, dst: 'local', srcPort: 5056, dstPort: 0, payload: inner.payload }
+      : { ts: frame.ts, src: 'local', dst: server, srcPort: 0, dstPort: 5056, payload: inner.payload }
+  }
   return { ts: frame.ts, src: datagram.src, dst: datagram.dst, srcPort, dstPort, payload: udp.subarray(8) }
+}
+
+export interface TunnelPacket {
+  /** The game connection inside the tunnel (hex id), stable across the tunnel's relay routes. */
+  flow: string
+  fromServer: boolean
+  /** The game's own UDP payload (a Photon packet), untouched. */
+  payload: Buffer
+}
+
+/**
+ * ExitLag (a ping booster) diverts the game's UDP to its relays in its own packets, not encrypted:
+ * `01 <len u16 LE> 00` then fields `<kind> <tag> <len> <value>` (kind 5: 1-byte length, kind 9: 2-byte
+ * LE length). Tag 1: 9 data / 10 ack; tag 2: 1 from the server / 2 from the client; tag 3: the game
+ * connection's 16-byte id; tag 0x23: the game's packet. Seen on ExitLag 2026-12 (Albion Americas);
+ * the capture helper's filter matches the first three fields.
+ */
+export function unwrapExitLag(b: Buffer): TunnelPacket | null {
+  if (b.length < 31 || b[0] !== 1 || b[3] !== 0) return null
+  if (b[4] !== 5 || b[5] !== 1 || b[8] !== 5 || b[9] !== 2 || b[12] !== 5 || b[13] !== 3 || b[14] !== 16) return null
+  if (b[7] !== 9) return null
+  const end = Math.min(b.length, 4 + b.readUInt16LE(1))
+  let pos = 31
+  while (pos + 3 <= end) {
+    const kind = b[pos] as number
+    const tag = b[pos + 1] as number
+    let len: number
+    if (kind === 5) {
+      len = b[pos + 2] as number
+      pos += 3
+    } else if (kind === 9 && pos + 4 <= end) {
+      len = b.readUInt16LE(pos + 2)
+      pos += 4
+    } else return null
+    if (pos + len > end) return null
+    if (tag === 0x23) return { flow: b.subarray(15, 31).toString('hex'), fromServer: b[11] === 1, payload: b.subarray(pos, pos + len) }
+    pos += len
+  }
+  return null
+}
+
+/** A tunnel sends each packet over two routes at once: the second copy is dropped. */
+class TunnelDedupe {
+  private readonly recent = new Set<string>()
+  private readonly order: string[] = []
+
+  seen(p: TunnelPacket): boolean {
+    let h = 0x811c9dc5
+    for (const byte of p.payload) h = Math.imul(h ^ byte, 0x01000193)
+    const key = `${p.flow}${p.fromServer ? 's' : 'c'}${p.payload.length}:${h >>> 0}`
+    if (this.recent.has(key)) return true
+    this.recent.add(key)
+    this.order.push(key)
+    if (this.order.length > 4096) this.recent.delete(this.order.shift() as string)
+    return false
+  }
 }
 
 /**
@@ -66,6 +132,7 @@ export class PcapStream {
   private pending: Buffer = Buffer.alloc(0)
   private header: { le: boolean; nanos: boolean; linkType: number } | null = null
   private readonly reassembler = new Ipv4Reassembler()
+  private readonly tunnel = new TunnelDedupe()
 
   push(chunk: Buffer): UdpDatagram[] {
     this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk
@@ -89,7 +156,7 @@ export class PcapStream {
       const capLen = u32(offset + 8)
       if (offset + 16 + capLen > buf.length) break
       const ts = u32(offset) * 1000 + (nanos ? u32(offset + 4) / 1e6 : u32(offset + 4) / 1e3)
-      const udp = albionUdp({ ts, linkType, data: buf.subarray(offset + 16, offset + 16 + capLen) }, this.reassembler)
+      const udp = albionUdp({ ts, linkType, data: buf.subarray(offset + 16, offset + 16 + capLen) }, this.reassembler, this.tunnel)
       if (udp) out.push({ ...udp, payload: Buffer.from(udp.payload) })
       offset += 16 + capLen
     }

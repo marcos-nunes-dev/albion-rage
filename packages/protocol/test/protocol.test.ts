@@ -96,3 +96,40 @@ describe('pcap stream', () => {
     expect(got).toEqual(expected)
   })
 })
+
+describe('ExitLag tunnel', () => {
+  // the wrapper as captured on 2026-12-02: kind 9 = data / 10 = ack, direction 1 = server / 2 = client
+  const wrap = (kind: number, dir: number, flow: number, seq: number, game?: Buffer) => {
+    const fields = [
+      Buffer.from([5, 1, 1, kind, 5, 2, 1, dir, 5, 3, 16]),
+      Buffer.alloc(16, flow),
+      Buffer.from([5, 0x22, 1, seq]),
+      game ? Buffer.concat([Buffer.from([9, 0x23, game.length & 0xff, game.length >> 8]), game]) : Buffer.alloc(0),
+    ]
+    const body = Buffer.concat(fields)
+    const head = Buffer.from([1, 0, 0, 0])
+    head.writeUInt16LE(body.length, 1)
+    return Buffer.concat([head, body])
+  }
+
+  it('unwraps the game packets, one per pair of relay copies, with their direction; acks are skipped', () => {
+    const pcap = new PcapWriter()
+    const fromServer = Buffer.alloc(300, 7)
+    const fromClient = Buffer.alloc(40, 9)
+    for (const ports of [
+      [29634, 61744],
+      [41494, 61745],
+    ] as [number, number][])
+      pcap.udp(1000, wrap(9, 1, 0xab, 1, fromServer), { ports })
+    pcap.udp(1001, wrap(9, 2, 0xab, 1, fromClient), { ports: [61744, 29634] })
+    pcap.udp(1002, wrap(10, 2, 0xab, 2), { ports: [61744, 29634] })
+    pcap.udp(1003, Buffer.alloc(80, 1), { ports: [61744, 29634] })
+    const got = [...readAlbionUdp(pcap.toBuffer())]
+    expect(got.map((d) => [d.srcPort, d.dstPort, d.payload.length, d.payload[0]])).toEqual([
+      [5056, 0, 300, 7],
+      [0, 5056, 40, 9],
+    ])
+    // the same connection key whatever route the copy took
+    expect(got[0]?.src).toBe(got[1]?.dst)
+  })
+})

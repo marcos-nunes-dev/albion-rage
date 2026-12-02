@@ -56,7 +56,7 @@ export function rolesOf(session: SessionInfo, character: string | null): Role[] 
 /**
  * Local health of a recorder:
  *  - recording:  Albion packets are flowing;
- *  - noTraffic:  the game is running but no packet is seen (ExitLag / VPN / wrong adapter);
+ *  - noTraffic:  the game is running but no packet is seen (NoPing / WTFast / VPN / wrong adapter; ExitLag is unwrapped);
  *  - outOfGame:  the app is open, the game is not;
  *  - noCapture:  capture could not start (Npcap missing, no permission);
  *  - outdated:   too many messages fail validation (game patch): data would be garbage.

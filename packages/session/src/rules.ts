@@ -93,7 +93,7 @@ const ACTION: Record<RowStatus, string> = {
   recording: '',
   otherMap: 'Está em outro mapa: não conta na luta atual.',
   outOfGame: 'Peça para entrar no jogo.',
-  noTraffic: 'O app não vê o jogo: peça para desligar ExitLag/VPN.',
+  noTraffic: 'O app não vê o jogo: peça para desligar NoPing, WTFast ou VPN.',
   noCapture: 'Falta o Npcap ou permissão: peça para abrir o app e seguir o aviso.',
   outdated: 'Versão diferente dos dados do jogo: peça para atualizar o app.',
   dropped: 'Sem sinal do app: pode ter fechado ou perdido a internet.',
@@ -184,7 +184,7 @@ export function buildRoster(
   }
   if (!session.defenseCallers.length) suggestions.push('Nenhum caller de defesa: escolha um jogador experiente para marcar as defesas.')
   const blind = rows.filter((r) => r.status === 'noTraffic').length
-  if (blind) suggestions.push(`${blind} com o app aberto sem ver o jogo: quase sempre é ExitLag ou VPN.`)
+  if (blind) suggestions.push(`${blind} com o app aberto sem ver o jogo: quase sempre é NoPing, WTFast ou VPN.`)
   if (inFight) suggestions.push(`${inFight} jogador${inFight === 1 ? '' : 'es'} na luta sem o app.`)
 
   return {
