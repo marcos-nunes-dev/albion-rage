@@ -35,6 +35,7 @@ export function renderReportMarkdown(report: BattleReport, options: MarkdownOpti
       '> Relatório de uma luta (ZvZ) do Albion Online, gerado pelo Albion Rage a partir das gravações dos jogadores (o tráfego do jogo,',
       '> analisado depois). Use-o para responder perguntas sobre a luta; cite os números daqui. Quando algo não estiver aqui, diga que o',
       '> relatório não traz essa informação (não invente). "Nós" é o lado que gravou a luta.',
+      perspectiveNote(report),
       options.url ? `> Fonte: ${options.url}` : '',
     ]
       .filter(Boolean)
@@ -46,6 +47,17 @@ export function renderReportMarkdown(report: BattleReport, options: MarkdownOpti
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell))
   })
   return `${out.join('\n\n')}\n`
+}
+
+/** Several sides recorded: whose reading this is, and the other sides' (each has its own). */
+function perspectiveNote(report: BattleReport): string {
+  const p = report.perspective
+  if (!p || p.sides.length < 2) return ''
+  const others = p.sides.filter((s) => s.key !== p.key).map((s) => s.label)
+  return [
+    `> **Ponto de vista: ${p.label}.** ${p.sides.length} lados gravaram esta luta (${p.sides.map((s) => s.label).join(', ')}) e cada um tem o seu`,
+    `> relatório, feito com as gravações de todos. Neste, "nós" = ${p.label}; "eles" = ${others.length === 1 ? others[0] : 'todos os outros'}${others.length === 1 ? ' e quem mais lutou contra' : ''}.`,
+  ].join('\n')
 }
 
 const GLOSSARY = `## Como ler

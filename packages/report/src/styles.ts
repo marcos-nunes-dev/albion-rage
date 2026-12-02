@@ -403,6 +403,17 @@ tr.pick-hidden{display:none}
 .brawl-small{margin:10px 2px 0}
 /* a mixed fight: the big notice at the top, until the reader says the setup is checked */
 .mixed-alert{margin:0 0 16px}
+/* several sides recorded: whose reading this is, and the others' */
+.sides-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin:0 0 16px;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.sides-bar p{margin:0;flex:1 1 380px;color:var(--text-2);font-size:13.5px;line-height:1.55}
+.sides-bar p b{color:var(--text)}
+.sides-pick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px}
+.sides-pick .dim{margin-right:2px}
+.side-pill{display:inline-flex;align-items:baseline;gap:6px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-weight:600;text-decoration:none}
+.side-pill span{color:var(--text-3);font-weight:400;font-size:11.5px}
+a.side-pill:hover,a.side-pill:focus-visible{border-color:var(--text-3);background:color-mix(in srgb,var(--text) 6%,transparent)}
+.side-pill.current{background:var(--text);border-color:var(--text);color:var(--bg)}
+.side-pill.current span{color:var(--bg);opacity:.65}
 .mx-box{padding:18px 20px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,var(--surface))}
 .mx-head{display:flex;gap:14px;align-items:flex-start}
 .mx-head h2{margin:0 0 6px;font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
