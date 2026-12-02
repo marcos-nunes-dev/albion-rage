@@ -100,6 +100,11 @@ custo/mês ≈ 10 × (rss_medio_mb / 1000) + 20 × vcpu_medio   (por serviço, p
           + 0,05 × GB servidos pelo site (≈ report_renders × bytes / 6, comprimido ~6×)
 ```
 
+Atenção: no contêiner do Railway, o `rss_mb` que o Node relata sai menor que o `heap_mb`. Visto em
+2026-12-02: RSS 33 MB com heap 55 MB. Por isso a memória medida aqui subestima a cobrada. Para
+memória, use o maior entre `rss_mb` e `heap_mb` como piso e confira no painel **Usage** do Railway, que
+é o valor cobrado. O `vcpu` é confiável.
+
 ### Supabase
 
 | | Gratuito | Pro (US$ 25/mês) |
