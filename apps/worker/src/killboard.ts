@@ -108,16 +108,28 @@ export function regionsOf(server: string | null): Region[] {
 
 class Killboard {
   private ids = new Map<string, string | null>()
+  private guilds = new Map<string, string>()
   constructor(readonly region: Region) {}
 
   /** The player's id by exact name (names are unique per region). */
   async idOf(name: string): Promise<string | null> {
     const key = name.toLowerCase()
     if (!this.ids.has(key)) {
-      const found = await api<{ players?: { Id: string; Name: string }[] }>(this.region, `/search?q=${encodeURIComponent(name)}`)
-      this.ids.set(key, found?.players?.find((p) => same(name, p.Name))?.Id ?? null)
+      const found = await api<{ players?: { Id: string; Name: string; GuildName?: string }[] }>(
+        this.region,
+        `/search?q=${encodeURIComponent(name)}`,
+      )
+      const p = found?.players?.find((x) => same(name, x.Name))
+      this.ids.set(key, p?.Id ?? null)
+      this.guilds.set(key, p?.GuildName ?? '')
     }
     return this.ids.get(key) ?? null
+  }
+
+  /** The player is in this region, and (when the recording says their guild) in that guild: names repeat across regions. */
+  async knows(name: string, guild: string | undefined): Promise<boolean> {
+    if (!(await this.idOf(name))) return false
+    return !guild || same(guild, this.guilds.get(name.toLowerCase()))
   }
 
   async events(name: string, kind: 'deaths' | 'kills'): Promise<KillEvent[]> {
@@ -136,6 +148,8 @@ class Killboard {
 
 export interface RecordedDeath {
   victim: string
+  /** The victim's guild as recorded: picks the killboard region (the same name may exist in another). */
+  guild?: string
   by: string | null
   at: string
 }
@@ -198,8 +212,10 @@ async function check(fight: RecordedFight): Promise<Verification> {
   if (!sample.length) return { ...base, reason: 'nenhuma morte gravada' }
   for (const region of regionsOf(fight.server)) {
     const kb = new Killboard(region)
-    // a region where none of the fight's players exists is the wrong one
-    if (!(await kb.idOf(sample[0]?.victim as string)) && !(sample[0]?.by && (await kb.idOf(sample[0].by)))) continue
+    // the right region knows the fight's players, in the guild the recording saw (the same name may be
+    // someone else in another region)
+    const probe = sample.find((d) => d.guild) ?? (sample[0] as RecordedDeath)
+    if (!(await kb.knows(probe.victim, probe.guild)) && !(probe.by && !probe.guild && (await kb.idOf(probe.by)))) continue
     const events: KillEvent[] = []
     for (const d of sample) {
       const e = await confirm(kb, d, names)
@@ -293,7 +309,7 @@ async function battleFight(
       if (f.type !== 'death') continue
       // the same death seen by several sessions: once
       const key = `${f.victim.toLowerCase()}|${Math.round(Date.parse(f.at) / 30_000)}`
-      if (!deaths.has(key)) deaths.set(key, { victim: f.victim, by: f.by, at: f.at })
+      if (!deaths.has(key)) deaths.set(key, { victim: f.victim, guild: f.victimGuild || undefined, by: f.by, at: f.at })
     }
   }
   return {

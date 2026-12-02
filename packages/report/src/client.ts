@@ -1603,6 +1603,7 @@ export const CLIENT_JS = String.raw`
       try {
         const stored = JSON.parse(localStorage.getItem(settingsKey(battle)) || '{}') || {};
         if (MODE_LABEL[stored.mode]) s.mode = stored.mode;
+        if (stored.checked === true) s.checked = true;
         s.players = cleanPlayers(stored.players);
       } catch {}
       // a shared link wins over what this browser had
@@ -2006,6 +2007,47 @@ export const CLIENT_JS = String.raw`
       + '<div class="table-scroll tall"><table class="grid-table compact config-table sticky-first"><thead><tr><th>Jogador</th><th>Estilo</th><th>Grupo</th><th>O que a análise viu</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
   }
 
+  // A mixed fight needs its setup checked before the numbers mean anything: the big notice at the top
+  // says which guilds played which way, why the setup matters, and opens it.
+  function mixedAlert(battle) {
+    const s = settingsOf(battle);
+    // the guilds the analysis could read on their own (enough damage seen), and the ones it could not
+    let read = battle.style.guilds;
+    if (!read) {
+      // a report from before the per-guild reading: each guild by most of its players
+      const tally = {};
+      for (const p of battle.players) {
+        if (!p.friendly || fixedRole(battle, p.name)) continue;
+        const g = p.guild || '', v = tally[g] || (tally[g] = { count: 0, brawl: 0 });
+        v[baseStyle(battle, p.name) === 'count' ? 'count' : 'brawl']++;
+      }
+      read = {};
+      for (const g of Object.keys(tally)) read[g] = tally[g].count > tally[g].brawl ? 'count' : 'brawl';
+    }
+    const named = (style) => Object.keys(read).filter((g) => read[g] === style).map((g) => '<b>' + h(g || 'sem guilda') + '</b>');
+    const counted = named('count'), brawled = named('brawl'), unread = named(null);
+    const changed = Object.keys(s.players).length;
+    if (s.checked) {
+      return '<div class="mx-slim"><span class="mx-icon" aria-hidden="true">!</span><span><b>Luta mista</b> · configuração conferida' + (changed ? ' (' + plural(changed, 'jogador ajustado', 'jogadores ajustados') + ')' : '') + '</span>'
+        + '<button type="button" class="chip-btn" data-mx-open>Rever a Configuração</button></div>';
+    }
+    return '<div class="mx-box"><div class="mx-head"><span class="mx-icon" aria-hidden="true">!</span><div><h2>Luta mista: confira a Configuração antes de ler os números</h2>'
+      + '<p>Os grupos do nosso lado jogaram de jeitos diferentes' + (counted.length || brawled.length ? ': ' + [counted.length ? counted.join(', ') + ' com contagem (dropando no call)' : '', brawled.length ? brawled.join(', ') + ' sem contagem (brawl)' : ''].filter(Boolean).join('; ') : '') + '. Cada grupo precisa ser lido pela sua lente, e é a aba Configuração que diz qual é a de cada um.'
+      + (unread.length ? ' ' + unread.join(', ') + (unread.length === 1 ? ' foi pouco vista' : ' foram pouco vistas') + ' para a análise ler sozinha: confira essas com atenção.' : '') + '</p></div></div>'
+      + '<div class="mx-why"><div><b>Por que configurar</b><ul>'
+      + '<li>Quem brawlava e ficar marcado como "com contagem" é cobrado pelos drops que nunca fez: aparece como "não usou" e derruba a nota dos drops.</li>'
+      + '<li>Quem dropava e ficar como brawl some das tabelas de drop, e o dano dele entra no foco e na presença do brawl.</li>'
+      + '<li>A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.</li>'
+      + '</ul></div><div><b>O que fazer</b><ol>'
+      + '<li>Abra a Configuração e confira o estilo de cada guilda.</li>'
+      + '<li>Mude, jogador a jogador, quem jogava diferente da própria guilda.</li>'
+      + '<li>Dê nome aos grupos (front A, bomb…): a aba Brawl mostra cada um separado.</li>'
+      + '<li>Copie o link com a configuração e mande para a guilda: quem abrir vê a luta já configurada.</li>'
+      + '</ol></div></div>'
+      + '<div class="mx-actions"><button type="button" class="btn-cfg" data-mx-open>Abrir a Configuração</button><button type="button" class="chip-btn" data-mx-done>Já conferi</button>'
+      + (changed ? '<span class="dim small">você já ajustou ' + plural(changed, 'jogador', 'jogadores') + '</span>' : '') + '</div></div>';
+  }
+
   // the switch above the tabs
   function modeBar(battle) {
     const st = battle.style, mode = modeOf(battle);
@@ -2026,6 +2068,8 @@ export const CLIENT_JS = String.raw`
     section.dataset.fightMode = mode;
     const bar = section.querySelector('[data-mode-bar]');
     if (bar) { bar.hidden = false; bar.innerHTML = modeBar(battle); }
+    const alert = section.querySelector('[data-mixed-alert]');
+    if (alert) { alert.hidden = false; alert.innerHTML = mixedAlert(battle); }
     for (const t of section.querySelectorAll('[data-mode-tab]')) t.hidden = !t.dataset.modeTab.split(' ').includes(mode);
     const label = section.querySelector('[data-phases-label]');
     if (label) label.textContent = mode === 'brawl' ? 'Defesas' : 'Drops e defesas';
@@ -2063,12 +2107,20 @@ export const CLIENT_JS = String.raw`
     applyRange(section, ranges.get(battle.id) || null);
   }
   document.addEventListener('click', (e) => {
-    const btn = e.target.closest && e.target.closest('[data-mode], [data-cfg-reset], [data-cfg-link]');
+    const btn = e.target.closest && e.target.closest('[data-mode], [data-cfg-reset], [data-cfg-link], [data-mx-open], [data-mx-done]');
     const section = btn && btn.closest('section.battle');
     if (!section) return;
     const battle = data.battles[Number(section.dataset.battle)];
     if (!battle || !battle.style) return;
     const s = settingsOf(battle);
+    if (btn.hasAttribute('data-mx-open')) {
+      // the setup lives in the mixed reading
+      if (modeOf(battle) !== 'mixed') { s.mode = 'mixed'; saveSettings(battle); applyMode(section, true); }
+      const tab = section.querySelector('.tab[aria-controls$="-config"]');
+      if (tab) { showTab(document.getElementById(tab.getAttribute('aria-controls'))); tab.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      return;
+    }
+    if (btn.hasAttribute('data-mx-done')) { s.checked = true; saveSettings(battle); applyMode(section); return; }
     if (btn.dataset.mode) {
       if (s.mode === btn.dataset.mode || (!s.mode && battle.style.detected === btn.dataset.mode)) return;
       s.mode = btn.dataset.mode;

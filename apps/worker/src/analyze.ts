@@ -212,8 +212,30 @@ export async function loadSegments(
   }
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
+  fillServers(segments)
   return { segments, rejected, badFiles, lastUploadAt }
 }
+
+/**
+ * The game server comes once, when the recorder enters a map: a part saved later in the same map has
+ * none. It is the same server as the recorder's other parts in that map (the closest in time), and
+ * without it the fight could not be matched with the battle it already is (nor the killboard region).
+ */
+export function fillServers(segments: RecordingSegment[]): void {
+  for (const s of segments) {
+    if (s.meta.server != null || s.meta.cluster == null) continue
+    const who = s.meta.recorder?.name
+    const same = segments.filter(
+      (o) => o !== s && o.meta.server != null && o.meta.cluster === s.meta.cluster && o.meta.recorder?.name === who,
+    )
+    const gap = (o: RecordingSegment) => Math.min(Math.abs(o.meta.end - s.meta.start), Math.abs(s.meta.end - o.meta.start))
+    const near = same.sort((a, b) => gap(a) - gap(b))[0]
+    if (near && gap(near) <= SAME_MAP_GAP_MS) s.meta.server = near.meta.server
+  }
+}
+
+/** Parts of the same map this close in time are the same visit (the recorder never left). */
+const SAME_MAP_GAP_MS = 60 * 60_000
 
 export function sessionComp(value: unknown): Comp | null {
   if (!value) return null

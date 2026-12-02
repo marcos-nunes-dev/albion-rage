@@ -229,6 +229,7 @@ function renderBattle(b: BattleSummary, bi: number): string {
   // the whole fight or the stretch picked on the fight chart: [data-view] marks where each goes.
   return `<section class="battle reveal" data-battle="${bi}">
   ${fightMini(b)}
+  ${b.style?.detected === 'mixed' ? '<div class="mixed-alert" data-mixed-alert hidden></div>' : ''}
   ${fightHead(b, bi)}
 
   <div class="panel rhythm">

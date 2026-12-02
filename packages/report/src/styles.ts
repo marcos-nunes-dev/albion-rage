@@ -402,6 +402,25 @@ tr.pick-hidden{display:none}
 @media (max-width:720px){.mode-bar{width:100%}.mode-seg{width:100%}.mode-seg .chip-btn{flex:1;padding:0 8px}.fm-mode{display:none}}
 .brawl-warn{margin:0 0 12px}
 .brawl-small{margin:10px 2px 0}
+/* a mixed fight: the big notice at the top, until the reader says the setup is checked */
+.mixed-alert{margin:0 0 16px}
+.mx-box{padding:18px 20px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,var(--surface))}
+.mx-head{display:flex;gap:14px;align-items:flex-start}
+.mx-head h2{margin:0 0 6px;font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
+.mx-head p{margin:0;color:var(--text-2);font-size:14px;line-height:1.55}
+.mx-head p b{color:var(--text)}
+.mx-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--warn);color:#1b1c20;font:700 16px var(--font-body)}
+.mx-why{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0 0 44px;font-size:13.5px;color:var(--text-2);line-height:1.55}
+.mx-why b{display:block;margin-bottom:6px;color:var(--text);font-weight:600}
+.mx-why ul,.mx-why ol{margin:0;padding-left:18px}
+.mx-why li{margin:0 0 5px}
+.mx-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0 0 44px}
+.btn-cfg{height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--text);color:var(--bg);font:600 13.5px var(--font-body);cursor:pointer}
+.btn-cfg:hover{opacity:.9}
+.mx-slim{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);background:color-mix(in srgb,var(--warn) 6%,var(--surface));font-size:13.5px;color:var(--text-2)}
+.mx-slim .mx-icon{width:22px;height:22px;font-size:13px}
+.mx-slim b{color:var(--text)}
+@media (max-width:720px){.mx-why{grid-template-columns:1fr;margin-left:0}.mx-actions{margin-left:0}}
 /* Eventos: where each fall happened, and the filters */
 .ev-filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .ev-hidden{display:none!important}
