@@ -70,10 +70,10 @@ export const isBackbeat = (frame: number, tolerance = 1): boolean =>
 // To retime the film, change an index here and nothing else.
 // ---------------------------------------------------------------------------
 const SCENE_ENDS = {
-  example: backbeatFrame(4),
-  // hook: backbeatFrame(4),
-  // proof: backbeatFrame(10),
-  // finale: backbeatFrame(18),
+  // the signature, "A luta entra em foco" (brief): scenes 1 to 3
+  hook: backbeatFrame(4),
+  killboard: backbeatFrame(10),
+  report: backbeatFrame(15),
 };
 
 export type SceneName = keyof typeof SCENE_ENDS;

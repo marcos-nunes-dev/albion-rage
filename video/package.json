@@ -6,7 +6,7 @@
     "dev": "remotion studio",
     "typecheck": "tsc --noEmit",
     "render": "remotion render Master out/master.mp4",
-    "still": "remotion still Scene-Example out/scene-example.png --frame=-1",
+    "still": "remotion still Scene-Report out/scene-report.png --frame=-1",
     "timing": "node tools/dump-timing.mjs",
     "stills": "node tools/stills.mjs"
   },

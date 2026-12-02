@@ -7,7 +7,7 @@
 import { Audio } from "@remotion/media";
 import { AbsoluteFill, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
 import { SOUNDS, Sfx } from "./components/Sfx";
-import { ExampleScene } from "./scenes/ExampleScene";
+import { HookScene, KillboardScene, ReportScene } from "./scenes/Signature";
 import { colors } from "./theme";
 import { MUSIC_VOLUME, AUDIO_TRIM, SCENES, SOUNDTRACK, TOTAL_FRAMES } from "./timing";
 
@@ -57,8 +57,14 @@ export const Master: React.FC<{ sfx?: boolean; music?: boolean }> = ({ sfx = tru
       )}
       <SoundLayer sfx={sfx} />
 
-      <Sequence from={SCENES.example.start} durationInFrames={SCENES.example.duration}>
-        <ExampleScene />
+      <Sequence from={SCENES.hook.start} durationInFrames={SCENES.hook.duration}>
+        <HookScene />
+      </Sequence>
+      <Sequence from={SCENES.killboard.start} durationInFrames={SCENES.killboard.duration}>
+        <KillboardScene />
+      </Sequence>
+      <Sequence from={SCENES.report.start} durationInFrames={SCENES.report.duration}>
+        <ReportScene />
       </Sequence>
     </AbsoluteFill>
   );
