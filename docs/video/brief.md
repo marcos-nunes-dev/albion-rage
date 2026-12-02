@@ -4,32 +4,32 @@
 
 - **Format:** 16:9 (1920x1080), about 35 s, Portuguese
 - **Logo:** the brand mark from `@ang/brand` (`logoSvg`, inline SVG: red gradient tile, dark bolt), wordmark "Albion Rage" set in Saira
-- **Colors:** accent `#f5003d` (brand red), dark `#0e1015`, surfaces `#13161c` `#181b22` `#1f232b`, lines `#2c3039`, text `#f3f4f6` / `#b0b3ba` / `#7d818b`; data colors from the report: turquoise `#2ee6d6` (us, good), red-orange `#ff5a3c` (them, damage taken), gold `#f6c46a` (warning), blue `#3ea6ff` (damage dealt)
-- **Fonts:** display Saira 700/800, body and UI Figtree 400-700 (the report's font), numbers and timestamps JetBrains Mono 500
+- **Colors:** the field and the UI use the report's computed tokens (bg `#08090a`, cards `#101113`, text `#f7f8f8`/`#d0d6e0`/`#8a8f98`, report accent `#ff5470`, us `#3ea6ff`, them `#ff7a45`); the brand red `#f5003d` is kept for the logo and CTA. Brand file values: accent `#f5003d` (brand red), dark `#0e1015`, surfaces `#13161c` `#181b22` `#1f232b`, lines `#2c3039`, text `#f3f4f6` / `#b0b3ba` / `#7d818b`; data colors from the report: turquoise `#2ee6d6` (us, good), red-orange `#ff5a3c` (them, damage taken), gold `#f6c46a` (warning), blue `#3ea6ff` (damage dealt)
+- **Fonts:** film headlines Saira 500/600 (brand display face); rebuilt report UI in Inter 400-700 and JetBrains Mono 500/700, as the report renders today (ui-capture.md)
 - **Soundtrack:** `public/soundtrack.mp3`, picked by measurement (see `references/music/README.md`), BPM and grid verdict filled in after detection
 - **Beat sync:** yes, cuts on the backbeat
 - **References:** `references/linear-breakdown.md` (Linear launch films, owner's chosen look "tech clean, Linear-style")
 
 ## Visual argument
 
-The viewer sees one killboard line ("X matou Y") open into the 15 seconds that explain it, and the chaos of a 150-player fight settle into one report, making "the report shows why, not just who died" understandable. Evidence: the report's Eventos tab (every death with what happened in the 15 s before), Drops e defesas (each drop: who used it, who was late, who missed), the player view (idle skills, presence) and Brawl (damage against their healing). All real screens, rebuilt from the DOM, with the CLI demo data (fictional players; guilds SLICED x RIVAIS).
+The viewer sees one killboard line ("X matou Y") open into the 15 seconds that explain it, and the chaos of a whole fight settle into one report, making "the report shows why, not just who died" understandable. Evidence: the report's Eventos tab (every death with what happened in the 15 s before), Drops e defesas (each drop: who used it, who was late, who missed), the player view (idle skills, presence) and Brawl (damage against their healing). All real screens, rebuilt from the DOM, with the CLI demo data (fictional players; guilds SLICED x RIVAIS).
 
 ## Look
 
-Calm, confident, dark, in Linear's grammar (`references/linear-breakdown.md`). A flat ink field (`#0e1015`, at most a vignette) that the whole film shares, with the report's own panels as the one world: the report is a physical surface seen from changing angles, never a slide. Nothing glows, nothing bobs; UI and text are still once settled while the camera creeps 1 to 3 % per second. The accent red marks one thing per frame (the decisive moment, the late player, the CTA). Tonal arc: the fight in near-black and defocused, the report a step lighter once it is frontal, the close on the brand red.
+Calm, confident, dark, in Linear's grammar (`references/linear-breakdown.md`). A flat ink field (the report's `#08090a`, at most a vignette) that the whole film shares, with the report's own panels as the one world: the report is a physical surface seen from changing angles, never a slide. Nothing glows, nothing bobs; UI and text are still once settled while the camera creeps 1 to 3 % per second. The accent red marks one thing per frame (the decisive moment, the late player, the CTA). Tonal arc: the fight in near-black and defocused, the report a step lighter once it is frontal, the close on the brand red.
 
 - **The one text move:** blur resolve (16 px to 0, opacity 0 to 1, no travel, about 0.45 s), a hold of at least 0.9 s, blur out (about 0.35 s) or out with the scene. Single lines, sentence case, Saira 500 to 600 at about 100 to 110 px. No type-on, no per-letter stagger, no colored or italic word.
 - **Transitions in use:** hard cuts between drifting angles for chapter changes; scroll push-through (vertical move with motion blur) for every move inside the report; blur-out of the whole frame into the close.
-- **Signature move (one): "A luta entra em foco".** Scenes 1 to 3: the report tilted about 30 degrees and defocused, 150 player rows streaming past (chaos, no accent); a rack focus lands on the one row where the fight turned and it takes the first accent; the plane rotates to frontal, focus opens, the rows re-flow into the report's real summary and the tone steps up. Happens once.
+- **Signature move (one): "A luta entra em foco".** Scenes 1 to 3: the report tilted about 30 degrees and defocused, every player row of the fight streaming past (the demo has 34; chaos, no accent); a rack focus lands on the one row where the fight turned and it takes the first accent; the plane rotates to frontal, focus opens, the rows re-flow into the report's real summary and the tone steps up. Happens once.
 - **Pacing:** 8 to 10 cuts in 35 s, average shot 3.5 to 4.5 s, shortest 1 s (inserts only); hook fast, the signature slow, proof at 2 to 4 s per report moment, close slow with the logo held 2 s or more. Most beats are empty.
 
 ## Script and scenes (DRAFT - every line is a placeholder until the checkpoint)
 
 | # | About | On screen (exact words) | What moves | Transition out |
 |---|---|---|---|---|
-| 1 | 0-4 s | "150 jogadores. 3 minutos de luta." | SIGNATURE stage 1: the report tilted about 30 degrees and defocused, 150 player rows streaming; the line blur-resolves | hard cut (new drifting angle) |
+| 1 | 0-4 s | "A luta acabou." | SIGNATURE stage 1: the report tilted about 30 degrees and defocused, the fight's player rows streaming; the line blur-resolves | hard cut (new drifting angle) |
 | 2 | 4-8 s | "O killboard diz quem morreu." then "Não diz por quê." | another angle of the same surface; stage 2: rack focus onto the one row where the fight turned (first accent) | the plane starts turning |
-| 3 | 8-12 s | "Um relatório por luta." | stage 3: the plane turns frontal, focus opens, rows re-flow into the report header (SLICED 22 x 13 RIVAIS, KPIs), tone steps up | scroll push-through |
+| 3 | 8-12 s | "Um relatório por luta." | stage 3: the plane turns frontal, focus opens, rows re-flow into the report header (demo: SLICED 2 x 0 RIVAIS, KPIs), tone steps up | scroll push-through |
 | 4 | 12-17 s | drop card: who used, late, missed; "Cada drop: quem soltou, quem atrasou, quem errou." | the drop's skill-by-skill rows land on beats, a rack focus lands on the late row (accent) | scroll push-through |
 | 5 | 17-22 s | death card + the 15 s before; "Cada morte, com os 15 s antes." | the event rows stream in like the report renders them | scroll push-through |
 | 6 | 22-27 s | player view: idle skill, presence; "Cada jogador: skill parada, presença, mortes." | the player's skill timeline draws in, one idle band takes the accent | hard cut |
@@ -44,6 +44,7 @@ Filled from `docs/video/ui-capture.md` once the captures are in: report header a
 
 ## Assumptions
 
+- Opening changed from "150 jogadores. 3 minutos de luta." to "A luta acabou.": the demo fight on screen has 34 players and 1m53s, and the number would contradict it.
 - Script drafted by Claude (no script supplied): pain "the killboard says who died, not why" chosen as the claim no ZvZ caller can wave away; payoff is its inversion ("Agora você sabe por quê").
 - No "grátis", prices or player counts beyond the fight on screen; CTA is the site address (albionrage.com is live).
 - Fictional data only (CLI demo); "SLICED" appears as the demo's guild name - swap if you prefer another.
