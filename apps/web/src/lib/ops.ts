@@ -28,8 +28,13 @@ export async function report(
   }
 }
 
-/** Report pages served from the cache and rendered, since the last heartbeat. */
-export const reportCache = { hits: 0, renders: 0, bytes: 0 }
+/**
+ * Report pages served from the cache and rendered, since the last heartbeat. One object per process:
+ * Next bundles instrumentation.ts and the routes apart, each with its own copy of this module.
+ */
+const shared = globalThis as typeof globalThis & { __angReportCache?: { hits: number; renders: number; bytes: number } }
+shared.__angReportCache ??= { hits: 0, renders: 0, bytes: 0 }
+export const reportCache = shared.__angReportCache
 
 let started = false
 /** Every few minutes: memory, CPU (as vCPUs used: the bill's unit) and the report cache. */
