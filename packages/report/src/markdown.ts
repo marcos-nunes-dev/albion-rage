@@ -187,7 +187,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
   out.push(`### Fases (${phases.length}), em ordem`)
   if (b.dropGroup)
     out.push(
-      `Os drops julgam só quem joga nas nossas calls: ${b.dropGroup.guilds.join(', ')} e o grupo de quem gravou (${b.dropGroup.players} jogadores). As outras guildas do nosso lado têm outro caller e ficam fora da nota do drop.`,
+      `Os drops e as reações às defesas julgam só quem joga nas nossas calls: ${b.dropGroup.guilds.join(', ')} e o grupo de quem gravou (${b.dropGroup.players} jogadores). As outras guildas do nosso lado têm outro caller e ficam fora das notas.`,
     )
   phases.forEach((p, i) => {
     const sec = (p.t - b.startT) / 1000

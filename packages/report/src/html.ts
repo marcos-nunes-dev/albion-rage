@@ -400,7 +400,7 @@ function phasesPanel(b: BattleSummary, bi: number): string {
     </div>
     ${
       b.dropGroup
-        ? `<p class="hint">Os drops julgam só quem joga nas nossas calls: ${esc(b.dropGroup.guilds.join(', '))} e o grupo de quem gravou (${b.dropGroup.players} jogadores). As outras guildas do nosso lado têm outro caller: aparecem no dano, nas mortes e nas defesas, não na nota do drop.</p>`
+        ? `<p class="hint">Os drops e as reações às defesas julgam só quem joga nas nossas calls: ${esc(b.dropGroup.guilds.join(', '))} e o grupo de quem gravou (${b.dropGroup.players} jogadores). As outras guildas do nosso lado têm outro caller: aparecem no dano, nas mortes e em quem sobreviveu, não nas notas.</p>`
         : ''
     }
     <p class="filter-empty" data-range-empty hidden>Nenhuma fase neste trecho.</p>

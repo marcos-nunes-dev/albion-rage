@@ -11,7 +11,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   3: ['POTION_MAXHP_P5', 0, ''],
   4: ['AUTOATTACK', 0, ''],
   5: ['FROST_ULTIMATE_EFFECT', 0, ''],
-  6: ['DIVINE_JUMP', 0, ''],
+  6: ['DIVINE_JUMP', 15, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -258,7 +258,8 @@ describe('defenders far from the engage', () => {
         ],
       },
     }).defense.roles[0]
-    const near = { ...player('near', true, 1), defenseRoles: [role] } as P
+    // watched through the seconds before (its skill sure to be ready): not reacting is a fault
+    const near = { ...player('near', true, 6), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
     const far = { ...player('far', true, 1), defenseRoles: [role] } as P
     const w = world({ enemies, allies: [a1, near, far], casts: drop(10_000), hits: [[e1, a1, 10_500, 1]] })
     // where everyone was: the hit ally at the origin, one defender 5 m away, the other 40 m
