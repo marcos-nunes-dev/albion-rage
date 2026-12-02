@@ -3,10 +3,15 @@
 export const CLIENT_JS = String.raw`
 (() => {
   const data = JSON.parse(document.getElementById('report-data').textContent);
+  // The reader's language (set by the server): numbers and times in its format and clock, every text
+  // through L (the Portuguese text is the key; data.i18n holds the English of exactly the keys below).
+  const LOCALE = data.locale || 'pt-BR';
+  const TZ = data.timeZone || 'America/Sao_Paulo';
+  const L = (s, v) => { let x = (data.i18n && data.i18n[s]) || s; if (v) x = x.replace(/\{(\w+)\}/g, (a, k) => (k in v ? v[k] : a)); return x; };
   // several sides recorded: this is one side's reading, named wherever "we" would mislead a shared link
   const SIDE = data.perspective || null;
-  const US = SIDE ? SIDE.label : 'Nós';
-  const THEM = SIDE ? 'Adversários' : 'Eles';
+  const US = SIDE ? SIDE.label : L('Nós');
+  const THEM = SIDE ? L('Adversários') : L('Eles');
   // Embedded on the site (sandboxed iframe): tell the page our height, so there is one scroll, not two.
   if (window.parent !== window) {
     root.classList.add('embedded');
@@ -80,7 +85,7 @@ export const CLIENT_JS = String.raw`
   const filter = { q: '' };
   const nameMatches = (key) => !filter.q || key.includes(filter.q);
   const keep = (r) => r.status === 'anchor' || nameMatches(r.key);
-  const NO_MATCH = 'Nenhum jogador neste filtro.';
+  const NO_MATCH = L('Nenhum jogador neste filtro.');
   const LIMIT = 6;
 
   function theme() {
@@ -119,20 +124,20 @@ export const CLIENT_JS = String.raw`
     const ROW = brawlMode ? { trade: 0, defense: 0 } : { attack: 0, counter: 0, trade: 0, defense: 1 };
     const shown = brawlMode ? battle.phases.filter((p) => p.kind !== 'attack' && p.kind !== 'counter') : battle.phases;
     const phaseAt = (sec) => shown.find((p) => sec >= p.startSec - 3 && sec <= p.endSec + 8);
-    const phaseTip = (p) => '<b>' + h(p.label) + ' ' + p.index + '</b> · ' + h(p.clock) + '<br>' + p.facts.map(h).join('<br>') + '<br><span style="opacity:.7">clique para abrir o detalhe</span>';
+    const phaseTip = (p) => '<b>' + h(p.label) + ' ' + p.index + '</b> · ' + h(p.clock) + '<br>' + p.facts.map(h).join('<br>') + ('<br><span style="opacity:.7">' + L('clique para abrir o detalhe') + '</span>');
     const fallTip = (f) => {
       const p = phaseAt(f.sec);
-      const what = f.ours ? (f.type === 'death' ? 'morreu' : 'derrubado') : f.type === 'death' ? 'abatido' : 'derrubado';
+      const what = f.ours ? (f.type === 'death' ? 'morreu' : L('derrubado')) : f.type === 'death' ? 'abatido' : L('derrubado');
       return card(battle.gear || {}, f.victim, null, [
-        '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + '</span> às ' + h(f.clock) + (f.by ? ' · por <b>' + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
-        p ? 'em ' + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : (brawlMode ? 'clique para ver o que aconteceu' : '<span style="color:' + t.warn + '">fora de qualquer drop</span> · clique para ver o que aconteceu'),
+        '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + ('</span>' + L(' às ')) + h(f.clock) + (f.by ? (L(' · por ') + '<b>') + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
+        p ? L('em ') + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : (brawlMode ? L('clique para ver o que aconteceu') : '<span style="color:' + t.warn + '">' + L('fora de qualquer drop') + '</span> · ' + L('clique para ver o que aconteceu')),
       ], f.victimGuild);
     };
     const deaths = battle.falls.filter((f) => f.ours);
     const kills = battle.falls.filter((f) => !f.ours);
     const bar = (values, sign, color, name) => ({
       name, type: 'bar', xAxisIndex: 2, yAxisIndex: 2, barGap: '-100%', barMaxWidth: 14, itemStyle: { color, borderRadius: sign > 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] },
-      data: values.map((v, i) => ({ value: [i * step + step / 2, sign * v], tip: '<b>' + clockOf(i * step) + '–' + clockOf((i + 1) * step) + '</b><br>dano causado ' + battle.timeline.dealt[i].toLocaleString('pt-BR') + '<br>dano recebido ' + battle.timeline.taken[i].toLocaleString('pt-BR') })),
+      data: values.map((v, i) => ({ value: [i * step + step / 2, sign * v], tip: '<b>' + clockOf(i * step) + '–' + clockOf((i + 1) * step) + ('</b><br>' + L('dano causado ')) + battle.timeline.dealt[i].toLocaleString(LOCALE) + ('<br>' + L('dano recebido ')) + battle.timeline.taken[i].toLocaleString(LOCALE) })),
     });
     const LEFT = 84, RIGHT = 18;
     const grids = [{ top: 30, height: 52 }, { top: 98, height: 52 }, { top: 170, bottom: 56 }].map((g) => Object.assign({ left: LEFT, right: RIGHT }, g));
@@ -143,8 +148,8 @@ export const CLIENT_JS = String.raw`
     const option = Object.assign(base(t), {
       grid: grids,
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
-      legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 10, data: ['Dano causado', 'Dano recebido'], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
-      toolbox: { left: 0, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: 'Resetar zoom' } } },
+      legend: { top: 0, right: 0, itemWidth: 12, itemHeight: 10, data: [L('Dano causado'), L('Dano recebido')], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
+      toolbox: { left: 0, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: L('Resetar zoom') } } },
       dataZoom: [
         { type: 'inside', xAxisIndex: [0, 1, 2], filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
         { type: 'slider', xAxisIndex: [0, 1, 2], filterMode: 'none', height: 14, bottom: 8, left: LEFT, right: RIGHT, showDetail: false, borderColor: 'transparent', backgroundColor: 'transparent',
@@ -154,8 +159,8 @@ export const CLIENT_JS = String.raw`
       ],
       xAxis,
       yAxis: [
-        lane(0, brawlMode ? ['Engages deles'] : ['Ataques', 'Defesas']),
-        lane(1, ['Abates', 'Mortes']),
+        lane(0, brawlMode ? [L('Engages deles')] : [L('Ataques'), L('Defesas')]),
+        lane(1, [L('Abates'), L('Mortes')]),
         axis(t, { type: 'value', gridIndex: 2, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => { const a = Math.abs(v); return a >= 1000 ? (a / 1000).toFixed(0) + 'k' : a; } } }),
       ],
       series: [
@@ -172,16 +177,16 @@ export const CLIENT_JS = String.raw`
           data: shown.filter((p) => p.short).map((p) => ({ value: [p.startSec, ROW[p.kind] ?? 0],
             label: { show: true, formatter: p.short, position: 'top', distance: 2, color: t.text2, fontSize: 10, fontWeight: 600 } })) },
         // our kills and our dead, one mark each; a ring around a death outside every phase
-        { name: 'Abates', type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 4, symbolSize: 9,
+        { name: L('Abates'), type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 4, symbolSize: 9,
           data: kills.map((f) => ({ value: [f.sec, 0], tip: fallTip(f), sec: f.sec, itemStyle: { color: f.type === 'death' ? t.good : 'transparent', borderColor: t.good, borderWidth: 1.5 } })) },
         { type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 3, symbolSize: 20, silent: true,
           data: deaths.filter((f) => f.type === 'death' && !phaseAt(f.sec)).map((f) => ({ value: [f.sec, 1], itemStyle: { color: 'transparent', borderColor: t.warn, borderWidth: 2 } })) },
-        { name: 'Mortes', type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 4, symbol: CROSS,
+        { name: L('Mortes'), type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 4, symbol: CROSS,
           data: deaths.map((f) => ({ value: [f.sec, 1], tip: fallTip(f), sec: f.sec, symbolSize: f.type === 'death' ? 12 : 9, itemStyle: { color: f.type === 'death' ? t.bad : t.warn } })) },
         // damage per bucket: dealt up, taken down; the phases as faint bands behind
-        Object.assign(bar(battle.timeline.dealt, 1, t.dealt, 'Dano causado'), {
+        Object.assign(bar(battle.timeline.dealt, 1, t.dealt, L('Dano causado')), {
           markArea: { silent: true, data: shown.map((p) => [{ xAxis: p.startSec, itemStyle: { color: p.kind === 'defense' ? 'rgba(236,131,90,0.10)' : 'rgba(224,184,90,0.10)' } }, { xAxis: Math.max(p.endSec, p.startSec + step) }]) } }),
-        bar(battle.timeline.taken, -1, t.taken, 'Dano recebido'),
+        bar(battle.timeline.taken, -1, t.taken, L('Dano recebido')),
       ],
     });
     // zooming the chart picks the stretch of the fight everything below shows
@@ -243,13 +248,13 @@ export const CLIENT_JS = String.raw`
   const FULL = 'path://M2,2H9V4H4V9H2ZM15,2H22V9H20V4H15ZM2,15H4V20H9V22H2ZM20,15H22V22H15V20H20Z';
   const mapTools = (el, t, zone) => ({ right: 0, top: 0, itemSize: 14, iconStyle: { borderColor: t.text3 }, emphasis: { iconStyle: { borderColor: t.text } },
     feature: {
-      restore: { title: zone ? 'Voltar para a luta' : 'Resetar zoom' },
+      restore: { title: zone ? L('Voltar para a luta') : L('Resetar zoom') },
       // the whole zone in one click (the wheel zooms ~10% a notch); ↻ comes back to the fight
-      myZone: { show: !!zone, title: 'Ver a zona inteira', icon: ZONE, onclick: () => {
+      myZone: { show: !!zone, title: L('Ver a zona inteira'), icon: ZONE, onclick: () => {
         const chart = echarts.getInstanceByDom(el);
         if (chart) chart.dispatchAction({ type: 'dataZoom', batch: [{ dataZoomIndex: 0, start: 0, end: 100 }, { dataZoomIndex: 1, start: 0, end: 100 }] });
       } },
-      myFull: { show: true, title: 'Tela cheia', icon: FULL, onclick: () => {
+      myFull: { show: true, title: L('Tela cheia'), icon: FULL, onclick: () => {
         const box = el.closest('figure') || el.parentElement;
         return document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen && box.requestFullscreen();
       } },
@@ -285,10 +290,10 @@ export const CLIENT_JS = String.raw`
   };
   const shapeText = (e) => {
     const s = e.shape;
-    if (!s) return e.radius ? 'área: círculo de ' + e.radius + ' m' : 'área desconhecida';
-    const text = s.kind === 'circle' ? 'área: círculo de ' + s.radius + ' m' + (s.atCaster ? ' em volta de quem usou' : '')
-      : s.kind === 'cone' ? 'área: cone de ' + s.angle + '° e ' + s.radius + ' m' : 'área: linha de ' + s.width + ' × ' + s.length + ' m';
-    return text + (s.kind !== 'circle' && !e.from ? ' <span style="opacity:.75">(sem a posição de quem usou: não desenhada)</span>' : '');
+    if (!s) return e.radius ? L('área: círculo de ') + e.radius + ' m' : L('área desconhecida');
+    const text = s.kind === 'circle' ? L('área: círculo de ') + s.radius + ' m' + (s.atCaster ? L(' em volta de quem usou') : '')
+      : s.kind === 'cone' ? L('área: cone de ') + s.angle + '° e ' + s.radius + ' m' : L('área: linha de ') + s.width + ' × ' + s.length + ' m';
+    return text + (s.kind !== 'circle' && !e.from ? (' <span style="opacity:.75">' + L('(sem a posição de quem usou: não desenhada)') + '</span>') : '');
   };
   function areasSeries(areas, t) {
     return { type: 'custom', z: 2, silent: true, encode: { x: 1, y: 2 },
@@ -321,7 +326,7 @@ export const CLIENT_JS = String.raw`
       grid: { left: 140, right: 22, top: 26, bottom: 44 },
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data.tip }),
       // zoom into the time axis: wheel or the slider below, drag to move; ↻ resets
-      toolbox: el ? mapTools(el, t) : { right: 4, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: 'Resetar zoom' } } },
+      toolbox: el ? mapTools(el, t) : { right: 4, top: 0, itemSize: 13, iconStyle: { borderColor: t.text3 }, feature: { restore: { title: L('Resetar zoom') } } },
       dataZoom: [
         { type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true, moveOnMouseWheel: false },
         { type: 'slider', xAxisIndex: 0, filterMode: 'none', height: 12, bottom: 6, left: 140, right: 22, showDetail: false, borderColor: 'transparent',
@@ -358,21 +363,21 @@ export const CLIENT_JS = String.raw`
     const all = a.sequence || [];
     const only = laneFilter.get(phase.id) || '';
     const uses = all.filter((e) => nameMatches(norm(e.name)) && (!only || e.name === only));
-    if (!uses.length) return all.length ? NO_MATCH : 'Nenhuma skill de drop vista.';
+    if (!uses.length) return all.length ? NO_MATCH : L('Nenhuma skill de drop vista.');
     const landedAt = (e) => (e.effectMs != null ? e.effectMs : e.castMs);
     const ref = Math.min(...all.map(landedAt));
     const order = new Map(all.map((e, i) => [e, i + 1]));
     const setup = (a.setup || []).filter((x) => nameMatches(norm(x.name)) && (!only || x.name === only));
     const names = [...new Set(uses.map((e) => e.name).concat(setup.map((x) => x.name)))];
-    const lanes = [{ name: 'Inimigos', status: '' }].concat(names.map((n) => ({ name: n, status: '', tone: uses.some((e) => e.name === n && e.role) ? '' : 'muted' })));
+    const lanes = [{ name: L('Inimigos'), status: '' }].concat(names.map((n) => ({ name: n, status: '', tone: uses.some((e) => e.name === n && e.role) ? '' : 'muted' })));
     el.style.setProperty('--lanes', lanes.length);
     const points = [], links = [], icons = [];
     for (const e of uses) {
       const at = landedAt(e) - ref;
       const hit = e.effectMs != null || e.enemies > 0;
-      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : ' · fora da comp'),
-        hit ? 'acertou ' + (e.victims && e.victims.length ? e.victims.map(h).join(', ') : e.enemies + ' inimigo' + (e.enemies > 1 ? 's' : '')) + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : '')
-          : '<span style="opacity:.75">nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)</span>'];
+      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : L(' · fora da comp')),
+        hit ? 'acertou ' + (e.victims && e.victims.length ? e.victims.map(h).join(', ') : e.enemies + L(' inimigo') + (e.enemies > 1 ? 's' : '')) + (e.damage ? ' · ' + e.damage.toLocaleString(LOCALE) + L(' de dano') : '')
+          : ('<span style="opacity:.75">' + L('nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') + '</span>')];
       if (e.effectMs != null && e.castMs < e.effectMs - 60) {
         points.push({ lane: e.name, x: e.castMs - ref, kind: 'cast', tip: card(phase.gear, e.name, e.spell, ['Cast · ' + fmtMs(e.castMs - ref)]) });
         links.push([[e.castMs - ref, e.name], [at, e.name]]);
@@ -390,7 +395,7 @@ export const CLIENT_JS = String.raw`
       // a setup skill is drawn as setup (in color) instead
       if (setup.some((x) => x.name === name && x.spell === c.spell && Math.abs(x.castMs - c.castMs) < 2000)) continue;
       const key = keyOf(phase.gear[name], c.spell);
-      combo.push({ value: [at, name], tip: card(phase.gear, name, c.spell, ['usou ' + fmtMs(at) + (key ? ' · tecla ' + h(key) : '')]),
+      combo.push({ value: [at, name], tip: card(phase.gear, name, c.spell, [L('usou ') + fmtMs(at) + (key ? L(' · tecla ') + h(key) : '')]),
         symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(c.spell) + '.png?size=32', symbolSize: COMBO_ICON,
         label: { show: !!key, formatter: key || '', position: 'bottom', distance: 1, fontSize: 9, fontWeight: 700, color: t.text3, fontFamily: t.font } });
       points.push({ lane: name, x: at, kind: 'none' });
@@ -399,7 +404,7 @@ export const CLIENT_JS = String.raw`
     for (const x of setup) {
       const at = x.castMs - ref;
       const effect = (data.effectLabels || {})[x.effect] || x.effect;
-      combo.push({ value: [at, x.name], tip: card(phase.gear, x.name, x.spell, ['setup · ' + h(effect) + ' em ' + x.enemies.map(h).join(', ') + ' · ' + fmtMs(at)]),
+      combo.push({ value: [at, x.name], tip: card(phase.gear, x.name, x.spell, ['setup · ' + h(effect) + L(' em ') + x.enemies.map(h).join(', ') + ' · ' + fmtMs(at)]),
         symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(x.spell) + '.png?size=40', symbolSize: 18,
         label: { show: true, formatter: effect, position: 'bottom', distance: 1, fontSize: 9, fontWeight: 700, color: t.warn, fontFamily: t.font } });
       points.push({ lane: x.name, x: at, kind: 'none' });
@@ -407,11 +412,11 @@ export const CLIENT_JS = String.raw`
     // enemy defenses: offsets are from our first hit
     const hits = all.filter((e) => e.effectMs != null).map((e) => e.effectMs);
     const firstHit = hits.length ? Math.min(...hits) - ref : 0;
-    for (const d of a.enemyDefenses || []) points.push({ lane: 'Inimigos', x: firstHit + d.offsetMs, kind: 'enemy', symbol: 'roundRect', size: 11,
+    for (const d of a.enemyDefenses || []) points.push({ lane: L('Inimigos'), x: firstHit + d.offsetMs, kind: 'enemy', symbol: 'roundRect', size: 11,
       color: d.timing === 'burned' ? t.good : t.bad,
-      tip: card(phase.gear, d.name, d.spell, [h(d.label) + ' · ' + fmtMs(firstHit + d.offsetMs) + ' · ' + (d.timing === 'burned' ? 'queimada antes do drop' : 'ativa quando o drop caiu')], d.guild) });
-    for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: 'Inimigos', x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
-      tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? 'morreu' : 'derrubado') + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? ' · por ' + h(f.by) : '') });
+      tip: card(phase.gear, d.name, d.spell, [h(d.label) + ' · ' + fmtMs(firstHit + d.offsetMs) + ' · ' + (d.timing === 'burned' ? L('queimada antes do drop') : L('ativa quando o drop caiu'))], d.guild) });
+    for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: L('Inimigos'), x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
+      tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? 'morreu' : L('derrubado')) + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? L(' · por ') + h(f.by) : '') });
     // the icons widen the axis like any point
     const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: '1ª skill' }], bands: [], bandColor: 'transparent' }, el);
     option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
@@ -467,18 +472,18 @@ export const CLIENT_JS = String.raw`
   document.addEventListener('focusin', placeLegend);
   const SLOW_HELP_MS = 1500;
   function helpPace(x) {
-    const ready = x.readyMs == null ? 'skill pronta antes do engage (nenhum uso anterior visto)'
-      : x.readyMs < -5000 ? 'skill pronta antes do engage' : 'skill pronta desde ' + fmtMs(x.readyMs) + ' (estimado)';
+    const ready = x.readyMs == null ? L('skill pronta antes do engage (nenhum uso anterior visto)')
+      : x.readyMs < -5000 ? L('skill pronta antes do engage') : L('skill pronta desde ') + fmtMs(x.readyMs) + ' (estimado)';
     const e = x.earliest;
     if (!e) return { slow: false, text: '<span style="opacity:.8">' + ready + '</span>' };
     const wait = x.offsetMs - e.offsetMs;
-    const where = e.distance == null ? 'posição dele ou do aliado não vista'
-      : 'estava a ' + e.distance.toFixed(1) + ' m (alcance ≈ ' + e.reach.toFixed(1) + ' m)' + (e.distance > e.reach ? ': fora do alcance' : '');
+    const where = e.distance == null ? L('posição dele ou do aliado não vista')
+      : 'estava a ' + e.distance.toFixed(1) + L(' m (alcance ≈ ') + e.reach.toFixed(1) + ' m)' + (e.distance > e.reach ? L(': fora do alcance') : '');
     const slow = e.distance != null && e.distance <= e.reach && wait > SLOW_HELP_MS;
     return { slow, text: '<span style="opacity:.8">' + ready + '<br>podia ajudar desde ' + fmtMs(e.offsetMs) + ' · ' + where
-      + '<br>chegou ' + fmtMs(wait) + ' depois' + (slow ? ': <b>podia ter ajudado antes</b>' : '') + '</span>' };
+      + '<br>chegou ' + fmtMs(wait) + ' depois' + (slow ? (': <b>' + L('podia ter ajudado antes') + '</b>') : '') + '</span>' };
   }
-  const SELF_KIND = { potion: 'Poção', armor: 'Armadura', head: 'Capacete', shoes: 'Botas', food: 'Comida' };
+  const SELF_KIND = { potion: L('Poção'), armor: 'Armadura', head: 'Capacete', shoes: 'Botas', food: L('Comida') };
   function defense(el, phase, t) {
     const d = phase.defense;
     const seq = (d.enemyAttack && d.enemyAttack.sequence) || d.enemies.map((e) => ({ name: e.name, guild: e.guild, spell: e.spell, offsetMs: e.offsetMs, damage: 0, victims: [] }));
@@ -494,35 +499,35 @@ export const CLIENT_JS = String.raw`
     const reactions = d.players.filter(keep).filter((r) => !only || r.name === only);
     const defenders = reactions.filter((r) => !victimNames.has(r.name));
     if (!victims.length && !defenders.length && (d.survival || []).length) return NO_MATCH;
-    const lanes = [{ name: 'Inimigos', status: '' }]
+    const lanes = [{ name: L('Inimigos'), status: '' }]
       .concat(victims.map((s) => ({ name: s.name, status: '', tone: s.died ? 'bad' : '' })))
       .concat(defenders.map((r) => ({ name: r.name, status: r.status })));
     el.style.setProperty('--lanes', lanes.length);
     const points = [];
     seq.forEach((e, i) => {
-      const who = (e.victims || []).length ? 'acertou ' + e.victims.map(h).join(', ') : 'nenhum acerto visto';
-      points.push({ lane: 'Inimigos', x: e.offsetMs, kind: 'enemy', color: t.taken, label: String(i + 1),
-        tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + ' do engage' + (e.damage ? ' · ' + e.damage.toLocaleString('pt-BR') + ' de dano' : ''), who], e.guild) });
+      const who = (e.victims || []).length ? 'acertou ' + e.victims.map(h).join(', ') : L('nenhum acerto visto');
+      points.push({ lane: L('Inimigos'), x: e.offsetMs, kind: 'enemy', color: t.taken, label: String(i + 1),
+        tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + L(' do engage') + (e.damage ? ' · ' + e.damage.toLocaleString(LOCALE) + L(' de dano') : ''), who], e.guild) });
       for (const v of e.victims || []) if (victimNames.has(v))
         points.push({ lane: v, x: e.offsetMs, kind: 'enemy', color: t.taken, size: 9,
           tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' acertou <b>' + h(v) + '</b> · ' + fmtMs(e.offsetMs)], e.guild) });
     });
     for (const s of victims) {
       for (const a of s.actions) points.push({ lane: s.name, x: a.offsetMs, kind: 'self', symbol: 'rect', size: 10, color: t.good,
-        tip: card(phase.gear, s.name, a.spell, [(SELF_KIND[a.kind] || a.kind) + ' · usou em si ' + fmtMs(a.offsetMs)]) });
+        tip: card(phase.gear, s.name, a.spell, [(SELF_KIND[a.kind] || a.kind) + L(' · usou em si ') + fmtMs(a.offsetMs)]) });
       for (const x of s.helpTimeline || []) {
         if (only && s.name !== only && x.name !== only) continue;
         const pace = helpPace(x);
         points.push({ lane: s.name, x: x.offsetMs, kind: 'help', size: 10, color: t.dealt, ring: pace.slow ? t.warn : null,
-          tip: card(phase.gear, x.name, x.spell, ['ajudou <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? ' · curou ' + x.healing.toLocaleString('pt-BR') : ''), pace.text]) });
+          tip: card(phase.gear, x.name, x.spell, ['ajudou <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? L(' · curou ') + x.healing.toLocaleString(LOCALE) : ''), pace.text]) });
       }
       if (s.fall) points.push({ lane: s.name, x: s.fall.offsetMs, kind: 'fall', color: s.fall.type === 'death' ? t.bad : t.warn,
-        tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : 'derrubado') + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? ' · por ' + h(s.fall.by) : '') });
+        tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : L('derrubado')) + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? L(' · por ') + h(s.fall.by) : '') });
     }
     for (const r of reactions) if (r.offsetMs != null)
       points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', symbol: 'diamond', size: 14, color: r.color, bad: BAD.has(r.status),
         tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + DEFENSE_STATUS[r.status]]) });
-    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: 'Engage' }], bands: [], bandColor: 'transparent' }, el);
+    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: L('Engage') }], bands: [], bandColor: 'transparent' }, el);
   }
 
   // Where it happened: our players (the dead where they died, the others where they were at the
@@ -530,7 +535,7 @@ export const CLIENT_JS = String.raw`
   // dashed line from each of our dead to the skills that hit them. World coordinates, square.
   function enemyMap(el, phase, t) {
     const a = phase.defense.enemyAttack;
-    if (!a) return 'Sem dados do ataque inimigo.';
+    if (!a) return L('Sem dados do ataque inimigo.');
     const m = a.map;
     const allies = (m.allies || []).filter((x) => !laneFilter.get(phase.id) || x.name === laneFilter.get(phase.id)), enemies = m.enemies || [];
     const only = laneFilter.get(phase.id) || '';
@@ -539,7 +544,7 @@ export const CLIENT_JS = String.raw`
     const reachOf = (e) => (e.shape ? (e.shape.kind === 'line' ? e.shape.length : e.shape.radius) : e.radius || 0);
     const pts = aims.flatMap((x) => { const r = reachOf(x.e), p = originOf(x.e); return [[p[0] - r, p[1] - r], [p[0] + r, p[1] + r]]; })
       .concat(m.pulls.flatMap((p) => [p.from, p.to]), allies.map((x) => x.position), enemies.map((x) => x.position));
-    if (!pts.length) return 'Nenhuma posição vista neste engage (longe de quem gravava).' + (unplaced.length ? ' Mortos: ' + unplaced.join(', ') + '.' : '');
+    if (!pts.length) return L('Nenhuma posição vista neste engage (longe de quem gravava).') + (unplaced.length ? L(' Mortos: ') + unplaced.join(', ') + '.' : '');
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
     const half = Math.max(8, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2) + 3;
@@ -555,11 +560,11 @@ export const CLIENT_JS = String.raw`
     const allyTip = (x) => {
       const d = deathOf.get(x.name);
       const lines = x.outcome === 'died'
-        ? ['<span style="color:' + t.bad + '">Morreu ' + fmtMs(x.offsetMs) + '</span>' + (d && d.by ? ' · por ' + h(d.by) : '')]
-          .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caíram as skills que o acertaram</span>'] : [])
-          .concat(d && d.sources.length ? d.sources.map((s) => h(spell(s.spell)) + ' de ' + h(s.name) + ' · ' + s.damage.toLocaleString('pt-BR')) : ['dano que matou fora da visão do gravador'])
-        : [x.outcome === 'down' ? 'Derrubado ' + fmtMs(x.offsetMs) : x.outcome === 'other' ? 'Não foi atingido · por perto do engage' : 'Atingido e sobreviveu']
-          .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caíram as skills que o acertaram</span>'] : []);
+        ? ['<span style="color:' + t.bad + '">Morreu ' + fmtMs(x.offsetMs) + '</span>' + (d && d.by ? L(' · por ') + h(d.by) : '')]
+          .concat(x.approx ? [('<span style="opacity:.75">' + L('posição aproximada: onde caíram as skills que o acertaram') + '</span>')] : [])
+          .concat(d && d.sources.length ? d.sources.map((s) => h(spell(s.spell)) + L(' de ') + h(s.name) + ' · ' + s.damage.toLocaleString(LOCALE)) : [L('dano que matou fora da visão do gravador')])
+        : [x.outcome === 'down' ? L('Derrubado ') + fmtMs(x.offsetMs) : x.outcome === 'other' ? L('Não foi atingido · por perto do engage') : L('Atingido e sobreviveu')]
+          .concat(x.approx ? [('<span style="opacity:.75">' + L('posição aproximada: onde caíram as skills que o acertaram') + '</span>')] : []);
       return card(phase.gear, x.name, null, lines);
     };
     // fallen allies within 2 m share one label (several die on the same spot)
@@ -586,7 +591,7 @@ export const CLIENT_JS = String.raw`
       grid: squareGrid(el, 30, 30, 10),
       // the dead whose position no recorder saw (nor any skill aimed at them)
       graphic: [{ type: 'text', left: 10, bottom: 6, style: { fill: t.text3, font: '11px ' + t.font,
-        text: !(a.deaths || []).length ? 'Ninguém nosso morreu neste engage' : unplaced.length ? 'Sem posição: ' + unplaced.join(', ') : '' } }],
+        text: !(a.deaths || []).length ? L('Ninguém nosso morreu neste engage') : unplaced.length ? L('Sem posição: ') + unplaced.join(', ') : '' } }],
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (p) => p.data && p.data.tip }),
       // click a layer to hide it: looking at one thing at a time
       // the layers are picked in the card's legend (checkboxes), not on the chart
@@ -600,25 +605,25 @@ export const CLIENT_JS = String.raw`
         // the area the game draws for each skill (a skill with no hit seen: faint and dashed)
         // each enemy skill's area as the game draws it: circle, cone or line (no hit seen: faint and dashed)
         Object.assign(areasSeries(aims.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from, e.damage > 0, t.taken, null)).filter(Boolean), t),
-          { name: 'Área das skills', z: 0, itemStyle: { color: t.taken } }),
-        { name: 'Acertos (skill → aliado)', type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.taken }, lineStyle: { color: t.taken, width: 1.2, type: 'dashed', opacity: 0.75 }, data: links },
-        { name: 'Puxões', type: 'lines', coordinateSystem: 'cartesian2d', z: 2, itemStyle: { color: t.warn }, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
-          data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + ' puxado/empurrado · ' + fmtMs(p.offsetMs)]) })) },
-        { name: 'Inimigos', type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11, itemStyle: { color: t.taken },
-          data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, ['Inimigo · posição ao castar ' + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
-        { name: 'Skills inimigas (ordem)', type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
+          { name: L('Área das skills'), z: 0, itemStyle: { color: t.taken } }),
+        { name: L('Acertos (skill → aliado)'), type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.taken }, lineStyle: { color: t.taken, width: 1.2, type: 'dashed', opacity: 0.75 }, data: links },
+        { name: L('Puxões'), type: 'lines', coordinateSystem: 'cartesian2d', z: 2, itemStyle: { color: t.warn }, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
+          data: m.pulls.map((p) => ({ coords: [p.from, p.to], tip: card(phase.gear, p.name, p.spell, [h(p.victim) + L(' puxado/empurrado · ') + fmtMs(p.offsetMs)]) })) },
+        { name: L('Inimigos'), type: 'scatter', z: 3, symbol: 'triangle', symbolSize: 11, itemStyle: { color: t.taken },
+          data: enemies.map((x) => ({ value: x.position, tip: card(phase.gear, x.name, null, [L('Inimigo · posição ao castar ') + fmtMs(x.offsetMs)]), itemStyle: { color: t.taken, opacity: 0.75 } })) },
+        { name: L('Skills inimigas (ordem)'), type: 'scatter', z: 4, symbolSize: 16, itemStyle: { color: t.inset, borderColor: t.taken, borderWidth: 1.5 },
           data: aims.map(({ e, i }) => ({ value: originOf(e), symbolSize: e.damage ? 18 : 14,
             tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs), shapeText(e)]
               .concat(e.damage
-                ? ['<span style="color:' + t.taken + '">acertou ' + (e.victims || []).map(h).join(', ') + '</span> · ' + e.damage.toLocaleString('pt-BR') + ' de dano']
-                : ['<span style="opacity:.75">nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)</span>']), e.guild),
+                ? ['<span style="color:' + t.taken + '">acertou ' + (e.victims || []).map(h).join(', ') + '</span> · ' + e.damage.toLocaleString(LOCALE) + L(' de dano')]
+                : [('<span style="opacity:.75">' + L('nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') + '</span>')]), e.guild),
             // a hit: filled; no hit seen: hollow and faded
             itemStyle: e.damage ? { color: t.taken, borderColor: t.inset, borderWidth: 1.5 } : { color: t.inset, borderColor: t.text3, borderWidth: 1.2, opacity: 0.55 },
             label: { show: true, formatter: String(i + 1), color: e.damage ? '#fff' : t.text3, fontSize: 9, fontWeight: 700 } })) },
-        { name: 'Mortos e derrubados', type: 'scatter', z: 6, symbol: CROSS, itemStyle: { color: t.bad }, labelLayout: { moveOverlap: 'shiftY' },
+        { name: L('Mortos e derrubados'), type: 'scatter', z: 6, symbol: CROSS, itemStyle: { color: t.bad }, labelLayout: { moveOverlap: 'shiftY' },
           data: allies.filter((x) => x.outcome === 'died' || x.outcome === 'down').map(allyPoint) },
-        { name: 'Atingidos que sobreviveram', type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },
-        { name: 'Outros aliados', type: 'scatter', z: 4, itemStyle: { color: t.text3 }, data: allies.filter((x) => x.outcome === 'other').map(allyPoint) },
+        { name: L('Atingidos que sobreviveram'), type: 'scatter', z: 5, itemStyle: { color: t.good }, data: allies.filter((x) => x.outcome === 'alive').map(allyPoint) },
+        { name: L('Outros aliados'), type: 'scatter', z: 4, itemStyle: { color: t.text3 }, data: allies.filter((x) => x.outcome === 'other').map(allyPoint) },
       ].filter(Boolean),
     });
   }
@@ -807,7 +812,7 @@ export const CLIENT_JS = String.raw`
     const [bx, by, w, hh] = m.bounds;
     const c = turn([bx + w / 2, by + hh / 2]), cx = c[0] - shift[0], cy = c[1] - shift[1], half = turned.meters / 2;
     const layers = [{ src: turned.src, cx, cy, half }];
-    return { id: 'map', name: 'Mapa', type: 'custom', silent: true, z: -1, clip: true, data: layers.map((l) => [l.cx, l.cy]), itemStyle: { color: t.text3 },
+    return { id: 'map', name: L('Mapa'), type: 'custom', silent: true, z: -1, clip: true, data: layers.map((l) => [l.cx, l.cy]), itemStyle: { color: t.text3 },
       // read by refineMap (vector tiles added as the view zooms in)
       mapState: { m, shift, layers, shown: new Set(), img: () => turned.pixels || null },
       renderItem: (params, api) => {
@@ -821,7 +826,7 @@ export const CLIENT_JS = String.raw`
 
   function radar(el, phase, t) {
     const a = phase.attack;
-    if (!a.reference) return 'Sem posições de mira neste drop.';
+    if (!a.reference) return L('Sem posições de mira neste drop.');
     const center = a.reference;
     const R = LIMIT * 2.5; // display radius (m); farther points are pinned to the edge
     const only = laneFilter.get(phase.id) || '';
@@ -837,7 +842,7 @@ export const CLIENT_JS = String.raw`
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 15 : 16,
-        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + ' m do centro' + (e.roleLabel ? ' · ' + h(e.roleLabel) : ''), shapeText(e)]),
+        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + L(' m do centro') + (e.roleLabel ? ' · ' + h(e.roleLabel) : ''), shapeText(e)]),
         itemStyle: { color: e.color || t.text3, borderColor: t.inset, borderWidth: 1.5, opacity: e.effectMs == null && !e.enemies ? 0.45 : 1 },
         label: { show: true, formatter: pinned ? n + ' · ' + Math.round(d) + ' m' : String(n), color: pinned ? t.text : '#101014', fontSize: 9, fontWeight: 700, fontFamily: t.font,
           position: pinned ? (dx * k > R * 0.3 ? 'left' : 'right') : 'inside' },
@@ -853,10 +858,10 @@ export const CLIENT_JS = String.raw`
       const pinned = d > R;
       const k = pinned ? (R * 0.97) / d : 1;
       const hit = x.hitBy.length > 0;
-      const lines = [h(x.guild || 'sem guilda') + ' · ' + d.toFixed(1) + ' m do centro',
-        hit ? 'atingido por #' + x.hitBy.join(', #') : 'não foi atingido pelo drop']
-        .concat(x.fell ? ['<span style="color:' + t.good + '">' + (x.fell === 'death' ? 'morreu' : 'derrubado') + ' depois do drop</span>'] : [])
-        .concat(x.approx ? ['<span style="opacity:.75">posição aproximada: onde caiu a skill que o acertou</span>'] : []);
+      const lines = [h(x.guild || L('sem guilda')) + ' · ' + d.toFixed(1) + L(' m do centro'),
+        hit ? L('atingido por #') + x.hitBy.join(', #') : L('não foi atingido pelo drop')]
+        .concat(x.fell ? ['<span style="color:' + t.good + '">' + (x.fell === 'death' ? 'morreu' : L('derrubado')) + (L(' depois do drop') + '</span>')] : [])
+        .concat(x.approx ? [('<span style="opacity:.75">' + L('posição aproximada: onde caiu a skill que o acertou') + '</span>')] : []);
       return {
         value: [dx * k, dy * k], tip: '<b>' + h(x.name) + '</b><br>' + lines.join('<br>'),
         symbol: x.fell ? CROSS : 'circle', symbolSize: x.fell ? 13 : pinned ? 6 : 9,
@@ -878,7 +883,7 @@ export const CLIENT_JS = String.raw`
       dataZoom: mapZoom(view),
       xAxis: { type: 'value', min: range[0], max: range[1], show: false }, yAxis: { type: 'value', min: range[2], max: range[3], show: false },
       series: [mapBackdrop(phase.minimap, center, t), ...cross, ringLine(R, 'edge'), ringLine(LIMIT / 2, 'inner'), ringLine(LIMIT, 'limit'),
-        { type: 'scatter', data: [{ value: [0, 0], tip: 'Ponto do drop', itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
+        { type: 'scatter', data: [{ value: [0, 0], tip: L('Ponto do drop'), itemStyle: { color: t.accent } }], symbol: STAR, symbolSize: 18, z: 3 },
         // the area the game draws for each of our skills: circle, cone or line (no hit seen: faint and dashed)
         areasSeries(areas, t),
         { type: 'scatter', data: enemyPts, z: 3 },
@@ -967,9 +972,9 @@ export const CLIENT_JS = String.raw`
   // Cards, us × them, players and comps are drawn here from the data: for the whole fight, or for
   // the stretch picked on the fight chart (each player's numbers come per time slice).
   const COLS = ['damageToPlayers', 'healing', 'overhealing', 'damageTaken', 'ccTotalSeconds', 'potions', 'foods', 'kills', 'deaths', 'pierceApplications', 'pushesCaused', 'damageFromOpponents', 'ccReceivedSeconds'];
-  const KINDS = { attack: ['ataque', 'ataques'], counter: ['contra-drop', 'contra-drops'], trade: ['troca', 'trocas'], defense: ['defesa', 'defesas'] };
+  const KINDS = { attack: [L('ataque'), L('ataques')], counter: [L('contra-drop'), L('contra-drops')], trade: [L('troca'), 'trocas'], defense: [L('defesa'), L('defesas')] };
   const ranges = new Map();
-  const num = (v) => Math.round(v).toLocaleString('pt-BR');
+  const num = (v) => Math.round(v).toLocaleString(LOCALE);
   const short = (v) => (v >= 10000 ? Math.round(v / 1000) + 'k' : num(v));
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const pctOf = (v) => Math.round(v * 100) + '%';
@@ -1014,7 +1019,7 @@ export const CLIENT_JS = String.raw`
     const falls = fallsIn(battle, range);
     const kills = battle.falls.length || !players ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(players.filter((p) => !p.friendly), 'deaths');
     const deaths = battle.falls.length || !players ? falls.filter((f) => f.ours && f.type === 'death').length : sum(players.filter((p) => p.friendly), 'deaths');
-    const verdict = kills > deaths ? [SIDE ? h(SIDE.label) + ' venceu a troca' : 'vencemos a troca', 'good'] : kills === deaths ? ['troca empatada', 'warn'] : [SIDE ? h(SIDE.label) + ' perdeu a troca' : 'perdemos a troca', 'bad'];
+    const verdict = kills > deaths ? [SIDE ? h(SIDE.label) + L(' venceu a troca') : L('vencemos a troca'), 'good'] : kills === deaths ? [L('troca empatada'), 'warn'] : [SIDE ? h(SIDE.label) + L(' perdeu a troca') : L('perdemos a troca'), 'bad'];
     return { kills, deaths, verdict };
   }
 
@@ -1033,10 +1038,10 @@ export const CLIENT_JS = String.raw`
     const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
     // allies with no role in the comp are not counted: say who
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
-    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, 'aliado', 'aliados') + ' fora da comp (não contados)</span>' : '';
+    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, L('aliado'), L('aliados')) + (L(' fora da comp (não contados)') + '</span>') : '';
     const chances = used + missedChance;
     const mode = modeOf(battle);
-    const coverageKpi = '<div class="kpi"><span class="kpi-label">Cobertura' + tip('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.') + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
+    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
     const dealt = sum(ours, 'damageToPlayers');
     // every enemy's healing in the stretch (a healer nobody hit is not in the stretch's player list)
     let healedBack = 0;
@@ -1046,16 +1051,16 @@ export const CLIENT_JS = String.raw`
       const sl = battle.series.sliceSeconds;
       for (const r of battle.series.players[p.name] || []) if (inRange(range, r[0] * sl, r[0] * sl + sl)) healedBack += r[2] || 0;
     }
-    const pressureKpi = '<div class="kpi"><span class="kpi-label">Dano × cura deles' + tip('Nosso dano nos inimigos dividido pela cura de todo o lado deles, no trecho mostrado. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.') + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + ' de dano · ' + short(healedBack) + ' de cura deles</span></div>';
+    const pressureKpi = ('<div class="kpi"><span class="kpi-label">' + L('Dano × cura deles')) + tip(L('Nosso dano nos inimigos dividido pela cura de todo o lado deles, no trecho mostrado. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.')) + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + L(' de dano · ') + short(healedBack) + (L(' de cura deles') + '</span></div>');
     if (mode === 'brawl') {
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
-      return pressureKpi + '<div class="kpi"><span class="kpi-label">Engages deles' + tip('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.') + '</span><b>' + engages + '</b><span class="kpi-sub">na aba Defesas</span></div>' + coverageKpi;
+      return pressureKpi + ('<div class="kpi"><span class="kpi-label">' + L('Engages deles')) + tip(L('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.')) + '</span><b>' + engages + ('</b><span class="kpi-sub">' + L('na aba Defesas') + '</span></div>') + coverageKpi;
     }
-    if (mode === 'mixed') return '<div class="kpi"><span class="kpi-label">Skills de drop usadas' + tip('Só de quem jogava com contagem (aba Configuração): dos jogadores da comp que podiam dropar em cada drop nosso, quantos usaram.') + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + ' usaram' + (missedChance ? '<br>' + missedChance + ' podiam e não usaram' : '') + '</span></div></div>' + pressureKpi + coverageKpi;
-    return '<div class="kpi"><span class="kpi-label">Skills de drop usadas' + tip('Em cada drop nosso, dos jogadores da comp que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.') + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
-      + '<span class="kpi-sub" title="Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.">' + used + ' usaram' + (missedChance ? '<br>' + missedChance + ' podiam e não usaram' : '') + outsideLine + '</span></div></div>'
-      + '<div class="kpi"><span class="kpi-label">Fases' + tip('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.') + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
-      + '<div class="kpi"><span class="kpi-label">Cobertura' + tip('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.') + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, 'gravador', 'gravadores') + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
+    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Só de quem jogava com contagem (aba Configuração): dos jogadores da comp que podiam dropar em cada drop nosso, quantos usaram.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + '</span></div></div>' + pressureKpi + coverageKpi;
+    return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Em cada drop nosso, dos jogadores da comp que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
+      + ('<span class="kpi-sub" title="' + L('Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + outsideLine + '</span></div></div>'
+      + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
+      + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }
 
   function sides(battle, range) {
@@ -1076,18 +1081,18 @@ export const CLIENT_JS = String.raw`
     const { kills, deaths } = score(battle, range, players);
     const sd = sides(battle, range);
     const rows = [
-      ['Abates', 'inimigos que morreram pelas mãos do lado (derrubados não contam)', kills, deaths, 'more', num],
-      ['Dano causado', 'dano em jogadores do outro lado; mobs e reflexo de dano não contam', sum(ours, 'damageToPlayers'), sum(theirs, 'damageToPlayers'), 'more', short],
-      ['Cura', 'cura efetiva (sem o que passou da vida cheia)', sum(ours, 'healing'), sum(theirs, 'healing'), 'more', short],
-      ['Overheal', 'cura além da vida que faltava', sum(ours, 'overhealing'), sum(theirs, 'overhealing'), 'less', short],
-      ['CC aplicado', 'segundos de controle nas skills (nominal)', sum(ours, 'ccTotalSeconds'), sum(theirs, 'ccTotalSeconds'), 'more', (v) => Math.round(v) + ' s'],
-      ['Poções', 'poções bebidas na luta, vistas pelos gravadores', sum(ours, 'potions'), sum(theirs, 'potions'), 'more', num],
+      [L('Abates'), L('inimigos que morreram pelas mãos do lado (derrubados não contam)'), kills, deaths, 'more', num],
+      [L('Dano causado'), L('dano em jogadores do outro lado; mobs e reflexo de dano não contam'), sum(ours, 'damageToPlayers'), sum(theirs, 'damageToPlayers'), 'more', short],
+      [L('Cura'), L('cura efetiva (sem o que passou da vida cheia)'), sum(ours, 'healing'), sum(theirs, 'healing'), 'more', short],
+      ['Overheal', L('cura além da vida que faltava'), sum(ours, 'overhealing'), sum(theirs, 'overhealing'), 'less', short],
+      [L('CC aplicado'), L('segundos de controle nas skills (nominal)'), sum(ours, 'ccTotalSeconds'), sum(theirs, 'ccTotalSeconds'), 'more', (v) => Math.round(v) + ' s'],
+      [L('Poções'), L('poções bebidas na luta, vistas pelos gravadores'), sum(ours, 'potions'), sum(theirs, 'potions'), 'more', num],
     ];
     if (sd) rows.push(
-      ['Purges', 'buffs tirados do outro lado (Dispel Sagrado…)', sd.ours.purges, sd.theirs.purges, 'more', num],
-      ['Cleanses', 'efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados', sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
+      ['Purges', L('buffs tirados do outro lado (Dispel Sagrado…)'), sd.ours.purges, sd.theirs.purges, 'more', num],
+      ['Cleanses', L('efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados'), sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
-    for (const role of ROLES) rows.push([role, 'jogadores no trecho, pelo papel provável da arma', ours.filter((p) => roleOf(p) === role).length, theirs.filter((p) => roleOf(p) === role).length, 'none', num]);
+    for (const role of ROLES) rows.push([L(role), L('jogadores no trecho, pelo papel provável da arma'), ours.filter((p) => roleOf(p) === role).length, theirs.filter((p) => roleOf(p) === role).length, 'none', num]);
     const body = rows.map((r) => {
       const total = Math.max(1, r[2] + r[3]);
       const win = r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
@@ -1099,7 +1104,7 @@ export const CLIENT_JS = String.raw`
         + '<td class="vs-bar">' + bars + '</td>'
         + '<td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
-    return '<div class="panel versus-panel"><div class="panel-head"><h2>' + h(US) + ' × ' + THEM + tip('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.') + '</h2><p class="hint">em destaque o lado que levou a melhor em cada linha · visto pelos gravadores</p></div>'
+    return '<div class="panel versus-panel"><div class="panel-head"><h2>' + h(US) + ' × ' + THEM + tip(L('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.')) + ('</h2><p class="hint">' + L('em destaque o lado que levou a melhor em cada linha · visto pelos gravadores') + '</p></div>')
       + '<table class="versus-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
 
@@ -1114,9 +1119,9 @@ export const CLIENT_JS = String.raw`
   function averageRow(list) {
     if (list.length < 2) return '';
     const avg = (key) => list.reduce((n, p) => n + (p.m[key] || 0), 0) / list.length;
-    const one = (v, digits) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
+    const one = (v, digits) => (v ? v.toLocaleString(LOCALE, { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
     const cell = (v, digits) => '<td class="num">' + one(v, digits) + '</td>';
-    return '<tfoot><tr class="avg-row"><td colspan="2">Média dos ' + list.length + ' aliados' + tip('Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.') + '</td>'
+    return ('<tfoot><tr class="avg-row"><td colspan="2">' + L('Média dos ')) + list.length + L(' aliados') + tip(L('Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.')) + '</td>'
       + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageTaken')))
       + cell(avg('ccTotalSeconds'), 1) + cell(avg('ccReceivedSeconds'), 1) + cell(avg('pierceApplications'), 1) + cell(avg('pushesCaused'), 1)
       + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
@@ -1148,27 +1153,27 @@ export const CLIENT_JS = String.raw`
     }).join('');
     const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
     const T = {
-      role: 'A função do jogador na comp da sessão, pela arma que usou. "—" = arma fora da comp.',
-      damage: 'Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.',
-      healing: 'Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.',
-      taken: 'Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).',
-      pierce: 'Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).',
-      pulls: 'Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).',
-      kills: 'Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.',
-      deaths: 'Vezes que morreu (não só derrubado).',
-      potions: 'Poções bebidas na luta, vistas pelos gravadores.',
-      coverage: 'Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.',
-      guild: 'Guilda do jogador no jogo.',
+      role: L('A função do jogador na comp da sessão, pela arma que usou. "—" = arma fora da comp.'),
+      damage: L('Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.'),
+      healing: L('Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.'),
+      taken: L('Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).'),
+      pierce: L('Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).'),
+      pulls: L('Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).'),
+      kills: L('Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.'),
+      deaths: L('Vezes que morreu (não só derrubado).'),
+      potions: L('Poções bebidas na luta, vistas pelos gravadores.'),
+      coverage: L('Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.'),
+      guild: L('Guilda do jogador no jogo.'),
     };
-    return '<div class="panel players"><div class="panel-head"><h2>Aliados <span class="dim">' + ours.length + '</span></h2><p class="hint">clique no cabeçalho para ordenar (de novo inverte, a 3ª volta à ordem original) · o ícone ao lado do nome abre a luta do jogador</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Função', 'text', '', T.role)
-      + th('Dano', 'num', 'num', T.damage) + th('Cura', 'num', 'num', T.healing) + th('Overheal', 'num', 'num', 'Cura além da vida que faltava (a vida já estava cheia). Entre parênteses: a parte da cura total que foi overheal.') + th('Recebido', 'num', 'num', T.taken) + th('CC causado', 'num', 'num', 'Segundos de controle (stun, silêncio, root, slow…) aplicados no outro lado, pela duração nominal das skills: antes de redução por resistência e de cleanses.') + th('CC recebido', 'num', 'num', 'Segundos de controle que o outro lado aplicou neste jogador, pela duração nominal das skills.')
-      + th('Pierce', 'num', 'num', T.pierce) + th('Puxões', 'num', 'num', T.pulls) + th('Abates', 'num', 'num', T.kills) + th('Mortes', 'num', 'num', T.deaths) + th('Poções', 'num', 'num', T.potions)
-      + th('Comida', 'num', 'num', 'Comida usada durante a luta. Quem comeu antes de a luta começar não aparece aqui.') + th('Cobertura', 'num', 'num', T.coverage) + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
-      + '<p class="filter-empty" hidden>Nenhum jogador neste filtro.</p></div></div>'
-      + '<div class="panel players"><div class="panel-head"><h2>Inimigos <span class="dim">' + theirs.length + '</span>' + tip('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.') + '</h2><p class="hint">o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)</p></div>'
-      + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th('Jogador', 'text') + th('Guilda', 'text', '', T.guild) + th('Dano', 'num', 'num', T.damage)
-      + th('Cura', 'num', 'num', T.healing) + th('CC causado', 'num', 'num', 'Segundos de controle aplicados em nós, pela duração nominal das skills.') + th('CC recebido', 'num', 'num', 'Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.') + th('Abates', 'num', 'num', T.kills) + th('Mortes', 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+    return ('<div class="panel players"><div class="panel-head"><h2>' + L('Aliados ') + '<span class="dim">') + ours.length + ('</span></h2><p class="hint">' + L('clique no cabeçalho para ordenar (de novo inverte, a 3ª volta à ordem original) · o ícone ao lado do nome abre a luta do jogador') + '</p></div>')
+      + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Função'), 'text', '', T.role)
+      + th(L('Dano'), 'num', 'num', T.damage) + th(L('Cura'), 'num', 'num', T.healing) + th('Overheal', 'num', 'num', L('Cura além da vida que faltava (a vida já estava cheia). Entre parênteses: a parte da cura total que foi overheal.')) + th(L('Recebido'), 'num', 'num', T.taken) + th(L('CC causado'), 'num', 'num', L('Segundos de controle (stun, silêncio, root, slow…) aplicados no outro lado, pela duração nominal das skills: antes de redução por resistência e de cleanses.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que o outro lado aplicou neste jogador, pela duração nominal das skills.'))
+      + th('Pierce', 'num', 'num', T.pierce) + th(L('Puxões'), 'num', 'num', T.pulls) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + th(L('Poções'), 'num', 'num', T.potions)
+      + th(L('Comida'), 'num', 'num', L('Comida usada durante a luta. Quem comeu antes de a luta começar não aparece aqui.')) + th(L('Cobertura'), 'num', 'num', T.coverage) + '</tr></thead><tbody>' + oursRows + '</tbody>' + averageRow(ours) + '</table>'
+      + ('<p class="filter-empty" hidden>' + L('Nenhum jogador neste filtro.') + '</p></div></div>')
+      + ('<div class="panel players"><div class="panel-head"><h2>' + L('Inimigos ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.')) + ('</h2><p class="hint">' + L('o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)') + '</p></div>')
+      + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Guilda'), 'text', '', T.guild) + th(L('Dano'), 'num', 'num', T.damage)
+      + th(L('Cura'), 'num', 'num', T.healing) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // --- one player's fight (analysis/breakdown.ts). A dialog read top to bottom: who (and the next
@@ -1178,9 +1183,9 @@ export const CLIENT_JS = String.raw`
   const ICON_TIMELINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h7M3 12h3M10 12h11M3 18h11M18 18h3"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>';
   function breakdownButton(battle, p) {
     if (!battle.breakdowns || !battle.breakdowns[p.name]) return '';
-    return '<button type="button" class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="Ver a luta de ' + h(p.name) + '">' + ICON_TIMELINE + '</button>';
+    return '<button type="button" class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="' + L('Ver a luta de {name}', { name: h(p.name) }) + '">' + ICON_TIMELINE + '</button>';
   }
-  const SLOT_NAMES = { Q: 'Q', W: 'W', E: 'E', R: 'Peito', D: 'Cabeça', F: 'Bota', 1: 'Poção', 2: 'Comida', C: 'Capa' };
+  const SLOT_NAMES = { Q: 'Q', W: 'W', E: 'E', R: 'Peito', D: L('Cabeça'), F: 'Bota', 1: L('Poção'), 2: L('Comida'), C: 'Capa' };
   const spanSum = (list) => (list || []).reduce((n, x) => n + x[1] - x[0], 0);
   const secs = (v) => Math.round(v) + ' s';
   const clockAt = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
@@ -1198,7 +1203,7 @@ export const CLIENT_JS = String.raw`
     if (!pbDialog) {
       pbDialog = document.createElement('dialog');
       pbDialog.className = 'pb-dialog';
-      pbDialog.setAttribute('aria-label', 'A luta do jogador');
+      pbDialog.setAttribute('aria-label', L('A luta do jogador'));
       document.body.append(pbDialog);
       pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } pbState = null; setAddress(tabPath); });
       pbDialog.addEventListener('click', (e) => {
@@ -1252,18 +1257,18 @@ export const CLIENT_JS = String.raw`
     const lens = lensOf(battle, p.name), brawl = lens === 'brawl';
     // the guild's average in this battle (or the allies'), next to each number: ▲▼ and a tone only when the gap matters
     const A = b.average;
-    const scopeWord = A ? (A.scope === 'guild' ? 'guild' : 'aliados') : '';
-    const fmtNum = (v) => (Math.abs(v) >= 1000 ? short(v) : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+    const scopeWord = A ? (A.scope === 'guild' ? 'guild' : L('aliados')) : '';
+    const fmtNum = (v) => (Math.abs(v) >= 1000 ? short(v) : v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }));
     const fmtPct = (v) => Math.round(v * 100) + '%';
     // better: 1 higher is better, -1 lower is better, 0 just context
     const cmp = (mine, avg, fmt, better, compact) => {
       if (!A || avg == null || mine == null) return '';
       const gap = avg ? (mine - avg) / Math.abs(avg) : 0;
       const tone = !better || Math.abs(gap) < 0.15 ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
-      const title = ' title="média de ' + h(A.name) + ' nesta batalha"';
+      const title = ' title="' + L('média de {name} nesta batalha', { name: h(A.name) }) + '"';
       // chips and table cells: short; tiles: spelled out so the arrow cannot be read the other way
       if (compact) return '<span class="pb-cmp ' + tone + '"' + title + '>' + scopeWord + ' ' + fmt(avg) + '</span>';
-      const where = Math.abs(gap) < 0.05 ? '= na média da ' : gap > 0 ? '▲ acima da ' : '▼ abaixo da ';
+      const where = Math.abs(gap) < 0.05 ? L('= na média da ') : gap > 0 ? L('▲ acima da ') : L('▼ abaixo da ');
       return '<span class="pb-cmp ' + tone + '"' + title + '>' + where + scopeWord + ' (' + fmt(avg) + ')</span>';
     };
     const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
@@ -1272,77 +1277,77 @@ export const CLIENT_JS = String.raw`
     const perMin = (v) => short(v / minutes) + '/min';
     const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) : 0;
     const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
-    const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', 'Drops certos', d.excused ? d.excused + ' não contam (recarga, longe…)' : 'só os avaliáveis',
+    const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', L('Drops certos'), d.excused ? d.excused + L(' não contam (recarga, longe…)') : L('só os avaliáveis'),
       d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1),
-      'Drops nossos em que ele usou a skill de drop no tempo e acertou alguém. Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.') : null;
-    const rankTile = r ? tile(r.place + 'º<span> de ' + r.of + '</span>', (r.metric === 'healing' ? 'Cura' : r.metric === 'damage' ? 'Dano' : 'CC') + ' por minuto', 'na mesma função', r.place <= Math.ceil(r.of / 3) ? 'good' : null, null,
-      'Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou 1 min ou mais, para comparar tempos parecidos.') : null;
+      L('Drops nossos em que ele usou a skill de drop no tempo e acertou alguém. Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.')) : null;
+    const rankTile = r ? tile(r.place + ('º<span>' + L(' de ')) + r.of + '</span>', (r.metric === 'healing' ? L('Cura') : r.metric === 'damage' ? L('Dano') : 'CC') + L(' por minuto'), L('na mesma função'), r.place <= Math.ceil(r.of / 3) ? 'good' : null, null,
+      L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou 1 min ou mais, para comparar tempos parecidos.')) : null;
     const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;
     const vsTone = (mine, peer) => (!peer ? null : mine >= peer * 1.2 ? 'good' : mine < peer * 0.4 ? 'warn' : null);
     const outTile = out && out.drops >= 2
-      ? (b.role === 'Dano'
-        ? tile(short(out.damage), 'Dano por drop', out.targets.toLocaleString('pt-BR') + ' inimigos/drop', vsTone(out.damage, out.peer), cmp(out.damage, A && A.dropDamage, fmtNum, 1),
-          'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.')
-        : tile(out.targets.toLocaleString('pt-BR'), 'Inimigos por drop', 'pegos pela skill de drop', vsTone(out.targets, out.peer), cmp(out.targets, A && A.dropTargets, fmtNum, 1),
-          'Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.'))
+      ? (ptRole(b.role) === 'Dano'
+        ? tile(short(out.damage), L('Dano por drop'), out.targets.toLocaleString(LOCALE) + L(' inimigos/drop'), vsTone(out.damage, out.peer), cmp(out.damage, A && A.dropDamage, fmtNum, 1),
+          L('Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.'))
+        : tile(out.targets.toLocaleString(LOCALE), L('Inimigos por drop'), L('pegos pela skill de drop'), vsTone(out.targets, out.peer), cmp(out.targets, A && A.dropTargets, fmtNum, 1),
+          L('Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.')))
       : null;
-    const killTile = kl && kl.of >= 3 ? tile(kl.took + '<span>/' + kl.of + '</span>', 'Abates com participação', 'acertou a vítima nos 10 s antes',
-      b.role === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null, cmp(kl.took / kl.of, A && A.killShare, fmtPct, b.role === 'Dano' ? 1 : 0),
-      'Dos inimigos que morreram enquanto ele estava na luta, em quantos ele deu dano nos 10 s antes da morte. Não precisa ser o golpe final. Mostrado a partir de 3 abates.') : null;
-    const stopTile = st && (st.did || st.could) ? tile(st.did + '', 'Engages parados', st.could ? st.could + ' com CC pronto sem usar' : 'com CC', st.could > st.did ? 'warn' : st.did ? 'good' : null, null,
-      'Engages inimigos em que ele pôs CC (stun, silêncio, root) em quem estava entrando, a tempo de atrapalhar. "Com CC pronto sem usar": tinha a skill pronta, estava no alcance e não usou.') : null;
-    const frontTile = fr ? tile(fr.place + 'º<span> de ' + fr.of + '</span>', 'Linha de frente', short(fr.perMin) + ' de dano recebido/min', null, null,
-      'Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou 1 min ou mais.') : null;
-    const setupTile = su && su.drops >= 2 ? tile(su.drops + '', 'Drops preparados', [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good', null,
-      'Drops em que ele pôs CC ou tirou buffs dos inimigos de 3 s antes até 2 s depois do drop, com skills que não são a de drop. Mostrado a partir de 2.') : null;
-    const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', 'Engages com suporte', 'que pegaram 3+ aliados', se.helped / se.of >= 0.7 ? 'good' : 'warn',
+    const killTile = kl && kl.of >= 3 ? tile(kl.took + '<span>/' + kl.of + '</span>', L('Abates com participação'), L('acertou a vítima nos 10 s antes'),
+      ptRole(b.role) === 'Dano' ? (kl.took / kl.of >= 0.4 ? 'good' : kl.took / kl.of < 0.15 ? 'warn' : null) : null, cmp(kl.took / kl.of, A && A.killShare, fmtPct, ptRole(b.role) === 'Dano' ? 1 : 0),
+      L('Dos inimigos que morreram enquanto ele estava na luta, em quantos ele deu dano nos 10 s antes da morte. Não precisa ser o golpe final. Mostrado a partir de 3 abates.')) : null;
+    const stopTile = st && (st.did || st.could) ? tile(st.did + '', L('Engages parados'), st.could ? st.could + L(' com CC pronto sem usar') : L('com CC'), st.could > st.did ? 'warn' : st.did ? 'good' : null, null,
+      L('Engages inimigos em que ele pôs CC (stun, silêncio, root) em quem estava entrando, a tempo de atrapalhar. "Com CC pronto sem usar": tinha a skill pronta, estava no alcance e não usou.')) : null;
+    const frontTile = fr ? tile(fr.place + ('º<span>' + L(' de ')) + fr.of + '</span>', L('Linha de frente'), short(fr.perMin) + L(' de dano recebido/min'), null, null,
+      L('Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou 1 min ou mais.')) : null;
+    const setupTile = su && su.drops >= 2 ? tile(su.drops + '', L('Drops preparados'), [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good', null,
+      L('Drops em que ele pôs CC ou tirou buffs dos inimigos de 3 s antes até 2 s depois do drop, com skills que não são a de drop. Mostrado a partir de 2.')) : null;
+    const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', L('Engages com suporte'), L('que pegaram 3+ aliados'), se.helped / se.of >= 0.7 ? 'good' : 'warn',
       cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1),
-      'Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.') : null;
-    const ccTile = tile(t.ccS.toFixed(1) + '<span> s</span>', 'CC aplicado', (t.ccS / minutes).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min · nominal', null,
-      cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s/min', 1),
-      'Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).');
+      L('Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.')) : null;
+    const ccTile = tile(t.ccS.toFixed(1) + '<span> s</span>', L('CC aplicado'), (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal'), null,
+      cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
+      L('Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).'));
     const pres = brawl && battle.style ? presenceOf(battle, null, p.name) : null;
     const mine = brawl && battle.style ? brawlOf(battle, null, new Set([p.name])).ally.get(p.name) : null;
-    const presenceTile = pres ? tile(Math.round(pres.share * 100) + '<span>%</span>', 'Presença', 'dos trechos de luta batendo em alguém', pres.share >= 0.6 ? 'good' : pres.share < 0.35 ? 'warn' : null, null,
-      'Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.') : null;
-    const clothTile = mine && mine.damage ? tile(Math.round(mine.cloth / mine.damage * 100) + '<span>%</span>', 'Dano em pano', 'em ' + plural(mine.targets.size, 'alvo', 'alvos'), null, null,
-      'Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.') : null;
+    const presenceTile = pres ? tile(Math.round(pres.share * 100) + '<span>%</span>', L('Presença'), L('dos trechos de luta batendo em alguém'), pres.share >= 0.6 ? 'good' : pres.share < 0.35 ? 'warn' : null, null,
+      L('Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.')) : null;
+    const clothTile = mine && mine.damage ? tile(Math.round(mine.cloth / mine.damage * 100) + '<span>%</span>', L('Dano em pano'), L('em ') + plural(mine.targets.size, L('alvo'), L('alvos')), null, null,
+      L('Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.')) : null;
     const tiles = brawl
-      ? (b.role === 'Cura' || b.role === 'Suporte' ? null : [b.role === 'Dano' ? tile(short(t.damage), 'Dano', perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), 'Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.') : stopTile, presenceTile, clothTile, killTile].filter(Boolean))
+      ? (ptRole(b.role) === 'Cura' || ptRole(b.role) === 'Suporte' ? null : [ptRole(b.role) === 'Dano' ? tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), L('Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.')) : stopTile, presenceTile, clothTile, killTile].filter(Boolean))
       : null;
-    const countTiles = (b.role === 'Cura'
-      ? [tile(short(t.healing), 'Cura efetiva', perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null,
+    const countTiles = (ptRole(b.role) === 'Cura'
+      ? [tile(short(t.healing), L('Cura efetiva'), perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), overPct >= 40 ? 'warn' : null,
           cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1),
-          'Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (40%+ fica amarelo).'),
-        he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', 'Engages com cura', 'que pegaram 3+ aliados', he.healed / he.of >= 0.8 ? 'good' : 'warn',
+          L('Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (40%+ fica amarelo).')),
+        he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', L('Engages com cura'), L('que pegaram 3+ aliados'), he.healed / he.of >= 0.8 ? 'good' : 'warn',
           cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1),
-          'Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.') : null, rankTile]
-      : b.role === 'Dano'
-        ? [tile(short(t.damage), 'Dano', perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1),
-          'Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.'), dropsTile, outTile, killTile]
-        : b.role === 'Suporte'
+          L('Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.')) : null, rankTile]
+      : ptRole(b.role) === 'Dano'
+        ? [tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1),
+          L('Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.')), dropsTile, outTile, killTile]
+        : ptRole(b.role) === 'Suporte'
           ? [supportTile, dropsTile, setupTile || ccTile, stopTile]
           : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
-    const shownTiles = tiles || (brawl && b.role === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean) : countTiles);
+    const shownTiles = tiles || (brawl && ptRole(b.role) === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean) : countTiles);
     const controlled = spanSum(b.controlled);
     const facts = [
-      ['Na luta', secs(b.activeS), null, '', 'Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação (12 s). Todos os números desta janela usam só esse tempo.'],
-      ['Dano recebido', perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true), 'Dano recebido por minuto de luta efetiva, de qualquer fonte.'],
-      ['Poções', String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true), 'Poções bebidas na luta.'],
-      ['Mortes', String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true), 'Vezes que morreu (não só derrubado).'],
-      controlled >= 3 ? ['Sob CC', secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true), 'Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.'] : null,
-      spanSum(b.away) >= 15 ? ['Afastado', secs(spanSum(b.away)), 'warn', '', 'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 15 s.'] : null,
+      [L('Na luta'), secs(b.activeS), null, '', L('Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação (12 s). Todos os números desta janela usam só esse tempo.')],
+      [L('Dano recebido'), perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true), L('Dano recebido por minuto de luta efetiva, de qualquer fonte.')],
+      [L('Poções'), String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true), L('Poções bebidas na luta.')],
+      [L('Mortes'), String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true), L('Vezes que morreu (não só derrubado).')],
+      controlled >= 3 ? [L('Sob CC'), secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true), L('Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.')] : null,
+      spanSum(b.away) >= 15 ? ['Afastado', secs(spanSum(b.away)), 'warn', '', L('Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 15 s.')] : null,
     ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + (f[4] ? tip(f[4]) : '') + '</span><b>' + f[1] + '</b>' + (f[3] || '') + '</span>').join('');
-    const versus = A ? '<p class="pb-versus dim small">Comparado com a média ' + (A.scope === 'guild' ? 'da guild <b>' + h(A.name) + '</b>' : 'dos <b>aliados</b> (a guild tinha poucos jogadores aqui)')
-      + ' nesta batalha: ' + A.players + ' jogadores' + (A.sameRole > 1 && A.sameRole !== A.players ? '; nos números da função, os ' + A.sameRole + ' da mesma função' : '') + '.</p>' : '';
+    const versus = A ? ('<p class="pb-versus dim small">' + L('Comparado com a média ')) + (A.scope === 'guild' ? (L('da guild ') + '<b>') + h(A.name) + '</b>' : (L('dos ') + '<b>' + L('aliados') + '</b>' + L(' (a guild tinha poucos jogadores aqui)')))
+      + L(' nesta batalha: ') + A.players + L(' jogadores') + (A.sameRole > 1 && A.sameRole !== A.players ? L('; nos números da função, os ') + A.sameRole + L(' da mesma função') : '') + '.</p>' : '';
 
     const notes = (b.notes || []).map(noteOf).filter((n) => (brawl ? n.topic !== 'drop' : n.topic !== 'brawl'));
     const item = (n) => '<li class="pb-note t-' + n.tone + '"><span class="pb-dot"></span><span>' + h(n.text) + '</span>'
-      + (n.at != null ? '<button type="button" class="pb-at" data-pb-at="' + n.at + '" title="Ver na linha do tempo">' + clockAt(n.at) + ' →</button>' : '') + '</li>';
+      + (n.at != null ? '<button type="button" class="pb-at" data-pb-at="' + n.at + '" title="' + L('Ver na linha do tempo') + '">' + clockAt(n.at) + ' →</button>' : '') + '</li>';
     const GROUP_TIPS = {
-      'Pontos de atenção': 'O que mais custou nesta luta, do mais grave ao menos: drops que dava para dar, mortes com defensivas prontas, vida baixa com poção pronta, skills paradas quando importava. Clique no horário para ver o momento.',
-      'Pontos fortes': 'O que ele fez acima da média da mesma função ou da mesma arma nesta luta.',
-      'Contexto': 'Fatos que explicam os números sem serem erro: quanto tempo ficou fora de vista, sob CC, morto, e de onde vêm as recargas.',
+      [L('Pontos de atenção')]: L('O que mais custou nesta luta, do mais grave ao menos: drops que dava para dar, mortes com defensivas prontas, vida baixa com poção pronta, skills paradas quando importava. Clique no horário para ver o momento.'),
+      [L('Pontos fortes')]: L('O que ele fez acima da média da mesma função ou da mesma arma nesta luta.'),
+      [L('Contexto')]: L('Fatos que explicam os números sem serem erro: quanto tempo ficou fora de vista, sob CC, morto, e de onde vêm as recargas.'),
     };
     const group = (title, list, empty) => '<div class="pb-group"><h3>' + title + (GROUP_TIPS[title] ? tip(GROUP_TIPS[title]) : '') + ' <span class="dim">' + list.length + '</span></h3>'
       + (list.length ? '<ul>' + list.map(item).join('') + '</ul>' : '<p class="dim small">' + empty + '</p>') + '</div>';
@@ -1350,56 +1355,56 @@ export const CLIENT_JS = String.raw`
     const strong = notes.filter((n) => n.tone === 'good');
     const context = notes.filter((n) => n.tone === 'info');
 
-    const judged = (x) => !x.situational && (brawl || !x.held) && (b.role === 'Cura' ? x.healing > x.damage && x.healing > 0 : b.role === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
+    const judged = (x) => !x.situational && (brawl || !x.held) && (ptRole(b.role) === 'Cura' ? x.healing > x.damage && x.healing > 0 : ptRole(b.role) === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
     const row = (x) => {
-      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + ' dano</span>' : '', x.healing ? '<span class="t-good">' + short(x.healing) + ' cura</span>' : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
+      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + (L(' dano') + '</span>') : '', x.healing ? '<span class="t-good">' + short(x.healing) + (L(' cura') + '</span>') : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
       const rate = x.key === 'C' || x.key === '2' ? '<span class="dim">—</span>'
-        : x.perMin.toLocaleString('pt-BR') + (x.peers ? '<span class="sub" title="mediana de quem usou a mesma arma nesta luta">mesma arma ' + x.peers.median.toLocaleString('pt-BR') + '</span>' : '');
-      const idle = x.held && !brawl ? '<span class="pb-tag" title="skill de drop: guardar para o call é o certo; julgada pelos drops">guardada p/ drop</span>'
+        : x.perMin.toLocaleString(LOCALE) + (x.peers ? ('<span class="sub" title="' + L('mediana de quem usou a mesma arma nesta luta') + '">' + L('mesma arma ')) + x.peers.median.toLocaleString(LOCALE) + '</span>' : '');
+      const idle = x.held && !brawl ? ('<span class="pb-tag" title="' + L('skill de drop: guardar para o call é o certo; julgada pelos drops') + '">' + L('guardada p/ drop') + '</span>')
         : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
-          + '<span class="sub">' + (b.activeS ? fmtPct(x.idleS / b.activeS) + ' da luta' : '') + (A && A.idleShare && A.idleShare[x.key] != null && !x.held ? ' · ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true) : '') + '</span>'
-        : '<span class="dim" title="' + (x.situational ? 'situacional: usada quando a situação pede' : 'utilidade / engage: importa o momento, não o ritmo') + '">—</span>';
+          + '<span class="sub">' + (b.activeS ? fmtPct(x.idleS / b.activeS) + L(' da luta') : '') + (A && A.idleShare && A.idleShare[x.key] != null && !x.held ? ' · ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true) : '') + '</span>'
+        : '<span class="dim" title="' + (x.situational ? L('situacional: usada quando a situação pede') : L('utilidade / engage: importa o momento, não o ritmo')) + '">—</span>';
       return '<tr><td><span class="pb-key">' + h(x.key) + '</span></td>'
-        + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 24) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? ' · passiva' : '') + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') + '</span></span></span></td>'
+        + '<td><span class="who">' + (x.spell ? img('spell', x.spell, 24) : '') + '<span><b>' + h(x.spell ? spell(x.spell) : '—') + '</b><span class="sub">' + h(SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? L(' · passiva') : '') + (x.recastS ? L(' · recarga ') + x.recastS + ' s' : '') + '</span></span></span></td>'
         + '<td class="num">' + x.uses.length + '</td><td class="num">' + rate + '</td><td class="num">' + idle + '</td><td>' + effect + '</td></tr>';
     };
     const weapon = b.slots.filter((x) => !x.situational), situational = b.slots.filter((x) => x.situational);
     const sub = (label, list) => (list.length ? '<tr class="pb-sub"><th colspan="6">' + label + '</th></tr>' + list.map(row).join('') : '');
-    const judges = brawl ? 'Lido como brawl (sem contagem): não há drops a julgar; contam a presença (quanto da luta passou batendo), onde foi o dano e a skill parada em contato com o inimigo, inclusive a de drop. ' + (b.role === 'Cura' ? 'Cura parada só conta enquanto os aliados tomavam muito dano.' : '')
-      : b.role === 'Cura' ? 'Cura parada só conta enquanto os aliados tomavam muito dano.'
-      : b.role === 'Dano' ? 'Dano parado só conta em contato com o inimigo.'
-        : 'Tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo.';
-    const legend = [['pb-l-use', 'uso'], ['pb-l-idle', 'pronta e parada (8 s ou mais, quando importava)'], ['pb-l-cc', 'sob CC'], ['pb-l-dead', 'morto'], ['pb-l-unseen', 'fora de vista'], ['pb-l-fight', 'luta']]
+    const judges = brawl ? L('Lido como brawl (sem contagem): não há drops a julgar; contam a presença (quanto da luta passou batendo), onde foi o dano e a skill parada em contato com o inimigo, inclusive a de drop. ') + (ptRole(b.role) === 'Cura' ? L('Cura parada só conta enquanto os aliados tomavam muito dano.') : '')
+      : ptRole(b.role) === 'Cura' ? L('Cura parada só conta enquanto os aliados tomavam muito dano.')
+      : ptRole(b.role) === 'Dano' ? L('Dano parado só conta em contato com o inimigo.')
+        : L('Tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo.');
+    const legend = [['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
       .map((x) => '<span class="pb-legend-item"><i class="' + x[0] + '"></i>' + x[1] + '</span>').join('');
-    const roleTag = '<span class="badge tone-neutral">' + h(b.role) + '</span>'
-      + (b.source === 'app' ? '<span class="badge tone-accent" title="O jogador gravou: recargas exatas">app · exato</span>' : '<span class="badge tone-neutral" title="Visto pelos gravadores; recargas pela base do jogo, sem redução">estimado</span>');
+    const roleTag = '<span class="badge tone-neutral">' + h(L(ptRole(b.role))) + '</span>'
+      + (b.source === 'app' ? ('<span class="badge tone-accent" title="' + L('O jogador gravou: recargas exatas') + '">' + L('app · exato') + '</span>') : ('<span class="badge tone-neutral" title="' + L('Visto pelos gravadores; recargas pela base do jogo, sem redução') + '">' + L('estimado') + '</span>'));
     const nav = allies.length > 1
-      ? '<div class="pb-nav"><button type="button" data-pb-go="-1" title="Aliado anterior (←)" aria-label="Aliado anterior">‹</button><span>' + (index + 1) + ' / ' + allies.length + '</span><button type="button" data-pb-go="1" title="Próximo aliado (→)" aria-label="Próximo aliado">›</button></div>'
+      ? ('<div class="pb-nav"><button type="button" data-pb-go="-1" title="' + L('Aliado anterior (←)') + '" aria-label="' + L('Aliado anterior') + '">‹</button><span>') + (index + 1) + ' / ' + allies.length + ('</span><button type="button" data-pb-go="1" title="' + L('Próximo aliado (→)') + '" aria-label="' + L('Próximo aliado') + '">›</button></div>')
       : '';
 
     return '<header class="pb-head"><div class="pb-who">' + who(p, 44) + '<div class="pb-tags">' + roleTag + '</div></div>'
-      + '<div class="pb-head-actions">' + nav + (shareBase ? '<button type="button" class="pb-share" data-share-copy title="Copia o link direto para a luta deste jogador">Copiar link</button>' : '') + '<button type="button" class="pb-close" aria-label="Fechar (Esc)" title="Fechar (Esc)">×</button></div></header>'
+      + '<div class="pb-head-actions">' + nav + (shareBase ? ('<button type="button" class="pb-share" data-share-copy title="' + L('Copia o link direto para a luta deste jogador') + '">' + L('Copiar link') + '</button>') : '') + ('<button type="button" class="pb-close" aria-label="' + L('Fechar (Esc)') + '" title="' + L('Fechar (Esc)') + '">×</button></div></header>')
       + '<div class="pb-body">'
       + '<section class="pb-summary"><div class="pb-tiles">' + shownTiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section>'
-      + '<section class="pb-insights">' + group('Pontos de atenção', attention, 'Nada a apontar.') + group('Pontos fortes', strong, 'Nada que se destaque.') + group('Contexto', context, '—') + '</section>'
-      + '<section class="pb-section"><div class="pb-section-head"><h3>Linha do tempo' + tip('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.') + '</h3><div class="pb-legend">' + legend + '</div></div>'
+      + '<section class="pb-insights">' + group(L('Pontos de atenção'), attention, L('Nada a apontar.')) + group(L('Pontos fortes'), strong, L('Nada que se destaque.')) + group(L('Contexto'), context, '—') + '</section>'
+      + ('<section class="pb-section"><div class="pb-section-head"><h3>' + L('Linha do tempo')) + tip(L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.')) + '</h3><div class="pb-legend">' + legend + '</div></div>'
       + '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + (30 + (b.slots.length + 2) * 26 + 26 + 100 + 40) + 'px"></div></figure>'
-      + '<p class="dim small pb-tip">Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.</p></section>'
-      + '<section class="pb-section"><div class="pb-section-head"><h3>Skills' + tip('Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas.') + '</h3></div>'
-      + '<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>Tecla</th><th>Skill</th><th class="num">Usos</th>'
-      + '<th class="num has-tip" data-tip="Usos por minuto de luta efetiva. Embaixo, a mediana de quem usou a mesma arma nesta luta.">Por min</th>'
-      + '<th class="num has-tip" data-tip="Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.">Pronta e parada</th>'
-      + '<th class="has-tip" data-tip="Dano, cura e segundos de CC (nominais) que a skill fez na luta.">O que fez</th></tr></thead><tbody>'
-      + sub('Arma', weapon) + sub('Situacionais · usadas quando a situação pede', situational) + '</tbody></table></div></section>'
-      + '<details class="pb-how"><summary>Como ler</summary><p>Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ' + judges + ' '
-      + (b.source === 'app' ? 'Recargas exatas: o jogador gravou.' : 'Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".')
-      + ' Comparações só com a mesma arma ou a mesma função, na mesma luta. São fatos para conversar, não uma nota.</p></details>'
+      + ('<p class="dim small pb-tip">' + L('Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.') + '</p></section>')
+      + '<section class="pb-section"><div class="pb-section-head"><h3>Skills' + tip(L('Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas.')) + '</h3></div>'
+      + ('<div class="table-scroll"><table class="grid-table compact pb-table"><thead><tr><th>' + L('Tecla') + '</th><th>' + L('Skill') + '</th><th class="num">' + L('Usos') + '</th>')
+      + ('<th class="num has-tip" data-tip="' + L('Usos por minuto de luta efetiva. Embaixo, a mediana de quem usou a mesma arma nesta luta.') + '">' + L('Por min') + '</th>')
+      + ('<th class="num has-tip" data-tip="' + L('Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.') + '">' + L('Pronta e parada') + '</th>')
+      + ('<th class="has-tip" data-tip="' + L('Dano, cura e segundos de CC (nominais) que a skill fez na luta.') + '">' + L('O que fez') + '</th></tr></thead><tbody>')
+      + sub(L('Arma'), weapon) + sub(L('Situacionais · usadas quando a situação pede'), situational) + '</tbody></table></div></section>'
+      + ('<details class="pb-how"><summary>' + L('Como ler') + '</summary><p>' + L('Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ')) + judges + ' '
+      + (b.source === 'app' ? L('Recargas exatas: o jogador gravou.') : L('Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".'))
+      + (L(' Comparações só com a mesma arma ou a mesma função, na mesma luta. São fatos para conversar, não uma nota.') + '</p></details>')
       + '</div>';
   }
 
   function breakdownChart(battle, b, t, lens) {
     const end = Math.max(1, battle.durationSeconds);
-    const lanes = ['Fases', 'Situação'].concat(b.slots.map((x) => x.key + '  ' + (x.spell ? spell(x.spell) : SLOT_NAMES[x.key])));
+    const lanes = [L('Fases'), L('Situação')].concat(b.slots.map((x) => x.key + '  ' + (x.spell ? spell(x.spell) : SLOT_NAMES[x.key])));
     const LEFT = 168, RIGHT = 16, LANE = 26, TOP = 8;
     const laneH = lanes.length * LANE;
     const grids = [{ left: LEFT, right: RIGHT, top: TOP, height: laneH }, { left: LEFT, right: RIGHT, top: TOP + laneH + 26, height: 100 }];
@@ -1422,30 +1427,30 @@ export const CLIENT_JS = String.raw`
       bands.push({ value: [ph.startSec, Math.max(ph.endSec, ph.startSec + 2), 0, 0.5], itemStyle: { color: ours ? t.dealt : t.taken, opacity: 0.85 },
         tip: '<b>' + h(ph.label) + ' ' + ph.index + '</b> · ' + h(ph.clock) });
     }
-    band(1, b.active, 'Na luta', PB.active, 0.2);
-    band(1, b.away, 'Afastado da luta', PB.away);
-    band(1, b.unseen, 'Fora da visão dos gravadores', PB.unseen);
-    band(1, b.controlled, 'Sob CC do inimigo', PB.cc);
+    band(1, b.active, L('Na luta'), PB.active, 0.2);
+    band(1, b.away, L('Afastado da luta'), PB.away);
+    band(1, b.unseen, L('Fora da visão dos gravadores'), PB.unseen);
+    band(1, b.controlled, L('Sob CC do inimigo'), PB.cc);
     band(1, b.mounted, 'Montado', t.text3);
-    band(1, b.dead, 'Morto', t.bad, 0.6);
+    band(1, b.dead, L('Morto'), t.bad, 0.6);
     const uses = [];
     b.slots.forEach((x, i) => {
       const lane = i + 2;
       // the drop skill held for the call is not idle with a count; in a brawl it is plain damage
       for (const s of (x.held && lens !== 'brawl' ? [] : x.idle)) bands.push({ value: [s[0], s[1], lane, 0.45], itemStyle: { color: PB.idle },
-        tip: '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b> pronta e parada<br>' + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
+        tip: '<b>' + h(x.spell ? spell(x.spell) : x.key) + ('</b>' + L(' pronta e parada') + '<br>') + clockAt(s[0]) + '–' + clockAt(s[1]) + ' · ' + Math.round(s[1] - s[0]) + ' s' });
       const color = x.healing > x.damage ? t.good : x.damage ? t.dealt : x.key === 'C' ? t.text3 : t.text2;
       for (const u of x.uses) uses.push({ value: [u, lane], itemStyle: { color, borderColor: t.surface, borderWidth: 1 },
-        tip: '<div style="display:flex;align-items:center;gap:6px">' + (x.spell ? img('spell', x.spell, 22) : '') + '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b></div>' + clockAt(u) + (x.recastS ? ' · recarga ' + x.recastS + ' s' : '') });
+        tip: '<div style="display:flex;align-items:center;gap:6px">' + (x.spell ? img('spell', x.spell, 22) : '') + '<b>' + h(x.spell ? spell(x.spell) : x.key) + '</b></div>' + clockAt(u) + (x.recastS ? L(' · recarga ') + x.recastS + ' s' : '') });
     });
     const stepS = b.sliceSeconds;
     const col = (i, sign) => b.series.map((r) => ({ value: [r[0] * stepS + stepS / 2, sign * r[i]],
-      tip: '<b>' + clockAt(r[0] * stepS) + '</b><br>dano ' + num(r[1]) + '<br>cura ' + num(r[2]) + (r[3] ? ' (+' + num(r[3]) + ' overheal)' : '') + '<br>recebido ' + num(r[4]) }));
+      tip: '<b>' + clockAt(r[0] * stepS) + ('</b><br>' + L('dano ')) + num(r[1]) + ('<br>' + L('cura ')) + num(r[2]) + (r[3] ? ' (+' + num(r[3]) + ' overheal)' : '') + ('<br>' + L('recebido ')) + num(r[4]) }));
     const bars = (i, sign, color, name) => ({ name, type: 'bar', xAxisIndex: 1, yAxisIndex: 1, barGap: '-100%', barMaxWidth: 8, itemStyle: { color }, data: col(i, sign), clip: true });
     return Object.assign(base(t), {
       grid: grids,
       tooltip: Object.assign(base(t).tooltip, { trigger: 'item', formatter: (q) => q.data && q.data.tip }),
-      legend: { bottom: 26, left: LEFT, itemWidth: 10, itemHeight: 10, data: ['Dano', 'Cura', 'Recebido'], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
+      legend: { bottom: 26, left: LEFT, itemWidth: 10, itemHeight: 10, data: [L('Dano'), L('Cura'), L('Recebido')], textStyle: { color: t.text2, fontFamily: t.font, fontSize: 11 } },
       dataZoom: [
         { type: 'inside', xAxisIndex: [0, 1], filterMode: 'none', startValue: from, endValue: to },
         { type: 'slider', xAxisIndex: [0, 1], filterMode: 'none', height: 14, bottom: 4, left: LEFT, right: RIGHT, showDetail: false, borderColor: 'transparent', backgroundColor: 'transparent',
@@ -1465,7 +1470,7 @@ export const CLIENT_JS = String.raw`
           markArea: { silent: true, itemStyle: { color: 'rgba(128,140,160,0.07)' }, data: (battle.fight || []).map((f) => [{ xAxis: f[0] }, { xAxis: f[1] }]) } },
         { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, renderItem: rect, encode: { x: [0, 1], y: 2 }, data: bands, z: 2, clip: true },
         { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 9, data: uses, z: 3, clip: true },
-        bars(1, 1, t.dealt, 'Dano'), bars(2, 1, t.good, 'Cura'), bars(4, -1, t.taken, 'Recebido'),
+        bars(1, 1, t.dealt, L('Dano')), bars(2, 1, t.good, L('Cura')), bars(4, -1, t.taken, L('Recebido')),
       ],
     });
   }
@@ -1479,12 +1484,15 @@ export const CLIENT_JS = String.raw`
 
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
   // the role a weapon usually plays in a ZvZ comes with each player (analysis/weapon-roles.ts)
-  const ROLES = data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano'];
-  const roleOf = (p) => p.weaponRole || 'Dano';
+  // weapon roles are compared in Portuguese (the data may come translated) and shown through L
+  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano' };
+  const ptRole = (v) => ROLE_PT[v] || v;
+  const ROLES = (data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano']).map(ptRole);
+  const roleOf = (p) => ptRole(p.weaponRole || 'Dano');
   function composition(list) {
-    if (!list.length) return '<p class="dim">Ninguém deste lado no trecho.</p>';
+    if (!list.length) return ('<p class="dim">' + L('Ninguém deste lado no trecho.') + '</p>');
     const guilds = new Map();
-    for (const p of list) { const g = p.guild || '(sem guilda)'; guilds.set(g, (guilds.get(g) || []).concat([p])); }
+    for (const p of list) { const g = p.guild || L('(sem guilda)'); guilds.set(g, (guilds.get(g) || []).concat([p])); }
     const chips = (members) => {
       const weapons = new Map();
       for (const p of members) {
@@ -1497,14 +1505,14 @@ export const CLIENT_JS = String.raw`
     };
     return '<div class="guild-comps">' + [...guilds].sort((a, b) => b[1].length - a[1].length).map((g) => {
       const roles = ROLES.map((role) => [role, g[1].filter((p) => roleOf(p) === role)]).filter((r) => r[1].length)
-        .map((r) => '<div class="role-row"><span class="role-label">' + h(r[0]) + ' <b>' + r[1].length + '</b></span><div class="weapon-chips">' + chips(r[1]) + '</div></div>').join('');
+        .map((r) => '<div class="role-row"><span class="role-label">' + h(L(r[0])) + ' <b>' + r[1].length + '</b></span><div class="weapon-chips">' + chips(r[1]) + '</div></div>').join('');
       return '<div class="guild-comp"><div class="guild-name"><b>' + h(g[0]) + '</b> <span class="dim">' + g[1].length + '</span></div><div class="roles">' + roles + '</div></div>';
-    }).join('') + '</div><p class="hint comp-note">papel provável pela arma · passe o mouse numa arma para ver quem usou</p>';
+    }).join('') + ('</div><p class="hint comp-note">' + L('papel provável pela arma · passe o mouse numa arma para ver quem usou') + '</p>');
   }
   function compsView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
-    return '<div class="comps-grid"><div class="panel"><div class="panel-head"><h2>Nossa comp <span class="dim">' + ours.length + '</span>' + tip('As armas que cada guilda levou para a luta, pela arma vista em cada jogador. Passe o mouse numa arma para ver quem usou.') + '</h2></div>' + composition(ours) + '</div>'
-      + '<div class="panel"><div class="panel-head"><h2>Comps inimigas <span class="dim">' + theirs.length + '</span>' + tip('As armas dos inimigos que os gravadores viram. Quem não foi visto (ou só de longe, sem o equipamento) fica de fora ou aparece como "?".') + '</h2></div>' + composition(theirs) + '</div></div>';
+    return ('<div class="comps-grid"><div class="panel"><div class="panel-head"><h2>' + L('Nossa comp ') + '<span class="dim">') + ours.length + '</span>' + tip(L('As armas que cada guilda levou para a luta, pela arma vista em cada jogador. Passe o mouse numa arma para ver quem usou.')) + '</h2></div>' + composition(ours) + '</div>'
+      + ('<div class="panel"><div class="panel-head"><h2>' + L('Comps inimigas ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('As armas dos inimigos que os gravadores viram. Quem não foi visto (ou só de longe, sem o equipamento) fica de fora ou aparece como "?".')) + '</h2></div>' + composition(theirs) + '</div></div>';
   }
 
   // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
@@ -1513,7 +1521,7 @@ export const CLIENT_JS = String.raw`
     const groups = new Map(), weight = new Map();
     for (const p of list) {
       const guilds = groups.get(p.alliance || '') || new Map();
-      guilds.set(p.guild || '(sem guilda)', (guilds.get(p.guild || '(sem guilda)') || 0) + 1);
+      guilds.set(p.guild || L('(sem guilda)'), (guilds.get(p.guild || L('(sem guilda)')) || 0) + 1);
       groups.set(p.alliance || '', guilds);
       const m = p.m || p.metrics || {};
       weight.set(p.alliance || '', (weight.get(p.alliance || '') || 0) + (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0));
@@ -1533,14 +1541,14 @@ export const CLIENT_JS = String.raw`
     const named = fought(alliances);
     const title = named.length ? named.map((a) => a.alliance) : (alliances[0] ? alliances[0].guilds.map((g) => g[0]) : []);
     const shown = title.slice(0, 3);
-    const groups = alliances.map((a) => '<span class="ally">' + (a.alliance ? '<b>' + h(a.alliance) + '</b>' : '<b class="dim">sem aliança</b>')
+    const groups = alliances.map((a) => '<span class="ally">' + (a.alliance ? '<b>' + h(a.alliance) + '</b>' : ('<b class="dim">' + L('sem aliança') + '</b>'))
       + a.guilds.slice(0, GUILDS_SHOWN).map((g) => '<span class="guild-chip">' + h(g[0]) + '<span class="guild-n">' + g[1] + '</span></span>').join('')
       + (a.guilds.length > GUILDS_SHOWN ? '<span class="guild-more">+' + (a.guilds.length - GUILDS_SHOWN) + '</span>' : '') + '</span>').join('');
     const single = alliances.length === 1 && !named.length && alliances[0].guilds.length <= 1;
     const sideTip = cls === 'team-ours'
-      ? (SIDE ? SIDE.label + ': o lado deste ponto de vista (mais de um lado gravou a luta)' : 'Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores)') + ', mais quem luta junto: lados que se curam e nunca se atacam. Conta todo jogador que algum gravador viu na luta.'
-      : (SIDE ? 'Adversários' : 'Eles') + ': todos os outros jogadores que algum gravador viu na luta, de qualquer guilda.';
-    return '<div class="team ' + cls + '"><span class="team-label"><i class="side-dot"></i>' + label + ' · ' + plural(list.length, 'jogador', 'jogadores') + tip(sideTip) + '</span>'
+      ? (SIDE ? SIDE.label + L(': o lado deste ponto de vista (mais de um lado gravou a luta)') : L('Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores)')) + L(', mais quem luta junto: lados que se curam e nunca se atacam. Conta todo jogador que algum gravador viu na luta.')
+      : (SIDE ? L('Adversários') : L('Eles')) + L(': todos os outros jogadores que algum gravador viu na luta, de qualquer guilda.');
+    return '<div class="team ' + cls + '"><span class="team-label"><i class="side-dot"></i>' + label + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + tip(sideTip) + '</span>'
       + '<div class="team-name">' + (shown.length ? shown.map(h).join('<i>·</i>') : '—') + (title.length > shown.length ? '<small>+' + (title.length - shown.length) + '</small>' : '') + '</div>'
       + (single || !list.length ? '' : '<div class="team-guilds">' + groups + '</div>') + '</div>';
   }
@@ -1555,7 +1563,7 @@ export const CLIENT_JS = String.raw`
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const { kills, deaths, verdict } = score(battle, range, players);
     return team(ours, h(US), 'team-ours')
-      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + tip('Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.') + '</span></div>'
+      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + tip(L('Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.')) + '</span></div>'
       + team(theirs, THEM, 'team-theirs');
   }
   // the header folded into the slim bar: who, the score, how it went
@@ -1573,10 +1581,10 @@ export const CLIENT_JS = String.raw`
   // focus, presence) or mixed (each group by its own reading). The report keeps both readings: the page
   // opens on the detected style and the reader switches or regroups here, kept in this browser and in the
   // link. Nothing is analyzed again.
-  const MODE_LABEL = { count: 'Com contagem', brawl: 'Sem contagem', mixed: 'Misto' };
+  const MODE_LABEL = { count: L('Com contagem'), brawl: L('Sem contagem'), mixed: 'Misto' };
   const MODE_PARAM = { count: 'contagem', brawl: 'brawl', mixed: 'misto' };
   const PARAM_MODE = { contagem: 'count', brawl: 'brawl', misto: 'mixed' };
-  const STYLE_LABEL = { count: 'Com contagem', brawl: 'Brawl', heal: 'Cura', support: 'Suporte' };
+  const STYLE_LABEL = { count: L('Com contagem'), brawl: 'Brawl', heal: L('Cura'), support: 'Suporte' };
   const ARMOR_LABEL = { cloth: 'pano', leather: 'couro', plate: 'placa', other: '?' };
   // --- the site's friendly addresses: each tab and each player's fight has its own path under the
   // battle's (…/jogadores, …/eventos, …/jogadores/Nome), kept in the address bar so whatever is on
@@ -1646,7 +1654,7 @@ export const CLIENT_JS = String.raw`
     const own = settingsOf(battle).players[name];
     return (own && own.style) || baseStyle(battle, name);
   }
-  const groupOf = (battle, p) => { const own = settingsOf(battle).players[p.name]; return (own && own.group) || p.guild || 'Sem guilda'; };
+  const groupOf = (battle, p) => { const own = settingsOf(battle).players[p.name]; return (own && own.group) || p.guild || L('Sem guilda'); };
 
   // fighting slices (the analysis' fight windows), per slice length
   function fightSlicesOf(battle, sl) {
@@ -1744,22 +1752,22 @@ export const CLIENT_JS = String.raw`
     return seen ? { share: hit / seen, perMin: dmg / ((seen * sl) / 60), seen } : null;
   }
   const BRAWL_TIPS = {
-    pressure: 'Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.',
-    focus: 'Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta. Golpes pequenos (menos de 300 num trecho, num alvo) ficam de fora.',
-    armor: 'Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.',
-    targets: 'Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.',
-    healers: 'Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.',
-    near: 'Inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.',
-    presence: 'Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.',
+    pressure: L('Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.'),
+    focus: L('Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta. Golpes pequenos (menos de 300 num trecho, num alvo) ficam de fora.'),
+    armor: L('Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.'),
+    targets: L('Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.'),
+    healers: L('Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.'),
+    near: L('Inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.'),
+    presence: L('Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.'),
   };
-  const CC_LABEL = { stun: 'Stun', silence: 'Silêncio', root: 'Root', knockback: 'Empurrão', pull: 'Puxão', forcedmovement: 'Deslocamento' };
+  const CC_LABEL = { stun: 'Stun', silence: L('Silêncio'), root: 'Root', knockback: L('Empurrão'), pull: L('Puxão'), forcedmovement: 'Deslocamento' };
   const CC_TIP = {
-    stun: 'Atordoado: não anda nem usa skill.',
-    silence: 'Silenciado: não usa skill (anda e bate normal). Num brawl, silêncio nos curadores deles corta a cura.',
-    root: 'Preso no lugar: usa skill, mas não anda.',
-    knockback: 'Empurrado para longe: tira o alvo da luta e do alcance dos aliados.',
-    pull: 'Puxado para perto: tira o alvo do grupo dele e o traz para o nosso.',
-    forcedmovement: 'Deslocado à força (outros movimentos forçados).',
+    stun: L('Atordoado: não anda nem usa skill.'),
+    silence: L('Silenciado: não usa skill (anda e bate normal). Num brawl, silêncio nos curadores deles corta a cura.'),
+    root: L('Preso no lugar: usa skill, mas não anda.'),
+    knockback: L('Empurrado para longe: tira o alvo da luta e do alcance dos aliados.'),
+    pull: L('Puxado para perto: tira o alvo do grupo dele e o traz para o nosso.'),
+    forcedmovement: L('Deslocado à força (outros movimentos forçados).'),
   };
   // the group's control and survival over the stretch: CC both ways by kind, defensives, purges, potions
   // --- hover cards: a title, what it counts, then who did it (weapon icon, guild, how much, their share)
@@ -1790,14 +1798,14 @@ export const CLIENT_JS = String.raw`
         + '<span class="tc-share"><i class="tc-bar tc-' + side + '" style="--w:' + Math.round(share * 100) + '%"></i><small>' + Math.round(share * 100) + '%</small></span></div>';
     }).join('');
     return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
-      + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, 'jogador', 'jogadores') + '</span>' : '') + '</div>'
-      + (rows || '<p class="tc-empty">ninguém</p>') + (list.length > shown ? '<p class="tc-more">+' + (list.length - shown) + ' outros</p>' : '') + '</div>';
+      + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
+      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">+' + (list.length - shown) + ' outros</p>' : '') + '</div>';
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
     + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
   // the only way to open a card: a small "who did it" button next to what it explains
   const ICON_PEOPLE = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
-  const cardBtn = (html, label) => '<button type="button" class="card-btn" aria-label="' + h(label || 'Ver quem fez') + '" data-tip-html="' + h(html) + '">' + ICON_PEOPLE + '</button>';
+  const cardBtn = (html, label) => '<button type="button" class="card-btn" aria-label="' + h(label || L('Ver quem fez')) + '" data-tip-html="' + h(html) + '">' + ICON_PEOPLE + '</button>';
   /** A player in a table cell: weapon icon, name, and a line under it. */
   const personCell = (battle, name, line) => '<span class="who">' + personIcon(battle, name, 20) + '<span><b>' + h(name) + '</b>' + (line ? '<span class="sub">' + line + '</span>' : '') + '</span></span>';
   const ARMOR_DOT = (k) => '<span class="armor-tag"><i class="armor-' + (k || 'other') + '"></i>' + ARMOR_LABEL[k || 'other'] + '</span>';
@@ -1827,7 +1835,7 @@ export const CLIENT_JS = String.raw`
       else add(target.theirs, foe(r[2]), r[4]);
     }
     // a report from before the per-player purges and cleanses: the side totals, without names
-    if (!B.cleans && S && S.sides) [['ours', 'nosso lado'], ['theirs', 'lado deles']].forEach((x) => {
+    if (!B.cleans && S && S.sides) [['ours', L('nosso lado')], ['theirs', L('lado deles')]].forEach((x) => {
       for (const row of S.sides[x[0]] || []) if (inR(row[0])) { add(purges[x[0]], x[1], row[1] || 0); add(cleanses[x[0]], x[1], row[2] || 0); }
     });
     if (S) for (const p of battle.players) {
@@ -1848,22 +1856,22 @@ export const CLIENT_JS = String.raw`
     const allyIdx = new Map();
     B.allies.forEach((n, i) => { if (members.has(n)) allyIdx.set(i, n); });
     const c = controlOf(battle, range, members, allyIdx);
-    const secsTxt = (v) => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : '0');
+    const secsTxt = (v) => (v ? v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s' : '0');
     const sumOf = (m) => [...m.values()].reduce((n, v) => n + v, 0);
     const merge = (maps) => { const out = new Map(); for (const m of maps) for (const e of m) out.set(e[0], (out.get(e[0]) || 0) + e[1]); return out; };
-    const us = titled ? 'o grupo' : 'nós';
+    const us = titled ? L('o grupo') : L('nós');
     const kinds = [...c.cc.keys()].sort((a, b) => (sumOf(c.cc.get(b).ours) + sumOf(c.cc.get(b).onUs)) - (sumOf(c.cc.get(a).ours) + sumOf(c.cc.get(a).onUs)));
     const allCc = { ours: merge(kinds.map((k) => c.cc.get(k).ours)), theirs: merge(kinds.map((k) => c.cc.get(k).theirs)), onUs: merge(kinds.map((k) => c.cc.get(k).onUs)) };
     // a row: [label, what it counts, ours, theirs, which is better, format, a CC kind (indented), who of ours, who of theirs, who of ours took it]
     const ccRow = (label, desc, v, kind) => [label, desc, sumOf(v.ours), sumOf(v.onUs), 'more', secsTxt, kind, v.ours, v.theirs, v.onUs];
-    const rows = [ccRow('CC total', 'Segundos de controle (pela duração nominal das skills que acertaram) que ' + us + ' pôs neles, contra o que eles puseram em ' + us + '. Quem fica preso não bate nem cura.', allCc, false)]
+    const rows = [ccRow(L('CC total'), L('Segundos de controle (pela duração nominal das skills que acertaram) que ') + us + L(' pôs neles, contra o que eles puseram em ') + us + L('. Quem fica preso não bate nem cura.'), allCc, false)]
       .concat(kinds.map((k) => { const name = B.ccTypes[k]; return ccRow(CC_LABEL[name] || name, CC_TIP[name] || '', c.cc.get(k), true); }))
       .concat([
-        ['Defensivas usadas', 'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.', sumOf(c.defensives.ours), sumOf(c.defensives.theirs), 'none', num, false, c.defensives.ours, c.defensives.theirs],
-        ['Purges', 'Buffs tirados do outro lado (as defensivas deles desligadas na hora).', sumOf(c.purges.ours), sumOf(c.purges.theirs), 'more', num, false, c.purges.ours, c.purges.theirs],
-        ['Cleanses', 'CC e debuffs tirados dos próprios aliados.', sumOf(c.cleanses.ours), sumOf(c.cleanses.theirs), 'more', num, false, c.cleanses.ours, c.cleanses.theirs],
-        ['Poções', 'Poções bebidas.', sumOf(c.potions.ours), sumOf(c.potions.theirs), 'none', num, false, c.potions.ours, c.potions.theirs],
-        ['Pierce', 'Acertos com skills que tiram resistência: o dano entra mais no alvo.', sumOf(c.pierce.ours), sumOf(c.pierce.theirs), 'more', num, false, c.pierce.ours, c.pierce.theirs],
+        [L('Defensivas usadas'), L('Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.'), sumOf(c.defensives.ours), sumOf(c.defensives.theirs), 'none', num, false, c.defensives.ours, c.defensives.theirs],
+        ['Purges', L('Buffs tirados do outro lado (as defensivas deles desligadas na hora).'), sumOf(c.purges.ours), sumOf(c.purges.theirs), 'more', num, false, c.purges.ours, c.purges.theirs],
+        ['Cleanses', L('CC e debuffs tirados dos próprios aliados.'), sumOf(c.cleanses.ours), sumOf(c.cleanses.theirs), 'more', num, false, c.cleanses.ours, c.cleanses.theirs],
+        [L('Poções'), L('Poções bebidas.'), sumOf(c.potions.ours), sumOf(c.potions.theirs), 'none', num, false, c.potions.ours, c.potions.theirs],
+        ['Pierce', L('Acertos com skills que tiram resistência: o dano entra mais no alvo.'), sumOf(c.pierce.ours), sumOf(c.pierce.theirs), 'more', num, false, c.pierce.ours, c.pierce.theirs],
       ]);
     const body = rows.map((r) => {
       const sumv = Math.max(1, r[2] + r[3]);
@@ -1872,9 +1880,9 @@ export const CLIENT_JS = String.raw`
         : '<span class="vb vb-ours" style="--w:' + (r[2] / sumv * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / sumv * 100).toFixed(1) + '%"></span>';
       // the hover card: what it counts, then who did it on each side (and, for CC, who of ours sat under it)
       const card = cardBtn(richCard(r[0], r[1],
-        cardList(battle, titled ? 'Do grupo' : h(US), 'ours', r[7], r[5])
-        + cardList(battle, THEM + (r[9] && titled ? ' (em todo o nosso lado)' : ''), 'theirs', r[8], r[5])
-        + (r[9] ? cardList(battle, 'Quem ' + (titled ? 'do grupo' : 'de nós') + ' mais ficou preso', 'neutral', r[9], r[5], 5) : ''),
+        cardList(battle, titled ? L('Do grupo') : h(US), 'ours', r[7], r[5])
+        + cardList(battle, THEM + (r[9] && titled ? L(' (em todo o nosso lado)') : ''), 'theirs', r[8], r[5])
+        + (r[9] ? cardList(battle, L('Quem ') + (titled ? L('do grupo') : L('de nós')) + L(' mais ficou preso'), 'neutral', r[9], r[5], 5) : ''),
         '<span class="tc-vs"><i class="tc-dot tc-ours"></i>' + r[5](r[2]) + ' <em>×</em> <i class="tc-dot tc-theirs"></i>' + r[5](r[3]) + '</span>'));
       return '<tr class="win-' + win + (r[6] ? ' cc-kind' : '') + '"><th scope="row"><span class="with-card">' + h(r[0]) + card + '</span></th>'
         + '<td class="num v-ours">' + r[5](r[2]) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
@@ -1887,55 +1895,55 @@ export const CLIENT_JS = String.raw`
       .sort((a, b) => Math.abs(b.theirs - b.mine) - Math.abs(a.theirs - a.mine)).slice(0, 2);
     for (const g of gaps) {
       const label = (CC_LABEL[B.ccTypes[g.k]] || B.ccTypes[g.k]).toLowerCase();
-      read.push(g.theirs > g.mine ? 'eles nos deram mais ' + label + ': ' + secsTxt(g.theirs) + ' contra ' + secsTxt(g.mine) : 'demos mais ' + label + ': ' + secsTxt(g.mine) + ' contra ' + secsTxt(g.theirs));
+      read.push(g.theirs > g.mine ? L('eles nos deram mais ') + label + ': ' + secsTxt(g.theirs) + ' contra ' + secsTxt(g.mine) : L('demos mais ') + label + ': ' + secsTxt(g.mine) + ' contra ' + secsTxt(g.theirs));
     }
-    if (sumOf(c.defensives.theirs) > sumOf(c.defensives.ours) * 1.5 && sumOf(c.defensives.theirs) >= 5) read.push('eles usaram bem mais defensivas');
-    if (sumOf(c.purges.theirs) > sumOf(c.purges.ours) * 1.5 && sumOf(c.purges.theirs) >= 3) read.push('eles tiraram mais buffs nossos do que nós os deles');
-    return '<div class="panel"><div class="panel-head"><h2>Controle e defesas' + tip('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "' + (titled ? 'Nós' : US) + '" é ' + (titled ? 'o grupo' : 'o nosso lado') + '; "' + THEM + '", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.') + '</h2>'
-      + '<p class="hint">cada um de nós ficou em média ' + secsTxt(perHead) + ' sob CC deles' + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + ' · o ícone de pessoas em cada linha mostra quem fez</p></div>'
-      + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">' + (titled ? 'Nós' : h(US)) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+    if (sumOf(c.defensives.theirs) > sumOf(c.defensives.ours) * 1.5 && sumOf(c.defensives.theirs) >= 5) read.push(L('eles usaram bem mais defensivas'));
+    if (sumOf(c.purges.theirs) > sumOf(c.purges.ours) * 1.5 && sumOf(c.purges.theirs) >= 3) read.push(L('eles tiraram mais buffs nossos do que nós os deles'));
+    return ('<div class="panel"><div class="panel-head"><h2>' + L('Controle e defesas')) + tip(L('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "') + (titled ? L('Nós') : US) + '" é ' + (titled ? L('o grupo') : L('o nosso lado')) + '; "' + THEM + L('", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.')) + '</h2>'
+      + ('<p class="hint">' + L('cada um de nós ficou em média ')) + secsTxt(perHead) + L(' sob CC deles') + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + (L(' · o ícone de pessoas em cada linha mostra quem fez') + '</p></div>')
+      + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">' + (titled ? L('Nós') : h(US)) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
   function brawlView(battle, range) {
-    if (!battle.style) return '<div class="panel"><p class="dim">Relatório antigo, sem a leitura de brawl. Ele é refeito sozinho em alguns minutos.</p></div>';
+    if (!battle.style) return ('<div class="panel"><p class="dim">' + L('Relatório antigo, sem a leitura de brawl. Ele é refeito sozinho em alguns minutos.') + '</p></div>');
     const mode = modeOf(battle);
     const groups = new Map();
     for (const p of battle.players) {
       if (!p.friendly || fixedRole(battle, p.name)) continue;
       if (mode === 'mixed' && lensOf(battle, p.name) !== 'brawl') continue;
-      const g = mode === 'mixed' ? groupOf(battle, p) : 'Nosso lado';
+      const g = mode === 'mixed' ? groupOf(battle, p) : L('Nosso lado');
       groups.set(g, (groups.get(g) || new Set()).add(p.name));
     }
-    if (!groups.size) return '<div class="panel"><p class="dim">Ninguém marcado como brawl. Diga quem jogava sem contagem na aba Configuração.</p></div>';
+    if (!groups.size) return ('<div class="panel"><p class="dim">' + L('Ninguém marcado como brawl. Diga quem jogava sem contagem na aba Configuração.') + '</p></div>');
     const lone = battle.recorders.length < 2
-      ? '<p class="hint brawl-warn">Só um gravador nesta luta: golpes em inimigos fora da tela dele não entram, então o foco e a presença de quem joga na frente ficam subestimados.</p>' : '';
+      ? ('<p class="hint brawl-warn">' + L('Só um gravador nesta luta: golpes em inimigos fora da tela dele não entram, então o foco e a presença de quem joga na frente ficam subestimados.') + '</p>') : '';
     return lone + [...groups].map((g) => brawlGroup(battle, range, g[0], g[1], groups.size > 1)).join('');
   }
   function brawlGroup(battle, range, name, members, titled) {
     const x = brawlOf(battle, range, members), B = x.B;
     const pctTxt = (v) => Math.round(v * 100) + '%';
-    const times = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '×';
+    const times = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×';
     const totalHeal = x.windows.reduce((n, w) => n + w.heal, 0), totalDmg = x.windows.reduce((n, w) => n + w.dmg, 0);
     const ratio = totalHeal ? totalDmg / totalHeal : null;
-    const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, 'jogador', 'jogadores') + '</span></h3>' : '';
+    const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, L('jogador'), L('jogadores')) + '</span></h3>' : '';
     // a tiny window (a pick, a poke: under 5k between damage, healing and damage taken) says nothing about
     // damage against healing: it leaves the table and is mentioned under it
     const TINY = 5000;
     const small = x.windows.filter((w) => w.dmg + w.heal + w.hurt < TINY);
     const winRows = x.windows.filter((w) => w.dmg + w.heal + w.hurt >= TINY).map((w) => {
       const r = w.heal ? w.dmg / w.heal : null;
-      const card = cardBtn(richCard('Janela ' + timeOf(battle, w.from) + '–' + timeOf(battle, w.to), 'Quem mais bateu do nosso lado e quem mais curou do lado deles nesta janela.',
-        cardList(battle, 'Nosso dano', 'ours', w.dealers, short) + cardList(battle, 'Cura deles', 'theirs', w.healers, short),
+      const card = cardBtn(richCard(L('Janela ') + timeOf(battle, w.from) + '–' + timeOf(battle, w.to), L('Quem mais bateu do nosso lado e quem mais curou do lado deles nesta janela.'),
+        cardList(battle, L('Nosso dano'), 'ours', w.dealers, short) + cardList(battle, L('Cura deles'), 'theirs', w.healers, short),
         r == null ? '' : '<span class="tc-vs ' + (r >= 1 ? 't-good' : 't-warn') + '">' + times(r) + '</span>'));
       return '<tr><td><span class="with-card"><span class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></span>' + card + '</span></td>'
         + '<td class="num">' + short(w.dmg) + '</td><td class="num">' + short(w.heal) + '</td>'
-        + '<td class="num ' + (r == null ? (w.dmg ? 't-good' : 'dim') : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? (w.dmg ? 'sem cura deles' : '—') : times(r)) + '</td>'
+        + '<td class="num ' + (r == null ? (w.dmg ? 't-good' : 'dim') : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? (w.dmg ? L('sem cura deles') : '—') : times(r)) + '</td>'
         + '<td class="num">' + short(w.hurt) + '</td></tr>';
     }).join('');
-    const pressure = '<div class="panel"><div class="panel-head"><h2>Dano × cura deles' + tip(BRAWL_TIPS.pressure) + '</h2>'
-      + (ratio != null ? '<p class="hint">nas janelas de luta: <b class="' + (ratio >= 1 ? 't-good' : 't-warn') + '">' + times(ratio) + '</b> · ' + short(totalDmg) + ' de dano contra ' + short(totalHeal) + ' de cura vista nos alvos do grupo</p>' : '') + '</div>'
-      + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Janela de luta</th><th class="num">Nosso dano</th><th class="num">Cura nos alvos</th><th class="num">Dano ÷ cura</th><th class="num">Dano recebido</th></tr></thead><tbody>'
-      + (winRows || '<tr><td colspan="5" class="dim">Nenhuma janela de luta com troca de verdade neste trecho.</td></tr>') + '</tbody></table></div>'
-      + (small.length ? '<p class="hint brawl-small">' + plural(small.length, 'trecho pequeno', 'trechos pequenos') + ' fora da tabela (' + small.map((w) => h(timeOf(battle, w.from)) + ', ' + short(w.dmg + w.heal + w.hurt)).join(' · ') + ' somando dano e cura): um pick ou uma troca rápida, sem luta de verdade entre os grupos.</p>' : '') + '</div>';
+    const pressure = ('<div class="panel"><div class="panel-head"><h2>' + L('Dano × cura deles')) + tip(BRAWL_TIPS.pressure) + '</h2>'
+      + (ratio != null ? '<p class="hint">' + L('nas janelas de luta: {ratio} · {dmg} de dano contra {heal} de cura vista nos alvos do grupo', { ratio: '<b class="' + (ratio >= 1 ? 't-good' : 't-warn') + '">' + times(ratio) + '</b>', dmg: short(totalDmg), heal: short(totalHeal) }) + '</p>' : '') + '</div>'
+      + ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Janela de luta') + '</th><th class="num">' + L('Nosso dano') + '</th><th class="num">' + L('Cura nos alvos') + '</th><th class="num">' + L('Dano ÷ cura') + '</th><th class="num">' + L('Dano recebido') + '</th></tr></thead><tbody>')
+      + (winRows || ('<tr><td colspan="5" class="dim">' + L('Nenhuma janela de luta com troca de verdade neste trecho.') + '</td></tr>')) + '</tbody></table></div>'
+      + (small.length ? '<p class="hint brawl-small">' + plural(small.length, L('trecho pequeno'), L('trechos pequenos')) + L(' fora da tabela (') + small.map((w) => h(timeOf(battle, w.from)) + ', ' + short(w.dmg + w.heal + w.hurt)).join(' · ') + (L(' somando dano e cura): um pick ou uma troca rápida, sem luta de verdade entre os grupos.') + '</p>') : '') + '</div>';
     const armorTotal = Math.max(1, x.armor.cloth + x.armor.leather + x.armor.plate + x.armor.other);
     const armorBar = '<div class="armor-bar">' + ['cloth', 'leather', 'plate', 'other'].filter((k) => x.armor[k]).map((k) => '<span class="armor-' + k + '" style="--w:' + (x.armor[k] / armorTotal * 100).toFixed(1) + '%" title="' + ARMOR_LABEL[k] + ': ' + short(x.armor[k]) + '"></span>').join('') + '</div>'
       + '<div class="armor-legend">' + ['cloth', 'leather', 'plate'].map((k) => '<span><i class="armor-' + k + '"></i>' + ARMOR_LABEL[k] + ' <b>' + pctTxt(x.armor[k] / armorTotal) + '</b></span>').join('') + '</div>';
@@ -1943,29 +1951,29 @@ export const CLIENT_JS = String.raw`
     for (const n of x.near) { const v = nearOf.get(n[0]) || { saved: 0, died: 0 }; n[3] ? v.died++ : v.saved++; nearOf.set(n[0], v); }
     const top = [...x.target].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, d]) => {
       const tg = B.targets[t] || {}, nv = nearOf.get(t);
-      const card = cardBtn(richCard(tg.name || '?', 'Quem do nosso lado bateu nele, e quanto. ' + (tg.died ? 'Morreu.' : nv && nv.saved ? 'Chegou abaixo de 30% e foi curado de volta ' + plural(nv.saved, 'vez', 'vezes') + '.' : 'Sobreviveu.'),
-        cardList(battle, 'Quem bateu', 'ours', x.pairs.get(t) || new Map(), short), ARMOR_DOT(tg.armor) + ' · cura recebida ' + short(x.healed.get(t) || 0)));
-      return '<tr><td><span class="with-card">' + personCell(battle, tg.name || '?', h(tg.guild || '') + (tg.healer ? ' · <span class="t-good">curador</span>' : '')) + card + '</span></td>'
+      const card = cardBtn(richCard(tg.name || '?', L('Quem do nosso lado bateu nele, e quanto. ') + (tg.died ? 'Morreu.' : nv && nv.saved ? L('Chegou abaixo de 30% e foi curado de volta ') + plural(nv.saved, 'vez', 'vezes') + '.' : 'Sobreviveu.'),
+        cardList(battle, L('Quem bateu'), 'ours', x.pairs.get(t) || new Map(), short), ARMOR_DOT(tg.armor) + L(' · cura recebida ') + short(x.healed.get(t) || 0)));
+      return '<tr><td><span class="with-card">' + personCell(battle, tg.name || '?', h(tg.guild || '') + (tg.healer ? (' · <span class="t-good">' + L('curador') + '</span>') : '')) + card + '</span></td>'
         + '<td>' + ARMOR_DOT(tg.armor) + '</td><td class="num">' + short(d) + ' <span class="dim">' + pctTxt(d / Math.max(1, x.total)) + '</span></td>'
         + '<td class="num">' + short(x.healed.get(t) || 0) + '</td>'
-        + '<td>' + (tg.died ? '<span class="t-good">morreu</span>' : nv && nv.saved ? '<span class="t-warn">' + plural(nv.saved, 'quase-abate', 'quase-abates') + '</span>' : '<span class="dim">—</span>') + '</td></tr>';
+        + '<td>' + (tg.died ? '<span class="t-good">morreu</span>' : nv && nv.saved ? '<span class="t-warn">' + plural(nv.saved, L('quase-abate'), L('quase-abates')) + '</span>' : '<span class="dim">—</span>') + '</td></tr>';
     }).join('');
     const focus = '<div class="panel"><div class="panel-head"><h2>Foco' + tip(BRAWL_TIPS.focus) + '</h2></div>'
       + '<div class="brawl-kpis">'
-      + '<div class="kpi"><span class="kpi-label">Alvos ao mesmo tempo</span><b>' + (x.focus ? x.focus.targets.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—') + '</b><span class="kpi-sub">inimigos dividindo o dano, por trecho de 5 s</span></div>'
-      + '<div class="kpi"><span class="kpi-label">No alvo principal</span><b>' + (x.focus ? pctTxt(x.focus.top) : '—') + '</b><span class="kpi-sub">do dano de cada trecho no inimigo mais batido</span></div>'
-      + '<div class="kpi kpi-wide"><span class="kpi-label">Dano por armadura' + tip(BRAWL_TIPS.armor) + '</span>' + armorBar + '</div></div>'
-      + '<h3 class="brawl-sub">Alvos mais batidos' + tip(BRAWL_TIPS.targets) + '</h3>'
-      + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Inimigo</th><th>Armadura</th><th class="num">Nosso dano</th><th class="num">Cura recebida</th><th>Resultado</th></tr></thead><tbody>'
-      + (top || '<tr><td colspan="5" class="dim">Nenhum dano do grupo neste trecho.</td></tr>') + '</tbody></table></div></div>';
+      + ('<div class="kpi"><span class="kpi-label">' + L('Alvos ao mesmo tempo') + '</span><b>') + (x.focus ? x.focus.targets.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : '—') + ('</b><span class="kpi-sub">' + L('inimigos dividindo o dano, por trecho de 5 s') + '</span></div>')
+      + ('<div class="kpi"><span class="kpi-label">' + L('No alvo principal') + '</span><b>') + (x.focus ? pctTxt(x.focus.top) : '—') + ('</b><span class="kpi-sub">' + L('do dano de cada trecho no inimigo mais batido') + '</span></div>')
+      + ('<div class="kpi kpi-wide"><span class="kpi-label">' + L('Dano por armadura')) + tip(BRAWL_TIPS.armor) + '</span>' + armorBar + '</div></div>'
+      + ('<h3 class="brawl-sub">' + L('Alvos mais batidos')) + tip(BRAWL_TIPS.targets) + '</h3>'
+      + ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Inimigo') + '</th><th>' + L('Armadura') + '</th><th class="num">' + L('Nosso dano') + '</th><th class="num">' + L('Cura recebida') + '</th><th>' + L('Resultado') + '</th></tr></thead><tbody>')
+      + (top || ('<tr><td colspan="5" class="dim">' + L('Nenhum dano do grupo neste trecho.') + '</td></tr>')) + '</tbody></table></div></div>';
     const healers = B.targets.map((tg, t) => ({ tg, t })).filter((o) => o.tg.healer).map((o) => ({ name: o.tg.name, guild: o.tg.guild, heal: x.healerHeal.get(o.tg.name) || 0, dmg: x.target.get(o.t) || 0, died: o.tg.died }))
       .sort((a, b) => b.heal - a.heal);
-    const healersPanel = healers.length ? '<div class="panel"><div class="panel-head"><h2>Curadores deles' + tip(BRAWL_TIPS.healers) + '</h2></div>'
-      + '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Curador</th><th class="num">Cura vista</th><th class="num">Dano do grupo nele</th><th>Resultado</th></tr></thead><tbody>'
+    const healersPanel = healers.length ? ('<div class="panel"><div class="panel-head"><h2>' + L('Curadores deles')) + tip(BRAWL_TIPS.healers) + '</h2></div>'
+      + ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Curador') + '</th><th class="num">' + L('Cura vista') + '</th><th class="num">' + L('Dano do grupo nele') + '</th><th>' + L('Resultado') + '</th></tr></thead><tbody>')
       + healers.map((o) => {
         const t = B.targets.findIndex((tg) => tg.name === o.name);
-        const card = cardBtn(richCard(o.name, 'Quem do nosso lado pressionou este curador. Quanto mais dano nele, menos ele cura os outros.',
-          cardList(battle, 'Quem bateu nele', 'ours', x.pairs.get(t) || new Map(), short), 'cura vista ' + short(o.heal)));
+        const card = cardBtn(richCard(o.name, L('Quem do nosso lado pressionou este curador. Quanto mais dano nele, menos ele cura os outros.'),
+          cardList(battle, L('Quem bateu nele'), 'ours', x.pairs.get(t) || new Map(), short), L('cura vista ') + short(o.heal)));
         return '<tr><td><span class="with-card">' + personCell(battle, o.name, h(o.guild)) + card + '</span></td><td class="num">' + short(o.heal) + '</td><td class="num">' + short(o.dmg) + '</td><td>' + (o.died ? '<span class="t-good">morreu</span>' : '<span class="dim">sobreviveu</span>') + '</td></tr>';
       }).join('')
       + '</tbody></table></div></div>' : '';
@@ -1973,26 +1981,26 @@ export const CLIENT_JS = String.raw`
     const nearRows = x.near.slice().sort((a, b) => a[1] - b[1]).slice(0, 15).map((n) => {
       const tg = B.targets[n[0]] || {};
       return '<tr><td class="mono">' + h(timeOf(battle, n[1])) + '</td><td>' + personCell(battle, tg.name || '?', ARMOR_DOT(tg.armor)) + '</td><td class="num">' + n[2] + '%</td>'
-        + '<td>' + (n[3] ? '<span class="t-good">morreu</span>' : '<span class="t-warn">curado de volta</span>') + '</td>'
+        + '<td>' + (n[3] ? '<span class="t-good">morreu</span>' : ('<span class="t-warn">' + L('curado de volta') + '</span>')) + '</td>'
         + '<td><span class="who-chips">' + chipsOf(battle, n.slice(4).map((a) => B.allies[a] || '?')) + '</span></td></tr>';
     }).join('');
-    const nearPanel = '<div class="panel"><div class="panel-head"><h2>Quase-abates' + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, 'inimigo levado', 'inimigos levados') + ' abaixo de 30% · ' + died + ' morreram · ' + (x.near.length - died) + ' curados de volta</p></div>'
-      + (nearRows ? '<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>Quando</th><th>Inimigo</th><th class="num">Menor vida</th><th>Resultado</th><th>Quem bateu (10 s antes)</th></tr></thead><tbody>' + nearRows + '</tbody></table></div>' : '<p class="dim">Nenhum inimigo levado abaixo de 30% neste trecho.</p>') + '</div>';
+    const nearPanel = ('<div class="panel"><div class="panel-head"><h2>' + L('Quase-abates')) + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, L('inimigo levado'), L('inimigos levados')) + L(' abaixo de 30% · ') + died + L(' morreram · ') + (x.near.length - died) + (L(' curados de volta') + '</p></div>')
+      + (nearRows ? ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Quando') + '</th><th>' + L('Inimigo') + '</th><th class="num">' + L('Menor vida') + '</th><th>' + L('Resultado') + '</th><th>' + L('Quem bateu (10 s antes)') + '</th></tr></thead><tbody>') + nearRows + '</tbody></table></div>' : ('<p class="dim">' + L('Nenhum inimigo levado abaixo de 30% neste trecho.') + '</p>')) + '</div>';
     const people = battle.players.filter((p) => members.has(p.name)).map((p) => {
       const pr = presenceOf(battle, range, p.name), a = x.ally.get(p.name), bd = battle.breakdowns && battle.breakdowns[p.name];
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
       return { p, pr, a, away };
     }).sort((u, v) => ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
-    const presRows = people.map((o) => '<tr><td><span class="with-card">' + who(o.p, 20) + cardBtn(richCard(o.p.name, 'Onde foi o dano dele nos inimigos, e quanto em cada um.',
-        cardList(battle, 'Alvos', 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
-        o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + '% em pano · ' + plural(o.a.targets.size, 'alvo', 'alvos') : ''), 'Ver onde foi o dano de ' + o.p.name) + '</span></td>'
+    const presRows = people.map((o) => '<tr><td><span class="with-card">' + who(o.p, 20) + cardBtn(richCard(o.p.name, L('Onde foi o dano dele nos inimigos, e quanto em cada um.'),
+        cardList(battle, L('Alvos'), 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
+        o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + L('% em pano · ') + plural(o.a.targets.size, L('alvo'), L('alvos')) : ''), L('Ver onde foi o dano de ') + o.p.name) + '</span></td>'
       + (o.pr ? '<td class="num barcell" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
       + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>'
       + '<td class="num">' + (o.a ? o.a.targets.size : '—') + '</td>'
       + '<td class="num">' + (o.a && o.a.damage ? pctTxt(o.a.cloth / o.a.damage) : '—') + '</td>'
       + '<td class="num' + (o.away != null && o.away >= 60 ? ' t-warn' : '') + '">' + (o.away == null ? '—' : Math.round(o.away) + ' s') + '</td></tr>').join('');
-    const presence = '<div class="panel"><div class="panel-head"><h2>Presença' + tip(BRAWL_TIPS.presence) + '</h2></div>'
-      + '<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>Jogador</th><th class="num has-tip" data-tip="Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.">Batendo</th><th class="num has-tip" data-tip="Dano por minuto nos trechos de luta em que estava à vista.">Dano/min</th><th class="num has-tip" data-tip="Inimigos diferentes em que deu dano.">Alvos</th><th class="num has-tip" data-tip="Parte do dano dele que foi em inimigos de pano.">Em pano</th><th class="num has-tip" data-tip="Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 1 min ou mais.">Afastado</th></tr></thead><tbody>'
+    const presence = ('<div class="panel"><div class="panel-head"><h2>' + L('Presença')) + tip(BRAWL_TIPS.presence) + '</h2></div>'
+      + ('<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>' + L('Jogador') + '</th><th class="num has-tip" data-tip="' + L('Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.') + '">' + L('Batendo') + '</th><th class="num has-tip" data-tip="' + L('Dano por minuto nos trechos de luta em que estava à vista.') + '">' + L('Dano/min') + '</th><th class="num has-tip" data-tip="' + L('Inimigos diferentes em que deu dano.') + '">' + L('Alvos') + '</th><th class="num has-tip" data-tip="' + L('Parte do dano dele que foi em inimigos de pano.') + '">' + L('Em pano') + '</th><th class="num has-tip" data-tip="' + L('Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 1 min ou mais.') + '">' + L('Afastado') + '</th></tr></thead><tbody>')
       + presRows + '</tbody></table></div></div>';
     const control = B.ccTypes ? controlPanel(battle, range, x, members, titled) : '';
     return '<section class="brawl">' + head + pressure + control + focus + healersPanel + nearPanel + presence + '</section>';
@@ -2004,7 +2012,7 @@ export const CLIENT_JS = String.raw`
     const s = settingsOf(battle);
     const ours = battle.players.filter((p) => p.friendly);
     const byGuild = new Map();
-    for (const p of ours) byGuild.set(p.guild || 'Sem guilda', (byGuild.get(p.guild || 'Sem guilda') || []).concat([p]));
+    for (const p of ours) byGuild.set(p.guild || L('Sem guilda'), (byGuild.get(p.guild || L('Sem guilda')) || []).concat([p]));
     const opt = (v, cur, label) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + label + '</option>';
     const groups = [...new Set(ours.map((p) => groupOf(battle, p)))];
     const rows = [...byGuild].sort((a, b) => b[1].length - a[1].length).map((entry) => {
@@ -2012,22 +2020,22 @@ export const CLIENT_JS = String.raw`
       const lenses = new Set(list.filter((p) => !fixedRole(battle, p.name)).map((p) => lensOf(battle, p.name)));
       const gs = lenses.size === 1 ? [...lenses][0] : '';
       const head = '<tr class="cfg-guild"><th scope="row">' + h(g) + ' <span class="dim">' + list.length + '</span></th>'
-        + '<td>' + (lenses.size ? '<select data-cfg-guild="' + h(g) + '" aria-label="Estilo de toda a guilda ' + h(g) + '">' + (gs ? '' : opt('', '', 'Vários')) + opt('count', gs, 'Com contagem') + opt('brawl', gs, 'Brawl') + '</select>' : '') + '</td>'
-        + '<td><input data-cfg-guild-group="' + h(g) + '" list="cfg-groups-' + battle.id + '" placeholder="Grupo de toda a guilda" aria-label="Grupo de toda a guilda ' + h(g) + '"></td><td></td></tr>';
+        + '<td>' + (lenses.size ? '<select data-cfg-guild="' + h(g) + '" aria-label="' + L('Estilo de toda a guilda {guild}', { guild: h(g) }) + '">' + (gs ? '' : opt('', '', L('Vários'))) + opt('count', gs, L('Com contagem')) + opt('brawl', gs, 'Brawl') + '</select>' : '') + '</td>'
+        + '<td><input data-cfg-guild-group="' + h(g) + '" list="cfg-groups-' + battle.id + '" placeholder="' + L('Grupo de toda a guilda') + '" aria-label="' + L('Grupo de toda a guilda {guild}', { guild: h(g) }) + '"></td><td></td></tr>';
       const body = list.map((p) => {
         const st = battle.style.players[p.name], own = s.players[p.name] || {};
         return '<tr data-cfg-player="' + h(p.key) + '"><td>' + who(p, 20) + '</td>'
-          + '<td>' + (fixedRole(battle, p.name) ? '<span class="dim">' + STYLE_LABEL[baseStyle(battle, p.name)] + ' (nas duas leituras)</span>'
-            : '<select data-cfg-style="' + h(p.name) + '" aria-label="Estilo de ' + h(p.name) + '">' + opt('count', lensOf(battle, p.name), 'Com contagem') + opt('brawl', lensOf(battle, p.name), 'Brawl') + '</select>') + '</td>'
-          + '<td><input data-cfg-group="' + h(p.name) + '" list="cfg-groups-' + battle.id + '" value="' + h(own.group || '') + '" placeholder="' + h(p.guild || 'Sem guilda') + '" aria-label="Grupo de ' + h(p.name) + '"></td>'
-          + '<td class="dim small">' + (st && !fixedRole(battle, p.name) ? STYLE_LABEL[st.style] + (st.synced ? ' · ' + plural(st.synced, 'drop junto', 'drops juntos') : '') + ' · ' + Math.round(st.inDrops * 100) + '% do dano em drops' : '') + '</td></tr>';
+          + '<td>' + (fixedRole(battle, p.name) ? '<span class="dim">' + STYLE_LABEL[baseStyle(battle, p.name)] + (L(' (nas duas leituras)') + '</span>')
+            : '<select data-cfg-style="' + h(p.name) + '" aria-label="' + L('Estilo de {name}', { name: h(p.name) }) + '">' + opt('count', lensOf(battle, p.name), L('Com contagem')) + opt('brawl', lensOf(battle, p.name), 'Brawl') + '</select>') + '</td>'
+          + '<td><input data-cfg-group="' + h(p.name) + '" list="cfg-groups-' + battle.id + '" value="' + h(own.group || '') + '" placeholder="' + h(p.guild || L('Sem guilda')) + '" aria-label="' + L('Grupo de {name}', { name: h(p.name) }) + '"></td>'
+          + '<td class="dim small">' + (st && !fixedRole(battle, p.name) ? STYLE_LABEL[st.style] + (st.synced ? ' · ' + plural(st.synced, L('drop junto'), L('drops juntos')) : '') + ' · ' + Math.round(st.inDrops * 100) + L('% do dano em drops') : '') + '</td></tr>';
       }).join('');
       return head + body;
     }).join('');
-    return '<div class="panel config-panel"><div class="panel-head"><h2>Quem jogava em cada estilo' + tip('Numa luta mista, cada grupo é lido pela sua lente: quem jogava com contagem pelos drops, quem brawlava pela pressão, pelo foco e pela presença. Vem preenchido pelo que a análise deduziu; mude a guilda inteira ou jogador a jogador, e dê nome aos grupos (front A, bomb…) para ver cada um na aba Brawl. Fica salvo neste navegador; o link leva a configuração para quem você mandar.') + '</h2>'
-      + '<div class="cfg-actions"><button type="button" class="chip-btn" data-cfg-reset>Voltar ao detectado</button><button type="button" class="chip-btn" data-cfg-link>Copiar link com esta configuração</button></div></div>'
+    return ('<div class="panel config-panel"><div class="panel-head"><h2>' + L('Quem jogava em cada estilo')) + tip(L('Numa luta mista, cada grupo é lido pela sua lente: quem jogava com contagem pelos drops, quem brawlava pela pressão, pelo foco e pela presença. Vem preenchido pelo que a análise deduziu; mude a guilda inteira ou jogador a jogador, e dê nome aos grupos (front A, bomb…) para ver cada um na aba Brawl. Fica salvo neste navegador; o link leva a configuração para quem você mandar.')) + '</h2>'
+      + ('<div class="cfg-actions"><button type="button" class="chip-btn" data-cfg-reset>' + L('Voltar ao detectado') + '</button><button type="button" class="chip-btn" data-cfg-link>' + L('Copiar link com esta configuração') + '</button></div></div>')
       + '<datalist id="cfg-groups-' + battle.id + '">' + groups.map((g) => '<option value="' + h(g) + '">').join('') + '</datalist>'
-      + '<div class="table-scroll tall"><table class="grid-table compact config-table sticky-first"><thead><tr><th>Jogador</th><th>Estilo</th><th>Grupo</th><th>O que a análise viu</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      + ('<div class="table-scroll tall"><table class="grid-table compact config-table sticky-first"><thead><tr><th>' + L('Jogador') + '</th><th>' + L('Estilo') + '</th><th>' + L('Grupo') + '</th><th>' + L('O que a análise viu') + '</th></tr></thead><tbody>') + rows + '</tbody></table></div></div>';
   }
 
   // A mixed fight needs its setup checked before the numbers mean anything: the big notice at the top
@@ -2047,36 +2055,36 @@ export const CLIENT_JS = String.raw`
       read = {};
       for (const g of Object.keys(tally)) read[g] = tally[g].count > tally[g].brawl ? 'count' : 'brawl';
     }
-    const named = (style) => Object.keys(read).filter((g) => read[g] === style).map((g) => '<b>' + h(g || 'sem guilda') + '</b>');
+    const named = (style) => Object.keys(read).filter((g) => read[g] === style).map((g) => '<b>' + h(g || L('sem guilda')) + '</b>');
     const counted = named('count'), brawled = named('brawl'), unread = named(null);
     const changed = Object.keys(s.players).length;
     if (s.checked) {
-      return '<div class="mx-slim"><span class="mx-icon" aria-hidden="true">!</span><span><b>Luta mista</b> · configuração conferida' + (changed ? ' (' + plural(changed, 'jogador ajustado', 'jogadores ajustados') + ')' : '') + '</span>'
-        + '<button type="button" class="chip-btn" data-mx-open>Rever a Configuração</button></div>';
+      return ('<div class="mx-slim"><span class="mx-icon" aria-hidden="true">!</span><span><b>' + L('Luta mista') + '</b>' + L(' · configuração conferida')) + (changed ? ' (' + plural(changed, L('jogador ajustado'), L('jogadores ajustados')) + ')' : '') + '</span>'
+        + ('<button type="button" class="chip-btn" data-mx-open>' + L('Rever a Configuração') + '</button></div>');
     }
-    return '<div class="mx-box"><div class="mx-head"><span class="mx-icon" aria-hidden="true">!</span><div><h2>Luta mista: confira a Configuração antes de ler os números</h2>'
-      + '<p>Os grupos do nosso lado jogaram de jeitos diferentes' + (counted.length || brawled.length ? ': ' + [counted.length ? counted.join(', ') + ' com contagem (dropando no call)' : '', brawled.length ? brawled.join(', ') + ' sem contagem (brawl)' : ''].filter(Boolean).join('; ') : '') + '. Cada grupo precisa ser lido pela sua lente, e é a aba Configuração que diz qual é a de cada um.'
-      + (unread.length ? ' ' + unread.join(', ') + (unread.length === 1 ? ' foi pouco vista' : ' foram pouco vistas') + ' para a análise ler sozinha: confira essas com atenção.' : '') + '</p></div></div>'
-      + '<div class="mx-why"><div><b>Por que configurar</b><ul>'
-      + '<li>Quem brawlava e ficar marcado como "com contagem" é cobrado pelos drops que nunca fez: aparece como "não usou" e derruba a nota dos drops.</li>'
-      + '<li>Quem dropava e ficar como brawl some das tabelas de drop, e o dano dele entra no foco e na presença do brawl.</li>'
-      + '<li>A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.</li>'
-      + '</ul></div><div><b>O que fazer</b><ol>'
-      + '<li>Abra a Configuração e confira o estilo de cada guilda.</li>'
-      + '<li>Mude, jogador a jogador, quem jogava diferente da própria guilda.</li>'
-      + '<li>Dê nome aos grupos (front A, bomb…): a aba Brawl mostra cada um separado.</li>'
-      + '<li>Copie o link com a configuração e mande para a guilda: quem abrir vê a luta já configurada.</li>'
+    return ('<div class="mx-box"><div class="mx-head"><span class="mx-icon" aria-hidden="true">!</span><div><h2>' + L('Luta mista: confira a Configuração antes de ler os números') + '</h2>')
+      + ('<p>' + L('Os grupos do nosso lado jogaram de jeitos diferentes')) + (counted.length || brawled.length ? ': ' + [counted.length ? counted.join(', ') + L(' com contagem (dropando no call)') : '', brawled.length ? brawled.join(', ') + L(' sem contagem (brawl)') : ''].filter(Boolean).join('; ') : '') + L('. Cada grupo precisa ser lido pela sua lente, e é a aba Configuração que diz qual é a de cada um.')
+      + (unread.length ? ' ' + unread.join(', ') + (unread.length === 1 ? L(' foi pouco vista') : ' foram pouco vistas') + L(' para a análise ler sozinha: confira essas com atenção.') : '') + '</p></div></div>'
+      + ('<div class="mx-why"><div><b>' + L('Por que configurar') + '</b><ul>')
+      + ('<li>' + L('Quem brawlava e ficar marcado como "com contagem" é cobrado pelos drops que nunca fez: aparece como "não usou" e derruba a nota dos drops.') + '</li>')
+      + ('<li>' + L('Quem dropava e ficar como brawl some das tabelas de drop, e o dano dele entra no foco e na presença do brawl.') + '</li>')
+      + ('<li>' + L('A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.') + '</li>')
+      + ('</ul></div><div><b>' + L('O que fazer') + '</b><ol>')
+      + ('<li>' + L('Abra a Configuração e confira o estilo de cada guilda.') + '</li>')
+      + ('<li>' + L('Mude, jogador a jogador, quem jogava diferente da própria guilda.') + '</li>')
+      + ('<li>' + L('Dê nome aos grupos (front A, bomb…): a aba Brawl mostra cada um separado.') + '</li>')
+      + ('<li>' + L('Copie o link com a configuração e mande para a guilda: quem abrir vê a luta já configurada.') + '</li>')
       + '</ol></div></div>'
-      + '<div class="mx-actions"><button type="button" class="btn-cfg" data-mx-open>Abrir a Configuração</button><button type="button" class="chip-btn" data-mx-done>Já conferi</button>'
-      + (changed ? '<span class="dim small">você já ajustou ' + plural(changed, 'jogador', 'jogadores') + '</span>' : '') + '</div></div>';
+      + ('<div class="mx-actions"><button type="button" class="btn-cfg" data-mx-open>' + L('Abrir a Configuração') + '</button><button type="button" class="chip-btn" data-mx-done>' + L('Já conferi') + '</button>')
+      + (changed ? ('<span class="dim small">' + L('você já ajustou ')) + plural(changed, L('jogador'), L('jogadores')) + '</span>' : '') + '</div></div>';
   }
 
   // the switch above the tabs
   function modeBar(battle) {
     const st = battle.style, mode = modeOf(battle);
-    const why = (st.weak ? 'Dedução fraca (' : 'Detectado: ' + MODE_LABEL[st.detected] + ' (') + st.reasons.join('; ') + '). ';
-    return '<span class="mode-label">Estilo da luta' + tip(why + 'Com contagem: julga cada drop nosso e cada defesa. Sem contagem: julga o brawl (dano contra a cura deles, foco, presença) e as defesas. Misto: as duas, com a aba Configuração para dizer quem jogava em cada estilo. Trocar aqui só muda o que você vê.') + '</span>'
-      + '<div class="mode-seg" role="group" aria-label="Estilo da luta">' + ['count', 'brawl', 'mixed'].map((m) => '<button type="button" class="chip-btn" data-mode="' + m + '" aria-pressed="' + (m === mode) + '">' + MODE_LABEL[m] + (m === st.detected && !st.weak ? ' <span class="mode-detected">' + (st.close ? 'detectado, no limite' : 'detectado') + '</span>' : '') + '</button>').join('') + '</div>';
+    const why = (st.weak ? L('Dedução fraca (') : 'Detectado: ' + MODE_LABEL[st.detected] + ' (') + st.reasons.join('; ') + '). ';
+    return ('<span class="mode-label">' + L('Estilo da luta')) + tip(why + L('Com contagem: julga cada drop nosso e cada defesa. Sem contagem: julga o brawl (dano contra a cura deles, foco, presença) e as defesas. Misto: as duas, com a aba Configuração para dizer quem jogava em cada estilo. Trocar aqui só muda o que você vê.')) + '</span>'
+      + ('<div class="mode-seg" role="group" aria-label="' + L('Estilo da luta') + '">') + ['count', 'brawl', 'mixed'].map((m) => '<button type="button" class="chip-btn" data-mode="' + m + '" aria-pressed="' + (m === mode) + '">' + MODE_LABEL[m] + (m === st.detected && !st.weak ? ' <span class="mode-detected">' + (st.close ? L('detectado, no limite') : 'detectado') + '</span>' : '') + '</button>').join('') + '</div>';
   }
   function applyMode(section, switched) {
     const battle = data.battles[Number(section.dataset.battle)];
@@ -2095,7 +2103,7 @@ export const CLIENT_JS = String.raw`
     if (alert) { alert.hidden = false; alert.innerHTML = mixedAlert(battle); }
     for (const t of section.querySelectorAll('[data-mode-tab]')) t.hidden = !t.dataset.modeTab.split(' ').includes(mode);
     const label = section.querySelector('[data-phases-label]');
-    if (label) label.textContent = mode === 'brawl' ? 'Defesas' : 'Drops e defesas';
+    if (label) label.textContent = mode === 'brawl' ? L('Defesas') : L('Drops e defesas');
     // without a count there were no drops of ours to judge: only their engages stay
     for (const d of section.querySelectorAll('details.phase')) d.classList.toggle('mode-hidden', mode === 'brawl' && (d.dataset.kind === 'attack' || d.dataset.kind === 'counter'));
     for (const c of section.querySelectorAll('.phase-filters [data-kinds="attack counter trade"]')) {
@@ -2143,7 +2151,7 @@ export const CLIENT_JS = String.raw`
       const url = new URL(location.href);
       url.searchParams.set('modo', MODE_PARAM[modeOf(battle)]);
       url.searchParams.set('cfg' + battle.id, JSON.stringify(s.players));
-      const done = () => { btn.textContent = 'Link copiado'; setTimeout(() => { btn.textContent = 'Copiar link com esta configuração'; }, 1800); };
+      const done = () => { btn.textContent = L('Link copiado'); setTimeout(() => { btn.textContent = L('Copiar link com esta configuração'); }, 1800); };
       if (navigator.clipboard) navigator.clipboard.writeText(url.toString()).then(done, () => {});
       return;
     }
@@ -2162,7 +2170,7 @@ export const CLIENT_JS = String.raw`
       if (value) o[key] = value; else delete o[key];
       if (Object.keys(o).length) s.players[name] = o; else delete s.players[name];
     };
-    const guildOf = (p) => p.guild || 'Sem guilda';
+    const guildOf = (p) => p.guild || L('Sem guilda');
     if (el.hasAttribute('data-cfg-guild-group')) { for (const p of battle.players) if (p.friendly && guildOf(p) === el.dataset.cfgGuildGroup) set(p.name, 'group', el.value.trim()); }
     else if (el.hasAttribute('data-cfg-guild')) { if (el.value) for (const p of battle.players) if (p.friendly && guildOf(p) === el.dataset.cfgGuild && !fixedRole(battle, p.name)) set(p.name, 'style', el.value); }
     else if (el.hasAttribute('data-cfg-style')) set(el.dataset.cfgStyle, 'style', el.value);
@@ -2176,7 +2184,7 @@ export const CLIENT_JS = String.raw`
   });
 
   // the report's one clock (format.ts TIME_ZONE), never the reader's own zone
-  const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString(LOCALE, { timeZone: TZ });
   const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
 
   // draw every view of a battle for its stretch (null = the whole fight)
@@ -2225,8 +2233,8 @@ export const CLIENT_JS = String.raw`
     if (bar) {
       bar.hidden = !range;
       // an older report has no per-slice numbers: only the phases follow the stretch
-      if (range) bar.querySelector('[data-range-text]').innerHTML = 'Mostrando só <b>' + timeOf(battle, range[0]) + '–' + timeOf(battle, range[1]) + '</b> da luta <span class="dim">(' + lengthOf(range[1] - range[0]) + ')</span> · '
-        + (battle.series ? 'tudo abaixo vale para este trecho' : 'só as fases seguem o trecho (relatório antigo: números da luta inteira)');
+      if (range) bar.querySelector('[data-range-text]').innerHTML = (L('Mostrando só ') + '<b>') + timeOf(battle, range[0]) + '–' + timeOf(battle, range[1]) + ('</b>' + L(' da luta ') + '<span class="dim">(') + lengthOf(range[1] - range[0]) + ')</span> · '
+        + (battle.series ? L('tudo abaixo vale para este trecho') : L('só as fases seguem o trecho (relatório antigo: números da luta inteira)'));
     }
     if (typeof applyFilter === 'function') applyFilter();
   }
@@ -2346,7 +2354,7 @@ export const CLIENT_JS = String.raw`
         .catch((error) => {
           console.error('aba sob demanda', error);
           lazyLoads.delete(panel);
-          panel.innerHTML = '<p class="dim">Não foi possível carregar esta aba. <button type="button" class="chip-btn" data-lazy-retry>Tentar de novo</button></p>';
+          panel.innerHTML = ('<p class="dim">' + L('Não foi possível carregar esta aba. ') + '<button type="button" class="chip-btn" data-lazy-retry>' + L('Tentar de novo') + '</button></p>');
         });
       lazyLoads.set(panel, load);
     }
@@ -2424,7 +2432,7 @@ export const CLIENT_JS = String.raw`
         if (!dir) return a.dataset.o - b.dataset.o;
         const va = key(a), vb = key(b);
         if (va == null || vb == null) return va == null && vb == null ? a.dataset.o - b.dataset.o : va == null ? 1 : -1;
-        const c = isNum ? va - vb : va.localeCompare(vb, 'pt-BR', { numeric: true, sensitivity: 'base' });
+        const c = isNum ? va - vb : va.localeCompare(vb, LOCALE, { numeric: true, sensitivity: 'base' });
         return (dir === 'asc' ? c : -c) || a.dataset.o - b.dataset.o;
       };
       // groups between full-width rows, each sorted in place
@@ -2472,7 +2480,7 @@ export const CLIENT_JS = String.raw`
       if (panel && panel.hidden && !document.querySelector('.tab-panel:not([hidden]) tr[data-player]:not(.is-hidden)')) showTab(panel);
     }
     const allies = [...document.querySelectorAll('.players tr[data-player]')];
-    if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + ' de ' + allies.length : '';
+    if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + L(' de ') + allies.length : '';
     scheduleRender();
   }
   search?.addEventListener('input', applyFilter);
@@ -2608,7 +2616,7 @@ export const CLIENT_JS = String.raw`
     const btn = e.target.closest && e.target.closest('[data-ai-copy]');
     if (!btn) return;
     btn.dataset.label = btn.dataset.label || btn.textContent;
-    const done = () => { btn.textContent = 'Pedido copiado: cole na sua IA'; setTimeout(() => { btn.textContent = btn.dataset.label; }, 2200); };
+    const done = () => { btn.textContent = L('Pedido copiado: cole na sua IA'); setTimeout(() => { btn.textContent = btn.dataset.label; }, 2200); };
     if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.aiCopy).then(done, () => {});
   });
   document.addEventListener('click', (e) => {
@@ -2619,8 +2627,8 @@ export const CLIENT_JS = String.raw`
     label.dataset.label = label.dataset.label || label.textContent;
     btn.dataset.title = btn.dataset.title || btn.title;
     const done = () => {
-      label.textContent = 'Link copiado';
-      btn.title = 'Link copiado';
+      label.textContent = L('Link copiado');
+      btn.title = L('Link copiado');
       btn.classList.add('copied');
       setTimeout(() => { label.textContent = label.dataset.label; btn.title = btn.dataset.title; btn.classList.remove('copied'); }, 1800);
     };
