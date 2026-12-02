@@ -62,8 +62,8 @@ export class Recorder {
 
   /**
    * Writes the whole recording of this run to this PC (overwrites the previous save of the run), and,
-   * for each stretch spent in a session, the part of each segment inside it, queued for upload
-   * (`<file>.upload.json`, see uploads.ts). A part is re-queued only when it changed.
+   * for each stretch spent in a session, the parts (PART_MS each) of each segment inside it, queued for
+   * upload (`<file>.upload.json`, see uploads.ts). A part is re-queued only when it changed.
    */
   save(session: SessionInfo | null): Promise<string[]> {
     // one save at a time: an autosave and a manual save never write the same files together
@@ -90,29 +90,33 @@ export class Recorder {
       files.push(file)
       // a recorder whose character is not known yet (started inside the map, no zone change) still
       // uploads: the analysis finds it by its own casts
-      for (const w of this.windows) {
-        const part = slice(segment, w.from, w.to ?? Number.POSITIVE_INFINITY)
-        if (!part) continue
-        const partFile = join(this.folder, `${base}.sessao-${w.id.slice(0, 8)}-${w.from}.ndjson.gz`)
-        const previous = readPending(partFile)
-        const last = part.meta.end
-        if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
-        writeAtomic(partFile, await gzip(serializeSegment(part)))
-        const pending: PendingUpload = {
-          fileName: basename(partFile),
-          character: character ?? 'desconhecido',
-          guild: segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : '',
-          sessionId: w.id,
-          server: part.meta.server,
-          cluster: part.meta.cluster,
-          start: part.meta.start,
-          end: part.meta.end,
-          meta: { events: part.events.length, lastTs: last, appVersion: part.meta.appVersion, gameDataVersion: part.meta.gameDataVersion },
-          savedAt: Date.now(),
-          uploadedAt: previous?.uploadedAt ?? null,
+      for (const w of this.windows)
+        for (const [k, part] of sessionParts(segment, w)) {
+          const partFile = join(this.folder, `${base}.sessao-${w.id.slice(0, 8)}-${w.from}.p${k}.ndjson.gz`)
+          const previous = readPending(partFile)
+          const last = part.meta.end
+          if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
+          writeAtomic(partFile, await gzip(serializeSegment(part)))
+          const pending: PendingUpload = {
+            fileName: basename(partFile),
+            character: character ?? 'desconhecido',
+            guild: segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : '',
+            sessionId: w.id,
+            server: part.meta.server,
+            cluster: part.meta.cluster,
+            start: part.meta.start,
+            end: part.meta.end,
+            meta: {
+              events: part.events.length,
+              lastTs: last,
+              appVersion: part.meta.appVersion,
+              gameDataVersion: part.meta.gameDataVersion,
+            },
+            savedAt: Date.now(),
+            uploadedAt: previous?.uploadedAt ?? null,
+          }
+          writePending(partFile, pending)
         }
-        writePending(partFile, pending)
-      }
     }
     if (session) writeFileSync(join(this.folder, `sessao-${session.id}.json`), JSON.stringify(session, null, 2))
     this.savedSegments = files.length
@@ -134,6 +138,27 @@ export class Recorder {
   }
 }
 
+/**
+ * A session's stretch of a segment goes up in parts of this length (from the moment the app joined
+ * the session): a part in the past never changes, so it is sent once; only the current one is sent
+ * again as it grows, and no file of a long fight nears the storage's size limit.
+ */
+export const PART_MS = 10 * 60_000
+
+/** The parts (index, part) of a segment inside a session window. */
+export function sessionParts(segment: RecordingSegment, w: { from: number; to: number | null }): [number, RecordingSegment][] {
+  const until = w.to ?? Number.POSITIVE_INFINITY
+  const first = segment.events[0]?.ts
+  const last = segment.events.at(-1)?.ts
+  if (first == null || last == null || last < w.from || first >= until) return []
+  const out: [number, RecordingSegment][] = []
+  for (let k = Math.max(0, Math.floor((first - w.from) / PART_MS)); w.from + k * PART_MS <= Math.min(last, until); k++) {
+    const part = slice(segment, w.from + k * PART_MS, Math.min(w.from + (k + 1) * PART_MS, until))
+    if (part) out.push([k, part])
+  }
+  return out
+}
+
 /** Events that set state the rest of the segment relies on (who an object is, what it wears…). */
 const STATE_TYPES = new Set(['join', 'cluster', 'gameServer', 'party', 'character', 'equipment', 'mounted'])
 
@@ -144,7 +169,8 @@ const STATE_TYPES = new Set(['join', 'cluster', 'gameServer', 'party', 'characte
  * is, its gear and mount), so the analysis can name the players and find the recorder itself.
  */
 function slice(segment: RecordingSegment, from: number, to: number): RecordingSegment | null {
-  const events = segment.events.filter((e) => e.ts >= from && e.ts <= to)
+  // [from, to): two parts side by side never share an event
+  const events = segment.events.filter((e) => e.ts >= from && e.ts < to)
   if (!events.length) return null
   const state = new Map<string, (typeof segment.events)[number]>()
   for (const e of segment.events) {
@@ -167,6 +193,6 @@ function slice(segment: RecordingSegment, from: number, to: number): RecordingSe
       stats: { ...segment.meta.stats, events: all.length },
     },
     events: all,
-    raw: segment.raw.filter((r) => r.ts >= from && r.ts <= to),
+    raw: segment.raw.filter((r) => r.ts >= from && r.ts < to),
   }
 }
