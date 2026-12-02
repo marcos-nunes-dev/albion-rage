@@ -303,8 +303,8 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .grid-table td{padding:9px 10px;border-bottom:1px solid var(--grid);vertical-align:top}
 .grid-table tbody tr:hover td{background:color-mix(in oklch,var(--surface-2) 60%,transparent)}
 .grid-table .num{text-align:right;white-space:nowrap}
-.grid-table thead th{cursor:pointer;user-select:none}.grid-table thead th:hover{color:var(--text)}.grid-table thead th:not([data-dir]):hover::after{content:" ↕";opacity:.5}
-.grid-table thead th[data-dir]{color:var(--accent)}.grid-table thead th[data-dir="desc"]::after{content:" ▾"}.grid-table thead th[data-dir="asc"]::after{content:" ▴"}
+.grid-table thead th{cursor:pointer;user-select:none}.grid-table thead th:hover{color:var(--text)}.grid-table thead th::after{content:"↕";display:inline-block;width:1em;margin-left:2px;text-align:center;opacity:0}.grid-table thead th:not([data-dir]):hover::after{opacity:.5}
+.grid-table thead th[data-dir]{color:var(--accent)}.grid-table thead th[data-dir="desc"]::after{content:"▾";opacity:1}.grid-table thead th[data-dir="asc"]::after{content:"▴";opacity:1}
 .sub{color:var(--text-3);font-size:12px;margin-top:2px}.sub-inline{color:var(--text-3);font-size:12px}
 .swatch{display:inline-block;width:9px;height:9px;margin-right:8px;background:var(--c);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .barcell{position:relative;min-width:88px}
