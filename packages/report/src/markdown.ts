@@ -3,7 +3,7 @@
 // of it, the same facts the page shows). Like the page, it never says who called or where a signal
 // came from: the session's roles only helped the analysis.
 
-import type { BattleReport, BattleSummary, PlayerReport } from '@ang/analysis'
+import { type BattleReport, type BattleSummary, type PlayerReport, tally } from '@ang/analysis'
 import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, KIND } from './labels'
 import { clock as clockOf, date } from './format'
 
@@ -182,6 +182,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
 
   // phases
   const phases = b.engagements.flatMap((e) => e.phases)
+  const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
   out.push(`### Fases (${phases.length}), em ordem`)
   phases.forEach((p, i) => {
     const sec = (p.t - b.startT) / 1000
@@ -190,8 +191,11 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
     ]
     const a = p.attack
     if (a) {
+      // a mixed fight reads who brawled by the brawl numbers: out of the drops, as on the page
+      const judged = a.players.filter((pl) => !brawler(pl.name))
+      const t = judged.length < a.players.length ? tally(judged) : a
       lines.push(
-        `- Nosso drop: acerto ${a.good} de ${a.graded}${a.excused ? ` (${a.excused} sem culpa: recarga, derrubados, fora de alcance)` : ''} · ${a.enemiesHit} inimigos atingidos · ${k(a.damage)} de dano · ${a.followUp.kills} abates e ${a.followUp.knockdowns} derrubadas até 5 s depois`,
+        `- Nosso drop: acerto ${t.good} de ${t.graded}${t.excused ? ` (${t.excused} sem culpa: recarga, derrubados, fora de alcance)` : ''} · ${a.enemiesHit} inimigos atingidos · ${k(a.damage)} de dano · ${a.followUp.kills} abates e ${a.followUp.knockdowns} derrubadas até 5 s depois${judged.length < a.players.length ? ` · ${a.players.length - judged.length} do brawl fora da conta` : ''}`,
       )
       if (a.enemyDefenses.length)
         lines.push(
@@ -199,7 +203,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
         )
       lines.push(
         ...byStatus(
-          a.players,
+          judged,
           (pl) => attackStatusOf(pl.status),
           (pl) => `${pl.targets ? `${pl.targets} alvos, ` : ''}${pl.damage ? `${k(pl.damage)} de dano` : ''}`,
         ),

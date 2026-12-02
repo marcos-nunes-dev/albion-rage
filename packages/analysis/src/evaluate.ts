@@ -363,7 +363,8 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
 /** Hitting at least this share of the anchor's targets = same pack. */
 const SAME_PACK = 0.5
 
-function tally(results: AttackResult[]): { score: number | null; good: number; graded: number; excused: number } {
+/** A drop's grade over these players: who did it well, out of those who could. */
+export function tally(results: readonly Pick<AttackResult, 'status' | 'outlier' | 'wrongDirection'>[]): { score: number | null; good: number; graded: number; excused: number } {
   const graded = results.filter((r) => !NOT_GRADED.has(r.status))
   const good = graded.filter((r) => r.status === 'ok' && !r.outlier && !r.wrongDirection).length
   const excused = results.filter((r) => NOT_GRADED.has(r.status) && r.status !== 'anchor').length
