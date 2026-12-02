@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
+import { renderReportMarkdown } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
 import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
@@ -153,5 +154,23 @@ describe('caller calls', () => {
     const kill = (battle.singles ?? []).find((s) => s.victim === 'Inimigo01' && s.type === 'death')
     expect(kill?.phase).not.toBeNull()
     expect(phases[kill?.phase as number]?.attack).toBeTruthy()
+  })
+})
+
+describe('the report for an AI', () => {
+  it('has every player, every phase and every fall, with what each number means', () => {
+    const md = renderReportMarkdown(result.report, { title: 'A × B', url: 'https://site/batalhas/x' })
+    expect(md).toContain('## Como ler')
+    expect(md).toContain('Fonte: https://site/batalhas/x')
+    for (const p of battle.players) expect(md).toContain(`| ${p.name} |`)
+    expect(md.match(/^#### Fase \d+/gm)).toHaveLength(phases.length)
+    expect(md.match(/^- \d+:\d{2} — (morte|abate) nosso?/gm)?.length ?? 0).toBe((battle.singles ?? []).length)
+  })
+
+  it('never says who called or where a signal came from (roles only helped the analysis)', () => {
+    const md = renderReportMarkdown(result.report)
+    // the synthetic caller's character is named "Caller": its name may appear as a player, never the role
+    const withoutNames = battle.players.reduce((text, p) => text.split(p.name).join('<jogador>'), md)
+    expect(withoutNames).not.toMatch(/caller|chamou|call de|pela tecla|pela skill/i)
   })
 })
