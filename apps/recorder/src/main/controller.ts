@@ -50,7 +50,7 @@ export interface ControllerOptions {
   keys: KeyListener
   /** The app's server, built in (null = development build without a server). */
   link: ServerLink | null
-  /** Realtime transport over the signed-in link. */
+  /** Presence transport over the signed-in link (the server's session_presence table). */
   transport(link: ServerLink): SessionTransport
   updates: Updates
   comps: CompLibrary
@@ -528,6 +528,8 @@ export class AppController {
         if (await claimCaller(db, s.id).catch(() => false)) await this.refreshSession()
       }
     }
+    // only the caller (its list) and the sub-callers (taking over when it drops) read the others' presence
+    this.presence?.setListening(!!s && (s.iAmCaller || s.callers.some((c) => c.name === me?.name)))
     await this.presence
       ?.update({
         userId: this.o.link?.account?.id ?? null,

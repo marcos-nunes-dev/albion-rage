@@ -4,6 +4,10 @@
 // private view of a protected session; the public report is the battle's (battle-report.ts), built from
 // every open session of the fight together.
 
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
 import {
@@ -168,17 +172,48 @@ function inGroup(b: BattleReport['battles'][number], group: RecordingRow[]): boo
 const MAX_INFLATED_BYTES = 400 * 1024 * 1024
 /** Rows per page when listing recordings (the API returns at most 1000 per request). */
 const PAGE = 1000
-/** Downloaded files kept in memory, by path + upload time: a session's files are read again for its battles. */
-const CACHE_BYTES = 256 * 1024 * 1024
-const cache = new Map<string, Buffer>()
+/**
+ * Downloaded files kept on the worker's disk, by path + upload time: a fight's files are read again at
+ * every analysis while it goes on, and by its battle. Each version of a file is downloaded once (the
+ * storage bills every download); the least recently used go past CACHE_BYTES.
+ */
+const CACHE_DIR = process.env.ANG_CACHE_DIR ?? join(tmpdir(), 'ang-recordings')
+const CACHE_BYTES = Number(process.env.ANG_CACHE_BYTES) || 3 * 1024 ** 3
+/** Cached files (name → size), least recently used first. */
+const cached = new Map<string, number>()
 let cachedBytes = 0
-function remember(key: string, bytes: Buffer): void {
-  cache.set(key, bytes)
+const cacheName = (key: string) => createHash('sha1').update(key).digest('hex')
+async function fromCache(key: string): Promise<Buffer | null> {
+  const name = cacheName(key)
+  const size = cached.get(name)
+  if (size == null) return null
+  try {
+    const bytes = await readFile(join(CACHE_DIR, name))
+    cached.delete(name)
+    cached.set(name, size)
+    return bytes
+  } catch {
+    cached.delete(name)
+    cachedBytes -= size
+    return null
+  }
+}
+async function remember(key: string, bytes: Buffer): Promise<void> {
+  const name = cacheName(key)
+  if (cached.has(name)) return
+  try {
+    await mkdir(CACHE_DIR, { recursive: true })
+    await writeFile(join(CACHE_DIR, name), bytes)
+  } catch {
+    return // no disk room: the file is simply downloaded again next time
+  }
+  cached.set(name, bytes.length)
   cachedBytes += bytes.length
-  for (const [k, v] of cache) {
+  for (const [old, size] of cached) {
     if (cachedBytes <= CACHE_BYTES) break
-    cache.delete(k)
-    cachedBytes -= v.length
+    cached.delete(old)
+    cachedBytes -= size
+    await unlink(join(CACHE_DIR, old)).catch(() => {})
   }
 }
 
@@ -192,17 +227,13 @@ function permanent(error: { message?: string; status?: number; statusCode?: stri
 /** One file: from the cache, else downloaded (network errors retried with backoff); null = gone for good. */
 async function download(db: SupabaseClient, path: string, uploadedAt: string): Promise<Buffer | null> {
   const key = `${path}|${uploadedAt}`
-  const hit = cache.get(key)
-  if (hit) {
-    cache.delete(key)
-    cache.set(key, hit)
-    return hit
-  }
+  const hit = await fromCache(key)
+  if (hit) return hit
   for (let attempt = 0; ; attempt++) {
     const { data: blob, error } = await db.storage.from('recordings').download(path)
     if (blob && !error) {
       const bytes = Buffer.from(await blob.arrayBuffer())
-      remember(key, bytes)
+      await remember(key, bytes)
       return bytes
     }
     if (permanent(error as never)) return null

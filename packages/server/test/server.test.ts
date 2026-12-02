@@ -1,8 +1,10 @@
 // Integration tests against the local Supabase (`pnpm exec supabase start`); skipped when it is not
 // running. Sessions by link, roles set by the caller, passwords, soft delete and public results.
 
+import { emptyPresence, type RecorderPresence } from '@ang/session'
+import { SupabaseTransport } from '@ang/session/supabase'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   claimCaller,
   compareVersions,
@@ -238,4 +240,20 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect(await join(users.member.db)).toBe('SUBSCRIBED')
     expect(await join(users.stranger.db)).toBe('CHANNEL_ERROR')
   }, 20_000)
+
+  it('presence table: members write their own row and read the session; a stranger does neither', async () => {
+    const { id, code } = await open()
+    await joinSession(users.member.db, code, `P${run}`)
+    const synced: RecorderPresence[][] = []
+    const channel = (db: SupabaseClient, clientId: string) =>
+      new SupabaseTransport({ client: db, listEveryMs: 60_000 }).join(`ang:session:${id}`, clientId, (list) => synced.push(list))
+    const me = { ...emptyPresence('member-pc', '1', 'gd'), character: `P${run}`, status: 'recording' as const }
+    await channel(users.member.db, 'member-pc').track(me)
+    await expect(channel(users.stranger.db, 'stranger-pc').track({ ...me, clientId: 'stranger-pc' })).rejects.toThrow()
+    const caller = channel(users.caller.db, 'caller-pc')
+    caller.listen?.(true)
+    await vi.waitFor(() => expect(synced.at(-1)?.map((p) => p.character)).toEqual([`P${run}`]))
+    caller.listen?.(false)
+    expect((await users.stranger.db.rpc('presence_list', { p_session: id })).error).not.toBeNull()
+  })
 })

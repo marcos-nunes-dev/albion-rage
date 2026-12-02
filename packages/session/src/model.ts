@@ -91,6 +91,8 @@ export const PRESENCE_LIMITS = {
   staleMs: 30_000,
   /** An unchanged presence is re-sent this often (a keepalive, well within staleMs). */
   keepaliveMs: 15_000,
+  /** A small change (who is on screen, the upload queue) waits this long after the last send. */
+  minGapMs: 5_000,
   /** The caller's app silent this long: a sub-caller may take over. */
   callerSilentMs: 60_000,
   /** At most this many names in `seen` (presence payloads must stay small). */
