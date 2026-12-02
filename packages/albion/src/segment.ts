@@ -281,7 +281,9 @@ export function parseSegment(text: string, gd: GameData): ParsedSegment {
     // raw messages are read only for the decoders fixed since (REDECODED): the rest were 4/5 of a read
     // segment's memory and a good part of its parse time, for nothing
     if (line.startsWith('{"r":') && !REDECODED_LINE.test(line)) continue
-    const item = fromJson<{ e?: AlbionEvent; r?: RawMessage }>(line)
+    // decoded events are plain JSON (numbers, strings, arrays): the codec's reviver, which restores the
+    // raw messages' buffers and bigints, made reading a big fight ~4x slower for nothing
+    const item = (line.startsWith('{"r":') ? fromJson(line) : JSON.parse(line)) as { e?: AlbionEvent; r?: RawMessage }
     if (item.e) {
       total++
       const ts = item.e.ts
