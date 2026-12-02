@@ -25,45 +25,89 @@ async function main() {
   const comps = loadComps()
   const once = process.argv.includes('--once')
   console.log(`Analisador: ${url} · dados do jogo ${gd.version} · comps ${[...comps.keys()].join(', ')}`)
-  do {
+
+  // Four independent queues: a slow one (a big fight's analysis, the killboard's rate limit) never holds
+  // the others back. Each takes its jobs from the database (claimed), so more workers can run side by side.
+  const queues: [string, number, () => Promise<void>][] = [
+    [
+      'sessões',
+      POLL_MS,
+      async () => {
+        for (const r of await runOnce(db, gd, comps)) {
+          console.log(
+            r.error
+              ? `sessão ${r.sessionId}: ERRO ${r.error}`
+              : `sessão ${r.sessionId}: ${r.recordings} gravações, ${r.battles} lutas, ${r.publicBattles} na listagem pública${r.rejected ? `, ${r.rejected} eventos rejeitados` : ''}`,
+          )
+        }
+      },
+    ],
+    [
+      'batalhas',
+      POLL_MS,
+      async () => {
+        for (const b of await rebuildBattles(db, gd, comps)) {
+          console.log(
+            b.error
+              ? `batalha ${b.battleId}: ERRO ${b.error}`
+              : `batalha ${b.battleId}: relatório único com ${b.sessions} sessão(ões), ${b.recordings} gravações · lado ${b.side.join(', ') || '?'}`,
+          )
+        }
+      },
+    ],
+    [
+      'killboard',
+      POLL_MS,
+      async () => {
+        for (const k of await verifyBattles(db)) {
+          const v = k.v
+          console.log(
+            `batalha ${k.battleId}: killboard ${v.confirmed}/${v.checked} mortes confirmadas, ${v.battles.length} batalha(s) oficial(is)${v.byGuild ? ` (${v.byGuild} pelas guildas)` : ''}, fama ${v.fame}` +
+              (v.verified
+                ? v.relevant
+                  ? ' · confirmada'
+                  : ` · fora da lista (${v.reason})`
+                : ` · ${v.reason}${k.final ? ' · desistindo, fora da lista' : ', nova tentativa depois'}`),
+          )
+        }
+      },
+    ],
+    [
+      'manutenção',
+      HOUSEKEEPING_MS,
+      async () => {
+        const orphans = await unlistOrphans(db)
+        if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
+        const refreshed = await refreshAfterDeletes(db)
+        if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
+        // sessions left open (caller crashed or forgot) close after 12 h quiet
+        const { data: closed } = await db.rpc('close_stale_sessions')
+        if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
+      },
+    ],
+  ]
+  const pass = async (name: string, run: () => Promise<void>) => {
     try {
-      for (const r of await runOnce(db, gd, comps)) {
-        console.log(
-          r.error
-            ? `sessão ${r.sessionId}: ERRO ${r.error}`
-            : `sessão ${r.sessionId}: ${r.recordings} gravações, ${r.battles} lutas, ${r.publicBattles} na listagem pública${r.rejected ? `, ${r.rejected} eventos rejeitados` : ''}`,
-        )
-      }
-      for (const b of await rebuildBattles(db, gd, comps)) {
-        console.log(
-          b.error
-            ? `batalha ${b.battleId}: ERRO ${b.error}`
-            : `batalha ${b.battleId}: relatório único com ${b.sessions} sessão(ões), ${b.recordings} gravações · lado ${b.side.join(', ') || '?'}`,
-        )
-      }
-      for (const k of await verifyBattles(db)) {
-        const v = k.v
-        console.log(
-          `batalha ${k.battleId}: killboard ${v.confirmed}/${v.checked} mortes confirmadas, ${v.battles.length} batalha(s) oficial(is)${v.byGuild ? ` (${v.byGuild} pelas guildas)` : ''}, fama ${v.fame}` +
-            (v.verified
-              ? v.relevant
-                ? ' · confirmada'
-                : ` · fora da lista (${v.reason})`
-              : ` · ${v.reason}${k.final ? ' · desistindo, fora da lista' : ', nova tentativa depois'}`),
-        )
-      }
-      const orphans = await unlistOrphans(db)
-      if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
-      const refreshed = await refreshAfterDeletes(db)
-      if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
-      // sessions left open (caller crashed or forgot) close after 12 h quiet
-      const { data: closed } = await db.rpc('close_stale_sessions')
-      if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
+      await run()
     } catch (error) {
-      console.error(`falha: ${(error as Error).message}`)
+      console.error(`falha (${name}): ${(error as Error).message}`)
     }
-    if (!once) await new Promise((r) => setTimeout(r, POLL_MS))
-  } while (!once)
+  }
+  if (once) {
+    for (const [name, , run] of queues) await pass(name, run)
+    return
+  }
+  await Promise.all(
+    queues.map(async ([name, every, run]) => {
+      for (;;) {
+        await pass(name, run)
+        await new Promise((r) => setTimeout(r, every))
+      }
+    }),
+  )
 }
+
+/** Orphans, deletions and forgotten sessions: checked once a minute. */
+const HOUSEKEEPING_MS = 60_000
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) void main()
