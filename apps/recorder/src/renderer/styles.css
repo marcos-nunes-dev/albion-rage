@@ -952,6 +952,14 @@ input[type="color"] {
   margin-top: -6px;
 }
 
+.card.forgot {
+  border-color: var(--primary-soft);
+  background: linear-gradient(160deg, var(--primary-soft), var(--surface) 60%);
+}
+.card.forgot p {
+  margin: 0;
+}
+
 /* --- roster -------------------------------------------------------------------------------------- */
 
 .table-wrap {
