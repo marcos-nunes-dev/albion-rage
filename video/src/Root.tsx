@@ -1,6 +1,6 @@
 // Root - registers the master composition and one debug composition per scene.
 
-import { loadFont as loadUi } from "@remotion/google-fonts/Figtree";
+import { loadFont as loadUi } from "@remotion/google-fonts/Inter";
 import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
 import { loadFont as loadDisplay } from "@remotion/google-fonts/Saira";
 import { Composition } from "remotion";
@@ -10,7 +10,7 @@ import { SubClock } from "./SubClock";
 import { canvas } from "./theme";
 import { FPS, SCENES, TOTAL_FRAMES } from "./timing";
 
-// The brand's families (packages/brand): Saira for display, Figtree for the report's UI,
+// Saira for the film's display type (the brand), Inter for the report's UI as it renders,
 // JetBrains Mono for numbers. Naming the weights and the "latin" subset keeps this to a
 // few requests; left out, every weight of every subset is fetched and the render can time out.
 loadDisplay("normal", { weights: ["500", "600", "700", "800"], subsets: ["latin", "latin-ext"] });

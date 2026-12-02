@@ -5,33 +5,39 @@
 // If you change a font family here, change the matching loadFont() in Root.tsx.
 
 export const colors = {
-  accent: "#f5003d", // brand red: the one thing per frame that matters, the CTA
+  // the film's own chrome: the brand (packages/brand)
+  accent: "#f5003d", // brand red: the logo, the CTA
   accentSoft: "rgba(245, 0, 61, 0.18)",
   onAccent: "#ffffff",
-  background: "#0e1015", // the ink field the whole film shares
-  bg1: "#13161c",
-  surface: "#181b22", // the report's panels
-  surface2: "#1f232b",
-  surface3: "#2a2e37",
-  ink: "#f3f4f6", // headings (light on the dark field)
-  inkSoft: "#b0b3ba",
-  inkMuted: "#7d818b",
+  // the report as it renders today (docs/video/ui-capture.md, computed values)
+  background: "#08090a", // the ink field: the report's page background
+  bg2: "#0d0e10",
+  surface: "#101113", // the report's cards
+  surface2: "#16171a",
+  line: "rgba(255, 255, 255, 0.09)",
+  grid: "rgba(255, 255, 255, 0.06)",
+  ink: "#f7f8f8",
+  inkSoft: "#d0d6e0",
+  inkMuted: "#8a8f98",
   inkFaint: "#575b64",
-  border: "#2c3039",
-  borderSoft: "#22262e",
-  shadowTint: "rgba(0, 0, 0, 0.45)",
-  // the report's data colors
-  turq: "#2ee6d6", // us, good
-  red: "#ff5a3c", // them, damage taken
-  gold: "#f6c46a", // warning, late
-  blue: "#3ea6ff", // damage dealt
+  neutral: "#7d818b",
+  border: "rgba(255, 255, 255, 0.09)",
+  shadowTint: "rgba(0, 0, 0, 0.5)",
+  reportAccent: "#ff5470", // the report's own accent: the one thing that matters in a frame of UI
+  good: "#2ee6d6",
+  bad: "#ff5a3c",
+  warn: "#f6c46a",
+  ours: "#3ea6ff", // series 1: us / damage dealt
+  theirs: "#ff7a45", // series 2: them / damage taken
 } as const;
 
 export const fonts = {
-  display: "Saira, system-ui, sans-serif",
-  ui: "Figtree, system-ui, sans-serif",
-  mono: "JetBrains Mono, ui-monospace, Menlo, monospace",
+  display: "Saira, system-ui, sans-serif", // the film's headlines (the brand's display face)
+  ui: "Inter, 'Segoe UI', system-ui, sans-serif", // the report's UI, as it renders
+  mono: "'JetBrains Mono', ui-monospace, Menlo, monospace",
 } as const;
+
+export const radius = 12; // the report's card radius
 
 // 16:9 master, and the 9:16 size used by the optional vertical master.
 export const canvas = { width: 1920, height: 1080 } as const;
