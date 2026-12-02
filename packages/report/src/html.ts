@@ -636,6 +636,7 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
   </summary>
   <div class="phase-body">
     ${p.attack && p.defense ? '<h3 class="phase-part">Nosso drop</h3>' : ''}
+    ${p.attack?.otherGroup ? '<p class="hint">Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.</p>' : ''}
     ${p.attack ? renderAttack(p.attack, id, players) : ''}
     ${p.attack && p.defense ? '<h3 class="phase-part">Engage inimigo</h3>' : ''}
     ${p.defense ? renderDefense(p.defense, id, players) : ''}

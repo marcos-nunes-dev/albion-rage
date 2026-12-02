@@ -178,6 +178,8 @@ export interface AttackReport {
   good: number
   graded: number
   excused: number
+  /** Another of our groups' drop (not our call's group, no call of ours): nobody is judged in it. */
+  otherGroup?: boolean
   /** How the drop is built around the anchor (the comp's anchorMode). */
   anchorMode: 'end' | 'start'
   /** Timeline zones relative to the anchor (ms): where landing is wrong, with a label. */
@@ -735,6 +737,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       good: attack.good,
       graded: attack.graded,
       excused: attack.excused,
+      ...(attack.otherGroup ? { otherGroup: true } : {}),
       anchorMode: comp.attack.anchorMode,
       bands:
         comp.attack.anchorMode === 'start'

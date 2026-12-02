@@ -199,6 +199,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
       // a mixed fight reads who brawled by the brawl numbers: out of the drops, as on the page
       const judged = a.players.filter((pl) => !brawler(pl.name))
       const t = judged.length < a.players.length ? tally(judged) : a
+      if (a.otherGroup) lines.push('- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.')
       lines.push(
         `- Nosso drop: acerto ${t.good} de ${t.graded}${t.excused ? ` (${t.excused} sem culpa: recarga, derrubados, fora de alcance)` : ''} · ${a.enemiesHit} inimigos atingidos · ${k(a.damage)} de dano · ${a.followUp.kills} abates e ${a.followUp.knockdowns} derrubadas até 5 s depois${judged.length < a.players.length ? ` · ${a.players.length - judged.length} do brawl fora da conta` : ''}`,
       )
