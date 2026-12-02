@@ -1,9 +1,357 @@
-// Portuguese → English: analysis texts (see ../index.ts).
+// Portuguese → English: the sentences the analysis (packages/analysis) writes into reports, translated
+// when a stored report is shown (localize in ../index.ts). Whole sentences first (ANALYSIS), then the
+// ones built from parts (ANALYSIS_PATTERNS: numbers, names, skills). Spell and item names come from the
+// game's own English names (GAME, generated).
 
-export const ANALYSIS: Record<string, string> = {}
+import { GAME } from './game'
 
-/**
- * Sentences the analysis builds from parts (numbers, names, skills): a pattern on the Portuguese text and
- * its English, as a replacement string ($1…) or a function of the match (`tr` translates a captured part).
- */
-export const ANALYSIS_PATTERNS: [RegExp, string | ((m: RegExpExecArray, tr: (s: string) => string) => string)][] = []
+/** A number as the analysis wrote it (pt-BR: "1.234", "13,6") in English ("1,234", "13.6"). */
+const num = (s: string): string => (/^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, ',') : s.replace(',', '.'))
+/** "1 X" / "2 Xs". */
+const n = (count: string, one: string, many: string = `${one}s`): string => `${count} ${Number(count) === 1 ? one : many}`
+const beforeAfter = (word: string): string => (word === 'antes' ? 'before' : 'after')
+
+const OWN: Record<string, string> = {
+  // weapon roles (display: report and site keep the Portuguese value as a key)
+  Dano: 'Damage',
+  Cura: 'Healer',
+  Suporte: 'Support',
+  'Tanque / engage': 'Tank / engage',
+  DPS: 'DPS',
+  // roles of the comps that ship with the app (configs/comps); custom ones stay as written
+  Âncora: 'Anchor',
+  Bomba: 'Bomb',
+  'Bomba melee': 'Melee bomb',
+  'Bomba melee (Cravada/Fenda)': 'Melee bomb (Spiked/Rift)',
+  'CC / puxão': 'CC / pull',
+  'Clap / puxão': 'Clap / pull',
+  'Clap (MdJ/Golem)': 'Clap (HoJ/Golem)',
+  'Dano à distância': 'Ranged damage',
+  'Engage (Golem/Guardião/MdJ)': 'Engage (Golem/Guardian/HoJ)',
+  'Engage (tanques)': 'Engage (tanks)',
+  'Mergulho (DPS)': 'Dive (DPS)',
+  'Perma (Prisma)': 'Perma (Prism)',
+  'Armadura Demoníaca': 'Demon Armor',
+  'Armadura de Cavaleiro (muralha)': 'Knight Armor (wall)',
+  'Armadura de Judicante': 'Judicator Armor',
+  'Cajado Enigmático (escudo)': 'Enigmatic Staff (shield)',
+  'Elmo Avaloniano (purifica)': 'Avalonian Helmet (cleanse)',
+  'Elmo de Cavaleiro (anti-puxão)': 'Knight Helmet (anti-pull)',
+  'Guardiões do Juramento (escudo)': 'Oathkeepers (shield)',
+  'Jaqueta de Andarilho da Névoa': 'Mistwalker Jacket',
+  'Jaqueta de Matador de Dragão': 'Dragonslayer Jacket',
+  'Locus Malévolo': 'Malevolent Locus',
+  'Peel (Maça de Rocha-mãe)': 'Peel (Bedrock Mace)',
+  'ZvZ genérica': 'Generic ZvZ',
+  'Clap (puxão + bomba)': 'Clap (pull + bomb)',
+  // who/where
+  '(sem guilda)': '(no guild)',
+  'sem guilda': 'no guild',
+  // drop timing bands and anchors
+  'antes da âncora': 'before the anchor',
+  'tarde demais': 'too late',
+  'primeira skill do drop': "the drop's first skill",
+  // cooldown boosts
+  'Capuz de Assassino': 'Assassin Hood',
+  'Casaco Real': 'Royal Jacket',
+  'Casaco Real de aliado': "an ally's Royal Jacket",
+  // slots
+  peito: 'chest',
+  cabeça: 'head',
+  bota: 'boots',
+  poção: 'potion',
+  'nenhuma poção': 'no potion',
+  // drop and defense issues
+  'usou a skill mas não acertou nenhum inimigo': 'used the skill but hit no enemy',
+  'posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto':
+    "position not seen and the engage caught few of the group: can't tell if they were close",
+  'foi atingido e não se protegeu': "was hit and didn't protect themselves",
+  'não reagiu ao engage inimigo': "didn't react to the enemy engage",
+  'não dá para saber se estava em recarga (jogador fora de vista antes)': "can't tell if it was on cooldown (player out of view before)",
+  'estava derrubado (knockdown) no momento': 'was knocked down at the time',
+  'nenhum gravador viu este jogador neste momento': 'no recorder saw this player at this moment',
+  'não tinha como ajudar': "couldn't help",
+  'não dava para chegar': "couldn't make it",
+  'skill estava pronta': 'skill was ready',
+  // fight style
+  'pouco dano visto para deduzir': 'too little damage seen to tell',
+  'no limite entre os dois estilos: confira e troque se precisar': 'on the edge between the two styles: check it and switch if needed',
+  // player notes
+  'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.':
+    "Without the app: seen by the recorders; cooldowns from the game's base values, without reduction.",
+}
+
+/** Spell and item names, then the analysis' own texts (which win over a game name spelled the same). */
+export const ANALYSIS: Record<string, string> = { ...GAME, ...OWN }
+
+type Rule = [RegExp, string | ((m: RegExpExecArray, tr: (s: string) => string) => string)]
+
+/** "Casaco Real de aliado há 9s (×4), Lampejo Feroz há 80s" (cooldown.ts boostSummary). */
+const boosts = (list: string, tr: (s: string) => string): string =>
+  list
+    .split(', ')
+    .map((x) => {
+      const m = /^(.+) há (\d+)s( \(×\d+\))?$/.exec(x)
+      return m ? `${tr(m[1] as string)} ${m[2]}s ago${m[3] ?? ''}` : tr(x)
+    })
+    .join(', ')
+
+/** "skill 15 m + área 5 m + 16 m a pé em 3 s + Bota 7 m" (evaluate.ts describeReach). */
+const reach = (sum: string, tr: (s: string) => string): string =>
+  sum
+    .split(' + ')
+    .map((x) => {
+      let m = /^skill ([\d.]+) m$/.exec(x)
+      if (m) return `skill ${m[1]} m`
+      m = /^área ([\d.]+) m$/.exec(x)
+      if (m) return `area ${m[1]} m`
+      m = /^(\d+) m a pé em (\d+) s$/.exec(x)
+      if (m) return `${m[1]} m on foot in ${m[2]} s`
+      m = /^(.+) em recarga$/.exec(x)
+      if (m) return `${tr(m[1] as string)} on cooldown`
+      m = /^(.+) ([\d.]+) m$/.exec(x)
+      if (m) return `${tr(m[1] as string)} ${m[2]} m`
+      return tr(x)
+    })
+    .join(' + ')
+
+/** "atrasado"/"sem acertar ninguém"… counts inside "Drops: certo em…" (breakdown.ts notesOf). */
+const dropMisses = (list: string): string =>
+  list
+    .split(', ')
+    .map((x) => {
+      let m = /^(\d+) atrasados?$/.exec(x)
+      if (m) return `${m[1]} late`
+      m = /^(\d+) adiantados?$/.exec(x)
+      if (m) return `${m[1]} early`
+      m = /^(\d+) sem acertar ninguém$/.exec(x)
+      if (m) return `${m[1]} hitting no one`
+      m = /^(\d+) sem usar com a skill pronta e no alcance$/.exec(x)
+      if (m) return `${m[1]} not used with the skill ready and in reach`
+      return x
+    })
+    .join(', ')
+
+const ROLE_GROUP: Record<string, string> = { curandeiros: 'healers', DPS: 'DPS', tanques: 'tanks', suportes: 'supports' }
+const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'CC' }
+
+export const ANALYSIS_PATTERNS: Rule[] = [
+  // --- cooldowns (cooldown.ts describeCooldown)
+  [/^skill em recarga: usou há (\d+)s, volta em (\d+)s$/, 'skill on cooldown: used $1s ago, back in $2s'],
+  [
+    /^skill em recarga: usou há (\d+)s, volta em até (\d+)s( \(estimado\))? \(antes, se tiver redução de recarga\)$/,
+    (m) => `skill on cooldown: used ${m[1]}s ago, back within ${m[2]}s${m[3] ? ' (estimated)' : ''} (sooner with cooldown reduction)`,
+  ],
+  [
+    /^talvez em recarga: usou há (\d+)s, pronta em até (\d+)s( \(estimado\))?$/,
+    (m) => `maybe on cooldown: used ${m[1]}s ago, ready within ${m[2]}s${m[3] ? ' (estimated)' : ''}`,
+  ],
+  [
+    /^skill estava pronta: último uso há (\d+)s \(recarga (\d+)s\)( \(estimado\))?$/,
+    (m) => `skill was ready: last used ${m[1]}s ago (cooldown ${m[2]}s)${m[3] ? ' (estimated)' : ''}`,
+  ],
+  [/^skill estava pronta: nenhum uso nos (\d+)s anteriores$/, 'skill was ready: not used in the previous $1s'],
+  [/^acelerou com (.+)$/, (m, tr) => `sped up by ${boosts(m[1] as string, tr)}`],
+
+  // --- drops (evaluate.ts)
+  [
+    /^usou (.+) ([\d.]+)s (antes|depois) da primeira skill do drop(, com o drop já acabado|: não acertou nenhum inimigo| \(skill sem dano: só o tempo conta\))?$/,
+    (m, tr) => {
+      const tail = m[4] ?? ''
+      const end = tail.startsWith(',')
+        ? ', with the drop already over'
+        : tail.startsWith(':')
+          ? ': hit no enemy'
+          : tail
+            ? ' (skill with no damage: only the timing counts)'
+            : ''
+      return `used ${tr(m[1] as string)} ${m[2]}s ${beforeAfter(m[3] as string)} the drop's first skill${end}`
+    },
+  ],
+  [/^estava a ([\d.]+) m do drop \(alcance ~([\d.]+) m\): não dava para chegar$/, "was $1 m from the drop (reach ~$2 m): couldn't make it"],
+  [
+    /^estava a ([\d.]+) m do drop \(alcance ≈ ([\d.]+) m: (.+)\): não dava para chegar$/,
+    (m, tr) => `was ${m[1]} m from the drop (reach ≈ ${m[2]} m: ${reach(m[3] as string, tr)}): couldn't make it`,
+  ],
+  [/^estava a ([\d.]+) m do drop, dava para chegar \(alcance ≈ ([\d.]+) m\)$/, 'was $1 m from the drop, within reach (reach ≈ $2 m)'],
+  [
+    /^(.+) atrasou ~([\d.]+m?s) em relação ao normal desta luta$/,
+    (m, tr) => `${tr(m[1] as string)} was ~${m[2]} late compared to this fight's usual`,
+  ],
+  [
+    /^caiu antes de (.+) porque (.+) atrasou \(não é erro seu\)$/,
+    (m, tr) => `landed before ${tr(m[1] as string)} because ${tr(m[2] as string)} was late (not your fault)`,
+  ],
+  [/^(.+) fora de sincronia: ([\d.]+m?s) depois do primeiro$/, (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after the first`],
+  [
+    /^caiu ([\d.]+m?s) depois da âncora \((.+); janela até ([\d.]+m?s)\)$/,
+    (m, tr) => `landed ${m[1]} after the anchor (${tr(m[2] as string)}; window up to ${m[3]})`,
+  ],
+  [/^caiu ([\d.]+m?s) DEPOIS da âncora \((.+)\)$/, (m, tr) => `landed ${m[1]} AFTER the anchor (${tr(m[2] as string)})`],
+  [
+    /^caiu a ([\d.]+m?s) da âncora \((.+); meta: ≥ (\d+)ms antes\)$/,
+    (m, tr) => `landed ${m[1]} from the anchor (${tr(m[2] as string)}; target: ≥ ${m[3]}ms before)`,
+  ],
+  [
+    /^caiu ([\d.]+m?s) ANTES da âncora \((.+)\): o drop começa por ela$/,
+    (m, tr) => `landed ${m[1]} BEFORE the anchor (${tr(m[2] as string)}): the drop starts with it`,
+  ],
+  [
+    /^caiu ([\d.]+m?s) antes da âncora \((.+); janela a partir de ([\d.]+m?s)\)$/,
+    (m, tr) => `landed ${m[1]} before the anchor (${tr(m[2] as string)}; window from ${m[3]})`,
+  ],
+  [
+    /^caiu ([\d.]+m?s) (antes|depois) do grupo (.+)$/,
+    (m, tr) => `landed ${m[1]} ${beforeAfter(m[2] as string)} the ${tr(m[3] as string)} group`,
+  ],
+  [/^direção (\d+)° fora do ponto do drop$/, 'aimed $1° off the drop point'],
+  [/^mirou a ([\d.]+) m do ponto do drop$/, 'aimed $1 m from the drop point'],
+  [/^não usou a skill de drop$/, "didn't use the drop skill"],
+  [/^não usou a skill de drop \((.+)\)$/, (m, tr) => `didn't use the drop skill (${tr(m[1] as string)})`],
+  [/^não usou (.+?) \((.+)\)$/, (m, tr) => `didn't use ${tr(m[1] as string)} (${tr(m[2] as string)})`],
+  [/^não usou (.+)$/, (m, tr) => `didn't use ${tr(m[1] as string)}`],
+  [
+    /^(local|distância) do (drop|engage) desconhecid[oa] \((distância não medida|posição não vista)\)$/,
+    (m) => (m[1] === 'local' ? `${m[2]} location unknown (distance not measured)` : `distance to the ${m[2]} unknown (position not seen)`),
+  ],
+  [/^(.+) \(fora da comp\)$/, (m, tr) => `${tr(m[1] as string)} (outside the comp)`],
+
+  // --- enemy engages (evaluate.ts)
+  [/^estava a (\d+) m do engage \(alcance ~(\d+) m\): não tinha como ajudar$/, "was $1 m from the engage (reach ~$2 m): couldn't help"],
+  [
+    /^chegou e usou (.+) aos \+([\d.]+)s$/,
+    (m, tr) => `arrived and used ${m[1] === 'a skill' ? 'the skill' : tr(m[1] as string)} at +${m[2]}s`,
+  ],
+  [
+    /^reagiu ([\d.]+m?s) (antes|depois) do engage \(janela (-?\d+)…(-?\d+)ms\)$/,
+    (m) => `reacted ${m[1]} ${beforeAfter(m[2] as string)} the engage (window ${m[3]}…${m[4]}ms)`,
+  ],
+
+  // --- fight style (styles.ts)
+  [
+    /^só (\d+) jogador(?:es)? de dano vistos?: pouco para deduzir$/,
+    (m) => `only ${n(m[1] as string, 'damage player')} seen: too little to tell`,
+  ],
+  [
+    /^(\d+) de (\d+) drops nossos com (\d+)\+ jogadores juntos(?: \(média de ([\d,]+) por rajada\))?$/,
+    (m) => `${m[1]} of our ${m[2]} drops with ${m[3]}+ players together${m[4] ? ` (average ${num(m[4])} per burst)` : ''}`,
+  ],
+  [
+    /^os drops juntos ocupam (\d+%) do tempo de luta e concentram (\d+%) do nosso dano$/,
+    'synced drops take $1 of the fighting time and hold $2 of our damage',
+  ],
+  [/^(.+): (com|sem) contagem$/, (m) => `${m[1] === 'sem guilda' ? 'no guild' : m[1]}: ${m[2] === 'com' ? 'on a count' : 'no count'}`],
+
+  // --- player notes (breakdown.ts notesOf)
+  [
+    /^Drops: certo em (\d+) de (\d+)(?: \((.+?)\))?(?:; outros (\d+) não contam \(recarga, longe, derrubado ou fora de vista\))?\.$/,
+    (m) =>
+      `Drops: right in ${m[1]} of ${m[2]}${m[3] ? ` (${dropMisses(m[3])})` : ''}${m[4] ? `; ${m[4] === '1' ? "1 other doesn't count" : `${m[4]} others don't count`} (cooldown, far, knocked down or out of view)` : ''}.`,
+  ],
+  [
+    /^Engages inimigos que pegaram (\d+)\+ aliados: curou em (\d+) de (\d+)(?: \(média ([\d.,k]+) por engage\))?\.$/,
+    (m) => `Enemy engages that caught ${m[1]}+ allies: healed in ${m[2]} of ${m[3]}${m[4] ? ` (average ${num(m[4])} per engage)` : ''}.`,
+  ],
+  [
+    /^Engages inimigos que pegaram (\d+)\+ aliados: ajudou \(escudo, limpeza, buff ou cura\) em (\d+) de (\d+)(?: \(até ([\d,]+) aliados por vez, em média\))?\.$/,
+    (m) =>
+      `Enemy engages that caught ${m[1]}+ allies: helped (shield, cleanse, buff or heal) in ${m[2]} of ${m[3]}${m[4] ? ` (up to ${num(m[4])} allies at a time, on average)` : ''}.`,
+  ],
+  [/^Parou (\d+) engages? inimigos? com CC\.$/, (m) => `Stopped ${n(m[1] as string, 'enemy engage')} with CC.`],
+  [
+    /^Em (\d+) engages? inimigos? tinha CC pronto e quem abria no alcance, e não usou\.$/,
+    (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it.`,
+  ],
+  [
+    /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS: ([\d.,k]+))?\.$/,
+    (m) =>
+      `In the ${m[1]} drops they used the skill: average ${num(m[2] as string)} damage and ${n(num(m[3] as string), 'enemy', 'enemies')} hit per drop${m[4] ? `; DPS median: ${num(m[4])}` : ''}.`,
+  ],
+  [
+    /^Nos (\d+) drops em que soltou a skill: pegou em média ([\d,]+) inimigos por drop(?:; mediana dos (curandeiros|DPS|tanques|suportes): ([\d,]+))?\.$/,
+    (m) =>
+      `In the ${m[1]} drops they used the skill: caught ${n(num(m[2] as string), 'enemy', 'enemies')} per drop on average${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${num(m[4] as string)}` : ''}.`,
+  ],
+  [
+    /^Preparou (\d+) drops? com (.+) nos inimigos em volta\.$/,
+    (m) =>
+      `Set up ${n(m[1] as string, 'drop')} with ${(m[2] as string)
+        .split(' e ')
+        .map((x) => x.replace(/^(\d+) purges?$/, (_, c: string) => n(c, 'purge')))
+        .join(' and ')} on the enemies around.`,
+  ],
+  [
+    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava\.$/,
+    'Hit the victim in the 10 s before $1 of the $2 enemy kills while fighting.',
+  ],
+  [
+    /^Dano recebido por minuto: (\d+)º de (\d+) tanques \(quem mais segurou a frente\)\.$/,
+    (m) => `Damage taken per minute: ${ordinal(m[1] as string)} of ${m[2]} tanks (who held the front the most).`,
+  ],
+  [
+    /^Morreu aos (\d+:\d+) com (.+) prontos?\.$/,
+    (m, tr) => `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready.`,
+  ],
+  [/^Morreu aos (\d+:\d+) com as defensivas em recarga\.$/, 'Died at $1 with the defensives on cooldown.'],
+  [
+    /^Chegou a (\d+)% de vida aos (\d+:\d+) com a poção pronta e não tomou\.$/,
+    "Got down to $1% health at $2 with the potion ready and didn't drink it.",
+  ],
+  [
+    /^E mais (\d+) vez(?:es)? com vida baixa e poção pronta\.$/,
+    (m) => `And ${n(m[1] as string, 'more time')} with low health and the potion ready.`,
+  ],
+  [
+    /^Atingido em (\d+) engages inimigos; usou defensiva, poção ou bota em (\d+)\.$/,
+    'Hit in $1 enemy engages; used a defensive, potion or boots in $2.',
+  ],
+  [
+    /^Reagiu \(defensiva, poção ou bota\) em (\d+) dos (\d+) engages inimigos em que foi atingido\.$/,
+    'Reacted (defensive, potion or boots) in $1 of the $2 enemy engages they were hit in.',
+  ],
+  [
+    /^(\S+) \((.+)\) ficou pronta e parada por trechos de 8 s ou mais (enquanto os aliados tomavam muito dano|em contato com o inimigo): (\d+) s no total \(maior (\d+) s, aos (\d+:\d+)\)\.$/,
+    (m, tr) =>
+      `${m[1]} (${tr(m[2] as string)}) sat ready and unused for stretches of 8 s or more ${m[3]?.startsWith('enquanto') ? 'while the allies took heavy damage' : 'in contact with the enemy'}: ${m[4]} s in total (longest ${m[5]} s, at ${m[6]}).`,
+  ],
+  [
+    /^(\S+) \((.+)\): ([\d,]+) usos\/min; (o outro|os outros (\d+)) com (.+): ([\d,]+)\/min\.$/,
+    (m, tr) =>
+      `${m[1]} (${tr(m[2] as string)}): ${n(num(m[3] as string), 'use')}/min; ${m[5] ? `the other ${m[5]}` : 'the other one'} with ${m[6] === 'a mesma arma' ? 'the same weapon' : tr(m[6] as string)}: ${num(m[7] as string)}/min.`,
+  ],
+  [
+    /^(\d+)% da cura foi overheal: muita cura caiu em quem já estava cheio\.$/,
+    '$1% of the healing was overheal: a lot of it landed on players already at full health.',
+  ],
+  [
+    /^Sem nenhuma skill ou acerto em (\d+) de (\d+) drops e engages em que estava vivo e à vista: pode estar reposicionando, mas vale conferir\.$/,
+    'No skill or hit in $1 of $2 drops and engages they were alive and in view for: may be repositioning, but worth checking.',
+  ],
+  [
+    /^(Cura|Dano|CC) por minuto na luta: (\d+)º de (\d+) (curandeiros|DPS|tanques|suportes)( \(cada arma rende diferente: compare com cuidado\))?\.$/,
+    (m) =>
+      `${METRIC[m[1] as string]} per minute in the fight: ${ordinal(m[2] as string)} of ${m[3]} ${ROLE_GROUP[m[4] as string]}${m[5] ? ' (each weapon yields differently: compare with care)' : ''}.`,
+  ],
+  // "Na luta: poção 2× (3:10) · bota 3×." arrives split on " · " (localizeText): each piece on its own
+  [/^Na luta: (.+?)(\.?)$/, (m, tr) => `In the fight: ${usedThing(m[1] as string, tr)}${m[2]}`],
+  [/^(poção \d+× \(.+\)|nenhuma poção|bota \d+×|capa \d+ ativaç(?:ão|ões))(\.?)$/, (m, tr) => `${usedThing(m[1] as string, tr)}${m[2]}`],
+]
+
+/** "1st", "2nd", "3rd", "11th"… */
+function ordinal(s: string): string {
+  const v = Number(s)
+  const tens = v % 100
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : v % 10 === 1 ? 'st' : v % 10 === 2 ? 'nd' : v % 10 === 3 ? 'rd' : 'th'
+  return `${v}${suffix}`
+}
+
+/** "poção 2× (3:10, 5:22)", "nenhuma poção", "bota 3×", "capa 1 ativação" (breakdown.ts "Na luta"). */
+function usedThing(x: string, tr: (s: string) => string): string {
+  let m = /^poção (\d+)× \((.+)\)$/.exec(x)
+  if (m) return `potion ${m[1]}× (${m[2]})`
+  m = /^bota (\d+)×$/.exec(x)
+  if (m) return `boots ${m[1]}×`
+  m = /^capa (\d+) ativaç(?:ão|ões)$/.exec(x)
+  if (m) return `cape ${n(m[1] as string, 'activation')}`
+  return tr(x)
+}

@@ -49,36 +49,51 @@ export function translator(lang: Lang): (text: string, vars?: Record<string, str
   return (text, vars) => t(lang, text, vars)
 }
 
-/** Separators the analysis joins a sentence's parts with: each part is translated on its own. */
-const PARTS = /( · |; |: (?=[a-zà-ú]))/
+/** Separators the analysis joins a sentence's parts with, outermost first: each part is translated on its own. */
+const LEVELS = [' · ', '; ', ': ']
 
 /**
- * A sentence the analysis wrote (stored in Portuguese in the report): the whole text if the dictionary has
- * it, else each part (split on " · ", "; "…), each by the dictionary or a pattern. A part nothing matches
- * stays as it was.
+ * A sentence the analysis wrote (stored in Portuguese in the report): the whole text if the analysis'
+ * dictionary has it or a pattern matches it, else each part (split on " · ", then "; ", then ": "), the
+ * same way. A part nothing matches stays as it was. Only the analysis' dictionary is used here: a stored
+ * report also holds values the page compares (statuses, kinds), never touched by the site's texts.
  */
 export function localizeText(lang: Lang, text: string): string {
   if (lang === 'pt' || !text) return text
-  const whole = EN[text]
+  return piece(text, 0)
+}
+
+function piece(text: string, level: number): string {
+  const whole = ANALYSIS[text]
   if (whole != null) return whole
+  // the outermost separator first: a pattern never spans " · " (a sentence's independent parts)
+  if (level === 0 && text.includes(LEVELS[0] as string))
+    return text
+      .split(LEVELS[0] as string)
+      .map((p) => piece(p, 1))
+      .join(LEVELS[0] as string)
   const one = pattern(text)
   if (one != null) return one
-  if (!PARTS.test(text)) return text
+  for (let l = Math.max(level, 1); l < LEVELS.length; l++) {
+    const sep = LEVELS[l] as string
+    if (text.includes(sep))
+      return text
+        .split(sep)
+        .map((p) => piece(p, l + 1))
+        .join(sep)
+  }
   return text
-    .split(PARTS)
-    .map((part, i) => (i % 2 === 1 ? part : (EN[part] ?? pattern(part) ?? part)))
-    .join('')
 }
 
 function pattern(text: string): string | null {
   for (const [re, to] of ANALYSIS_PATTERNS) {
     const m = re.exec(text)
-    if (m) return typeof to === 'string' ? text.replace(re, to) : to(m, (s) => localizeText('en', s))
+    if (m) return typeof to === 'string' ? text.replace(re, to) : to(m, (s) => piece(s, 0))
   }
   return null
 }
 
-/** Keys of report objects whose strings are names (players, guilds, spells' ids…), never translated. */
+/** Keys of report objects whose strings are names (players, guilds, spells' ids…) or compared values, never translated. */
 const KEEP = new Set([
   'name',
   'guild',
@@ -102,6 +117,11 @@ const KEEP = new Set([
   'recorders',
   'weapon',
   'clusterName',
+  // images (the zone's minimap as a data URI)
+  'src',
+  // values the page compares, in Portuguese: the weapon roles ("Cura", "Tanque / engage"); shown translated
+  'role',
+  'weaponRole',
 ])
 
 /**
