@@ -350,4 +350,5 @@ export const WEB: Record<string, string> = {
   'Relatório não encontrado.': 'Report not found.',
   '{title} (visão de {side})': "{title} ({side}'s view)",
   'Relatório da sessão': 'Session report',
+  '(notas da versão em português)': '(release notes in Portuguese)',
 }

@@ -12,3 +12,8 @@ export function translator(lang: Lang): (text: string, vars?: Record<string, str
     return vars ? s.replace(/\{(\w+)\}/g, (all, k: string) => (k in vars ? String(vars[k]) : all)) : s
   }
 }
+
+/** A guild's name as shown: the stored "(sem guilda)" (players with no guild) in the reader's language. */
+export function guildLabel(name: string, lang: Lang): string {
+  return name === '(sem guilda)' ? translator(lang)('(sem guilda)') : name
+}

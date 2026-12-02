@@ -267,7 +267,7 @@ function Guilds({ s, t }: { s: PublicBattleSummary; t: T }) {
       head={[t('Guilda'), t('Jogadores'), t('Abates'), t('Mortes')]}
       rows={s.guilds.slice(0, 6).map((g) => ({
         key: g.name,
-        cells: [clip(g.name, 30), g.players, g.kills, g.deaths],
+        cells: [clip(g.name === '(sem guilda)' ? t('(sem guilda)') : g.name, 30), g.players, g.kills, g.deaths],
         colors: [undefined, C.blue, C.good, C.bad],
       }))}
     />
