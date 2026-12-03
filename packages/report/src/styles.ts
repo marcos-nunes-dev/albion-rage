@@ -600,6 +600,15 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .team-label,.kpi-label,.ps-label,.label,th,.versus-table thead th,.grid-table th,.role-label{font-weight:500;font-size:12px;color:var(--text-3)}
 .tab{font-weight:500;font-size:13.5px}
 .tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
+/* the tabs as a bar of buttons: easy to spot under the fight header, the open one filled */
+.tabs{gap:4px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 6px 18px -12px rgb(0 0 0 / .6);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:0;border-radius:8px;font-weight:600;font-size:14.5px;color:var(--text-2);transition:background .15s,color .15s}
+.tab:hover{background:var(--surface-2);color:var(--text)}
+.tab[aria-selected="true"]{background:var(--text);color:var(--bg);box-shadow:0 1px 0 rgb(255 255 255 / .06) inset}
+.tab-count{margin:0;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-2);font-size:12px;font-weight:600;line-height:18px}
+.tab[aria-selected="true"] .tab-count{background:color-mix(in srgb,var(--bg) 14%,transparent);color:var(--bg)}
+.tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .topbar{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(20px);border-bottom-color:var(--grid)}
 .search input{border-radius:8px;border-color:var(--grid)}
 .search input:focus{border-color:rgb(255 255 255 / .25);box-shadow:none}
