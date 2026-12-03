@@ -234,6 +234,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   <div class="tb-actions">
     ${options.share?.ai ? aiMenu(options.share.ai, side?.label) : ''}
     ${options.share ? `<button class="tb-btn" type="button" data-share-copy title="${L('Copia o endereço do que está na tela: a aba, ou o jogador aberto')}">${hicon('link')}<span class="tb-label">${L('Copiar link')}</span></button>` : ''}
+    ${options.links?.length ? langSwitch() : ''}
     <button class="tb-btn tb-icon theme-toggle" type="button" aria-label="${L('Alternar tema claro/escuro')}" title="${L('Tema claro/escuro')}">${hicon('sun', 'i-sun')}${hicon('moon', 'i-moon')}</button>
   </div>
 </header>
@@ -264,6 +265,20 @@ const HEADER_ICONS: Record<string, string> = {
 }
 const hicon = (name: string, cls = '') =>
   `<svg class="hico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HEADER_ICONS[name] ?? ''}</svg>`
+
+/** PT | EN, as in the site's header: on the site only (a saved report has its language built in). */
+const langSwitch = () =>
+  `<div class="lang-switch" role="group" aria-label="${lang === 'en' ? 'Language' : 'Idioma'}">${(
+    [
+      ['pt', 'PT', 'Português', 'pt-BR'],
+      ['en', 'EN', 'English', 'en'],
+    ] as const
+  )
+    .map(
+      ([code, label, title, tag]) =>
+        `<button type="button" data-lang="${code}" title="${title}" lang="${tag}" aria-pressed="${code === lang}">${label}</button>`,
+    )
+    .join('')}</div>`
 
 const finder = () => `<div class="finder" role="search">
     <label class="search">${icon('search')}<input type="search" placeholder="${L('Buscar jogador')}" aria-label="${L('Buscar jogador')}" autocomplete="off" spellcheck="false"><span class="finder-count" aria-live="polite"></span><kbd>/</kbd></label>

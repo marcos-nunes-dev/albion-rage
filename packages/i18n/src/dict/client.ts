@@ -524,6 +524,10 @@ export const CLIENT: Record<string, string> = {
   'Quem do nosso lado pressionou este curador. Quanto mais dano nele, menos ele cura os outros.':
     'Who on our side pressured this healer. The more damage on them, the less they heal the others.',
   'Quem bateu nele': 'Who hit them',
+  'sem jogador (mobs)': 'no player (mobs)',
+  'Quem bateu nele e quanto do dano que ele recebeu veio de cada um.': 'Who hit them, and how much of the damage they took came from each.',
+  'Todo o dano que o inimigo recebeu na luta, visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.':
+    'All the damage the enemy took in the fight, as the recorders saw it. Hover the number to see who hit them and how much came from each.',
   'cura vista ': 'healing seen ',
   'curado de volta': 'healed back',
   'Quase-abates': 'Near kills',
