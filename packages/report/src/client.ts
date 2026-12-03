@@ -2038,7 +2038,12 @@ export const CLIENT_JS = String.raw`
       + '<div class="brawl-kpis">'
       + ('<div class="kpi"><span class="kpi-label">' + L('Alvos ao mesmo tempo') + '</span><b>') + (x.focus ? x.focus.targets.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : '—') + ('</b><span class="kpi-sub">' + L('inimigos dividindo o dano, por trecho de 5 s'))
         // the number means little without the group's size: 9 targets for 56 is a focus, for 10 a spread
-        + (x.focus && x.focus.targets ? '<br>' + L('1 alvo para cada {n} do grupo que bateu', { n: Math.max(1, Math.round(hitters / x.focus.targets)) }) : '') + '</span></div>'
+        + (x.focus && x.focus.targets
+          ? '<br>' + (hitters / x.focus.targets < 1.5
+            // about one target each: the damage is spread, the healing wins
+            ? '<span class="t-warn">' + L('quase um alvo por jogador: dano espalhado') + '</span>'
+            : L('1 alvo para cada {n} do grupo que bateu', { n: Math.round(hitters / x.focus.targets) }))
+          : '') + '</span></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('No alvo principal') + '</span><b>') + (x.focus ? pctTxt(x.focus.top) : '—') + ('</b><span class="kpi-sub">' + L('do dano de cada trecho no inimigo mais batido') + '</span></div>')
       + ('<div class="kpi kpi-wide"><span class="kpi-label">' + L('Dano por armadura')) + tip(BRAWL_TIPS.armor) + '</span>' + armorBar + '</div></div>'
       + ('<h3 class="brawl-sub">' + L('Alvos mais batidos')) + tip(BRAWL_TIPS.targets) + '</h3>'
