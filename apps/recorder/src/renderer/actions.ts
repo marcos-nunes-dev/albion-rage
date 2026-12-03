@@ -63,7 +63,32 @@ function probeNow(k: ActionKit): void {
     })
 }
 
+/** A local task (no server): runs even while run() is busy, its error shown like run()'s. */
+async function local(k: ActionKit, task: () => Promise<unknown>): Promise<void> {
+  try {
+    await task()
+  } catch (e) {
+    k.ui.error = (e as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+    k.render()
+  }
+}
+
+/** Reads the space the recordings use (walks the folder in the main process). */
+export function loadUsage(k: ActionKit): void {
+  void k.api
+    .storageUsage()
+    .then((u) => {
+      k.ui.storage.usage = u
+      k.render()
+    })
+    .catch(() => {})
+}
+
 export const ACTIONS: Record<string, Handler> = {
+  // local settings: not through run(), which drops a click while a server call (the fight scan) runs
+  'dir-choose': (_el, _s, k) => void local(k, () => k.api.chooseRecordingsDir()),
+  'dir-reset': (_el, _s, k) => void local(k, () => k.api.resetRecordingsDir()),
+  relaunch: (_el, _s, k) => void local(k, () => k.api.relaunch()),
   'checkup-open': (_el, _s, k) => {
     const c = k.ui.checkup
     c.open = true
@@ -114,6 +139,7 @@ export const ACTIONS: Record<string, Handler> = {
         k.ui.catalog = c
         k.render()
       })
+    if (k.ui.page === 'recordings') loadUsage(k)
     // coming from "Esqueceu de abrir a sessão?": the fights are listed without one more click
     if (k.ui.page === 'recordings' && !k.ui.past.fights && !k.ui.past.loading) ACTIONS['past-scan']?.(el, _s, k)
     else k.render()

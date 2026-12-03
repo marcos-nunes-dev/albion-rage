@@ -1,7 +1,7 @@
 // Electron entry: one window (hides to the tray: closing it keeps recording), IPC for the window,
 // and the AppController doing the work.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BRAND } from '@ang/brand'
@@ -118,6 +118,16 @@ const openSafe = async (url: string): Promise<void> => {
     // not a URL: ignored
   }
 }
+/** A folder the app can write recordings to (created if missing). */
+const writableDir = (dir: string): boolean => {
+  try {
+    mkdirSync(dir, { recursive: true })
+    accessSync(dir, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
 const joinLinkIn = (argv: string[]) => argv.find((a) => a.startsWith(`${PROTOCOL}://`)) ?? null
 
 // Development only: several app instances side by side (one per test player).
@@ -165,10 +175,18 @@ app.whenReady().then(async () => {
     },
     onChange: () => window?.webContents.send('state', controller.state()),
   })
+  // the player's folder (Gravações page) when it is still writable (a removed USB drive falls back)
+  const defaultRecordingsDir = join(app.getPath('documents'), BRAND.name)
+  const chosenDir = settings.settings.recordingsDir
+  const devDir = !app.isPackaged ? process.env.ANG_RECORDINGS_DIR : undefined
+  const chosenOk = !!chosenDir && writableDir(chosenDir)
+  const recordingsDir = devDir || (chosenOk && chosenDir ? chosenDir : defaultRecordingsDir)
   controller = new AppController({
     gd,
     settings,
-    recordingsDir: (!app.isPackaged && process.env.ANG_RECORDINGS_DIR) || join(app.getPath('documents'), BRAND.name),
+    recordingsDir,
+    defaultRecordingsDir,
+    unavailableDir: !devDir && chosenDir && !chosenOk ? chosenDir : null,
     helper: helperCommand(resources, repoRoot),
     appVersion: APP_VERSION,
     comps,
@@ -313,6 +331,25 @@ app.whenReady().then(async () => {
     installNpcap({ tmpDir: app.getPath('temp'), openPath: (file) => shell.openPath(file), openExternal: (url) => openSafe(url) }),
   )
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
+  ipcMain.handle('storageUsage', () => controller.storageUsage())
+  ipcMain.handle('setKeepDays', (_e, days: number) => controller.setKeepDays(days))
+  ipcMain.handle('chooseRecordingsDir', async () => {
+    const picked = await dialog.showOpenDialog({
+      title: 'Pasta das gravações',
+      defaultPath: recordingsDir,
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    const dir = picked.filePaths[0]
+    if (picked.canceled || !dir) return null
+    if (!writableDir(dir)) throw new Error('O app não consegue gravar nessa pasta: escolha outra.')
+    controller.setRecordingsDir(dir === defaultRecordingsDir ? null : dir)
+    return dir
+  })
+  ipcMain.handle('resetRecordingsDir', () => controller.setRecordingsDir(null))
+  ipcMain.handle('relaunch', () => {
+    app.relaunch()
+    app.quit()
+  })
   controller.onState((state) => window?.webContents.send('state', state))
 
   // Save the recording before leaving (tray "Sair", system shutdown…).

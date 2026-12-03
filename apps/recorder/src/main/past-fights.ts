@@ -4,14 +4,15 @@
 // not allied, and player deaths, close in time), so the player can pick one and send it with a session
 // opened after the fact (controller.ts sendPastFight).
 //
-// A cheap local filter, looser than the site's rule (public-battle.ts: 4+ fighters each side, 2+ deaths):
-// one recorder sees only part of a big fight. The server still decides what becomes a public battle.
+// The same rule as the site's (public-battle.ts: 4+ fighters on EACH side, 2+ deaths): a gank, a lone
+// death in the open world or a mist duel is not listed. The server still decides what becomes public.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
 import { parseSegment, type RecordingSegment } from '@ang/albion'
+import { MIN_DEATHS, MIN_FIGHTERS_PER_SIDE } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { PastFight } from '../shared/api'
 import { readPending } from './uploads'
@@ -34,7 +35,8 @@ export function findFights(segments: RecordingSegment[], files: string[] = []): 
   const recorder = segments.find((s) => s.meta.recorder?.name)?.meta.recorder?.name ?? null
   const byId = new Map<number, Player>()
   const byName = new Map<string, Player>()
-  const points: { t: number; names: string[]; death?: { victim: string; killer: string } }[] = []
+  /** A hit between two players of sides that are not allied, or a death. */
+  const points: { t: number; names: string[]; hit?: boolean; death?: { victim: string; killer: string } }[] = []
   // one pass in time order: who each object is, then the hits between players and the deaths
   for (const seg of segments)
     for (const e of seg.events) {
@@ -45,7 +47,7 @@ export function findFights(segments: RecordingSegment[], files: string[] = []): 
       } else if (e.type === 'health' && e.change < 0) {
         const a = byId.get(e.causer)
         const b = byId.get(e.target)
-        if (a && b && a.name !== b.name && !allied(a, b)) points.push({ t: e.ts, names: [a.name, b.name] })
+        if (a && b && a.name !== b.name && !allied(a, b)) points.push({ t: e.ts, names: [a.name, b.name], hit: true })
       } else if (e.type === 'death' && e.victimName) {
         const names = [e.victimName, ...(e.killerName ? [e.killerName] : [])]
         for (const [name, guild] of [
@@ -72,10 +74,14 @@ export function findFights(segments: RecordingSegment[], files: string[] = []): 
   const out: Omit<PastFight, 'folder' | 'sent' | 'clusterName'>[] = []
   for (const g of groups) {
     const deaths = g.filter((p) => p.death)
-    const hits = g.length - deaths.length
     const names = new Set(g.flatMap((p) => p.names))
-    // a fight: someone died with 4+ players involved, or a real exchange of damage between 6+
-    if (!((deaths.length >= 1 && names.size >= 4) || (hits >= 40 && names.size >= 6))) continue
+    // fighters: players who dealt or took damage from the other side, counted per side
+    const fighters = new Set(g.filter((p) => p.hit).flatMap((p) => p.names))
+    let mine = 0
+    for (const n of fighters) if (ours(byName.get(n))) mine++
+    const theirs = fighters.size - mine
+    const sidesOk = me ? mine >= MIN_FIGHTERS_PER_SIDE && theirs >= MIN_FIGHTERS_PER_SIDE : fighters.size >= 2 * MIN_FIGHTERS_PER_SIDE
+    if (!sidesOk || deaths.length < MIN_DEATHS) continue
     // the margin stays inside the fight's own map (its segment)
     const seg = segOf((g[0] as (typeof g)[number]).t)
     const from = Math.max(seg?.meta.start ?? 0, (g[0] as (typeof g)[number]).t - MARGIN_MS)

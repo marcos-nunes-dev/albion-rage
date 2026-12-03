@@ -117,6 +117,9 @@ const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' 
   return { status: 'recording', helper: 'capturing', error: null, character: char }
 }
 
+let keepDays = 7
+let recordingsDir: string | null = null
+
 const state = (): AppState => {
   const roles = session ? rolesOf(session, me) : []
   const caller = roles.includes('caller')
@@ -166,11 +169,12 @@ const state = (): AppState => {
       savedSegments: 0,
       keyHook: true,
     },
-    settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9' },
+    settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9', keepDays, recordingsDir },
     comps,
     lastSignal,
     reportSession: session ? session.id : null,
     checkupSeen: view !== 'first',
+    storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
   }
 }
 const emit = () => {
@@ -294,6 +298,22 @@ const api: RecorderApi = {
     return 'installer'
   },
   setCheckupSeen: async () => {},
+  storageUsage: async () => ({ bytes: 523_400_000, days: 5 }),
+  setKeepDays: async (days) => {
+    keepDays = days
+    emit()
+    return { files: days && days < 7 ? 41 : 0, bytes: days && days < 7 ? 180_000_000 : 0 }
+  },
+  chooseRecordingsDir: async () => {
+    recordingsDir = 'D:\\Gravacoes Albion'
+    emit()
+    return recordingsDir
+  },
+  resetRecordingsDir: async () => {
+    recordingsDir = null
+    emit()
+  },
+  relaunch: async () => console.log('[reiniciar]'),
   installUpdate: async () => {
     for (let p = 0; p <= 100; p += 20) {
       progress = p

@@ -38,7 +38,49 @@ export function recordingsPage(c: Ctx): string {
     )}
     ${youCard(c)}
     ${pastCard(c)}
+    ${storageCard(c)}
   </div>`
+}
+
+const KEEP_OPTIONS: [number, string][] = [
+  [3, '3 dias'],
+  [7, '7 dias (padrão)'],
+  [14, '14 dias'],
+  [30, '30 dias'],
+  [0, 'Sempre (nunca apagar)'],
+]
+
+const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(bytes / 1e6)} MB`)
+
+/** Where the recordings go and how long they stay (main/retention.ts). */
+function storageCard({ s, ui }: Ctx): string {
+  const chosen = s.settings.recordingsDir ?? s.storage.defaultDir
+  const lost = s.storage.unavailable
+  const restart = !lost && chosen !== s.storage.dir
+  const usage = ui.storage.usage
+  const keep = s.settings.keepDays
+  return card(
+    `${facts([
+      ['Pasta', `<span class="mono small">${esc(s.storage.dir)}</span>`],
+      ['Espaço usado', usage ? `${size(usage.bytes)} · ${usage.days} ${usage.days === 1 ? 'dia' : 'dias'}` : '…'],
+    ])}
+    ${when(lost, () => hint(`A pasta escolhida (<span class="mono">${esc(lost)}</span>) não estava disponível quando o app abriu (disco desconectado?): gravando na pasta padrão. Conecte o disco e reinicie o app, ou escolha outra pasta.`, 'warn'))}
+    ${when(restart, () => `${hint(`A nova pasta (<span class="mono">${esc(chosen)}</span>) passa a valer quando o app reiniciar. As gravações antigas continuam na pasta atual.`, 'warn')}<div class="actions">${button({ act: 'relaunch', label: 'Reiniciar agora', icon: 'refresh', variant: 'primary', small: true })}</div>`)}
+    <div class="actions">
+      ${button({ act: 'dir-choose', label: 'Trocar pasta', icon: 'folder', small: true })}
+      ${when(s.settings.recordingsDir, () => button({ act: 'dir-reset', label: 'Usar a pasta padrão', variant: 'subtle', small: true }))}
+    </div>
+    <label class="field"><span>Guardar gravações por</span>
+      <select name="keep-days">${KEEP_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === keep ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    </label>
+    ${hint(
+      keep
+        ? 'Depois desse prazo o app apaga sozinho as gravações deste PC. O que ainda não subiu para o servidor nunca é apagado. A captura bruta (<span class="mono">captura-*.pcap</span>, a maior parte do espaço) fica no máximo 2 dias.'
+        : 'Nada é apagado: a pasta cresce uns 100 MB por dia de jogo.',
+    )}
+    ${when(keep > 0 && keep < 7, () => hint('Com menos de 7 dias, uma luta esquecida sem sessão pode sumir antes de você enviar (o servidor aceita até 7 dias).', 'warn'))}`,
+    { eyebrow: 'Neste PC', title: 'Pasta e limpeza', cls: 'enter' },
+  )
 }
 
 const day = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
