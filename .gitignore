@@ -24,3 +24,4 @@ recorder-py/.build
 *.pcap
 *.pcapng
 .next/
+recorder-py/dist-diagnose
