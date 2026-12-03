@@ -1,5 +1,6 @@
 // Small helpers shared by the analysis modules.
 import { median, type Vec2 } from '@ang/albion'
+import type { SpellShape } from '@ang/game-data'
 import type { Hit, World } from './world'
 
 /**
@@ -58,4 +59,32 @@ export function damages(world: World, spell: string): boolean {
   if (names.has(spell)) return true
   for (const n of names) if (inFamily(n, spell)) return true
   return false
+}
+
+/**
+ * Where a skill's area was (see DropUse.at): its shape, the aim (cursor) and the caster's position.
+ * `dash`: a jump or dash moves the caster up to this far toward the aim before its area lands, so an
+ * area "around the caster" is around where they landed (Aftershock: a 10 m leap, then 4 m around).
+ */
+export function areaCenter(shape: SpellShape | null, aim: Vec2 | null, from: Vec2 | null, dash = 0): Vec2 | null {
+  if (!aim) return from && shape?.kind === 'circle' && shape.atCaster ? from : null
+  if (!shape) return aim
+  if (shape.kind === 'circle') return shape.atCaster && from ? landing(from, aim, dash) : aim
+  if (!from) return aim
+  const dx = aim[0] - from[0]
+  const dy = aim[1] - from[1]
+  const len = Math.hypot(dx, dy)
+  if (len < 0.1) return from
+  const along = shape.offset + (shape.kind === 'cone' ? (shape.inner + shape.radius) / 2 : shape.length / 2)
+  return [from[0] + (dx / len) * along, from[1] + (dy / len) * along]
+}
+
+/** Where a dash of up to `dash` m from `from` toward `aim` ends (no dash: where it started). */
+function landing(from: Vec2, aim: Vec2, dash: number): Vec2 {
+  const dx = aim[0] - from[0]
+  const dy = aim[1] - from[1]
+  const len = Math.hypot(dx, dy)
+  if (dash <= 0 || len < 0.1) return from
+  const k = Math.min(len, dash) / len
+  return [from[0] + dx * k, from[1] + dy * k]
 }

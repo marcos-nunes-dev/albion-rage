@@ -76,14 +76,22 @@ const SYNC_SPREAD_M = 12
 const DROP_BEFORE_MS = 1000
 const DROP_AFTER_MS = 3000
 /**
- * With a count, most of the damage lands in the synced drops, far beyond the share of time they take
- * (calibrated on real fights: Kite comps 85-89% of the damage in 36-42% of the time; brawls 25-49% in 18-28%).
+ * With a count, most of the damage lands in the synced drops, and the damage per second inside them is
+ * far above the one outside ("contrast"). Calibrated on 9 labelled fights (2026-12): Kite comps 57-89% of
+ * the damage in 25-44% of the time (contrast 2.6-11); brawls 22-32% in 21-25% (contrast 0.8-1.8). A Kite
+ * that drops very often fills half the fight with drops: the old rule (damage share / time share >= 1.9)
+ * could not reach its threshold there and read two Kite fights as brawls.
  */
-const COUNT_SHARE_FIGHT = 0.6
-const COUNT_LIFT = 1.9
-/** A brawl: little of the damage in drops, or no more than the time they take. */
+const COUNT_SHARE_FIGHT = 0.55
+const COUNT_CONTRAST = 2.5
+/**
+ * A brawl: little of the damage in drops, no contrast, or "drops" that fill most of the fight (hitting
+ * all the time, not on a call: a brawl with 86% of the damage in bursts that took 60% of the time).
+ */
 const BRAWL_SHARE_FIGHT = 0.35
-const BRAWL_LIFT = 1.8
+const BRAWL_CONTRAST = 2
+const COUNT_MAX_TIME = 0.5
+const BRAWL_MIN_TIME = 0.55
 /** Too little to tell. */
 const MIN_DEALERS = 3
 /** A guild decides its own style (in a mixed fight) only with this share of the side's damage. */
@@ -100,6 +108,19 @@ const DEATH_MS = 15_000
 const armorOf = (p: Player): Armor | null => {
   const chest = p.equipment[3]?.base ?? ''
   return chest.includes('CLOTH') ? 'cloth' : chest.includes('LEATHER') ? 'leather' : chest.includes('PLATE') ? 'plate' : null
+}
+
+/**
+ * A side (or a guild) read from where its damage went: `share` of it inside the synced drops, which took
+ * `timeShare` of the fighting time. Null: in between (the bigger half decides, flagged as close).
+ */
+export function readStyle(share: number, timeShare: number): 'count' | 'brawl' | null {
+  // damage per second inside the synced drops over the one outside them
+  const contrast =
+    timeShare <= 0 ? 0 : timeShare >= 1 || share >= 1 ? Number.POSITIVE_INFINITY : share / timeShare / ((1 - share) / (1 - timeShare))
+  if (share >= COUNT_SHARE_FIGHT && contrast >= COUNT_CONTRAST && timeShare <= COUNT_MAX_TIME) return 'count'
+  if (share < BRAWL_SHARE_FIGHT || contrast < BRAWL_CONTRAST || timeShare > BRAWL_MIN_TIME) return 'brawl'
+  return null
 }
 
 export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluation[]): StyleReport {
@@ -145,24 +166,18 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const dropDamage = new Map<string, number>()
   for (const x of ourHits) if (inDrop(x.t)) dropDamage.set(x.ally, (dropDamage.get(x.ally) ?? 0) + x.damage)
   // Share of the fighting time the synced drops take: a long brawl has bursts of 4 by chance too, so what
-  // tells a count is the damage piling into the drops beyond the time they take ("lift").
+  // tells a count is the damage piling into the drops beyond the time they take (readStyle).
   const fightMs = fight.reduce((n, [a, b]) => n + b - a, 0)
   let dropMs = 0
   for (const [a, b] of fight) for (let t = a; t < b; t += 250) if (inDrop(t)) dropMs += Math.min(250, b - t)
   const timeShare = fightMs ? Math.min(1, dropMs / fightMs) : 0
-  const lift = (share: number) => (timeShare > 0 ? share / timeShare : 0)
 
   // ---- the fight first, by the whole side's damage: does it pile into the synced drops beyond the time they take?
   const total = dealers.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
   const dropTotal = (list: Player[]) => list.reduce((n, p) => n + (dropDamage.get(p.name) ?? 0), 0)
   const damageTotal = (list: Player[]) => list.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
   const dropShare = total ? dropTotal(dealers) / total : 0
-  const reads = (share: number): 'count' | 'brawl' | null =>
-    share >= COUNT_SHARE_FIGHT && lift(share) >= COUNT_LIFT
-      ? 'count'
-      : share < BRAWL_SHARE_FIGHT || lift(share) < BRAWL_LIFT
-        ? 'brawl'
-        : null
+  const reads = (share: number) => readStyle(share, timeShare)
   const weak = dealers.length < MIN_DEALERS || total < MIN_DAMAGE
   // A big fight can be both: a guild dropping on a count next to a guild brawling. Each guild that really
   // fought (enough dealers, enough damage, a real share of the side's) is read on its own, with the same

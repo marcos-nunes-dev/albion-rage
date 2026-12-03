@@ -7,7 +7,7 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
-import { between, firstAt, inFamily, middle } from './util'
+import { areaCenter, between, firstAt, inFamily, middle } from './util'
 import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
@@ -22,6 +22,8 @@ export interface EnemyAttack {
     victims: string[]
     aim: Vec2 | null
     from: Vec2 | null
+    /** Where its area landed (areaCenter: a leap's area is where the caster landed). */
+    at?: Vec2 | null
   }[]
   /** Damage on our players per enemy, most first. */
   byEnemy: { player: Player; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
@@ -183,6 +185,7 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     }
     e.aim = aim
     e.from = castOrigin(world, gd, e.player.name, e.spell, e.t, aim)
+    e.at = areaCenter(gd.spellShape(e.spell), aim, e.from, gd.spellReach(e.spell)?.dash ?? 0)
     e.allies = e.targets.size
     e.victims = [...e.targets]
   }

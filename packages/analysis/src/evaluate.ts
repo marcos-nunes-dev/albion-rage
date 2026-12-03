@@ -7,7 +7,7 @@
 // saw them, so we cannot tell) | anchor.
 
 import { median, type Vec2 } from '@ang/albion'
-import type { GameData, SpellShape } from '@ang/game-data'
+import type { GameData } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
@@ -15,7 +15,10 @@ import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
-import { between, damages, inFamily } from './util'
+import { areaCenter, between, damages, inFamily } from './util'
+
+export { areaCenter }
+
 import { weaponRole } from './weapon-roles'
 import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
 
@@ -941,20 +944,6 @@ function dropCombos(burst: Burst, world: World, sequence: DropUse[]): Map<string
   return out
 }
 
-/** Where a skill's area was (see DropUse.at): its shape, the aim (cursor) and the caster's position. */
-export function areaCenter(shape: SpellShape | null, aim: Vec2 | null, from: Vec2 | null): Vec2 | null {
-  if (!aim) return from && shape?.kind === 'circle' && shape.atCaster ? from : null
-  if (!shape) return aim
-  if (shape.kind === 'circle') return shape.atCaster && from ? from : aim
-  if (!from) return aim
-  const dx = aim[0] - from[0]
-  const dy = aim[1] - from[1]
-  const len = Math.hypot(dx, dy)
-  if (len < 0.1) return from
-  const along = shape.offset + (shape.kind === 'cone' ? (shape.inner + shape.radius) / 2 : shape.length / 2)
-  return [from[0] + (dx / len) * along, from[1] + (dy / len) * along]
-}
-
 /** A use's hits count this long after its cast (channels like Arrow Rain keep hitting). */
 const SEQUENCE_HIT_MS = 4000
 
@@ -993,7 +982,7 @@ function dropSequence(burst: Burst, world: World, gd: GameData): DropUse[] {
         at: null as Vec2 | null,
       }
     })
-    .map((x) => Object.assign(x, { at: areaCenter(gd.spellShape(x.spell), x.aim, x.from) }))
+    .map((x) => Object.assign(x, { at: areaCenter(gd.spellShape(x.spell), x.aim, x.from, gd.spellReach(x.spell)?.dash ?? 0) }))
     .sort((p, q) => (p.effectT ?? p.castT) - (q.effectT ?? q.castT))
 }
 

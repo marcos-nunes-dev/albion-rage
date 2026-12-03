@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, fightStyles, mergeSegments, type PhaseEvaluation, parseComp, type World } from '../src'
+import { buildWorld, fightStyles, mergeSegments, type PhaseEvaluation, parseComp, readStyle, type World } from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -348,5 +348,26 @@ describe('fight styles', () => {
     expect(b.ccByFoe.filter((r) => r[2] === silence).map((r) => b.foes[r[1] as number])).toEqual(['E1'])
     expect(b.defensives.filter((d) => d[1] === 0).reduce((n, d) => n + (d[3] as number), 0)).toBe(1)
     expect(b.defensives.filter((d) => d[1] === 1).reduce((n, d) => n + (d[3] as number), 0)).toBe(1)
+  })
+})
+
+describe('reading the style from where the damage went', () => {
+  // [damage share in the synced drops, time share they took, the comp the caller chose] on real fights (2026-12)
+  const fights: [string, number, number, 'count' | 'brawl'][] = [
+    ['Kite, dropping very often (read as brawl before)', 0.74, 0.44, 'count'],
+    ['Kite (read as brawl before)', 0.57, 0.34, 'count'],
+    ['Kite', 0.69, 0.25, 'count'],
+    ['Kite', 0.85, 0.36, 'count'],
+    ['Kite', 0.89, 0.42, 'count'],
+    ['Brawl / dive', 0.32, 0.21, 'brawl'],
+    ['Brawl / dive', 0.22, 0.25, 'brawl'],
+    ['Brawl / dive: bursts all the time, 60% of the fight', 0.86, 0.6, 'brawl'],
+  ]
+  for (const [what, share, time, style] of fights)
+    it(`${what}: ${style}`, () => {
+      expect(readStyle(share, time)).toBe(style)
+    })
+  it('in between: undecided (the bigger half decides, flagged close)', () => {
+    expect(readStyle(0.5, 0.25)).toBeNull()
   })
 })
