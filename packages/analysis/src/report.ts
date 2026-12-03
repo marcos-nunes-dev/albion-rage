@@ -606,6 +606,11 @@ export interface BattleSeries {
   seen: Record<string, number[]>
   /** Per side: [slice, purges, cleanses]. */
   sides: { ours: number[][]; theirs: number[][] }
+  /**
+   * Who hit each enemy: `rows[enemy]` = [slice, index in `names`, damage]. What isn't here of their
+   * damageTaken came from no player (mobs).
+   */
+  takenFrom?: { names: string[]; rows: Record<string, number[][]> }
 }
 
 export interface SideStats {
@@ -675,7 +680,48 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
     map.set(slot, row)
   }
   const rows = (m: Map<number, number[]>) => [...m.values()].sort((a, b) => (a[0] as number) - (b[0] as number))
-  return { sliceSeconds: sliceMs / 1000, slices, players, seen, sides: { ours: rows(side.ours), theirs: rows(side.theirs) } }
+  return {
+    sliceSeconds: sliceMs / 1000,
+    slices,
+    players,
+    seen,
+    sides: { ours: rows(side.ours), theirs: rows(side.theirs) },
+    takenFrom: takenFromOf(world, slotOf),
+  }
+}
+
+/** Every damage an enemy took from a player (reflect included, as in damageTaken), per slice and causer. */
+function takenFromOf(world: World, slotOf: (t: number) => number): NonNullable<BattleSeries['takenFrom']> {
+  const names: string[] = []
+  const index = new Map<string, number>()
+  const cells = new Map<string, Map<string, number[]>>()
+  for (const h of world.hits) {
+    if (h.change >= 0 || h.targetEntity?.kind !== 'player' || h.targetEntity.player.friendly) continue
+    if (h.causerEntity?.kind !== 'player') continue
+    const causer = h.causerEntity.player.name
+    let i = index.get(causer)
+    if (i == null) {
+      i = names.length
+      index.set(causer, i)
+      names.push(causer)
+    }
+    const victim = h.targetEntity.player.name
+    const byCell = cells.get(victim) ?? new Map<string, number[]>()
+    cells.set(victim, byCell)
+    const slot = slotOf(h.t)
+    const key = `${slot}|${i}`
+    const cell = byCell.get(key) ?? [slot, i, 0]
+    cell[2] = (cell[2] as number) - h.change
+    byCell.set(key, cell)
+  }
+  const rows: Record<string, number[][]> = {}
+  for (const [victim, byCell] of cells) {
+    rows[victim] = [...byCell.values()]
+      .map((c) => [c[0] as number, c[1] as number, Math.round(c[2] as number)])
+      .filter((c) => c[2])
+      .sort((a, b) => (a[0] as number) - (b[0] as number))
+  }
+  return { names, rows }
 }
 
 /** Our deaths/knockdowns and our kills/knockdowns of enemies, each with who did it. */

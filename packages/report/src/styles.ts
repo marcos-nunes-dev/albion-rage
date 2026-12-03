@@ -495,6 +495,7 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
 .tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
 /* the "who did it" button at the right edge of the first cell: one aligned column in every table */
+.barcell.has-card{cursor:help}
 .with-card{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0}
 .with-card>.who,.with-card>.mono{min-width:0}
 .control-table th .with-card{font-weight:inherit}
@@ -602,6 +603,15 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .team-label,.kpi-label,.ps-label,.label,th,.versus-table thead th,.grid-table th,.role-label{font-weight:500;font-size:12px;color:var(--text-3)}
 .tab{font-weight:500;font-size:13.5px}
 .tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
+/* the tabs as a bar of buttons: easy to spot under the fight header, the open one filled */
+.tabs{gap:4px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 6px 18px -12px rgb(0 0 0 / .6);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:0;border-radius:8px;font-weight:600;font-size:14.5px;color:var(--text-2);transition:background .15s,color .15s}
+.tab:hover{background:var(--surface-2);color:var(--text)}
+.tab[aria-selected="true"]{background:var(--text);color:var(--bg);box-shadow:0 1px 0 rgb(255 255 255 / .06) inset}
+.tab-count{margin:0;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-2);font-size:12px;font-weight:600;line-height:18px}
+.tab[aria-selected="true"] .tab-count{background:color-mix(in srgb,var(--bg) 14%,transparent);color:var(--bg)}
+.tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .topbar{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(20px);border-bottom-color:var(--grid)}
 .search input{border-radius:8px;border-color:var(--grid)}
 .search input:focus{border-color:rgb(255 255 255 / .25);box-shadow:none}
@@ -639,6 +649,12 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .tb-btn:hover{color:var(--text);background:var(--surface-2)}
 .tb-btn:focus-visible,.ai-menu>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tb-icon{width:34px;padding:0;justify-content:center}
+.lang-switch{display:inline-flex;gap:2px;height:34px;padding:3px;border:1px solid var(--line);border-radius:8px}
+.lang-switch button{all:unset;padding:0 9px;border-radius:5px;font:600 12px var(--font-body);letter-spacing:.06em;color:var(--text-3);cursor:pointer;transition:color .15s,background .15s}
+.lang-switch button:hover{color:var(--text)}
+.lang-switch button[aria-pressed="true"]{color:var(--text);background:var(--surface-2);cursor:default}
+.lang-switch button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.lang-switch[data-pending]{opacity:.6;pointer-events:none}
 .tb-btn.copied{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent)}
 :root[data-theme="dark"] .theme-toggle .i-moon,:root[data-theme="light"] .theme-toggle .i-sun{display:none}
 .ai-menu{position:relative}
