@@ -31,10 +31,13 @@ ALBION_PORTS = (5055, 5056, 5058)
 # (fragmentos não-iniciais não têm cabeçalho UDP, então o filtro de porta não os pega).
 # ExitLag leva os pacotes do jogo para os relays dele, sem criptografia, num embrulho próprio
 # (packages/protocol/src/pcap.ts unwrapExitLag): pega pelos três primeiros campos do embrulho.
+# O ExitLag também usa IPv6 para os relays (uma rota por IPv4 e outra por IPv6, ou só IPv6): o BPF
+# não indexa udp[] em IPv6, então lá os campos são lidos a partir do cabeçalho IPv6 (40 + 8 bytes).
 EXITLAG = "udp[12:2] = 0x0501 and udp[16:2] = 0x0502 and udp[20:2] = 0x0503"
+EXITLAG6 = "ip6 and ip6[6] = 17 and ip6[52:2] = 0x0501 and ip6[56:2] = 0x0502 and ip6[60:2] = 0x0503"
 SILENCE_SECONDS = 20
-BPF_FILTER = "(udp and ({})) or (udp and {}) or (ip[6:2] & 0x3fff != 0)".format(
-    " or ".join(f"port {p}" for p in ALBION_PORTS), EXITLAG
+BPF_FILTER = "(udp and ({})) or (udp and {}) or ({}) or (ip[6:2] & 0x3fff != 0)".format(
+    " or ".join(f"port {p}" for p in ALBION_PORTS), EXITLAG, EXITLAG6
 )
 
 

@@ -147,10 +147,9 @@ def main():
     elif total["albion"]:
         say("O jogo está indo DIRETO, sem passar pelo ExitLag (rota desligada, ou o jogo foi aberto antes de ativar).")
         say("O Albion Rage grava normalmente assim.")
-    elif total["x4"]:
-        say("O jogo passa pelo ExitLag (IPv4). O Albion Rage 0.7.0 grava assim: confira a versão do app.")
-    elif total["x6"]:
-        say("O jogo passa pelo ExitLag por IPv6. O Albion Rage ainda não lê esse caminho: mande este arquivo.")
+    elif total["x4"] or total["x6"]:
+        via = " e ".join(v for v, k in (("IPv4", "x4"), ("IPv6", "x6")) if total[k])
+        say(f"O jogo passa pelo ExitLag ({via}). O Albion Rage grava assim desde a versão 0.7.1: confira a versão do app.")
     elif total["photon"]:
         say("O jogo passa por um túnel sem criptografia que o app ainda não conhece: mande este arquivo.")
     else:
