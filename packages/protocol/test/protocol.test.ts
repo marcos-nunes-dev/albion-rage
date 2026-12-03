@@ -132,4 +132,32 @@ describe('ExitLag tunnel', () => {
     // the same connection key whatever route the copy took
     expect(got[0]?.src).toBe(got[1]?.dst)
   })
+
+  it('reads the tunnel over IPv6 too, and drops the IPv4 copy of the same packet', () => {
+    const game = Buffer.alloc(200, 5)
+    const packet = wrap(9, 1, 0xcd, 7, game)
+    const udp = Buffer.alloc(8)
+    udp.writeUInt16BE(60831, 0)
+    udp.writeUInt16BE(50000, 2)
+    udp.writeUInt16BE(8 + packet.length, 4)
+    const ip6 = Buffer.alloc(40)
+    ip6[0] = 0x60
+    ip6.writeUInt16BE(8 + packet.length, 4)
+    ip6[6] = 17
+    const eth = Buffer.alloc(14)
+    eth.writeUInt16BE(0x86dd, 12)
+    const frame = Buffer.concat([eth, ip6, udp, packet])
+    const rec = Buffer.alloc(16)
+    rec.writeUInt32LE(1, 0)
+    rec.writeUInt32LE(frame.length, 8)
+    rec.writeUInt32LE(frame.length, 12)
+    const v4 = new PcapWriter()
+    v4.udp(2000, packet, { ports: [29634, 61744] })
+    const file = Buffer.concat([v4.toBuffer(), rec, frame])
+    const only6 = Buffer.concat([new PcapWriter().toBuffer(), rec, frame])
+    for (const pcap of [only6, file]) {
+      const got = [...readAlbionUdp(pcap)]
+      expect(got.map((d) => [d.srcPort, d.payload.length, d.payload[0]])).toEqual([[5056, 200, 5]])
+    }
+  })
 })
