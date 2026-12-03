@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { between, inFamily } from '../src/util'
+import { areaCenter, between, inFamily } from '../src/util'
 
 describe('spell families', () => {
   it('children are named with _ or #', () => {
@@ -32,5 +32,19 @@ describe('defenses that protect the group', () => {
       true,
     ])
     expect(['CASTBUBBLE', 'IMMUNEAREA', 'LIFESAVIOR', 'SELF_CLEANSE'].map(protectsTeam)).toEqual([false, false, false, false])
+  })
+})
+
+describe('where a skill area lands', () => {
+  const ring = { kind: 'circle' as const, radius: 4, atCaster: true }
+  it('an area around the caster after a leap is where the caster landed, not where it started', () => {
+    // Aftershock: a 10 m leap toward the aim, then 4 m around the caster
+    expect(areaCenter(ring, [10, 0], [0, 0], 10)).toEqual([10, 0])
+    // aimed farther than the leap: it lands at the leap's length
+    expect(areaCenter(ring, [30, 0], [0, 0], 10)).toEqual([10, 0])
+    // no movement: around where the caster stood
+    expect(areaCenter(ring, [10, 0], [0, 0])).toEqual([0, 0])
+    // a circle at the target stays on the aim
+    expect(areaCenter({ ...ring, atCaster: false }, [10, 0], [0, 0], 10)).toEqual([10, 0])
   })
 })

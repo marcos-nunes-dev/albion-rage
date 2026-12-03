@@ -264,11 +264,12 @@ export const CLIENT_JS = String.raw`
   // aim (or around the caster), a cone or a line from where the caster stood toward the aim. Cones and
   // lines need the caster's position: without it nothing is drawn (the tooltip still says the shape).
   // value = [kind 0 circle | 1 cone | 2 line, x, y, dirX, dirY, a, b, c] (+ hit, color kept aside)
-  function areaOf(shape, aim, from, hit, color, origin) {
+  // center: where the analysis placed the area (DropUse.at: a leap's area is where the caster landed)
+  function areaOf(shape, aim, from, hit, color, origin, center) {
     if (!shape || !aim) return null;
     const o = origin || [0, 0];
     if (shape.kind === 'circle') {
-      const at = shape.atCaster && from ? from : aim;
+      const at = center || (shape.atCaster && from ? from : aim);
       return { value: [0, at[0] - o[0], at[1] - o[1], 0, 0, shape.radius, 0, 0], hit, color };
     }
     if (!from) return null;
@@ -285,7 +286,7 @@ export const CLIENT_JS = String.raw`
   const originOf = (e) => {
     const s = e.shape;
     if (s && s.kind !== 'circle' && e.from) return e.from;
-    if (s && s.kind === 'circle' && s.atCaster && e.from) return e.from;
+    if (s && s.kind === 'circle' && s.atCaster && (e.at || e.from)) return e.at || e.from;
     return e.aim;
   };
   const shapeText = (e) => {
@@ -604,7 +605,7 @@ export const CLIENT_JS = String.raw`
         mapBackdrop(phase.minimap, [0, 0], t),
         // the area the game draws for each skill (a skill with no hit seen: faint and dashed)
         // each enemy skill's area as the game draws it: circle, cone or line (no hit seen: faint and dashed)
-        Object.assign(areasSeries(aims.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from, e.damage > 0, t.taken, null)).filter(Boolean), t),
+        Object.assign(areasSeries(aims.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from, e.damage > 0, t.taken, null, e.at)).filter(Boolean), t),
           { name: L('Área das skills'), z: 0, itemStyle: { color: t.taken } }),
         { name: L('Acertos (skill → aliado)'), type: 'lines', coordinateSystem: 'cartesian2d', z: 1, silent: true, itemStyle: { color: t.taken }, lineStyle: { color: t.taken, width: 1.2, type: 'dashed', opacity: 0.75 }, data: links },
         { name: L('Puxões'), type: 'lines', coordinateSystem: 'cartesian2d', z: 2, itemStyle: { color: t.warn }, symbol: ['none', 'arrow'], symbolSize: 8, lineStyle: { color: t.warn, width: 2, opacity: 0.9 },
@@ -850,7 +851,7 @@ export const CLIENT_JS = String.raw`
     });
     // areas of the skills seen landing inside the board (pinned aims have none)
     const areas = uses.map(({ e }) => areaOf(e.shape || (e.radius ? { kind: 'circle', radius: e.radius, atCaster: false } : null), e.aim, e.from,
-      e.effectMs != null || e.enemies > 0, e.color || t.dealt, center)).filter((x) => x && Math.hypot(x.value[1], x.value[2]) <= R);
+      e.effectMs != null || e.enemies > 0, e.color || t.dealt, center, e.at)).filter((x) => x && Math.hypot(x.value[1], x.value[2]) <= R);
     // the enemies when the drop landed: hit (filled), not hit (ring), fell (✕); far ones pinned to the edge
     const enemyPts = (a.enemies || []).filter((x) => (nameMatches(norm(x.name)) || x.hitBy.length) && (!only || x.hitBy.some((n) => mine.has(n)))).map((x) => {
       const dx = x.position[0] - center[0], dy = x.position[1] - center[1];
