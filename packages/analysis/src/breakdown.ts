@@ -190,6 +190,12 @@ export interface PlayerBreakdown {
   supportedEngages: { of: number; helped: number; allies: number } | null
   /** Enemy deaths while this player fought, and in how many they had hit the victim in the last 10 s. */
   kills: { took: number; of: number }
+  /**
+   * A damage dealer casting a lot with almost no hit seen: its targets were out of the recorders' view (the
+   * game sends the hits only to who is near them; in a 300-man fight one recorder sees part of the front).
+   * Not ranked on damage nor on the kills it took part in: the numbers are not theirs to be judged on.
+   */
+  hitsUnseen?: boolean
   /** Front line: damage taken per minute ranked among the same role (who held the front). */
   frontRank: { perMin: number; place: number; of: number } | null
   /**
@@ -277,6 +283,7 @@ export function playerBreakdowns(
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
   }
+  markHitsUnseen(out, world.players.size)
   compare(world, out)
   averages(out)
   for (const [name, b] of Object.entries(out)) {
@@ -682,6 +689,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
 }
 
+/** A damage dealer with this many casts of damaging skills and less damage than this: its hits were out of view (hitsUnseen). */
+const UNSEEN_CASTS = 20
+const UNSEEN_DAMAGE = 500
+/** Players seen in the fight (both sides) from which a recorder can miss part of it. */
+const UNSEEN_BIG_FIGHT = 100
+
 /** A guild with fewer players than this in the battle is averaged with every ally instead. */
 const GUILD_MIN_PLAYERS = 3
 
@@ -731,6 +744,24 @@ function averages(all: Record<string, PlayerBreakdown>): void {
   }
 }
 
+/**
+ * Damage dealers whose hits were out of view (hitsUnseen): many casts of damaging skills (someone dealt
+ * damage with them in this fight) with almost no damage seen, or, in a big fight, many casts with no
+ * output of any kind (every player of that weapon out of view). In a small fight everyone is in view: a
+ * support build of a DPS weapon (an Occult staff with a shield, Mimic and Arcane Corridor) really deals
+ * no damage and stays judged.
+ */
+export function markHitsUnseen(all: Record<string, PlayerBreakdown>, playersInFight: number): void {
+  const damaging = new Set(Object.values(all).flatMap((b) => b.slots.filter((s) => s.damage > 0).map((s) => s.spell)))
+  for (const b of Object.values(all)) {
+    const t = b.totals
+    if (b.role !== 'Dano' || t.damage >= UNSEEN_DAMAGE) continue
+    const damagingCasts = b.slots.filter((s) => damaging.has(s.spell)).reduce((n, s) => n + s.uses.length, 0)
+    const nothingSeen = playersInFight >= UNSEEN_BIG_FIGHT && t.casts >= UNSEEN_CASTS && t.healing < UNSEEN_DAMAGE && t.ccS < 1
+    if (damagingCasts >= UNSEEN_CASTS || nothingSeen) b.hitsUnseen = true
+  }
+}
+
 /** Is a skill's idle time judged for this player (the job's own output: a healer's heals, a DPS's damage)? */
 function judged(b: PlayerBreakdown, s: SlotBreakdown): boolean {
   if (s.situational || s.held) return false
@@ -754,7 +785,8 @@ function compare(world: World, all: Record<string, PlayerBreakdown>): void {
     const metric = b.role === 'Cura' ? 'healing' : b.role === 'Dano' ? 'damage' : 'cc'
     const value = (x: PlayerBreakdown) =>
       (metric === 'healing' ? x.totals.healing : metric === 'damage' ? x.totals.damage : x.totals.ccS) / Math.max(1, x.activeS / 60)
-    const role = enough.filter(([, x]) => x.role === b.role).map(([, x]) => value(x))
+    // a damage dealer whose hits were out of view is neither ranked nor a peer to rank the others against
+    const role = enough.filter(([, x]) => x.role === b.role && !(metric === 'damage' && x.hitsUnseen)).map(([, x]) => value(x))
     const out = b.dropOutput
     if (out && out.drops >= 3) {
       // DPS by damage per drop; tanks and supports by the enemies their drop skill caught (CC, not damage)
@@ -768,7 +800,7 @@ function compare(world: World, all: Record<string, PlayerBreakdown>): void {
       if (tanks.length >= 3)
         b.frontRank = { perMin: Math.round(taken(b)), place: tanks.filter((v) => v > taken(b)).length + 1, of: tanks.length }
     }
-    if (role.length >= 3)
+    if (role.length >= 3 && !(metric === 'damage' && b.hitsUnseen))
       b.rank = { metric, perMin: Math.round(value(b) * 10) / 10, place: role.filter((v) => v > value(b)).length + 1, of: role.length }
   }
 }
@@ -941,7 +973,12 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
       se.helped / se.of >= 0.7 ? 'good' : 'warn',
       `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: ajudou (escudo, limpeza, buff ou cura) em ${se.helped} de ${se.of}${se.allies ? ` (até ${rate(se.allies)} aliados por vez, em média)` : ''}.`,
     )
-  if (b.kills.of >= 3 && b.role !== 'Cura') {
+  if (b.hitsUnseen)
+    add(
+      'info',
+      `Usou ${t.casts} skills, mas quase nenhum acerto dele chegou a quem gravou: os alvos estavam longe da gravação (o jogo só manda os acertos para quem está perto). O dano dele não entra no ranking nem nos abates.`,
+    )
+  if (b.kills.of >= 3 && b.role !== 'Cura' && !b.hitsUnseen) {
     const share = b.kills.took / b.kills.of
     add(
       b.role === 'Dano' ? (share >= 0.4 ? 'good' : share < 0.15 ? 'warn' : 'info') : 'info',

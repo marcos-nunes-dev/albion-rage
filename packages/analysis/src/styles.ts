@@ -31,6 +31,12 @@ export interface StyleReport {
   players: Record<string, { style: PlayerStyle; inDrops: number; synced: number }>
   /** Our guilds with damage dealers: the style read from their own damage, null when too little was seen to read it. */
   guilds?: Record<string, 'count' | 'brawl' | null>
+  /**
+   * Big fights only: our weapon groups (3+ dealers with the same weapon) and how they played. A 170-man
+   * zerg is one guild with a brawl front and a perma (Permafrost) group dropping on a count: the guild
+   * cannot tell them apart, the weapon can.
+   */
+  groups?: Record<string, 'count' | 'brawl'>
   brawl: BrawlData
 }
 
@@ -105,6 +111,32 @@ const WHO_MS = 10_000
 const LOW_MS = 15_000
 const DEATH_MS = 15_000
 
+/**
+ * A big fight: our side has this many damage dealers. There a burst mixes the whole zerg (a brawl front
+ * going in, a perma group dropping behind): what marks a count is a subgroup landing together inside it.
+ */
+const BIG_SIDE_DEALERS = 25
+/** A subgroup dropping together: this many of ours, their skill areas within SUBGROUP_M of one of them and SUBGROUP_MS apart. */
+const SUBGROUP_MIN = 4
+const SUBGROUP_M = 10
+const SUBGROUP_MS = 2000
+/** A big fight's player (or weapon group, by its median) dropped on a count in this many synced subgroups. */
+const COUNT_SYNCED_USES = 2
+/** A weapon group reads on its own with this many dealers. */
+const GROUP_MIN = 3
+
+/** The largest set of our uses landing together (same spot, same moment): a count's mark inside a big burst. */
+export function syncedSubgroup(uses: { name: string; at: [number, number]; t: number }[]): Set<string> {
+  let best = new Set<string>()
+  for (const u of uses) {
+    const near = new Set<string>()
+    for (const v of uses)
+      if (Math.hypot(v.at[0] - u.at[0], v.at[1] - u.at[1]) <= SUBGROUP_M && Math.abs(v.t - u.t) <= SUBGROUP_MS) near.add(v.name)
+    if (near.size > best.size) best = near
+  }
+  return best
+}
+
 const armorOf = (p: Player): Armor | null => {
   const chest = p.equipment[3]?.base ?? ''
   return chest.includes('CLOTH') ? 'cloth' : chest.includes('LEATHER') ? 'leather' : chest.includes('PLATE') ? 'plate' : null
@@ -149,6 +181,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     (p) => (damageOf.get(p.name) ?? 0) > 0 && (roleOf(p) === 'Dano' || roleOf(p) === 'Tanque / engage' || p.attackRole),
   )
   const need = Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(dealers.length * SYNC_SHARE)))
+  const big = dealers.length >= BIG_SIDE_DEALERS
   const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours)
   const usersPerDrop: number[] = []
   const synced: { from: number; to: number; users: Set<string> }[] = []
@@ -157,9 +190,17 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     const users = new Set(a.sequence.filter((u) => u.player.friendly).map((u) => u.player.name))
     usersPerDrop.push(users.size)
     const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
+    const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     if ((users.size >= need && tight) || (ev.phase.call && users.size >= MIN_SYNCED)) {
-      const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
       synced.push({ from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS, users })
+    } else if (big) {
+      // the whole zerg never lands in one spot: the group that dropped together inside the burst
+      const firsts = new Map<string, { name: string; at: [number, number]; t: number }>()
+      for (const u of a.sequence)
+        if (u.player.friendly && u.at && u.effectT != null && !firsts.has(u.player.name))
+          firsts.set(u.player.name, { name: u.player.name, at: u.at as [number, number], t: u.effectT })
+      const group = syncedSubgroup([...firsts.values()])
+      if (group.size >= SUBGROUP_MIN) synced.push({ from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS, users: group })
     }
   }
   const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
@@ -197,9 +238,33 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   // in between (a count used now and then, a brawl with some synced bursts): the bigger half decides, and the
   // reader is told it was close. Mixed only when groups really played opposite ways.
   const clear = synced.length < 2 ? 'brawl' : reads(dropShare)
-  const close = !weak && clear == null
   const overall = clear ?? (dropShare >= 0.5 ? 'count' : 'brawl')
-  const detected: FightStyle = weak ? 'count' : groupStyles.size > 1 ? 'mixed' : overall
+  // A big fight: each weapon group by how its players dropped (the median of their synced subgroups),
+  // a weapon of one or two by the player's own; mixed when both styles carry a real share of the damage.
+  const weaponOf = (p: Player) => p.equipment[0]?.base ?? ''
+  const groupName = (base: string) => gd.itemLabel({ index: 0, uniqueName: base, name: base, base })
+  const syncedOf = (name: string) => synced.filter((d) => d.users.has(name)).length
+  const weaponGroups = new Map<string, Player[]>()
+  if (big) for (const p of dealers) weaponGroups.set(weaponOf(p), [...(weaponGroups.get(weaponOf(p)) ?? []), p])
+  const weaponStyle = new Map<string, 'count' | 'brawl'>()
+  for (const [w, list] of weaponGroups) {
+    if (!w || list.length < GROUP_MIN) continue
+    const counts = list.map((p) => syncedOf(p.name)).sort((x, y) => x - y)
+    weaponStyle.set(w, (counts[Math.floor((counts.length - 1) / 2)] ?? 0) >= COUNT_SYNCED_USES ? 'count' : 'brawl')
+  }
+  const bigStyle = (p: Player): 'count' | 'brawl' =>
+    weaponStyle.get(weaponOf(p)) ?? (syncedOf(p.name) >= COUNT_SYNCED_USES ? 'count' : 'brawl')
+  let bigDetected: FightStyle | null = null
+  let countShare = 0
+  if (big && !weak) {
+    const countDmg = dealers.filter((p) => bigStyle(p) === 'count').reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
+    countShare = total ? countDmg / total : 0
+    bigDetected = countShare >= MIN_GROUP_SHARE && countShare <= 1 - MIN_GROUP_SHARE ? 'mixed' : countShare > 0.5 ? 'count' : 'brawl'
+  }
+  const detected: FightStyle = weak ? 'count' : (bigDetected ?? (groupStyles.size > 1 ? 'mixed' : overall))
+  // a big fight is close when the dropping groups' share of the damage sits near the mixed line
+  const close =
+    !weak && (big ? Math.abs(countShare - MIN_GROUP_SHARE) < 0.05 || Math.abs(countShare - (1 - MIN_GROUP_SHARE)) < 0.05 : clear == null)
 
   // ---- then each of ours: the fight's style; in a mixed fight, their guild's, else their own pattern
   const players: StyleReport['players'] = {}
@@ -214,9 +279,13 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
         ? 'heal'
         : role === 'Suporte' && !p.attackRole
           ? 'support'
-          : detected === 'mixed'
-            ? (guildStyle.get(p.guild) ?? own)
-            : detected
+          : bigDetected
+            ? bigDetected === 'mixed'
+              ? bigStyle(p)
+              : bigDetected
+            : detected === 'mixed'
+              ? (guildStyle.get(p.guild) ?? own)
+              : detected
     players[p.name] = { style, inDrops: Math.round(share * 100) / 100, synced: syncedUses }
   }
 
@@ -228,19 +297,34 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
           ? `só ${dealers.length} jogador${dealers.length === 1 ? '' : 'es'} de dano visto${dealers.length === 1 ? '' : 's'}: pouco para deduzir`
           : 'pouco dano visto para deduzir',
       ]
-    : [
-        `${synced.length} de ${attacks.length} drops nossos com ${need}+ jogadores juntos${attacks.length ? ` (média de ${mean.toFixed(1).replace('.', ',')} por rajada)` : ''}`,
-        `os drops juntos ocupam ${pct(timeShare)} do tempo de luta e concentram ${pct(dropShare)} do nosso dano`,
-        ...(detected === 'mixed'
-          ? [
-              [...guildStyle]
-                .filter(([, st]) => st)
-                .map(([g, st]) => `${g || 'sem guilda'}: ${st === 'count' ? 'com contagem' : 'sem contagem'}`)
-                .join(' · '),
-            ]
-          : []),
-        ...(close ? ['no limite entre os dois estilos: confira e troque se precisar'] : []),
-      ].filter(Boolean)
+    : bigDetected
+      ? [
+          `${synced.length} de ${attacks.length} drops nossos com um grupo de ${SUBGROUP_MIN}+ soltando junto (mesmo ponto, mesmo segundo)`,
+          bigDetected === 'mixed'
+            ? `luta grande: ${
+                [...weaponStyle]
+                  .filter(([, st]) => st === 'count')
+                  .map(([w]) => groupName(w))
+                  .join(', ') || 'jogadores soltos'
+              } dropando juntos com contagem (${pct(countShare)} do nosso dano); o resto sem contagem`
+            : bigDetected === 'count'
+              ? `luta grande: ${pct(countShare)} do nosso dano veio de grupos dropando juntos`
+              : `luta grande: só ${pct(countShare)} do nosso dano veio de grupos dropando juntos`,
+          ...(close ? ['no limite entre os dois estilos: confira e troque se precisar'] : []),
+        ].filter(Boolean)
+      : [
+          `${synced.length} de ${attacks.length} drops nossos com ${need}+ jogadores juntos${attacks.length ? ` (média de ${mean.toFixed(1).replace('.', ',')} por rajada)` : ''}`,
+          `os drops juntos ocupam ${pct(timeShare)} do tempo de luta e concentram ${pct(dropShare)} do nosso dano`,
+          ...(detected === 'mixed'
+            ? [
+                [...guildStyle]
+                  .filter(([, st]) => st)
+                  .map(([g, st]) => `${g || 'sem guilda'}: ${st === 'count' ? 'com contagem' : 'sem contagem'}`)
+                  .join(' · '),
+              ]
+            : []),
+          ...(close ? ['no limite entre os dois estilos: confira e troque se precisar'] : []),
+        ].filter(Boolean)
 
   // ---- the compact tables: who we hit, how much, what healed them, who almost fell
   const targetIndex = new Map<string, number>()
@@ -432,6 +516,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     syncedDrops: synced.length,
     players,
     guilds: Object.fromEntries(guildStyle),
+    ...(bigDetected ? { groups: Object.fromEntries([...weaponStyle].map(([w, st]) => [groupName(w), st])) } : {}),
     brawl: {
       sliceSeconds: SLICE_MS / 1000,
       allies: allyNames,

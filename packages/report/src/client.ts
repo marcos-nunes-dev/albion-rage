@@ -2045,7 +2045,9 @@ export const CLIENT_JS = String.raw`
   function mixedAlert(battle) {
     const s = settingsOf(battle);
     // the guilds the analysis could read on their own (enough damage seen), and the ones it could not
-    let read = battle.style.guilds;
+    // a big fight is read by weapon group (a perma group inside a brawl guild), else by guild
+    const byWeapon = !!battle.style.groups;
+    let read = battle.style.groups || battle.style.guilds;
     if (!read) {
       // a report from before the per-guild reading: each guild by most of its players
       const tally = {};
@@ -2070,7 +2072,9 @@ export const CLIENT_JS = String.raw`
       + ('<div class="mx-why"><div><b>' + L('Por que configurar') + '</b><ul>')
       + ('<li>' + L('Quem brawlava e ficar marcado como "com contagem" é cobrado pelos drops que nunca fez: aparece como "não usou" e derruba a nota dos drops.') + '</li>')
       + ('<li>' + L('Quem dropava e ficar como brawl some das tabelas de drop, e o dano dele entra no foco e na presença do brawl.') + '</li>')
-      + ('<li>' + L('A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.') + '</li>')
+      + ('<li>' + (byWeapon
+        ? L('Luta grande: a análise separou por arma, pelo grupo que soltou junto (mesmo ponto, mesmo segundo). Quem jogava diferente do grupo da própria arma só fica certo se você marcar.')
+        : L('A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.')) + '</li>')
       + ('</ul></div><div><b>' + L('O que fazer') + '</b><ol>')
       + ('<li>' + L('Abra a Configuração e confira o estilo de cada guilda.') + '</li>')
       + ('<li>' + L('Mude, jogador a jogador, quem jogava diferente da própria guilda.') + '</li>')

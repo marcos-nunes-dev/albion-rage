@@ -591,6 +591,8 @@ export const CLIENT: Record<string, string> = {
     'Whoever dropped and stays as brawl disappears from the drop tables, and their damage goes into the brawl’s focus and presence.',
   'A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.':
     'The analysis splits by guild. A bomb squad inside a brawl guild, or a front with people from several guilds, is only right if you mark the players and the groups.',
+  'Luta grande: a análise separou por arma, pelo grupo que soltou junto (mesmo ponto, mesmo segundo). Quem jogava diferente do grupo da própria arma só fica certo se você marcar.':
+    'Big fight: the analysis split by weapon, by the group that landed together (same spot, same second). Whoever played differently from their weapon’s group is only right if you mark them.',
   'O que fazer': 'What to do',
   'Abra a Configuração e confira o estilo de cada guilda.': 'Open the Setup and check each guild’s style.',
   'Mude, jogador a jogador, quem jogava diferente da própria guilda.':
