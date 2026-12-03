@@ -1358,7 +1358,12 @@ export const CLIENT_JS = String.raw`
       L('Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).'));
     const pres = brawl && battle.style ? presenceOf(battle, null, p.name) : null;
     const mine = brawl && battle.style ? brawlOf(battle, null, new Set([p.name])).ally.get(p.name) : null;
-    const presenceTile = pres ? tile(Math.round(pres.share * 100) + '<span>%</span>', L('Presença'), L('dos trechos de luta batendo em alguém'), pres.share >= 0.6 ? 'good' : pres.share < 0.35 ? 'warn' : null, null,
+    // a big fight seen by few recorders: much of everyone's hitting is out of view, so against the side's median
+    const presMed = pres ? presenceMedian(battle) : null;
+    const presTone = !pres ? null : presMed != null
+      ? (pres.share >= presMed * 1.5 && pres.share > 0 ? 'good' : pres.share < presMed * 0.5 ? 'warn' : null)
+      : pres.share >= 0.6 ? 'good' : pres.share < 0.35 ? 'warn' : null;
+    const presenceTile = pres ? tile(Math.round(pres.share * 100) + '<span>%</span>', L('Presença'), L('dos trechos de luta batendo em alguém') + (presMed != null ? ' · ' + L('mediana do lado {p}', { p: Math.round(presMed * 100) + '%' }) : ''), presTone, null,
       L('Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.')) : null;
     const clothTile = mine && mine.damage ? tile(Math.round(mine.cloth / mine.damage * 100) + '<span>%</span>', L('Dano em pano'), L('em ') + plural(mine.targets.size, L('alvo'), L('alvos')), null, null,
       L('Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.')) : null;
@@ -1697,6 +1702,20 @@ export const CLIENT_JS = String.raw`
   const baseStyle = (battle, name) => { const st = battle.style && battle.style.players[name]; return st ? st.style : 'count'; };
   const fixedRole = (battle, name) => { const b = baseStyle(battle, name); return b === 'heal' || b === 'support'; };
   /** How a player is read in the mode shown: by the drops ('count') or by the brawl numbers ('brawl'). */
+  // the median presence of our damage dealers in a big fight (60+ of ours), the bar a player is read against; null otherwise
+  const presenceMedians = new WeakMap();
+  function presenceMedian(battle) {
+    if (presenceMedians.has(battle)) return presenceMedians.get(battle);
+    const ours = battle.players.filter((p) => p.friendly);
+    let med = null;
+    if (ours.length >= 60) {
+      const shares = ours.filter((p) => !fixedRole(battle, p.name)).map((p) => presenceOf(battle, null, p.name)).filter(Boolean).map((x) => x.share).sort((a, b) => a - b);
+      if (shares.length >= 10) med = shares[Math.floor(shares.length / 2)];
+    }
+    presenceMedians.set(battle, med);
+    return med;
+  }
+
   function lensOf(battle, name) {
     const mode = modeOf(battle);
     if (mode !== 'mixed') return mode;
@@ -1922,7 +1941,9 @@ export const CLIENT_JS = String.raw`
         ['Cleanses', L('CC e debuffs tirados dos próprios aliados.'), sumOf(c.cleanses.ours), sumOf(c.cleanses.theirs), 'more', num, false, c.cleanses.ours, c.cleanses.theirs],
         [L('Poções'), L('Poções bebidas.'), sumOf(c.potions.ours), sumOf(c.potions.theirs), 'none', num, false, c.potions.ours, c.potions.theirs],
         ['Pierce', L('Acertos com skills que tiram resistência: o dano entra mais no alvo.'), sumOf(c.pierce.ours), sumOf(c.pierce.theirs), 'more', num, false, c.pierce.ours, c.pierce.theirs],
-      ]);
+      ])
+      // a kind of CC nobody used on either side is noise
+      .filter((r) => !(r[6] && !r[2] && !r[3]));
     const body = rows.map((r) => {
       const sumv = Math.max(1, r[2] + r[3]);
       const win = r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
@@ -2011,9 +2032,13 @@ export const CLIENT_JS = String.raw`
         + '<td class="num">' + short(x.healed.get(t) || 0) + '</td>'
         + '<td>' + (tg.died ? '<span class="t-good">' + L('morreu') + '</span>' : nv && nv.saved ? '<span class="t-warn">' + plural(nv.saved, L('quase-abate'), L('quase-abates')) + '</span>' : '<span class="dim">—</span>') + '</td></tr>';
     }).join('');
+    // the group's players who hit someone (the focus is theirs)
+    const hitters = x.ally && x.ally.size ? x.ally.size : members.size;
     const focus = '<div class="panel"><div class="panel-head"><h2>' + L('Foco') + tip(BRAWL_TIPS.focus) + '</h2></div>'
       + '<div class="brawl-kpis">'
-      + ('<div class="kpi"><span class="kpi-label">' + L('Alvos ao mesmo tempo') + '</span><b>') + (x.focus ? x.focus.targets.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : '—') + ('</b><span class="kpi-sub">' + L('inimigos dividindo o dano, por trecho de 5 s') + '</span></div>')
+      + ('<div class="kpi"><span class="kpi-label">' + L('Alvos ao mesmo tempo') + '</span><b>') + (x.focus ? x.focus.targets.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : '—') + ('</b><span class="kpi-sub">' + L('inimigos dividindo o dano, por trecho de 5 s'))
+        // the number means little without the group's size: 9 targets for 56 is a focus, for 10 a spread
+        + (x.focus && x.focus.targets ? '<br>' + L('1 alvo para cada {n} do grupo que bateu', { n: Math.max(1, Math.round(hitters / x.focus.targets)) }) : '') + '</span></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('No alvo principal') + '</span><b>') + (x.focus ? pctTxt(x.focus.top) : '—') + ('</b><span class="kpi-sub">' + L('do dano de cada trecho no inimigo mais batido') + '</span></div>')
       + ('<div class="kpi kpi-wide"><span class="kpi-label">' + L('Dano por armadura')) + tip(BRAWL_TIPS.armor) + '</span>' + armorBar + '</div></div>'
       + ('<h3 class="brawl-sub">' + L('Alvos mais batidos')) + tip(BRAWL_TIPS.targets) + '</h3>'
@@ -2021,7 +2046,10 @@ export const CLIENT_JS = String.raw`
       + (top || ('<tr><td colspan="5" class="dim">' + L('Nenhum dano do grupo neste trecho.') + '</td></tr>')) + '</tbody></table></div></div>';
     const healers = B.targets.map((tg, t) => ({ tg, t })).filter((o) => o.tg.healer).map((o) => ({ name: o.tg.name, guild: o.tg.guild, heal: x.healerHeal.get(o.tg.name) || 0, dmg: x.target.get(o.t) || 0, died: o.tg.died }))
       .sort((a, b) => b.heal - a.heal);
-    const healersPanel = healers.length ? ('<div class="panel"><div class="panel-head"><h2>' + L('Curadores deles')) + tip(BRAWL_TIPS.healers) + '</h2></div>'
+    // the pressure on their healers at a glance: how many fell and how much of the group's damage went into them
+    const onHealers = healers.reduce((n, o) => n + o.dmg, 0), healersDied = healers.filter((o) => o.died).length;
+    const healersPanel = healers.length ? ('<div class="panel"><div class="panel-head"><h2>' + L('Curadores deles')) + tip(BRAWL_TIPS.healers) + '</h2>'
+      + '<p class="hint">' + L('{n} curadores à vista · {d} morreram · {p} do dano do grupo foi neles', { n: healers.length, d: '<b class="' + (healersDied ? 't-good' : '') + '">' + healersDied + '</b>', p: '<b>' + pctTxt(onHealers / Math.max(1, x.total)) + '</b>' }) + '</p></div>'
       + ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Curador') + '</th><th class="num">' + L('Cura vista') + '</th><th class="num">' + L('Dano do grupo nele') + '</th><th>' + L('Resultado') + '</th></tr></thead><tbody>')
       + healers.map((o) => {
         const t = B.targets.findIndex((tg) => tg.name === o.name);
