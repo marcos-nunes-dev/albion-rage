@@ -5,7 +5,7 @@
 import type { SlotName } from '@ang/analysis'
 import morphdom from 'morphdom'
 import type { AppState, RecorderApi } from '../shared/api'
-import { ACTIONS, type ActionKit } from './actions'
+import { ACTIONS, type ActionKit, loadUsage } from './actions'
 import { type Ctx, initialUi, mySignal, type OpenDraft } from './state'
 import { getList, setPath } from './views/comp-editor'
 import { compsPage } from './views/comps'
@@ -122,6 +122,18 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     if (t.name === 'past-comp') ui.past.draft.comp = t.value
     if (t.name === 'past-caller') ui.past.draft.caller = t.value
     if (t.name === 'past-slot') ui.past.draft.dropSlot = (t.value || null) as SlotName | null
+    // not through run(): a local setting must not be dropped while a server call (the fight scan) runs
+    if (t.name === 'keep-days')
+      void api
+        .setKeepDays(Number(t.value))
+        .then((r) => {
+          if (r.files) toast(`Limpeza: ${r.files} arquivos apagados (${Math.round(r.bytes / 1e6)} MB liberados).`)
+          loadUsage(kit)
+        })
+        .catch((e: Error) => {
+          ui.error = e.message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+          render()
+        })
     if (t.name === 'open-caller') {
       openDraft().iAmCaller = t.checked
       render()

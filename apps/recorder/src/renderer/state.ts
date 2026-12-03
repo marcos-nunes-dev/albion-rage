@@ -63,6 +63,8 @@ export interface Ui {
   catalog: { weapons: WeaponOption[]; items: WeaponOption[] } | null
   past: PastUi
   checkup: CheckupUi
+  /** Space used by the recordings (read when the Gravações page opens and after a clean). */
+  storage: { usage: { bytes: number; days: number } | null }
 }
 
 export const initialUi = (): Ui => ({
@@ -85,6 +87,7 @@ export const initialUi = (): Ui => ({
     sent: null,
   },
   checkup: { open: false, firstRun: false, probe: null, installing: false, note: null, blindSince: null },
+  storage: { usage: null },
 })
 
 /** Everything a view needs. */

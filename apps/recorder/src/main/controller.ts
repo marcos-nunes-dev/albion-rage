@@ -40,6 +40,7 @@ import type { KeyListener } from './keys'
 import type { AppOps } from './ops'
 import { type PastFight as FoundFight, readSegmentFile, scanPastFights } from './past-fights'
 import { Recorder, writeSessionParts } from './recorder'
+import { cleanRecordings, recordingsUsage } from './retention'
 import type { ServerLink } from './server'
 import type { SettingsFile } from './settings'
 import type { Updates } from './updates'
@@ -51,6 +52,10 @@ export interface ControllerOptions {
   gd: GameData
   settings: SettingsFile
   recordingsDir: string
+  /** Documents\Albion Rage: where recordings go unless the player chose another folder. */
+  defaultRecordingsDir: string
+  /** The player's folder when it could not be used at start (a removed drive): recording in the default. */
+  unavailableDir?: string | null
   helper: { command: string; args: string[] }
   appVersion: string
   keys: KeyListener
@@ -72,6 +77,8 @@ const SIGNAL_DEBOUNCE_MS = 1500
 const UPLOAD_AFTER_COMBAT_MS = 45_000
 /** Long fights are also uploaded every so often, so a crash loses little. */
 const UPLOAD_EVERY_MS = 5 * 60_000
+/** Old recordings are cleaned at start and this often (retention.ts). */
+const CLEAN_EVERY_MS = 6 * 60 * 60_000
 /** Exit waits this long at most for the last upload. */
 const EXIT_UPLOAD_TIMEOUT_MS = 15_000
 const STORE_SESSION = 'session.id'
@@ -107,6 +114,7 @@ export class AppController {
   private lastUploadRunAt = 0
   private packetsAtUpload = 0
   private timer: NodeJS.Timeout | null = null
+  private cleanTimer: NodeJS.Timeout | null = null
   private readonly listeners = new Set<(state: AppState) => void>()
 
   constructor(private readonly o: ControllerOptions) {
@@ -168,10 +176,43 @@ export class AppController {
     this.o.updates.start()
     this.timer = setInterval(() => void this.tick(), HEARTBEAT_MS)
     void this.tick()
+    // after the start settles: the first clean walks every day folder
+    setTimeout(() => this.clean(), 30_000)
+    this.cleanTimer = setInterval(() => this.clean(), CLEAN_EVERY_MS)
+  }
+
+  /** Removes recordings older than the player's choice (never what waits for upload). */
+  clean(): { files: number; bytes: number } {
+    try {
+      const r = cleanRecordings(this.o.recordingsDir, this.o.settings.settings.keepDays, { currentFolder: this.recorder.folder })
+      if (r.files) console.log(`limpeza: ${r.files} arquivos, ${Math.round(r.bytes / 1e6)} MB`)
+      return r
+    } catch (e) {
+      console.error('limpeza', e)
+      return { files: 0, bytes: 0 }
+    }
+  }
+
+  storageUsage(): { bytes: number; days: number } {
+    return recordingsUsage(this.o.recordingsDir)
+  }
+
+  setKeepDays(days: number): { files: number; bytes: number } {
+    if (!Number.isInteger(days) || days < 0 || days > 365) throw new Error('Prazo inválido.')
+    this.o.settings.update({ keepDays: days })
+    const r = this.clean()
+    this.emit()
+    return r
+  }
+
+  setRecordingsDir(dir: string | null): void {
+    this.o.settings.update({ recordingsDir: dir })
+    this.emit()
   }
 
   async stop(): Promise<string[]> {
     if (this.timer) clearInterval(this.timer)
+    if (this.cleanTimer) clearInterval(this.cleanTimer)
     this.o.updates.stop()
     this.helper.stop()
     const files = await this.recorder.close(this.session)
@@ -219,6 +260,7 @@ export class AppController {
       lastSignal: this.lastSignal,
       reportSession: this.lastSessionId,
       checkupSeen: this.o.settings.store.get(STORE_CHECKUP_SEEN) === '1',
+      storage: { dir: this.o.recordingsDir, defaultDir: this.o.defaultRecordingsDir, unavailable: this.o.unavailableDir ?? null },
     }
   }
 

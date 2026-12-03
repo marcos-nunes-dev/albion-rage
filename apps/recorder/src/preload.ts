@@ -38,6 +38,11 @@ const api: RecorderApi = {
   checkup: () => ipcRenderer.invoke('checkup'),
   installNpcap: () => ipcRenderer.invoke('installNpcap'),
   setCheckupSeen: () => ipcRenderer.invoke('setCheckupSeen'),
+  storageUsage: () => ipcRenderer.invoke('storageUsage'),
+  setKeepDays: (days) => ipcRenderer.invoke('setKeepDays', days),
+  chooseRecordingsDir: () => ipcRenderer.invoke('chooseRecordingsDir'),
+  resetRecordingsDir: () => ipcRenderer.invoke('resetRecordingsDir'),
+  relaunch: () => ipcRenderer.invoke('relaunch'),
 }
 
 contextBridge.exposeInMainWorld('recorder', api)

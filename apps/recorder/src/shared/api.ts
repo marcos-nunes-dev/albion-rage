@@ -11,6 +11,10 @@ export interface AppSettings {
   /** The caller's drop signal: a skill slot (any weapon) and/or a key. */
   dropSlot: SlotName | null
   dropKey: string | null
+  /** Recordings older than this many days are cleaned (retention.ts); 0 = never. */
+  keepDays: number
+  /** Where the recordings go; null = Documents\Albion Rage. Takes effect on the next start. */
+  recordingsDir: string | null
 }
 
 export type HelperState = 'starting' | 'searching' | 'capturing' | 'stopped' | 'error'
@@ -73,6 +77,8 @@ export interface AppState {
   reportSession: string | null
   /** The checkup (Diagnóstico) was seen once: it opens by itself only on the first run. */
   checkupSeen: boolean
+  /** The recordings folder in use, and the default one (settings.recordingsDir applies on the next start). */
+  storage: { dir: string; defaultDir: string; unavailable: string | null }
 }
 
 export interface OpenSessionRequest {
@@ -168,6 +174,16 @@ export interface RecorderApi {
   installNpcap(): Promise<'installer' | 'page'>
   /** The checkup was seen: it no longer opens by itself. */
   setCheckupSeen(): Promise<void>
+  /** Space used by the recordings (walks the folder: on demand). */
+  storageUsage(): Promise<{ bytes: number; days: number }>
+  /** Keeps recordings this many days (0 = never cleans); cleans right away. */
+  setKeepDays(days: number): Promise<{ files: number; bytes: number }>
+  /** Opens a folder picker; the new folder applies on the next start. Null = cancelled. */
+  chooseRecordingsDir(): Promise<string | null>
+  /** Back to Documents\Albion Rage (on the next start). */
+  resetRecordingsDir(): Promise<void>
+  /** Restarts the app (to use a new recordings folder); the recording is saved first. */
+  relaunch(): Promise<void>
 }
 
 declare global {
