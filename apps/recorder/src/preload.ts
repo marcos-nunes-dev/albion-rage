@@ -35,6 +35,9 @@ const api: RecorderApi = {
   openFolder: () => ipcRenderer.invoke('openFolder'),
   openReport: () => ipcRenderer.invoke('openReport'),
   installUpdate: () => ipcRenderer.invoke('installUpdate'),
+  checkup: () => ipcRenderer.invoke('checkup'),
+  installNpcap: () => ipcRenderer.invoke('installNpcap'),
+  setCheckupSeen: () => ipcRenderer.invoke('setCheckupSeen'),
 }
 
 contextBridge.exposeInMainWorld('recorder', api)

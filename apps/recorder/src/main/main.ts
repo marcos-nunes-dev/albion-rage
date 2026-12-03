@@ -11,6 +11,7 @@ import { SupabaseTransport } from '@ang/session/supabase'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
 import type { OpenSessionRequest, SendPastFightRequest } from '../shared/api'
 import { helperCommand } from './capture'
+import { installNpcap, probe } from './checkup'
 import { CompLibrary, itemCatalog } from './comps'
 import { AppController } from './controller'
 import { createKeyListener } from './keys'
@@ -307,6 +308,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('signIn', () => controller.signIn())
   ipcMain.handle('signOut', () => controller.signOut())
   ipcMain.handle('installUpdate', () => controller.installUpdate())
+  ipcMain.handle('checkup', () => probe())
+  ipcMain.handle('installNpcap', () =>
+    installNpcap({ tmpDir: app.getPath('temp'), openPath: (file) => shell.openPath(file), openExternal: (url) => openSafe(url) }),
+  )
+  ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
   controller.onState((state) => window?.webContents.send('state', state))
 
   // Save the recording before leaving (tray "Sair", system shutdown…).

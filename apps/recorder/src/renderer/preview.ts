@@ -4,6 +4,7 @@
 import { type Comp, checkComp, parseComp } from '@ang/analysis'
 import { buildRoster, type RecorderPresence, rolesOf, type SessionInfo } from '@ang/session'
 import type { AppState, CompEntry, RecorderApi } from '../shared/api'
+import type { CheckupProbe } from '../shared/checkup'
 import { mount } from './ui'
 
 const view = new URLSearchParams(location.search).get('view') ?? 'caller'
@@ -95,13 +96,34 @@ const lastSignal: AppState['lastSignal'] = view === 'caller' ? { at: Date.now() 
 let progress: number | null = null
 let signingIn = false
 
+/** Checkup cases (?view=checkup&ck=…, or ?view=first for the first run). */
+const ck = new URLSearchParams(location.search).get('ck') ?? 'ok'
+let npcapInstalled = !['nonpcap', 'nonpcap-closed'].includes(ck)
+const checkupProbe = (): CheckupProbe => ({
+  at: Date.now(),
+  windows: true,
+  npcap: { installed: npcapInstalled, running: npcapInstalled, adminOnly: ck === 'adminonly', version: npcapInstalled ? '1.84' : null },
+  gameRunning: !['closed', 'nonpcap-closed'].includes(ck),
+  tools: ck === 'exitlag' ? [{ name: 'ExitLag', kind: 'exitlag' }] : ck === 'noping' ? [{ name: 'NoPing', kind: 'booster' }] : [],
+  vpnAdapters: ck === 'vpn' ? ['NordLynx Tunnel'] : [],
+})
+const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' | 'character'> => {
+  const char = { name: me, guild: 'SLICED', alliance: 'ALIANCA' }
+  if (!npcapInstalled || ck === 'adminonly')
+    return { status: 'noCapture', helper: 'error', error: 'Npcap não encontrado ou sem permissão.', character: null }
+  if (ck === 'noping' || ck === 'vpn') return { status: 'noTraffic', helper: 'searching', error: null, character: null }
+  if (ck === 'closed' || ck === 'nonpcap-closed') return { status: 'outOfGame', helper: 'searching', error: null, character: null }
+  if (ck === 'nochar') return { status: 'recording', helper: 'capturing', error: null, character: null }
+  return { status: 'recording', helper: 'capturing', error: null, character: char }
+}
+
 const state = (): AppState => {
   const roles = session ? rolesOf(session, me) : []
   const caller = roles.includes('caller')
   return {
     server: 'online',
     serverError: null,
-    account: view === 'signin' ? null : { name: 'caller.sliced', avatarUrl: null },
+    account: view === 'signin' || ck === 'nochar' || view === 'first' ? null : { name: 'caller.sliced', avatarUrl: null },
     signingIn,
     session: session
       ? {
@@ -133,12 +155,11 @@ const state = (): AppState => {
       error: null,
     },
     capture: {
-      status: 'recording',
-      helper: 'capturing',
+      ...(view === 'checkup' || view === 'first'
+        ? captureCase()
+        : { status: 'recording', helper: 'capturing', error: null, character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' } }),
       iface: 'Ethernet',
-      error: null,
       packets: 184_302,
-      character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' },
       cluster: '0309',
       clusterName: 'Widemoor Shore',
       folder: 'C:\\Users\\voce\\Documents\\Albion Rage\\2026-11-27',
@@ -149,6 +170,7 @@ const state = (): AppState => {
     comps,
     lastSignal,
     reportSession: session ? session.id : null,
+    checkupSeen: view !== 'first',
   }
 }
 const emit = () => {
@@ -261,6 +283,17 @@ const api: RecorderApi = {
   saveNow: async () => ['demo.ndjson.gz'],
   openFolder: async () => {},
   openReport: async () => {},
+  checkup: async () => {
+    await new Promise((r) => setTimeout(r, 300))
+    return checkupProbe()
+  },
+  installNpcap: async () => {
+    await new Promise((r) => setTimeout(r, 1200))
+    npcapInstalled = true
+    emit()
+    return 'installer'
+  },
+  setCheckupSeen: async () => {},
   installUpdate: async () => {
     for (let p = 0; p <= 100; p += 20) {
       progress = p
@@ -271,5 +304,6 @@ const api: RecorderApi = {
 }
 
 mount(document.getElementById('app') as HTMLElement, api)
+if (view === 'checkup') setTimeout(() => (document.querySelector('[data-act=checkup-open]') as HTMLElement | null)?.click(), 50)
 if (view === 'comps' || view === 'recordings')
   setTimeout(() => (document.querySelector(`[data-act=nav][data-page=${view}]`) as HTMLElement | null)?.click(), 50)

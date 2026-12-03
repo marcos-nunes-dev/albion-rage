@@ -68,7 +68,8 @@ export function youCard({ s }: Ctx): string {
       ['Pacotes', cap.packets.toLocaleString('pt-BR')],
     ])}
     ${when(note, () => hint(esc(note), cap.status === 'recording' && who ? 'muted' : 'warn'))}
-    ${when(cap.error && cap.status !== 'recording', () => hint(esc(cap.error), 'bad'))}`,
+    ${when(cap.error && cap.status !== 'recording', () => hint(esc(cap.error), 'bad'))}
+    ${when(['noCapture', 'noTraffic', 'outdated'].includes(cap.status), () => `<div class="actions">${button({ act: 'checkup-open', label: 'Abrir diagnóstico', icon: 'pulse', variant: 'primary', small: true })}</div>`)}`,
     { cls: 'you', eyebrow: 'Você' },
   )
 }
