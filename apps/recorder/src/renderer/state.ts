@@ -2,6 +2,7 @@
 
 import type { Comp, SlotName } from '@ang/analysis'
 import type { AppState, PastFight, SessionView, WeaponOption } from '../shared/api'
+import type { CheckupProbe } from '../shared/checkup'
 
 export interface OpenDraft {
   comp: string
@@ -32,6 +33,19 @@ export interface PastUi {
   sent: { id: string; link: string | null } | null
 }
 
+/** The checkup (Diagnóstico) screen: full screen over the app, re-probed every few seconds while open. */
+export interface CheckupUi {
+  open: boolean
+  /** Opened by itself on the first run (a welcoming title). */
+  firstRun: boolean
+  probe: CheckupProbe | null
+  installing: boolean
+  /** What happened after "Instalar o Npcap". */
+  note: string | null
+  /** Since when the game is open without the app seeing it (no alarm in the first seconds). */
+  blindSince: number | null
+}
+
 export type Page = 'session' | 'comps' | 'recordings'
 
 export interface Ui {
@@ -48,6 +62,7 @@ export interface Ui {
   compPrevious: string | null
   catalog: { weapons: WeaponOption[]; items: WeaponOption[] } | null
   past: PastUi
+  checkup: CheckupUi
 }
 
 export const initialUi = (): Ui => ({
@@ -69,6 +84,7 @@ export const initialUi = (): Ui => ({
     sending: false,
     sent: null,
   },
+  checkup: { open: false, firstRun: false, probe: null, installing: false, note: null, blindSince: null },
 })
 
 /** Everything a view needs. */

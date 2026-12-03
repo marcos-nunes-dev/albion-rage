@@ -1,11 +1,12 @@
 // The frame around every page: the icon rail (Blitz-style), the top bar with the capture status,
-// the update banner, the toast and the blocking "update required" screen.
+// the update banner, the toast, the blocking "update required" screen and the checkup (Diagnóstico).
 
 import { BRAND, logoSvg } from '@ang/brand'
 import { alert, armed, armKey, button, progress } from '../lib/components'
 import { esc, join, when } from '../lib/html'
 import { type IconName, icon } from '../lib/icons'
 import { CAPTURE_STATUS, type Ctx, type Page } from '../state'
+import { checkupScreen } from './checkup'
 
 const PAGES: { page: Page; label: string; icon: IconName }[] = [
   { page: 'session', label: 'Sessão', icon: 'session' },
@@ -18,6 +19,7 @@ const TITLES: Record<Page, string> = { session: 'Sessão', comps: 'Comps', recor
 export function shell(c: Ctx, content: string): string {
   const { s, ui } = c
   if (s.update.state.kind === 'required') return requiredUpdate(c)
+  if (ui.checkup.open) return checkupScreen(c)
   const st = CAPTURE_STATUS[s.capture.status] ?? { label: s.capture.status, hint: '', tone: 'warn' as const }
   const live = s.session ? `<span class="live-tag">${icon('record', 12)} ${esc(s.session.info.comp)}</span>` : ''
   return `<div class="frame">
@@ -30,6 +32,9 @@ export function shell(c: Ctx, content: string): string {
           }">${icon(p.icon, 20)}<span>${p.label}</span>${p.page === 'session' && s.session ? '<i class="rail-badge"></i>' : ''}</button>`,
       ).join('')}
       <div class="rail-spacer"></div>
+      <button type="button" class="rail-item" data-act="checkup-open" title="Confere o Npcap, o jogo, ExitLag/VPN e a conta">${icon('pulse', 20)}<span>Diagnóstico</span>${
+        ['noCapture', 'noTraffic', 'outdated'].includes(s.capture.status) ? '<i class="rail-badge bad"></i>' : ''
+      }</button>
       ${account(c)}
     </nav>
     <div class="stage">

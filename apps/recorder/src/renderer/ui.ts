@@ -75,8 +75,18 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   }
   const kit: ActionKit = { api, ui, openDraft, render, toast, run }
 
+  let checkupOffered = false
+  /** First run: the checkup opens by itself once (until it is closed: state.checkupSeen). */
+  const offerCheckup = (s: AppState) => {
+    if (checkupOffered || s.checkupSeen) return
+    checkupOffered = true
+    ui.checkup.firstRun = true
+    ACTIONS['checkup-open']?.(root, s, kit)
+  }
+
   api.onState((s) => {
     state = s
+    offerCheckup(s)
     if (s.pendingJoin && !ui.join.code) {
       ui.join.code = s.pendingJoin
       ui.page = 'session'
@@ -85,6 +95,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   })
   void api.getState().then((s) => {
     state = s
+    offerCheckup(s)
     render()
   })
   // The "signal registered" flash fades with time, not with state changes.

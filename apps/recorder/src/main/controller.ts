@@ -77,6 +77,7 @@ const EXIT_UPLOAD_TIMEOUT_MS = 15_000
 const STORE_SESSION = 'session.id'
 const STORE_CODE = 'session.code'
 const STORE_SESSION_AT = 'session.enteredAt'
+const STORE_CHECKUP_SEEN = 'checkup.seen'
 /** A session the app was in is resumed after a restart only within this long. */
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000
 
@@ -217,6 +218,7 @@ export class AppController {
       comps: this.o.comps.list(),
       lastSignal: this.lastSignal,
       reportSession: this.lastSessionId,
+      checkupSeen: this.o.settings.store.get(STORE_CHECKUP_SEEN) === '1',
     }
   }
 
@@ -296,6 +298,12 @@ export class AppController {
    * checks the window), marks who called, and queues the window's parts of each segment for upload, the
    * same parts a live session would have produced.
    */
+  /** The checkup no longer opens by itself (it was seen once). */
+  setCheckupSeen(): void {
+    this.o.settings.store.set(STORE_CHECKUP_SEEN, '1')
+    this.emit()
+  }
+
   async sendPastFight(r: SendPastFightRequest): Promise<{ link: string | null }> {
     const db = this.db()
     const fight = this.pastFightsById.get(r.fightId)

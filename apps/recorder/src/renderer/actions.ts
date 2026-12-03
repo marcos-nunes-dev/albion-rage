@@ -42,7 +42,70 @@ function confirmTwice(el: HTMLElement, k: ActionKit): boolean {
 
 const signalTarget = (t: string): t is 'attack' | 'defense' => t === 'attack' || t === 'defense'
 
+/** While the checkup is open, the PC is probed again every few seconds (Npcap installed, game opened…). */
+const CHECKUP_EVERY_MS = 3000
+let checkupTimer: ReturnType<typeof setInterval> | null = null
+let probing = false
+function probeNow(k: ActionKit): void {
+  if (probing) return
+  probing = true
+  void k.api
+    .checkup()
+    .then((p) => {
+      k.ui.checkup.probe = p
+      // the "installer opened" note is done once Npcap shows up installed
+      if (p.npcap.installed && p.npcap.running && !k.ui.checkup.installing) k.ui.checkup.note = null
+    })
+    .catch((e: Error) => console.error('checkup', e))
+    .finally(() => {
+      probing = false
+      if (k.ui.checkup.open) k.render()
+    })
+}
+
 export const ACTIONS: Record<string, Handler> = {
+  'checkup-open': (_el, _s, k) => {
+    const c = k.ui.checkup
+    c.open = true
+    c.note = null
+    k.render()
+    probeNow(k)
+    if (checkupTimer) clearInterval(checkupTimer)
+    checkupTimer = setInterval(() => (k.ui.checkup.open ? probeNow(k) : undefined), CHECKUP_EVERY_MS)
+  },
+  'checkup-refresh': (_el, _s, k) => probeNow(k),
+  'checkup-close': (_el, s, k) => {
+    const c = k.ui.checkup
+    c.open = false
+    c.firstRun = false
+    if (checkupTimer) clearInterval(checkupTimer)
+    checkupTimer = null
+    if (!s.checkupSeen) void k.api.setCheckupSeen()
+    k.render()
+  },
+  'npcap-install': (_el, _s, k) => {
+    const c = k.ui.checkup
+    if (c.installing) return
+    c.installing = true
+    c.note = null
+    k.render()
+    void k
+      .run(async () => {
+        const how = await k.api.installNpcap()
+        c.note =
+          how === 'installer'
+            ? 'O instalador do Npcap abriu (aceite o aviso do Windows). Siga as telas com as opções padrão: esta checagem atualiza sozinha quando terminar.'
+            : 'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
+      })
+      .finally(() => {
+        c.installing = false
+        if (k.ui.error) {
+          c.note = k.ui.error
+          k.ui.error = null
+        }
+        probeNow(k)
+      })
+  },
   nav: (el, _s, k) => {
     k.ui.page = el.dataset.page as Page
     k.ui.error = null
