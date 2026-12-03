@@ -677,4 +677,90 @@ export const CLIENT: Record<string, string> = {
   ' foram pouco vistas': ' were barely seen',
   'Detectado: ': 'Detected: ',
   detectado: 'detected',
+  // first-visit tour
+  'Nesta luta o relatório não teve certeza do estilo: escolha você o certo.':
+    'In this fight the report was not sure of the style: pick the right one yourself.',
+  'Nesta luta, o palpite foi <b>{m}</b>.': 'In this fight, the guess was <b>{m}</b>.',
+  'Bem-vindo ao relatório da luta': 'Welcome to the fight report',
+  'Aqui está tudo o que as gravações viram desta luta: dano, cura, mortes, cada drop e quem fez o quê. É bastante coisa, então vamos por partes. Leva uns 2 minutos.':
+    'Here is everything the recordings saw of this fight: damage, healing, deaths, every drop and who did what. It is a lot, so let us go one part at a time. It takes about 2 minutes.',
+  'O jeito mais fácil: pergunte à IA': 'The easiest way: ask an AI',
+  'Não quer ler tabela nenhuma? Clique em <b>Perguntar à IA</b>. Ele abre o ChatGPT ou o Claude com a luta inteira e um pedido pronto: quem levou a melhor e por quê, os nossos 3 erros e os 3 destaques.':
+    'Do not feel like reading tables? Click <b>Ask an AI</b>. It opens ChatGPT or Claude with the whole fight and a ready request: who came out ahead and why, our 3 mistakes and the 3 highlights.',
+  'Depois é só conversar, como com um analista: “por que o segundo drop não matou ninguém?”, “como foi o fulano?”.':
+    'Then just talk to it like an analyst: “why did the second drop kill nobody?”, “how did so-and-so play?”.',
+  'Procure um jogador': 'Find a player',
+  'Digite um nome (ou aperte <b>/</b>) e a página mostra só o que envolve esse jogador: as linhas dele nas tabelas e os drops e mortes em que ele aparece.':
+    'Type a name (or press <b>/</b>) and the page shows only what involves that player: their rows in the tables and the drops and deaths they are in.',
+  'O resumo da luta': 'The fight at a glance',
+  'Quem lutou contra quem, onde e quando, o placar de abates e os números que mais importam.':
+    'Who fought whom, where and when, the kill score and the numbers that matter most.',
+  'Viu um <b>i</b> do lado de um número? Passe o mouse nele: ele explica como aquele número é contado. Vale para a página inteira.':
+    'See an <b>i</b> next to a number? Hover it: it explains how that number is counted. That goes for the whole page.',
+  'Primeiro passo: confira o estilo da luta': 'First step: check the fight style',
+  'Cada estilo de luta é analisado de um jeito. O relatório tenta adivinhar qual foi e marca a opção com <b>detectado</b>.':
+    'Each fight style is analysed its own way. The report tries to guess which it was and marks that option <b>detected</b>.',
+  '<b>Com contagem</b>: o caller conta e todo mundo solta as skills grandes juntas (o drop). O relatório olha cada drop nosso: quem usou, quem não usou e por quê.':
+    '<b>With a count</b>: the caller counts and everyone fires their big skills together (the drop). The report looks at each of our drops: who used it, who did not and why.',
+  '<b>Sem contagem</b> (brawl): sem drop combinado, cada um vai batendo. O relatório olha se o nosso dano venceu a cura deles, se o grupo bateu no mesmo alvo e quem ficou sem lutar.':
+    '<b>No count</b> (brawl): no planned drop, everyone keeps hitting. The report looks at whether our damage beat their healing, whether the group hit the same target and who was not fighting.',
+  '<b>Misto</b>: parte do grupo jogou na contagem e parte no brawl. Aparece a aba <b>Configuração</b> para dizer quem jogou em cada estilo.':
+    '<b>Mixed</b>: part of the group played on the count and part brawled. A <b>Setup</b> tab appears to say who played each style.',
+  'Se o palpite estiver errado, clique no certo. Isso só muda o que você vê: não apaga nem estraga nada.':
+    'If the guess is wrong, click the right one. It only changes what you see: nothing is deleted or broken.',
+  'O ritmo da luta também é um filtro': 'The fight rhythm is also a filter',
+  'O gráfico mostra a luta do começo ao fim: para cima, o dano que causamos; para baixo, o que levamos. Em cima ficam os drops e engages, os inimigos abatidos (●) e os aliados mortos (✕).':
+    'The chart shows the fight from start to end: up, the damage we dealt; down, what we took. On top are the drops and engages, the enemies killed (●) and the allies who died (✕).',
+  '<b>Arraste as pontas da barrinha embaixo do gráfico</b> para escolher só um pedaço da luta (por exemplo, só a primeira briga). <b>Tudo o que está abaixo do gráfico</b> passa a contar só esse pedaço. Para voltar, clique em <b>ver a luta inteira</b>.':
+    '<b>Drag the ends of the small bar under the chart</b> to pick just a piece of the fight (say, only the first clash). <b>Everything below the chart</b> then counts only that piece. To go back, click <b>see the whole fight</b>.',
+  'As abas': 'The tabs',
+  'Daqui para baixo, cada aba mostra a luta por um ângulo diferente. Vamos passar por elas.':
+    'From here down, each tab shows the fight from a different angle. Let us go through them.',
+  'Visão geral: nós contra eles': 'Overview: us against them',
+  'Os dois lados lado a lado: abates, dano, cura, CC, poções, purges e quantos tanques, suportes, curadores e DPS cada um tinha. A barra de cada linha mostra quem ficou com a maior parte.':
+    'Both sides side by side: kills, damage, healing, CC, potions, purges and how many tanks, supports, healers and DPS each had. Each row bar shows who had the bigger share.',
+  'Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
+    'Everything here is what the recorders saw: the more people recording, the more complete.',
+  'Brawl: a briga sem contagem': 'Brawl: the fight without a count',
+  '<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.':
+    '<b>Damage × their healing</b>: our damage divided by their healing. Above 1×, the damage won; below, their healing erased our damage.',
+  '<b>Foco</b>: se o grupo bateu no mesmo alvo. Dano junto num alvo mata; dano espalhado é curado de volta.':
+    '<b>Focus</b>: whether the group hit the same target. Damage stacked on one target kills; spread damage gets healed back.',
+  '<b>Curadores deles</b> e <b>Quase-abates</b>: quem os segurou vivos e os inimigos que quase morreram mas foram curados (faltou pouco dano).':
+    '<b>Their healers</b> and <b>Near kills</b>: who kept them alive and the enemies who almost died but were healed (a little more damage was missing).',
+  '<b>Presença</b>: quem passou a luta batendo em alguém e quem ficou parado.':
+    '<b>Presence</b>: who spent the fight hitting someone and who stood still.',
+  'Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.':
+    'Every time one side jumped on the other becomes a card. <b>Attack</b>: our drop. <b>Defense</b>: their drop on us. <b>Counter-drop</b>: our drop answering theirs. <b>Trade</b>: both at once.',
+  'Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado) e quantos caíram logo depois. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
+    'Click a card to open it. On our drop: who used the skill, who did not and why (on cooldown, far, knocked down) and how many fell right after. On a defense: who got caught, who defended and who died.',
+  'As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.':
+    'The colors: <span class="t-good">teal</span> is good, <span class="t-warn">yellow</span> is a warning, <span class="t-bad">red</span> is a mistake or a death and grey counts against no one.',
+  'Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.':
+    'Every ally and every enemy in a table: damage, healing, damage taken, CC, kills, deaths, potions. Click a column title to sort.',
+  'O ícone ao lado do nome abre <b>a luta daquele jogador</b>: uma linha do tempo com cada skill que ele usou e o que dá para melhorar. Cobertura em amarelo quer dizer que ele foi pouco visto: os números dele estão incompletos.':
+    'The icon next to the name opens <b>that player’s fight</b>: a timeline with every skill they used and what to improve. Yellow coverage means they were barely seen: their numbers are incomplete.',
+  'As armas que cada lado levou, por guilda. Passe o mouse numa arma para ver quem usou. Bom para entender a comp deles e comparar com a nossa.':
+    'The weapons each side brought, by guild. Hover a weapon to see who used it. Good for reading their comp and comparing it with ours.',
+  'Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes.':
+    'Every death of ours and every enemy we took down, in order, with what happened in the 15 s before: who hit, what CC landed and who tried to help. Use the filters to see only our deaths.',
+  'Só aparece em luta mista. Diga quem jogou na contagem e quem jogou no brawl: cada um passa a ser analisado do jeito certo.':
+    'Only in a mixed fight. Say who played on the count and who brawled: each one is then analysed the right way.',
+  'Sem contagem, esta aba mostra as <b>defesas</b>: cada vez que eles caíram em cima de nós vira um cartão. Clique num cartão para abrir: quem foi pego, quem se defendeu e quem morreu.':
+    'Without a count, this tab shows the <b>defenses</b>: every time they jumped on us becomes a card. Click a card to open it: who got caught, who defended and who died.',
+  'Pronto!': 'Done!',
+  'Na dúvida, passe o mouse em qualquer <b>i</b>, ou pergunte à IA. Para ver este tour de novo, clique aqui.':
+    'When in doubt, hover any <b>i</b>, or ask an AI. To see this tour again, click here.',
+  '{i} de {n}': '{i} of {n}',
+  'Sair do tour': 'Leave the tour',
+  Voltar: 'Back',
+  Concluir: 'Finish',
+  Próximo: 'Next',
+  'Tour do relatório': 'Report tour',
+  'Primeira vez por aqui?': 'First time here?',
+  Fechar: 'Close',
+  'O relatório tem muitos dados. Quer um tour rápido mostrando como ler cada parte? Leva uns 2 minutos.':
+    'The report has a lot of data. Want a quick tour showing how to read each part? It takes about 2 minutes.',
+  'Não, obrigado': 'No, thanks',
+  'Sim, me mostre': 'Yes, show me',
 }
