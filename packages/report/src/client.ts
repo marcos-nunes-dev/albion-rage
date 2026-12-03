@@ -1149,7 +1149,8 @@ export const CLIENT_JS = String.raw`
     const theirRows = theirs.map((p) => {
       const m = p.m;
       return '<tr><td data-v="' + h(p.name) + '">' + who(p, 20) + '</td><td class="dim" data-v="' + h(p.guild) + '">' + h(p.guild || '—') + '</td>'
-        + barCell(m.damageToPlayers, max(theirs, 'damageToPlayers'), 'b-taken') + barCell(m.healing, max(theirs, 'healing'), 'b-heal')
+        + barCell(m.damageToPlayers, max(theirs, 'damageToPlayers'), 'b-dealt') + barCell(m.healing, max(theirs, 'healing'), 'b-heal')
+        + barCell(m.damageTaken, max(theirs, 'damageTaken'), 'b-taken')
         + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
     const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
@@ -1174,7 +1175,7 @@ export const CLIENT_JS = String.raw`
       + ('<p class="filter-empty" hidden>' + L('Nenhum jogador neste filtro.') + '</p></div></div>')
       + ('<div class="panel players"><div class="panel-head"><h2>' + L('Inimigos ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.')) + ('</h2><p class="hint">' + L('o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)') + '</p></div>')
       + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Guilda'), 'text', '', T.guild) + th(L('Dano'), 'num', 'num', T.damage)
-      + th(L('Cura'), 'num', 'num', T.healing) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido'), 'num', 'num', T.taken) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // --- one player's fight (analysis/breakdown.ts). A dialog read top to bottom: who (and the next
