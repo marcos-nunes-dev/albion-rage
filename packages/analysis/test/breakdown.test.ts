@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, fightWindows, mergeSegments, parseComp, playerBreakdowns } from '../src'
+import { buildWorld, fightWindows, markHitsUnseen, mergeSegments, type PlayerBreakdown, parseComp, playerBreakdowns } from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -101,5 +101,38 @@ describe('a player over the fight', () => {
     } as AlbionEvent)
     const b = playerBreakdowns(world(fight), gd, 3000).Rec
     expect(b?.kills).toEqual({ took: 1, of: 1 })
+  })
+})
+
+describe('hits out of the recorders view', () => {
+  const dps = (casts: { spell: string; uses: number; damage: number }[], totals: Partial<PlayerBreakdown['totals']> = {}, role = 'Dano') =>
+    ({
+      role,
+      totals: { damage: 0, healing: 0, ccS: 0, casts: casts.reduce((n, c) => n + c.uses, 0), ...totals },
+      slots: casts.map((c) => ({ spell: c.spell, uses: Array(c.uses).fill(0), damage: c.damage })),
+    }) as unknown as PlayerBreakdown
+  it('a DPS casting a damaging skill (others hit with it) with no damage seen: out of view, not ranked', () => {
+    const all = {
+      seen: dps([{ spell: 'OCCULT_E', uses: 30, damage: 9000 }], { damage: 9000 }),
+      far: dps([{ spell: 'OCCULT_E', uses: 25, damage: 0 }]),
+    }
+    markHitsUnseen(all, 40)
+    expect(all.far.hitsUnseen).toBe(true)
+    expect(all.seen.hitsUnseen).toBeUndefined()
+  })
+  it('no output at all: out of view only in a big fight; a support build seen healing stays judged', () => {
+    const quiet = () => dps([{ spell: 'SHIELDFRIENDLY', uses: 30, damage: 0 }])
+    const small = { a: quiet() }
+    markHitsUnseen(small, 44)
+    expect(small.a.hitsUnseen).toBeUndefined()
+    const big = {
+      a: quiet(),
+      healer: dps([{ spell: 'MIMIC', uses: 30, damage: 0 }], { healing: 966 }),
+      tank: dps([{ spell: 'X', uses: 30, damage: 0 }], {}, 'Tanque / engage'),
+    }
+    markHitsUnseen(big, 360)
+    expect(big.a.hitsUnseen).toBe(true)
+    expect(big.healer.hitsUnseen).toBeUndefined()
+    expect(big.tank.hitsUnseen).toBeUndefined()
   })
 })

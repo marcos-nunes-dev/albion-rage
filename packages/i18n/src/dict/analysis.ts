@@ -240,6 +240,20 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^os drops juntos ocupam (\d+%) do tempo de luta e concentram (\d+%) do nosso dano$/,
     'synced drops take $1 of the fighting time and hold $2 of our damage',
   ],
+  [
+    /^(\d+) de (\d+) drops nossos com um grupo de (\d+)\+ soltando junto \(mesmo ponto, mesmo segundo\)$/,
+    '$1 of our $2 drops with a group of $3+ landing together (same spot, same second)',
+  ],
+  [
+    /^luta grande: (.+) dropando juntos com contagem \((\d+%) do nosso dano\); o resto sem contagem$/,
+    (m) =>
+      `big fight: ${m[1] === 'jogadores soltos' ? 'single players' : m[1]} dropping together on a count (${m[2]} of our damage); the rest without a count`,
+  ],
+  [/^luta grande: (\d+%) do nosso dano veio de grupos dropando juntos$/, 'big fight: $1 of our damage came from groups dropping together'],
+  [
+    /^luta grande: só (\d+%) do nosso dano veio de grupos dropando juntos$/,
+    'big fight: only $1 of our damage came from groups dropping together',
+  ],
   [/^(.+): (com|sem) contagem$/, (m) => `${m[1] === 'sem guilda' ? 'no guild' : m[1]}: ${m[2] === 'com' ? 'on a count' : 'no count'}`],
 
   // --- player notes (breakdown.ts notesOf)
@@ -279,6 +293,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
         .split(' e ')
         .map((x) => x.replace(/^(\d+) purges?$/, (_, c: string) => n(c, 'purge')))
         .join(' and ')} on the enemies around.`,
+  ],
+  [
+    /^Usou (\d+) skills, mas quase nenhum acerto dele chegou a quem gravou: os alvos estavam longe da gravação \(o jogo só manda os acertos para quem está perto\)\. O dano dele não entra no ranking nem nos abates\.$/,
+    'Used $1 skills, but almost none of their hits reached the recorders: the targets were far from them (the game only sends hits to who is near). Their damage is left out of the ranking and the kills.',
   ],
   [
     /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava\.$/,

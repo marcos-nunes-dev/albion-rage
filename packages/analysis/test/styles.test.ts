@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, fightStyles, mergeSegments, type PhaseEvaluation, parseComp, readStyle, type World } from '../src'
+import { buildWorld, fightStyles, mergeSegments, type PhaseEvaluation, parseComp, readStyle, syncedSubgroup, type World } from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -369,5 +369,16 @@ describe('reading the style from where the damage went', () => {
     })
   it('in between: undecided (the bigger half decides, flagged close)', () => {
     expect(readStyle(0.5, 0.25)).toBeNull()
+  })
+})
+
+describe('the group that dropped together inside a big burst', () => {
+  it('finds the perma group (same spot, same second) among a front hitting all around', () => {
+    const perma = [0, 1, 2, 3, 4].map((i) => ({ name: `Perma${i}`, at: [100 + i, 50 + i] as [number, number], t: 1000 + i * 200 }))
+    const front = [0, 1, 2, 3].map((i) => ({ name: `Front${i}`, at: [20 + i * 15, 90] as [number, number], t: 300 + i * 900 }))
+    expect([...syncedSubgroup([...front, ...perma])].sort()).toEqual(['Perma0', 'Perma1', 'Perma2', 'Perma3', 'Perma4'])
+    // close in space but seconds apart is not a count
+    const slow = [0, 1, 2, 3].map((i) => ({ name: `S${i}`, at: [10, 10] as [number, number], t: i * 3000 }))
+    expect(syncedSubgroup(slow).size).toBe(1)
   })
 })
