@@ -273,6 +273,38 @@ describe('defenders far from the engage', () => {
     ])
   })
 
+  it('an engage that put no one in danger (health seen, nobody under half): holding the defensive was right', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const near = { ...player('near', true, 6), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
+    const statusWith = (healthAfter: number) => {
+      const w = world({ enemies, allies: [a1, near], casts: drop(10_000), hits: [[e1, a1, 10_500, 1]] })
+      ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+      ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 10_000, position: [5, 0] }])
+      // the hit ally's health after the hit, out of 1000
+      const hit = w.hits.find((h) => h.t === 10_500) as { target: number; newHealth?: number }
+      hit.target = 7
+      hit.newHealth = healthAfter
+      ;(w.battle.events as unknown[]).push({ type: 'hitPoints', objectId: 7, max: 1000 })
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'near')?.status
+    }
+    expect(statusWith(900)).toBe('calm')
+    expect(statusWith(600)).toBe('notUsed')
+  })
+
   it('an engage on a few of a big group: a defender whose position nobody saw is not blamed; on most of it, they are', () => {
     const role = parseComp({
       attack: { anchorRole: 'x', roles: [] },

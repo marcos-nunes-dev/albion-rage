@@ -14,6 +14,7 @@ import {
   type PhaseReport,
   type PlayerReport,
   type SingleFall,
+  syncedSubgroup,
   WEAPON_ROLES,
 } from '@ang/analysis'
 import { logoSvg } from '@ang/brand'
@@ -769,6 +770,37 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
 </details>`
 }
 
+/** A drop of this many of ours mixes the whole zerg: the group that landed together tells the count. */
+const BIG_DROP_USERS = 12
+
+/** The group that landed together inside a big drop (same spot, same second), and its weapons. */
+function groupFact(uses: NonNullable<AttackReport['sequence']>, players: Map<string, PlayerReport>): string {
+  const firsts = new Map<string, { name: string; at: [number, number]; t: number }>()
+  for (const u of uses)
+    if (u.at && u.effectMs != null && !firsts.has(u.name)) firsts.set(u.name, { name: u.name, at: u.at as [number, number], t: u.effectMs })
+  if (new Set(uses.map((u) => u.name)).size < BIG_DROP_USERS) return ''
+  const group = syncedSubgroup([...firsts.values()])
+  const weapons = new Map<string, number>()
+  for (const n of group) {
+    const w = (players.get(n)?.weapon ?? '').replace(/ \d\.\d$/, '')
+    if (w) weapons.set(w, (weapons.get(w) ?? 0) + 1)
+  }
+  const top = [...weapons]
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, 3)
+    .map(([w, n]) => (n > 1 ? `${esc(w)} ×${n}` : esc(w)))
+    .join(' · ')
+  return fact(
+    L('Grupo junto'),
+    group.size >= 4 ? count(group.size, 'jogador', 'jogadores') : `<span class="dim">${L('ninguém junto')}</span>`,
+    group.size >= 4 ? top : '',
+    false,
+    L(
+      'Num drop do zerg inteiro, o grupo que soltou junto: as áreas a até 10 m umas das outras, no mesmo segundo. É a marca de quem dropou na contagem; o resto bateu em volta.',
+    ),
+  )
+}
+
 function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerReport>): string {
   const order = a.roleOrder.actual.map((g, i) => `<span class="order-step"><i>${i + 1}</i>${esc(g.label)}</span>`).join('')
   const fu = a.followUp
@@ -780,6 +812,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
     ${fact(L('Funções, na ordem em que caíram'), `<span class="ps-order">${order || '—'}</span>`, '', true, L('A ordem em que cada função da comp acertou o drop, pela primeira skill de cada uma. Compare com a ordem planejada da comp.'))}
     ${fact(L('Inimigos atingidos'), String(a.enemiesHit), '', false, L('Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.'))}
     ${fact(L('Dano'), dmg(a.damage), a.spread80 != null ? L('80% das miras em {m} m', { m: a.spread80.toFixed(1) }) : '', false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.'))}
+    ${groupFact(uses, players)}
     ${setupFact(a)}
     ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
     ${enemyDefenseFact(a)}
@@ -1085,18 +1118,26 @@ function tip(text: string): string {
 const fact = (label: string, value: string, sub = '', wide = false, info = '') =>
   `<div class="ps${wide ? ' ps-wide' : ''}"><span class="ps-label">${label}${info ? tip(info) : ''}</span><span class="ps-value">${value}</span>${sub ? `<span class="ps-sub">${sub}</span>` : ''}</div>`
 
+/** Defense statuses that expected a reaction (the others: cooldown, out of reach, down, unseen, no danger). */
+const EXPECTED = new Set(['ok', 'late', 'early', 'notUsed'])
+
 /** The top of a defense: who came, what it cost, and how many of each defensive role reacted. */
 function defenseSummary(d: DefenseReport): string {
   const guilds = [...new Set(d.enemies.map((e) => e.guild).filter(Boolean))]
   const dead = d.survival.filter((x) => x.died).length
   const roles = d.groups
     .map((g) => {
+      // only who was expected to react counts: on cooldown, out of reach, down, unseen or no danger is not a miss
       const mine = d.players.filter((p) => p.role === g.role)
       const used = mine.filter((p) => p.offsetMs != null).length
-      return { label: g.label, used, of: mine.length }
+      const of = mine.filter((p) => p.offsetMs != null || EXPECTED.has(p.status)).length
+      const calm = mine.some((p) => p.status === 'calm')
+      return { label: g.label, used, of, calm, any: mine.length }
     })
-    .filter((r) => r.of > 0)
+    .filter((r) => r.any > 0)
     .map((r) => {
+      if (!r.of)
+        return `<li><span class="ps-dot tone-neutral"></span>${esc(r.label)}<b class="dim">${r.calm ? L('não precisou') : L('ninguém em condição')}</b></li>`
       const tone = r.used === r.of ? 'good' : r.used ? 'warn' : 'bad'
       return `<li><span class="ps-dot tone-${tone}"></span>${esc(r.label)}<b>${L('{a} de {b}', { a: r.used, b: r.of })}</b></li>`
     })
