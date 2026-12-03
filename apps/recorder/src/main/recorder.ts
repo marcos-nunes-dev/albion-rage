@@ -23,7 +23,8 @@ export class Recorder {
   private readonly stream = new PcapStream()
   private readonly capture: CaptureSession
   private journal: WriteStream | null = null
-  private readonly stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  /** The run's start (in every file name it writes): what "clear everything" leaves alone. */
+  readonly stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
   constructor(gd: GameData, baseDir: string, appVersion: string) {
     this.folder = join(baseDir, this.stamp.slice(0, 10))

@@ -31,6 +31,8 @@ export interface PastUi {
   sending: boolean
   /** The link of the session just sent, to share. */
   sent: { id: string; link: string | null } | null
+  /** When the list was last searched (the tab searches again when opened after a while). */
+  scannedAt: number | null
 }
 
 /** The checkup (Diagnóstico) screen: full screen over the app, re-probed every few seconds while open. */
@@ -85,6 +87,7 @@ export const initialUi = (): Ui => ({
     draft: { comp: '', caller: '', dropSlot: 'E', sessionPassword: '' },
     sending: false,
     sent: null,
+    scannedAt: null,
   },
   checkup: { open: false, firstRun: false, probe: null, installing: false, note: null, blindSince: null },
   storage: { usage: null },

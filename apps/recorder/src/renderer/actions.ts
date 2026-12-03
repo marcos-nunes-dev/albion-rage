@@ -63,6 +63,9 @@ function probeNow(k: ActionKit): void {
     })
 }
 
+/** The fights list is searched again when the tab opens this long after the last search. */
+const RESCAN_MS = 30_000
+
 /** A local task (no server): runs even while run() is busy, its error shown like run()'s. */
 async function local(k: ActionKit, task: () => Promise<unknown>): Promise<void> {
   try {
@@ -88,6 +91,17 @@ export const ACTIONS: Record<string, Handler> = {
   // local settings: not through run(), which drops a click while a server call (the fight scan) runs
   'dir-choose': (_el, _s, k) => void local(k, () => k.api.chooseRecordingsDir()),
   'dir-reset': (_el, _s, k) => void local(k, () => k.api.resetRecordingsDir()),
+  'clear-all': (_el, _s, k) =>
+    void local(k, async () => {
+      const r = await k.api.clearRecordings()
+      if (!r) return
+      k.toast(r.files ? `Gravações apagadas: ${r.files} arquivos, ${Math.round(r.bytes / 1e6)} MB liberados.` : 'Nada para apagar.')
+      // the fights found before are gone with their files
+      k.ui.past.fights = null
+      k.ui.past.open = null
+      k.ui.past.scannedAt = null
+      loadUsage(k)
+    }),
   relaunch: (_el, _s, k) => void local(k, () => k.api.relaunch()),
   'checkup-open': (_el, _s, k) => {
     const c = k.ui.checkup
@@ -141,7 +155,11 @@ export const ACTIONS: Record<string, Handler> = {
       })
     if (k.ui.page === 'recordings') loadUsage(k)
     // coming from "Esqueceu de abrir a sessão?": the fights are listed without one more click
-    if (k.ui.page === 'recordings' && !k.ui.past.fights && !k.ui.past.loading) ACTIONS['past-scan']?.(el, _s, k)
+    // the list is searched again when the tab opens after a while: a fight that just ended shows up without
+    // closing the game (the search saves the recording in progress first); never under an open send form
+    const p = k.ui.past
+    if (k.ui.page === 'recordings' && !p.loading && !p.open && (!p.fights || Date.now() - (p.scannedAt ?? 0) > RESCAN_MS))
+      ACTIONS['past-scan']?.(el, _s, k)
     else k.render()
   },
   'sign-in': (_el, _s, k) => void k.run(() => k.api.signIn()),
@@ -190,19 +208,20 @@ export const ACTIONS: Record<string, Handler> = {
     if (confirmTwice(el, k)) void k.run(() => k.api.deleteSession().then(() => k.toast('Sessão excluída do site.')))
   },
   // fights recorded without a session (Gravações)
+  // not through run(): a click while a server call runs must not be dropped (the search is local)
   'past-scan': (_el, _s, k) => {
     const p = k.ui.past
+    if (p.loading) return
     p.loading = true
     p.sent = null
     k.render()
-    void k
-      .run(async () => {
-        p.fights = await k.api.pastFights()
-      })
-      .finally(() => {
-        p.loading = false
-        k.render()
-      })
+    void local(k, async () => {
+      p.fights = await k.api.pastFights()
+      p.scannedAt = Date.now()
+    }).finally(() => {
+      p.loading = false
+      k.render()
+    })
   },
   'past-open': (el, s, k) => {
     const p = k.ui.past

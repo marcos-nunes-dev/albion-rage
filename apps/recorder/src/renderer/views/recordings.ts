@@ -43,6 +43,7 @@ export function recordingsPage(c: Ctx): string {
 }
 
 const KEEP_OPTIONS: [number, string][] = [
+  [1, '1 dia (pouco espaço)'],
   [3, '3 dias'],
   [7, '7 dias (padrão)'],
   [14, '14 dias'],
@@ -68,6 +69,7 @@ function storageCard({ s, ui }: Ctx): string {
     ${when(restart, () => `${hint(`A nova pasta (<span class="mono">${esc(chosen)}</span>) passa a valer quando o app reiniciar. As gravações antigas continuam na pasta atual.`, 'warn')}<div class="actions">${button({ act: 'relaunch', label: 'Reiniciar agora', icon: 'refresh', variant: 'primary', small: true })}</div>`)}
     <div class="actions">
       ${button({ act: 'dir-choose', label: 'Trocar pasta', icon: 'folder', small: true })}
+      ${button({ act: 'clear-all', label: 'Limpar tudo', icon: 'trash', variant: 'danger', small: true })}
       ${when(s.settings.recordingsDir, () => button({ act: 'dir-reset', label: 'Usar a pasta padrão', variant: 'subtle', small: true }))}
     </div>
     <label class="field"><span>Guardar gravações por</span>
@@ -78,7 +80,8 @@ function storageCard({ s, ui }: Ctx): string {
         ? 'Depois desse prazo o app apaga sozinho as gravações deste PC. O que ainda não subiu para o servidor nunca é apagado. A captura bruta (<span class="mono">captura-*.pcap</span>, a maior parte do espaço) fica no máximo 2 dias.'
         : 'Nada é apagado: a pasta cresce uns 100 MB por dia de jogo.',
     )}
-    ${when(keep > 0 && keep < 7, () => hint('Com menos de 7 dias, uma luta esquecida sem sessão pode sumir antes de você enviar (o servidor aceita até 7 dias).', 'warn'))}`,
+    ${when(keep > 0 && keep < 7, () => hint('Com menos de 7 dias, uma luta esquecida sem sessão pode sumir antes de você enviar (o servidor aceita até 7 dias).', 'warn'))}
+    ${hint('"Limpar tudo" apaga as gravações deste PC na hora (a gravação em andamento fica). Se algo ainda não subiu para o servidor, ele pergunta antes.')}`,
     { eyebrow: 'Neste PC', title: 'Pasta e limpeza', cls: 'enter' },
   )
 }
@@ -97,15 +100,19 @@ function pastCard(c: Ctx): string {
   const list = p.fights
   const body = !list
     ? hint('Esqueceu de abrir a sessão? O app grava o tempo todo: procure a luta nas gravações deste PC (últimos 7 dias) e envie só ela.')
-    : !list.length
-      ? hint('Nenhuma luta achada nas gravações dos últimos 7 dias.')
-      : `<ul class="past-list">${list.map((f) => pastRow(c, f)).join('')}</ul>`
+    : p.loading && !list.length
+      ? hint('Salvando a gravação em andamento e procurando as lutas…')
+      : !list.length
+        ? hint('Nenhuma luta achada nas gravações dos últimos 7 dias.')
+        : `<ul class="past-list">${list.map((f) => pastRow(c, f)).join('')}</ul>`
   return card(
     `${body}
     ${when(p.sent, () => `<p class="upload-line text-info">Sessão criada e enviando. ${p.sent?.link ? `<span class="mono small">${esc(p.sent.link)}</span> ${button({ act: 'copy', label: 'Copiar link', icon: 'copy', small: true, attrs: { text: p.sent.link } })}` : ''}</p>`)}
     <div class="actions">
       ${button({ act: 'past-scan', label: p.loading ? 'Procurando…' : list ? 'Procurar de novo' : 'Procurar lutas', icon: 'search', disabled: p.loading })}
+      ${when(p.scannedAt && !p.loading, () => `<span class="small muted">última busca às ${clock(p.scannedAt as number)}</span>`)}
     </div>
+    ${hint('A luta que acabou de acontecer aparece aqui sem fechar o jogo: a busca salva a gravação em andamento antes de procurar. Se ela não estiver na lista, clique em <b>Procurar de novo</b> depois que a luta acabar.')}
     ${when(!signedIn && list?.length, () => hint('Entre com o Discord para enviar.', 'warn'))}`,
     { eyebrow: 'Sem sessão', title: 'Lutas gravadas sem sessão', cls: 'enter past' },
   )

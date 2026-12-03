@@ -176,6 +176,11 @@ export interface RecorderApi {
   setCheckupSeen(): Promise<void>
   /** Space used by the recordings (walks the folder: on demand). */
   storageUsage(): Promise<{ bytes: number; days: number }>
+  /**
+   * Removes every recording of this PC (the run being recorded stays), after a confirmation that warns
+   * about what still waits for its upload. Null = cancelled.
+   */
+  clearRecordings(): Promise<{ files: number; bytes: number } | null>
   /** Keeps recordings this many days (0 = never cleans); cleans right away. */
   setKeepDays(days: number): Promise<{ files: number; bytes: number }>
   /** Opens a folder picker; the new folder applies on the next start. Null = cancelled. */

@@ -333,6 +333,30 @@ app.whenReady().then(async () => {
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
   ipcMain.handle('storageUsage', () => controller.storageUsage())
   ipcMain.handle('setKeepDays', (_e, days: number) => controller.setKeepDays(days))
+  // "Limpar tudo" (Gravações): a native confirmation, louder when something has not gone up yet
+  ipcMain.handle('clearRecordings', async () => {
+    const info = controller.clearInfo()
+    const size = info.bytes >= 1e9 ? `${(info.bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(info.bytes / 1e6)} MB`
+    const options = {
+      type: 'warning' as const,
+      title: 'Limpar tudo',
+      message: 'Apagar todas as gravações deste PC?',
+      detail: info.pending
+        ? `São ${size} em ${info.days} dia(s). ${info.pending} trecho(s) de luta ainda não subiram para o servidor (sem internet, ou a sessão ainda aberta): se apagar, essas lutas não chegam ao relatório.
+
+A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.`
+        : `São ${size} em ${info.days} dia(s). Tudo o que foi gravado em sessão já subiu para o servidor.
+
+A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.`,
+      buttons: info.pending ? ['Apagar só o que já subiu', 'Apagar tudo, até o que não subiu', 'Cancelar'] : ['Apagar tudo', 'Cancelar'],
+      defaultId: info.pending ? 0 : 1,
+      cancelId: info.pending ? 2 : 1,
+      noLink: true,
+    }
+    const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
+    if (response === options.cancelId) return null
+    return controller.clearAll(info.pending > 0 && response === 0)
+  })
   ipcMain.handle('chooseRecordingsDir', async () => {
     const picked = await dialog.showOpenDialog({
       title: 'Pasta das gravações',
