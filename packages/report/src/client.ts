@@ -2419,6 +2419,21 @@ export const CLIENT_JS = String.raw`
     render(true);
   });
 
+  // PT | EN: the site's lang cookie (a year, like the site's switch), then the page again in it. A
+  // frame that can't keep cookies gets the language in its address (the report routes read ?lang= first).
+  document.querySelector('.lang-switch')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-lang]');
+    if (!btn || btn.getAttribute('aria-pressed') === 'true') return;
+    const code = btn.dataset.lang;
+    let kept = false;
+    try { document.cookie = 'lang=' + code + '; path=/; max-age=31536000; samesite=lax'; kept = document.cookie.indexOf('lang=' + code) >= 0; } catch {}
+    btn.parentNode.dataset.pending = '';
+    const url = new URL(location.href);
+    if (!kept || url.searchParams.has('lang')) url.searchParams.set('lang', code);
+    if (url.toString() === location.href) location.reload();
+    else location.replace(url.toString());
+  });
+
   // Every data table sorts by its header (delegated: tables are redrawn for each stretch and tab).
   // Each click cycles: sorted (numbers high first, text A→Z), reversed, then back to the original order.
   // A row spanning the whole table (a group title, an "empty" line) splits it: each group sorts on its

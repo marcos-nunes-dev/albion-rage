@@ -646,6 +646,12 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .tb-btn:hover{color:var(--text);background:var(--surface-2)}
 .tb-btn:focus-visible,.ai-menu>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tb-icon{width:34px;padding:0;justify-content:center}
+.lang-switch{display:inline-flex;gap:2px;height:34px;padding:3px;border:1px solid var(--line);border-radius:8px}
+.lang-switch button{all:unset;padding:0 9px;border-radius:5px;font:600 12px var(--font-body);letter-spacing:.06em;color:var(--text-3);cursor:pointer;transition:color .15s,background .15s}
+.lang-switch button:hover{color:var(--text)}
+.lang-switch button[aria-pressed="true"]{color:var(--text);background:var(--surface-2);cursor:default}
+.lang-switch button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.lang-switch[data-pending]{opacity:.6;pointer-events:none}
 .tb-btn.copied{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent)}
 :root[data-theme="dark"] .theme-toggle .i-moon,:root[data-theme="light"] .theme-toggle .i-sun{display:none}
 .ai-menu{position:relative}
