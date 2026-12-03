@@ -192,6 +192,13 @@ export const REPORT: Record<string, string> = {
   Inimigo: 'Enemy',
   Inimigos: 'Enemies',
   'Inimigos atingidos': 'Enemies hit',
+  'Grupo junto': 'Group together',
+  'Não precisou': 'Not needed',
+  'não precisou': 'not needed',
+  'ninguém em condição': 'nobody able to',
+  'ninguém junto': 'nobody together',
+  'Num drop do zerg inteiro, o grupo que soltou junto: as áreas a até 10 m umas das outras, no mesmo segundo. É a marca de quem dropou na contagem; o resto bateu em volta.':
+    'In a drop of the whole zerg, the group that landed together: areas within 10 m of each other, in the same second. It is the mark of who dropped on the count; the rest hit around.',
   'Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.':
     'Different enemies hit by the drop skills, each counted once.',
   'Inimigos onde estavam quando o drop caiu (os apagados: posição aproximada). Roda do mouse = zoom · arraste = mover · ⤢ = tela cheia.':

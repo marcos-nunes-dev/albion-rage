@@ -31,7 +31,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-03.44'
+export const ANALYSIS_VERSION = '2026-12-03.45'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -326,6 +326,8 @@ export interface DefenseReport {
       /** The area's shape (circle, cone, line) and where the enemy stood when casting. */
       shape?: SpellShape | null
       from?: Vec2 | null
+      /** Where its area landed (a leap's area is where the enemy landed). Absent in older reports. */
+      at?: Vec2 | null
     }[]
     byEnemy: { name: string; guild: string; damage: number; kills: number; spells: { spell: string; damage: number }[] }[]
     deaths: {
@@ -434,6 +436,7 @@ function enemyAttackReport(a: EnemyAttack, start: number, gd: GameData): NonNull
       radius: gd.spellArea(e.spell),
       shape: gd.spellShape(e.spell),
       from: e.from ? round(e.from) : null,
+      at: e.at ? round(e.at) : null,
     })),
     byEnemy: a.byEnemy.map((e) => ({
       name: e.player.name,

@@ -265,7 +265,8 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   }
   // a player's own strong evidence outweighs the group's: a Damnation staff that dropped with the perma squad
   const ownCount = (p: Player) =>
-    syncedOf(p.name) >= OWN_COUNT_SYNCED && (ownDropDamage.get(p.name) ?? 0) >= OWN_COUNT_SHARE * (damageOf.get(p.name) ?? Number.POSITIVE_INFINITY)
+    syncedOf(p.name) >= OWN_COUNT_SYNCED &&
+    (ownDropDamage.get(p.name) ?? 0) >= OWN_COUNT_SHARE * (damageOf.get(p.name) ?? Number.POSITIVE_INFINITY)
   const bigStyle = (p: Player): 'count' | 'brawl' =>
     ownCount(p) ? 'count' : (weaponStyle.get(weaponOf(p)) ?? (syncedOf(p.name) >= COUNT_SYNCED_USES ? 'count' : 'brawl'))
   let bigDetected: FightStyle | null = null

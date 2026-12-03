@@ -15,7 +15,7 @@ import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
-import { areaCenter, between, damages, inFamily } from './util'
+import { areaCenter, between, damages, inFamily, maxHpOf } from './util'
 
 export { areaCenter }
 
@@ -34,10 +34,11 @@ export type AttackStatus =
   | 'uncovered'
   | 'far'
   | 'anchor'
-export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'far'
+/** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
+export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'far' | 'calm'
 
 /** Statuses that are not the player's fault: excluded from the score. */
-const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far'])
+const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm'])
 
 export interface AttackResult {
   player: Player
@@ -710,6 +711,31 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
  * `nextEnemyStart`: the next enemy engage; deaths and potions from then on belong to it. `judged`: whose
  * reactions are graded (the call's group); survival and who stopped the engage count everyone present.
  */
+/**
+ * An ally the engage hit and took under this share of their health was in danger: the engage was real and
+ * the defensives were due (they are timed to the engage, not to a low health). Above it for everyone hit,
+ * the engage was a poke.
+ */
+const DANGER_HP = 0.7
+
+/**
+ * Did any of the allies the engage hit (`struck`) drop under DANGER_HP between from and to? Calm only when
+ * their health was seen (hits on them with the health after): without it nothing tells the engage was harmless.
+ */
+function inDanger(world: World, from: number, to: number, struck: Set<string>): boolean {
+  const max = maxHpOf(world)
+  let seen = false
+  for (const h of between(world.hits, from, to)) {
+    if (h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly || h.newHealth == null) continue
+    if (!struck.has(h.targetEntity.player.name)) continue
+    const m = max.get(h.target)
+    if (!m) continue
+    seen = true
+    if (h.newHealth / m < DANGER_HP) return true
+  }
+  return !seen
+}
+
 function evaluateDefense(
   burst: Burst,
   present: Player[],
@@ -737,6 +763,9 @@ function evaluateDefense(
   // an engage on a few of the group (one flank of a big fight): someone whose position nobody saw may have
   // been far from it; one that caught a good part of the group caught everyone near it
   const local = judged.length > 0 && judged.filter((p) => struck.has(p.name)).length < judged.length * GROUP_CAUGHT
+  // was anyone in danger? someone fell, or an ally dropped under DANGER_HP: else holding the defensive for the
+  // next engage was right (a Holy Intervention burnt on a poke is missing on the real dive)
+  const danger = attack.deaths.length > 0 || inDanger(world, start - ENGAGE_BEFORE_MS, until, struck)
 
   for (const p of judged) {
     for (const role of p.defenseRoles) {
@@ -783,7 +812,24 @@ function evaluateDefense(
           })
           continue
         }
-        const { status, cooldown, issue } = whyAbsent(p, role, start, coverage, world, gd)
+        const absent = whyAbsent(p, role, start, coverage, world, gd)
+        const { cooldown, issue } = absent
+        const status: DefenseStatus = absent.status === 'notUsed' && !danger ? 'calm' : absent.status
+        if (status === 'calm') {
+          results.push({
+            player: p,
+            role,
+            status,
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [
+              `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
+            ],
+            cooldown,
+          })
+          continue
+        }
         results.push({
           player: p,
           role,
