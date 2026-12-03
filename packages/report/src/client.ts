@@ -1128,6 +1128,33 @@ export const CLIENT_JS = String.raw`
       + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
       + '<td class="num">' + Math.round(avg('coverage') * 100) + '%</td></tr></tfoot>';
   }
+  // per enemy, who hit them in the stretch: name -> damage (series.takenFrom; older reports have none)
+  function takenFromIn(battle, range) {
+    const s = battle.series, out = new Map();
+    if (!s || !s.takenFrom) return null;
+    const names = s.takenFrom.names;
+    for (const victim in s.takenFrom.rows) {
+      const by = new Map();
+      for (const r of s.takenFrom.rows[victim]) {
+        const at = r[0] * s.sliceSeconds;
+        if (!inRange(range, at, at + s.sliceSeconds)) continue;
+        const name = names[r[1]] || '?';
+        by.set(name, (by.get(name) || 0) + r[2]);
+      }
+      out.set(victim, by);
+    }
+    return out;
+  }
+  // an enemy's damage taken; on hover, who hit them and each one's share of it
+  function takenCell(battle, p, takers, max) {
+    const v = p.m.damageTaken;
+    if (!takers || !v) return barCell(v, max, 'b-taken');
+    const by = new Map(takers.get(p.name) || []);
+    const fromPlayers = [...by.values()].reduce((n, d) => n + d, 0);
+    if (v - fromPlayers >= 1) by.set(L('sem jogador (mobs)'), v - fromPlayers);
+    const card = richCard(p.name, L('Quem bateu nele e quanto do dano que ele recebeu veio de cada um.'), cardList(battle, L('Quem bateu'), 'ours', by, short, 12));
+    return barCell(v, max, 'b-taken').replace('<td class="num barcell"', '<td class="num barcell has-card" tabindex="0" data-tip-html="' + h(card) + '"');
+  }
   function playersView(battle, range, players) {
     const ours = players.filter((p) => p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const theirs = players.filter((p) => !p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
@@ -1146,11 +1173,12 @@ export const CLIENT_JS = String.raw`
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
         + '<td class="num ' + (m.coverage < 0.5 ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
     }).join('');
+    const takers = takenFromIn(battle, range);
     const theirRows = theirs.map((p) => {
       const m = p.m;
       return '<tr><td data-v="' + h(p.name) + '">' + who(p, 20) + '</td><td class="dim" data-v="' + h(p.guild) + '">' + h(p.guild || '—') + '</td>'
         + barCell(m.damageToPlayers, max(theirs, 'damageToPlayers'), 'b-dealt') + barCell(m.healing, max(theirs, 'healing'), 'b-heal')
-        + barCell(m.damageTaken, max(theirs, 'damageTaken'), 'b-taken')
+        + takenCell(battle, p, takers, max(theirs, 'damageTaken'))
         + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
     const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
@@ -1159,6 +1187,7 @@ export const CLIENT_JS = String.raw`
       damage: L('Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.'),
       healing: L('Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.'),
       taken: L('Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).'),
+      takenEnemy: L('Todo o dano que o inimigo recebeu na luta, visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.'),
       pierce: L('Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).'),
       pulls: L('Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).'),
       kills: L('Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.'),
@@ -1175,7 +1204,7 @@ export const CLIENT_JS = String.raw`
       + ('<p class="filter-empty" hidden>' + L('Nenhum jogador neste filtro.') + '</p></div></div>')
       + ('<div class="panel players"><div class="panel-head"><h2>' + L('Inimigos ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.')) + ('</h2><p class="hint">' + L('o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)') + '</p></div>')
       + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Guilda'), 'text', '', T.guild) + th(L('Dano'), 'num', 'num', T.damage)
-      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido'), 'num', 'num', T.taken) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido'), 'num', 'num', T.takenEnemy) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // --- one player's fight (analysis/breakdown.ts). A dialog read top to bottom: who (and the next

@@ -492,6 +492,7 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
 .tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
 /* the "who did it" button at the right edge of the first cell: one aligned column in every table */
+.barcell.has-card{cursor:help}
 .with-card{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0}
 .with-card>.who,.with-card>.mono{min-width:0}
 .control-table th .with-card{font-weight:inherit}
