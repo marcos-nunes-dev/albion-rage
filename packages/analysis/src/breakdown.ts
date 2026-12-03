@@ -188,8 +188,11 @@ export interface PlayerBreakdown {
   setup: { drops: number; cc: number; purges: number } | null
   /** Supports: enemy engages that caught several allies, in how many the player helped them (shield, cleanse, buff, heal). */
   supportedEngages: { of: number; helped: number; allies: number } | null
-  /** Enemy deaths while this player fought, and in how many they had hit the victim in the last 10 s. */
-  kills: { took: number; of: number }
+  /**
+   * Enemy deaths while this player fought, and in how many they had hit the victim in the last 10 s; `peer`:
+   * the median share of the same role, when 10+ of them fought (a big fight: a fixed bar does not scale).
+   */
+  kills: { took: number; of: number; peer?: number }
   /**
    * A damage dealer casting a lot with almost no hit seen: its targets were out of the recorders' view (the
    * game sends the hits only to who is near them; in a 300-man fight one recorder sees part of the front).
@@ -694,6 +697,8 @@ const UNSEEN_CASTS = 20
 const UNSEEN_DAMAGE = 500
 /** Players seen in the fight (both sides) from which a recorder can miss part of it. */
 const UNSEEN_BIG_FIGHT = 100
+/** Players of the same role from which kill participation is judged against their median. */
+const KILL_PEERS = 10
 
 /** A guild with fewer players than this in the battle is averaged with every ally instead. */
 const GUILD_MIN_PLAYERS = 3
@@ -793,6 +798,13 @@ function compare(world: World, all: Record<string, PlayerBreakdown>): void {
       const metric = (x: PlayerBreakdown) => (b.role === 'Dano' ? (x.dropOutput?.damage ?? 0) : (x.dropOutput?.targets ?? 0))
       const others = enough.filter(([n, x]) => n !== name && x.role === b.role && (x.dropOutput?.drops ?? 0) >= 3).map(([, x]) => metric(x))
       if (others.length >= 2) out.peer = Math.round(medianOf(others) * 10) / 10
+    }
+    // kill participation against the same role's, in a big fight (with 45 kills nobody takes part in many)
+    if (b.kills.of >= 3) {
+      const shares = enough
+        .filter(([, x]) => x.role === b.role && x.kills.of >= 3 && !x.hitsUnseen)
+        .map(([, x]) => x.kills.took / x.kills.of)
+      if (shares.length >= KILL_PEERS) b.kills.peer = Math.round(medianOf(shares) * 100) / 100
     }
     if (b.role === 'Tanque / engage') {
       const taken = (x: PlayerBreakdown) => x.totals.taken / Math.max(1, x.activeS / 60)
@@ -980,9 +992,24 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
     )
   if (b.kills.of >= 3 && b.role !== 'Cura' && !b.hitsUnseen) {
     const share = b.kills.took / b.kills.of
+    const peer = b.kills.peer
+    const tone =
+      b.role !== 'Dano'
+        ? 'info'
+        : peer != null
+          ? share >= peer * 1.5 && share > 0
+            ? 'good'
+            : share < peer * 0.5
+              ? 'warn'
+              : 'info'
+          : share >= 0.4
+            ? 'good'
+            : share < 0.15
+              ? 'warn'
+              : 'info'
     add(
-      b.role === 'Dano' ? (share >= 0.4 ? 'good' : share < 0.15 ? 'warn' : 'info') : 'info',
-      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava.`,
+      tone,
+      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${ROLE_GROUP[b.role]}: ${Math.round(peer * 100)}%` : ''}.`,
     )
   }
   const fr = b.frontRank

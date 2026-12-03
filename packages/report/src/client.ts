@@ -1042,6 +1042,11 @@ export const CLIENT_JS = String.raw`
     const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, L('aliado'), L('aliados')) + (L(' fora da comp (não contados)') + '</span>') : '';
     const chances = used + missedChance;
     const mode = modeOf(battle);
+    // a big alliance: most drops are other guilds' (other callers), judged in none: say how many were ours
+    const ourDrops = phases.filter((p) => p.attack), judgedDrops = ourDrops.filter((p) => !p.attack.otherGroup).length;
+    const groupLine = judgedDrops < ourDrops.length
+      ? '<br><span class="dim">' + L('{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados', { n: judgedDrops, of: ourDrops.length }) + '</span>'
+      : '';
     const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
     const dealt = sum(ours, 'damageToPlayers');
     // every enemy's healing in the stretch (a healer nobody hit is not in the stretch's player list)
@@ -1057,9 +1062,9 @@ export const CLIENT_JS = String.raw`
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
       return pressureKpi + ('<div class="kpi"><span class="kpi-label">' + L('Engages deles')) + tip(L('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.')) + '</span><b>' + engages + ('</b><span class="kpi-sub">' + L('na aba Defesas') + '</span></div>') + coverageKpi;
     }
-    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Só de quem jogava com contagem (aba Configuração): dos jogadores da comp que podiam dropar em cada drop nosso, quantos usaram.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + '</span></div></div>' + pressureKpi + coverageKpi;
+    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Só de quem jogava com contagem (aba Configuração): dos jogadores da comp que podiam dropar em cada drop nosso, quantos usaram.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
     return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Em cada drop nosso, dos jogadores da comp que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
-      + ('<span class="kpi-sub" title="' + L('Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + outsideLine + '</span></div></div>'
+      + ('<span class="kpi-sub" title="' + L('Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + outsideLine + '</span></div></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }
@@ -1094,9 +1099,14 @@ export const CLIENT_JS = String.raw`
       ['Cleanses', L('efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados'), sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
     for (const role of ROLES) rows.push([L(role), L('jogadores no trecho, pelo papel provável da arma'), ours.filter((p) => roleOf(p) === role).length, theirs.filter((p) => roleOf(p) === role).length, 'none', num]);
+    // allies whose hits were out of the recorders' view (a big fight, few recording): our damage is undercounted,
+    // so the damage line names no winner and says why
+    const unseen = ours.filter((p) => battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen).length;
+    const damageLabel = L('Dano causado');
     const body = rows.map((r) => {
       const total = Math.max(1, r[2] + r[3]);
-      const win = r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
+      const undercounted = unseen >= 3 && r[0] === damageLabel;
+      const win = undercounted || r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
       const bars = r[2] + r[3] === 0
         ? '<span class="vb vb-zero"></span>'
         : '<span class="vb vb-ours" style="--w:' + (r[2] / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / total * 100).toFixed(1) + '%"></span>';
@@ -1106,7 +1116,9 @@ export const CLIENT_JS = String.raw`
         + '<td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
     }).join('');
     return '<div class="panel versus-panel"><div class="panel-head"><h2>' + h(US) + ' × ' + THEM + tip(L('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.')) + ('</h2><p class="hint">' + L('em destaque o lado que levou a melhor em cada linha · visto pelos gravadores') + '</p></div>')
-      + '<table class="versus-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      + '<table class="versus-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table>'
+      + (unseen >= 3 ? '<p class="hint">' + L('{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.', { n: unseen }) + '</p>' : '')
+      + '</div>';
   }
 
   const barCell = (v, max, cls) => '<td class="num barcell" data-v="' + v + '"><span class="bar ' + cls + '" style="--w:' + (v / Math.max(1, max) * 100).toFixed(1) + '%"></span><span class="bar-val">' + (v ? num(v) : '—') + '</span></td>';
@@ -1114,7 +1126,7 @@ export const CLIENT_JS = String.raw`
   // an "i" with the rules behind a number, shown in the hover box (see the tip box at the end)
   const tip = (text) => '<span class="tip" tabindex="0" role="note" aria-label="' + h(text) + '" data-tip="' + h(text) + '">i</span>';
   const who = (p, size) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>'
-    + (p.hasApp ? ' <span class="badge tone-accent">app</span>' : '') + '<span class="sub">' + h(p.weapon || '?') + '</span></span></span>';
+    + (p.hasApp ? ' <span class="badge tone-accent">app</span>' : '') + '<span class="sub">' + h(p.weapon || L('arma não vista')) + '</span></span></span>';
 
   // the allies' average in the stretch shown, under the table (not sorted with the rows)
   function averageRow(list) {
@@ -1133,12 +1145,19 @@ export const CLIENT_JS = String.raw`
     const theirs = players.filter((p) => !p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const max = (list, key) => Math.max(1, ...list.map((p) => p.m[key] || 0));
     const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + Math.round(m.overhealing / Math.max(1, m.healing + m.overhealing) * 100) + '%)</span>' : '—');
+    // a mixed fight: each player's lens next to the role; hits out of the recorders' view instead of a 0
+    const mixed = battle.style && battle.style.detected === 'mixed';
+    const LENS_TAG = { count: L('contagem'), brawl: L('brawl') };
     const oursRows = ours.map((p) => {
       const m = p.m;
+      const bd = battle.breakdowns && battle.breakdowns[p.name];
+      const lens = mixed && !fixedRole(battle, p.name) ? lensOf(battle, p.name) : null;
       return '<tr data-player="' + h(p.key) + '">'
         + '<td data-v="' + h(p.name) + '"><span class="who-row">' + who(p, 20) + breakdownButton(battle, p) + '</span></td>'
-        + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + '</td>'
-        + barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt')
+        + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + (LENS_TAG[lens] ? ' <span class="lens-tag lens-' + lens + '">' + LENS_TAG[lens] + '</span>' : '') + '</td>'
+        + (bd && bd.hitsUnseen
+          ? '<td class="num dim has-tip" data-v="' + m.damageToPlayers + '" data-tip="' + L('Usou skills de dano, mas quase nenhum acerto dele chegou à gravação: os alvos estavam longe dela. O dano dele não aparece.') + '">' + L('fora da visão') + '</td>'
+          : barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt'))
         + barCell(m.healing, max(ours, 'healing'), 'b-heal')
         + '<td class="num dim" data-v="' + m.overhealing + '">' + share(m) + '</td>'
         + barCell(m.damageTaken, max(ours, 'damageTaken'), 'b-taken')
@@ -1498,7 +1517,7 @@ export const CLIENT_JS = String.raw`
     const chips = (members) => {
       const weapons = new Map();
       for (const p of members) {
-        const name = (p.weapon || '?').replace(/ \d\.\d$/, '');
+        const name = (p.weapon || L('arma não vista')).replace(/ \d\.\d$/, '');
         const w = weapons.get(name) || { n: 0, id: p.weaponId, who: [] };
         w.n++; w.who.push(p.name); weapons.set(name, w);
       }
@@ -1937,7 +1956,10 @@ export const CLIENT_JS = String.raw`
         cardList(battle, L('Nosso dano'), 'ours', w.dealers, short) + cardList(battle, L('Cura deles'), 'theirs', w.healers, short),
         r == null ? '' : '<span class="tc-vs ' + (r >= 1 ? 't-good' : 't-warn') + '">' + times(r) + '</span>'));
       return '<tr><td><span class="with-card"><span class="mono">' + h(timeOf(battle, w.from)) + '–' + h(timeOf(battle, w.to)) + ' <span class="dim">(' + lengthOf(w.to - w.from) + ')</span></span>' + card + '</span></td>'
-        + '<td class="num">' + short(w.dmg) + '</td><td class="num">' + short(w.heal) + '</td>'
+        + (!w.dmg && !w.heal
+          // we took damage and saw none of ours nor their healing: the group fought out of the recorders' view
+          ? '<td class="num dim" colspan="2">' + L('nada visto: fora da visão da gravação') + '</td>'
+          : '<td class="num">' + short(w.dmg) + '</td><td class="num">' + short(w.heal) + '</td>')
         + '<td class="num ' + (r == null ? (w.dmg ? 't-good' : 'dim') : r >= 1 ? 't-good' : 't-warn') + '">' + (r == null ? (w.dmg ? L('sem cura deles') : '—') : times(r)) + '</td>'
         + '<td class="num">' + short(w.hurt) + '</td></tr>';
     }).join('');
@@ -1991,13 +2013,16 @@ export const CLIENT_JS = String.raw`
     const people = battle.players.filter((p) => members.has(p.name)).map((p) => {
       const pr = presenceOf(battle, range, p.name), a = x.ally.get(p.name), bd = battle.breakdowns && battle.breakdowns[p.name];
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
-      return { p, pr, a, away };
-    }).sort((u, v) => ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
+      // their hits were out of the recorders' view (breakdown.hitsUnseen): not judged here, listed last
+      return { p, pr, a, away, unseen: !!(bd && bd.hitsUnseen) };
+    }).sort((u, v) => (u.unseen - v.unseen) || ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
     const presRows = people.map((o) => '<tr><td><span class="with-card">' + who(o.p, 20) + cardBtn(richCard(o.p.name, L('Onde foi o dano dele nos inimigos, e quanto em cada um.'),
         cardList(battle, L('Alvos'), 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
         o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + L('% em pano · ') + plural(o.a.targets.size, L('alvo'), L('alvos')) : ''), L('Ver onde foi o dano de ') + o.p.name) + '</span></td>'
-      + (o.pr ? '<td class="num barcell" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
-      + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>'
+      + (o.unseen
+        ? '<td class="num dim has-tip" data-v="-1" colspan="2" data-tip="' + L('Usou skills de dano, mas quase nenhum acerto dele chegou à gravação: os alvos estavam longe dela. Não dá para julgar a presença dele.') + '">' + L('acertos fora da visão') + '</td>'
+        : (o.pr ? '<td class="num barcell" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
+          + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>')
       + '<td class="num">' + (o.a ? o.a.targets.size : '—') + '</td>'
       + '<td class="num">' + (o.a && o.a.damage ? pctTxt(o.a.cloth / o.a.damage) : '—') + '</td>'
       + '<td class="num' + (o.away != null && o.away >= 60 ? ' t-warn' : '') + '">' + (o.away == null ? '—' : Math.round(o.away) + ' s') + '</td></tr>').join('');
@@ -2006,6 +2031,15 @@ export const CLIENT_JS = String.raw`
       + presRows + '</tbody></table></div></div>';
     const control = B.ccTypes ? controlPanel(battle, range, x, members, titled) : '';
     return '<section class="brawl">' + head + pressure + control + focus + healersPanel + nearPanel + presence + '</section>';
+  }
+
+  // a big fight reads each weapon group as one: say so where the player's own numbers would read otherwise
+  function groupWhy(battle, p, style) {
+    const groups = battle.style && battle.style.groups;
+    const w = (p.weapon || '').replace(/ \d\.\d$/, '');
+    if (!groups || !groups[w]) return '';
+    // read against the group (its own drops outweighed it): say that instead
+    return ' · ' + (groups[w] === style ? L('lido pelo grupo {w}', { w: h(w) }) : L('pelos próprios drops (o grupo {w} jogou diferente)', { w: h(w) }));
   }
 
   // the setup of a mixed fight: who played which style, in which group (by guild, or player by player)
@@ -2030,7 +2064,7 @@ export const CLIENT_JS = String.raw`
           + '<td>' + (fixedRole(battle, p.name) ? '<span class="dim">' + STYLE_LABEL[baseStyle(battle, p.name)] + (L(' (nas duas leituras)') + '</span>')
             : '<select data-cfg-style="' + h(p.name) + '" aria-label="' + L('Estilo de {name}', { name: h(p.name) }) + '">' + opt('count', lensOf(battle, p.name), L('Com contagem')) + opt('brawl', lensOf(battle, p.name), 'Brawl') + '</select>') + '</td>'
           + '<td><input data-cfg-group="' + h(p.name) + '" list="cfg-groups-' + battle.id + '" value="' + h(own.group || '') + '" placeholder="' + h(p.guild || L('Sem guilda')) + '" aria-label="' + L('Grupo de {name}', { name: h(p.name) }) + '"></td>'
-          + '<td class="dim small">' + (st && !fixedRole(battle, p.name) ? STYLE_LABEL[st.style] + (st.synced ? ' · ' + plural(st.synced, L('drop junto'), L('drops juntos')) : '') + ' · ' + Math.round(st.inDrops * 100) + L('% do dano em drops') : '') + '</td></tr>';
+          + '<td class="dim small">' + (st && !fixedRole(battle, p.name) ? STYLE_LABEL[st.style] + (st.synced ? ' · ' + plural(st.synced, L('drop junto'), L('drops juntos')) : '') + ' · ' + Math.round(st.inDrops * 100) + L('% do dano em drops') + groupWhy(battle, p, st.style) : '') + '</td></tr>';
       }).join('');
       return head + body;
     }).join('');
@@ -2060,7 +2094,10 @@ export const CLIENT_JS = String.raw`
       for (const g of Object.keys(tally)) read[g] = tally[g].count > tally[g].brawl ? 'count' : 'brawl';
     }
     const named = (style) => Object.keys(read).filter((g) => read[g] === style).map((g) => '<b>' + h(g || L('sem guilda')) + '</b>');
-    const counted = named('count'), brawled = named('brawl'), unread = named(null);
+    const counted = named('count'), unread = named(null);
+    // a big fight's weapon groups: the brawl ones are most of the zerg, a handful named is enough
+    const allBrawl = named('brawl');
+    const brawled = byWeapon && allBrawl.length > 4 ? allBrawl.slice(0, 4).concat([L('mais {n} armas', { n: allBrawl.length - 4 })]) : allBrawl;
     const changed = Object.keys(s.players).length;
     if (s.checked) {
       return ('<div class="mx-slim"><span class="mx-icon" aria-hidden="true">!</span><span><b>' + L('Luta mista') + '</b>' + L(' · configuração conferida')) + (changed ? ' (' + plural(changed, L('jogador ajustado'), L('jogadores ajustados')) + ')' : '') + '</span>'
@@ -2076,8 +2113,8 @@ export const CLIENT_JS = String.raw`
         ? L('Luta grande: a análise separou por arma, pelo grupo que soltou junto (mesmo ponto, mesmo segundo). Quem jogava diferente do grupo da própria arma só fica certo se você marcar.')
         : L('A análise separa por guilda. Um bomb squad dentro de uma guilda de brawl, ou um front com gente de várias guildas, só fica certo se você marcar os jogadores e os grupos.')) + '</li>')
       + ('</ul></div><div><b>' + L('O que fazer') + '</b><ol>')
-      + ('<li>' + L('Abra a Configuração e confira o estilo de cada guilda.') + '</li>')
-      + ('<li>' + L('Mude, jogador a jogador, quem jogava diferente da própria guilda.') + '</li>')
+      + ('<li>' + (byWeapon ? L('Abra a Configuração e confira quem ficou com contagem e quem ficou no brawl.') : L('Abra a Configuração e confira o estilo de cada guilda.')) + '</li>')
+      + ('<li>' + (byWeapon ? L('Mude, jogador a jogador, quem jogava diferente do grupo da própria arma.') : L('Mude, jogador a jogador, quem jogava diferente da própria guilda.')) + '</li>')
       + ('<li>' + L('Dê nome aos grupos (front A, bomb…): a aba Brawl mostra cada um separado.') + '</li>')
       + ('<li>' + L('Copie o link com a configuração e mande para a guilda: quem abrir vê a luta já configurada.') + '</li>')
       + '</ol></div></div>'
@@ -2229,9 +2266,11 @@ export const CLIENT_JS = String.raw`
     for (const c of section.querySelectorAll('[data-count]')) if (counts[c.dataset.count] != null) c.textContent = counts[c.dataset.count];
     const empty = section.querySelector('[data-range-empty]');
     if (empty) empty.hidden = shown > 0;
+    // the drops tab's own phases: the events tab's cards are details.phase too ("Todas" counted both)
+    const phasesTab = section.querySelector('.tab-panel[id$="-phases"]') || section;
     for (const btn of section.querySelectorAll('.phase-filters .chip-btn')) {
       const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
-      const n = [...section.querySelectorAll('details.phase:not(.range-hidden):not(.mode-hidden)')].filter((d) => !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind))).length;
+      const n = [...phasesTab.querySelectorAll('details.phase:not(.range-hidden):not(.mode-hidden)')].filter((d) => !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind))).length;
       const span = btn.querySelector('span');
       if (span) span.textContent = n;
     }

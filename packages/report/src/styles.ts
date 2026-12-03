@@ -400,6 +400,9 @@ tr.pick-hidden{display:none}
 .fm-mode{font-size:12px;color:var(--text-3);white-space:nowrap}
 @media (max-width:720px){.mode-bar{width:100%}.mode-seg{width:100%}.mode-seg .chip-btn{flex:1;padding:0 8px}.fm-mode{display:none}}
 .brawl-warn{margin:0 0 12px}
+.lens-tag{margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.lens-count{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.lens-brawl{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .brawl-small{margin:10px 2px 0}
 /* a mixed fight: the big notice at the top, until the reader says the setup is checked */
 .mixed-alert{margin:0 0 16px}

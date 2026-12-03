@@ -110,6 +110,8 @@ const WHO_MS = 10_000
 /** A low ends as saved after this long above LOW_HP (healed partly, out of the fight); a death counts within DEATH_MS of the lowest point. */
 const LOW_MS = 15_000
 const DEATH_MS = 15_000
+/** After a death, the target's health is not read for this long (the downed body, the respawn). */
+const AFTER_DEATH_MS = 20_000
 
 /**
  * A big fight: our side has this many damage dealers. There a burst mixes the whole zerg (a brawl front
@@ -124,6 +126,9 @@ const SUBGROUP_MS = 2000
 const COUNT_SYNCED_USES = 2
 /** A weapon group reads on its own with this many dealers. */
 const GROUP_MIN = 3
+/** A player in a brawl weapon group still reads on a count with this many synced subgroups and this share of their damage in them. */
+const OWN_COUNT_SYNCED = 4
+const OWN_COUNT_SHARE = 0.5
 
 /** The largest set of our uses landing together (same spot, same moment): a count's mark inside a big burst. */
 export function syncedSubgroup(uses: { name: string; at: [number, number]; t: number }[]): Set<string> {
@@ -206,6 +211,12 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
   const dropDamage = new Map<string, number>()
   for (const x of ourHits) if (inDrop(x.t)) dropDamage.set(x.ally, (dropDamage.get(x.ally) ?? 0) + x.damage)
+  // a big fight always has some group dropping: a player's share counts only the drops they were part of
+  const ownDropDamage = new Map<string, number>()
+  if (big)
+    for (const x of ourHits)
+      if (synced.some((d) => x.t >= d.from && x.t <= d.to && d.users.has(x.ally)))
+        ownDropDamage.set(x.ally, (ownDropDamage.get(x.ally) ?? 0) + x.damage)
   // Share of the fighting time the synced drops take: a long brawl has bursts of 4 by chance too, so what
   // tells a count is the damage piling into the drops beyond the time they take (readStyle).
   const fightMs = fight.reduce((n, [a, b]) => n + b - a, 0)
@@ -252,8 +263,11 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     const counts = list.map((p) => syncedOf(p.name)).sort((x, y) => x - y)
     weaponStyle.set(w, (counts[Math.floor((counts.length - 1) / 2)] ?? 0) >= COUNT_SYNCED_USES ? 'count' : 'brawl')
   }
+  // a player's own strong evidence outweighs the group's: a Damnation staff that dropped with the perma squad
+  const ownCount = (p: Player) =>
+    syncedOf(p.name) >= OWN_COUNT_SYNCED && (ownDropDamage.get(p.name) ?? 0) >= OWN_COUNT_SHARE * (damageOf.get(p.name) ?? Number.POSITIVE_INFINITY)
   const bigStyle = (p: Player): 'count' | 'brawl' =>
-    weaponStyle.get(weaponOf(p)) ?? (syncedOf(p.name) >= COUNT_SYNCED_USES ? 'count' : 'brawl')
+    ownCount(p) ? 'count' : (weaponStyle.get(weaponOf(p)) ?? (syncedOf(p.name) >= COUNT_SYNCED_USES ? 'count' : 'brawl'))
   let bigDetected: FightStyle | null = null
   let countShare = 0
   if (big && !weak) {
@@ -270,7 +284,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const players: StyleReport['players'] = {}
   for (const p of allies) {
     const dmg = damageOf.get(p.name) ?? 0
-    const share = dmg ? (dropDamage.get(p.name) ?? 0) / dmg : 0
+    const share = dmg ? ((big ? ownDropDamage : dropDamage).get(p.name) ?? 0) / dmg : 0
     const syncedUses = synced.filter((d) => d.users.has(p.name)).length
     const role = roleOf(p)
     const own = syncedUses >= 2 ? (reads(share) ?? 'count') : 'brawl'
@@ -417,13 +431,20 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     list.sort((a, b) => a.t - b.t)
     const deaths = deadAt.get(name) ?? []
     // the death that ends a low: within DEATH_MS of its lowest point
-    const diedAfter = (low: { t: number }, until: number) => deaths.some((d) => d >= low.t && d <= Math.min(until, low.t + DEATH_MS))
+    const deathAfter = (low: { t: number }, until: number) => deaths.find((d) => d >= low.t && d <= Math.min(until, low.t + DEATH_MS))
+    const diedAfter = (low: { t: number }, until: number) => deathAfter(low, until) != null
     let low: { t: number; pct: number } | null = null
+    // after a death the target's health still moves for a moment (the downed body): no new low until it is back
+    let deadUntil = Number.NEGATIVE_INFINITY
     for (const x of list) {
+      if (x.t <= deadUntil) continue
       if (low) {
-        if (diedAfter(low, x.t)) {
+        const died = deathAfter(low, x.t)
+        if (died != null) {
           record(name, low, 1)
           low = null
+          deadUntil = died + AFTER_DEATH_MS
+          if (x.t <= deadUntil) continue
         } else if (x.pct >= RECOVERED_HP || (x.t - low.t > LOW_MS && x.pct >= LOW_HP)) {
           // healed back, or out of danger for a while: saved
           record(name, low, 0)

@@ -593,6 +593,27 @@ export const CLIENT: Record<string, string> = {
     'The analysis splits by guild. A bomb squad inside a brawl guild, or a front with people from several guilds, is only right if you mark the players and the groups.',
   'Luta grande: a análise separou por arma, pelo grupo que soltou junto (mesmo ponto, mesmo segundo). Quem jogava diferente do grupo da própria arma só fica certo se você marcar.':
     'Big fight: the analysis split by weapon, by the group that landed together (same spot, same second). Whoever played differently from their weapon’s group is only right if you mark them.',
+  '{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados':
+    "{n} of {of} drops by our call group: the others, other callers', are not judged",
+  '{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.':
+    "{n} allies had their hits out of the recording's view: our damage shows lower than it was. The kills tell better who came out ahead.",
+  contagem: 'count',
+  brawl: 'brawl',
+  'Usou skills de dano, mas quase nenhum acerto dele chegou à gravação: os alvos estavam longe dela. O dano dele não aparece.':
+    "Used damage skills, but almost none of their hits reached the recording: the targets were far from it. Their damage doesn't show.",
+  'fora da visão': 'out of view',
+  'nada visto: fora da visão da gravação': "nothing seen: out of the recording's view",
+  'Usou skills de dano, mas quase nenhum acerto dele chegou à gravação: os alvos estavam longe dela. Não dá para julgar a presença dele.':
+    "Used damage skills, but almost none of their hits reached the recording: the targets were far from it. Their presence can't be judged.",
+  'acertos fora da visão': 'hits out of view',
+  'mais {n} armas': '{n} more weapons',
+  'Abra a Configuração e confira quem ficou com contagem e quem ficou no brawl.':
+    'Open the Setup and check who was set on a count and who in the brawl.',
+  'Mude, jogador a jogador, quem jogava diferente do grupo da própria arma.':
+    "Change, player by player, whoever played differently from their weapon's group.",
+  'arma não vista': 'weapon not seen',
+  'lido pelo grupo {w}': 'read by the {w} group',
+  'pelos próprios drops (o grupo {w} jogou diferente)': 'by their own drops (the {w} group played differently)',
   'O que fazer': 'What to do',
   'Abra a Configuração e confira o estilo de cada guilda.': 'Open the Setup and check each guild’s style.',
   'Mude, jogador a jogador, quem jogava diferente da própria guilda.':
