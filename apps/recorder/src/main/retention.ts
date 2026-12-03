@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { readPending } from './uploads'
 
 /** Choices offered on the Gravações page (0 = never). */
-export const KEEP_DAYS_OPTIONS = [3, 7, 14, 30, 0] as const
+export const KEEP_DAYS_OPTIONS = [1, 3, 7, 14, 30, 0] as const
 export const DEFAULT_KEEP_DAYS = 7
 /** The raw capture journal of a run: debugging only, the biggest file of a day. */
 export const RAW_DAYS = 2
@@ -92,4 +92,52 @@ export function recordingsUsage(baseDir: string): { bytes: number; days: number 
     }
   }
   return { bytes, days }
+}
+
+/** Session parts still waiting for their upload under baseDir (the "clear everything" warning). */
+export function pendingParts(baseDir: string): number {
+  let n = 0
+  if (!existsSync(baseDir)) return n
+  for (const day of readdirSync(baseDir)) {
+    const dir = join(baseDir, day)
+    if (!DAY.test(day) || !statSync(dir).isDirectory()) continue
+    for (const f of readdirSync(dir)) if (f.endsWith(SUFFIX) && waitsForUpload(join(dir, f.slice(0, -SUFFIX.length)))) n++
+  }
+  return n
+}
+
+/**
+ * "Clear everything" (Gravações page, for a small disk): every recording of this PC, except the run being
+ * recorded (its files are open: named with `currentRun`, its start stamp) and, with keepPending, the parts
+ * still waiting for their upload.
+ */
+export function clearRecordings(baseDir: string, o: { keepPending: boolean; currentRun?: string | null }): CleanResult {
+  const out: CleanResult = { files: 0, bytes: 0 }
+  if (!existsSync(baseDir)) return out
+  for (const day of readdirSync(baseDir)) {
+    const dir = join(baseDir, day)
+    if (!DAY.test(day) || !statSync(dir).isDirectory()) continue
+    for (const f of readdirSync(dir)) {
+      if (o.currentRun && f.includes(o.currentRun)) continue
+      const file = join(dir, f)
+      const part = f.endsWith(SUFFIX) ? file.slice(0, -SUFFIX.length) : file
+      if (o.keepPending && waitsForUpload(part) && existsSync(part)) continue
+      try {
+        const size = statSync(file).size
+        unlinkSync(file)
+        out.files++
+        out.bytes += size
+      } catch {
+        // in use or gone
+      }
+    }
+    if (readdirSync(dir).length === 0) {
+      try {
+        rmdirSync(dir)
+      } catch {
+        // not empty after all
+      }
+    }
+  }
+  return out
 }

@@ -40,7 +40,7 @@ import type { KeyListener } from './keys'
 import type { AppOps } from './ops'
 import { type PastFight as FoundFight, readSegmentFile, scanPastFights } from './past-fights'
 import { Recorder, writeSessionParts } from './recorder'
-import { cleanRecordings, recordingsUsage } from './retention'
+import { cleanRecordings, clearRecordings, pendingParts, recordingsUsage } from './retention'
 import type { ServerLink } from './server'
 import type { SettingsFile } from './settings'
 import type { Updates } from './updates'
@@ -195,6 +195,20 @@ export class AppController {
 
   storageUsage(): { bytes: number; days: number } {
     return recordingsUsage(this.o.recordingsDir)
+  }
+
+  /** What "clear everything" would remove, and the parts still waiting for their upload (the warning). */
+  clearInfo(): { bytes: number; days: number; pending: number } {
+    return { ...recordingsUsage(this.o.recordingsDir), pending: pendingParts(this.o.recordingsDir) }
+  }
+
+  /** Removes every recording of this PC but the run being recorded (and, with keepPending, what waits to go up). */
+  clearAll(keepPending: boolean): { files: number; bytes: number } {
+    const r = clearRecordings(this.o.recordingsDir, { keepPending, currentRun: this.recorder.stamp })
+    this.uploader?.refresh()
+    this.pastFightsById.clear()
+    this.emit()
+    return r
   }
 
   setKeepDays(days: number): { files: number; bytes: number } {

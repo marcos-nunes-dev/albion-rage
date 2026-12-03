@@ -304,6 +304,7 @@ const api: RecorderApi = {
     emit()
     return { files: days && days < 7 ? 41 : 0, bytes: days && days < 7 ? 180_000_000 : 0 }
   },
+  clearRecordings: async () => ({ files: 214, bytes: 498_000_000 }),
   chooseRecordingsDir: async () => {
     recordingsDir = 'D:\\Gravacoes Albion'
     emit()

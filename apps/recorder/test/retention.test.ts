@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cleanRecordings, recordingsUsage } from '../src/main/retention'
+import { cleanRecordings, clearRecordings, pendingParts, recordingsUsage } from '../src/main/retention'
 
 const NOW = Date.parse('2026-12-20T15:00:00Z')
 
@@ -68,5 +68,36 @@ describe('cleaning the recordings folder', () => {
     cleanRecordings(base, 7, { now: NOW })
     expect(recordingsUsage(base).bytes).toBeLessThan(before.bytes)
     expect(cleanRecordings(join(base, 'missing'), 7)).toEqual({ files: 0, bytes: 0 })
+  })
+})
+
+describe('a small disk: 1 day, and clearing everything', () => {
+  it('1 day keeps today and yesterday, never what waits for its upload', () => {
+    const base = fixture()
+    cleanRecordings(base, 1, { now: NOW })
+    expect(existsSync(join(base, '2026-12-15'))).toBe(false)
+    expect(readdirSync(join(base, '2026-12-20'))).toHaveLength(2)
+    expect(readdirSync(join(base, '2026-11-20')).filter((f) => f.includes('sessao-b'))).toHaveLength(2)
+  })
+
+  it('clearing everything: the run being recorded stays; what waits for its upload stays only when asked', () => {
+    const base = fixture()
+    expect(pendingParts(base)).toBe(1)
+    // today's run (its stamp in every file name) is being recorded: untouched
+    clearRecordings(base, { keepPending: true, currentRun: '2026-12-20T10-00-00' })
+    expect(readdirSync(join(base, '2026-12-20')).sort()).toEqual([
+      'captura-2026-12-20T10-00-00.pcap',
+      'p-2026-12-20T10-00-00.1-0301.ndjson.gz',
+    ])
+    expect(readdirSync(join(base, '2026-11-20')).sort()).toEqual([
+      'p-2026-11-20T10-00-00.1-0301.sessao-b.p0.ndjson.gz',
+      'p-2026-11-20T10-00-00.1-0301.sessao-b.p0.ndjson.gz.upload.json',
+    ])
+    expect(existsSync(join(base, '2026-12-15'))).toBe(false)
+    // "até o que não subiu"
+    const r = clearRecordings(base, { keepPending: false, currentRun: '2026-12-20T10-00-00' })
+    expect(r.files).toBe(2)
+    expect(existsSync(join(base, '2026-11-20'))).toBe(false)
+    expect(pendingParts(base)).toBe(0)
   })
 })
