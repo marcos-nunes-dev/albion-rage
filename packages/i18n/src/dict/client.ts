@@ -622,6 +622,7 @@ export const CLIENT: Record<string, string> = {
   '{n} curadores à vista · {d} morreram · {p} do dano do grupo foi neles':
     '{n} healers in view · {d} died · {p} of the group’s damage went into them',
   '1 alvo para cada {n} do grupo que bateu': '1 target for every {n} of the group who hit',
+  'quase um alvo por jogador: dano espalhado': 'about one target per player: damage spread',
   'O que fazer': 'What to do',
   'Abra a Configuração e confira o estilo de cada guilda.': 'Open the Setup and check each guild’s style.',
   'Mude, jogador a jogador, quem jogava diferente da própria guilda.':
