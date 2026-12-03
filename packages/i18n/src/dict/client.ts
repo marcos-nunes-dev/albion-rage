@@ -619,6 +619,9 @@ export const CLIENT: Record<string, string> = {
   'lido pelo grupo {w}': 'read by the {w} group',
   'pelos próprios drops (o grupo {w} jogou diferente)': 'by their own drops (the {w} group played differently)',
   'mediana do lado {p}': 'side median {p}',
+  '1 cura : {n}': '1 healer : {n}',
+  'sem cura': 'no healer',
+  'Proporção de curadores na guilda, pela arma.': 'Healers in the guild, by weapon.',
   '{n} curadores à vista · {d} morreram · {p} do dano do grupo foi neles':
     '{n} healers in view · {d} died · {p} of the group’s damage went into them',
   '1 alvo para cada {n} do grupo que bateu': '1 target for every {n} of the group who hit',

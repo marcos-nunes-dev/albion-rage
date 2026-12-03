@@ -1561,7 +1561,10 @@ export const CLIENT_JS = String.raw`
     return '<div class="guild-comps">' + [...guilds].sort((a, b) => b[1].length - a[1].length).map((g) => {
       const roles = ROLES.map((role) => [role, g[1].filter((p) => roleOf(p) === role)]).filter((r) => r[1].length)
         .map((r) => '<div class="role-row"><span class="role-label">' + h(L(r[0])) + ' <b>' + r[1].length + '</b></span><div class="weapon-chips">' + chips(r[1]) + '</div></div>').join('');
-      return '<div class="guild-comp"><div class="guild-name"><b>' + h(g[0]) + '</b> <span class="dim">' + g[1].length + '</span></div><div class="roles">' + roles + '</div></div>';
+      // the heal ratio a ZvZ caller reads first: one healer for every N of the guild
+      const healers = g[1].filter((p) => roleOf(p) === 'Cura').length;
+      const ratio = g[1].length >= 5 ? '<span class="dim heal-ratio" title="' + L('Proporção de curadores na guilda, pela arma.') + '">' + (healers ? L('1 cura : {n}', { n: Math.round(g[1].length / healers) }) : L('sem cura')) + '</span>' : '';
+      return '<div class="guild-comp"><div class="guild-name"><b>' + h(g[0]) + '</b> <span class="dim">' + g[1].length + '</span>' + ratio + '</div><div class="roles">' + roles + '</div></div>';
     }).join('') + ('</div><p class="hint comp-note">' + L('papel provável pela arma · passe o mouse numa arma para ver quem usou') + '</p>');
   }
   function compsView(battle, range, players) {

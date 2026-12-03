@@ -193,6 +193,13 @@ export const REPORT: Record<string, string> = {
   Inimigos: 'Enemies',
   'Inimigos atingidos': 'Enemies hit',
   'Grupo junto': 'Group together',
+  '{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou. Mais gente gravando cobre mais da luta.':
+    '{n} of the {of} falls happened out of the recorders’ view: of them only who fell and who killed are known. More people recording cover more of the fight.',
+  'em cima de um drop nosso: inimigos que caíram nos 5 s depois dele': 'over a drop of ours: enemies who fell in the 5 s after it',
+  'em cima de um engage deles: aliados mortos nele': 'over an engage of theirs: allies who died in it',
+  'aliado morto fora de qualquer fase (um pick, alguém pego sozinho)': 'ally dead outside every phase (a pick, someone caught alone)',
+  'Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.':
+    'Fell out of the recorders’ view: the game told the death and who killed, but no hit, heal or skill of the 15 s before reached the recording.',
   'Não precisou': 'Not needed',
   'não precisou': 'not needed',
   'ninguém em condição': 'nobody able to',

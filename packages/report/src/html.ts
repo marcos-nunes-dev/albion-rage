@@ -367,8 +367,11 @@ function renderBattle(b: BattleSummary, bi: number, panelsUrl?: string): string 
           L('dano causado (para cima) e recebido (para baixo), a cada poucos segundos'),
         ],
         ['<span class="sw-block"></span>', L('fases: ataque, contra-drop, troca, defesa (cor = como foi); clique para abrir')],
+        ['<b>+3</b>', L('em cima de um drop nosso: inimigos que caíram nos 5 s depois dele')],
+        ['<b>2†</b>', L('em cima de um engage deles: aliados mortos nele')],
         ['<span class="t-good">●</span>', L('inimigo abatido')],
         ['<span class="t-bad">✕</span>', L('aliado morto')],
+        ['<span class="t-bad">⊗</span>', L('aliado morto fora de qualquer fase (um pick, alguém pego sozinho)')],
       ],
       L('Arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele.'),
     )}</div>
@@ -455,9 +458,16 @@ function eventsPanel(b: BattleSummary, bi: number): string {
   const players = new Map(b.players.map((p) => [p.name, p]))
   const singles = b.singles ?? []
   const tab = (id: string) => `b${bi}-${id}`
+  // falls nobody recorded (a big fight, few recording): known only from the game's death notice
+  const unseen = singles.filter((s) => !s.attackers.length && !s.sequence.length && !s.help.length && !s.own.length).length
   return `    <p class="hint events-intro">${L(
     'Todas as mortes nossas e os inimigos que derrubamos, em ordem, cada um com o que aconteceu nos 15 s antes. A etiqueta diz onde aconteceu: num drop ou engage (o card da fase tem a análise completa) ou fora de drop (um pick, alguém pego sozinho, uma troca entre os drops).',
-  )}</p>
+  )}</p>${
+    unseen >= 3
+      ? `
+    <p class="hint">${L('{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou. Mais gente gravando cobre mais da luta.', { n: unseen, of: singles.length })}</p>`
+      : ''
+  }
     ${
       singles.length
         ? `<div class="ev-filters" role="group" aria-label="${L('Filtrar eventos')}">
@@ -1314,17 +1324,25 @@ function renderSingle(
   const names = [...new Set([s.victim, ...(s.by ? [s.by] : []), ...s.attackers.map((a) => a.name), ...s.help.map((h) => h.name)])].map(
     searchKey,
   )
+  // a fall out of every recorder's view (a big fight, one recorder): only who fell and who killed are known;
+  // one line instead of four empty tables
+  const unseen = !s.attackers.length && !s.sequence.length && !s.help.length && !s.own.length
+  const body = unseen
+    ? `${summaryUnseen(s, players)}<p class="hint">${L('Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.')}</p>`
+    : null
   return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-ctx="${ph ? ph.kind : 'out'}" data-ours="${s.ours ? 1 : 0}" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${s.ours ? 'defense' : 'attack'}">${L(s.ours ? (s.type === 'death' ? 'Morte' : 'Derrubado') : s.type === 'death' ? 'Abate' : 'Derrubada')}</span>
     <span class="phase-time">${clock(s.at)}${ctx}</span>
-    <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
+    <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}${unseen ? `<span class="dot-sep"></span><span class="dim">${L('fora da visão')}</span>` : ''}</span>
     <span class="ring-spacer"></span>
     <span class="chev" aria-hidden="true"></span>
   </summary>
   <div class="phase-body">
-    ${summary}
+    ${
+      body ??
+      `${summary}
     <figure class="panel-inset"><figcaption>${L('Quem deu dano')} <span class="hint">${L(s.ours ? 'nos 15 s antes da queda · % = parte do dano que ele recebeu' : 'nos 15 s antes da queda · % = parte do dano que o inimigo recebeu')}</span></figcaption>
       ${
         attackerRows
@@ -1346,9 +1364,18 @@ function renderSingle(
         }</figure>
       <figure class="panel-inset"><figcaption>${L(s.ours ? 'O que ele usou' : 'O que o inimigo usou')} <span class="hint">${L('as próprias skills nos 15 s antes')}</span></figcaption>
         <p>${own}</p></figure>
-    </div>
+    </div>`
+    }
   </div>
 </details>`
+}
+
+/** An unseen fall's summary: who fell and who killed, nothing else is known. */
+function summaryUnseen(s: SingleFall, players: Map<string, PlayerReport>): string {
+  return `<div class="phase-summary">
+    ${fact(L(s.ours ? 'Quem caiu' : 'Inimigo'), whoCell(s.victim, s.victimGuild, players, 22))}
+    ${fact(L(s.ours ? 'Matou' : 'Golpe final'), s.by ? whoCell(s.by, s.byGuild, players, 22) : `<span class="dim">${L('não visto')}</span>`)}
+  </div>`
 }
 
 // --- enemy attack ------------------------------------------------------------------------
@@ -1365,6 +1392,8 @@ function keyOf(player: PlayerReport | undefined, spell: string): string | null {
 }
 
 function whoCell(name: string, guild: string | null, players: Map<string, PlayerReport>, size = 26): string {
+  // the caster of a heal or a hit the recorders saw land but never saw cast
+  if (!name || name === '?') return `<span class="who"><span><b class="dim">${L('não visto')}</b></span></span>`
   const p = players.get(name)
   return `<span class="who">${p?.weaponId ? iconImg('item', p.weaponId, size) : ''}<span><b>${esc(name)}</b>${guild ? `<span class="sub">${esc(guild)}</span>` : ''}</span></span>`
 }
