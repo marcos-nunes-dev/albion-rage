@@ -91,6 +91,7 @@ export const REPORT: Record<string, string> = {
   Adversários: 'Opponents',
   'Ajuda recebida': 'Help received',
   'Albion Rage: início': 'Albion Rage: home',
+  'Como ler este relatório': 'How to read this report',
   Alcance: 'Reach',
   Aliado: 'Ally',
   Aliados: 'Allies',
