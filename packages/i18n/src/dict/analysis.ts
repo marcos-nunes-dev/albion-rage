@@ -299,8 +299,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'Used $1 skills, but almost none of their hits reached the recorders: the targets were far from them (the game only sends hits to who is near). Their damage is left out of the ranking and the kills.',
   ],
   [
-    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava\.$/,
-    'Hit the victim in the 10 s before $1 of the $2 enemy kills while fighting.',
+    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava(?:; mediana dos (curandeiros|DPS|tanques|suportes): (\d+%))?\.$/,
+    (m) => `Hit the victim in the 10 s before ${m[1]} of the ${m[2]} enemy kills while fighting${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${m[4]}` : ''}.`,
   ],
   [
     /^Dano recebido por minuto: (\d+)º de (\d+) tanques \(quem mais segurou a frente\)\.$/,
