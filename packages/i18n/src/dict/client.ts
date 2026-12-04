@@ -828,4 +828,5 @@ export const CLIENT: Record<string, string> = {
   'em combate': 'in combat',
   'morreu 1 vez no trecho': 'died once in the stretch',
   'morreu {n} vezes no trecho': 'died {n} times in the stretch',
+  'sem dados para comparar': 'no data to compare',
 }

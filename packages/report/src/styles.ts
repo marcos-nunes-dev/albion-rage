@@ -194,6 +194,8 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .duel-verdict.tone-theirs{background:color-mix(in oklch,var(--series-2) 16%,transparent);color:var(--series-2)}
 .duel-head .card-btn{vertical-align:middle}
 .duel-table tbody th.has-tip{font-size:13.5px}
+/* a phone: the line's name wraps and the bars go (the two numbers and the ▲ say it) */
+@media (max-width:600px){.duel-table tbody th{white-space:normal;width:auto}.duel-table td.vs-bar,.duel-table thead th:nth-child(3){display:none}.duel-table .num{width:auto;font-size:15px;white-space:nowrap}.duel-table tr.win-ours .v-ours,.duel-table tr.win-theirs .v-theirs{font-size:16px}.duel-verdict{margin:4px 8px 0 0}}
 .vs-bar{display:flex;align-items:center;gap:3px}
 .vb{display:block;height:10px;width:var(--w);min-width:2px;border-radius:3px}
 .vb-ours{background:var(--series-1)}.vb-theirs{background:var(--series-2)}
@@ -511,6 +513,8 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 /* one scroll, the card's own: each side's head stays on top while its list goes by */
 .tc-stick{position:sticky;top:0;z-index:1;margin:-9px -13px 4px;padding:9px 13px 4px;background:#1b1c20}
 :root[data-theme="light"] .tc-stick{background:#fff}
+:root[data-theme="light"] .tipbox.rich .tc-sec-head{color:#3d414b}
+:root[data-theme="light"] .tipbox.rich .tc-row.tc-best .tc-val{color:var(--good)}:root[data-theme="light"] .tipbox.rich .tc-row.tc-low .tc-val{color:var(--warn)}
 .tc-time{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;color:#8a8d95;font-variant-numeric:tabular-nums}
 .tc-dead{position:relative;display:inline-flex;align-items:center;color:var(--bad)}
 .tc-dead svg{width:12px;height:12px}
