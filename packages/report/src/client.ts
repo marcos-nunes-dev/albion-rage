@@ -3166,8 +3166,10 @@ export const CLIENT_JS = String.raw`
     if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + L(' de ') + allies.length : '';
     scheduleRender();
   }
-  search?.addEventListener('input', applyFilter);
-  search?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; applyFilter(); search.blur(); } });
+  // typing a name: one pass over every row once the keys stop, not one per key (big fights have thousands)
+  let typing = 0;
+  search?.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(applyFilter, 120); });
+  search?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { clearTimeout(typing); search.value = ''; applyFilter(); search.blur(); } });
   document.addEventListener('keydown', (e) => {
     if (e.key !== '/' || !search || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
     e.preventDefault();
