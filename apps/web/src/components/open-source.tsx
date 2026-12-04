@@ -17,10 +17,10 @@ const CHECKS: [string, string][] = [
     'Captura passiva',
     'O app só lê o tráfego de rede do jogo. Não injeta nada, não lê a memória do jogo, não envia pacotes e não automatiza nada.',
   ],
-  ['Sem senha do jogo', 'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para abrir e entrar nas sessões.'],
+  ['Sem senha do jogo', 'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para enviar as lutas.'],
   [
     'Dados protegidos',
-    'As regras de acesso estão no banco e no código: sessões com senha ficam fora do site público, e cada um só envia gravações para as próprias sessões.',
+    'As regras de acesso estão no banco e no código: relatórios com senha ficam fora do site público, e cada um só envia as próprias gravações.',
   ],
 ]
 

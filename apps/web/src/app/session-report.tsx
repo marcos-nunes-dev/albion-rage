@@ -12,7 +12,7 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
     return (
       <div className="empty">
         <h3>{t('Relatório em preparo')}</h3>
-        <p>{t('As gravações sobem no fim de cada luta e o servidor analisa em seguida. Atualize em instantes.')}</p>
+        <p>{t('O servidor analisa a luta logo depois do envio. Atualize em instantes.')}</p>
       </div>
     )
   }

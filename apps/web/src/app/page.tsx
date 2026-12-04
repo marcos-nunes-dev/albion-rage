@@ -25,7 +25,7 @@ const FIGS = [
   {
     fig: FIG_JOIN,
     title: 'Junte',
-    text: 'O caller abre a sessão e manda o link. Dez gravadores na mesma luta viram um relatório só.',
+    text: 'Cada um envia a luta pelo app. Dez gravadores na mesma luta viram um relatório só.',
   },
   {
     fig: FIG_ANALYZE,

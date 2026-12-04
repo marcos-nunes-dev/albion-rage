@@ -337,7 +337,7 @@ export const RECORDER: Record<string, string> = {
   Quando: 'When',
   Guildas: 'Guilds',
   Abates: 'Kills',
-  'Mortes nossas': 'Our deaths',
+  Mortes: 'Deaths',
   Situação: 'Status',
   'Neste PC · últimos 7 dias': 'On this PC · last 7 days',
   'Lutas gravadas': 'Recorded fights',
