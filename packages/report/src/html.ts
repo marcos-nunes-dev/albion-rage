@@ -67,6 +67,8 @@ export interface RenderOptions {
   lang?: Lang
   /** The game's English names, for a report in English (the stored report has the Portuguese ones). */
   names?: ReportNames
+  /** A line above the report (the site: a battle analyzed by an older version of the analysis), already in the reader's language. */
+  notice?: string
 }
 
 /** English names from the game: spells by unique name, items by base name ("2H_KNUCKLES_SET3"). */
@@ -240,6 +242,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   </div>
 </header>
 <main>
+  ${options.notice ? `<p class="stale-note" role="note">${esc(options.notice)}</p>` : ''}
   ${side && fights.length ? sidesBar(side, !!options.share) : ''}
   ${fights.length ? fights.map((b, i) => renderBattle(b, i, panelsUrl)).join('\n') : emptyState(report)}
   ${quiet.length ? `<p class="quiet">${L('Sem combate entre jogadores em: {maps}.', { maps: quiet.map((b) => `${esc(b.clusterName ?? L('mapa {c}', { c: b.cluster ?? '?' }))} (${b.durationSeconds}s)`).join(' · ') })}</p>` : ''}

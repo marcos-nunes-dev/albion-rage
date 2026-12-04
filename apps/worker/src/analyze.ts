@@ -284,7 +284,7 @@ export interface RecordingRow {
   cluster: string | null
   start_at: string
   end_at: string
-  /** The file was removed from storage (24 h after its upload): only the row is left. */
+  /** The file was removed from storage (7 days after its upload, RETAIN_MS): only the row is left. */
   purged_at?: string | null
 }
 

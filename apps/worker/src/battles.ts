@@ -16,10 +16,11 @@ export const FREEZE_MS = 24 * 3600_000
 /**
  * Recordings stay whole on the server this long after their upload (the user's decision, 2026-12-04; was
  * 24 h): a new analysis version re-analyzes the last week's sessions and rebuilds their battles
- * (claim_session_analysis / claim_battle_rebuild hold the same 7 days, and only while every file is still
- * there). Then the files go (purgeRecordings). ~12 MB a day in 2026-12.
+ * (claim_session_analysis / claim_battle_rebuild: 7 days, and only while every file is still there). The
+ * extra hour: a re-analysis claimed just before 7 days finishes before its files go. Then they go
+ * (purgeRecordings). ~12 MB a day in 2026-12.
  */
-export const RETAIN_MS = 7 * 24 * 3600_000
+export const RETAIN_MS = 7 * 24 * 3600_000 + 3600_000
 
 /**
  * Re-links a session's fights to battles (after each analysis of the session). Returns the battles it is

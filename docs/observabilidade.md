@@ -12,7 +12,7 @@ pelo Claude (MCP do Supabase, `execute_sql`). O comando `/saude` faz o diagnóst
 | worker | `session_analysis` | cada análise de sessão | `recordings`, `battles`, `linked`, `rejected`, `bad_files`, `downloads`, `downloadedBytes`, `cacheHits`, `files`, `lightened`, `events`, `overBudget`, `rss_mb`, `error` |
 | worker | `battle_rebuild` | cada relatório consolidado | `sessions`, `recordings`, `copied` (copiou a luta da sessão única), contadores de leitura, `rss_mb`, `error` |
 | worker | `killboard` | cada checagem no killboard oficial | `verified`, `relevant`, `confirmed`, `checked`, `fame`, `final`; `ok=false` = API do jogo fora |
-| worker | `purge` | arquivos de mais de 24 h removidos | `files` |
+| worker | `purge` | arquivos de mais de 7 dias removidos | `files` |
 | worker | `heartbeat` | a cada 5 min | `rss_mb`, `heap_mb`, `vcpu` (vCPUs usados em média), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |
 | worker | `snapshot` | a cada hora (tirou `ops_snapshots`) | `error` |
 | worker | `queue_error` | uma fila falhou inteira | `ref` = fila, `error` |
@@ -43,10 +43,10 @@ minuto para clientes sem login.
 - `queues`:
   - `sessions_stale`: aguardando análise;
   - `sessions_failing`: 3+ tentativas;
-  - `battles_pending`: battles com sessões e sem relatório;
+  - `battles_pending`: battles da última semana com sessões e sem relatório;
   - `battles_failing`;
   - `killboard_pending`;
-  - `purge_overdue`: arquivos com mais de 26 h ainda no armazenamento.
+  - `purge_overdue`: arquivos com mais de 7 dias e 2 h ainda no armazenamento (as gravações ficam 7 dias desde 2026-12-04).
 
 ### Leituras prontas
 
@@ -121,7 +121,7 @@ Os números da foto `db_bytes` e `storage.bytes` contra esses limites dizem quan
 | sinal | onde | o que fazer |
 |---|---|---|
 | `db_bytes` passando de ~70% do plano | `ops_snapshots` | upgrade do Supabase ou mover os relatórios para o armazenamento |
-| `storage.bytes` crescendo mesmo com `purge` rodando, ou `purge_overdue` > 0 | foto / `ops_runs purge` | a limpeza das 24 h parou: ver `queue_error` da fila `manutenção` |
+| `storage.bytes` crescendo mesmo com `purge` rodando, ou `purge_overdue` > 0 | foto / `ops_runs purge` | a limpeza dos 7 dias parou: ver `queue_error` da fila `manutenção` |
 | `sessions_stale` alto por horas, ou `session_analysis` com `duration_ms` subindo | foto / `ops_daily` | worker não dá conta: mais réplicas no Railway |
 | `rss_mb` do worker perto de 3000 | heartbeats / `max_rss_mb` | luta grande demais para o orçamento: baixar `FULL_EVENTS` ou dar mais memória (`NODE_OPTIONS`) |
 | `loop_lag_p99_ms` alto | heartbeats | trabalho de CPU travando as filas |

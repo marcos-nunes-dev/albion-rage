@@ -50,14 +50,14 @@ export function reportHtml(
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
   /** The battle's page: the chart library from its own file, the two heaviest tabs fetched when opened. */
-  site?: { panelsUrl: string },
+  site?: { panelsUrl: string; notice?: string },
   lang: Lang = 'pt',
 ): string {
   return renderReport(
     report,
     [],
     site
-      ? { echartsUrl: echartsUrl(), panelsUrl: site.panelsUrl, links, seal, share, ...languageOptions(lang) }
+      ? { echartsUrl: echartsUrl(), panelsUrl: site.panelsUrl, notice: site.notice, links, seal, share, ...languageOptions(lang) }
       : { echartsSource: echartsSource(), links, seal, share, ...languageOptions(lang) },
   )
 }

@@ -182,6 +182,7 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .versus-table tr.win-ours .v-ours,.versus-table tr.win-theirs .v-theirs{font-weight:800;font-size:18px}
 .versus-table tr.win-ours .v-ours::before{content:'▲ ';font-size:10px;vertical-align:2px}.versus-table tr.win-theirs .v-theirs::after{content:' ▲';font-size:10px;vertical-align:2px}
 .duel-panel{margin-top:16px}
+.stale-note{margin:0 0 14px;padding:9px 14px;border:1px solid color-mix(in oklch,var(--warn) 40%,transparent);border-radius:10px;background:color-mix(in oklch,var(--warn) 10%,transparent);color:var(--text-2);font-size:13.5px}
 .duel-read{margin:2px 0 10px;font-size:14px;color:var(--text-2)}.duel-read .v-ours{color:var(--series-1);font-weight:600}.duel-read .v-theirs{color:var(--series-2);font-weight:600}
 .duel-read .dot-sep{display:inline-block;width:4px;height:4px;margin:0 10px 2px;border-radius:50%;background:var(--text-3)}
 .duel-table .duel-head th{padding:16px 10px 6px;border-bottom:1px solid var(--line);text-align:left;width:auto;white-space:normal}
