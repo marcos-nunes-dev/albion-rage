@@ -42,12 +42,6 @@ export const MESSAGE_TEMPLATES = [
   'Não foi possível iniciar a captura ({x}).',
   'Não foi possível iniciar o login: {x}',
   'assinatura inválida: {x}',
-  // the comp editor's checks (@ang/analysis checkComp)
-  'Função "{label}": escolha ao menos uma arma.',
-  'Reação "{label}": escolha ao menos um item.',
-  'Função "{label}": {field} inválido.',
-  'Reação "{label}": {field} inválido.',
-  '"{label}": a janela começa depois de terminar.',
 ] as const
 
 const PATTERNS = MESSAGE_TEMPLATES.map((tpl) => {

@@ -8,7 +8,6 @@ import { buildRoster, type RecorderPresence, ROLE_LABEL, ROW_LABEL, type Session
 import { afterEach, describe, expect, it } from 'vitest'
 import { RECORDER } from '../../../packages/i18n/src/dict/recorder'
 import { CAPTURE_STATUS, type Ctx, initialUi, SLOT_OPTIONS } from '../src/renderer/state'
-import { compsPage } from '../src/renderer/views/comps'
 import { recordingsPage } from '../src/renderer/views/recordings'
 import { sessionPage } from '../src/renderer/views/session'
 import { shell } from '../src/renderer/views/shell'
@@ -58,7 +57,7 @@ describe('messages from the main process and the server', () => {
     expect(message('Senha da sessão incorreta')).toBe('Wrong session password')
     expect(message('Falha ao atualizar: nenhuma versão nova publicada')).toBe('Update failed: no new version published')
     expect(message('A captura parou (código 3). Reiniciando…')).toBe('The capture stopped (code 3). Restarting…')
-    expect(message('Função "Pierce": escolha ao menos uma arma.')).toBe('Role "Pierce": pick at least one weapon.')
+    expect(message('Falha no login: tempo esgotado')).toBe('Sign-in failed: tempo esgotado')
     // something the dictionary does not know passes as it is
     expect(message('ECONNRESET')).toBe('ECONNRESET')
     setLang('pt')
@@ -148,8 +147,7 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     savedSegments: 3,
     keyHook: true,
   },
-  settings: { comp: 'Kite', dropSlot: 'E', dropKey: 'F9', keepDays: 3, recordingsDir: null, lang: 'en' },
-  comps: [{ name: 'Kite', source: 'template', comp }],
+  settings: { dropSlot: 'E', dropKey: 'F9', keepDays: 3, recordingsDir: null, lang: 'en' },
   lastSignal: null,
   reportSession: 's1',
   checkupSeen: true,
@@ -158,16 +156,16 @@ const base = (o: Partial<AppState> = {}): AppState => ({
   ...o,
 })
 
-const render = (s: AppState, page: 'session' | 'comps' | 'recordings', patch: (ui: Ctx['ui']) => void = () => {}) => {
+const render = (s: AppState, page: 'session' | 'recordings', patch: (ui: Ctx['ui']) => void = () => {}) => {
   const ui = initialUi()
   ui.page = page
   patch(ui)
   const c: Ctx = {
     s,
     ui,
-    openDraft: () => (ui.open ??= { comp: 'Kite', iAmCaller: true, dropSlot: 'E', dropKey: null, sessionPassword: '', callerPassword: '' }),
+    openDraft: () => (ui.open ??= { iAmCaller: true, dropSlot: 'E', dropKey: null, sessionPassword: '', callerPassword: '' }),
   }
-  const content = page === 'comps' ? compsPage(c) : page === 'recordings' ? recordingsPage(c) : sessionPage(c)
+  const content = page === 'recordings' ? recordingsPage(c) : sessionPage(c)
   return shell(c, content)
 }
 
@@ -256,7 +254,7 @@ describe('the windows in English', () => {
     expect(pages.flatMap(leftovers)).toEqual([])
   })
 
-  it('recordings (with the fights recorded without a session) and comps (with the editor)', () => {
+  it('recordings (with the fights recorded without a session)', () => {
     setLang('en')
     const fight = {
       id: 'f1',
@@ -295,20 +293,6 @@ describe('the windows in English', () => {
           ui.storage.usage = { bytes: 2.5e9, days: 4 }
         },
       ),
-      render(base(), 'comps'),
-      render(base(), 'comps', (ui) => {
-        ui.compDraft = parseComp({
-          name: 'Mine',
-          attack: { anchorRole: 'a', roles: [{ id: 'a', label: 'A', order: 1, color: '#fff', match: { weapons: ['X'] } }] },
-          defense: { roles: [{ id: 'd', label: 'D', match: { items: ['Y'] }, drop: { slots: ['armor'] }, windowMs: [-1500, 1000] }] },
-        })
-        ui.compPrevious = 'Mine'
-        // the game's names: the Brazilian client's in Portuguese, the English one in English
-        ui.catalog = {
-          weapons: [{ base: 'X', name: 'Machado Grande do Avalon', en: 'Great Axe of Avalon' }],
-          items: [{ base: 'Y', name: 'Armadura Demoníaca', en: 'Demon Armor' }],
-        }
-      }),
     ]
     expect(pages.flatMap(leftovers)).toEqual([])
   })
@@ -401,7 +385,6 @@ describe('the errors thrown by the app and the server', () => {
     const files = [
       ...readdirSync(join(root, 'apps/recorder/src/main'), { encoding: 'utf8' }).map((f) => join(root, 'apps/recorder/src/main', f)),
       join(root, 'packages/server/src/index.ts'),
-      join(root, 'packages/analysis/src/comp.ts'),
     ]
     const thrown = new Set<string>()
     for (const file of files) {

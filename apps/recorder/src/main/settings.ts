@@ -28,14 +28,12 @@ export interface Sealer {
   open(sealed: string): string
 }
 
-/** comp '' = the first comp of the library. */
-const DEFAULTS: AppSettings = { comp: '', dropSlot: 'E', dropKey: null, keepDays: DEFAULT_KEEP_DAYS, recordingsDir: null, lang: null }
+const DEFAULTS: AppSettings = { dropSlot: 'E', dropKey: null, keepDays: DEFAULT_KEEP_DAYS, recordingsDir: null, lang: null }
 
 /** Only known keys (older versions stored the server connection here). */
 function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
   if (!s) return {}
   const out: Partial<AppSettings> = {}
-  if (typeof s.comp === 'string') out.comp = s.comp
   if (s.dropSlot !== undefined) out.dropSlot = s.dropSlot
   if (s.dropKey !== undefined) out.dropKey = s.dropKey
   if (typeof s.keepDays === 'number' && Number.isInteger(s.keepDays) && s.keepDays >= 0 && s.keepDays <= 365) out.keepDays = s.keepDays

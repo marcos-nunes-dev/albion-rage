@@ -14,7 +14,7 @@ import type { OpenSessionRequest, SendPastFightRequest } from '../shared/api'
 import { setLang, sizeText, t } from '../shared/i18n'
 import { helperCommand } from './capture'
 import { installNpcap, probe } from './checkup'
-import { CompLibrary, itemCatalog } from './comps'
+import { loadAutoComp } from './comps'
 import { AppController } from './controller'
 import { createKeyListener } from './keys'
 import { AppOps } from './ops'
@@ -92,7 +92,8 @@ async function electronInstaller(feedUrl: string): Promise<Installer | null> {
   }
 }
 
-function templatesDir(): string | null {
+/** The automatic comp's folder: the installer's resources, else the repo's configs (development). */
+function compsDir(): string | null {
   return [join(resources, 'comps'), join(repoRoot, 'configs', 'comps')].find(existsSync) ?? null
 }
 
@@ -158,7 +159,7 @@ app.whenReady().then(async () => {
     : null
   const settings = new SettingsFile(join(app.getPath('userData'), 'settings.json'), sealer)
   const gd = loadGameData(gameDataDir())
-  const comps = new CompLibrary(templatesDir(), join(app.getPath('userData'), 'comps'))
+  const comp = loadAutoComp(compsDir())
   const server = serverConfig()
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => openSafe(url) }) : null
   // the app's own state to the server: its start and its failures (ops.ts)
@@ -199,7 +200,7 @@ app.whenReady().then(async () => {
     unavailableDir: !devDir && chosenDir && !chosenOk ? chosenDir : null,
     helper: helperCommand(resources, repoRoot),
     appVersion: APP_VERSION,
-    comps,
+    comp,
     siteUrl: siteUrl(),
     keys: createKeyListener(),
     link,
@@ -305,38 +306,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('deleteSession', () => controller.deleteSession())
   ipcMain.handle('setMySignal', (_e, role: 'attack' | 'defense', slot, key) => controller.setMySignal(role, slot, key))
   ipcMain.handle('captureKey', () => controller.captureKey())
-  ipcMain.handle('saveComp', (_e, comp: unknown, previous?: string) => {
-    comps.save(comp, previous)
-    controller.refresh()
-  })
-  ipcMain.handle('deleteComp', (_e, name: string) => {
-    comps.delete(name)
-    controller.refresh()
-  })
-  ipcMain.handle('importComp', async () => {
-    const picked = await dialog.showOpenDialog({
-      title: t('Importar comp'),
-      filters: [{ name: 'Comp', extensions: ['json'] }],
-      properties: ['openFile'],
-    })
-    const file = picked.filePaths[0]
-    if (picked.canceled || !file) return null
-    const comp = comps.importFile(file)
-    controller.refresh()
-    return comp.name
-  })
-  ipcMain.handle('exportComp', async (_e, name: string) => {
-    const picked = await dialog.showSaveDialog({
-      title: t('Exportar comp'),
-      defaultPath: `${name}.json`,
-      filters: [{ name: 'Comp', extensions: ['json'] }],
-    })
-    if (picked.canceled || !picked.filePath) return false
-    comps.exportFile(name, picked.filePath)
-    return true
-  })
-  let catalog: ReturnType<typeof itemCatalog> | null = null
-  ipcMain.handle('catalog', () => (catalog ??= itemCatalog(gd)))
   ipcMain.handle('copy', (_e, text: string) => clipboard.writeText(text))
   ipcMain.handle('saveNow', () => controller.saveNow())
   ipcMain.handle('openFolder', () => shell.openPath(controller.folder))
@@ -433,9 +402,8 @@ app.whenReady().then(async () => {
       if (!s.account || !s.capture.character || s.session) return
       if (devOpen) {
         clearInterval(timer)
-        const comp = s.comps[0]?.name ?? ''
         void controller
-          .openSession({ comp, iAmCaller: true, dropSlot: 'W', dropKey: null, sessionPassword: '', callerPassword: '' })
+          .openSession({ iAmCaller: true, dropSlot: 'W', dropKey: null, sessionPassword: '', callerPassword: '' })
           .then(() => writeFileSync(devOpen, controller.state().session?.code ?? ''))
           .catch((e) => console.error(e))
       } else if (devJoin && existsSync(devJoin) && readFileSync(devJoin, 'utf8')) {

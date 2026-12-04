@@ -153,9 +153,6 @@ function pastRow(c: Ctx, f: PastFight): string {
   const opt = (name: string) => `<option value="${esc(name)}" ${name === d.caller ? 'selected' : ''}>${esc(name)}</option>`
   return `<li class="past-item open">${head}
     <form class="form" autocomplete="off">
-      <label class="field"><span>${t('Comp')}</span><select name="past-comp">${c.s.comps
-        .map((x) => `<option ${x.name === d.comp ? 'selected' : ''}>${esc(x.name)}</option>`)
-        .join('')}</select></label>
       <div class="field-row">
         <label class="field inline"><span>${t('Quem chamou os drops')}</span><select name="past-caller">
           <option value="" ${d.caller ? '' : 'selected'}>${t('Ninguém marcado')}</option>

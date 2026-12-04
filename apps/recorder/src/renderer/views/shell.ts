@@ -11,18 +11,17 @@ import { checkupScreen } from './checkup'
 
 const PAGES: { page: Page; label: string; icon: IconName }[] = [
   { page: 'session', label: 'Sessão', icon: 'session' },
-  { page: 'comps', label: 'Comps', icon: 'comps' },
   { page: 'recordings', label: 'Gravações', icon: 'record' },
 ]
 
-const TITLES: Record<Page, string> = { session: 'Sessão', comps: 'Comps', recordings: 'Gravações' }
+const TITLES: Record<Page, string> = { session: 'Sessão', recordings: 'Gravações' }
 
 export function shell(c: Ctx, content: string): string {
   const { s, ui } = c
   if (s.update.state.kind === 'required') return requiredUpdate(c)
   if (ui.checkup.open) return checkupScreen(c)
   const st = CAPTURE_STATUS[s.capture.status] ?? { label: s.capture.status, hint: '', tone: 'warn' as const }
-  const live = s.session ? `<span class="live-tag">${icon('record', 12)} ${esc(s.session.info.comp)}</span>` : ''
+  const live = s.session ? `<span class="live-tag">${icon('record', 12)} ${t('ao vivo')}</span>` : ''
   return `<div class="frame">
     <nav class="rail" aria-label="${t('Navegação')}">
       <div class="rail-logo" title="${BRAND.name}">${logoSvg(30)}</div>
