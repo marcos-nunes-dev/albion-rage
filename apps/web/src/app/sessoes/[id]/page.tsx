@@ -27,7 +27,7 @@ export default async function Sessao({
   const { erro, gerenciar } = await searchParams
   const { lang, t } = await i18n()
   const db = publicClient()
-  const { data: s } = await db.from('sessions').select('id, comp, caller, opener_character, opened_at').eq('id', id).maybeSingle()
+  const { data: s } = await db.from('sessions').select('id, caller, opener_character, opened_at').eq('id', id).maybeSingle()
   if (!s) notFound()
   const { data: links } = await db
     .from('battle_sessions')
@@ -53,9 +53,7 @@ export default async function Sessao({
     <main className="wrap page">
       <div className="head">
         <div>
-          <p className="eyebrow">
-            {s.comp} · {fmtDate(s.opened_at, lang)}
-          </p>
+          <p className="eyebrow">{fmtDate(s.opened_at, lang)}</p>
           <h1>{t('Sessão de {name}', { name: s.caller ?? s.opener_character })}</h1>
           {battles.length ? (
             <ul className="session-battles">

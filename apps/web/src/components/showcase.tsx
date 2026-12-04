@@ -40,7 +40,7 @@ const SHOTS = [
     w: 2586,
     h: 724,
     title: 'Ordem das skills',
-    text: 'A sequência completa: momento, função na comp, inimigos atingidos, dano e distância do centro do drop.',
+    text: 'A sequência completa: momento, função no drop, inimigos atingidos, dano e distância do centro do drop.',
   },
 ]
 

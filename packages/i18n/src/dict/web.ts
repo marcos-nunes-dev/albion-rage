@@ -59,8 +59,8 @@ export const WEB: Record<string, string> = {
   'Onde cada skill caiu sobre o mapa real da zona, a área de cada uma e os inimigos em volta.':
     "Where each skill landed on the zone's real map, the area of each one and the enemies around it.",
   'Ordem das skills': 'Skill order',
-  'A sequência completa: momento, função na comp, inimigos atingidos, dano e distância do centro do drop.':
-    "The full sequence: timing, role in the comp, enemies hit, damage and distance from the drop's center.",
+  'A sequência completa: momento, função no drop, inimigos atingidos, dano e distância do centro do drop.':
+    "The full sequence: timing, role in the drop, enemies hit, damage and distance from the drop's center.",
   '{title}: captura de um relatório real': '{title}: screenshot of a real report',
   'Captura passiva': 'Passive capture',
   'O app só lê o tráfego de rede do jogo. Não injeta nada, não lê a memória do jogo, não envia pacotes e não automatiza nada.':

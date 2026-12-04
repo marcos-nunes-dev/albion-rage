@@ -6,14 +6,14 @@ Análise de ZvZ do Albion Online a partir do tráfego de rede. Vários jogadores
 - **métricas por jogador:** dano, cura, dano recebido, CC aplicado, pierce, puxões, kills/mortes, poções, cobertura;
 - **fases da luta**, classificadas automaticamente: ataque, defesa, contra-ataque e troca;
 - **avaliação de cada drop:**
-  - ordem das funções definida na comp;
-  - timing contra a âncora da comp (que fecha o drop, como a Perma no kite, ou abre, como o clap);
+  - ordem das funções (pierce, CC, burst, perma…);
+  - timing contra a âncora: o primeiro CC abre o drop (clap); sem CC, a Perma que fecha o drop vira a âncora (kite);
   - ondas (re-drop depois de reset), defesas inimigas queimadas/ativas, e o placar de 5 s (derrubados e abates);
   - quem não usou a skill, quem usou e errou, quem estava fora da tela de todos;
   - **onde cada skill foi mirada** (distância do ponto do drop, direção errada, alvos em comum);
-- **avaliação da defesa:** se as reações defensivas da comp saíram na janela certa e juntas.
+- **avaliação da defesa:** se as reações defensivas (Demon, Judicante, Guardião…) saíram na janela certa e juntas.
 
-Funciona com qualquer composição: as funções, a ordem e a âncora vêm de um arquivo de comp.
+Funciona com qualquer composição, sem configurar nada: toda arma do jogo tem uma função de drop (cura e suporte não dropam), pela comp automática [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json).
 
 A captura é passiva: só lê o tráfego, como os damage meters. Não altera o jogo, não injeta pacotes e não usa MITM.
 O parser do protocolo (Photon **Protocol18**) foi portado do
@@ -53,15 +53,17 @@ pnpm test && pnpm typecheck && pnpm lint
 
 Também funciona com `.pcapng` do Wireshark e com segmentos `.ndjson.gz`.
 
-## Configuração da comp
+## A comp automática
 
-Uma comp por arquivo em [`configs/comps/`](configs/comps) (validada com zod); o caller escolhe a comp ao abrir a sessão. O repositório traz uma comp de exemplo; crie as suas no mesmo formato:
+Desde 2026-12-04 ninguém escolhe nem monta comp: toda sessão é lida com [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json),
+sempre a versão atual (o servidor ignora a cópia que o app manda). As outras comps de [`configs/comps/`](configs/comps) ficam para
+as sessões antigas que as usaram e para a CLI (`--comp`). O formato (validado com zod):
 
 - `attack.roles`: funções de ataque, com:
   - `match.weapons`: arma, pelo nome base do item, por exemplo `2H_AXE_AVALON`;
   - `drop`: skill de drop, por slot do loadout (`E`, `armor`, `head`…) ou por prefixo de nome;
   - `order`: ordem esperada.
-- `attack.anchorRole`: a função âncora, a que fecha o drop. As outras funções devem cair até `deadlineBeforeAnchorMs` antes dela.
+- `attack.anchorRole` / `anchorMode`: a função âncora e se ela abre (`start`, clap) ou fecha (`end`, kite) o drop; `kiteAnchor`: a função que fecha um drop em que a âncora não acertou ninguém (a Perma).
 - `defense.roles`: reações defensivas, com:
   - `match.items`: item que define a função, por exemplo `ARMOR_PLATE_HELL`;
   - `windowMs`: janela relativa ao engage inimigo;
@@ -91,7 +93,7 @@ packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogad
                                      avaliação de ataque/defesa/mira, métricas, BattleReport
 packages/session     @ang/session    sessões de luta ao vivo (presença): regras, painel de gravadores, transportes
 apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
-apps/recorder        @ang/recorder   app desktop (Electron): captura, login, sessão por link, papéis, comps, envio, atualização
+apps/recorder        @ang/recorder   app desktop (Electron): captura, login, sessão por link, papéis, envio, atualização
 apps/worker          @ang/worker     analisador no servidor: gravações de cada sessão -> relatório
 apps/web             @ang/web        site público (Next.js): batalhas recentes, relatórios por sessão, convites, download
 packages/server      @ang/server     acesso tipado ao servidor (personagem/guilda, sessões, envios, versões)
@@ -117,7 +119,7 @@ captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> cons
 2. **Nuvem:** subir o servidor no Supabase, o site na Vercel e o analisador ([passo a passo](docs/app-e-sessoes.md#ir-para-a-nuvem-quando-os-testes-com-jogos-reais-acabarem)).
 
 Feito, rodando no Supabase local: app instalável com login Discord, sessão aberta pelo caller e compartilhada por link, papéis
-(sub-callers, callers de defesa), senhas opcionais, editor de comps com exportar/importar, envio automático e atualização; um
+(sub-callers, callers de defesa), senhas opcionais, envio automático e atualização; um
 servidor para todas as guildas; analisador no servidor; site público com as batalhas recentes, um relatório por sessão e download.
 Detalhes e como rodar: [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 

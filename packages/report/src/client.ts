@@ -1054,9 +1054,9 @@ export const CLIENT_JS = String.raw`
       .map((x) => '<span class="kind-' + x[0] + '">' + x[1] + ' ' + KINDS[x[0]][x[1] === 1 ? 0 : 1] + '</span>').join('');
     const ours = players.filter((p) => p.friendly);
     const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
-    // allies with no role in the comp are not counted: say who
+    // allies with no drop role (healers, supports) are not counted: say who
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
-    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, L('aliado'), L('aliados')) + (L(' fora da comp (não contados)') + '</span>') : '';
+    const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, L('aliado'), L('aliados')) + (L(' sem função de drop (cura, suporte; não contados)') + '</span>') : '';
     const chances = used + missedChance;
     const mode = modeOf(battle);
     // a big alliance: most drops are other guilds' (other callers), judged in none: say how many were ours
@@ -1079,9 +1079,9 @@ export const CLIENT_JS = String.raw`
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
       return pressureKpi + ('<div class="kpi"><span class="kpi-label">' + L('Engages deles')) + tip(L('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.')) + '</span><b>' + engages + ('</b><span class="kpi-sub">' + L('na aba Defesas') + '</span></div>') + coverageKpi;
     }
-    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Só de quem jogava com contagem (aba Configuração): dos jogadores da comp que podiam dropar em cada drop nosso, quantos usaram.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
-    return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Em cada drop nosso, dos jogadores da comp que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
-      + ('<span class="kpi-sub" title="' + L('Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + outsideLine + '</span></div></div>'
+    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Só de quem jogava com contagem (aba Configuração): dos jogadores com função de drop que podiam dropar em cada drop nosso, quantos usaram.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
+    return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
+      + ('<span class="kpi-sub" title="' + L('Dos jogadores com função de drop que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + outsideLine + '</span></div></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
   }
@@ -1738,7 +1738,7 @@ export const CLIENT_JS = String.raw`
     }).join('');
     const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
     const T = {
-      role: L('A função do jogador na comp da sessão, pela arma que usou. "—" = arma fora da comp.'),
+      role: L('A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop).'),
       damage: L('Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.'),
       healing: L('Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.'),
       taken: L('Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).'),
