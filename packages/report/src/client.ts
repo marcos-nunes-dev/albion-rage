@@ -1378,12 +1378,12 @@ export const CLIENT_JS = String.raw`
         + '<th scope="row"><span class="g-dot"></span><span class="g-name"><b>' + h(g.name) + '</b>' + tag + (sub ? '<span class="sub" title="' + h(sub) + '">' + h(sub) + '</span>' : '') + '</span></th>'
         + '<td class="num">' + g.players + '</td>'
         + '<td class="kd"><span class="kd-bar"><span class="kd-k" style="--w:' + (g.kills / maxKd * 50).toFixed(1) + '%"></span><span class="kd-d" style="--w:' + (g.deaths / maxKd * 50).toFixed(1) + '%"></span></span>'
-        + '<span class="kd-val"><b class="t-good">' + g.kills + '</b> / <b class="t-bad">' + g.deaths + '</b> <span class="' + (balance > 0 ? 't-good' : balance < 0 ? 't-bad' : 'dim') + '">(' + (balance > 0 ? '+' : '') + balance + ')</span></span></td>'
+        + '<span class="kd-val" title="' + h(L('{k} abates, {d} mortes: saldo {b}', { k: g.kills, d: g.deaths, b: (balance > 0 ? '+' : '') + balance })) + '"><b class="t-good">' + g.kills + '</b> / <b class="t-bad">' + g.deaths + '</b> <span class="' + (balance > 0 ? 't-good' : balance < 0 ? 't-bad' : 'dim') + '">(' + (balance > 0 ? '+' : '') + balance + ')</span></span></td>'
         + bar(g.damage, max('damage'), 'b-dealt') + bar(g.taken, max('taken'), 'b-taken') + bar(g.healing, max('healing'), 'b-heal')
         + '</tr>';
     };
     const head = (label, list) => '<tr class="g-side"><th colspan="6">' + h(label) + ' <span class="dim">· ' + plural(list.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')) + ' · ' + plural(list.length, L('guilda'), L('guildas')) + '</span></th></tr>';
-    const table = '<table class="guild-table"><thead><tr><th>' + L('Guilda') + '</th><th class="num">' + L('Jog.') + '</th><th>' + L('Abates / mortes') + '</th><th class="num">' + L('Dano') + '</th><th class="num">' + L('Recebido') + '</th><th class="num">' + L('Cura') + '</th></tr></thead><tbody>'
+    const table = '<table class="guild-table"><thead><tr><th>' + L('Guilda') + '</th><th class="num">' + L('Jog.') + '</th><th>' + L('Abates / mortes (saldo)') + tip(L('Abates da guilda / mortes dela. Entre parênteses o saldo: abates menos mortes (verde: matou mais do que perdeu; vermelho: perdeu mais). A barra mostra o mesmo: abates em verde, mortes em vermelho.')) + '</th><th class="num">' + L('Dano') + '</th><th class="num">' + L('Recebido') + '</th><th class="num">' + L('Cura') + '</th></tr></thead><tbody>'
       + (shownOurs.length ? head(US, ours) + shownOurs.map(line).join('') : '')
       + head(THEM, theirs) + shownTheirs.map(line).join('')
       + '</tbody></table>';
