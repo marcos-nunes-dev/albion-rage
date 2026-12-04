@@ -4,26 +4,39 @@
 // site lists them at once as "not confirmed yet" until the game's killboard confirms them (killboard.ts).
 // Protected sessions add their report behind a password and nothing to the public summary but counts.
 
-import { type BattleReport, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
+import { type BattleReport, battleKey, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
- * Recordings stay whole on the server this long after their upload, and a battle takes new sessions
- * this long after it was created (the user's decision, 2026-12-02): time for everyone in the fight to
- * upload and to reprocess after a bug fix. Then the files go (purgeRecordings) and the battle freezes.
- * The database functions (link_fight, claim_*) hold the same 24 h.
+ * A battle takes new sessions this long after it was created (the user's decision, 2026-12-02): time for
+ * everyone in the fight to upload. Then it freezes for late uploads (link_fight holds the same 24 h).
  */
 export const FREEZE_MS = 24 * 3600_000
+/**
+ * Recordings stay whole on the server this long after their upload (the user's decision, 2026-12-04; was
+ * 24 h): a new analysis version re-analyzes the last week's sessions and rebuilds their battles
+ * (claim_session_analysis / claim_battle_rebuild hold the same 7 days, and only while every file is still
+ * there). Then the files go (purgeRecordings). ~12 MB a day in 2026-12.
+ */
+export const RETAIN_MS = 7 * 24 * 3600_000
 
-/** Re-links a session's fights to battles (after each analysis of the session). */
-export async function linkBattles(db: SupabaseClient, sessionId: string, report: BattleReport): Promise<string[]> {
+/**
+ * Re-links a session's fights to battles (after each analysis of the session). Returns the battles it is
+ * in, and which battle each of the report's fights went to (by index).
+ */
+export async function linkBattles(
+  db: SupabaseClient,
+  sessionId: string,
+  report: BattleReport,
+): Promise<{ touched: string[]; joined: string[]; byIndex: Map<number, string> }> {
   // battles this session was in before: their line must lose it if the session moved
   const { data: before, error: beforeError } = await db.from('battle_sessions').select('battle_id').eq('session_id', sessionId)
   if (beforeError) throw new Error(beforeError.message)
   const { error: clearError } = await db.from('battle_sessions').delete().eq('session_id', sessionId)
   if (clearError) throw new Error(clearError.message)
   const touched: string[] = []
+  const byIndex = new Map<number, string>()
   const mine = [...new Set((before ?? []).map((r) => r.battle_id as string))]
   for (const [index, b] of report.battles.entries()) {
     if (!isRealBattle(b)) continue
@@ -46,7 +59,10 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
     })
     if (error) throw new Error(error.message)
     // null: its battle froze (24 h after it was created) without this session: a late upload, ignored
-    if (battleId) touched.push(battleId as string)
+    if (battleId) {
+      touched.push(battleId as string)
+      byIndex.set(index, battleId as string)
+    }
   }
   const previous = new Set((before ?? []).map((r) => r.battle_id as string))
   const changed = [...touched.filter((id) => !previous.has(id)), ...[...previous].filter((id) => !touched.includes(id))]
@@ -62,7 +78,38 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
       .is('verified_at', null)
       .gt('created_at', live)
   for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
-  return touched
+  // the battles this session came into in this analysis (not the ones it was already in)
+  return { touched, joined: touched.filter((id) => !previous.has(id)), byIndex }
+}
+
+/**
+ * A recorder that opened the app inside the map never learns the map: its fights have none, and its
+ * session report said "Mapa ?". A fight of it linked to a battle another recorder placed takes that map
+ * (the link already needs the same people fighting at the same moment). A known map is never changed.
+ * Returns whether anything changed.
+ */
+export function fillMaps(
+  report: BattleReport,
+  byIndex: Map<number, string>,
+  places: Map<string, { cluster: string | null; server: string | null }>,
+  clusterName: (cluster: string | null) => string | null,
+  minimap: (cluster: string | null) => BattleReport['battles'][number]['minimap'],
+): boolean {
+  let changed = false
+  for (const [index, battleId] of byIndex) {
+    const b = report.battles[index]
+    const place = places.get(battleId)
+    if (!b || b.cluster != null || !place?.cluster) continue
+    b.cluster = place.cluster
+    b.server ??= place.server
+    b.clusterName = clusterName(place.cluster)
+    b.minimap = minimap(place.cluster)
+    // the fight's id follows its place (a fight cut from a longer stay keeps its #n)
+    const part = /#\d+$/.exec(b.key)?.[0] ?? ''
+    b.key = battleKey(b.server, b.cluster) + part
+    changed = true
+  }
+  return changed
 }
 
 /**
@@ -239,12 +286,12 @@ export async function refreshAfterDeletes(db: SupabaseClient): Promise<number> {
 }
 
 /**
- * Removes from storage the recordings uploaded more than FREEZE_MS ago (their battles froze), 100 at
+ * Removes from storage the recordings uploaded more than RETAIN_MS ago, 100 at
  * a time (their ids go in the request's address); the row stays, marked purged_at. The reports keep
  * everything the site shows, and each player keeps the full recording on their PC.
  */
 export async function purgeRecordings(db: SupabaseClient, batch = 100): Promise<number> {
-  const before = new Date(Date.now() - FREEZE_MS).toISOString()
+  const before = new Date(Date.now() - RETAIN_MS).toISOString()
   const { data, error } = await db
     .from('recordings')
     .select('id, storage_path')

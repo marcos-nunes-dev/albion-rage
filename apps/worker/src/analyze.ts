@@ -22,7 +22,7 @@ import {
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { linkBattles } from './battles'
+import { fillMaps, linkBattles } from './battles'
 import { compFor } from './comps'
 import { io, tracked } from './ops'
 
@@ -116,7 +116,16 @@ export async function analyzeSession(
       attempts: 0,
     })
     if (saveError) throw new Error(saveError.message)
-    outcome.publicBattles = (await linkBattles(db, sessionId, report)).length
+    const linked = await linkBattles(db, sessionId, report)
+    outcome.publicBattles = linked.touched.length
+    // Maps of fights recorded without one: best effort, never the analysis' failure (the report is saved)
+    try {
+      // the other way round: this session came into a battle that sessions without a map had joined before
+      await fillSiblingMaps(db, gd, linked.joined, sessionId)
+      await fillOwnMaps(db, gd, sessionId, report, linked.byIndex)
+    } catch (error) {
+      console.warn(`mapa das lutas sem mapa (sessão ${sessionId}): ${(error as Error).message}`)
+    }
   } catch (error) {
     outcome.error = (error as Error).message
     // A download/network failure is retried on the next pass (generated_at untouched); a broken
@@ -412,6 +421,85 @@ export async function readRows(
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   fillServers(segments)
   return { segments, rejected, badFiles, lastUploadAt }
+}
+
+/**
+ * Sessions recorded without their map, in the battles this session just linked: their reports take the
+ * battle's map (fillMaps). Without this, one analyzed before any session with a map kept "Mapa ?" for
+ * good (nothing re-analyzes it when another session places the battle). Only sessions with a recording
+ * of no map are read.
+ */
+/** This session's fights recorded without a map take the map of the battle each joined (fillMaps): saved again. */
+async function fillOwnMaps(db: SupabaseClient, gd: GameData, sessionId: string, report: BattleReport, byIndex: Map<number, string>) {
+  if (!report.battles.some((b) => b.cluster == null) || !byIndex.size) return
+  const { data: places, error } = await db
+    .from('battles')
+    .select('id, cluster, server')
+    .in('id', [...new Set(byIndex.values())])
+  if (error) throw new Error(error.message)
+  const byId = new Map(
+    (places ?? []).map((p) => [p.id as string, { cluster: p.cluster as string | null, server: p.server as string | null }]),
+  )
+  if (
+    fillMaps(
+      report,
+      byIndex,
+      byId,
+      (c) => gd.clusterName(c),
+      (c) => gd.minimap(c),
+    )
+  )
+    await saveReportFile(db, 'sessions', sessionId, report)
+}
+
+async function fillSiblingMaps(db: SupabaseClient, gd: GameData, battleIds: string[], except: string): Promise<void> {
+  if (!battleIds.length) return
+  const { data: places, error } = await db.from('battles').select('id, cluster, server').in('id', battleIds).not('cluster', 'is', null)
+  if (error) throw new Error(error.message)
+  if (!places?.length) return
+  const byId = new Map(places.map((p) => [p.id as string, { cluster: p.cluster as string | null, server: p.server as string | null }]))
+  const { data: links, error: linkError } = await db
+    .from('battle_sessions')
+    .select('session_id, battle_index, battle_id')
+    .in('battle_id', [...byId.keys()])
+    .neq('session_id', except)
+  if (linkError) throw new Error(linkError.message)
+  const sessions = [...new Set((links ?? []).map((l) => l.session_id as string))]
+  if (!sessions.length) return
+  const { data: blind, error: blindError } = await db
+    .from('recordings')
+    .select('session_id')
+    .in('session_id', sessions)
+    .is('cluster', null)
+    .limit(1000)
+  if (blindError) throw new Error(blindError.message)
+  const candidates = [...new Set((blind ?? []).map((r) => r.session_id as string))]
+  if (!candidates.length) return
+  // one being analyzed right now saves its own report (with the map, once linked): never overwrite it
+  const { data: busy, error: busyError } = await db
+    .from('reports')
+    .select('session_id')
+    .in('session_id', candidates)
+    .gt('claimed_until', new Date().toISOString())
+  if (busyError) throw new Error(busyError.message)
+  const skip = new Set((busy ?? []).map((r) => r.session_id as string))
+  for (const id of candidates.filter((x) => !skip.has(x))) {
+    const report = await readReportFile<BattleReport>(db, 'sessions', id)
+    if (!report) continue
+    const byIndex = new Map(
+      (links ?? []).filter((l) => l.session_id === id).map((l) => [l.battle_index as number, l.battle_id as string] as [number, string]),
+    )
+    if (
+      fillMaps(
+        report,
+        byIndex,
+        byId,
+        (c) => gd.clusterName(c),
+        (c) => gd.minimap(c),
+      )
+    )
+      await saveReportFile(db, 'sessions', id, report)
+  }
 }
 
 /** A file's bytes as a re-validated segment; null when it is not a readable recording. */

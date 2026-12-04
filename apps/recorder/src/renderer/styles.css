@@ -273,6 +273,17 @@ select {
 .capture.tone-good .pulse {
   animation: ping 2s var(--ease-out) infinite;
 }
+/* the game's packets coming in: a live dot instead of their count */
+.link-live {
+  --tone: var(--good);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--good);
+}
+.link-live .pulse {
+  animation: ping 2s var(--ease-out) infinite;
+}
 
 .page {
   flex: 1;

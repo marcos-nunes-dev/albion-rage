@@ -74,6 +74,7 @@ describe('roster', () => {
         presence('Sub'),
         presence('Cego', { status: 'noTraffic', cluster: null }),
         presence('Longe', { cluster: '4201' }),
+        presence('SemMapa', { cluster: null }),
         presence('Velho', { gameDataVersion: 'old' }),
         presence('Caiu', { updatedAt: NOW - PRESENCE_LIMITS.staleMs - 1 }),
       ],
@@ -85,6 +86,7 @@ describe('roster', () => {
       ['Cego', 'noTraffic', ''],
       ['Velho', 'outdated', ''],
       ['Longe', 'otherMap', ''],
+      ['SemMapa', 'noMap', ''],
       ['Caller', 'recording', 'caller,subCaller'],
       ['Sub', 'recording', 'subCaller'],
     ])
@@ -93,6 +95,8 @@ describe('roster', () => {
       { name: 'Tank', roles: ['defense'], inView: false }, // role holder out of view, without the app
     ])
     expect(roster.rows.find((r) => r.character === 'Caller')?.userId).toBe('u-Caller')
+    // recording without knowing the map still records the fight
+    expect(roster.recording).toBe(3)
   })
 
   it('players without the app can hold roles; out of view they stay listed to take the role back', () => {

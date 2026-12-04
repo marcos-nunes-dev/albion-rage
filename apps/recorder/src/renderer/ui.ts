@@ -6,6 +6,7 @@ import type { SlotName } from '@ang/analysis'
 import morphdom from 'morphdom'
 import type { AppState, RecorderApi } from '../shared/api'
 import { ACTIONS, type ActionKit, loadUsage } from './actions'
+import { alarm } from './lib/alarm'
 import { type Ctx, initialUi, mySignal, type OpenDraft } from './state'
 import { getList, setPath } from './views/comp-editor'
 import { compsPage } from './views/comps'
@@ -84,8 +85,14 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     ACTIONS['checkup-open']?.(root, s, kit)
   }
 
+  // Recording without knowing the map (the app opened inside one): a sound every 20 s until the
+  // player changes map; the text on screen is the same warning, for whoever reads
+  const mapAlarm = alarm(20_000)
+  const mapUnknown = (s: AppState) => s.capture.status === 'recording' && !!s.capture.character && !s.capture.cluster
+
   api.onState((s) => {
     state = s
+    mapAlarm(mapUnknown(s))
     offerCheckup(s)
     if (s.pendingJoin && !ui.join.code) {
       ui.join.code = s.pendingJoin
@@ -101,6 +108,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   // The "signal registered" flash fades with time, not with state changes.
   setInterval(() => {
     if (state?.lastSignal && Date.now() - state.lastSignal.at < 5000) render()
+    if (state) mapAlarm(mapUnknown(state))
   }, 1000)
 
   root.addEventListener('input', (e) => {
