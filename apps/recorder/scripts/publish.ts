@@ -30,6 +30,13 @@ const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).ver
 const installer = `Albion-Rage-Setup-${version}.exe`
 const files = [installer, `${installer}.blockmap`, 'latest.yml'].map((name) => join(root, 'release', name))
 
+// the installer about to go out must know its server (0.8.2 shipped without it: sessions off, no updates)
+const built = JSON.parse(readFileSync(join(root, 'release', 'win-unpacked', 'resources', 'server.json'), 'utf8'))
+if (!built.url || !built.anonKey || !built.site) {
+  console.error('O instalador em release/ foi gerado sem o servidor: gere de novo com ANG_SUPABASE_URL/ANON_KEY/ANG_SITE_URL.')
+  process.exit(1)
+}
+
 const tag = `v${version}`
 const gh = (args: string[]) => execFileSync('gh', [...args, '--repo', RELEASES_REPO], { stdio: 'inherit' })
 const exists = (() => {
