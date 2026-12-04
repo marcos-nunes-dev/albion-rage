@@ -1088,6 +1088,13 @@ export const CLIENT_JS = String.raw`
   // and "per minute seen" would favor one side. A role's rate pools its players (sum / summed combat
   // time): a player who hit once in one slice does not pull it.
   const DUEL_MIN_ACTIVE_S = 30;
+  // Cards built when opened, not with the page: a big fight's lines (every player of each role, both
+  // sides) held over 1 MB of cards, built again at every stretch picked on the chart.
+  const lazyTips = new Map();
+  const lazyCardBtn = (key, build, label) => {
+    lazyTips.set(key, build);
+    return '<button type="button" class="card-btn" aria-label="' + h(label) + '" data-tip-lazy="' + h(key) + '">' + ICON_PEOPLE + '</button>';
+  };
   const DUEL_BELOW = 0.7;
   const DUEL_EVEN = 0.1;
   // What each role is judged by, fair across sides and sizes. Raw output follows the fight, not the player:
@@ -1165,11 +1172,11 @@ export const CLIENT_JS = String.raw`
       const m = p.m;
       const secs = combatSeconds(battle, range, p.name);
       // passed by: nothing exchanged with the other side
-      if (!(m.damageToPlayers + m.healing + m.damageFromOpponents + m.ccTotalSeconds > 0) || secs === 0) continue;
+      if (!(m.damageToPlayers + m.healing + m.damageFromOpponents + m.ccTotalSeconds > 0) || !secs) continue;
       // their hits never reached the recordings (a big fight): their damage is not known
       const blind = battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen;
       if (blind) out.unseen++;
-      out.players.push({ p, m, secs: secs == null ? Math.max(1, m.coverage * (battle.durationSeconds || 60)) : secs, blind });
+      out.players.push({ p, m, secs, blind });
     }
     return out;
   }
@@ -1264,6 +1271,9 @@ export const CLIENT_JS = String.raw`
   // too close to call: 10% apart for a rate, 5 points for a share
   const isEven = (metric, va, vb) => (metric.fmt === pctOf ? Math.abs(Math.round(va * 100) - Math.round(vb * 100)) <= 5 : Math.abs(va - vb) <= DUEL_EVEN * Math.max(va, vb));
   function roleDuel(battle, range, players) {
+    // an older report without the per-slice series has no time in combat: rates over the time seen would
+    // favor the recorders' side, so no duel rather than a misleading one
+    if (!battle.series) return '';
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const totA = duelTotals(battle, range, ours), totB = duelTotals(battle, range, theirs);
     // purges and cleanses are known per side, not per player
@@ -1290,12 +1300,14 @@ export const CLIENT_JS = String.raw`
         const bars = !both || m.better === 'none' ? '<span class="vb vb-zero"></span>'
           : '<span class="vb vb-ours" style="--w:' + ((va || 0) / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + ((vb || 0) / total * 100).toFixed(1) + '%"></span>';
         // each row's own players (not for what is known per side only: purges, cleanses)
-        const btn = m.kind === 'side' ? '' : cardBtn(rowCard(battle, DUEL_ROLE_NAME[role], m, a, b, va, vb, totA, totB, allA, allB), L('Ver os jogadores nesta métrica'));
+        const btn = m.kind === 'side' ? '' : lazyCardBtn('duel|' + battle.id + '|' + role + '|' + m.label,
+          () => rowCard(battle, DUEL_ROLE_NAME[role], m, a, b, va, vb, totA, totB, allA, allB), L('Ver os jogadores nesta métrica'));
         return '<tr class="win-' + win + '"><th scope="row"><span class="with-card"><span class="has-tip" data-tip="' + h(m.tip) + '">' + h(m.label) + '</span>' + btn + '</span></th><td class="num v-ours">' + duelFmt(m, va) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + duelFmt(m, vb) + '</td></tr>';
       }).join('');
       // the verdict: the role's main number
       const va = duelValue(a, main, totA, totB), vb = duelValue(b, main, totB, totA);
-      const verdict = va == null || vb == null ? L('sem rival do outro lado')
+      const verdict = !a.players.length || !b.players.length ? L('sem rival do outro lado')
+        : va == null || vb == null ? L('sem dados para comparar')
         : blindDamage(main) ? L('dano nosso fora da visão: sem vencedor')
         : isEven(main, va, vb) ? L('parelho')
         // a share is compared in points ("+20 pts"), a rate in percent of the other's
@@ -2869,12 +2881,12 @@ export const CLIENT_JS = String.raw`
   document.body.appendChild(tipBox);
   let tipFor = null;
   const tipTarget = (node) => {
-    const el = node && node.closest ? node.closest('[data-tip],[data-tip-html],[title]') : null;
+    const el = node && node.closest ? node.closest('[data-tip],[data-tip-html],[data-tip-lazy],[title]') : null;
     if (el && el.hasAttribute('title')) {
       if (el.getAttribute('title')) el.dataset.tip = el.getAttribute('title');
       el.removeAttribute('title');
     }
-    return el && (el.dataset.tip || el.dataset.tipHtml) ? el : null;
+    return el && (el.dataset.tip || el.dataset.tipHtml || (el.dataset.tipLazy && lazyTips.has(el.dataset.tipLazy))) ? el : null;
   };
   const showTip = (el) => {
     tipFor = el;
@@ -2883,7 +2895,8 @@ export const CLIENT_JS = String.raw`
     if (tipBox.parentNode !== host) host.appendChild(tipBox);
     tipBox.scrollTop = 0;
     // a card built by this page (every name in it escaped where it was built), else plain text
-    if (el.dataset.tipHtml) { tipBox.innerHTML = el.dataset.tipHtml; tipBox.classList.add('rich'); }
+    const html = el.dataset.tipHtml || (el.dataset.tipLazy ? lazyTips.get(el.dataset.tipLazy)() : '');
+    if (html) { tipBox.innerHTML = html; tipBox.classList.add('rich'); }
     else { tipBox.textContent = el.dataset.tip; tipBox.classList.remove('rich'); }
     tipBox.hidden = false;
     tipBox.style.left = '0px';
