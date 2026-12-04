@@ -110,6 +110,52 @@ export interface World {
 }
 
 /**
+ * The world of one fight inside a map stay that held several (analyzeBattles): the whole stay's world (who
+ * is who, gear, health, mounts, bindings by deaths all need what came before) cut to [from, to]. What
+ * happened in it stays; the past that later reasoning reads (casts for cooldowns, boosts, cooldown updates)
+ * stays up to `to`; mounts start at their state on `from`; only the players seen in the window remain (the
+ * same objects: hits compare players by reference).
+ */
+export function sliceWorld(world: World, from: number, to: number): World {
+  const inside = (t: number) => t >= from && t <= to
+  const players = new Map<string, Player>()
+  // the recorders of this fight: they saw something of it
+  const recorders = new Set<number>()
+  for (const h of world.hits) if (inside(h.t)) for (const r of h.seenBy) recorders.add(r)
+  // seen in the window (hit, hit by, cast, announced), or recording it (a recorder's own moves are not
+  // sightings: one who only watched would be lost)
+  for (const [name, p] of world.players) if (p.seen.some(inside) || (p.recorder != null && recorders.has(p.recorder))) players.set(name, p)
+  const upTo = <T extends { t: number }>(map: Map<string, T[]>) =>
+    new Map([...map].map(([k, list]) => [k, list.filter((x) => x.t <= to)] as [string, T[]]))
+  const mounts = new Map<string, { t: number; mounted: boolean }[]>()
+  for (const [name, list] of world.mounts) {
+    const before = list.filter((x) => x.t < from).at(-1)
+    const kept = [...(before ? [{ t: from, mounted: before.mounted }] : []), ...list.filter((x) => inside(x.t))]
+    if (kept.length) mounts.set(name, kept)
+  }
+  return {
+    ...world,
+    battle: {
+      ...world.battle,
+      start: from,
+      end: to,
+      // the recorders of this fight (indices unchanged: the same list, the others marked absent by having no segments)
+      recorders: world.battle.recorders.map((r, i) => (recorders.has(i) ? r : { ...r, segments: 0 })),
+    },
+    players,
+    hits: world.hits.filter((h) => inside(h.t)),
+    casts: world.casts.filter((c) => inside(c.t)),
+    pushes: world.pushes.filter((x) => inside(x.t)),
+    marks: world.marks.filter((m) => inside(m.t)),
+    positions: new Map([...world.positions].map(([k, list]) => [k, list.filter((x) => inside(x.t))])),
+    mounts,
+    spellsByPlayer: upTo(world.spellsByPlayer),
+    cooldownUpdates: upTo(world.cooldownUpdates),
+    boosts: upTo(world.boosts),
+  }
+}
+
+/**
  * What a heal of `change` really gave back: how much the target's health rose since its last known
  * value. Its health unknown so far: all of it, unless it now sits at its known maximum (a player at
  * full health being healed, the usual case of someone first seen that way).

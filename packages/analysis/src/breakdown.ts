@@ -310,7 +310,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const { start, end } = world.battle
   const sec = (t: number) => Math.round((t - start) / 100) / 10
   const span = (s: Span): Span => [sec(s[0]), sec(s[1])]
-  const casts = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spellInfo && (c.seq == null || c.seq > 0))
+  // every cast up to the battle's end (cooldowns look back), and those of the battle itself: a fight cut from a
+  // longer map stay (sliceWorld) keeps the earlier casts for the recharge only
+  const allCasts = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spellInfo && (c.seq == null || c.seq > 0))
+  const casts = allCasts.filter((c) => c.t >= start && c.t <= end)
 
   // ---- when the player could act: alive, in sight, during the fight, near their own action
   const actions: number[] = casts.map((c) => c.t)
@@ -372,7 +375,18 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const uses = casts.filter((c) => c.spell === index)
     const recastMs = spell.recast * 1000
     const busy =
-      recastMs > 0 ? merge([...cooldowns(p, world, slot, uses, recastMs), ...blind.map((b): Span => [b[0], b[1] + recastMs])]) : []
+      recastMs > 0
+        ? merge([
+            ...cooldowns(
+              p,
+              world,
+              slot,
+              allCasts.filter((c) => c.spell === index),
+              recastMs,
+            ),
+            ...blind.map((b): Span => [b[0], b[1] + recastMs]),
+          ])
+        : []
     busyBySlot.set(key, busy)
     return {
       key,
@@ -395,7 +409,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const cape = p.equipment[CAPE_SLOT]
   const capeSpells = cape ? gd.itemSpells(cape.base) : []
   if (capeSpells.length) {
-    const procs = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => capeSpells.some((s) => inFamily(c.spellInfo?.name ?? '', s)))
+    const procs = allCasts.filter((c) => c.t >= start && c.t <= end && capeSpells.some((s) => inFamily(c.spellInfo?.name ?? '', s)))
     slots.push({
       key: 'C',
       spell: capeSpells[0] ?? null,
