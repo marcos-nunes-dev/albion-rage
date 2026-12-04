@@ -120,7 +120,7 @@ function fightsCard(c: Ctx): string {
     : !list.length
       ? `<p class="fights-empty">${t('Nenhuma luta nos últimos 7 dias. Uma luta aparece aqui sozinha quando acaba (4+ jogadores de cada lado e 2+ mortes).')}</p>`
       : `<div class="table-wrap"><table class="table fights">
-          <thead><tr><th>${t('Quando')}</th><th>${t('Mapa')}</th><th>${t('Guildas')}</th><th class="num">${t('Abates')}</th><th class="num">${t('Mortes nossas')}</th><th>${t('Situação')}</th><th></th></tr></thead>
+          <thead><tr><th>${t('Quando')}</th><th>${t('Mapa')}</th><th>${t('Guildas')}</th><th class="num">${t('Abates')}</th><th class="num">${t('Mortes')}</th><th>${t('Situação')}</th><th></th></tr></thead>
           <tbody>${list.map((x) => fightRow(c, x)).join('')}</tbody>
         </table></div>`
   const head = `<header class="card-head">

@@ -6,35 +6,21 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
 
 1. **Instala o app:** baixa o instalador no site (`/baixar`). O único pré-requisito é o **Npcap** (npcap.com), que não pode vir embutido por licença; sem ele o app avisa "Captura parada".
 2. **Entra com o Discord** uma única vez: o navegador abre, volta para o app e a conta fica salva.
-3. **Abre o jogo.** O app lê do tráfego o personagem, a guilda e a aliança.
-4. **Entra numa sessão** pelo link do caller (`/s/CÓDIGO` no site → "Abrir no Albion Rage") ou colando o código no app. Se a sessão tiver senha, o app pede.
-5. **Fechar a janela não para a gravação:** o app continua na bandeja.
-   - A captura bruta é gravada o tempo todo no PC.
-   - Dentro de uma sessão, no fim de cada luta (45 s sem dano entre jogadores) e a cada 5 min em lutas longas, os segmentos **sobem sozinhos**.
-   - A fila fica no disco, então um envio que falhar por falta de internet é refeito depois.
-6. **Atualizações:** ao abrir o app e a cada 30 min, ele consulta a versão publicada.
-   - **Versão nova opcional:** aparece um aviso com "Atualizar agora". O app baixa, salva e envia tudo, e instala.
+3. **Abre o jogo.** O app lê do tráfego o personagem, a guilda e a aliança, e **grava o tempo todo** (desde a 0.9.0 não existe sessão ao vivo: ninguém abre, entra, põe senha ou marca papéis).
+4. **Uma tela só:** no topo, quem está sendo gravado, o mapa e se o jogo está chegando; embaixo, **Lutas gravadas** dos últimos 7 dias neste PC (4+ jogadores de cada lado e 2+ mortes), que se atualiza sozinha quando uma luta acaba.
+5. **Envia a luta** com um clique: marca quem chamou os drops (só uma dica para a análise, nunca aparece no relatório) e a skill do call. O app abre no servidor uma sessão para a janela daquela luta (`open_past_session`) e sobe só os trechos dela; a linha mostra **Enviando…**, **Enviada** (com **Ver relatório**) ou **Recusada** (**Enviar de novo**).
+   - Fechar a janela não para a gravação: o app continua na bandeja.
+   - A fila de envio fica no disco: um envio que falhou por falta de internet é refeito depois.
+6. **Configs** (engrenagem acima do Diagnóstico): pasta das gravações, por quanto tempo guardar, limpar tudo.
+7. **Atualizações:** ao abrir o app e a cada 30 min, ele consulta a versão publicada.
+   - **Versão nova opcional:** aparece um aviso com "Atualizar agora". O app baixa, salva e envia o que estava subindo, e instala.
    - **Versão obrigatória** (o jogo mudou o protocolo): tela de bloqueio. O envio para até atualizar; a captura bruta continua sendo salva.
 
-## Fluxo do caller
+**Comp:** não existe escolha. Toda luta é lida com a comp automática (`configs/comps/zvz-generica.json`, a versão atual do servidor): toda arma tem uma função de drop, menos cura e suporte.
 
-1. **Abre a sessão** no app. Quem abre vira o **caller** e escolhe:
-   - **Sinal de drop:**
-     - **Skill:** um slot do jogo (Q, W, E, armadura, capacete ou botas), visto no tráfego.
-     - **Tecla:** escuta global e passiva de uma única tecla; funciona mesmo silenciado.
-     - Os dois são **forte indício, nunca verdade**: uma call perto de uma rajada vira drop "confirmado por call"; uma call sem drop vira "conferir"; um drop sem call continua valendo como "automático".
-   - **Senhas (opcionais):**
-     - **senha da sessão:** pedida para entrar na sessão e para ver o relatório no site;
-     - **senha do caller:** também abre o relatório e permite **excluir** a sessão no site.
-2. **Compartilha o link** (ou o código `XXXX-XXX`) no Discord. O código pode ser renovado; o antigo deixa de funcionar.
-3. **Painel da sessão** (só o caller):
-   - quem está gravando, com problemas primeiro (caiu, sem tráfego/ExitLag, sem Npcap, desatualizado, fora do jogo, outro mapa);
-   - quem está na luta sem o app, com convite pronto;
-   - **papéis**: passar o papel de caller, marcar **sub-callers** (o sinal de drop deles também conta) e **callers de defesa** (a skill ou tecla de um jogador experiente, como a Demon Armor, marca as defesas);
-   - remover alguém da sessão; fechar ou excluir a sessão.
-   - Se o caller some por 60 s, o próximo sub-caller assume.
-4. **Comp:** não existe escolha. Toda sessão é lida com a comp automática (`configs/comps/zvz-generica.json`, a versão atual do servidor): toda arma tem uma função de drop, menos cura e suporte.
-5. **Relatório:** o analisador do servidor gera o relatório **só com as gravações daquela sessão**, com as calls dela. Sessões diferentes, de guildas diferentes ao mesmo tempo, nunca se misturam.
+**Relatório:** o analisador do servidor gera o relatório de cada envio **só com as gravações daquela luta**; a página de cada batalha junta os envios de todo mundo que gravou a mesma luta.
+
+As sessões ao vivo (link `/s/CÓDIGO`, papéis, senhas, presença) existiram até a 0.8.x: o servidor ainda aceita esses apps, e o link antigo leva para `/baixar`.
 
 ## Site (público, sem login)
 

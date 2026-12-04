@@ -24,8 +24,6 @@ export const WEB: Record<string, string> = {
   'Cada jogador deixa o app aberto. Ele lê o tráfego do jogo em silêncio, sem tocar no Albion.':
     "Each player leaves the app open. It quietly reads the game's network traffic without touching Albion.",
   Junte: 'Join',
-  'O caller abre a sessão e manda o link. Dez gravadores na mesma luta viram um relatório só.':
-    'The caller opens a session and shares the link. Ten recorders in the same fight become a single report.',
   Analise: 'Analyze',
   'Cada drop, cada defesa e cada morte em ordem, segundo a segundo, sobre o mapa do jogo.':
     "Every drop, every defense and every death in order, second by second, on the game's map.",
@@ -66,11 +64,7 @@ export const WEB: Record<string, string> = {
   'O app só lê o tráfego de rede do jogo. Não injeta nada, não lê a memória do jogo, não envia pacotes e não automatiza nada.':
     "The app only reads the game's network traffic. It injects nothing, doesn't read the game's memory, sends no packets and automates nothing.",
   'Sem senha do jogo': 'No game password',
-  'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para abrir e entrar nas sessões.':
-    'The app never asks for or touches your Albion account. You sign in with Discord, only to open and join sessions.',
   'Dados protegidos': 'Protected data',
-  'As regras de acesso estão no banco e no código: sessões com senha ficam fora do site público, e cada um só envia gravações para as próprias sessões.':
-    'The access rules live in the database and the code: password-protected sessions stay off the public site, and each player can only send recordings to their own sessions.',
   'Código aberto': 'Open source',
   'Não precisa confiar.': 'No need to trust us.',
   'Confira você mesmo.': 'Check it yourself.',
@@ -257,19 +251,11 @@ export const WEB: Record<string, string> = {
   'Se o Windows disser "aplicativo não reconhecido": Mais informações → Executar assim mesmo (veja abaixo por quê).':
     'If Windows says "unrecognized app": More info → Run anyway (see below why).',
   'Entre com o Discord': 'Sign in with Discord',
-  'Uma vez só. É com essa conta que você entra nas sessões do caller.':
-    "Just once. That's the account you join the caller's sessions with.",
   'Abra e jogue': 'Open it and play',
   'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga.':
     'The app finds your character and guild on its own and records while you play.',
   'Só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion.':
     "It only reads the game's network traffic, like damage meters do. Nothing is sent to Albion.",
-  'Sessão do caller': "Caller's session",
-  'Um link do caller coloca todo mundo na mesma sessão, com papéis e sinal de drop.':
-    'One link from the caller puts everyone in the same session, with roles and a drop signal.',
-  'Envio automático': 'Automatic upload',
-  'As gravações sobem no fim de cada luta. Caiu a internet? Elas esperam e sobem depois.':
-    'Recordings upload at the end of each fight. Internet dropped? They wait and upload later.',
   'Atualiza sozinho': 'Updates itself',
   'Quando sai uma versão nova, o app avisa e se atualiza com um clique.':
     'When a new version is out, the app lets you know and updates with one click.',
@@ -280,11 +266,7 @@ export const WEB: Record<string, string> = {
   'O ExitLag funciona: o app lê o jogo dentro do túnel dele. NoPing, WTFast e VPNs ainda não: desligue durante a luta para gravar.':
     "ExitLag works: the app reads the game inside its tunnel. NoPing, WTFast and VPNs don't yet: turn them off during the fight to record.",
   'O que é enviado para o servidor?': 'What is sent to the server?',
-  'Só os eventos da luta decodificados (dano, cura, skills, mortes) dos trechos em que você estava numa sessão. Nada do seu PC além disso.':
-    'Only the decoded fight events (damage, healing, skills, deaths) from the stretches when you were in a session. Nothing else from your PC.',
   'Preciso deixar aberto o tempo todo?': 'Do I need to keep it open all the time?',
-  'Só enquanto joga. Ele fica quietinho e grava quando há combate; o envio é automático.':
-    "Only while you play. It stays quiet and records when there's combat; uploading is automatic.",
   'Grave suas lutas.': 'Record your fights.',
   'Entenda cada drop.': 'Understand every drop.',
   'Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.':
@@ -317,8 +299,6 @@ export const WEB: Record<string, string> = {
   'A batalha ou sessão pode ter sido excluída por quem gravou, ou o link está incompleto.':
     'The battle or session may have been deleted by whoever recorded it, or the link is incomplete.',
   'Ver as batalhas': 'See the battles',
-  'As gravações sobem no fim de cada luta e o servidor analisa em seguida. Atualize em instantes.':
-    'Recordings upload at the end of each fight and the server analyzes them right after. Refresh in a moment.',
   Cadeado: 'Lock',
   'Relatório protegido': 'Protected report',
   'O caller pôs uma senha nesta sessão. Quem gravou com o app recebeu a senha junto com o link.':
@@ -372,12 +352,6 @@ export const WEB: Record<string, string> = {
   'Siga o diagnóstico': 'Follow the checkup',
   'Na primeira vez o app confere o PC e instala o Npcap, o leitor de rede que o Windows não traz.':
     "The first time, the app checks the PC and installs Npcap, the network reader Windows doesn't ship with.",
-  'Abra antes de entrar no mapa': 'Open it before entering the map',
-  'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga. Abriu já no mapa? Ele avisa para trocar de mapa uma vez.':
-    'The app finds your character and guild on its own and records while you play. Opened it already on the map? It tells you to change map once.',
-  'Luta esquecida': 'Forgotten fight',
-  'Esqueceu de abrir a sessão? O app guarda os últimos 7 dias no PC: escolha a luta e envie só ela.':
-    'Forgot to open the session? The app keeps the last 7 days on the PC: pick the fight and send just that one.',
   Diagnóstico: 'Checkup',
   'Confere o Npcap, o jogo, ExitLag/VPN e a conta, e diz o que fazer em cada problema.':
     'Checks Npcap, the game, ExitLag/VPN and the account, and says what to do about each problem.',
@@ -388,13 +362,39 @@ export const WEB: Record<string, string> = {
   'O app inteiro nos dois idiomas, com a troca no menu.': 'The whole app in both languages, switched from the menu.',
   'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.':
     'New version? The icon next to the clock gets a badge, and the app updates in one click.',
-  'Esqueci de abrir a sessão. Perdi a luta?': 'I forgot to open the session. Did I lose the fight?',
-  'Não. O app grava o tempo todo e guarda os últimos 7 dias no seu PC. Em Gravações, Lutas gravadas sem sessão, escolha a luta, marque quem chamou e envie: o relatório sai igual.':
-    'No. The app records all the time and keeps the last 7 days on your PC. Under Recordings, Fights recorded without a session, pick the fight, mark who called and send it: the report comes out the same.',
   'Abri o app com o jogo já no mapa da luta. E agora?': "I opened the app with the game already on the fight's map. Now what?",
   'Ele grava normalmente, mas o jogo só diz o mapa quando você entra nele: troque de mapa uma vez (portal, casa ou ilha) e o aviso some. O que já foi gravado não se perde.':
     "It records normally, but the game only says the map when you enter it: change map once (portal, house or island) and the warning goes away. What was recorded isn't lost.",
   'Por quanto tempo as gravações ficam guardadas?': 'How long are recordings kept?',
-  'No seu PC, 7 dias por padrão (dá para mudar em Gravações). No servidor, 7 dias: nesse prazo uma análise nova refaz o relatório. O relatório fica no site para sempre.':
-    'On your PC, 7 days by default (you can change it under Recordings). On the server, 7 days: within that time a newer analysis redoes the report. The report stays on the site for good.',
+  // the app with no live sessions (2026-12-04)
+  'Uma vez só. É com essa conta que você envia as lutas para o site.': 'Only once. This is the account you send fights to the site with.',
+  'Deixe aberto enquanto joga': 'Keep it open while you play',
+  'Ele grava o tempo todo e acha seu personagem e sua guilda sozinho. Abriu já no mapa? Ele avisa para trocar de mapa uma vez.':
+    'It records all the time and finds your character and guild by itself. Opened it inside the map already? It tells you to change map once.',
+  'Grava sempre': 'Always recording',
+  'Não tem sessão para abrir nem link para mandar: o app grava o tempo todo enquanto você joga.':
+    'No session to open, no link to send: the app records all the time while you play.',
+  'Envio com um clique': 'One-click send',
+  'Cada luta aparece na lista quando acaba. Clique em Enviar e o relatório sai no site em minutos.':
+    'Every fight shows up in the list when it ends. Click Send and the report is on the site in minutes.',
+  'Últimos 7 dias': 'Last 7 days',
+  'O app guarda as lutas dos últimos 7 dias no PC: dá para enviar depois. Caiu a internet? O envio espera e sobe depois.':
+    'The app keeps the fights of the last 7 days on the PC: you can send them later. Internet down? The upload waits and goes up later.',
+  'Só os eventos decodificados (dano, cura, skills, mortes) das lutas que você enviar. Nada do seu PC além disso.':
+    'Only the decoded events (damage, healing, skills, deaths) of the fights you send. Nothing else from your PC.',
+  'Só enquanto joga. Ele fica quietinho na bandeja e grava tudo; você escolhe quais lutas enviar.':
+    'Only while you play. It sits quietly in the tray and records everything; you pick which fights to send.',
+  'Esqueci de enviar uma luta. Perdi?': 'I forgot to send a fight. Is it lost?',
+  'Não. O app guarda os últimos 7 dias no seu PC: a luta continua em Lutas gravadas até você enviar.':
+    'No. The app keeps the last 7 days on your PC: the fight stays in Recorded fights until you send it.',
+  'No seu PC, 7 dias por padrão (dá para mudar em Configs). No servidor, 7 dias: nesse prazo uma análise nova refaz o relatório. O relatório fica no site para sempre.':
+    'On your PC, 7 days by default (change it in Settings). On the server, 7 days: within that time a new analysis redoes the report. The report stays on the site for good.',
+  'Cada um envia a luta pelo app. Dez gravadores na mesma luta viram um relatório só.':
+    'Everyone sends the fight from the app. Ten recorders in the same fight become one report.',
+  'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para enviar as lutas.':
+    'The app never asks for or touches your Albion account. Sign-in is through Discord, only to send fights.',
+  'As regras de acesso estão no banco e no código: relatórios com senha ficam fora do site público, e cada um só envia as próprias gravações.':
+    'The access rules are in the database and in the code: password-protected reports stay off the public site, and everyone sends only their own recordings.',
+  'O servidor analisa a luta logo depois do envio. Atualize em instantes.':
+    'The server analyzes the fight right after it is sent. Refresh in a moment.',
 }
