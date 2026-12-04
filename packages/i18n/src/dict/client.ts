@@ -656,6 +656,8 @@ export const CLIENT: Record<string, string> = {
   'acertou ': 'hit ',
   ' inimigos': ' enemies',
   '1ª skill': '1st skill',
+  'clique para medir a partir desta skill': 'click to measure from this skill',
+  'clique para voltar o 0 para a 1ª skill': 'click to move 0 back to the 1st skill',
   ' (estimado)': ' (estimated)',
   'estava a ': 'was ',
   'Morreu ': 'Died ',

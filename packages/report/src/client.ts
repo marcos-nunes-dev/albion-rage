@@ -367,7 +367,9 @@ export const CLIENT_JS = String.raw`
     const uses = all.filter((e) => nameMatches(norm(e.name)) && (!only || e.name === only));
     if (!uses.length) return all.length ? NO_MATCH : L('Nenhuma skill de drop vista.');
     const landedAt = (e) => (e.effectMs != null ? e.effectMs : e.castMs);
-    const ref = Math.min(...all.map(landedAt));
+    // 0 = the drop's first skill, or the skill the reader clicked (clicking it again goes back)
+    const picked = all[timelineZero.get(phase.id)];
+    const ref = picked ? landedAt(picked) : Math.min(...all.map(landedAt));
     const order = new Map(all.map((e, i) => [e, i + 1]));
     const setup = (a.setup || []).filter((x) => nameMatches(norm(x.name)) && (!only || x.name === only));
     const names = [...new Set(uses.map((e) => e.name).concat(setup.map((x) => x.name)))];
@@ -384,7 +386,8 @@ export const CLIENT_JS = String.raw`
         points.push({ lane: e.name, x: e.castMs - ref, kind: 'cast', tip: card(phase.gear, e.name, e.spell, ['Cast · ' + fmtMs(e.castMs - ref)]) });
         links.push([[e.castMs - ref, e.name], [at, e.name]]);
       }
-      icons.push({ value: [at, e.name], tip: card(phase.gear, e.name, e.spell, lines),
+      lines.push('<span style="opacity:.75">' + (e === picked ? L('clique para voltar o 0 para a 1ª skill') : L('clique para medir a partir desta skill')) + '</span>');
+      icons.push({ value: [at, e.name], seq: all.indexOf(e), tip: card(phase.gear, e.name, e.spell, lines),
         symbol: 'image://' + RENDER + 'spell/' + encodeURIComponent(e.spell) + '.png?size=56', symbolSize: 24, itemStyle: { opacity: hit ? 1 : 0.35 },
         label: { show: true, formatter: String(order.get(e)), position: 'top', distance: 1, fontSize: 10, fontWeight: 700, color: hit ? t.text2 : t.text3, fontFamily: t.font } });
     }
@@ -420,7 +423,7 @@ export const CLIENT_JS = String.raw`
     for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: L('Inimigos'), x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
       tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? L('morreu') : L('derrubado')) + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? L(' · por ') + h(f.by) : '') });
     // the icons widen the axis like any point
-    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: L('1ª skill') }], bands: [], bandColor: 'transparent' }, el);
+    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: picked ? picked.name : L('1ª skill') }], bands: [], bandColor: 'transparent' }, el);
     option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
     option.series.push(
       { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
@@ -428,8 +431,21 @@ export const CLIENT_JS = String.raw`
       { type: 'scatter', name: 'combo', z: 4, emphasis: { scale: false }, data: combo },
       { type: 'scatter', name: 'skills', z: 5, data: icons },
     );
+    option.onClick = (p) => {
+      if (p.seriesName !== 'skills' || p.data.seq == null) return;
+      if (timelineZero.get(phase.id) === p.data.seq) timelineZero.delete(phase.id);
+      else timelineZero.set(phase.id, p.data.seq);
+      // the phase's tables measure from the same 0 (data-ms: the moment in the sequence's own time)
+      const zero = all[timelineZero.get(phase.id)];
+      const to = zero ? landedAt(zero) : Math.min(...all.map(landedAt));
+      const card = document.getElementById(phase.id);
+      if (card) for (const td of card.querySelectorAll('td[data-ms]')) td.textContent = fmtMs(Number(td.dataset.ms) - to);
+      scheduleRender();
+    };
     return option;
   }
+  // the timeline's 0 picked by the reader: per phase, the index of the skill in its sequence
+  const timelineZero = new Map();
 
 
   // The engage ally by ally: the enemy skills in order on top (numbered like the table and the map);
