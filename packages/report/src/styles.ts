@@ -509,8 +509,9 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
 .tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
 /* one scroll, the card's own: each side's head stays on top while its list goes by */
-.tc-sec:has(.tc-list) .tc-sec-head{position:sticky;top:0;z-index:1;margin:-9px -13px 6px;padding:9px 13px 6px;background:#1b1c20}
-:root[data-theme="light"] .tc-sec:has(.tc-list) .tc-sec-head{background:#fff}
+.tc-stick{position:sticky;top:0;z-index:1;margin:-9px -13px 4px;padding:9px 13px 4px;background:#1b1c20}
+:root[data-theme="light"] .tc-stick{background:#fff}
+.tc-row.tc-cols{padding:0 0 2px;font-size:10.5px;color:#8a8d95}.tc-cols span:nth-child(2){text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}.tc-cols span:last-child{text-align:right}
 .tc-row.tc-best .tc-val{color:var(--good)}.tc-row.tc-low .tc-val{color:var(--warn)}.tc-row.tc-brief{opacity:.5}
 .tc-sub{margin:6px 0 2px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a8d95}
 .tc-val small{font-weight:500;color:#8a8d95;margin-left:1px}
