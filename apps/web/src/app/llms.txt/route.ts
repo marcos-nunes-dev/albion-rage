@@ -30,5 +30,7 @@ ${t('Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url
 
 ${lines.join('\n')}
 `
-  return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=600', ...langVary(request) } })
+  return new Response(text, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=600', ...langVary(request) },
+  })
 }
