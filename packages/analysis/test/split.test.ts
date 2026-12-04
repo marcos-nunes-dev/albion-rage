@@ -33,12 +33,16 @@ const died = (tick: number, victim: number, victimName: string, victimGuild: str
   }) as AlbionEvent
 
 /** 20 s of both sides trading hits from `t0`, and two of theirs dying at its end. */
-const fight = (t0: number, foes: [number, string][]) => [
-  ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S, 1 + (i % 2), foes[i % foes.length]?.[0])),
-  ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S + 500, foes[i % foes.length]?.[0], 1 + (i % 2))),
-  died(t0 + 20 * S, foes[0]?.[0], foes[0]?.[1], 'THEIRS', 1, 'Rec'),
-  died(t0 + 21 * S, foes[1]?.[0], foes[1]?.[1], 'THEIRS', 2, 'Ally'),
-]
+const fight = (t0: number, foes: [[number, string], [number, string]]) => {
+  const [[id1, name1], [id2, name2]] = foes
+  const ids = [id1, id2]
+  return [
+    ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S, 1 + (i % 2), ids[i % 2] as number)),
+    ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S + 500, ids[i % 2] as number, 1 + (i % 2))),
+    died(t0 + 20 * S, id1, name1, 'THEIRS', 1, 'Rec'),
+    died(t0 + 21 * S, id2, name2, 'THEIRS', 2, 'Ally'),
+  ]
+}
 
 function analyze(events: AlbionEvent[]) {
   const sorted = [...events].sort((a, b) => (a.tick as number) - (b.tick as number))
@@ -93,7 +97,7 @@ describe('several fights in one map stay', () => {
     expect(a.players.map((p) => p.name)).not.toContain('Foe3')
     expect(b.players.map((p) => p.name)).toContain('Foe3')
     // the cut is in the quiet stretch: each fight's time holds its own fighting
-    expect(Date.parse(a.end)).toBeLessThan(Date.parse(b.engagements[0]?.start))
+    expect(Date.parse(a.end)).toBeLessThan(Date.parse(b.engagements[0]?.start ?? ''))
     expect(a.recorders.map((r) => r.name)).toEqual(['Rec'])
   })
 
@@ -145,6 +149,6 @@ describe('several fights in one map stay', () => {
       died(561 * S, 11, 'Foe1', 'THEIRS', 1, 'Rec'),
     ])
     expect(battles).toHaveLength(1)
-    expect(deaths(battles[0]!)).toHaveLength(3)
+    expect(deaths(battles[0] as ReturnType<typeof analyze>[number])).toHaveLength(3)
   })
 })
