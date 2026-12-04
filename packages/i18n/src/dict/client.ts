@@ -49,7 +49,6 @@ export const CLIENT: Record<string, string> = {
   gravador: 'recorder',
   gravadores: 'recorders',
   'Ninguém deste lado no trecho.': 'No one from this side in this stretch.',
-  ninguém: 'no one',
   'Nenhum jogador neste filtro.': 'No player in this filter.',
 
   // fight timeline
@@ -515,7 +514,6 @@ export const CLIENT: Record<string, string> = {
   'Alvos mais batidos': 'Most-hit targets',
   Armadura: 'Armor',
   'Cura recebida': 'Healing received',
-  Resultado: 'Result',
   'Nenhum dano do grupo neste trecho.': 'No damage from the group in this stretch.',
   'Curadores deles': 'Their healers',
   Curador: 'Healer',
