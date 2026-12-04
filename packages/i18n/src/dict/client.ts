@@ -798,22 +798,34 @@ export const CLIENT: Record<string, string> = {
   'Cura devolvida': 'Healing returned',
   'A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
     "The healers' healing divided by all the damage their own side took, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
-  'Cura efetiva (só a vida que faltava) por minuto em combate. Contexto: depende de quanto o lado apanhou, por isso não decide.':
-    'Effective healing (only the missing health) per minute in combat. Context: it depends on how much the side was hit, so it does not decide.',
   'Dano que o lado tomou por min': 'Damage the side took per min',
   'Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.':
     'All the damage the side took, per player and per minute in combat: the work the healers had.',
   'Carga por tanque': 'Load per tank',
-  'Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.':
-    "How much of the other side's damage each tank took compared with an average player of their own side: 2× = twice as much. A front that holds: the damage lands on the tanks, not on the backline. It does not depend on the size of the zergs, how many tanks each side brought or how hard the enemy hits.",
-  'Segundos de controle aplicados no outro lado por minuto em combate, somados por alvo: contra um lado maior, cada skill pega mais alvos. Contexto, não decide.':
-    'Seconds of crowd control put on the other side per minute in combat, summed per target: against a bigger side, each skill catches more targets. Context, it does not decide.',
-  'Dano recebido do outro lado por minuto em combate. Contexto: depende de quanto o inimigo bate.':
-    'Damage taken from the other side per minute in combat. Context: it depends on how hard the enemy hits.',
-  'Segundos de controle aplicados no outro lado por minuto em combate, somados por alvo: contra um lado maior, cada skill pega mais alvos (veja o número de jogadores de cada lado).':
-    "Seconds of crowd control put on the other side per minute in combat, summed per target: against a bigger side, each skill catches more targets (see each side's player count).",
   'Participação nos abates': 'Share of the kills',
   'Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.':
     "The DPS' kills divided by the other side's deaths: how much of the side's kills were theirs. Per player, it would fall the more DPS the team had.",
   'vantagem: {side} (+{p} pts)': 'edge: {side} (+{p} pts)',
+  'Dano nos curadores por min': 'Damage on the healers per min',
+  'Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.':
+    'Damage each healer took from the other side per minute in combat. High: the enemy dived them and the front did not protect them.',
+  'Controle por tanque': 'Control per tank',
+  'Quanto do tempo de combate do inimigo cada tanque manteve sob CC (os segundos de CC divididos pelo tempo em combate do outro lado). Não cresce com o tamanho da zerg inimiga, como o CC por minuto. Numa luta com contagem é o trabalho do tanque: abrir o engage prendendo.':
+    "How much of the enemy's time in combat each tank kept under CC (the CC seconds divided by the other side's time in combat). It does not grow with the size of the enemy zerg, as CC per minute does. In a fight on a count it is the tank's job: opening the engage by locking enemies down.",
+  'Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Num brawl é o trabalho do tanque. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.':
+    "How much of the other side's damage each tank took compared with an average player of their own side: 2× = twice as much. A front that holds: the damage lands on the tanks, not on the backline. In a brawl it is the tank's job. It does not depend on the size of the zergs, how many tanks each side brought or how hard the enemy hits.",
+  'Controle por suporte': 'Control per support',
+  'Quanto do tempo de combate do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.':
+    "How much of the enemy's time in combat each support kept under CC. Shield, cleanse and purge supports (Arcane, Oathkeepers) control little: their help shows in the Defenses and in the purge and cleanse lines.",
+  'Debuffs por min': 'Debuffs per min',
+  'Reduções de resistência aplicadas no outro lado por minuto em combate (o trabalho das curses e dos debuffers).':
+    'Resistance reductions put on the other side per minute in combat (the work of curses and debuffers).',
+  'Purges do lado': "Side's purges",
+  'Buffs tirados do outro lado pelo lado inteiro (suportes e quem mais purgou), no trecho.':
+    'Buffs removed from the other side by the whole side (supports and anyone else who purged), in the stretch.',
+  'Limpezas do lado': "Side's cleanses",
+  'Efeitos negativos tirados dos próprios aliados pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho.':
+    'Negative effects removed from their own allies by the whole side (supports, healers and anyone else who cleansed), in the stretch.',
+  '{side} na frente em:': '{side} ahead in:',
+  'Parelho:': 'Even:',
 }
