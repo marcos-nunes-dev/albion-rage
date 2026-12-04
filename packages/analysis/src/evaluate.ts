@@ -15,7 +15,7 @@ import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
-import { areaCenter, between, damages, inFamily, maxHpOf } from './util'
+import { areaCenter, between, damages, inFamily, loadoutRoot } from './util'
 
 export { areaCenter }
 
@@ -723,12 +723,11 @@ const DANGER_HP = 0.7
  * their health was seen (hits on them with the health after): without it nothing tells the engage was harmless.
  */
 function inDanger(world: World, from: number, to: number, struck: Set<string>): boolean {
-  const max = maxHpOf(world)
   let seen = false
   for (const h of between(world.hits, from, to)) {
     if (h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly || h.newHealth == null) continue
     if (!struck.has(h.targetEntity.player.name)) continue
-    const m = max.get(h.target)
+    const m = h.max
     if (!m) continue
     seen = true
     if (h.newHealth / m < DANGER_HP) return true
@@ -1125,11 +1124,7 @@ function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]
   const to = burst.end + SETUP_AFTER_MS
   const dropSpell = new Map<string, string[]>()
   for (const x of sequence) dropSpell.set(x.player.name, [...(dropSpell.get(x.player.name) ?? []), x.spell])
-  const rootOf = (p: Player, spell: string) =>
-    p.loadout
-      .filter((i) => i > 0)
-      .map((i) => gd.spell(i).name)
-      .find((n) => inFamily(spell, n)) ?? spell
+  const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
   const out = new Map<string, DropSetup & { set: Set<string> }>()
   const mark = (caster: Player, name: string, t: number, enemy: Player) => {
     const cc = gd.spellEffects(name).cc
@@ -1179,11 +1174,7 @@ function engageStoppers(
   const cc = (name: string) => gd.spellEffects(name).cc.length > 0
   const did = new Map<string, { player: Player; spell: string; t: number; enemies: Set<string> }>()
   // a CC lands under a child spell (CHARGE_ROOT_EFFECT): name it by the caster's skill
-  const rootOf = (caster: Player, spell: string) =>
-    caster.loadout
-      .filter((i) => i > 0)
-      .map((i) => gd.spell(i).name)
-      .find((n) => inFamily(spell, n)) ?? spell
+  const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
   const mark = (caster: Player, cast: string, t: number, enemy: string) => {
     const spell = rootOf(caster, cast)
     const key = `${caster.name}|${spell}`

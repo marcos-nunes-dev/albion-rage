@@ -5,7 +5,7 @@
 import type { GameData } from '@ang/game-data'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
-import { between, effectiveHeal, inFamily } from './util'
+import { between, effectiveHeal, inFamily, loadoutRoot } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -65,16 +65,8 @@ export function defenseHelp(
   victims: Set<string>,
 ): DefenseHelp {
   const from = burst.start - 1000
-  const roots = new Map<Player, string[]>()
   // a skill's effects arrive under child spells (HOLYORB_EFFECT…): name them by the loadout spell
-  const rootOf = (p: Player, spell: string) => {
-    let names = roots.get(p)
-    if (!names) {
-      names = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
-      roots.set(p, names)
-    }
-    return names.find((n) => inFamily(spell, n)) ?? spell
-  }
+  const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
   // for the dead only what came in the seconds before they died
   const counts = (target: string, t: number) => {
     const died = deaths.get(target)

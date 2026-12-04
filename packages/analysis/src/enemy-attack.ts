@@ -7,7 +7,7 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Burst } from './phases'
-import { areaCenter, between, firstAt, inFamily, middle } from './util'
+import { areaCenter, between, firstAt, loadoutRoot, middle } from './util'
 import type { Hit, Player, World } from './world'
 
 export interface EnemyAttack {
@@ -116,16 +116,7 @@ export function trackPositionAt(track: Track | undefined, t: number, beforeMs: n
 
 export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number): EnemyAttack {
   const from = burst.start - 1000
-  // a skill's damage arrives under child spells (FLAMEPILLAR_EFFECT…): name it by the loadout spell
-  const roots = new Map<Player, string[]>()
-  const rootOf = (p: Player, spell: string) => {
-    let names = roots.get(p)
-    if (!names) {
-      names = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
-      roots.set(p, names)
-    }
-    return names.find((n) => inFamily(spell, n)) ?? names.find((n) => infix(spell, n)) ?? spell
-  }
+  const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
   const onUs = (h: Hit, start: number, end: number) =>
     h.t >= start &&
     h.t <= end &&
@@ -324,11 +315,4 @@ export function enemyAttack(burst: Burst, world: World, gd: GameData, to: number
     deaths,
     map: { allies, enemies: [...enemyAt.values()], pulls },
   }
-}
-
-/** A child named with a part inside its parent's name: CURSE_SKELETON_BARF_DAMAGE_FDHR of CURSE_SKELETON_BARF_FDHR. */
-function infix(spell: string, parent: string): boolean {
-  const cut = parent.lastIndexOf('_')
-  if (cut <= 0 || parent.indexOf('_') === cut) return false
-  return spell.startsWith(`${parent.slice(0, cut)}_`) && spell.endsWith(parent.slice(cut))
 }

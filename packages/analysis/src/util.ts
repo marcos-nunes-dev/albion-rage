@@ -1,7 +1,7 @@
 // Small helpers shared by the analysis modules.
 import { median, type Vec2 } from '@ang/albion'
-import type { SpellShape } from '@ang/game-data'
-import type { Hit, World } from './world'
+import type { GameData, SpellShape } from '@ang/game-data'
+import type { Hit, Player, World } from './world'
 
 /**
  * A spell of a skill's family: the skill itself or one of its children, named with `_` (FROST_ULTIMATE_EFFECT,
@@ -31,18 +31,6 @@ export const between = <T extends { t: number }>(events: readonly T[], from: num
 
 /** Component-wise median: one far-off point does not drag the estimate. */
 export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0])), median(points.map((p) => p[1]))]
-
-const maxHpCache = new WeakMap<World, Map<number, number>>()
-/** Max health of each object, from the HP events (computed once per world). */
-export function maxHpOf(world: World): Map<number, number> {
-  let map = maxHpCache.get(world)
-  if (!map) {
-    map = new Map()
-    for (const e of world.battle.events) if (e.type === 'hitPoints') map.set(e.objectId, e.max)
-    maxHpCache.set(world, map)
-  }
-  return map
-}
 
 /** Healing that filled missing health (worked out once, in buildWorld); the rest of h.change is overheal. */
 export const effectiveHeal = (h: Hit): number => h.healed
@@ -87,4 +75,28 @@ function landing(from: Vec2, aim: Vec2, dash: number): Vec2 {
   if (dash <= 0 || len < 0.1) return from
   const k = Math.min(len, dash) / len
   return [from[0] + dx * k, from[1] + dy * k]
+}
+
+/** A child named with a part inside its parent's name: CURSE_SKELETON_BARF_DAMAGE_FDHR of CURSE_SKELETON_BARF_FDHR. */
+function infix(spell: string, parent: string): boolean {
+  const cut = parent.lastIndexOf('_')
+  if (cut <= 0 || parent.indexOf('_') === cut) return false
+  return spell.startsWith(`${parent.slice(0, cut)}_`) && spell.endsWith(parent.slice(cut))
+}
+
+const loadoutNames = new WeakMap<Player, string[]>()
+/**
+ * The loadout skill a spell belongs to: a skill's damage, CC and effects arrive under child spells
+ * (FLAMEPILLAR_EFFECT, CHARGE_ROOT_EFFECT, BLADE_AREA_EFFECT3…), named here by the skill the player used.
+ * One rule for every part of the report (five copies disagreed on the child named inside its parent's
+ * name). The loadout's names are read once per player.
+ */
+export function loadoutRoot(gd: GameData, p: Player | null, spell: string): string {
+  if (!p) return spell
+  let names = loadoutNames.get(p)
+  if (!names) {
+    names = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
+    loadoutNames.set(p, names)
+  }
+  return names.find((n) => inFamily(spell, n)) ?? names.find((n) => infix(spell, n)) ?? spell
 }

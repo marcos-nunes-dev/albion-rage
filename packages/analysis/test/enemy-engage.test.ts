@@ -294,10 +294,11 @@ describe('defenders far from the engage', () => {
       ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
       ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 10_000, position: [5, 0] }])
       // the hit ally's health after the hit, out of 1000
-      const hit = w.hits.find((h) => h.t === 10_500) as { target: number; newHealth?: number }
+      const hit = w.hits.find((h) => h.t === 10_500) as { target: number; newHealth?: number; max: number | null }
       hit.target = 7
       hit.newHealth = healthAfter
-      ;(w.battle.events as unknown[]).push({ type: 'hitPoints', objectId: 7, max: 1000 })
+      // the ally's max health when the hit landed (buildWorld takes it from the hitPoints events)
+      hit.max = 1000
       const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
       return ev?.defense?.results.find((r) => r.player.name === 'near')?.status
     }

@@ -7,7 +7,7 @@
 import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'
 import type { PhaseEvaluation } from './evaluate'
-import { effectiveHeal, inFamily, maxHpOf } from './util'
+import { effectiveHeal, inFamily } from './util'
 import { weaponRole } from './weapon-roles'
 import type { Player, World } from './world'
 
@@ -377,7 +377,6 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     .filter((c) => (c[3] as number) >= MIN_CELL)
     .map((c) => [c[0], c[1], c[2], Math.round(c[3] as number)] as number[])
 
-  const maxHp = maxHpOf(world)
   const healedCells = new Map<string, number[]>()
   for (const h of world.hits) {
     if (h.change <= 0) continue
@@ -398,7 +397,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const byTarget = new Map<string, { t: number; pct: number }[]>()
   for (const h of world.hits) {
     const t = player(h.targetEntity)
-    const max = maxHp.get(h.target)
+    const max = h.max
     if (!t || t.friendly || !targetIndex.has(t.name) || h.newHealth == null || !max) continue
     const list = byTarget.get(t.name) ?? []
     list.push({ t: h.t, pct: h.newHealth / max })

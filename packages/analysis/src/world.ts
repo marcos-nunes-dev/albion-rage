@@ -53,6 +53,11 @@ export type Hit = MergedEvent &
     origin: string
     /** A heal: the health it really gave back (the rest was overheal). 0 for damage. */
     healed: number
+    /**
+     * The target's max health when the hit landed (null when never seen). Taken in time order: the
+     * server reuses object ids, and the last max seen in the whole battle could be another object's.
+     */
+    max: number | null
   }
 
 export type Cast = MergedEvent &
@@ -177,6 +182,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   // counts only what it really gave back: the game reports the heal's full size even at full health.
   const health = new Map<number, number>()
   const maxHealth = new Map<number, number>()
+  // hits whose target's max health was not seen yet, by object id (filled by its next hitPoints)
+  const noMax = new Map<number, Hit[]>()
   const casts: Cast[] = []
   const pushes: Push[] = []
   const marks: Mark[] = []
@@ -327,17 +334,38 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         }
         break
       }
-      case 'hitPoints':
+      case 'hitPoints': {
         health.set(e.objectId, e.current)
         maxHealth.set(e.objectId, e.max)
+        // hits on it before its max was first seen take this one (the nearest, not the battle's last)
+        const waiting = noMax.get(e.objectId)
+        if (waiting) {
+          for (const h of waiting) h.max = e.max
+          noMax.delete(e.objectId)
+        }
         break
+      }
       case 'health': {
         const causerEntity = resolve(e.causer)
         const targetEntity = resolve(e.target)
         const spellInfo = e.spell > 0 ? gd.spell(e.spell) : AUTO_ATTACK
         const healed = e.change > 0 ? healedBy(e.change, e.newHealth, health.get(e.target), maxHealth.get(e.target)) : 0
         if (e.newHealth != null) health.set(e.target, e.newHealth)
-        hits.push({ ...e, causerEntity, targetEntity, spellInfo, origin: EFFECT_ORIGIN[e.effectOrigin ?? -1] ?? '?', healed })
+        const hit: Hit = {
+          ...e,
+          causerEntity,
+          targetEntity,
+          spellInfo,
+          origin: EFFECT_ORIGIN[e.effectOrigin ?? -1] ?? '?',
+          healed,
+          max: maxHealth.get(e.target) ?? null,
+        }
+        hits.push(hit)
+        if (hit.max == null) {
+          const waiting = noMax.get(e.target)
+          if (waiting) waiting.push(hit)
+          else noMax.set(e.target, [hit])
+        }
         touch(causerEntity, e.t)
         touch(targetEntity, e.t)
         break
