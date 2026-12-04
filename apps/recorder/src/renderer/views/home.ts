@@ -195,18 +195,21 @@ function fightRow(c: Ctx, f: PastFight): string {
   const others = f.players.filter((x) => !x.ours)
   const opt = (name: string) => `<option value="${esc(name)}" ${name === d.caller ? 'selected' : ''}>${esc(name)}</option>`
   return `${row}<tr class="send-row"><td colspan="7">
-      <form class="send-form" autocomplete="off">
-        <label class="field inline"><span>${t('Quem chamou os drops')}</span><select name="fight-caller">
+      <form class="send-panel" autocomplete="off">
+        <div class="send-intro">
+          <b>${icon('upload', 16)}${t('Enviar esta luta')}</b>
+          <p>${t('Sobe só esta luta. Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.')}</p>
+        </div>
+        <label class="field"><span>${t('Quem chamou os drops')}</span><select name="fight-caller">
           <option value="" ${d.caller ? '' : 'selected'}>${t('Ninguém marcado')}</option>
           ${when(ourPlayers.length, () => `<optgroup label="${t('Nosso lado')}">${ourPlayers.map((x) => opt(x.name)).join('')}</optgroup>`)}
           ${when(others.length, () => `<optgroup label="${t('Outros')}">${others.map((x) => opt(x.name)).join('')}</optgroup>`)}
         </select></label>
-        <label class="field inline"><span>${t('Skill do call')}</span><select name="fight-slot">${slotOptions(d.dropSlot)}</select></label>
-        <div class="actions">
+        <label class="field"><span>${t('Skill do call')}</span><select name="fight-slot">${slotOptions(d.dropSlot)}</select></label>
+        <div class="send-actions">
+          ${button({ act: 'fight-cancel', label: t('Cancelar'), variant: 'subtle' })}
           ${button({ act: 'fight-send', label: ui.sending ? t('Enviando…') : t('Enviar luta'), icon: 'upload', variant: 'primary', disabled: ui.sending })}
-          ${button({ act: 'fight-cancel', label: t('Cancelar'), small: true })}
         </div>
       </form>
-      <p class="small muted">${t('Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.')}</p>
     </td></tr>`
 }

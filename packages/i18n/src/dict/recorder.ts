@@ -346,8 +346,9 @@ export const RECORDER: Record<string, string> = {
     'The list updates by itself when a fight ends. Sending uploads only that fight: the report is ready in a few minutes and, if it was a real fight, it shows up on the site.',
   'Ver relatório': 'View report',
   'Enviar de novo': 'Send again',
-  'Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.':
-    'Who called is only a hint to find the drops: it never shows in the report.',
+  'Enviar esta luta': 'Send this fight',
+  'Sobe só esta luta. Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.':
+    'Only this fight goes up. Who called is only a hint to find the drops: it never shows in the report.',
   Configurações: 'Settings',
   'Com menos de 7 dias, uma luta pode sumir antes de você enviar (o servidor aceita até 7 dias).':
     'With less than 7 days, a fight may be gone before you send it (the server takes fights up to 7 days old).',
