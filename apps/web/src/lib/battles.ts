@@ -4,6 +4,7 @@ import type { PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
 import { cache } from 'react'
 import { battleRefId } from './links'
+import { shared } from './memo'
 import { type BattleSide, sidesOf } from './sides'
 import { publicClient } from './supabase'
 
@@ -179,9 +180,11 @@ export interface SiteStats {
   lastAt: string | null
 }
 
-/** Totals over the public battles, summed by the database (battle_stats). */
-export async function siteStats(): Promise<SiteStats> {
-  const { data } = await publicClient().rpc('battle_stats').maybeSingle()
+/** Totals over the public battles, summed by the database (battle_stats); the home reads them once a minute. */
+export const siteStats = async (): Promise<SiteStats> => statsRow(await readStats())
+const readStats = shared(60_000, async () => (await publicClient().rpc('battle_stats').maybeSingle()).data)
+
+function statsRow(data: unknown): SiteStats {
   const r = data as { battles: number; players: number; kills: number; seconds: number; last_at: string | null } | null
   return {
     battles: Number(r?.battles ?? 0),
