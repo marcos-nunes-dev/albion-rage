@@ -8,7 +8,7 @@ import { translator } from '@ang/i18n'
 import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
 import { langVary, reportLang } from '../../../../lib/i18n'
-import { battlePath, slugify } from '../../../../lib/links'
+import { battlePath, slugify, versusOf } from '../../../../lib/links'
 import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
@@ -29,12 +29,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .maybeSingle()
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
-  const title = guilds.length
-    ? guilds
-        .slice(0, 2)
-        .map((g) => g.name)
-        .join(' × ')
-    : t('Batalha')
+  const title = versusOf(guilds) ?? t('Batalha')
   const url = new URL(request.url)
   const sides = sidesOf(data.sides)
   const side = pickSide(sides, url.searchParams.get('lado'))

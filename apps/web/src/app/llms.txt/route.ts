@@ -3,7 +3,7 @@
 
 import { listBattles } from '../../lib/battles'
 import { i18n, langVary } from '../../lib/i18n'
-import { battlePath } from '../../lib/links'
+import { battlePath, versusOf } from '../../lib/links'
 import { siteOrigin } from '../../lib/share'
 
 export const dynamic = 'force-dynamic'
@@ -13,11 +13,7 @@ export async function GET(request: Request) {
   const { t } = await i18n()
   const { battles } = await listBattles({ size: 30 })
   const lines = battles.map((b) => {
-    const names =
-      b.summary.guilds
-        .slice(0, 2)
-        .map((g) => g.name)
-        .join(' × ') || t('Batalha')
+    const names = versusOf(b.summary.guilds) ?? t('Batalha')
     return `- [${names}, ${b.startAt.slice(0, 16).replace('T', ' ')} UTC, ${t('{n} jogadores', { n: b.summary.players })}](${origin}${battlePath(b.id, b.summary.guilds)}/ia)`
   })
   const text = `# Albion Rage

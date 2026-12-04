@@ -7,7 +7,7 @@ import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
 import { type BattleRow, fmtDuration, fmtNumber } from './battles'
 import { getLang } from './i18n'
-import { AREAS, type Area, areaPath, battlePath } from './links'
+import { AREAS, type Area, areaPath, battlePath, versusOf } from './links'
 import { type BattleSide, sideQuery } from './sides'
 
 /** This site's address as the visitor reached it (links in previews must be absolute). */
@@ -20,8 +20,7 @@ export async function siteOrigin(): Promise<string> {
 
 /** "STEELBOUND × FINAL ASCENT" (the two biggest guilds), or a neutral name. */
 export function versus(b: BattleRow, lang: Lang = 'pt'): string {
-  const names = b.summary.guilds.slice(0, 2).map((g) => g.name)
-  return names.length ? names.join(' × ') : t(lang, 'Batalha')
+  return versusOf(b.summary.guilds) ?? t(lang, 'Batalha')
 }
 
 const AREA_LINE: Record<keyof typeof AREAS, string> = {

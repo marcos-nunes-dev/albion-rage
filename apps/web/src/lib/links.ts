@@ -18,6 +18,12 @@ export type AreaSlug = keyof typeof AREAS
 export type Area = { tab: AreaSlug | null; player: string | null }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** "STEELBOUND × FINAL ASCENT": the two biggest guilds; null when none is known. */
+export function versusOf(guilds: readonly { name: string }[] | null | undefined): string | null {
+  const names = (guilds ?? []).slice(0, 2).map((g) => g.name)
+  return names.length ? names.join(' × ') : null
+}
+
 /** A database id (sessions, battles): anything else never reaches a query nor a cookie's name. */
 export const isUuid = (value: string): boolean => UUID.test(value)
 const SHORT = /^([0-9a-f]{8})(?:-|$)/i
