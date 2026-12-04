@@ -2,6 +2,7 @@
 
 import type { PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
+import { cache } from 'react'
 import { battleRefId } from './links'
 import { type BattleSide, sidesOf } from './sides'
 import { publicClient } from './supabase'
@@ -29,19 +30,6 @@ export interface BattleCheck {
   /** Official fame and kills of the fight (all its official battles). */
   fame: number
   kills: number
-}
-
-export interface BattleSessionRow {
-  id: string
-  comp: string
-  caller: string | null
-  openedBy: string
-  openedAt: string
-  protected: boolean
-  hasReport: boolean
-  /** The opener's guild, and how many recordings the report used (unknown for protected sessions). */
-  guild: string | null
-  recordings: number | null
 }
 
 const PAGE = 40
@@ -116,10 +104,13 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   return { battles: rows, more: (page + 1) * size < total, total }
 }
 
-export async function battle(id: string): Promise<{
+/**
+ * A battle's page data: its row, the killboard check, the report's state. Once per request (cache): the
+ * page's title and the page itself both ask for it.
+ */
+export const battle = cache(async function battle(id: string): Promise<{
   battle: BattleRow
   check: BattleCheck
-  sessions: BattleSessionRow[]
   report: { ready: boolean; error: string | null }
 } | null> {
   const db = publicClient()
@@ -131,38 +122,6 @@ export async function battle(id: string): Promise<{
     .eq('id', id)
     .maybeSingle()
   if (!b) return null
-  const { data: links } = await db
-    .from('battle_sessions')
-    .select('sessions(id, comp, caller, opener_character, opened_at, protected, scope_name, reports(generated_at, recordings))')
-    .eq('battle_id', id)
-  const sessions = (links ?? []).flatMap((l) => {
-    const s = l.sessions as unknown as {
-      id: string
-      comp: string
-      caller: string | null
-      opener_character: string
-      opened_at: string
-      protected: boolean
-      scope_name: string | null
-      reports: { generated_at: string | null; recordings: number | null } | null
-    } | null
-    return s
-      ? [
-          {
-            id: s.id,
-            comp: s.comp,
-            caller: s.caller,
-            openedBy: s.opener_character,
-            openedAt: s.opened_at,
-            protected: s.protected,
-            // protected reports are not readable here: assume present
-            hasReport: s.protected || !!s.reports?.generated_at,
-            guild: s.scope_name,
-            recordings: s.reports?.recordings ?? null,
-          },
-        ]
-      : []
-  })
   const v = (b.verification ?? {}) as { fame?: number; kills?: number }
   const check: BattleCheck = {
     state: b.verified_at ? (b.listed ? 'confirmed' : 'small') : b.verify_at ? 'pending' : 'unconfirmed',
@@ -181,10 +140,9 @@ export async function battle(id: string): Promise<{
       sides: sidesOf(b.sides),
     },
     check,
-    sessions: sessions.sort((x, y) => Number(x.protected) - Number(y.protected) || x.openedAt.localeCompare(y.openedAt)),
     report: { ready: !!b.has_report || !!b.report_stored, error: (b.report_error as string | null) ?? null },
   }
-}
+})
 
 /** "28/11, 21:32" (Brazil time); English: "11/28, 12:32 AM UTC" (the game's server time). */
 export const fmtDate = (iso: string, lang: Lang = 'pt') =>

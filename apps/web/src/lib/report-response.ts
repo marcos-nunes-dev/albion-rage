@@ -71,6 +71,11 @@ export function reportHtml(
 const HTML_CACHE_BYTES = 200 * 1024 * 1024
 const htmlCache = new Map<string, Buffer>()
 let htmlBytes = 0
+/**
+ * Renders in progress, by key: a fight shared on Discord is opened by dozens at once, and each of them
+ * missed the cache and downloaded, parsed and rendered the same report. They now wait for the one render.
+ */
+const rendering = new Map<string, Promise<Buffer | null>>()
 export async function cachedHtml(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
   const hit = htmlCache.get(key)
   if (hit != null) {
@@ -79,6 +84,14 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
     reportCache.hits++
     return hit
   }
+  const running = rendering.get(key)
+  if (running) return running
+  const job = renderAndKeep(key, render).finally(() => rendering.delete(key))
+  rendering.set(key, job)
+  return job
+}
+
+async function renderAndKeep(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
   const started = performance.now()
   const html = await render()
   if (html == null) return null
