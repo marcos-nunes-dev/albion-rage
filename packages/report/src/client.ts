@@ -1107,7 +1107,6 @@ export const CLIENT_JS = String.raw`
   // as context (no winner) or rank the players inside the role.
   //   rate: role sum / role minutes in combat · of: role sum / the side's sum of another number
   //   killShare: role kills / the other side's deaths · sideRate: the side's sum / the side's minutes in combat
-  const ccFmt = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s';
   // under 1%, two decimals (a big fight spreads a tank's control over 200 enemies)
   const pct1 = (v) => (v * 100).toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 2 : 1 }) + '%';
   const DEATHS = (label) => ({ kind: 'perPlayer', key: 'deaths', label, tip: L('Média de mortes por jogador da função.'), better: 'less' });
