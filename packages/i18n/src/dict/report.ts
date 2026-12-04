@@ -103,8 +103,8 @@ export const REPORT: Record<string, string> = {
   Armadura: 'Armor',
   'Arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele.':
     'Drag the ends of the bar below to see only a stretch: everything below then shows only it.',
-  'As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira a guilda/aliança em <code>configs/comps</code> e se a gravação começou antes da luta.':
-    'The recordings cover {n} map(s), but in none was there an exchange of damage between the guild and other players. Check the guild/alliance in <code>configs/comps</code> and whether the recording started before the fight.',
+  'As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira se a gravação começou antes da luta.':
+    'The recordings cover {n} map(s), but in none was there an exchange of damage between the guild and other players. Check whether the recording started before the fight.',
   Ataque: 'Attack',
   'Ataque inimigo': 'Enemy attack',
   'Ataque: nosso drop, sem um drop deles logo antes.': 'Attack: our drop, with no drop of theirs right before.',
@@ -234,7 +234,7 @@ export const REPORT: Record<string, string> = {
   'Nada visto antes da queda.': 'Nothing seen before the fall.',
   'Nenhum combate entre jogadores': 'No fighting between players',
   'Nenhum dano visto (fora da visão de quem gravava).': "No damage seen (outside the recorders' view).",
-  'Nenhum jogador com função defensiva da comp estava na luta.': "No player with one of the comp's defensive roles was in the fight.",
+  'Nenhum jogador com função defensiva estava na luta.': 'No player with a defensive role was in the fight.',
   'Nenhum jogador neste filtro.': 'No player in this filter.',
   'Nenhuma fase neste trecho.': 'No phase in this stretch.',
   'Nenhuma luta entre jogadores foi encontrada nas gravações.': 'No fight between players was found in the recordings.',
@@ -260,8 +260,8 @@ export const REPORT: Record<string, string> = {
   'Os drops e as reações às defesas julgam só quem joga nas nossas calls: {guilds} e o grupo de quem gravou ({n} jogadores). As outras guildas do nosso lado têm outro caller: aparecem no dano, nas mortes e em quem sobreviveu, não nas notas.':
     "Drops and reactions to enemy engages judge only who plays on our calls: {guilds} and the recorders' party ({n} players). The other guilds on our side have another caller: they count in damage, deaths and survival, not in the grades.",
   'Outros aliados': 'Other allies',
-  'Para cada função defensiva da comp (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.':
-    'For each defensive role of the comp (who opens the protection, who cleanses…), how many of its players used the defense skill in time in this engage.',
+  'Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.':
+    'For each defensive role (who opens the protection, who cleanses…), how many of its players used the defense skill in time in this engage.',
   'Perguntar à IA': 'Ask an AI',
   'Podia estopar': 'Could have stopped it',
   'Ponto forte': 'Strength',
@@ -277,6 +277,7 @@ export const REPORT: Record<string, string> = {
   'Re-drop: {n}ª onda logo depois da anterior': 'Re-drop: wave {n}, right after the previous one',
   'Reagiram (função defensiva)': 'Reacted (defensive role)',
   Reação: 'Reaction',
+  'Relatório da luta': 'Fight report',
   'Relatório para IA': 'Report for AI',
   Resultado: 'Outcome',
   'Ritmo da luta': 'Fight rhythm',

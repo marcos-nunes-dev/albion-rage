@@ -213,12 +213,13 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     defenseLabels: Object.fromEntries(Object.entries(DEFENSE_LABELS).map(([k, v]) => [k, L(v)])),
     effectLabels: Object.fromEntries(Object.entries(EFFECT_LABELS).map(([k, v]) => [k, L(v)])),
   })
+  const title = options.share?.title ?? versusTitle(report)
   return `<!doctype html>
 <html lang="${lang === 'en' ? 'en' : 'pt-BR'}" data-theme="dark"${options.share ? ` data-share-base="${esc(options.share.base)}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(options.share?.title ?? report.comp)} · Albion Rage</title>
+<title>${esc(title)} · Albion Rage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="${FONTS_URL}" rel="stylesheet">${
@@ -235,7 +236,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     ${options.links?.length ? `<a class="tb-logo" href="${esc(options.links[0]?.href ?? '/')}" aria-label="${L('Albion Rage: início')}">${logoSvg(30)}</a>` : `<span class="tb-logo">${logoSvg(30)}</span>`}
     <nav class="tb-crumbs" aria-label="${L('Caminho')}">
       ${options.links?.length ? options.links.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a><span class="tb-sep" aria-hidden="true">/</span>`).join('') : '<span class="tb-brand">Albion Rage</span><span class="tb-sep" aria-hidden="true">/</span>'}
-      <span class="tb-title" title="${esc(options.share?.title ?? report.comp)}">${esc(options.share?.title ?? report.comp)}</span>
+      <span class="tb-title" title="${esc(title)}">${esc(title)}</span>
       ${options.seal ? `<span class="tb-seal${options.seal.ok ? ' ok' : ''}" role="img" aria-label="${esc(options.seal.text)}" data-tip="${esc(`${options.seal.text}. ${options.seal.title}`)}" tabindex="0">${hicon(options.seal.ok ? 'check' : 'clock')}</span>` : ''}
     </nav>
   </div>
@@ -1175,7 +1176,7 @@ function defenseSummary(d: DefenseReport): string {
     ${fact(L('Quem atacou'), guilds.length ? guilds.map(esc).join('<br>') : '?')}
     ${fact(L('Dano recebido'), num(d.damageTaken), '', false, L('Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".'))}
     ${fact(L('Aliados atingidos'), String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(dead, 'morto', 'mortos')}</span>` : L('ninguém morreu'), false, L('Aliados diferentes acertados pelas skills do engage.'))}
-    ${roles ? fact(L('Reagiram (função defensiva)'), `<ul class="ps-roles">${roles}</ul>`, '', true, L('Para cada função defensiva da comp (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.')) : ''}
+    ${roles ? fact(L('Reagiram (função defensiva)'), `<ul class="ps-roles">${roles}</ul>`, '', true, L('Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.')) : ''}
   </div>`
 }
 
@@ -1210,7 +1211,7 @@ function renderDefense(d: DefenseReport, id: string, players: Map<string, Player
     <thead><tr><th>${L('Jogador')}</th><th>${L('Reação')}</th><th class="num">${L('Momento')}</th><th>Status</th></tr></thead>
     <tbody>${rows}${stopRows}</tbody>
   </table>${filterEmpty()}</div>`
-      : `<p class="dim">${L('Nenhum jogador com função defensiva da comp estava na luta.')}</p>`
+      : `<p class="dim">${L('Nenhum jogador com função defensiva estava na luta.')}</p>`
   return `${summary}
   ${defenseChart(d, id)}
   ${table}
@@ -1571,7 +1572,7 @@ function sourcesNote(sources: ReportSource[]): string {
 
 function emptyState(report: BattleReport): string {
   return `<section class="empty"><h1>${L('Nenhum combate entre jogadores')}</h1>
-  <p>${L('As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira a guilda/aliança em <code>configs/comps</code> e se a gravação começou antes da luta.', { n: report.battles.length })}</p></section>`
+  <p>${L('As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira se a gravação começou antes da luta.', { n: report.battles.length })}</p></section>`
 }
 
 /**
@@ -1632,3 +1633,16 @@ function clientTexts(): Record<string, string> | null {
 export { attackStatusOf, STATUS, statusOf } from './labels'
 
 export { type MarkdownOptions, renderReportMarkdown } from './markdown'
+
+/** A session's report title: the biggest guild of each side in its biggest fight ("SLICED x EAZYY"). */
+function versusTitle(report: BattleReport): string {
+  const fight = [...report.battles].sort((a, b) => b.players.length - a.players.length)[0]
+  const top = (friendly: boolean) => {
+    const count = new Map<string, number>()
+    for (const p of fight?.players ?? []) if (p.friendly === friendly && p.guild) count.set(p.guild, (count.get(p.guild) ?? 0) + 1)
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  }
+  const ours = top(true)
+  const theirs = top(false)
+  return ours && theirs ? `${ours} x ${theirs}` : (ours ?? L('Relatório da luta'))
+}

@@ -19,7 +19,6 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
 ## Fluxo do caller
 
 1. **Abre a sessão** no app. Quem abre vira o **caller** e escolhe:
-   - **Comp:** uma das comps do app ou uma criada por ele (abaixo). As funções, a ordem e a âncora vêm da comp.
    - **Sinal de drop:**
      - **Skill:** um slot do jogo (Q, W, E, armadura, capacete ou botas), visto no tráfego.
      - **Tecla:** escuta global e passiva de uma única tecla; funciona mesmo silenciado.
@@ -34,8 +33,8 @@ Como o sistema funciona de ponta a ponta, para qualquer guilda e qualquer compos
    - **papéis**: passar o papel de caller, marcar **sub-callers** (o sinal de drop deles também conta) e **callers de defesa** (a skill ou tecla de um jogador experiente, como a Demon Armor, marca as defesas);
    - remover alguém da sessão; fechar ou excluir a sessão.
    - Se o caller some por 60 s, o próximo sub-caller assume.
-4. **Comps:** o caller cria e edita comps no app (funções, armas e itens, ordem, âncora, janelas de defesa). Cada comp é um arquivo JSON no PC dele; **exportar/importar** serve para mandar a comp para outros callers.
-5. **Relatório:** o analisador do servidor gera o relatório **só com as gravações daquela sessão**, com a comp e as calls dela. Sessões diferentes, de guildas diferentes ao mesmo tempo, nunca se misturam.
+4. **Comp:** não existe escolha. Toda sessão é lida com a comp automática (`configs/comps/zvz-generica.json`, a versão atual do servidor): toda arma tem uma função de drop, menos cura e suporte.
+5. **Relatório:** o analisador do servidor gera o relatório **só com as gravações daquela sessão**, com as calls dela. Sessões diferentes, de guildas diferentes ao mesmo tempo, nunca se misturam.
 
 ## Site (público, sem login)
 

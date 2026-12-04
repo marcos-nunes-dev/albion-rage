@@ -55,23 +55,17 @@ const STEPS: Step[] = [
     title: 'Abra a sessão (caller)',
     shot: {
       src: '/guia/abrir.jpg',
-      w: 1716,
-      h: 1286,
-      alt: 'Formulário Abrir sessão: comp, Sou o caller desta luta, sinal de drop e senhas',
+      w: 1484,
+      h: 1134,
+      alt: 'Formulário Abrir sessão: Sou o caller desta luta, sinal de drop e senhas',
     },
     body: (
       <>
-        <p>Quem chama a luta abre a sessão. O restante da guilda entra nela pelo link.</p>
+        <p>
+          Quem chama a luta abre a sessão. O restante da guilda entra nela pelo link. Não precisa montar comp: a análise já conhece todas as
+          armas do jogo e a função de cada uma no drop (pierce, CC, burst, perma…).
+        </p>
         <dl className="guide-terms">
-          <div>
-            <dt>Comp</dt>
-            <dd>
-              Diz quais armas fazem qual função (pierce, perma, engage…), a ordem do drop e as reações de defesa. A análise usa isso para
-              dizer se cada drop saiu na ordem certa e quem podia ter dropado e não dropou. Sem uma comp sua, use a <b>ZvZ genérica</b>: ela
-              já conhece as armas e itens de ZvZ e acha os drops de qualquer comp. Em <b>Comps</b> você cria a sua, edita um modelo ou
-              importa o arquivo que outro caller mandou.
-            </dd>
-          </div>
           <div>
             <dt>Sou o caller desta luta</dt>
             <dd>Marque se é você quem chama os drops. Se não for, veja o próximo passo.</dd>
@@ -244,9 +238,9 @@ const STEPS: Step[] = [
     title: 'Esqueceu de abrir a sessão?',
     shot: {
       src: '/guia/esquecida.jpg',
-      w: 1444,
-      h: 1176,
-      alt: 'Lutas gravadas sem sessão: a luta escolhida com comp, caller e o botão Enviar luta',
+      w: 1484,
+      h: 1024,
+      alt: 'Lutas gravadas sem sessão: a luta escolhida com o caller e o botão Enviar luta',
     },
     body: (
       <>
@@ -325,24 +319,17 @@ const STEPS_EN: Step[] = [
     title: 'Open the session (caller)',
     shot: {
       src: '/guia/en/abrir.jpg',
-      w: 1716,
-      h: 1286,
-      alt: 'The Open session form: comp, I am the caller of this fight, drop signal and passwords',
+      w: 1484,
+      h: 1134,
+      alt: 'The Open session form: I am the caller of this fight, drop signal and passwords',
     },
     body: (
       <>
-        <p>Whoever calls the fight opens the session. The rest of the guild joins it through the link.</p>
+        <p>
+          Whoever calls the fight opens the session. The rest of the guild joins it through the link. No comp to set up: the analysis
+          already knows every weapon in the game and its role in the drop (pierce, CC, burst, perma…).
+        </p>
         <dl className="guide-terms">
-          <div>
-            <dt>Comp</dt>
-            <dd>
-              Tells which weapons play which role (pierce, perma, engage…), the drop order and the defensive reactions. The analysis uses it
-              to tell whether each drop went out in the right order and who could have dropped but didn't. Without a comp of your own, use{' '}
-              <b>ZvZ genérica</b> (the generic ZvZ comp; templates keep their Portuguese names): it already knows the ZvZ weapons and items
-              and finds the drops of any comp. Under <b>Comps</b> you create your own, edit a template or import the file another caller
-              sent you.
-            </dd>
-          </div>
           <div>
             <dt>I am the caller of this fight</dt>
             <dd>Tick it if you are the one calling the drops. If not, see the next step.</dd>
@@ -515,9 +502,9 @@ const STEPS_EN: Step[] = [
     title: 'Forgot to open the session?',
     shot: {
       src: '/guia/en/esquecida.jpg',
-      w: 1444,
-      h: 1176,
-      alt: 'Fights recorded without a session: the chosen fight with comp, caller and the Send fight button',
+      w: 1484,
+      h: 1024,
+      alt: 'Fights recorded without a session: the chosen fight with its caller and the Send fight button',
     },
     body: (
       <>

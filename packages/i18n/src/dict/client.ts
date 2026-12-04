@@ -140,7 +140,7 @@ export const CLIENT: Record<string, string> = {
   'Ponto do drop': 'Drop point',
 
   // overview KPIs and the us × them table
-  ' fora da comp (não contados)': ' outside the comp (not counted)',
+  ' sem função de drop (cura, suporte; não contados)': ' with no drop role (healers, supports; not counted)',
   Cobertura: 'Coverage',
   'Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
     'Average, across allies, of the share of the fight in which some recorder saw the player (whoever records counts 100%). What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.',
@@ -153,14 +153,14 @@ export const CLIENT: Record<string, string> = {
     'Their drops on us (and the trades, when both sides drop together). In a brawl, they are what the Defenses tab grades: who got caught and how they reacted.',
   'na aba Defesas': 'in the Defenses tab',
   'Skills de drop usadas': 'Drop skills used',
-  'Só de quem jogava com contagem (aba Configuração): dos jogadores da comp que podiam dropar em cada drop nosso, quantos usaram.':
-    'Only for those who played on a count (Setup tab): of the comp’s players who could drop in each of our drops, how many did.',
+  'Só de quem jogava com contagem (aba Configuração): dos jogadores com função de drop que podiam dropar em cada drop nosso, quantos usaram.':
+    'Only for those who played on a count (Setup tab): of the players with a drop role who could drop in each of our drops, how many did.',
   ' usaram': ' used it',
   ' podiam e não usaram': ' could and did not',
-  'Em cada drop nosso, dos jogadores da comp que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.':
-    'In each of our drops, of the comp’s players who could drop (skill ready and the target in reach), how many did. Those on cooldown, far, knocked down or out of the recorders’ view are left out. It is presence in the drop, not a grade.',
-  'Dos jogadores da comp que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.':
-    'Of the comp’s players who could drop (skill ready and in reach), how many did. On cooldown, far, knocked down or out of view are left out.',
+  'Em cada drop nosso, dos jogadores com função de drop que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.':
+    'In each of our drops, of the players with a drop role who could drop (skill ready and the target in reach), how many did. Those on cooldown, far, knocked down or out of the recorders’ view are left out. It is presence in the drop, not a grade.',
+  'Dos jogadores com função de drop que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.':
+    'Of the players with a drop role who could drop (skill ready and in reach), how many did. On cooldown, far, knocked down or out of view are left out.',
   Fases: 'Phases',
   'Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.':
     'Each moment a side dropped on the other, found by a burst of damage from several players together (and by the session’s signals, when there are any). Attack: our drop. Counter-drop: our drop answering theirs. Trade: both at the same instant. Defense: they drop on us.',
@@ -187,8 +187,8 @@ export const CLIENT: Record<string, string> = {
   'Média dos ': 'Average of the ',
   'Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.':
     'Plain average across every ally in the table, including those who played little or were barely seen. A yardstick to read each line.',
-  'A função do jogador na comp da sessão, pela arma que usou. "—" = arma fora da comp.':
-    'The player’s role in the session’s comp, by the weapon they used. "—" = weapon outside the comp.',
+  'A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop).':
+    'The player’s drop role, by the weapon they used. "—" = healer or support (no drop).',
   'Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.':
     'Damage on the other side’s players during the fight. Damage on mobs and reflected damage do not count.',
   'Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.':
