@@ -1,102 +1,26 @@
-// The window without Electron: a simulated session, for design work and screenshots.
-// ?view=caller (default) | member | none | join | signin | update | required | recordings
+// The window without Electron: a simulated recording and fights list, for design work and screenshots.
+// ?view=home (default) | signin | update | required | checkup | first | settings | empty
+// ?ck=…: checkup cases (nonpcap, nonpcap-closed, adminonly, closed, noping, vpn, exitlag, nochar)
+// ?map=none: an app opened inside the map. ?lang=en: the app in English.
 
-import { type Comp, parseComp } from '@ang/analysis'
-import { buildRoster, type RecorderPresence, rolesOf, type SessionInfo } from '@ang/session'
-import type { AppState, RecorderApi } from '../shared/api'
+import type { AppState, PastFight, RecorderApi } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
-import { setLang, t } from '../shared/i18n'
+import { setLang } from '../shared/i18n'
 import { mount } from './ui'
 
-const view = new URLSearchParams(location.search).get('view') ?? 'caller'
-// ?lang=en: the app in English
-let previewLang: 'pt' | 'en' | null = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : null
+const params = new URLSearchParams(location.search)
+const view = params.get('view') ?? 'home'
+let previewLang: 'pt' | 'en' | null = params.get('lang') === 'en' ? 'en' : null
 if (previewLang) setLang(previewLang)
 const NOW = Date.now()
-const me = view === 'member' ? 'Socador' : 'Caller'
-
-const kite: Comp = parseComp({
-  name: 'ZvZ genérica',
-  attack: {
-    anchorRole: 'perma',
-    roles: [
-      { id: 'pierce', label: 'Pierce', order: 1, color: '#3987e5', match: { weapons: ['2H_AXE_AVALON', '2H_CLEAVER_HELL'] } },
-      { id: 'spiked', label: 'Spiked', order: 2, color: '#199e70', match: { weapons: ['2H_KNUCKLES_SET3'] } },
-      { id: 'perma', label: 'Perma', order: 3, color: '#d55181', match: { weapons: ['2H_ICECRYSTAL_UNDEAD'] } },
-    ],
-  },
-  defense: {
-    roles: [
-      {
-        id: 'demon',
-        label: 'Demon Armor',
-        match: { items: ['ARMOR_PLATE_HELL'] },
-        drop: { slots: ['armor'] },
-        windowMs: [-1500, 1000],
-        minTogether: 2,
-      },
-    ],
-  },
-})
-
-const sessionOf = (caller: string, patch: Partial<SessionInfo> = {}): SessionInfo => ({
-  id: 's1',
-  iAmCaller: false,
-  comp: 'ZvZ genérica',
-  compConfig: kite,
-  caller,
-  callers: [{ name: caller, dropSlot: 'E', dropKey: 'F9' }],
-  defenseCallers: [],
-  openedBy: caller,
-  openedAt: NOW - 600_000,
-  closedAt: null,
-  callerSeenAt: NOW,
-  ...patch,
-})
-let session: SessionInfo | null = ['caller', 'member'].includes(view)
-  ? sessionOf('Caller', {
-      callers: [
-        { name: 'Caller', dropSlot: 'E', dropKey: 'F9' },
-        { name: 'Socador', dropSlot: null, dropKey: null },
-      ],
-      defenseCallers: [{ name: view === 'member' ? 'Socador' : 'Golemzin', slot: 'armor', key: null }],
-    })
-  : null
-
-const presence = (character: string, patch: Partial<RecorderPresence> = {}): RecorderPresence => ({
-  clientId: `c-${character}`,
-  userId: `u-${character}`,
-  character,
-  guild: 'SLICED',
-  alliance: 'ALIANCA',
-  appVersion: '0.1.0',
-  gameDataVersion: 'gd',
-  status: 'recording',
-  cluster: '0309',
-  lastPacketAt: NOW - 800,
-  lastCombatAt: null,
-  seen: [],
-  queued: 0,
-  updatedAt: NOW,
-  ...patch,
-})
-const presences = [
-  presence('Caller', { seen: ['Socador', 'Reinolino', 'Lanceiro', 'Rotten'] }),
-  presence('Socador'),
-  presence('Archeiro', { status: 'noTraffic', cluster: null, lastPacketAt: null }),
-  presence('Punhos', { gameDataVersion: 'old' }),
-  presence('Fenda', { cluster: '4201' }),
-  presence('Golemzin'),
-  presence('Talhador', { updatedAt: NOW - 120_000 }),
-]
+const me = 'Caller'
 
 const listeners = new Set<(s: AppState) => void>()
-const lastSignal: AppState['lastSignal'] = view === 'caller' ? { at: Date.now() - 1000, kind: 'attack' } : null
 let progress: number | null = null
 let signingIn = false
 
 /** Checkup cases (?view=checkup&ck=…, or ?view=first for the first run). */
-const ck = new URLSearchParams(location.search).get('ck') ?? 'ok'
+const ck = params.get('ck') ?? 'ok'
 let npcapInstalled = !['nonpcap', 'nonpcap-closed'].includes(ck)
 const checkupProbe = (): CheckupProbe => ({
   at: Date.now(),
@@ -119,64 +43,86 @@ const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' 
 let keepDays = 7
 let recordingsDir: string | null = null
 
-const state = (): AppState => {
-  const roles = session ? rolesOf(session, me) : []
-  const caller = roles.includes('caller')
+const fight = (n: number, hoursAgo: number, patch: Partial<PastFight>): PastFight => {
+  const at = NOW - hoursAgo * 3600_000
   return {
-    server: 'online',
-    serverError: null,
-    account: view === 'signin' || ck === 'nochar' || view === 'first' ? null : { name: 'caller.sliced', avatarUrl: null },
-    signingIn,
-    session: session
-      ? {
-          info: session,
-          me,
-          code: caller ? 'K7QX-2MZ' : null,
-          link: caller ? 'http://127.0.0.1:3100/s/K7QX-2MZ' : null,
-          myRoles: roles,
-          roster: caller ? { ...buildRoster(session, presences, new Map(), NOW, t), fightClusterName: 'Widemoor Shore' } : null,
-        }
-      : null,
-    pendingJoin: view === 'join' ? 'K7QX-2MZ' : null,
-    uploads: { pending: 0, uploading: false, lastUploadAt: NOW - 120_000, error: null },
-    update: {
-      state:
-        view === 'update' || view === 'required'
-          ? {
-              kind: view === 'update' ? 'available' : 'required',
-              version: {
-                latest: '0.2.0',
-                minimum: view === 'required' ? '0.2.0' : '0.1.0',
-                notes: 'Corrige a leitura após o patch.',
-                downloadUrl: '',
-              },
-            }
-          : { kind: 'current' },
-      current: '0.1.0',
-      progress,
-      error: null,
-    },
-    capture: {
-      ...(view === 'checkup' || view === 'first'
-        ? captureCase()
-        : { status: 'recording', helper: 'capturing', error: null, character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' } }),
-      iface: 'Ethernet',
-      packets: 184_302,
-      // ?map=none: an app opened inside the map (the character known, the map not)
-      cluster: new URLSearchParams(location.search).get('map') === 'none' ? null : '0309',
-      clusterName: new URLSearchParams(location.search).get('map') === 'none' ? null : 'Widemoor Shore',
-      folder: 'C:\\Users\\voce\\Documents\\Albion Rage\\2026-11-27',
-      savedSegments: 0,
-      keyHook: true,
-    },
-    settings: { dropSlot: 'E', dropKey: 'F9', keepDays, recordingsDir, lang: previewLang },
-    lastSignal,
-    reportSession: session ? session.id : null,
-    checkupSeen: view !== 'first',
-    storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
-    lang: previewLang ?? 'pt',
+    id: `demo@${n}`,
+    files: [],
+    folder: '',
+    from: at,
+    to: at + 154_000 + n * 61_000,
+    cluster: '0317',
+    clusterName: 'Battlebrae Plain',
+    recorder: me,
+    deaths: 13,
+    ourDeaths: 2,
+    ourKills: 11,
+    players: [
+      { name: me, guild: 'SLICED', ours: true },
+      { name: 'Arpoador', guild: 'SLICED', ours: true },
+      { name: 'Socador', guild: 'SLICED', ours: true },
+      { name: 'Inimigo01', guild: 'RIVAIS', ours: false },
+    ],
+    guilds: [
+      { name: 'SLICED', players: 17, ours: true },
+      { name: 'RIVAIS', players: 22, ours: false },
+      { name: 'E F E', players: 9, ours: false },
+    ],
+    state: 'new',
+    session: null,
+    ...patch,
   }
 }
+let fights: PastFight[] =
+  view === 'empty'
+    ? []
+    : [
+        fight(1, 0.3, {}),
+        fight(2, 2, { state: 'queued', session: '00000000-0000-0000-0000-000000000002', clusterName: 'Willowshade Pools' }),
+        fight(3, 26, { state: 'sent', session: '00000000-0000-0000-0000-000000000003', ourKills: 19, ourDeaths: 2 }),
+        fight(4, 50, { state: 'failed', session: '00000000-0000-0000-0000-000000000004', clusterName: null, cluster: '4201' }),
+      ]
+
+const state = (): AppState => ({
+  server: 'online',
+  serverError: null,
+  account: view === 'signin' || ck === 'nochar' || view === 'first' ? null : { name: 'caller.sliced', avatarUrl: null },
+  signingIn,
+  uploads: { pending: 0, uploading: false, lastUploadAt: NOW - 120_000, error: null },
+  update: {
+    state:
+      view === 'update' || view === 'required'
+        ? {
+            kind: view === 'update' ? 'available' : 'required',
+            version: {
+              latest: '0.2.0',
+              minimum: view === 'required' ? '0.2.0' : '0.1.0',
+              notes: 'Corrige a leitura após o patch.',
+              downloadUrl: '',
+            },
+          }
+        : { kind: 'current' },
+    current: '0.1.0',
+    progress,
+    error: null,
+  },
+  capture: {
+    ...(view === 'checkup' || view === 'first'
+      ? captureCase()
+      : { status: 'recording', helper: 'capturing', error: null, character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' } }),
+    iface: 'Ethernet',
+    packets: 184_302,
+    cluster: params.get('map') === 'none' ? null : '0309',
+    clusterName: params.get('map') === 'none' ? null : 'Widemoor Shore',
+    folder: 'C:\\Users\\voce\\Documents\\Albion Rage\\2026-11-27',
+    savedSegments: 3,
+    lastCombatAt: null,
+  },
+  settings: { keepDays, recordingsDir, lang: previewLang },
+  checkupSeen: view !== 'first',
+  storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
+  lang: previewLang ?? 'pt',
+})
 const emit = () => {
   for (const l of listeners) l(state())
 }
@@ -192,79 +138,19 @@ const api: RecorderApi = {
     emit()
   },
   signOut: async () => {},
-  openSession: async () => {
-    session = sessionOf(me)
-    emit()
-  },
-  joinSession: async (_code, password) => {
-    if (!password) throw new Error('Senha da sessão incorreta')
-    session = sessionOf('Outro')
-    emit()
-  },
-  leaveSession: async () => {
-    session = null
-    emit()
-  },
   pastFights: async () => {
-    const at = Date.now() - 2 * 3600_000
-    return [
-      {
-        id: 'demo@1',
-        files: [],
-        folder: '',
-        from: at,
-        to: at + 154_000,
-        cluster: '0317',
-        clusterName: 'Battlebrae Plain',
-        recorder: me,
-        deaths: 13,
-        ourDeaths: 0,
-        ourKills: 13,
-        players: [
-          { name: me, guild: 'SLICED', ours: true },
-          { name: 'Arpoador', guild: 'SLICED', ours: true },
-          { name: 'Socador', guild: 'SLICED', ours: true },
-          { name: 'Inimigo01', guild: 'RIVAIS', ours: false },
-        ],
-        guilds: [
-          { name: 'RIVAIS', players: 15, ours: false },
-          { name: 'SLICED', players: 11, ours: true },
-        ],
-        sent: false,
-      },
-    ]
+    await new Promise((r) => setTimeout(r, 400))
+    return fights.map((f) => ({ ...f }))
   },
-  sendPastFight: async () => ({ link: 'https://albionrage.com/s/DEMO-123' }),
-  dismissJoin: async () => emit(),
-  setRole: async (character, role, on) => {
-    if (!session) return
-    if (role === 'defense')
-      session.defenseCallers = on
-        ? [...session.defenseCallers, { name: character, slot: 'armor', key: null }]
-        : session.defenseCallers.filter((c) => c.name !== character)
-    if (role === 'subCaller')
-      session.callers = on
-        ? [...session.callers, { name: character, dropSlot: 'E', dropKey: null }]
-        : session.callers.filter((c) => c.name !== character)
-    if (role === 'caller') session.caller = character
-    emit()
+  sendPastFight: async (r) => {
+    await new Promise((res) => setTimeout(res, 500))
+    const session = '00000000-0000-0000-0000-000000000009'
+    fights = fights.map((f) => (f.id === r.fightId ? { ...f, state: 'queued', session } : f))
+    return { session }
   },
-  removePlayer: async () => emit(),
-  renewCode: async () => emit(),
-  closeSession: async () => {
-    session = null
-    emit()
-  },
-  deleteSession: async () => {
-    session = null
-    emit()
-  },
-  setMySignal: async () => emit(),
-  captureKey: () => new Promise((r) => setTimeout(() => r('F2'), 600)),
-  copy: async (text) => console.log('[copiado]', text),
   saveNow: async () => ['demo.ndjson.gz'],
   openFolder: async () => {},
-  openReport: async () => {},
+  openReport: async (id) => console.log('[relatório]', id),
   checkup: async () => {
     await new Promise((r) => setTimeout(r, 300))
     return checkupProbe()
@@ -295,7 +181,6 @@ const api: RecorderApi = {
   relaunch: async () => console.log('[reiniciar]'),
   setLanguage: async (l) => {
     previewLang = l
-    // as the main process does: its texts (the roster's) in the new language before the state goes out
     setLang(l)
     emit()
   },
@@ -309,6 +194,6 @@ const api: RecorderApi = {
 }
 
 mount(document.getElementById('app') as HTMLElement, api)
-if (view === 'checkup') setTimeout(() => (document.querySelector('[data-act=checkup-open]') as HTMLElement | null)?.click(), 50)
-if (view === 'recordings')
-  setTimeout(() => (document.querySelector(`[data-act=nav][data-page=${view}]`) as HTMLElement | null)?.click(), 50)
+const click = (act: string) => setTimeout(() => (document.querySelector(`[data-act=${act}]`) as HTMLElement | null)?.click(), 50)
+if (view === 'checkup') click('checkup-open')
+if (view === 'settings') click('settings-open')

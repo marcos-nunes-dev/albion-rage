@@ -9,14 +9,8 @@ export const RECORDER: Record<string, string> = {
   'Salvar gravação agora': 'Save recording now',
   'Abrir pasta das gravações': 'Open recordings folder',
   Sair: 'Quit',
-  'A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.':
-    'The recording in progress stays. Fights recorded without a session that you have not sent are deleted too.',
   'Limpar tudo': 'Clear all',
   'Apagar todas as gravações deste PC?': 'Delete every recording on this PC?',
-  'São {size} em {days} dia(s). {pending} trecho(s) de luta ainda não subiram para o servidor (sem internet, ou a sessão ainda aberta): se apagar, essas lutas não chegam ao relatório.':
-    '{size} over {days} day(s). {pending} fight part(s) have not been uploaded yet (no internet, or the session is still open): if you delete them, those fights never reach the report.',
-  'São {size} em {days} dia(s). Tudo o que foi gravado em sessão já subiu para o servidor.':
-    '{size} over {days} day(s). Everything recorded in a session is already on the server.',
   'Apagar só o que já subiu': 'Delete only what was uploaded',
   'Apagar tudo, até o que não subiu': 'Delete everything, even what was not uploaded',
   Cancelar: 'Cancel',
@@ -25,7 +19,6 @@ export const RECORDER: Record<string, string> = {
   'O app não consegue gravar nessa pasta: escolha outra.': 'The app cannot write to that folder: pick another one.',
   'Login feito. Pode fechar esta aba e voltar ao Albion Rage.': 'Signed in. You can close this tab and go back to Albion Rage.',
   'O login não foi concluído. Volte ao app e tente de novo.': 'Sign-in was not completed. Go back to the app and try again.',
-  'Atualização disponível': 'Update available',
   'Atualizar o {app}': 'Update {app}',
   'Atualização disponível: abra o app para atualizar': 'Update available: open the app to update',
 
@@ -36,24 +29,15 @@ export const RECORDER: Record<string, string> = {
     'The Npcap installer opened (accept the Windows prompt). Go through it with the default options: this check updates by itself when it is done.',
   'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.':
     'The installer could not be downloaded here: the Npcap page opened in your browser. Download "Npcap installer", install it with the default options and come back.',
-  'Sessão aberta: compartilhe o link.': 'Session open: share the link.',
-  'Você entrou na sessão.': 'You joined the session.',
-  'Código novo: o anterior não funciona mais.': 'New code: the old one no longer works.',
-  'Sessão excluída do site.': 'Session deleted from the site.',
   'Luta enviada: o relatório fica pronto em alguns minutos.': 'Fight sent: the report will be ready in a few minutes.',
-  'Copiado.': 'Copied.',
-  'Convite copiado: cole no Discord.': 'Invite copied: paste it on Discord.',
   '1 arquivo salvo.': '1 file saved.',
   '{n} arquivos salvos.': '{n} files saved.',
   'Nada gravado ainda.': 'Nothing recorded yet.',
-  '{name} (minha)': '{name} (mine)',
   'Limpeza: {files} arquivos apagados ({mb} MB liberados).': 'Cleanup: {files} files deleted ({mb} MB freed).',
   'Confirmar?': 'Confirm?',
   agora: 'now',
 
   // --- frame ---
-  Sessão: 'Session',
-  Gravações: 'Recordings',
   Navegação: 'Navigation',
   'Confere o Npcap, o jogo, ExitLag/VPN e a conta': 'Checks Npcap, the game, ExitLag/VPN and your account',
   Diagnóstico: 'Checkup',
@@ -202,10 +186,6 @@ export const RECORDER: Record<string, string> = {
   'Tudo certo: o app está gravando': 'All good: the app is recording',
 
   Dano: 'Damage',
-  remover: 'remove',
-  Remover: 'Remove',
-  Skill: 'Skill',
-  Ataque: 'Attack',
   Defesa: 'Defense',
   'Falha no login: {x}': 'Sign-in failed: {x}',
   '(sem guilda)': '(no guild)',
@@ -216,21 +196,15 @@ export const RECORDER: Record<string, string> = {
   'Duas funções têm o mesmo id.': 'Two roles have the same id.',
 
   // --- recordings ---
-  'Fora de uma sessão a gravação fica só neste PC.': 'Outside a session, recordings stay on this PC only.',
   'Enviando para o servidor…': 'Uploading to the server…',
   'Envio pendente ({n}): {error}': 'Upload pending ({n}): {error}',
   '1 arquivo esperando envio.': '1 file waiting to upload.',
   '{n} arquivos esperando envio.': '{n} files waiting to upload.',
   'Tudo enviado · {time}': 'All uploaded · {time}',
-  'Enviado sozinho ao fim de cada luta.': 'Uploaded automatically at the end of each fight.',
   Pasta: 'Folder',
   'Segmentos salvos': 'Saved segments',
   'Placa de rede': 'Network adapter',
-  'A captura é gravada o tempo todo neste PC: nada se perde se ele travar.':
-    'The capture is saved to this PC all the time: nothing is lost if it crashes.',
-  'Salvar agora': 'Save now',
   'Abrir pasta': 'Open folder',
-  'Neste PC': 'On this PC',
   'Espaço usado': 'Space used',
   '1 dia': '1 day',
   '{n} dias': '{n} days',
@@ -251,31 +225,12 @@ export const RECORDER: Record<string, string> = {
   'Depois desse prazo o app apaga sozinho as gravações deste PC. O que ainda não subiu para o servidor nunca é apagado. A captura bruta (<span class="mono">captura-*.pcap</span>, a maior parte do espaço) fica no máximo 2 dias.':
     'After that, the app deletes the recordings on this PC by itself. Anything not yet uploaded is never deleted. The raw capture (<span class="mono">captura-*.pcap</span>, most of the space) is kept 2 days at most.',
   'Nada é apagado: a pasta cresce uns 100 MB por dia de jogo.': 'Nothing is deleted: the folder grows about 100 MB per day of play.',
-  'Com menos de 7 dias, uma luta esquecida sem sessão pode sumir antes de você enviar (o servidor aceita até 7 dias).':
-    'With less than 7 days, a fight forgotten without a session can be gone before you send it (the server accepts up to 7 days).',
-  '"Limpar tudo" apaga as gravações deste PC na hora (a gravação em andamento fica). Se algo ainda não subiu para o servidor, ele pergunta antes.':
-    '"Clear all" deletes the recordings on this PC right away (the recording in progress stays). If something has not been uploaded yet, it asks first.',
-  'Pasta e limpeza': 'Folder and cleanup',
-  'Esqueceu de abrir a sessão? O app grava o tempo todo: procure a luta nas gravações deste PC (últimos 7 dias) e envie só ela.':
-    "Forgot to open the session? The app records all the time: find the fight in this PC's recordings (last 7 days) and send just that.",
   'Salvando a gravação em andamento e procurando as lutas…': 'Saving the recording in progress and looking for fights…',
-  'Nenhuma luta achada nas gravações dos últimos 7 dias.': 'No fights found in the recordings of the last 7 days.',
-  'Sessão criada e enviando.': 'Session created, uploading.',
-  'Copiar link': 'Copy link',
   'Procurando…': 'Searching…',
   'Procurar de novo': 'Search again',
-  'Procurar lutas': 'Find fights',
-  'última busca às {time}': 'last searched at {time}',
-  'A luta que acabou de acontecer aparece aqui sem fechar o jogo: a busca salva a gravação em andamento antes de procurar. Se ela não estiver na lista, clique em <b>Procurar de novo</b> depois que a luta acabar.':
-    'The fight that just happened shows up here without closing the game: the search saves the recording in progress first. If it is not listed, click <b>Search again</b> after the fight ends.',
   'Entre com o Discord para enviar.': 'Sign in with Discord to send.',
-  'Sem sessão': 'No session',
-  'Lutas gravadas sem sessão': 'Fights recorded without a session',
   'mapa {id}': 'map {id}',
   'mapa desconhecido': 'unknown map',
-  '1 morte': '1 death',
-  '{n} mortes': '{n} deaths',
-  '(abates {kills} × {deaths} mortes nossas)': '(kills {kills} × {deaths} of our deaths)',
   Enviada: 'Sent',
   Enviar: 'Send',
   'Quem chamou os drops': 'Who called the drops',
@@ -283,37 +238,11 @@ export const RECORDER: Record<string, string> = {
   'Nosso lado': 'Our side',
   Outros: 'Others',
   'Skill do call': 'Call skill',
-  'Senha da sessão (opcional)': 'Session password (optional)',
-  'vazio = relatório aberto': 'empty = open report',
-  'Só essa luta sobe, numa sessão criada para o horário dela. O relatório fica pronto em alguns minutos e, se for uma luta de verdade, aparece no site.':
-    'Only this fight is uploaded, in a session created for its time. The report is ready in a few minutes and, if it was a real fight, shows up on the site.',
   'Enviando…': 'Sending…',
   'Enviar luta': 'Send fight',
 
   // --- roster (caller) ---
-  'gravando na luta': 'recording the fight',
-  'com problema': 'with a problem',
-  'na luta sem o app': 'in the fight without the app',
-  Jogador: 'Player',
-  Status: 'Status',
-  Papéis: 'Roles',
-  'Último dado': 'Last data',
-  'Ninguém neste filtro.': 'Nobody matches this filter.',
-  Gravadores: 'Recorders',
-  'Buscar jogador': 'Search player',
-  'Quem chama ou marca defesa não precisa do app: a skill dele (E para drop, armadura para defesa), vista por algum gravador, ajuda a análise a achar os drops. Os papéis não aparecem no relatório.':
-    'Callers and defense callers do not need the app: their skill (E for a drop, armor for defense), seen by any recorder, helps the analysis find the drops. Roles are not shown in the report.',
-  'Todos os jogadores da sua guilda e aliança que os gravadores veem estão com o app.':
-    'Every player of your guild and alliance the recorders can see has the app.',
-  'Na luta sem o app': 'In the fight without the app',
-  'Copiar convite': 'Copy invite',
-  'Tirar o papel': 'Remove the role',
-  'Dar o papel': 'Give the role',
-  'fora da tela': 'off screen',
   Caller: 'Caller',
-  dono: 'owner',
-  'Passar a sessão': 'Hand over the session',
-  'Este jogador passa a gerenciar a sessão': 'This player starts managing the session',
   '(entrando no jogo)': '(entering the game)',
   'Gravando, sem saber o mapa': 'Recording, map unknown',
   'Em outro mapa': 'On another map',
@@ -346,112 +275,19 @@ export const RECORDER: Record<string, string> = {
     'join the recording session: {link} (code {code}). You need Albion Rage open with the game.',
 
   // --- session page ---
-  'Sessões indisponíveis': 'Sessions unavailable',
-  'Esta é uma versão de desenvolvimento, sem servidor. A gravação funciona normalmente.':
-    'This is a development build, with no server. Recording works normally.',
   'Sem conexão com o servidor: {error}. A gravação continua.': 'No connection to the server: {error}. Recording continues.',
   'Sem conexão com o servidor. A gravação continua.': 'No connection to the server. Recording continues.',
-  'O servidor analisa as gravações no fim de cada luta: o relatório fica no site.':
-    'The server analyzes the recordings at the end of each fight: the report is on the site.',
-  'Abrir relatório': 'Open report',
-  'Última sessão': 'Last session',
-  'Relatório da luta': 'Fight report',
-  'Bem-vindo ao {app}': 'Welcome to {app}',
-  'Entre com o Discord e grave as lutas do seu grupo': "Sign in with Discord and record your group's fights",
-  'Uma vez só. É o que permite abrir sessões, entrar nelas e enviar as gravações. As batalhas ficam públicas no site, ou protegidas por senha se o caller quiser.':
-    'Just once. It lets you open sessions, join them and upload recordings. Battles are public on the site, or password-protected if the caller wants.',
   'Continue no navegador…': 'Continue in your browser…',
   'Entrar com Discord': 'Sign in with Discord',
-  'A gravação já funciona sem login: ela fica só no seu PC até você entrar numa sessão.':
-    'Recording already works without signing in: it stays on your PC until you join a session.',
   'aguardando o jogo': 'waiting for the game',
   recebendo: 'receiving',
   parado: 'stopped',
   'Procurando o tráfego do jogo nas placas de rede…': 'Looking for the game traffic on the network adapters…',
   'personagem não detectado': 'character not detected',
-  Guilda: 'Guild',
-  Aliança: 'Alliance',
   Mapa: 'Map',
   'ATENÇÃO: troque de mapa': 'WARNING: change map',
   Jogo: 'Game',
   'Abrir diagnóstico': 'Open checkup',
-  Você: 'You',
-  'O app abriu com o jogo já rodando e ainda não sabe qual é o seu personagem. Troque de mapa (passe por um portal, entre numa casa ou ilha) ou relogue o personagem e o botão libera.':
-    'The app opened with the game already running and does not know your character yet. Change map (go through a portal, enter a house or island) or relog your character and the button unlocks.',
-  'O app abriu com você já dentro do mapa: está gravando, mas não sabe em qual mapa está. Troque de mapa uma vez (passe por um portal, entre numa casa ou ilha) para o relatório mostrar o mapa. O que já foi gravado não se perde: o site junta essa luta com a dos outros que gravaram.':
-    'The app opened with you already inside the map: it is recording, but does not know which map. Change map once (go through a portal, enter a house or island) so the report shows the map. What was recorded is not lost: the site joins this fight with the others who recorded it.',
-  'Calma: <b>a luta não se perdeu</b>. O app grava o tempo todo, mesmo sem sessão, e guarda as gravações dos últimos 7 dias neste PC.':
-    'Relax: <b>the fight is not lost</b>. The app records all the time, even without a session, and keeps the last 7 days of recordings on this PC.',
-  'Em Gravações, escolha a luta, marque o caller e envie: o relatório sai igual.':
-    'In Recordings, pick the fight, mark the caller and send it: the report comes out the same.',
-  'Enviar uma luta já gravada': 'Send a fight already recorded',
-  'Esqueceu de abrir a sessão?': 'Forgot to open the session?',
-  'Sou o caller desta luta': 'I am the caller of this fight',
-  'Seu sinal de drop': 'Your drop signal',
-  'Usar essa skill (com qualquer arma) ou apertar a tecla marca um <b>provável drop</b>: só ajuda a análise a achar os drops, não aparece no relatório. A tecla funciona mesmo com o Discord silenciado.':
-    'Using this skill (with any weapon) or pressing the key marks a <b>likely drop</b>: it only helps the analysis find the drops and is not shown in the report. The key works even with Discord muted.',
-  'Você abre e gerencia a sessão, mas suas skills não contam como call. Na sessão, você pode marcar quem chama, mesmo sem o app.':
-    'You open and manage the session, but your skills do not count as calls. In the session you can mark who calls, even without the app.',
-  Senhas: 'Passwords',
-  opcional: 'optional',
-  'Senha da sessão': 'Session password',
-  'vazio = sessão aberta': 'empty = open session',
-  'Pedida para entrar na sessão e para ver o relatório completo no site.':
-    'Asked to join the session and to see the full report on the site.',
-  'Senha do caller': 'Caller password',
-  'Também libera o relatório e permite excluí-lo do site depois (some para todos; os dados ficam guardados).':
-    'Also unlocks the report and lets you delete it from the site later (gone for everyone; the data is kept).',
-  'Abrir sessão': 'Open session',
-  'Entre no jogo: a sessão fica no nome do seu personagem.': "Log into the game: the session goes under your character's name.",
-  'Gravar com o grupo': 'Record with the group',
-  'Código ou link': 'Code or link',
-  Entrar: 'Join',
-  'Agora não': 'Not now',
-  'Peça o link ao caller. Dentro da sessão o app envia suas gravações sozinho no fim de cada luta.':
-    'Ask the caller for the link. In the session, the app uploads your recordings by itself at the end of each fight.',
-  Convite: 'Invite',
-  'Entrar na sessão do link': 'Join the session from the link',
-  'Entrar numa sessão': 'Join a session',
-  'Pressione a tecla…': 'Press the key…',
-  'Definir tecla': 'Set key',
-  Tecla: 'Key',
-  'Quando você usar essa skill ou apertar a tecla, o app marca um provável drop.':
-    'When you use this skill or press the key, the app marks a likely drop.',
-  'Use a skill da sua reação (ex.: Demon Armor na armadura) ou uma tecla: o app marca o momento da defesa.':
-    'Use your reaction skill (e.g. Demon Armor on the armor) or a key: the app marks the moment of the defense.',
-  'Seu sinal de defesa': 'Your defense signal',
-  'Call registrada': 'Call registered',
-  'Defesa marcada': 'Defense marked',
-  'aberta às {time}': 'opened at {time}',
-  'ao vivo': 'live',
-  'Você é o caller': 'You are the caller',
-  'Você abriu a sessão': 'You opened the session',
-  'Outros callers': 'Other callers',
-  Callers: 'Callers',
-  'Sem outros callers': 'No other callers',
-  'Sem caller marcado': 'No caller marked',
-  'Sem callers de defesa': 'No defense callers',
-  'Não sou o caller': 'I am not the caller',
-  'Sou o caller': 'I am the caller',
-  'Os papéis só ajudam a análise a achar os drops; o relatório não diz quem chamou':
-    'Roles only help the analysis find the drops; the report does not say who called',
-  'Código da sessão': 'Session code',
-  'Copiar código': 'Copy code',
-  Relatório: 'Report',
-  'Abrir o relatório desta sessão no site': "Open this session's report on the site",
-  'Novo código': 'New code',
-  'Se o link vazou: o antigo deixa de funcionar': 'If the link leaked: the old one stops working',
-  'Encerrar para de receber gravações; o relatório fica no site. Excluir tira a sessão do site para todos (os dados ficam guardados).':
-    'Ending stops receiving recordings; the report stays on the site. Deleting removes the session from the site for everyone (the data is kept).',
-  'Encerrar sessão': 'End session',
-  'Excluir do site': 'Delete from the site',
-  Encerrar: 'End',
-  'Gravando na sessão de {name}': "Recording in {name}'s session",
-  'Seu papel: <b>{roles}</b>. Configure seu sinal abaixo.': 'Your role: <b>{roles}</b>. Set up your signal below.',
-  'Pode minimizar: fechar a janela mantém o app gravando na bandeja, perto do relógio.':
-    'You can minimize: closing the window keeps the app recording in the tray, next to the clock.',
-  'O relatório desta sessão no site': "This session's report on the site",
-  'Sair da sessão': 'Leave the session',
 
   // --- messages from the main process and the server (translated when shown) ---
   'Falha ao atualizar: {x}': 'Update failed: {x}',
@@ -466,11 +302,7 @@ export const RECORDER: Record<string, string> = {
     'Close Albion before installing Npcap: the install restarts the network and would drop the game.',
   'Prazo inválido.': 'Invalid period.',
   'Esta versão não tem servidor.': 'This build has no server.',
-  'Entre no jogo com o app aberto: o personagem ainda não foi detectado.':
-    'Log into the game with the app open: your character has not been detected yet.',
   'Luta não encontrada: procure as lutas de novo.': 'Fight not found: search for fights again.',
-  'Essa luta já foi enviada numa sessão.': 'This fight was already sent in a session.',
-  'Você não está numa sessão.': 'You are not in a session.',
   'nenhuma versão nova publicada': 'no new version published',
   'O login não foi concluído a tempo. Tente de novo.': 'Sign-in did not finish in time. Try again.',
   'Login indisponível.': 'Sign-in unavailable.',
@@ -487,23 +319,59 @@ export const RECORDER: Record<string, string> = {
   'Senha da sessão incorreta.': 'Wrong session password.',
   'Senha incorreta.': 'Wrong password.',
   'Senha do caller incorreta.': 'Wrong caller password.',
-  'Senha incorreta': 'Wrong password',
-  'Senha do caller incorreta': 'Wrong caller password',
-  'Senha da sessão incorreta': 'Wrong session password',
   'sessão não criada': 'session not created',
-  'só o caller muda os papéis': 'only the caller changes roles',
-  'só o caller vê o código': 'only the caller sees the code',
-  'só o caller remove jogadores': 'only the caller removes players',
-  'só o caller encerra a sessão': 'only the caller ends the session',
+  // --- the one screen (no live sessions, 2026-12-04) ---
+  'A gravação em andamento fica. As lutas que você não enviou também somem.':
+    'The recording in progress stays. The fights you did not send are gone too.',
+  'São {size} em {days} dia(s). {pending} trecho(s) de luta enviada ainda não subiram para o servidor (sem internet?): se apagar, essas lutas não chegam ao relatório.':
+    "That is {size} over {days} day(s). {pending} part(s) of fights you sent have not reached the server yet (no internet?): if you delete them, those fights won't make it to the report.",
+  'São {size} em {days} dia(s). Tudo o que você enviou já subiu para o servidor.':
+    'That is {size} over {days} day(s). Everything you sent has reached the server.',
+  'Versão de desenvolvimento, sem servidor: a gravação funciona, o envio não.':
+    'Development build, no server: recording works, sending does not.',
+  'Só para enviar lutas: a gravação funciona sem login.': 'Only to send fights: recording works without signing in.',
+  'sem guilda': 'no guild',
+  'Procurando as lutas…': 'Looking for fights…',
+  'Nenhuma luta nos últimos 7 dias. Uma luta aparece aqui sozinha quando acaba (4+ jogadores de cada lado e 2+ mortes).':
+    'No fights in the last 7 days. A fight shows up here by itself when it ends (4+ players on each side and 2+ deaths).',
+  Quando: 'When',
+  Guildas: 'Guilds',
+  Abates: 'Kills',
+  'Mortes nossas': 'Our deaths',
+  Situação: 'Status',
+  'Neste PC · últimos 7 dias': 'On this PC · last 7 days',
+  'Lutas gravadas': 'Recorded fights',
+  'atualizada às {time}': 'updated at {time}',
+  'A lista se atualiza sozinha quando uma luta acaba. Enviar sobe só aquela luta: o relatório fica pronto em alguns minutos e, se for uma luta de verdade, aparece no site.':
+    'The list updates by itself when a fight ends. Sending uploads only that fight: the report is ready in a few minutes and, if it was a real fight, it shows up on the site.',
+  'Ver relatório': 'View report',
+  'Enviar de novo': 'Send again',
+  'Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.':
+    'Who called is only a hint to find the drops: it never shows in the report.',
+  Configurações: 'Settings',
+  'Com menos de 7 dias, uma luta pode sumir antes de você enviar (o servidor aceita até 7 dias).':
+    'With less than 7 days, a fight may be gone before you send it (the server takes fights up to 7 days old).',
+  '"Limpar tudo" apaga as gravações deste PC na hora (a gravação em andamento fica). Se algo enviado ainda não subiu para o servidor, ele pergunta antes.':
+    '"Clear everything" deletes this PC\'s recordings right away (the recording in progress stays). If something you sent has not reached the server yet, it asks first.',
+  'Este PC': 'This PC',
+  Conta: 'Account',
+  'Pasta das gravações, por quanto tempo guardar e idioma': 'Recordings folder, how long to keep them and language',
+  'Só neste PC': 'Only on this PC',
+  Recusada: 'Refused',
+  'Essa luta já foi enviada.': 'This fight was already sent.',
+  'O app abriu com o jogo já rodando e ainda não sabe qual é o seu personagem. Troque de mapa (passe por um portal, entre numa casa ou ilha) ou relogue o personagem.':
+    "The app opened with the game already running and doesn't know your character yet. Change map (go through a portal, enter a house or island) or log your character in again.",
+  'O app abriu com você já dentro do mapa: está gravando, mas não sabe em qual mapa está. Troque de mapa uma vez (passe por um portal, entre numa casa ou ilha) para o relatório mostrar o mapa.':
+    "The app opened with you already inside the map: it is recording, but doesn't know which map. Change map once (go through a portal, enter a house or island) so the report shows the map.",
+  // the server's messages when sending a fight (supabase/migrations: open_past_session, uploads)
+  'Senha da sessão incorreta': 'Wrong session password',
   'sessão encerrada': 'session ended',
   'removido da sessão pelo caller': 'removed from the session by the caller',
-  'código inválido': 'invalid code',
   'janela da luta inválida': 'invalid fight window',
   'gravação antiga demais (mais de 7 dias)': 'recording too old (more than 7 days)',
   'a janela termina no futuro': 'the window ends in the future',
   'a janela passa de 6 horas: escolha só a luta': 'the window is longer than 6 hours: pick only the fight',
   'limite de gravações da sessão atingido': "the session's recording limit was reached",
   'limite de envios atingido: tente de novo mais tarde': 'upload limit reached: try again later',
-  'esse personagem tem um papel na sessão: entre com ele desde o início':
-    'this character has a role in the session: join with it from the start',
+  Configs: 'Settings',
 }

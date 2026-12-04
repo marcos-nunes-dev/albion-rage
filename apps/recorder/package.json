@@ -14,8 +14,7 @@
     "publish-release": "tsx scripts/publish.ts"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
-    "uiohook-napi": "^1.5.5"
+    "electron-updater": "^6.8.11"
   },
   "license": "GPL-3.0-only",
   "devDependencies": {
@@ -76,9 +75,6 @@
           "zvz-generica.json"
         ]
       }
-    ],
-    "asarUnpack": [
-      "**/node_modules/uiohook-napi/**"
     ],
     "npmRebuild": false,
     "win": {

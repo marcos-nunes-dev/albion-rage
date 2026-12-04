@@ -1,16 +1,14 @@
 // What each data-act does. Handlers get the element, the current state and the window helpers.
 
-import { inviteText } from '@ang/session'
 import type { AppState, RecorderApi } from '../shared/api'
 import { t } from '../shared/i18n'
 import { armed, armKey } from './lib/components'
 import { errorText } from './lib/html'
-import { mySignal, type Page, type Ui } from './state'
+import type { Ui } from './state'
 
 export interface ActionKit {
   api: RecorderApi
   ui: Ui
-  openDraft: () => import('./state').OpenDraft
   render(): void
   toast(text: string): void
   run(task: () => Promise<unknown>): Promise<void>
@@ -41,8 +39,6 @@ function confirmTwice(el: HTMLElement, k: ActionKit): boolean {
   return false
 }
 
-const signalTarget = (t: string): t is 'attack' | 'defense' => t === 'attack' || t === 'defense'
-
 /** While the checkup is open, the PC is probed again every few seconds (Npcap installed, game opened…). */
 const CHECKUP_EVERY_MS = 3000
 let checkupTimer: ReturnType<typeof setInterval> | null = null
@@ -64,9 +60,6 @@ function probeNow(k: ActionKit): void {
     })
 }
 
-/** The fights list is searched again when the tab opens this long after the last search. */
-const RESCAN_MS = 30_000
-
 /** A local task (no server): runs even while run() is busy, its error shown like run()'s. */
 async function local(k: ActionKit, task: () => Promise<unknown>): Promise<void> {
   try {
@@ -76,7 +69,7 @@ async function local(k: ActionKit, task: () => Promise<unknown>): Promise<void> 
   }
 }
 
-/** A failed call to the main process, shown at the top of the page. */
+/** A failed call to the main process, shown at the top of the screen. */
 function showError(k: ActionKit, e: unknown): void {
   k.ui.error = errorText(e)
   k.render()
@@ -93,8 +86,27 @@ export function loadUsage(k: ActionKit): void {
     .catch(() => {})
 }
 
+/**
+ * Searches this PC's recordings for fights (saves the recording in progress first). Local: never
+ * dropped while a server call runs. The open send form stays open: its fight is kept by id.
+ */
+export function scanFights(k: ActionKit): void {
+  const f = k.ui.fights
+  if (f.loading) return
+  f.loading = true
+  k.render()
+  void local(k, async () => {
+    f.fights = await k.api.pastFights()
+    f.scannedAt = Date.now()
+    if (f.open && !f.fights.some((x) => x.id === f.open && (x.state === 'new' || x.state === 'failed'))) f.open = null
+  }).finally(() => {
+    f.loading = false
+    k.render()
+  })
+}
+
 export const ACTIONS: Record<string, Handler> = {
-  // local settings: not through run(), which drops a click while a server call (the fight scan) runs
+  // local settings: not through run(), which drops a click while a server call runs
   'dir-choose': (_el, _s, k) => void local(k, () => k.api.chooseRecordingsDir()),
   'dir-reset': (_el, _s, k) => void local(k, () => k.api.resetRecordingsDir()),
   'clear-all': (_el, _s, k) =>
@@ -107,12 +119,22 @@ export const ACTIONS: Record<string, Handler> = {
           : t('Nada para apagar.'),
       )
       // the fights found before are gone with their files
-      k.ui.past.fights = null
-      k.ui.past.open = null
-      k.ui.past.scannedAt = null
+      k.ui.fights.fights = null
+      k.ui.fights.open = null
       loadUsage(k)
+      scanFights(k)
     }),
   relaunch: (_el, _s, k) => void local(k, () => k.api.relaunch()),
+  'settings-open': (_el, _s, k) => {
+    k.ui.settings.open = true
+    k.ui.error = null
+    k.render()
+    loadUsage(k)
+  },
+  'settings-close': (_el, _s, k) => {
+    k.ui.settings.open = false
+    k.render()
+  },
   'checkup-open': (_el, _s, k) => {
     const c = k.ui.checkup
     c.open = true
@@ -156,174 +178,52 @@ export const ACTIONS: Record<string, Handler> = {
         probeNow(k)
       })
   },
-  nav: (el, _s, k) => {
-    k.ui.page = el.dataset.page as Page
-    k.ui.error = null
-    if (k.ui.page === 'recordings') loadUsage(k)
-    // coming from "Esqueceu de abrir a sessão?": the fights are listed without one more click
-    // the list is searched again when the tab opens after a while: a fight that just ended shows up without
-    // closing the game (the search saves the recording in progress first); never under an open send form
-    const p = k.ui.past
-    if (k.ui.page === 'recordings' && !p.loading && !p.open && (!p.fights || Date.now() - (p.scannedAt ?? 0) > RESCAN_MS))
-      ACTIONS['past-scan']?.(el, _s, k)
-    else k.render()
-  },
   'sign-in': (_el, _s, k) => void k.run(() => k.api.signIn()),
   'sign-out': (el, _s, k) => {
     if (confirmTwice(el, k)) void k.run(() => k.api.signOut())
   },
   update: (_el, _s, k) => void k.run(() => k.api.installUpdate()),
-  open: (_el, _s, k) =>
-    void k.run(async () => {
-      await k.api.openSession(k.openDraft())
-      k.ui.open = null
-      k.toast(t('Sessão aberta: compartilhe o link.'))
-    }),
-  join: (_el, _s, k) =>
-    void k.run(async () => {
-      try {
-        await k.api.joinSession(k.ui.join.code, k.ui.join.password || undefined)
-        k.ui.join = { code: '', password: '', needsPassword: false }
-        k.toast(t('Você entrou na sessão.'))
-      } catch (error) {
-        if (/senha|password/i.test((error as Error).message)) k.ui.join.needsPassword = true
-        throw error
-      }
-    }),
-  'dismiss-join': (_el, _s, k) => {
-    k.ui.join = { code: '', password: '', needsPassword: false }
-    void k.run(() => k.api.dismissJoin())
-  },
-  leave: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.leaveSession())
-  },
-  role: (el, _s, k) => {
-    const d = el.dataset
-    void k.run(() => k.api.setRole(d.name as string, d.role as 'caller' | 'subCaller' | 'defense', d.on === '1'))
-  },
-  remove: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.removePlayer(el.dataset.user as string))
-  },
-  renew: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.renewCode().then(() => k.toast(t('Código novo: o anterior não funciona mais.'))))
-  },
-  close: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.closeSession())
-  },
-  delete: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.deleteSession().then(() => k.toast(t('Sessão excluída do site.'))))
-  },
-  // fights recorded without a session (Gravações)
-  // not through run(): a click while a server call runs must not be dropped (the search is local)
-  'past-scan': (_el, _s, k) => {
-    const p = k.ui.past
-    if (p.loading) return
-    p.loading = true
-    p.sent = null
-    k.render()
-    void local(k, async () => {
-      p.fights = await k.api.pastFights()
-      p.scannedAt = Date.now()
-    }).finally(() => {
-      p.loading = false
-      k.render()
-    })
-  },
-  'past-open': (el, s, k) => {
-    const p = k.ui.past
-    const fight = p.fights?.find((f) => f.id === el.dataset.id)
+  // the recorded fights
+  'fights-scan': (_el, _s, k) => scanFights(k),
+  'fight-open': (el, _s, k) => {
+    const f = k.ui.fights
+    const fight = f.fights?.find((x) => x.id === el.dataset.id)
     if (!fight) return
     const me = fight.recorder ?? ''
     // the recorder as the caller when they were on our side
-    p.draft = {
-      caller: fight.players.some((x) => x.name === me && x.ours) ? me : '',
-      dropSlot: s.settings.dropSlot ?? 'E',
-      sessionPassword: '',
-    }
-    p.open = fight.id
-    p.sent = null
+    f.draft = { caller: fight.players.some((x) => x.name === me && x.ours) ? me : '', dropSlot: 'E' }
+    f.open = fight.id
     k.render()
   },
-  'past-cancel': (_el, _s, k) => {
-    k.ui.past.open = null
+  'fight-cancel': (_el, _s, k) => {
+    k.ui.fights.open = null
     k.render()
   },
-  'past-send': (_el, _s, k) => {
-    const p = k.ui.past
-    const id = p.open
-    if (!id || p.sending) return
-    p.sending = true
+  'fight-send': (_el, _s, k) => {
+    const f = k.ui.fights
+    const id = f.open
+    if (!id || f.sending) return
+    f.sending = true
     k.render()
     void k
       .run(async () => {
-        const { link } = await k.api.sendPastFight({
+        const { session } = await k.api.sendPastFight({
           fightId: id,
-          callers: p.draft.caller ? [p.draft.caller] : [],
-          dropSlot: p.draft.dropSlot,
-          sessionPassword: p.draft.sessionPassword,
-          callerPassword: '',
+          callers: f.draft.caller ? [f.draft.caller] : [],
+          dropSlot: f.draft.dropSlot,
         })
-        const fight = p.fights?.find((f) => f.id === id)
-        if (fight) fight.sent = true
-        p.open = null
-        p.sent = { id, link }
+        const fight = f.fights?.find((x) => x.id === id)
+        if (fight) Object.assign(fight, { state: 'queued', session })
+        f.open = null
         k.toast(t('Luta enviada: o relatório fica pronto em alguns minutos.'))
       })
       .finally(() => {
-        p.sending = false
+        f.sending = false
         k.render()
       })
-  },
-  copy: (el, _s, k) => {
-    el.classList.remove('copied')
-    void el.offsetWidth // restart the animation
-    el.classList.add('copied')
-    void k.api
-      .copy(el.dataset.text as string)
-      .then(() => k.toast(t('Copiado.')))
-      .catch((e) => showError(k, e))
-  },
-  invite: (_el, s, k) => {
-    const v = s.session
-    if (!v?.code || !v.link) return
-    void k.api
-      .copy(
-        inviteText(
-          v.link,
-          v.code,
-          (v.roster?.withoutApp ?? []).filter((p) => p.inView).map((p) => p.name),
-          t,
-        ),
-      )
-      .then(() => k.toast(t('Convite copiado: cole no Discord.')))
-  },
-  key: (el, s, k) => {
-    const target = el.dataset.target as string
-    k.ui.capturing = target
-    k.render()
-    void k.api
-      .captureKey()
-      .then((key) => {
-        k.ui.capturing = null
-        if (key && target === 'open') k.openDraft().dropKey = key
-        const v = s.session
-        if (key && signalTarget(target) && v) void k.run(() => k.api.setMySignal(target, mySignal(v, target).slot, key))
-        k.render()
-      })
-      .catch((e) => {
-        k.ui.capturing = null
-        showError(k, e)
-      })
-  },
-  'clear-key': (el, s, k) => {
-    const target = el.dataset.target as string
-    const v = s.session
-    if (target === 'open') k.openDraft().dropKey = null
-    else if (v && signalTarget(target)) void k.run(() => k.api.setMySignal(target, mySignal(v, target).slot, null))
-    k.render()
   },
   save: (_el, _s, k) =>
-    void k.run(async () => {
+    void local(k, async () => {
       const files = await k.api.saveNow()
       k.toast(
         files.length === 1
@@ -334,5 +234,5 @@ export const ACTIONS: Record<string, Handler> = {
       )
     }),
   folder: (_el, _s, k) => void k.api.openFolder(),
-  report: (_el, _s, k) => void k.api.openReport(),
+  report: (el, _s, k) => void k.api.openReport(el.dataset.session as string),
 }

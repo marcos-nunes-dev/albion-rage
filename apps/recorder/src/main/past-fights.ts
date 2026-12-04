@@ -15,7 +15,7 @@ import { parseSegment, type RecordingSegment } from '@ang/albion'
 import { MIN_DEATHS, MIN_FIGHTERS_PER_SIDE } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { PastFight } from '../shared/api'
-import { readPending } from './uploads'
+import { type PendingUpload, readPending } from './uploads'
 
 const gunzipAsync = promisify(gunzip)
 
@@ -31,7 +31,10 @@ export type { PastFight }
 type Player = { name: string; guild: string; alliance: string }
 
 /** The fights in one run's segments (in time order). */
-export function findFights(segments: RecordingSegment[], files: string[] = []): Omit<PastFight, 'folder' | 'sent' | 'clusterName'>[] {
+export function findFights(
+  segments: RecordingSegment[],
+  files: string[] = [],
+): Omit<PastFight, 'folder' | 'state' | 'session' | 'clusterName'>[] {
   const recorder = segments.find((s) => s.meta.recorder?.name)?.meta.recorder?.name ?? null
   const byId = new Map<number, Player>()
   const byName = new Map<string, Player>()
@@ -71,7 +74,7 @@ export function findFights(segments: RecordingSegment[], files: string[] = []): 
     if (last && prev && p.t - prev.t <= FIGHT_GAP_MS && segOf(p.t)?.meta.cluster === segOf(prev.t)?.meta.cluster) last.push(p)
     else groups.push([p])
   }
-  const out: Omit<PastFight, 'folder' | 'sent' | 'clusterName'>[] = []
+  const out: Omit<PastFight, 'folder' | 'state' | 'session' | 'clusterName'>[] = []
   for (const g of groups) {
     const deaths = g.filter((p) => p.death)
     const names = new Set(g.flatMap((p) => p.names))
@@ -148,25 +151,34 @@ export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN
       if (!m || f.includes('.sessao-')) continue
       runs.set(m[1] as string, [...(runs.get(m[1] as string) ?? []), f])
     }
-    // what already went up in a session from this folder (any part, any run)
-    const sent = readdirSync(folder)
+    // the parts queued from this folder (any run): sent, waiting for their upload, or refused
+    const parts = readdirSync(folder)
       .filter((f) => f.endsWith('.upload.json'))
       .map((f) => readPending(join(folder, f.slice(0, -'.upload.json'.length))))
-      .filter((p) => p?.uploadedAt != null)
+      .filter((p) => p != null)
     for (const [run, names] of runs) {
       const ordered = names.sort((a, b) => Number(RUN_FILE.exec(a)?.[2]) - Number(RUN_FILE.exec(b)?.[2]))
       const files = ordered.map((n) => join(folder, n))
       seen.add(run)
       for (const f of await fightsOfRun(run, files, gd, cache)) {
         if (f.to < now - PAST_DAYS * 86_400_000) continue
-        const already = sent.some((p) => p?.fileName.startsWith(run) && p.end >= f.from && p.start <= f.to)
-        out.push({ ...f, folder, sent: already, clusterName: gd.clusterName(f.cluster) })
+        const mine = parts.filter((p) => p.fileName.startsWith(run) && p.end >= f.from && p.start <= f.to)
+        out.push({ ...f, folder, ...fightState(mine), clusterName: gd.clusterName(f.cluster) })
       }
     }
   }
   // runs gone from the disk (cleaned, cleared) leave the cache
   for (const run of cache.keys()) if (!seen.has(run)) cache.delete(run)
   return out.sort((a, b) => b.from - a.from)
+}
+
+/** Where a fight stands, by its queued parts: none = only on this PC. */
+export function fightState(parts: PendingUpload[]): Pick<PastFight, 'state' | 'session'> {
+  if (!parts.length) return { state: 'new', session: null }
+  const session = parts[0]?.sessionId ?? null
+  if (parts.some((p) => p.failed)) return { state: 'failed', session }
+  if (parts.every((p) => p.uploadedAt != null && p.uploadedAt >= p.savedAt)) return { state: 'sent', session }
+  return { state: 'queued', session }
 }
 
 /**
