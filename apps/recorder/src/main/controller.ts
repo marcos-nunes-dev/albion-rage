@@ -73,6 +73,8 @@ export interface ControllerOptions {
 }
 
 const HEARTBEAT_MS = 5000
+/** Game packets this recent: the game is surely open, no need to list the processes. */
+const GAME_PACKETS_MS = 10_000
 const CALLER_HEARTBEAT_MS = 15_000
 /** Presses of the same key closer than this are the same call. */
 const SIGNAL_DEBOUNCE_MS = 1500
@@ -636,8 +638,23 @@ export class AppController {
     return !!this.o.link?.account && !this.blockedByUpdate()
   }
 
+  /** A tick still running (a slow network): the next one waits its turn instead of running alongside. */
+  private ticking = false
+
   private async tick(): Promise<void> {
-    this.gameRunning = await isGameRunning()
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      await this.tickOnce()
+    } finally {
+      this.ticking = false
+    }
+  }
+
+  private async tickOnce(): Promise<void> {
+    // packets coming in: the game is open (no process list every 5 s)
+    const packetAt = this.recorder.live.lastPacketAt
+    this.gameRunning = packetAt != null && Date.now() - packetAt < GAME_PACKETS_MS ? true : await isGameRunning()
     const live = this.recorder.live
     const me = live.identity
     // also while the first fetch failed (joined offline): keep trying until the session is known

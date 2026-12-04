@@ -271,7 +271,7 @@ app.whenReady().then(async () => {
       Menu.buildFromTemplate([
         ...(update ? [{ label: t('Atualizar o {app}', { app: BRAND.name }), click: show }, { type: 'separator' as const }] : []),
         { label: t('Abrir'), click: show },
-        { label: t('Salvar gravação agora'), click: () => controller.saveNow() },
+        { label: t('Salvar gravação agora'), click: () => void controller.saveNow().catch((e) => console.error('salvar', e)) },
         { label: t('Abrir pasta das gravações'), click: () => void shell.openPath(controller.folder) },
         { type: 'separator' },
         { label: t('Sair'), click: () => app.quit() },

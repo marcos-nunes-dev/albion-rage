@@ -4,6 +4,7 @@ import { inviteText } from '@ang/session'
 import type { AppState, RecorderApi } from '../shared/api'
 import { t } from '../shared/i18n'
 import { armed, armKey } from './lib/components'
+import { errorText } from './lib/html'
 import { mySignal, type Page, type Ui } from './state'
 import { getList, newComp, newRole } from './views/comp-editor'
 
@@ -72,9 +73,14 @@ async function local(k: ActionKit, task: () => Promise<unknown>): Promise<void> 
   try {
     await task()
   } catch (e) {
-    k.ui.error = (e as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
-    k.render()
+    showError(k, e)
   }
+}
+
+/** A failed call to the main process, shown at the top of the page. */
+function showError(k: ActionKit, e: unknown): void {
+  k.ui.error = errorText(e)
+  k.render()
 }
 
 /** Reads the space the recordings use (walks the folder in the main process). */
@@ -125,7 +131,7 @@ export const ACTIONS: Record<string, Handler> = {
     c.firstRun = false
     if (checkupTimer) clearInterval(checkupTimer)
     checkupTimer = null
-    if (!s.checkupSeen) void k.api.setCheckupSeen()
+    if (!s.checkupSeen) void k.api.setCheckupSeen().catch(() => {})
     k.render()
   },
   'npcap-install': (_el, _s, k) => {
@@ -155,10 +161,13 @@ export const ACTIONS: Record<string, Handler> = {
     k.ui.page = el.dataset.page as Page
     k.ui.error = null
     if (k.ui.page === 'comps' && !k.ui.catalog)
-      void k.api.catalog().then((c) => {
-        k.ui.catalog = c
-        k.render()
-      })
+      void k.api
+        .catalog()
+        .then((c) => {
+          k.ui.catalog = c
+          k.render()
+        })
+        .catch((e) => showError(k, e))
     if (k.ui.page === 'recordings') loadUsage(k)
     // coming from "Esqueceu de abrir a sessão?": the fights are listed without one more click
     // the list is searched again when the tab opens after a while: a fight that just ended shows up without
@@ -280,7 +289,10 @@ export const ACTIONS: Record<string, Handler> = {
     el.classList.remove('copied')
     void el.offsetWidth // restart the animation
     el.classList.add('copied')
-    void k.api.copy(el.dataset.text as string).then(() => k.toast(t('Copiado.')))
+    void k.api
+      .copy(el.dataset.text as string)
+      .then(() => k.toast(t('Copiado.')))
+      .catch((e) => showError(k, e))
   },
   invite: (_el, s, k) => {
     const v = s.session
@@ -300,13 +312,19 @@ export const ACTIONS: Record<string, Handler> = {
     const target = el.dataset.target as string
     k.ui.capturing = target
     k.render()
-    void k.api.captureKey().then((key) => {
-      k.ui.capturing = null
-      if (key && target === 'open') k.openDraft().dropKey = key
-      const v = s.session
-      if (key && signalTarget(target) && v) void k.run(() => k.api.setMySignal(target, mySignal(v, target).slot, key))
-      k.render()
-    })
+    void k.api
+      .captureKey()
+      .then((key) => {
+        k.ui.capturing = null
+        if (key && target === 'open') k.openDraft().dropKey = key
+        const v = s.session
+        if (key && signalTarget(target) && v) void k.run(() => k.api.setMySignal(target, mySignal(v, target).slot, key))
+        k.render()
+      })
+      .catch((e) => {
+        k.ui.capturing = null
+        showError(k, e)
+      })
   },
   'clear-key': (el, s, k) => {
     const target = el.dataset.target as string

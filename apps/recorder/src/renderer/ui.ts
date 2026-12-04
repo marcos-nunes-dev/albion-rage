@@ -8,6 +8,7 @@ import type { AppState, RecorderApi } from '../shared/api'
 import { setLang, t } from '../shared/i18n'
 import { ACTIONS, type ActionKit, loadUsage } from './actions'
 import { alarm } from './lib/alarm'
+import { errorText } from './lib/html'
 import { type Ctx, initialUi, mySignal, type OpenDraft } from './state'
 import { getList, setPath } from './views/comp-editor'
 import { compsPage } from './views/comps'
@@ -68,7 +69,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     try {
       await task()
     } catch (error) {
-      ui.error = (error as Error).message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+      ui.error = errorText(error)
     } finally {
       busy = false
       root.classList.remove('busy')
@@ -107,12 +108,16 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     }
     render()
   })
-  void api.getState().then((s) => {
-    state = s
-    useLang(s)
-    offerCheckup(s)
-    render()
-  })
+  void api
+    .getState()
+    .then((s) => {
+      if (state) return
+      state = s
+      useLang(s)
+      offerCheckup(s)
+      render()
+    })
+    .catch((e) => console.error('estado', e))
   // The "signal registered" flash fades with time, not with state changes.
   setInterval(() => {
     if (state?.lastSignal && Date.now() - state.lastSignal.at < 5000) render()
@@ -148,7 +153,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
           loadUsage(kit)
         })
         .catch((e: Error) => {
-          ui.error = e.message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+          ui.error = errorText(e)
           render()
         })
     if (el.name === 'open-caller') {

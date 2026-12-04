@@ -138,6 +138,7 @@ const RUN_FILE = /^(.+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.(\d+)-[\w-]+\.ndjso
 export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN_CACHE, now = Date.now()): Promise<PastFight[]> {
   if (!existsSync(baseDir)) return []
   const out: PastFight[] = []
+  const seen = new Set<string>()
   for (const day of readdirSync(baseDir).sort().reverse()) {
     const folder = join(baseDir, day)
     if (!statSync(folder).isDirectory() || Date.parse(day) < now - (PAST_DAYS + 1) * 86_400_000) continue
@@ -155,23 +156,43 @@ export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN
     for (const [run, names] of runs) {
       const ordered = names.sort((a, b) => Number(RUN_FILE.exec(a)?.[2]) - Number(RUN_FILE.exec(b)?.[2]))
       const files = ordered.map((n) => join(folder, n))
-      const segments: RecordingSegment[] = []
-      for (const file of files) {
-        const seg = await readCached(file, gd, cache)
-        if (seg) segments.push(seg)
-      }
-      if (!segments.length) continue
-      for (const f of findFights(segments, files)) {
+      seen.add(run)
+      for (const f of await fightsOfRun(run, files, gd, cache)) {
         if (f.to < now - PAST_DAYS * 86_400_000) continue
         const already = sent.some((p) => p?.fileName.startsWith(run) && p.end >= f.from && p.start <= f.to)
         out.push({ ...f, folder, sent: already, clusterName: gd.clusterName(f.cluster) })
       }
     }
   }
+  // runs gone from the disk (cleaned, cleared) leave the cache
+  for (const run of cache.keys()) if (!seen.has(run)) cache.delete(run)
   return out.sort((a, b) => b.from - a.from)
 }
 
-const SCAN_CACHE = new Map<string, { key: string; segment: RecordingSegment | null }>()
+/**
+ * The fights of each run of the app, by its files' size and date: only a run that changed (the one being
+ * recorded) is read again. It kept every parsed recording of the last week in memory for good.
+ */
+const SCAN_CACHE = new Map<string, { key: string; fights: ReturnType<typeof findFights> }>()
+
+async function fightsOfRun(run: string, files: string[], gd: GameData, cache: typeof SCAN_CACHE): Promise<ReturnType<typeof findFights>> {
+  const key = files
+    .map((f) => {
+      const st = statSync(f)
+      return `${f}:${st.size}:${st.mtimeMs}`
+    })
+    .join('|')
+  const hit = cache.get(run)
+  if (hit?.key === key) return hit.fights
+  const segments: RecordingSegment[] = []
+  for (const file of files) {
+    const seg = await readSegmentFile(file, gd)
+    if (seg) segments.push(seg)
+  }
+  const fights = segments.length ? findFights(segments, files) : []
+  cache.set(run, { key, fights })
+  return fights
+}
 
 /** One whole segment file of this PC, or null when it cannot be read. */
 export async function readSegmentFile(file: string, gd: GameData): Promise<RecordingSegment | null> {
@@ -180,14 +201,4 @@ export async function readSegmentFile(file: string, gd: GameData): Promise<Recor
   } catch {
     return null
   }
-}
-
-async function readCached(file: string, gd: GameData, cache: typeof SCAN_CACHE): Promise<RecordingSegment | null> {
-  const st = statSync(file)
-  const key = `${st.size}:${st.mtimeMs}`
-  const hit = cache.get(file)
-  if (hit?.key === key) return hit.segment
-  const segment = await readSegmentFile(file, gd)
-  cache.set(file, { key, segment })
-  return segment
 }

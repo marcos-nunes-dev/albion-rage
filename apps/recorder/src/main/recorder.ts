@@ -23,6 +23,13 @@ export class Recorder {
   private readonly stream = new PcapStream()
   private readonly capture: CaptureSession
   private journal: WriteStream | null = null
+  /** Closed (the app quitting) or broken (disk full, drive gone): the capture's bytes are not written any more. */
+  private journalDone = false
+  /**
+   * What each segment was at its last save (events, end, the session windows): an unchanged one is not
+   * written, compressed or cut into parts again. Every save redid every map of the run.
+   */
+  private readonly written = new Map<number, string>()
   /** The run's start (in every file name it writes): what "clear everything" leaves alone. */
   readonly stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
@@ -33,7 +40,7 @@ export class Recorder {
 
   /** Bytes from the capture helper (a pcap stream). */
   handleChunk(chunk: Buffer): void {
-    this.openJournal().write(chunk)
+    this.openJournal()?.write(chunk)
     for (const udp of this.stream.push(chunk)) {
       this.packets++
       this.live.onDatagram()
@@ -80,6 +87,7 @@ export class Recorder {
     const me = this.live.identity
     const safe = (v: string | null) => (v ?? 'sem-mapa').replace(/[^\w-]/g, '')
     const files: string[] = []
+    const windows = this.windows.map((w) => `${w.id}:${w.from}:${w.to}`).join(',')
     for (const [i, segment] of this.capture.finish().entries()) {
       // named after the character that recorded this stretch: switching characters later neither
       // renames nor re-uploads it
@@ -87,12 +95,15 @@ export class Recorder {
       const who = (character ?? 'gravador').replace(/[^\w-]/g, '')
       const base = `${who}-${this.stamp}.${i + 1}-${safe(segment.meta.cluster)}`
       const file = join(this.folder, `${base}.ndjson.gz`)
-      writeAtomic(file, await gzip(serializeSegment(segment)))
       files.push(file)
+      const state = `${base}|${segment.events.length}|${segment.meta.end}|${segment.raw.length}|${windows}`
+      if (this.written.get(i) === state) continue
+      writeAtomic(file, await gzip(serializeSegment(segment)))
       // a recorder whose character is not known yet (started inside the map, no zone change) still
       // uploads: the analysis finds it by its own casts
       const guild = segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : ''
       for (const w of this.windows) await writeSessionParts(segment, { folder: this.folder, base, character, guild, window: w })
+      this.written.set(i, state)
     }
     if (session) writeFileSync(join(this.folder, `sessao-${session.id}.json`), JSON.stringify(session, null, 2))
     this.savedSegments = files.length
@@ -101,14 +112,24 @@ export class Recorder {
 
   async close(session: SessionInfo | null): Promise<string[]> {
     const files = this.packets ? await this.save(session) : []
+    // the helper may still send a chunk while it stops: nothing is written after the end
+    this.journalDone = true
     this.journal?.end()
     return files
   }
 
-  private openJournal(): WriteStream {
+  /** The raw capture on disk; null once closed or broken (a write error stops it, never the app). */
+  private openJournal(): WriteStream | null {
+    if (this.journalDone) return null
     if (!this.journal) {
       mkdirSync(this.folder, { recursive: true })
-      this.journal = createWriteStream(join(this.folder, `captura-${this.stamp}.pcap`))
+      const journal = createWriteStream(join(this.folder, `captura-${this.stamp}.pcap`))
+      // disk full, drive removed: an unhandled stream error crashed the app
+      journal.on('error', (error) => {
+        console.error('captura bruta', error)
+        this.journalDone = true
+      })
+      this.journal = journal
     }
     return this.journal
   }
@@ -121,7 +142,6 @@ export class Recorder {
  */
 export const PART_MS = 10 * 60_000
 
-/** The parts (index, part) of a segment inside a session window. */
 /**
  * Writes the parts (PART_MS each) of a segment inside a session window, each queued for upload
  * (`<file>.upload.json`, uploads.ts). A part is re-queued only when it changed. Used by the live save
@@ -139,6 +159,8 @@ export async function writeSessionParts(
     const last = part.meta.end
     if (previous && previous.meta.events === part.events.length && previous.meta.lastTs === last) continue
     writeAtomic(partFile, await gzip(serializeSegment(part)))
+    // read again: an upload of the previous version may have finished while this one was compressed
+    const latest = readPending(partFile) ?? previous
     const pending: PendingUpload = {
       fileName: basename(partFile),
       character: o.character ?? 'desconhecido',
@@ -155,7 +177,11 @@ export async function writeSessionParts(
         gameDataVersion: part.meta.gameDataVersion,
       },
       savedAt: Date.now(),
-      uploadedAt: previous?.uploadedAt ?? null,
+      uploadedAt: latest?.uploadedAt ?? null,
+      // the server's say on the file (light or full) holds for its later versions
+      ...(latest?.mode ? { mode: latest.mode } : {}),
+      // refused for good (removed from the session…): its growth is not sent, nor reported, again
+      ...(latest?.refused ? { refused: true, failed: latest.failed } : {}),
     }
     writePending(partFile, pending)
     files.push(partFile)
