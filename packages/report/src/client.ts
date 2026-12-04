@@ -1387,34 +1387,49 @@ export const CLIENT_JS = String.raw`
     // nothing to choose on either side: the panels' own titles say who
     const targets = targetsOf(battle, theirGroups);
     if (ourGuilds < 2 && targets.length < 2) return '';
-    const option = (value, now, text) => '<option value="' + h(value) + '"' + (now === value ? ' selected' : '') + '>' + h(text) + '</option>';
+    const players = (n) => plural(n, L('jogador'), L('jogadores'));
+    const guildsOf = (n) => plural(n, L('guilda'), L('guildas'));
+    // a choice: its name and a line under it; the one picked marked
+    const item = (side, value, name, sub, indent) => '<button type="button" class="dd-item' + (indent ? ' dd-sub' : '') + '" role="option" data-pick-side="' + side + '" data-pick-value="' + h(value) + '" aria-selected="' + (pick[side] === value) + '"><b>' + h(name) + '</b><small>' + sub + '</small></button>';
+    const dropdown = (side, current, items) => '<div class="dd" data-dd="' + side + '">'
+      + '<button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false"><span class="dd-main"><b>' + h(current.name) + '</b><small>' + current.sub + '</small></span>'
+      + '<svg class="dd-chev" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>'
+      + '<div class="dd-menu" role="listbox" hidden>' + items + '</div></div>';
     const fixed = (text) => '<span class="pick-fixed">' + h(text) + '</span>';
+
+    const ourChoices = [
+      { value: 'side', name: ourSideName(ourGroups), sub: guildsOf(ourGuilds) + ' · ' + players(ourGroups.reduce((n, g) => n + g.players, 0)) },
+      { value: 'guild', name: label(mine), sub: players(ourGroups.reduce((n, g) => n + (g.guilds.get(mine) || 0), 0)) },
+    ];
     const oursPick = ourGuilds > 1
-      ? '<select class="pick" data-pick="ours" aria-label="' + h(L('Nós')) + '">'
-        + option('side', pick.ours, ourSideName(ourGroups) + ' (' + plural(ourGuilds, L('guilda'), L('guildas')) + ')')
-        + option('guild', pick.ours, label(mine))
-        + '</select>'
+      ? dropdown('ours', ourChoices.find((c) => c.value === pick.ours) || ourChoices[0], ourChoices.map((c) => item('ours', c.value, c.name, c.sub, false)).join(''))
       : fixed(us);
-    // each group, and under one of several guilds, its guilds (a group of one guild is the guild itself)
-    const groupOptions = (g) => {
-      const whole = option(g.key, pick.theirs, g.name + ' (' + (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ', ' : '') + plural(g.players, L('jogador'), L('jogadores')) + ')');
+
+    // everyone; then each group, and under one of several guilds, its guilds
+    const all = { value: '', name: L('Todos'), sub: players(theirGroups.reduce((n, g) => n + g.players, 0)) };
+    let theirItems = item('theirs', all.value, all.name, all.sub, false);
+    let current = all;
+    for (const g of theirGroups) {
+      const sub = (g.alliance ? L('aliança') + ' · ' + guildsOf(g.guilds.size) + ' · ' : '') + players(g.players);
       const guilds = targets.filter((x) => x.parent === g.key);
-      if (!guilds.length) return whole;
+      if (pick.theirs === g.key) current = { name: g.name, sub };
+      if (!guilds.length) {
+        theirItems += item('theirs', g.key, g.name, sub, false);
+        continue;
+      }
+      theirItems += '<div class="dd-group"><span>' + h(g.name) + '</span><small>' + sub + '</small></div>';
       // one group only: "Todos" is already the whole of it
-      const all = theirGroups.length > 1 ? option(g.key, pick.theirs, L('{name} inteira', { name: g.name }) + ' (' + plural(g.players, L('jogador'), L('jogadores')) + ')') : '';
-      return '<optgroup label="' + h(g.name) + '">' + all
-        + guilds.map((x) => option(x.key, pick.theirs, x.name + ' (' + plural(x.players, L('jogador'), L('jogadores')) + ')')).join('') + '</optgroup>';
-    };
-    const theirsPick = targets.length > 1
-      ? '<select class="pick" data-pick="theirs" aria-label="' + h(L('Contra')) + '">'
-        + option('', pick.theirs, L('Todos') + ' (' + plural(theirGroups.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')) + ')')
-        + theirGroups.map(groupOptions).join('')
-        + '</select>'
-      : fixed(them);
+      if (theirGroups.length > 1) theirItems += item('theirs', g.key, L('{name} inteira', { name: g.name }), players(g.players), true);
+      for (const x of guilds) {
+        if (pick.theirs === x.key) current = { name: x.name, sub: L('guilda de {group}', { group: g.name }) + ' · ' + players(x.players) };
+        theirItems += item('theirs', x.key, x.name, players(x.players), true);
+      }
+    }
+    const theirsPick = targets.length > 1 ? dropdown('theirs', current, theirItems) : fixed(them);
     return '<div class="focus-bar"><div class="focus-inner">'
-      + '<label class="focus-side focus-ours"><span class="focus-label">' + h(L('Nós')) + '</span>' + oursPick + '</label>'
+      + '<div class="focus-side focus-ours"><span class="focus-label">' + h(L('Nós')) + '</span>' + oursPick + '</div>'
       + '<span class="focus-vs" aria-hidden="true">×</span>'
-      + '<label class="focus-side focus-theirs"><span class="focus-label">' + h(L('Contra')) + '</span>' + theirsPick + '</label>'
+      + '<div class="focus-side focus-theirs"><span class="focus-label">' + h(L('Contra')) + '</span>' + theirsPick + '</div>'
       + tip(L('Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.'))
       + '</div></div>';
   }
@@ -2746,15 +2761,43 @@ export const CLIENT_JS = String.raw`
     if (current && current.hidden) showTab(document.getElementById(section.querySelector('.tab').getAttribute('aria-controls')));
     applyRange(section, ranges.get(battle.id) || null);
   }
-  document.addEventListener('change', (e) => {
-    const sel = e.target.closest && e.target.closest('select[data-pick]');
-    const at = sel && sel.closest('section.battle');
-    if (!at) return;
-    const battle = data.battles[Number(at.dataset.battle)];
+  // the matchup's dropdowns: open one (closing the other), pick, close on a click outside or Esc
+  const closeDropdowns = (except) => {
+    for (const dd of document.querySelectorAll('.dd.open')) {
+      if (dd === except) continue;
+      dd.classList.remove('open');
+      dd.querySelector('.dd-btn').setAttribute('aria-expanded', 'false');
+      dd.querySelector('.dd-menu').hidden = true;
+    }
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest ? e.target : null;
+    const toggle = t && t.closest('.dd-btn');
+    if (toggle) {
+      const dd = toggle.closest('.dd');
+      closeDropdowns(dd);
+      const open = !dd.classList.contains('open');
+      dd.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      dd.querySelector('.dd-menu').hidden = !open;
+      if (open) (dd.querySelector('.dd-item[aria-selected="true"]') || dd.querySelector('.dd-item')).focus();
+      return;
+    }
+    const choice = t && t.closest('.dd-item');
+    if (!choice) return closeDropdowns(null);
+    const at = choice.closest('section.battle');
+    const battle = at && data.battles[Number(at.dataset.battle)];
     if (!battle) return;
-    focusPick.set(battle.id, Object.assign({}, pickOf(battle), { [sel.dataset.pick]: sel.value }));
+    focusPick.set(battle.id, Object.assign({}, pickOf(battle), { [choice.dataset.pickSide]: choice.dataset.pickValue }));
     const range = ranges.get(battle.id) || null;
     for (const el of at.querySelectorAll('[data-view="versus"]')) drawView(el, battle, range, playersIn(battle, range));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.querySelector('.dd.open')) {
+      const btn = document.querySelector('.dd.open .dd-btn');
+      closeDropdowns(null);
+      if (btn) btn.focus();
+    }
   });
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-mode], [data-cfg-reset], [data-cfg-link], [data-mx-open], [data-mx-done]');
