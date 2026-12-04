@@ -125,6 +125,8 @@ export interface Item {
   name: string
   /** Unique name without tier and enchantment, e.g. 2H_AXE_AVALON. */
   base: string
+  /** Not seen: the weapon told by the E its holder cast (tier and enchantment unknown). */
+  guessed?: true
 }
 
 export interface GameData {
@@ -137,6 +139,8 @@ export interface GameData {
   spell(index: number): Spell
   item(index: number): Item | null
   weaponESpells(base: string | undefined): string[]
+  /** The weapon whose E this spell is (every weapon's E is its own), null for any other spell. */
+  weaponOfESpell(name: string): string | null
   spellIndex(name: string): number
   itemIndex(uniqueName: string): number
   spellEffects(name: string): SpellEffects
@@ -167,6 +171,7 @@ export function createGameData(raw: RawGameData): GameData {
 
   let spellIndexByName: Map<string, number> | null = null
   let itemIndexByName: Map<string, number> | null = null
+  let weaponByE: Map<string, string> | null = null
 
   const spellCount =
     raw.meta.spellCount ?? (Array.isArray(raw.spells) ? raw.spells.length : Math.max(0, ...Object.keys(raw.spells).map(Number)) + 1)
@@ -196,6 +201,10 @@ export function createGameData(raw: RawGameData): GameData {
       return it ? { index, uniqueName: it[0], name: it[1], base: baseItemName(it[0]) } : null
     },
     weaponESpells: (base) => (base ? (raw.weaponSpells[base] ?? []) : []),
+    weaponOfESpell: (name) => {
+      weaponByE ??= new Map(Object.entries(raw.weaponSpells).flatMap(([base, es]) => es.map((e) => [e, base] as const)))
+      return weaponByE.get(name) ?? null
+    },
     spellIndex: (name) => {
       spellIndexByName ??= indexByName(spells)
       return spellIndexByName.get(name) ?? -1
@@ -229,7 +238,7 @@ export function createGameData(raw: RawGameData): GameData {
     itemLabel: (item, lang = 'pt') => {
       const pt = (lang === 'en' ? raw.itemNamesEn : raw.itemNames)?.[item.base]
       if (!pt) return item.name || item.uniqueName
-      const tier = /^T(\d)_/.exec(item.uniqueName)?.[1]
+      const tier = item.guessed ? null : /^T(\d)_/.exec(item.uniqueName)?.[1]
       const enchant = /@(\d)$/.exec(item.uniqueName)?.[1] ?? '0'
       return tier ? `${pt} ${tier}.${enchant}` : pt
     },

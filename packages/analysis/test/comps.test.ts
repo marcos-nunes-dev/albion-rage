@@ -60,6 +60,26 @@ describe('the automatic comp (zvz-generica)', () => {
     expect(curated.length).toBeGreaterThan(10)
     expect(curated.filter((w) => weaponRole(w) === 'Tanque / engage' && !mapped.has(w))).toEqual([])
   })
+  it('gives every weapon of the game an attack role, except healers and supports (no drop)', async () => {
+    const { weaponRole } = await import('../src/weapon-roles')
+    const names = JSON.parse(readFileSync(join(root, 'packages', 'game-data', 'names', 'items.en-US.json'), 'utf8')) as Record<
+      string,
+      string
+    >
+    const spells = JSON.parse(readFileSync(join(root, 'packages', 'game-data', 'generated', 'weapon-spells.json'), 'utf8')) as Record<
+      string,
+      string[]
+    >
+    // the weapons in play: every one with skills, and the shapeshifter staffs (their E is a transform)
+    const weapons = Object.keys(names).filter((k) => /^(MAIN|2H)_/.test(k) && (spells[k] || k.startsWith('2H_SHAPESHIFTER_')))
+    expect(weapons.length).toBeGreaterThan(130)
+    const loose = weapons.filter((w) => !mapped.has(w) && weaponRole(w) !== 'Cura' && weaponRole(w) !== 'Suporte')
+    expect(loose).toEqual([])
+  })
+  it('grades a drop with no CC that the Perma closes as a kite', () => {
+    expect(generic.attack.kiteAnchor).toBe('perma')
+    expect(generic.attack.roles.some((r) => r.id === 'perma')).toBe(true)
+  })
 })
 
 describe('the role of a weapon', () => {

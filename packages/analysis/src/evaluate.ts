@@ -75,6 +75,8 @@ export interface AttackResult {
 
 export interface AttackEvaluation {
   anchor: number | null
+  /** How this drop was graded around its anchor: the comp's mode, or 'end' for a kite drop (kiteAnchor). */
+  anchorMode: 'end' | 'start'
   anchorLabel: string | null
   reference: Vec2 | null
   /** Radius (m) around the reference containing 80% of the aims. */
@@ -267,7 +269,14 @@ function playersIn(engagement: Engagement, world: World): Player[] {
   return [...world.players.values()].filter((p) => p.friendly && anyBetween(p.seen, engagement.start - 10_000, engagement.end + 10_000))
 }
 
-function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp): AttackEvaluation {
+function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameData, compIn: Comp): AttackEvaluation {
+  // a kite drop (see kiteAnchor) is graded against the role that closed it
+  const comp: Comp = kiteDrop(burst, compIn)
+    ? {
+        ...compIn,
+        attack: { ...compIn.attack, anchorRole: compIn.attack.kiteAnchor as string, anchorMode: 'end', kiteDrop: true } as KiteAttack,
+      }
+    : compIn
   const a = comp.attack
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const firstAction = new Map<string, MajorAction>()
@@ -381,6 +390,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const fu = followUp(burst, world)
   return {
     anchor,
+    anchorMode: a.anchorMode,
     anchorLabel: anchorMissing && anchor != null ? 'primeira skill do drop' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
     reference: spatial.reference,
     spread80: spatial.spread80,
@@ -495,10 +505,34 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
  * together (anchorSyncMs). Equal-order groups keep their order relative to the previous group.
  */
 /** When a role must land, relative to the anchor: its own window, else the anchor mode's rule. */
+/**
+ * A kite drop: the comp's anchor role landed nothing in it, and its kiteAnchor role landed after every
+ * other role's first hit (the Perma closing a drop with no pull). The Perma alone is no kite: nothing
+ * to land before it.
+ */
+export function kiteDrop(burst: Burst, comp: Comp): boolean {
+  const a = comp.attack
+  if (!a.kiteAnchor || a.kiteAnchor === a.anchorRole) return false
+  const firstHit = new Map<string, number>()
+  for (const x of burst.actions) {
+    if (x.effectT == null || !x.player.attackRole) continue
+    const id = x.player.attackRole.id
+    if (id === a.anchorRole) return false
+    firstHit.set(id, Math.min(firstHit.get(id) ?? Number.POSITIVE_INFINITY, x.effectT))
+  }
+  const kite = firstHit.get(a.kiteAnchor)
+  if (kite == null || firstHit.size < 2) return false
+  return [...firstHit].every(([id, t]) => id === a.kiteAnchor || t <= kite)
+}
+
+/** The comp's attack setup turned around a kite drop: the roles' own windows (set against the comp's anchor) do not apply. */
+type KiteAttack = Comp['attack'] & { kiteDrop?: true }
+const ownWindow = (role: AttackRole, comp: Comp) => ((comp.attack as KiteAttack).kiteDrop ? undefined : role.windowMs)
+
 function roleWindow(role: AttackRole, comp: Comp): [number, number] {
   const a = comp.attack
   return (
-    role.windowMs ??
+    ownWindow(role, comp) ??
     (a.anchorMode === 'start' ? [-a.orderToleranceMs, a.followWindowMs] : [Number.NEGATIVE_INFINITY, -a.deadlineBeforeAnchorMs])
   )
 }
@@ -523,7 +557,7 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
       if (offset > to) {
         r.status = 'late'
         r.issues.push(
-          r.role.windowMs || a.anchorMode === 'start'
+          ownWindow(r.role, comp) || a.anchorMode === 'start'
             ? `caiu ${fmtMs(offset)} depois da âncora (${anchorLabel}; janela até ${fmtMs(to)})`
             : offset > 0
               ? `caiu ${fmtMs(offset)} DEPOIS da âncora (${anchorLabel})`
@@ -532,7 +566,7 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
       } else if (offset < from) {
         r.status = 'early'
         r.issues.push(
-          a.anchorMode === 'start' && !r.role.windowMs
+          a.anchorMode === 'start' && !ownWindow(r.role, comp)
             ? `caiu ${fmtMs(-offset)} ANTES da âncora (${anchorLabel}): o drop começa por ela`
             : `caiu ${fmtMs(-offset)} antes da âncora (${anchorLabel}; janela a partir de ${fmtMs(from)})`,
         )
@@ -1079,14 +1113,17 @@ const AUTO_ROLE = 'auto:'
 
 /**
  * An ally outside the comp who carries a damage or front-line weapon is still expected to drop with
- * their E (healers and supports are not): judged like the comp's roles, labeled as outside it.
+ * their E (healers and supports are not): judged like the comp's roles, labeled as outside it. An ally
+ * whose weapon no recorder saw is judged the same way, labeled as such (the automatic comp maps every
+ * weapon: there, nobody else is outside it).
  */
 function autoAttackRole(p: Player): AttackRole | null {
-  const kind = weaponRole(p.equipment[0]?.base)
+  const base = p.equipment[0]?.base
+  const kind = weaponRole(base)
   if (kind !== 'Dano' && kind !== 'Tanque / engage') return null
   return {
-    id: `${AUTO_ROLE}${kind}`,
-    label: `${kind} (fora da comp)`,
+    id: `${AUTO_ROLE}${base ? kind : 'unseen'}`,
+    label: base ? `${kind} (fora da comp)` : 'Arma não vista',
     color: '#8a8f99',
     match: { weapons: [], items: [] },
     drop: { slots: ['E'], spells: [], any: false },

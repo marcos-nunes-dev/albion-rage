@@ -853,18 +853,15 @@ function groupFact(uses: NonNullable<AttackReport['sequence']>, players: Map<str
 }
 
 function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerReport>): string {
-  const order = a.roleOrder.actual.map((g, i) => `<span class="order-step"><i>${i + 1}</i>${esc(g.label)}</span>`).join('')
   const fu = a.followUp
   const uses = a.sequence ?? []
   const lanes = new Set(uses.map((x) => x.name)).size
   const picks = [...uses.map((x) => x.name), ...(a.setup ?? []).map((x) => x.name)]
   const setupOnly = new Set((a.setup ?? []).map((x) => x.name).filter((n) => !uses.some((u) => u.name === n))).size
   return `<div class="phase-summary">
-    ${fact(L('Funções, na ordem em que caíram'), `<span class="ps-order">${order || '—'}</span>`, '', true, L('A ordem em que cada função da comp acertou o drop, pela primeira skill de cada uma. Compare com a ordem planejada da comp.'))}
     ${fact(L('Inimigos atingidos'), String(a.enemiesHit), '', false, L('Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.'))}
     ${fact(L('Dano'), dmg(a.damage), a.spread80 != null ? L('80% das miras em {m} m', { m: a.spread80.toFixed(1) }) : '', false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.'))}
     ${groupFact(uses, players)}
-    ${setupFact(a)}
     ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
     ${enemyDefenseFact(a)}
   </div>
@@ -885,7 +882,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
         mapKey(),
       ],
       L(
-        '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
+        '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: sem função de drop (cura, suporte). Roda do mouse = zoom no tempo.',
       ),
     )} <span class="zero-tip">${icon('alert')}${L('1ª skill errada? Clique na skill certa no gráfico para mudar o 0.')}</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + setupOnly + 1}" role="img" aria-label="${L('O drop, skill a skill')}"></div></div></figure>
@@ -968,7 +965,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
       return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono" data-ms="${e.effectMs ?? e.castMs}">${signed((e.effectMs ?? e.castMs) - ref)}</td>
         <td>${whoCell(e.name, null, players, 18)}${boost}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
-        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : L('fora da comp')}</td>
+        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : e.job ? esc(e.job) : L('fora da comp')}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? `<span class="dim">${L('errou')}</span>` : e.enemies || '—'}</td><td class="num">${dmg(e.damage)}</td>
         <td class="num">${distFrom(e.at ?? e.aim ?? null, a.reference)}</td></tr>`
     })
@@ -995,11 +992,11 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       (
         x,
       ) => `<tr${rowAttrs(x.name)}><td class="num mono" data-ms="${x.castMs}">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
-        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : L('fora da comp')}</td></tr>`,
+        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('fora da comp')}</td></tr>`,
     )
     .join('')
   return `<div class="attack-tables">
-    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')} <span class="hint">${L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos')}</span></figcaption>
+    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')} <span class="hint">${L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos')}</span></figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Jogador')}</th><th>Skill</th><th>${L('Função')}</th><th class="num">${L('Inimigos')}</th><th class="num">${L('Dano')}</th><th class="num">${L('Dist.')}</th></tr></thead>
         <tbody>${seqRows}</tbody></table>${filterEmpty()}</div></figure>
@@ -1023,25 +1020,6 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
 }
 
 const effectLabel = (e: string) => L(EFFECT_LABELS[e] ?? e)
-
-/** The drop's setup in one fact: how many players put CC or purges on how many enemies. */
-function setupFact(a: AttackReport): string {
-  const setup = a.setup ?? []
-  const info = L(
-    'CC (stun, silêncio, puxão…) e purge nos inimigos de 3 s antes do drop até 2 s depois, com skills que não são a de drop: o que segura os inimigos no lugar para o drop pegar.',
-  )
-  if (!setup.length) return fact('Setup', `<span class="dim">${L('nenhum CC fora do drop')}</span>`, '', false, info)
-  const players = new Set(setup.map((x) => x.name)).size
-  const enemies = new Set(setup.flatMap((x) => x.enemies)).size
-  const kinds = [...new Set(setup.map((x) => effectLabel(x.effect)))].join(', ')
-  return fact(
-    'Setup',
-    `${count(players, 'jogador', 'jogadores')}`,
-    L('{kinds} em {enemies}', { kinds, enemies: count(enemies, 'inimigo', 'inimigos') }),
-    false,
-    info,
-  )
-}
 
 /** The enemy's defensive answers around our drop: burned before it (bait worked) or up when it landed. */
 function enemyDefenseFact(a: AttackReport): string {

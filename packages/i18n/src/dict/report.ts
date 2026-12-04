@@ -63,8 +63,8 @@ export const REPORT: Record<string, string> = {
   '0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.':
     '0 = start of the engage. One line per ally hit, in the order they were hit. Name in red = died.',
   '1ª skill errada? Clique na skill certa no gráfico para mudar o 0.': '1st skill wrong? Click the right skill on the chart to move the 0.',
-  '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.':
-    "0 = the drop's first skill (click a skill to measure from it). One line per player, in the order they used it. Faded names: outside the comp. Mouse wheel = zoom in time.",
+  '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: sem função de drop (cura, suporte). Roda do mouse = zoom no tempo.':
+    "0 = the drop's first skill (click a skill to measure from it). One line per player, in the order they used it. Faded names: no drop role (healers, supports). Mouse wheel = zoom in time.",
   '1 gravou': '1 recorded',
   '80% das miras em {m} m': '80% of aims within {m} m',
   '> **Ponto de vista: {side}.** {n} lados gravaram esta luta ({sides}) e cada um tem o seu':
@@ -79,8 +79,6 @@ export const REPORT: Record<string, string> = {
     '> report, built from everyone\'s recordings. In this one, "we" = {side}; "they" = {others}{more}.',
   'A luta inteira num arquivo que cabe numa conversa. Anexe na IA que preferir.':
     'The whole fight in one file that fits in a chat. Attach it to the AI you prefer.',
-  'A ordem em que cada função da comp acertou o drop, pela primeira skill de cada uma. Compare com a ordem planejada da comp.':
-    "The order in which each comp role landed the drop, by each one's first skill. Compare it with the comp's planned order.",
   Abate: 'Kill',
   Abates: 'Kills',
   'Abrir no ChatGPT': 'Open in ChatGPT',
@@ -117,8 +115,6 @@ export const REPORT: Record<string, string> = {
   'Baixar o relatório para IA': 'Download the report for AI',
   Botas: 'Boots',
   'Buscar jogador': 'Search player',
-  'CC (stun, silêncio, puxão…) e purge nos inimigos de 3 s antes do drop até 2 s depois, com skills que não são a de drop: o que segura os inimigos no lugar para o drop pegar.':
-    'CC (stun, silence, pull…) and purges on enemies from 3 s before the drop to 2 s after, with skills other than the drop skill: what holds the enemies in place for the drop to catch.',
   'CC e purge nos inimigos de 3 s antes do drop até 2 s depois dele, com skills que não são a de drop (o stun, o silêncio, o puxão, os buffs tirados) · inimigos: passe o mouse para ver quem':
     'CC and purges on enemies from 3 s before the drop to 2 s after it, with skills other than the drop skill (the stun, the silence, the pull, the stripped buffs) · enemies: hover to see who',
   'CC em {x}': 'CC on {x}',
@@ -185,7 +181,6 @@ export const REPORT: Record<string, string> = {
   'Fora do alcance': 'Out of reach',
   Função: 'Role',
   'Função da arma': 'Weapon role',
-  'Funções, na ordem em que caíram': 'Roles, in the order they landed',
   'Golpe final': 'Final blow',
   Golpes: 'Hits',
   Guilda: 'Guild',
@@ -403,8 +398,8 @@ export const REPORT: Record<string, string> = {
     'the game\'s map, in its real position, in the minimap\'s colors: light ground in the biome\'s color (lighter = higher), dark rocks and cliffs, <span style="color:#5b9be0">water</span>, <span style="color:#e3aa8c">road</span>, buildings in grey; the dark around is outside the zone · scroll out to see where on the map the fight was',
   'mapa {c}': 'map {c}',
   misto: 'mixed',
-  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos':
-    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies outside the comp faded",
+  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos':
+    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies with no drop role (healers, supports) faded",
   'momento relativo ao engage': 'time relative to the engage',
   morreu: 'died',
   'morte nossa': 'our death',
@@ -413,7 +408,6 @@ export const REPORT: Record<string, string> = {
   'mortos: {names}': 'dead: {names}',
   'na borda: mirou mais longe (a distância vem escrita)': 'on the edge: aimed farther away (the distance is written)',
   'na fase {n}': 'in phase {n}',
-  'nenhum CC fora do drop': 'no CC outside the drop',
   'nenhuma cura de aliado': 'no healing from allies',
   'nenhuma skill vista nos 15 s antes': 'no skill seen in the 15 s before',
   'nenhuma vista': 'none seen',
@@ -474,7 +468,6 @@ export const REPORT: Record<string, string> = {
   '{file}: eventos rejeitados pela validação ({list}). Rode <code>pnpm ang validate</code>.':
     '{file}: events rejected by validation ({list}). Run <code>pnpm ang validate</code>.',
   '{file}: {n} eventos rejeitados.': '{file}: {n} events rejected.',
-  '{kinds} em {enemies}': '{kinds} on {enemies}',
   '{m} m a pé em {s} s': '{m} m on foot in {s} s',
   '{n} alvos, ': '{n} targets, ',
   '{n} ativa no drop': '{n} up in the drop',

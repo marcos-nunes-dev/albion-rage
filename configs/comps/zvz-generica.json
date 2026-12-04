@@ -1,8 +1,9 @@
 {
   "_doc": [
-    "ZvZ genérica: mapeia TODAS as armas de pierce, CC/puxão e burst + os principais itens defensivos. Use quando não souber a comp do outro lado ou como ponto de partida.",
+    "ZvZ genérica: a única comp do app (desde 2026-12-04 ninguém monta comp). Toda arma do jogo tem uma função de ataque, menos cura e suporte (sem drop: não são julgados no drop) + os principais itens defensivos.",
     "Pierce = E que reduz resistência (Damnation -18%, Chamador das Sombras -30%, Talhadora até -20%, Espírito-caçador -12%, Monarca -18%, Besta -15%) ou vida máxima (Quebra-reinos -15%, Íncubo -20%, Martelo Tumular -10%), ou que purga/bloqueia escudo (Lifecurse). Valores do spells.xml.",
-    "CC = stun/puxão/silêncio/derrubada na E. Burst = AoE melee/mágico. Ranged = arcos/bestas de drop. Perma = âncora (se não houver Perma, só a ordem é avaliada).",
+    "CC = stun/puxão/silêncio/derrubada/empurrão na E. Burst = AoE melee/mágico. Ranged = arcos/bestas/cajados de drop à distância. Dano = o resto que bate (E de alvo único ou de mobilidade). Perma = o Prisma.",
+    "Âncora: o primeiro acerto de CC abre o drop (clap). Drop sem nenhum CC que a Perma fecha (caiu depois de todas as outras funções) é kite: julgado contra a Perma (kiteAnchor), tudo antes dela.",
     "Cada jogador cai em UMA função de ataque e UMA de defesa (a primeira que casar, na ordem da lista): armaduras antes de elmos antes de armas."
   ],
   "name": "ZvZ genérica",
@@ -65,7 +66,19 @@
             "2H_QUARTERSTAFF_AVALON",
             "MAIN_SPEAR_LANCE_AVALON",
             "2H_CLAYMORE_AVALON",
-            "MAIN_ROCKMACE_KEEPER"
+            "MAIN_ROCKMACE_KEEPER",
+            "2H_DEMONICSTAFF",
+            "2H_TWINSCYTHE_HELL",
+            "2H_IRONCLADEDSTAFF",
+            "2H_DOUBLEBLADEDSTAFF",
+            "2H_QUARTERSTAFF",
+            "2H_KNUCKLES_SET1",
+            "2H_KNUCKLES_MORGANA",
+            "2H_KNUCKLES_CRYSTAL",
+            "2H_TRIDENT_UNDEAD",
+            "2H_SPEAR",
+            "MAIN_FROSTSTAFF",
+            "MAIN_FROSTSTAFF_KEEPER"
           ]
         },
         "drop": {
@@ -100,8 +113,24 @@
             "2H_CURSEDSTAFF",
             "MAIN_DAGGER_HELL",
             "MAIN_RAPIER_MORGANA",
-            "2H_DAGGER_KATAR_AVALON"
+            "2H_DAGGER_KATAR_AVALON",
+            "2H_FIRESTAFF",
+            "2H_INFERNOSTAFF",
+            "MAIN_FIRESTAFF",
+            "MAIN_FIRESTAFF_KEEPER",
+            "MAIN_FIRESTAFF_CRYSTAL",
+            "2H_AXE",
+            "2H_HALBERD",
+            "2H_DUALSWORD",
+            "2H_DAGGERPAIR_CRYSTAL",
+            "2H_DOUBLEBLADEDSTAFF_CRYSTAL",
+            "2H_KNUCKLES_SET2",
+            "2H_SHAPESHIFTER_HELL"
           ]
+        },
+        "drop": {
+          "slots": ["E"],
+          "spells": ["SHAPESHIFT"]
         }
       },
       {
@@ -119,8 +148,45 @@
             "2H_CROSSBOW_CANNON_AVALON",
             "2H_REPEATINGCROSSBOW_UNDEAD",
             "2H_FROSTSTAFF",
-            "2H_GLACIALSTAFF"
+            "2H_GLACIALSTAFF",
+            "2H_WARBOW",
+            "2H_BOW_KEEPER",
+            "2H_BOW_CRYSTAL",
+            "2H_CROSSBOWLARGE",
+            "MAIN_1HCROSSBOW",
+            "2H_DUALCROSSBOW_HELL",
+            "2H_FROSTSTAFF_CRYSTAL"
           ]
+        }
+      },
+      {
+        "id": "dano",
+        "label": "Dano",
+        "order": 3,
+        "color": "#8a8f99",
+        "match": {
+          "weapons": [
+            "2H_BOW",
+            "2H_DUALCROSSBOW_CRYSTAL",
+            "MAIN_CURSEDSTAFF",
+            "MAIN_DAGGER",
+            "2H_DAGGERPAIR",
+            "2H_CLAWPAIR",
+            "MAIN_SPEAR",
+            "MAIN_AXE",
+            "MAIN_SWORD",
+            "2H_CLAYMORE",
+            "MAIN_SCIMITAR_MORGANA",
+            "MAIN_SWORD_CRYSTAL",
+            "2H_SHAPESHIFTER_SET1",
+            "2H_SHAPESHIFTER_SET3",
+            "2H_SHAPESHIFTER_MORGANA",
+            "2H_SHAPESHIFTER_CRYSTAL"
+          ]
+        },
+        "drop": {
+          "slots": ["E"],
+          "spells": ["SHAPESHIFT"]
         }
       },
       {
@@ -134,6 +200,7 @@
       }
     ],
     "anchorMode": "start",
+    "kiteAnchor": "perma",
     "followWindowMs": 3000
   },
   "defense": {

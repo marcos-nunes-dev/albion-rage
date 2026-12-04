@@ -379,7 +379,7 @@ export const CLIENT_JS = String.raw`
     for (const e of uses) {
       const at = landedAt(e) - ref;
       const hit = e.effectMs != null || e.enemies > 0;
-      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : L(' · fora da comp')),
+      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : e.job ? ' · ' + h(e.job) : L(' · fora da comp')),
         hit ? L('acertou ') + (e.victims && e.victims.length ? e.victims.map(h).join(', ') : e.enemies + (e.enemies > 1 ? L(' inimigos') : L(' inimigo'))) + (e.damage ? ' · ' + e.damage.toLocaleString(LOCALE) + L(' de dano') : '')
           : ('<span style="opacity:.75">' + L('nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') + '</span>')];
       if (e.effectMs != null && e.castMs < e.effectMs - 60) {

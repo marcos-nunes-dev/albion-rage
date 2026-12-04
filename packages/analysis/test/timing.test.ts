@@ -9,6 +9,7 @@ import {
   blameLateGroups,
   type Comp,
   gradeTiming,
+  kiteDrop,
   type Phase,
   parseComp,
 } from '../src'
@@ -94,4 +95,33 @@ describe('blameLateGroups', () => {
     expect(evals[2]?.results.map((r) => r.status)).toEqual(['late', 'ok', 'anchor'])
     expect(evals[2]?.results[1]?.issues[0]).toMatch(/Pierce atrasou/)
   })
+})
+
+describe('kiteDrop', () => {
+  // the generic comp's shape: the pull opens the drop; a drop with no pull that the Perma closes is a kite
+  const c = parseComp({
+    name: 't',
+    attack: {
+      anchorRole: 'cc',
+      anchorMode: 'start',
+      kiteAnchor: 'perma',
+      roles: [
+        { id: 'pierce', label: 'Pierce', order: 1, match: { weapons: ['X'] } },
+        { id: 'cc', label: 'CC', order: 2, match: { weapons: ['C'] } },
+        { id: 'perma', label: 'Perma', order: 4, match: { weapons: ['P'] } },
+      ],
+    },
+  })
+  const burst = (...hits: [string, number | null][]): Burst =>
+    ({
+      actions: hits.map(([role, effectT]) => ({ player: { attackRole: c.attack.roles.find((r) => r.id === role) }, effectT })),
+    }) as unknown as Burst
+  it('no pull, the Perma last: a kite', () => expect(kiteDrop(burst(['pierce', 100], ['perma', 900]), c)).toBe(true))
+  it('a pull landed: graded against it', () => expect(kiteDrop(burst(['cc', 50], ['pierce', 100], ['perma', 900]), c)).toBe(false))
+  it('a pull that missed does not count', () => expect(kiteDrop(burst(['cc', null], ['pierce', 100], ['perma', 900]), c)).toBe(true))
+  it('the Perma first (an opener, not a close): not a kite', () => expect(kiteDrop(burst(['perma', 50], ['pierce', 100]), c)).toBe(false))
+  it('the Perma alone: not a kite', () => expect(kiteDrop(burst(['perma', 900]), c)).toBe(false))
+  it('no Perma: not a kite', () => expect(kiteDrop(burst(['pierce', 100]), c)).toBe(false))
+  it('a comp without kiteAnchor never is', () =>
+    expect(kiteDrop(burst(['pierce', 100], ['perma', 900]), { ...c, attack: { ...c.attack, kiteAnchor: undefined } })).toBe(false))
 })

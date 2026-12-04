@@ -231,6 +231,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     // A dead player's update comes all zeros (real session, 2026-11-29): keep the gear they fought with.
     if (equipment.some((i) => i > 0)) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
     if (loadout?.some((i) => i > 0)) p.loadout = loadout
+    setRoles(p)
+  }
+  const setRoles = (p: Player) => {
     p.attackRole = matchRole(comp.attack.roles, p)
     p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p))
     p.defenseRole = p.defenseRoles[0] ?? null
@@ -454,6 +457,18 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
     const p = players.get(name)
     if (best && p) setGear(p, best.equipment, best.loadout, false)
+  }
+
+  // A player whose gear no recorder saw (sent before they came into view) still shows their weapon by
+  // its E: every weapon's E is its own (a Perma read as "weapon not seen" and judged late, 2026-12-04).
+  for (const c of casts) {
+    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo) continue
+    const p = c.casterEntity.player
+    if (p.equipment[0]) continue
+    const base = gd.weaponOfESpell(c.spellInfo.name)
+    if (!base) continue
+    p.equipment[0] = { index: -1, uniqueName: `T8_${base}`, name: base, base, guessed: true }
+    setRoles(p)
   }
 
   const friendly = friendlyPredicate(comp, battle, players, parties, hits)
