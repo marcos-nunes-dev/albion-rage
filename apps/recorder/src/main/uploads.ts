@@ -166,14 +166,14 @@ export class Uploader {
         } catch (error) {
           const code = (error as { code?: string }).code
           lastError = (error as Error).message
-          if (code !== 'network' && code !== 'not_signed_in' && existsSync(file)) this.onError?.(error, p)
+          // deleted meanwhile ("Limpar tudo"): no queue file left behind for it, and nothing to report
+          if (!existsSync(file)) continue
+          if (code !== 'network' && code !== 'not_signed_in') this.onError?.(error, p)
           // refused for good: skip this file, keep sending the others
           if (code && PERMANENT.has(code)) {
             writePending(file, { ...(readPending(file) ?? p), failed: lastError, refused: true })
             continue
           }
-          // deleted meanwhile ("Limpar tudo"): no queue file left behind for it, and nothing to report
-          if (!existsSync(file)) continue
           // offline / signed out: stop, everything is retried on the next run
           if (code === 'network' || code === 'not_signed_in') break
           // anything else (file too big, storage full, a server error) is this file's problem: retried on
