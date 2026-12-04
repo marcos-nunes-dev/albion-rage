@@ -1365,14 +1365,63 @@ input[type="color"] {
   border-bottom: 0;
 }
 .fights tr.send-row td {
-  padding: 4px 20px 14px;
+  padding: 0 20px 16px;
 }
-.send-form {
+.fights tr.open td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.fights tr.send-row td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.send-panel {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(180px, 230px) minmax(110px, 140px) auto;
+  align-items: end;
+  gap: 16px 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: linear-gradient(120deg, var(--primary-soft), transparent 45%), var(--bg-1);
+}
+.send-panel select {
+  width: 100%;
+}
+.send-intro {
+  align-self: center;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-  margin-bottom: 6px;
+  flex-direction: column;
+  gap: 4px;
+  white-space: normal;
+}
+.send-intro b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.send-intro b .ico {
+  color: var(--primary-hover);
+}
+.send-intro p {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.send-actions {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 1020px) {
+  .send-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .send-intro,
+  .send-actions {
+    grid-column: 1 / -1;
+  }
+  .send-actions {
+    justify-content: flex-end;
+  }
 }
 
 .settings-block {
@@ -1398,4 +1447,14 @@ input[type="color"] {
 .fights td.num,
 .fights td:nth-child(6) {
   white-space: nowrap;
+}
+/* narrow window: the guilds wrap instead of pushing the table past the card */
+@media (max-width: 1020px) {
+  .fights td.guilds {
+    white-space: normal;
+  }
+  .fights td.guilds .vs {
+    display: block;
+    margin: 2px 0;
+  }
 }
