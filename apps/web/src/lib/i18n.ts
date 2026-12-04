@@ -23,3 +23,10 @@ export async function i18n(): Promise<{ lang: Lang; t: ReturnType<typeof transla
 export async function reportLang(request: Request): Promise<Lang> {
   return parseLang(new URL(request.url).searchParams.get('lang')) ?? (await getLang())
 }
+
+/**
+ * For a cached response in the reader's language: without ?lang= it came from their cookie or browser,
+ * and a shared cache must not hand one reader's language to the next.
+ */
+export const langVary = (request: Request): Record<string, string> =>
+  new URL(request.url).searchParams.has('lang') ? {} : { Vary: 'Cookie, Accept-Language' }
