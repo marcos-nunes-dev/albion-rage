@@ -12,7 +12,7 @@ import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, sessionComp, storedSessionReport } from './analyze'
-import { battleFights, type FightLine } from './battles'
+import { battleFights, type FightLine, fightLine, refreshSummary } from './battles'
 import { compFor } from './comps'
 import { tracked } from './ops'
 
@@ -159,6 +159,8 @@ export async function buildBattleReport(
   battleId: string,
 ): Promise<BattleOutcome> {
   const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, error: null }
+  /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
+  let mainFight: BattleReport['battles'][number] | null = null
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
     const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
@@ -343,12 +345,15 @@ export async function buildBattleReport(
         if (i === 0) {
           outcome.side = keys.map((k) => k.slice(2))
           outcome.recordings = segments.length
+          mainFight = fight ?? null
         }
       }
     }
     outcome.sessions = open.length
     outcome.sides = sides.length
     await markSaved(db, battleId, sides.length > 1 ? sides : [])
+    // the list's line from the battle's own report (the sessions together), as its page shows it
+    if (mainFight) await refreshSummary(db, battleId, fightLine(mainFight))
   } catch (error) {
     outcome.error = (error as Error).message
     const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
