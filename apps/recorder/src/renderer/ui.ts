@@ -1,42 +1,30 @@
-// The recorder window. Renders AppState to HTML and patches the DOM with morphdom, so presence
-// updates every few seconds never steal focus from a field the user is typing in nor close what the
-// user opened. Views live in ./views, click handlers in ./actions.
+// The recorder window. Renders AppState to HTML and patches the DOM with morphdom, so the state sent
+// every few seconds never steals focus from a field the user is in nor closes what the user opened.
+// Views live in ./views, click handlers in ./actions.
 
 import type { SlotName } from '@ang/analysis'
 import morphdom from 'morphdom'
 import type { AppState, RecorderApi } from '../shared/api'
 import { setLang, t } from '../shared/i18n'
-import { ACTIONS, type ActionKit, loadUsage } from './actions'
+import { ACTIONS, type ActionKit, loadUsage, scanFights } from './actions'
 import { alarm } from './lib/alarm'
 import { errorText } from './lib/html'
-import { type Ctx, initialUi, mySignal, type OpenDraft } from './state'
-import { recordingsPage } from './views/recordings'
-import { sessionPage } from './views/session'
+import { type Ctx, initialUi } from './state'
+import { homePage } from './views/home'
 import { shell } from './views/shell'
+
+/** A fight is over (and listed by itself) this long after its last hit between players. */
+const FIGHT_OVER_MS = 60_000
 
 export function mount(root: HTMLElement, api: RecorderApi): void {
   let state: AppState | null = null
   const ui = initialUi()
   let toastId = 0
 
-  const openDraft = (): OpenDraft => {
-    const s = state as AppState
-    ui.open ??= {
-      iAmCaller: true,
-      dropSlot: s.settings.dropSlot,
-      dropKey: s.settings.dropKey,
-      sessionPassword: '',
-      callerPassword: '',
-    }
-    return ui.open
-  }
-
-  const page = (c: Ctx) => (ui.page === 'recordings' ? recordingsPage(c) : sessionPage(c))
-
   const render = () => {
     if (!state) return
-    const c: Ctx = { s: state, ui, openDraft }
-    morphdom(root, `<div id="app">${shell(c, page(c))}</div>`, {
+    const c: Ctx = { s: state, ui }
+    morphdom(root, `<div id="app">${shell(c, homePage(c))}</div>`, {
       onBeforeElUpdated: (from, to) => {
         // A collapsible the user opened stays open (the HTML does not know about it).
         if (from instanceof HTMLDetailsElement && to instanceof HTMLDetailsElement) to.open = from.open
@@ -57,7 +45,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     }, 2600)
   }
   let busy = false
-  /** One server request at a time: a double click on "Abrir sessão"/"Entrar" must not run it twice. */
+  /** One server request at a time: a double click on "Enviar luta" must not send it twice. */
   const run = async (task: () => Promise<unknown>) => {
     if (busy) return
     busy = true
@@ -73,7 +61,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     }
     render()
   }
-  const kit: ActionKit = { api, ui, openDraft, render, toast, run }
+  const kit: ActionKit = { api, ui, render, toast, run }
 
   let checkupOffered = false
   /** First run: the checkup opens by itself once (until it is closed: state.checkupSeen). */
@@ -82,6 +70,24 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     checkupOffered = true
     ui.checkup.firstRun = true
     ACTIONS['checkup-open']?.(root, s, kit)
+  }
+
+  /**
+   * The fights list keeps itself current: searched when the app opens, again once a fight is over (its
+   * last hit a minute old), and when an upload ends (the fights it sent show as sent).
+   */
+  let uploading = false
+  const keepFightsCurrent = (s: AppState) => {
+    const f = ui.fights
+    const combat = s.capture.lastCombatAt
+    const fightOver = combat != null && combat !== f.combatSeen && Date.now() - combat > FIGHT_OVER_MS
+    const uploadEnded = uploading && !s.uploads.uploading
+    uploading = s.uploads.uploading
+    if (!f.scannedAt && !f.loading) scanFights(kit)
+    else if (fightOver || uploadEnded) {
+      if (fightOver) f.combatSeen = combat
+      scanFights(kit)
+    }
   }
 
   // Recording without knowing the map (the app opened inside one): a sound every 20 s until the
@@ -94,50 +100,30 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     setLang(s.lang)
     document.documentElement.lang = s.lang === 'en' ? 'en' : 'pt-BR'
   }
-  api.onState((s) => {
+  const onState = (s: AppState) => {
     state = s
     useLang(s)
     mapAlarm(mapUnknown(s))
     offerCheckup(s)
-    if (s.pendingJoin && !ui.join.code) {
-      ui.join.code = s.pendingJoin
-      ui.page = 'session'
-    }
+    keepFightsCurrent(s)
     render()
-  })
+  }
+  api.onState(onState)
   void api
     .getState()
     .then((s) => {
-      if (state) return
-      state = s
-      useLang(s)
-      offerCheckup(s)
-      render()
+      if (!state) onState(s)
     })
     .catch((e) => console.error('estado', e))
-  // The "signal registered" flash fades with time, not with state changes.
   setInterval(() => {
-    if (state?.lastSignal && Date.now() - state.lastSignal.at < 5000) render()
     if (state) mapAlarm(mapUnknown(state))
   }, 1000)
 
-  root.addEventListener('input', (e) => {
-    const el = e.target as HTMLInputElement
-    if (el.name === 'search') {
-      ui.search = el.value
-      render()
-    }
-    if (el.name === 'join-code') ui.join.code = el.value
-    if (el.name === 'join-password') ui.join.password = el.value
-    if (el.name === 'session-password') openDraft().sessionPassword = el.value
-    if (el.name === 'caller-password') openDraft().callerPassword = el.value
-    if (el.name === 'past-password') ui.past.draft.sessionPassword = el.value
-  })
   root.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement
-    if (el.name === 'past-caller') ui.past.draft.caller = el.value
-    if (el.name === 'past-slot') ui.past.draft.dropSlot = (el.value || null) as SlotName | null
-    // not through run(): a local setting must not be dropped while a server call (the fight scan) runs
+    if (el.name === 'fight-caller') ui.fights.draft.caller = el.value
+    if (el.name === 'fight-slot') ui.fights.draft.dropSlot = (el.value || null) as SlotName | null
+    // not through run(): a local setting must not be dropped while a server call runs
     if (el.name === 'keep-days')
       void api
         .setKeepDays(Number(el.value))
@@ -150,16 +136,6 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
           ui.error = errorText(e)
           render()
         })
-    if (el.name === 'open-caller') {
-      openDraft().iAmCaller = el.checked
-      render()
-    }
-    if (el.name === 'open-slot') openDraft().dropSlot = (el.value || null) as SlotName | null
-    if (el.name === 'my-slot' && state?.session) {
-      const role = el.dataset.role as 'attack' | 'defense'
-      const current = mySignal(state.session, role)
-      void run(() => api.setMySignal(role, (el.value || null) as SlotName | null, current.key))
-    }
   })
   root.addEventListener('submit', (e) => e.preventDefault())
   root.addEventListener('click', (e) => {

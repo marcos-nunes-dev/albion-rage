@@ -8,15 +8,13 @@ import { BRAND } from '@ang/brand'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { langOfLocale } from '@ang/i18n/recorder'
 import { fetchVersion } from '@ang/server'
-import { SupabaseTransport } from '@ang/session/supabase'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
-import type { OpenSessionRequest, SendPastFightRequest } from '../shared/api'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
+import type { SendPastFightRequest } from '../shared/api'
 import { setLang, sizeText, t } from '../shared/i18n'
 import { helperCommand } from './capture'
 import { installNpcap, probe } from './checkup'
 import { loadAutoComp } from './comps'
 import { AppController } from './controller'
-import { createKeyListener } from './keys'
 import { AppOps } from './ops'
 import { ServerLink } from './server'
 import { SettingsFile } from './settings'
@@ -97,7 +95,7 @@ function compsDir(): string | null {
   return [join(resources, 'comps'), join(repoRoot, 'configs', 'comps')].find(existsSync) ?? null
 }
 
-/** Public site (session links). From the environment in development, from server.json in the installer. */
+/** Public site (reports of the fights sent). From the environment in development, from server.json in the installer. */
 function siteUrl(): string {
   if (process.env.ANG_SITE_URL) return process.env.ANG_SITE_URL
   try {
@@ -109,8 +107,6 @@ function siteUrl(): string {
   return 'http://127.0.0.1:3100'
 }
 
-/** Session links open the app: albion-rage://join/<code> (the site's /s/<code> page uses it). */
-const PROTOCOL = BRAND.protocol
 /** Opens a web page in the browser: https only (and http on this PC, for local development). */
 const openSafe = async (url: string): Promise<void> => {
   try {
@@ -131,15 +127,12 @@ const writableDir = (dir: string): boolean => {
     return false
   }
 }
-const joinLinkIn = (argv: string[]) => argv.find((a) => a.startsWith(`${PROTOCOL}://`)) ?? null
 
 // Development only: several app instances side by side (one per test player).
 if (!app.isPackaged && process.env.ANG_PROFILE)
   app.setPath('userData', join(app.getPath('appData'), `${BRAND.name} ${process.env.ANG_PROFILE}`))
 
 if (!app.requestSingleInstanceLock()) app.quit()
-if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL)
-else app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [join(here, '..')])
 
 let window: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -201,10 +194,7 @@ app.whenReady().then(async () => {
     helper: helperCommand(resources, repoRoot),
     appVersion: APP_VERSION,
     comp,
-    siteUrl: siteUrl(),
-    keys: createKeyListener(),
     link,
-    transport: (l) => new SupabaseTransport({ client: l.db }),
     updates,
     ops,
     systemLang: langOfLocale(app.getLocale()),
@@ -281,37 +271,17 @@ app.whenReady().then(async () => {
   }
   buildTray()
   tray.on('click', show)
-  // A session link opened while the app runs arrives as a second instance.
-  app.on('second-instance', (_e, argv) => {
-    const join = joinLinkIn(argv)
-    if (join) controller.offerJoin(join)
-    show()
-  })
-  const startLink = joinLinkIn(process.argv)
-  if (startLink) controller.offerJoin(startLink)
+  // opening the app again shows the one running
+  app.on('second-instance', () => show())
 
   ipcMain.handle('getState', () => controller.state())
-  ipcMain.handle('openSession', (_e, request: OpenSessionRequest) => controller.openSession(request))
   ipcMain.handle('pastFights', () => controller.pastFights())
   ipcMain.handle('sendPastFight', (_e, request: SendPastFightRequest) => controller.sendPastFight(request))
-  ipcMain.handle('joinSession', (_e, code: string, password?: string) => controller.joinSession(code, password))
-  ipcMain.handle('leaveSession', () => controller.leaveSession())
-  ipcMain.handle('dismissJoin', () => controller.dismissJoin())
-  ipcMain.handle('setRole', (_e, character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean) =>
-    controller.setRole(character, role, on),
-  )
-  ipcMain.handle('removePlayer', (_e, userId: string) => controller.removePlayer(userId))
-  ipcMain.handle('renewCode', () => controller.renewCode())
-  ipcMain.handle('closeSession', () => controller.closeSession())
-  ipcMain.handle('deleteSession', () => controller.deleteSession())
-  ipcMain.handle('setMySignal', (_e, role: 'attack' | 'defense', slot, key) => controller.setMySignal(role, slot, key))
-  ipcMain.handle('captureKey', () => controller.captureKey())
-  ipcMain.handle('copy', (_e, text: string) => clipboard.writeText(text))
   ipcMain.handle('saveNow', () => controller.saveNow())
   ipcMain.handle('openFolder', () => shell.openPath(controller.folder))
-  ipcMain.handle('openReport', () => {
-    const id = controller.lastSessionId
-    if (id) void shell.openExternal(`${siteUrl().replace(/\/$/, '')}/sessoes/${id}`)
+  // only a session id (a uuid) from the window: never a URL of its own
+  ipcMain.handle('openReport', (_e, id: unknown) => {
+    if (typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)) void openSafe(`${siteUrl().replace(/\/$/, '')}/sessoes/${id}`)
   })
   ipcMain.handle('signIn', () => controller.signIn())
   ipcMain.handle('signOut', () => controller.signOut())
@@ -327,14 +297,14 @@ app.whenReady().then(async () => {
   ipcMain.handle('clearRecordings', async () => {
     const info = controller.clearInfo()
     const size = sizeText(info.bytes)
-    const kept = t('A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.')
+    const kept = t('A gravação em andamento fica. As lutas que você não enviou também somem.')
     const options = {
       type: 'warning' as const,
       title: t('Limpar tudo'),
       message: t('Apagar todas as gravações deste PC?'),
       detail: info.pending
-        ? `${t('São {size} em {days} dia(s). {pending} trecho(s) de luta ainda não subiram para o servidor (sem internet, ou a sessão ainda aberta): se apagar, essas lutas não chegam ao relatório.', { size, days: info.days, pending: info.pending })}\n\n${kept}`
-        : `${t('São {size} em {days} dia(s). Tudo o que foi gravado em sessão já subiu para o servidor.', { size, days: info.days })}\n\n${kept}`,
+        ? `${t('São {size} em {days} dia(s). {pending} trecho(s) de luta enviada ainda não subiram para o servidor (sem internet?): se apagar, essas lutas não chegam ao relatório.', { size, days: info.days, pending: info.pending })}\n\n${kept}`
+        : `${t('São {size} em {days} dia(s). Tudo o que você enviou já subiu para o servidor.', { size, days: info.days })}\n\n${kept}`,
       buttons: info.pending
         ? [t('Apagar só o que já subiu'), t('Apagar tudo, até o que não subiu'), t('Cancelar')]
         : [t('Apagar tudo'), t('Cancelar')],
@@ -385,34 +355,13 @@ app.whenReady().then(async () => {
   createWindow()
   controller.start()
 
-  // Development only: sign in with a local test account (the Discord login needs a person) and open a
-  // session automatically, to exercise the whole flow against the local Supabase.
+  // Development only: sign in with a local test account (the Discord login needs a person), to exercise
+  // sending a fight against the local Supabase.
   const devLogin = !app.isPackaged ? process.env.ANG_DEV_LOGIN : undefined
   if (devLogin && link) {
     const [email = '', password = ''] = devLogin.split(':')
     void link.db.auth.signInWithPassword({ email, password }).then(({ error }) => error && console.error(`ANG_DEV_LOGIN: ${error.message}`))
   }
-  // ANG_DEV_OPEN_SESSION=<file>: open a session as caller and write its code to <file>;
-  // ANG_DEV_JOIN=<file>: wait for that file and join with the code (multi-instance tests).
-  const devOpen = !app.isPackaged ? process.env.ANG_DEV_OPEN_SESSION : undefined
-  const devJoin = !app.isPackaged ? process.env.ANG_DEV_JOIN : undefined
-  if (devOpen || devJoin) {
-    const timer = setInterval(() => {
-      const s = controller.state()
-      if (!s.account || !s.capture.character || s.session) return
-      if (devOpen) {
-        clearInterval(timer)
-        void controller
-          .openSession({ iAmCaller: true, dropSlot: 'W', dropKey: null, sessionPassword: '', callerPassword: '' })
-          .then(() => writeFileSync(devOpen, controller.state().session?.code ?? ''))
-          .catch((e) => console.error(e))
-      } else if (devJoin && existsSync(devJoin) && readFileSync(devJoin, 'utf8')) {
-        clearInterval(timer)
-        void controller.joinSession(readFileSync(devJoin, 'utf8')).catch((e) => console.error(e))
-      }
-    }, 500)
-  }
-
   // Smoke test (CI / development): print the state and quit after N ms. ANG_SMOKE_DOWNLOAD also downloads
   // the published update (without installing it) to prove the update feed works.
   const smoke = Number(process.env.ANG_SMOKE_MS ?? 0)
@@ -438,9 +387,6 @@ app.whenReady().then(async () => {
           server: s.server,
           serverError: s.serverError,
           account: s.account,
-          session: s.session
-            ? { id: s.session.info.id, roles: s.session.myRoles, code: s.session.code, roster: s.session.roster?.rows.length }
-            : null,
           update: s.update.state.kind,
           uploads: s.uploads,
         })}`,

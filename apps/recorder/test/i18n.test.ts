@@ -3,15 +3,12 @@
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseComp } from '@ang/analysis'
-import { buildRoster, type RecorderPresence, ROLE_LABEL, ROW_LABEL, type SessionInfo } from '@ang/session'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RECORDER } from '../../../packages/i18n/src/dict/recorder'
 import { CAPTURE_STATUS, type Ctx, initialUi, SLOT_OPTIONS } from '../src/renderer/state'
-import { recordingsPage } from '../src/renderer/views/recordings'
-import { sessionPage } from '../src/renderer/views/session'
+import { homePage } from '../src/renderer/views/home'
 import { shell } from '../src/renderer/views/shell'
-import type { AppState } from '../src/shared/api'
+import type { AppState, PastFight } from '../src/shared/api'
 import { type CheckupProbe, checkupSteps, checkupVerdict } from '../src/shared/checkup'
 import { MESSAGE_TEMPLATES, message, setLang, sizeText, t } from '../src/shared/i18n'
 
@@ -20,7 +17,6 @@ const sources = [
   ...readdirSync(join(root, 'apps/recorder/src'), { recursive: true, encoding: 'utf8' })
     .filter((f) => f.endsWith('.ts'))
     .map((f) => join(root, 'apps/recorder/src', f)),
-  join(root, 'packages/session/src/rules.ts'),
 ]
 
 afterEach(() => setLang('pt'))
@@ -30,16 +26,14 @@ describe('the English dictionary', () => {
     const keys = new Set<string>()
     for (const file of sources)
       for (const m of readFileSync(file, 'utf8').matchAll(/\bt\(\s*'((?:[^'\\]|\\.)*)'/g)) keys.add((m[1] as string).replace(/\\'/g, "'"))
-    expect(keys.size).toBeGreaterThan(300)
+    expect(keys.size).toBeGreaterThan(150)
     expect([...keys].filter((k) => !(k in RECORDER))).toEqual([])
   })
 
-  it('has the texts kept as data (status, slots, roster, messages)', () => {
+  it('has the texts kept as data (status, slots, messages)', () => {
     const data = [
       ...Object.values(CAPTURE_STATUS).flatMap((s) => [s.label, s.hint]),
       ...SLOT_OPTIONS.map(([, label]) => label),
-      ...Object.values(ROW_LABEL),
-      ...Object.values(ROLE_LABEL),
       ...MESSAGE_TEMPLATES,
     ].filter((k) => k && !/^[QWE]$/.test(k))
     expect(data.filter((k) => !(k in RECORDER))).toEqual([])
@@ -75,63 +69,12 @@ describe('messages from the main process and the server', () => {
 // --- the windows rendered in English ----------------------------------------------------------------
 
 const NOW = Date.now()
-const comp = parseComp({
-  name: 'Kite',
-  attack: {
-    anchorRole: 'perma',
-    roles: [{ id: 'perma', label: 'Perma', order: 1, color: '#d55181', match: { weapons: ['2H_ICECRYSTAL_UNDEAD'] } }],
-  },
-})
-const session: SessionInfo = {
-  id: 's1',
-  iAmCaller: true,
-  comp: 'Kite',
-  compConfig: comp,
-  caller: 'Lead',
-  callers: [{ name: 'Lead', dropSlot: 'E', dropKey: 'F9' }],
-  defenseCallers: [],
-  openedBy: 'Lead',
-  openedAt: NOW - 600_000,
-  closedAt: null,
-  callerSeenAt: NOW,
-}
-const presence = (character: string | null, patch: Partial<RecorderPresence> = {}): RecorderPresence => ({
-  clientId: `c-${character}`,
-  userId: `u-${character}`,
-  character,
-  guild: 'GUILD',
-  alliance: '',
-  appVersion: '0.8.2',
-  gameDataVersion: 'gd',
-  status: 'recording',
-  cluster: '0309',
-  lastPacketAt: NOW - 800,
-  lastCombatAt: null,
-  seen: [],
-  queued: 0,
-  updatedAt: NOW,
-  ...patch,
-})
-// one row of every status
-const presences = [
-  presence('Lead', { seen: ['Stranger'] }),
-  presence('Blind', { status: 'noTraffic', cluster: null, lastPacketAt: null }),
-  presence('Old', { gameDataVersion: 'old' }),
-  presence('Away', { cluster: '4201' }),
-  presence('Nomap', { cluster: null }),
-  presence('Closed', { status: 'outOfGame' }),
-  presence('Nocap', { status: 'noCapture' }),
-  presence('Gone', { updatedAt: NOW - 120_000 }),
-  presence(null),
-]
 
 const base = (o: Partial<AppState> = {}): AppState => ({
   server: 'online',
   serverError: null,
   account: { name: 'lead', avatarUrl: null },
   signingIn: false,
-  session: null,
-  pendingJoin: null,
   uploads: { pending: 2, uploading: false, lastUploadAt: null, error: 'Sem conexão com o servidor.' },
   update: { state: { kind: 'current' }, current: '0.8.2', progress: null, error: null },
   capture: {
@@ -145,28 +88,45 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     clusterName: null,
     folder: 'C:\\recordings',
     savedSegments: 3,
-    keyHook: true,
+    lastCombatAt: null,
   },
-  settings: { dropSlot: 'E', dropKey: 'F9', keepDays: 3, recordingsDir: null, lang: 'en' },
-  lastSignal: null,
-  reportSession: 's1',
+  settings: { keepDays: 3, recordingsDir: null, lang: 'en' },
   checkupSeen: true,
   storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone' },
   lang: 'en',
   ...o,
 })
 
-const render = (s: AppState, page: 'session' | 'recordings', patch: (ui: Ctx['ui']) => void = () => {}) => {
+const fight = (id: string, state: PastFight['state'], o: Partial<PastFight> = {}): PastFight => ({
+  id,
+  files: [],
+  folder: '',
+  from: NOW - 900_000,
+  to: NOW - 600_000,
+  cluster: '0309',
+  clusterName: null,
+  deaths: 5,
+  ourKills: 3,
+  ourDeaths: 2,
+  guilds: [
+    { name: 'GUILD', players: 10, ours: true },
+    { name: '(sem guilda)', players: 2, ours: false },
+  ],
+  players: [
+    { name: 'Lead', guild: 'GUILD', ours: true },
+    { name: 'Foe', guild: '', ours: false },
+  ],
+  recorder: 'Lead',
+  state,
+  session: state === 'new' ? null : '00000000-0000-0000-0000-000000000001',
+  ...o,
+})
+
+const render = (s: AppState, patch: (ui: Ctx['ui']) => void = () => {}) => {
   const ui = initialUi()
-  ui.page = page
   patch(ui)
-  const c: Ctx = {
-    s,
-    ui,
-    openDraft: () => (ui.open ??= { iAmCaller: true, dropSlot: 'E', dropKey: null, sessionPassword: '', callerPassword: '' }),
-  }
-  const content = page === 'recordings' ? recordingsPage(c) : sessionPage(c)
-  return shell(c, content)
+  const c: Ctx = { s, ui }
+  return shell(c, homePage(c))
 }
 
 /** The visible text (and titles/placeholders) of some HTML. */
@@ -186,38 +146,57 @@ const leftovers = (html: string) =>
 
 describe('the windows in English', () => {
   it('the check sees Portuguese: the same window in Portuguese fails it', () => {
-    expect(leftovers(render(base({ account: null }), 'session')).length).toBeGreaterThan(3)
+    expect(leftovers(render(base({ account: null }))).length).toBeGreaterThan(3)
   })
 
-  it('session page: sign in, open/join, the caller with the roster, the member, offline', () => {
+  it('the one screen: signed out, signing in, offline, no server, the fights in every state, a send form', () => {
     setLang('en')
-    const roster = { ...buildRoster(session, presences, new Map(), NOW, t), fightClusterName: null }
-    const caller = base({
-      session: { info: session, me: 'Lead', code: 'K7QX', link: 'http://x/s/K7QX', myRoles: ['caller', 'subCaller'], roster },
-      lastSignal: { at: Date.now(), kind: 'attack' },
-    })
-    const member = base({
-      session: {
-        info: { ...session, defenseCallers: [{ name: 'Lead', slot: 'armor', key: null }] },
-        me: 'Lead',
-        code: null,
-        link: null,
-        myRoles: ['defense'],
-        roster: null,
-      },
-    })
     const pages = [
-      render(base({ account: null }), 'session'),
-      render(base({ account: null, signingIn: true }), 'session'),
-      render(base(), 'session', (ui) => {
-        ui.join.needsPassword = true
-        ui.error = 'Senha da sessão incorreta'
+      render(base({ account: null })),
+      render(base({ account: null, signingIn: true })),
+      render(base({ server: 'error', serverError: 'Sem conexão com o servidor.' })),
+      render(base({ server: 'unconfigured', account: null })),
+      render(base({ capture: { ...base().capture, character: null } })),
+      render(base({ uploads: { pending: 1, uploading: true, lastUploadAt: null, error: null } }), (ui) => {
+        ui.fights.fights = []
+        ui.fights.scannedAt = NOW
       }),
-      render(base({ server: 'error', serverError: 'Sem conexão com o servidor.' }), 'session'),
-      render(base({ pendingJoin: 'K7QX', capture: { ...base().capture, character: null } }), 'session'),
-      render(caller, 'session'),
-      render(member, 'session'),
-      render(base({ server: 'unconfigured' }), 'session'),
+      render(base(), (ui) => {
+        ui.fights.loading = true
+      }),
+      render(base({ uploads: { pending: 0, uploading: false, lastUploadAt: NOW, error: null } }), (ui) => {
+        ui.fights.fights = [
+          fight('f1', 'new'),
+          fight('f2', 'queued'),
+          fight('f3', 'sent', { clusterName: 'Widemoor Shore' }),
+          fight('f4', 'failed', { cluster: null }),
+        ]
+        ui.fights.open = 'f1'
+        ui.fights.scannedAt = NOW
+        ui.error = 'Luta não encontrada: procure as lutas de novo.'
+      }),
+      render(base({ account: null }), (ui) => {
+        ui.fights.fights = [fight('f1', 'new')]
+      }),
+    ]
+    expect(pages.flatMap(leftovers)).toEqual([])
+  })
+
+  it('the settings: folder lost or changed, every keep option', () => {
+    setLang('en')
+    const pages = [
+      render(base(), (ui) => {
+        ui.settings.open = true
+      }),
+      ...[0, 1, 7].map((keepDays) =>
+        render(
+          base({ settings: { ...base().settings, keepDays, recordingsDir: 'E:\\x' }, storage: { ...base().storage, unavailable: null } }),
+          (ui) => {
+            ui.settings.open = true
+            ui.storage.usage = { bytes: 2.5e9, days: 4 }
+          },
+        ),
+      ),
     ]
     expect(pages.flatMap(leftovers)).toEqual([])
   })
@@ -226,7 +205,7 @@ describe('the windows in English', () => {
     setLang('en')
     const pages = [
       ...Object.keys(CAPTURE_STATUS).map((status) =>
-        render(base({ capture: { ...base().capture, status: status as AppState['capture']['status'], helper: 'searching' } }), 'session'),
+        render(base({ capture: { ...base().capture, status: status as AppState['capture']['status'], helper: 'searching' } })),
       ),
       render(
         base({
@@ -237,7 +216,6 @@ describe('the windows in English', () => {
             error: 'Falha ao atualizar: rede',
           },
         }),
-        'session',
       ),
       render(
         base({
@@ -248,50 +226,6 @@ describe('the windows in English', () => {
             error: null,
           },
         }),
-        'session',
-      ),
-    ]
-    expect(pages.flatMap(leftovers)).toEqual([])
-  })
-
-  it('recordings (with the fights recorded without a session)', () => {
-    setLang('en')
-    const fight = {
-      id: 'f1',
-      from: NOW - 900_000,
-      to: NOW - 600_000,
-      cluster: '0309',
-      clusterName: null,
-      deaths: 5,
-      ourKills: 3,
-      ourDeaths: 2,
-      guilds: [
-        { name: 'GUILD', players: 10, ours: true },
-        { name: '(sem guilda)', players: 2, ours: false },
-      ],
-      players: [
-        { name: 'Lead', ours: true },
-        { name: 'Foe', ours: false },
-      ],
-      recorder: 'Lead',
-      sent: false,
-    }
-    const pages = [
-      render(base(), 'recordings'),
-      render(
-        base({
-          session: { info: session, me: 'Lead', code: null, link: null, myRoles: [], roster: null },
-          settings: { ...base().settings, keepDays: 0, recordingsDir: 'E:\\x' },
-          storage: { ...base().storage, unavailable: null },
-        }),
-        'recordings',
-        (ui) => {
-          ui.past.fights = [fight, { ...fight, id: 'f2', deaths: 1, ourKills: 0, ourDeaths: 0, cluster: null, sent: true }] as never
-          ui.past.open = 'f1'
-          ui.past.scannedAt = NOW
-          ui.past.sent = { id: 'f0', link: 'http://x' }
-          ui.storage.usage = { bytes: 2.5e9, days: 4 }
-        },
       ),
     ]
     expect(pages.flatMap(leftovers)).toEqual([])
@@ -363,7 +297,7 @@ describe('the windows in English', () => {
     ]
     const out = cases.flatMap(([p, s]) => {
       const steps = checkupSteps(p, s)
-      const page = render(s, 'session', (ui) => {
+      const page = render(s, (ui) => {
         ui.checkup.open = true
         ui.checkup.firstRun = true
         ui.checkup.probe = p

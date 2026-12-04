@@ -1,14 +1,12 @@
 // Contract between the app's main process and its window (exposed as `window.recorder` by preload).
+// The app records all the time; the player picks a recorded fight and sends it (no live sessions).
 
 import type { SlotName } from '@ang/analysis'
 import type { UpdateState } from '@ang/server'
-import type { LocalStatus, Role, Roster, SessionInfo } from '@ang/session'
+import type { LocalStatus } from '@ang/session'
 import type { CheckupProbe } from './checkup'
 
 export interface AppSettings {
-  /** The caller's drop signal: a skill slot (any weapon) and/or a key. */
-  dropSlot: SlotName | null
-  dropKey: string | null
   /** Recordings older than this many days are cleaned (retention.ts); 0 = never. */
   keepDays: number
   /** Where the recordings go; null = Documents\Albion Rage. Takes effect on the next start. */
@@ -32,41 +30,21 @@ export interface CaptureInfo {
   /** Where this run is being written. */
   folder: string | null
   savedSegments: number
-  /** Global key listening available (needed for keys as signals). */
-  keyHook: boolean
-}
-
-export interface SessionView {
-  info: SessionInfo
-  /** My character (null until the game is detected). */
-  me: string | null
-  /** Only for the caller: the code and the link to share. */
-  code: string | null
-  link: string | null
-  myRoles: Role[]
-  /** Only for the caller. */
-  /** The caller's roster, with the name of the zone where the fight is. */
-  roster: (Roster & { fightClusterName: string | null }) | null
+  /** Last hit between players seen (ms), null before any. */
+  lastCombatAt: number | null
 }
 
 export interface AppState {
   /** The app's own server (one for everyone): unconfigured = development build without a server. */
   server: 'online' | 'unconfigured' | 'error'
   serverError: string | null
-  /** Discord account (null = signed out). */
+  /** Discord account (null = signed out): needed to send fights. */
   account: { name: string; avatarUrl: string | null } | null
   signingIn: boolean
-  session: SessionView | null
-  /** A join link was opened (site / Discord): the window confirms it (and asks the password if any). */
-  pendingJoin: string | null
   uploads: { pending: number; uploading: boolean; lastUploadAt: number | null; error: string | null }
   update: { state: UpdateState; current: string; progress: number | null; error: string | null }
   capture: CaptureInfo
   settings: AppSettings
-  /** Last drop call / defense mark recorded, for feedback. */
-  lastSignal: { at: number; kind: 'attack' | 'defense' } | null
-  /** The session whose report the app can open (the current one, or the last one left). */
-  reportSession: string | null
   /** The checkup (Diagnóstico) was seen once: it opens by itself only on the first run. */
   checkupSeen: boolean
   /** The recordings folder in use, and the default one (settings.recordingsDir applies on the next start). */
@@ -75,18 +53,10 @@ export interface AppState {
   lang: 'pt' | 'en'
 }
 
-export interface OpenSessionRequest {
-  /** Off: I run the session but someone else calls the fight (my skill/key are not drop calls). */
-  iAmCaller: boolean
-  dropSlot: SlotName | null
-  dropKey: string | null
-  /** Optional: needed to join and to see the full report on the site. */
-  sessionPassword: string
-  /** Optional: also unlocks the report and lets the caller delete it from the site. */
-  callerPassword: string
-}
+/** Where a recorded fight stands: only on this PC, waiting for its upload, on the server, or refused. */
+export type FightState = 'new' | 'queued' | 'sent' | 'failed'
 
-/** A fight found in this PC's recordings made without a session (main/past-fights.ts). */
+/** A fight found in this PC's recordings (main/past-fights.ts). */
 export interface PastFight {
   id: string
   files: string[]
@@ -102,18 +72,17 @@ export interface PastFight {
   ourKills: number
   players: { name: string; guild: string; ours: boolean }[]
   guilds: { name: string; players: number; ours: boolean }[]
-  /** Some of it already went up in a session. */
-  sent: boolean
+  state: FightState
+  /** The server session it was sent in (its report on the site), null when not sent. */
+  session: string | null
 }
 
-/** Sending a fight recorded without a session: a session is opened for its window, after the fact. */
+/** Sending a recorded fight: the server opens a session for its window, after the fact. */
 export interface SendPastFightRequest {
   fightId: string
   /** Who called the drops (characters seen in the fight); empty = nobody marked. */
   callers: string[]
   dropSlot: SlotName | null
-  sessionPassword: string
-  callerPassword: string
 }
 
 export interface RecorderApi {
@@ -121,30 +90,14 @@ export interface RecorderApi {
   onState(listener: (state: AppState) => void): () => void
   signIn(): Promise<void>
   signOut(): Promise<void>
-  openSession(request: OpenSessionRequest): Promise<void>
-  /** Code or link; fails with a message containing "senha" when the session asks for a password. */
-  joinSession(codeOrLink: string, password?: string): Promise<void>
-  leaveSession(): Promise<void>
-  dismissJoin(): Promise<void>
-  /** Caller only. */
-  setRole(character: string, role: 'caller' | 'subCaller' | 'defense', on: boolean): Promise<void>
-  removePlayer(userId: string): Promise<void>
-  renewCode(): Promise<void>
-  closeSession(): Promise<void>
-  deleteSession(): Promise<void>
-  /** The player's own signal for a role. */
-  setMySignal(role: 'attack' | 'defense', slot: SlotName | null, key: string | null): Promise<void>
-  /** Waits for the next key press (to choose a key); null after a few seconds without one. */
-  captureKey(): Promise<string | null>
-  copy(text: string): Promise<void>
   saveNow(): Promise<string[]>
   openFolder(): Promise<void>
-  /** Opens the current (or last) session's report on the site. */
-  openReport(): Promise<void>
-  /** Fights in this PC's recordings of the last days made without a session (reads the files: slow). */
+  /** Opens a sent fight's report on the site. */
+  openReport(sessionId: string): Promise<void>
+  /** Fights in this PC's recordings of the last days (reads the files: slow). */
   pastFights(): Promise<PastFight[]>
   /** Opens a session for that fight's window, after the fact, and queues its parts for upload. */
-  sendPastFight(request: SendPastFightRequest): Promise<{ link: string | null }>
+  sendPastFight(request: SendPastFightRequest): Promise<{ session: string }>
   installUpdate(): Promise<void>
   /** Probes the PC for the checkup: Npcap, the game, ping boosters and VPNs (shared/checkup.ts). */
   checkup(): Promise<CheckupProbe>

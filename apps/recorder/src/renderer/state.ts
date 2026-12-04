@@ -1,37 +1,28 @@
-// What the window keeps besides the main process' AppState: navigation, drafts, transient feedback.
+// What the window keeps besides the main process' AppState: the fights list, the open screens, feedback.
 
 import type { SlotName } from '@ang/analysis'
-import type { AppState, PastFight, SessionView } from '../shared/api'
+import type { AppState, PastFight } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
 import { t } from '../shared/i18n'
 
-export interface OpenDraft {
-  iAmCaller: boolean
-  dropSlot: SlotName | null
-  dropKey: string | null
-  sessionPassword: string
-  callerPassword: string
-}
-
-/** Sending a fight recorded without a session (Gravações page). */
-export interface PastDraft {
+/** Sending a recorded fight: who called (a hint for the analysis, never shown) and the call's skill. */
+export interface SendDraft {
   /** Who called the drops; '' = nobody marked. */
   caller: string
   dropSlot: SlotName | null
-  sessionPassword: string
 }
 
-export interface PastUi {
+export interface FightsUi {
   loading: boolean
   fights: PastFight[] | null
   /** The fight whose send form is open. */
   open: string | null
-  draft: PastDraft
+  draft: SendDraft
   sending: boolean
-  /** The link of the session just sent, to share. */
-  sent: { id: string; link: string | null } | null
-  /** When the list was last searched (the tab searches again when opened after a while). */
+  /** When the list was last searched. */
   scannedAt: number | null
+  /** The fight (last hit) the list was searched after, so a finished fight shows up by itself once. */
+  combatSeen: number | null
 }
 
 /** The checkup (Diagnóstico) screen: full screen over the app, re-probed every few seconds while open. */
@@ -47,41 +38,31 @@ export interface CheckupUi {
   blindSince: number | null
 }
 
-export type Page = 'session' | 'recordings'
-
 export interface Ui {
-  page: Page
-  search: string
-  open: OpenDraft | null
-  join: { code: string; password: string; needsPassword: boolean }
-  /** Which key field waits for a key press ('open' | 'attack' | 'defense'). */
-  capturing: string | null
   toast: { text: string; id: number } | null
   error: string | null
-  past: PastUi
+  fights: FightsUi
   checkup: CheckupUi
-  /** Space used by the recordings (read when the Gravações page opens and after a clean). */
+  /** The settings screen (folder, how long recordings stay). */
+  settings: { open: boolean }
+  /** Space used by the recordings (read when the settings open and after a clean). */
   storage: { usage: { bytes: number; days: number } | null }
 }
 
 export const initialUi = (): Ui => ({
-  page: 'session',
-  search: '',
-  open: null,
-  join: { code: '', password: '', needsPassword: false },
-  capturing: null,
   toast: null,
   error: null,
-  past: {
+  fights: {
     loading: false,
     fights: null,
     open: null,
-    draft: { caller: '', dropSlot: 'E', sessionPassword: '' },
+    draft: { caller: '', dropSlot: 'E' },
     sending: false,
-    sent: null,
     scannedAt: null,
+    combatSeen: null,
   },
   checkup: { open: false, firstRun: false, probe: null, installing: false, note: null, blindSince: null },
+  settings: { open: false },
   storage: { usage: null },
 })
 
@@ -89,7 +70,6 @@ export const initialUi = (): Ui => ({
 export interface Ctx {
   s: AppState
   ui: Ui
-  openDraft(): OpenDraft
 }
 
 export const SLOT_OPTIONS: [SlotName | '', string][] = [
@@ -104,16 +84,6 @@ export const SLOT_OPTIONS: [SlotName | '', string][] = [
 
 export function slotOptions(selected: SlotName | null): string {
   return SLOT_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === (selected ?? '') ? 'selected' : ''}>${t(l)}</option>`).join('')
-}
-
-/** My own drop/defense signal in the session. */
-export function mySignal(v: SessionView, role: 'attack' | 'defense'): { slot: SlotName | null; key: string | null } {
-  if (role === 'attack') {
-    const mine = v.info.callers.find((c) => c.name === v.me)
-    return { slot: mine?.dropSlot ?? null, key: mine?.dropKey ?? null }
-  }
-  const mine = v.info.defenseCallers.find((c) => c.name === v.me)
-  return { slot: mine?.slot ?? null, key: mine?.key ?? null }
 }
 
 /** Portuguese (the dictionary's keys): the views show them through t(). */

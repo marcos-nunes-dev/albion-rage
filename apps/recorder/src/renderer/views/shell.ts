@@ -1,37 +1,26 @@
-// The frame around every page: the icon rail (Blitz-style), the top bar with the capture status,
-// the update banner, the toast, the blocking "update required" screen and the checkup (Diagnóstico).
+// The frame around the app's one screen: the icon rail (Blitz-style: settings, Diagnóstico, language,
+// account), the top bar with the capture status, the update banner, the toast, the blocking "update
+// required" screen, the checkup (Diagnóstico) and the settings (Configurações).
 
 import { BRAND, logoSvg } from '@ang/brand'
 import { lang, message, t } from '../../shared/i18n'
 import { alert, armed, armKey, button, langSwitch, progress } from '../lib/components'
 import { esc, join, when } from '../lib/html'
-import { type IconName, icon } from '../lib/icons'
-import { CAPTURE_STATUS, type Ctx, type Page } from '../state'
+import { icon } from '../lib/icons'
+import type { Ctx } from '../state'
 import { checkupScreen } from './checkup'
-
-const PAGES: { page: Page; label: string; icon: IconName }[] = [
-  { page: 'session', label: 'Sessão', icon: 'session' },
-  { page: 'recordings', label: 'Gravações', icon: 'record' },
-]
-
-const TITLES: Record<Page, string> = { session: 'Sessão', recordings: 'Gravações' }
+import { settingsScreen } from './settings'
 
 export function shell(c: Ctx, content: string): string {
   const { s, ui } = c
   if (s.update.state.kind === 'required') return requiredUpdate(c)
   if (ui.checkup.open) return checkupScreen(c)
-  const st = CAPTURE_STATUS[s.capture.status] ?? { label: s.capture.status, hint: '', tone: 'warn' as const }
-  const live = s.session ? `<span class="live-tag">${icon('record', 12)} ${t('ao vivo')}</span>` : ''
+  if (ui.settings.open) return settingsScreen(c)
   return `<div class="frame">
     <nav class="rail" aria-label="${t('Navegação')}">
       <div class="rail-logo" title="${BRAND.name}">${logoSvg(30)}</div>
-      ${PAGES.map(
-        (p) =>
-          `<button type="button" class="rail-item ${ui.page === p.page ? 'on' : ''}" data-act="nav" data-page="${p.page}" aria-current="${
-            ui.page === p.page ? 'page' : 'false'
-          }">${icon(p.icon, 20)}<span>${t(p.label)}</span>${p.page === 'session' && s.session ? '<i class="rail-badge"></i>' : ''}</button>`,
-      ).join('')}
       <div class="rail-spacer"></div>
+      <button type="button" class="rail-item" data-act="settings-open" title="${t('Pasta das gravações, por quanto tempo guardar e idioma')}">${icon('gear', 20)}<span>${t('Configs')}</span></button>
       <button type="button" class="rail-item" data-act="checkup-open" title="${t('Confere o Npcap, o jogo, ExitLag/VPN e a conta')}">${icon('pulse', 20)}<span>${t('Diagnóstico')}</span>${
         ['noCapture', 'noTraffic', 'outdated'].includes(s.capture.status) ? '<i class="rail-badge bad"></i>' : ''
       }</button>
@@ -39,14 +28,9 @@ export function shell(c: Ctx, content: string): string {
       ${account(c)}
     </nav>
     <div class="stage">
-      <header class="topbar">
-        <div class="topbar-title"><h1>${t(TITLES[ui.page])}</h1>${live}</div>
-        <div class="capture tone-${st.tone}" role="status" title="${esc(t(st.hint))}"><span class="pulse"></span>${esc(t(st.label))}${
-          s.capture.character ? `<span class="capture-who">${esc(s.capture.character.name)}</span>` : ''
-        }</div>
-      </header>
+      <div class="dragbar" aria-hidden="true"></div>
       ${updateBanner(c)}
-      <main class="page page-${ui.page}">
+      <main class="page page-home">
         ${when(ui.error, () => alert(message(ui.error)))}
         ${content}
       </main>
