@@ -62,8 +62,8 @@ export const REPORT: Record<string, string> = {
   '0 = início do engage': '0 = start of the engage',
   '0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.':
     '0 = start of the engage. One line per ally hit, in the order they were hit. Name in red = died.',
-  '0 = primeira skill do drop. Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.':
-    "0 = the drop's first skill. One line per player, in the order they used it. Faded names: outside the comp. Mouse wheel = zoom in time.",
+  '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.':
+    "0 = the drop's first skill (click a skill to measure from it). One line per player, in the order they used it. Faded names: outside the comp. Mouse wheel = zoom in time.",
   '1 gravou': '1 recorded',
   '80% das miras em {m} m': '80% of aims within {m} m',
   '> **Ponto de vista: {side}.** {n} lados gravaram esta luta ({sides}) e cada um tem o seu':
@@ -402,8 +402,8 @@ export const REPORT: Record<string, string> = {
     'the game\'s map, in its real position, in the minimap\'s colors: light ground in the biome\'s color (lighter = higher), dark rocks and cliffs, <span style="color:#5b9be0">water</span>, <span style="color:#e3aa8c">road</span>, buildings in grey; the dark around is outside the zone · scroll out to see where on the map the fight was',
   'mapa {c}': 'map {c}',
   misto: 'mixed',
-  'momento a partir da primeira skill do drop · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos':
-    "time from the drop's first skill · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies outside the comp faded",
+  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos':
+    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies outside the comp faded",
   'momento relativo ao engage': 'time relative to the engage',
   morreu: 'died',
   'morte nossa': 'our death',

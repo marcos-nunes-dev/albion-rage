@@ -884,7 +884,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
         mapKey(),
       ],
       L(
-        '0 = primeira skill do drop. Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
+        '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
       ),
     )}</figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + setupOnly + 1}" role="img" aria-label="${L('O drop, skill a skill')}"></div></div></figure>
@@ -965,7 +965,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
         ? ` <span class="boost" title="${L('Acelerou a recarga desde o drop anterior: {x}', { x: esc(boostText(r.boosts)) })}">↻</span>`
         : ''
       const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
-      return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono">${signed((e.effectMs ?? e.castMs) - ref)}</td>
+      return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono" data-ms="${e.effectMs ?? e.castMs}">${signed((e.effectMs ?? e.castMs) - ref)}</td>
         <td>${whoCell(e.name, null, players, 18)}${boost}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
         <td class="dim">${e.roleLabel ? esc(e.roleLabel) : L('fora da comp')}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? `<span class="dim">${L('errou')}</span>` : e.enemies || '—'}</td><td class="num">${dmg(e.damage)}</td>
@@ -993,12 +993,12 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     .map(
       (
         x,
-      ) => `<tr${rowAttrs(x.name)}><td class="num mono">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
+      ) => `<tr${rowAttrs(x.name)}><td class="num mono" data-ms="${x.castMs}">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
         <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : L('fora da comp')}</td></tr>`,
     )
     .join('')
   return `<div class="attack-tables">
-    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')} <span class="hint">${L('momento a partir da primeira skill do drop · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos')}</span></figcaption>
+    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')} <span class="hint">${L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados fora da comp esmaecidos')}</span></figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Jogador')}</th><th>Skill</th><th>${L('Função')}</th><th class="num">${L('Inimigos')}</th><th class="num">${L('Dano')}</th><th class="num">${L('Dist.')}</th></tr></thead>
         <tbody>${seqRows}</tbody></table>${filterEmpty()}</div></figure>
