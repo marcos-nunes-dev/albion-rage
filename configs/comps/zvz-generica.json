@@ -78,7 +78,10 @@
             "2H_TRIDENT_UNDEAD",
             "2H_SPEAR",
             "MAIN_FROSTSTAFF",
-            "MAIN_FROSTSTAFF_KEEPER"
+            "MAIN_FROSTSTAFF_KEEPER",
+            "2H_CLAYMORE",
+            "MAIN_SCIMITAR_MORGANA",
+            "2H_KNUCKLES_SET2"
           ]
         },
         "drop": {
@@ -124,7 +127,6 @@
             "2H_DUALSWORD",
             "2H_DAGGERPAIR_CRYSTAL",
             "2H_DOUBLEBLADEDSTAFF_CRYSTAL",
-            "2H_KNUCKLES_SET2",
             "2H_SHAPESHIFTER_HELL"
           ]
         },
@@ -154,7 +156,6 @@
             "2H_BOW_CRYSTAL",
             "2H_CROSSBOWLARGE",
             "MAIN_1HCROSSBOW",
-            "2H_DUALCROSSBOW_HELL",
             "2H_FROSTSTAFF_CRYSTAL"
           ]
         }
@@ -175,13 +176,12 @@
             "MAIN_SPEAR",
             "MAIN_AXE",
             "MAIN_SWORD",
-            "2H_CLAYMORE",
-            "MAIN_SCIMITAR_MORGANA",
             "MAIN_SWORD_CRYSTAL",
             "2H_SHAPESHIFTER_SET1",
             "2H_SHAPESHIFTER_SET3",
             "2H_SHAPESHIFTER_MORGANA",
-            "2H_SHAPESHIFTER_CRYSTAL"
+            "2H_SHAPESHIFTER_CRYSTAL",
+            "2H_DUALCROSSBOW_HELL"
           ]
         },
         "drop": {
