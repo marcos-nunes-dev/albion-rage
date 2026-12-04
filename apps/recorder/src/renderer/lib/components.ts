@@ -1,5 +1,6 @@
 // Building blocks shared by the views. Every interactive element carries data-act (handled in actions.ts).
 
+import { lang, t } from '../../shared/i18n'
 import { data, esc } from './html'
 import { type IconName, icon } from './icons'
 
@@ -33,7 +34,18 @@ export function button(o: ButtonOptions): string {
   const cls = ['btn', `btn-${o.variant ?? 'ghost'}`, o.small ? 'btn-s' : '', on ? 'armed' : ''].filter(Boolean).join(' ')
   return `<button type="button" class="${cls}" data-act="${esc(o.act)}"${data(o.attrs ?? {})}${o.disabled ? ' disabled' : ''}${
     o.title ? ` title="${esc(o.title)}"` : ''
-  }>${o.icon ? icon(o.icon, o.small ? 15 : 17) : ''}<span>${esc(on ? 'Confirmar?' : o.label)}</span></button>`
+  }>${o.icon ? icon(o.icon, o.small ? 15 : 17) : ''}<span>${esc(on ? t('Confirmar?') : o.label)}</span></button>`
+}
+
+/**
+ * The app's language: PT | EN (saved in the settings, the tray follows). In the rail (stacked) and on
+ * the screens that cover it (the first-run checkup, the required update): row.
+ */
+export function langSwitch(layout: 'stack' | 'row' = 'stack'): string {
+  const now = lang()
+  const opt = (l: 'pt' | 'en', label: string) =>
+    `<button type="button" class="lang-opt${now === l ? ' on' : ''}" data-act="lang" data-lang="${l}" aria-pressed="${now === l}">${label}</button>`
+  return `<div class="lang-switch${layout === 'row' ? ' row' : ''}" role="group" aria-label="${t('Idioma')}" title="${t('Idioma')}">${opt('pt', 'PT')}${opt('en', 'EN')}</div>`
 }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral' | 'primary'

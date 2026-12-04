@@ -5,6 +5,7 @@
 import type { SlotName } from '@ang/analysis'
 import morphdom from 'morphdom'
 import type { AppState, RecorderApi } from '../shared/api'
+import { setLang, t } from '../shared/i18n'
 import { ACTIONS, type ActionKit, loadUsage } from './actions'
 import { alarm } from './lib/alarm'
 import { type Ctx, initialUi, mySignal, type OpenDraft } from './state'
@@ -90,8 +91,14 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   const mapAlarm = alarm(20_000)
   const mapUnknown = (s: AppState) => s.capture.status === 'recording' && !!s.capture.character && !s.capture.cluster
 
+  /** The app's language for the window too: texts, and the page's lang (screen readers, spellcheck). */
+  const useLang = (s: AppState) => {
+    setLang(s.lang)
+    document.documentElement.lang = s.lang === 'en' ? 'en' : 'pt-BR'
+  }
   api.onState((s) => {
     state = s
+    useLang(s)
     mapAlarm(mapUnknown(s))
     offerCheckup(s)
     if (s.pendingJoin && !ui.join.code) {
@@ -102,6 +109,7 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   })
   void api.getState().then((s) => {
     state = s
+    useLang(s)
     offerCheckup(s)
     render()
   })
@@ -112,57 +120,58 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   }, 1000)
 
   root.addEventListener('input', (e) => {
-    const t = e.target as HTMLInputElement
-    if (t.name === 'search') {
-      ui.search = t.value
+    const el = e.target as HTMLInputElement
+    if (el.name === 'search') {
+      ui.search = el.value
       render()
     }
-    if (t.name === 'join-code') ui.join.code = t.value
-    if (t.name === 'join-password') ui.join.password = t.value
-    if (t.name === 'session-password') openDraft().sessionPassword = t.value
-    if (t.name === 'caller-password') openDraft().callerPassword = t.value
-    if (t.name === 'past-password') ui.past.draft.sessionPassword = t.value
-    if (t.dataset.field && ui.compDraft && t.tagName !== 'SELECT') setPath(ui.compDraft, t.dataset.field, fieldValue(t))
+    if (el.name === 'join-code') ui.join.code = el.value
+    if (el.name === 'join-password') ui.join.password = el.value
+    if (el.name === 'session-password') openDraft().sessionPassword = el.value
+    if (el.name === 'caller-password') openDraft().callerPassword = el.value
+    if (el.name === 'past-password') ui.past.draft.sessionPassword = el.value
+    if (el.dataset.field && ui.compDraft && el.tagName !== 'SELECT') setPath(ui.compDraft, el.dataset.field, fieldValue(el))
   })
   root.addEventListener('change', (e) => {
-    const t = e.target as HTMLInputElement
-    if (t.name === 'open-comp') openDraft().comp = t.value
-    if (t.name === 'past-comp') ui.past.draft.comp = t.value
-    if (t.name === 'past-caller') ui.past.draft.caller = t.value
-    if (t.name === 'past-slot') ui.past.draft.dropSlot = (t.value || null) as SlotName | null
+    const el = e.target as HTMLInputElement
+    if (el.name === 'open-comp') openDraft().comp = el.value
+    if (el.name === 'past-comp') ui.past.draft.comp = el.value
+    if (el.name === 'past-caller') ui.past.draft.caller = el.value
+    if (el.name === 'past-slot') ui.past.draft.dropSlot = (el.value || null) as SlotName | null
     // not through run(): a local setting must not be dropped while a server call (the fight scan) runs
-    if (t.name === 'keep-days')
+    if (el.name === 'keep-days')
       void api
-        .setKeepDays(Number(t.value))
+        .setKeepDays(Number(el.value))
         .then((r) => {
-          if (r.files) toast(`Limpeza: ${r.files} arquivos apagados (${Math.round(r.bytes / 1e6)} MB liberados).`)
+          if (r.files)
+            toast(t('Limpeza: {files} arquivos apagados ({mb} MB liberados).', { files: r.files, mb: Math.round(r.bytes / 1e6) }))
           loadUsage(kit)
         })
         .catch((e: Error) => {
           ui.error = e.message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
           render()
         })
-    if (t.name === 'open-caller') {
-      openDraft().iAmCaller = t.checked
+    if (el.name === 'open-caller') {
+      openDraft().iAmCaller = el.checked
       render()
     }
-    if (t.name === 'open-slot') openDraft().dropSlot = (t.value || null) as SlotName | null
-    if (t.name === 'my-slot' && state?.session) {
-      const role = t.dataset.role as 'attack' | 'defense'
+    if (el.name === 'open-slot') openDraft().dropSlot = (el.value || null) as SlotName | null
+    if (el.name === 'my-slot' && state?.session) {
+      const role = el.dataset.role as 'attack' | 'defense'
       const current = mySignal(state.session, role)
-      void run(() => api.setMySignal(role, (t.value || null) as SlotName | null, current.key))
+      void run(() => api.setMySignal(role, (el.value || null) as SlotName | null, current.key))
     }
-    if (t.dataset.field && ui.compDraft) {
-      setPath(ui.compDraft, t.dataset.field, fieldValue(t))
+    if (el.dataset.field && ui.compDraft) {
+      setPath(ui.compDraft, el.dataset.field, fieldValue(el))
       render()
     }
-    if (t.dataset.chips && t.value.trim()) addChip(t)
+    if (el.dataset.chips && el.value.trim()) addChip(el)
   })
   root.addEventListener('keydown', (e) => {
-    const t = e.target as HTMLInputElement
-    if (e.key === 'Enter' && t.dataset.chips && t.value.trim()) {
+    const el = e.target as HTMLInputElement
+    if (e.key === 'Enter' && el.dataset.chips && el.value.trim()) {
       e.preventDefault()
-      addChip(t)
+      addChip(el)
     }
   })
   root.addEventListener('submit', (e) => e.preventDefault())
@@ -173,25 +182,25 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   })
 
   /** A weapon/item typed or picked by name becomes its base id in the comp. */
-  function addChip(t: HTMLInputElement) {
+  function addChip(el: HTMLInputElement) {
     if (!ui.compDraft) return
-    const list = getList(ui.compDraft, t.dataset.chips as string)
+    const list = getList(ui.compDraft, el.dataset.chips as string)
     if (!list) return
     const all = [...(ui.catalog?.weapons ?? []), ...(ui.catalog?.items ?? [])]
-    const text = t.value.trim()
+    const text = el.value.trim()
     const lower = text.toLowerCase()
     // by the Brazilian name, the English one or the id
     const base =
       all.find((o) => o.base === text.toUpperCase() || o.name.toLowerCase() === lower || o.en.toLowerCase() === lower)?.base ??
       text.toUpperCase()
     if (!list.includes(base)) list.push(base)
-    t.value = ''
+    el.value = ''
     render()
   }
 }
 
-function fieldValue(t: HTMLInputElement): unknown {
-  if (t.type === 'number') return Number(t.value)
-  if (t.dataset.kind === 'slots') return t.value ? [t.value] : []
-  return t.value
+function fieldValue(el: HTMLInputElement): unknown {
+  if (el.type === 'number') return Number(el.value)
+  if (el.dataset.kind === 'slots') return el.value ? [el.value] : []
+  return el.value
 }

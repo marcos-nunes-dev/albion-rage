@@ -15,6 +15,8 @@ export interface AppSettings {
   keepDays: number
   /** Where the recordings go; null = Documents\Albion Rage. Takes effect on the next start. */
   recordingsDir: string | null
+  /** The app's language; null = the system's (Portuguese for a Portuguese Windows, else English). */
+  lang: 'pt' | 'en' | null
 }
 
 export type HelperState = 'starting' | 'searching' | 'capturing' | 'stopped' | 'error'
@@ -79,6 +81,8 @@ export interface AppState {
   checkupSeen: boolean
   /** The recordings folder in use, and the default one (settings.recordingsDir applies on the next start). */
   storage: { dir: string; defaultDir: string; unavailable: string | null }
+  /** The language the app speaks: the setting, else the system's. */
+  lang: 'pt' | 'en'
 }
 
 export interface OpenSessionRequest {
@@ -189,6 +193,8 @@ export interface RecorderApi {
   resetRecordingsDir(): Promise<void>
   /** Restarts the app (to use a new recordings folder); the recording is saved first. */
   relaunch(): Promise<void>
+  /** The app's language (PT | EN), kept in the settings. */
+  setLanguage(lang: 'pt' | 'en'): Promise<void>
 }
 
 declare global {

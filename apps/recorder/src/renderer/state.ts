@@ -3,6 +3,7 @@
 import type { Comp, SlotName } from '@ang/analysis'
 import type { AppState, PastFight, SessionView, WeaponOption } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
+import { t } from '../shared/i18n'
 
 export interface OpenDraft {
   comp: string
@@ -111,7 +112,7 @@ export const SLOT_OPTIONS: [SlotName | '', string][] = [
 ]
 
 export function slotOptions(selected: SlotName | null): string {
-  return SLOT_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === (selected ?? '') ? 'selected' : ''}>${l}</option>`).join('')
+  return SLOT_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === (selected ?? '') ? 'selected' : ''}>${t(l)}</option>`).join('')
 }
 
 /** My own drop/defense signal in the session. */
@@ -124,6 +125,7 @@ export function mySignal(v: SessionView, role: 'attack' | 'defense'): { slot: Sl
   return { slot: mine?.slot ?? null, key: mine?.key ?? null }
 }
 
+/** Portuguese (the dictionary's keys): the views show them through t(). */
 export const CAPTURE_STATUS: Record<string, { label: string; hint: string; tone: 'good' | 'warn' | 'bad' }> = {
   recording: { label: 'Gravando', hint: '', tone: 'good' },
   noTraffic: {

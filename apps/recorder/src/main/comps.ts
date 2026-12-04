@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { AUTO_COMP, type Comp, checkComp, parseComp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { CompEntry, WeaponOption } from '../shared/api'
+import { message } from '../shared/i18n'
 
 const fileName = (name: string) => `${name.replace(/[^\w\- ]+/g, '').trim() || 'comp'}.json`
 
@@ -48,7 +49,7 @@ export class CompLibrary {
   /** Validates and saves (renaming removes the previous file). */
   save(value: unknown, previousName?: string): Comp {
     const { comp, problems } = checkComp(value)
-    if (!comp) throw new Error(problems.join(' '))
+    if (!comp) throw new Error(problems.map(message).join(' '))
     if (previousName && previousName !== comp.name) this.delete(previousName)
     writeFileSync(join(this.mineDir, fileName(comp.name)), JSON.stringify(comp, null, 2))
     return comp

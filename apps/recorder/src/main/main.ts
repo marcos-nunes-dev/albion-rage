@@ -6,10 +6,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BRAND } from '@ang/brand'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
+import { langOfLocale } from '@ang/i18n/recorder'
 import { fetchVersion } from '@ang/server'
 import { SupabaseTransport } from '@ang/session/supabase'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
 import type { OpenSessionRequest, SendPastFightRequest } from '../shared/api'
+import { setLang, sizeText, t } from '../shared/i18n'
 import { helperCommand } from './capture'
 import { installNpcap, probe } from './checkup'
 import { CompLibrary, itemCatalog } from './comps'
@@ -140,6 +142,10 @@ else app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [join(here, '..'
 
 let window: BrowserWindow | null = null
 let tray: Tray | null = null
+/** The tray menu in the app's language (built again when it changes). */
+let buildTray = (): void => {}
+/** Whether the tray icon shows the update badge now. */
+let trayShowsUpdate = false
 let quitting = false
 
 app.whenReady().then(async () => {
@@ -173,7 +179,11 @@ app.whenReady().then(async () => {
       installing = true
       await controller.stop()
     },
-    onChange: () => window?.webContents.send('state', controller.state()),
+    onChange: () => {
+      window?.webContents.send('state', controller.state())
+      // the tray icon shows a waiting update (built only when that changes: no flicker every check)
+      if (trayShowsUpdate !== (updates.info.state.kind !== 'current')) buildTray()
+    },
   })
   // the player's folder (Gravações page) when it is still writable (a removed USB drive falls back)
   const defaultRecordingsDir = join(app.getPath('documents'), BRAND.name)
@@ -196,9 +206,14 @@ app.whenReady().then(async () => {
     transport: (l) => new SupabaseTransport({ client: l.db }),
     updates,
     ops,
+    systemLang: langOfLocale(app.getLocale()),
   })
+  // the main process speaks the app's language too (tray, dialogs, errors shown in the window)
+  setLang(controller.lang)
 
   const icon = nativeImage.createFromPath(join(resources, 'icon.png'))
+  // the same icon with an amber "!" badge (scripts/tray-badge.py): an update waits
+  const updateIcon = nativeImage.createFromPath(join(resources, 'icon-update.png'))
   const show = () => {
     if (!window) createWindow()
     window?.show()
@@ -245,19 +260,25 @@ app.whenReady().then(async () => {
   }
 
   tray = new Tray(icon)
-  tray.setToolTip(`${BRAND.name}: gravando em segundo plano`)
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Abrir', click: show },
-      { label: 'Salvar gravação agora', click: () => controller.saveNow() },
-      { label: 'Abrir pasta das gravações', click: () => void shell.openPath(controller.folder) },
-      { type: 'separator' },
-      {
-        label: 'Sair',
-        click: () => app.quit(),
-      },
-    ]),
-  )
+  // built again when the language changes and when an update shows up: the window usually stays closed
+  // in the tray, so the badge next to the clock is where the player sees there is something to do
+  buildTray = () => {
+    const update = updates.info.state.kind !== 'current'
+    trayShowsUpdate = update
+    tray?.setImage(update ? updateIcon : icon)
+    tray?.setToolTip(`${BRAND.name}: ${update ? t('Atualização disponível: abra o app para atualizar') : t('gravando em segundo plano')}`)
+    tray?.setContextMenu(
+      Menu.buildFromTemplate([
+        ...(update ? [{ label: t('Atualizar o {app}', { app: BRAND.name }), click: show }, { type: 'separator' as const }] : []),
+        { label: t('Abrir'), click: show },
+        { label: t('Salvar gravação agora'), click: () => controller.saveNow() },
+        { label: t('Abrir pasta das gravações'), click: () => void shell.openPath(controller.folder) },
+        { type: 'separator' },
+        { label: t('Sair'), click: () => app.quit() },
+      ]),
+    )
+  }
+  buildTray()
   tray.on('click', show)
   // A session link opened while the app runs arrives as a second instance.
   app.on('second-instance', (_e, argv) => {
@@ -294,7 +315,7 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('importComp', async () => {
     const picked = await dialog.showOpenDialog({
-      title: 'Importar comp',
+      title: t('Importar comp'),
       filters: [{ name: 'Comp', extensions: ['json'] }],
       properties: ['openFile'],
     })
@@ -306,7 +327,7 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('exportComp', async (_e, name: string) => {
     const picked = await dialog.showSaveDialog({
-      title: 'Exportar comp',
+      title: t('Exportar comp'),
       defaultPath: `${name}.json`,
       filters: [{ name: 'Comp', extensions: ['json'] }],
     })
@@ -336,19 +357,18 @@ app.whenReady().then(async () => {
   // "Limpar tudo" (Gravações): a native confirmation, louder when something has not gone up yet
   ipcMain.handle('clearRecordings', async () => {
     const info = controller.clearInfo()
-    const size = info.bytes >= 1e9 ? `${(info.bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(info.bytes / 1e6)} MB`
+    const size = sizeText(info.bytes)
+    const kept = t('A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.')
     const options = {
       type: 'warning' as const,
-      title: 'Limpar tudo',
-      message: 'Apagar todas as gravações deste PC?',
+      title: t('Limpar tudo'),
+      message: t('Apagar todas as gravações deste PC?'),
       detail: info.pending
-        ? `São ${size} em ${info.days} dia(s). ${info.pending} trecho(s) de luta ainda não subiram para o servidor (sem internet, ou a sessão ainda aberta): se apagar, essas lutas não chegam ao relatório.
-
-A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.`
-        : `São ${size} em ${info.days} dia(s). Tudo o que foi gravado em sessão já subiu para o servidor.
-
-A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou também somem.`,
-      buttons: info.pending ? ['Apagar só o que já subiu', 'Apagar tudo, até o que não subiu', 'Cancelar'] : ['Apagar tudo', 'Cancelar'],
+        ? `${t('São {size} em {days} dia(s). {pending} trecho(s) de luta ainda não subiram para o servidor (sem internet, ou a sessão ainda aberta): se apagar, essas lutas não chegam ao relatório.', { size, days: info.days, pending: info.pending })}\n\n${kept}`
+        : `${t('São {size} em {days} dia(s). Tudo o que foi gravado em sessão já subiu para o servidor.', { size, days: info.days })}\n\n${kept}`,
+      buttons: info.pending
+        ? [t('Apagar só o que já subiu'), t('Apagar tudo, até o que não subiu'), t('Cancelar')]
+        : [t('Apagar tudo'), t('Cancelar')],
       defaultId: info.pending ? 0 : 1,
       cancelId: info.pending ? 2 : 1,
       noLink: true,
@@ -359,7 +379,7 @@ A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou
   })
   ipcMain.handle('chooseRecordingsDir', async () => {
     const picked = await dialog.showOpenDialog({
-      title: 'Pasta das gravações',
+      title: t('Pasta das gravações'),
       defaultPath: recordingsDir,
       properties: ['openDirectory', 'createDirectory'],
     })
@@ -370,6 +390,12 @@ A gravação em andamento fica. Lutas gravadas sem sessão que você não enviou
     return dir
   })
   ipcMain.handle('resetRecordingsDir', () => controller.setRecordingsDir(null))
+  ipcMain.handle('setLanguage', async (_e, lang: unknown) => {
+    if (lang !== 'pt' && lang !== 'en') return
+    setLang(lang)
+    buildTray()
+    await controller.saveSettings({ lang })
+  })
   ipcMain.handle('relaunch', () => {
     app.relaunch()
     app.quit()

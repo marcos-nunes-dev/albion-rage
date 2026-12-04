@@ -34,6 +34,7 @@ import {
   shouldClaimCaller,
 } from '@ang/session'
 import type { AppSettings, AppState, CaptureInfo, HelperState, OpenSessionRequest, PastFight, SendPastFightRequest } from '../shared/api'
+import { t } from '../shared/i18n'
 import { CaptureHelper, isGameRunning } from './capture'
 import type { CompLibrary } from './comps'
 import type { KeyListener } from './keys'
@@ -67,6 +68,8 @@ export interface ControllerOptions {
   comps: CompLibrary
   /** Public site: session links are `<site>/s/<code>`. */
   siteUrl: string
+  /** The system's language (app.getLocale): the app's when the player chose none. */
+  systemLang: 'pt' | 'en'
 }
 
 const HEARTBEAT_MS = 5000
@@ -262,7 +265,7 @@ export class AppController {
             link: isCaller && this.code ? this.linkOf(this.code) : null,
             myRoles,
             roster:
-              isCaller && this.presence ? this.rosterOf(buildRoster(session, this.presence.presences(), this.known, Date.now())) : null,
+              isCaller && this.presence ? this.rosterOf(buildRoster(session, this.presence.presences(), this.known, Date.now(), t)) : null,
           }
         : null,
       pendingJoin: this.pendingJoin,
@@ -275,7 +278,13 @@ export class AppController {
       reportSession: this.lastSessionId,
       checkupSeen: this.o.settings.store.get(STORE_CHECKUP_SEEN) === '1',
       storage: { dir: this.o.recordingsDir, defaultDir: this.o.defaultRecordingsDir, unavailable: this.o.unavailableDir ?? null },
+      lang: this.lang,
     }
+  }
+
+  /** The language the app speaks: the player's choice, else the system's. */
+  get lang(): 'pt' | 'en' {
+    return this.o.settings.settings.lang ?? this.o.systemLang
   }
 
   async saveSettings(patch: Partial<AppSettings>): Promise<void> {

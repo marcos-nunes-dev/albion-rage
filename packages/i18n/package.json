@@ -1,12 +1,13 @@
 {
   "name": "@ang/i18n",
   "version": "0.1.0",
-  "description": "Albion Rage languages: the site and the report in Portuguese (the source text) and English.",
+  "description": "Albion Rage languages: the site, the report and the recorder app in Portuguese (the source text) and English.",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./web": "./src/web.ts"
+    "./web": "./src/web.ts",
+    "./recorder": "./src/recorder.ts"
   },
   "scripts": {
     "typecheck": "tsc -b"
