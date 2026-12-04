@@ -57,5 +57,5 @@ const CURATED: Record<string, WeaponRole> = {
 /** Role of a weapon base name: curated, else healers by family, else damage. */
 export function weaponRole(base: string | null | undefined): WeaponRole {
   if (!base) return 'Dano'
-  return CURATED[base] ?? (/HOLYSTAFF|NATURESTAFF|WILDSTAFF/.test(base) ? 'Cura' : 'Dano')
+  return CURATED[base] ?? (/HOLYSTAFF|DIVINESTAFF|NATURESTAFF|WILDSTAFF/.test(base) ? 'Cura' : 'Dano')
 }

@@ -26,7 +26,7 @@ export const CSS = `
 html{background:var(--bg)}
 body{margin:0;color:var(--text);font:15px/1.5 var(--font-body);font-variant-numeric:tabular-nums;
   background:radial-gradient(1200px 500px at 85% -10%,color-mix(in oklch,var(--accent) 7%,transparent),transparent 60%),var(--bg)}
-h1,h2,.kind-tag,.phase-index,.phase-time,.ring,.label,.order-step,.brand,th{font-family:var(--font-display)}
+h1,h2,.kind-tag,.phase-index,.phase-time,.ring,.label,.brand,th{font-family:var(--font-display)}
 a{color:inherit}
 code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4px}
 .ico{width:15px;height:15px;fill:currentColor;flex:none}
@@ -250,15 +250,12 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .ps-label{font:600 11px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}
 .ps-value{font-size:16px;font-weight:600;color:var(--text)}
 .ps-sub{font-size:12px;color:var(--text-2)}
-.ps-order{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .ps-roles{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500}
 .ps-roles li{display:flex;align-items:center;gap:8px}.ps-roles b{margin-left:auto;font-variant-numeric:tabular-nums}
 .ps-dot{width:8px;height:8px;border-radius:50%;background:var(--tone,var(--text-3));flex:none}
 .ps-dot.tone-good{--tone:var(--good)}.ps-dot.tone-warn{--tone:var(--warn)}.ps-dot.tone-bad{--tone:var(--bad)}
 @media (max-width:620px){.ps-wide{grid-column:auto}}
 .label{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-3);margin-right:4px}
-.order-step i{font-style:normal;color:var(--text-3);margin-right:6px;font-variant-numeric:tabular-nums}
-.order-step{font-size:13px;font-weight:600;color:var(--text);padding:2px 10px;background:var(--surface-2);border-radius:4px}
 
 .viz{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;margin-bottom:4px}
 .panel-inset{margin:0 0 14px;background:var(--bg-2);border-radius:8px;padding:12px 12px 4px}

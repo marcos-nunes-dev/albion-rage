@@ -110,6 +110,11 @@ export const compSchema = z.object({
      *    within followWindowMs.
      */
     anchorMode: z.enum(['end', 'start']).default('end'),
+    /**
+     * Optional: a drop the anchor role took no part in but this role closed (no pull, the Perma last) is
+     * a kite: it is graded against this role in 'end' mode instead (one comp for clap and kite drops).
+     */
+    kiteAnchor: z.string().optional(),
     deadlineBeforeAnchorMs: z.number().default(500),
     /** 'start' mode: how long after the anchor the rest of the drop may still land. */
     followWindowMs: z.number().min(0).default(2500),
@@ -200,6 +205,8 @@ export function checkComp(value: unknown): { comp: Comp; problems: [] } | { comp
   if (!comp.name.trim()) problems.push('Dê um nome à comp.')
   if (!comp.attack.roles.length) problems.push('Crie ao menos uma função de ataque.')
   if (!comp.attack.roles.some((r) => r.id === comp.attack.anchorRole)) problems.push('Escolha a âncora entre as funções de ataque.')
+  if (comp.attack.kiteAnchor && !comp.attack.roles.some((r) => r.id === comp.attack.kiteAnchor))
+    problems.push('kiteAnchor: não é uma função de ataque.')
   const ids = [...comp.attack.roles, ...comp.defense.roles].map((r) => r.id)
   if (new Set(ids).size !== ids.length) problems.push('Duas funções têm o mesmo id.')
   for (const r of [...comp.attack.roles, ...comp.defense.roles]) {

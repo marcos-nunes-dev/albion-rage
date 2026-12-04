@@ -14,6 +14,7 @@ const beforeAfter = (word: string): string => (word === 'antes' ? 'before' : 'af
 const OWN: Record<string, string> = {
   // weapon roles (display: report and site keep the Portuguese value as a key)
   Dano: 'Damage',
+  'Arma não vista': 'Weapon not seen',
   Cura: 'Healer',
   Suporte: 'Support',
   'Tanque / engage': 'Tank / engage',

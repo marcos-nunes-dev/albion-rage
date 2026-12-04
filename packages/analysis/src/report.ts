@@ -31,7 +31,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-04.48'
+export const ANALYSIS_VERSION = '2026-12-04.49'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -227,7 +227,7 @@ export interface AttackReport {
     reach?: Reach | null
   }[]
   /** CC and purges our players put on enemies around the drop (not the drop skills), ms from the phase start (absent in older reports). */
-  setup?: { name: string; spell: string; castMs: number; effect: string; enemies: string[]; role: string | null }[]
+  setup?: { name: string; spell: string; castMs: number; effect: string; enemies: string[]; role: string | null; job?: string | null }[]
   /** Where the enemies were when the drop landed (absent in older reports). */
   enemies?: { name: string; guild: string; position: Vec2; approx: boolean; hitBy: number[]; fell: 'death' | 'knockdown' | null }[]
   /** Every skill each player of the drop used around it (their combo), ms from the phase start (absent in older reports). */
@@ -238,6 +238,8 @@ export interface AttackReport {
     /** The comp role, null for allies outside it. */
     role: string | null
     roleLabel: string | null
+    /** Allies with no drop role: their weapon's usual job (Suporte, Cura…); absent in older reports. */
+    job?: string | null
     color: string | null
     spell: string
     /** ms relative to the phase start. */
@@ -885,9 +887,9 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       graded: attack.graded,
       excused: attack.excused,
       ...(attack.otherGroup ? { otherGroup: true } : {}),
-      anchorMode: comp.attack.anchorMode,
+      anchorMode: attack.anchorMode,
       bands:
-        comp.attack.anchorMode === 'start'
+        attack.anchorMode === 'start'
           ? [
               [-2500, -comp.attack.orderToleranceMs, 'antes da âncora'],
               [comp.attack.followWindowMs, comp.attack.followWindowMs + 2500, 'tarde demais'],
@@ -945,6 +947,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         effect: x.effect,
         enemies: x.enemies,
         role: x.player.attackRole?.label ?? null,
+        job: jobOf(x.player),
       })),
       combos: Object.fromEntries(
         [...attack.combos].map(([name, list]) => [name, list.map((c) => ({ spell: c.spell, castMs: Math.round(c.t - phase.start) }))]),
@@ -953,6 +956,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         name: x.player.name,
         role: x.player.attackRole?.id ?? null,
         roleLabel: x.player.attackRole?.label ?? null,
+        job: jobOf(x.player),
         color: x.player.attackRole?.color ?? null,
         spell: x.spell,
         castMs: Math.round(x.castT - phase.start),
@@ -1035,4 +1039,11 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart, gd),
     },
   }
+}
+
+/** The usual job of an ally with no drop role (a healer's or a support's skill in the drop), else null. */
+const jobOf = (p: Player): WeaponRole | 'Arma não vista' | null => {
+  if (p.attackRole) return null
+  const base = p.equipment[0]?.base
+  return base ? weaponRole(base) : 'Arma não vista'
 }
