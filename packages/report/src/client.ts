@@ -1379,28 +1379,33 @@ export const CLIENT_JS = String.raw`
   const focusPick = new Map();
   const pickOf = (battle) => focusPick.get(battle.id) || { ours: 'side', theirs: '' };
 
-  // The matchup the panels below compare: "Nós" on the left, "Contra" on the right, a × between, pinned
-  // under the tabs while the comparison scrolls. A side with one choice shows its name, not buttons.
+  // The matchup the panels below compare, centered: who "Nós" is and who against, one select each,
+  // pinned under the tabs while the comparison scrolls. A side with one choice shows its name.
   function focusBar(battle, ourGroups, mine, theirGroups, us, them) {
     const pick = pickOf(battle);
-    const option = (attr, value, now, text, sub) => '<button type="button" class="seg-btn" ' + attr + '="' + h(value) + '" aria-pressed="' + (now === value) + '"><b>' + text + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</button>';
-    const fixed = (text) => '<span class="seg-fixed"><b>' + h(text) + '</b></span>';
     const ourGuilds = ourGroups.reduce((n, g) => n + g.guilds.size, 0);
-    const oursSide = ourGuilds > 1
-      ? option('data-ours', 'side', pick.ours, h(ourSideName(ourGroups)), plural(ourGuilds, L('guilda'), L('guildas')))
-        + option('data-ours', 'guild', pick.ours, h(label(mine)), L('só a nossa guilda'))
-      : fixed(us);
-    const theirsSide = theirGroups.length > 1
-      ? option('data-theirs', '', pick.theirs, h(L('Todos')), plural(theirGroups.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')))
-        + theirGroups.map((g) => option('data-theirs', g.key, pick.theirs, h(g.name), (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ' · ' : '') + plural(g.players, L('jogador'), L('jogadores')))).join('')
-      : fixed(them);
     // nothing to choose on either side: the panels' own titles say who
     if (ourGuilds < 2 && theirGroups.length < 2) return '';
-    return '<div class="focus-bar" role="group" aria-label="' + h(L('Comparar')) + '">'
-      + '<div class="focus-side focus-ours"><span class="focus-label">' + h(L('Nós')) + '</span><div class="seg">' + oursSide + '</div></div>'
+    const option = (value, now, text) => '<option value="' + h(value) + '"' + (now === value ? ' selected' : '') + '>' + h(text) + '</option>';
+    const fixed = (text) => '<span class="pick-fixed">' + h(text) + '</span>';
+    const oursPick = ourGuilds > 1
+      ? '<select class="pick" data-pick="ours" aria-label="' + h(L('Nós')) + '">'
+        + option('side', pick.ours, ourSideName(ourGroups) + ' (' + plural(ourGuilds, L('guilda'), L('guildas')) + ')')
+        + option('guild', pick.ours, label(mine) + ' (' + L('só a nossa guilda') + ')')
+        + '</select>'
+      : fixed(us);
+    const theirsPick = theirGroups.length > 1
+      ? '<select class="pick" data-pick="theirs" aria-label="' + h(L('Contra')) + '">'
+        + option('', pick.theirs, L('Todos') + ' (' + plural(theirGroups.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')) + ')')
+        + theirGroups.map((g) => option(g.key, pick.theirs, g.name + ' (' + (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ', ' : '') + plural(g.players, L('jogador'), L('jogadores')) + ')')).join('')
+        + '</select>'
+      : fixed(them);
+    return '<div class="focus-bar"><div class="focus-inner">'
+      + '<label class="focus-side focus-ours"><span class="focus-label">' + h(L('Nós')) + '</span>' + oursPick + '</label>'
       + '<span class="focus-vs" aria-hidden="true">×</span>'
-      + '<div class="focus-side focus-theirs"><span class="focus-label">' + h(L('Contra')) + tip(L('Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.')) + '</span><div class="seg">' + theirsSide + '</div></div>'
-      + '</div>';
+      + '<label class="focus-side focus-theirs"><span class="focus-label">' + h(L('Contra')) + '</span>' + theirsPick + '</label>'
+      + tip(L('Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.'))
+      + '</div></div>';
   }
   // our side's name: its alliance (one alliance), else "Nosso lado"
   const ourSideName = (ourGroups) => (ourGroups.length === 1 ? ourGroups[0].name : L('Nosso lado'));
@@ -1483,7 +1488,6 @@ export const CLIENT_JS = String.raw`
     // two groups only (us and them, one guild or alliance each): Nós × Eles says it all
     if (ours.length + theirs.length < 3 && lines.every((g) => g.guildLines.length < 2)) return '';
     const kd = (x) => '<span class="kd"><b class="t-good">' + x.kills + '</b> / <b class="t-bad">' + x.deaths + '</b></span>';
-    const pick = pickOf(battle);
     const block = (g) => {
       const shown = g.guildLines.slice(0, 4), rest = g.guildLines.slice(4);
       const restLine = rest.length
@@ -1495,10 +1499,7 @@ export const CLIENT_JS = String.raw`
       const guildRows = g.alliance || g.guildLines.length > 1
         ? '<ul class="grp-guilds">' + shown.concat(restLine).map((x) => '<li class="grp-cols"' + (x.title ? ' title="' + h(x.title) + '"' : '') + '><span>' + h(x.name) + '</span><span class="num dim">' + x.players + '</span>' + kd(x) + '</li>').join('') + '</ul>'
         : '';
-      const on = !g.friendly && pick.theirs === g.key;
-      return g.friendly
-        ? '<div class="grp grp-ours">' + head + guildRows + '</div>'
-        : '<button type="button" class="grp grp-theirs' + (on ? ' on' : '') + '" data-theirs="' + h(g.key) + '" aria-pressed="' + on + '" title="' + h(L('Comparar só contra este grupo')) + '">' + head + guildRows + '</button>';
+      return '<div class="grp ' + (g.friendly ? 'grp-ours' : 'grp-theirs') + '">' + head + guildRows + '</div>';
     };
     // who killed whom between the groups (our side as one), from the deaths seen with their killer
     // the matrix: our side and the groups we fought (the biggest five)
@@ -2718,17 +2719,13 @@ export const CLIENT_JS = String.raw`
     if (current && current.hidden) showTab(document.getElementById(section.querySelector('.tab').getAttribute('aria-controls')));
     applyRange(section, ranges.get(battle.id) || null);
   }
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest && e.target.closest('[data-ours], [data-theirs]');
-    const at = btn && btn.closest('section.battle');
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('select[data-pick]');
+    const at = sel && sel.closest('section.battle');
     if (!at) return;
     const battle = data.battles[Number(at.dataset.battle)];
     if (!battle) return;
-    const pick = Object.assign({}, pickOf(battle));
-    if (btn.hasAttribute('data-ours')) pick.ours = btn.dataset.ours;
-    // a group clicked again: back to everyone
-    else pick.theirs = pick.theirs === btn.dataset.theirs ? '' : btn.dataset.theirs;
-    focusPick.set(battle.id, pick);
+    focusPick.set(battle.id, Object.assign({}, pickOf(battle), { [sel.dataset.pick]: sel.value }));
     const range = ranges.get(battle.id) || null;
     for (const el of at.querySelectorAll('[data-view="versus"]')) drawView(el, battle, range, playersIn(battle, range));
   });
