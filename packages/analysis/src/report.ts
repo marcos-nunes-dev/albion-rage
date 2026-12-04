@@ -31,7 +31,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-04.46'
+export const ANALYSIS_VERSION = '2026-12-04.47'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -622,7 +622,9 @@ function summarize(
     // the call group's players in this fight (a fight cut from a longer stay may miss some)
     dropGroup: group
       ? {
-          guilds: [...new Set([...group].filter((n) => world.players.has(n)).map((n) => world.players.get(n)?.guild || '(sem guilda)'))].sort(),
+          guilds: [
+            ...new Set([...group].filter((n) => world.players.has(n)).map((n) => world.players.get(n)?.guild || '(sem guilda)')),
+          ].sort(),
           players: [...group].filter((n) => world.players.has(n)).length,
         }
       : null,
