@@ -6,10 +6,23 @@
   },
   "include": ["src", "test"],
   "references": [
-    { "path": "../../packages/game-data" },
-    { "path": "../../packages/albion" },
-    { "path": "../../packages/analysis" },
-    { "path": "../../packages/server" },
-    { "path": "../cli" }
+    {
+      "path": "../../packages/game-data"
+    },
+    {
+      "path": "../../packages/albion"
+    },
+    {
+      "path": "../../packages/analysis"
+    },
+    {
+      "path": "../../packages/server"
+    },
+    {
+      "path": "../cli"
+    },
+    {
+      "path": "../recorder"
+    }
   ]
 }

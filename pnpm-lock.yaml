@@ -233,9 +233,6 @@ importers:
       '@ang/analysis':
         specifier: workspace:*
         version: link:../analysis
-      '@supabase/supabase-js':
-        specifier: ^2.119.2
-        version: 2.119.2
 
 packages:
 

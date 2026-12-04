@@ -150,7 +150,7 @@ export class AppController {
     if (this.cleanTimer) clearInterval(this.cleanTimer)
     this.o.updates.stop()
     this.helper.stop()
-    const files = await this.recorder.close(null)
+    const files = await this.recorder.close()
     if (this.canUpload()) await Promise.race([this.uploader?.run(), new Promise((r) => setTimeout(r, EXIT_UPLOAD_TIMEOUT_MS))])
     return files
   }
@@ -266,7 +266,7 @@ export class AppController {
 
   /** Saves the recording in progress now. */
   async saveNow(): Promise<string[]> {
-    const files = await this.recorder.save(null)
+    const files = await this.recorder.save()
     this.emit()
     return files
   }
