@@ -146,6 +146,8 @@ export interface PlayerBreakdown {
   dead: Span[]
   /** Fighting while no recorder saw the player: nothing there is known. */
   unseen: Span[]
+  /** The part of the fight (alive) in which a recorder saw the player: 1 for a recorder. */
+  seenShare: number
   /** The group was fighting and this player did, dealt and took nothing for a while. */
   away: Span[]
   mounted: Span[]
@@ -558,6 +560,21 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   let setup: PlayerBreakdown['setup'] = null
   let supportedEngages: PlayerBreakdown['supportedEngages'] = null
   const supportedAllies: number[] = []
+  // a support whose kit puts nothing on allies (a CC support: Staff of Balance) is never judged on helping
+  // them: once in the fight on another ally (a shield, a cleanse, a buff, a heal) says it could
+  const helpsAllies =
+    role === 'Suporte' &&
+    (world.casts.some((c) => {
+      if (c.kind !== 'hit' || asPlayer(c.casterEntity) !== p || !c.spellInfo) return false
+      const target = asPlayer(c.targetEntity)
+      const name = c.spellInfo.name
+      return !!target && target !== p && target.friendly === p.friendly && name !== 'AUTO_ATTACK' && !name.startsWith('PASSIVE_')
+    }) ||
+      world.hits.some((h) => {
+        if (h.change <= 0 || asPlayer(h.causerEntity) !== p) return false
+        const target = asPlayer(h.targetEntity)
+        return !!target && target !== p && target.friendly === p.friendly
+      }))
   for (const ev of ctx.evaluated) {
     const r = ev.attack?.results.find((x) => x.player === p)
     if (r && r.castT != null && ['ok', 'late', 'early', 'missed', 'anchor'].includes(r.status)) {
@@ -602,7 +619,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
           healed.push(help.healing)
         }
       }
-      if (role === 'Suporte' && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
         supportedEngages ??= { of: 0, helped: 0, allies: 0 }
         supportedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -652,6 +669,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     activeS: Math.round(activeMs / 1000),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= 2000).map(span),
+    seenShare: total(alive) > 0 ? Math.round((total(visible) / total(alive)) * 100) / 100 : 1,
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),
     controlled: intersect(controlled, active).map(span),
@@ -1054,7 +1072,10 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
   // role context
   if (b.role === 'Cura') {
     const over = t.overheal / Math.max(1, t.healing + t.overheal)
-    if (over >= 0.4) add('warn', `${Math.round(over * 100)}% da cura foi overheal: muita cura caiu em quem já estava cheio.`)
+    // half the healing on full bars is ordinary in a ZvZ (heals over time, area heals): only far past it is a fault
+    if (over >= 0.7) add('warn', `${Math.round(over * 100)}% da cura foi overheal: muita cura caiu em quem já estava cheio.`)
+    else if (over >= 0.5)
+      add('info', `${Math.round(over * 100)}% da cura foi overheal (comum com cura contínua e em área numa luta grande).`)
   }
   const q = b.quietPhases
   if (q.quiet >= 3 && q.quiet / Math.max(1, q.of) >= 0.25)
@@ -1079,5 +1100,17 @@ function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): Break
   ].filter(Boolean)
   if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
   if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
+  // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
+  // fight read "hit 0 of the 24 kills", 2026-12-04)
+  if (b.seenShare != null && b.seenShare < BARELY_SEEN) {
+    for (const note of notes) if (note.tone === 'warn') note.tone = 'info'
+    notes.unshift({
+      tone: 'info',
+      text: `Visto em só ${Math.round(b.seenShare * 100)}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
+    })
+  }
   return notes
 }
+
+/** Below this part of the fight in sight, a player's notes are facts, never faults. */
+const BARELY_SEEN = 0.4

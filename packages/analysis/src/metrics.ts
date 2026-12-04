@@ -40,7 +40,17 @@ export interface PlayerMetrics {
   coverage: number
 }
 
-export function computeMetrics(world: World, gd: GameData, coverageWindowMs: number): Map<string, PlayerMetrics> {
+/**
+ * `fight`: when the fighting was (first engagement to last). Coverage is the part of it each player was
+ * seen in: over the recordings' whole stay in the map (a recorder may enter 10 min before the fight)
+ * every player read as "barely seen" (35%, 2026-12-04).
+ */
+export function computeMetrics(
+  world: World,
+  gd: GameData,
+  coverageWindowMs: number,
+  fight: [number, number] | null = null,
+): Map<string, PlayerMetrics> {
   const out = accumulate(world, gd, () => 0).get(0) ?? new Map<string, PlayerMetrics>()
   const get = (p: Player): PlayerMetrics => {
     let m = out.get(p.name)
@@ -66,11 +76,12 @@ export function computeMetrics(world: World, gd: GameData, coverageWindowMs: num
     get(p).mountedSeconds = total / 1000
   }
 
-  const duration = Math.max(1, world.battle.end - world.battle.start)
+  const [from, to] = fight ?? [world.battle.start, world.battle.end]
+  const duration = Math.max(1, to - from)
   for (const p of world.players.values()) {
     const m = get(p)
     // a recorder always sees itself
-    m.coverage = p.recorder != null ? 1 : coveredTime(p.seen, coverageWindowMs, world.battle.start, world.battle.end) / duration
+    m.coverage = p.recorder != null ? 1 : coveredTime(p.seen, coverageWindowMs, from, to) / duration
   }
   return out
 }
@@ -186,6 +197,8 @@ function coveredTime(seen: number[], window: number, start: number, end: number)
   for (const t of seen) {
     const a = Math.max(start, t - window)
     const b = Math.min(end, t + window)
+    // seen outside the span (before the fighting began, or after it)
+    if (b <= a) continue
     if (from == null) {
       from = a
       to = b

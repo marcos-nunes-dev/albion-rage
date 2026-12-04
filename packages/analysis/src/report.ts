@@ -31,7 +31,7 @@ import { buildWorld, type Player, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-03.45'
+export const ANALYSIS_VERSION = '2026-12-04.46'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -515,7 +515,11 @@ function summarize(
 ): BattleSummary {
   const { battle } = world
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
-  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000)
+  // coverage over the fighting, not the recordings' whole stay in the map
+  const fight: [number, number] | null = engagements.length
+    ? [Math.min(...engagements.map((e) => e.start)), Math.max(...engagements.map((e) => e.end))]
+    : null
+  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000, fight)
 
   // who fought, and the guilds that fought (FIGHTING_GUILD of their players did something): an idle
   // player of such a guild stays (AFK in the middle of the fight is worth seeing); an idle one of a guild
