@@ -24,6 +24,7 @@ import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fillMaps, linkBattles } from './battles'
 import { compFor } from './comps'
+import { isTransient } from './errors'
 import { io, tracked } from './ops'
 
 export interface SessionRow {
@@ -130,7 +131,7 @@ export async function analyzeSession(
     outcome.error = (error as Error).message
     // A download/network failure is retried on the next pass (generated_at untouched); a broken
     // session (no readable file, no comp) is marked so it is not re-analyzed until something changes.
-    const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
+    const transient = isTransient(outcome.error)
     if (!transient) {
       await db.from('reports').upsert({
         session_id: sessionId,

@@ -29,3 +29,17 @@ describe('when a fight was', () => {
     expect(fightRange(fight([]))).toEqual({ start: '2026-12-04T00:25:50.000Z', end: '2026-12-04T00:49:46.000Z' })
   })
 })
+
+describe("a session's fight copied as the battle's", () => {
+  const battle = { cluster: '2358', start_at: '2026-12-04T00:48:21.000Z', end_at: '2026-12-04T00:58:49.000Z' }
+  const at = (cluster: string | null, start: string, end: string) => Object.assign(fight([[start, end]]), { cluster })
+  it('only when it is that fight: its map and inside its span', async () => {
+    const { sameFight } = await import('../src/battle-report')
+    expect(sameFight(at('2358', '2026-12-04T00:48:30.000Z', '2026-12-04T00:51:00.000Z'), battle)).toBe(true)
+    // the session analyzed again with its fights in another order: index 0 is now the fight of 00:33
+    expect(sameFight(at('2358', '2026-12-04T00:33:31.000Z', '2026-12-04T00:36:42.000Z'), battle)).toBe(false)
+    expect(sameFight(at('0309', '2026-12-04T00:48:30.000Z', '2026-12-04T00:51:00.000Z'), battle)).toBe(false)
+    // a fight with no map known: by its time alone
+    expect(sameFight(at(null, '2026-12-04T00:57:00.000Z', '2026-12-04T00:59:30.000Z'), battle)).toBe(true)
+  })
+})
