@@ -62,6 +62,7 @@ export const REPORT: Record<string, string> = {
   '0 = início do engage': '0 = start of the engage',
   '0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.':
     '0 = start of the engage. One line per ally hit, in the order they were hit. Name in red = died.',
+  '1ª skill errada? Clique na skill certa no gráfico para mudar o 0.': '1st skill wrong? Click the right skill on the chart to move the 0.',
   '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.':
     "0 = the drop's first skill (click a skill to measure from it). One line per player, in the order they used it. Faded names: outside the comp. Mouse wheel = zoom in time.",
   '1 gravou': '1 recorded',
