@@ -20,12 +20,12 @@ import {
 } from './evaluate'
 import { type Battle, mergeSegments } from './merge'
 import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
-import { findEngagements, type PhaseKind } from './phases'
+import { type Engagement, findEngagements, type PhaseKind } from './phases'
 import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
 import { type WeaponRole, weaponRole } from './weapon-roles'
-import { buildWorld, type Player, type World } from './world'
+import { buildWorld, type Player, sliceWorld, type World } from './world'
 
 /**
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
@@ -366,12 +366,46 @@ export function battleKey(server: string | null, cluster: string | null): string
   return `${server ?? '?'}|${cluster ?? '?'}`
 }
 
+/**
+ * The fights of one map stay: its engagements grouped where the sides did not fight for `splitMs`. A group
+ * with no phase and under 2 deaths (a lone death, a stray hit minutes away) is not a fight of its own: it
+ * joins the nearest group. Indices into `engagements`, in order.
+ */
+export function fightGroups(engagements: Engagement[], world: World, splitMs: number): number[][] {
+  const groups: number[][] = []
+  engagements.forEach((e, i) => {
+    const last = groups.at(-1)
+    const prev = last ? (engagements[last.at(-1) as number] as Engagement) : null
+    if (last && prev && e.start - prev.end < splitMs) last.push(i)
+    else groups.push([i])
+  })
+  const deathsIn = (g: number[]) => {
+    const a = (engagements[g[0] as number] as Engagement).start
+    const b = (engagements[g.at(-1) as number] as Engagement).end
+    return world.marks.filter((m) => m.type === 'death' && m.t >= a - 5000 && m.t <= b + 5000).length
+  }
+  const real = (g: number[]) => g.some((i) => (engagements[i] as Engagement).phases.length > 0) || deathsIn(g) >= 2
+  // fold the groups that are not fights into their nearest neighbor, until none is left (or one group)
+  for (let k = groups.findIndex((g) => !real(g)); k >= 0 && groups.length > 1; k = groups.findIndex((g) => !real(g))) {
+    const g = groups[k] as number[]
+    const start = (engagements[g[0] as number] as Engagement).start
+    const end = (engagements[g.at(-1) as number] as Engagement).end
+    const before = k > 0 ? start - (engagements[(groups[k - 1] as number[]).at(-1) as number] as Engagement).end : Number.POSITIVE_INFINITY
+    const after =
+      k < groups.length - 1 ? (engagements[(groups[k + 1] as number[])[0] as number] as Engagement).start - end : Number.POSITIVE_INFINITY
+    if (before <= after) (groups[k - 1] as number[]).push(...g)
+    else (groups[k + 1] as number[]).unshift(...g)
+    groups.splice(k, 1)
+  }
+  return groups
+}
+
 export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp, options: AnalyzeOptions = {}): BattleAnalysis {
   const battles = mergeSegments(segments)
   const callers = options.callers ?? []
   const worlds: World[] = []
   const evaluations: PhaseEvaluation[][][] = []
-  const summaries = battles.map((battle) => {
+  const summaries = battles.flatMap((battle) => {
     const world = buildWorld(battle, gd, comp)
     const key = battleKey(battle.server, battle.cluster)
     const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [], { world, gd })
@@ -402,9 +436,30 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     for (const ev of evaluated.flat()) {
       if (ev.phase.wave && ev.phase.wave > 1 && !ev.attack?.results.some((r) => r.boosts.length > 0)) ev.phase.wave = 1
     }
-    worlds.push(world)
-    evaluations.push(evaluated)
-    return summarize(world, engagements, evaluated, gd, comp, key, group)
+    // One map stay may hold several fights (no fighting between the sides for fightSplitSeconds): each
+    // is its own battle, summarized on its slice of the stay's world (see sliceWorld).
+    const fights = fightGroups(engagements, world, comp.detection.fightSplitSeconds * 1000)
+    if (fights.length < 2) {
+      worlds.push(world)
+      evaluations.push(evaluated)
+      return [summarize(world, engagements, evaluated, gd, comp, key, group)]
+    }
+    return fights.map((indices, i) => {
+      const first = engagements[indices[0] as number] as Engagement
+      const last = engagements[indices.at(-1) as number] as Engagement
+      const prev = i > 0 ? (engagements[(fights[i - 1] as number[]).at(-1) as number] as Engagement) : null
+      const next = i < fights.length - 1 ? (engagements[(fights[i + 1] as number[])[0] as number] as Engagement) : null
+      // cut halfway through each quiet stretch; the first and last fights keep the stay's ends
+      const from = prev ? Math.round((prev.end + first.start) / 2) : battle.start
+      // windows never share an instant: one ends a millisecond before the next starts
+      const to = next ? Math.round((last.end + next.start) / 2) - 1 : battle.end
+      const slice = sliceWorld(world, from, to)
+      const mine = indices.map((x) => engagements[x] as Engagement)
+      const evals = indices.map((x) => evaluated[x] as PhaseEvaluation[])
+      worlds.push(slice)
+      evaluations.push(evals)
+      return summarize(slice, mine, evals, gd, comp, `${key}#${i + 1}`, group)
+    })
   })
   return {
     report: {
@@ -549,7 +604,8 @@ function summarize(
     durationSeconds: Math.round((battle.end - battle.start) / 1000),
     startT: battle.start,
     endT: battle.end,
-    recorders: battle.recorders.map((r) => ({ name: r.name, segments: r.segments })),
+    // a fight cut from a longer stay: only the recorders that were there (sliceWorld)
+    recorders: battle.recorders.filter((r) => r.segments > 0).map((r) => ({ name: r.name, segments: r.segments })),
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     falls: fallsOf(world, at),
@@ -563,16 +619,18 @@ function summarize(
     breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat()),
     fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
     style: fightStyles(world, gd, evaluated.flat()),
+    // the call group's players in this fight (a fight cut from a longer stay may miss some)
     dropGroup: group
       ? {
-          guilds: [...new Set([...group].map((n) => world.players.get(n)?.guild || '(sem guilda)'))].sort(),
-          players: group.size,
+          guilds: [...new Set([...group].filter((n) => world.players.has(n)).map((n) => world.players.get(n)?.guild || '(sem guilda)'))].sort(),
+          players: [...group].filter((n) => world.players.has(n)).length,
         }
       : null,
     series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,
     engagements: engagements.map((e, i) => ({
-      index: e.index,
+      // numbered within the fight (a fight cut from a longer stay starts at its own first)
+      index: i,
       start: at(e.start),
       end: at(e.end),
       durationSeconds: Math.round((e.end - e.start) / 1000),
@@ -669,7 +727,9 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
   for (const rows of Object.values(players)) rows.sort((a, b) => (a[0] as number) - (b[0] as number))
   const seen: Record<string, number[]> = {}
   for (const p of world.players.values()) {
-    seen[p.name] = p.recorder != null ? Array.from({ length: slices }, (_, i) => i) : [...new Set(p.seen.map(slotOf))].sort((a, b) => a - b)
+    // only the sightings of this battle (a fight cut from a longer stay: the others would clamp onto its edges)
+    const mine = p.seen.filter((t) => t >= world.battle.start && t <= world.battle.end)
+    seen[p.name] = p.recorder != null ? Array.from({ length: slices }, (_, i) => i) : [...new Set(mine.map(slotOf))].sort((a, b) => a - b)
   }
   const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
   for (const c of world.casts) {

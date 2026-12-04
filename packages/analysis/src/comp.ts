@@ -150,6 +150,12 @@ export const compSchema = z.object({
       fallClusterPlayers: z.number().int().min(1).default(2),
       /** Potions/food this long after an enemy engage still count as the reaction to it (cut at death). */
       potionWindowSeconds: z.number().min(0).max(120).default(20),
+      /**
+       * A map stay with no fighting between the sides for this long holds two fights: each is its own battle.
+       * Real lulls inside one fight (regrouping) reached 127 s in 20 recorded fights; two fights 12 min apart
+       * in one map read as one (2026-12-04).
+       */
+      fightSplitSeconds: z.number().min(60).default(300),
     })
     // prefault: the empty object goes through the fields' own defaults (one source for each number)
     .prefault({}),
