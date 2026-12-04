@@ -1464,9 +1464,8 @@ export const CLIENT_JS = String.raw`
     const falls = battle.falls.filter((f) => (f.ours
       ? inOurs(f.victimGuild) && (f.by ? inTheirs(f.byGuild) : inWins(f.sec, f.sec))
       : inTheirs(f.victimGuild) && inOurs(f.byGuild)));
-    const thirdParty = (battle.thirdParty || []).filter((f) => inTheirs(f.victimGuild) || inTheirs(f.byGuild));
     // purges and cleanses are counted per side, not per guild: left out when narrowed
-    const view = Object.assign({}, battle, { falls, thirdParty, sidesUnknown: true });
+    const view = Object.assign({}, battle, { falls, sidesUnknown: true });
     const theirs = players.filter((p) => !p.friendly && inTheirs(p.guild));
     let ours = players.filter((p) => p.friendly && inOurs(p.guild));
     const s = battle.series;
@@ -1508,20 +1507,32 @@ export const CLIENT_JS = String.raw`
   // Who was in the fight: each side's groups (alliance → its guilds), players and kills / deaths, and who
   // killed whom between the groups. A group's line picks it in "Contra".
   function groupsPanel(battle, range, players, groups) {
+    // a line's numbers: players, kills / deaths, damage dealt and taken, healing (what the recorders saw)
+    const KEYS = ['players', 'kills', 'deaths', 'damage', 'taken', 'healing', 'cc', 'ccIn', 'potions'];
+    const zero = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
+    const add = (into, x) => {
+      for (const k of KEYS) into[k] += x[k] || 0;
+      return into;
+    };
     const seen = new Map();
     for (const p of players) {
       const k = (p.friendly ? 'o|' : 't|') + (p.guild || NO_GUILD);
-      const x = seen.get(k) || { players: 0, kills: 0, deaths: 0 };
-      x.players++;
-      x.kills += p.m.kills || 0;
-      x.deaths += p.m.deaths || 0;
-      seen.set(k, x);
+      seen.set(k, add(seen.get(k) || zero(), {
+          players: 1,
+          kills: p.m.kills,
+          deaths: p.m.deaths,
+          damage: p.m.damageToPlayers,
+          taken: p.m.damageTaken,
+          healing: p.m.healing,
+          cc: p.m.ccTotalSeconds,
+          ccIn: p.m.ccReceivedSeconds,
+          potions: p.m.potions,
+        }));
     }
     const lines = groups.map((g) => {
-      const guilds = [...g.guilds.keys()].map((name) => Object.assign({ name }, seen.get((g.friendly ? 'o|' : 't|') + name) || { players: 0, kills: 0, deaths: 0 }))
+      const guilds = [...g.guilds.keys()].map((name) => Object.assign({ name }, seen.get((g.friendly ? 'o|' : 't|') + name) || zero()))
         .filter((x) => x.players).sort((a, b) => b.players - a.players);
-      const total = guilds.reduce((t, x) => ({ players: t.players + x.players, kills: t.kills + x.kills, deaths: t.deaths + x.deaths }), { players: 0, kills: 0, deaths: 0 });
-      return Object.assign({ guildLines: guilds }, g, total);
+      return Object.assign({ guildLines: guilds }, g, guilds.reduce(add, zero()));
     }).filter((g) => g.players);
     const ours = lines.filter((g) => g.friendly);
     // of theirs, who we fought or a real group (5 or more); the handful passing by, in one line
@@ -1530,56 +1541,38 @@ export const CLIENT_JS = String.raw`
     // two groups only (us and them, one guild or alliance each): Nós × Eles says it all
     if (ours.length + theirs.length < 3 && lines.every((g) => g.guildLines.length < 2)) return '';
     const kd = (x) => '<span class="kd"><b class="t-good">' + x.kills + '</b> / <b class="t-bad">' + x.deaths + '</b></span>';
+    const cells = (x, dim) => '<span class="num' + (dim ? ' dim' : '') + '">' + x.players + '</span>' + kd(x)
+      + ['damage', 'taken', 'healing'].map((k) => '<span class="num' + (dim ? ' dim' : '') + '">' + (x[k] ? short(x[k]) : '—') + '</span>').join('')
+      + ['cc', 'ccIn'].map((k) => '<span class="num' + (dim ? ' dim' : '') + '">' + (x[k] >= 0.5 ? Math.round(x[k]) + ' s' : '—') + '</span>').join('')
+      + '<span class="num' + (dim ? ' dim' : '') + '">' + (x.potions || '—') + '</span>';
     const block = (g) => {
       const shown = g.guildLines.slice(0, 4), rest = g.guildLines.slice(4);
       const restLine = rest.length
-        ? [{ name: L('+{n} guildas', { n: rest.length }), title: rest.map((x) => x.name).join(', '), players: rest.reduce((n, x) => n + x.players, 0), kills: rest.reduce((n, x) => n + x.kills, 0), deaths: rest.reduce((n, x) => n + x.deaths, 0) }]
+        ? [Object.assign({ name: L('+{n} guildas', { n: rest.length }), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
         : [];
-      // the same three columns as the header: name, players, kills / deaths
+      // the header's columns: name, players, kills / deaths, damage, damage taken, healing, CC, CC taken, potions
       const head = '<div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><b class="grp-name">' + h(g.name) + '</b>'
-        + (g.alliance ? '<span class="dim">' + L('aliança') + '</span>' : '') + '</span><span class="num">' + g.players + '</span>' + kd(g) + '</div>';
+        + (g.alliance ? '<span class="dim">' + L('aliança') + '</span>' : '') + '</span>' + cells(g, false) + '</div>';
       const guildRows = g.alliance || g.guildLines.length > 1
-        ? '<ul class="grp-guilds">' + shown.concat(restLine).map((x) => '<li class="grp-cols"' + (x.title ? ' title="' + h(x.title) + '"' : '') + '><span>' + h(x.name) + '</span><span class="num dim">' + x.players + '</span>' + kd(x) + '</li>').join('') + '</ul>'
+        ? '<ul class="grp-guilds">' + shown.concat(restLine).map((x) => '<li class="grp-cols"' + (x.title ? ' title="' + h(x.title) + '"' : '') + '><span>' + h(x.name) + '</span>' + cells(x, true) + '</li>').join('') + '</ul>'
         : '';
       return '<div class="grp ' + (g.friendly ? 'grp-ours' : 'grp-theirs') + '">' + head + guildRows + '</div>';
     };
-    // who killed whom between the groups (our side as one), from the deaths seen with their killer
-    // the matrix: our side and the groups we fought (the biggest five)
-    const fought = theirs.filter((g) => g.fought).slice(0, 5);
-    const matrixGroups = [{ key: 'ours', name: ourSideName(ours), friendly: true }].concat(fought);
-    const groupOf = new Map();
-    for (const g of fought) for (const guild of g.guilds.keys()) groupOf.set('t|' + guild, g.key);
-    const third = (battle.thirdParty || []).filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1])).map((f) => Object.assign({ type: 'death', ours: false, third: true }, f));
-    const grid = new Map();
-    for (const f of fallsIn(battle, range).concat(third)) {
-      if (f.type !== 'death' || !f.by) continue;
-      // falls: an enemy death is by us, ours by them; third party: both theirs
-      const k = f.third || f.ours ? groupOf.get('t|' + (f.byGuild || NO_GUILD)) : 'ours';
-      const v = f.ours ? 'ours' : groupOf.get('t|' + (f.victimGuild || NO_GUILD));
-      if (!k || !v) continue;
-      grid.set(k + '|' + v, (grid.get(k + '|' + v) || 0) + 1);
-    }
-    const peak = Math.max(1, ...grid.values());
-    const side = (g) => (g.friendly ? 'g-ours' : 'g-theirs');
-    const matrix = '<table class="kill-matrix"><thead><tr><th class="m-corner">' + L('matou ↓ · morreu →') + '</th>'
-      + matrixGroups.map((g) => '<th class="m-col ' + side(g) + '"><span>' + h(g.name) + '</span></th>').join('') + '</tr></thead><tbody>'
-      + matrixGroups.map((k) => '<tr><th class="m-row ' + side(k) + '">' + h(k.name) + '</th>' + matrixGroups.map((v) => {
-        if (k.key === v.key) return '<td class="m-self"></td>';
-        const n = grid.get(k.key + '|' + v.key) || 0;
-        return '<td class="m-cell' + (n ? '' : ' m-zero') + '" style="--a:' + (n ? (0.18 + 0.82 * n / peak).toFixed(2) : 0) + '" title="' + h(L('{k} matou {n} de {v}', { k: k.name, n, v: v.name })) + '">' + (n || '') + '</td>';
-      }).join('') + '</tr>').join('') + '</tbody></table>';
-    return '<div class="panel groups-panel"><div class="panel-head"><h2>' + L('Quem estava na luta') + tip(L('Cada lado por aliança (e as guildas dela), com jogadores e abates / mortes vistos pelos gravadores. Clique num grupo do outro lado para comparar só contra ele.')) + '</h2></div>'
-      + '<div class="groups-grid' + (matrixGroups.length > 2 ? '' : ' single') + '"><div class="grp-list">'
-      + '<div class="grp-cols grp-header"><span>' + L('Aliança / guilda') + '</span><span class="num">' + L('Jogadores') + '</span><span class="num">' + L('Abates / mortes') + tip(L('Abates: jogadores do outro lado que o grupo matou. Mortes: jogadores do grupo que morreram. Só o que os gravadores viram.')) + '</span></div>'
+    return '<div class="panel groups-panel"><div class="panel-head"><h2>' + L('Quem estava na luta') + tip(L('Cada lado por aliança (e as guildas dela), com o que os gravadores viram de cada uma. Para comparar só contra uma delas, use o filtro abaixo.')) + '</h2></div>'
+      + '<div class="grp-list">'
+      + '<div class="grp-cols grp-header"><span>' + L('Aliança / guilda') + '</span><span class="num">' + L('Jogadores') + '</span><span class="num">' + L('Abates / mortes') + tip(L('Abates: jogadores do outro lado que o grupo matou. Mortes: jogadores do grupo que morreram. Só o que os gravadores viram.')) + '</span>'
+      + '<span class="num">' + L('Dano') + tip(L('Dano causado em jogadores do outro lado (mobs e reflexo não contam).')) + '</span>'
+      + '<span class="num">' + L('Recebido') + tip(L('Dano que os jogadores do grupo receberam.')) + '</span>'
+      + '<span class="num">' + L('Cura') + tip(L('Cura efetiva feita pelo grupo (sem o que passou da vida cheia).')) + '</span>'
+      + '<span class="num">' + L('CC') + tip(L('Segundos de controle (stun, root, silence…) que o grupo aplicou no outro lado, pela duração nominal das skills.')) + '</span>'
+      + '<span class="num">' + L('CC recebido') + tip(L('Segundos de controle que o grupo sofreu.')) + '</span>'
+      + '<span class="num">' + L('Poções') + tip(L('Poções bebidas pelo grupo, vistas pelos gravadores.')) + '</span></div>'
       + '<p class="grp-side">' + h(L('Nosso lado')) + '</p>' + ours.map(block).join('')
       + '<p class="grp-side">' + h(L('Outro lado')) + '</p>' + theirs.map(block).join('')
       + (passing.length
-        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + L('{n} grupos pequenos de passagem', { n: passing.length }) + '</span></span><span class="num">' + passing.reduce((n, g) => n + g.players, 0) + '</span>'
-          + kd({ kills: passing.reduce((n, g) => n + g.kills, 0), deaths: passing.reduce((n, g) => n + g.deaths, 0) }) + '</div></div>'
+        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + L('{n} grupos pequenos de passagem', { n: passing.length }) + '</span></span>'
+          + cells(passing.reduce(add, zero()), false) + '</div></div>'
         : '')
-      + '</div>'
-      // two groups only: the matrix would repeat the score at the top
-      + (matrixGroups.length > 2 ? '<div class="matrix-box"><h3>' + L('Quem matou quem') + '</h3><div class="matrix-wrap">' + matrix + '</div></div>' : '')
       + '</div></div>';
   }
 

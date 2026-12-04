@@ -113,11 +113,6 @@ export interface BattleSummary {
     byGuild: string
   }[]
   /**
-   * Deaths between two players of the other side (a free for all: their guilds fighting each other).
-   * Kept apart from falls, where an enemy death is our kill. Absent in older reports.
-   */
-  thirdParty?: { offsetMs: number; at: string; victim: string; victimGuild: string; by: string; byGuild: string }[]
-  /**
    * The players' numbers per time slice (the damage timeline's), so a report can show any stretch of
    * the fight. Absent in older reports.
    */
@@ -614,7 +609,6 @@ function summarize(
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     falls: fallsOf(world, at),
-    thirdParty: thirdPartyDeaths(world, at),
     singles: singleFalls(
       world,
       gd,
@@ -816,26 +810,6 @@ function fallsOf(world: World, at: (t: number) => string): NonNullable<BattleSum
       victimGuild: victim.guild,
       by: by?.name ?? (m.byName || null),
       byGuild: by?.guild ?? '',
-    })
-  }
-  return out
-}
-
-/** Enemies killing enemies (fallsOf leaves them out): who of the other side killed whom of it. */
-function thirdPartyDeaths(world: World, at: (t: number) => string): NonNullable<BattleSummary['thirdParty']> {
-  const out: NonNullable<BattleSummary['thirdParty']> = []
-  for (const m of world.marks) {
-    if (m.type !== 'death') continue
-    const victim = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
-    const by = m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined
-    if (!victim || !by || victim.friendly || by.friendly || by.name === victim.name) continue
-    out.push({
-      offsetMs: Math.round(m.t - world.battle.start),
-      at: at(m.t),
-      victim: victim.name,
-      victimGuild: victim.guild,
-      by: by.name,
-      byGuild: by.guild,
     })
   }
   return out
