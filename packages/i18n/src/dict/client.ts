@@ -829,4 +829,33 @@ export const CLIENT: Record<string, string> = {
   'morreu 1 vez no trecho': 'died once in the stretch',
   'morreu {n} vezes no trecho': 'died {n} times in the stretch',
   'sem dados para comparar': 'no data to compare',
+  // the overview by guild: who was in the fight, the matchup filter
+  'vantagem: {side} (10× ou mais)': 'edge: {side} (10× or more)',
+  '{name} inteira': 'all of {name}',
+  'guilda de {group}': 'guild of {group}',
+  'Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.':
+    'Pick who "we" are and who against: the panels below compare only those two. Against one group of the other side (an alliance, or a guild with no alliance): only its players, the kills and deaths between the two, our damage on it (exact, per player hit) and our numbers while we fought it. Purges and cleanses, counted only per side, are left out.',
+  '+{n} guildas': '+{n} guilds',
+  'Quem estava na luta': 'Who was in the fight',
+  'Cada lado por aliança (e as guildas dela), com o que os gravadores viram de cada uma. Para comparar só contra uma delas, use o filtro abaixo.':
+    'Each side by alliance (and its guilds), with what the recorders saw of each. To compare against just one of them, use the filter below.',
+  'Aliança / guilda': 'Alliance / guild',
+  'Abates / mortes': 'Kills / deaths',
+  'Abates: jogadores do outro lado que o grupo matou. Mortes: jogadores do grupo que morreram. Só o que os gravadores viram.':
+    "Kills: players of the other side the group killed. Deaths: the group's players who died. Only what the recorders saw.",
+  'Dano causado em jogadores do outro lado (mobs e reflexo não contam).':
+    "Damage dealt to players of the other side (mobs and reflected damage don't count).",
+  'Dano que os jogadores do grupo receberam.': "Damage the group's players took.",
+  'Cura efetiva feita pelo grupo (sem o que passou da vida cheia).': 'Effective healing by the group (without what went past full health).',
+  'Segundos de controle (stun, root, silence…) que o grupo aplicou no outro lado, pela duração nominal das skills.':
+    "Seconds of crowd control (stun, root, silence…) the group put on the other side, by the skills' nominal duration.",
+  'Segundos de controle que o grupo sofreu.': 'Seconds of crowd control the group took.',
+  'Poções bebidas pelo grupo, vistas pelos gravadores.': 'Potions the group drank, as the recorders saw.',
+  'Outro lado': 'Other side',
+  '{n} grupos pequenos de passagem': '{n} small groups passing by',
+  guilda: 'guild',
+  guildas: 'guilds',
+  aliança: 'alliance',
+  Contra: 'Against',
+  CC: 'CC',
 }
