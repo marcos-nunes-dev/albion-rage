@@ -1098,43 +1098,56 @@ export const CLIENT_JS = String.raw`
   //   rate: role sum / role minutes in combat · of: role sum / the side's sum of another number
   //   killShare: role kills / the other side's deaths · sideRate: the side's sum / the side's minutes in combat
   const ccFmt = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s';
-  const DUEL_METRICS = {
-    'Cura': {
-      rank: 'healing',
+  // under 1%, two decimals (a big fight spreads a tank's control over 200 enemies)
+  const pct1 = (v) => (v * 100).toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 2 : 1 }) + '%';
+  const DEATHS = (label) => ({ kind: 'perPlayer', key: 'deaths', label, tip: L('Média de mortes por jogador da função.'), better: 'less' });
+  // control: the role's CC seconds over the other side's time in combat, per player of the role: how much of
+  // the enemy's fighting each one kept under CC. CC per minute grows with the size of the other side (an
+  // area skill catches more targets); this does not.
+  const CONTROL = (label, tipText) => ({ kind: 'control', key: 'ccTotalSeconds', label, tip: tipText, better: 'more', fmt: pct1 });
+  // What decides each role is what does not follow the fight itself, and it depends on the style: a
+  // tank on a count opens (control), in a brawl holds the front (load). The rest of each role's lines are
+  // context (no winner).
+  function duelMetrics(role, mode) {
+    if (role === 'Cura') return {
+      rank: 'healing', rankLabel: L('Cura por min em combate'),
       rows: [
         { kind: 'of', key: 'healing', of: 'damageTaken', label: L('Cura devolvida'), tip: L('A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
-        { kind: 'rate', key: 'healing', label: L('Cura por min em combate'), tip: L('Cura efetiva (só a vida que faltava) por minuto em combate. Contexto: depende de quanto o lado apanhou, por isso não decide.'), better: 'none' },
         { kind: 'sideRate', key: 'damageTaken', label: L('Dano que o lado tomou por min'), tip: L('Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.'), better: 'none' },
+        { kind: 'rate', key: 'damageFromOpponents', label: L('Dano nos curadores por min'), tip: L('Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.'), better: 'none' },
         { kind: 'overheal', label: 'Overheal', tip: L('Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.'), better: 'none', fmt: pctOf },
-        { kind: 'perPlayer', key: 'deaths', label: L('Mortes por curador'), tip: L('Média de mortes por jogador da função.'), better: 'less' },
+        DEATHS(L('Mortes por curador')),
       ],
-    },
-    'Tanque / engage': {
-      rank: 'damageFromOpponents',
+    };
+    if (role === 'Tanque / engage') {
+      const control = CONTROL(L('Controle por tanque'), L('Quanto do tempo de combate do inimigo cada tanque manteve sob CC (os segundos de CC divididos pelo tempo em combate do outro lado). Não cresce com o tamanho da zerg inimiga, como o CC por minuto. Numa luta com contagem é o trabalho do tanque: abrir o engage prendendo.'));
+      const load = { kind: 'load', key: 'damageFromOpponents', label: L('Carga por tanque'), tip: L('Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Num brawl é o trabalho do tanque. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.'), better: 'more', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' };
+      const brawl = mode === 'brawl';
+      return {
+        rank: brawl ? 'damageFromOpponents' : 'ccTotalSeconds',
+        rankLabel: brawl ? L('Dano segurado por min') : L('CC por min em combate'),
+        rows: [...(brawl ? [load, control] : [control, load]), DEATHS(L('Mortes por tanque'))],
+      };
+    }
+    if (role === 'Suporte') return {
+      rank: 'ccTotalSeconds', rankLabel: L('CC por min em combate'),
       rows: [
-        { kind: 'load', key: 'damageFromOpponents', label: L('Carga por tanque'), tip: L('Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.'), better: 'more', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' },
-        { kind: 'rate', key: 'ccTotalSeconds', label: L('CC por min em combate'), tip: L('Segundos de controle aplicados no outro lado por minuto em combate, somados por alvo: contra um lado maior, cada skill pega mais alvos. Contexto, não decide.'), better: 'none', fmt: ccFmt },
-        { kind: 'rate', key: 'damageFromOpponents', label: L('Dano segurado por min'), tip: L('Dano recebido do outro lado por minuto em combate. Contexto: depende de quanto o inimigo bate.'), better: 'none' },
-        { kind: 'perPlayer', key: 'deaths', label: L('Mortes por tanque'), tip: L('Média de mortes por jogador da função.'), better: 'less' },
+        CONTROL(L('Controle por suporte'), L('Quanto do tempo de combate do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.')),
+        { kind: 'rate', key: 'pierceApplications', label: L('Debuffs por min'), tip: L('Reduções de resistência aplicadas no outro lado por minuto em combate (o trabalho das curses e dos debuffers).'), better: 'none', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) },
+        { kind: 'side', key: 'purges', label: L('Purges do lado'), tip: L('Buffs tirados do outro lado pelo lado inteiro (suportes e quem mais purgou), no trecho.'), better: 'none', fmt: (v) => num(v) },
+        { kind: 'side', key: 'cleanses', label: L('Limpezas do lado'), tip: L('Efeitos negativos tirados dos próprios aliados pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho.'), better: 'none', fmt: (v) => num(v) },
+        DEATHS(L('Mortes por suporte')),
       ],
-    },
-    'Suporte': {
-      rank: 'ccTotalSeconds',
-      rows: [
-        { kind: 'rate', key: 'ccTotalSeconds', label: L('CC por min em combate'), tip: L('Segundos de controle aplicados no outro lado por minuto em combate, somados por alvo: contra um lado maior, cada skill pega mais alvos (veja o número de jogadores de cada lado).'), better: 'more', fmt: ccFmt },
-        { kind: 'rate', key: 'damageToPlayers', label: L('Dano por min em combate'), tip: L('Dano em jogadores do outro lado por minuto em combate.'), better: 'none' },
-        { kind: 'perPlayer', key: 'deaths', label: L('Mortes por suporte'), tip: L('Média de mortes por jogador da função.'), better: 'less' },
-      ],
-    },
-    'Dano': {
-      rank: 'damageToPlayers',
+    };
+    return {
+      rank: 'damageToPlayers', rankLabel: L('Dano por min em combate'),
       rows: [
         { kind: 'rate', key: 'damageToPlayers', label: L('Dano por min em combate'), tip: L('Dano em jogadores do outro lado por minuto em combate.'), better: 'more' },
         { kind: 'killShare', key: 'kills', label: L('Participação nos abates'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
-        { kind: 'perPlayer', key: 'deaths', label: L('Mortes por DPS'), tip: L('Média de mortes por jogador da função.'), better: 'less' },
+        DEATHS(L('Mortes por DPS')),
       ],
-    },
-  };
+    };
+  }
   const DUEL_ROLE_NAME = { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
   // each player's seconds in combat in the stretch: the slices in which they dealt, took from the other side, healed or controlled
   function combatSeconds(battle, range, name) {
@@ -1188,6 +1201,8 @@ export const CLIENT_JS = String.raw`
     // the role's share of the side's damage taken over its share of the side's players
     if (metric.kind === 'load') return mine && mine[metric.key] && mine.n ? sum(metric.key) / mine[metric.key] / (list.length / mine.n) : null;
     if (metric.kind === 'sideRate') return mine && mine.secs ? mine[metric.key] / (mine.secs / 60) : null;
+    if (metric.kind === 'side') return mine && mine[metric.key] != null ? mine[metric.key] : null;
+    if (metric.kind === 'control') return other && other.secs ? sum(metric.key) / other.secs / list.length : null;
     if (metric.kind === 'overheal') { const healed = sum('healing'), over = sum('overhealing'); return healed + over ? over / (healed + over) : null; }
     return sum(metric.key) / list.length;
   }
@@ -1216,14 +1231,20 @@ export const CLIENT_JS = String.raw`
   function roleDuel(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const totA = duelTotals(battle, range, ours), totB = duelTotals(battle, range, theirs);
+    // purges and cleanses are known per side, not per player
+    const fx = sides(battle, range);
+    if (fx) { Object.assign(totA, fx.ours); Object.assign(totB, fx.theirs); }
+    const mode = battle.style ? modeOf(battle) : 'count';
     const blocks = [];
+    const read = { ours: [], theirs: [], even: [] };
     for (const role of ['Cura', 'Tanque / engage', 'Suporte', 'Dano']) {
       const a = duelSide(battle, range, ours, role), b = duelSide(battle, range, theirs, role);
       if (!a.players.length && !b.players.length) continue;
-      const metrics = DUEL_METRICS[role].rows;
+      const spec = duelMetrics(role, mode);
+      const metrics = spec.rows;
       const main = metrics[0];
-      const rank = DUEL_METRICS[role].rank;
-      const rankLabel = metrics.find((m) => m.kind === 'rate' && m.key === rank).label;
+      const rank = spec.rank;
+      const rankLabel = spec.rankLabel;
       // a big fight with our hits out of view: the damage names no winner
       const blindDamage = (m) => m.key === 'damageToPlayers' && a.unseen >= 3;
       const rows = metrics.map((m) => {
@@ -1246,6 +1267,7 @@ export const CLIENT_JS = String.raw`
         : va > vb ? L('vantagem: {side} (+{p}%)', { side: US, p: Math.round((va / Math.max(1e-9, vb) - 1) * 100) })
         : L('vantagem: {side} (+{p}%)', { side: THEM, p: Math.round((vb / Math.max(1e-9, va) - 1) * 100) });
       const tone = va == null || vb == null || blindDamage(main) || isEven(main, va, vb) ? 'neutral' : va > vb ? 'ours' : 'theirs';
+      if (va != null && vb != null && !blindDamage(main)) read[tone === 'neutral' ? 'even' : tone].push(DUEL_ROLE_NAME[role]);
       const card = richCard(DUEL_ROLE_NAME[role], L('Por {m}, só quem ficou 30 s ou mais em combate (o tempo à direita). Abaixo da média: menos de 70% da média do próprio lado.', { m: rankLabel.toLowerCase() }),
         duelPeople(battle, a, rank, US, 'ours') + duelPeople(battle, b, rank, THEM, 'theirs'));
       blocks.push('<tbody class="duel-role"><tr class="duel-head"><th scope="rowgroup" colspan="4"><span class="duel-name">' + h(DUEL_ROLE_NAME[role]) + '</span>'
@@ -1255,6 +1277,12 @@ export const CLIENT_JS = String.raw`
     if (!blocks.length) return '';
     return '<div class="panel versus-panel duel-panel"><div class="panel-head"><h2>' + L('Função × função') + tip(L('Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.')) + '</h2>'
       + '<p class="hint">' + L('a primeira linha de cada função diz quem foi melhor · o ícone abre os melhores de cada lado e quem ficou abaixo da média') + '</p></div>'
+      // the reading in one line: where each side was ahead
+      + ((read.ours.length || read.theirs.length || read.even.length) ? '<p class="duel-read">' + [
+        read.ours.length && '<span class="v-ours">' + L('{side} na frente em:', { side: h(US) }) + '</span> ' + read.ours.join(', '),
+        read.theirs.length && '<span class="v-theirs">' + L('{side} na frente em:', { side: THEM }) + '</span> ' + read.theirs.join(', '),
+        read.even.length && '<span class="dim">' + L('Parelho:') + '</span> ' + read.even.join(', '),
+      ].filter(Boolean).join('<i class="dot-sep"></i>') + '</p>' : '')
       + '<table class="versus-table duel-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead>' + blocks.join('') + '</table></div>';
   }
 

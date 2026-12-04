@@ -182,6 +182,8 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .versus-table tr.win-ours .v-ours,.versus-table tr.win-theirs .v-theirs{font-weight:800;font-size:18px}
 .versus-table tr.win-ours .v-ours::before{content:'▲ ';font-size:10px;vertical-align:2px}.versus-table tr.win-theirs .v-theirs::after{content:' ▲';font-size:10px;vertical-align:2px}
 .duel-panel{margin-top:16px}
+.duel-read{margin:2px 0 10px;font-size:14px;color:var(--text-2)}.duel-read .v-ours{color:var(--series-1);font-weight:600}.duel-read .v-theirs{color:var(--series-2);font-weight:600}
+.duel-read .dot-sep{display:inline-block;width:4px;height:4px;margin:0 10px 2px;border-radius:50%;background:var(--text-3)}
 .duel-table .duel-head th{padding:16px 10px 6px;border-bottom:1px solid var(--line);text-align:left;width:auto;white-space:normal}
 .duel-table tbody:first-of-type .duel-head th{padding-top:8px}
 .duel-head th{display:table-cell}
