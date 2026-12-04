@@ -34,10 +34,10 @@ const died = (tick: number, victim: number, victimName: string, victimGuild: str
 
 /** 20 s of both sides trading hits from `t0`, and two of theirs dying at its end. */
 const fight = (t0: number, foes: [number, string][]) => [
-  ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S, 1 + (i % 2), foes[i % foes.length]![0])),
-  ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S + 500, foes[i % foes.length]![0], 1 + (i % 2))),
-  died(t0 + 20 * S, foes[0]![0], foes[0]![1], 'THEIRS', 1, 'Rec'),
-  died(t0 + 21 * S, foes[1]![0], foes[1]![1], 'THEIRS', 2, 'Ally'),
+  ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S, 1 + (i % 2), foes[i % foes.length]?.[0])),
+  ...Array.from({ length: 20 }, (_, i) => hit(t0 + i * S + 500, foes[i % foes.length]?.[0], 1 + (i % 2))),
+  died(t0 + 20 * S, foes[0]?.[0], foes[0]?.[1], 'THEIRS', 1, 'Rec'),
+  died(t0 + 21 * S, foes[1]?.[0], foes[1]?.[1], 'THEIRS', 2, 'Ally'),
 ]
 
 function analyze(events: AlbionEvent[]) {
@@ -52,7 +52,7 @@ function analyze(events: AlbionEvent[]) {
       server: 'srv',
       cluster: '0309',
       start: 0,
-      end: sorted.at(-1)!.tick as number,
+      end: sorted.at(-1)?.tick as number,
       clock: { offset: 1000, samples: 1, jitter: 0 },
       stats: { messages: 0, events: sorted.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
     },
@@ -93,7 +93,7 @@ describe('several fights in one map stay', () => {
     expect(a.players.map((p) => p.name)).not.toContain('Foe3')
     expect(b.players.map((p) => p.name)).toContain('Foe3')
     // the cut is in the quiet stretch: each fight's time holds its own fighting
-    expect(Date.parse(a.end)).toBeLessThan(Date.parse(b.engagements[0]!.start))
+    expect(Date.parse(a.end)).toBeLessThan(Date.parse(b.engagements[0]?.start))
     expect(a.recorders.map((r) => r.name)).toEqual(['Rec'])
   })
 
@@ -110,7 +110,7 @@ describe('several fights in one map stay', () => {
       ]),
     ])
     expect(battles).toHaveLength(1)
-    expect(battles[0]!.key).toBe('srv|0309')
+    expect(battles[0]?.key).toBe('srv|0309')
   })
 
   it('stray blips between two fights fold into them, never fights of their own', () => {
