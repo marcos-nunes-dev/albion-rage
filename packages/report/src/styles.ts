@@ -181,6 +181,17 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .versus-table .v-ours{color:var(--series-1)}.versus-table .v-theirs{color:var(--series-2)}
 .versus-table tr.win-ours .v-ours,.versus-table tr.win-theirs .v-theirs{font-weight:800;font-size:18px}
 .versus-table tr.win-ours .v-ours::before{content:'▲ ';font-size:10px;vertical-align:2px}.versus-table tr.win-theirs .v-theirs::after{content:' ▲';font-size:10px;vertical-align:2px}
+.duel-panel{margin-top:16px}
+.duel-table .duel-head th{padding:16px 10px 6px;border-bottom:1px solid var(--line);text-align:left;width:auto;white-space:normal}
+.duel-table tbody:first-of-type .duel-head th{padding-top:8px}
+.duel-head th{display:table-cell}
+.duel-name{font:700 13px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text)}
+.duel-count{margin-left:10px;font:600 13px var(--font-display);color:var(--text-3)}
+.duel-verdict{display:inline-block;margin:0 10px 0 12px;padding:2px 9px;border-radius:999px;font:600 12px var(--font-body);background:var(--surface-2);color:var(--text-2)}
+.duel-verdict.tone-ours{background:color-mix(in oklch,var(--series-1) 16%,transparent);color:var(--series-1)}
+.duel-verdict.tone-theirs{background:color-mix(in oklch,var(--series-2) 16%,transparent);color:var(--series-2)}
+.duel-head .card-btn{vertical-align:middle}
+.duel-table tbody th.has-tip{font-size:13.5px}
 .vs-bar{display:flex;align-items:center;gap:3px}
 .vb{display:block;height:10px;width:var(--w);min-width:2px;border-radius:3px}
 .vb-ours{background:var(--series-1)}.vb-theirs{background:var(--series-2)}
@@ -495,6 +506,8 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .tc-bar{flex:1;height:4px;border-radius:2px;--c:#8a8d95;background:linear-gradient(90deg,var(--c) var(--w),rgb(255 255 255 / .08) var(--w))}
 .tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
 .tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
+.tc-sub{margin:6px 0 2px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a8d95}
+.tc-val small{font-weight:500;color:#8a8d95;margin-left:1px}
 /* the "who did it" button at the right edge of the first cell: one aligned column in every table */
 .barcell.has-card{cursor:help}
 .with-card{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0}
