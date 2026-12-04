@@ -1,7 +1,7 @@
 // The download page's guide: the Windows warning, then the app step by step with screenshots of the
 // app itself (its preview mode, scripts/build.ts --preview: a simulated session, no real players).
-// The steps are rich text (bold labels of the app's own buttons), so each language has its own copy;
-// the app itself is in Portuguese, so the English copy names its buttons as they read, with a gloss.
+// The steps are rich text (bold labels of the app's own buttons), so each language has its own copy
+// and its own screenshots (/guia/en: the app in English, PT | EN since 0.8.2).
 
 import { type Lang, translator } from '@ang/i18n'
 import type { ReactNode } from 'react'
@@ -128,8 +128,8 @@ const STEPS: Step[] = [
             <b>Gravando</b>: tudo certo. <b>Em outro mapa</b>: não conta na luta atual.
           </li>
           <li>
-            <b>Sem tráfego do jogo</b>: o app não vê o jogo, quase sempre por NoPing, WTFast ou VPN (o ExitLag funciona). <b>Captura não iniciou</b>: falta o Npcap ou a
-            permissão do Windows.
+            <b>Sem tráfego do jogo</b>: o app não vê o jogo, quase sempre por NoPing, WTFast ou VPN (o ExitLag funciona).{' '}
+            <b>Captura não iniciou</b>: falta o Npcap ou a permissão do Windows.
           </li>
           <li>
             <b>App desatualizado</b>: peça para atualizar. <b>Caiu</b>: o app fechou ou perdeu a internet.
@@ -202,26 +202,19 @@ const STEPS: Step[] = [
   },
 ]
 
-/** The app's button labels (Portuguese, as the app shows them) with their English meaning. */
-const B = ({ pt, en }: { pt: string; en: string }) => (
-  <>
-    <b>{pt}</b> ({en})
-  </>
-)
-
 const STEPS_EN: Step[] = [
   {
     title: 'Sign in with Discord',
-    shot: { src: '/guia/login.jpg', w: 2360, h: 960, alt: "The app's start screen with the Sign in with Discord button" },
+    shot: { src: '/guia/en/login.jpg', w: 2276, h: 752, alt: "The app's start screen with the Sign in with Discord button" },
     body: (
       <>
         <p>
-          The first time, click <B pt="Entrar com Discord" en="Sign in with Discord" />. It's a one-time step: it lets you open sessions,
-          join them and upload your recordings.
+          The first time, click <b>Sign in with Discord</b>. It's a one-time step: it lets you open sessions, join them and upload your
+          recordings.
         </p>
         <p>
           The app records without signing in too, but the recordings stay on your PC until you join a session. In the sidebar,{' '}
-          <B pt="Gravações" en="Recordings" /> shows what was saved.
+          <b>Recordings</b> shows what was saved.
         </p>
       </>
     ),
@@ -229,8 +222,8 @@ const STEPS_EN: Step[] = [
   {
     title: 'Open the session (caller)',
     shot: {
-      src: '/guia/abrir.jpg',
-      w: 1444,
+      src: '/guia/en/abrir.jpg',
+      w: 1284,
       h: 1286,
       alt: 'The Open session form: comp, I am the caller of this fight, drop signal and passwords',
     },
@@ -243,23 +236,24 @@ const STEPS_EN: Step[] = [
             <dd>
               Tells which weapons play which role (pierce, perma, engage…), the drop order and the defensive reactions. The analysis uses it
               to tell whether each drop went out in the right order and who could have dropped but didn't. Without a comp of your own, use{' '}
-              <b>ZvZ genérica</b> (generic ZvZ): it already knows the ZvZ weapons and items and finds the drops of any comp. Under{' '}
-              <b>Comps</b> you create your own, edit a template or import the file another caller sent you.
+              <b>ZvZ genérica</b> (the generic ZvZ comp; templates keep their Portuguese names): it already knows the ZvZ weapons and items
+              and finds the drops of any comp. Under <b>Comps</b> you create your own, edit a template or import the file another caller
+              sent you.
             </dd>
           </div>
           <div>
-            <dt>Sou o caller desta luta (I am the caller of this fight)</dt>
+            <dt>I am the caller of this fight</dt>
             <dd>Tick it if you are the one calling the drops. If not, see the next step.</dd>
           </div>
           <div>
-            <dt>Seu sinal de drop (your drop signal)</dt>
+            <dt>Your drop signal</dt>
             <dd>
               A skill (on any weapon) or a key you press when you call. Every time you use it, the app marks a <b>likely drop</b>: it helps
               the analysis find the right drops, but it doesn't show in the report. The key works even with Discord muted.
             </dd>
           </div>
           <div>
-            <dt>Senhas (passwords, optional)</dt>
+            <dt>Passwords (optional)</dt>
             <dd>
               The <b>session password</b> is asked to join the session and to see the full report on the site; empty, the session is open.
               The <b>caller password</b> also unlocks the report and lets you remove it from the site later.
@@ -271,44 +265,41 @@ const STEPS_EN: Step[] = [
   },
   {
     title: "You're not the one calling?",
-    shot: { src: '/guia/abrir-sem-caller.jpg', w: 1444, h: 700, alt: 'Open session with I am the caller of this fight unticked' },
+    shot: { src: '/guia/en/abrir-sem-caller.jpg', w: 1284, h: 700, alt: 'Open session with I am the caller of this fight unticked' },
     body: (
       <>
         <p>
-          Untick <B pt="Sou o caller desta luta" en="I am the caller of this fight" />. You open and manage the session, but your skills
-          don't count as calls.
+          Untick <b>I am the caller of this fight</b>. You open and manage the session, but your skills don't count as calls.
         </p>
         <p>
-          Once connected, mark in the recorder list who the <b>Caller</b> is (and who does <b>Defesa</b>, the defense). To hand the session
-          over for good, use <B pt="Passar a sessão" en="Hand over the session" /> on the player's row: they become its manager.
+          Once connected, mark in the recorder list who the <b>Caller</b> is (and who does <b>Defense</b>). To hand the session over for
+          good, use <b>Hand over the session</b> on the player's row: they become its manager.
         </p>
       </>
     ),
   },
   {
     title: 'The open session',
-    shot: { src: '/guia/sessao.jpg', w: 2208, h: 1120, alt: 'An open session: code, buttons, drop signal, close and counters' },
+    shot: { src: '/guia/en/sessao.jpg', w: 2408, h: 1120, alt: 'An open session: code, buttons, drop signal, close and counters' },
     body: (
       <>
         <ul className="guide-list">
           <li>
-            <B pt="Código da sessão" en="Session code" />: players join with it. <B pt="Copiar link" en="Copy link" /> copies the invite to
-            post on Discord; whoever clicks it lands straight in the app. <B pt="Novo código" en="New code" /> changes the code if it leaked
-            (the old one stops working).
+            <b>Session code</b>: players join with it. <b>Copy link</b> copies the invite to post on Discord; whoever clicks it lands
+            straight in the app. <b>New code</b> changes the code if it leaked (the old one stops working).
           </li>
           <li>
-            <B pt="Relatório" en="Report" /> opens this session's report on the site, updated as the recordings arrive.
+            <b>Report</b> opens this session's report on the site, updated as the recordings arrive.
           </li>
           <li>
-            The tags show the other <b>callers</b> and who is on <b>defense</b>. <B pt="Não sou o caller" en="I'm not the caller" /> takes
-            you off the callers without closing the session.
+            The tags show the other <b>callers</b> and who is on <b>defense</b>. <b>I am not the caller</b> takes you off the callers
+            without closing the session.
           </li>
           <li>
-            <B pt="Seu sinal de drop" en="Your drop signal" /> stays here to adjust during the fight;{' '}
-            <B pt="Call registrada" en="Call registered" /> flashes when the app caught your signal.
+            <b>Your drop signal</b> stays here to adjust during the fight; <b>Call registered</b> flashes when the app caught your signal.
           </li>
           <li>
-            The counters show how many are <b>recording in the fight</b> (and on which map), how many <b>have a problem</b> and how many
+            The counters show how many are <b>recording the fight</b> (and on which map), how many <b>with a problem</b> and how many
             players in the fight are <b>without the app</b>. Right below come the tips on what to do.
           </li>
         </ul>
@@ -317,42 +308,41 @@ const STEPS_EN: Step[] = [
   },
   {
     title: "Who's recording",
-    shot: { src: '/guia/gravadores.jpg', w: 2076, h: 1088, alt: 'Recorder list with status, roles and actions' },
+    shot: { src: '/guia/en/gravadores.jpg', w: 2276, h: 1088, alt: 'Recorder list with status, roles and actions' },
     body: (
       <>
         <p>The list shows every player in the session, problems first, with what to ask them to do:</p>
         <ul className="guide-list">
           <li>
-            <B pt="Gravando" en="Recording" />: all good. <B pt="Em outro mapa" en="On another map" />: doesn't count in the current fight.
+            <b>Recording</b>: all good. <b>On another map</b>: doesn't count in the current fight.
           </li>
           <li>
-            <B pt="Sem tráfego do jogo" en="No game traffic" />: the app can't see the game, almost always because of NoPing, WTFast or a VPN (ExitLag works).{' '}
-            <B pt="Captura não iniciou" en="Capture didn't start" />: Npcap or the Windows permission is missing.
+            <b>No game traffic</b>: the app can't see the game, almost always because of NoPing, WTFast or a VPN (ExitLag works).{' '}
+            <b>Capture did not start</b>: Npcap or the Windows permission is missing.
           </li>
           <li>
-            <B pt="App desatualizado" en="App out of date" />: ask them to update. <B pt="Caiu" en="Dropped" />: the app closed or lost its
-            connection.
+            <b>App outdated</b>: ask them to update. <b>Dropped</b>: the app closed or lost its connection.
           </li>
           <li>
-            Under <B pt="Papéis" en="Roles" />, click <b>Caller</b> or <b>Defesa</b> (defense) to mark who calls the drop and who calls the
-            defense. <B pt="Remover" en="Remove" /> takes the player out of the session.
+            Under <b>Roles</b>, click <b>Caller</b> or <b>Defense</b> to mark who calls the drop and who calls the defense. <b>Remove</b>{' '}
+            takes the player out of the session.
           </li>
         </ul>
         <p>
-          Further down, <B pt="Na luta sem o app" en="In the fight without the app" /> lists who was fighting with you and isn't recording,
-          with a button to copy the invite.
+          Further down, <b>In the fight without the app</b> lists who was fighting with you and isn't recording, with a button to copy the
+          invite.
         </p>
       </>
     ),
   },
   {
     title: 'Join a session (player)',
-    shot: { src: '/guia/convite.jpg', w: 1444, h: 628, alt: 'An invite opened in the app with the session code and password' },
+    shot: { src: '/guia/en/convite.jpg', w: 1284, h: 476, alt: 'An invite opened in the app with the session code' },
     body: (
       <>
         <p>
-          Click the link the caller sent: the app opens with the code filled in. Or paste the code (or the link) into{' '}
-          <B pt="Entrar numa sessão" en="Join a session" /> on the start screen.
+          Click the link the caller sent: the app opens with the code filled in. Or paste the code (or the link) into <b>Join a session</b>{' '}
+          on the start screen.
         </p>
         <p>
           If the session has a password, the app asks for the <b>session password</b>. After that, just play: your recordings upload on
@@ -363,7 +353,7 @@ const STEPS_EN: Step[] = [
   },
   {
     title: 'Inside the session (player)',
-    shot: { src: '/guia/membro.jpg', w: 2208, h: 880, alt: "The player's view inside the session: role, signals and buttons" },
+    shot: { src: '/guia/en/membro.jpg', w: 2408, h: 880, alt: "The player's view inside the session: role, signals and buttons" },
     body: (
       <>
         <ul className="guide-list">
@@ -371,16 +361,15 @@ const STEPS_EN: Step[] = [
             The top shows whose session it is, <b>your role</b> and who the callers and the defense are.
           </li>
           <li>
-            If the caller marked you as <b>Caller</b>, your drop signal shows up. If they marked you as <b>Defesa</b> (defense), the{' '}
+            If the caller marked you as <b>Caller</b>, your drop signal shows up. If they marked you as <b>Defense</b>, the{' '}
             <b>defense signal</b> shows up: the skill of your reaction (e.g. Demon Armor on the chest) or a key, so the app marks the moment
             of the defense.
           </li>
           <li>
-            <B pt="Abrir relatório" en="Open report" /> takes you to the session's report on the site.{' '}
-            <B pt="Sair da sessão" en="Leave the session" /> stops sending your recordings to it.
+            <b>Open report</b> takes you to the session's report on the site. <b>Leave the session</b> stops sending your recordings to it.
           </li>
           <li>
-            <B pt="Você" en="You" /> shows the character, guild and map the app sees: if it's wrong, change maps so it updates.
+            <b>You</b> shows the character, guild and map the app sees: if it's wrong, change maps so it updates.
           </li>
         </ul>
       </>
@@ -388,17 +377,15 @@ const STEPS_EN: Step[] = [
   },
   {
     title: 'Close the session',
-    shot: { src: '/guia/encerrar.jpg', w: 1022, h: 362, alt: 'The Close card with the Close session and Remove from site buttons' },
+    shot: { src: '/guia/en/encerrar.jpg', w: 1122, h: 362, alt: 'The End card with the End session and Delete from the site buttons' },
     body: (
       <>
         <p>
-          At the end of the night, the caller clicks <B pt="Encerrar sessão" en="Close session" />: it stops receiving recordings and the
-          report stays on the site.
+          At the end of the night, the caller clicks <b>End session</b>: it stops receiving recordings and the report stays on the site.
         </p>
         <p>
-          <B pt="Excluir do site" en="Remove from site" /> takes the session off the site for everyone (the data is kept). The buttons ask
-          for confirmation: click <B pt="Confirmar?" en="Confirm?" /> again. A player who just wants to leave uses{' '}
-          <B pt="Sair da sessão" en="Leave the session" />.
+          <b>Delete from the site</b> takes the session off the site for everyone (the data is kept). The buttons ask for confirmation:
+          click <b>Confirm?</b> again. A player who just wants to leave uses <b>Leave the session</b>.
         </p>
       </>
     ),
