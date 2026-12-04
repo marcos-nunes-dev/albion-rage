@@ -36,7 +36,7 @@ export function shouldClaimCaller(session: SessionInfo, me: string | null, prese
 
 // --- roster ------------------------------------------------------------------------------------
 
-export type RowStatus = 'recording' | 'otherMap' | 'outOfGame' | 'noTraffic' | 'noCapture' | 'outdated' | 'dropped'
+export type RowStatus = 'recording' | 'noMap' | 'otherMap' | 'outOfGame' | 'noTraffic' | 'noCapture' | 'outdated' | 'dropped'
 
 export interface RosterRow {
   clientId: string
@@ -75,10 +75,20 @@ export interface Roster {
   suggestions: string[]
 }
 
-const SEVERITY: Record<RowStatus, number> = { dropped: 4, noTraffic: 4, noCapture: 4, outdated: 3, outOfGame: 2, otherMap: 1, recording: 0 }
+const SEVERITY: Record<RowStatus, number> = {
+  dropped: 4,
+  noTraffic: 4,
+  noCapture: 4,
+  outdated: 3,
+  outOfGame: 2,
+  otherMap: 1,
+  noMap: 1,
+  recording: 0,
+}
 
 export const ROW_LABEL: Record<RowStatus, string> = {
   recording: 'Gravando',
+  noMap: 'Gravando, sem saber o mapa',
   otherMap: 'Em outro mapa',
   outOfGame: 'App aberto, fora do jogo',
   noTraffic: 'Sem tráfego do jogo',
@@ -91,6 +101,8 @@ export const ROLE_LABEL: Record<Role, string> = { caller: 'Dono da sessão', sub
 
 const ACTION: Record<RowStatus, string> = {
   recording: '',
+  // the app opened inside the map: it records (the site joins the fight by the players), only the map is unknown
+  noMap: 'Abriu o app já dentro do mapa: grava normalmente, mas peça para trocar de mapa uma vez.',
   otherMap: 'Está em outro mapa: não conta na luta atual.',
   outOfGame: 'Peça para entrar no jogo.',
   noTraffic: 'O app não vê o jogo: peça para desligar NoPing, WTFast ou VPN.',
@@ -132,6 +144,8 @@ export function buildRoster(
     if (!current || isStale(current, now)) status = 'dropped'
     else if (p.status !== 'recording') status = p.status
     else if (reference && p.gameDataVersion !== reference) status = 'outdated'
+    // recording with no map known is not "elsewhere": it is in the fight, it only does not know where
+    else if (!p.cluster) status = 'noMap'
     else if (fightCluster && p.cluster !== fightCluster) status = 'otherMap'
     else status = 'recording'
     return {
@@ -159,11 +173,12 @@ export function buildRoster(
       b.severity - a.severity || Number(b.roles.length > 0) - Number(a.roles.length > 0) || a.character.localeCompare(b.character, 'pt-BR'),
   )
 
-  const recordingRows = rows.filter((r) => r.status === 'recording')
+  // recording without knowing the map is recording the fight all the same
+  const recordingRows = rows.filter((r) => r.status === 'recording' || r.status === 'noMap')
   const withApp = new Set(all.flatMap((p) => (p.character ? [p.character] : [])))
   const seen = new Set<string>()
   for (const p of all) {
-    if (live.has(p.clientId) && p.status === 'recording' && (!fightCluster || p.cluster === fightCluster))
+    if (live.has(p.clientId) && p.status === 'recording' && (!fightCluster || !p.cluster || p.cluster === fightCluster))
       for (const n of p.seen) seen.add(n)
   }
   // Players without the app: those in the fight, plus role holders out of view (to take a role back).

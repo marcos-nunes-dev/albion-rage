@@ -246,7 +246,8 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
       id: 'traffic',
       title: 'Tráfego do jogo',
       status: 'ok',
-      summary: `O app está vendo o jogo (${plural(cap.packets, 'pacote', 'pacotes').replace(/^(\d+)/, (n) => Number(n).toLocaleString('pt-BR'))}).`,
+      // no packet count: a six-digit number reads as the app filling the disk
+      summary: 'O app está vendo o jogo e recebendo os dados da luta.',
       detail: [],
     })
   } else if (cap.status === 'outdated') {

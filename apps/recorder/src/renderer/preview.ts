@@ -163,8 +163,9 @@ const state = (): AppState => {
         : { status: 'recording', helper: 'capturing', error: null, character: { name: me, guild: 'SLICED', alliance: 'ALIANCA' } }),
       iface: 'Ethernet',
       packets: 184_302,
-      cluster: '0309',
-      clusterName: 'Widemoor Shore',
+      // ?map=none: an app opened inside the map (the character known, the map not)
+      cluster: new URLSearchParams(location.search).get('map') === 'none' ? null : '0309',
+      clusterName: new URLSearchParams(location.search).get('map') === 'none' ? null : 'Widemoor Shore',
       folder: 'C:\\Users\\voce\\Documents\\Albion Rage\\2026-11-27',
       savedSegments: 0,
       keyHook: true,

@@ -51,6 +51,22 @@ function signIn({ s }: Ctx): string {
 const CHAR_PENDING =
   'O app abriu com o jogo já rodando e ainda não sabe qual é o seu personagem. Troque de mapa (passe por um portal, entre numa casa ou ilha) ou relogue o personagem e o botão libera.'
 
+/** The character known (a past run, a log-in) but not the map: the game says the map only on entering one. */
+const MAP_PENDING =
+  'O app abriu com você já dentro do mapa: está gravando, mas não sabe em qual mapa está. Troque de mapa uma vez (passe por um portal, entre numa casa ou ilha) para o relatório mostrar o mapa. O que já foi gravado não se perde: o site junta essa luta com a dos outros que gravaram.'
+
+/**
+ * Whether the game's packets are still coming: a live dot, not their count (a six-digit number read as the
+ * app filling the disk, 2026-12-04). Packets seen growing in the last few seconds = receiving.
+ */
+const flow = { count: 0, at: 0 }
+function gameLink(packets: number): string {
+  if (packets > flow.count) flow.at = Date.now()
+  flow.count = packets
+  if (!packets) return '<span class="muted">aguardando o jogo</span>'
+  return Date.now() - flow.at < 8000 ? '<span class="link-live"><i class="pulse"></i>recebendo</span>' : '<span class="muted">parado</span>'
+}
+
 export function youCard({ s }: Ctx): string {
   const cap = s.capture
   const st = CAPTURE_STATUS[cap.status] ?? { label: cap.status, hint: '', tone: 'warn' as const }
@@ -58,16 +74,25 @@ export function youCard({ s }: Ctx): string {
   const note =
     st.hint ||
     (!who && cap.status === 'recording' ? CHAR_PENDING : '') ||
+    (who && cap.status === 'recording' && !cap.cluster ? MAP_PENDING : '') ||
     (cap.helper === 'searching' ? 'Procurando o tráfego do jogo nas placas de rede…' : '')
   return card(
     `<div class="you-name">${who ? esc(who.name) : '<span class="muted">personagem não detectado</span>'}</div>
     ${facts([
       ['Guilda', who?.guild ? esc(who.guild) : '—'],
       ['Aliança', who?.alliance ? esc(who.alliance) : '—'],
-      ['Mapa', cap.cluster ? esc(cap.clusterName ?? cap.cluster) : '—'],
-      ['Pacotes', cap.packets.toLocaleString('pt-BR')],
+      // the map unknown while recording: the word a player sees without reading the note below
+      [
+        'Mapa',
+        cap.cluster
+          ? esc(cap.clusterName ?? cap.cluster)
+          : who && cap.status === 'recording'
+            ? '<b class="text-warn">ATENÇÃO: troque de mapa</b>'
+            : '—',
+      ],
+      ['Jogo', gameLink(cap.packets)],
     ])}
-    ${when(note, () => hint(esc(note), cap.status === 'recording' && who ? 'muted' : 'warn'))}
+    ${when(note, () => hint(esc(note), cap.status === 'recording' && who && cap.cluster ? 'muted' : 'warn'))}
     ${when(cap.error && cap.status !== 'recording', () => hint(esc(cap.error), 'bad'))}
     ${when(['noCapture', 'noTraffic', 'outdated'].includes(cap.status), () => `<div class="actions">${button({ act: 'checkup-open', label: 'Abrir diagnóstico', icon: 'pulse', variant: 'primary', small: true })}</div>`)}`,
     { cls: 'you', eyebrow: 'Você' },
