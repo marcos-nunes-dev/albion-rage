@@ -92,7 +92,11 @@ async function main() {
       'manutenção',
       HOUSEKEEPING_MS,
       async () => {
-        const orphans = await unlistOrphans(db)
+        // a failed read unlists nothing and does not hold back the rest of the housekeeping
+        const orphans = await unlistOrphans(db).catch((e: Error) => {
+          console.error(`órfãs: ${e.message}`)
+          return 0
+        })
         if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
         const purged = await purgeRecordings(db)
         if (purged) {
@@ -102,7 +106,8 @@ async function main() {
         const refreshed = await refreshAfterDeletes(db)
         if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
         // sessions left open (caller crashed or forgot) close after 12 h quiet
-        const { data: closed } = await db.rpc('close_stale_sessions')
+        const { data: closed, error: closeError } = await db.rpc('close_stale_sessions')
+        if (closeError) console.error(`sessões esquecidas: ${closeError.message}`)
         if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
       },
     ],

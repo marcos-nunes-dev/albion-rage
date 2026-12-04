@@ -288,17 +288,39 @@ export function battleSummary(
   }
 }
 
-/** Listed battles that no session points at (left behind by older analyses): out of the list. */
-export async function unlistOrphans(db: SupabaseClient): Promise<number> {
+/**
+ * Listed battles that no session points at (left behind by older analyses): out of the list. In
+ * chunks: a read capped at 1000 links once took the battles past the cap for orphans and unlisted
+ * them. A failed read unlists nothing.
+ */
+export async function unlistOrphans(db: SupabaseClient, chunk = 50): Promise<number> {
   const since = new Date(Date.now() - 30 * 24 * 3600_000).toISOString()
-  const { data: listed } = await db.from('battles').select('id').eq('listed', true).gte('start_at', since).limit(1000)
-  const ids = (listed ?? []).map((b) => b.id as string)
-  if (!ids.length) return 0
-  const { data: links } = await db.from('battle_sessions').select('battle_id').in('battle_id', ids)
-  const linked = new Set((links ?? []).map((l) => l.battle_id as string))
-  const orphans = ids.filter((id) => !linked.has(id))
-  if (orphans.length) await db.from('battles').update({ listed: false }).in('id', orphans)
-  return orphans.length
+  let orphaned = 0
+  for (let from = 0; ; from += chunk) {
+    const { data: listed, error } = await db
+      .from('battles')
+      .select('id')
+      .eq('listed', true)
+      .gte('start_at', since)
+      .order('id')
+      .range(from, from + chunk - 1)
+    if (error) throw new Error(error.message)
+    const ids = (listed ?? []).map((b) => b.id as string)
+    if (!ids.length) break
+    const { data: links, error: linkError } = await db.from('battle_sessions').select('battle_id').in('battle_id', ids)
+    if (linkError) throw new Error(linkError.message)
+    const linked = new Set((links ?? []).map((l) => l.battle_id as string))
+    const orphans = ids.filter((id) => !linked.has(id))
+    if (orphans.length) {
+      const { error: updateError } = await db.from('battles').update({ listed: false }).in('id', orphans)
+      if (updateError) throw new Error(updateError.message)
+      orphaned += orphans.length
+      // the next page shifts by those taken out of the list
+      from -= orphans.length
+    }
+    if (ids.length < chunk) break
+  }
+  return orphaned
 }
 
 /** Battles that still show a session deleted (on the site) since their last refresh: refresh them. */

@@ -6,14 +6,14 @@
 // recording. A side nobody recorded gets none (only what others saw of it). Protected sessions stay out
 // (their data is behind a password); deleted ones too.
 
-import type { RecordingSegment } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, sessionComp, storedSessionReport } from './analyze'
-import { battleFights, type FightLine, fightLine, refreshSummary } from './battles'
+import { battleFights, type FightLine, fightLine, fightRange, refreshSummary } from './battles'
 import { compFor } from './comps'
+import { isTransient } from './errors'
 import { tracked } from './ops'
 
 interface LinkedSession {
@@ -56,27 +56,6 @@ export function groupBySide<T>(items: { item: T; side: Set<string> }[]): { items
     groups.push(merged)
   }
   return groups.sort((a, b) => b.items.length - a.items.length)
-}
-
-/**
- * The same player's recording of the same moment can come through two sessions (joined both): keep one
- * copy per recorder and stretch of time (the longest), or every hit they saw would count twice.
- */
-export function onePerRecorder(segments: RecordingSegment[]): RecordingSegment[] {
-  const kept: RecordingSegment[] = []
-  for (const s of [...segments].sort((a, b) => b.events.length - a.events.length)) {
-    const name = s.meta.recorder?.name ?? null
-    const overlaps = kept.some(
-      (k) =>
-        name != null &&
-        k.meta.recorder?.name === name &&
-        k.meta.cluster === s.meta.cluster &&
-        k.meta.start <= s.meta.end &&
-        s.meta.start <= k.meta.end,
-    )
-    if (!overlaps) kept.push(s)
-  }
-  return kept
 }
 
 const byName = <T extends { name: string }>(lists: T[][]) => [...new Map(lists.flat().map((x) => [x.name, x])).values()]
@@ -161,9 +140,16 @@ export async function buildBattleReport(
   const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, error: null }
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
   let mainFight: BattleReport['battles'][number] | null = null
+  // When the report was made, for claim_battle_rebuild (a session's generated_at > report_at takes the
+  // battle again): the newest analysis among the sessions it read (below), not the time it ended. An
+  // upload analyzed while the rebuild runs is newer than that, so the battle is rebuilt again; stamping
+  // the end lost it for good (2026-12-04 review), and an earlier time rebuilt the same battle forever.
+  let startedAt = new Date().toISOString()
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
-    const { data: battle } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
+    const { data: battle, error: battleError } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
+    // without it, every fight would fall outside the battle's span and an empty report would be saved
+    if (battleError || !battle) throw new Error(battleError?.message ?? 'batalha não encontrada')
     const { data: links, error } = await db
       .from('battle_sessions')
       .select(
@@ -200,6 +186,20 @@ export async function buildBattleReport(
         },
       ]
     })
+    // every session linked to it (protected and deleted too: claim_battle_rebuild looks at them all), its
+    // newest analysis or deletion: what this report has seen
+    const linked = (links ?? []).map((l) => l.sessions as unknown as { id: string; deleted_at: string | null })
+    const { data: analyzed, error: analyzedError } = await db
+      .from('reports')
+      .select('generated_at')
+      .in(
+        'session_id',
+        linked.map((x) => x.id),
+      )
+    if (analyzedError) throw new Error(analyzedError.message)
+    const seen = [...(analyzed ?? []).map((r) => r.generated_at as string | null), ...linked.map((x) => x.deleted_at)]
+    const newest = seen.reduce<string | null>((max, t) => (t && (!max || Date.parse(t) > Date.parse(max)) ? t : max), null)
+    if (newest) startedAt = newest
     if (!open.length) {
       // only protected/deleted sessions: no public report
       await db
@@ -210,7 +210,7 @@ export async function buildBattleReport(
           sides: [],
           report_error: null,
           report_version: ANALYSIS_VERSION,
-          report_at: new Date().toISOString(),
+          report_at: startedAt,
           attempts: 0,
         })
         .eq('id', battleId)
@@ -223,9 +223,11 @@ export async function buildBattleReport(
     if (only && Number.isInteger(only.index)) {
       const own = await storedSessionReport(db, only.id)
       const fight = own?.report?.battles[only.index]
-      if (own?.report && fight && own.analysis_version === ANALYSIS_VERSION) {
+      // the session analyzed again after this battle was linked: its fights may be in another order,
+      // so the copy takes the fight only when it is this battle's (its map, inside its span)
+      if (own?.report && fight && own.analysis_version === ANALYSIS_VERSION && sameFight(fight, battle)) {
         await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
-        await markSaved(db, battleId, [])
+        await markSaved(db, battleId, [], startedAt)
         outcome.sessions = 1
         outcome.recordings = only.recordings
         outcome.copied = true
@@ -239,13 +241,16 @@ export async function buildBattleReport(
     // calls mark the engages to defend), "ours" being that side. Sides = sessions grouped by the
     // alliances/guilds they fought for. The default side is the one recorded by the most distinct accounts
     // (one person opening several sessions counts once); ties: more sessions, then the one that opened first.
-    const { data: uploaders } = await db
+    // who recorded: the accounts of each side (only the columns needed; the read checked, never "nobody")
+    const { data: uploaders, error: uploadersError } = await db
       .from('recordings')
       .select('session_id, user_id')
       .in(
         'session_id',
         open.map((x) => x.id),
       )
+      .limit(10_000)
+    if (uploadersError) throw new Error(uploadersError.message)
     const accountsOf = (items: LinkedSession[]) =>
       new Set((uploaders ?? []).filter((u) => items.some((i) => i.id === u.session_id)).map((u) => u.user_id as string)).size
     const byWeight = (a: Group, b: Group) =>
@@ -351,16 +356,16 @@ export async function buildBattleReport(
     }
     outcome.sessions = open.length
     outcome.sides = sides.length
-    await markSaved(db, battleId, sides.length > 1 ? sides : [])
+    await markSaved(db, battleId, sides.length > 1 ? sides : [], startedAt)
     // the list's line from the battle's own report (the sessions together), as its page shows it
     if (mainFight) await refreshSummary(db, battleId, fightLine(mainFight))
   } catch (error) {
     outcome.error = (error as Error).message
-    const transient = /^download |fetch failed|network|timeout|ECONN/i.test(outcome.error)
+    const transient = isTransient(outcome.error)
     if (!transient)
       await db
         .from('battles')
-        .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: new Date().toISOString(), attempts: 0 })
+        .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: startedAt, attempts: 0 })
         .eq('id', battleId)
   } finally {
     await db.from('battles').update({ claimed_until: null }).eq('id', battleId)
@@ -368,11 +373,22 @@ export async function buildBattleReport(
   return outcome
 }
 
+/** A session's fight is this battle's: same map (or one unknown) and overlapping its span, 2 min of margin. */
+export function sameFight(
+  fight: BattleReport['battles'][number],
+  battle: { cluster: string | null; start_at: string; end_at: string },
+): boolean {
+  if (fight.cluster != null && battle.cluster != null && fight.cluster !== battle.cluster) return false
+  const { start, end } = fightRange(fight)
+  const margin = 120_000
+  return Date.parse(start) <= Date.parse(battle.end_at) + margin && Date.parse(end) >= Date.parse(battle.start_at) - margin
+}
+
 /** A side's report beside the battle's (reports/battles/<id>.side-<key>.json.gz). */
 export const sideFile = (battleId: string, key: string) => `${battleId}.side-${key}`
 
 /** The battle row once its reports are written (a failed write throws: retried, never taken as done). */
-async function markSaved(db: SupabaseClient, battleId: string, sides: BattleSide[]): Promise<void> {
+async function markSaved(db: SupabaseClient, battleId: string, sides: BattleSide[], reportAt: string): Promise<void> {
   // the reports are in storage, gzipped; the row keeps what the site and the queues check
   const { error } = await db
     .from('battles')
@@ -382,7 +398,7 @@ async function markSaved(db: SupabaseClient, battleId: string, sides: BattleSide
       sides,
       report_error: null,
       report_version: ANALYSIS_VERSION,
-      report_at: new Date().toISOString(),
+      report_at: reportAt,
       attempts: 0,
     })
     .eq('id', battleId)

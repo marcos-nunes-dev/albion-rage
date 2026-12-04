@@ -129,7 +129,13 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(battle?.summary.players).toBeGreaterThanOrEqual(10)
     expect(battle?.search).toContain('sliced')
 
-    // one report for the battle: A and B analyzed together (C is protected and stays out)
+    // one report for the battle: A and B analyzed together (C is protected and stays out). The same
+    // synthetic fight lands in the same battle on every run of the local database: made fresh again, or
+    // a battle created days ago is past the rebuild's freeze (24 h) and never rebuilt
+    await db
+      .from('battles')
+      .update({ created_at: new Date().toISOString(), report_version: null, attempts: 0, claimed_until: null })
+      .eq('id', [...battles][0] as string)
     const rebuilt = await rebuildBattles(db, gd, loadComps(), [...battles])
     expect(rebuilt.find((r) => r.battleId === [...battles][0])).toMatchObject({ error: null })
     const { data: row } = await db
