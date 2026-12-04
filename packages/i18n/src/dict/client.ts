@@ -767,34 +767,20 @@ export const CLIENT: Record<string, string> = {
   'Função × função': 'Role × role',
   'Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
     "Each of our roles against the same role on their side, by weapon: per minute in combat (the stretches in which the player dealt, took, healed or crowd-controlled), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
-  'a primeira linha de cada função diz quem foi melhor · o ícone abre os melhores de cada lado e quem ficou abaixo da média':
-    "each role's first line says who did better · the icon opens each side's best and who fell below the average",
-  'Cura por min em combate': 'Healing per min in combat',
   'Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.':
     'Share of the healing that landed on players already full. Normally high in a big fight with area heals: context, not a score.',
   'Mortes por curador': 'Deaths per healer',
   'Média de mortes por jogador da função.': 'Average deaths per player of the role.',
-  'CC por min em combate': 'CC per min in combat',
-  'Dano segurado por min': 'Damage held per min',
   'Mortes por tanque': 'Deaths per tank',
   'Dano por min em combate': 'Damage per min in combat',
   'Dano em jogadores do outro lado por minuto em combate.': "Damage to the other side's players per minute in combat.",
   'Mortes por suporte': 'Deaths per support',
   'Mortes por DPS': 'Deaths per DPS',
   Curadores: 'Healers',
-  'média {v}/min': 'average {v}/min',
-  Melhores: 'Best',
-  'ninguém com 30 s ou mais em combate': 'nobody with 30 s or more in combat',
-  'Abaixo da média do lado': "Below the side's average",
-  '{n} perto da média': '{n} near the average',
-  '{n} com menos de 30 s em combate (fora da lista)': '{n} with under 30 s in combat (not listed)',
   'sem rival do outro lado': 'none on the other side',
   'dano nosso fora da visão: sem vencedor': 'our damage out of view: no winner',
   parelho: 'even',
   'vantagem: {side} (+{p}%)': 'edge: {side} (+{p}%)',
-  'Por {m}, só quem ficou 30 s ou mais em combate (o tempo à direita). Abaixo da média: menos de 70% da média do próprio lado.':
-    "By {m}, only who spent 30 s or more in combat (the time on the right). Below the average: under 70% of their own side's average.",
-  'Ver os melhores e quem ficou abaixo da média': 'See the best and who fell below the average',
   'Cura devolvida': 'Healing returned',
   'A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
     "The healers' healing divided by all the damage their own side took, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
@@ -828,4 +814,15 @@ export const CLIENT: Record<string, string> = {
     'Negative effects removed from their own allies by the whole side (supports, healers and anyone else who cleansed), in the stretch.',
   '{side} na frente em:': '{side} ahead in:',
   'Parelho:': 'Even:',
+  'tempo em combate': 'time in combat',
+  'média {v}': 'average {v}',
+  'Ver os jogadores nesta métrica': 'See the players on this line',
+  'a primeira linha de cada função diz quem foi melhor · o ícone de cada linha abre os jogadores de cada lado nela':
+    "each role's first line says who did better · the icon on each line opens each side's players on it",
+  'Todos da função, quem mais morreu primeiro.': 'Everyone in the role, who died the most first.',
+  'O lado inteiro, quem mais apanhou primeiro: quem foi focado.': 'The whole side, who was hit the most first: who was focused.',
+  'Todos da função, do maior para o menor.': 'Everyone in the role, highest first.',
+  'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.':
+    "Everyone in the role, best first. Green: the best 3. Yellow: under 70% of their own side's average per player.",
+  'Em cinza, no fim: menos de 30 s em combate (a taxa diz pouco).': 'Greyed, at the end: under 30 s in combat (the rate says little).',
 }

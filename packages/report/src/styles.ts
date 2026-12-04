@@ -508,6 +508,8 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .tc-bar{flex:1;height:4px;border-radius:2px;--c:#8a8d95;background:linear-gradient(90deg,var(--c) var(--w),rgb(255 255 255 / .08) var(--w))}
 .tc-bar.tc-ours{--c:var(--series-1)}.tc-bar.tc-theirs{--c:var(--series-2)}
 .tc-empty,.tc-more{margin:2px 0 0;font-size:11.5px;color:#8a8d95}
+.tc-list{max-height:200px;overflow-y:auto;overscroll-behavior:contain;margin-right:-6px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgb(255 255 255 / .2) transparent}
+.tc-row.tc-best .tc-val{color:var(--good)}.tc-row.tc-low .tc-val{color:var(--warn)}.tc-row.tc-brief{opacity:.5}
 .tc-sub{margin:6px 0 2px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a8d95}
 .tc-val small{font-weight:500;color:#8a8d95;margin-left:1px}
 /* the "who did it" button at the right edge of the first cell: one aligned column in every table */
