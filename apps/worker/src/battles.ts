@@ -27,17 +27,20 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
   const mine = [...new Set((before ?? []).map((r) => r.battle_id as string))]
   for (const [index, b] of report.battles.entries()) {
     if (!isRealBattle(b)) continue
-    // Same map, overlapping time (2 min apart at most), and the same server when both are known (a part
-    // saved mid-map may lack it); the battle this session was already in comes first, so reanalyzing
-    // never makes a new one. Found or created in the database under a lock per map: two workers linking
+    // Overlapping fighting (2 min apart at most), the same server when both are known (a part saved
+    // mid-map may lack it), and the same map, or 5+ of the same players when one side does not know its
+    // map (an app opened inside the map never learns it); the battle this session was already in comes
+    // first, so reanalyzing never makes a new one. Found or created in the database under a lock per map: two workers linking
     // two sessions of the same fight at once still make one battle.
+    // the fighting, not the whole stay in the map: two fights in one map (an hour apart, or 10 min) are two battles
+    const range = fightRange(b)
     const { data: battleId, error } = await db.rpc('link_fight', {
       p_session: sessionId,
       p_index: index,
       p_server: b.server,
       p_cluster: b.cluster,
-      p_start: b.start,
-      p_end: b.end,
+      p_start: range.start,
+      p_end: range.end,
       p_fight: fightLine(b),
       p_prefer: mine,
     })
@@ -62,8 +65,22 @@ export async function linkBattles(db: SupabaseClient, sessionId: string, report:
   return touched
 }
 
+/**
+ * When the fight was: from its first engagement to its last (deaths are inside them). A battle's start
+ * and end are the recorders' whole stay in the map, which may hold a fight 10 min before this one:
+ * linking by the stay put a fight of 00:48 into the battle of 00:34 (2026-12-04).
+ */
+export function fightRange(b: BattleReport['battles'][number]): { start: string; end: string } {
+  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
+  if (!times.length) return { start: b.start, end: b.end }
+  return { start: new Date(Math.min(...times)).toISOString(), end: new Date(Math.max(...times)).toISOString() }
+}
+
 /** What the worker needs of a session's fight: who was there, who died, how long, how many phases. */
 export interface FightLine {
+  /** The fighting (fightRange): the battle's span is rebuilt from its sessions' lines. */
+  start?: string
+  end?: string
   durationSeconds: number
   phases: number
   players: { name: string; guild: string; alliance: string; friendly: boolean; kills: number; deaths: number }[]
@@ -72,8 +89,11 @@ export interface FightLine {
 
 /** The fight line, stored with the session's link (same fields as the database's battle_fight_line). */
 export function fightLine(b: BattleReport['battles'][number]): FightLine {
+  const range = fightRange(b)
   return {
-    durationSeconds: b.durationSeconds,
+    ...range,
+    // the fighting's length (the list's "how long"), not the recorders' stay in the map
+    durationSeconds: Math.max(1, Math.round((Date.parse(range.end) - Date.parse(range.start)) / 1000)),
     phases: b.engagements.reduce((n, e) => n + e.phases.length, 0),
     players: b.players.map((p) => ({
       name: p.name,
