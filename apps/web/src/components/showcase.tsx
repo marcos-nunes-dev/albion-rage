@@ -8,6 +8,13 @@ import { useEffect, useState } from 'react'
 
 const SHOTS = [
   {
+    src: '/shots/guildas.jpg',
+    w: 2498,
+    h: 1156,
+    title: 'Aliança por aliança',
+    text: 'Quem estava na luta, guilda por guilda: abates, dano, cura e CC. E o nosso lado contra cada aliança ou guilda, separado.',
+  },
+  {
     src: '/shots/ritmo.jpg',
     w: 2658,
     h: 1070,

@@ -12,20 +12,27 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const STEPS: [string, string][] = [
-  ['Instale o Npcap', 'O leitor de rede que o Windows não traz. Use as opções padrão do instalador.'],
   [
     'Instale o Albion Rage',
     'Se o Windows disser "aplicativo não reconhecido": Mais informações → Executar assim mesmo (veja abaixo por quê).',
   ],
+  ['Siga o diagnóstico', 'Na primeira vez o app confere o PC e instala o Npcap, o leitor de rede que o Windows não traz.'],
   ['Entre com o Discord', 'Uma vez só. É com essa conta que você entra nas sessões do caller.'],
-  ['Abra e jogue', 'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga.'],
+  [
+    'Abra antes de entrar no mapa',
+    'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga. Abriu já no mapa? Ele avisa para trocar de mapa uma vez.',
+  ],
 ]
 
 const FEATURES: [string, string][] = [
   ['Captura passiva', 'Só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion.'],
   ['Sessão do caller', 'Um link do caller coloca todo mundo na mesma sessão, com papéis e sinal de drop.'],
   ['Envio automático', 'As gravações sobem no fim de cada luta. Caiu a internet? Elas esperam e sobem depois.'],
-  ['Atualiza sozinho', 'Quando sai uma versão nova, o app avisa e se atualiza com um clique.'],
+  ['Luta esquecida', 'Esqueceu de abrir a sessão? O app guarda os últimos 7 dias no PC: escolha a luta e envie só ela.'],
+  ['Diagnóstico', 'Confere o Npcap, o jogo, ExitLag/VPN e a conta, e diz o que fazer em cada problema.'],
+  ['Aviso de mapa', 'Abriu o app já dentro do mapa da luta? Ele mostra e toca um aviso até você trocar de mapa.'],
+  ['Português e inglês', 'O app inteiro nos dois idiomas, com a troca no menu.'],
+  ['Atualiza sozinho', 'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.'],
 ]
 
 const FAQ: [string, string][] = [
@@ -42,6 +49,18 @@ const FAQ: [string, string][] = [
     'Só os eventos da luta decodificados (dano, cura, skills, mortes) dos trechos em que você estava numa sessão. Nada do seu PC além disso.',
   ],
   ['Preciso deixar aberto o tempo todo?', 'Só enquanto joga. Ele fica quietinho e grava quando há combate; o envio é automático.'],
+  [
+    'Esqueci de abrir a sessão. Perdi a luta?',
+    'Não. O app grava o tempo todo e guarda os últimos 7 dias no seu PC. Em Gravações, Lutas gravadas sem sessão, escolha a luta, marque quem chamou e envie: o relatório sai igual.',
+  ],
+  [
+    'Abri o app com o jogo já no mapa da luta. E agora?',
+    'Ele grava normalmente, mas o jogo só diz o mapa quando você entra nele: troque de mapa uma vez (portal, casa ou ilha) e o aviso some. O que já foi gravado não se perde.',
+  ],
+  [
+    'Por quanto tempo as gravações ficam guardadas?',
+    'No seu PC, 7 dias por padrão (dá para mudar em Gravações). No servidor, 7 dias: nesse prazo uma análise nova refaz o relatório. O relatório fica no site para sempre.',
+  ],
 ]
 
 export default async function Baixar() {
