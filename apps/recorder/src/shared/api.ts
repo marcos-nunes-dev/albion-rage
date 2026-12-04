@@ -1,13 +1,11 @@
 // Contract between the app's main process and its window (exposed as `window.recorder` by preload).
 
-import type { Comp, SlotName } from '@ang/analysis'
+import type { SlotName } from '@ang/analysis'
 import type { UpdateState } from '@ang/server'
 import type { LocalStatus, Role, Roster, SessionInfo } from '@ang/session'
 import type { CheckupProbe } from './checkup'
 
 export interface AppSettings {
-  /** Comp chosen last time (name in the comp library). */
-  comp: string
   /** The caller's drop signal: a skill slot (any weapon) and/or a key. */
   dropSlot: SlotName | null
   dropKey: string | null
@@ -38,13 +36,6 @@ export interface CaptureInfo {
   keyHook: boolean
 }
 
-/** A comp in the library: bundled templates (read-only) and the caller's own (saved on this PC). */
-export interface CompEntry {
-  name: string
-  source: 'template' | 'mine'
-  comp: Comp
-}
-
 export interface SessionView {
   info: SessionInfo
   /** My character (null until the game is detected). */
@@ -72,7 +63,6 @@ export interface AppState {
   update: { state: UpdateState; current: string; progress: number | null; error: string | null }
   capture: CaptureInfo
   settings: AppSettings
-  comps: CompEntry[]
   /** Last drop call / defense mark recorded, for feedback. */
   lastSignal: { at: number; kind: 'attack' | 'defense' } | null
   /** The session whose report the app can open (the current one, or the last one left). */
@@ -86,7 +76,6 @@ export interface AppState {
 }
 
 export interface OpenSessionRequest {
-  comp: string
   /** Off: I run the session but someone else calls the fight (my skill/key are not drop calls). */
   iAmCaller: boolean
   dropSlot: SlotName | null
@@ -95,14 +84,6 @@ export interface OpenSessionRequest {
   sessionPassword: string
   /** Optional: also unlocks the report and lets the caller delete it from the site. */
   callerPassword: string
-}
-
-export interface WeaponOption {
-  base: string
-  /** Name in the Brazilian client ("Quebra-reino"). */
-  name: string
-  /** English name ("Realmbreaker"): many players know the weapons by it. */
-  en: string
 }
 
 /** A fight found in this PC's recordings made without a session (main/past-fights.ts). */
@@ -128,7 +109,6 @@ export interface PastFight {
 /** Sending a fight recorded without a session: a session is opened for its window, after the fact. */
 export interface SendPastFightRequest {
   fightId: string
-  comp: string
   /** Who called the drops (characters seen in the fight); empty = nobody marked. */
   callers: string[]
   dropSlot: SlotName | null
@@ -156,12 +136,6 @@ export interface RecorderApi {
   setMySignal(role: 'attack' | 'defense', slot: SlotName | null, key: string | null): Promise<void>
   /** Waits for the next key press (to choose a key); null after a few seconds without one. */
   captureKey(): Promise<string | null>
-  saveComp(comp: unknown, previousName?: string): Promise<void>
-  deleteComp(name: string): Promise<void>
-  /** Opens a file dialog; returns the imported comp name. */
-  importComp(): Promise<string | null>
-  exportComp(name: string): Promise<boolean>
-  catalog(): Promise<{ weapons: WeaponOption[]; items: WeaponOption[] }>
   copy(text: string): Promise<void>
   saveNow(): Promise<string[]>
   openFolder(): Promise<void>

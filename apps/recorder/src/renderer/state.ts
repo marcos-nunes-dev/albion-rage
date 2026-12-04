@@ -1,12 +1,11 @@
 // What the window keeps besides the main process' AppState: navigation, drafts, transient feedback.
 
-import type { Comp, SlotName } from '@ang/analysis'
-import type { AppState, PastFight, SessionView, WeaponOption } from '../shared/api'
+import type { SlotName } from '@ang/analysis'
+import type { AppState, PastFight, SessionView } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
 import { t } from '../shared/i18n'
 
 export interface OpenDraft {
-  comp: string
   iAmCaller: boolean
   dropSlot: SlotName | null
   dropKey: string | null
@@ -16,7 +15,6 @@ export interface OpenDraft {
 
 /** Sending a fight recorded without a session (Gravações page). */
 export interface PastDraft {
-  comp: string
   /** Who called the drops; '' = nobody marked. */
   caller: string
   dropSlot: SlotName | null
@@ -49,7 +47,7 @@ export interface CheckupUi {
   blindSince: number | null
 }
 
-export type Page = 'session' | 'comps' | 'recordings'
+export type Page = 'session' | 'recordings'
 
 export interface Ui {
   page: Page
@@ -60,10 +58,6 @@ export interface Ui {
   capturing: string | null
   toast: { text: string; id: number } | null
   error: string | null
-  /** Comp editor: the comp being edited and its saved name (to rename). */
-  compDraft: Comp | null
-  compPrevious: string | null
-  catalog: { weapons: WeaponOption[]; items: WeaponOption[] } | null
   past: PastUi
   checkup: CheckupUi
   /** Space used by the recordings (read when the Gravações page opens and after a clean). */
@@ -78,14 +72,11 @@ export const initialUi = (): Ui => ({
   capturing: null,
   toast: null,
   error: null,
-  compDraft: null,
-  compPrevious: null,
-  catalog: null,
   past: {
     loading: false,
     fights: null,
     open: null,
-    draft: { comp: '', caller: '', dropSlot: 'E', sessionPassword: '' },
+    draft: { caller: '', dropSlot: 'E', sessionPassword: '' },
     sending: false,
     sent: null,
     scannedAt: null,

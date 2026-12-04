@@ -2,7 +2,7 @@
 // joined by link, its roles, uploads) + update check + key listener, folded into one AppState.
 
 import { basename } from 'node:path'
-import { AUTO_COMP, SLOTS, type SlotName } from '@ang/analysis'
+import { AUTO_COMP, type Comp, SLOTS, type SlotName } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import {
   callerHeartbeat,
@@ -36,7 +36,6 @@ import {
 import type { AppSettings, AppState, CaptureInfo, HelperState, OpenSessionRequest, PastFight, SendPastFightRequest } from '../shared/api'
 import { t } from '../shared/i18n'
 import { CaptureHelper, isGameRunning } from './capture'
-import type { CompLibrary } from './comps'
 import type { KeyListener } from './keys'
 import type { AppOps } from './ops'
 import { type PastFight as FoundFight, readSegmentFile, scanPastFights } from './past-fights'
@@ -65,7 +64,8 @@ export interface ControllerOptions {
   /** Presence transport over the signed-in link (the server's session_presence table). */
   transport(link: ServerLink): SessionTransport
   updates: Updates
-  comps: CompLibrary
+  /** The automatic comp, sent with every session opened here (null: the site uses its own). */
+  comp: Comp | null
   /** Public site: session links are `<site>/s/<code>`. */
   siteUrl: string
   /** The system's language (app.getLocale): the app's when the player chose none. */
@@ -275,7 +275,6 @@ export class AppController {
       update: { state: u.state, current: u.current, progress: u.progress, error: u.error },
       capture: this.captureInfo(),
       settings: this.o.settings.settings,
-      comps: this.o.comps.list(),
       lastSignal: this.lastSignal,
       reportSession: this.lastSessionId,
       checkupSeen: this.o.settings.store.get(STORE_CHECKUP_SEEN) === '1',
@@ -291,11 +290,6 @@ export class AppController {
 
   async saveSettings(patch: Partial<AppSettings>): Promise<void> {
     this.o.settings.update(patch)
-    this.emit()
-  }
-
-  /** Something outside changed (comp library): send the state again. */
-  refresh(): void {
     this.emit()
   }
 
@@ -325,15 +319,12 @@ export class AppController {
     const db = this.db()
     const me = this.recorder.live.identity
     if (!me) throw new Error('Entre no jogo com o app aberto: o personagem ainda não foi detectado.')
-    // no comp picked: the automatic one
-    const entry = this.o.comps.get(r.comp || AUTO_COMP) ?? this.o.comps.get(AUTO_COMP)
-    if (!entry) throw new Error('Escolha uma comp.')
-    this.o.settings.update({ comp: r.comp, dropSlot: r.dropSlot, dropKey: r.dropKey })
+    this.o.settings.update({ dropSlot: r.dropSlot, dropKey: r.dropKey })
     const { id, code } = await openSession(db, {
       character: me.name,
       guild: me.guild,
-      comp: entry.name,
-      compConfig: entry.comp,
+      comp: AUTO_COMP,
+      compConfig: this.o.comp,
       dropSlot: r.dropSlot,
       dropKey: r.dropKey,
       sessionPassword: r.sessionPassword,
@@ -376,15 +367,13 @@ export class AppController {
     const fight = this.pastFightsById.get(r.fightId)
     if (!fight) throw new Error('Luta não encontrada: procure as lutas de novo.')
     if (fight.sent) throw new Error('Essa luta já foi enviada numa sessão.')
-    const entry = this.o.comps.get(r.comp || AUTO_COMP) ?? this.o.comps.get(AUTO_COMP)
-    if (!entry) throw new Error('Escolha uma comp.')
     const character = fight.recorder ?? this.recorder.live.identity?.name ?? 'desconhecido'
     const guild = fight.players.find((p) => p.name === character)?.guild ?? ''
     const { id, code } = await openPastSession(db, {
       character,
       guild,
-      comp: entry.name,
-      compConfig: entry.comp,
+      comp: AUTO_COMP,
+      compConfig: this.o.comp,
       dropSlot: r.dropSlot,
       dropKey: null,
       sessionPassword: r.sessionPassword,

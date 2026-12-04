@@ -125,11 +125,6 @@ function openCard(c: Ctx): string {
   const hasPasswords = !!(d.sessionPassword || d.callerPassword)
   return card(
     `<form class="form" autocomplete="off">
-      <label class="field"><span>${t('Comp')}</span>
-        <div class="field-row"><select name="open-comp">${s.comps
-          .map((x) => `<option ${x.name === d.comp ? 'selected' : ''}>${esc(x.name)}</option>`)
-          .join('')}</select>${button({ act: 'nav', label: t('Editar comps'), icon: 'comps', small: true, attrs: { page: 'comps' } })}</div>
-      </label>
       <label class="check"><input type="checkbox" name="open-caller" ${d.iAmCaller ? 'checked' : ''}><span>${t('Sou o caller desta luta')}</span></label>
       ${
         d.iAmCaller
@@ -232,7 +227,7 @@ function callerView(c: Ctx, v: SessionView): string {
   const others = info.callers.filter((x) => x.name !== v.me).map((x) => x.name)
   return `<section class="session-hero enter">
       <div class="session-hero-main">
-        <p class="eyebrow">${esc(info.comp)} · ${t('aberta às {time}', { time: clock(info.openedAt) })}</p>
+        <p class="eyebrow">${t('aberta às {time}', { time: clock(info.openedAt) })}</p>
         <h2>${icon('crown', 22)} ${calling ? t('Você é o caller') : t('Você abriu a sessão')}</h2>
         <div class="role-line">
           ${others.length ? pill(`${calling ? t('Outros callers') : t('Callers')}: ${others.join(', ')}`, 'info') : pill(calling ? t('Sem outros callers') : t('Sem caller marcado'))}
@@ -281,7 +276,7 @@ function memberView(c: Ctx, v: SessionView): string {
   const callers = info.callers.map((x) => x.name)
   return `<section class="session-hero member enter">
       <div class="session-hero-main">
-        <p class="eyebrow">${esc(info.comp)} · ${t('aberta às {time}', { time: clock(info.openedAt) })}</p>
+        <p class="eyebrow">${t('aberta às {time}', { time: clock(info.openedAt) })}</p>
         <h2>${t('Gravando na sessão de {name}', { name: esc(info.caller ?? info.openedBy) })}</h2>
         <p class="lead">${
           v.myRoles.length

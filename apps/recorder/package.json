@@ -71,7 +71,10 @@
       },
       {
         "from": "../../configs/comps",
-        "to": "comps"
+        "to": "comps",
+        "filter": [
+          "zvz-generica.json"
+        ]
       }
     ],
     "asarUnpack": [

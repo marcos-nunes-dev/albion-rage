@@ -1,11 +1,11 @@
 // The window without Electron: a simulated session, for design work and screenshots.
-// ?view=caller (default) | member | none | join | signin | update | required | comps | recordings
+// ?view=caller (default) | member | none | join | signin | update | required | recordings
 
-import { type Comp, checkComp, parseComp } from '@ang/analysis'
+import { type Comp, parseComp } from '@ang/analysis'
 import { buildRoster, type RecorderPresence, rolesOf, type SessionInfo } from '@ang/session'
-import type { AppState, CompEntry, RecorderApi } from '../shared/api'
+import type { AppState, RecorderApi } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
-import { message, setLang, t } from '../shared/i18n'
+import { setLang, t } from '../shared/i18n'
 import { mount } from './ui'
 
 const view = new URLSearchParams(location.search).get('view') ?? 'caller'
@@ -16,7 +16,7 @@ const NOW = Date.now()
 const me = view === 'member' ? 'Socador' : 'Caller'
 
 const kite: Comp = parseComp({
-  name: 'Kite SLICED',
+  name: 'ZvZ genérica',
   attack: {
     anchorRole: 'perma',
     roles: [
@@ -38,16 +38,11 @@ const kite: Comp = parseComp({
     ],
   },
 })
-let comps: CompEntry[] = [
-  { name: 'ZvZ genérica', source: 'template', comp: { ...structuredClone(kite), name: 'ZvZ genérica' } },
-  { name: 'Kite SLICED', source: 'template', comp: kite },
-  { name: 'Brawl da guilda', source: 'mine', comp: { ...structuredClone(kite), name: 'Brawl da guilda' } },
-]
 
 const sessionOf = (caller: string, patch: Partial<SessionInfo> = {}): SessionInfo => ({
   id: 's1',
   iAmCaller: false,
-  comp: 'Kite SLICED',
+  comp: 'ZvZ genérica',
   compConfig: kite,
   caller,
   callers: [{ name: caller, dropSlot: 'E', dropKey: 'F9' }],
@@ -174,8 +169,7 @@ const state = (): AppState => {
       savedSegments: 0,
       keyHook: true,
     },
-    settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9', keepDays, recordingsDir, lang: previewLang },
-    comps,
+    settings: { dropSlot: 'E', dropKey: 'F9', keepDays, recordingsDir, lang: previewLang },
     lastSignal,
     reportSession: session ? session.id : null,
     checkupSeen: view !== 'first',
@@ -267,28 +261,6 @@ const api: RecorderApi = {
   },
   setMySignal: async () => emit(),
   captureKey: () => new Promise((r) => setTimeout(() => r('F2'), 600)),
-  saveComp: async (comp) => {
-    const checked = checkComp(comp)
-    if (!checked.comp) throw new Error(checked.problems.map(message).join(' '))
-    const c = checked.comp
-    comps = [...comps.filter((x) => x.name !== c.name), { name: c.name, source: 'mine', comp: c }]
-    emit()
-  },
-  deleteComp: async (name) => {
-    comps = comps.filter((c) => c.name !== name)
-    emit()
-  },
-  importComp: async () => null,
-  exportComp: async () => true,
-  catalog: async () => ({
-    weapons: [
-      { base: '2H_AXE_AVALON', name: 'Quebra-reino', en: 'Realmbreaker' },
-      { base: '2H_KNUCKLES_SET3', name: 'Manoplas Cravadas', en: 'Spiked Gauntlets' },
-      { base: '2H_ICECRYSTAL_UNDEAD', name: 'Prisma Permagelo', en: 'Permafrost Prism' },
-      { base: '2H_CLEAVER_HELL', name: 'Espada Entalhada', en: 'Carving Sword' },
-    ],
-    items: [{ base: 'ARMOR_PLATE_HELL', name: 'Armadura Demoníaca', en: 'Demon Armor' }],
-  }),
   copy: async (text) => console.log('[copiado]', text),
   saveNow: async () => ['demo.ndjson.gz'],
   openFolder: async () => {},
@@ -338,5 +310,5 @@ const api: RecorderApi = {
 
 mount(document.getElementById('app') as HTMLElement, api)
 if (view === 'checkup') setTimeout(() => (document.querySelector('[data-act=checkup-open]') as HTMLElement | null)?.click(), 50)
-if (view === 'comps' || view === 'recordings')
+if (view === 'recordings')
   setTimeout(() => (document.querySelector(`[data-act=nav][data-page=${view}]`) as HTMLElement | null)?.click(), 50)

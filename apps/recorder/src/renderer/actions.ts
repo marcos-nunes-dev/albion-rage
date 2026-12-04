@@ -6,7 +6,6 @@ import { t } from '../shared/i18n'
 import { armed, armKey } from './lib/components'
 import { errorText } from './lib/html'
 import { mySignal, type Page, type Ui } from './state'
-import { getList, newComp, newRole } from './views/comp-editor'
 
 export interface ActionKit {
   api: RecorderApi
@@ -160,14 +159,6 @@ export const ACTIONS: Record<string, Handler> = {
   nav: (el, _s, k) => {
     k.ui.page = el.dataset.page as Page
     k.ui.error = null
-    if (k.ui.page === 'comps' && !k.ui.catalog)
-      void k.api
-        .catalog()
-        .then((c) => {
-          k.ui.catalog = c
-          k.render()
-        })
-        .catch((e) => showError(k, e))
     if (k.ui.page === 'recordings') loadUsage(k)
     // coming from "Esqueceu de abrir a sessão?": the fights are listed without one more click
     // the list is searched again when the tab opens after a while: a fight that just ended shows up without
@@ -243,9 +234,8 @@ export const ACTIONS: Record<string, Handler> = {
     const fight = p.fights?.find((f) => f.id === el.dataset.id)
     if (!fight) return
     const me = fight.recorder ?? ''
-    // the session's comp chosen last, and the recorder as the caller when they were on our side
+    // the recorder as the caller when they were on our side
     p.draft = {
-      comp: s.settings.comp && s.comps.some((c) => c.name === s.settings.comp) ? s.settings.comp : (s.comps[0]?.name ?? ''),
       caller: fight.players.some((x) => x.name === me && x.ours) ? me : '',
       dropSlot: s.settings.dropSlot ?? 'E',
       sessionPassword: '',
@@ -268,7 +258,6 @@ export const ACTIONS: Record<string, Handler> = {
       .run(async () => {
         const { link } = await k.api.sendPastFight({
           fightId: id,
-          comp: p.draft.comp,
           callers: p.draft.caller ? [p.draft.caller] : [],
           dropSlot: p.draft.dropSlot,
           sessionPassword: p.draft.sessionPassword,
@@ -346,66 +335,4 @@ export const ACTIONS: Record<string, Handler> = {
     }),
   folder: (_el, _s, k) => void k.api.openFolder(),
   report: (_el, _s, k) => void k.api.openReport(),
-
-  // --- comps ---------------------------------------------------------------------------------------
-  'comp-edit': (el, s, k) => {
-    const entry = s.comps.find((c) => c.name === el.dataset.name)
-    if (!entry) return
-    k.ui.compDraft = structuredClone(entry.comp)
-    if (entry.source === 'template') k.ui.compDraft.name = t('{name} (minha)', { name: entry.name })
-    k.ui.compPrevious = entry.source === 'mine' ? entry.name : null
-    k.ui.error = null
-    k.render()
-  },
-  'comp-new': (_el, _s, k) => {
-    k.ui.compDraft = newComp()
-    k.ui.compPrevious = null
-    k.render()
-  },
-  'comp-save': (_el, _s, k) => {
-    const draft = k.ui.compDraft
-    if (!draft) return
-    void k.run(async () => {
-      await k.api.saveComp(draft, k.ui.compPrevious ?? undefined)
-      k.ui.compPrevious = draft.name
-      k.toast(t('Comp salva neste PC.'))
-    })
-  },
-  'comp-delete': (el, _s, k) => {
-    if (!confirmTwice(el, k)) return
-    void k.run(async () => {
-      await k.api.deleteComp(el.dataset.name as string)
-      k.ui.compDraft = null
-      k.ui.compPrevious = null
-    })
-  },
-  'comp-import': (_el, _s, k) =>
-    void k.run(async () => {
-      const name = await k.api.importComp()
-      if (name) k.toast(t('Comp "{name}" importada.', { name }))
-    }),
-  'comp-export': (el, _s, k) =>
-    void k.run(async () => {
-      if (await k.api.exportComp(el.dataset.name as string)) k.toast(t('Comp exportada: envie o arquivo para quem quiser usar.'))
-    }),
-  'role-add': (el, _s, k) => {
-    if (!k.ui.compDraft) return
-    newRole(k.ui.compDraft, el.dataset.kind as 'attack' | 'defense')
-    k.render()
-  },
-  'role-del': (el, _s, k) => {
-    const draft = k.ui.compDraft
-    if (!draft) return
-    const list = el.dataset.kind === 'attack' ? draft.attack.roles : draft.defense.roles
-    const [removed] = list.splice(Number(el.dataset.index), 1)
-    // the anchor must stay a real role
-    if (removed && el.dataset.kind === 'attack' && draft.attack.anchorRole === removed.id)
-      draft.attack.anchorRole = draft.attack.roles.at(-1)?.id ?? ''
-    k.render()
-  },
-  'chip-del': (el, _s, k) => {
-    if (!k.ui.compDraft) return
-    getList(k.ui.compDraft, el.dataset.path as string)?.splice(Number(el.dataset.index), 1)
-    k.render()
-  },
 }
