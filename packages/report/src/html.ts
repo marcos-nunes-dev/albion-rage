@@ -634,11 +634,25 @@ function team(list: PlayerReport[], label: string, cls: string): string {
   </div>`
 }
 
-/** Where and when: the map's name, the day, the clock and the length. */
-function whereWhen(b: BattleSummary): { zone: string; when: string } {
+/**
+ * When the fighting was: its first engagement to its last. The recordings may hold a long quiet stay in
+ * the map before it (one began 20 min before its fight, 2026-12-04): the header said 33 min for 10.
+ */
+function fightSpan(b: BattleSummary): { start: string; end: string; seconds: number } {
+  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
+  if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
+  const start = Math.min(...times)
+  const end = Math.max(...times)
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
+}
+
+/** Where and when: the map's name, the day, the clock and the length of the fighting. */
+function whereWhen(b: BattleSummary): { zone: string; when: string; seconds: number } {
+  const span = fightSpan(b)
   return {
     zone: b.clusterName ? esc(b.clusterName) : L('Mapa {c}', { c: esc(b.cluster ?? '?') }),
-    when: `${date(b.start)} · ${clock(b.start)}–${clock(b.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(b.durationSeconds)}`,
+    when: `${date(span.start)} · ${clock(span.start)}–${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,
+    seconds: span.seconds,
   }
 }
 
@@ -653,7 +667,7 @@ function fightHead(b: BattleSummary, bi: number): string {
   return `<header class="fight-head">
     <div class="matchup-band">
       <div class="fh-top">
-        <p class="fh-meta"><b>${zone}</b><span class="has-tip" data-tip="${L(lang === 'en' ? 'Horário do servidor do jogo (UTC): do começo ao fim do que as gravações juntaram desta luta.' : 'Horário do PC de quem gravou: do começo ao fim do que as gravações juntaram desta luta.')}">${when}</span></p>
+        <p class="fh-meta"><b>${zone}</b><span class="has-tip" data-tip="${L(lang === 'en' ? 'Horário do servidor do jogo (UTC): do primeiro ao último combate desta luta.' : 'Horário de Brasília: do primeiro ao último combate desta luta.')}">${when}</span></p>
         ${b.style ? '<div class="mode-bar" data-mode-bar hidden></div>' : ''}
       </div>
       <div class="matchup" data-view="matchup">
@@ -668,10 +682,10 @@ function fightHead(b: BattleSummary, bi: number): string {
 
 /** The header folded: a slim bar that stays at the top while the battle scrolls (shown by the page script). */
 function fightMini(b: BattleSummary): string {
-  const { zone } = whereWhen(b)
+  const { zone, seconds } = whereWhen(b)
   return `<div class="fight-mini-wrap"><div class="fight-mini" aria-hidden="true">
     <div class="fm-match" data-view="mini"></div>
-    <span class="fm-where">${zone} · ${duration(b.durationSeconds)}</span>
+    <span class="fm-where">${zone} · ${duration(seconds)}</span>
     <button type="button" class="fm-top" data-mini-top tabindex="-1" title="${L('Voltar ao topo da batalha')}">↑</button>
   </div></div>`
 }

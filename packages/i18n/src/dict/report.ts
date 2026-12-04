@@ -188,8 +188,8 @@ export const REPORT: Record<string, string> = {
   'Golpe final': 'Final blow',
   Golpes: 'Hits',
   Guilda: 'Guild',
-  'Horário do servidor do jogo (UTC): do começo ao fim do que as gravações juntaram desta luta.':
-    'Game server time (UTC): from the start to the end of what the recordings put together of this fight.',
+  'Horário do servidor do jogo (UTC): do primeiro ao último combate desta luta.':
+    'Game server time (UTC): from the first to the last clash of this fight.',
   Inimigo: 'Enemy',
   Inimigos: 'Enemies',
   'Inimigos atingidos': 'Enemies hit',
