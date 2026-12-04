@@ -18,6 +18,8 @@ export type AreaSlug = keyof typeof AREAS
 export type Area = { tab: AreaSlug | null; player: string | null }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** A database id (sessions, battles): anything else never reaches a query nor a cookie's name. */
+export const isUuid = (value: string): boolean => UUID.test(value)
 const SHORT = /^([0-9a-f]{8})(?:-|$)/i
 
 /** What an address's battle part says: the full id, or the 8 hex digits it starts with. */

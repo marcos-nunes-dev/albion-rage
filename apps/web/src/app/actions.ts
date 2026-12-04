@@ -6,13 +6,20 @@
 import { LANG_COOKIE, parseLang } from '@ang/i18n'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { isUuid } from '../lib/links'
 import { safeBack, withParam } from '../lib/paths'
 import { forgetPassword, publicClient, rememberPassword, savedPassword } from '../lib/supabase'
 
 const back = (formData: FormData) => safeBack(formData.get('back'))
+/** The form's session id; a forged one goes back to the page (it names the password cookie). */
+function sessionOf(formData: FormData): string {
+  const session = String(formData.get('session') ?? '')
+  if (!isUuid(session)) redirect(back(formData))
+  return session
+}
 
 export async function unlockSession(formData: FormData) {
-  const session = String(formData.get('session') ?? '')
+  const session = sessionOf(formData)
   const password = String(formData.get('password') ?? '')
   const { data, error } = await publicClient().rpc('unlock_report', { p_session: session, p_password: password })
   const ok = (data as { ok: boolean }[] | null)?.[0]?.ok === true
@@ -25,7 +32,7 @@ export async function unlockSession(formData: FormData) {
 }
 
 export async function deleteSession(formData: FormData) {
-  const session = String(formData.get('session') ?? '')
+  const session = sessionOf(formData)
   // empty when the page was unlocked with the caller password itself
   const password = String(formData.get('password') ?? '') || ((await savedPassword(session)) ?? '')
   const { data, error } = await publicClient().rpc('delete_session', { p_session: session, p_caller_password: password })
