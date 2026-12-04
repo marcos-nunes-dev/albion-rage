@@ -1,7 +1,7 @@
 // The battle's report: every open session that recorded the fight, analyzed together. Several sides
 // recorded: one report per side (?lado=<key>, sides.ts), the default side's without it.
 
-import type { GuildLine } from '@ang/analysis'
+import { ANALYSIS_VERSION, type GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { resolveBattleId } from '../../../../lib/battles'
 import { reportLang } from '../../../../lib/i18n'
@@ -9,6 +9,7 @@ import { battlePath } from '../../../../lib/links'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
+import { staleNotice } from '../../../../lib/stale'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
@@ -22,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // what the page depends on, without the report itself: a rendered page of this version is reused
   const { data } = await publicClient()
     .from('battles')
-    .select('summary, verified_at, verify_at, report_at, has_report, report_stored, sides')
+    .select('summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at')
     .eq('id', id)
     .maybeSingle()
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
@@ -56,8 +57,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           .join(' × ') + (side ? t(' · visão de {side}', { side: side.label }) : '')
       : undefined,
   }
+  // an older analysis, or a failed rebuild: said above the report
+  const notice = staleNotice(data, ANALYSIS_VERSION, t) ?? undefined
   const page = await cachedHtml(
-    `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}`,
+    `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}|${notice ?? ''}`,
     async () => {
       const report = await battleReport(id, side?.key)
       return report
@@ -66,7 +69,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             [{ href: '/batalhas', label: t('Batalhas') }],
             seal,
             share,
-            { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}` },
+            { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice },
             lang,
           )
         : null

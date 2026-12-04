@@ -351,4 +351,11 @@ export const WEB: Record<string, string> = {
   '{title} (visão de {side})': "{title} ({side}'s view)",
   'Relatório da sessão': 'Session report',
   '(notas da versão em português)': '(release notes in Portuguese)',
+  // a battle analyzed by an older version (its report's notice)
+  'Esta batalha está sendo refeita com a versão mais nova da análise: atualize a página em alguns minutos.':
+    'This battle is being rebuilt with the newest analysis: reload the page in a few minutes.',
+  'Esta batalha foi analisada por uma versão anterior do Albion Rage. As gravações dela já foram apagadas, então ela não recebe as correções mais novas da análise.':
+    "This battle was analyzed by an earlier version of Albion Rage. Its recordings are gone, so it does not get the analysis' newest fixes.",
+  'A última atualização desta batalha falhou: o relatório pode estar desatualizado.':
+    "This battle's last update failed: the report may be out of date.",
 }

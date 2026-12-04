@@ -96,7 +96,7 @@ async function main() {
         if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
         const purged = await purgeRecordings(db)
         if (purged) {
-          console.log(`${purged} gravação(ões) com mais de 24 h removida(s) do armazenamento`)
+          console.log(`${purged} gravação(ões) com mais de 7 dias removida(s) do armazenamento`)
           await record(db, { kind: 'purge', ok: true, detail: { files: purged } })
         }
         const refreshed = await refreshAfterDeletes(db)
