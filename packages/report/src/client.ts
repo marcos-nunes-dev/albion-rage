@@ -1070,6 +1070,8 @@ export const CLIENT_JS = String.raw`
   }
 
   function sides(battle, range) {
+    // known per side, not per guild: against one group of the other side, not known
+    if (battle.sidesUnknown) return null;
     const out = { ours: { purges: 0, cleanses: 0 }, theirs: { purges: 0, cleanses: 0 } };
     if (!range || !battle.series) return battle.sides ? battle.sides : null;
     const s = battle.series;
@@ -1330,6 +1332,184 @@ export const CLIENT_JS = String.raw`
         read.even.length && '<span class="dim">' + L('Parelho:') + '</span> ' + read.even.join(', '),
       ].filter(Boolean).join('<i class="dot-sep"></i>') + '</p>' : '')
       + '<table class="versus-table duel-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead>' + blocks.join('') + '</table></div>';
+  }
+
+  // The fight by guild: several guilds on a side (an alliance on ours, a free for all on theirs) read as
+  // one "them" hide who fought whom. Each guild's line, ours first, then who killed whom between them.
+  function guildsView(battle, range, players) {
+    const NONE = L('(sem guilda)');
+    const keyOf = (p) => p.guild || NONE;
+    const by = new Map();
+    for (const p of players) {
+      const k = keyOf(p);
+      const g = by.get(k) || { name: k, alliance: p.alliance || '', friendly: p.friendly, players: 0, kills: 0, deaths: 0, damage: 0, taken: 0, healing: 0 };
+      g.players++;
+      g.kills += p.m.kills || 0;
+      g.deaths += p.m.deaths || 0;
+      g.damage += p.m.damageToPlayers || 0;
+      g.taken += p.m.damageTaken || 0;
+      g.healing += p.m.healing || 0;
+      by.set(k, g);
+    }
+    const all = [...by.values()];
+    const ours = all.filter((g) => g.friendly).sort((a, b) => b.players - a.players);
+    const theirs = all.filter((g) => !g.friendly).sort((a, b) => b.kills + b.deaths - (a.kills + a.deaths) || b.players - a.players);
+    // one guild a side and nobody else: Nós × Eles already says it all
+    if (ours.length + theirs.length < 3) return '';
+    const main = ours[0] ? ours[0].name : null;
+    // the smaller guilds of a side in one line ("2 outras guildas"), so a 360-player fight stays readable
+    const fold = (list, keep) => {
+      if (list.length <= keep + 1) return list;
+      const rest = list.slice(keep);
+      const other = { name: L('{n} outras guildas', { n: rest.length }), alliance: '', friendly: rest[0].friendly, folded: rest.map((g) => g.name), players: 0, kills: 0, deaths: 0, damage: 0, taken: 0, healing: 0 };
+      for (const g of rest) for (const k of ['players', 'kills', 'deaths', 'damage', 'taken', 'healing']) other[k] += g[k];
+      return [...list.slice(0, keep), other];
+    };
+    const shownOurs = fold(ours, 3), shownTheirs = fold(theirs, 5);
+    const rows = [...shownOurs, ...shownTheirs];
+    const max = (k) => Math.max(1, ...rows.map((g) => g[k]));
+    const bar = (v, m, cls) => '<td class="num barcell"><span class="bar ' + cls + '" style="--w:' + (v / m * 100).toFixed(1) + '%"></span><span class="bar-val">' + (v ? short(v) : '—') + '</span></td>';
+    const maxKd = Math.max(1, ...rows.map((g) => Math.max(g.kills, g.deaths)));
+    const line = (g) => {
+      const tag = g.friendly ? (g.name === main ? '' : '<span class="ally-tag">' + L('aliada') + '</span>') : '';
+      const sub = g.folded ? g.folded.join(', ') : g.alliance ? '[' + g.alliance + ']' : '';
+      const balance = g.kills - g.deaths;
+      return '<tr class="' + (g.friendly ? 'g-ours' : 'g-theirs') + '">'
+        + '<th scope="row"><span class="g-dot"></span><span class="g-name"><b>' + h(g.name) + '</b>' + tag + (sub ? '<span class="sub" title="' + h(sub) + '">' + h(sub) + '</span>' : '') + '</span></th>'
+        + '<td class="num">' + g.players + '</td>'
+        + '<td class="kd"><span class="kd-bar"><span class="kd-k" style="--w:' + (g.kills / maxKd * 50).toFixed(1) + '%"></span><span class="kd-d" style="--w:' + (g.deaths / maxKd * 50).toFixed(1) + '%"></span></span>'
+        + '<span class="kd-val"><b class="t-good">' + g.kills + '</b> / <b class="t-bad">' + g.deaths + '</b> <span class="' + (balance > 0 ? 't-good' : balance < 0 ? 't-bad' : 'dim') + '">(' + (balance > 0 ? '+' : '') + balance + ')</span></span></td>'
+        + bar(g.damage, max('damage'), 'b-dealt') + bar(g.taken, max('taken'), 'b-taken') + bar(g.healing, max('healing'), 'b-heal')
+        + '</tr>';
+    };
+    const head = (label, list) => '<tr class="g-side"><th colspan="6">' + h(label) + ' <span class="dim">· ' + plural(list.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')) + ' · ' + plural(list.length, L('guilda'), L('guildas')) + '</span></th></tr>';
+    const table = '<table class="guild-table"><thead><tr><th>' + L('Guilda') + '</th><th class="num">' + L('Jog.') + '</th><th>' + L('Abates / mortes') + '</th><th class="num">' + L('Dano') + '</th><th class="num">' + L('Recebido') + '</th><th class="num">' + L('Cura') + '</th></tr></thead><tbody>'
+      + (shownOurs.length ? head(US, ours) + shownOurs.map(line).join('') : '')
+      + head(THEM, theirs) + shownTheirs.map(line).join('')
+      + '</tbody></table>';
+
+    // who killed whom: killer guild (rows) × victim guild (columns), from the deaths seen with their killer
+    const named = rows.filter((g) => !g.folded).map((g) => g.name);
+    const slot = (name) => (named.includes(name) ? name : null);
+    const side = new Map(rows.map((g) => [g.name, g.friendly]));
+    const grid = new Map();
+    let unknown = 0, total = 0;
+    // our fight's deaths, and those between guilds of the other side (a free for all; older reports have none)
+    const third = (battle.thirdParty || []).filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1])).map((f) => Object.assign({ type: 'death' }, f));
+    for (const f of fallsIn(battle, range).concat(third)) {
+      if (f.type !== 'death') continue;
+      total++;
+      const k = slot(f.byGuild || NONE), v = slot(f.victimGuild || NONE);
+      if (!f.by) { unknown++; continue; }
+      if (!k || !v) continue;
+      grid.set(k + '\u0000' + v, (grid.get(k + '\u0000' + v) || 0) + 1);
+    }
+    const peak = Math.max(1, ...grid.values());
+    const col = (name) => '<th class="m-col ' + (side.get(name) ? 'g-ours' : 'g-theirs') + '" title="' + h(name) + '"><span>' + h(name) + '</span></th>';
+    const cell = (k, v) => {
+      if (k === v) return '<td class="m-self"></td>';
+      const n = grid.get(k + '\u0000' + v) || 0;
+      const friendlyFire = side.get(k) === side.get(v);
+      return '<td class="m-cell' + (n ? '' : ' m-zero') + (friendlyFire && n ? ' m-same' : '') + '" style="--a:' + (n ? (0.18 + 0.82 * n / peak).toFixed(2) : 0) + '" title="' + h(L('{k} matou {n} de {v}', { k, n, v })) + '">' + (n || '') + '</td>';
+    };
+    const matrix = '<div class="matrix-wrap"><table class="kill-matrix"><thead><tr><th class="m-corner">' + L('matou ↓ · morreu →') + '</th>' + named.map(col).join('') + '</tr></thead><tbody>'
+      + named.map((k) => '<tr><th class="m-row ' + (side.get(k) ? 'g-ours' : 'g-theirs') + '">' + h(k) + '</th>' + named.map((v) => cell(k, v)).join('') + '</tr>').join('')
+      + '</tbody></table></div>'
+      + (unknown ? '<p class="hint">' + L('{n} de {of} mortes sem o matador visto pelos gravadores ficam fora da matriz.', { n: unknown, of: total }) + '</p>' : '');
+
+    return '<div class="panel guilds-panel"><div class="panel-head"><h2>' + L('Guildas na luta') + tip(L('O mesmo que Nós × Eles, guilda por guilda: quem estava do nosso lado (aliadas) e cada guilda do outro lado, para ler um free for all ou uma aliança. Contando só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho.')) + '</h2><p class="hint">' + L('abates / mortes de cada guilda, e quem matou quem entre elas') + '</p></div>'
+      + '<div class="guilds-grid"><div class="gt-wrap">' + table + '</div><div class="matrix-box"><h3>' + L('Quem matou quem') + '</h3>' + matrix + '</div></div></div>';
+  }
+
+  // The other side's groups we fought: each alliance (a guild with no alliance alone), with when we fought
+  // it (the engagements it was in). A fight against one guild, then another (who also fought each other),
+  // reads as one "them" in Nós × Eles: picking one shows that fight alone.
+  const NO_GUILD = L('(sem guilda)');
+  function opponentsOf(battle) {
+    const groups = new Map();
+    // a guild's alliance as any of its players showed it (one seen without the tag is still in it)
+    const allianceOf = new Map();
+    for (const p of battle.players) if (!p.friendly && p.alliance) allianceOf.set(p.guild || NO_GUILD, p.alliance);
+    for (const p of battle.players) {
+      if (p.friendly) continue;
+      const guild = p.guild || NO_GUILD;
+      const key = allianceOf.get(guild) || guild;
+      const g = groups.get(key) || { key, alliance: allianceOf.get(guild) || '', guilds: new Map(), players: 0, windows: [] };
+      g.guilds.set(guild, (g.guilds.get(guild) || 0) + 1);
+      g.players++;
+      groups.set(key, g);
+    }
+    for (const g of groups.values()) {
+      for (const e of battle.engagements || []) if (e.opponents.some((o) => g.guilds.has(o || NO_GUILD))) g.windows.push([e.startSec, e.endSec]);
+      // named by its biggest guild, the alliance tag beside
+      g.main = [...g.guilds].sort((a, b) => b[1] - a[1])[0][0];
+    }
+    // only who we fought (an engagement), the biggest first
+    return [...groups.values()].filter((g) => g.windows.length).sort((a, b) => b.players - a.players);
+  }
+  // per battle: the opponent picked in the overview (null = everyone)
+  const opponentPick = new Map();
+  function opponentBar(battle, list) {
+    const now = opponentPick.get(battle.id) || '';
+    const chip = (key, label, sub) => '<button type="button" class="chip-btn' + (now === key ? ' on' : '') + '" data-opp="' + h(key) + '" aria-pressed="' + (now === key) + '">' + label + (sub ? ' <span class="dim">' + sub + '</span>' : '') + '</button>';
+    return '<div class="opp-bar" role="group" aria-label="' + L('Contra quem') + '"><span class="opp-label">' + L('Contra') + tip(L('A luta contra cada grupo do outro lado (aliança, ou guilda sem aliança) separada: só os jogadores dele, os abates e mortes entre nós e ele, o nosso dano nele e os nossos números enquanto lutávamos com ele (os momentos em que ele estava nos engages).')) + '</span>'
+      + chip('', L('Todos'), '')
+      + list.map((g) => chip(g.key, h(g.main) + (g.alliance ? ' <span class="dim">[' + h(g.alliance) + ']</span>' : ''), g.guilds.size > 1 ? '+' + (g.guilds.size - 1) : '')).join('')
+      + '</div>';
+  }
+  // the overview against one group: their players, ours while fighting them, the deaths between us
+  function againstGroup(battle, range, players, g) {
+    const inGroup = (guild) => g.guilds.has(guild || NO_GUILD);
+    const wins = g.windows
+      .map((w) => (range ? [Math.max(w[0], range[0]), Math.min(w[1], range[1])] : w))
+      .filter((w) => w[1] >= w[0]);
+    const inWins = (a, b) => wins.some((w) => b >= w[0] && a <= w[1]);
+    // our deaths by them (a death whose killer was not seen: when we were fighting them); their deaths by us
+    const falls = battle.falls.filter((f) => (f.ours ? (f.by ? inGroup(f.byGuild) : inWins(f.sec, f.sec)) : inGroup(f.victimGuild)));
+    const thirdParty = (battle.thirdParty || []).filter((f) => inGroup(f.victimGuild) || inGroup(f.byGuild));
+    // purges and cleanses are counted per side, not per guild: left out against one group
+    const view = Object.assign({}, battle, { falls, thirdParty, sidesUnknown: true });
+    const s = battle.series;
+    const theirs = players.filter((p) => !p.friendly && inGroup(p.guild));
+    if (!s || !wins.length) return { battle: view, players: players.filter((p) => p.friendly).concat(theirs) };
+    // our damage on them, exactly: who hit each of their players, in the windows
+    const onThem = new Map();
+    if (s.takenFrom) for (const victim of theirs) for (const r of s.takenFrom.rows[victim.name] || []) {
+      const at = r[0] * s.sliceSeconds;
+      if (!inWins(at, at + s.sliceSeconds)) continue;
+      const who = s.takenFrom.names[r[1]];
+      onThem.set(who, (onThem.get(who) || 0) + r[2]);
+    }
+    // the rest of our numbers: while we were fighting them
+    const slices = new Set();
+    for (const w of wins) for (let i = Math.floor(w[0] / s.sliceSeconds); i <= Math.floor(w[1] / s.sliceSeconds); i++) slices.add(i);
+    const ours = [];
+    for (const p of battle.players) {
+      if (!p.friendly) continue;
+      const m = { coverage: 0 };
+      for (const c of COLS) m[c] = 0;
+      let active = false;
+      for (const row of s.players[p.name] || []) {
+        if (!slices.has(row[0])) continue;
+        active = true;
+        for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
+      }
+      let seen = 0;
+      for (const slice of s.seen[p.name] || []) if (slices.has(slice)) seen++;
+      m.coverage = seen / Math.max(1, slices.size);
+      if (s.takenFrom) m.damageToPlayers = onThem.get(p.name) || 0;
+      m.kills = falls.filter((f) => !f.ours && f.type === 'death' && f.by === p.name).length;
+      m.deaths = falls.filter((f) => f.ours && f.type === 'death' && f.victim === p.name).length;
+      if (active || seen) ours.push(Object.assign({}, p, { m }));
+    }
+    return { battle: view, players: ours.concat(theirs) };
+  }
+  // the overview's comparison (Nós × Eles, the guilds, role × role), against everyone or one group
+  function versusAll(battle, range, players) {
+    const list = opponentsOf(battle);
+    const picked = list.length > 1 ? list.find((g) => g.key === opponentPick.get(battle.id)) : null;
+    const v = picked ? againstGroup(battle, range, players, picked) : { battle, players };
+    return (list.length > 1 ? opponentBar(battle, list) : '') + versusView(v.battle, range, v.players) + guildsView(v.battle, range, v.players) + roleDuel(v.battle, range, v.players);
   }
 
   function versusView(battle, range, players) {
@@ -2484,6 +2664,15 @@ export const CLIENT_JS = String.raw`
     applyRange(section, ranges.get(battle.id) || null);
   }
   document.addEventListener('click', (e) => {
+    const opp = e.target.closest && e.target.closest('[data-opp]');
+    const at = opp && opp.closest('section.battle');
+    if (!at) return;
+    const battle = data.battles[Number(at.dataset.battle)];
+    if (!battle) return;
+    opponentPick.set(battle.id, opp.dataset.opp || null);
+    for (const el of at.querySelectorAll('[data-view="versus"]')) drawView(el, battle, ranges.get(battle.id) || null, playersIn(battle, ranges.get(battle.id) || null));
+  });
+  document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-mode], [data-cfg-reset], [data-cfg-link], [data-mx-open], [data-mx-done]');
     const section = btn && btn.closest('section.battle');
     if (!section) return;
@@ -2546,7 +2735,7 @@ export const CLIENT_JS = String.raw`
   const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
 
   // draw every view of a battle for its stretch (null = the whole fight)
-  const VIEWS = { kpis: kpisView, versus: (battle, range, players) => versusView(battle, range, players) + roleDuel(battle, range, players), players: playersView, comps: compsView, matchup: matchupView, mini: miniView, brawl: brawlView, config: configView };
+  const VIEWS = { kpis: kpisView, versus: versusAll, players: playersView, comps: compsView, matchup: matchupView, mini: miniView, brawl: brawlView, config: configView };
   function drawView(el, battle, range, players) {
     if (keepSetup && el.dataset.view === 'config') return;
     el.innerHTML = VIEWS[el.dataset.view](battle, range, players, el);
