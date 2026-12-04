@@ -175,7 +175,9 @@ export class PhotonParser {
     if (window.seen.has(sequence)) return true
     window.seen.add(sequence)
     if (sequence > window.highest) window.highest = sequence
-    if (window.seen.size > RELIABLE_WINDOW) {
+    // pruned at twice the window: right after a prune it is still about one window, and pruning at the
+    // window itself scanned all its ~4096 entries on every packet of a fight
+    if (window.seen.size > 2 * RELIABLE_WINDOW) {
       for (const s of window.seen) {
         if (s < window.highest - RELIABLE_WINDOW) window.seen.delete(s)
       }

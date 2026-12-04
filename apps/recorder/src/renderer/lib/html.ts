@@ -13,6 +13,10 @@ export function join(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join('')
 }
 
+/** The message of an error from the main process, without Electron's "Error invoking remote method" prefix. */
+export const errorText = (error: unknown): string =>
+  String((error as Error)?.message ?? error).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+
 export const when = (cond: unknown, html: string | (() => string)): string => (cond ? (typeof html === 'function' ? html() : html) : '')
 
 export const clock = (t: number) => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })

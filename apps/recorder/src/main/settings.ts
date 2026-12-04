@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { AppSettings } from '../shared/api'
+import { DEFAULT_KEEP_DAYS } from './retention'
 
 /** Small persistent strings (login tokens, the session the app is in). */
 export interface KeyValueStore {
@@ -28,7 +29,7 @@ export interface Sealer {
 }
 
 /** comp '' = the first comp of the library. */
-const DEFAULTS: AppSettings = { comp: '', dropSlot: 'E', dropKey: null, keepDays: 7, recordingsDir: null, lang: null }
+const DEFAULTS: AppSettings = { comp: '', dropSlot: 'E', dropKey: null, keepDays: DEFAULT_KEEP_DAYS, recordingsDir: null, lang: null }
 
 /** Only known keys (older versions stored the server connection here). */
 function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {

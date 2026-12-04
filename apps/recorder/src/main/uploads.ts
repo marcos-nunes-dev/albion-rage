@@ -20,15 +20,18 @@ export interface PendingUpload {
   meta: Record<string, unknown>
   savedAt: number
   uploadedAt: number | null
-  /** The server refused this file for good (removed from the session, session deleted…): not retried. */
+  /** Given up on: refused for good, or failed too many times. */
   failed?: string
+  /** Refused for good by the server (removed from the session, session closed…): its later versions are not sent either. */
+  refused?: boolean
   /** Failed sends of this version of the file for another reason (too big, quota, server error). */
   attempts?: number
   /** Sent whole or light (the server's call for this fight, kept for the file's later versions). */
   mode?: 'full' | 'light'
 }
 
-const SUFFIX = '.upload.json'
+/** The queue file beside each recording part. */
+export const SUFFIX = '.upload.json'
 
 export const readPending = (file: string): PendingUpload | null => {
   try {
@@ -163,12 +166,14 @@ export class Uploader {
         } catch (error) {
           const code = (error as { code?: string }).code
           lastError = (error as Error).message
-          if (code !== 'network' && code !== 'not_signed_in') this.onError?.(error, p)
+          if (code !== 'network' && code !== 'not_signed_in' && existsSync(file)) this.onError?.(error, p)
           // refused for good: skip this file, keep sending the others
           if (code && PERMANENT.has(code)) {
-            writePending(file, { ...(readPending(file) ?? p), failed: lastError })
+            writePending(file, { ...(readPending(file) ?? p), failed: lastError, refused: true })
             continue
           }
+          // deleted meanwhile ("Limpar tudo"): no queue file left behind for it, and nothing to report
+          if (!existsSync(file)) continue
           // offline / signed out: stop, everything is retried on the next run
           if (code === 'network' || code === 'not_signed_in') break
           // anything else (file too big, storage full, a server error) is this file's problem: retried on

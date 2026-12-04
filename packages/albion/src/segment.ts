@@ -93,6 +93,12 @@ export class SegmentBuilder {
   private lastTick: number | null = null
   /** Last kept presence time per object (keepPresence). */
   private readonly lastPresence = new Map<number, number>()
+  /**
+   * A finished map never changes again: its segment is built once, and the draft lets go of its events
+   * (the segment holds them). Every save rebuilt every map of the run, sorted and copied, for as long as
+   * the app stayed open in the tray (2026-12-04 review).
+   */
+  private readonly built = new WeakMap<Draft, RecordingSegment>()
 
   constructor(
     private readonly gd: GameData,
@@ -152,12 +158,16 @@ export class SegmentBuilder {
   }
 
   finish(counters: CaptureCounters): RecordingSegment[] {
-    const drafts = [...this.done, this.current].filter((d) => d.events.length > 0)
+    const drafts = [...this.done, this.current].filter((d) => d.events.length > 0 || this.built.has(d))
     return drafts.map((draft, i) => {
+      const isLast = i === drafts.length - 1
+      // a finished map, not the last (the last carries the capture's counters, which keep growing)
+      const finished = draft !== this.current && !isLast
+      const known = finished ? this.built.get(draft) : undefined
+      if (known) return known
       const events = [...draft.events].sort((a, b) => a.ts - b.ts)
       const clock = estimateClock(events)
-      const isLast = i === drafts.length - 1
-      return {
+      const segment: RecordingSegment = {
         meta: {
           format: SEGMENT_FORMAT,
           version: SEGMENT_VERSION,
@@ -186,6 +196,12 @@ export class SegmentBuilder {
         // a copy: capture keeps going while a save writes this out
         raw: [...draft.raw],
       }
+      if (finished) {
+        this.built.set(draft, segment)
+        draft.events = []
+        draft.raw = []
+      }
+      return segment
     })
   }
 }

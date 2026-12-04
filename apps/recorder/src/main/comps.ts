@@ -19,7 +19,18 @@ export class CompLibrary {
     mkdirSync(mineDir, { recursive: true })
   }
 
+  /**
+   * The library as last read: every state sent to the window lists the comps, and each read went to
+   * disk (every comp file parsed, several times every 5 s). Saving, deleting or importing reads again.
+   */
+  private cached: CompEntry[] | null = null
+
   list(): CompEntry[] {
+    this.cached ??= this.read()
+    return this.cached
+  }
+
+  private read(): CompEntry[] {
     const read = (dir: string, source: CompEntry['source']) =>
       existsSync(dir)
         ? readdirSync(dir)
@@ -52,12 +63,14 @@ export class CompLibrary {
     if (!comp) throw new Error(problems.map(message).join(' '))
     if (previousName && previousName !== comp.name) this.delete(previousName)
     writeFileSync(join(this.mineDir, fileName(comp.name)), JSON.stringify(comp, null, 2))
+    this.cached = null
     return comp
   }
 
   delete(name: string): void {
     const file = join(this.mineDir, fileName(name))
     if (existsSync(file)) unlinkSync(file)
+    this.cached = null
   }
 
   importFile(path: string): Comp {
@@ -88,17 +101,4 @@ export function itemCatalog(gd: GameData): { weapons: WeaponOption[]; items: Wea
   const list = (m: Map<string, { name: string; en: string }>) =>
     [...m].map(([base, x]) => ({ base, name: x.name, en: x.en })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   return { weapons: list(weapons), items: list(items) }
-}
-
-export function emptyComp(): Comp {
-  return parseComp({
-    name: 'Nova comp',
-    attack: {
-      anchorRole: 'ancora',
-      roles: [
-        { id: 'dano', label: 'Dano', order: 1, color: '#3987e5', match: { weapons: ['2H_AXE_AVALON'] } },
-        { id: 'ancora', label: 'Âncora', order: 2, color: '#d55181', match: { weapons: ['2H_ICECRYSTAL_UNDEAD'] } },
-      ],
-    },
-  })
 }

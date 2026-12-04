@@ -31,7 +31,7 @@ export function createKeyListener(): KeyListener {
     hook = null
   }
   const listeners = new Set<(key: string) => void>()
-  let waiting: ((key: string) => void) | null = null
+  let waiting: ((key: string | null) => void) | null = null
   if (hook) {
     hook.on('keydown', (e) => {
       const key = names.get(e.keycode) ?? `K${e.keycode}`
@@ -53,14 +53,15 @@ export function createKeyListener(): KeyListener {
     next: (timeoutMs) =>
       new Promise((resolve) => {
         if (!hook) return resolve(null)
-        const timer = setTimeout(() => {
-          waiting = null
-          resolve(null)
-        }, timeoutMs)
-        waiting = (key) => {
+        // a click on another "Definir tecla" before a key: the earlier one ends with none
+        waiting?.(null)
+        const mine = (key: string | null) => {
           clearTimeout(timer)
+          if (waiting === mine) waiting = null
           resolve(key)
         }
+        const timer = setTimeout(() => mine(null), timeoutMs)
+        waiting = mine
       }),
     onKey: (listener) => listeners.add(listener),
     stop: () => hook?.stop(),

@@ -8,8 +8,7 @@ import { existsSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:f
 import { join } from 'node:path'
 import { readPending } from './uploads'
 
-/** Choices offered on the Gravações page (0 = never). */
-export const KEEP_DAYS_OPTIONS = [1, 3, 7, 14, 30, 0] as const
+/** How long a recording stays on this PC unless the player chooses otherwise (Gravações page). */
 export const DEFAULT_KEEP_DAYS = 7
 /** The raw capture journal of a run: debugging only, the biggest file of a day. */
 export const RAW_DAYS = 2
