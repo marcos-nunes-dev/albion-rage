@@ -23,7 +23,7 @@ O parser do protocolo (Photon **Protocol18**) foi portado do
 **Primeiro teste real:** siga [`docs/teste-real.md`](docs/teste-real.md).
 **Para que cada comp funciona e o que o app detecta em cada estilo:** [`docs/analise-por-comp.md`](docs/analise-por-comp.md) · **comps de ZvZ:** [`docs/comps-zvz.md`](docs/comps-zvz.md) · **armas por função:** [`docs/armas-por-funcao.md`](docs/armas-por-funcao.md).
 
-**App de gravação, sessões por link (caller, sub-callers, defesa, senhas), site público de batalhas:** [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
+**App de gravação (grava sempre, envia cada luta com um clique), servidor e site público de batalhas:** [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 
 ## Como usar
 
@@ -91,9 +91,9 @@ packages/albion      @ang/albion     eventos tipados + validação, relógio, pr
 packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogadores/lados/funções/cobertura),
                                      engajamentos e fases, calls do caller,
                                      avaliação de ataque/defesa/mira, métricas, BattleReport
-packages/session     @ang/session    sessões de luta ao vivo (presença): regras, painel de gravadores, transportes
+packages/session     @ang/session    o que é uma sessão de luta: callers, status do gravador, slug da guilda
 apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
-apps/recorder        @ang/recorder   app desktop (Electron): captura, login, sessão por link, papéis, envio, atualização
+apps/recorder        @ang/recorder   app desktop (Electron): captura contínua, login, lutas gravadas e envio, atualização
 apps/worker          @ang/worker     analisador no servidor: gravações de cada sessão -> relatório
 apps/web             @ang/web        site público (Next.js): batalhas recentes, relatórios por sessão, convites, download
 packages/server      @ang/server     acesso tipado ao servidor (personagem/guilda, sessões, envios, versões)
@@ -118,9 +118,8 @@ captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> cons
 1. **Teste real** com 2–3 gravadores ([roteiro](docs/teste-real.md)) e calibração.
 2. **Nuvem:** subir o servidor no Supabase, o site na Vercel e o analisador ([passo a passo](docs/app-e-sessoes.md#ir-para-a-nuvem-quando-os-testes-com-jogos-reais-acabarem)).
 
-Feito, rodando no Supabase local: app instalável com login Discord, sessão aberta pelo caller e compartilhada por link, papéis
-(sub-callers, callers de defesa), senhas opcionais, envio automático e atualização; um
-servidor para todas as guildas; analisador no servidor; site público com as batalhas recentes, um relatório por sessão e download.
+Feito: app instalável com login Discord que grava o tempo todo e envia cada luta com um clique, e atualização; um
+servidor para todas as guildas; analisador no servidor; site público com as batalhas recentes, um relatório por envio e download.
 Detalhes e como rodar: [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 
 ## Termos de uso

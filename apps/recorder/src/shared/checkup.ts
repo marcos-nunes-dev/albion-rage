@@ -328,7 +328,7 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
     steps.push({ id: 'character', title: t('Personagem'), status: 'wait', summary: t('Aparece quando o app vir o jogo.'), detail: [] })
   }
 
-  // 7. The account: needed to open sessions and send fights
+  // 7. The account: needed to send fights
   steps.push(
     s.account
       ? {
@@ -343,7 +343,7 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
           title: t('Conta do Discord'),
           status: 'warn',
           summary: t('Você não entrou com o Discord.'),
-          detail: [t('Sem login a gravação fica só neste PC: entre para abrir sessões e enviar as lutas.')],
+          detail: [t('Sem login a gravação fica só neste PC: entre para enviar as lutas.')],
           action: { act: 'sign-in', label: s.signingIn ? t('Continue no navegador…') : t('Entrar com Discord'), disabled: s.signingIn },
         },
   )

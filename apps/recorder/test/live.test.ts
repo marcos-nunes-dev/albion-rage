@@ -9,8 +9,8 @@ const character = (objectId: number, name: string, guild: string, alliance = '')
   ({ type: 'character', ts: 0, objectId, guid: null, name, guild, alliance, equipment: [], loadout: null }) as AlbionEvent
 
 describe('LiveTracker', () => {
-  it('knows who I am, who of my guild is on screen and when there is combat', () => {
-    let now = 1_000
+  it('knows who I am and when there is combat', () => {
+    const now = 1_000
     const live = new LiveTracker(() => now)
     live.onMessage(
       msg([
@@ -32,8 +32,6 @@ describe('LiveTracker', () => {
     )
     expect(live.identity).toEqual({ name: 'Caller', guild: 'SLICED', alliance: 'ALLY' })
     expect(live.cluster).toBe('0309')
-    expect(live.seenMembers('guild')).toEqual(['Socador'])
-    expect(live.seenMembers('alliance')).toEqual(['Amigo', 'Socador'])
 
     // damage inside the alliance is not combat; against the enemy it is
     const hit = (causer: number, target: number) =>
@@ -42,9 +40,6 @@ describe('LiveTracker', () => {
     expect(live.lastCombatAt).toBeNull()
     live.onMessage(hit(4, 2))
     expect(live.lastCombatAt).toBe(1_000)
-
-    now += 61_000
-    expect(live.seenMembers('guild')).toEqual([])
   })
 
   it('derives the local status', () => {

@@ -1,14 +1,14 @@
 // One run of the app: capture stream -> journal pcap (crash-safe, valid as it is) + live decoding
-// (identity, status) + segments saved on demand / on exit, next to the session info.
+// (identity, status) + segments saved on demand / on exit. A fight sent from the app goes up in the
+// parts of its window (writeSessionParts).
 
-import { createWriteStream, mkdirSync, type WriteStream, writeFileSync } from 'node:fs'
+import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip as gzipCallback } from 'node:zlib'
 import { CaptureSession, type RecordingSegment, serializeSegment } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { PcapStream } from '@ang/protocol'
-import type { SessionInfo } from '@ang/session'
 import { LiveTracker } from './live'
 import { type PendingUpload, readPending, writeAtomic, writePending } from './uploads'
 
@@ -48,46 +48,21 @@ export class Recorder {
     }
   }
 
-  /** A key pressed as a drop call (attack) or a defense mark (defense), recorded as a local event. */
-  signal(key: string, kind: 'attack' | 'defense'): void {
-    this.capture.addLocal({ type: 'signal', ts: Date.now(), key, kind })
-  }
-
-  /** When this app was in which session: only those stretches of the recording go to that session. */
-  private readonly windows: { id: string; from: number; to: number | null }[] = []
-
-  enterSession(id: string, at = Date.now()): void {
-    const open = this.windows.at(-1)
-    if (open && open.to == null && open.id === id) return
-    this.leaveSession(at)
-    this.windows.push({ id, from: at, to: null })
-  }
-
-  leaveSession(at = Date.now()): void {
-    const open = this.windows.at(-1)
-    if (open && open.to == null) open.to = at
-  }
-
-  /**
-   * Writes the whole recording of this run to this PC (overwrites the previous save of the run), and,
-   * for each stretch spent in a session, the parts (PART_MS each) of each segment inside it, queued for
-   * upload (`<file>.upload.json`, see uploads.ts). A part is re-queued only when it changed.
-   */
-  save(session: SessionInfo | null): Promise<string[]> {
-    // one save at a time: an autosave and a manual save never write the same files together
-    const run = this.saving.then(() => this.write(session))
+  /** Writes the whole recording of this run to this PC (overwrites the previous save of the run). */
+  save(): Promise<string[]> {
+    // one save at a time: the scan's save and the exit's never write the same files together
+    const run = this.saving.then(() => this.write())
     this.saving = run.catch(() => undefined)
     return run
   }
 
   private saving: Promise<unknown> = Promise.resolve()
 
-  private async write(session: SessionInfo | null): Promise<string[]> {
+  private async write(): Promise<string[]> {
     mkdirSync(this.folder, { recursive: true })
     const me = this.live.identity
     const safe = (v: string | null) => (v ?? 'sem-mapa').replace(/[^\w-]/g, '')
     const files: string[] = []
-    const windows = this.windows.map((w) => `${w.id}:${w.from}:${w.to}`).join(',')
     for (const [i, segment] of this.capture.finish().entries()) {
       // named after the character that recorded this stretch: switching characters later neither
       // renames nor re-uploads it
@@ -96,22 +71,17 @@ export class Recorder {
       const base = `${who}-${this.stamp}.${i + 1}-${safe(segment.meta.cluster)}`
       const file = join(this.folder, `${base}.ndjson.gz`)
       files.push(file)
-      const state = `${base}|${segment.events.length}|${segment.meta.end}|${segment.raw.length}|${windows}`
+      const state = `${base}|${segment.events.length}|${segment.meta.end}|${segment.raw.length}`
       if (this.written.get(i) === state) continue
       writeAtomic(file, await gzip(serializeSegment(segment)))
-      // a recorder whose character is not known yet (started inside the map, no zone change) still
-      // uploads: the analysis finds it by its own casts
-      const guild = segment.meta.recorder?.name === me?.name ? (me?.guild ?? '') : ''
-      for (const w of this.windows) await writeSessionParts(segment, { folder: this.folder, base, character, guild, window: w })
       this.written.set(i, state)
     }
-    if (session) writeFileSync(join(this.folder, `sessao-${session.id}.json`), JSON.stringify(session, null, 2))
     this.savedSegments = files.length
     return files
   }
 
-  async close(session: SessionInfo | null): Promise<string[]> {
-    const files = this.packets ? await this.save(session) : []
+  async close(): Promise<string[]> {
+    const files = this.packets ? await this.save() : []
     // the helper may still send a chunk while it stops: nothing is written after the end
     this.journalDone = true
     this.journal?.end()

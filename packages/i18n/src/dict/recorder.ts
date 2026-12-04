@@ -165,8 +165,8 @@ export const RECORDER: Record<string, string> = {
   'Conta do Discord': 'Discord account',
   'Conectado como {name}.': 'Signed in as {name}.',
   'Você não entrou com o Discord.': 'You are not signed in with Discord.',
-  'Sem login a gravação fica só neste PC: entre para abrir sessões e enviar as lutas.':
-    'Without signing in, recordings stay on this PC only: sign in to open sessions and send fights.',
+  'Sem login a gravação fica só neste PC: entre para enviar as lutas.':
+    'Without signing in, recordings stay on this PC only: sign in to send fights.',
   Servidor: 'Server',
   'Versão de desenvolvimento, sem servidor.': 'Development build, no server.',
   'Sem conexão com o servidor.': 'No connection to the server.',

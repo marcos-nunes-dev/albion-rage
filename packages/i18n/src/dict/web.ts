@@ -6,7 +6,6 @@ export const WEB: Record<string, string> = {
   'O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.':
     'Albion Rage merges the recordings of everyone in the fight into a single report. Every drop, every defense, every death.',
   Novo: 'New',
-  'Mapa real da zona em cada drop →': "The zone's real map on every drop →",
   'Batalhas recentes': 'Recent battles',
   'Guilda, aliança ou jogador': 'Guild, alliance or player',
   'Buscar batalhas': 'Search battles',
@@ -74,9 +73,6 @@ export const WEB: Record<string, string> = {
   'Achou uma falha?': 'Found a vulnerability?',
   'regras de acesso do banco': 'database access rules',
   'todos os testes passaram': 'all tests passed',
-  'Copiar o código': 'Copy the code',
-  'Copiado ✓': 'Copied ✓',
-  'Clique para copiar': 'Click to copy',
   'Copiar {text}': 'Copy {text}',
   'copiado ✓': 'copied ✓',
   copiar: 'copy',
@@ -218,24 +214,6 @@ export const WEB: Record<string, string> = {
     "Albion Online fight (ZvZ) reports, built from the players' own recordings: who was there, each one's damage, healing, CC, kills and deaths, every drop and defense with what each player did, every death with what happened before it.",
   'Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url} (o mesmo endereço da batalha no site, com {suffix} no fim). Ele explica como ler cada número. "Nós" é o lado que gravou a luta.':
     'Every battle has its full report in Markdown, made for AIs, at {url} (the battle\'s address on the site, with {suffix} at the end). It explains how to read every number. "We" is the side that recorded the fight.',
-  'Convite para gravar': 'Invite to record',
-  'Entre na sessão': "Join your caller's",
-  'do seu caller.': 'session.',
-  'Com o Albion Rage instalado, este link coloca você na sessão. Suas lutas são gravadas e enviadas sozinhas para o relatório do caller.':
-    "With Albion Rage installed, this link puts you in the session. Your fights are recorded and sent to the caller's report on their own.",
-  'Código da sessão': 'Session code',
-  'Abrir no Albion Rage': 'Open in Albion Rage',
-  'Ainda não tenho o app': "I don't have the app yet",
-  'Se o app não abrir, cole o código em "Entrar numa sessão".':
-    'If the app doesn\'t open, paste the code into "Entrar numa sessão" (Join a session).',
-  'Este link não tem um código de sessão válido. Peça o link de novo ao caller.':
-    'This link has no valid session code. Ask the caller for the link again.',
-  'Instale o app': 'Install the app',
-  'Uma vez só, e entre com o Discord.': 'Just once, and sign in with Discord.',
-  'Abra pelo link': 'Open it from the link',
-  'Se a sessão tiver senha, o app pede.': 'If the session has a password, the app asks for it.',
-  'Jogue normalmente': 'Play as usual',
-  'O caller vê no painel dele que você está gravando.': "The caller sees on their panel that you're recording.",
   'Sessão de {name}': "{name}'s session",
   'Batalha das {when}': 'Battle at {when}',
   'Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.':
@@ -244,21 +222,13 @@ export const WEB: Record<string, string> = {
     "Below, this session's full report: every fight it recorded.",
   'O relatório da sessão usa só as gravações desta sessão e mostra todas as lutas dela, até as pequenas. A página de cada batalha junta as gravações de todas as sessões que gravaram a mesma luta.':
     "The session report uses only this session's recordings and shows all of its fights, even the small ones. Each battle's page merges the recordings of every session that recorded the same fight.",
-  'Instale o Npcap': 'Install Npcap',
-  'O leitor de rede que o Windows não traz. Use as opções padrão do instalador.':
-    "The network reader Windows doesn't ship with. Use the installer's default options.",
   'Instale o Albion Rage': 'Install Albion Rage',
   'Se o Windows disser "aplicativo não reconhecido": Mais informações → Executar assim mesmo (veja abaixo por quê).':
     'If Windows says "unrecognized app": More info → Run anyway (see below why).',
   'Entre com o Discord': 'Sign in with Discord',
-  'Abra e jogue': 'Open it and play',
-  'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga.':
-    'The app finds your character and guild on its own and records while you play.',
   'Só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion.':
     "It only reads the game's network traffic, like damage meters do. Nothing is sent to Albion.",
   'Atualiza sozinho': 'Updates itself',
-  'Quando sai uma versão nova, o app avisa e se atualiza com um clique.':
-    'When a new version is out, the app lets you know and updates with one click.',
   'É seguro? Pode dar ban?': 'Is it safe? Can I get banned?',
   'O app não lê a memória do jogo, não injeta nada, não envia pacotes e não automatiza nada: ele só escuta o tráfego de rede, do mesmo jeito que os damage meters e as ferramentas de mercado da comunidade.':
     "The app doesn't read the game's memory, injects nothing, sends no packets and automates nothing: it only listens to the network traffic, the same way the community's damage meters and market tools do.",

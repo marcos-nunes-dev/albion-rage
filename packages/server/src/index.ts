@@ -1,9 +1,9 @@
 // Typed access to the app's server. One Supabase project serves everyone; what each player may read or
 // write is decided by the server's policies (supabase/migrations), never here.
-// Sessions are joined by code (link); their roles are set by the caller; results are public.
+// Each fight a player sends from the app goes up in a session opened for its window; results are public.
 
 import type { SlotName } from '@ang/analysis'
-import { type AttackCaller, type DefenseCaller, type SessionInfo, slug } from '@ang/session'
+import { type AttackCaller, slug } from '@ang/session'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export interface ServerConfig {
@@ -42,77 +42,28 @@ function fail(error: { message: string; hint?: string; code?: string } | null, f
 }
 
 // --- sessions -----------------------------------------------------------------------------------------
+// Since 2026-12-04 the app has no live sessions: each fight a player sends gets a session opened for its
+// window, after the fact. The live-session RPCs (open/join/roles/presence) stay on the server for the
+// apps up to 0.8.x, which call them themselves.
 
-interface SessionRow {
-  id: string
-  comp: string
-  comp_config: unknown | null
-  caller: string | null
-  callers: AttackCaller[] | null
-  defense_callers: (Partial<DefenseCaller> & { name: string })[] | null
-  opener_character: string
-  opened_at: string
-  closed_at: string | null
-  caller_seen_at: string | null
-  i_am_caller?: boolean | null
-}
-
-function toSession(r: SessionRow): SessionInfo {
-  return {
-    id: r.id,
-    comp: r.comp,
-    compConfig: r.comp_config,
-    caller: r.caller,
-    callers: r.callers ?? [],
-    defenseCallers: (r.defense_callers ?? []).map((d) => ({ name: d.name, slot: d.slot ?? null, key: d.key ?? null })),
-    openedBy: r.opener_character,
-    openedAt: Date.parse(r.opened_at),
-    closedAt: r.closed_at ? Date.parse(r.closed_at) : null,
-    callerSeenAt: r.caller_seen_at ? Date.parse(r.caller_seen_at) : null,
-    iAmCaller: r.i_am_caller ?? false,
-  }
-}
-
-export interface OpenSessionInput {
+export interface PastSessionInput {
   character: string
   guild: string
   comp: string
   compConfig: unknown | null
   dropSlot: SlotName | null
   dropKey: string | null
-  /** Needed to join (record) and to see the full report on the site. Empty = open session. */
-  sessionPassword?: string
-  /** Also unlocks the report, and lets the caller delete it from the site. */
-  callerPassword?: string
-}
-
-/** Opens a session: the opener is its caller. Returns its id and the code others join with. */
-export async function openSession(db: SupabaseClient, o: OpenSessionInput): Promise<{ id: string; code: string }> {
-  const { data, error } = await db.rpc('open_session', {
-    p_character: o.character,
-    p_guild: o.guild,
-    p_comp: o.comp,
-    p_comp_config: o.compConfig,
-    p_drop_slot: o.dropSlot,
-    p_drop_key: o.dropKey,
-    p_session_password: o.sessionPassword || null,
-    p_caller_password: o.callerPassword || null,
-  })
-  if (error) fail(error)
-  const row = (data as { session_id: string; code: string }[])[0]
-  if (!row) fail(null, 'sessão não criada')
-  return { id: row.session_id, code: row.code }
+  /** The fight's window (ms). */
+  from: number
+  to: number
 }
 
 /**
- * Opens a session after the fact, for a fight recorded without one (the app always records): the window
- * is the fight's, in the past and already closed. Same rules as open_session; the server refuses a
- * window over 6 hours, older than 7 days or ending in the future.
+ * Opens a session after the fact, for a fight the app recorded (it always records): the window is the
+ * fight's, in the past and already closed. The server refuses a window over 6 hours, older than 7 days
+ * or ending in the future.
  */
-export async function openPastSession(
-  db: SupabaseClient,
-  o: OpenSessionInput & { from: number; to: number },
-): Promise<{ id: string; code: string }> {
+export async function openPastSession(db: SupabaseClient, o: PastSessionInput): Promise<{ id: string }> {
   const { data, error } = await db.rpc('open_past_session', {
     p_character: o.character,
     p_guild: o.guild,
@@ -122,126 +73,33 @@ export async function openPastSession(
     p_drop_key: o.dropKey,
     p_from: new Date(o.from).toISOString(),
     p_to: new Date(o.to).toISOString(),
-    p_session_password: o.sessionPassword || null,
-    p_caller_password: o.callerPassword || null,
+    p_session_password: null,
+    p_caller_password: null,
   })
   if (error) fail(error)
-  const row = (data as { session_id: string; code: string }[])[0]
+  const row = (data as { session_id: string }[])[0]
   if (!row) fail(null, 'sessão não criada')
-  return { id: row.session_id, code: row.code }
+  return { id: row.session_id }
 }
 
-/** Accepts the code alone or any link that contains it (site link, app link). */
-export function parseSessionCode(text: string): string | null {
-  const m = text.toUpperCase().match(/([23456789A-HJ-NP-Z]{4})-?([23456789A-HJ-NP-Z]{3})(?![A-Z0-9])/)
-  return m ? `${m[1]}-${m[2]}` : null
-}
-
-/** Joins with the code (or link). Protected sessions ask the password once (error code 'password'). */
-export async function joinSession(db: SupabaseClient, codeOrLink: string, character: string | null, password?: string): Promise<string> {
-  const code = parseSessionCode(codeOrLink)
-  if (!code) throw new ServerError('Código de sessão inválido.', 'bad_code')
-  const { data, error } = await db.rpc('join_session', { p_code: code, p_character: character ?? '', p_password: password || null })
-  if (error) fail(error)
-  // null = wrong password (the server counts it and locks the session after too many)
-  if (!data) throw new ServerError('Senha da sessão incorreta.', 'password')
-  return data as string
-}
-
-/** The session as its members see it (comp configuration and signals are private to them). */
-export async function fetchSession(db: SupabaseClient, id: string): Promise<SessionInfo | null> {
-  const { data, error } = await db.rpc('session_info', { p_session: id })
-  if (error) fail(error)
-  const row = (data as SessionRow[] | null)?.[0]
-  return row ? toSession(row) : null
-}
-
-export interface RolesUpdate {
-  caller?: string
-  callers?: AttackCaller[]
-  defenseCallers?: DefenseCaller[]
-  comp?: string
-  compConfig?: unknown
-}
-
-/** Caller only (the server checks): hand over, sub-callers, defense callers, comp. */
-export async function updateRoles(db: SupabaseClient, id: string, u: RolesUpdate): Promise<void> {
+/** Who called the drops of a session (its opener only; the server checks). A hint for the analysis. */
+export async function updateRoles(db: SupabaseClient, id: string, u: { callers: AttackCaller[] }): Promise<void> {
   const { error } = await db.rpc('update_session_roles', {
     p_session: id,
-    p_caller: u.caller ?? null,
-    p_callers: u.callers ?? null,
-    p_defense_callers: u.defenseCallers ?? null,
-    p_comp: u.comp ?? null,
-    p_comp_config: u.compConfig ?? null,
+    p_caller: null,
+    p_callers: u.callers,
+    p_defense_callers: null,
+    p_comp: null,
+    p_comp_config: null,
   })
   if (error) fail(error)
 }
 
-/** A player sets the slot/key of their own role (the caller only suggests it). */
-export async function setMySignal(
-  db: SupabaseClient,
-  id: string,
-  role: 'attack' | 'defense',
-  slot: SlotName | null,
-  key: string | null,
-): Promise<void> {
-  const { error } = await db.rpc('set_my_signal', { p_session: id, p_role: role, p_drop_slot: slot, p_key: key })
-  if (error) fail(error)
-}
-
-/** Tells the session which character this member plays (joined before the game was running, or switched). */
-export async function setMyCharacter(db: SupabaseClient, id: string, character: string): Promise<void> {
-  const { error } = await db.rpc('set_my_character', { p_session: id, p_character: character })
-  if (error) fail(error)
-}
-
-export async function callerHeartbeat(db: SupabaseClient, id: string): Promise<void> {
-  const { error } = await db.rpc('caller_heartbeat', { p_session: id })
-  if (error) fail(error)
-}
-
-/** A sub-caller takes over after the caller's app has been silent for a minute. */
-export async function claimCaller(db: SupabaseClient, id: string): Promise<boolean> {
-  const { data, error } = await db.rpc('claim_caller', { p_session: id })
-  if (error) fail(error)
-  return data === true
-}
-
-export async function removeMember(db: SupabaseClient, id: string, userId: string): Promise<void> {
-  const { error } = await db.rpc('remove_session_member', { p_session: id, p_user: userId })
-  if (error) fail(error)
-}
-
-/** Caller only: the session's code, or a new one when the link leaked (the old one stops working). */
-export async function sessionCode(db: SupabaseClient, id: string, renew = false): Promise<string> {
-  const { data, error } = await db.rpc('session_code', { p_session: id, p_renew: renew })
-  if (error) fail(error)
-  return data as string
-}
-
-/** The report of a protected session, with its session or caller password. canDelete = caller password. */
-export async function unlockReport(
-  db: SupabaseClient,
-  id: string,
-  password: string,
-): Promise<{ report: unknown; canDelete: boolean } | null> {
-  const { data, error } = await db.rpc('unlock_report', { p_session: id, p_password: password })
-  if (error) fail(error)
-  const row = (data as { report: unknown; can_delete: boolean; ok: boolean }[])[0]
-  if (row && !row.ok) throw new ServerError('Senha incorreta.', 'password')
-  return row ? { report: row.report, canDelete: row.can_delete } : null
-}
-
-/** Soft delete (leaves the listing for everyone, data kept): caller password, or the caller in the app. */
+/** Soft delete (leaves the listing for everyone, data kept): with the caller password (the site). */
 export async function deleteSession(db: SupabaseClient, id: string, callerPassword?: string): Promise<void> {
   const { data, error } = await db.rpc('delete_session', { p_session: id, p_caller_password: callerPassword || null })
   if (error) fail(error)
   if (data === false) throw new ServerError('Senha do caller incorreta.', 'password')
-}
-
-export async function closeSession(db: SupabaseClient, id: string): Promise<void> {
-  const { error } = await db.rpc('close_session', { p_session: id })
-  if (error) fail(error)
 }
 
 // --- uploads -------------------------------------------------------------------------------------------

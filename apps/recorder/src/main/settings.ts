@@ -1,6 +1,5 @@
 // Settings and small persistent state in the app's data folder (settings.json).
 
-import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { AppSettings } from '../shared/api'
@@ -13,7 +12,6 @@ export interface KeyValueStore {
 }
 
 interface Stored {
-  clientId: string
   settings: AppSettings
   /** Login tokens and the current session, across restarts (in memory; on disk sealed when possible). */
   kv: Record<string, string>
@@ -54,15 +52,10 @@ export class SettingsFile {
       stored = {}
     }
     this.data = {
-      clientId: stored.clientId ?? randomUUID(),
       settings: { ...DEFAULTS, ...pick(stored.settings) },
       kv: this.openKv(stored),
     }
     this.write()
-  }
-
-  get clientId(): string {
-    return this.data.clientId
   }
 
   get settings(): AppSettings {
