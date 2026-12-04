@@ -825,4 +825,5 @@ export const CLIENT: Record<string, string> = {
   'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.':
     "Everyone in the role, best first. Green: the best 3. Yellow: under 70% of their own side's average per player.",
   'Em cinza, no fim: menos de 30 s em combate (a taxa diz pouco).': 'Greyed, at the end: under 30 s in combat (the rate says little).',
+  'em combate': 'in combat',
 }

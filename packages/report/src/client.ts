@@ -1233,8 +1233,10 @@ export const CLIENT_JS = String.raw`
       : metric.better === 'less' && r.v > 0 ? 'low' : '');
     const row = (r) => '<div class="tc-row' + (tagOf(r) ? ' tc-' + tagOf(r) : '') + '"><span class="tc-who">' + personIcon(battle, r.x.p.name, 22) + '<span><b>' + h(r.x.p.name) + '</b><small>' + h((r.x.p.weapon || '').replace(/ \d\.\d$/, '')) + '</small></span></span>'
       + '<span class="tc-val">' + duelFmt(metric, r.v) + unit + '</span><span class="tc-share"><small title="' + L('tempo em combate') + '">' + Math.floor(r.x.secs / 60) + ':' + String(Math.round(r.x.secs % 60)).padStart(2, '0') + '</small></span></div>';
-    return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + cls + '"></span>' + h(label) + ' <span class="dim">' + all.length + '</span>'
+    // the side's head and what each column is, kept on top while the list goes by
+    return '<div class="tc-sec"><div class="tc-stick"><div class="tc-sec-head"><span class="tc-dot tc-' + cls + '"></span>' + h(label) + ' <span class="dim">' + all.length + '</span>'
       + (avg != null ? '<span class="tc-total">' + L('média {v}', { v: duelFmt(metric, avg) + (unit ? '/min' : '') }) + '</span>' : '') + '</div>'
+      + (all.length ? '<div class="tc-row tc-cols"><span></span><span>' + h(metric.label) + '</span><span>' + L('em combate') + '</span></div>' : '') + '</div>'
       + (all.length ? '<div class="tc-list">' + all.map(row).join('') + '</div>' : '<p class="tc-empty">' + L('ninguém') + '</p>') + '</div>';
   }
   // a row's average for one player: the role's number, or its share split among the role's players
