@@ -5,9 +5,13 @@ import { type Comp, checkComp, parseComp } from '@ang/analysis'
 import { buildRoster, type RecorderPresence, rolesOf, type SessionInfo } from '@ang/session'
 import type { AppState, CompEntry, RecorderApi } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
+import { message, setLang, t } from '../shared/i18n'
 import { mount } from './ui'
 
 const view = new URLSearchParams(location.search).get('view') ?? 'caller'
+// ?lang=en: the app in English
+let previewLang: 'pt' | 'en' | null = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : null
+if (previewLang) setLang(previewLang)
 const NOW = Date.now()
 const me = view === 'member' ? 'Socador' : 'Caller'
 
@@ -135,7 +139,7 @@ const state = (): AppState => {
           code: caller ? 'K7QX-2MZ' : null,
           link: caller ? 'http://127.0.0.1:3100/s/K7QX-2MZ' : null,
           myRoles: roles,
-          roster: caller ? { ...buildRoster(session, presences, new Map(), NOW), fightClusterName: 'Widemoor Shore' } : null,
+          roster: caller ? { ...buildRoster(session, presences, new Map(), NOW, t), fightClusterName: 'Widemoor Shore' } : null,
         }
       : null,
     pendingJoin: view === 'join' ? 'K7QX-2MZ' : null,
@@ -170,12 +174,13 @@ const state = (): AppState => {
       savedSegments: 0,
       keyHook: true,
     },
-    settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9', keepDays, recordingsDir },
+    settings: { comp: 'Kite SLICED', dropSlot: 'E', dropKey: 'F9', keepDays, recordingsDir, lang: previewLang },
     comps,
     lastSignal,
     reportSession: session ? session.id : null,
     checkupSeen: view !== 'first',
     storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
+    lang: previewLang ?? 'pt',
   }
 }
 const emit = () => {
@@ -264,7 +269,7 @@ const api: RecorderApi = {
   captureKey: () => new Promise((r) => setTimeout(() => r('F2'), 600)),
   saveComp: async (comp) => {
     const checked = checkComp(comp)
-    if (!checked.comp) throw new Error(checked.problems.join(' '))
+    if (!checked.comp) throw new Error(checked.problems.map(message).join(' '))
     const c = checked.comp
     comps = [...comps.filter((x) => x.name !== c.name), { name: c.name, source: 'mine', comp: c }]
     emit()
@@ -316,6 +321,12 @@ const api: RecorderApi = {
     emit()
   },
   relaunch: async () => console.log('[reiniciar]'),
+  setLanguage: async (l) => {
+    previewLang = l
+    // as the main process does: its texts (the roster's) in the new language before the state goes out
+    setLang(l)
+    emit()
+  },
   installUpdate: async () => {
     for (let p = 0; p <= 100; p += 20) {
       progress = p

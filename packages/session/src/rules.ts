@@ -86,6 +86,15 @@ const SEVERITY: Record<RowStatus, number> = {
   recording: 0,
 }
 
+/**
+ * A text in the reader's language: the recorder passes its translator; the Portuguese text (with {name}
+ * placeholders) is the key. Without one, the Portuguese text.
+ */
+export type Translate = (text: string, vars?: Record<string, string | number>) => string
+const portuguese: Translate = (text, vars) =>
+  vars ? text.replace(/\{(\w+)\}/g, (all, k: string) => (k in vars ? String(vars[k]) : all)) : text
+
+/** Portuguese: the recorder shows them through its t(). */
 export const ROW_LABEL: Record<RowStatus, string> = {
   recording: 'Gravando',
   noMap: 'Gravando, sem saber o mapa',
@@ -120,6 +129,7 @@ export function buildRoster(
   presences: RecorderPresence[],
   known: Map<string, RecorderPresence>,
   now: number,
+  t: Translate = portuguese,
 ): Roster {
   const live = new Map(presences.map((p) => [p.clientId, p]))
   for (const p of live.values()) known.set(p.clientId, p)
@@ -164,7 +174,7 @@ export function buildRoster(
             : Math.max(0, now - p.lastPacketAt),
       roles: rolesOf(session, p.character),
       queued: p.queued,
-      action: ACTION[status],
+      action: t(ACTION[status]),
       severity: SEVERITY[status],
     }
   })
@@ -193,14 +203,14 @@ export function buildRoster(
   if (recordingRows.length < 3) {
     suggestions.push(
       recordingRows.length <= 1
-        ? `Só ${recordingRows.length} gravador na luta: se cair, perdemos a luta. O ideal é 3 ou mais.`
-        : `${recordingRows.length} gravadores na luta: o ideal é 3 ou mais (menos jogadores "sem cobertura").`,
+        ? t('Só {n} gravador na luta: se cair, perdemos a luta. O ideal é 3 ou mais.', { n: recordingRows.length })
+        : t('{n} gravadores na luta: o ideal é 3 ou mais (menos jogadores "sem cobertura").', { n: recordingRows.length }),
     )
   }
-  if (!session.defenseCallers.length) suggestions.push('Nenhum caller de defesa: escolha um jogador experiente para marcar as defesas.')
+  if (!session.defenseCallers.length) suggestions.push(t('Nenhum caller de defesa: escolha um jogador experiente para marcar as defesas.'))
   const blind = rows.filter((r) => r.status === 'noTraffic').length
-  if (blind) suggestions.push(`${blind} com o app aberto sem ver o jogo: quase sempre é NoPing, WTFast ou VPN.`)
-  if (inFight) suggestions.push(`${inFight} jogador${inFight === 1 ? '' : 'es'} na luta sem o app.`)
+  if (blind) suggestions.push(t('{n} com o app aberto sem ver o jogo: quase sempre é NoPing, WTFast ou VPN.', { n: blind }))
+  if (inFight) suggestions.push(inFight === 1 ? t('1 jogador na luta sem o app.') : t('{n} jogadores na luta sem o app.', { n: inFight }))
 
   return {
     fightCluster,
@@ -219,7 +229,7 @@ function countBy(values: string[]): Map<string, number> {
 }
 
 /** Message the caller pastes on Discord to call more recorders. */
-export function inviteText(link: string, code: string, names: string[]): string {
+export function inviteText(link: string, code: string, names: string[], t: Translate = portuguese): string {
   const who = names.length ? `${names.map((n) => `@${n}`).join(' ')} ` : ''
-  return `${who}entra na sessão de gravação: ${link} (código ${code}). Precisa do Albion Rage aberto com o jogo.`
+  return `${who}${t('entra na sessão de gravação: {link} (código {code}). Precisa do Albion Rage aberto com o jogo.', { link, code })}`
 }

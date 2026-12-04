@@ -44,6 +44,7 @@ const api: RecorderApi = {
   chooseRecordingsDir: () => ipcRenderer.invoke('chooseRecordingsDir'),
   resetRecordingsDir: () => ipcRenderer.invoke('resetRecordingsDir'),
   relaunch: () => ipcRenderer.invoke('relaunch'),
+  setLanguage: (lang) => ipcRenderer.invoke('setLanguage', lang),
 }
 
 contextBridge.exposeInMainWorld('recorder', api)

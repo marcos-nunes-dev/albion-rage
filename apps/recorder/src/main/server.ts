@@ -5,6 +5,7 @@
 import { createServer, type Server } from 'node:http'
 import { ServerError, type UploadInput, uploadMode, uploadRecording } from '@ang/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { locale, t } from '../shared/i18n'
 import type { KeyValueStore } from './settings'
 
 // The login redirect listens on a port Windows picks at the moment: fixed ports fall into the ranges
@@ -141,9 +142,9 @@ export class ServerLink {
 
 function callbackPage(ok: boolean): string {
   const text = ok
-    ? 'Login feito. Pode fechar esta aba e voltar ao Albion Rage.'
-    : 'O login não foi concluído. Volte ao app e tente de novo.'
-  return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Albion Rage</title>
+    ? t('Login feito. Pode fechar esta aba e voltar ao Albion Rage.')
+    : t('O login não foi concluído. Volte ao app e tente de novo.')
+  return `<!doctype html><html lang="${locale()}"><meta charset="utf-8"><title>Albion Rage</title>
 <body style="font:16px system-ui;background:#0e1015;color:#f3f4f6;display:grid;place-items:center;height:100vh;margin:0">
 <p>${text}</p></body></html>`
 }

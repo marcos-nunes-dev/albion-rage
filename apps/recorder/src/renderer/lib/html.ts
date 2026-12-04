@@ -1,5 +1,7 @@
 // Tiny HTML helpers for the string-rendered views (patched into the DOM by morphdom).
 
+import { locale, t } from '../../shared/i18n'
+
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 export function esc(v: unknown): string {
@@ -13,10 +15,10 @@ export function join(...parts: (string | false | null | undefined)[]): string {
 
 export const when = (cond: unknown, html: string | (() => string)): string => (cond ? (typeof html === 'function' ? html() : html) : '')
 
-export const clock = (t: number) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+export const clock = (t: number) => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 export const ago = (ms: number | null) =>
-  ms == null ? '—' : ms < 2000 ? 'agora' : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)}min`
+  ms == null ? '—' : ms < 2000 ? t('agora') : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)}min`
 
 export const norm = (v: string) =>
   v

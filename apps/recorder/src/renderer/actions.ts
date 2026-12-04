@@ -2,6 +2,7 @@
 
 import { inviteText } from '@ang/session'
 import type { AppState, RecorderApi } from '../shared/api'
+import { t } from '../shared/i18n'
 import { armed, armKey } from './lib/components'
 import { mySignal, type Page, type Ui } from './state'
 import { getList, newComp, newRole } from './views/comp-editor'
@@ -95,7 +96,11 @@ export const ACTIONS: Record<string, Handler> = {
     void local(k, async () => {
       const r = await k.api.clearRecordings()
       if (!r) return
-      k.toast(r.files ? `Gravações apagadas: ${r.files} arquivos, ${Math.round(r.bytes / 1e6)} MB liberados.` : 'Nada para apagar.')
+      k.toast(
+        r.files
+          ? t('Gravações apagadas: {files} arquivos, {mb} MB liberados.', { files: r.files, mb: Math.round(r.bytes / 1e6) })
+          : t('Nada para apagar.'),
+      )
       // the fights found before are gone with their files
       k.ui.past.fights = null
       k.ui.past.open = null
@@ -113,6 +118,7 @@ export const ACTIONS: Record<string, Handler> = {
     checkupTimer = setInterval(() => (k.ui.checkup.open ? probeNow(k) : undefined), CHECKUP_EVERY_MS)
   },
   'checkup-refresh': (_el, _s, k) => probeNow(k),
+  lang: (el, _s, k) => void local(k, () => k.api.setLanguage(el.dataset.lang === 'en' ? 'en' : 'pt')),
   'checkup-close': (_el, s, k) => {
     const c = k.ui.checkup
     c.open = false
@@ -171,16 +177,16 @@ export const ACTIONS: Record<string, Handler> = {
     void k.run(async () => {
       await k.api.openSession(k.openDraft())
       k.ui.open = null
-      k.toast('Sessão aberta: compartilhe o link.')
+      k.toast(t('Sessão aberta: compartilhe o link.'))
     }),
   join: (_el, _s, k) =>
     void k.run(async () => {
       try {
         await k.api.joinSession(k.ui.join.code, k.ui.join.password || undefined)
         k.ui.join = { code: '', password: '', needsPassword: false }
-        k.toast('Você entrou na sessão.')
+        k.toast(t('Você entrou na sessão.'))
       } catch (error) {
-        if (/senha/i.test((error as Error).message)) k.ui.join.needsPassword = true
+        if (/senha|password/i.test((error as Error).message)) k.ui.join.needsPassword = true
         throw error
       }
     }),
@@ -199,13 +205,13 @@ export const ACTIONS: Record<string, Handler> = {
     if (confirmTwice(el, k)) void k.run(() => k.api.removePlayer(el.dataset.user as string))
   },
   renew: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.renewCode().then(() => k.toast('Código novo: o anterior não funciona mais.')))
+    if (confirmTwice(el, k)) void k.run(() => k.api.renewCode().then(() => k.toast(t('Código novo: o anterior não funciona mais.'))))
   },
   close: (el, _s, k) => {
     if (confirmTwice(el, k)) void k.run(() => k.api.closeSession())
   },
   delete: (el, _s, k) => {
-    if (confirmTwice(el, k)) void k.run(() => k.api.deleteSession().then(() => k.toast('Sessão excluída do site.')))
+    if (confirmTwice(el, k)) void k.run(() => k.api.deleteSession().then(() => k.toast(t('Sessão excluída do site.'))))
   },
   // fights recorded without a session (Gravações)
   // not through run(): a click while a server call runs must not be dropped (the search is local)
@@ -263,7 +269,7 @@ export const ACTIONS: Record<string, Handler> = {
         if (fight) fight.sent = true
         p.open = null
         p.sent = { id, link }
-        k.toast('Luta enviada: o relatório fica pronto em alguns minutos.')
+        k.toast(t('Luta enviada: o relatório fica pronto em alguns minutos.'))
       })
       .finally(() => {
         p.sending = false
@@ -274,7 +280,7 @@ export const ACTIONS: Record<string, Handler> = {
     el.classList.remove('copied')
     void el.offsetWidth // restart the animation
     el.classList.add('copied')
-    void k.api.copy(el.dataset.text as string).then(() => k.toast('Copiado.'))
+    void k.api.copy(el.dataset.text as string).then(() => k.toast(t('Copiado.')))
   },
   invite: (_el, s, k) => {
     const v = s.session
@@ -285,9 +291,10 @@ export const ACTIONS: Record<string, Handler> = {
           v.link,
           v.code,
           (v.roster?.withoutApp ?? []).filter((p) => p.inView).map((p) => p.name),
+          t,
         ),
       )
-      .then(() => k.toast('Convite copiado: cole no Discord.'))
+      .then(() => k.toast(t('Convite copiado: cole no Discord.')))
   },
   key: (el, s, k) => {
     const target = el.dataset.target as string
@@ -311,7 +318,13 @@ export const ACTIONS: Record<string, Handler> = {
   save: (_el, _s, k) =>
     void k.run(async () => {
       const files = await k.api.saveNow()
-      k.toast(files.length ? `${files.length} arquivo(s) salvos.` : 'Nada gravado ainda.')
+      k.toast(
+        files.length === 1
+          ? t('1 arquivo salvo.')
+          : files.length
+            ? t('{n} arquivos salvos.', { n: files.length })
+            : t('Nada gravado ainda.'),
+      )
     }),
   folder: (_el, _s, k) => void k.api.openFolder(),
   report: (_el, _s, k) => void k.api.openReport(),
@@ -321,7 +334,7 @@ export const ACTIONS: Record<string, Handler> = {
     const entry = s.comps.find((c) => c.name === el.dataset.name)
     if (!entry) return
     k.ui.compDraft = structuredClone(entry.comp)
-    if (entry.source === 'template') k.ui.compDraft.name = `${entry.name} (minha)`
+    if (entry.source === 'template') k.ui.compDraft.name = t('{name} (minha)', { name: entry.name })
     k.ui.compPrevious = entry.source === 'mine' ? entry.name : null
     k.ui.error = null
     k.render()
@@ -337,7 +350,7 @@ export const ACTIONS: Record<string, Handler> = {
     void k.run(async () => {
       await k.api.saveComp(draft, k.ui.compPrevious ?? undefined)
       k.ui.compPrevious = draft.name
-      k.toast('Comp salva neste PC.')
+      k.toast(t('Comp salva neste PC.'))
     })
   },
   'comp-delete': (el, _s, k) => {
@@ -351,11 +364,11 @@ export const ACTIONS: Record<string, Handler> = {
   'comp-import': (_el, _s, k) =>
     void k.run(async () => {
       const name = await k.api.importComp()
-      if (name) k.toast(`Comp "${name}" importada.`)
+      if (name) k.toast(t('Comp "{name}" importada.', { name }))
     }),
   'comp-export': (el, _s, k) =>
     void k.run(async () => {
-      if (await k.api.exportComp(el.dataset.name as string)) k.toast('Comp exportada: envie o arquivo para quem quiser usar.')
+      if (await k.api.exportComp(el.dataset.name as string)) k.toast(t('Comp exportada: envie o arquivo para quem quiser usar.'))
     }),
   'role-add': (el, _s, k) => {
     if (!k.ui.compDraft) return
