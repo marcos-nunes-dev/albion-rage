@@ -1385,7 +1385,8 @@ export const CLIENT_JS = String.raw`
     const pick = pickOf(battle);
     const ourGuilds = ourGroups.reduce((n, g) => n + g.guilds.size, 0);
     // nothing to choose on either side: the panels' own titles say who
-    if (ourGuilds < 2 && theirGroups.length < 2) return '';
+    const targets = targetsOf(battle, theirGroups);
+    if (ourGuilds < 2 && targets.length < 2) return '';
     const option = (value, now, text) => '<option value="' + h(value) + '"' + (now === value ? ' selected' : '') + '>' + h(text) + '</option>';
     const fixed = (text) => '<span class="pick-fixed">' + h(text) + '</span>';
     const oursPick = ourGuilds > 1
@@ -1394,10 +1395,20 @@ export const CLIENT_JS = String.raw`
         + option('guild', pick.ours, label(mine))
         + '</select>'
       : fixed(us);
-    const theirsPick = theirGroups.length > 1
+    // each group, and under one of several guilds, its guilds (a group of one guild is the guild itself)
+    const groupOptions = (g) => {
+      const whole = option(g.key, pick.theirs, g.name + ' (' + (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ', ' : '') + plural(g.players, L('jogador'), L('jogadores')) + ')');
+      const guilds = targets.filter((x) => x.parent === g.key);
+      if (!guilds.length) return whole;
+      // one group only: "Todos" is already the whole of it
+      const all = theirGroups.length > 1 ? option(g.key, pick.theirs, L('{name} inteira', { name: g.name }) + ' (' + plural(g.players, L('jogador'), L('jogadores')) + ')') : '';
+      return '<optgroup label="' + h(g.name) + '">' + all
+        + guilds.map((x) => option(x.key, pick.theirs, x.name + ' (' + plural(x.players, L('jogador'), L('jogadores')) + ')')).join('') + '</optgroup>';
+    };
+    const theirsPick = targets.length > 1
       ? '<select class="pick" data-pick="theirs" aria-label="' + h(L('Contra')) + '">'
         + option('', pick.theirs, L('Todos') + ' (' + plural(theirGroups.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')) + ')')
-        + theirGroups.map((g) => option(g.key, pick.theirs, g.name + ' (' + (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ', ' : '') + plural(g.players, L('jogador'), L('jogadores')) + ')')).join('')
+        + theirGroups.map(groupOptions).join('')
         + '</select>'
       : fixed(them);
     return '<div class="focus-bar"><div class="focus-inner">'
@@ -1406,6 +1417,22 @@ export const CLIENT_JS = String.raw`
       + '<label class="focus-side focus-theirs"><span class="focus-label">' + h(L('Contra')) + '</span>' + theirsPick + '</label>'
       + tip(L('Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.'))
       + '</div></div>';
+  }
+  // What "Contra" can pick: each group we fought, and inside one of several guilds, each of its guilds
+  // (an alliance fights as one, but a caller wants to know how it went against each guild of it).
+  function targetsOf(battle, theirGroups) {
+    const out = [];
+    for (const g of theirGroups) {
+      out.push(g);
+      if (g.guilds.size < 2) continue;
+      for (const [guild, n] of [...g.guilds].sort((a, b) => b[1] - a[1])) {
+        const windows = [];
+        for (const e of battle.engagements || []) if (e.opponents.some((o) => (o || NO_GUILD) === guild)) windows.push([e.startSec, e.endSec]);
+        // a guild not named in any engagement: the group's moments
+        out.push({ key: g.key + '>' + guild, name: label(guild), guilds: new Map([[guild, n]]), players: n, windows: windows.length ? windows : g.windows, parent: g.key });
+      }
+    }
+    return out;
   }
   // our side's name: its alliance (one alliance), else "Nosso lado"
   const ourSideName = (ourGroups) => (ourGroups.length === 1 ? ourGroups[0].name : L('Nosso lado'));
@@ -1549,7 +1576,7 @@ export const CLIENT_JS = String.raw`
     const mine = myGuild(battle);
     const pick = pickOf(battle);
     const ourGuild = pick.ours === 'guild' && mine ? mine : null;
-    const group = theirGroups.find((g) => g.key === pick.theirs) || null;
+    const group = targetsOf(battle, theirGroups).find((g) => g.key === pick.theirs) || null;
     const v = ourGuild || group ? focus(battle, range, players, ourGuild, group) : { battle, players };
     // the headers say who: our guild or side, their group (or their side when it is one alliance)
     const usBefore = US, themBefore = THEM;
