@@ -7,19 +7,11 @@
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import type { Phase } from './phases'
-import { inFamily } from './util'
+import { between, loadoutRoot } from './util'
 import { type Player, positionAt, type World } from './world'
 
 /** The loadout skill a spell belongs to (BLADE_AREA_EFFECT3 -> its E): name and icon of the skill used. */
-function rootOf(gd: GameData, p: Player | null, spell: string): string {
-  if (!p) return spell
-  return (
-    p.loadout
-      .filter((i) => i > 0)
-      .map((i) => gd.spell(i).name)
-      .find((n) => inFamily(spell, n)) ?? spell
-  )
-}
+const rootOf = loadoutRoot
 
 /** The entry of `list` for `key`, added empty when missing. */
 function entry<T>(list: T[], match: (x: T) => boolean, empty: () => T): T {
@@ -121,8 +113,9 @@ function story(
     } else lines.push({ ...l, count: 1, offsetMs: 0 })
   }
 
-  for (const h of world.hits) {
-    if (h.t < from || h.t > to || h.targetEntity?.kind !== 'player' || h.targetEntity.player !== victim || h.change === 0) continue
+  // the death's seconds only (hits in time order): every death read the whole fight (36 s at 1M hits)
+  for (const h of between(world.hits, from, to)) {
+    if (h.targetEntity?.kind !== 'player' || h.targetEntity.player !== victim || h.change === 0) continue
     const causer = h.causerEntity?.kind === 'player' ? h.causerEntity.player : null
     const name = causer?.name ?? '?'
     const spell = rootOf(gd, causer, h.spellInfo.name)
@@ -161,9 +154,8 @@ function story(
   }
 
   // crowd control that landed on them, and allies' support casts on them (shields, cleanses…)
-  for (const c of world.casts) {
-    if (c.t < from || c.t > to || c.kind !== 'hit' || !c.spellInfo || c.targetEntity?.kind !== 'player' || c.targetEntity.player !== victim)
-      continue
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.targetEntity?.kind !== 'player' || c.targetEntity.player !== victim) continue
     const caster = c.casterEntity?.kind === 'player' ? c.casterEntity.player : null
     if (!caster || caster === victim) continue
     const cc = gd.spellEffects(c.spellInfo.name).cc[0]

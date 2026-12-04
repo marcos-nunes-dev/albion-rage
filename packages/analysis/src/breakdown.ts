@@ -21,9 +21,9 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import type { PhaseEvaluation } from './evaluate'
-import { effectiveHeal, inFamily, maxHpOf } from './util'
+import { effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
-import { type Cast, covered, type Entity, type Player, type World } from './world'
+import { type Cast, covered, type Entity, type Hit, type Mark, type Player, type World } from './world'
 
 /** Loadout slots in the breakdown, with the key shown (R chest, D head, F shoes, 1 potion, 2 food). */
 const KEYS: [SlotName, string][] = [
@@ -283,7 +283,7 @@ export function playerBreakdowns(
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
   if (!fight.length) return out
-  const context = { fight, pressure: pressureOf(world, fight), maxHp: maxHpOf(world), evaluated, coverageMs }
+  const context = { fight, pressure: pressureOf(world, fight), evaluated, coverageMs }
   for (const p of world.players.values()) {
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
@@ -301,13 +301,51 @@ export function playerBreakdowns(
 interface Context {
   fight: Span[]
   pressure: Span[]
-  maxHp: Map<number, number>
   evaluated: PhaseEvaluation[]
   coverageMs: number
 }
 
+/**
+ * Each player's hits (dealt or taken, once each), casts (made and received) and deaths, in time order:
+ * built in one pass per world. Every player's breakdown read the whole battle about eight times (18 s
+ * of a 1M-hit fight, 2026-12-04 review); now each reads only its own lists.
+ */
+interface PlayerIndex {
+  hits: Map<Player, Hit[]>
+  castsBy: Map<Player, Cast[]>
+  castsOn: Map<Player, Cast[]>
+  deaths: Map<Player, Mark[]>
+}
+const indexes = new WeakMap<World, PlayerIndex>()
+function indexOf(world: World): PlayerIndex {
+  const cached = indexes.get(world)
+  if (cached) return cached
+  const add = <T>(map: Map<Player, T[]>, p: Player | null, item: T) => {
+    if (!p) return
+    const list = map.get(p)
+    if (list) list.push(item)
+    else map.set(p, [item])
+  }
+  const index: PlayerIndex = { hits: new Map(), castsBy: new Map(), castsOn: new Map(), deaths: new Map() }
+  for (const h of world.hits) {
+    const causer = asPlayer(h.causerEntity)
+    const target = asPlayer(h.targetEntity)
+    add(index.hits, causer, h)
+    if (target !== causer) add(index.hits, target, h)
+  }
+  for (const c of world.casts) {
+    add(index.castsBy, asPlayer(c.casterEntity), c)
+    add(index.castsOn, asPlayer(c.targetEntity), c)
+  }
+  for (const m of world.marks) if (m.type === 'death') add(index.deaths, asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null, m)
+  indexes.set(world, index)
+  return index
+}
+
 function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): PlayerBreakdown {
   const { start, end } = world.battle
+  const own = indexOf(world)
+  const myHits = own.hits.get(p) ?? []
   const sec = (t: number) => Math.round((t - start) / 100) / 10
   const span = (s: Span): Span => [sec(s[0]), sec(s[1])]
   // every cast up to the battle's end (cooldowns look back), and those of the battle itself: a fight cut from a
@@ -318,7 +356,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   // ---- when the player could act: alive, in sight, during the fight, near their own action
   const actions: number[] = casts.map((c) => c.t)
   const involved: number[] = [...actions]
-  for (const h of world.hits) {
+  for (const h of myHits) {
     if (asPlayer(h.causerEntity) === p) {
       actions.push(h.t)
       involved.push(h.t)
@@ -326,8 +364,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
   actions.sort((a, b) => a - b)
   const dead: Span[] = []
-  for (const m of world.marks) {
-    if (m.type !== 'death' || (asPlayer(m.victim) ?? world.players.get(m.victimName)) !== p) continue
+  for (const m of own.deaths.get(p) ?? []) {
     const back = actions.find((t) => t > m.t + DEAD_MIN_MS) ?? end
     dead.push([m.t, back])
   }
@@ -343,8 +380,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- under crowd control: nobody casts while stunned or silenced
   const controlled: Span[] = []
-  for (const c of world.casts) {
-    if (c.kind !== 'hit' || asPlayer(c.targetEntity) !== p || !c.spellInfo) continue
+  for (const c of own.castsOn.get(p) ?? []) {
+    if (c.kind !== 'hit' || !c.spellInfo) continue
     const caster = asPlayer(c.casterEntity)
     if (!caster || caster.friendly === p.friendly) continue
     const seconds = Math.max(0, ...gd.spellEffects(c.spellInfo.name).cc.map(([, s]) => s))
@@ -353,7 +390,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const free = subtract(active, controlled)
   // in contact with the enemy: dealt or took their damage in the last few seconds
   const contactTimes: number[] = []
-  for (const h of world.hits) {
+  for (const h of myHits) {
     if (h.change >= 0) continue
     const a = asPlayer(h.causerEntity)
     const b = asPlayer(h.targetEntity)
@@ -461,14 +498,14 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const lowHealth: { t: number; pct: number }[] = []
   const potionBusy = busyBySlot.get('1') ?? null
   const potions = slots.find((s) => s.key === '1')
-  for (const h of world.hits) {
+  for (const h of myHits) {
     const causer = asPlayer(h.causerEntity)
     const target = asPlayer(h.targetEntity)
     if (target === p && h.change < 0) {
       totals.taken += -h.change
       ;(row(h.t)[4] as number) += -h.change
       // low health with the potion ready, and no potion right after
-      const max = ctx.maxHp.get(h.target)
+      const max = h.max
       if (
         potions &&
         potionBusy &&
@@ -515,8 +552,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       }
     }
   }
-  for (const c of world.casts) {
-    if (c.kind !== 'hit' || asPlayer(c.casterEntity) !== p || !c.spellInfo) continue
+  for (const c of own.castsBy.get(p) ?? []) {
+    if (c.kind !== 'hit' || !c.spellInfo) continue
     const target = asPlayer(c.targetEntity)
     if (!target || target.friendly === p.friendly) continue
     const cc = gd.spellEffects(c.spellInfo.name).cc.reduce((n, [, seconds]) => n + seconds, 0)
@@ -578,13 +615,13 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   // them: once in the fight on another ally (a shield, a cleanse, a buff, a heal) says it could
   const helpsAllies =
     role === 'Suporte' &&
-    (world.casts.some((c) => {
-      if (c.kind !== 'hit' || asPlayer(c.casterEntity) !== p || !c.spellInfo) return false
+    ((own.castsBy.get(p) ?? []).some((c) => {
+      if (c.kind !== 'hit' || !c.spellInfo) return false
       const target = asPlayer(c.targetEntity)
       const name = c.spellInfo.name
       return !!target && target !== p && target.friendly === p.friendly && name !== 'AUTO_ATTACK' && !name.startsWith('PASSIVE_')
     }) ||
-      world.hits.some((h) => {
+      myHits.some((h) => {
         if (h.change <= 0 || asPlayer(h.causerEntity) !== p) return false
         const target = asPlayer(h.targetEntity)
         return !!target && target !== p && target.friendly === p.friendly
