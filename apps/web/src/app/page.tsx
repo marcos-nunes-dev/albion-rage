@@ -39,6 +39,8 @@ const REPORT: [string, string][] = [
   ['Defesas', 'O engage inimigo aliado a aliado: quem foi atingido, quem reagiu e quem estopou.'],
   ['Eventos', 'Cada morte e abate fora de drop, com quem deu o dano, a sequência e a ajuda recebida.'],
   ['Mapa', 'Miras, áreas e posições sobre o mapa real da zona, girado como a câmera do jogo.'],
+  ['Visão geral', 'Quem estava na luta, aliança por aliança e guilda por guilda, e o nosso lado contra cada uma delas.'],
+  ['Função × função', 'Curadores contra curadores, tanques contra tanques: cada função nossa contra a mesma função deles.'],
 ]
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ excluida?: string }> }) {
@@ -62,7 +64,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               {t('O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.')}
             </p>
             <Link className="hero-new" href="#relatorio">
-              <b>{t('Novo')}</b> {t('Mapa real da zona em cada drop →')}
+              <b>{t('Novo')}</b> {t('Visão geral por aliança e guilda →')}
             </Link>
           </div>
         </section>

@@ -358,4 +358,43 @@ export const WEB: Record<string, string> = {
     "This battle was analyzed by an earlier version of Albion Rage. Its recordings are gone, so it does not get the analysis' newest fixes.",
   'A última atualização desta batalha falhou: o relatório pode estar desatualizado.':
     "This battle's last update failed: the report may be out of date.",
+  // the home and the download page: the overview by guild, the checkup, the map warning, the language, a forgotten fight
+  'Visão geral por aliança e guilda →': 'Overview by alliance and guild →',
+  'Visão geral': 'Overview',
+  'Quem estava na luta, aliança por aliança e guilda por guilda, e o nosso lado contra cada uma delas.':
+    'Who was in the fight, alliance by alliance and guild by guild, and our side against each of them.',
+  'Função × função': 'Role × role',
+  'Curadores contra curadores, tanques contra tanques: cada função nossa contra a mesma função deles.':
+    'Healers against healers, tanks against tanks: each of our roles against the same role of theirs.',
+  'Aliança por aliança': 'Alliance by alliance',
+  'Quem estava na luta, guilda por guilda: abates, dano, cura e CC. E o nosso lado contra cada aliança ou guilda, separado.':
+    'Who was in the fight, guild by guild: kills, damage, healing and CC. And our side against each alliance or guild, on its own.',
+  'Siga o diagnóstico': 'Follow the checkup',
+  'Na primeira vez o app confere o PC e instala o Npcap, o leitor de rede que o Windows não traz.':
+    "The first time, the app checks the PC and installs Npcap, the network reader Windows doesn't ship with.",
+  'Abra antes de entrar no mapa': 'Open it before entering the map',
+  'O app acha seu personagem e sua guilda sozinho e grava enquanto você joga. Abriu já no mapa? Ele avisa para trocar de mapa uma vez.':
+    'The app finds your character and guild on its own and records while you play. Opened it already on the map? It tells you to change map once.',
+  'Luta esquecida': 'Forgotten fight',
+  'Esqueceu de abrir a sessão? O app guarda os últimos 7 dias no PC: escolha a luta e envie só ela.':
+    'Forgot to open the session? The app keeps the last 7 days on the PC: pick the fight and send just that one.',
+  Diagnóstico: 'Checkup',
+  'Confere o Npcap, o jogo, ExitLag/VPN e a conta, e diz o que fazer em cada problema.':
+    'Checks Npcap, the game, ExitLag/VPN and the account, and says what to do about each problem.',
+  'Aviso de mapa': 'Map warning',
+  'Abriu o app já dentro do mapa da luta? Ele mostra e toca um aviso até você trocar de mapa.':
+    "Opened the app already inside the fight's map? It shows and plays a warning until you change map.",
+  'Português e inglês': 'Portuguese and English',
+  'O app inteiro nos dois idiomas, com a troca no menu.': 'The whole app in both languages, switched from the menu.',
+  'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.':
+    'New version? The icon next to the clock gets a badge, and the app updates in one click.',
+  'Esqueci de abrir a sessão. Perdi a luta?': 'I forgot to open the session. Did I lose the fight?',
+  'Não. O app grava o tempo todo e guarda os últimos 7 dias no seu PC. Em Gravações, Lutas gravadas sem sessão, escolha a luta, marque quem chamou e envie: o relatório sai igual.':
+    'No. The app records all the time and keeps the last 7 days on your PC. Under Recordings, Fights recorded without a session, pick the fight, mark who called and send it: the report comes out the same.',
+  'Abri o app com o jogo já no mapa da luta. E agora?': "I opened the app with the game already on the fight's map. Now what?",
+  'Ele grava normalmente, mas o jogo só diz o mapa quando você entra nele: troque de mapa uma vez (portal, casa ou ilha) e o aviso some. O que já foi gravado não se perde.':
+    "It records normally, but the game only says the map when you enter it: change map once (portal, house or island) and the warning goes away. What was recorded isn't lost.",
+  'Por quanto tempo as gravações ficam guardadas?': 'How long are recordings kept?',
+  'No seu PC, 7 dias por padrão (dá para mudar em Gravações). No servidor, 7 dias: nesse prazo uma análise nova refaz o relatório. O relatório fica no site para sempre.':
+    'On your PC, 7 days by default (you can change it under Recordings). On the server, 7 days: within that time a newer analysis redoes the report. The report stays on the site for good.',
 }

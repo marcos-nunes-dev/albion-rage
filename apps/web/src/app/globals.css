@@ -776,7 +776,13 @@ a.brow:hover .zmap img {
 }
 .cols4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 56px;
   padding-top: 120px;
+}
+/* each row of four starts without the divider (eight features: two rows) */
+.cols4 > div:nth-child(4n + 1) {
+  padding-left: 0;
+  border-left: 0;
 }
 .fig,
 .cols4 > div {

@@ -16,7 +16,7 @@ interface Step {
 const STEPS: Step[] = [
   {
     title: 'Entre com o Discord',
-    shot: { src: '/guia/login.jpg', w: 2360, h: 960, alt: 'Tela inicial do app com o botão Entrar com Discord' },
+    shot: { src: '/guia/login.jpg', w: 2076, h: 752, alt: 'Tela inicial do app com o botão Entrar com Discord' },
     body: (
       <>
         <p>
@@ -31,10 +31,31 @@ const STEPS: Step[] = [
     ),
   },
   {
+    title: 'Confira o diagnóstico',
+    shot: {
+      src: '/guia/diagnostico.jpg',
+      w: 1440,
+      h: 1120,
+      alt: 'Diagnóstico do app: Npcap, captura, jogo, ExitLag/VPN, personagem, conta e servidor',
+    },
+    body: (
+      <>
+        <p>
+          Na primeira vez o app abre o <b>Diagnóstico</b>: ele confere passo a passo o que precisa para gravar (Npcap, a captura, o jogo,
+          ExitLag/NoPing/VPN, o personagem, a conta e o servidor) e diz o que fazer em cada problema.
+        </p>
+        <p>
+          Sem o Npcap, o botão <b>Instalar o Npcap</b> baixa o instalador oficial e abre (feche o Albion antes: a instalação reinicia a
+          rede). O diagnóstico fica sempre em <b>Diagnóstico</b>, no menu à esquerda, e se atualiza sozinho enquanto está aberto.
+        </p>
+      </>
+    ),
+  },
+  {
     title: 'Abra a sessão (caller)',
     shot: {
       src: '/guia/abrir.jpg',
-      w: 1444,
+      w: 1716,
       h: 1286,
       alt: 'Formulário Abrir sessão: comp, Sou o caller desta luta, sinal de drop e senhas',
     },
@@ -76,7 +97,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Não é você quem chama?',
-    shot: { src: '/guia/abrir-sem-caller.jpg', w: 1444, h: 700, alt: 'Abrir sessão com Sou o caller desta luta desmarcado' },
+    shot: { src: '/guia/abrir-sem-caller.jpg', w: 1716, h: 662, alt: 'Abrir sessão com Sou o caller desta luta desmarcado' },
     body: (
       <>
         <p>
@@ -128,6 +149,9 @@ const STEPS: Step[] = [
             <b>Gravando</b>: tudo certo. <b>Em outro mapa</b>: não conta na luta atual.
           </li>
           <li>
+            <b>Gravando, sem saber o mapa</b>: abriu o app já dentro do mapa. Grava normalmente, mas peça para trocar de mapa uma vez.
+          </li>
+          <li>
             <b>Sem tráfego do jogo</b>: o app não vê o jogo, quase sempre por NoPing, WTFast ou VPN (o ExitLag funciona).{' '}
             <b>Captura não iniciou</b>: falta o Npcap ou a permissão do Windows.
           </li>
@@ -147,7 +171,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Entre numa sessão (jogador)',
-    shot: { src: '/guia/convite.jpg', w: 1444, h: 628, alt: 'Convite aberto no app com código e senha da sessão' },
+    shot: { src: '/guia/convite.jpg', w: 1716, h: 476, alt: 'Convite aberto no app com o código da sessão' },
     body: (
       <>
         <p>
@@ -186,6 +210,22 @@ const STEPS: Step[] = [
     ),
   },
   {
+    title: 'Abriu o app já dentro do mapa?',
+    shot: { src: '/guia/mapa.jpg', w: 1716, h: 548, alt: 'Cartão Você com ATENÇÃO: troque de mapa e o jogo recebendo' },
+    body: (
+      <>
+        <p>
+          O jogo só diz em qual mapa você está quando você entra nele. Se o app abriu com você já no mapa da luta, ele grava normalmente,
+          mas em <b>Mapa</b> aparece <b>ATENÇÃO: troque de mapa</b> e o app toca um aviso a cada 20 segundos até você trocar.
+        </p>
+        <p>
+          Passe por um portal, entre numa casa ou ilha, e volte: o aviso some. O que já foi gravado não se perde: o site junta a luta com a
+          dos outros que gravaram. Em <b>Jogo</b>, <b>recebendo</b> mostra que o app está vendo o jogo.
+        </p>
+      </>
+    ),
+  },
+  {
     title: 'Encerre a sessão',
     shot: { src: '/guia/encerrar.jpg', w: 1022, h: 362, alt: 'Cartão Encerrar com os botões Encerrar sessão e Excluir do site' },
     body: (
@@ -200,12 +240,53 @@ const STEPS: Step[] = [
       </>
     ),
   },
+  {
+    title: 'Esqueceu de abrir a sessão?',
+    shot: {
+      src: '/guia/esquecida.jpg',
+      w: 1444,
+      h: 1176,
+      alt: 'Lutas gravadas sem sessão: a luta escolhida com comp, caller e o botão Enviar luta',
+    },
+    body: (
+      <>
+        <p>
+          O app grava o tempo todo, mesmo sem sessão, e guarda as gravações dos últimos 7 dias no seu PC. Em <b>Gravações</b>,{' '}
+          <b>Lutas gravadas sem sessão</b> lista as lutas achadas: escolha uma, marque quem chamou os drops e clique em <b>Enviar luta</b>.
+        </p>
+        <p>
+          Só essa luta sobe, numa sessão criada para o horário dela, e o relatório sai igual. A luta que acabou de acontecer aparece sem
+          fechar o jogo: clique em <b>Procurar de novo</b>.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'Idioma e atualizações',
+    shot: {
+      src: '/guia/atualizacoes.jpg',
+      w: 2208,
+      h: 386,
+      alt: 'O seletor PT/EN no menu, o ícone do app com o aviso de atualização perto do relógio e o aviso no app',
+    },
+    body: (
+      <>
+        <p>
+          O app fala português e inglês: troque em <b>PT | EN</b>, no pé do menu à esquerda (na primeira vez ele segue o idioma do Windows).
+        </p>
+        <p>
+          Quando sai uma versão nova, o ícone do app perto do relógio ganha um <b>!</b> amarelo, mesmo com a janela fechada. Abra o app e
+          clique em <b>Atualizar agora</b>: ele salva e envia o que gravou antes de atualizar.
+        </p>
+      </>
+    ),
+  },
 ]
 
 const STEPS_EN: Step[] = [
   {
     title: 'Sign in with Discord',
-    shot: { src: '/guia/en/login.jpg', w: 2276, h: 752, alt: "The app's start screen with the Sign in with Discord button" },
+    shot: { src: '/guia/en/login.jpg', w: 2076, h: 752, alt: "The app's start screen with the Sign in with Discord button" },
     body: (
       <>
         <p>
@@ -220,10 +301,31 @@ const STEPS_EN: Step[] = [
     ),
   },
   {
+    title: 'Check the checkup',
+    shot: {
+      src: '/guia/en/diagnostico.jpg',
+      w: 1440,
+      h: 1120,
+      alt: "The app's checkup: Npcap, capture, game, ExitLag/VPN, character, account and server",
+    },
+    body: (
+      <>
+        <p>
+          The first time, the app opens the <b>Checkup</b>: it goes step by step through what it needs to record (Npcap, the capture, the
+          game, ExitLag/NoPing/VPN, the character, the account and the server) and says what to do about each problem.
+        </p>
+        <p>
+          Without Npcap, the <b>Install Npcap</b> button downloads the official installer and opens it (close Albion first: the install
+          restarts the network). The checkup is always under <b>Checkup</b> in the left menu, and it refreshes on its own while open.
+        </p>
+      </>
+    ),
+  },
+  {
     title: 'Open the session (caller)',
     shot: {
       src: '/guia/en/abrir.jpg',
-      w: 1284,
+      w: 1716,
       h: 1286,
       alt: 'The Open session form: comp, I am the caller of this fight, drop signal and passwords',
     },
@@ -265,7 +367,7 @@ const STEPS_EN: Step[] = [
   },
   {
     title: "You're not the one calling?",
-    shot: { src: '/guia/en/abrir-sem-caller.jpg', w: 1284, h: 700, alt: 'Open session with I am the caller of this fight unticked' },
+    shot: { src: '/guia/en/abrir-sem-caller.jpg', w: 1716, h: 662, alt: 'Open session with I am the caller of this fight unticked' },
     body: (
       <>
         <p>
@@ -280,7 +382,7 @@ const STEPS_EN: Step[] = [
   },
   {
     title: 'The open session',
-    shot: { src: '/guia/en/sessao.jpg', w: 2408, h: 1120, alt: 'An open session: code, buttons, drop signal, close and counters' },
+    shot: { src: '/guia/en/sessao.jpg', w: 2208, h: 1120, alt: 'An open session: code, buttons, drop signal, close and counters' },
     body: (
       <>
         <ul className="guide-list">
@@ -308,13 +410,16 @@ const STEPS_EN: Step[] = [
   },
   {
     title: "Who's recording",
-    shot: { src: '/guia/en/gravadores.jpg', w: 2276, h: 1088, alt: 'Recorder list with status, roles and actions' },
+    shot: { src: '/guia/en/gravadores.jpg', w: 2076, h: 1158, alt: 'Recorder list with status, roles and actions' },
     body: (
       <>
         <p>The list shows every player in the session, problems first, with what to ask them to do:</p>
         <ul className="guide-list">
           <li>
             <b>Recording</b>: all good. <b>On another map</b>: doesn't count in the current fight.
+          </li>
+          <li>
+            <b>Recording, map unknown</b>: opened the app already inside the map. It records normally, but ask them to change map once.
           </li>
           <li>
             <b>No game traffic</b>: the app can't see the game, almost always because of NoPing, WTFast or a VPN (ExitLag works).{' '}
@@ -337,7 +442,7 @@ const STEPS_EN: Step[] = [
   },
   {
     title: 'Join a session (player)',
-    shot: { src: '/guia/en/convite.jpg', w: 1284, h: 476, alt: 'An invite opened in the app with the session code' },
+    shot: { src: '/guia/en/convite.jpg', w: 1716, h: 476, alt: 'An invite opened in the app with the session code' },
     body: (
       <>
         <p>
@@ -353,7 +458,7 @@ const STEPS_EN: Step[] = [
   },
   {
     title: 'Inside the session (player)',
-    shot: { src: '/guia/en/membro.jpg', w: 2408, h: 880, alt: "The player's view inside the session: role, signals and buttons" },
+    shot: { src: '/guia/en/membro.jpg', w: 2208, h: 880, alt: "The player's view inside the session: role, signals and buttons" },
     body: (
       <>
         <ul className="guide-list">
@@ -376,8 +481,24 @@ const STEPS_EN: Step[] = [
     ),
   },
   {
+    title: 'Opened the app inside the map already?',
+    shot: { src: '/guia/en/mapa.jpg', w: 1716, h: 512, alt: 'The You card with WARNING: change map and the game receiving' },
+    body: (
+      <>
+        <p>
+          The game only says which map you are on when you enter it. If the app opened with you already on the fight's map, it records
+          normally, but <b>Map</b> shows <b>WARNING: change map</b> and the app beeps every 20 seconds until you do.
+        </p>
+        <p>
+          Go through a portal, enter a house or island, and come back: the warning goes away. Nothing recorded is lost: the site joins the
+          fight with the others who recorded it. Under <b>Game</b>, <b>receiving</b> shows the app is seeing the game.
+        </p>
+      </>
+    ),
+  },
+  {
     title: 'Close the session',
-    shot: { src: '/guia/en/encerrar.jpg', w: 1122, h: 362, alt: 'The End card with the End session and Delete from the site buttons' },
+    shot: { src: '/guia/en/encerrar.jpg', w: 1022, h: 362, alt: 'The End card with the End session and Delete from the site buttons' },
     body: (
       <>
         <p>
@@ -386,6 +507,49 @@ const STEPS_EN: Step[] = [
         <p>
           <b>Delete from the site</b> takes the session off the site for everyone (the data is kept). The buttons ask for confirmation:
           click <b>Confirm?</b> again. A player who just wants to leave uses <b>Leave the session</b>.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'Forgot to open the session?',
+    shot: {
+      src: '/guia/en/esquecida.jpg',
+      w: 1444,
+      h: 1176,
+      alt: 'Fights recorded without a session: the chosen fight with comp, caller and the Send fight button',
+    },
+    body: (
+      <>
+        <p>
+          The app records all the time, even without a session, and keeps the last 7 days of recordings on your PC. Under <b>Recordings</b>,{' '}
+          <b>Fights recorded without a session</b> lists the fights it found: pick one, mark who called the drops and click{' '}
+          <b>Send fight</b>.
+        </p>
+        <p>
+          Only that fight is uploaded, in a session created for its time, and the report comes out the same. The fight that just ended shows
+          up without closing the game: click <b>Search again</b>.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: 'Language and updates',
+    shot: {
+      src: '/guia/en/atualizacoes.jpg',
+      w: 2208,
+      h: 386,
+      alt: "The PT/EN switch in the menu, the app's icon with the update badge next to the clock, and the banner in the app",
+    },
+    body: (
+      <>
+        <p>
+          The app speaks Portuguese and English: switch with <b>PT | EN</b> at the foot of the left menu (the first time it follows Windows'
+          language).
+        </p>
+        <p>
+          When a new version is out, the app's icon next to the clock gets a yellow <b>!</b>, even with the window closed. Open the app and
+          click <b>Update now</b>: it saves and uploads what it recorded before updating.
         </p>
       </>
     ),
