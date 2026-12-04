@@ -169,8 +169,6 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
       falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
-      // enemies killing enemies: only the guilds panel reads them (an enemy death in falls is our kill)
-      thirdParty: (b.thirdParty ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000 })),
       recorders: b.recorders.map((r) => r.name),
       clockStart: b.start,
       // each engagement's span and who we fought in it: the overview can show the fight against one of them
