@@ -90,6 +90,7 @@ const ICONS: Record<string, string> = {
   counter: '<path d="M4 12a8 8 0 0 1 14-5.3V3h2v7h-7V8h3.9A6 6 0 1 0 18 12h2A8 8 0 0 1 4 12Z"/>',
   trade: '<path d="M7 7h11l-3-3 1.4-1.4L22 8l-5.6 5.4L15 12l3-3H7Zm10 10H6l3 3-1.4 1.4L2 16l5.6-5.4L9 12l-3 3h11Z"/>',
   call: '<path d="M3 10v4h3l5 4V6L6 10Zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4ZM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/>',
+  alert: '<path d="M12 2 1 21h22Zm-1 7h2v6h-2Zm0 8h2v2h-2Z"/>',
   search: '<path d="M10 3a7 7 0 0 1 5.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/>',
 }
 
@@ -886,7 +887,7 @@ function renderAttack(a: AttackReport, id: string, players: Map<string, PlayerRe
       L(
         '0 = primeira skill do drop (clique numa skill para medir a partir dela). Uma linha por jogador, na ordem em que usou. Nomes apagados: fora da comp. Roda do mouse = zoom no tempo.',
       ),
-    )}</figcaption>
+    )} <span class="zero-tip">${icon('alert')}${L('1ª skill errada? Clique na skill certa no gráfico para mudar o 0.')}</span></figcaption>
       <div class="chart-scroll"><div class="chart chart-timeline" data-chart="timeline" data-phase="${id}" style="--lanes:${lanes + setupOnly + 1}" role="img" aria-label="${L('O drop, skill a skill')}"></div></div></figure>
     <figure class="panel-inset"><figcaption>${L('Miras e inimigos')} ${playerPick(id, picks)} ${legend(
       [

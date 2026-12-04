@@ -273,6 +273,8 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
   font:600 10px var(--font-display);letter-spacing:.1em;text-transform:uppercase;cursor:help;outline:none;vertical-align:middle}
 .legend .ico{width:13px;height:13px;fill:currentColor}
 .legend:hover,.legend:focus-visible{color:var(--text)}
+.zero-tip{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font:500 12px var(--font-body);color:var(--warn);align-self:center}
+.zero-tip .ico{width:13px;height:13px}
 .legend-pop{position:absolute;z-index:30;top:calc(100% + 8px);left:0;width:max-content;max-width:min(380px,86vw);padding:12px 14px;border-radius:10px;
   background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);color:var(--text);
   font:400 13px/1.45 var(--font-body);letter-spacing:0;text-transform:none;display:none;flex-direction:column;gap:10px}
