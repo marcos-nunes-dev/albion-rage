@@ -1,6 +1,6 @@
 {
   "name": "@ang/recorder",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Desktop recorder: captures the game traffic, joins the caller's fight session, saves the recordings.",
   "private": true,
   "type": "module",
