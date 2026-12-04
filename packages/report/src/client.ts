@@ -15,7 +15,7 @@ export const CLIENT_JS = String.raw`
   let THEM = SIDE ? L('Adversários') : L('Eles');
   // Embedded on the site (sandboxed iframe): tell the page our height, so there is one scroll, not two.
   if (window.parent !== window) {
-    root.classList.add('embedded');
+    document.documentElement.classList.add('embedded');
     const post = () => window.parent.postMessage({ type: 'ang-report-height', height: document.documentElement.scrollHeight }, '*');
     new ResizeObserver(post).observe(document.body);
     post();
