@@ -2,13 +2,13 @@
 // document for AIs at /batalhas/<id>/ia (Markdown); the latest ones are listed below.
 
 import { listBattles } from '../../lib/battles'
-import { i18n } from '../../lib/i18n'
+import { i18n, langVary } from '../../lib/i18n'
 import { battlePath } from '../../lib/links'
 import { siteOrigin } from '../../lib/share'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(request: Request) {
   const origin = await siteOrigin()
   const { t } = await i18n()
   const { battles } = await listBattles({ size: 30 })
@@ -30,5 +30,5 @@ ${t('Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url
 
 ${lines.join('\n')}
 `
-  return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=600' } })
+  return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=600', ...langVary(request) } })
 }

@@ -7,7 +7,7 @@ import type { GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
-import { reportLang } from '../../../../lib/i18n'
+import { langVary, reportLang } from '../../../../lib/i18n'
 import { battlePath, slugify } from '../../../../lib/links'
 import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
@@ -57,6 +57,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': 'public, max-age=300',
+      ...langVary(request),
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
       ...(download

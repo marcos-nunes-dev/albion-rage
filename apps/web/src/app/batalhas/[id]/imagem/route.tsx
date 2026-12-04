@@ -9,7 +9,6 @@ import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../../../components/visual'
 import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
-import { getLang } from '../../../../lib/i18n'
 import { AREAS, type AreaSlug } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { pickSide, sidesOf } from '../../../../lib/sides'
@@ -70,8 +69,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // the fonts load while the battle is read (the first preview of a server fetches them)
   const fonts = ogFonts()
   const url = new URL(request.url)
-  // the language in the address (link previews: crawlers send no cookie), else the reader's
-  const lang: Lang = parseLang(url.searchParams.get('lang')) ?? (await getLang())
+  // the language in the address only (share.ts adds it for English): a preview is cached publicly and
+  // fetched by crawlers, whose cookie or Accept-Language say nothing about the link's language
+  const lang: Lang = parseLang(url.searchParams.get('lang')) ?? 'pt'
   const t = translator(lang)
   const id = await resolveBattleId((await params).id)
   if (!id) return new Response(t('Batalha não encontrada.'), { status: 404 })

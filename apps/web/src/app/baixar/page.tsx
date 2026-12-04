@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { Logo } from '../../components/ui'
+import { appRelease } from '../../lib/app-release'
 import { fmtDate } from '../../lib/battles'
 import { i18n } from '../../lib/i18n'
-import { publicClient } from '../../lib/supabase'
 import { Guide, SmartScreen } from './guide'
 
 export const dynamic = 'force-dynamic'
@@ -65,8 +65,7 @@ const FAQ: [string, string][] = [
 
 export default async function Baixar() {
   const { lang, t } = await i18n()
-  const db = publicClient()
-  const { data: v } = await db.from('app_versions').select('latest, notes, download_url, updated_at').eq('channel', 'stable').maybeSingle()
+  const v = await appRelease()
 
   return (
     <main>

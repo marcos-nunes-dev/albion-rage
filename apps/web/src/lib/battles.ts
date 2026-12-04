@@ -101,7 +101,7 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
     }),
   )
   const total = count ?? rows.length
-  return { battles: rows, more: (page + 1) * size < total, total }
+  return { battles: rows, more: page < MAX_PAGE && (page + 1) * size < total, total }
 }
 
 /**

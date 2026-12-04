@@ -7,8 +7,8 @@ import type { ReactNode } from 'react'
 import { CopyText } from '../components/copy'
 import { GitHubIcon, REPO_URL } from '../components/open-source'
 import { Logo } from '../components/ui'
+import { appRelease } from '../lib/app-release'
 import { getLang, i18n } from '../lib/i18n'
-import { publicClient } from '../lib/supabase'
 import './globals.css'
 import { LangSwitch } from './lang-switch'
 
@@ -25,18 +25,9 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
-/** The published app version (header badge); null when the server is out. */
-async function appVersion(): Promise<string | null> {
-  try {
-    const { data } = await publicClient().from('app_versions').select('latest').eq('channel', 'stable').maybeSingle()
-    return data?.latest ?? null
-  } catch {
-    return null
-  }
-}
-
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [version, lang] = await Promise.all([appVersion(), getLang()])
+  const [release, lang] = await Promise.all([appRelease(), getLang()])
+  const version = release?.latest ?? null
   const t = translator(lang)
   return (
     <html lang={lang === 'en' ? 'en' : 'pt-BR'} className={`${body.variable} ${display.variable} ${mono.variable}`}>
