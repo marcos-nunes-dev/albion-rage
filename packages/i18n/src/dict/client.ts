@@ -763,4 +763,57 @@ export const CLIENT: Record<string, string> = {
     'The report has a lot of data. Want a quick tour showing how to read each part? It takes about 2 minutes.',
   'Não, obrigado': 'No, thanks',
   'Sim, me mostre': 'Yes, show me',
+  // role against role (overview)
+  'Função × função': 'Role × role',
+  'Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
+    "Each of our roles against the same role on their side, by weapon: per minute in combat (the stretches in which the player dealt, took, healed or crowd-controlled), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
+  'a primeira linha de cada função diz quem foi melhor · o ícone abre os melhores de cada lado e quem ficou abaixo da média':
+    "each role's first line says who did better · the icon opens each side's best and who fell below the average",
+  'Cura por min em combate': 'Healing per min in combat',
+  'Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.':
+    'Share of the healing that landed on players already full. Normally high in a big fight with area heals: context, not a score.',
+  'Mortes por curador': 'Deaths per healer',
+  'Média de mortes por jogador da função.': 'Average deaths per player of the role.',
+  'CC por min em combate': 'CC per min in combat',
+  'Dano segurado por min': 'Damage held per min',
+  'Mortes por tanque': 'Deaths per tank',
+  'Dano por min em combate': 'Damage per min in combat',
+  'Dano em jogadores do outro lado por minuto em combate.': "Damage to the other side's players per minute in combat.",
+  'Mortes por suporte': 'Deaths per support',
+  'Mortes por DPS': 'Deaths per DPS',
+  Curadores: 'Healers',
+  'média {v}/min': 'average {v}/min',
+  Melhores: 'Best',
+  'ninguém com 30 s ou mais em combate': 'nobody with 30 s or more in combat',
+  'Abaixo da média do lado': "Below the side's average",
+  '{n} perto da média': '{n} near the average',
+  '{n} com menos de 30 s em combate (fora da lista)': '{n} with under 30 s in combat (not listed)',
+  'sem rival do outro lado': 'none on the other side',
+  'dano nosso fora da visão: sem vencedor': 'our damage out of view: no winner',
+  parelho: 'even',
+  'vantagem: {side} (+{p}%)': 'edge: {side} (+{p}%)',
+  'Por {m}, só quem ficou 30 s ou mais em combate (o tempo à direita). Abaixo da média: menos de 70% da média do próprio lado.':
+    "By {m}, only who spent 30 s or more in combat (the time on the right). Below the average: under 70% of their own side's average.",
+  'Ver os melhores e quem ficou abaixo da média': 'See the best and who fell below the average',
+  'Cura devolvida': 'Healing returned',
+  'A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
+    "The healers' healing divided by all the damage their own side took, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
+  'Cura efetiva (só a vida que faltava) por minuto em combate. Contexto: depende de quanto o lado apanhou, por isso não decide.':
+    'Effective healing (only the missing health) per minute in combat. Context: it depends on how much the side was hit, so it does not decide.',
+  'Dano que o lado tomou por min': 'Damage the side took per min',
+  'Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.':
+    'All the damage the side took, per player and per minute in combat: the work the healers had.',
+  'Carga por tanque': 'Load per tank',
+  'Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.':
+    "How much of the other side's damage each tank took compared with an average player of their own side: 2× = twice as much. A front that holds: the damage lands on the tanks, not on the backline. It does not depend on the size of the zergs, how many tanks each side brought or how hard the enemy hits.",
+  'Segundos de controle aplicados no outro lado por minuto em combate, somados por alvo: contra um lado maior, cada skill pega mais alvos. Contexto, não decide.':
+    'Seconds of crowd control put on the other side per minute in combat, summed per target: against a bigger side, each skill catches more targets. Context, it does not decide.',
+  'Dano recebido do outro lado por minuto em combate. Contexto: depende de quanto o inimigo bate.':
+    'Damage taken from the other side per minute in combat. Context: it depends on how hard the enemy hits.',
+  'Segundos de controle aplicados no outro lado por minuto em combate, somados por alvo: contra um lado maior, cada skill pega mais alvos (veja o número de jogadores de cada lado).':
+    "Seconds of crowd control put on the other side per minute in combat, summed per target: against a bigger side, each skill catches more targets (see each side's player count).",
+  'Participação nos abates': 'Share of the kills',
+  'Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.':
+    "The DPS' kills divided by the other side's deaths: how much of the side's kills were theirs. Per player, it would fall the more DPS the team had.",
+  'vantagem: {side} (+{p} pts)': 'edge: {side} (+{p} pts)',
 }
