@@ -1379,25 +1379,28 @@ export const CLIENT_JS = String.raw`
   const focusPick = new Map();
   const pickOf = (battle) => focusPick.get(battle.id) || { ours: 'side', theirs: '' };
 
-  function focusBar(battle, ourGroups, mine, theirGroups) {
+  // The matchup the panels below compare: "Nós" on the left, "Contra" on the right, a × between, pinned
+  // under the tabs while the comparison scrolls. A side with one choice shows its name, not buttons.
+  function focusBar(battle, ourGroups, mine, theirGroups, us, them) {
     const pick = pickOf(battle);
-    const chip = (attr, value, now, text, sub) => '<button type="button" class="chip-btn" ' + attr + '="' + h(value) + '" aria-pressed="' + (now === value) + '">' + text + (sub ? ' <span>' + sub + '</span>' : '') + '</button>';
+    const option = (attr, value, now, text, sub) => '<button type="button" class="seg-btn" ' + attr + '="' + h(value) + '" aria-pressed="' + (now === value) + '"><b>' + text + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</button>';
+    const fixed = (text) => '<span class="seg-fixed"><b>' + h(text) + '</b></span>';
     const ourGuilds = ourGroups.reduce((n, g) => n + g.guilds.size, 0);
-    const oursRow = ourGuilds > 1
-      ? '<div class="focus-row"><span class="focus-label">' + h(L('Nós')) + '</span>'
-        + chip('data-ours', 'side', pick.ours, h(ourSideName(ourGroups)), plural(ourGuilds, L('guilda'), L('guildas')))
-        + chip('data-ours', 'guild', pick.ours, h(label(mine)), L('só a nossa guilda'))
-        + '</div>'
-      : '';
-    const theirsRow = theirGroups.length > 1
-      ? '<div class="focus-row"><span class="focus-label">' + h(L('Contra')) + '</span>'
-        + chip('data-theirs', '', pick.theirs, h(L('Todos')), '')
-        + theirGroups.map((g) => chip('data-theirs', g.key, pick.theirs, h(g.name), (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ' · ' : '') + plural(g.players, L('jogador'), L('jogadores')))).join('')
-        + '</div>'
-      : '';
-    if (!oursRow && !theirsRow) return '';
-    return '<div class="focus-bar">' + oursRow + theirsRow
-      + '<p class="hint">' + L('Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois.') + tip(L('Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.')) + '</p></div>';
+    const oursSide = ourGuilds > 1
+      ? option('data-ours', 'side', pick.ours, h(ourSideName(ourGroups)), plural(ourGuilds, L('guilda'), L('guildas')))
+        + option('data-ours', 'guild', pick.ours, h(label(mine)), L('só a nossa guilda'))
+      : fixed(us);
+    const theirsSide = theirGroups.length > 1
+      ? option('data-theirs', '', pick.theirs, h(L('Todos')), plural(theirGroups.reduce((n, g) => n + g.players, 0), L('jogador'), L('jogadores')))
+        + theirGroups.map((g) => option('data-theirs', g.key, pick.theirs, h(g.name), (g.alliance ? plural(g.guilds.size, L('guilda'), L('guildas')) + ' · ' : '') + plural(g.players, L('jogador'), L('jogadores')))).join('')
+      : fixed(them);
+    // nothing to choose on either side: the panels' own titles say who
+    if (ourGuilds < 2 && theirGroups.length < 2) return '';
+    return '<div class="focus-bar" role="group" aria-label="' + h(L('Comparar')) + '">'
+      + '<div class="focus-side focus-ours"><span class="focus-label">' + h(L('Nós')) + '</span><div class="seg">' + oursSide + '</div></div>'
+      + '<span class="focus-vs" aria-hidden="true">×</span>'
+      + '<div class="focus-side focus-theirs"><span class="focus-label">' + h(L('Contra')) + tip(L('Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.')) + '</span><div class="seg">' + theirsSide + '</div></div>'
+      + '</div>';
   }
   // our side's name: its alliance (one alliance), else "Nosso lado"
   const ourSideName = (ourGroups) => (ourGroups.length === 1 ? ourGroups[0].name : L('Nosso lado'));
@@ -1556,7 +1559,7 @@ export const CLIENT_JS = String.raw`
     try {
       // who was in the fight first, then who "Nós" and "Eles" are, then the comparison of the two
       return groupsPanel(battle, range, players, groups)
-        + focusBar(battle, ourGroups, mine, theirGroups)
+        + focusBar(battle, ourGroups, mine, theirGroups, US, THEM)
         + versusView(v.battle, range, v.players) + roleDuel(v.battle, range, v.players);
     } finally {
       US = usBefore;
