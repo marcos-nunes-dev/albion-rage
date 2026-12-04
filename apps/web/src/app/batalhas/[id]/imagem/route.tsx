@@ -4,7 +4,7 @@
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
 import type { BattleReport, PlayerReport, PublicBattleSummary } from '@ang/analysis'
-import { type Lang, parseLang, translator } from '@ang/i18n'
+import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../../../components/visual'
@@ -342,13 +342,13 @@ function PlayerCard({ p, icon, t, lang }: { p: PlayerReport; icon: string | null
           <div style={{ display: 'flex', width: 170, height: 170, borderRadius: 20, background: C.bg }} />
         )}
         <span style={{ display: 'flex', marginTop: 6, fontSize: 20, color: C.text2 }}>
-          {clip(p.weapon ?? (p.weaponRole ? t(p.weaponRole) : ''), 22)}
+          {clip(p.weapon ?? (p.weaponRole ? localizeText(lang, p.weaponRole) : ''), 22)}
         </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
         <span style={{ display: 'flex', fontFamily: 'Saira', fontWeight: 700, fontSize: 50, lineHeight: 1 }}>{clip(p.name, 22)}</span>
         <span style={{ display: 'flex', marginTop: 8, fontSize: 24, color: C.text2 }}>
-          {[p.guild, p.alliance && `[${p.alliance}]`, p.weaponRole && t(p.weaponRole)].filter(Boolean).join('  ·  ')}
+          {[p.guild, p.alliance && `[${p.alliance}]`, p.weaponRole && localizeText(lang, p.weaponRole)].filter(Boolean).join('  ·  ')}
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 20 }}>
           {tiles.map(([k, v, color]) => (

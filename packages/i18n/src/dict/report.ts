@@ -428,7 +428,6 @@ export const REPORT: Record<string, string> = {
   'não acertou ninguém (ou acertou fora da visão de quem gravava)': "hit nobody (or hit outside the recorders' view)",
   'não vista': 'unseen',
   'não visto': 'not seen',
-  nós: 'we',
   'o dano que matou não chegou a nenhum gravador (longe de quem gravava)':
     'the damage that killed reached no recorder (far from the recorders)',
   'o que o aliado usou em si (poção, armadura, capacete, botas)': 'what the ally used on themselves (potion, armor, helmet, boots)',

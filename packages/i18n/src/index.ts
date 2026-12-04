@@ -41,7 +41,8 @@ export function fill(text: string, vars?: Record<string, string | number>): stri
 
 /** A text in the reader's language (the Portuguese text is the key). */
 export function t(lang: Lang, text: string, vars?: Record<string, string | number>): string {
-  return fill(lang === 'en' ? (EN[text] ?? text) : text, vars)
+  // own keys only: a text like "constructor" is not the object's
+  return fill(lang === 'en' && Object.hasOwn(EN, text) ? (EN[text] as string) : text, vars)
 }
 
 /** A translator bound to a language: `const tr = translator(lang); tr('Batalhas')`. */
@@ -64,7 +65,7 @@ export function localizeText(lang: Lang, text: string): string {
 }
 
 function piece(text: string, level: number): string {
-  const whole = ANALYSIS[text]
+  const whole = Object.hasOwn(ANALYSIS, text) ? ANALYSIS[text] : undefined
   if (whole != null) return whole
   // the outermost separator first: a pattern never spans " · " (a sentence's independent parts)
   if (level === 0 && text.includes(LEVELS[0] as string))
