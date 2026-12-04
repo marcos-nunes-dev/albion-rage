@@ -327,6 +327,45 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .players td:first-child{min-width:170px;white-space:nowrap}.players td:nth-child(2){white-space:nowrap}.players td:first-child .sub{max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .bar{position:absolute;left:10px;right:10px;bottom:5px;height:3px;border-radius:2px;background:var(--grid)}
 .bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:2px;background:var(--bar)}
+.opp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}
+.opp-label{font:600 11px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin-right:4px;display:inline-flex;align-items:center;gap:4px}
+.guilds-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;align-items:start}
+.gt-wrap{min-width:0;overflow-x:auto}
+@media (max-width:1100px){.guilds-grid{grid-template-columns:1fr}}
+.guild-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.guild-table th,.guild-table td{padding:7px 10px;border-bottom:1px solid var(--grid);position:relative}
+.guild-table thead th{font:600 11px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);border-bottom-color:var(--line);text-align:left}
+.guild-table thead th.num{text-align:right}
+.guild-table tr.g-side th{padding-top:14px;font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);border-bottom-color:var(--line)}
+.guild-table tbody th{text-align:left;font-weight:500}
+.guild-table .g-name{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 8px;vertical-align:middle}
+.guild-table .g-name .sub{flex-basis:100%;font-size:12px;color:var(--text-3);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ally-tag{padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;color:var(--series-1);background:color-mix(in srgb,var(--series-1) 14%,transparent)}
+.g-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:middle;background:var(--series-2)}
+.g-ours .g-dot{background:var(--series-1)}
+.guild-table td.num{text-align:right}
+.guild-table td.kd{min-width:150px}
+.kd-bar{position:absolute;left:10px;right:10px;bottom:5px;height:3px;display:flex;justify-content:center}
+.kd-bar .kd-k,.kd-bar .kd-d{display:block;height:3px;width:var(--w)}
+.kd-bar .kd-k{background:var(--good);border-radius:2px 0 0 2px;margin-left:auto}
+.kd-bar .kd-d{background:var(--bad);border-radius:0 2px 2px 0;margin-right:auto}
+.kd-bar::before{content:"";flex:0 0 50%;display:none}
+.kd-val{white-space:nowrap}
+.matrix-box h3{margin:0 0 8px;font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}
+.matrix-wrap{overflow-x:auto}
+.kill-matrix{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-nums}
+.kill-matrix th{font-weight:500;font-size:12px;color:var(--text-2)}
+.kill-matrix .m-corner{font-size:11px;color:var(--text-3);text-align:left;vertical-align:bottom;white-space:nowrap}
+.kill-matrix .m-col{height:118px;vertical-align:bottom;padding:0 0 4px}
+.kill-matrix .m-col span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);max-height:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kill-matrix .m-row{text-align:right;padding-right:6px;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.kill-matrix .m-row.g-ours,.kill-matrix .m-col.g-ours{color:var(--series-1)}
+.kill-matrix .m-row.g-theirs,.kill-matrix .m-col.g-theirs{color:var(--series-2)}
+.kill-matrix td{width:42px;height:34px;text-align:center;border-radius:6px;font:700 14px var(--font-display)}
+.m-cell{background:color-mix(in srgb,var(--bad) calc(var(--a) * 100%),transparent);color:var(--text-1)}
+.m-cell.m-zero{background:var(--grid);color:transparent}
+.m-cell.m-same{outline:1px dashed var(--warn)}
+.m-self{background:repeating-linear-gradient(45deg,var(--grid) 0 4px,transparent 4px 8px)}
 .b-dealt{--bar:var(--series-1)}.b-heal{--bar:var(--good)}.b-taken{--bar:var(--series-2)}
 .bar-val{position:relative}
 .grid-table.compact td{padding:6px 10px}
