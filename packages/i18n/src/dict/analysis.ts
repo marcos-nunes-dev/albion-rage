@@ -136,6 +136,11 @@ const ROLE_GROUP: Record<string, string> = { curandeiros: 'healers', DPS: 'DPS',
 const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'CC' }
 
 export const ANALYSIS_PATTERNS: Rule[] = [
+  // --- a player barely seen (breakdown.ts notesOf)
+  [
+    /^Visto em só (\d+)% da luta \(longe de quem gravava\): os números dele são parciais, então nada aqui conta como erro\.$/,
+    'Seen in only $1% of the fight (away from the recorders): their numbers are partial, so nothing here counts as a mistake.',
+  ],
   // --- cooldowns (cooldown.ts describeCooldown)
   [/^skill em recarga: usou há (\d+)s, volta em (\d+)s$/, 'skill on cooldown: used $1s ago, back in $2s'],
   [
@@ -345,6 +350,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [
     /^(\d+)% da cura foi overheal: muita cura caiu em quem já estava cheio\.$/,
     '$1% of the healing was overheal: a lot of it landed on players already at full health.',
+  ],
+  [
+    /^(\d+)% da cura foi overheal \(comum com cura contínua e em área numa luta grande\)\.$/,
+    '$1% of the healing was overheal (common with heals over time and area heals in a big fight).',
   ],
   [
     /^Sem nenhuma skill ou acerto em (\d+) de (\d+) drops e engages em que estava vivo e à vista: pode estar reposicionando, mas vale conferir\.$/,

@@ -167,7 +167,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     return p
   }
 
-  const setGear = (p: Player, equipment: number[], loadout: number[] | null) => {
+  // every set of gear each player showed, for the one they fought with (fightingGear)
+  const gearSeen = new Map<string, { equipment: number[]; loadout: number[] | null }[]>()
+  const setGear = (p: Player, equipment: number[], loadout: number[] | null, remember = true) => {
+    if (remember && (equipment[0] ?? 0) > 0) {
+      const list = gearSeen.get(p.name) ?? []
+      list.push({ equipment, loadout })
+      gearSeen.set(p.name, list)
+    }
     // A dead player's update comes all zeros (real session, 2026-11-29): keep the gear they fought with.
     if (equipment.some((i) => i > 0)) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
     if (loadout?.some((i) => i > 0)) p.loadout = loadout
@@ -350,6 +357,30 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       if (!((p.loadout[e.slot] ?? -1) > 0)) p.loadout[e.slot] = e.spell
     }
   })
+
+  // A player who swapped weapons in the map keeps the gear whose skills they cast, not the last one: one
+  // came with a Frost Staff, fought with a sword and took the staff back after the fight (2026-12-04), and
+  // read as a staff that never cast its skills.
+  for (const [name, list] of gearSeen) {
+    if (new Set(list.map((g) => g.equipment[0])).size < 2) continue
+    const used = new Map<number, number>()
+    for (const c of casts) {
+      const spell = c.spell ?? 0
+      if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== name || spell <= 0) continue
+      used.set(spell, (used.get(spell) ?? 0) + 1)
+    }
+    let best: (typeof list)[number] | null = null
+    let bestScore = 0
+    for (const g of list) {
+      const score = (g.loadout ?? []).slice(0, 6).reduce((n, s) => n + (s > 0 ? (used.get(s) ?? 0) : 0), 0)
+      if (score > bestScore) {
+        best = g
+        bestScore = score
+      }
+    }
+    const p = players.get(name)
+    if (best && p) setGear(p, best.equipment, best.loadout, false)
+  }
 
   const friendly = friendlyPredicate(comp, battle, players, parties, hits)
   for (const p of players.values()) {
