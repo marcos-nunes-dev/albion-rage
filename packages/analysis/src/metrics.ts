@@ -169,6 +169,15 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     if (moved && (!caster || caster.friendly !== moved.friendly)) get(moved).pushesSuffered++
   }
 
+  // each victim's death times: a kill is matched to its Died event without scanning every mark
+  const deathsOf = new Map<string, number[]>()
+  for (const m of world.marks) {
+    if (m.type !== 'death') continue
+    const list = deathsOf.get(m.victimName)
+    if (list) list.push(m.t)
+    else deathsOf.set(m.victimName, [m.t])
+  }
+
   for (const mark of world.marks) {
     at = slot(mark.t)
     const victim = asPlayer(mark.victim) ?? world.players.get(mark.victimName) ?? null
@@ -178,7 +187,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
       if (by) get(by).knockdowns++
     } else if (mark.type === 'kill') {
       // The Died event names the killer too (and is the one a real session had): count the kill once.
-      const died = world.marks.some((m) => m.type === 'death' && m.victimName === mark.victimName && Math.abs(m.t - mark.t) < KILL_MATCH_MS)
+      const died = deathsOf.get(mark.victimName)?.some((t) => Math.abs(t - mark.t) < KILL_MATCH_MS) ?? false
       if (by && !died) get(by).kills++
     } else {
       if (victim) get(victim).deaths++

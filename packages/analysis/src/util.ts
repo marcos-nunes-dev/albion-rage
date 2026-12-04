@@ -29,6 +29,12 @@ export const firstAt = (events: readonly { t: number }[], t: number): number => 
 export const between = <T extends { t: number }>(events: readonly T[], from: number, to: number): readonly T[] =>
   events.slice(firstAt(events, from), firstAt(events, to + 1))
 
+/** Whether any time in `times` (sorted) falls from `from` to `to`, by binary search. */
+export function anyBetween(times: readonly number[], from: number, to: number): boolean {
+  const i = lowerBound(times, from, (t) => t)
+  return i < times.length && (times[i] as number) <= to
+}
+
 /** Component-wise median: one far-off point does not drag the estimate. */
 export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0])), median(points.map((p) => p[1]))]
 

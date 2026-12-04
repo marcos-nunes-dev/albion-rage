@@ -15,7 +15,7 @@ import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
-import { areaCenter, between, damages, inFamily, loadoutRoot } from './util'
+import { anyBetween, areaCenter, between, damages, inFamily, loadoutRoot } from './util'
 
 export { areaCenter }
 
@@ -264,9 +264,7 @@ export function dropGroup(world: World, callers: string[]): Set<string> | null {
 
 /** Friendly players seen at some point of the engagement. */
 function playersIn(engagement: Engagement, world: World): Player[] {
-  return [...world.players.values()].filter(
-    (p) => p.friendly && p.seen.some((t) => t >= engagement.start - 10_000 && t <= engagement.end + 10_000),
-  )
+  return [...world.players.values()].filter((p) => p.friendly && anyBetween(p.seen, engagement.start - 10_000, engagement.end + 10_000))
 }
 
 function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp): AttackEvaluation {
