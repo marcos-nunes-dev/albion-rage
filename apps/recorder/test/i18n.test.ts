@@ -10,7 +10,7 @@ import { homePage } from '../src/renderer/views/home'
 import { shell } from '../src/renderer/views/shell'
 import type { AppState, PastFight } from '../src/shared/api'
 import { type CheckupProbe, checkupSteps, checkupVerdict } from '../src/shared/checkup'
-import { MESSAGE_TEMPLATES, message, setLang, sizeText, t } from '../src/shared/i18n'
+import { MESSAGE_TEMPLATES, message, setLang, sizeText } from '../src/shared/i18n'
 
 const root = join(import.meta.dirname, '..', '..', '..')
 const sources = [

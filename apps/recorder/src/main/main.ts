@@ -1,7 +1,7 @@
 // Electron entry: one window (hides to the tray: closing it keeps recording), IPC for the window,
 // and the AppController doing the work.
 
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BRAND } from '@ang/brand'
