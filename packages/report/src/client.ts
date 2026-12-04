@@ -1391,7 +1391,7 @@ export const CLIENT_JS = String.raw`
     const oursPick = ourGuilds > 1
       ? '<select class="pick" data-pick="ours" aria-label="' + h(L('Nós')) + '">'
         + option('side', pick.ours, ourSideName(ourGroups) + ' (' + plural(ourGuilds, L('guilda'), L('guildas')) + ')')
-        + option('guild', pick.ours, label(mine) + ' (' + L('só a nossa guilda') + ')')
+        + option('guild', pick.ours, label(mine))
         + '</select>'
       : fixed(us);
     const theirsPick = theirGroups.length > 1
