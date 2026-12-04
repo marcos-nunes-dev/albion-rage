@@ -403,6 +403,9 @@ export const CLIENT: Record<string, string> = {
   // comps
   'Tanque / engage': 'Tank / engage',
   Suporte: 'Support',
+  '+{n} outros': '+{n} more',
+  ' contra ': ' vs ',
+  '" é ': '" is ',
   'papel provável pela arma · passe o mouse numa arma para ver quem usou': 'likely role by weapon · hover a weapon to see who used it',
   'Nossa comp ': 'Our comp ',
   'As armas que cada guilda levou para a luta, pela arma vista em cada jogador. Passe o mouse numa arma para ver quem usou.':

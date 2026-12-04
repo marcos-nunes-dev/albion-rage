@@ -2163,7 +2163,7 @@ export const CLIENT_JS = String.raw`
   const MODE_LABEL = { count: L('Com contagem'), brawl: L('Sem contagem'), mixed: L('Misto') };
   const MODE_PARAM = { count: 'contagem', brawl: 'brawl', mixed: 'misto' };
   const PARAM_MODE = { contagem: 'count', brawl: 'brawl', misto: 'mixed' };
-  const STYLE_LABEL = { count: L('Com contagem'), brawl: 'Brawl', heal: L('Cura'), support: 'Suporte' };
+  const STYLE_LABEL = { count: L('Com contagem'), brawl: 'Brawl', heal: L('Cura'), support: L('Suporte') };
   const ARMOR_LABEL = { cloth: L('pano'), leather: L('couro'), plate: L('placa'), other: '?' };
   // --- the site's friendly addresses: each tab and each player's fight has its own path under the
   // battle's (…/jogadores, …/eventos, …/jogadores/Nome), kept in the address bar so whatever is on
@@ -2392,7 +2392,7 @@ export const CLIENT_JS = String.raw`
     }).join('');
     return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
       + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
-      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">+' + (list.length - shown) + ' outros</p>' : '') + '</div>';
+      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + L('+{n} outros', { n: list.length - shown }) + '</p>' : '') + '</div>';
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
     + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
@@ -2490,11 +2490,11 @@ export const CLIENT_JS = String.raw`
       .sort((a, b) => Math.abs(b.theirs - b.mine) - Math.abs(a.theirs - a.mine)).slice(0, 2);
     for (const g of gaps) {
       const label = (CC_LABEL[B.ccTypes[g.k]] || B.ccTypes[g.k]).toLowerCase();
-      read.push(g.theirs > g.mine ? L('eles nos deram mais ') + label + ': ' + secsTxt(g.theirs) + ' contra ' + secsTxt(g.mine) : L('demos mais ') + label + ': ' + secsTxt(g.mine) + ' contra ' + secsTxt(g.theirs));
+      read.push(g.theirs > g.mine ? L('eles nos deram mais ') + label + ': ' + secsTxt(g.theirs) + L(' contra ') + secsTxt(g.mine) : L('demos mais ') + label + ': ' + secsTxt(g.mine) + L(' contra ') + secsTxt(g.theirs));
     }
     if (sumOf(c.defensives.theirs) > sumOf(c.defensives.ours) * 1.5 && sumOf(c.defensives.theirs) >= 5) read.push(L('eles usaram bem mais defensivas'));
     if (sumOf(c.purges.theirs) > sumOf(c.purges.ours) * 1.5 && sumOf(c.purges.theirs) >= 3) read.push(L('eles tiraram mais buffs nossos do que nós os deles'));
-    return ('<div class="panel"><div class="panel-head"><h2>' + L('Controle e defesas')) + tip(L('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "') + (titled ? L('Nós') : US) + '" é ' + (titled ? L('o grupo') : L('o nosso lado')) + '; "' + THEM + L('", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.')) + '</h2>'
+    return ('<div class="panel"><div class="panel-head"><h2>' + L('Controle e defesas')) + tip(L('O que mais pesa num brawl além do dano: quem prendeu quem (CC por tipo, em segundos nominais), quem se defendeu (armadura e capacete, cleanses, poções) e quem desligou as defesas do outro (purges). "') + (titled ? L('Nós') : US) + L('" é ') + (titled ? L('o grupo') : L('o nosso lado')) + '; "' + THEM + L('", o lado todo deles. O ícone de pessoas ao lado de cada linha mostra quem fez, dos dois lados, e quanto. Só conta o que caiu nas janelas de luta.')) + '</h2>'
       + ('<p class="hint">' + L('cada um de nós ficou em média ')) + secsTxt(perHead) + L(' sob CC deles') + (read.length ? ' · <b>' + h(read.join(' · ')) + '</b>' : '') + (L(' · o ícone de pessoas em cada linha mostra quem fez') + '</p></div>')
       + '<table class="versus-table control-table"><thead><tr><th></th><th class="num">' + (titled ? L('Nós') : h(US)) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   }
