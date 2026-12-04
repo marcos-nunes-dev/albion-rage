@@ -9,7 +9,7 @@ import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../../../components/visual'
 import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
-import { AREAS, type AreaSlug } from '../../../../lib/links'
+import { AREAS, type AreaSlug, versusOf } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { pickSide, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
@@ -112,8 +112,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} />
 
-  const names = s.guilds.slice(0, 2).map((g) => g.name)
-  const title = names.length ? names.join(' × ') : t('Batalha')
+  const title = versusOf(s.guilds) ?? t('Batalha')
   const facts = [
     side && fight ? t('Visão de {side}', { side: side.label }) : null,
     zoneLabel(row.cluster, lang),

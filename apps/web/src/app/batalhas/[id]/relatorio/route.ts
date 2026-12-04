@@ -5,7 +5,7 @@ import { ANALYSIS_VERSION, type GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { resolveBattleId } from '../../../../lib/battles'
 import { reportLang } from '../../../../lib/i18n'
-import { battlePath } from '../../../../lib/links'
+import { battlePath, versusOf } from '../../../../lib/links'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
@@ -50,12 +50,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     base: battlePath(id, guilds),
     // the battle as a document for an AI (the "Perguntar a uma IA" menu), at the site's public address
     ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia${lado}${lang === 'en' ? `${lado ? '&' : '?'}lang=en` : ''}`,
-    title: guilds.length
-      ? guilds
-          .slice(0, 2)
-          .map((g) => g.name)
-          .join(' × ') + (side ? t(' · visão de {side}', { side: side.label }) : '')
-      : undefined,
+    title: guilds.length ? versusOf(guilds) + (side ? t(' · visão de {side}', { side: side.label }) : '') : undefined,
   }
   // an older analysis, or a failed rebuild: said above the report
   const notice = staleNotice(data, ANALYSIS_VERSION, t) ?? undefined
