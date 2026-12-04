@@ -512,7 +512,11 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .tc-stick{position:sticky;top:0;z-index:1;margin:-9px -13px 4px;padding:9px 13px 4px;background:#1b1c20}
 :root[data-theme="light"] .tc-stick{background:#fff}
 .tc-time{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;color:#8a8d95;font-variant-numeric:tabular-nums}
-.tc-dead{display:inline-flex;align-items:center;gap:1px;color:var(--bad);font-weight:600}
+.tc-dead{position:relative;display:inline-flex;align-items:center;color:var(--bad)}
+.tc-dead svg{width:12px;height:12px}
+.tc-dead b{position:absolute;top:-8px;left:8px;min-width:15px;height:12px;padding:0 3px;border-radius:999px;background:var(--bad);color:#fff;font:700 8.5px/12px var(--font-body);text-align:center;box-shadow:0 0 0 1.5px #1b1c20}
+.tc-time .tc-dead:has(b){margin-right:14px}
+:root[data-theme="light"] .tc-dead b{box-shadow:0 0 0 1.5px #fff}
 .tc-row.tc-cols{padding:0 0 2px;font-size:10.5px;color:#8a8d95}.tc-cols span:nth-child(2){text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}.tc-cols span:last-child{text-align:right}
 .tc-row.tc-best .tc-val{color:var(--good)}.tc-row.tc-low .tc-val{color:var(--warn)}.tc-row.tc-brief{opacity:.5}
 .tc-sub{margin:6px 0 2px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a8d95}

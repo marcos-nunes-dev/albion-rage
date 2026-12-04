@@ -1217,7 +1217,7 @@ export const CLIENT_JS = String.raw`
   // died in the stretch: a skull before the time in combat (it explains a short one). The time already
   // counts every stretch they fought, the ones after coming back too.
   const SKULL = '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 3 5.6 3 10.2c0 2.6 1.2 4.6 3 5.9V19a1 1 0 0 0 1 1h1.5v1.5a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5V20h3v1.5a.5.5 0 0 0 .5.5h1a.5.5 0 0 0 .5-.5V20H17a1 1 0 0 0 1-1v-2.9c1.8-1.3 3-3.3 3-5.9C21 5.6 17.5 2 12 2zM8.5 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm7 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>';
-  const deathMark = (n) => (n > 0 ? '<span class="tc-dead" title="' + h(n === 1 ? L('morreu 1 vez no trecho') : L('morreu {n} vezes no trecho', { n })) + '">' + SKULL + (n > 1 ? n : '') + '</span>' : '');
+  const deathMark = (n) => (n > 0 ? '<span class="tc-dead" title="' + h(n === 1 ? L('morreu 1 vez no trecho') : L('morreu {n} vezes no trecho', { n })) + '">' + SKULL + (n > 1 ? '<b>' + n + 'x</b>' : '') + '</span>' : '');
   // per-minute numbers need time in combat to mean something; totals and shares do not
   const PER_MINUTE = new Set(['rate', 'sideRate', 'overheal']);
   // one side's players on one row, every one of them (the list scrolls): best first (deaths: most first);
