@@ -1,6 +1,11 @@
 // The role a weapon usually plays in a ZvZ, for reading comps (a hint about the player's job, not
 // what they did in the fight). Curated for the ZvZ weapons (some read like support and are damage,
-// e.g. Evensong, Occult, Rotcaller); healers by family; anything else is damage.
+// e.g. Evensong, Rotcaller); healers by family; anything else is damage.
+//
+// By weapon, not by build: a weapon's Q and W come from its whole family (the Icicle Staff takes the
+// Frost Staff's), only its E is its own, and the game data cannot tell a support Q from a damage one.
+// The weapon (with its E) is what sets the job in a comp; the guilds' own use decides the doubtful ones
+// (Rootbound, Icicle, Occult and Shadowcaller as support: a ZvZ caller's call, 2026-12-04).
 
 export type WeaponRole = 'Tanque / engage' | 'Suporte' | 'Cura' | 'Dano'
 
@@ -36,13 +41,16 @@ const CURATED: Record<string, WeaponRole> = {
   '2H_DUALMACE_AVALON': 'Suporte', // Oathkeepers
   MAIN_MACE_HELL: 'Suporte', // Incubus
   '2H_COMBATSTAFF_MORGANA': 'Suporte', // Black Monk
-  '2H_ROCKSTAFF_KEEPER': 'Suporte', // Rootbound
+  '2H_ROCKSTAFF_KEEPER': 'Suporte', // Staff of Balance
+  '2H_SHAPESHIFTER_SET2': 'Suporte', // Rootbound
+  '2H_ICEGAUNTLETS_HELL': 'Suporte', // Icicle Staff
+  '2H_ARCANESTAFF_HELL': 'Suporte', // Occult
+  MAIN_CURSEDSTAFF_AVALON: 'Suporte', // Shadowcaller
   '2H_SHAPESHIFTER_AVALON': 'Suporte', // Lightcaller
   '2H_SHAPESHIFTER_KEEPER': 'Suporte', // Earthrune
   MAIN_CURSEDSTAFF_UNDEAD: 'Suporte', // Lifecurse
   // damage that reads like support but is not
   '2H_ARCANE_RINGPAIR_AVALON': 'Dano', // Evensong
-  '2H_ARCANESTAFF_HELL': 'Dano', // Occult
   MAIN_CURSEDSTAFF_CRYSTAL: 'Dano', // Rotcaller
 }
 

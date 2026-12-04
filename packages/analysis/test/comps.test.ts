@@ -61,3 +61,21 @@ describe('the automatic comp (zvz-generica)', () => {
     expect(curated.filter((w) => weaponRole(w) === 'Tanque / engage' && !mapped.has(w))).toEqual([])
   })
 })
+
+describe('the role of a weapon', () => {
+  it('the doubtful supports read as support (a ZvZ caller call), Staff of Balance too', async () => {
+    const { weaponRole } = await import('../src/weapon-roles')
+    // Rootbound, Icicle, Occult, Shadowcaller, Staff of Balance
+    for (const w of [
+      '2H_SHAPESHIFTER_SET2',
+      '2H_ICEGAUNTLETS_HELL',
+      '2H_ARCANESTAFF_HELL',
+      'MAIN_CURSEDSTAFF_AVALON',
+      '2H_ROCKSTAFF_KEEPER',
+    ])
+      expect([w, weaponRole(w)]).toEqual([w, 'Suporte'])
+    // damage that reads like support stays damage; healers by family
+    expect(weaponRole('2H_ARCANE_RINGPAIR_AVALON')).toBe('Dano')
+    expect(weaponRole('2H_HOLYSTAFF_HELL')).toBe('Cura')
+  })
+})
