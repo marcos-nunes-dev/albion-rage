@@ -188,8 +188,27 @@ export function titleOrder(list: GuildLine[], ours: Map<string, boolean>): Guild
   return other ? [first, other, ...sorted.filter((g) => g !== first && g !== other)] : sorted
 }
 
-/** The public line of a battle, from the reports of its open sessions (protected ones count only). */
-export async function refreshSummary(db: SupabaseClient, battleId: string): Promise<void> {
+/**
+ * The public line of a battle, from the reports of its open sessions (protected ones count only).
+ * `merged`: the battle's own report once built (all its open sessions read together, what its page
+ * shows): its counts replace the sessions' ones. Each session sees part of a big fight, and the largest
+ * of their views showed 13 kills on the list for a battle whose page had 23 (2026-12-04).
+ */
+export async function refreshSummary(db: SupabaseClient, battleId: string, merged?: FightLine): Promise<void> {
+  const { summary, players } = battleSummary(await battleFights(db, battleId), merged)
+  const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
+  // a battle no session points at any more (its session moved, or was deleted) leaves the list
+  await db
+    .from('battles')
+    .update({ summary, search, updated_at: new Date().toISOString(), ...(summary.sessions === 0 ? { listed: false } : {}) })
+    .eq('id', battleId)
+}
+
+/** The public line (refreshSummary) from the sessions' fight lines, and the battle's own one when built. */
+export function battleSummary(
+  fights: { protected: boolean; fight: FightLine | null }[],
+  merged?: FightLine,
+): { summary: PublicBattleSummary; players: Set<string> } {
   const guilds = new Map<string, GuildLine>()
   // each guild's side, as the first session that saw it read it (for the title: one guild of each side)
   const ours = new Map<string, boolean>()
@@ -199,7 +218,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
   let phases = 0
   let sessions = 0
   let protectedSessions = 0
-  for (const s of await battleFights(db, battleId)) {
+  for (const s of fights) {
     sessions++
     const b = s.fight
     if (!b) continue
@@ -236,21 +255,37 @@ export async function refreshSummary(db: SupabaseClient, battleId: string): Prom
     }
     kills = Math.max(kills, sessionKills)
   }
-  const summary: PublicBattleSummary = {
-    players: players.size,
-    kills,
-    durationSeconds: duration,
-    phases,
-    guilds: titleOrder([...guilds.values()], ours),
-    sessions,
-    protectedSessions,
+  // the battle read as a whole (only its open sessions, as the sessions' lines above): its own counts
+  if (merged && sessions > protectedSessions) {
+    guilds.clear()
+    ours.clear()
+    players.clear()
+    for (const p of merged.players) {
+      players.add(p.name)
+      const key = p.guild || '(sem guilda)'
+      const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
+      g.players++
+      g.kills += p.kills ?? 0
+      g.deaths += p.deaths ?? 0
+      guilds.set(key, g)
+      if (!ours.has(key)) ours.set(key, p.friendly)
+    }
+    kills = merged.players.reduce((n, p) => n + (p.friendly ? (p.kills ?? 0) : 0), 0)
+    duration = merged.durationSeconds
+    phases = merged.phases
   }
-  const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
-  // a battle no session points at any more (its session moved, or was deleted) leaves the list
-  await db
-    .from('battles')
-    .update({ summary, search, updated_at: new Date().toISOString(), ...(sessions === 0 ? { listed: false } : {}) })
-    .eq('id', battleId)
+  return {
+    summary: {
+      players: players.size,
+      kills,
+      durationSeconds: duration,
+      phases,
+      guilds: titleOrder([...guilds.values()], ours),
+      sessions,
+      protectedSessions,
+    },
+    players,
+  }
 }
 
 /** Listed battles that no session points at (left behind by older analyses): out of the list. */
