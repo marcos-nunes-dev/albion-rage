@@ -321,9 +321,9 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .players td:first-child{min-width:170px;white-space:nowrap}.players td:nth-child(2){white-space:nowrap}.players td:first-child .sub{max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .bar{position:absolute;left:10px;right:10px;bottom:5px;height:3px;border-radius:2px;background:var(--grid)}
 .bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:2px;background:var(--bar)}
-.focus-bar{position:sticky;top:calc(var(--top-h) + 96px);z-index:4;margin:0 0 16px;padding:10px 16px;border-radius:14px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);box-shadow:0 8px 24px rgb(0 0 0 / .25)}
+.focus-bar{margin:0 0 16px;padding:10px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
 .focus-inner{display:flex;justify-content:center;align-items:center;gap:14px}
-@media (max-width:860px){.focus-bar{position:static}.focus-inner{flex-wrap:wrap;justify-content:center}}
+@media (max-width:860px){.focus-inner{flex-wrap:wrap;justify-content:center}}
 .focus-side{display:flex;align-items:center;gap:10px}
 .focus-label{font:700 11px var(--font-display);letter-spacing:.14em;text-transform:uppercase}
 .focus-ours .focus-label{color:var(--series-1)}.focus-theirs .focus-label{color:var(--series-2)}
