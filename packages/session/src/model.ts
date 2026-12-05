@@ -11,13 +11,6 @@ export interface AttackCaller {
   dropKey: string | null
 }
 
-/** A defense caller (old apps): their skill slot or key marks the moment of a defense. */
-export interface DefenseCaller {
-  name: string
-  slot: SlotName | null
-  key: string | null
-}
-
 /**
  * Local health of a recorder:
  *  - recording:  Albion packets are flowing;

@@ -46,8 +46,6 @@ export interface AttackResult {
   status: AttackStatus
   castT: number | null
   effectT: number | null
-  /** effectT - anchor (ms); negative = before the anchor. */
-  deltaMs: number | null
   spell: string | null
   targets: number
   damage: number
@@ -75,19 +73,15 @@ export interface AttackResult {
 
 export interface AttackEvaluation {
   anchor: number | null
-  /** How this drop was graded around its anchor: the comp's mode, or 'end' for a kite drop (kiteAnchor). */
-  anchorMode: 'end' | 'start'
-  anchorLabel: string | null
   reference: Vec2 | null
   /** Radius (m) around the reference containing 80% of the aims. */
   spread80: number | null
-  roleOrder: { actual: { role: string; label: string; median: number }[]; correct: boolean }
   results: AttackResult[]
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null
-  /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
   /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluateEngagement). */
   otherGroup?: boolean
+  /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
   good: number
   graded: number
   excused: number
@@ -96,8 +90,6 @@ export interface AttackEvaluation {
    * (bait worked, the drop met an open target) or used as it landed (it hit a defense).
    */
   enemyDefenses: EnemyDefense[]
-  /** Enemies hit by the anchor's skill (what the clap pulled / the Perma froze). */
-  anchorTargets: number
   /** What the drop converted into within FOLLOW_UP_MS: enemies knocked down and killed (unique names). */
   followUp: { knockdowns: number; kills: number; falls: { name: string; type: 'death' | 'knockdown'; t: number; by: string | null }[] }
   enemiesHit: number
@@ -361,7 +353,6 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       status: action.effectT == null ? 'missed' : 'ok',
       castT: action.castT,
       effectT: action.effectT,
-      deltaMs: anchor != null && action.effectT != null ? action.effectT - anchor : null,
       spell: action.spell,
       targets: action.targets.size,
       damage: 0,
@@ -390,17 +381,13 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const fu = followUp(burst, world)
   return {
     anchor,
-    anchorMode: a.anchorMode,
-    anchorLabel: anchorMissing && anchor != null ? 'primeira skill do drop' : (a.roles.find((r) => r.id === a.anchorRole)?.label ?? null),
     reference: spatial.reference,
     spread80: spatial.spread80,
-    roleOrder: roleOrder(results),
     results: results.sort(
       (x, y) => (x.effectT ?? x.castT ?? Number.POSITIVE_INFINITY) - (y.effectT ?? y.castT ?? Number.POSITIVE_INFINITY),
     ),
     ...tally(results),
     enemyDefenses: enemyDefenses(burst, world, gd, comp),
-    anchorTargets: new Set(burst.actions.filter((x) => x.player.attackRole?.id === a.anchorRole).flatMap((x) => [...x.targets])).size,
     followUp: fu,
     sequence,
     setup: dropSetup(burst, world, gd, sequence),
@@ -478,7 +465,6 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
     status,
     castT: null,
     effectT: null,
-    deltaMs: null,
     spell: null,
     targets: 0,
     damage: 0,
@@ -498,13 +484,6 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
   }
 }
 
-/**
- * Timing against the anchor. 'end' (kite): every role lands before the anchor, at least
- * deadlineBeforeAnchorMs before it. 'start' (clap): the anchor opens the drop and every role lands
- * after it, within followWindowMs. A role's own windowMs overrides the mode. Anchor players must land
- * together (anchorSyncMs). Equal-order groups keep their order relative to the previous group.
- */
-/** When a role must land, relative to the anchor: its own window, else the anchor mode's rule. */
 /**
  * A kite drop: the comp's anchor role landed nothing in it, and its kiteAnchor role landed after every
  * other role's first hit (the Perma closing a drop with no pull). The Perma alone is no kite: nothing
@@ -529,6 +508,7 @@ export function kiteDrop(burst: Burst, comp: Comp): boolean {
 type KiteAttack = Comp['attack'] & { kiteDrop?: true }
 const ownWindow = (role: AttackRole, comp: Comp) => ((comp.attack as KiteAttack).kiteDrop ? undefined : role.windowMs)
 
+/** When a role must land, relative to the anchor: its own window, else the anchor mode's rule. */
 function roleWindow(role: AttackRole, comp: Comp): [number, number] {
   const a = comp.attack
   return (
@@ -537,6 +517,12 @@ function roleWindow(role: AttackRole, comp: Comp): [number, number] {
   )
 }
 
+/**
+ * Timing against the anchor. 'end' (kite): every role lands before the anchor, at least
+ * deadlineBeforeAnchorMs before it. 'start' (clap): the anchor opens the drop and every role lands
+ * after it, within followWindowMs. A role's own windowMs overrides the mode. Anchor players must land
+ * together (anchorSyncMs). Equal-order groups keep their order relative to the previous group.
+ */
 export function gradeTiming(results: AttackResult[], anchor: number | null, comp: Comp, labelOverride: string | null): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -668,21 +654,6 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
   const distances = results.flatMap((r) => (r.distanceToReference == null ? [] : [r.distanceToReference])).sort((x, y) => x - y)
   const spread80 = distances.length ? (distances[Math.min(distances.length - 1, Math.ceil(distances.length * 0.8) - 1)] as number) : null
   return { reference, spread80 }
-}
-
-function roleOrder(results: AttackResult[]): AttackEvaluation['roleOrder'] {
-  const groups = new Map<string, { role: AttackRole; times: number[] }>()
-  for (const r of results) {
-    if (r.effectT == null || r.role.id.startsWith(AUTO_ROLE)) continue
-    const group = groups.get(r.role.id) ?? { role: r.role, times: [] }
-    group.times.push(r.effectT)
-    groups.set(r.role.id, group)
-  }
-  const actual = [...groups.values()]
-    .map((g) => ({ role: g.role.id, label: g.role.label, order: g.role.order, median: median(g.times) }))
-    .sort((x, y) => x.median - y.median)
-  const correct = actual.every((g, i) => i === 0 || g.order >= (actual[i - 1] as (typeof actual)[number]).order)
-  return { actual: actual.map(({ role, label, median }) => ({ role, label, median })), correct }
 }
 
 /** The scoreboard a caller reads after a drop: who went down and who died right after it. */

@@ -31,7 +31,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-04.50'
+export const ANALYSIS_VERSION = '2026-12-04.51'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -167,9 +167,6 @@ export interface PhaseReport {
 }
 
 export interface AttackReport {
-  anchorT: number | null
-  /** Label of the comp's anchor role (what the timeline is measured against). */
-  anchorLabel: string | null
   reference: Vec2 | null
   /** Several only for a split drop set manually. */
   spread80: number | null
@@ -180,14 +177,8 @@ export interface AttackReport {
   excused: number
   /** Another of our groups' drop (not our call's group, no call of ours): nobody is judged in it. */
   otherGroup?: boolean
-  /** How the drop is built around the anchor (the comp's anchorMode). */
-  anchorMode: 'end' | 'start'
-  /** Timeline zones relative to the anchor (ms): where landing is wrong, with a label. */
-  bands: [from: number, to: number, label: string][]
   /** Enemy defensive skills around the drop: burned before it (bait worked) or up as it landed. */
   enemyDefenses: { name: string; guild: string; label: string; spell: string; offsetMs: number; timing: 'burned' | 'active' }[]
-  /** Enemies hit by the anchor's skill (clap pulled / Perma froze). */
-  anchorTargets: number
   /** Enemies knocked down / killed within 5 s of the drop landing. */
   followUp: {
     knockdowns: number
@@ -197,7 +188,6 @@ export interface AttackReport {
   }
   enemiesHit: number
   damage: number
-  roleOrder: { actual: { role: string; label: string; offsetMs: number }[]; correct: boolean }
   players: {
     name: string
     role: string
@@ -207,7 +197,6 @@ export interface AttackReport {
     /** ms relative to the phase start. */
     castMs: number | null
     effectMs: number | null
-    deltaMs: number | null
     spell: string | null
     targets: number
     damage: number
@@ -245,8 +234,6 @@ export interface AttackReport {
     /** ms relative to the phase start. */
     castMs: number
     effectMs: number | null
-    /** effect (else cast) - anchor (ms). */
-    deltaMs: number | null
     damage: number
     enemies: number
     victims?: string[]
@@ -639,7 +626,7 @@ function summarize(
       end: at(e.end),
       durationSeconds: Math.round((e.end - e.start) / 1000),
       opponents: e.opponents,
-      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, comp, gd)),
+      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
     })),
   }
 }
@@ -868,7 +855,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
   }
 }
 
-function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string, comp: Comp, gd: GameData): PhaseReport {
+function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string, gd: GameData): PhaseReport {
   const rel = (t: number | null) => (t == null ? null : Math.round(t - phase.start))
   return {
     kind: phase.kind,
@@ -878,8 +865,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
     durationMs: Math.round(phase.end - phase.start),
     wave: phase.wave,
     attack: attack && {
-      anchorT: attack.anchor,
-      anchorLabel: attack.anchorLabel,
       reference: attack.reference,
       spread80: attack.spread80,
       score: attack.score,
@@ -887,16 +872,7 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       graded: attack.graded,
       excused: attack.excused,
       ...(attack.otherGroup ? { otherGroup: true } : {}),
-      anchorMode: attack.anchorMode,
-      bands:
-        attack.anchorMode === 'start'
-          ? [
-              [-2500, -comp.attack.orderToleranceMs, 'antes da âncora'],
-              [comp.attack.followWindowMs, comp.attack.followWindowMs + 2500, 'tarde demais'],
-            ]
-          : [[-comp.attack.deadlineBeforeAnchorMs, 0, 'tarde demais']],
       enemyDefenses: attack.enemyDefenses.map((d) => ({ ...d, offsetMs: Math.round(d.offsetMs) })),
-      anchorTargets: attack.anchorTargets,
       followUp: {
         knockdowns: attack.followUp.knockdowns,
         kills: attack.followUp.kills,
@@ -904,10 +880,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       },
       enemiesHit: attack.enemiesHit,
       damage: Math.round(attack.damage),
-      roleOrder: {
-        actual: attack.roleOrder.actual.map((g) => ({ role: g.role, label: g.label, offsetMs: Math.round(g.median - phase.start) })),
-        correct: attack.roleOrder.correct,
-      },
       players: attack.results.map((r) => ({
         name: r.player.name,
         role: r.role.id,
@@ -916,7 +888,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         status: r.status,
         castMs: rel(r.castT),
         effectMs: rel(r.effectT),
-        deltaMs: r.deltaMs,
         spell: r.spell,
         targets: r.targets,
         damage: Math.round(r.damage),
@@ -961,7 +932,6 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
         spell: x.spell,
         castMs: Math.round(x.castT - phase.start),
         effectMs: x.effectT == null ? null : Math.round(x.effectT - phase.start),
-        deltaMs: attack.anchor == null ? null : Math.round((x.effectT ?? x.castT) - attack.anchor),
         damage: Math.round(x.damage),
         enemies: x.enemies,
         victims: x.victims,
@@ -1045,5 +1015,8 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
 const jobOf = (p: Player): WeaponRole | 'Arma não vista' | null => {
   if (p.attackRole) return null
   const base = p.equipment[0]?.base
-  return base ? weaponRole(base) : 'Arma não vista'
+  if (!base) return 'Arma não vista'
+  // a damage dealer outside an old custom comp stays "fora da comp" (the report's fallback)
+  const job = weaponRole(base)
+  return job === 'Cura' || job === 'Suporte' ? job : null
 }
