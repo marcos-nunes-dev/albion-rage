@@ -10,6 +10,11 @@ import type { BattleSummary } from './report'
 export const MIN_FIGHTERS_PER_SIDE = 4
 /** Deaths (either side) the recording saw: a fight with no one dying is a skirmish. */
 export const MIN_DEATHS = 2
+/**
+ * Kills (deaths of both sides) for the site's list: a 2-death brush is a fight the app can still send and
+ * read, but not a battle anyone browses for. Its page stays reachable by its link.
+ */
+export const MIN_LISTED_KILLS = 5
 
 export interface GuildLine {
   name: string
@@ -21,6 +26,7 @@ export interface GuildLine {
 
 export interface PublicBattleSummary {
   players: number
+  /** Deaths of the fight, both sides (each one somebody's kill), as its killboard counts them. */
   kills: number
   durationSeconds: number
   phases: number

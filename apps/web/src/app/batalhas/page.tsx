@@ -17,6 +17,7 @@ const SORTS: [BattleSort, string][] = [
   ['recent', 'Recentes'],
   ['players', 'Maiores'],
   ['kills', 'Mais abates'],
+  ['duration', 'Mais longas'],
 ]
 const SIZES = [0, 20, 40, 80]
 
@@ -89,7 +90,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
         </div>
         {battles.length ? (
           <>
-            <BattleHeader lang={lang} />
+            <BattleHeader lang={lang} sort={sort} sortHref={(ordem) => link({ ordem })} />
             {sort === 'recent' ? (
               <BattleDays battles={battles} lang={lang} />
             ) : (

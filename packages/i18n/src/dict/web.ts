@@ -74,14 +74,8 @@ export const WEB: Record<string, string> = {
   'Copiar {text}': 'Copy {text}',
   'copiado ✓': 'copied ✓',
   copiar: 'copy',
-  'Só lutas de verdade: 4 ou mais jogadores lutando de cada lado e 2 ou mais mortes, então gank, mist, PvE e coleta ficam de fora (um 5x5 entra). A mesma luta gravada por várias sessões vira uma batalha só. Cada uma é conferida no killboard oficial do Albion: as recentes aparecem como "não confirmada" até ele mostrar a luta, o que pode levar horas.':
-    'Real fights only: 4 or more players fighting on each side and 2 or more deaths, so ganks, mists, PvE and gathering are left out (a 5v5 counts). The same fight recorded by several sessions becomes a single battle. Each one is checked against Albion\'s official killboard: recent ones show as "unconfirmed" until it lists the fight, which can take hours.',
-  'Jogadores diferentes vistos pelas gravações desta luta, dos dois lados. Quem não passou perto de nenhum gravador não aparece.':
-    "Distinct players seen by this fight's recordings, on both sides. Anyone who never came near a recorder doesn't show up.",
-  'Inimigos mortos pelo lado de quem gravou (só derrubados não contam). Com várias sessões, vale a que viu mais.':
-    "Enemies killed by the recording side (knockdowns alone don't count). With several sessions, the one that saw the most counts.",
-  'Do primeiro ao último momento da luta nas gravações. Com várias sessões, vale a mais longa.':
-    'From the first to the last moment of the fight in the recordings. With several sessions, the longest one counts.',
+  'Lutas com 4 ou mais jogadores lutando de cada lado e 5 ou mais abates. A mesma luta gravada por várias sessões vira uma batalha só. Cada uma é conferida no killboard oficial do Albion: as recentes ficam como "não confirmada" até ele mostrar a luta, o que leva horas.':
+    'Fights with 4 or more players fighting on each side and 5 or more kills. The same fight recorded by several sessions becomes a single battle. Each one is checked against Albion\'s official killboard: recent ones show as "unconfirmed" until it lists the fight, which takes hours.',
   'Drops e engages achados na luta: nossos drops, contra-drops, trocas e defesas.':
     'Drops and engages found in the fight: our drops, counter-drops, trades and defenses.',
   'Relatório de ZvZ do seu grupo: drops, defesas, calls e execução da comp.':
@@ -133,6 +127,9 @@ export const WEB: Record<string, string> = {
   Recentes: 'Recent',
   Maiores: 'Biggest',
   'Mais abates': 'Most kills',
+  'Mais longas': 'Longest',
+  'Voltar para as mais recentes': 'Back to the newest',
+  'Ordenar por {col}': 'Sort by {col}',
   'Nenhuma batalha encontrada': 'No battles found',
   'Tente outro nome ou tire o filtro de tamanho.': 'Try another name or remove the size filter.',
   'Elas aparecem aqui quando alguém grava uma luta com o app.': 'They show up here when someone records a fight with the app.',

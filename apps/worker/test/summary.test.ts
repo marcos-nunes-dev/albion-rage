@@ -33,15 +33,15 @@ describe("a battle's line on the list", () => {
     { protected: false, fight: right },
   ]
 
-  it('before the battle is read as a whole: the largest view of a session', () => {
+  it('before the battle is read as a whole: the largest view of a session, deaths of both sides', () => {
     const { summary } = battleSummary(fights)
-    expect(summary.kills).toBe(7)
+    expect(summary.kills).toBe(2)
     expect(summary.sessions).toBe(2)
   })
 
   it('once read as a whole: its own counts (what its page shows), not the largest view', () => {
     const { summary, players } = battleSummary(fights, both)
-    expect(summary.kills).toBe(13)
+    expect(summary.kills).toBe(3)
     expect(summary.players).toBe(4)
     expect([...players].sort()).toEqual(['A', 'B', 'X1', 'X2'])
     expect(summary.guilds.find((g) => g.name === 'OURS')).toMatchObject({ players: 2, kills: 13, deaths: 1 })

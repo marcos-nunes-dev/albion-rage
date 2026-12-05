@@ -1,6 +1,6 @@
 // Public battles (built by the server's analyzer from every session's report).
 
-import type { PublicBattleSummary } from '@ang/analysis'
+import { MIN_LISTED_KILLS, type PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
 import { cache } from 'react'
 import { battleRefId } from './links'
@@ -59,7 +59,7 @@ export const searchTerm = (query: string) =>
     .replace(/_/g, '\\_')
     .slice(0, 60)
 
-export type BattleSort = 'recent' | 'players' | 'kills'
+export type BattleSort = 'recent' | 'players' | 'kills' | 'duration'
 
 export interface BattleQuery {
   q?: string
@@ -83,8 +83,10 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
     .from('battles')
     .select('id, cluster, start_at, end_at, summary, verified_at', { count: 'exact' })
     .eq('listed', true)
+    .gte('kills', MIN_LISTED_KILLS)
   if (sort === 'players') query = query.order('players', { ascending: false })
   if (sort === 'kills') query = query.order('kills', { ascending: false })
+  if (sort === 'duration') query = query.order('duration_s', { ascending: false })
   query = query.order('start_at', { ascending: false }).range(page * size, page * size + size - 1)
   if (min > 0) query = query.gte('players', min)
   const term = searchTerm(q)
@@ -125,7 +127,14 @@ export const battle = cache(async function battle(id: string): Promise<{
   if (!b) return null
   const v = (b.verification ?? {}) as { fame?: number; kills?: number }
   const check: BattleCheck = {
-    state: b.verified_at ? (b.listed ? 'confirmed' : 'small') : b.verify_at ? 'pending' : 'unconfirmed',
+    // listed: the killboard's relevance (worker) and enough kills for the site's list (listBattles)
+    state: b.verified_at
+      ? b.listed && summaryOf(b.summary).kills >= MIN_LISTED_KILLS
+        ? 'confirmed'
+        : 'small'
+      : b.verify_at
+        ? 'pending'
+        : 'unconfirmed',
     fame: typeof v.fame === 'number' ? v.fame : 0,
     kills: typeof v.kills === 'number' ? v.kills : 0,
   }

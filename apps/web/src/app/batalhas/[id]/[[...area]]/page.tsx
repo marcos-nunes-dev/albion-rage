@@ -110,24 +110,15 @@ export default async function Batalha({ params, searchParams }: { params: Params
           )}
           <dl className="opening-stats">
             <div>
-              <dt>
-                {t('Jogadores')}
-                <Tip text={t(STAT_TIPS.players)} />
-              </dt>
+              <dt>{t('Jogadores')}</dt>
               <dd>{fmtNumber(b.summary.players, lang)}</dd>
             </div>
             <div>
-              <dt>
-                {t('Abates')}
-                <Tip text={t(STAT_TIPS.kills)} />
-              </dt>
+              <dt>{t('Abates')}</dt>
               <dd className="hot">{fmtNumber(b.summary.kills, lang)}</dd>
             </div>
             <div>
-              <dt>
-                {t('Duração')}
-                <Tip text={t(STAT_TIPS.duration)} />
-              </dt>
+              <dt>{t('Duração')}</dt>
               <dd>{fmtDuration(b.summary.durationSeconds)}</dd>
             </div>
             <div>
