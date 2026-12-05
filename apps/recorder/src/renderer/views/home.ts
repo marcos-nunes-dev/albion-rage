@@ -46,7 +46,7 @@ function gameLink(packets: number): string {
 }
 
 /**
- * Who is being recorded, where, and what goes up: the top of the screen, big like the update card (the
+ * Who is being recorded, where, and what goes up: the top of the screen, big and lit like a banner (the
  * player looks at it to know the app is working; the fights list scrolls below).
  */
 function statusHero({ s }: Ctx): string {

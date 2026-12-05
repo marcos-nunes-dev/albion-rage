@@ -30,10 +30,8 @@ export const sizeText = (bytes: number): string =>
     : `${Math.round(bytes / 1e6).toLocaleString(locale())} MB`
 
 /**
- * Messages built with values inside (an error's cause, a code, a role's name): the Portuguese template.
- * They travel and are compared in Portuguese (the main process matches "já está na sessão", the window
- * "senha"), so they are translated only when shown (message()). {x} is a message itself (translated
- * too); any other placeholder is a value kept as it is (a name the player typed).
+ * Messages built with values inside (an error's cause, a code): the Portuguese template. They travel in
+ * Portuguese and are translated only when shown (message()). {x} is a message itself (translated too).
  */
 export const MESSAGE_TEMPLATES = [
   'Falha ao atualizar: {x}',

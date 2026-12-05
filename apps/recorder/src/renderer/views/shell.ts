@@ -1,5 +1,5 @@
 // The frame around the app's one screen: the icon rail (Blitz-style: settings, Diagnóstico, language,
-// account), the top bar with the capture status, the update banner, the toast, the blocking "update
+// account), the update banner, the toast, the blocking "update
 // required" screen, the checkup (Diagnóstico) and the settings (Configurações).
 
 import { BRAND, logoSvg } from '@ang/brand'
@@ -78,7 +78,7 @@ function requiredUpdate({ s }: Ctx): string {
       <p class="eyebrow">${t('Atualização obrigatória')}</p>
       <h1>${t('Atualize o {app} para continuar', { app: BRAND.name })}</h1>
       <p class="lead">${t(
-        'O jogo mudou e a sua versão ({current}) não entende mais os dados. A versão {latest} corrige isso. Até atualizar, as sessões e o envio ficam parados; a captura bruta continua salva no seu PC.',
+        'O jogo mudou e a sua versão ({current}) não entende mais os dados. A versão {latest} corrige isso. Até atualizar, o envio fica parado; a captura bruta continua salva no seu PC.',
         { current: esc(s.update.current), latest: esc(st.version.latest) },
       )}</p>
       ${when(st.version.notes, () => `<p class="small muted">${esc(st.version.notes)}${notesNote()}</p>`)}

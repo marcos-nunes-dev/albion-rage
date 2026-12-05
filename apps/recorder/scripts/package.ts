@@ -25,10 +25,10 @@ if (!existsSync(join(root, '../../packages/game-data/generated/meta.json')))
 
 const url = process.env.ANG_SUPABASE_URL ?? ''
 const anonKey = process.env.ANG_SUPABASE_ANON_KEY ?? ''
-// the site's address goes in the session links the caller shares
+// the site's address: the "Ver relatório" of a sent fight
 const site = process.env.ANG_SITE_URL ?? ''
 if ((!url || !anonKey || !site) && !process.argv.includes('--no-server'))
-  fail('Faltam ANG_SUPABASE_URL, ANG_SUPABASE_ANON_KEY e ANG_SITE_URL: sem eles o instalador sai sem servidor (sessões desligadas).')
+  fail('Faltam ANG_SUPABASE_URL, ANG_SUPABASE_ANON_KEY e ANG_SITE_URL: sem eles o instalador sai sem servidor (sem login nem envio).')
 // The auto-updater reads latest.yml + the installer from the GitHub releases (see scripts/publish.ts):
 // the installer is bigger than Supabase's free-plan file limit.
 const releases = `https://github.com/${RELEASES_REPO}/releases/latest/download`

@@ -1,7 +1,7 @@
 // Fake capture helper for development: streams a pcap file to stdout in chunks, like record.py --stdout.
 // ANG_CAPTURE_CMD="node scripts/replay.mjs captures/demo-caller.pcap" pnpm --filter @ang/recorder start
-// Like a live capture, packet times are moved to now (+ ANG_REPLAY_DELAY_S, default 15 s, time to sign in
-// and join a session): the app only sends what was recorded while it was in a session.
+// Like a live capture, packet times are moved to now (+ ANG_REPLAY_DELAY_S, default 15 s, time to sign in):
+// the fight then shows up in the app's list to be sent.
 import { readFileSync } from 'node:fs'
 
 const file = process.argv[2]

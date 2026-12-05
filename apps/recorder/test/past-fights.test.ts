@@ -29,7 +29,7 @@ const exchange = (at: number, foes = [11, 12, 13, 14], mine = [1, 2, 3, 4]) => [
   ...foes.map((id, i) => hit((at + 4 + i) * S, id, mine[i % mine.length] as number)),
 ]
 
-describe('fights found in a recording made without a session', () => {
+describe('fights found in a recording', () => {
   it('a real fight (4+ fighting on each side, 2+ deaths) out of hours of farming, with its margin', () => {
     const fight = [
       ...exchange(3600),

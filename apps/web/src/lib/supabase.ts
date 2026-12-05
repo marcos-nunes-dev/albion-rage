@@ -17,7 +17,7 @@ export function publicClient() {
 
 const cookieName = (sessionId: string) => `ang-pw-${sessionId}`
 
-export async function savedPassword(sessionId: string): Promise<string | null> {
+async function savedPassword(sessionId: string): Promise<string | null> {
   return (await cookies()).get(cookieName(sessionId))?.value ?? null
 }
 
@@ -35,11 +35,11 @@ export async function forgetPassword(sessionId: string): Promise<void> {
   ;(await cookies()).delete(cookieName(sessionId))
 }
 
-/** The report of a session: public ones directly, protected ones with the saved password. */
 /** The report files are read on the server only (stored-reports.ts), loaded when needed. */
 const sessionReportFile = async (id: string) => (await import('./stored-reports')).sessionReportFile(id)
 
-export async function sessionReport(sessionId: string): Promise<{ report: unknown; canDelete: boolean; locked: boolean } | null> {
+/** The report of a sent fight: public ones directly, protected ones (apps up to 0.8.x) with the saved password. */
+export async function sessionReport(sessionId: string): Promise<{ report: unknown; locked: boolean } | null> {
   const db = publicClient()
   const { data: session } = await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle()
   if (!session) return null
@@ -49,15 +49,15 @@ export async function sessionReport(sessionId: string): Promise<{ report: unknow
     const report = data.report_stored
       ? await sessionReportFile(sessionId)
       : (await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()).data?.report
-    return report ? { report, canDelete: false, locked: false } : null
+    return report ? { report, locked: false } : null
   }
   const password = await savedPassword(sessionId)
-  if (!password) return { report: null, canDelete: false, locked: true }
+  if (!password) return { report: null, locked: true }
   const { data, error } = await db.rpc('unlock_report', { p_session: sessionId, p_password: password })
-  const row = (data as { report: unknown; can_delete: boolean; ok: boolean }[] | null)?.[0]
-  if (error || !row?.ok) return { report: null, canDelete: false, locked: true }
+  const row = (data as { report: unknown; ok: boolean }[] | null)?.[0]
+  if (error || !row?.ok) return { report: null, locked: true }
   // right password: the report (its file, for the newer ones); analysis still running: "in
   // preparation", not the password form again
   const report = row.report ?? (await sessionReportFile(sessionId))
-  return report ? { report, canDelete: row.can_delete, locked: false } : null
+  return report ? { report, locked: false } : null
 }

@@ -47,14 +47,11 @@ const fight = (n: number, hoursAgo: number, patch: Partial<PastFight>): PastFigh
   const at = NOW - hoursAgo * 3600_000
   return {
     id: `demo@${n}`,
-    files: [],
-    folder: '',
     from: at,
     to: at + 154_000 + n * 61_000,
     cluster: '0317',
     clusterName: 'Battlebrae Plain',
     recorder: me,
-    deaths: 13,
     ourDeaths: 2,
     ourKills: 11,
     players: [
@@ -114,7 +111,6 @@ const state = (): AppState => ({
     packets: 184_302,
     cluster: params.get('map') === 'none' ? null : '0309',
     clusterName: params.get('map') === 'none' ? null : 'Widemoor Shore',
-    folder: 'C:\\Users\\voce\\Documents\\Albion Rage\\2026-11-27',
     savedSegments: 3,
     lastCombatAt: null,
   },
@@ -148,7 +144,6 @@ const api: RecorderApi = {
     fights = fights.map((f) => (f.id === r.fightId ? { ...f, state: 'queued', session } : f))
     return { session }
   },
-  saveNow: async () => ['demo.ndjson.gz'],
   openFolder: async () => {},
   openReport: async (id) => console.log('[relatório]', id),
   checkup: async () => {

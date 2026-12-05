@@ -8,7 +8,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { isUuid } from '../lib/links'
 import { safeBack, withParam } from '../lib/paths'
-import { forgetPassword, publicClient, rememberPassword, savedPassword } from '../lib/supabase'
+import { forgetPassword, publicClient, rememberPassword } from '../lib/supabase'
 
 const back = (formData: FormData) => safeBack(formData.get('back'))
 /** The form's session id; a forged one goes back to the page (it names the password cookie). */

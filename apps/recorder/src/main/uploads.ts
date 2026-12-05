@@ -22,7 +22,7 @@ export interface PendingUpload {
   uploadedAt: number | null
   /** Given up on: refused for good, or failed too many times. */
   failed?: string
-  /** Refused for good by the server (removed from the session, session closed…): its later versions are not sent either. */
+  /** Refused for good by the server (not allowed): its later versions are not sent either. */
   refused?: boolean
   /** Failed sends of this version of the file for another reason (too big, quota, server error). */
   attempts?: number
