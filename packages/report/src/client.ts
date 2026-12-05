@@ -56,7 +56,8 @@ export const CLIENT_JS = String.raw`
   const DEFENSE_STATUS = Object.assign({}, STATUS, data.defenseLabels || {});
   const MUTED = withTone('neutral');
   const BAD = withTone('bad');
-  const fmtMs = (ms) => (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) >= 1000 ? (Math.abs(ms) / 1000).toFixed(2) + 's' : Math.round(Math.abs(ms)) + 'ms');
+  // the same style as the tables (format.ts signed): seconds in the language's numbers, "+0,42 s"
+  const fmtMs = (ms) => { const d = Math.abs(ms) < 10000 ? 2 : 1; return (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) / 1000).toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d }) + ' s'; };
   const charts = [];
 
   // Tooltip card: weapon icon, player and guild; then the skill's icon, key and name (icons from the
@@ -83,10 +84,11 @@ export const CLIENT_JS = String.raw`
 
   // The search, shared by tables and charts.
   const norm = (v) => String(v || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-  const filter = { q: '' };
+  const filter = { q: '', typed: '' };
   const nameMatches = (key) => !filter.q || key.includes(filter.q);
   const keep = (r) => r.status === 'anchor' || nameMatches(r.key);
-  const NO_MATCH = L('Nenhum jogador neste filtro.');
+  // nothing left to show: says which filter hid it (the search at the top is easy to forget once scrolled)
+  const noMatch = () => filter.typed ? L('Ninguém com "{q}" aqui. A busca no topo filtra o relatório inteiro.', { q: h(filter.typed) }) : L('Nenhum jogador neste filtro.');
   const LIMIT = 6;
 
   function theme() {
@@ -141,6 +143,8 @@ export const CLIENT_JS = String.raw`
       data: values.map((v, i) => ({ value: [i * step + step / 2, sign * v], tip: '<b>' + clockOf(i * step) + '–' + clockOf((i + 1) * step) + ('</b><br>' + L('dano causado ')) + battle.timeline.dealt[i].toLocaleString(LOCALE) + ('<br>' + L('dano recebido ')) + battle.timeline.taken[i].toLocaleString(LOCALE) })),
     });
     const LEFT = 84, RIGHT = 18;
+    // a phase's bar: this share of its lane's height
+    const BAR = 0.5;
     const grids = [{ top: 30, height: 52 }, { top: 98, height: 52 }, { top: 170, bottom: 56 }].map((g) => Object.assign({ left: LEFT, right: RIGHT }, g));
     const xAxis = grids.map((_, i) => axis(t, { type: 'value', gridIndex: i, min: 0, max: end, splitLine: { show: true, lineStyle: { color: t.grid } },
       axisLabel: { show: i === 2, color: t.text3, fontSize: 11, formatter: clockOf, showMaxLabel: false, hideOverlap: true }, axisLine: { show: i === 2, lineStyle: { color: t.line } } }));
@@ -166,17 +170,19 @@ export const CLIENT_JS = String.raw`
       ],
       series: [
         // phases: a bar over their duration (at least a few pixels), colored by how they went
-        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, z: 3, encode: { x: [0, 1], y: 2 },
+        // clipped to its lane: zoomed in, a phase off screen is not drawn over the lane names
+        { type: 'custom', xAxisIndex: 0, yAxisIndex: 0, z: 3, clip: true, encode: { x: [0, 1], y: 2 },
           renderItem: (params, api) => {
             const a = api.coord([api.value(0), api.value(2)]), b = api.coord([api.value(1), api.value(2)]);
-            const hgt = api.size([0, 1])[1] * 0.56;
+            const hgt = api.size([0, 1])[1] * BAR;
             return { type: 'rect', shape: { x: a[0], y: a[1] - hgt / 2, width: Math.max(b[0] - a[0], 7), height: hgt, r: 3 }, style: api.style() };
           },
           data: shown.map((p) => ({ value: [p.startSec, p.endSec, ROW[p.kind] ?? 0], id: p.id, tip: phaseTip(p),
             itemStyle: { color: TONE[p.tone] || t.text3, opacity: 0.9 } })) },
-        { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 0, silent: true, z: 4,
-          data: shown.filter((p) => p.short).map((p) => ({ value: [p.startSec, ROW[p.kind] ?? 0],
-            label: { show: true, formatter: p.short, position: 'top', distance: 2, color: t.text2, fontSize: 10, fontWeight: 600 } })) },
+        // its count (+2 kills, 3† dead) just above the bar, centered on it; one that would cover another is left out
+        { type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbolSize: 0, silent: true, z: 4, clip: true, labelLayout: { hideOverlap: true },
+          data: shown.filter((p) => p.short).map((p) => ({ value: [(p.startSec + p.endSec) / 2, ROW[p.kind] ?? 0],
+            label: { show: true, formatter: p.short, position: 'top', distance: (grids[0].height / (brawlMode ? 1 : 2)) * BAR / 2 + 1, color: t.text2, fontSize: 10, fontWeight: 600 } })) },
         // our kills and our dead, one mark each; a ring around a death outside every phase
         { name: L('Abates'), type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 4, symbolSize: 9,
           data: kills.map((f) => ({ value: [f.sec, 0], tip: fallTip(f), sec: f.sec, itemStyle: { color: f.type === 'death' ? t.good : 'transparent', borderColor: t.good, borderWidth: 1.5 } })) },
@@ -335,7 +341,7 @@ export const CLIENT_JS = String.raw`
           backgroundColor: 'transparent', fillerColor: 'rgba(128,140,160,0.18)', handleSize: '120%', handleStyle: { color: t.text3, borderColor: 'transparent' },
           moveHandleSize: 0, dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } }, selectedDataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } } },
       ],
-      xAxis: axis(t, { type: 'value', min, max, minInterval: 100, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toFixed(1) + 's' } }),
+      xAxis: axis(t, { type: 'value', min, max, minInterval: 100, axisLabel: { color: t.text3, fontSize: 11, formatter: (v) => (v / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' s' } }),
       yAxis: axis(t, { type: 'category', data: names, inverse: true, axisLine: { show: false }, splitLine: { show: true, lineStyle: { color: t.grid } },
         axisLabel: { fontSize: 12, color: t.text2, formatter: (v) => toneOf[v] ? '{' + toneOf[v] + '|' + v + '}' : v,
           rich: { bad: { color: t.bad, fontWeight: 600, fontSize: 12, fontFamily: t.font }, muted: { color: t.text3, fontSize: 12, fontFamily: t.font } } } }),
@@ -365,7 +371,7 @@ export const CLIENT_JS = String.raw`
     const all = a.sequence || [];
     const only = laneFilter.get(phase.id) || '';
     const uses = all.filter((e) => nameMatches(norm(e.name)) && (!only || e.name === only));
-    if (!uses.length) return all.length ? NO_MATCH : L('Nenhuma skill de drop vista.');
+    if (!uses.length) return all.length ? noMatch() : L('Nenhuma skill de drop vista.');
     const landedAt = (e) => (e.effectMs != null ? e.effectMs : e.castMs);
     // 0 = the drop's first skill, or the skill the reader clicked (clicking it again goes back)
     const picked = all[timelineZero.get(phase.id)];
@@ -516,7 +522,7 @@ export const CLIENT_JS = String.raw`
     const victimNames = new Set(victims.map((s) => s.name));
     const reactions = d.players.filter(keep).filter((r) => !only || r.name === only);
     const defenders = reactions.filter((r) => !victimNames.has(r.name));
-    if (!victims.length && !defenders.length && (d.survival || []).length) return NO_MATCH;
+    if (!victims.length && !defenders.length && (d.survival || []).length) return noMatch();
     const lanes = [{ name: L('Inimigos'), status: '' }]
       .concat(victims.map((s) => ({ name: s.name, status: '', tone: s.died ? 'bad' : '' })))
       .concat(defenders.map((r) => ({ name: r.name, status: r.status })));
@@ -1129,17 +1135,17 @@ export const CLIENT_JS = String.raw`
   // control: the role's CC seconds over the other side's time in combat, per player of the role: how much of
   // the enemy's fighting each one kept under CC. CC per minute grows with the size of the other side (an
   // area skill catches more targets); this does not.
-  const CONTROL = (label, tipText) => ({ kind: 'control', key: 'ccTotalSeconds', label, tip: tipText, better: 'more', fmt: pct1 });
+  const CONTROL = (label, tipText) => ({ kind: 'control', key: 'ccTotalSeconds', label, unit: L('% do combate deles'), tip: tipText, better: 'more', fmt: pct1 });
   // What decides each role is what does not follow the fight itself, and it depends on the style: a
   // tank on a count opens (control), in a brawl holds the front (load). The rest of each role's lines are
   // context (no winner).
   function duelMetrics(role, mode) {
     if (role === 'Cura') return {
       rows: [
-        { kind: 'of', key: 'healing', of: 'damageTaken', label: L('Cura devolvida'), tip: L('A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
+        { kind: 'of', key: 'healing', of: 'damageTaken', label: L('Cura devolvida'), unit: L('% do dano tomado'), tip: L('A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
         { kind: 'sideRate', key: 'damageTaken', label: L('Dano que o lado tomou por min'), tip: L('Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.'), better: 'none' },
         { kind: 'rate', key: 'damageFromOpponents', label: L('Dano nos curadores por min'), tip: L('Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.'), better: 'none' },
-        { kind: 'overheal', label: 'Overheal', tip: L('Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.'), better: 'none', fmt: pctOf },
+        { kind: 'overheal', label: 'Overheal', unit: L('% da cura'), tip: L('Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.'), better: 'none', fmt: pctOf },
         DEATHS(L('Mortes por curador')),
       ],
     };
@@ -1163,7 +1169,7 @@ export const CLIENT_JS = String.raw`
     return {
       rows: [
         { kind: 'rate', key: 'damageToPlayers', label: L('Dano por min em combate'), tip: L('Dano em jogadores do outro lado por minuto em combate.'), better: 'more' },
-        { kind: 'killShare', key: 'kills', label: L('Participação nos abates'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
+        { kind: 'killShare', key: 'kills', label: L('Participação nos abates'), unit: L('% dos abates'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
         DEATHS(L('Mortes por DPS')),
       ],
     };
@@ -1315,12 +1321,13 @@ export const CLIENT_JS = String.raw`
         const even = both && isEven(m, va, vb);
         const win = !both || m.better === 'none' || even || blindDamage(m) || va === vb ? 'none' : (va > vb) === (m.better === 'more') ? 'ours' : 'theirs';
         const total = Math.max(1e-9, (va || 0) + (vb || 0));
-        const bars = !both || m.better === 'none' ? '<span class="vb vb-zero"></span>'
-          : '<span class="vb vb-ours" style="--w:' + ((va || 0) / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + ((vb || 0) / total * 100).toFixed(1) + '%"></span>';
+        // a context line (no winner) still shows how the two sides split it, faded
+        const bars = !both || (!va && !vb) ? '<span class="vb vb-zero"></span>'
+          : '<span class="vb vb-ours' + (m.better === 'none' ? ' vb-muted' : '') + '" style="--w:' + ((va || 0) / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs' + (m.better === 'none' ? ' vb-muted' : '') + '" style="--w:' + ((vb || 0) / total * 100).toFixed(1) + '%"></span>';
         // each row's own players (not for what is known per side only: purges, cleanses)
         const btn = m.kind === 'side' ? '' : lazyCardBtn('duel|' + battle.id + '|' + role + '|' + m.label,
           () => rowCard(battle, DUEL_ROLE_NAME[role], m, a, b, va, vb, totA, totB, allA, allB), L('Ver os jogadores nesta métrica'));
-        return '<tr class="win-' + win + '"><th scope="row"><span class="with-card"><span class="has-tip" data-tip="' + h(m.tip) + '">' + h(m.label) + '</span>' + btn + '</span></th><td class="num v-ours">' + duelFmt(m, va) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + duelFmt(m, vb) + '</td></tr>';
+        return '<tr class="win-' + win + '"><th scope="row"><span class="with-card"><span class="has-tip" data-tip="' + h(m.tip) + '">' + h(m.label) + '</span>' + (m.unit ? '<span class="duel-unit">' + h(m.unit) + '</span>' : '') + btn + '</span></th><td class="num v-ours">' + duelFmt(m, va) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + duelFmt(m, vb) + '</td></tr>';
       }).join('');
       // the verdict: the role's main number
       const va = duelValue(a, main, totA, totB), vb = duelValue(b, main, totB, totA);
@@ -1342,7 +1349,7 @@ export const CLIENT_JS = String.raw`
     }
     if (!blocks.length) return '';
     return '<div class="panel versus-panel duel-panel"><div class="panel-head"><h2>' + L('Função × função') + tip(L('Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.')) + '</h2>'
-      + '<p class="hint">' + L('a primeira linha de cada função diz quem foi melhor · o ícone de cada linha abre os jogadores de cada lado nela') + '</p></div>'
+      + '</div>'
       // the reading in one line: where each side was ahead
       + ((read.ours.length || read.theirs.length || read.even.length) ? '<p class="duel-read">' + [
         read.ours.length && '<span class="v-ours">' + L('{side} na frente em:', { side: h(US) }) + '</span> ' + read.ours.join(', '),
@@ -1563,7 +1570,7 @@ export const CLIENT_JS = String.raw`
     const block = (g) => {
       const shown = g.guildLines.slice(0, 4), rest = g.guildLines.slice(4);
       const restLine = rest.length
-        ? [Object.assign({ name: L('+{n} guildas', { n: rest.length }), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
+        ? [Object.assign({ name: L(rest.length === 1 ? '+{n} guilda' : '+{n} guildas', { n: rest.length }), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
         : [];
       // the header's columns: name, players, kills / deaths, damage, damage taken, healing, CC, CC taken, potions
       const head = '<div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><b class="grp-name">' + h(g.name) + '</b>'
@@ -1585,7 +1592,7 @@ export const CLIENT_JS = String.raw`
       + '<p class="grp-side">' + h(L('Nosso lado')) + '</p>' + ours.map(block).join('')
       + '<p class="grp-side">' + h(L('Outro lado')) + '</p>' + theirs.map(block).join('')
       + (passing.length
-        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + L('{n} grupos pequenos de passagem', { n: passing.length }) + '</span></span>'
+        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + L(passing.length === 1 ? '{n} grupo pequeno de passagem' : '{n} grupos pequenos de passagem', { n: passing.length }) + '</span></span>'
           + cells(passing.reduce(add, zero()), false) + '</div></div>'
         : '')
       + '</div></div>';
@@ -2407,7 +2414,7 @@ export const CLIENT_JS = String.raw`
     }).join('');
     return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
       + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
-      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + L('+{n} outros', { n: list.length - shown }) + '</p>' : '') + '</div>';
+      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + L(list.length - shown === 1 ? '+{n} outro' : '+{n} outros', { n: list.length - shown }) + '</p>' : '') + '</div>';
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
     + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
@@ -3156,6 +3163,7 @@ export const CLIENT_JS = String.raw`
   const count = document.querySelector('.finder-count');
   function applyFilter() {
     filter.q = norm(search ? search.value : '');
+    filter.typed = search ? search.value.trim() : '';
     // a search looks in every tab: the ones not fetched yet come first (each runs this again)
     if (filter.q && lazyLeft()) hydrateAll();
     const active = !!filter.q;
@@ -3166,6 +3174,7 @@ export const CLIENT_JS = String.raw`
     for (const empty of document.querySelectorAll('.filter-empty')) {
       const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
       empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden') && !r.classList.contains('pick-hidden'));
+      if (!empty.hidden && !empty.dataset.rangeEmpty) empty.innerHTML = rows.some((r) => r.classList.contains('is-hidden')) ? noMatch() : L('Nenhum jogador neste filtro.');
     }
     for (const d of document.querySelectorAll('details.phase')) {
       const names = d.dataset.players ? d.dataset.players.split('|') : [];
@@ -3178,8 +3187,9 @@ export const CLIENT_JS = String.raw`
       const panel = first && first.closest('.tab-panel');
       if (panel && panel.hidden && !document.querySelector('.tab-panel:not([hidden]) tr[data-player]:not(.is-hidden)')) showTab(panel);
     }
-    const allies = [...document.querySelectorAll('.players tr[data-player]')];
-    if (count) count.textContent = active ? allies.filter((r) => !r.classList.contains('is-hidden')).length + L(' de ') + allies.length : '';
+    // from the data, not a table: the players' table is drawn only once its tab opens ("0 de 0" before)
+    const everyone = data.battles.flatMap((b) => b.players || []);
+    if (count) count.textContent = active ? everyone.filter((p) => nameMatches(p.key)).length + L(' de ') + everyone.length : '';
     scheduleRender();
   }
   // typing a name: one pass over every row once the keys stop, not one per key (big fights have thousands)
@@ -3266,8 +3276,9 @@ export const CLIENT_JS = String.raw`
   // the battle's header folds into the slim bar once scrolled past it, and unfolds back at the top
   for (const section of document.querySelectorAll('section.battle[data-battle]')) {
     const head = section.querySelector('.fight-head');
-    const up = section.querySelector('[data-mini-top]');
-    if (up) up.addEventListener('click', () => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    // the whole slim bar goes back up (not only its arrow)
+    const mini = section.querySelector('.fight-mini');
+    if (mini) mini.addEventListener('click', () => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     if (!head || !('IntersectionObserver' in window)) continue;
     new IntersectionObserver((entries) => {
       for (const e of entries) section.classList.toggle('compact', !e.isIntersecting && e.boundingClientRect.top < 0);

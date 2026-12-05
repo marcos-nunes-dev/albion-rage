@@ -126,6 +126,10 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
   border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;
   opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s ease,transform .2s ease}
 .battle.compact .fight-mini{opacity:1;transform:none;pointer-events:auto}
+/* the whole bar takes you back up, not only its arrow */
+.fight-mini{cursor:pointer}
+.fight-mini:hover{background:color-mix(in srgb,var(--surface-2) 95%,transparent)}
+.fight-mini:hover .fm-top{color:var(--text);border-color:var(--text-3)}
 .tabs{transition:top .2s ease}
 .battle.compact .tabs{top:calc(var(--top-h) + 46px)}
 .fm-match{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
@@ -136,7 +140,6 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .fm-verdict{font-size:12px;font-weight:500;color:var(--tone);white-space:nowrap}
 .fm-where{font-size:12.5px;color:var(--text-3);white-space:nowrap}
 .fm-top{flex:none;width:28px;height:28px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--text-2);font-size:13px;cursor:pointer}
-.fm-top:hover{color:var(--text);border-color:var(--text-3)}
 @media (max-width:900px){
   .matchup{grid-template-columns:1fr}
   .team-theirs{text-align:left;align-items:flex-start}.team-theirs .team-label{flex-direction:row}
@@ -195,6 +198,10 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .vb{display:block;height:10px;width:var(--w);min-width:2px;border-radius:3px}
 .vb-ours{background:var(--series-1)}.vb-theirs{background:var(--series-2)}
 .vb-zero{width:100%;background:var(--grid)}
+/* a context line (no winner): the split still drawn, faded */
+.vb.vb-muted{opacity:.35}
+/* the unit of a share line (% of what), next to its name */
+.duel-unit{margin-left:6px;font-size:11.5px;color:var(--text-3);white-space:nowrap}
 /* players: dense rows, the name column stays while scrolling sideways */
 .grid-table.compact.sticky-first td{padding:4px 8px;white-space:nowrap}.grid-table.compact.sticky-first th{padding:6px 8px}
 .grid-table.sticky-first td:first-child,.grid-table.sticky-first th:first-child{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line)}
@@ -677,7 +684,10 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .tabs::-webkit-scrollbar{display:none}
 .tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:0;border-radius:8px;font-weight:600;font-size:14.5px;color:var(--text-2);transition:background .15s,color .15s}
 .tab:hover{background:var(--surface-2);color:var(--text)}
+.tab .hico{width:16px;height:16px;opacity:.75}
 .tab[aria-selected="true"]{background:var(--text);color:var(--bg);box-shadow:0 1px 0 rgb(255 255 255 / .06) inset}
+.tab[aria-selected="true"] .hico{opacity:1}
+:root[data-theme="light"] .tabs{box-shadow:0 4px 12px -8px rgb(0 0 0 / .18)}
 .tab-count{margin:0;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-2);font-size:12px;font-weight:600;line-height:18px}
 .tab[aria-selected="true"] .tab-count{background:color-mix(in srgb,var(--bg) 14%,transparent);color:var(--bg)}
 .tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -689,6 +699,9 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .matchup-band{background:linear-gradient(180deg,rgb(255 255 255 / .035),rgb(255 255 255 / .01) 40%),var(--bg-2);
   box-shadow:0 0 0 1px rgb(0 0 0 / .4),0 40px 80px -30px rgb(0 0 0 / .8)}
 .matchup-band::before{content:"";position:absolute;top:0;left:15%;right:15%;height:1px;background:linear-gradient(90deg,transparent,rgb(255 255 255 / .35),transparent)}
+/* light: a soft shadow under the card, not the dark theme's 80px pool over the next panel */
+:root[data-theme="light"] .matchup-band{background:var(--surface);box-shadow:0 0 0 1px var(--line),0 8px 24px -16px rgb(0 0 0 / .18)}
+:root[data-theme="light"] .matchup-band::before{display:none}
 
 /* --- header: where you are (logo, path, the fight, the killboard's seal), the search with its filter,
    the actions; one height, one radius, one type for every control */

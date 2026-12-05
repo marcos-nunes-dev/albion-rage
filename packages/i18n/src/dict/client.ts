@@ -50,6 +50,8 @@ export const CLIENT: Record<string, string> = {
   gravadores: 'recorders',
   'Ninguém deste lado no trecho.': 'No one from this side in this stretch.',
   'Nenhum jogador neste filtro.': 'No player in this filter.',
+  'Ninguém com "{q}" aqui. A busca no topo filtra o relatório inteiro.':
+    'No one matching "{q}" here. The search at the top filters the whole report.',
 
   // fight timeline
   'clique para abrir o detalhe': 'click to open the details',
@@ -404,6 +406,7 @@ export const CLIENT: Record<string, string> = {
   'Tanque / engage': 'Tank / engage',
   Suporte: 'Support',
   '+{n} outros': '+{n} more',
+  '+{n} outro': '+{n} more',
   ' contra ': ' vs ',
   '" é ': '" is ',
   'papel provável pela arma · passe o mouse numa arma para ver quem usou': 'likely role by weapon · hover a weapon to see who used it',
@@ -785,6 +788,10 @@ export const CLIENT: Record<string, string> = {
   parelho: 'even',
   'vantagem: {side} (+{p}%)': 'edge: {side} (+{p}%)',
   'Cura devolvida': 'Healing returned',
+  '% do dano tomado': '% of damage taken',
+  '% da cura': '% of healing',
+  '% do combate deles': '% of their combat',
+  '% dos abates': '% of kills',
   'A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
     "The healers' healing divided by all the damage their own side took, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
   'Dano que o lado tomou por min': 'Damage the side took per min',
@@ -820,8 +827,6 @@ export const CLIENT: Record<string, string> = {
   'tempo em combate': 'time in combat',
   'média {v}': 'average {v}',
   'Ver os jogadores nesta métrica': 'See the players on this line',
-  'a primeira linha de cada função diz quem foi melhor · o ícone de cada linha abre os jogadores de cada lado nela':
-    "each role's first line says who did better · the icon on each line opens each side's players on it",
   'Todos da função, quem mais morreu primeiro.': 'Everyone in the role, who died the most first.',
   'O lado inteiro, quem mais apanhou primeiro: quem foi focado.': 'The whole side, who was hit the most first: who was focused.',
   'Todos da função, do maior para o menor.': 'Everyone in the role, highest first.',
@@ -839,6 +844,7 @@ export const CLIENT: Record<string, string> = {
   'Escolha quem é "nós" e contra quem: os painéis abaixo comparam só esses dois. Contra um grupo do outro lado (aliança, ou guilda sem aliança): só os jogadores dele, os abates e mortes entre os dois, o nosso dano nele (exato, por jogador atingido) e os nossos números enquanto lutávamos com ele. Purges e limpezas, contados só por lado, ficam de fora.':
     'Pick who "we" are and who against: the panels below compare only those two. Against one group of the other side (an alliance, or a guild with no alliance): only its players, the kills and deaths between the two, our damage on it (exact, per player hit) and our numbers while we fought it. Purges and cleanses, counted only per side, are left out.',
   '+{n} guildas': '+{n} guilds',
+  '+{n} guilda': '+{n} guild',
   'Quem estava na luta': 'Who was in the fight',
   'Cada lado por aliança (e as guildas dela), com o que os gravadores viram de cada uma. Para comparar só contra uma delas, use o filtro abaixo.':
     'Each side by alliance (and its guilds), with what the recorders saw of each. To compare against just one of them, use the filter below.',
@@ -856,6 +862,7 @@ export const CLIENT: Record<string, string> = {
   'Poções bebidas pelo grupo, vistas pelos gravadores.': 'Potions the group drank, as the recorders saw.',
   'Outro lado': 'Other side',
   '{n} grupos pequenos de passagem': '{n} small groups passing by',
+  '{n} grupo pequeno de passagem': '{n} small group passing by',
   guilda: 'guild',
   guildas: 'guilds',
   aliança: 'alliance',
