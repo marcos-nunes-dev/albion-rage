@@ -3,8 +3,15 @@
 import { type Lang, LOCALE, TIME_ZONE as ZONES } from '@ang/i18n'
 
 export const pct = (v: number) => `${Math.round(v * 100)}%`
-export const signed = (ms: number) =>
-  `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(ms) >= 1000 ? `${(Math.abs(ms) / 1000).toFixed(2)}s` : `${Math.round(Math.abs(ms))}ms`}`
+/**
+ * A moment relative to another, always in seconds in the language's numbers: "+0,42 s", "−12,5 s"
+ * (two decimals under 10 s, where a drop's timing lives). One style for every table and chart.
+ */
+export const signed = (ms: number, lang: Lang = 'pt') =>
+  `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${(Math.abs(ms) / 1000).toLocaleString(LOCALE[lang], {
+    minimumFractionDigits: Math.abs(ms) < 10_000 ? 2 : 1,
+    maximumFractionDigits: Math.abs(ms) < 10_000 ? 2 : 1,
+  })} s`
 // One clock for the whole report, per language (@ang/i18n): Brasília in Portuguese like the site
 // (lib/battles.ts), the game's server time (UTC) in English. Never the server's own zone for some
 // times and the reader's for others.

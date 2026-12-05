@@ -24,7 +24,7 @@ import { EN, type Lang, LOCALE, localize, t, TIME_ZONE as ZONES } from '@ang/i18
 const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;700&display=swap'
 
 import { CLIENT_JS } from './client'
-import { clock as clockOf, date as dateOf, duration, esc, json, signed } from './format'
+import { clock as clockOf, date as dateOf, duration, esc, json, signed as signedOf } from './format'
 import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, EFFECT_LABELS, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
 import { CSS } from './styles'
 /** What the report says about each input file (CLI inputs fit it as they are). */
@@ -121,6 +121,7 @@ let lang: Lang = 'pt'
 const L = (text: string, vars?: Record<string, string | number>) => t(lang, text, vars)
 /** Times and numbers in the report's language (English: UTC, the game's server time). */
 const clock = (iso: string) => clockOf(iso, lang)
+const signed = (ms: number) => signedOf(ms, lang)
 const date = (iso: string) => dateOf(iso, lang)
 const num = (v: number) => v.toLocaleString(LOCALE[lang])
 
@@ -229,6 +230,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       : ''
   }
 <style>${CSS}</style>
+<script>try{var t=localStorage.getItem('ang-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <header class="topbar">
@@ -275,6 +277,18 @@ const HEADER_ICONS: Record<string, string> = {
   moon: '<path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/>',
   chevron: '<path d="m7 10 5 5 5-5"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>',
+  // the tabs: an icon each, so the bar reads as a menu at a glance
+  overview:
+    '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  brawl:
+    '<path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="m11 19-6-6M8 16l-4 4M5 21l-2-2"/>',
+  phases: '<path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/>',
+  players:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5a6.5 6.5 0 0 1 3 5.5"/>',
+  comps: '<path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
+  events: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  config:
+    '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 }
 const hicon = (name: string, cls = '') =>
   `<svg class="hico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HEADER_ICONS[name] ?? ''}</svg>`
@@ -393,13 +407,13 @@ function renderBattle(b: BattleSummary, bi: number, panelsUrl?: string): string 
   <div class="range-bar" data-range-bar hidden><span data-range-text></span><button type="button" class="chip-btn" data-range-clear>${L('ver a luta inteira')}</button></div>
 
   <nav class="tabs" role="tablist" aria-label="${L('Seções do relatório')}">
-    <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">${L('Visão geral')}</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('brawl')}" data-mode-tab="brawl mixed" hidden>Brawl</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}"><span data-phases-label>${L('Drops e defesas')}</span> <span class="tab-count" data-count="phases">${phases.length}</span></button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">${L('Jogadores')} <span class="tab-count" data-count="players">${b.players.length}</span></button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">Comps</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('events')}">${L('Eventos')} <span class="tab-count" data-count="events">${singles.length}</span></button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('config')}" data-mode-tab="mixed" hidden>${L('Configuração')}</button>
+    <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">${hicon('overview')}${L('Visão geral')}</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('brawl')}" data-mode-tab="brawl mixed" hidden>${hicon('brawl')}Brawl</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}">${hicon('phases')}<span data-phases-label>${L('Drops e defesas')}</span> <span class="tab-count" data-count="phases">${phases.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">${hicon('players')}${L('Jogadores')} <span class="tab-count" data-count="players">${b.players.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">${hicon('comps')}Comps</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('events')}">${hicon('events')}${L('Eventos')} <span class="tab-count" data-count="events">${singles.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('config')}" data-mode-tab="mixed" hidden>${hicon('config')}${L('Configuração')}</button>
   </nav>
 
   <div class="tab-panel" id="${tab('overview')}" role="tabpanel">
@@ -694,10 +708,10 @@ function fightHead(b: BattleSummary, bi: number): string {
 /** The header folded: a slim bar that stays at the top while the battle scrolls (shown by the page script). */
 function fightMini(b: BattleSummary): string {
   const { zone, seconds } = whereWhen(b)
-  return `<div class="fight-mini-wrap"><div class="fight-mini" aria-hidden="true">
+  return `<div class="fight-mini-wrap"><div class="fight-mini" aria-hidden="true" title="${L('Voltar ao topo da batalha')}">
     <div class="fm-match" data-view="mini"></div>
     <span class="fm-where">${zone} · ${duration(seconds)}</span>
-    <button type="button" class="fm-top" data-mini-top tabindex="-1" title="${L('Voltar ao topo da batalha')}">↑</button>
+    <button type="button" class="fm-top" tabindex="-1">↑</button>
   </div></div>`
 }
 
@@ -743,7 +757,7 @@ function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] }
       tone: fu.kills ? 'good' : 'neutral',
       short: fu.kills ? `+${fu.kills}` : '',
       facts: [
-        L('{n} inimigos atingidos', { n: a.enemiesHit }),
+        L(a.enemiesHit === 1 ? '{n} inimigo atingido' : '{n} inimigos atingidos', { n: a.enemiesHit }),
         fu.kills || fu.knockdowns
           ? L('{x} em 5 s', {
               x: [fu.knockdowns ? count(fu.knockdowns, 'derrubado', 'derrubados') : '', fu.kills ? count(fu.kills, 'abate', 'abates') : '']
@@ -762,8 +776,11 @@ function stripOf(p: PhaseReport): { tone: Tone; short: string; facts: string[] }
     short: dead.length ? `${dead.length}†` : '',
     facts: d
       ? [
-          L('{n} inimigos no engage', { n: new Set(d.enemies.map((e) => e.name)).size }),
-          L('{d} de dano em {n} aliados', { d: num(d.damageTaken), n: d.ourPlayersHit }),
+          count(new Set(d.enemies.map((e) => e.name)).size, 'inimigo no engage', 'inimigos no engage'),
+          L(d.ourPlayersHit === 1 ? '{d} de dano em {n} aliado' : '{d} de dano em {n} aliados', {
+            d: num(d.damageTaken),
+            n: d.ourPlayersHit,
+          }),
           dead.length ? L('mortos: {names}', { names: dead.join(', ') }) : L('ninguém morreu'),
         ]
       : [],
@@ -997,13 +1014,13 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     )
     .join('')
   return `<div class="attack-tables">
-    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')} <span class="hint">${L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos')}</span></figcaption>
+    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')}${tip(L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Jogador')}</th><th>Skill</th><th>${L('Função')}</th><th class="num">${L('Inimigos')}</th><th class="num">${L('Dano')}</th><th class="num">${L('Dist.')}</th></tr></thead>
         <tbody>${seqRows}</tbody></table>${filterEmpty()}</div></figure>
     ${
       setupRows
-        ? `<figure class="panel-inset"><figcaption>${L('Setup do drop')} <span class="hint">${L('CC e purge nos inimigos de 3 s antes do drop até 2 s depois dele, com skills que não são a de drop (o stun, o silêncio, o puxão, os buffs tirados) · inimigos: passe o mouse para ver quem')}</span></figcaption>
+        ? `<figure class="panel-inset"><figcaption>${L('Setup do drop')}${tip(L('CC e purge nos inimigos de 3 s antes do drop até 2 s depois dele, com skills que não são a de drop (o stun, o silêncio, o puxão, os buffs tirados) · inimigos: passe o mouse para ver quem'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">${L('Momento')}</th><th>${L('Jogador')}</th><th>Skill</th><th>${L('Efeito')}</th><th class="num">${L('Inimigos')}</th><th>${L('Função')}</th></tr></thead>
         <tbody>${setupRows}</tbody></table>${filterEmpty()}</div></figure>`
@@ -1011,7 +1028,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
     }
     ${
       absentRows
-        ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')} <span class="hint">${L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta')}</span></figcaption>
+        ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')}${tip(L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th>${L('Jogador')}</th><th>${L('Função')}</th><th>Skill</th><th class="num">${L('Distância')}</th><th class="num">${L('Alcance')}</th><th>${L('Veredito')}</th></tr></thead>
         <tbody>${absentRows}</tbody></table>${filterEmpty()}</div></figure>`
@@ -1236,7 +1253,7 @@ function helpTable(d: DefenseReport, players: Map<string, PlayerReport>): string
           .join('')}</span></td></tr>`,
     )
     .join('')
-  return `<figure class="panel-inset"><figcaption>${L('Quem ajudou a defender')} <span class="hint">${L('cura e skills de suporte em aliados atingidos durante o engage · momento = primeiro uso, relativo ao engage · defesas que só protegem quem usa (Pureza, Dragão, Clérigo) não entram · quem estopou o engage está na tabela de reações')}</span></figcaption>
+  return `<figure class="panel-inset"><figcaption>${L('Quem ajudou a defender')}${tip(L('cura e skills de suporte em aliados atingidos durante o engage · momento = primeiro uso, relativo ao engage · defesas que só protegem quem usa (Pureza, Dragão, Clérigo) não entram · quem estopou o engage está na tabela de reações'))}</figcaption>
   <div class="table-scroll"><table class="grid-table compact sequence">
     <thead><tr><th>${L('Jogador')}</th><th class="num">${L('Cura')}</th><th class="num">Overheal</th><th>${L('Skills em aliados')}</th></tr></thead>
     <tbody>${rows}</tbody></table>${filterEmpty()}</div></figure>`
@@ -1348,20 +1365,20 @@ function renderSingle(
     ${
       body ??
       `${summary}
-    <figure class="panel-inset"><figcaption>${L('Quem deu dano')} <span class="hint">${L(s.ours ? 'nos 15 s antes da queda · % = parte do dano que ele recebeu' : 'nos 15 s antes da queda · % = parte do dano que o inimigo recebeu')}</span></figcaption>
+    <figure class="panel-inset"><figcaption>${L('Quem deu dano')}${tip(L(s.ours ? 'nos 15 s antes da queda · % = parte do dano que ele recebeu' : 'nos 15 s antes da queda · % = parte do dano que o inimigo recebeu'))}</figcaption>
       ${
         attackerRows
           ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th>${L('Jogador')}</th><th class="num">${L('Dano')}</th><th class="num">%</th><th class="num">${L('Golpes')}</th><th>Skills</th></tr></thead><tbody>${attackerRows}</tbody></table>${filterEmpty()}</div>`
           : `<p class="dim">${L('Nenhum dano visto (fora da visão de quem gravava).')}</p>`
       }</figure>
-    <figure class="panel-inset"><figcaption>${L('O que aconteceu, em ordem')} <span class="hint">${L(s.ours ? 'tempo até a queda · dano, cura e CC que ele recebeu (golpes seguidos da mesma skill juntos)' : 'tempo até a queda · dano, cura e CC que o inimigo recebeu (golpes seguidos da mesma skill juntos)')}</span></figcaption>
+    <figure class="panel-inset"><figcaption>${L('O que aconteceu, em ordem')}${tip(L(s.ours ? 'tempo até a queda · dano, cura e CC que ele recebeu (golpes seguidos da mesma skill juntos)' : 'tempo até a queda · dano, cura e CC que o inimigo recebeu (golpes seguidos da mesma skill juntos)'))}</figcaption>
       ${
         sequenceRows
           ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th class="num">${L('Momento')}</th><th>${L('Quem')}</th><th>Skill</th><th>${L('Efeito')}</th></tr></thead><tbody>${sequenceRows}</tbody></table>${filterEmpty()}</div>`
           : `<p class="dim">${L('Nada visto antes da queda.')}</p>`
       }</figure>
     <div class="attack-tables">
-      <figure class="panel-inset"><figcaption>${L('Ajuda recebida')} <span class="hint">${L('curas e skills de aliados nele')}</span></figcaption>
+      <figure class="panel-inset"><figcaption>${L('Ajuda recebida')}</figcaption>
         ${
           helpRows
             ? `<div class="table-scroll"><table class="grid-table compact sequence"><thead><tr><th>${L('Aliado')}</th><th class="num">${L('Cura')}</th><th>Skills</th></tr></thead><tbody>${helpRows}</tbody></table>${filterEmpty()}</div>`
@@ -1444,7 +1461,7 @@ function enemyAttackSection(d: DefenseReport, id: string, players: Map<string, P
   const unseen = a.sequence.filter((e) => !e.damage).length
   return `<details class="enemy-attack"><summary>${L('Ataque inimigo')} <span class="hint">${L('{s} skills em ordem · {e} inimigos causaram dano · {d} mortes', { s: a.sequence.length, e: a.byEnemy.length, d: a.deaths.length })}</span></summary>
   <div class="enemy-attack-grid">
-    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')} <span class="hint">${L('0 = início do engage')}${unseen ? L(' · dano — = nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') : ''}${L(' · ataques básicos ficam de fora')}</span></figcaption>
+    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')}${tip(L('0 = início do engage') + (unseen ? L(' · dano — = nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') : '') + L(' · ataques básicos ficam de fora'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Inimigo')}</th><th>Skill</th><th class="num">${L('Dano')}</th><th class="num">${L('Aliados')}</th></tr></thead>
         <tbody>${sequence}</tbody></table></div></figure>
@@ -1532,9 +1549,9 @@ function survivalTable(d: DefenseReport): string {
       : s.knockedDown
         ? `<span class="badge tone-warn">${L('Derrubado')}</span>`
         : `<span class="badge tone-good">${L('Sobreviveu')}</span>`
-  return `<figure class="panel-inset survival"><figcaption>${L('Sobrevivência no engage')} <span class="hint">${count(rows.filter((s) => s.hit).length, 'atingido', 'atingidos')} · ${L('{n} poção', { n: count(used, 'tomou', 'tomaram') })} · ${L('momento relativo ao engage')}${
-    helped ? L(' · ajuda recebida: cura e skills de aliados (nos mortos, nos 6 s antes da morte)') : ''
-  }</span></figcaption>
+  return `<figure class="panel-inset survival"><figcaption>${L('Sobrevivência no engage')} <span class="hint">${count(rows.filter((s) => s.hit).length, 'atingido', 'atingidos')} · ${L('{n} poção', { n: count(used, 'tomou', 'tomaram') })}</span>${tip(
+    L('momento relativo ao engage') + (helped ? L(' · ajuda recebida: cura e skills de aliados (nos mortos, nos 6 s antes da morte)') : ''),
+  )}</figcaption>
   <div class="table-scroll"><table class="grid-table compact">
     <thead><tr><th>${L('Jogador')}</th><th class="num">${L('Dano recebido')}</th>${SURVIVAL_COLUMNS.map((c) => `<th>${L(c.label)}</th>`).join('')}<th>${L('Resultado')}</th>${
       helped ? `<th>${L('Ajuda recebida')}</th>` : ''

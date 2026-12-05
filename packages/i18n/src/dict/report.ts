@@ -354,7 +354,6 @@ export const REPORT: Record<string, string> = {
   'cura e skills de suporte em aliados atingidos durante o engage · momento = primeiro uso, relativo ao engage · defesas que só protegem quem usa (Pureza, Dragão, Clérigo) não entram · quem estopou o engage está na tabela de reações':
     'healing and support skills on allies hit during the engage · time = first use, relative to the engage · defenses that only protect their user (Purity, Dragonslayer, Cleric) are left out · who stopped the engage is in the reactions table',
   'cura efetiva': 'effective healing',
-  'curas e skills de aliados nele': 'heals and skills from allies on them',
   'dados do jogo {v}': 'game data {v}',
   dano: 'damage',
   'dano causado (para cima) e recebido (para baixo), a cada poucos segundos': 'damage dealt (up) and taken (down), every few seconds',
@@ -463,6 +462,7 @@ export const REPORT: Record<string, string> = {
   '{a} de {b}': '{a} of {b}',
   '{d} de dano': '{d} damage',
   '{d} de dano em {n} aliados': '{d} damage on {n} allies',
+  '{d} de dano em {n} aliado': '{d} damage on {n} ally',
   '{d} de dano recebido': '{d} damage taken',
   '{file}: a entrada no mapa não foi gravada (comece a gravar antes de entrar).':
     '{file}: entering the map was not recorded (start recording before going in).',
@@ -475,7 +475,9 @@ export const REPORT: Record<string, string> = {
   '{n} ativas no drop': '{n} up in the drop',
   '{n} gravaram': '{n} recorded',
   '{n} inimigos atingidos': '{n} enemies hit',
-  '{n} inimigos no engage': '{n} enemies in the engage',
+  '{n} inimigo atingido': '{n} enemy hit',
+  'inimigo no engage': 'enemy in the engage',
+  'inimigos no engage': 'enemies in the engage',
   '{n} lados gravaram esta luta.': '{n} sides recorded this fight.',
   '{n} poção': '{n} a potion',
   '{n} queimada antes': '{n} burned before',
