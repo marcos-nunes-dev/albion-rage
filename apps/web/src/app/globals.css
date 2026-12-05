@@ -28,6 +28,10 @@ body {
   margin: 0;
   background: var(--bg);
 }
+/* never wider than the screen: a wider page made phones zoom everything out */
+html {
+  overflow-x: clip;
+}
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 80px;
@@ -1866,6 +1870,9 @@ input[type="password"]:focus {
   .nav-sep {
     display: none;
   }
+  .nav {
+    gap: 8px;
+  }
   .hero {
     padding-top: 88px;
   }
@@ -1889,17 +1896,54 @@ input[type="password"]:focus {
     max-width: none;
     flex-basis: 100%;
   }
+  /* a battle on a phone: map, where and when, the kills; under them who fought (the guilds) and how long */
   .brow {
-    grid-template-columns: 36px minmax(0, 1fr) 40px;
-    gap: 12px;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "map where kills"
+      "map guilds time";
+    gap: 4px 12px;
     padding: 10px;
   }
-  .brow > :nth-child(3),
+  .brow > :nth-child(1) {
+    grid-area: map;
+    align-self: start;
+  }
+  .brow > :nth-child(2) {
+    grid-area: where;
+  }
+  .brow > :nth-child(3) {
+    grid-area: guilds;
+  }
+  .brow > :nth-child(5) {
+    grid-area: kills;
+  }
+  .brow > :nth-child(6) {
+    grid-area: time;
+    font-size: 12px;
+    color: var(--text-3);
+  }
   .brow > :nth-child(4),
-  .brow > :nth-child(6),
   .brow > :nth-child(7),
   .brow > :nth-child(8) {
     display: none;
+  }
+  .brow .gchip span {
+    max-width: 11ch;
+  }
+  .brow .gchip i {
+    display: none;
+  }
+  /* the column titles: only the kills, over their column (the order buttons sort on a phone) */
+  .brow-th {
+    grid-template-areas: "map where kills";
+  }
+  .brow-th > :nth-child(3),
+  .brow-th > :nth-child(6) {
+    display: none;
+  }
+  .brand span {
+    white-space: nowrap;
   }
   .opening {
     grid-template-columns: 1fr;
@@ -1945,7 +1989,8 @@ input[type="password"]:focus {
   outline: none;
 }
 .tip::after {
-  content: attr(data-tip);
+  /* the text only while open: a hidden box still widened the page (phones zoomed out to fit it) */
+  content: none;
   position: absolute;
   z-index: 30;
   bottom: calc(100% + 8px);
@@ -1980,6 +2025,7 @@ input[type="password"]:focus {
 }
 .tip:hover::after,
 .tip:focus-visible::after {
+  content: attr(data-tip);
   opacity: 1;
   visibility: visible;
   transform: translate(-50%, 0);
@@ -2167,4 +2213,57 @@ html:root[data-theme="light"] {
 :root[data-theme="light"] .theme-btn .i-sun,
 :root:not([data-theme="light"]) .theme-btn .i-moon {
   display: none;
+}
+
+/* phones: the home's backdrop holds still (no endless 3D drift, scan or filter: the layers a phone's
+   browser redrew on every turn of the screen, and crashed doing so in landscape) */
+@media (max-width: 900px), (pointer: coarse) {
+  .hero-bg,
+  .hero-plane {
+    animation: none;
+  }
+  .hero-scan {
+    display: none;
+  }
+  .hero-plane img {
+    filter: grayscale(1) brightness(0.6);
+  }
+  .top {
+    backdrop-filter: none;
+    background: var(--bg);
+  }
+}
+
+/* header and list controls between a phone and a desktop: one line each, nothing pushed off screen */
+.brand span,
+.nav a,
+.seg a {
+  white-space: nowrap;
+}
+@media (max-width: 1000px) {
+  .nav {
+    gap: 14px;
+  }
+  .nav-gh,
+  .nav-sep {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .seg {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .seg::-webkit-scrollbar {
+    display: none;
+  }
+  .seg a {
+    padding: 4px 8px;
+  }
+}
+@media (max-width: 400px) {
+  .brand span {
+    display: none;
+  }
 }

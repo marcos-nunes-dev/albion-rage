@@ -261,7 +261,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .ps-roles li{display:flex;align-items:center;gap:8px}.ps-roles b{margin-left:auto;font-variant-numeric:tabular-nums}
 .ps-dot{width:8px;height:8px;border-radius:50%;background:var(--tone,var(--text-3));flex:none}
 .ps-dot.tone-good{--tone:var(--good)}.ps-dot.tone-warn{--tone:var(--warn)}.ps-dot.tone-bad{--tone:var(--bad)}
-@media (max-width:620px){.ps-wide{grid-column:auto}}
+@media (max-width:620px){.phase-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ps{padding:8px 10px}.ps-wide{grid-column:span 2}}
 .label{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--text-3);margin-right:4px}
 
 .viz{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;margin-bottom:4px}
@@ -753,6 +753,40 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
   .tb-left{flex:1 1 0}
 }
 @media (max-width:520px){.tb-crumbs>a,.tb-crumbs>.tb-sep:first-of-type,.tb-brand{display:none}}
+/* --- phones (portrait and landscape): the page never wider than the screen (a wider page made the
+   browser zoom everything out), wide tables scroll in their own box, no blur behind the sticky bars
+   (heavy layers a phone redraws on every turn of the screen) */
+html{overflow-x:clip}
+@media (max-width:1100px){
+  .grp-list{overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:4px}
+  .grp-list>*{min-width:1006px}
+}
+@media (max-width:860px),(pointer:coarse){
+  .topbar,.fight-mini,.tabs{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .topbar{background:var(--bg)}
+  .fight-mini{background:var(--bg-2)}
+}
+@media (max-width:720px){
+  /* the style picker on one line: "detected" becomes a dot after the name (its words stay in the title) */
+  .mode-seg{flex-wrap:nowrap}
+  .mode-seg .chip-btn{flex:1 1 auto;padding:0 6px;font-size:12.5px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
+  .mode-detected{width:6px;height:6px;margin-left:5px;padding:0;border:0;border-radius:50%;background:currentColor;font-size:0;opacity:.7}
+  .duel-unit{order:3;flex-basis:100%;margin:0}
+  .duel-table .with-card{flex-wrap:wrap}
+}
+/* the tabs on a phone: every one in sight, its icon over a short name (the counts on the wide screen only) */
+@media (max-width:600px){
+  .tabs{gap:2px;padding:4px}
+  .tab{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:7px 1px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal}
+  .tab .hico{width:18px;height:18px}
+  .tab-count{display:none}
+}
+/* a phone on its side: little height, so only the tabs stay on top while scrolling */
+@media (max-height:500px) and (orientation:landscape){
+  .tour-invite{display:none}
+  .fight-mini-wrap{display:none}
+  .battle.compact .tabs{top:var(--top-h)}
+}
 /* the first-visit tour: the card in the corner, then each part lit with the rest darkened */
 .tour-invite{position:fixed;right:20px;bottom:20px;z-index:95;width:min(340px,calc(100vw - 32px));padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 18px 48px rgb(0 0 0 / .4);
   opacity:0;transform:translateY(12px);transition:opacity .3s,transform .35s cubic-bezier(.22,1,.36,1)}

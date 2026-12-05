@@ -190,8 +190,8 @@ export const REPORT: Record<string, string> = {
   Inimigos: 'Enemies',
   'Inimigos atingidos': 'Enemies hit',
   'Grupo junto': 'Group together',
-  '{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou. Mais gente gravando cobre mais da luta.':
-    '{n} of the {of} falls happened out of the recorders’ view: of them only who fell and who killed are known. More people recording cover more of the fight.',
+  '{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou.':
+    "{n} of the {of} falls happened out of the recorders' view: only who fell and who killed are known.",
   'em cima de um drop nosso: inimigos que caíram nos 5 s depois dele': 'over a drop of ours: enemies who fell in the 5 s after it',
   'em cima de um engage deles: aliados mortos nele': 'over an engage of theirs: allies who died in it',
   'aliado morto fora de qualquer fase (um pick, alguém pego sozinho)': 'ally dead outside every phase (a pick, someone caught alone)',
@@ -299,8 +299,6 @@ export const REPORT: Record<string, string> = {
   'Tema claro/escuro': 'Light/dark theme',
   'Tempo até cair': 'Time to fall',
   Todas: 'All',
-  'Todas as mortes nossas e os inimigos que derrubamos, em ordem, cada um com o que aconteceu nos 15 s antes. A etiqueta diz onde aconteceu: num drop ou engage (o card da fase tem a análise completa) ou fora de drop (um pick, alguém pego sozinho, uma troca entre os drops).':
-    'All our deaths and the enemies we brought down, in order, each with what happened in the 15 s before. The tag says where it happened: in a drop or engage (the phase card has the full analysis) or outside drops (a pick, someone caught alone, a trade between drops).',
   Todos: 'All',
   'Todos os jogadores': 'All players',
   Troca: 'Trade',

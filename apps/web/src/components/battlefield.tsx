@@ -241,7 +241,9 @@ export function Battlefield() {
     const fx: Fx[] = []
     for (const team of [0, 1] as const) for (let i = 0; i < PER_TEAM[team]; i++) units.push({ ...spawn(team, 0, false), born: -1 })
 
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // phones too: an endless animation under a 3D-turned, masked layer is what a phone's browser gave up
+    // on when the screen turned (the page crashed in landscape)
+    if (window.matchMedia('(prefers-reduced-motion: reduce), (max-width: 900px), (pointer: coarse)').matches) {
       // one still frame mid-fight
       for (let t = 0; t < CYCLE * 0.5; t += 1 / 30) step(units, fx, t, 1 / 30)
       draw(ctx, units, fx, CYCLE * 0.5)

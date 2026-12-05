@@ -487,12 +487,10 @@ function eventsPanel(b: BattleSummary, bi: number): string {
   const tab = (id: string) => `b${bi}-${id}`
   // falls nobody recorded (a big fight, few recording): known only from the game's death notice
   const unseen = singles.filter((s) => !s.attackers.length && !s.sequence.length && !s.help.length && !s.own.length).length
-  return `    <p class="hint events-intro">${L(
-    'Todas as mortes nossas e os inimigos que derrubamos, em ordem, cada um com o que aconteceu nos 15 s antes. A etiqueta diz onde aconteceu: num drop ou engage (o card da fase tem a análise completa) ou fora de drop (um pick, alguém pego sozinho, uma troca entre os drops).',
-  )}</p>${
+  return `${
     unseen >= 3
       ? `
-    <p class="hint">${L('{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou. Mais gente gravando cobre mais da luta.', { n: unseen, of: singles.length })}</p>`
+    <p class="hint">${L('{n} das {of} quedas aconteceram fora da visão de quem gravava: delas só se sabe quem caiu e quem matou.', { n: unseen, of: singles.length })}</p>`
       : ''
   }
     ${
