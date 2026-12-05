@@ -3,7 +3,7 @@
 import { guildLabel, type Lang, t } from '@ang/i18n'
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
-import { type BattleRow, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
+import { type BattleRow, type BattleSort, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
 import { battlePath } from '../lib/links'
 import { hasMinimap, zoneName } from '../lib/zones'
 import { STAT_TIPS, Tip } from './tip'
@@ -107,25 +107,43 @@ export function BattleItem({ b, index = 0, clock = false, lang = 'pt' }: { b: Ba
   )
 }
 
-/** The listing's column titles. */
-export function BattleHeader({ lang = 'pt' }: { lang?: Lang }) {
+/**
+ * The listing's column titles. With `sortHref` (the listing), the numbers sort it: a click orders by that
+ * column, largest first, and a second click goes back to the newest first.
+ */
+export function BattleHeader({
+  lang = 'pt',
+  sort = 'recent',
+  sortHref,
+}: {
+  lang?: Lang
+  sort?: BattleSort
+  sortHref?: (sort: BattleSort) => string
+}) {
+  const column = (key: Exclude<BattleSort, 'recent'>, label: string) =>
+    sortHref ? (
+      <Link
+        href={sortHref(sort === key ? 'recent' : key)}
+        className={`brow-n brow-sort${sort === key ? ' on' : ''}`}
+        aria-sort={sort === key ? 'descending' : undefined}
+        title={sort === key ? t(lang, 'Voltar para as mais recentes') : t(lang, 'Ordenar por {col}', { col: label.toLowerCase() })}
+      >
+        {label}
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </Link>
+    ) : (
+      <span className="brow-n">{label}</span>
+    )
   return (
     <div className="brow brow-th">
       <span />
       <span>{t(lang, 'Local')}</span>
       <span>{t(lang, 'Guildas')}</span>
-      <span className="brow-n">
-        {t(lang, 'Jogadores')}
-        <Tip text={t(lang, STAT_TIPS.players)} below focusable={false} />
-      </span>
-      <span className="brow-n">
-        {t(lang, 'Abates')}
-        <Tip text={t(lang, STAT_TIPS.kills)} below focusable={false} />
-      </span>
-      <span className="brow-n">
-        {t(lang, 'Duração')}
-        <Tip text={t(lang, STAT_TIPS.duration)} below focusable={false} />
-      </span>
+      {column('players', t(lang, 'Jogadores'))}
+      {column('kills', t(lang, 'Abates'))}
+      {column('duration', t(lang, 'Duração'))}
       <span className="brow-n">
         {t(lang, 'Fases')}
         <Tip text={t(lang, STAT_TIPS.phases)} below focusable={false} />

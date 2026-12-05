@@ -231,7 +231,8 @@ export function battleSummary(
     let sessionKills = 0
     for (const p of b.players) {
       players.add(p.name)
-      sessionKills += p.friendly ? (p.kills ?? 0) : 0
+      // every death of the fight, either side (a public list has no "our" side)
+      sessionKills += p.deaths ?? 0
       const key = p.guild || '(sem guilda)'
       const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
       guilds.set(key, g)
@@ -270,7 +271,7 @@ export function battleSummary(
       guilds.set(key, g)
       if (!ours.has(key)) ours.set(key, p.friendly)
     }
-    kills = merged.players.reduce((n, p) => n + (p.friendly ? (p.kills ?? 0) : 0), 0)
+    kills = merged.players.reduce((n, p) => n + (p.deaths ?? 0), 0)
     duration = merged.durationSeconds
     phases = merged.phases
   }

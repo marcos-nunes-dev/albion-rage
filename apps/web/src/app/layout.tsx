@@ -11,6 +11,7 @@ import { appRelease } from '../lib/app-release'
 import { getLang, i18n } from '../lib/i18n'
 import './globals.css'
 import { LangSwitch } from './lang-switch'
+import { THEME_SCRIPT, ThemeSwitch } from './theme-switch'
 
 // Self-hosted at build time; the CSS variables feed the brand tokens' font stacks.
 const body = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter', display: 'swap' })
@@ -30,8 +31,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const version = release?.latest ?? null
   const t = translator(lang)
   return (
-    <html lang={lang === 'en' ? 'en' : 'pt-BR'} className={`${body.variable} ${display.variable} ${mono.variable}`}>
+    // data-theme is set by THEME_SCRIPT before React loads
+    <html
+      lang={lang === 'en' ? 'en' : 'pt-BR'}
+      className={`${body.variable} ${display.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the saved theme, before the first paint */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static design tokens from @ang/brand */}
         <style dangerouslySetInnerHTML={{ __html: TOKENS_CSS }} />
       </head>
@@ -51,6 +59,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               </a>
               <span className="nav-sep" />
               <LangSwitch lang={lang} />
+              <ThemeSwitch label={t('Tema claro/escuro')} />
               <Link href="/baixar" className="btn btn-light btn-s">
                 {t('Baixar o app')}
               </Link>

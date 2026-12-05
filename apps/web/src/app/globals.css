@@ -1999,6 +1999,32 @@ input[type="password"]:focus {
 .brow-th .tip {
   margin-left: 4px;
 }
+/* the listing's number columns sort it (BattleHeader) */
+.brow-sort {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.brow-sort svg {
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+.brow-sort:hover {
+  color: var(--text-1);
+}
+.brow-sort:hover svg {
+  opacity: 0.5;
+}
+.brow-sort.on {
+  color: var(--text-1);
+}
+.brow-sort.on svg {
+  opacity: 1;
+}
 
 /* language switch (header) */
 .lang-switch {
@@ -2033,4 +2059,112 @@ input[type="password"]:focus {
 }
 .lang-switch[data-pending] {
   opacity: 0.6;
+}
+
+/* --- light theme -------------------------------------------------------------------------------- */
+/* The report's sun/moon button sets it (localStorage "ang-theme", applied in the layout's <head>), and
+   the header's button here: the site and the report stay on the same theme. */
+
+html:root[data-theme="light"] {
+  --bg: #f4f5f8;
+  --bg-1: #eceef2;
+  --surface: #ffffff;
+  --surface-2: #f0f1f5;
+  --surface-3: #e4e6ec;
+  --line: rgb(0 0 0 / 0.11);
+  --line-soft: rgb(0 0 0 / 0.07);
+  --text-1: #14161c;
+  --text-2: #3d414b;
+  --text-3: #646874;
+  --text-4: #8a8e98;
+  --turq: #00897e;
+  --red: #c8361c;
+  --gold: #9a6400;
+  --blue: #1f6fc4;
+  --shadow: 0 8px 24px -16px rgb(0 0 0 / 0.18);
+  color-scheme: light;
+}
+:root[data-theme="light"] ::selection {
+  background: rgb(0 0 0 / 0.12);
+}
+:root[data-theme="light"] :focus-visible {
+  outline-color: rgb(0 0 0 / 0.5);
+}
+:root[data-theme="light"] .top {
+  background: rgb(244 245 248 / 0.85);
+}
+:root[data-theme="light"] .btn-light,
+:root[data-theme="light"] .btn-primary {
+  background: #14161c;
+  color: #f4f5f8;
+}
+:root[data-theme="light"] .btn-light:hover,
+:root[data-theme="light"] .btn-primary:hover {
+  background: #000;
+}
+:root[data-theme="light"] .hero-grid {
+  background-image: linear-gradient(rgb(0 0 0 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(0 0 0 / 0.06) 1px, transparent 1px);
+}
+:root[data-theme="light"] .hero-scan {
+  background: linear-gradient(90deg, transparent 40%, rgb(0 0 0 / 0.04) 50%, transparent 60%);
+}
+:root[data-theme="light"] .window {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 24px -16px rgb(0 0 0 / 0.18);
+}
+:root[data-theme="light"] .window::before {
+  display: none;
+}
+:root[data-theme="light"] a.brow:hover {
+  background: rgb(0 0 0 / 0.03);
+}
+:root[data-theme="light"] .iso path {
+  stroke: rgb(0 0 0 / 0.45);
+}
+:root[data-theme="light"] .iso .f2 {
+  fill: #ffffff;
+}
+:root[data-theme="light"] .iso .ghost path {
+  stroke: rgb(0 0 0 / 0.22);
+}
+:root[data-theme="light"] .progress::after {
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.25), #14161c);
+}
+:root[data-theme="light"] input[type="password"]:focus {
+  border-color: rgb(0 0 0 / 0.3);
+}
+:root[data-theme="light"] .copy-text:hover {
+  border-color: rgb(0 0 0 / 0.2);
+}
+:root[data-theme="light"] .tip::after {
+  border-color: rgb(0 0 0 / 0.12);
+  background: #fff;
+  color: #14161c;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.15);
+}
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.theme-btn:hover {
+  color: var(--text-1);
+  background: var(--surface-2);
+}
+.theme-btn svg {
+  width: 16px;
+  height: 16px;
+}
+:root[data-theme="light"] .theme-btn .i-sun,
+:root:not([data-theme="light"]) .theme-btn .i-moon {
+  display: none;
 }
