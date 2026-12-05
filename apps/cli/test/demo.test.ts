@@ -55,16 +55,19 @@ describe('phases', () => {
   })
 })
 
+/** Players who landed before or after another role's group (the drop out of its order). */
+const outOfOrder = (a: ReturnType<typeof attack>) => a.players.filter((r) => r.issues.some((i) => / do grupo /.test(i))).map((r) => r.name)
+
 describe('attack evaluation', () => {
   it('reads the scoreboard of the first drop: the clap catches and the kill that followed', () => {
-    expect(attack(0).anchorTargets).toBeGreaterThan(0)
+    expect(attack(0).enemiesHit).toBeGreaterThan(0)
     expect(attack(0).followUp.kills + attack(0).followUp.knockdowns).toBeGreaterThanOrEqual(1)
     expect(phases.filter((p) => p.attack).every((p) => p.wave != null)).toBe(true)
   })
 
   it('first drop: timing ok, one aim 12 m off that still hit the same pack, one wrong direction that missed', () => {
     const a = attack(0)
-    expect(a.roleOrder.correct).toBe(true)
+    expect(outOfOrder(a)).toEqual([])
     // far from the point but most of its targets were the anchor's: not a miss for a caller
     expect(player(a, 'Archeiro')?.distanceToReference).toBeGreaterThan(6)
     expect(player(a, 'Archeiro')).toMatchObject({ status: 'ok', outlier: false })
@@ -79,7 +82,7 @@ describe('attack evaluation', () => {
     // last E ~35 s before (25 s recast): the skill was ready
     expect(player(a, 'Reinolino')?.cooldown?.state).toBe('ready')
     expect(player(a, 'Socador')?.status).toBe('late')
-    expect(player(a, 'Socador')?.deltaMs).toBeGreaterThan(0)
+    expect(player(a, 'Socador')?.issues.join(' ')).toMatch(/depois/i)
     expect(player(a, 'Talhador')?.status).toBe('late')
     expect(player(a, 'Archeiro')?.status).toBe('early')
     expect(player(a, 'Punhos')?.reflected).toBeGreaterThan(0)
@@ -88,7 +91,7 @@ describe('attack evaluation', () => {
 
   it('third drop: wrong role order, late pierce, uncovered player', () => {
     const a = attack(3)
-    expect(a.roleOrder.correct).toBe(false)
+    expect(outOfOrder(a).length).toBeGreaterThan(0)
     expect(player(a, 'Danado')?.status).toBe('late')
     expect(player(a, 'Lanceiro')?.status).toBe('uncovered')
     // E used in the counter-attack 14 s before; 30 s recast: on cooldown, not graded

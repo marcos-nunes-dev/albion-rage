@@ -183,7 +183,7 @@ export function parseComp(json: unknown): Comp {
   return compSchema.parse(json)
 }
 
-/** Validates a comp and explains what is wrong in plain Portuguese (for the comp editor). */
+/** Validates a comp and explains what is wrong in plain Portuguese (the bundled comps' test keeps them valid). */
 export function checkComp(value: unknown): { comp: Comp; problems: [] } | { comp: null; problems: string[] } {
   const parsed = compSchema.safeParse(value)
   if (!parsed.success) {

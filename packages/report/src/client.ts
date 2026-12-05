@@ -423,7 +423,7 @@ export const CLIENT_JS = String.raw`
     for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: L('Inimigos'), x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
       tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? L('morreu') : L('derrubado')) + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? L(' · por ') + h(f.by) : '') });
     // the icons widen the axis like any point
-    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: picked ? picked.name : L('1ª skill') }], bands: [], bandColor: 'transparent' }, el);
+    const option = lanesChart(t, lanes, points.concat(icons.map((i) => ({ lane: i.value[1], x: i.value[0], kind: 'none' }))), { marks: [{ x: 0, label: picked ? spell(picked.spell) : L('1ª skill') }], bands: [], bandColor: 'transparent' }, el);
     option.series[1].data = option.series[1].data.filter((d) => d.kind !== 'none');
     option.series.push(
       { type: 'lines', coordinateSystem: 'cartesian2d', silent: true, z: 2, data: links.map((c) => ({ coords: c })), lineStyle: { color: t.text3, width: 1.5, type: 'dotted', opacity: 0.9 } },
