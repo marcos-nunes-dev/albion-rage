@@ -1758,7 +1758,7 @@ export const CLIENT_JS = String.raw`
       coverage: L('Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.'),
       guild: L('Guilda do jogador no jogo.'),
     };
-    return ('<div class="panel players"><div class="panel-head"><h2>' + L('Aliados ') + '<span class="dim">') + ours.length + ('</span></h2><p class="hint">' + L('clique no cabeçalho para ordenar (de novo inverte, a 3ª volta à ordem original) · o ícone ao lado do nome abre a luta do jogador') + '</p></div>')
+    return ('<div class="panel players"><div class="panel-head"><h2>' + L('Aliados ') + '<span class="dim">') + ours.length + ('</span></h2></div>')
       + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Função'), 'text', '', T.role)
       + th(L('Dano'), 'num', 'num', T.damage) + th(L('Cura'), 'num', 'num', T.healing) + th('Overheal', 'num', 'num', L('Cura além da vida que faltava (a vida já estava cheia). Entre parênteses: a parte da cura total que foi overheal.')) + th(L('Recebido'), 'num', 'num', T.taken) + th(L('CC causado'), 'num', 'num', L('Segundos de controle (stun, silêncio, root, slow…) aplicados no outro lado, pela duração nominal das skills: antes de redução por resistência e de cleanses.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que o outro lado aplicou neste jogador, pela duração nominal das skills.'))
       + th('Pierce', 'num', 'num', T.pierce) + th(L('Puxões'), 'num', 'num', T.pulls) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + th(L('Poções'), 'num', 'num', T.potions)
@@ -2735,7 +2735,7 @@ export const CLIENT_JS = String.raw`
     const st = battle.style, mode = modeOf(battle);
     const why = (st.weak ? L('Dedução fraca (') : L('Detectado: ') + MODE_LABEL[st.detected] + ' (') + st.reasons.join('; ') + '). ';
     return ('<span class="mode-label">' + L('Estilo da luta')) + tip(why + L('Com contagem: julga cada drop nosso e cada defesa. Sem contagem: julga o brawl (dano contra a cura deles, foco, presença) e as defesas. Misto: as duas, com a aba Configuração para dizer quem jogava em cada estilo. Trocar aqui só muda o que você vê.')) + '</span>'
-      + ('<div class="mode-seg" role="group" aria-label="' + L('Estilo da luta') + '">') + ['count', 'brawl', 'mixed'].map((m) => '<button type="button" class="chip-btn" data-mode="' + m + '" aria-pressed="' + (m === mode) + '">' + MODE_LABEL[m] + (m === st.detected && !st.weak ? ' <span class="mode-detected">' + (st.close ? L('detectado, no limite') : L('detectado')) + '</span>' : '') + '</button>').join('') + '</div>';
+      + ('<div class="mode-seg" role="group" aria-label="' + L('Estilo da luta') + '">') + ['count', 'brawl', 'mixed'].map((m) => '<button type="button" class="chip-btn" data-mode="' + m + '" aria-pressed="' + (m === mode) + '">' + MODE_LABEL[m] + (m === st.detected && !st.weak ? ' <span class="mode-detected" title="' + (st.close ? L('detectado, no limite') : L('detectado')) + '">' + (st.close ? L('detectado, no limite') : L('detectado')) + '</span>' : '') + '</button>').join('') + '</div>';
   }
   function applyMode(section, switched) {
     const battle = data.battles[Number(section.dataset.battle)];
@@ -3066,7 +3066,17 @@ export const CLIENT_JS = String.raw`
   }, true);
 
   const resizeAll = () => { charts.forEach((c) => c.resize()); fixed.forEach((c) => c.resize()); };
-  window.addEventListener('resize', resizeAll);
+  // once the window settles, and only when its width changed: a phone's address bar changes the
+  // height on every scroll, and turning the phone redrew every chart several times in a row
+  let resizeTimer = 0, lastWidth = innerWidth;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (innerWidth === lastWidth) return;
+      lastWidth = innerWidth;
+      resizeAll();
+    }, 150);
+  });
   // tooltips go to <body> (no clipping) but only the full-screen element shows: draw the charts again
   // so the ones inside it put their tooltips there (and back on the way out)
   document.addEventListener('fullscreenchange', () => setTimeout(() => render(false), 50));

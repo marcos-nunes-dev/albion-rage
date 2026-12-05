@@ -208,8 +208,6 @@ export const CLIENT: Record<string, string> = {
   'Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.':
     'Share of the fight in which some recorder saw the player (whoever records: 100%). Below 50% it turns yellow: what they did out of view does not show in the numbers.',
   'Guilda do jogador no jogo.': 'The player’s guild in the game.',
-  'clique no cabeçalho para ordenar (de novo inverte, a 3ª volta à ordem original) · o ícone ao lado do nome abre a luta do jogador':
-    'click a header to sort (again reverses, the 3rd click restores the original order) · the icon next to the name opens the player’s fight',
   Jogador: 'Player',
   Função: 'Role',
   Dano: 'Damage',
