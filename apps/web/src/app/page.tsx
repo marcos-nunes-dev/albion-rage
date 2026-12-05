@@ -43,8 +43,7 @@ const REPORT: [string, string][] = [
   ['Função × função', 'Curadores contra curadores, tanques contra tanques: cada função nossa contra a mesma função deles.'],
 ]
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ excluida?: string }> }) {
-  const { excluida } = await searchParams
+export default async function Home() {
   const { lang, t } = await i18n()
   const [{ battles, total }, stats] = await Promise.all([listBattles({ size: 8 }), siteStats()])
   const backdrop = battles.find((b) => hasMinimap(b.cluster))?.cluster ?? (hasMinimap(BACKDROP_ZONE) ? BACKDROP_ZONE : null)
@@ -94,11 +93,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
               </span>
             ) : null}
           </div>
-          {excluida ? (
-            <p className="notice">
-              <Pill tone="good">{t('Sessão excluída')}</Pill> {t('ela não aparece mais para ninguém.')}
-            </p>
-          ) : null}
           {battles.length ? (
             <>
               <BattleHeader lang={lang} />

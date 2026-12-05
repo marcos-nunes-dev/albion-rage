@@ -6,7 +6,6 @@ export const BRAND = {
   name: 'Albion Rage',
   short: 'Rage',
   tagline: 'Relatório de ZvZ do seu grupo: drops, defesas, calls e execução da comp.',
-  protocol: 'albion-rage',
 } as const
 
 /** Font stacks. The app bundles the files (fonts.css), the site self-hosts them, the report links them. */

@@ -160,10 +160,12 @@ export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN
       const ordered = names.sort((a, b) => Number(RUN_FILE.exec(a)?.[2]) - Number(RUN_FILE.exec(b)?.[2]))
       const files = ordered.map((n) => join(folder, n))
       seen.add(run)
-      for (const f of await fightsOfRun(run, files, gd, cache)) {
+      const fights = await fightsOfRun(run, files, gd, cache)
+      const starts = new Set(fights.map((f) => f.from))
+      const ofRun = parts.filter((p) => p.fileName.startsWith(run))
+      for (const f of fights) {
         if (f.to < now - PAST_DAYS * 86_400_000) continue
-        const mine = parts.filter((p) => p.fileName.startsWith(run) && p.end >= f.from && p.start <= f.to)
-        out.push({ ...f, folder, ...fightState(mine), clusterName: gd.clusterName(f.cluster) })
+        out.push({ ...f, folder, ...fightState(ofRun.filter((p) => partOf(p, f, starts))), clusterName: gd.clusterName(f.cluster) })
       }
     }
   }
@@ -172,12 +174,32 @@ export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN
   return out.sort((a, b) => b.from - a.from)
 }
 
-/** Where a fight stands, by its queued parts: none = only on this PC. */
+/** The window start a part was cut for (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`). */
+const PART_WINDOW = /\.sessao-[0-9a-f]{8}-(\d+)\.p\d+\.ndjson\.gz$/
+
+/**
+ * Whether a queued part belongs to a fight: a fight sent from the app is cut from its own window (the
+ * part names its start). A part's time range is no guide: each part starts with the map's context, long
+ * before the fight, and would mark the earlier fights of the map as sent too. A part of a live session
+ * (apps up to 0.8.x, its window the moment the app joined) counts for the fights it overlaps.
+ */
+export function partOf(p: PendingUpload, f: { from: number; to: number }, fightStarts: Set<number>): boolean {
+  const from = Number(PART_WINDOW.exec(p.fileName)?.[1] ?? Number.NaN)
+  if (fightStarts.has(from)) return from === f.from
+  return p.end >= f.from && p.start <= f.to
+}
+
+/**
+ * Where a fight stands, by the parts of its latest send (a refused fight sent again goes by the new
+ * session, not the old refused one): none = only on this PC.
+ */
 export function fightState(parts: PendingUpload[]): Pick<PastFight, 'state' | 'session'> {
   if (!parts.length) return { state: 'new', session: null }
-  const session = parts[0]?.sessionId ?? null
-  if (parts.some((p) => p.failed)) return { state: 'failed', session }
-  if (parts.every((p) => p.uploadedAt != null && p.uploadedAt >= p.savedAt)) return { state: 'sent', session }
+  const latest = parts.reduce((a, b) => (b.savedAt > a.savedAt ? b : a))
+  const send = parts.filter((p) => p.sessionId === latest.sessionId)
+  const session = latest.sessionId
+  if (send.some((p) => p.failed)) return { state: 'failed', session }
+  if (send.every((p) => p.uploadedAt != null && p.uploadedAt >= p.savedAt)) return { state: 'sent', session }
   return { state: 'queued', session }
 }
 

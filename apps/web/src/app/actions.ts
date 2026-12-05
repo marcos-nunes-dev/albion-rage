@@ -1,7 +1,7 @@
 'use server'
 
-// Password unlock and soft delete of a session's report. No accounts: the passwords the caller chose
-// when opening the session in the app are the only keys.
+// Password unlock of a protected report (sessions opened with a password by apps up to 0.8.x). No
+// accounts: that password is the only key. Nothing is deleted from the site.
 
 import { LANG_COOKIE, parseLang } from '@ang/i18n'
 import { cookies } from 'next/headers'
@@ -29,16 +29,6 @@ export async function unlockSession(formData: FormData) {
   }
   await rememberPassword(session, password)
   redirect(back(formData))
-}
-
-export async function deleteSession(formData: FormData) {
-  const session = sessionOf(formData)
-  // empty when the page was unlocked with the caller password itself
-  const password = String(formData.get('password') ?? '') || ((await savedPassword(session)) ?? '')
-  const { data, error } = await publicClient().rpc('delete_session', { p_session: session, p_caller_password: password })
-  if (error || data !== true) redirect(withParam(back(formData), 'erro', error?.hint === 'locked' ? 'bloqueada' : 'caller'))
-  await forgetPassword(session)
-  redirect('/?excluida=1')
 }
 
 /** The reader's language (the switch in the header): kept a year in the lang cookie. */

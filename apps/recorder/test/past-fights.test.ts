@@ -1,6 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { describe, expect, it } from 'vitest'
-import { findFights } from '../src/main/past-fights'
+import { fightState, findFights, partOf } from '../src/main/past-fights'
+import type { PendingUpload } from '../src/main/uploads'
 
 const S = 1000
 const seg = (cluster: string, start: number, end: number, events: AlbionEvent[]) =>
@@ -81,5 +82,45 @@ describe('fights found in a recording made without a session', () => {
     // the margin stays inside each fight's own map
     expect(fights[0]?.to).toBe(116 * S)
     expect(fights[1]?.from).toBe(120 * S)
+  })
+})
+
+describe('where a recorded fight stands', () => {
+  const part = (session: string, from: number, o: Partial<PendingUpload> = {}): PendingUpload => ({
+    fileName: `Rec-2026-12-04T20-00-00.1-0309.sessao-${session.slice(0, 8)}-${from}.p1.ndjson.gz`,
+    character: 'Rec',
+    guild: 'SLICED',
+    sessionId: session,
+    server: null,
+    cluster: '0309',
+    // every part starts with the map's context, long before its fight
+    start: 0,
+    end: from + 300 * S,
+    meta: {},
+    savedAt: 10,
+    uploadedAt: 20,
+    ...o,
+  })
+  const a = { from: 100 * S, to: 200 * S }
+  const b = { from: 500 * S, to: 600 * S }
+  const starts = new Set([a.from, b.from])
+
+  it('a part counts for the fight its window was cut for, not for the earlier fights it overlaps', () => {
+    const sentB = part('bbbbbbbb-0000', b.from)
+    expect(partOf(sentB, b, starts)).toBe(true)
+    expect(partOf(sentB, a, starts)).toBe(false)
+    // a live session's part (apps up to 0.8.x): its window is when the app joined, so it goes by time
+    const live = part('cccccccc-0000', 50 * S, { end: 250 * S })
+    expect(partOf(live, a, starts)).toBe(true)
+    expect(partOf(live, b, starts)).toBe(false)
+  })
+
+  it('only on this PC, waiting, sent, refused; a refused fight sent again goes by the new send', () => {
+    expect(fightState([])).toEqual({ state: 'new', session: null })
+    expect(fightState([part('s1', a.from, { uploadedAt: null })])).toEqual({ state: 'queued', session: 's1' })
+    expect(fightState([part('s1', a.from)])).toEqual({ state: 'sent', session: 's1' })
+    const refused = part('s1', a.from, { failed: 'removido', savedAt: 10 })
+    expect(fightState([refused])).toEqual({ state: 'failed', session: 's1' })
+    expect(fightState([refused, part('s2', a.from, { savedAt: 30, uploadedAt: 40 })])).toEqual({ state: 'sent', session: 's2' })
   })
 })

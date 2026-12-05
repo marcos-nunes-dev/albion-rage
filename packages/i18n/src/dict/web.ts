@@ -10,8 +10,6 @@ export const WEB: Record<string, string> = {
   'Guilda, aliança ou jogador': 'Guild, alliance or player',
   'Buscar batalhas': 'Search battles',
   'última luta {ago}': 'last fight {ago}',
-  'Sessão excluída': 'Session deleted',
-  'ela não aparece mais para ninguém.': 'it no longer shows for anyone.',
   'Ver todas as {n} batalhas': 'See all {n} battles',
   'Nenhuma batalha ainda': 'No battles yet',
   'Elas aparecem aqui quando alguém grava uma luta com o app. Só entram lutas de verdade, conferidas no killboard oficial do Albion.':
@@ -214,14 +212,7 @@ export const WEB: Record<string, string> = {
     "Albion Online fight (ZvZ) reports, built from the players' own recordings: who was there, each one's damage, healing, CC, kills and deaths, every drop and defense with what each player did, every death with what happened before it.",
   'Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url} (o mesmo endereço da batalha no site, com {suffix} no fim). Ele explica como ler cada número. "Nós" é o lado que gravou a luta.':
     'Every battle has its full report in Markdown, made for AIs, at {url} (the battle\'s address on the site, with {suffix} at the end). It explains how to read every number. "We" is the side that recorded the fight.',
-  'Sessão de {name}': "{name}'s session",
   'Batalha das {when}': 'Battle at {when}',
-  'Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.':
-    'No real fight in this session yet: both sides fighting (4+ players each) and deaths.',
-  'Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.':
-    "Below, this session's full report: every fight it recorded.",
-  'O relatório da sessão usa só as gravações desta sessão e mostra todas as lutas dela, até as pequenas. A página de cada batalha junta as gravações de todas as sessões que gravaram a mesma luta.':
-    "The session report uses only this session's recordings and shows all of its fights, even the small ones. Each battle's page merges the recordings of every session that recorded the same fight.",
   'Instale o Albion Rage': 'Install Albion Rage',
   'Se o Windows disser "aplicativo não reconhecido": Mais informações → Executar assim mesmo (veja abaixo por quê).':
     'If Windows says "unrecognized app": More info → Run anyway (see below why).',
@@ -271,20 +262,12 @@ export const WEB: Record<string, string> = {
   'Ver as batalhas': 'See the battles',
   Cadeado: 'Lock',
   'Relatório protegido': 'Protected report',
-  'O caller pôs uma senha nesta sessão. Quem gravou com o app recebeu a senha junto com o link.':
-    'The caller set a password on this session. Whoever recorded with the app got the password along with the link.',
   'Senha da sessão ou do caller': 'Session or caller password',
   Senha: 'Password',
   Desbloquear: 'Unlock',
   'Senha incorreta': 'Wrong password',
   'Muitas senhas erradas: espere 10 minutos': 'Too many wrong passwords: wait 10 minutes',
   'Abrir em tela cheia ↗': 'Open full screen ↗',
-  'Excluir esta sessão': 'Delete this session',
-  'Senha do caller': 'Caller password',
-  Excluir: 'Delete',
-  'Some do site para todos. Só o caller que abriu a sessão pode excluir; os dados ficam guardados.':
-    'It disappears from the site for everyone. Only the caller who opened the session can delete it; the data is kept.',
-  'Senha do caller incorreta': 'Wrong caller password',
   // report routes (app/batalhas/[id]/relatorio, ia, sessoes/[id]/relatorio)
   'O relatório desta batalha ainda está sendo preparado.': "This battle's report is still being prepared.",
   'Confirmada no killboard': 'Confirmed on the killboard',
@@ -363,8 +346,18 @@ export const WEB: Record<string, string> = {
     'Everyone sends the fight from the app. Ten recorders in the same fight become one report.',
   'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para enviar as lutas.':
     'The app never asks for or touches your Albion account. Sign-in is through Discord, only to send fights.',
-  'As regras de acesso estão no banco e no código: relatórios com senha ficam fora do site público, e cada um só envia as próprias gravações.':
-    'The access rules are in the database and in the code: password-protected reports stay off the public site, and everyone sends only their own recordings.',
+  'As regras de acesso estão no banco e no código: cada um só envia as próprias gravações, e os relatórios antigos com senha ficam fora do site público.':
+    'The access rules are in the database and in the code: everyone sends only their own recordings, and old password-protected reports stay off the public site.',
   'O servidor analisa a luta logo depois do envio. Atualize em instantes.':
     'The server analyzes the fight right after it is sent. Refresh in a moment.',
+  'Este relatório foi enviado com senha por uma versão antiga do app. Quem gravou recebeu a senha do caller.':
+    'This report was sent with a password by an older version of the app. Those who recorded got the password from the caller.',
+  'Luta enviada por {name}': 'Fight sent by {name}',
+  'Analisando a luta: esta página se atualiza sozinha e abre a batalha quando ela estiver pronta.':
+    'Analyzing the fight: this page refreshes by itself and opens the battle when it is ready.',
+  'Não deu uma luta de verdade para o site: os dois lados lutando (4+ jogadores de cada) e mortes.':
+    'Not a real fight for the site: both sides fighting (4+ players each) and deaths.',
+  'Abaixo, o relatório só com as gravações deste envio.': 'Below, the report with only the recordings of this send.',
+  'Este relatório usa só as gravações deste envio, até as lutas pequenas. A página de cada batalha junta as gravações de todos que enviaram a mesma luta.':
+    "This report uses only this send's recordings, small fights included. Each battle's page joins the recordings of everyone who sent the same fight.",
 }

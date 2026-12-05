@@ -38,7 +38,7 @@ minuto para clientes sem login.
 - `uploads_24h` (arquivos, leves, bytes, bytes leves, contas, sessões);
 - `app_versions_24h` (contas por versão);
 - `sessions` (total, abertas em 24 h, enviando na última hora);
-- `recorders_live` (apps com presença nos últimos 2 min);
+- `recorders_live` (apps com presença nos últimos 2 min; só os apps até a 0.8.x mandam presença, então desde a 0.9.0 tende a zero);
 - `battles` (total, criadas em 24 h, listadas, maior número de jogadores e de abates em 24 h);
 - `queues`:
   - `sessions_stale`: aguardando análise;

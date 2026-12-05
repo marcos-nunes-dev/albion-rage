@@ -33,7 +33,7 @@ Para cada estilo: como ele joga, como se defende, o que o app detecta e com que 
    - cada jogador com função defensiva (pode ter mais de uma: Demon + Guardian) reage dentro da janela da função, junto com os colegas (`minTogether`);
    - para todos, a tabela de sobrevivência mostra poção, armadura e botas usadas, quem foi derrubado e quem morreu.
 6. **Calls:**
-   - a tecla ou skill de drop do caller e dos sub-callers confirma um drop: "Call" no relatório;
+   - a skill do call de quem chamou (marcado ao enviar a luta) confirma um drop: "Confirmado" no relatório;
    - a dos callers de defesa marca o engage inimigo.
    - São indício forte, nunca verdade: drop sem call continua valendo como "Auto".
 
@@ -53,7 +53,7 @@ Para cada estilo: como ele joga, como se defende, o que o app detecta e com que 
 
 | Pergunta do caller | Detecta? | Como |
 |---|---|---|
-| Foi um drop nosso? | ✅ alta | Rajada de E com efeito + a call do caller (tecla ou slot). Com call, 2 jogadores bastam. |
+| Foi um drop nosso? | ✅ alta | Rajada de E com efeito + a call de quem chamou (a skill do call). Com call, 2 jogadores bastam. |
 | A ordem foi certa? | ✅ | "Ordem real" por mediana de cada grupo; quem caiu antes do grupo anterior fica **fora de ordem**. |
 | Alguém caiu tarde? | ✅ | Δ âncora por jogador; a faixa "tarde demais" fica nos 500 ms antes da Perma. |
 | A Perma sincronizou? | ✅ (novo) | Perma que cai > 700 ms depois da primeira fica **atrasada**. |

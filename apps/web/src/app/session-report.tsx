@@ -1,9 +1,10 @@
-// One session's report inside a page: the embedded report, or the password form when it is protected.
+// A sent fight's report inside a page: the embedded report, or the password form when it is protected
+// (passwords existed up to app 0.8.x; a sent fight stays on the site for good, nobody deletes it).
 
 import { Pill } from '../components/ui'
 import { i18n } from '../lib/i18n'
 import { sessionReport } from '../lib/supabase'
-import { deleteSession, unlockSession } from './actions'
+import { unlockSession } from './actions'
 import { ReportFrame } from './report-frame'
 
 export async function SessionReport({ id, back, error }: { id: string; back: string; error?: string }) {
@@ -27,7 +28,9 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
           </svg>
         </div>
         <h2>{t('Relatório protegido')}</h2>
-        <p className="muted">{t('O caller pôs uma senha nesta sessão. Quem gravou com o app recebeu a senha junto com o link.')}</p>
+        <p className="muted">
+          {t('Este relatório foi enviado com senha por uma versão antiga do app. Quem gravou recebeu a senha do caller.')}
+        </p>
         <form action={unlockSession} className="pw-form">
           <input type="hidden" name="session" value={id} />
           <input type="hidden" name="back" value={back} />
@@ -59,34 +62,6 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
         >
           {t('Abrir em tela cheia ↗')}
         </a>
-        <details className="danger" open={error === 'caller'}>
-          <summary>{t('Excluir esta sessão')}</summary>
-          <div className="danger-body">
-            <form action={deleteSession} className="pw-form">
-              <input type="hidden" name="session" value={id} />
-              <input type="hidden" name="back" value={back} />
-              {state.canDelete ? (
-                <input type="hidden" name="password" value="" />
-              ) : (
-                <input
-                  name="password"
-                  type="password"
-                  placeholder={t('Senha do caller')}
-                  aria-label={t('Senha do caller')}
-                  autoComplete="off"
-                  required
-                />
-              )}
-              <button className="btn btn-danger btn-s" type="submit">
-                {t('Excluir')}
-              </button>
-            </form>
-            <p className="muted small">
-              {t('Some do site para todos. Só o caller que abriu a sessão pode excluir; os dados ficam guardados.')}
-            </p>
-            {error === 'caller' ? <Pill tone="bad">{t('Senha do caller incorreta')}</Pill> : null}
-          </div>
-        </details>
       </div>
       <ReportFrame src={`/sessoes/${id}/relatorio${lang === 'en' ? '?lang=en' : ''}`} title={t('Relatório da sessão')} />
     </section>

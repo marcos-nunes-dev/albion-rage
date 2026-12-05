@@ -1,5 +1,8 @@
 # Roteiro do primeiro teste real (2–3 gravadores)
 
+> **Histórico (nov/2026):** roteiro do primeiro teste, com o gravador em Python e comps calibradas à mão. Hoje o app grava sempre e cada um envia a luta com um clique; a comp é a automática.
+
+
 Objetivo: gravar um treino ou luta da guild com **2 ou 3 pessoas gravando ao mesmo tempo**. Com essas gravações vamos:
 - confirmar o que ainda falta confirmar no protocolo;
 - calibrar as regras da comp;

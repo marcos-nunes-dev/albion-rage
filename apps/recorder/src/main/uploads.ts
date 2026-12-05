@@ -197,6 +197,6 @@ export class Uploader {
 }
 
 /** Server answers that will not change by retrying the same file. */
-const PERMANENT = new Set(['forbidden', 'removed', 'closed', 'bad_code'])
+const PERMANENT = new Set(['forbidden'])
 /** Sends of one file version that fail for another reason before it is given up. */
 const MAX_ATTEMPTS = 5
