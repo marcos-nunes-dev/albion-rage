@@ -49,9 +49,7 @@ select {
 .mono {
   font-family: var(--font-mono);
 }
-.nowrap {
-  white-space: nowrap;
-}
+
 .num {
   text-align: right;
 }
@@ -334,22 +332,11 @@ select {
 
 /* --- layout -------------------------------------------------------------------------------------- */
 
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-.field-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 10px 16px;
 }
 
 /* --- card ---------------------------------------------------------------------------------------- */
@@ -387,11 +374,6 @@ select {
 .enter {
   animation: enter var(--t-slow) var(--ease-out) both;
 }
-.stack > .enter:nth-child(2),
-.grid-main > :nth-child(2) {
-  animation-delay: 60ms;
-}
-
 /* --- buttons ------------------------------------------------------------------------------------- */
 
 .btn {
@@ -458,16 +440,7 @@ select {
 .btn-danger:hover:not(:disabled) {
   background: var(--bad-soft);
 }
-.btn-link {
-  height: auto;
-  padding: 2px 4px;
-  background: none;
-  color: var(--text-2);
-  font-weight: 600;
-}
-.btn-link:hover:not(:disabled) {
-  color: var(--primary-hover);
-}
+
 .btn.armed {
   background: var(--bad);
   border-color: var(--bad);
@@ -484,24 +457,6 @@ select {
 .btn-discord:hover:not(:disabled) {
   background: #6f7af5;
   box-shadow: 0 10px 28px -10px rgb(88 101 242 / 0.8);
-}
-.icon-btn {
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  padding: 6px;
-  border-radius: var(--radius-s);
-  cursor: pointer;
-  transition:
-    color var(--t-fast),
-    background var(--t-fast);
-}
-.icon-btn:hover {
-  background: var(--surface-3);
-  color: var(--text-1);
-}
-.icon-btn.danger:hover {
-  color: var(--bad);
 }
 
 /* --- pills, stats, hints ------------------------------------------------------------------------- */
@@ -612,9 +567,7 @@ select {
   color: var(--text-2);
   padding: 0;
 }
-.field.inline {
-  flex: 0 1 auto;
-}
+
 .check {
   display: flex;
   align-items: center;
@@ -679,10 +632,6 @@ input[type="color"] {
   cursor: pointer;
 }
 
-.reveal {
-  animation: enter var(--t) var(--ease-out);
-}
-
 /* --- hero / sign in ------------------------------------------------------------------------------ */
 
 .hero-glow {
@@ -698,9 +647,7 @@ input[type="color"] {
   pointer-events: none;
 }
 
-/* --- session ------------------------------------------------------------------------------------- */
-
-/* --- roster -------------------------------------------------------------------------------------- */
+/* --- table ---------------------------------------------------------------------------------------- */
 
 .table-wrap {
   overflow: auto;
@@ -835,9 +782,6 @@ input[type="color"] {
 .blocking-card .actions {
   justify-content: center;
 }
-.upload-line {
-  font-weight: 600;
-}
 
 /* --- motion -------------------------------------------------------------------------------------- */
 
@@ -845,12 +789,6 @@ input[type="color"] {
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.85);
   }
 }
 @keyframes toast-in {
@@ -879,11 +817,6 @@ input[type="color"] {
     opacity: 0.45;
   }
 }
-@keyframes breathe {
-  50% {
-    box-shadow: 0 0 0 4px var(--primary-soft);
-  }
-}
 @keyframes shimmer {
   from {
     transform: translateX(-100%);
@@ -900,13 +833,6 @@ input[type="color"] {
     transform: translateX(2px);
   }
 }
-@keyframes copied {
-  30% {
-    transform: scale(1.04);
-    border-color: var(--good);
-    color: var(--good);
-  }
-}
 @keyframes drift {
   to {
     transform: translate(-40px, 30px) scale(1.1);
@@ -918,8 +844,6 @@ input[type="color"] {
   cursor: progress;
   opacity: 0.7;
 }
-
-/* fights recorded without a session (Gravações) */
 
 /* --- checkup (Diagnóstico) ---------------------------------------------------------------------- */
 
@@ -1276,6 +1200,7 @@ input[type="color"] {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-weight: 600;
 }
 .dragbar {
   position: absolute;

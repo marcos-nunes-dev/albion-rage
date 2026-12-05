@@ -9,7 +9,7 @@ import { openPastSession, ServerError, updateRoles } from '@ang/server'
 import type { AppSettings, AppState, CaptureInfo, HelperState, PastFight, SendPastFightRequest } from '../shared/api'
 import { CaptureHelper, isGameRunning } from './capture'
 import type { AppOps } from './ops'
-import { type PastFight as FoundFight, readSegmentFile, scanPastFights } from './past-fights'
+import { type FoundFight, readSegmentFile, scanPastFights } from './past-fights'
 import { Recorder, writeSessionParts } from './recorder'
 import { cleanRecordings, clearRecordings, pendingParts, recordingsUsage } from './retention'
 import type { ServerLink } from './server'
@@ -222,7 +222,8 @@ export class AppController {
     const found = await scanPastFights(this.o.recordingsDir, this.o.gd)
     this.pastFightsById.clear()
     for (const f of found) this.pastFightsById.set(f.id, f)
-    return found
+    // the window gets what it shows: no paths of this PC
+    return found.map(({ files, folder, deaths, ...shown }) => shown)
   }
 
   /**
@@ -321,7 +322,6 @@ export class AppController {
       character: live.identity,
       cluster: live.cluster,
       clusterName: live.cluster ? this.o.gd.clusterName(live.cluster) : null,
-      folder: this.recorder.folder,
       savedSegments: this.recorder.savedSegments,
       lastCombatAt: live.lastCombatAt,
     }

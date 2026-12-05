@@ -1,8 +1,7 @@
-// Fights in recordings made without a session. The app records all the time (recorder.ts) but only
-// uploads the stretches inside a session window; a player who forgot to open one still has the fight on
-// this PC. This finds the fights in those recordings (player-vs-player damage between sides that are
-// not allied, and player deaths, close in time), so the player can pick one and send it with a session
-// opened after the fact (controller.ts sendPastFight).
+// The fights in this PC's recordings. The app records all the time (recorder.ts) and uploads nothing by
+// itself: this finds the fights (player-vs-player damage between sides that are not allied, and player
+// deaths, close in time) so the player can pick one and send it, in a session the server opens for its
+// window (controller.ts sendPastFight).
 //
 // The same rule as the site's (public-battle.ts: 4+ fighters on EACH side, 2+ deaths): a gank, a lone
 // death in the open world or a mist duel is not listed. The server still decides what becomes public.
@@ -26,7 +25,12 @@ const MARGIN_MS = 20_000
 /** How far back recordings are looked at (the server accepts fights up to 7 days old). */
 export const PAST_DAYS = 7
 
-export type { PastFight }
+/** A fight as this PC knows it: its files and folder (to send it), and all its deaths. */
+export interface FoundFight extends PastFight {
+  files: string[]
+  folder: string
+  deaths: number
+}
 
 type Player = { name: string; guild: string; alliance: string }
 
@@ -34,7 +38,7 @@ type Player = { name: string; guild: string; alliance: string }
 export function findFights(
   segments: RecordingSegment[],
   files: string[] = [],
-): Omit<PastFight, 'folder' | 'state' | 'session' | 'clusterName'>[] {
+): Omit<FoundFight, 'folder' | 'state' | 'session' | 'clusterName'>[] {
   const recorder = segments.find((s) => s.meta.recorder?.name)?.meta.recorder?.name ?? null
   const byId = new Map<number, Player>()
   const byName = new Map<string, Player>()
@@ -74,7 +78,7 @@ export function findFights(
     if (last && prev && p.t - prev.t <= FIGHT_GAP_MS && segOf(p.t)?.meta.cluster === segOf(prev.t)?.meta.cluster) last.push(p)
     else groups.push([p])
   }
-  const out: Omit<PastFight, 'folder' | 'state' | 'session' | 'clusterName'>[] = []
+  const out: Omit<FoundFight, 'folder' | 'state' | 'session' | 'clusterName'>[] = []
   for (const g of groups) {
     const deaths = g.filter((p) => p.death)
     const names = new Set(g.flatMap((p) => p.names))
@@ -138,9 +142,9 @@ const RUN_FILE = /^(.+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.(\d+)-[\w-]+\.ndjso
  * The fights in this PC's recordings of the last PAST_DAYS days, newest first. Reads the files (a few
  * MB each), so it runs when the player asks; `cache` keeps what was read by file size and date.
  */
-export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN_CACHE, now = Date.now()): Promise<PastFight[]> {
+export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN_CACHE, now = Date.now()): Promise<FoundFight[]> {
   if (!existsSync(baseDir)) return []
-  const out: PastFight[] = []
+  const out: FoundFight[] = []
   const seen = new Set<string>()
   for (const day of readdirSync(baseDir).sort().reverse()) {
     const folder = join(baseDir, day)

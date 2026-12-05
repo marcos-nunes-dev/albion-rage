@@ -58,8 +58,6 @@ export class ServerLink {
             avatarUrl: (user.user_metadata.avatar_url as string | undefined) ?? null,
           }
         : null
-      // Private realtime channels check this token.
-      void this.db.realtime.setAuth(session?.access_token ?? null)
       this.emit()
     })
   }

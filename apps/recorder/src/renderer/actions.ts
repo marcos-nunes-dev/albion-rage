@@ -231,17 +231,6 @@ export const ACTIONS: Record<string, Handler> = {
         k.render()
       })
   },
-  save: (_el, _s, k) =>
-    void local(k, async () => {
-      const files = await k.api.saveNow()
-      k.toast(
-        files.length === 1
-          ? t('1 arquivo salvo.')
-          : files.length
-            ? t('{n} arquivos salvos.', { n: files.length })
-            : t('Nada gravado ainda.'),
-      )
-    }),
   folder: (_el, _s, k) => void k.api.openFolder(),
   report: (el, _s, k) => void k.api.openReport(el.dataset.session as string),
 }

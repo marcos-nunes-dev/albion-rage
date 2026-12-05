@@ -1,7 +1,7 @@
 {
   "name": "@ang/recorder",
   "version": "0.9.0",
-  "description": "Desktop recorder: captures the game traffic, joins the caller's fight session, saves the recordings.",
+  "description": "Desktop recorder: captures the game traffic all the time and sends the fights the player picks.",
   "private": true,
   "type": "module",
   "main": "dist/main.mjs",

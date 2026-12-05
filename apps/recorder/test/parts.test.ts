@@ -10,13 +10,13 @@ const seg = (events: AlbionEvent[]) =>
     raw: [],
   }) as unknown as RecordingSegment
 
-describe('a session uploaded in parts', () => {
+describe('a sent fight uploaded in parts', () => {
   const join = { ts: 1 * MIN, type: 'join', objectId: 1, name: 'Rec' } as unknown as AlbionEvent
   const who = { ts: 2 * MIN, type: 'character', objectId: 7, name: 'Enemy' } as unknown as AlbionEvent
   const hits = Array.from({ length: 30 }, (_, i) => ({ ts: (3 + i) * MIN, type: 'health', target: 7 }) as unknown as AlbionEvent)
   const segment = seg([join, who, ...hits])
 
-  it('splits by PART_MS from when the app joined the session, every event in exactly one part', () => {
+  it('splits by PART_MS from the window start, every event in exactly one part', () => {
     const parts = sessionParts(segment, { from: 0, to: null })
     expect(PART_MS).toBe(10 * MIN)
     expect(parts.map(([k]) => k)).toEqual([0, 1, 2, 3])
@@ -30,7 +30,7 @@ describe('a session uploaded in parts', () => {
     expect(second.events[2]?.ts).toBe(10 * MIN)
   })
 
-  it('only inside the session window', () => {
+  it('only inside the window', () => {
     const parts = sessionParts(segment, { from: 15 * MIN, to: 25 * MIN })
     expect(parts.map(([k]) => k)).toEqual([0])
     const own = (parts[0]?.[1].events ?? []).filter((e) => e.type === 'health')

@@ -30,12 +30,8 @@ export const RECORDER: Record<string, string> = {
   'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.':
     'The installer could not be downloaded here: the Npcap page opened in your browser. Download "Npcap installer", install it with the default options and come back.',
   'Luta enviada: o relatório fica pronto em alguns minutos.': 'Fight sent: the report will be ready in a few minutes.',
-  '1 arquivo salvo.': '1 file saved.',
-  '{n} arquivos salvos.': '{n} files saved.',
-  'Nada gravado ainda.': 'Nothing recorded yet.',
   'Limpeza: {files} arquivos apagados ({mb} MB liberados).': 'Cleanup: {files} files deleted ({mb} MB freed).',
   'Confirmar?': 'Confirm?',
-  agora: 'now',
 
   // --- frame ---
   Navegação: 'Navigation',
@@ -47,8 +43,8 @@ export const RECORDER: Record<string, string> = {
   'Atualizar agora': 'Update now',
   'Atualização obrigatória': 'Update required',
   'Atualize o {app} para continuar': 'Update {app} to continue',
-  'O jogo mudou e a sua versão ({current}) não entende mais os dados. A versão {latest} corrige isso. Até atualizar, as sessões e o envio ficam parados; a captura bruta continua salva no seu PC.':
-    'The game changed and your version ({current}) no longer understands its data. Version {latest} fixes that. Until you update, sessions and uploads are paused; the raw capture keeps being saved on your PC.',
+  'O jogo mudou e a sua versão ({current}) não entende mais os dados. A versão {latest} corrige isso. Até atualizar, o envio fica parado; a captura bruta continua salva no seu PC.':
+    'The game changed and your version ({current}) no longer understands its data. Version {latest} fixes that. Until you update, uploads are paused; the raw capture keeps being saved on your PC.',
   Idioma: 'Language',
   '(notas da versão em português)': '(release notes in Portuguese)',
 
@@ -186,7 +182,6 @@ export const RECORDER: Record<string, string> = {
   'Tudo certo: o app está gravando': 'All good: the app is recording',
 
   Dano: 'Damage',
-  Defesa: 'Defense',
   'Falha no login: {x}': 'Sign-in failed: {x}',
   '(sem guilda)': '(no guild)',
 
@@ -243,36 +238,6 @@ export const RECORDER: Record<string, string> = {
 
   // --- roster (caller) ---
   Caller: 'Caller',
-  '(entrando no jogo)': '(entering the game)',
-  'Gravando, sem saber o mapa': 'Recording, map unknown',
-  'Em outro mapa': 'On another map',
-  'App aberto, fora do jogo': 'App open, not in game',
-  'Captura não iniciou': 'Capture did not start',
-  'App desatualizado': 'App outdated',
-  Caiu: 'Dropped',
-  'Dono da sessão': 'Session owner',
-  'Abriu o app já dentro do mapa: grava normalmente, mas peça para trocar de mapa uma vez.':
-    'Opened the app already inside the map: records normally, but ask them to change map once.',
-  'Está em outro mapa: não conta na luta atual.': 'On another map: does not count for the current fight.',
-  'Peça para entrar no jogo.': 'Ask them to log into the game.',
-  'O app não vê o jogo: peça para desligar NoPing, WTFast ou VPN.':
-    'The app cannot see the game: ask them to turn off NoPing, WTFast or their VPN.',
-  'Falta o Npcap ou permissão: peça para abrir o app e seguir o aviso.':
-    'Npcap or a permission is missing: ask them to open the app and follow the warning.',
-  'Versão diferente dos dados do jogo: peça para atualizar o app.': 'Version does not match the game data: ask them to update the app.',
-  'Sem sinal do app: pode ter fechado ou perdido a internet.': 'No signal from the app: it may have closed or lost internet.',
-  'Só {n} gravador na luta: se cair, perdemos a luta. O ideal é 3 ou mais.':
-    'Only {n} recorder in the fight: if it drops, we lose the fight. 3 or more is ideal.',
-  '{n} gravadores na luta: o ideal é 3 ou mais (menos jogadores "sem cobertura").':
-    '{n} recorders in the fight: 3 or more is ideal (fewer players "without coverage").',
-  'Nenhum caller de defesa: escolha um jogador experiente para marcar as defesas.':
-    'No defense caller: pick an experienced player to mark the defenses.',
-  '{n} com o app aberto sem ver o jogo: quase sempre é NoPing, WTFast ou VPN.':
-    '{n} with the app open but not seeing the game: it is almost always NoPing, WTFast or a VPN.',
-  '1 jogador na luta sem o app.': '1 player in the fight without the app.',
-  '{n} jogadores na luta sem o app.': '{n} players in the fight without the app.',
-  'entra na sessão de gravação: {link} (código {code}). Precisa do Albion Rage aberto com o jogo.':
-    'join the recording session: {link} (code {code}). You need Albion Rage open with the game.',
 
   // --- session page ---
   'Sem conexão com o servidor: {error}. A gravação continua.': 'No connection to the server: {error}. Recording continues.',
@@ -307,18 +272,7 @@ export const RECORDER: Record<string, string> = {
   'O login não foi concluído a tempo. Tente de novo.': 'Sign-in did not finish in time. Try again.',
   'Login indisponível.': 'Sign-in unavailable.',
   'Entre com o Discord para enviar as gravações.': 'Sign in with Discord to upload recordings.',
-  'Código de sessão inválido.': 'Invalid session code.',
-  'Esta sessão já foi encerrada pelo caller.': 'The caller already ended this session.',
-  'O caller removeu você desta sessão.': 'The caller removed you from this session.',
-  'Muitas senhas erradas: espere alguns minutos e tente de novo.': 'Too many wrong passwords: wait a few minutes and try again.',
-  'Esse personagem já está na sessão com outra conta do Discord.': 'This character is already in the session with another Discord account.',
-  'Esse jogador não está na sessão.': 'This player is not in the session.',
-  'Senha longa demais (máximo 72 caracteres).': 'Password too long (72 characters max).',
   'Entre com o Discord primeiro.': 'Sign in with Discord first.',
-  'Sem conexão com o servidor': 'No connection to the server',
-  'Senha da sessão incorreta.': 'Wrong session password.',
-  'Senha incorreta.': 'Wrong password.',
-  'Senha do caller incorreta.': 'Wrong caller password.',
   'sessão não criada': 'session not created',
   // --- the one screen (no live sessions, 2026-12-04) ---
   'A gravação em andamento fica. As lutas que você não enviou também somem.':
@@ -364,10 +318,7 @@ export const RECORDER: Record<string, string> = {
     "The app opened with the game already running and doesn't know your character yet. Change map (go through a portal, enter a house or island) or log your character in again.",
   'O app abriu com você já dentro do mapa: está gravando, mas não sabe em qual mapa está. Troque de mapa uma vez (passe por um portal, entre numa casa ou ilha) para o relatório mostrar o mapa.':
     "The app opened with you already inside the map: it is recording, but doesn't know which map. Change map once (go through a portal, enter a house or island) so the report shows the map.",
-  // the server's messages when sending a fight (supabase/migrations: open_past_session, uploads)
-  'Senha da sessão incorreta': 'Wrong session password',
-  'sessão encerrada': 'session ended',
-  'removido da sessão pelo caller': 'removed from the session by the caller',
+  // the server's messages when sending a fight (supabase/migrations: open_past_session, update_session_roles, uploads)
   'janela da luta inválida': 'invalid fight window',
   'gravação antiga demais (mais de 7 dias)': 'recording too old (more than 7 days)',
   'a janela termina no futuro': 'the window ends in the future',

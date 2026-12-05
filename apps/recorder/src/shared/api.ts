@@ -27,8 +27,6 @@ export interface CaptureInfo {
   cluster: string | null
   /** The zone's name ("Frostseep Crevasse"), when the game data knows it. */
   clusterName: string | null
-  /** Where this run is being written. */
-  folder: string | null
   savedSegments: number
   /** Last hit between players seen (ms), null before any. */
   lastCombatAt: number | null
@@ -56,18 +54,15 @@ export interface AppState {
 /** Where a recorded fight stands: only on this PC, waiting for its upload, on the server, or refused. */
 export type FightState = 'new' | 'queued' | 'sent' | 'failed'
 
-/** A fight found in this PC's recordings (main/past-fights.ts). */
+/** A fight found in this PC's recordings (main/past-fights.ts), as the window shows it. */
 export interface PastFight {
   id: string
-  files: string[]
-  folder: string
   from: number
   to: number
   cluster: string | null
   /** The zone's name, when the game data knows it. */
   clusterName: string | null
   recorder: string | null
-  deaths: number
   ourDeaths: number
   ourKills: number
   players: { name: string; guild: string; ours: boolean }[]
@@ -90,7 +85,6 @@ export interface RecorderApi {
   onState(listener: (state: AppState) => void): () => void
   signIn(): Promise<void>
   signOut(): Promise<void>
-  saveNow(): Promise<string[]>
   openFolder(): Promise<void>
   /** Opens a sent fight's report on the site. */
   openReport(sessionId: string): Promise<void>

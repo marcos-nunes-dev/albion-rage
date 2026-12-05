@@ -14,7 +14,6 @@ const api: RecorderApi = {
   signOut: () => ipcRenderer.invoke('signOut'),
   pastFights: () => ipcRenderer.invoke('pastFights'),
   sendPastFight: (request) => ipcRenderer.invoke('sendPastFight', request),
-  saveNow: () => ipcRenderer.invoke('saveNow'),
   openFolder: () => ipcRenderer.invoke('openFolder'),
   openReport: (sessionId) => ipcRenderer.invoke('openReport', sessionId),
   installUpdate: () => ipcRenderer.invoke('installUpdate'),

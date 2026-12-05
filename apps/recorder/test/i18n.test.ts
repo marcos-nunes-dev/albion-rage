@@ -39,6 +39,23 @@ describe('the English dictionary', () => {
     expect(data.filter((k) => !(k in RECORDER))).toEqual([])
   })
 
+  it('has no text the app no longer shows', () => {
+    // a key is alive when some source still has it, or the server raises it (supabase/migrations)
+    const code = [
+      ...sources,
+      ...readdirSync(join(root, 'packages/server/src')).map((f) => join(root, 'packages/server/src', f)),
+      ...readdirSync(join(root, 'packages/analysis/src')).map((f) => join(root, 'packages/analysis/src', f)),
+    ]
+      .map((f) => readFileSync(f, 'utf8'))
+      .join('\n')
+    const raised = readdirSync(join(root, 'supabase/migrations'))
+      .map((f) => readFileSync(join(root, 'supabase/migrations', f), 'utf8'))
+      .join('\n')
+    const quoted = (k: string) => [`'${k}'`, `'${k.replace(/'/g, "\\'")}'`, `"${k}"`, `\`${k}\``]
+    const alive = (k: string) => quoted(k).some((q) => code.includes(q)) || raised.includes(`'${k}'`)
+    expect(Object.keys(RECORDER).filter((k) => !alive(k))).toEqual([])
+  })
+
   it('keeps every {placeholder} of the Portuguese', () => {
     const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
     expect(Object.entries(RECORDER).filter(([pt, en]) => names(pt).join() !== names(en).join())).toEqual([])
@@ -48,14 +65,14 @@ describe('the English dictionary', () => {
 describe('messages from the main process and the server', () => {
   it('are translated when shown, whole or by their template; Portuguese stays as it came', () => {
     setLang('en')
-    expect(message('Senha da sessão incorreta')).toBe('Wrong session password')
+    expect(message('janela da luta inválida')).toBe('invalid fight window')
     expect(message('Falha ao atualizar: nenhuma versão nova publicada')).toBe('Update failed: no new version published')
     expect(message('A captura parou (código 3). Reiniciando…')).toBe('The capture stopped (code 3). Restarting…')
     expect(message('Falha no login: tempo esgotado')).toBe('Sign-in failed: tempo esgotado')
     // something the dictionary does not know passes as it is
     expect(message('ECONNRESET')).toBe('ECONNRESET')
     setLang('pt')
-    expect(message('Senha da sessão incorreta')).toBe('Senha da sessão incorreta')
+    expect(message('janela da luta inválida')).toBe('janela da luta inválida')
   })
 
   it('sizes follow the language', () => {
@@ -86,7 +103,6 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     packets: 1000,
     cluster: null,
     clusterName: null,
-    folder: 'C:\\recordings',
     savedSegments: 3,
     lastCombatAt: null,
   },
@@ -99,13 +115,10 @@ const base = (o: Partial<AppState> = {}): AppState => ({
 
 const fight = (id: string, state: PastFight['state'], o: Partial<PastFight> = {}): PastFight => ({
   id,
-  files: [],
-  folder: '',
   from: NOW - 900_000,
   to: NOW - 600_000,
   cluster: '0309',
   clusterName: null,
-  deaths: 5,
   ourKills: 3,
   ourDeaths: 2,
   guilds: [

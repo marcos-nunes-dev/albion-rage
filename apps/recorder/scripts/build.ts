@@ -1,5 +1,5 @@
 // Bundles the app: main (ESM, Node), preload (CJS, sandboxed) and the window (browser).
-// `--preview` builds the window alone with a simulated session (no Electron), for design work.
+// `--preview` builds the window alone with a simulated recording and fights list (no Electron), for design work.
 
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

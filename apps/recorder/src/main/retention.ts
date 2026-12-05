@@ -1,5 +1,5 @@
 // How long this PC keeps its recordings. The app records all the time (recorder.ts): without cleaning,
-// a player's folder grows by ~100 MB a day. Day folders older than the player's choice (Gravações page,
+// a player's folder grows by ~100 MB a day. Day folders older than the player's choice (Configs,
 // default 7 days: the most the server accepts for a fight sent after the fact) are emptied, except for
 // what still waits to go up (never lost before its upload). The raw capture journals (captura-*.pcap,
 // most of the space) are only for debugging: kept RAW_DAYS at most. 0 days = never clean.
@@ -8,7 +8,7 @@ import { existsSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:f
 import { join } from 'node:path'
 import { readPending } from './uploads'
 
-/** How long a recording stays on this PC unless the player chooses otherwise (Gravações page). */
+/** How long a recording stays on this PC unless the player chooses otherwise (Configs). */
 export const DEFAULT_KEEP_DAYS = 7
 /** The raw capture journal of a run: debugging only, the biggest file of a day. */
 export const RAW_DAYS = 2
@@ -106,7 +106,7 @@ export function pendingParts(baseDir: string): number {
 }
 
 /**
- * "Clear everything" (Gravações page, for a small disk): every recording of this PC, except the run being
+ * "Clear everything" (Configs, for a small disk): every recording of this PC, except the run being
  * recorded (its files are open: named with `currentRun`, its start stamp) and, with keepPending, the parts
  * still waiting for their upload.
  */

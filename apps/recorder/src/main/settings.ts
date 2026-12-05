@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import type { AppSettings } from '../shared/api'
 import { DEFAULT_KEEP_DAYS } from './retention'
 
-/** Small persistent strings (login tokens, the session the app is in). */
+/** Small persistent strings (login tokens, the checkup seen). */
 export interface KeyValueStore {
   get(key: string): string | null
   set(key: string, value: string | null): void

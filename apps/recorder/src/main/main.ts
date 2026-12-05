@@ -179,7 +179,7 @@ app.whenReady().then(async () => {
       if (trayShowsUpdate !== (updates.info.state.kind !== 'current')) buildTray()
     },
   })
-  // the player's folder (Gravações page) when it is still writable (a removed USB drive falls back)
+  // the player's folder (Configs) when it is still writable (a removed USB drive falls back)
   const defaultRecordingsDir = join(app.getPath('documents'), BRAND.name)
   const chosenDir = settings.settings.recordingsDir
   const devDir = !app.isPackaged ? process.env.ANG_RECORDINGS_DIR : undefined
@@ -277,7 +277,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('getState', () => controller.state())
   ipcMain.handle('pastFights', () => controller.pastFights())
   ipcMain.handle('sendPastFight', (_e, request: SendPastFightRequest) => controller.sendPastFight(request))
-  ipcMain.handle('saveNow', () => controller.saveNow())
   ipcMain.handle('openFolder', () => shell.openPath(controller.folder))
   // only a session id (a uuid) from the window: never a URL of its own
   ipcMain.handle('openReport', (_e, id: unknown) => {

@@ -26,7 +26,7 @@ export class Recorder {
   /** Closed (the app quitting) or broken (disk full, drive gone): the capture's bytes are not written any more. */
   private journalDone = false
   /**
-   * What each segment was at its last save (events, end, the session windows): an unchanged one is not
+   * What each segment was at its last save (events, end): an unchanged one is not
    * written, compressed or cut into parts again. Every save redid every map of the run.
    */
   private readonly written = new Map<number, string>()
@@ -106,20 +106,19 @@ export class Recorder {
 }
 
 /**
- * A session's stretch of a segment goes up in parts of this length (from the moment the app joined
- * the session): a part in the past never changes, so it is sent once; only the current one is sent
- * again as it grows, and no file of a long fight nears the storage's size limit.
+ * A sent fight's window goes up in parts of this length (from the window's start): a part never changes
+ * once written, and no file of a long fight nears the storage's size limit.
  */
 export const PART_MS = 10 * 60_000
 
 /**
- * Writes the parts (PART_MS each) of a segment inside a session window, each queued for upload
- * (`<file>.upload.json`, uploads.ts). A part is re-queued only when it changed. Used by the live save
- * and by a fight sent after the fact from a recording made without a session (past-fights.ts).
+ * Writes the parts (PART_MS each) of a segment inside a sent fight's window (the session the server
+ * opened for it), each queued for upload (`<file>.upload.json`, uploads.ts). The file name carries the
+ * window's start (past-fights.ts tells a fight's parts by it). A part is re-queued only when it changed.
  */
 export async function writeSessionParts(
   segment: RecordingSegment,
-  o: { folder: string; base: string; character: string | null; guild: string; window: { id: string; from: number; to: number | null } },
+  o: { folder: string; base: string; character: string; guild: string; window: { id: string; from: number; to: number } },
 ): Promise<string[]> {
   const files: string[] = []
   const w = o.window
@@ -133,7 +132,7 @@ export async function writeSessionParts(
     const latest = readPending(partFile) ?? previous
     const pending: PendingUpload = {
       fileName: basename(partFile),
-      character: o.character ?? 'desconhecido',
+      character: o.character,
       guild: o.guild,
       sessionId: w.id,
       server: part.meta.server,
@@ -150,7 +149,7 @@ export async function writeSessionParts(
       uploadedAt: latest?.uploadedAt ?? null,
       // the server's say on the file (light or full) holds for its later versions
       ...(latest?.mode ? { mode: latest.mode } : {}),
-      // refused for good (removed from the session…): its growth is not sent, nor reported, again
+      // refused for good by the server: its growth is not sent, nor reported, again
       ...(latest?.refused ? { refused: true, failed: latest.failed } : {}),
     }
     writePending(partFile, pending)
@@ -177,7 +176,7 @@ const STATE_TYPES = new Set(['join', 'cluster', 'gameServer', 'party', 'characte
 
 /**
  * The part of a segment between two times (same clock estimate: it came from the whole segment). A
- * session joined mid-map still needs what was learned before it: the part starts with the latest
+ * window starting mid-map still needs what was learned before it: the part starts with the latest
  * state from before the window (the recorder's own join, the map, and who each object still in view
  * is, its gear and mount), so the analysis can name the players and find the recorder itself.
  */

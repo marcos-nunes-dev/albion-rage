@@ -4,7 +4,7 @@ import { lang, t } from '../../shared/i18n'
 import { data, esc } from './html'
 import { type IconName, icon } from './icons'
 
-type Variant = 'primary' | 'ghost' | 'subtle' | 'danger' | 'link'
+type Variant = 'primary' | 'ghost' | 'subtle' | 'danger'
 
 export interface ButtonOptions {
   act: string
