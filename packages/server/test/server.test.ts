@@ -1,21 +1,11 @@
 // Integration tests against the local Supabase (`pnpm exec supabase start`); skipped when it is not
 // running. The app's path (a session opened for a fight's window after the fact, its callers, its
-// uploads) and what the server still guards for older apps and the site (passwords, soft delete,
-// the private channel), called straight on the database where the app no longer has a function for it.
+// uploads) and what the server still guards for older apps and the site (passwords, the private
+// channel), called straight on the database where the app no longer has a function for it.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { beforeAll, describe, expect, it } from 'vitest'
-import {
-  compareVersions,
-  deleteSession,
-  fetchVersion,
-  openPastSession,
-  ServerError,
-  updateRoles,
-  updateState,
-  uploadMode,
-  uploadRecording,
-} from '../src'
+import { compareVersions, fetchVersion, openPastSession, ServerError, updateRoles, updateState, uploadMode, uploadRecording } from '../src'
 
 // Well-known keys of every local Supabase (not secrets).
 const URL = process.env.ANG_SUPABASE_URL ?? 'http://127.0.0.1:54321'
@@ -193,7 +183,7 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     return (data as { report: unknown; can_delete: boolean; ok: boolean }[])[0] ?? null
   }
 
-  it('a protected session: the report with its password, the caller password deletes (soft)', async () => {
+  it('a protected session: the report only with its password', async () => {
     const { id, code } = await legacyOpen({ session: 'guilda123', caller: 'caller456' })
     // no password, or a wrong one: no session (null), counted toward the lock
     expect((await users.member.db.rpc('join_session', { p_code: code, p_character: 'M' })).data).toBeNull()
@@ -204,12 +194,6 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect(await unlock(id, 'errada')).toMatchObject({ ok: false })
     expect(await unlock(id, 'guilda123')).toMatchObject({ ok: true, report: { ok: true }, can_delete: false })
     expect(await unlock(id, 'caller456')).toMatchObject({ ok: true, can_delete: true })
-
-    await expect(deleteSession(anon, id, 'guilda123')).rejects.toMatchObject({ code: 'password' })
-    await deleteSession(anon, id, 'caller456')
-    expect((await anon.from('sessions').select('id').eq('id', id)).data).toEqual([])
-    // kept for future analyses
-    expect((await admin.from('sessions').select('deleted_at').eq('id', id).single()).data?.deleted_at).not.toBeNull()
   })
 
   it('locks a session after repeated wrong passwords on the site', async () => {

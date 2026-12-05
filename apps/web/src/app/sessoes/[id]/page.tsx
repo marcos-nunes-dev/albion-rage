@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { Reload } from '../../../components/reload'
 import { Tip } from '../../../components/tip'
 import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
@@ -12,9 +13,9 @@ import { SessionReport } from '../../session-report'
 export const dynamic = 'force-dynamic'
 
 /**
- * A session's own page (linked from the app). One public battle: go to its single report. Several (a
- * session that crossed many fights): list them, with the session's full report below. ?gerenciar shows
- * this session alone (password, delete).
+ * A sent fight's own page (the app's "Ver relatório"). Its public battle ready: go to it. Still being
+ * analyzed: say so and reload. A session of an older app that crossed several fights: list them, with
+ * its full report below. ?gerenciar shows the session alone (its password form).
  */
 export default async function Sessao({
   params,
@@ -48,13 +49,18 @@ export default async function Sessao({
     return [{ ...b, href: `${battlePath(b.id, b.summary.guilds ?? [])}${sideQuery(sides, sideOfSession(sides, id))}` }]
   })
   if (battles.length === 1 && !erro && !gerenciar) redirect(battles[0]?.href ?? '/batalhas')
+  // no battle yet: the worker has not analyzed the fight (it reloads), or it was not a real fight
+  const { data: analysis } = battles.length
+    ? { data: null }
+    : await db.from('reports').select('generated_at, error').eq('session_id', id).maybeSingle()
+  const analyzing = !battles.length && !analysis?.generated_at && !analysis?.error
 
   return (
     <main className="wrap page">
       <div className="head">
         <div>
           <p className="eyebrow">{fmtDate(s.opened_at, lang)}</p>
-          <h1>{t('Sessão de {name}', { name: s.caller ?? s.opener_character })}</h1>
+          <h1>{t('Luta enviada por {name}', { name: s.caller ?? s.opener_character })}</h1>
           {battles.length ? (
             <ul className="session-battles">
               {battles.map((b) => (
@@ -66,16 +72,19 @@ export default async function Sessao({
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : analyzing ? (
             <p className="muted">
-              {t('Ainda sem uma luta de verdade nesta sessão: os dois lados lutando (4+ jogadores de cada) e mortes.')}
+              {t('Analisando a luta: esta página se atualiza sozinha e abre a batalha quando ela estiver pronta.')}
+              <Reload />
             </p>
+          ) : (
+            <p className="muted">{t('Não deu uma luta de verdade para o site: os dois lados lutando (4+ jogadores de cada) e mortes.')}</p>
           )}
           <p className="muted small">
-            {t('Abaixo, o relatório completo desta sessão: todas as lutas que ela gravou.')}
+            {t('Abaixo, o relatório só com as gravações deste envio.')}
             <Tip
               text={t(
-                'O relatório da sessão usa só as gravações desta sessão e mostra todas as lutas dela, até as pequenas. A página de cada batalha junta as gravações de todas as sessões que gravaram a mesma luta.',
+                'Este relatório usa só as gravações deste envio, até as lutas pequenas. A página de cada batalha junta as gravações de todos que enviaram a mesma luta.',
               )}
             />
           </p>

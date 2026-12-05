@@ -94,15 +94,14 @@ packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogad
 packages/session     @ang/session    o que é uma sessão de luta: callers, status do gravador, slug da guilda
 apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
 apps/recorder        @ang/recorder   app desktop (Electron): captura contínua, login, lutas gravadas e envio, atualização
-apps/worker          @ang/worker     analisador no servidor: gravações de cada sessão -> relatório
-apps/web             @ang/web        site público (Next.js): batalhas recentes, relatórios por sessão, convites, download
-packages/server      @ang/server     acesso tipado ao servidor (personagem/guilda, sessões, envios, versões)
+apps/worker          @ang/worker     analisador no servidor: gravações de cada luta enviada -> relatório e batalhas
+apps/web             @ang/web        site público (Next.js): batalhas recentes, relatório de cada luta, download
+packages/server      @ang/server     acesso tipado ao servidor (envio de uma luta, uploads, versões)
 packages/report      @ang/report     relatório HTML (CLI e site)
 packages/brand       @ang/brand      marca Albion Rage: cores (paleta estilo Blitz), fontes, logo, animações
-configs/comps                        comps prontas (kite, clap, brawl, small, genérica) · configs/catalog: armas por função
+configs/comps                        a comp automática (zvz-generica.json) e as antigas (sessões antigas e --comp da CLI) · configs/catalog: armas por função
 supabase/                            servidor: migrations (tabelas, RLS, canais privados, storage) e config local
 recorder-py/                         ajudante de captura (scapy + Npcap): CLI e, empacotado, ang-capture.exe do app
-configs/comps/                       configurações de composição
 docs/                                catálogo de dados e roteiro do teste real
 ```
 
@@ -113,12 +112,9 @@ captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> cons
         -> engajamentos/rajadas -> fases (ataque/defesa/contra-ataque/troca) -> avaliação + métricas -> BattleReport (JSON)
 ```
 
-## Próximas fases
+## Estado
 
-1. **Teste real** com 2–3 gravadores ([roteiro](docs/teste-real.md)) e calibração.
-2. **Nuvem:** subir o servidor no Supabase, o site na Vercel e o analisador ([passo a passo](docs/app-e-sessoes.md#ir-para-a-nuvem-quando-os-testes-com-jogos-reais-acabarem)).
-
-Feito: app instalável com login Discord que grava o tempo todo e envia cada luta com um clique, e atualização; um
+No ar ([albionrage.com](https://albionrage.com)): app instalável com login Discord que grava o tempo todo e envia cada luta com um clique, e atualização; um
 servidor para todas as guildas; analisador no servidor; site público com as batalhas recentes, um relatório por envio e download.
 Detalhes e como rodar: [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
 

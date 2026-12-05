@@ -16,7 +16,7 @@ const USAGE = `Uso:
                    [--caller Nick[:slot]]...
       Junta as gravações (pcap/pcapng ou segmentos .ndjson.gz) da mesma luta e gera o relatório.
       --caller: quem chamou os drops; slot = skill que ele usa para chamar (Q, W, E, armor, head, shoes).
-      Pode passar a pasta do app de gravação inteira: o sessao-*.json salvo pelo app traz os callers.
+      Pode passar a pasta do app de gravação inteira (o sessao-*.json salvo pelos apps até a 0.8.x traz os callers).
   pnpm ang validate <gravações...>
       Confere a captura e as premissas da análise (use no primeiro teste real e após patches).
   pnpm ang segment <captura.pcap> [--out pasta]
@@ -41,7 +41,7 @@ const { values, positionals } = parseArgs({
 
 const outDir = userPath(values.out)
 const inputs = positionals.map(userPath).flatMap(expandDir)
-// The recorder app saves sessao-<id>.json next to the segments: callers and their drop signal.
+// The recorder apps up to 0.8.x saved sessao-<id>.json next to the segments: callers and their drop signal.
 const sessionFiles = inputs.filter((f) => /sessao-[^/\\]*\.json$/i.test(f))
 const files = inputs.filter((f) => !sessionFiles.includes(f) && !/\.json$/i.test(f))
 

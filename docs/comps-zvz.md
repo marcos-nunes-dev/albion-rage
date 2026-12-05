@@ -1,6 +1,6 @@
 # Comps de ZvZ — meta, sequência do drop e o que medir
 
-Referência para escrever e calibrar as comps em `configs/comps/*.json`. O documento separa três tipos de informação:
+Referência das comps em `configs/comps/*.json`. Desde 2026-12-04 só a automática (`zvz-generica.json`) é usada nas lutas enviadas; as outras ficam para as sessões antigas e para o `--comp` da CLI. O documento separa três tipos de informação:
 
 - **[dado]**: tirado do `spells.xml` do jogo (`packages/game-data/generated/raw/`) ou das batalhas reais da API oficial. É confiável.
 - **[guia]**: tirado de guias e fóruns (fontes no fim).

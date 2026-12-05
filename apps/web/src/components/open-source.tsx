@@ -20,7 +20,7 @@ const CHECKS: [string, string][] = [
   ['Sem senha do jogo', 'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para enviar as lutas.'],
   [
     'Dados protegidos',
-    'As regras de acesso estão no banco e no código: relatórios com senha ficam fora do site público, e cada um só envia as próprias gravações.',
+    'As regras de acesso estão no banco e no código: cada um só envia as próprias gravações, e os relatórios antigos com senha ficam fora do site público.',
   ],
 ]
 

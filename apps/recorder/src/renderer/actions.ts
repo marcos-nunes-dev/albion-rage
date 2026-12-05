@@ -90,9 +90,14 @@ export function loadUsage(k: ActionKit): void {
  * Searches this PC's recordings for fights (saves the recording in progress first). Local: never
  * dropped while a server call runs. The open send form stays open: its fight is kept by id.
  */
+let searchAgain = false
 export function scanFights(k: ActionKit): void {
   const f = k.ui.fights
-  if (f.loading) return
+  // asked while a search runs (a fight ended meanwhile): one more search when this one ends
+  if (f.loading) {
+    searchAgain = true
+    return
+  }
   f.loading = true
   k.render()
   void local(k, async () => {
@@ -102,6 +107,10 @@ export function scanFights(k: ActionKit): void {
   }).finally(() => {
     f.loading = false
     k.render()
+    if (searchAgain) {
+      searchAgain = false
+      scanFights(k)
+    }
   })
 }
 

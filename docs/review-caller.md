@@ -1,5 +1,7 @@
 # Review de caller: Albion Rage
 
+> **Histórico (nov/2026):** review do app com sessões ao vivo e comps; as telas citadas (sessão, papéis, comps) não existem mais desde a 0.9.0.
+
 Quem escreve é um shotcaller de ZvZ que chama kite e clap de 40 a 80 pessoas. O critério é um só: dois minutos depois da luta, eu preciso saber **o que deu errado, quem errou e o que treinar**.
 
 Material avaliado:

@@ -54,7 +54,7 @@ de 4 jogadores por acaso, então contar drops não basta. O que separa os estilo
 
 - **drop junto**: uma rajada nossa em que vários jogadores de burst soltaram a skill (40% dos jogadores de
   dano da luta, no mínimo 3 e no máximo 4 exigidos) com as áreas concentradas (80% delas em até 12 m), ou
-  confirmada por um sinal da sessão (tecla ou skill do caller);
+  confirmada pela call de quem chamou (a skill do call, marcada ao enviar a luta);
 - **concentração**: a parte do nosso dano que caiu nos drops juntos, comparada com a parte do tempo de luta
   que esses drops ocupam.
 

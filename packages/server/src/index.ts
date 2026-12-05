@@ -6,35 +6,17 @@ import type { SlotName } from '@ang/analysis'
 import { type AttackCaller, slug } from '@ang/session'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export interface ServerConfig {
-  url: string
-  /** Public (anon / publishable) key: safe to ship inside the app. */
-  anonKey: string
-}
-
 export class ServerError extends Error {
   constructor(
     message: string,
-    readonly code: 'not_signed_in' | 'bad_code' | 'closed' | 'removed' | 'password' | 'forbidden' | 'network' | 'unknown',
+    readonly code: 'not_signed_in' | 'forbidden' | 'network' | 'unknown',
   ) {
     super(message)
   }
 }
 
-function fail(error: { message: string; hint?: string; code?: string } | null, fallback = 'unknown'): never {
+function fail(error: { message: string; code?: string } | null, fallback = 'unknown'): never {
   const message = error?.message ?? fallback
-  if (error?.hint === 'bad_code') throw new ServerError('Código de sessão inválido.', 'bad_code')
-  if (error?.hint === 'closed') throw new ServerError('Esta sessão já foi encerrada pelo caller.', 'closed')
-  if (error?.hint === 'removed') throw new ServerError('O caller removeu você desta sessão.', 'removed')
-  if (error?.hint === 'locked') throw new ServerError('Muitas senhas erradas: espere alguns minutos e tente de novo.', 'password')
-  if (error?.hint === 'character_taken') throw new ServerError('Esse personagem já está na sessão com outra conta do Discord.', 'forbidden')
-  if (error?.hint === 'not_member') throw new ServerError('Esse jogador não está na sessão.', 'forbidden')
-  if (error?.hint === 'password_length') throw new ServerError('Senha longa demais (máximo 72 caracteres).', 'password')
-  if (error?.hint === 'password')
-    throw new ServerError(
-      message.replace(/^./, (c) => c.toUpperCase()),
-      'password',
-    )
   if (error?.code === '28000') throw new ServerError('Entre com o Discord primeiro.', 'not_signed_in')
   if (error?.code === '42501' || /row-level security|not allowed|só o caller/i.test(message)) throw new ServerError(message, 'forbidden')
   if (/fetch failed|network|ECONNREFUSED/i.test(message)) throw new ServerError('Sem conexão com o servidor.', 'network')
@@ -43,8 +25,8 @@ function fail(error: { message: string; hint?: string; code?: string } | null, f
 
 // --- sessions -----------------------------------------------------------------------------------------
 // Since 2026-12-04 the app has no live sessions: each fight a player sends gets a session opened for its
-// window, after the fact. The live-session RPCs (open/join/roles/presence) stay on the server for the
-// apps up to 0.8.x, which call them themselves.
+// window, after the fact, and stays on the site for good. The live-session RPCs (open/join/roles/presence,
+// passwords, delete) stay on the server for the apps up to 0.8.x, which call them themselves.
 
 export interface PastSessionInput {
   character: string
@@ -95,13 +77,6 @@ export async function updateRoles(db: SupabaseClient, id: string, u: { callers: 
   if (error) fail(error)
 }
 
-/** Soft delete (leaves the listing for everyone, data kept): with the caller password (the site). */
-export async function deleteSession(db: SupabaseClient, id: string, callerPassword?: string): Promise<void> {
-  const { data, error } = await db.rpc('delete_session', { p_session: id, p_caller_password: callerPassword || null })
-  if (error) fail(error)
-  if (data === false) throw new ServerError('Senha do caller incorreta.', 'password')
-}
-
 // --- uploads -------------------------------------------------------------------------------------------
 
 export interface UploadInput {
@@ -118,7 +93,7 @@ export interface UploadInput {
   meta?: Record<string, unknown>
 }
 
-export function recordingPath(u: Pick<UploadInput, 'sessionId' | 'userId' | 'fileName'>): string {
+function recordingPath(u: Pick<UploadInput, 'sessionId' | 'userId' | 'fileName'>): string {
   return `${u.sessionId}/${u.userId}/${u.fileName}`
 }
 
