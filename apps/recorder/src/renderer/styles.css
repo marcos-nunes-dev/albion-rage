@@ -702,17 +702,27 @@ input[type="color"] {
 
 /* --- banner, toast, progress, blocking ----------------------------------------------------------- */
 
+/* the banner sits in the window's top strip: its right end stays clear of Windows' own buttons
+   (minimize, maximize, close: ~140px of the 52px title bar overlay), and its button takes clicks
+   instead of dragging the window */
 .banner {
+  position: relative;
+  z-index: 2;
+  min-height: 52px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 28px;
+  padding: 8px calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 150px)) + 16px) 8px 28px;
   background: linear-gradient(90deg, var(--primary-soft), transparent);
   border-bottom: 1px solid rgb(245 0 61 / 0.25);
   animation: slide-down var(--t) var(--ease-out);
 }
 .banner .ico {
   color: var(--primary-hover);
+}
+.banner .btn,
+.banner .progress {
+  -webkit-app-region: no-drag;
 }
 .banner-text {
   flex: 1;
