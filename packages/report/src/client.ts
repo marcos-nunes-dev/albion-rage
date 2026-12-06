@@ -2198,7 +2198,10 @@ export const CLIENT_JS = String.raw`
       + '<label class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg><input type="search" data-comp-q value="' + h(compFilter.q) + '" placeholder="' + L('Filtrar jogador') + '" aria-label="' + L('Filtrar jogador') + '" autocomplete="off" spellcheck="false"></label>'
       + '<select data-comp-g aria-label="' + L('Filtrar guilda') + '"><option value="">' + L('Todas as guildas') + '</option>' + options(L('Nosso lado'), guildsOf(ours, 'o')) + options(L('Outro lado'), guildsOf(theirs, 't')) + '</select>'
       + '<span class="comp-filter-count dim" aria-live="polite"></span></div>';
-    return '<div class="comps-view">' + bar + sideComps(battle, ours, L('Nosso lado')) + sideComps(battle, theirs, L('Outro lado'))
+    // a fight analyzed before the builds were kept: only each player's weapon is known
+    const old = !players.some((p) => p.build);
+    const note = old ? '<p class="comp-old">' + L('Luta analisada antes das builds completas: aqui só aparece a arma de cada jogador.') + '</p>' : '';
+    return '<div class="comps-view">' + bar + note + sideComps(battle, ours, L('Nosso lado')) + sideComps(battle, theirs, L('Outro lado'))
       + '<p class="comp-empty dim" hidden>' + L('Ninguém com esse filtro.') + '</p></div>';
   }
   function applyCompFilter(root) {

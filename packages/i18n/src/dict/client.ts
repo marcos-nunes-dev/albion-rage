@@ -796,6 +796,8 @@ export const CLIENT: Record<string, string> = {
   'Filtrar guilda': 'Filter guild',
   'Todas as guildas': 'All guilds',
   'Tirar o filtro': 'Clear the filter',
+  'Luta analisada antes das builds completas: aqui só aparece a arma de cada jogador.':
+    "Fight analyzed before full builds were kept: only each player's weapon shows here.",
   'Ninguém com esse filtro.': 'No one matches this filter.',
   '% do dano tomado': '% of damage taken',
   '% da cura': '% of healing',

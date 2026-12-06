@@ -748,6 +748,7 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .comp-filter select{height:36px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);font:500 13.5px var(--font-body)}
 .comp-filter-count{font-size:12.5px}
 .comp-empty{margin:0;padding:12px 2px}
+.comp-old{margin:0;padding:10px 12px;border-radius:10px;background:var(--surface-2);color:var(--text-2);font-size:13.5px}
 .guild-card.filtering .gc-summary{display:none}
 .guild-card[hidden],.comp-side[hidden]{display:none}
 .comp-side{display:grid;gap:14px}
