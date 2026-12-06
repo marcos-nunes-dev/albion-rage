@@ -208,8 +208,6 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .grid-table.sticky-first thead th:first-child{z-index:3}
 .grid-table.sticky-first .who .sub{font-size:11.5px}
 .grid-table.sticky-first .badge{padding:1px 6px;font-size:11px}
-.comps-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-@media (max-width:900px){.comps-grid{grid-template-columns:1fr}}
 
 .panel{background:var(--surface);border-radius:var(--radius);padding:20px 22px;margin-bottom:22px}
 .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:12px}
@@ -398,16 +396,8 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
 .skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
 .skill-line{margin:2px 0}
-.guild-comps{display:grid;gap:10px;margin:0 0 16px}
-.guild-comp{padding:12px 0;border-bottom:1px solid var(--grid)}.guild-comp .guild-name{margin-bottom:8px;font-size:15px}
-.roles{display:grid;gap:8px}
-.role-row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:start}
-.role-label{font:600 11px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);padding-top:4px;white-space:nowrap}.role-label b{color:var(--text)}
-.comp-note{margin-top:10px}
-.guild-name{font-size:14px}
 .weapon-chips{display:flex;flex-wrap:wrap;gap:6px 14px}
 .weapon-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.weapon-chip b{color:var(--text)}
-@media (max-width:720px){.role-row{grid-template-columns:1fr}}
 tr.pick-hidden{display:none}
 .lane-filter{font:500 12px var(--font-body);letter-spacing:0;text-transform:none;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;max-width:220px}
 .legend-slow{width:12px;height:12px;border-radius:50%;background:var(--series-1);box-shadow:0 0 0 2px var(--warn)}
@@ -460,7 +450,7 @@ tr.pick-hidden{display:none}
 .fm-mode{font-size:12px;color:var(--text-3);white-space:nowrap}
 @media (max-width:720px){.mode-bar{width:100%}.mode-seg{width:100%}.mode-seg .chip-btn{flex:1;padding:0 8px}.fm-mode{display:none}}
 .brawl-warn{margin:0 0 12px}
-.heal-ratio{margin-left:10px;font-size:12px}
+
 .lens-tag{margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;white-space:nowrap}
 .lens-count{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .lens-brawl{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
@@ -673,10 +663,10 @@ h1{font-weight:600;letter-spacing:-.03em}
 h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .legend{text-transform:none;letter-spacing:normal;font-weight:500;font-size:11.5px}
 .brand,.team-label,.kpi-label,.tab,th,.versus-table thead th,.grid-table th,.kind-tag,.ps-label,.label,
-.panel-inset figcaption,.enemy-attack>summary,.phase-part,.role-label,.conf,.finder-count{text-transform:none;letter-spacing:normal}
+.panel-inset figcaption,.enemy-attack>summary,.phase-part,.conf,.finder-count{text-transform:none;letter-spacing:normal}
 .brand{font-size:15px;font-weight:600;letter-spacing:-.01em}
 
-.team-label,.kpi-label,.ps-label,.label,th,.versus-table thead th,.grid-table th,.role-label{font-weight:500;font-size:12px;color:var(--text-3)}
+.team-label,.kpi-label,.ps-label,.label,th,.versus-table thead th,.grid-table th{font-weight:500;font-size:12px;color:var(--text-3)}
 .tab{font-weight:500;font-size:13.5px}
 .tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text)}
 /* the tabs as a bar of buttons: easy to spot under the fight header, the open one filled */
@@ -753,6 +743,43 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
   .tb-left{flex:1 1 0}
 }
 @media (max-width:520px){.tb-crumbs>a,.tb-crumbs>.tb-sep:first-of-type,.tb-brand{display:none}}
+/* --- Comps: each side, each guild (its roles, its weapons), every build seen and the gear changed */
+.comps-view{display:grid;gap:28px}
+.comp-side{display:grid;gap:14px}
+.comp-side-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+.comp-side-head h2{margin:0;font-size:18px}
+.guild-card{padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface);display:grid;gap:12px;min-width:0}
+.gc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.gc-head h3{margin:0 0 2px;font-size:16px;font-weight:600}
+.gc-head .dim{font-size:12.5px}
+.gc-ratio{flex:none;padding:3px 10px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--text-2)}
+.gc-bar{display:flex;gap:2px;height:6px;border-radius:999px;overflow:hidden}
+.gc-bar>span{display:block;min-width:4px}
+.gc-counts{display:flex;flex-wrap:wrap;gap:6px 14px}
+.gc-count{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2)}.gc-count b{color:var(--text)}
+.gc-summary{display:grid;gap:8px}
+.gc-weapons{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:start}
+.gc-role{padding-top:3px}
+/* the four roles, one color each, everywhere in the tab */
+.bd-role{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
+.bd-tank{background:#d9a441}.bd-support{background:#8f7ae6}.bd-heal{background:var(--good)}.bd-dps{background:#e0566a}
+.build-table td{vertical-align:middle}
+.build-table .bd-who{display:flex;align-items:center;gap:8px;min-width:170px}
+.build-table .bd-who .sub{display:block;font-size:11.5px;color:var(--text-3);white-space:nowrap}
+.bd-gear,.bd-skills{display:inline-flex;align-items:center;gap:4px}
+.bd-item{display:inline-flex;border-radius:6px;background:var(--surface-2)}
+.bd-item img,.bd-skill img{border-radius:6px}
+.bd-item.bd-empty{width:var(--s,34px);height:var(--s,34px);border:1px dashed var(--line);background:none}
+.bd-skill{position:relative;display:inline-flex}
+.bd-skill kbd{position:absolute;right:-3px;bottom:-3px;padding:0 3px;border-radius:3px;background:var(--bg);font:700 9px ui-monospace,Consolas,monospace;color:var(--text-2);line-height:13px}
+.bd-skill.bd-empty{width:28px;height:28px;border:1px dashed var(--line);border-radius:6px;background:var(--surface-2)}
+/* every row in sight: the table scrolls sideways only (a phone), never in a box of its own */
+.bd-scroll{overflow-x:auto}
+.bd-swap{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600;white-space:nowrap;cursor:help}
+.bd-swap.bd-swap-live{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.build-table td>.sub{display:block;font-size:11.5px;color:var(--text-3);white-space:nowrap}
+@media (max-width:720px){.gc-weapons{grid-template-columns:1fr}.guild-card{padding:12px}}
+
 /* --- phones (portrait and landscape): the page never wider than the screen (a wider page made the
    browser zoom everything out), wide tables scroll in their own box, no blur behind the sticky bars
    (heavy layers a phone redraws on every turn of the screen) */

@@ -40,6 +40,7 @@ function player(name: string, friendly: boolean, e: number) {
     friendly,
     recorder: null,
     seen: [0, 12_000, 30_000, 60_000],
+    gearLog: [],
   }
 }
 type P = ReturnType<typeof player>

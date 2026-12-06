@@ -48,7 +48,6 @@ export const CLIENT: Record<string, string> = {
   ' inimigo': ' enemy',
   gravador: 'recorder',
   gravadores: 'recorders',
-  'Ninguém deste lado no trecho.': 'No one from this side in this stretch.',
   'Nenhum jogador neste filtro.': 'No player in this filter.',
   'Ninguém com "{q}" aqui. A busca no topo filtra o relatório inteiro.':
     'No one matching "{q}" here. The search at the top filters the whole report.',
@@ -407,13 +406,6 @@ export const CLIENT: Record<string, string> = {
   '+{n} outro': '+{n} more',
   ' contra ': ' vs ',
   '" é ': '" is ',
-  'papel provável pela arma · passe o mouse numa arma para ver quem usou': 'likely role by weapon · hover a weapon to see who used it',
-  'Nossa comp ': 'Our comp ',
-  'As armas que cada guilda levou para a luta, pela arma vista em cada jogador. Passe o mouse numa arma para ver quem usou.':
-    'The weapons each guild brought to the fight, by the weapon seen on each player. Hover a weapon to see who used it.',
-  'Comps inimigas ': 'Enemy comps ',
-  'As armas dos inimigos que os gravadores viram. Quem não foi visto (ou só de longe, sem o equipamento) fica de fora ou aparece como "?".':
-    'The enemies’ weapons the recorders saw. Whoever was not seen (or only from afar, without their gear) is left out or shows as "?".',
 
   // fight style
   'Com contagem': 'With a count',
@@ -623,7 +615,6 @@ export const CLIENT: Record<string, string> = {
   'mediana do lado {p}': 'side median {p}',
   '1 cura : {n}': '1 healer : {n}',
   'sem cura': 'no healer',
-  'Proporção de curadores na guilda, pela arma.': 'Healers in the guild, by weapon.',
   '{n} curadores à vista · {d} morreram · {p} do dano do grupo foi neles':
     '{n} healers in view · {d} died · {p} of the group’s damage went into them',
   '1 alvo para cada {n} do grupo que bateu': '1 target for every {n} of the group who hit',
@@ -786,6 +777,22 @@ export const CLIENT: Record<string, string> = {
   parelho: 'even',
   'vantagem: {side} (+{p}%)': 'edge: {side} (+{p}%)',
   'Cura devolvida': 'Healing returned',
+  'Mão secundária': 'Off hand',
+  Peitoral: 'Chest',
+  Montaria: 'Mount',
+  vazio: 'empty',
+  'antes da luta': 'before the fight',
+  'depois da luta': 'after the fight',
+  'durante a luta': 'during the fight',
+  'build não vista (passou longe dos gravadores)': 'build not seen (stayed away from the recorders)',
+  'trocou 1 item': 'changed 1 item',
+  'trocou {n} itens': 'changed {n} items',
+  '{n} de {of} builds vistas': '{n} of {of} builds seen',
+  'trocou equipamento': 'changed gear',
+  'trocaram equipamento': 'changed gear',
+  'Arma · mão sec. · capacete · peitoral · botas · capa': 'Weapon · off hand · head · chest · shoes · cape',
+  'Poção · comida · bolsa · montaria': 'Potion · food · bag · mount',
+  'Outras guildas ({n})': 'Other guilds ({n})',
   '% do dano tomado': '% of damage taken',
   '% da cura': '% of healing',
   '% do combate deles': '% of their combat',

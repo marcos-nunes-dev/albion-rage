@@ -41,6 +41,8 @@ export interface Player {
   recorder: number | null
   /** Server ticks at which some recorder saw anything about this player (sorted). */
   seen: number[]
+  /** Every gear the game sent for them, in time order (item indices per slot; a dead player's all-zero update left out). */
+  gearLog: { t: number; equipment: number[] }[]
 }
 
 export type Entity = { kind: 'player'; player: Player } | { kind: 'mob'; mobType: number }
@@ -187,7 +189,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const casts: Cast[] = []
   const pushes: Push[] = []
   const marks: Mark[] = []
-  const pendingGear = new Map<number, { equipment: number[]; loadout: number[] | null }>()
+  const pendingGear = new Map<number, { t: number; equipment: number[]; loadout: number[] | null }>()
   const boosts = new Map<string, CooldownBoost[]>()
   const addBoost = (name: string, boost: CooldownBoost) => {
     const list = boosts.get(name) ?? []
@@ -214,6 +216,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         friendly: false,
         recorder: null,
         seen: [],
+        gearLog: [],
       }
       players.set(name, p)
     }
@@ -222,7 +225,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
 
   // every set of gear each player showed, for the one they fought with (fightingGear)
   const gearSeen = new Map<string, { equipment: number[]; loadout: number[] | null }[]>()
-  const setGear = (p: Player, equipment: number[], loadout: number[] | null, remember = true) => {
+  const setGear = (p: Player, equipment: number[], loadout: number[] | null, remember = true, t: number | null = null) => {
+    if (t != null && equipment.some((i) => i > 0)) p.gearLog.push({ t, equipment })
     if (remember && (equipment[0] ?? 0) > 0) {
       const list = gearSeen.get(p.name) ?? []
       list.push({ equipment, loadout })
@@ -288,15 +292,15 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         p.guid = e.guid ?? p.guid
         p.guild = e.guild
         p.alliance = e.alliance
-        setGear(p, e.equipment, e.loadout)
+        setGear(p, e.equipment, e.loadout, true, e.t)
         entities.set(e.objectId, { kind: 'player', player: p })
         p.seen.push(e.t)
         break
       }
       case 'equipment': {
         const entity = entities.get(e.objectId)
-        if (entity?.kind === 'player') setGear(entity.player, e.equipment, e.loadout)
-        else pendingGear.set(e.objectId, { equipment: e.equipment, loadout: e.loadout })
+        if (entity?.kind === 'player') setGear(entity.player, e.equipment, e.loadout, true, e.t)
+        else pendingGear.set(e.objectId, { t: e.t, equipment: e.equipment, loadout: e.loadout })
         break
       }
       case 'mob':
@@ -428,7 +432,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   battle.recorders.forEach((r, i) => {
     const p = player(r.name)
     const gear = r.objectId != null ? pendingGear.get(r.objectId) : undefined
-    if (gear) setGear(p, gear.equipment, gear.loadout)
+    if (gear) setGear(p, gear.equipment, gear.loadout, true, gear.t)
     for (const e of battle.own.get(i) ?? []) {
       if (e.type !== 'selfCast') continue
       if (!((p.loadout[e.slot] ?? -1) > 0)) p.loadout[e.slot] = e.spell

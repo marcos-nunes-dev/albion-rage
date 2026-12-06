@@ -164,6 +164,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     locale: LOCALE[lang],
     timeZone: ZONES[lang],
     i18n: clientTexts(),
+    itemNames: report.itemNames ?? {},
     battles: fights.map((b, bi) => ({
       id: bi,
       key: b.key,
@@ -191,6 +192,9 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
         role: p.attackRole ?? p.defenseRole ?? null,
         key: searchKey(p.name),
         metrics: p.metrics,
+        // the whole build and the gear changed in the map (the Comps tab)
+        build: p.gear ?? null,
+        swaps: p.swaps ?? [],
       })),
       series: b.series ?? null,
       // each of our players over the fight (breakdown.ts) and when the sides were fighting
@@ -1604,13 +1608,16 @@ function prepare(report: BattleReport, options: { lang?: Lang; names?: ReportNam
   const out = localize(lang, report)
   spellNames = englishSpells(report.spellNames ?? {}, options.names?.spells)
   const items = options.names?.items
-  if (items)
+  let itemNames = report.itemNames
+  if (items) {
     for (const b of out.battles)
       for (const p of b.players) {
         const english = p.weaponId ? englishItem(p.weaponId, items) : null
         if (english) p.weapon = english
       }
-  return { ...out, spellNames }
+    itemNames = Object.fromEntries(Object.entries(report.itemNames ?? {}).map(([id, pt]) => [id, englishItem(id, items) ?? pt]))
+  }
+  return { ...out, spellNames, ...(itemNames ? { itemNames } : {}) }
 }
 
 /** The English name of each spell the report names (child spells take their parent's: X_EFFECT → X). */

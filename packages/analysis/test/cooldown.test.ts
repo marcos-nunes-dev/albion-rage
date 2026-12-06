@@ -27,6 +27,7 @@ function setup(recorder: boolean, updates: { t: number; slot: number; end: numbe
     friendly: true,
     recorder: recorder ? 0 : null,
     seen: Array.from({ length: 100 }, (_, i) => i * 1000),
+    gearLog: [],
   }
   const cast = { t: 10_000, kind: 'spell', spell: E, seq: 3, spellInfo: spell(E) } as unknown as Cast
   const world = {

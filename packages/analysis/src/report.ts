@@ -44,6 +44,8 @@ export interface BattleReport {
   battles: BattleSummary[]
   /** Display name (PT-BR) of every spell named in the report. Absent in older reports. */
   spellNames?: Record<string, string>
+  /** Display name (PT-BR, with tier.enchant) of every item in the players' gear and swaps. Absent in older reports. */
+  itemNames?: Record<string, string>
   /**
    * Set when more than one side recorded the fight: each recorded side gets its own report from all the
    * recordings, "ours" being that side. Absent when only one side recorded (the usual case).
@@ -136,9 +138,28 @@ export interface PlayerReport {
   weaponRole?: WeaponRole
   /** Spell unique name per key (Q, W, E, R chest, D head, F shoes, 1 potion, 2 food), as seen. Absent in older reports. */
   loadout?: Record<string, string>
+  /** The gear they fought with, item unique name per slot (only the slots seen). Absent in older reports. */
+  gear?: Partial<Record<GearSlot, string>>
+  /** Gear changed while in the map (weapon, off hand, armor, cape), in time order. Absent in older reports. */
+  swaps?: GearSwap[]
   attackRole: string | null
   defenseRole: string | null
   metrics: PlayerMetrics
+}
+
+/** The equipment slots, in the game's order. */
+export const GEAR_SLOTS = ['main', 'off', 'head', 'chest', 'shoes', 'bag', 'cape', 'mount', 'potion', 'food'] as const
+export type GearSlot = (typeof GEAR_SLOTS)[number]
+/** The slots whose change is a swap worth showing (a new potion stack or a mount is not). */
+const SWAP_SLOTS: GearSlot[] = ['main', 'off', 'head', 'chest', 'shoes', 'cape']
+
+export interface GearSwap {
+  /** ms from the battle's start (negative: before it, in the same stay in the map). */
+  offsetMs: number
+  slot: GearSlot
+  /** Item unique names; null = the slot was empty. */
+  from: string | null
+  to: string | null
 }
 
 export interface EngagementReport {
@@ -458,6 +479,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
       comp: comp.name,
       battles: summaries,
       spellNames: spellNamesOf(summaries, gd),
+      itemNames: itemNamesOf(summaries, gd),
     },
     worlds,
     evaluations,
@@ -511,6 +533,24 @@ function enemyAttackReport(a: EnemyAttack, start: number, gd: GameData): NonNull
   }
 }
 
+/** The display names of the items in the players' gear and swaps. */
+function itemNamesOf(summaries: BattleSummary[], gd: GameData): Record<string, string> {
+  const names: Record<string, string> = {}
+  const add = (id: string | null | undefined) => {
+    if (!id || id in names) return
+    names[id] = gd.itemLabel({ index: -1, uniqueName: id, name: id, base: id.replace(/^T\d_/, '').replace(/@\d$/, '') })
+  }
+  for (const b of summaries)
+    for (const p of b.players) {
+      for (const id of Object.values(p.gear ?? {})) add(id)
+      for (const x of p.swaps ?? []) {
+        add(x.from)
+        add(x.to)
+      }
+    }
+  return names
+}
+
 /** The display names of the spells the report mentions (every `spell` field, at any depth). */
 function spellNamesOf(value: unknown, gd: GameData): Record<string, string> {
   const names: Record<string, string> = {}
@@ -521,6 +561,10 @@ function spellNamesOf(value: unknown, gd: GameData): Record<string, string> {
         if (k === 'spell' && typeof x === 'string' && !(x in names)) {
           const label = gd.spellLabel(x)
           if (label !== x) names[x] = label
+        } else if (k === 'loadout' && x && typeof x === 'object') {
+          // the skills each player picked (the comps show them)
+          for (const id of Object.values(x))
+            if (typeof id === 'string' && !(id in names) && gd.spellLabel(id) !== id) names[id] = gd.spellLabel(id)
         } else visit(x)
       }
   }
@@ -583,7 +627,7 @@ function summarize(
     (p.friendly && group?.has(p.name) === true)
   const players = [...world.players.values()]
     .filter((p) => (p.seen.length > 0 || p.recorder != null || inScore(p)) && stays(p))
-    .map((p) => playerReport(p, metrics.get(p.name), gd))
+    .map((p) => playerReport(p, metrics.get(p.name), gd, battle))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
   return {
@@ -838,7 +882,12 @@ const SLOT_KEYS: [keyof typeof SLOTS, string][] = [
   ['food', '2'],
 ]
 
-function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameData): PlayerReport {
+function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameData, battle: World['battle']): PlayerReport {
+  const gear: Partial<Record<GearSlot, string>> = {}
+  GEAR_SLOTS.forEach((slot, i) => {
+    const item = p.equipment[i]
+    if (item && !item.guessed) gear[slot] = item.uniqueName
+  })
   const loadout: Record<string, string> = {}
   for (const [slot, key] of SLOT_KEYS) {
     const index = p.loadout[SLOTS[slot]]
@@ -854,10 +903,34 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     weaponId: p.equipment[0]?.uniqueName || null,
     weaponRole: weaponRole(p.equipment[0]?.base),
     loadout,
+    gear,
+    swaps: swapsOf(p, gd, battle),
     attackRole: p.attackRole?.label ?? null,
     defenseRole: p.defenseRole?.label ?? null,
     metrics: metrics as PlayerMetrics,
   }
+}
+
+/**
+ * The gear a player changed while in the map: each update of theirs against the one before, on the
+ * slots that matter in a fight. The stay only (a fight cut from a longer stay keeps its own window).
+ */
+function swapsOf(p: Player, gd: GameData, battle: World['battle']): GearSwap[] {
+  const log = [...p.gearLog].sort((a, b) => a.t - b.t)
+  const out: GearSwap[] = []
+  const name = (i: number | undefined) => (i && i > 0 ? (gd.item(i)?.uniqueName ?? null) : null)
+  for (let k = 1; k < log.length; k++) {
+    const before = log[k - 1] as (typeof log)[number]
+    const now = log[k] as (typeof log)[number]
+    if (now.t < battle.start || now.t > battle.end) continue
+    for (const slot of SWAP_SLOTS) {
+      const i = GEAR_SLOTS.indexOf(slot)
+      const from = name(before.equipment[i]),
+        to = name(now.equipment[i])
+      if (from !== to) out.push({ offsetMs: Math.round(now.t - battle.start), slot, from, to })
+    }
+  }
+  return out
 }
 
 function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number) => string, gd: GameData): PhaseReport {

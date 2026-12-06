@@ -2099,33 +2099,98 @@ export const CLIENT_JS = String.raw`
   const ptRole = (v) => ROLE_PT[v] || v;
   const ROLES = (data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano']).map(ptRole);
   const roleOf = (p) => ptRole(p.weaponRole || 'Dano');
-  function composition(list) {
-    if (!list.length) return ('<p class="dim">' + L('Ninguém deste lado no trecho.') + '</p>');
+  // --- Comps: each guild in detail, every build seen (weapon to food, the skills picked) and the gear
+  // changed in the map (before, during or after the fight)
+  const BUILD_SLOTS = ['main', 'off', 'head', 'chest', 'shoes', 'cape'];
+  const SLOT_LABEL = { main: L('Arma'), off: L('Mão secundária'), head: L('Capacete'), chest: L('Peitoral'), shoes: L('Botas'), cape: L('Capa'), bag: L('Bolsa'), mount: L('Montaria'), potion: L('Poção'), food: L('Comida') };
+  const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F'];
+  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps' };
+  const itemName = (id) => (id && data.itemNames && data.itemNames[id]) || id || '';
+  const itemIcon = (id, size, slot) => id
+    ? '<span class="bd-item" data-tip="' + h((slot ? SLOT_LABEL[slot] + ': ' : '') + itemName(id)) + '">' + img('item', id, size) + '</span>'
+    : '<span class="bd-item bd-empty" style="--s:' + size + 'px" data-tip="' + h(slot ? SLOT_LABEL[slot] + ': ' + L('vazio') : '') + '"></span>';
+  // a swap's moment against the fight: before it, in it, or after it
+  const swapWhen = (battle, sec) => {
+    const f = battle.fight || [];
+    if (!f.length) return '';
+    if (sec < f[0][0]) return L('antes da luta');
+    if (sec > f[f.length - 1][1]) return L('depois da luta');
+    return L('durante a luta');
+  };
+  const swapLine = (battle, x) => {
+    const sec = x.offsetMs / 1000;
+    const at = Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
+    return at + ' · ' + swapWhen(battle, sec) + ' · ' + SLOT_LABEL[x.slot] + ': ' + (x.from ? itemName(x.from) : L('vazio')) + ' → ' + (x.to ? itemName(x.to) : L('vazio'));
+  };
+  function buildRow(battle, p) {
+    const b = p.build || {};
+    const seen = BUILD_SLOTS.some((k) => b[k]);
+    const loadout = ((battle.gear || {})[p.name] || {}).loadout || {};
+    const role = roleOf(p);
+    const attrs = p.key ? ' data-player="' + h(p.key) + '"' : '';
+    const who = '<td class="bd-who"><span class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '" data-tip="' + h(L(role)) + '"></span><span><b>' + h(p.name) + '</b>'
+      + (p.weapon ? '<span class="sub">' + h(p.weapon) + '</span>' : '') + '</span></td>';
+    if (!seen && !p.weaponId) return '<tr' + attrs + '>' + who + '<td colspan="4" class="dim">' + L('build não vista (passou longe dos gravadores)') + '</td></tr>';
+    const gear = '<td><span class="bd-gear">' + BUILD_SLOTS.map((k) => itemIcon(k === 'main' ? (b.main || p.weaponId) : b[k], 34, k)).join('') + '</span></td>';
+    const skills = '<td><span class="bd-skills">' + SKILL_KEYS.map((k) => (loadout[k]
+      ? '<span class="bd-skill" data-tip="' + h(k + ' · ' + spell(loadout[k])) + '">' + img('spell', loadout[k], 28) + '<kbd>' + k + '</kbd></span>'
+      : '<span class="bd-skill bd-empty"><kbd>' + k + '</kbd></span>')).join('') + '</span></td>';
+    // potion and food come as the skills of keys 1 and 2 (their item slots arrive empty), bag and mount as items
+    const consumable = (key, slot) => (loadout[key]
+      ? '<span class="bd-skill" data-tip="' + h(SLOT_LABEL[slot] + ': ' + spell(loadout[key])) + '">' + img('spell', loadout[key], 28) + '</span>'
+      : '<span class="bd-skill bd-empty" data-tip="' + h(SLOT_LABEL[slot] + ': ' + L('não vista')) + '"></span>');
+    const consum = '<td><span class="bd-gear">' + consumable('1', 'potion') + consumable('2', 'food') + itemIcon(b.bag, 28, 'bag') + itemIcon(b.mount, 28, 'mount') + '</span></td>';
+    const swaps = p.swaps || [];
+    const when = [...new Set(swaps.map((x) => swapWhen(battle, x.offsetMs / 1000)).filter(Boolean))];
+    const swapCell = '<td>' + (swaps.length
+      ? '<span class="bd-swap' + (when.includes(L('durante a luta')) ? ' bd-swap-live' : '') + '" data-tip="' + h(swaps.map((x) => swapLine(battle, x)).join('\n')) + '">⇄ '
+        + (swaps.length === 1 ? L('trocou 1 item') : L('trocou {n} itens', { n: swaps.length })) + '</span><span class="sub">' + h(when.join(', ')) + '</span>'
+      : '<span class="dim">—</span>') + '</td>';
+    return '<tr' + attrs + '>' + who + gear + skills + consum + swapCell + '</tr>';
+  }
+  const roleChip = (role, n) => '<span class="gc-count"><i class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '"></i>' + h(L(role)) + ' <b>' + n + '</b></span>';
+  // one guild: its size, its roles (a bar), the weapons by role, then every member's build
+  function guildCard(battle, name, members, alliance) {
+    const byRole = ROLES.map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
+    const bar = '<div class="gc-bar">' + byRole.map((r) => '<span class="bd-' + (ROLE_CLASS[r[0]] || 'dps') + '" style="flex:' + r[1].length + '" data-tip="' + h(L(r[0]) + ': ' + r[1].length) + '"></span>').join('') + '</div>';
+    const healers = (byRole.find((r) => r[0] === 'Cura') || [null, []])[1].length;
+    const ratio = members.length >= 5 ? '<span class="gc-ratio">' + (healers ? L('1 cura : {n}', { n: Math.round(members.length / healers) }) : L('sem cura')) + '</span>' : '';
+    const weapons = byRole.map((r) => {
+      const ws = new Map();
+      for (const p of r[1]) {
+        const label = (p.weapon || L('arma não vista')).replace(/ \d\.\d$/, '');
+        const w = ws.get(label) || { n: 0, id: p.weaponId, who: [] };
+        w.n++; w.who.push(p.name); ws.set(label, w);
+      }
+      return '<div class="gc-weapons"><span class="gc-role">' + roleChip(r[0], r[1].length) + '</span><div class="weapon-chips">' + [...ws].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+        .map((x) => '<span class="weapon-chip" data-tip="' + h(x[1].who.join(', ')) + '">' + (x[1].id ? img('item', x[1].id, 24) : '') + '<span>' + h(x[0]) + '</span>' + (x[1].n > 1 ? '<b>×' + x[1].n + '</b>' : '') + '</span>').join('') + '</div></div>';
+    }).join('');
+    const sorted = byRole.flatMap((r) => r[1].slice().sort((a, b) => (a.weapon || '~').localeCompare(b.weapon || '~') || a.name.localeCompare(b.name)));
+    const swapped = members.filter((p) => (p.swaps || []).length).length;
+    const seenBuilds = members.filter((p) => p.build && BUILD_SLOTS.some((k) => p.build[k])).length;
+    const head = '<div class="gc-head"><div><h3>' + h(name) + '</h3><span class="dim">' + (alliance ? h(alliance) + ' · ' : '') + plural(members.length, L('jogador'), L('jogadores'))
+      + ' · ' + L('{n} de {of} builds vistas', { n: seenBuilds, of: members.length }) + (swapped ? ' · ' + plural(swapped, L('trocou equipamento'), L('trocaram equipamento')) : '') + '</span></div>' + ratio + '</div>';
+    return '<section class="guild-card">' + head + bar + '<div class="gc-summary">' + weapons + '</div>'
+      + '<div class="bd-scroll"><table class="grid-table compact build-table"><thead><tr><th>' + L('Jogador') + '</th><th>' + L('Arma · mão sec. · capacete · peitoral · botas · capa') + '</th><th>Skills</th><th>' + L('Poção · comida · bolsa · montaria') + '</th><th>' + L('Trocas') + '</th></tr></thead><tbody>'
+      + sorted.map((p) => buildRow(battle, p)).join('') + '</tbody></table></div></section>';
+  }
+  function sideComps(battle, list, title) {
+    if (!list.length) return '';
     const guilds = new Map();
     for (const p of list) { const g = p.guild || L('(sem guilda)'); guilds.set(g, (guilds.get(g) || []).concat([p])); }
-    const chips = (members) => {
-      const weapons = new Map();
-      for (const p of members) {
-        const name = (p.weapon || L('arma não vista')).replace(/ \d\.\d$/, '');
-        const w = weapons.get(name) || { n: 0, id: p.weaponId, who: [] };
-        w.n++; w.who.push(p.name); weapons.set(name, w);
-      }
-      return [...weapons].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).map((x) => '<span class="weapon-chip" title="' + h(x[1].who.join(', ')) + '">'
-        + (x[1].id ? img('item', x[1].id, 24) : '') + '<span>' + h(x[0]) + '</span>' + (x[1].n > 1 ? '<b>×' + x[1].n + '</b>' : '') + '</span>').join('');
-    };
-    return '<div class="guild-comps">' + [...guilds].sort((a, b) => b[1].length - a[1].length).map((g) => {
-      const roles = ROLES.map((role) => [role, g[1].filter((p) => roleOf(p) === role)]).filter((r) => r[1].length)
-        .map((r) => '<div class="role-row"><span class="role-label">' + h(L(r[0])) + ' <b>' + r[1].length + '</b></span><div class="weapon-chips">' + chips(r[1]) + '</div></div>').join('');
-      // the heal ratio a ZvZ caller reads first: one healer for every N of the guild
-      const healers = g[1].filter((p) => roleOf(p) === 'Cura').length;
-      const ratio = g[1].length >= 5 ? '<span class="dim heal-ratio" title="' + L('Proporção de curadores na guilda, pela arma.') + '">' + (healers ? L('1 cura : {n}', { n: Math.round(g[1].length / healers) }) : L('sem cura')) + '</span>' : '';
-      return '<div class="guild-comp"><div class="guild-name"><b>' + h(g[0]) + '</b> <span class="dim">' + g[1].length + '</span>' + ratio + '</div><div class="roles">' + roles + '</div></div>';
-    }).join('') + ('</div><p class="hint comp-note">' + L('papel provável pela arma · passe o mouse numa arma para ver quem usou') + '</p>');
+    // the big ones first; guilds of one or two among many: together at the end
+    const all = [...guilds].sort((a, b) => b[1].length - a[1].length);
+    const big = all.filter((g) => g[1].length >= 3 || all.length <= 3), small = all.filter((g) => !big.includes(g));
+    const byRole = ROLES.map((role) => [role, list.filter((p) => roleOf(p) === role).length]).filter((r) => r[1]);
+    return '<div class="comp-side"><div class="comp-side-head"><h2>' + h(title) + ' <span class="dim">' + list.length + '</span></h2><div class="gc-counts">'
+      + byRole.map((r) => roleChip(r[0], r[1])).join('') + '</div></div>'
+      + big.map((g) => guildCard(battle, g[0], g[1], (g[1][0] || {}).alliance || '')).join('')
+      + (small.length ? guildCard(battle, L('Outras guildas ({n})', { n: small.length }), small.flatMap((g) => g[1]), '') : '')
+      + '</div>';
   }
   function compsView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
-    return ('<div class="comps-grid"><div class="panel"><div class="panel-head"><h2>' + L('Nossa comp ') + '<span class="dim">') + ours.length + '</span>' + tip(L('As armas que cada guilda levou para a luta, pela arma vista em cada jogador. Passe o mouse numa arma para ver quem usou.')) + '</h2></div>' + composition(ours) + '</div>'
-      + ('<div class="panel"><div class="panel-head"><h2>' + L('Comps inimigas ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('As armas dos inimigos que os gravadores viram. Quem não foi visto (ou só de longe, sem o equipamento) fica de fora ou aparece como "?".')) + '</h2></div>' + composition(theirs) + '</div></div>';
+    return '<div class="comps-view">' + sideComps(battle, ours, L('Nosso lado')) + sideComps(battle, theirs, L('Outro lado')) + '</div>';
   }
 
   // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
