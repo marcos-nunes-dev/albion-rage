@@ -31,7 +31,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-05.53'
+export const ANALYSIS_VERSION = '2026-12-05.54'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -572,15 +572,17 @@ function summarize(
   const activeByGuild = new Map<string, number>()
   for (const p of world.players.values())
     if (p.guild && active.has(p.name)) activeByGuild.set(p.guild, (activeByGuild.get(p.guild) ?? 0) + 1)
+  // in the score (falls): a death of ours known only from its message (never seen, no hit) was in the
+  // header and not in the players' table
+  const inScore = (p: Player) => (metrics.get(p.name)?.deaths ?? 0) + (metrics.get(p.name)?.kills ?? 0) > 0
   const stays = (p: Player) =>
     p.recorder != null ||
     active.has(p.name) ||
-    // in the score (falls): a death of ours with no hit seen was in the header but not in the players' table
-    (metrics.get(p.name)?.deaths ?? 0) + (metrics.get(p.name)?.kills ?? 0) > 0 ||
+    inScore(p) ||
     (p.guild !== '' && (activeByGuild.get(p.guild) ?? 0) >= FIGHTING_GUILD) ||
     (p.friendly && group?.has(p.name) === true)
   const players = [...world.players.values()]
-    .filter((p) => (p.seen.length > 0 || p.recorder != null) && stays(p))
+    .filter((p) => (p.seen.length > 0 || p.recorder != null || inScore(p)) && stays(p))
     .map((p) => playerReport(p, metrics.get(p.name), gd))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
