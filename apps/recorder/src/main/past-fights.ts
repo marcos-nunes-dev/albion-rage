@@ -222,14 +222,30 @@ async function fightsOfRun(run: string, files: string[], gd: GameData, cache: ty
     .join('|')
   const hit = cache.get(run)
   if (hit?.key === key) return hit.fights
-  const segments: RecordingSegment[] = []
-  for (const file of files) {
-    const seg = await readSegmentFile(file, gd)
-    if (seg) segments.push(seg)
-  }
-  const fights = segments.length ? findFights(segments, files) : []
+  const { segments, read } = await readRun(files, (file) => readSegmentFile(file, gd))
+  const fights = segments.length ? findFights(segments, read) : []
   cache.set(run, { key, fights })
   return fights
+}
+
+/**
+ * A run's segments, each with its own file: an unreadable one (the opening, a day long when the app sat
+ * outside any map) is left out of both lists, or every fight after it pointed at the file before its own
+ * and sent nothing (2026-12-05).
+ */
+export async function readRun(
+  files: string[],
+  read: (file: string) => Promise<RecordingSegment | null>,
+): Promise<{ segments: RecordingSegment[]; read: string[] }> {
+  const segments: RecordingSegment[] = []
+  const ok: string[] = []
+  for (const file of files) {
+    const seg = await read(file)
+    if (!seg) continue
+    segments.push(seg)
+    ok.push(file)
+  }
+  return { segments, read: ok }
 }
 
 /** One whole segment file of this PC, or null when it cannot be read. */

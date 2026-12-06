@@ -1,6 +1,6 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { describe, expect, it } from 'vitest'
-import { fightState, findFights, partOf } from '../src/main/past-fights'
+import { fightState, findFights, partOf, readRun } from '../src/main/past-fights'
 import type { PendingUpload } from '../src/main/uploads'
 
 const S = 1000
@@ -82,6 +82,27 @@ describe('fights found in a recording', () => {
     // the margin stays inside each fight's own map
     expect(fights[0]?.to).toBe(116 * S)
     expect(fights[1]?.from).toBe(120 * S)
+  })
+})
+
+describe("a run's files", () => {
+  it('an unreadable file (the opening, idle for a day) leaves every fight on its own file', async () => {
+    const fight = [
+      ...people,
+      ...exchange(100),
+      died(110 * S, 'Foe1', 'RIVAIS', 'Rec', 'SLICED'),
+      died(111 * S, 'Foe2', 'RIVAIS', 'Ally1', 'SLICED'),
+    ]
+    const disk: Record<string, RecordingSegment | null> = {
+      'run.1-sem-mapa.ndjson.gz': null,
+      'run.2-3309.ndjson.gz': seg('3309', 0, 60 * S, people),
+      'run.3-2358.ndjson.gz': seg('2358', 60 * S, 200 * S, fight),
+    }
+    const { segments, read } = await readRun(Object.keys(disk), async (f) => disk[f] ?? null)
+    const [found, ...rest] = findFights(segments, read)
+    expect(rest).toHaveLength(0)
+    expect(found?.cluster).toBe('2358')
+    expect(found?.files).toEqual(['run.3-2358.ndjson.gz'])
   })
 })
 
