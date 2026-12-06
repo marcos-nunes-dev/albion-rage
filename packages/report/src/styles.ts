@@ -396,8 +396,6 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
 .skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
 .skill-line{margin:2px 0}
-.weapon-chips{display:flex;flex-wrap:wrap;gap:6px 14px}
-.weapon-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}.weapon-chip b{color:var(--text)}
 tr.pick-hidden{display:none}
 .lane-filter{font:500 12px var(--font-body);letter-spacing:0;text-transform:none;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:3px 8px;max-width:220px}
 .legend-slow{width:12px;height:12px;border-radius:50%;background:var(--series-1);box-shadow:0 0 0 2px var(--warn)}
@@ -762,9 +760,15 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .gc-ratio{flex:none;padding:3px 10px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--text-2)}
 .gc-counts{display:flex;flex-wrap:wrap;gap:6px 14px}
 .gc-count{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2)}.gc-count b{color:var(--text)}
-.gc-summary{display:grid;gap:8px}
-.gc-weapons{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:start}
-.gc-role{padding-top:3px}
+.gc-summary{display:flex;flex-wrap:wrap;gap:8px}
+.gc-role-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);cursor:pointer;transition:border-color .15s,background .15s}
+.gc-role-btn:hover{border-color:var(--text-3)}
+.gc-role-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gc-role-btn[aria-pressed="true"]{border-color:var(--text);background:var(--surface)}
+.gc-icons{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.gc-weapon{display:inline-flex;align-items:center;gap:2px}.gc-weapon b{font-size:12px;color:var(--text)}
+.gc-clear{display:none;margin-left:2px;width:18px;height:18px;border-radius:50%;background:var(--text);color:var(--bg);font:700 13px/18px var(--font-body);text-align:center}
+.gc-role-btn[aria-pressed="true"] .gc-clear{display:inline-block}
 /* the four roles, one color each, everywhere in the tab */
 .bd-role{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
 .bd-tank{background:#d9a441}.bd-support{background:#8f7ae6}.bd-heal{background:var(--good)}.bd-dps{background:#e0566a}
@@ -783,7 +787,7 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .bd-swap{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600;white-space:nowrap;cursor:help}
 .bd-swap.bd-swap-live{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .build-table td>.sub{display:block;font-size:11.5px;color:var(--text-3);white-space:nowrap}
-@media (max-width:720px){.gc-weapons{grid-template-columns:1fr}.guild-card{padding:12px}}
+@media (max-width:720px){.guild-card{padding:12px}}
 
 /* --- phones (portrait and landscape): the page never wider than the screen (a wider page made the
    browser zoom everything out), wide tables scroll in their own box, no blur behind the sticky bars

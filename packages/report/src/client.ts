@@ -2126,7 +2126,7 @@ export const CLIENT_JS = String.raw`
     const seen = BUILD_SLOTS.some((k) => b[k]);
     const loadout = ((battle.gear || {})[p.name] || {}).loadout || {};
     const role = roleOf(p);
-    const attrs = (p.key ? ' data-player="' + h(p.key) + '"' : '') + ' data-comp-name="' + h(norm(p.name)) + '" data-comp-guild="' + h((p.friendly ? 'o|' : 't|') + (p.guild || '')) + '"';
+    const attrs = (p.key ? ' data-player="' + h(p.key) + '"' : '') + ' data-comp-role="' + h(roleOf(p)) + '" data-comp-name="' + h(norm(p.name)) + '" data-comp-guild="' + h((p.friendly ? 'o|' : 't|') + (p.guild || '')) + '"';
     const who = '<td class="bd-who"><span class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '" data-tip="' + h(L(role)) + '"></span><span><b>' + h(p.name) + '</b>'
       + (p.weapon ? '<span class="sub">' + h(p.weapon) + '</span>' : '') + '</span></td>';
     if (!seen && !p.weaponId) return '<tr' + attrs + '>' + who + '<td colspan="4" class="dim">' + L('build não vista (passou longe dos gravadores)') + '</td></tr>';
@@ -2160,15 +2160,18 @@ export const CLIENT_JS = String.raw`
         const w = ws.get(label) || { n: 0, id: p.weaponId, who: [] };
         w.n++; w.who.push(p.name); ws.set(label, w);
       }
-      return '<div class="gc-weapons"><span class="gc-role">' + roleChip(r[0], r[1].length) + '</span><div class="weapon-chips">' + [...ws].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
-        .map((x) => '<span class="weapon-chip" data-tip="' + h(x[1].who.join(', ')) + '">' + (x[1].id ? img('item', x[1].id, 24) : '') + '<span>' + h(x[0]) + '</span>' + (x[1].n > 1 ? '<b>×' + x[1].n + '</b>' : '') + '</span>').join('') + '</div></div>';
+      // one block per role, side by side: its weapons as icons (the name on hover); a click shows only them below
+      return '<button type="button" class="gc-role-btn" data-comp-role="' + h(r[0]) + '" aria-pressed="false">' + roleChip(r[0], r[1].length)
+        + '<span class="gc-icons">' + [...ws].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
+          .map((x) => '<span class="gc-weapon" data-tip="' + h(x[0] + ' · ' + x[1].who.join(', ')) + '">' + (x[1].id ? img('item', x[1].id, 28) : '<span class="bd-item bd-empty" style="--s:28px"></span>') + (x[1].n > 1 ? '<b>×' + x[1].n + '</b>' : '') + '</span>').join('')
+        + '</span><span class="gc-clear" aria-label="' + L('Tirar o filtro') + '">×</span></button>';
     }).join('');
     const sorted = byRole.flatMap((r) => r[1].slice().sort((a, b) => (a.weapon || '~').localeCompare(b.weapon || '~') || a.name.localeCompare(b.name)));
     const swapped = members.filter((p) => (p.swaps || []).length).length;
     const seenBuilds = members.filter((p) => p.build && BUILD_SLOTS.some((k) => p.build[k])).length;
     const head = '<div class="gc-head"><div><h3>' + h(name) + '</h3><span class="dim">' + (alliance ? h(alliance) + ' · ' : '') + plural(members.length, L('jogador'), L('jogadores'))
       + ' · ' + L('{n} de {of} builds vistas', { n: seenBuilds, of: members.length }) + (swapped ? ' · ' + plural(swapped, L('trocou equipamento'), L('trocaram equipamento')) : '') + '</span></div>' + ratio + '</div>';
-    return '<section class="guild-card">' + head + '<div class="gc-summary">' + weapons + '</div>'
+    return '<section class="guild-card" data-comp-card="' + h(name) + '">' + head + '<div class="gc-summary">' + weapons + '</div>'
       + '<div class="bd-scroll"><table class="grid-table compact build-table"><thead><tr><th>' + L('Jogador') + '</th><th>' + L('Arma · mão sec. · capacete · peitoral · botas · capa') + '</th><th>Skills</th><th>' + L('Poção · comida · bolsa · montaria') + '</th><th>' + L('Trocas') + '</th></tr></thead><tbody>'
       + sorted.map((p) => buildRow(battle, p)).join('') + '</tbody></table></div></section>';
   }
@@ -2185,7 +2188,7 @@ export const CLIENT_JS = String.raw`
       + '</div>';
   }
   // the tab's own filter (a player's name, a guild): kept while the page lives, applied after each draw
-  const compFilter = { q: '', guild: '' };
+  const compFilter = { q: '', guild: '', roles: new Map() };
   function compsView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const guildsOf = (list, side) => [...new Set(list.map((p) => p.guild || ''))].map((g) => [side + '|' + g, g || L('(sem guilda)'), list.filter((p) => (p.guild || '') === g).length])
@@ -2203,9 +2206,11 @@ export const CLIENT_JS = String.raw`
     let shown = 0, total = 0;
     for (const card of root.querySelectorAll('.guild-card')) {
       let any = false;
+      const role = compFilter.roles.get(card.dataset.compCard) || '';
+      for (const b of card.querySelectorAll('.gc-role-btn')) b.setAttribute('aria-pressed', String(b.dataset.compRole === role));
       for (const tr of card.querySelectorAll('tr[data-comp-name]')) {
         total++;
-        const ok = (!q || tr.dataset.compName.includes(q)) && (!g || tr.dataset.compGuild === g);
+        const ok = (!q || tr.dataset.compName.includes(q)) && (!g || tr.dataset.compGuild === g) && (!role || tr.dataset.compRole === role);
         tr.hidden = !ok;
         if (ok) { any = true; shown++; }
       }
@@ -2219,6 +2224,15 @@ export const CLIENT_JS = String.raw`
     const empty = root.querySelector('.comp-empty');
     if (empty) empty.hidden = shown > 0;
   }
+  // a role block of a guild: only its players in that guild's table; again (or its ×) shows everyone
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.gc-role-btn');
+    if (!b) return;
+    const card = b.closest('.guild-card'), key = card.dataset.compCard;
+    if (compFilter.roles.get(key) === b.dataset.compRole) compFilter.roles.delete(key);
+    else compFilter.roles.set(key, b.dataset.compRole);
+    applyCompFilter(b.closest('.comps-view'));
+  });
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (!t || !t.matches || !t.matches('[data-comp-q],[data-comp-g]')) return;

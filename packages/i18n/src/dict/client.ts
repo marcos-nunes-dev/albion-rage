@@ -795,6 +795,7 @@ export const CLIENT: Record<string, string> = {
   'Filtrar jogador': 'Filter player',
   'Filtrar guilda': 'Filter guild',
   'Todas as guildas': 'All guilds',
+  'Tirar o filtro': 'Clear the filter',
   'Ninguém com esse filtro.': 'No one matches this filter.',
   '% do dano tomado': '% of damage taken',
   '% da cura': '% of healing',
