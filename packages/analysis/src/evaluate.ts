@@ -668,11 +668,16 @@ function followUp(burst: Burst, world: World): AttackEvaluation['followUp'] {
     return p ? !p.friendly : false
   }
   const name = (m: World['marks'][number]) => (m.victim?.kind === 'player' ? m.victim.player.name : m.victimName)
+  // downed by another enemy group (a fight of three sides): not the drop's doing
+  const byOtherEnemy = (m: World['marks'][number]) => {
+    const killer = m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined
+    return killer != null && !killer.friendly
+  }
   const knocked = new Set<string>()
   const killed = new Set<string>()
   const falls: AttackEvaluation['followUp']['falls'] = []
   for (const m of world.marks) {
-    if (m.t < t0 || m.t > t0 + FOLLOW_UP_MS || !enemy(m)) continue
+    if (m.t < t0 || m.t > t0 + FOLLOW_UP_MS || !enemy(m) || byOtherEnemy(m)) continue
     // a kill arrives as 'kill' and 'death' (two recorders, two events): count the victim once
     const type = m.type === 'knockdown' ? 'knockdown' : 'death'
     const seen = type === 'knockdown' ? knocked : killed

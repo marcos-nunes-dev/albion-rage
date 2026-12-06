@@ -129,6 +129,27 @@ describe('the other side recording the same fight', () => {
     expect(['Rec', 'Rec2', 'Ally'].map((n) => w.players.get(n)?.friendly)).toEqual([true, true, true])
     expect(w.players.get('Foe')?.friendly ?? false).toBe(false)
   })
+
+  it('one seen only in a kill message (guild, no alliance) is ours when that guild is in our alliance', () => {
+    const noSide = parseComp({ attack: { anchorRole: 'x', roles: [] } })
+    const inAlliance = (objectId: number, name: string, guild: string, alliance: string) =>
+      ({ ...char(objectId, name), guild, alliance }) as AlbionEvent
+    const kill = (tick: number, killerName: string, killerGuild: string, victimName: string, victimGuild: string) =>
+      ({ ...at(tick), type: 'death', victim: 40, victimName, victimGuild, killer: 41, killerName, killerGuild }) as AlbionEvent
+    const segments = [
+      segmentOf('Rec', 1, [
+        { ...join(1, 'Rec', 'BIG'), alliance: 'TIMBA' } as AlbionEvent,
+        inAlliance(2, 'Mate', 'SMALL', 'TIMBA'),
+        inAlliance(5, 'Foe', 'THEM', 'ENEMY'),
+        // Late and Other only in kill messages: guild known, alliance not
+        kill(300, 'Late', 'SMALL', 'Foe', 'THEM'),
+        kill(400, 'Other', 'THEM', 'Mate', 'SMALL'),
+      ]),
+    ]
+    const w = buildWorld(mergeSegments(segments)[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd, noSide)
+    expect(['Rec', 'Mate', 'Late'].map((n) => w.players.get(n)?.friendly)).toEqual([true, true, true])
+    expect(['Foe', 'Other'].map((n) => w.players.get(n)?.friendly ?? false)).toEqual([false, false])
+  })
 })
 
 describe('healing that really gave health back', () => {

@@ -34,6 +34,8 @@ const GUILDS_PER_TRY = 3
 const CLOCK_SLACK_MS = 3 * 60_000
 const MIN_SHARED_PLAYERS = 3
 const MIN_SHARED_SHARE = 0.4
+/** Accounts of the same name whose kills/deaths are read (the fight's one is usually among the first). */
+const ACCOUNTS_PER_NAME = 3
 
 interface KillEvent {
   EventId: number
@@ -107,34 +109,45 @@ export function regionsOf(server: string | null): Region[] {
 }
 
 class Killboard {
-  private ids = new Map<string, string | null>()
-  private guilds = new Map<string, string>()
+  private accounts = new Map<string, { id: string; guild: string }[]>()
   constructor(readonly region: Region) {}
 
-  /** The player's id by exact name (names are unique per region). */
-  async idOf(name: string): Promise<string | null> {
+  /**
+   * Every account with exactly this name: names repeat inside a region too (old, deleted or renamed
+   * accounts: "Matorok" was four, the first without a guild, and a 163-player fight never got confirmed).
+   */
+  private async named(name: string): Promise<{ id: string; guild: string }[]> {
     const key = name.toLowerCase()
-    if (!this.ids.has(key)) {
-      const found = await api<{ players?: { Id: string; Name: string; GuildName?: string }[] }>(
+    let found = this.accounts.get(key)
+    if (!found) {
+      const res = await api<{ players?: { Id: string; Name: string; GuildName?: string }[] }>(
         this.region,
         `/search?q=${encodeURIComponent(name)}`,
       )
-      const p = found?.players?.find((x) => same(name, x.Name))
-      this.ids.set(key, p?.Id ?? null)
-      this.guilds.set(key, p?.GuildName ?? '')
+      found = (res?.players ?? []).filter((x) => same(name, x.Name)).map((x) => ({ id: x.Id, guild: x.GuildName ?? '' }))
+      this.accounts.set(key, found)
     }
-    return this.ids.get(key) ?? null
+    return found
+  }
+
+  /** Some account has this name in this region. */
+  async idOf(name: string): Promise<string | null> {
+    return (await this.named(name))[0]?.id ?? null
   }
 
   /** The player is in this region, and (when the recording says their guild) in that guild: names repeat across regions. */
   async knows(name: string, guild: string | undefined): Promise<boolean> {
-    if (!(await this.idOf(name))) return false
-    return !guild || same(guild, this.guilds.get(name.toLowerCase()))
+    const found = await this.named(name)
+    return guild ? found.some((a) => same(guild, a.guild)) : found.length > 0
   }
 
+  /** The kills or deaths of the accounts with this name (the one in the fight among them). */
   async events(name: string, kind: 'deaths' | 'kills'): Promise<KillEvent[]> {
-    const id = await this.idOf(name)
-    return id ? ((await api<KillEvent[]>(this.region, `/players/${id}/${kind}`)) ?? []) : []
+    const out: KillEvent[] = []
+    for (const a of (await this.named(name)).slice(0, ACCOUNTS_PER_NAME)) {
+      out.push(...((await api<KillEvent[]>(this.region, `/players/${a.id}/${kind}`)) ?? []))
+    }
+    return out
   }
 
   /** The official battles of a guild in the last week, newest first (the list carries the players). */

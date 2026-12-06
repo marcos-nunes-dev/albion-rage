@@ -57,6 +57,8 @@ export const CLIENT_JS = String.raw`
   const MUTED = withTone('neutral');
   const BAD = withTone('bad');
   // the same style as the tables (format.ts signed): seconds in the language's numbers, "+0,42 s"
+  // one decimal in the language's numbers (22,0 not 22.0: a dot reads as thousands in Portuguese)
+  const dec1 = (v) => Number(v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const fmtMs = (ms) => { const d = Math.abs(ms) < 10000 ? 2 : 1; return (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) / 1000).toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d }) + ' s'; };
   const charts = [];
 
@@ -502,7 +504,7 @@ export const CLIENT_JS = String.raw`
     if (!e) return { slow: false, text: '<span style="opacity:.8">' + ready + '</span>' };
     const wait = x.offsetMs - e.offsetMs;
     const where = e.distance == null ? L('posição dele ou do aliado não vista')
-      : L('estava a ') + e.distance.toFixed(1) + L(' m (alcance ≈ ') + e.reach.toFixed(1) + ' m)' + (e.distance > e.reach ? L(': fora do alcance') : '');
+      : L('estava a ') + dec1(e.distance) + L(' m (alcance ≈ ') + dec1(e.reach) + ' m)' + (e.distance > e.reach ? L(': fora do alcance') : '');
     const slow = e.distance != null && e.distance <= e.reach && wait > SLOW_HELP_MS;
     return { slow, text: '<span style="opacity:.8">' + ready + '<br>podia ajudar desde ' + fmtMs(e.offsetMs) + ' · ' + where
       + '<br>chegou ' + fmtMs(wait) + ' depois' + (slow ? (': <b>' + L('podia ter ajudado antes') + '</b>') : '') + '</span>' };
@@ -866,7 +868,7 @@ export const CLIENT_JS = String.raw`
       return {
         value: [dx * k, dy * k],
         symbol: pinned ? 'triangle' : 'circle', symbolRotate: pinned ? angle - 90 : 0, symbolSize: pinned ? 15 : 16,
-        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + d.toFixed(1) + L(' m do centro') + (e.roleLabel ? ' · ' + h(e.roleLabel) : ''), shapeText(e)]),
+        tip: card(phase.gear, e.name, e.spell, ['#' + n + ' · ' + dec1(d) + L(' m do centro') + (e.roleLabel ? ' · ' + h(e.roleLabel) : ''), shapeText(e)]),
         itemStyle: { color: e.color || t.text3, borderColor: t.inset, borderWidth: 1.5, opacity: e.effectMs == null && !e.enemies ? 0.45 : 1 },
         label: { show: true, formatter: pinned ? n + ' · ' + Math.round(d) + ' m' : String(n), color: pinned ? t.text : '#101014', fontSize: 9, fontWeight: 700, fontFamily: t.font,
           position: pinned ? (dx * k > R * 0.3 ? 'left' : 'right') : 'inside' },
@@ -882,7 +884,7 @@ export const CLIENT_JS = String.raw`
       const pinned = d > R;
       const k = pinned ? (R * 0.97) / d : 1;
       const hit = x.hitBy.length > 0;
-      const lines = [h(x.guild || L('sem guilda')) + ' · ' + d.toFixed(1) + L(' m do centro'),
+      const lines = [h(x.guild || L('sem guilda')) + ' · ' + dec1(d) + L(' m do centro'),
         hit ? L('atingido por #') + x.hitBy.join(', #') : L('não foi atingido pelo drop')]
         .concat(x.fell ? ['<span style="color:' + t.good + '">' + (x.fell === 'death' ? 'morreu' : L('derrubado')) + (L(' depois do drop') + '</span>')] : [])
         .concat(x.approx ? [('<span style="opacity:.75">' + L('posição aproximada: onde caiu a skill que o acertou') + '</span>')] : []);
@@ -1536,15 +1538,25 @@ export const CLIENT_JS = String.raw`
       for (const k of KEYS) into[k] += x[k] || 0;
       return into;
     };
+    // kills and deaths between the two sides only, from the falls (the score's): a third party's kills
+    // on another enemy group made the other side's lines add up to more than the score
+    const killsBy = new Map(), deathsOf = new Map();
+    for (const f of battle.falls) {
+      if (f.type !== 'death' || (range && (f.sec < range[0] || f.sec > range[1]))) continue;
+      if (f.by) killsBy.set(f.by, (killsBy.get(f.by) || 0) + 1);
+      deathsOf.set(f.victim, (deathsOf.get(f.victim) || 0) + 1);
+    }
     const seen = new Map();
     for (const p of players) {
       const k = (p.friendly ? 'o|' : 't|') + (p.guild || NO_GUILD);
       seen.set(k, add(seen.get(k) || zero(), {
           players: 1,
-          kills: p.m.kills,
-          deaths: p.m.deaths,
+          kills: killsBy.get(p.name) || 0,
+          deaths: deathsOf.get(p.name) || 0,
           damage: p.m.damageToPlayers,
-          taken: p.m.damageTaken,
+          // from the other side's players, like the Dano column (mobs left out: a fight next to a boss
+          // showed 297k taken when the enemy dealt 45k)
+          taken: p.m.damageFromOpponents,
           healing: p.m.healing,
           cc: p.m.ccTotalSeconds,
           ccIn: p.m.ccReceivedSeconds,
@@ -1584,7 +1596,7 @@ export const CLIENT_JS = String.raw`
       + '<div class="grp-list">'
       + '<div class="grp-cols grp-header"><span>' + L('Aliança / guilda') + '</span><span class="num">' + L('Jogadores') + '</span><span class="num">' + L('Abates / mortes') + tip(L('Abates: jogadores do outro lado que o grupo matou. Mortes: jogadores do grupo que morreram. Só o que os gravadores viram.')) + '</span>'
       + '<span class="num">' + L('Dano') + tip(L('Dano causado em jogadores do outro lado (mobs e reflexo não contam).')) + '</span>'
-      + '<span class="num">' + L('Recebido') + tip(L('Dano que os jogadores do grupo receberam.')) + '</span>'
+      + '<span class="num">' + L('Recebido') + tip(L('Dano que o grupo recebeu de jogadores do outro lado (mobs não contam; o reflexo das armaduras deles conta).')) + '</span>'
       + '<span class="num">' + L('Cura') + tip(L('Cura efetiva feita pelo grupo (sem o que passou da vida cheia).')) + '</span>'
       + '<span class="num">' + L('CC') + tip(L('Segundos de controle (stun, root, silence…) que o grupo aplicou no outro lado, pela duração nominal das skills.')) + '</span>'
       + '<span class="num">' + L('CC recebido') + tip(L('Segundos de controle que o grupo sofreu.')) + '</span>'
@@ -1731,7 +1743,7 @@ export const CLIENT_JS = String.raw`
         + barCell(m.healing, max(ours, 'healing'), 'b-heal')
         + '<td class="num dim" data-v="' + m.overhealing + '">' + share(m) + '</td>'
         + barCell(m.damageTaken, max(ours, 'damageTaken'), 'b-taken')
-        + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1))
+        + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0)))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
         + '<td class="num ' + (m.coverage < 0.5 ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
     }).join('');
@@ -1741,7 +1753,7 @@ export const CLIENT_JS = String.raw`
       return '<tr><td data-v="' + h(p.name) + '">' + who(p, 20) + '</td><td class="dim" data-v="' + h(p.guild) + '">' + h(p.guild || '—') + '</td>'
         + barCell(m.damageToPlayers, max(theirs, 'damageToPlayers'), 'b-dealt') + barCell(m.healing, max(theirs, 'healing'), 'b-heal')
         + takenCell(battle, p, takers, max(theirs, 'damageTaken'))
-        + numCell(m.ccTotalSeconds, m.ccTotalSeconds.toFixed(1)) + numCell(m.ccReceivedSeconds || 0, (m.ccReceivedSeconds || 0).toFixed(1)) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
+        + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0))) + numCell(m.kills) + numCell(m.deaths) + '</tr>';
     }).join('');
     const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
     const T = {
@@ -1896,7 +1908,7 @@ export const CLIENT_JS = String.raw`
     const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', L('Engages com suporte'), L('que pegaram 3+ aliados'), se.helped / se.of >= 0.7 ? 'good' : 'warn',
       cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1),
       L('Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.')) : null;
-    const ccTile = tile(t.ccS.toFixed(1) + '<span> s</span>', L('CC aplicado'), (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal'), null,
+    const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal'), null,
       cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
       L('Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).'));
     const pres = brawl && battle.style ? presenceOf(battle, null, p.name) : null;
@@ -1955,7 +1967,7 @@ export const CLIENT_JS = String.raw`
 
     const judged = (x) => !x.situational && (brawl || !x.held) && (ptRole(b.role) === 'Cura' ? x.healing > x.damage && x.healing > 0 : ptRole(b.role) === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
     const row = (x) => {
-      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + (L(' dano') + '</span>') : '', x.healing ? '<span class="t-good">' + short(x.healing) + (L(' cura') + '</span>') : '', x.ccS ? x.ccS.toFixed(1) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
+      const effect = [x.damage ? '<span class="t-help">' + short(x.damage) + (L(' dano') + '</span>') : '', x.healing ? '<span class="t-good">' + short(x.healing) + (L(' cura') + '</span>') : '', x.ccS ? dec1(x.ccS) + ' s CC' : ''].filter(Boolean).join(' · ') || '<span class="dim">—</span>';
       const rate = x.key === 'C' || x.key === '2' ? '<span class="dim">—</span>'
         : x.perMin.toLocaleString(LOCALE) + (x.peers ? ('<span class="sub" title="' + L('mediana de quem usou a mesma arma nesta luta') + '">' + L('mesma arma ')) + x.peers.median.toLocaleString(LOCALE) + '</span>' : '');
       const idle = x.held && !brawl ? ('<span class="pb-tag" title="' + L('skill de drop: guardar para o call é o certo; julgada pelos drops') + '">' + L('guardada p/ drop') + '</span>')
@@ -2283,10 +2295,18 @@ export const CLIENT_JS = String.raw`
     const inR = (s) => inRange(range, s * sl, s * sl + sl);
     const allyIdx = new Map();
     B.allies.forEach((n, i) => { if (members.has(n)) allyIdx.set(i, n); });
-    const target = new Map(), slices = new Map(), ally = new Map(), pairs = new Map(), byAlly = new Map();
+    const target = new Map(), slices = new Map(), ally = new Map(), pairs = new Map(), byAlly = new Map(), rest = new Map();
     for (const row of B.hits) {
       const s = row[0], a = row[1], t = row[2], d = row[3];
       if (!allyIdx.has(a) || !inR(s)) continue;
+      // target -1: an ally's small hits in the slice, summed: damage, but on nobody in particular
+      if (t < 0) {
+        const x = ally.get(allyIdx.get(a)) || { damage: 0, cloth: 0, targets: new Set() };
+        x.damage += d;
+        ally.set(allyIdx.get(a), x);
+        rest.set(s, (rest.get(s) || 0) + d);
+        continue;
+      }
       target.set(t, (target.get(t) || 0) + d);
       // who of ours hit this target, and where each of ours put their damage
       const who = allyIdx.get(a), tg = (B.targets[t] || {}).name || '?';
@@ -2333,6 +2353,7 @@ export const CLIENT_JS = String.raw`
         if (!inR(s)) continue;
         const m = slices.get(s);
         if (m) for (const [t, v] of m) { dmg += v; hitHere.add(t); }
+        dmg += rest.get(s) || 0;
         hurt += taken.get(s) || 0;
       }
       // the healing that undid this group's damage: what the enemies it hit got back in the window (another

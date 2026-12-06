@@ -47,7 +47,7 @@ export interface BrawlData {
   allies: string[]
   /** Enemies we hit (index → who). */
   targets: { name: string; guild: string; armor: Armor | null; healer: boolean; died: boolean }[]
-  /** [slice, ally, target, damage]: our damage on each enemy, per slice of the fight (small hits dropped). */
+  /** [slice, ally, target, damage]: our damage on each enemy, per slice of the fight; target -1 = the small hits of that ally in that slice, summed. */
   hits: number[][]
   /** [slice, target, healing]: effective healing each target got from its side, per slice. */
   healed: number[][]
@@ -373,8 +373,19 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     cell[3] = (cell[3] as number) + x.damage
     cells.set(key, cell)
   }
+  // the pings left out of the per-target cells still count: one "rest" row per slice and ally (target -1).
+  // Dropping them lost half our damage in a big AoE fight (302k of 578k), and the Brawl tab read 0,9×.
+  const rest = new Map<string, number[]>()
+  for (const c of cells.values()) {
+    if ((c[3] as number) >= MIN_CELL) continue
+    const key = `${c[0]}|${c[1]}`
+    const r = rest.get(key) ?? [c[0] as number, c[1] as number, -1, 0]
+    r[3] = (r[3] as number) + (c[3] as number)
+    rest.set(key, r)
+  }
   const hits = [...cells.values()]
     .filter((c) => (c[3] as number) >= MIN_CELL)
+    .concat([...rest.values()].filter((r) => (r[3] as number) >= 1))
     .map((c) => [c[0], c[1], c[2], Math.round(c[3] as number)] as number[])
 
   const healedCells = new Map<string, number[]>()
@@ -501,8 +512,10 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     }
     return list
   }
+  // the whole fight, like the overview's CC, potions, purges and cleanses (only the fight windows here
+  // made the Brawl tab say 2.097,8 s of CC where the overview said 2.106 s)
   for (const c of world.casts) {
-    if (!c.spellInfo || !inFight(c.t)) continue
+    if (!c.spellInfo) continue
     const caster = player(c.casterEntity)
     if (!caster) continue
     if (c.kind === 'hit') {

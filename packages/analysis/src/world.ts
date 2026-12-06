@@ -566,11 +566,17 @@ function friendlyPredicate(
   const ourRecorders = new Set(battle.recorders.flatMap((_, i) => (recorderSides[i] == null || ours(recorderSides[i] ?? null) ? [i] : [])))
   // party lists only from our recorders (an enemy recorder's party is the enemy)
   const partyNames = new Set(parties.filter((x) => x.seenBy.some((r) => ourRecorders.has(r))).flatMap((x) => x.names))
+  // a guild seen in one of our alliances: its players whose alliance never came (seen only in a kill or
+  // death message, which carries the guild alone) are ours too. Five of a TIMBA guild counted as the
+  // enemy and their 10 kills left our score (2026-12-04).
+  const ourAllianceGuilds = new Set<string>()
+  for (const p of players.values()) if (p.guild !== '' && p.alliance !== '' && alliances.has(p.alliance)) ourAllianceGuilds.add(p.guild)
   return (p) =>
     (p.recorder != null && ourRecorders.has(p.recorder)) ||
     partyNames.has(p.name) ||
     (p.guild !== '' && guilds.has(p.guild)) ||
-    (p.alliance !== '' && alliances.has(p.alliance))
+    (p.alliance !== '' && alliances.has(p.alliance)) ||
+    (p.alliance === '' && p.guild !== '' && ourAllianceGuilds.has(p.guild))
 }
 
 /** Heals between two sides that make them allies (and no damage at all between them). */

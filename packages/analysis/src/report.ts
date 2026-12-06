@@ -31,7 +31,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-04.51'
+export const ANALYSIS_VERSION = '2026-12-05.52'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -688,7 +688,8 @@ function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ours: Sid
   const theirs = empty()
   for (const p of world.players.values()) (p.friendly ? ours : theirs).cc += metrics.get(p.name)?.ccTotalSeconds ?? 0
   for (const c of world.casts) {
-    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo) continue
+    // one use per cast, as the players' numbers and the Brawl tab count them (a cast's seq 0 repeats it)
+    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
     const side = c.casterEntity.player.friendly ? ours : theirs
     const name = c.spellInfo.name
     if (PURGE.test(name)) side.purges++
@@ -724,7 +725,7 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
   }
   const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
   for (const c of world.casts) {
-    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo) continue
+    if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
     const name = c.spellInfo.name
     const column = PURGE.test(name) ? 1 : CLEANSE.test(name) ? 2 : 0
     if (!column) continue

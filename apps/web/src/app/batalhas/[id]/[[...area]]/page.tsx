@@ -152,7 +152,7 @@ export default async function Batalha({ params, searchParams }: { params: Params
 
 const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
   confirmed: ['Confirmada no killboard oficial', 'A luta aparece no killboard do Albion com os mesmos jogadores, na mesma hora.'],
-  small: ['Confirmada, mas fora da lista', 'O killboard confirma a luta, mas ela foi pequena demais para a lista de batalhas.'],
+  small: ['Confirmada, mas fora da lista', 'O killboard confirma a luta, mas a gravação viu poucos abates para a lista de batalhas.'],
   pending: [
     'Ainda não confirmada',
     'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos de tempos em tempos até ele confirmar.',

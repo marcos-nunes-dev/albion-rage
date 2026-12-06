@@ -852,7 +852,8 @@ export const CLIENT: Record<string, string> = {
     "Kills: players of the other side the group killed. Deaths: the group's players who died. Only what the recorders saw.",
   'Dano causado em jogadores do outro lado (mobs e reflexo não contam).':
     "Damage dealt to players of the other side (mobs and reflected damage don't count).",
-  'Dano que os jogadores do grupo receberam.': "Damage the group's players took.",
+  'Dano que o grupo recebeu de jogadores do outro lado (mobs não contam; o reflexo das armaduras deles conta).':
+    "Damage the group took from the other side's players (mobs don't count; their armor's reflect does).",
   'Cura efetiva feita pelo grupo (sem o que passou da vida cheia).': 'Effective healing by the group (without what went past full health).',
   'Segundos de controle (stun, root, silence…) que o grupo aplicou no outro lado, pela duração nominal das skills.':
     "Seconds of crowd control (stun, root, silence…) the group put on the other side, by the skills' nominal duration.",
