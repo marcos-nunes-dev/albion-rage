@@ -1653,7 +1653,6 @@ export const CLIENT_JS = String.raw`
       ['Purges', L('buffs tirados do outro lado (Dispel Sagrado…)'), sd.ours.purges, sd.theirs.purges, 'more', num],
       ['Cleanses', L('efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados'), sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
-    for (const role of ROLES) rows.push([L(role), L('jogadores no trecho, pelo papel provável da arma'), ours.filter((p) => roleOf(p) === role).length, theirs.filter((p) => roleOf(p) === role).length, 'none', num]);
     // allies whose hits were out of the recorders' view (a big fight, few recording): our damage is undercounted,
     // so the damage line names no winner and says why
     const unseen = ours.filter((p) => battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen).length;
@@ -2127,7 +2126,7 @@ export const CLIENT_JS = String.raw`
     const seen = BUILD_SLOTS.some((k) => b[k]);
     const loadout = ((battle.gear || {})[p.name] || {}).loadout || {};
     const role = roleOf(p);
-    const attrs = p.key ? ' data-player="' + h(p.key) + '"' : '';
+    const attrs = (p.key ? ' data-player="' + h(p.key) + '"' : '') + ' data-comp-name="' + h(norm(p.name)) + '" data-comp-guild="' + h((p.friendly ? 'o|' : 't|') + (p.guild || '')) + '"';
     const who = '<td class="bd-who"><span class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '" data-tip="' + h(L(role)) + '"></span><span><b>' + h(p.name) + '</b>'
       + (p.weapon ? '<span class="sub">' + h(p.weapon) + '</span>' : '') + '</span></td>';
     if (!seen && !p.weaponId) return '<tr' + attrs + '>' + who + '<td colspan="4" class="dim">' + L('build não vista (passou longe dos gravadores)') + '</td></tr>';
@@ -2152,7 +2151,6 @@ export const CLIENT_JS = String.raw`
   // one guild: its size, its roles (a bar), the weapons by role, then every member's build
   function guildCard(battle, name, members, alliance) {
     const byRole = ROLES.map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
-    const bar = '<div class="gc-bar">' + byRole.map((r) => '<span class="bd-' + (ROLE_CLASS[r[0]] || 'dps') + '" style="flex:' + r[1].length + '" data-tip="' + h(L(r[0]) + ': ' + r[1].length) + '"></span>').join('') + '</div>';
     const healers = (byRole.find((r) => r[0] === 'Cura') || [null, []])[1].length;
     const ratio = members.length >= 5 ? '<span class="gc-ratio">' + (healers ? L('1 cura : {n}', { n: Math.round(members.length / healers) }) : L('sem cura')) + '</span>' : '';
     const weapons = byRole.map((r) => {
@@ -2170,7 +2168,7 @@ export const CLIENT_JS = String.raw`
     const seenBuilds = members.filter((p) => p.build && BUILD_SLOTS.some((k) => p.build[k])).length;
     const head = '<div class="gc-head"><div><h3>' + h(name) + '</h3><span class="dim">' + (alliance ? h(alliance) + ' · ' : '') + plural(members.length, L('jogador'), L('jogadores'))
       + ' · ' + L('{n} de {of} builds vistas', { n: seenBuilds, of: members.length }) + (swapped ? ' · ' + plural(swapped, L('trocou equipamento'), L('trocaram equipamento')) : '') + '</span></div>' + ratio + '</div>';
-    return '<section class="guild-card">' + head + bar + '<div class="gc-summary">' + weapons + '</div>'
+    return '<section class="guild-card">' + head + '<div class="gc-summary">' + weapons + '</div>'
       + '<div class="bd-scroll"><table class="grid-table compact build-table"><thead><tr><th>' + L('Jogador') + '</th><th>' + L('Arma · mão sec. · capacete · peitoral · botas · capa') + '</th><th>Skills</th><th>' + L('Poção · comida · bolsa · montaria') + '</th><th>' + L('Trocas') + '</th></tr></thead><tbody>'
       + sorted.map((p) => buildRow(battle, p)).join('') + '</tbody></table></div></section>';
   }
@@ -2181,17 +2179,53 @@ export const CLIENT_JS = String.raw`
     // the big ones first; guilds of one or two among many: together at the end
     const all = [...guilds].sort((a, b) => b[1].length - a[1].length);
     const big = all.filter((g) => g[1].length >= 3 || all.length <= 3), small = all.filter((g) => !big.includes(g));
-    const byRole = ROLES.map((role) => [role, list.filter((p) => roleOf(p) === role).length]).filter((r) => r[1]);
-    return '<div class="comp-side"><div class="comp-side-head"><h2>' + h(title) + ' <span class="dim">' + list.length + '</span></h2><div class="gc-counts">'
-      + byRole.map((r) => roleChip(r[0], r[1])).join('') + '</div></div>'
+    return '<div class="comp-side"><div class="comp-side-head"><h2>' + h(title) + ' <span class="dim">' + list.length + '</span></h2></div>'
       + big.map((g) => guildCard(battle, g[0], g[1], (g[1][0] || {}).alliance || '')).join('')
       + (small.length ? guildCard(battle, L('Outras guildas ({n})', { n: small.length }), small.flatMap((g) => g[1]), '') : '')
       + '</div>';
   }
+  // the tab's own filter (a player's name, a guild): kept while the page lives, applied after each draw
+  const compFilter = { q: '', guild: '' };
   function compsView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
-    return '<div class="comps-view">' + sideComps(battle, ours, L('Nosso lado')) + sideComps(battle, theirs, L('Outro lado')) + '</div>';
+    const guildsOf = (list, side) => [...new Set(list.map((p) => p.guild || ''))].map((g) => [side + '|' + g, g || L('(sem guilda)'), list.filter((p) => (p.guild || '') === g).length])
+      .sort((a, b) => b[2] - a[2]);
+    const options = (label, list) => (list.length ? '<optgroup label="' + h(label) + '">' + list.map((g) => '<option value="' + h(g[0]) + '"' + (compFilter.guild === g[0] ? ' selected' : '') + '>' + h(g[1]) + ' (' + g[2] + ')</option>').join('') + '</optgroup>' : '');
+    const bar = '<div class="comp-filter">'
+      + '<label class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg><input type="search" data-comp-q value="' + h(compFilter.q) + '" placeholder="' + L('Filtrar jogador') + '" aria-label="' + L('Filtrar jogador') + '" autocomplete="off" spellcheck="false"></label>'
+      + '<select data-comp-g aria-label="' + L('Filtrar guilda') + '"><option value="">' + L('Todas as guildas') + '</option>' + options(L('Nosso lado'), guildsOf(ours, 'o')) + options(L('Outro lado'), guildsOf(theirs, 't')) + '</select>'
+      + '<span class="comp-filter-count dim" aria-live="polite"></span></div>';
+    return '<div class="comps-view">' + bar + sideComps(battle, ours, L('Nosso lado')) + sideComps(battle, theirs, L('Outro lado'))
+      + '<p class="comp-empty dim" hidden>' + L('Ninguém com esse filtro.') + '</p></div>';
   }
+  function applyCompFilter(root) {
+    const q = norm(compFilter.q), g = compFilter.guild;
+    let shown = 0, total = 0;
+    for (const card of root.querySelectorAll('.guild-card')) {
+      let any = false;
+      for (const tr of card.querySelectorAll('tr[data-comp-name]')) {
+        total++;
+        const ok = (!q || tr.dataset.compName.includes(q)) && (!g || tr.dataset.compGuild === g);
+        tr.hidden = !ok;
+        if (ok) { any = true; shown++; }
+      }
+      // narrowed to some players by name: the guild's summary (everyone's weapons) steps aside
+      card.classList.toggle('filtering', !!q);
+      card.hidden = !any;
+    }
+    for (const side of root.querySelectorAll('.comp-side')) side.hidden = !side.querySelector('.guild-card:not([hidden])');
+    const count = root.querySelector('.comp-filter-count');
+    if (count) count.textContent = q || g ? shown + L(' de ') + total : '';
+    const empty = root.querySelector('.comp-empty');
+    if (empty) empty.hidden = shown > 0;
+  }
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('[data-comp-q],[data-comp-g]')) return;
+    if (t.matches('[data-comp-q]')) compFilter.q = t.value; else compFilter.guild = t.value;
+    const root = t.closest('.comps-view');
+    if (root) applyCompFilter(root);
+  });
 
   // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
   // the ones most in the fight first (damage dealt and taken against the other side, healing; html.ts alliancesOf)
@@ -2967,6 +3001,7 @@ export const CLIENT_JS = String.raw`
   function drawView(el, battle, range, players) {
     if (keepSetup && el.dataset.view === 'config') return;
     el.innerHTML = VIEWS[el.dataset.view](battle, range, players, el);
+    if (el.dataset.view === 'comps') applyCompFilter(el);
     delete el.dataset.dirty;
   }
 

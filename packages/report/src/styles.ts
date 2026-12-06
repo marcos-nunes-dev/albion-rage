@@ -745,6 +745,13 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 @media (max-width:520px){.tb-crumbs>a,.tb-crumbs>.tb-sep:first-of-type,.tb-brand{display:none}}
 /* --- Comps: each side, each guild (its roles, its weapons), every build seen and the gear changed */
 .comps-view{display:grid;gap:28px}
+.comp-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.comp-filter .search{flex:1 1 220px;max-width:340px}
+.comp-filter select{height:36px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--text);font:500 13.5px var(--font-body)}
+.comp-filter-count{font-size:12.5px}
+.comp-empty{margin:0;padding:12px 2px}
+.guild-card.filtering .gc-summary{display:none}
+.guild-card[hidden],.comp-side[hidden]{display:none}
 .comp-side{display:grid;gap:14px}
 .comp-side-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
 .comp-side-head h2{margin:0;font-size:18px}
@@ -753,8 +760,6 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .gc-head h3{margin:0 0 2px;font-size:16px;font-weight:600}
 .gc-head .dim{font-size:12.5px}
 .gc-ratio{flex:none;padding:3px 10px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--text-2)}
-.gc-bar{display:flex;gap:2px;height:6px;border-radius:999px;overflow:hidden}
-.gc-bar>span{display:block;min-width:4px}
 .gc-counts{display:flex;flex-wrap:wrap;gap:6px 14px}
 .gc-count{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2)}.gc-count b{color:var(--text)}
 .gc-summary{display:grid;gap:8px}

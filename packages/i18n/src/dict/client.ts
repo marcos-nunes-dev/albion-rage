@@ -178,7 +178,6 @@ export const CLIENT: Record<string, string> = {
   'buffs tirados do outro lado (Dispel Sagrado…)': 'buffs stripped from the other side (Holy Dispel…)',
   'efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados':
     'negative effects (CC, slow, debuffs) removed from one’s own allies',
-  'jogadores no trecho, pelo papel provável da arma': 'players in the stretch, by their weapon’s likely role',
   'Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.':
     'Both sides side by side, counting only what the recorders saw. The recording side is usually seen more than the other: the coverage gap favors whoever has more people recording. With a stretch picked on the fight chart, only that stretch.',
   'em destaque o lado que levou a melhor em cada linha · visto pelos gravadores':
@@ -793,6 +792,10 @@ export const CLIENT: Record<string, string> = {
   'Arma · mão sec. · capacete · peitoral · botas · capa': 'Weapon · off hand · head · chest · shoes · cape',
   'Poção · comida · bolsa · montaria': 'Potion · food · bag · mount',
   'Outras guildas ({n})': 'Other guilds ({n})',
+  'Filtrar jogador': 'Filter player',
+  'Filtrar guilda': 'Filter guild',
+  'Todas as guildas': 'All guilds',
+  'Ninguém com esse filtro.': 'No one matches this filter.',
   '% do dano tomado': '% of damage taken',
   '% da cura': '% of healing',
   '% do combate deles': '% of their combat',
