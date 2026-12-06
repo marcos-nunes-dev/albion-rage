@@ -31,7 +31,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-05.52'
+export const ANALYSIS_VERSION = '2026-12-05.53'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -575,6 +575,8 @@ function summarize(
   const stays = (p: Player) =>
     p.recorder != null ||
     active.has(p.name) ||
+    // in the score (falls): a death of ours with no hit seen was in the header but not in the players' table
+    (metrics.get(p.name)?.deaths ?? 0) + (metrics.get(p.name)?.kills ?? 0) > 0 ||
     (p.guild !== '' && (activeByGuild.get(p.guild) ?? 0) >= FIGHTING_GUILD) ||
     (p.friendly && group?.has(p.name) === true)
   const players = [...world.players.values()]

@@ -78,6 +78,17 @@ export async function linkBattles(
       .in('id', changed)
       .is('verified_at', null)
       .gt('created_at', live)
+  // the links were cleared above and made again: the orphan sweep (another loop) may have unlisted a
+  // confirmed battle in between, and nothing lists a confirmed one again (a 107-player fight stayed off
+  // the list after a re-analysis, 2026-12-05). Back on it when the killboard found it relevant.
+  if (touched.length)
+    await db
+      .from('battles')
+      .update({ listed: true })
+      .in('id', touched)
+      .eq('listed', false)
+      .not('verified_at', 'is', null)
+      .eq('verification->>relevant', 'true')
   for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
   // the battles this session came into in this analysis (not the ones it was already in)
   return { touched, joined: touched.filter((id) => !previous.has(id)), byIndex }
