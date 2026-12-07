@@ -134,6 +134,21 @@ if (!app.isPackaged && process.env.ANG_PROFILE)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
+/** Started by Windows at login (the Run entry below): straight to the tray, no window. */
+const STARTUP_ARG = '--hidden'
+const startedHidden = process.argv.includes(STARTUP_ARG)
+/** The Run entry of the current user (HKCU): named after the app, the uninstaller removes it (installer.nsh). */
+const loginItem = { name: BRAND.name, args: [STARTUP_ARG] }
+/**
+ * Keeps Windows' Run entry as the setting says. At start only when it differs (installed in another
+ * folder, removed by hand): a disable in Task Manager's Startup tab stays respected. Installed app only.
+ */
+function applyOpenAtLogin(on: boolean, force = false): void {
+  if (!app.isPackaged || process.platform !== 'win32') return
+  if (!force && app.getLoginItemSettings(loginItem).openAtLogin === on) return
+  app.setLoginItemSettings({ ...loginItem, openAtLogin: on })
+}
+
 let window: BrowserWindow | null = null
 let tray: Tray | null = null
 /** The tray menu in the app's language (built again when it changes). */
@@ -199,6 +214,7 @@ app.whenReady().then(async () => {
     ops,
     systemLang: langOfLocale(app.getLocale()),
   })
+  applyOpenAtLogin(settings.settings.openAtLogin)
   // the main process speaks the app's language too (tray, dialogs, errors shown in the window)
   setLang(controller.lang)
 
@@ -334,6 +350,11 @@ app.whenReady().then(async () => {
     buildTray()
     await controller.saveSettings({ lang })
   })
+  ipcMain.handle('setOpenAtLogin', async (_e, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    applyOpenAtLogin(on, true)
+    await controller.saveSettings({ openAtLogin: on })
+  })
   ipcMain.handle('relaunch', () => {
     app.relaunch()
     app.quit()
@@ -351,7 +372,8 @@ app.whenReady().then(async () => {
     void controller.stop().finally(() => app.exit(0))
   })
 
-  createWindow()
+  // opened by Windows at login: recording in the tray, the window only when the player asks
+  if (!startedHidden) createWindow()
   controller.start()
 
   // Development only: sign in with a local test account (the Discord login needs a person), to exercise

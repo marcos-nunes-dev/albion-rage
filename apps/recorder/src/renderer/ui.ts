@@ -129,6 +129,11 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
     if (el.name === 'fight-caller') ui.fights.draft.caller = el.value
     if (el.name === 'fight-slot') ui.fights.draft.dropSlot = (el.value || null) as SlotName | null
     // not through run(): a local setting must not be dropped while a server call runs
+    if (el.name === 'open-at-login')
+      void api.setOpenAtLogin(el.checked).catch((e: Error) => {
+        ui.error = errorText(e)
+        render()
+      })
     if (el.name === 'keep-days')
       void api
         .setKeepDays(Number(el.value))

@@ -26,7 +26,7 @@ export interface Sealer {
   open(sealed: string): string
 }
 
-const DEFAULTS: AppSettings = { keepDays: DEFAULT_KEEP_DAYS, recordingsDir: null, lang: null }
+const DEFAULTS: AppSettings = { keepDays: DEFAULT_KEEP_DAYS, recordingsDir: null, lang: null, openAtLogin: true }
 
 /** Only known keys (older versions stored the server connection here). */
 function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
@@ -35,6 +35,7 @@ function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
   if (typeof s.keepDays === 'number' && Number.isInteger(s.keepDays) && s.keepDays >= 0 && s.keepDays <= 365) out.keepDays = s.keepDays
   if (s.recordingsDir === null || (typeof s.recordingsDir === 'string' && s.recordingsDir.trim())) out.recordingsDir = s.recordingsDir
   if (s.lang === null || s.lang === 'pt' || s.lang === 'en') out.lang = s.lang
+  if (typeof s.openAtLogin === 'boolean') out.openAtLogin = s.openAtLogin
   return out
 }
 

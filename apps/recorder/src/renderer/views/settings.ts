@@ -1,4 +1,4 @@
-// Configurações: where the recordings go, how long they stay, the language and the app's details. A full
+// Configurações: where the recordings go, how long they stay, starting with Windows, the language and the app's details. A full
 // screen over the app (like the Diagnóstico), opened from the gear in the rail.
 
 import { BRAND, logoSvg } from '@ang/brand'
@@ -72,6 +72,12 @@ export function settingsScreen({ s, ui }: Ctx): string {
         ${when(keep > 0 && keep < 7, () => hint(t('Com menos de 7 dias, uma luta pode sumir antes de você enviar (o servidor aceita até 7 dias).'), 'warn'))}
         <div class="actions">${button({ act: 'clear-all', label: t('Limpar tudo'), icon: 'trash', variant: 'danger', small: true })}</div>
         ${hint(t('"Limpar tudo" apaga as gravações deste PC na hora (a gravação em andamento fica). Se algo enviado ainda não subiu para o servidor, ele pergunta antes.'))}
+      </section>
+
+      <section class="settings-block">
+        <h2>${t('Iniciar com o Windows')}</h2>
+        <label class="check"><input type="checkbox" name="open-at-login" ${s.settings.openAtLogin ? 'checked' : ''} /> ${t('Abrir o {app} ao ligar o PC', { app: esc(BRAND.name) })}</label>
+        ${hint(t('Ele abre minimizado na bandeja, já gravando: nenhuma luta fica de fora por esquecer de abrir o app.'))}
       </section>
 
       <section class="settings-block">

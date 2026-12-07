@@ -41,6 +41,7 @@ const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' 
 }
 
 let keepDays = 7
+let openAtLogin = true
 let recordingsDir: string | null = null
 
 const fight = (n: number, hoursAgo: number, patch: Partial<PastFight>): PastFight => {
@@ -114,7 +115,7 @@ const state = (): AppState => ({
     savedSegments: 3,
     lastCombatAt: null,
   },
-  settings: { keepDays, recordingsDir, lang: previewLang },
+  settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin },
   checkupSeen: view !== 'first',
   storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
   lang: previewLang ?? 'pt',
@@ -177,6 +178,10 @@ const api: RecorderApi = {
   setLanguage: async (l) => {
     previewLang = l
     setLang(l)
+    emit()
+  },
+  setOpenAtLogin: async (on) => {
+    openAtLogin = on
     emit()
   },
   installUpdate: async () => {

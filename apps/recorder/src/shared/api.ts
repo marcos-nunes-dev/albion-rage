@@ -13,6 +13,8 @@ export interface AppSettings {
   recordingsDir: string | null
   /** The app's language; null = the system's (Portuguese for a Portuguese Windows, else English). */
   lang: 'pt' | 'en' | null
+  /** Opens by itself (in the tray) when Windows starts. */
+  openAtLogin: boolean
 }
 
 export type HelperState = 'starting' | 'searching' | 'capturing' | 'stopped' | 'error'
@@ -116,6 +118,8 @@ export interface RecorderApi {
   relaunch(): Promise<void>
   /** The app's language (PT | EN), kept in the settings. */
   setLanguage(lang: 'pt' | 'en'): Promise<void>
+  /** Opens the app (in the tray) when Windows starts, or not. */
+  setOpenAtLogin(on: boolean): Promise<void>
 }
 
 declare global {

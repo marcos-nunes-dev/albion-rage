@@ -309,6 +309,10 @@ export const RECORDER: Record<string, string> = {
   '"Limpar tudo" apaga as gravações deste PC na hora (a gravação em andamento fica). Se algo enviado ainda não subiu para o servidor, ele pergunta antes.':
     '"Clear everything" deletes this PC\'s recordings right away (the recording in progress stays). If something you sent has not reached the server yet, it asks first.',
   'Este PC': 'This PC',
+  'Iniciar com o Windows': 'Start with Windows',
+  'Abrir o {app} ao ligar o PC': 'Open {app} when the PC starts',
+  'Ele abre minimizado na bandeja, já gravando: nenhuma luta fica de fora por esquecer de abrir o app.':
+    'It opens minimized in the tray, already recording: no fight is missed because you forgot to open the app.',
   Conta: 'Account',
   'Pasta das gravações, por quanto tempo guardar e idioma': 'Recordings folder, how long to keep them and language',
   'Só neste PC': 'Only on this PC',
