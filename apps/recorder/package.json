@@ -1,6 +1,6 @@
 {
   "name": "@ang/recorder",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Desktop recorder: captures the game traffic all the time and sends the fights the player picks.",
   "private": true,
   "type": "module",
@@ -87,7 +87,8 @@
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "Albion Rage",
       "runAfterFinish": true,
-      "artifactName": "Albion-Rage-Setup-${version}.${ext}"
+      "artifactName": "Albion-Rage-Setup-${version}.${ext}",
+      "include": "resources/installer.nsh"
     }
   }
 }
