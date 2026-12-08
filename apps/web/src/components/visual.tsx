@@ -20,6 +20,16 @@ export function ZoneMap({ cluster, size = 44 }: { cluster: string | null; size?:
   )
 }
 
+/** The searched player's weapon in a battle, where the map would be. */
+export function WeaponIcon({ id, size = 44, lang = 'pt' }: { id: string; size?: number; lang?: Lang }) {
+  return (
+    <span className="zmap zweapon" style={{ ['--s' as string]: `${size}px` } as CSSProperties} title={t(lang, 'Arma do jogador buscado')}>
+      {/* biome-ignore lint/performance/noImgElement: the game's own render service, a small icon */}
+      <img src={`https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=${size * 2}`} alt="" loading="lazy" />
+    </span>
+  )
+}
+
 export const zoneLabel = (cluster: string | null, lang: Lang = 'pt') =>
   zoneName(cluster) ?? (cluster ? t(lang, 'Mapa {id}', { id: cluster }) : t(lang, 'Mapa desconhecido'))
 
@@ -41,7 +51,7 @@ export function BattleItem({ b, index = 0, clock = false, lang = 'pt' }: { b: Ba
   return (
     <li style={{ ['--i' as string]: Math.min(index, 14) } as CSSProperties}>
       <Link href={battlePath(b.id, guilds)} className="brow">
-        <ZoneMap cluster={b.cluster} />
+        {b.weapon ? <WeaponIcon id={b.weapon} lang={lang} /> : <ZoneMap cluster={b.cluster} />}
         <span className="brow-where">
           <b>{zoneLabel(b.cluster, lang)}</b>
           <small>

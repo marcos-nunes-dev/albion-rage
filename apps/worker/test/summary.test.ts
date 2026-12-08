@@ -56,4 +56,22 @@ describe("a battle's line on the list", () => {
     expect(players.size).toBe(0)
     expect(summary).toMatchObject({ kills: 0, protectedSessions: 2 })
   })
+
+  it("keeps each player's weapon by lowercase name, never a protected session's", () => {
+    const armed = (f: FightLine, weapon: string): FightLine => ({ ...f, players: f.players.map((p) => ({ ...p, weapon })) })
+    expect(battleSummary([{ protected: false, fight: armed(left, 'T8_MAIN_FIRESTAFF') }]).weapons).toEqual({
+      a: 'T8_MAIN_FIRESTAFF',
+      x1: 'T8_MAIN_FIRESTAFF',
+    })
+    // the battle's own reading wins over the sessions' lines
+    expect(
+      battleSummary(
+        fights.map((f) => ({ ...f, fight: armed(f.fight, 'OLD') })),
+        armed(both, 'NEW'),
+      ).weapons.b,
+    ).toBe('NEW')
+    // lines saved before weapons: none
+    expect(battleSummary(fights).weapons).toEqual({})
+    expect(battleSummary([{ protected: true, fight: armed(left, 'X') }]).weapons).toEqual({})
+  })
 })

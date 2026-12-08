@@ -6,6 +6,7 @@
 
 import { type BattleReport, battleKey, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
 
+import { readReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
@@ -142,7 +143,16 @@ export interface FightLine {
   end?: string
   durationSeconds: number
   phases: number
-  players: { name: string; guild: string; alliance: string; friendly: boolean; kills: number; deaths: number }[]
+  players: {
+    name: string
+    guild: string
+    alliance: string
+    friendly: boolean
+    kills: number
+    deaths: number
+    /** The weapon's item id (absent in lines saved before 2026-12-08). */
+    weapon?: string | null
+  }[]
   deaths: { victim: string; victimGuild?: string; by: string | null; at: string }[]
 }
 
@@ -161,6 +171,7 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
       friendly: p.friendly,
       kills: p.metrics.kills,
       deaths: p.metrics.deaths,
+      weapon: p.weaponId ?? null,
     })),
     deaths: (b.falls ?? []).flatMap((f) =>
       f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, at: f.at }] : [],
@@ -206,24 +217,59 @@ export function titleOrder(list: GuildLine[], ours: Map<string, boolean>): Guild
  * of their views showed 13 kills on the list for a battle whose page had 23 (2026-12-04).
  */
 export async function refreshSummary(db: SupabaseClient, battleId: string, merged?: FightLine): Promise<void> {
-  const { summary, players } = battleSummary(await battleFights(db, battleId), merged)
+  const { summary, players, weapons } = battleSummary(await battleFights(db, battleId), merged)
   const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
-  // a battle no session points at any more (its session moved, or was deleted) leaves the list
+  // a battle no session points at any more (its session moved, or was deleted) leaves the list; the
+  // weapons only when known (lines saved before them have none: the ones already stored stay)
   await db
     .from('battles')
-    .update({ summary, search, updated_at: new Date().toISOString(), ...(summary.sessions === 0 ? { listed: false } : {}) })
+    .update({
+      summary,
+      search,
+      ...(Object.keys(weapons).length ? { weapons } : {}),
+      updated_at: new Date().toISOString(),
+      ...(summary.sessions === 0 ? { listed: false } : {}),
+    })
     .eq('id', battleId)
+}
+
+/**
+ * The players' weapons of battles built before they were kept (2026-12-08), from each battle's own report:
+ * a few per pass. A battle only protected sessions recorded gets none (its line names nobody either).
+ */
+export async function fillWeapons(db: SupabaseClient, limit = 5): Promise<number> {
+  const { data, error } = await db.from('battles').select('id, summary').is('weapons', null).eq('report_stored', true).limit(limit)
+  if (error) throw new Error(error.message)
+  for (const row of data ?? []) {
+    const s = (row.summary ?? {}) as Partial<PublicBattleSummary>
+    const open = (s.sessions ?? 0) > (s.protectedSessions ?? 0)
+    const report = open ? await readReportFile<BattleReport>(db, 'battles', row.id as string) : null
+    const weapons: Record<string, string> = {}
+    for (const p of report?.battles[0]?.players ?? []) {
+      const key = p.name.toLowerCase()
+      if (p.weaponId && !weapons[key]) weapons[key] = p.weaponId
+    }
+    const { error: saveError } = await db.from('battles').update({ weapons }).eq('id', row.id).is('weapons', null)
+    if (saveError) throw new Error(saveError.message)
+  }
+  return data?.length ?? 0
 }
 
 /** The public line (refreshSummary) from the sessions' fight lines, and the battle's own one when built. */
 export function battleSummary(
   fights: { protected: boolean; fight: FightLine | null }[],
   merged?: FightLine,
-): { summary: PublicBattleSummary; players: Set<string> } {
+): { summary: PublicBattleSummary; players: Set<string>; weapons: Record<string, string> } {
   const guilds = new Map<string, GuildLine>()
   // each guild's side, as the first session that saw it read it (for the title: one guild of each side)
   const ours = new Map<string, boolean>()
   const players = new Set<string>()
+  // each player's weapon (lowercase name, as the list's search): the first line that knew it
+  const weapons: Record<string, string> = {}
+  const weaponOf = (p: FightLine['players'][number]) => {
+    const key = p.name.toLowerCase()
+    if (p.weapon && !weapons[key]) weapons[key] = p.weapon
+  }
   let kills = 0
   let duration = 0
   let phases = 0
@@ -242,6 +288,7 @@ export function battleSummary(
     let sessionKills = 0
     for (const p of b.players) {
       players.add(p.name)
+      weaponOf(p)
       // every death of the fight, either side (a public list has no "our" side)
       sessionKills += p.deaths ?? 0
       const key = p.guild || '(sem guilda)'
@@ -272,8 +319,10 @@ export function battleSummary(
     guilds.clear()
     ours.clear()
     players.clear()
+    for (const k of Object.keys(weapons)) delete weapons[k]
     for (const p of merged.players) {
       players.add(p.name)
+      weaponOf(p)
       const key = p.guild || '(sem guilda)'
       const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
       g.players++
@@ -297,6 +346,7 @@ export function battleSummary(
       protectedSessions,
     },
     players,
+    weapons,
   }
 }
 

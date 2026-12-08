@@ -1,6 +1,6 @@
 // Public battles (built by the server's analyzer from every session's report).
 
-import { MIN_LISTED_KILLS, type PublicBattleSummary } from '@ang/analysis'
+import { type GuildLine, MIN_LISTED_KILLS, type PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
 import { cache } from 'react'
 import { battleRefId } from './links'
@@ -22,6 +22,8 @@ export interface BattleRow {
   version?: string
   /** The sides that recorded it, each with its own report (sides.ts); empty: one side only. */
   sides?: BattleSide[]
+  /** Searching a player: the weapon (item id) they fought with in it (weaponFor). */
+  weapon?: string | null
 }
 
 /** What the game's killboard said about a battle (killboard.ts in the worker). */
@@ -61,6 +63,16 @@ export const searchTerm = (query: string) =>
 
 export type BattleSort = 'recent' | 'players' | 'kills' | 'duration'
 
+interface BattleListRow {
+  id: string
+  cluster: string | null
+  start_at: string
+  end_at: string
+  summary: unknown
+  verified_at: string | null
+  weapons?: unknown
+}
+
 export interface BattleQuery {
   q?: string
   page?: number
@@ -69,6 +81,22 @@ export interface BattleQuery {
   min?: number
   /** rows per page (the home shows a few, the listing a full page) */
   size?: number
+}
+
+/**
+ * The weapon of the player a search names, in one battle: the player called exactly that, or the only one
+ * whose name has it. A search that also names one of its guilds or alliances is for the guild: none.
+ */
+export function weaponFor(raw: unknown, guilds: GuildLine[], query: string): string | null {
+  const term = query.trim().toLowerCase()
+  if (!term || !raw || typeof raw !== 'object') return null
+  const weapons = raw as Record<string, unknown>
+  const exact = weapons[term]
+  if (typeof exact === 'string') return exact
+  if (guilds.some((g) => g.name.toLowerCase().includes(term) || (g.alliance ?? '').toLowerCase().includes(term))) return null
+  const names = Object.keys(weapons).filter((name) => name.includes(term))
+  const only = names.length === 1 ? weapons[names[0] as string] : null
+  return typeof only === 'string' ? only : null
 }
 
 /** A page of public battles, newest (or largest) first, with the total that matches. */
@@ -81,7 +109,8 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   // real fights (the worker decides): confirmed by the killboard, or still waiting for it
   let query = publicClient()
     .from('battles')
-    .select('id, cluster, start_at, end_at, summary, verified_at', { count: 'exact' })
+    // a search may name a player: their weapon replaces the map (weapons only then, it is the largest column)
+    .select(`id, cluster, start_at, end_at, summary, verified_at${searchTerm(q) ? ', weapons' : ''}`, { count: 'exact' })
     .eq('listed', true)
     .gte('kills', MIN_LISTED_KILLS)
   if (sort === 'players') query = query.order('players', { ascending: false })
@@ -93,16 +122,18 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   if (term) query = query.ilike('search', `%${term}%`)
   const { data, error, count } = await query
   if (error) throw new Error(`Não foi possível listar as batalhas: ${error.message}`)
-  const rows = (data ?? []).map(
-    (b): BattleRow => ({
+  const rows = ((data ?? []) as unknown as BattleListRow[]).map((b): BattleRow => {
+    const summary = summaryOf(b.summary)
+    return {
       id: b.id,
       cluster: b.cluster,
       startAt: b.start_at,
       endAt: b.end_at,
-      summary: summaryOf(b.summary),
+      summary,
       confirmed: !!b.verified_at,
-    }),
-  )
+      weapon: weaponFor(b.weapons, summary.guilds, q),
+    }
+  })
   const total = count ?? rows.length
   return { battles: rows, more: page < MAX_PAGE && (page + 1) * size < total, total }
 }

@@ -613,6 +613,10 @@ a.brow:hover .brow-go {
 a.brow:hover .zmap img {
   filter: none;
 }
+.zweapon img {
+  transform: none;
+  filter: none;
+}
 .pager {
   display: flex;
   align-items: center;

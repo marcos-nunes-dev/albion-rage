@@ -104,6 +104,7 @@ export const WEB: Record<string, string> = {
   Ontem: 'Yesterday',
   'Mapa {id}': 'Map {id}',
   'Mapa desconhecido': 'Unknown map',
+  'Arma do jogador buscado': 'Weapon of the searched player',
   'O killboard oficial do Albion ainda não mostrou esta luta (costuma levar horas). Ela segue na lista enquanto isso.':
     "Albion's official killboard hasn't listed this fight yet (it usually takes hours). It stays on the list meanwhile.",
   'não confirmada': 'unconfirmed',
