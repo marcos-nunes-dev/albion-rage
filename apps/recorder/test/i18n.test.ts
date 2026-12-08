@@ -106,7 +106,7 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     savedSegments: 3,
     lastCombatAt: null,
   },
-  settings: { keepDays: 3, recordingsDir: null, lang: 'en' },
+  settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true },
   checkupSeen: true,
   storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone' },
   lang: 'en',
