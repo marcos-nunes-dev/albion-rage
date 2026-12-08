@@ -71,7 +71,7 @@ export interface PartyEvent extends Base {
   guids: string[]
 }
 
-/** Any visible character moved. Positions are obfuscated by the game, only presence is kept. */
+/** Any visible character moved. Only presence is kept: other players' positions are not read. */
 export interface PresenceEvent extends Base {
   type: 'presence'
   objectId: number

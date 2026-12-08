@@ -1,8 +1,8 @@
 // What the enemy did in one of their engages: the order their skills landed on us, who dealt the
 // damage, what killed each of our dead, and where it happened (skill aim points, pulls on our
-// players, where each player was). Only what some recorder saw. Move events hide other players'
-// positions, but a skill aimed at a player carries that player's position (verified against the
-// recorder's own: within ~2 m), and so do pulls/pushes: that is where everyone's positions come from.
+// players, where each player was). Only what some recorder saw on screen. Positions are the ones the
+// game shows: where a skill aimed at a player landed (on that player: within ~2 m of the recorder's
+// own), where a pull/push started and ended, and each recorder's own movement.
 
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'

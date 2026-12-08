@@ -165,6 +165,24 @@ describe('privacy', () => {
     expect(segment?.raw).toEqual([])
     expect(serializeSegment(segment as never)).not.toMatch(/mensagem privada|GPU|123456789/)
   })
+
+  it('keeps no position the game hides (NewCharacter p16/p17)', () => {
+    const decoder = new AlbionDecoder(gd)
+    const builder = new SegmentBuilder(gd, 'test')
+    const character = eventMessage(gd.events.NewCharacter as number, {
+      0: P.int(7),
+      1: P.str('Player1'),
+      16: P.str('escondido16'),
+      17: P.str('escondido17'),
+    })
+    const decoded = decoder.decode('event', eventData(new Reader(character, 2)), 1000)
+    if (decoded) builder.add(decoded)
+    const [segment] = builder.finish({ retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 })
+    const raw = segment?.raw.find((r) => r.name === 'NewCharacter')
+    expect(raw?.params[1]).toBe('Player1')
+    expect(raw?.params).not.toHaveProperty('16')
+    expect(raw?.params).not.toHaveProperty('17')
+  })
 })
 
 describe('segments', () => {

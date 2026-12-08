@@ -8,7 +8,7 @@ import { assignTicks, type ClockEstimate, estimateClock } from './clock'
 import { fromJson, toJson } from './codec'
 import { type DecodedMessage, type Direction, redecode } from './decode'
 import type { AlbionEvent } from './events'
-import { keepRaw } from './privacy'
+import { keepRaw, rawParams } from './privacy'
 import { validateEvent } from './validate'
 
 export const SEGMENT_FORMAT = 'ang-segment'
@@ -115,7 +115,7 @@ export class SegmentBuilder {
         direction: message.direction,
         name: message.name,
         code: message.code,
-        params: message.params,
+        params: rawParams(message.name, message.params),
       })
     }
   }

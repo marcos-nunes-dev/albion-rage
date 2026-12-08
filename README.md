@@ -150,7 +150,7 @@ Since 2026-12-04 nobody picks or builds a comp: every session is read with [`con
 
 See [`docs/data-catalog.md`](docs/data-catalog.md): every event, parameter, confidence level and what still needs validating.
 
-An important limit: the game obfuscates the continuous position of **players**. Even so, each skill's aim and each pull come with a position, and whoever runs the app sends their own continuous position.
+Positions come only from what the game shows on screen: where each skill lands and where pulls start and end, plus the movement of whoever runs the app. The app does not read other players' movement.
 
 ## Terms of use
 

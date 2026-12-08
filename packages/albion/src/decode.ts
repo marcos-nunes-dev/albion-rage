@@ -137,7 +137,7 @@ const DECODERS: Record<string, Decoder> = {
   // SA PartyPlayerLeftEvent.cs: p1 guid
   'event:PartyPlayerLeft': (p, ts) => [party(ts, 'playerLeft', [], guids([p[1] ?? null]))],
   'event:PartyDisbanded': (_p, ts) => [party(ts, 'disbanded', [], [])],
-  // real: sent for every visible character; position bytes are obfuscated
+  // real: sent for every visible character; the position is not read (only presence)
   'event:Move': (p, ts) => [{ ts, type: 'presence', objectId: int(p[0]) }],
   // SA NewMobEvent.cs + real (p7 position)
   'event:NewMob': (p, ts) => [{ ts, tick: optTick(p[9]), type: 'mob', objectId: int(p[0]), mobType: int(p[1]), position: vec2(p[7]) }],

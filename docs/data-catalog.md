@@ -91,14 +91,14 @@ Conventions:
 
 | Data | Source | Conf. |
 |---|---|---|
-| Position of **other players** in real time | `Move` p1 (bytes) / `NewCharacter` p16/p17 | ❌ hidden by the game (not read) |
+| Position of **other players** in real time | `Move` | ❌ not read (only presence is kept) |
 | Position at cast time / skill aim | `CastSpell` p2, `CastStart` p2, `CastSpells` p2 | ✅ |
 | Position before and after a pull/knockback | `ForcedMovement` p5 | ✅ |
 | Position of effect areas | `NewSpellEffectArea` p2 | ✅ |
 | Position of mobs | `NewMob` p7/p8 | ✅ |
 | The recorder's **own** position (continuous) | `Move` (request): p1 position, p3 destination, p4 speed | ✅ |
 
-With several players recording, each one sends their own continuous position. That gives us the **movement trail** of everyone who installs the app.
+Each player who records sends their own position, and only their own.
 
 ## 8. Resources, mount and state
 
