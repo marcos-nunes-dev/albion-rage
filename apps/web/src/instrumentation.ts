@@ -1,4 +1,4 @@
-// The site's server reports to ops_runs (lib/ops.ts, docs/observabilidade.md): a heartbeat from start,
+// The site's server reports to ops_runs (lib/ops.ts, docs/observability.md): a heartbeat from start,
 // and every error a request hits.
 
 import type { Instrumentation } from 'next'

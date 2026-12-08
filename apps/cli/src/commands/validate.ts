@@ -1,6 +1,6 @@
 // Health checks of real recordings: is the capture complete, do the decoders still match the game
 // (after a patch), and do the assumptions the analysis relies on hold? Answers the open questions of
-// docs/catalogo-de-dados.md on the first real multi-recorder fight.
+// docs/data-catalog.md on the first real multi-recorder fight.
 
 import type { AlbionEvent, CastEvent, RecordingSegment } from '@ang/albion'
 import { mergeSegments } from '@ang/analysis'

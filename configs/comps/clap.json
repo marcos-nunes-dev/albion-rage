@@ -3,7 +3,7 @@
     "Clap (\"clump and dump\"): o puxão (Mão da Justiça / Guardião do Bosque / Golem / Camlann / Bruxaria) junta o inimigo e TODO o dano cai no ponto do puxão.",
     "Ordem: 1 clap/puxão -> 2 pierce (Damnation tem 2s de cast: começa ANTES para cair junto) -> 3 bombas melee/AoE -> 4 Perma (âncora: tudo antes dela).",
     "Golem: a E transforma (SHAPESHIFT*); o clap transformado provavelmente é ROCK_ELEMENTAL_SPLITTING_EARTH — confirmar numa captura.",
-    "Janelas de defesa = primeiro chute a partir das mecânicas do spells.xml; calibrar com o caller. Ver docs/comps-zvz.md."
+    "Janelas de defesa = primeiro chute a partir das mecânicas do spells.xml; calibrar com o caller. Ver docs/zvz-comps.md."
   ],
   "name": "Clap (puxão + bomba)",
   "guilds": [],

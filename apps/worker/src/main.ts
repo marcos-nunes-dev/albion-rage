@@ -111,7 +111,7 @@ async function main() {
         if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
       },
     ],
-    // observability (ops.ts, docs/observabilidade.md): how the process is doing, and the system's picture
+    // observability (ops.ts, docs/observability.md): how the process is doing, and the system's picture
     ['saúde', HEARTBEAT_MS, () => heartbeat(db)],
     ['foto', SNAPSHOT_MS, () => snapshot(db)],
   ]

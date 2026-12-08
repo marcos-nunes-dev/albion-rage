@@ -1,6 +1,6 @@
 // Turns raw Photon messages into normalized Albion events.
 //
-// Layout sources (see docs/catalogo-de-dados.md): "SA" = StatisticsAnalysisTool parses it in
+// Layout sources (see docs/data-catalog.md): "SA" = StatisticsAnalysisTool parses it in
 // production; "real" = verified on our 2026-11-27 capture; "inferred" = plausible, to confirm.
 // Every decoded event goes through a validator; failures are counted as anomalies and dropped, so a
 // game patch that shifts parameters shows up as an anomaly spike instead of silently wrong data.

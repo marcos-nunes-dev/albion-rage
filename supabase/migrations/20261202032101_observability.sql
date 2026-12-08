@@ -1,5 +1,5 @@
 -- Observability: what ran, how long, what failed, how much is used, kept in the database so it can be
--- read with SQL (by people and by Claude in later sessions; see docs/observabilidade.md).
+-- read with SQL (see docs/observability.md).
 --  ops_runs       one row per job or event: the worker's jobs and heartbeats, the site's errors and
 --                 report renders, the app's starts and errors
 --  ops_snapshots  the system once an hour: database and storage sizes, uploads (whole/light), sessions,

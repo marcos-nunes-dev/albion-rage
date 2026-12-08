@@ -1,0 +1,136 @@
+# Observability: usage, costs, bottlenecks and bugs
+
+Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can read it with SQL from the Supabase dashboard or any SQL client.
+
+## What is recorded
+
+### `ops_runs`: one row per job or event
+
+| service | kind | when | `detail` |
+|---|---|---|---|
+| worker | `session_analysis` | each session analysis | `recordings`, `battles`, `linked`, `rejected`, `bad_files`, `downloads`, `downloadedBytes`, `cacheHits`, `files`, `lightened`, `events`, `overBudget`, `rss_mb`, `error` |
+| worker | `battle_rebuild` | each consolidated report | `sessions`, `recordings`, `copied` (copied the fight from the single session), read counters, `rss_mb`, `error` |
+| worker | `killboard` | each check against the official killboard | `verified`, `relevant`, `confirmed`, `checked`, `fame`, `final`; `ok=false` = game API down |
+| worker | `purge` | files older than 7 days removed | `files` |
+| worker | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu` (average vCPUs used), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |
+| worker | `snapshot` | every hour (took `ops_snapshots`) | `error` |
+| worker | `queue_error` | a whole queue failed | `ref` = queue, `error` |
+| web | `error` | error on the site's server | `ref` = path, `message`, `digest`, `route`, `type` |
+| web | `report_render` | report generated without cache | `ref` = battle, `bytes`; `duration_ms` |
+| web | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu`, `report_hits`, `report_renders`, `report_cache_mb` |
+| app | `start` | the app opened | `os`, `os_release`, `arch`, `game_data`; `version` = app version, `user_id` (if logged in) |
+| app | `crash` | unhandled exception | `error`, `stack` |
+| app | `upload_error` | upload rejected (other than offline) | `error`, `code`, `mode` |
+| app | `capture_error` | capture does not start (Npcap etc.) | `error` |
+
+`version` holds the Railway deploy id (worker/site) or the app version.
+
+The app never sends recordings, chat or anything from the game through here: only its own state. Repeated errors are sent at most once every 10 min per PC. The database limits it to 30 rows per minute per account and 300 per minute for clients without login.
+
+### `ops_snapshots`: a picture of the system, every hour
+
+`data` holds:
+- `db_bytes` and `tables_bytes` (per table);
+- `storage` (recording files and bytes);
+- `uploads_24h` (files, light ones, bytes, light bytes, accounts, sessions);
+- `app_versions_24h` (accounts per version);
+- `sessions` (total, opened in 24 h, uploading in the last hour);
+- `recorders_live` (apps with presence in the last 2 min; only apps up to 0.8.x send presence, so since 0.9.0 it tends to zero);
+- `battles` (total, created in 24 h, listed, highest number of players and of kills in 24 h);
+- `queues`:
+  - `sessions_stale`: waiting for analysis;
+  - `sessions_failing`: 3+ attempts;
+  - `battles_pending`: battles from the last week with sessions and no report;
+  - `battles_failing`;
+  - `killboard_pending`;
+  - `purge_overdue`: files older than 7 days and 2 h still in storage (recordings are kept for 7 days since 2026-12-04).
+
+### Ready-made reads
+
+- `select public.ops_health();`: the summary to read first. It holds:
+  - the latest snapshot;
+  - the jobs of the last 24 h (count, failures, average and max time, memory peak);
+  - errors grouped;
+  - the latest worker and site heartbeats;
+  - open apps per version.
+- `select * from ops_daily order by day desc, service, kind;`: day by day (count, failures, average,
+  p95, max, memory peak).
+
+## Useful queries
+
+```sql
+-- size trend (database and storage) to predict when the plan gets tight
+select at::date, max((data->>'db_bytes')::bigint)/1e6 as db_mb,
+       max((data->'storage'->>'bytes')::bigint)/1e6 as storage_mb
+from ops_snapshots group by 1 order by 1 desc limit 30;
+
+-- the slowest jobs / the ones that used the most memory in the last week
+select at, kind, ref, duration_ms, detail->>'rss_mb' rss, detail->>'events' events, detail->>'error' error
+from ops_runs where service = 'worker' and at > now() - interval '7 days'
+order by duration_ms desc nulls last limit 20;
+
+-- errors by type in the last week
+select service, kind, left(coalesce(detail->>'error', detail->>'message'), 120) erro, count(*), max(at)
+from ops_runs where not ok and at > now() - interval '7 days' group by 1, 2, 3 order by 4 desc;
+
+-- real usage: accounts with the app open per day, and versions
+select at::date, count(distinct user_id) contas, count(*) aberturas, jsonb_object_agg(coalesce(version,'?'), 1)
+from ops_runs where service = 'app' and kind = 'start' group by 1 order by 1 desc;
+
+-- average CPU and memory of the worker and the site per day (basis of the Railway cost)
+select at::date, service, round(avg((detail->>'vcpu')::numeric), 3) vcpu_medio,
+       round(avg((detail->>'rss_mb')::numeric)) rss_medio_mb, max((detail->>'rss_mb')::numeric) rss_pico_mb
+from ops_runs where kind = 'heartbeat' group by 1, 2 order by 1 desc, 2;
+```
+
+## Costs: how to estimate
+
+Prices checked on 2026-12-02 (check the official pages before deciding).
+
+### Railway (bills actual usage)
+
+- US$ 10 per GB of RAM per month, US$ 20 per vCPU per month and US$ 0.05 per GB of egress.
+- The Hobby plan costs US$ 5 and already includes US$ 5 of usage, with up to 6 replicas per service.
+
+```
+cost/month ≈ 10 × (rss_medio_mb / 1000) + 20 × vcpu_medio   (per service, from the heartbeats)
+           + 0.05 × GB served by the site (≈ report_renders × bytes / 6, compressed ~6×)
+```
+
+Note: in the Railway container, the `rss_mb` that Node reports comes out lower than `heap_mb`. Seen on
+2026-12-02: RSS 33 MB with a 55 MB heap. So the memory measured here underestimates the billed memory. For
+memory, use the larger of `rss_mb` and `heap_mb` as a floor and check the Railway **Usage** panel, which
+is the billed value. `vcpu` is reliable.
+
+### Supabase
+
+| | Free | Pro (US$ 25/month) |
+|---|---|---|
+| Database | 500 MB | 8 GB |
+| Storage | 1 GB | 100 GB |
+| Egress | 5 GB/month | 250 GB/month |
+| File | 50 MB | — |
+
+The snapshot numbers `db_bytes` and `storage.bytes` against these limits tell how much room is left.
+
+## Warning signs
+
+| sign | where | what to do |
+|---|---|---|
+| `db_bytes` going over ~70% of the plan | `ops_snapshots` | upgrade Supabase or move the reports to storage |
+| `storage.bytes` growing even with `purge` running, or `purge_overdue` > 0 | snapshot / `ops_runs purge` | the 7-day cleanup stopped: look at `queue_error` for the `manutenção` queue |
+| `sessions_stale` high for hours, or `session_analysis` with `duration_ms` rising | snapshot / `ops_daily` | the worker can't keep up: more replicas on Railway |
+| worker `rss_mb` near 3000 | heartbeats / `max_rss_mb` | fight too big for the budget: lower `FULL_EVENTS` or give it more memory (`NODE_OPTIONS`) |
+| high `loop_lag_p99_ms` | heartbeats | CPU work blocking the queues |
+| `sessions_failing` / `battles_failing` > 0 | snapshot and `errors_24h` | analysis bug: `ref` says which session or battle |
+| `killboard` with `ok=false` in a row | `ops_runs` | Albion API down: the checks are retried on their own |
+| `upload_error` with the same `code` across many accounts | `ops_runs app` | problem on the server or in the app version |
+| `app_versions_24h` with versions below the minimum | snapshot | who hasn't updated (0.6.2 is required) |
+| `uploads_24h.light / files` near 0 in big fights | snapshot | the full/light rule is not kicking in |
+
+## Where the code is
+
+- `apps/worker/src/ops.ts` (`record`, `tracked`, `heartbeat`, `snapshot`);
+- `apps/web/src/lib/ops.ts` and `apps/web/src/instrumentation.ts`;
+- `apps/recorder/src/main/ops.ts`;
+- database: `supabase/migrations/*observability*.sql` and `*ops_snapshot*`.

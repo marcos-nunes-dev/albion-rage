@@ -2,7 +2,7 @@
   "_doc": [
     "Brawl / dive melee (estilo CURE, TIMBA, SIEG3 em nov/2026: Par de Galatine + Martelo/Maça/Maça Pesada + Presa Demoníaca/Sangradora/Fúria Contida + Monarca/Íncubo).",
     "Os tanques entram e travam (stun/silêncio/purge), o pierce de corpo-a-corpo (Monarca -18% resist., Íncubo -20% vida máx., Talhadora, Quebra-reinos) cai em seguida, os mergulhadores entram e a Galatine fecha.",
-    "LIMITAÇÃO: a âncora (Galatine) é o maior grupo do brawl e jogadores da âncora não são avaliados. Ver docs/comps-zvz.md.",
+    "LIMITAÇÃO: a âncora (Galatine) é o maior grupo do brawl e jogadores da âncora não são avaliados. Ver docs/zvz-comps.md.",
     "Brawl troca dano sem parar: a detecção usa janela de rajada menor e gap de engajamento menor."
   ],
   "name": "Brawl / dive (melee)",

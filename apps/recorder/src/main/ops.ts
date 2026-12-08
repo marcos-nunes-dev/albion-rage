@@ -1,4 +1,4 @@
-// What the app tells the server about itself (docs/observabilidade.md): one row when it starts (its
+// What the app tells the server about itself (docs/observability.md): one row when it starts (its
 // version, the PC's system, the game data), and its failures (a crash, an upload refused, the capture
 // that cannot start). Never the recordings, chat or anything of the game: only the app's own state.
 // The same failure goes at most once every REPEAT_MS, so a PC in trouble does not flood the table.

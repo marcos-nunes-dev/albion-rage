@@ -1,4 +1,4 @@
-// Observability of the site (docs/observabilidade.md): its server errors, the reports it renders, and a
+// Observability of the site (docs/observability.md): its server errors, the reports it renders, and a
 // heartbeat (memory, CPU, the report cache) go to ops_runs through ops_report. Reporting never breaks a
 // page: a lost row is better than a failed request.
 

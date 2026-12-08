@@ -2,7 +2,7 @@
 // one (brawl: the team goes in and hits the softest targets until they fall: judged by pressure, focus and
 // presence). Big fights mix both (a brawl front, a bomb squad, a clap front with a count), so the style is
 // read per player and per group, and the report keeps both readings: the page opens on the detected style
-// and the reader can switch or regroup without any new analysis (docs/estilos-de-luta.md).
+// and the reader can switch or regroup without any new analysis (docs/fight-styles.md).
 
 import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'

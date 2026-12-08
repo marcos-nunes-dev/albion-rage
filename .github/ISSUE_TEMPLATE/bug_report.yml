@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in the app, the website or a report is wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The steps, or the link to the fight's report on albionrage.com.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings > This PC > App version (leave empty if the bug is on the website).
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Do not attach real recordings with player names.

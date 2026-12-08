@@ -47,7 +47,7 @@ Filled from `docs/video/ui-capture.md` once the captures are in: report header a
 ## Assumptions
 
 - Opening changed from "150 jogadores. 3 minutos de luta." to "A luta acabou.": the demo fight on screen has 34 players and 1m53s, and the number would contradict it.
-- Script drafted by Claude (no script supplied): pain "the killboard says who died, not why" chosen as the claim no ZvZ caller can wave away; payoff is its inversion ("Agora você sabe por quê").
+- Script drafted for the project (no script supplied): pain "the killboard says who died, not why" chosen as the claim no ZvZ caller can wave away; payoff is its inversion ("Agora você sabe por quê").
 - No "grátis", prices or player counts beyond the fight on screen; CTA is the site address (albionrage.com is live).
 - Fictional data only (CLI demo); "SLICED" appears as the demo's guild name - swap if you prefer another.
 - No voiceover; soundtrack only (reads muted).

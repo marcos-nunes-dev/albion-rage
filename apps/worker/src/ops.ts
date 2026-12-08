@@ -1,4 +1,4 @@
-// Observability (docs/observabilidade.md): every job of the worker becomes a row of ops_runs (what, how
+// Observability (docs/observability.md): every job of the worker becomes a row of ops_runs (what, how
 // long, how much memory, files, events, bytes, the error), a heartbeat every few minutes says how the
 // process is doing (memory, CPU, event-loop lag), and once an hour ops_snapshot() keeps a picture of the
 // whole system. Reporting never fails a job: a lost row is better than a lost analysis.

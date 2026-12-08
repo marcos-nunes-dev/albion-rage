@@ -1,20 +1,30 @@
-# Segurança
+# Security Policy
 
-Encontrou uma falha de segurança (acesso a sessões ou relatórios protegidos, gravações de outras pessoas, contas, o app desktop…)? **Não abra uma issue pública.** Fale em privado com o mantenedor:
+## Reporting a vulnerability
 
-- Discord: **marcosnunes_**
+Found a security issue (access to protected sessions or reports, other people's recordings, accounts, the desktop app…)? **Do not open a public issue.** Report it privately to the maintainer, either:
 
-Conte o que encontrou, como reproduzir e o impacto. A resposta vem assim que possível; a correção é publicada antes de qualquer divulgação.
+- through GitHub's [private vulnerability reporting](https://github.com/marcos-nunes-dev/albion-rage/security/advisories/new), or
+- on Discord: **marcosnunes_**
 
-## O que está no escopo
+Tell us what you found, how to reproduce it and its impact. You will get an answer as soon as possible, and the fix is published before any disclosure.
 
-- O site e a API (Supabase: políticas de acesso, funções `rpc`, armazenamento das gravações)
-- O analisador (`apps/worker`)
-- O app desktop (`apps/recorder`): atualizações, links `albion-rage://`, captura
+## Supported versions
 
-## Como o projeto se protege
+Only the latest release of the desktop app and the live website ([albionrage.com](https://albionrage.com)) receive security fixes. The app updates itself; older versions may be required to update.
 
-- Nenhuma chave fica no código: tudo vem de variáveis de ambiente (`.env*` nunca entra no repositório).
-- A chave `service_role` só existe no servidor do analisador; o app e o site usam a chave pública (`anon`), limitada pelas políticas de acesso (RLS) do banco.
-- Senhas de sessão são guardadas só como hash, e as tentativas erradas bloqueiam por alguns minutos.
-- O app só lê o tráfego de rede do jogo (captura passiva): não injeta nada, não lê memória, não envia pacotes ao jogo.
+## Scope
+
+- The website and the API (Supabase: access policies, `rpc` functions, recording storage)
+- The analyzer (`apps/worker`)
+- The desktop app (`apps/recorder`): updates, `albion-rage://` links, capture
+
+Out of scope: the game itself, and reports that need a compromised PC or physical access.
+
+## How the project protects itself
+
+- No key lives in the code: everything comes from environment variables (`.env*` never enters the repository).
+- The `service_role` key exists only on the analyzer's server; the app and the website use the public (`anon`) key, limited by the database's access policies (RLS).
+- Session passwords are stored only as hashes, and wrong attempts lock for a few minutes.
+- Login tokens on the player's PC are sealed by the operating system (DPAPI on Windows).
+- The app only reads the game's network traffic (passive capture): it injects nothing, reads no memory and sends no packets to the game.

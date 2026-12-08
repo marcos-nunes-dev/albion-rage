@@ -3,7 +3,7 @@
 ## Wave 0 (2026-12-02): intake, look, checkpoint
 
 Decisions
-- Owner: 16:9, Portuguese, "tech clean (Linear-style)", soundtrack picked by Claude.
+- Owner: 16:9, Portuguese, "tech clean (Linear-style)", soundtrack picked for the film.
 - Look from `references/linear-breakdown.md`: one text move (blur resolve, hold, blur out), hard cuts between drifting angles, scroll push-through inside the report, one signature: "A luta entra em foco" (scenes 1-3).
 - The report UI is rebuilt in code from the DOM (`docs/video/ui-capture.md`) with the report's computed tokens (Inter, `#08090a`, `#101113`, `#ff5470`): the report renders today with an override over the brand file's Saira/Figtree. Film headlines stay in Saira (brand display face); the brand red `#f5003d` is kept for the logo and CTA.
 - Sample data: the CLI demo fight (SLICED 16 x RIVAIS 18, Widemoor Shore, 2 x 0), `src/data/demo.ts`. The opening line "150 jogadores. 3 minutos de luta." became "A luta acabou." so the copy never contradicts the demo on screen.

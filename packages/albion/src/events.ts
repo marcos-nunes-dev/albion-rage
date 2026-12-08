@@ -1,4 +1,4 @@
-// Normalized Albion events. Field sources and confidence are documented in docs/catalogo-de-dados.md.
+// Normalized Albion events. Field sources and confidence are documented in docs/data-catalog.md.
 // `ts` = capture time (ms since epoch, recorder clock); `tick` = game server clock (ms), identical
 // for every recorder on the same server instance, used to order and deduplicate across recorders.
 

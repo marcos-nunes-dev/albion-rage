@@ -1,135 +1,169 @@
-# Albion Rage
+<p align="center">
+  <img src="apps/recorder/resources/icon-256.png" alt="Albion Rage" width="96" height="96" />
+</p>
 
-Análise de ZvZ do Albion Online a partir do tráfego de rede. Vários jogadores da guild gravam a mesma luta; as gravações são
-**consolidadas** pelo relógio do servidor, e o resultado mostra:
+<h1 align="center">Albion Rage</h1>
 
-- **métricas por jogador:** dano, cura, dano recebido, CC aplicado, pierce, puxões, kills/mortes, poções, cobertura;
-- **fases da luta**, classificadas automaticamente: ataque, defesa, contra-ataque e troca;
-- **avaliação de cada drop:**
-  - ordem das funções (pierce, CC, burst, perma…);
-  - timing contra a âncora: o primeiro CC abre o drop (clap); sem CC, a Perma que fecha o drop vira a âncora (kite);
-  - ondas (re-drop depois de reset), defesas inimigas queimadas/ativas, e o placar de 5 s (derrubados e abates);
-  - quem não usou a skill, quem usou e errou, quem estava fora da tela de todos;
-  - **onde cada skill foi mirada** (distância do ponto do drop, direção errada, alvos em comum);
-- **avaliação da defesa:** se as reações defensivas (Demon, Judicante, Guardião…) saíram na janela certa e juntas.
+<p align="center">
+  ZvZ analysis for Albion Online, built from the game's network traffic.<br />
+  <a href="https://albionrage.com">albionrage.com</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="docs/README.md">Docs</a> · <a href="SECURITY.md">Security</a>
+</p>
 
-Funciona com qualquer composição, sem configurar nada: toda arma do jogo tem uma função de drop (cura e suporte não dropam), pela comp automática [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json).
+<p align="center">
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue" /></a>
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-22%2B-339933" />
+  <img alt="pnpm 10" src="https://img.shields.io/badge/pnpm-10-F69220" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6" />
+</p>
 
-A captura é passiva: só lê o tráfego, como os damage meters. Não altera o jogo, não injeta pacotes e não usa MITM.
-O parser do protocolo (Photon **Protocol18**) foi portado do
-[StatisticsAnalysisTool](https://github.com/Triky313/AlbionOnline-StatisticsAnalysis). A ideia inicial veio do
-[ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger).
+---
 
-**Primeiro teste real:** siga [`docs/teste-real.md`](docs/teste-real.md).
-**Para que cada comp funciona e o que o app detecta em cada estilo:** [`docs/analise-por-comp.md`](docs/analise-por-comp.md) · **comps de ZvZ:** [`docs/comps-zvz.md`](docs/comps-zvz.md) · **armas por função:** [`docs/armas-por-funcao.md`](docs/armas-por-funcao.md).
+Several players of a guild record the same fight. Their recordings are **merged** on the game server's clock, and the result shows:
 
-**App de gravação (grava sempre, envia cada luta com um clique), servidor e site público de batalhas:** [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
+- **per-player metrics:** damage, healing, damage taken, CC applied, pierce, pulls, kills/deaths, potions, coverage;
+- **fight phases**, classified automatically: attack, defense, counter-attack and trade;
+- **every drop, judged:**
+  - the order of the roles (pierce, CC, burst, perma…);
+  - timing against the anchor: the first CC opens the drop (clap); with no CC, the Perma that closes the drop becomes the anchor (kite);
+  - waves (re-drop after a reset), enemy defenses burned or still up, and the 5-second score (downed and killed);
+  - who did not use the skill, who used it and missed, who was off everyone's screen;
+  - **where each skill was aimed** (distance from the drop point, wrong direction, shared targets);
+- **defense review:** whether the defensive reactions (Demon, Judicator, Guardian…) came out in the right window, and together.
 
-## Como usar
+It works with any composition and needs no setup: every weapon in the game has a drop role (healers and support do not drop), through the automatic comp [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json).
 
-Requisitos:
-- para analisar: Node 22+ e [pnpm](https://pnpm.io) 10;
-- para gravar: Python 3 e [Npcap](https://npcap.com) (Windows).
+## Screenshots
+
+**The desktop app** records all the time; you pick a fight and send it with one click:
+
+<img src="apps/web/public/guia/en/lutas.jpg" alt="Recorded fights in the desktop app" width="100%" />
+
+**The report** — the drop, skill by skill, on the clock of the first skill:
+
+<img src="apps/web/public/shots/drop.jpg" alt="A drop, skill by skill" width="100%" />
+
+**Who was in the fight**, by alliance and guild:
+
+<img src="apps/web/public/shots/guildas.jpg" alt="Guilds in the fight" width="100%" />
+
+## How it works
+
+Capture is passive: the app only reads the traffic, like damage meters do. It does not change the game, does not inject packets and does not use MITM.
+
+```mermaid
+flowchart LR
+  A[Game traffic<br/>Npcap] --> B[Photon /<br/>Protocol18]
+  B --> C[Albion events<br/>validated]
+  C --> D[Segments<br/>per map]
+  D --> E[Merge of<br/>N recorders]
+  E --> F[World: players,<br/>sides, roles]
+  F --> G[Engagements<br/>and phases]
+  G --> H[Drop, defense<br/>and aim review]
+  H --> I[BattleReport<br/>JSON + HTML]
+```
+
+The protocol parser (Photon **Protocol18**) was ported from [StatisticsAnalysisTool](https://github.com/Triky313/AlbionOnline-StatisticsAnalysis). The original idea came from [ao-loot-logger](https://github.com/matheussampaio/ao-loot-logger).
+
+In production ([albionrage.com](https://albionrage.com)):
+
+```mermaid
+flowchart LR
+  P[Player PC<br/>desktop app] -- fight segments --> S[(Supabase<br/>DB + storage)]
+  S --> W[Worker<br/>analyzer]
+  W -- report --> S
+  S --> Web[Website<br/>Next.js]
+  Web --> R[Reader]
+```
+
+Details: [`docs/app-server-and-site.md`](docs/app-server-and-site.md).
+
+## Getting started
+
+Requirements:
+
+- to analyze: Node 22+ and [pnpm](https://pnpm.io) 10;
+- to record: Windows with [Npcap](https://npcap.com) (and Python 3 for the standalone recorder).
 
 ```bash
 pnpm install
-pnpm run game-data                       # dados do jogo (após patch: pnpm run game-data -- --force)
+pnpm run game-data                       # game data (after a game patch: pnpm run game-data -- --force)
 
-pnpm ang demo                            # luta sintética com 2 gravadores -> out/demo.html (offline)
+pnpm ang demo                            # synthetic fight with 2 recorders -> out/demo.html (offline)
 
-python recorder-py/record.py --name SeuNick                # grava captures/luta-SeuNick-....pcap (Ctrl+C para parar)
-pnpm ang validate captures/luta-A.pcap captures/luta-B.pcap  # confere captura e premissas
-pnpm ang analyze  captures/luta-A.pcap captures/luta-B.pcap --name treino-01   # -> out/treino-01.html + .report.json
-pnpm ang analyze  captures/luta-*.pcap --caller Fulano:E   # calls do caller (skill de drop E)
-pnpm ang analyze  "Documentos/Albion Rage/2026-11-27"   # pasta do app (callers vêm do sessao-*.json)
+python recorder-py/record.py --name YourName                    # records captures/luta-YourName-....pcap (Ctrl+C to stop)
+pnpm ang validate captures/luta-A.pcap captures/luta-B.pcap     # checks the capture and its assumptions
+pnpm ang analyze  captures/luta-A.pcap captures/luta-B.pcap --name practice-01   # -> out/practice-01.html + .report.json
+pnpm ang analyze  captures/luta-*.pcap --caller SomeCaller:E    # the caller's calls (drop skill E)
+pnpm ang analyze  "Documents/Albion Rage/2026-11-27"           # the app's folder
 
-pnpm app                                 # app de gravação (Electron) em desenvolvimento
-pnpm --filter @ang/recorder run dist     # instalador Windows (ver docs/app-e-sessoes.md)
-pnpm ang segment  captures/luta-A.pcap   # o que o app vai enviar (.ndjson.gz, só eventos de combate)
-pnpm ang discover captures/luta-A.pcap   # recalibrar layouts após patch
+pnpm app                                 # desktop app (Electron) in development
+pnpm --filter @ang/recorder run dist     # Windows installer (see docs/app-server-and-site.md)
+pnpm ang segment  captures/luta-A.pcap   # what the app uploads (.ndjson.gz, combat events only)
+pnpm ang discover captures/luta-A.pcap   # recalibrate layouts after a game patch
 
 pnpm test && pnpm typecheck && pnpm lint
 ```
 
-Também funciona com `.pcapng` do Wireshark e com segmentos `.ndjson.gz`.
+Wireshark `.pcapng` files and `.ndjson.gz` segments work too.
 
-## A comp automática
+## Repository layout
 
-Desde 2026-12-04 ninguém escolhe nem monta comp: toda sessão é lida com [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json),
-sempre a versão atual (o servidor ignora a cópia que o app manda). As outras comps de [`configs/comps/`](configs/comps) ficam para
-as sessões antigas que as usaram e para a CLI (`--comp`). O formato (validado com zod):
+A pnpm monorepo in TypeScript. The packages do no I/O, so they run the same in the CLI, the desktop app and the server.
 
-- `attack.roles`: funções de ataque, com:
-  - `match.weapons`: arma, pelo nome base do item, por exemplo `2H_AXE_AVALON`;
-  - `drop`: skill de drop, por slot do loadout (`E`, `armor`, `head`…) ou por prefixo de nome;
-  - `order`: ordem esperada.
-- `attack.anchorRole` / `anchorMode`: a função âncora e se ela abre (`start`, clap) ou fecha (`end`, kite) o drop; `kiteAnchor`: a função que fecha um drop em que a âncora não acertou ninguém (a Perma).
-- `defense.roles`: reações defensivas, com:
-  - `match.items`: item que define a função, por exemplo `ARMOR_PLATE_HELL`;
-  - `windowMs`: janela relativa ao engage inimigo;
-  - `minTogether`: quantos precisam reagir juntos.
-- `detection` / `spatial`: limiares de detecção (rajadas, troca, contra-ataque, cobertura) e de mira (distância, ângulo).
+| Path | Package | What it does |
+|---|---|---|
+| `packages/protocol` | `@ang/protocol` | pcap/pcapng, Photon (commands, fragments, retransmissions), Protocol18, encoder |
+| `packages/game-data` | `@ang/game-data` | game data generator (spells, items, CC/pierce/aim per spell, version) + lookups |
+| `packages/albion` | `@ang/albion` | typed and validated events, clock, privacy, segments (upload format) |
+| `packages/analysis` | `@ang/analysis` | multi-recorder merge, world (players/sides/roles/coverage), engagements and phases, attack/defense/aim review, metrics, `BattleReport` |
+| `packages/session` | `@ang/session` | what a fight session is: callers, recorder status, guild slug |
+| `packages/server` | `@ang/server` | typed server access (sending a fight, uploads, versions) |
+| `packages/report` | `@ang/report` | HTML report (CLI and website) |
+| `packages/i18n` | `@ang/i18n` | Portuguese/English dictionaries for the app, site and report |
+| `packages/brand` | `@ang/brand` | brand: colors, fonts, logo, animations |
+| `apps/cli` | `@ang/cli` | `analyze` · `validate` · `segment` · `discover` · `demo` |
+| `apps/recorder` | `@ang/recorder` | desktop app (Electron): continuous capture, login, recorded fights, sending, updates |
+| `apps/worker` | `@ang/worker` | server-side analyzer: recordings of each sent fight -> report and battles |
+| `apps/web` | `@ang/web` | public website (Next.js): recent battles, each fight's report, download |
+| `configs/comps` | | the automatic comp and the old ones (old sessions and the CLI's `--comp`) |
+| `configs/catalog` | | weapons by role |
+| `supabase/` | | server: migrations (tables, RLS, private channels, storage) and local config |
+| `recorder-py/` | | capture helper (scapy + Npcap): CLI and, packaged, the app's `ang-capture.exe` |
+| `docs/` | | design notes and references — start at [`docs/README.md`](docs/README.md) |
 
-As janelas de defesa são um primeiro chute a partir do guia e serão calibradas com o caller após o teste real.
+## The automatic comp
 
-## O que é possível extrair
+Since 2026-12-04 nobody picks or builds a comp: every session is read with [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json), always its current version (the server ignores the copy the app sends). The other comps in [`configs/comps/`](configs/comps) remain for the old sessions that used them and for the CLI (`--comp`). The format (validated with zod):
 
-Ver [`docs/catalogo-de-dados.md`](docs/catalogo-de-dados.md): cada evento, parâmetro, nível de confiança e o que ainda falta validar.
+- `attack.roles`: attack roles, with
+  - `match.weapons`: the weapon, by the item's base name, e.g. `2H_AXE_AVALON`;
+  - `drop`: the drop skill, by loadout slot (`E`, `armor`, `head`…) or by name prefix;
+  - `order`: the expected order.
+- `attack.anchorRole` / `anchorMode`: the anchor role and whether it opens (`start`, clap) or closes (`end`, kite) the drop; `kiteAnchor`: the role that closes a drop in which the anchor hit nobody (the Perma).
+- `defense.roles`: defensive reactions, with
+  - `match.items`: the item that defines the role, e.g. `ARMOR_PLATE_HELL`;
+  - `windowMs`: the window relative to the enemy engage;
+  - `minTogether`: how many must react together.
+- `detection` / `spatial`: detection thresholds (bursts, trade, counter-attack, coverage) and aim thresholds (distance, angle).
 
-Limitação importante: a posição contínua dos **jogadores** é ofuscada pelo jogo. Ainda assim:
-- a mira de cada skill e os puxões vêm com posição;
-- quem tem o app manda a própria posição contínua.
+## What can be extracted
 
-## Arquitetura
+See [`docs/data-catalog.md`](docs/data-catalog.md): every event, parameter, confidence level and what still needs validating.
 
-Monorepo pnpm em TypeScript. Os pacotes não fazem I/O, então rodam iguais na CLI, no app desktop e no backend.
+An important limit: the game obfuscates the continuous position of **players**. Even so, each skill's aim and each pull come with a position, and whoever runs the app sends their own continuous position.
 
-```
-packages/protocol    @ang/protocol   pcap/pcapng, Photon (comandos, fragmentos, retransmissões), Protocol18, encoder
-packages/game-data   @ang/game-data  gerador dos dados do jogo (spells, itens, CC/pierce/mira por spell, versão) + lookups
-packages/albion      @ang/albion     eventos tipados + validação, relógio, privacidade, segmentos (formato de upload)
-packages/analysis    @ang/analysis   consolidação multi-gravador, mundo (jogadores/lados/funções/cobertura),
-                                     engajamentos e fases, calls do caller,
-                                     avaliação de ataque/defesa/mira, métricas, BattleReport
-packages/session     @ang/session    o que é uma sessão de luta: callers, status do gravador, slug da guilda
-apps/cli             @ang/cli        analyze | validate | segment | discover | demo, relatório HTML, luta sintética
-apps/recorder        @ang/recorder   app desktop (Electron): captura contínua, login, lutas gravadas e envio, atualização
-apps/worker          @ang/worker     analisador no servidor: gravações de cada luta enviada -> relatório e batalhas
-apps/web             @ang/web        site público (Next.js): batalhas recentes, relatório de cada luta, download
-packages/server      @ang/server     acesso tipado ao servidor (envio de uma luta, uploads, versões)
-packages/report      @ang/report     relatório HTML (CLI e site)
-packages/brand       @ang/brand      marca Albion Rage: cores (paleta estilo Blitz), fontes, logo, animações
-configs/comps                        a comp automática (zvz-generica.json) e as antigas (sessões antigas e --comp da CLI) · configs/catalog: armas por função
-supabase/                            servidor: migrations (tabelas, RLS, canais privados, storage) e config local
-recorder-py/                         ajudante de captura (scapy + Npcap): CLI e, empacotado, ang-capture.exe do app
-docs/                                catálogo de dados e roteiro do teste real
-```
+## Terms of use
 
-Fluxo:
+The tool only **reads** the traffic. It does not modify the game and does not inject packets. We do not implement or recommend MITM or decryption.
 
-```
-captura -> Photon -> eventos do Albion (validados) -> segmentos por mapa -> consolidação de N gravadores -> mundo
-        -> engajamentos/rajadas -> fases (ataque/defesa/contra-ataque/troca) -> avaliação + métricas -> BattleReport (JSON)
-```
+## Contributing
 
-## Estado
+The code is open: read it, study it, open issues and pull requests. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). The maintainer reviews every PR and is the only one who merges and publishes (site, analyzer, app).
 
-No ar ([albionrage.com](https://albionrage.com)): app instalável com login Discord que grava o tempo todo e envia cada luta com um clique, e atualização; um
-servidor para todas as guildas; analisador no servidor; site público com as batalhas recentes, um relatório por envio e download.
-Detalhes e como rodar: [`docs/app-e-sessoes.md`](docs/app-e-sessoes.md).
+## Security
 
-## Termos de uso
+Found a vulnerability? Do not open a public issue: report it privately (see [`SECURITY.md`](SECURITY.md)).
 
-A ferramenta só **lê** o tráfego. Não modifica o jogo nem injeta pacotes. Não implementamos nem recomendamos MITM/descriptografia.
-
-## Contribuindo
-
-O código é aberto: veja, estude, abra issues e pull requests ([`CONTRIBUTING.md`](CONTRIBUTING.md)). O mantenedor revisa cada PR e é o único que faz merge e publica (site, analisador, app).
-
-## Segurança
-
-Encontrou uma falha? Não abra issue pública: fale em privado (veja [`SECURITY.md`](SECURITY.md)).
-
-## Licença
+## License
 
 [GPL-3.0](LICENSE).
