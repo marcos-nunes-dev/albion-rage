@@ -91,7 +91,7 @@ Conventions:
 
 | Data | Source | Conf. |
 |---|---|---|
-| Position of **other players** in real time | `Move` p1 (bytes) / `NewCharacter` p16/p17 | ❌ obfuscated (XOR with an encrypted key) |
+| Position of **other players** in real time | `Move` p1 (bytes) / `NewCharacter` p16/p17 | ❌ hidden by the game (not read) |
 | Position at cast time / skill aim | `CastSpell` p2, `CastStart` p2, `CastSpells` p2 | ✅ |
 | Position before and after a pull/knockback | `ForcedMovement` p5 | ✅ |
 | Position of effect areas | `NewSpellEffectArea` p2 | ✅ |

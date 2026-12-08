@@ -1137,7 +1137,7 @@ function playerPick(id: string, names: string[]): string {
     .join('')}</select>`
 }
 
-/** The zone's map under both maps (game-data scripts/minimaps.py colors). */
+/** The zone's map under both maps (the colors of game-data names/minimaps). */
 const mapKey = (): [string, string] => [
   '<span class="legend-map"></span>',
   L(

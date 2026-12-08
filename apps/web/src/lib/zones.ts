@@ -23,7 +23,7 @@ export function zoneName(cluster: string | null): string | null {
   return names[cluster] ?? null
 }
 
-/** Is there a top-down map of this zone (scripts/minimaps.py)? */
+/** Is there a top-down map of this zone (game-data names/minimaps)? */
 export function hasMinimap(cluster: string | null): boolean {
   if (!cluster) return false
   maps ??= read('minimaps.json')

@@ -72,7 +72,7 @@ export interface RawGameData {
   spellReach?: Record<string, [number, number, number, number]>
   /** Per spell: the area's shape (see SpellShape), names/spell-shapes.json. */
   spellShapes?: Record<string, ['circle', number, number] | ['cone', number, number, number, number] | ['line', number, number, number]>
-  /** The zone's top-down image (names/minimaps, see scripts/minimaps.py), read on demand. */
+  /** The zone's top-down image (names/minimaps, Albion Rage's own drawings), read on demand. */
   minimap?: (cluster: string) => Minimap | null
 }
 

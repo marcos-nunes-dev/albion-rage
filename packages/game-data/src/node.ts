@@ -22,7 +22,7 @@ export const SPELL_AREAS_FILE = 'spell-areas.json'
 export const SPELL_REACH_FILE = 'spell-reach.json'
 /** The shape of each spell's area (circle, cone, line), as the game draws it. Display only. */
 export const SPELL_SHAPES_FILE = 'spell-shapes.json'
-/** Zones with a top-down image (scripts/minimaps.py): cluster -> [x, y, width, height]; images in names/minimaps/. */
+/** Zones with a top-down image (Albion Rage's own drawings): cluster -> [x, y, width, height]; images in names/minimaps/. */
 export const MINIMAPS_FILE = 'minimaps.json'
 /** Small sparse subset committed for offline tests and the demo. */
 export const MINI_FIXTURE_DIR = join(PACKAGE_ROOT, 'fixtures', 'mini')
