@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { sameFight } from '../src/killboard'
 
 const players = (names: string[]) => Object.fromEntries(names.map((name, i) => [String(i), { name }]))
-const sliced = ['mro666', 'Rocnarx', 'Divinyy', 'Akhenaden', 'Sup3rMagr1N', 'Taaanque']
+const sliced = ['Player1', 'Player2', 'Player3', 'Player4', 'Player5', 'Player6']
 
-// 2026-12-02: SLICED fought RETORNO at 00:14-00:21 (official battle 00:16) and STEELBOUND/FINAL ASCENT
+// 2026-12-02: SLICED fought Guild2 at 00:14-00:21 (official battle 00:16) and Guild3/Guild4
 // at 00:23-00:54; the second fight was confirmed by the first one's official battle
 const fight = {
   start: '2026-12-02T00:23:07Z',
   end: '2026-12-02T00:54:04Z',
-  names: new Set([...sliced, 'Sumiooka', 'JaksonFelipe', 'MickyTo98'].map((n) => n.toLowerCase())),
+  names: new Set([...sliced, 'Enemy1', 'Enemy2', 'Enemy3'].map((n) => n.toLowerCase())),
   deaths: [
-    { victim: 'Sumiooka', by: 'Rocnarx', at: '2026-12-02T00:25:00Z' },
-    { victim: 'JaksonFelipe', by: 'Divinyy', at: '2026-12-02T00:42:00Z' },
+    { victim: 'Enemy1', by: 'Player2', at: '2026-12-02T00:25:00Z' },
+    { victim: 'Enemy2', by: 'Player3', at: '2026-12-02T00:42:00Z' },
   ],
 }
 
@@ -36,7 +36,7 @@ describe('an official battle is the recorded fight', () => {
       endTime: '2026-12-02T00:53:00Z',
       totalFame: 9e6,
       totalKills: 30,
-      players: players([...sliced, 'Sumiooka', 'JaksonFelipe']),
+      players: players([...sliced, 'Enemy1', 'Enemy2']),
     }
     expect(sameFight(fight, same)).toBe(true)
   })

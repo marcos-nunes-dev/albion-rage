@@ -1,6 +1,6 @@
 'use client'
 
-// Real screenshots of a report (production data, current style), one at a time: a list of what each
+// Screenshots of a report (the demo's invented fight, current style), one at a time: a list of what each
 // shows on the left, the picture in a window on the right. Advances on its own, pauses on hover.
 
 import { type Lang, translator } from '@ang/i18n/web'
@@ -9,8 +9,8 @@ import { useEffect, useState } from 'react'
 const SHOTS = [
   {
     src: '/shots/guildas.jpg',
-    w: 2498,
-    h: 1156,
+    w: 2688,
+    h: 960,
     title: 'Aliança por aliança',
     text: 'Quem estava na luta, guilda por guilda: abates, dano, cura e CC. E o nosso lado contra cada aliança ou guilda, separado.',
   },
@@ -23,8 +23,8 @@ const SHOTS = [
   },
   {
     src: '/shots/drop.jpg',
-    w: 1954,
-    h: 712,
+    w: 1984,
+    h: 998,
     title: 'O drop, skill a skill',
     text: 'Quem soltou o quê e quando, contado a partir da primeira skill, jogador por jogador.',
   },
@@ -37,8 +37,8 @@ const SHOTS = [
   },
   {
     src: '/shots/ordem.jpg',
-    w: 2586,
-    h: 724,
+    w: 2616,
+    h: 878,
     title: 'Ordem das skills',
     text: 'A sequência completa: momento, função no drop, inimigos atingidos, dano e distância do centro do drop.',
   },
