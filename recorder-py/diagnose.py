@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Diagnóstico de captura com ExitLag/NoPing/VPN.
 
 Escuta todas as placas (inclusive a de loopback do Npcap) por alguns segundos, sem filtro de porta,

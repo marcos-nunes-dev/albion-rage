@@ -1,6 +1,6 @@
 // Photon Protocol18 deserializer (the wire format Albion Online uses today).
 // Ported from StatisticsAnalysisTool (Triky313/AlbionOnline-StatisticsAnalysis),
-// Protocol18Deserializer.cs. Scalars are little-endian; lengths are varints.
+// Protocol18Deserializer.cs (Copyright (c) Triky313, GPL-3.0). Scalars are little-endian; lengths are varints.
 
 export const T = {
   Unknown: 0,

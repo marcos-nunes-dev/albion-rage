@@ -46,6 +46,10 @@
     ],
     "extraResources": [
       {
+        "from": "resources/THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
+      },
+      {
         "from": "resources/icon.png",
         "to": "icon.png"
       },

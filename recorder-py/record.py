@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Grava o tráfego do Albion Online em um arquivo .pcap para análise posterior.
 
 Requer Npcap (https://npcap.com) e `pip install -r recorder-py/requirements.txt`.

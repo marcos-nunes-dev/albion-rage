@@ -166,4 +166,6 @@ Found a vulnerability? Do not open a public issue: report it privately (see [`SE
 
 ## License
 
-[GPL-3.0](LICENSE).
+[GPL-3.0](LICENSE), except the capture helper in [`recorder-py/`](recorder-py/LICENSE.md), which is GPL-2.0-or-later because it is built with Scapy (GPL-2.0-only).
+
+Third-party software shipped in the installer is listed in [`apps/recorder/resources/THIRD-PARTY-NOTICES.txt`](apps/recorder/resources/THIRD-PARTY-NOTICES.txt). Albion Online is a trademark of Sandbox Interactive GmbH; this project is not affiliated with Sandbox Interactive, and game data and names belong to them.

@@ -1,0 +1,29 @@
+Albion Rage - third-party notices
+=================================
+
+Albion Rage is free software, licensed under the GNU General Public License v3.0.
+Source code: https://github.com/marcos-nunes-dev/albion-rage
+
+Albion Online is a trademark of Sandbox Interactive GmbH. Albion Rage is not affiliated with,
+endorsed or supported by Sandbox Interactive. Game data, item and spell names belong to
+Sandbox Interactive.
+
+The installer includes:
+
+- bin/ang-capture.exe: the capture helper, built from the repository's recorder-py folder
+  (GPL-2.0-or-later) with PyInstaller. It contains:
+  - Scapy (https://scapy.net), GPL-2.0-only. Source: https://github.com/secdev/scapy
+  - Python (https://www.python.org), Python Software Foundation License.
+  - PyInstaller bootloader, GPL-2.0 with the bootloader exception.
+  Source of the helper: https://github.com/marcos-nunes-dev/albion-rage/tree/main/recorder-py
+
+- Electron (https://www.electronjs.org), MIT License; Chromium and its components under their
+  own licenses (see LICENSES.chromium.html next to the app).
+- electron-updater (https://github.com/electron-userland/electron-builder), MIT License.
+- supabase-js (https://github.com/supabase/supabase-js), MIT License.
+
+Not included: Npcap (https://npcap.com). The app downloads the official installer from
+npcap.com when the player asks for it; Npcap has its own license.
+
+The Photon Protocol18 reader was ported from StatisticsAnalysisTool
+(https://github.com/Triky313/AlbionOnline-StatisticsAnalysis, GPL-3.0, Copyright Triky313).
