@@ -347,11 +347,6 @@ export const CLIENT: Record<string, string> = {
   morto: 'dead',
   'fora de vista': 'out of view',
   luta: 'fight',
-  'O jogador gravou: recargas exatas': 'The player recorded: exact cooldowns',
-  'app · exato': 'app · exact',
-  'Visto pelos gravadores; recargas pela base do jogo, sem redução':
-    'Seen by the recorders; cooldowns from the game’s base values, no reduction',
-  estimado: 'estimated',
   'Aliado anterior (←)': 'Previous ally (←)',
   'Aliado anterior': 'Previous ally',
   'Próximo aliado (→)': 'Next ally (→)',
@@ -383,7 +378,6 @@ export const CLIENT: Record<string, string> = {
   'Como ler': 'How to read',
   'Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ':
     'Only fighting stretches count (both sides trading damage) with the player alive, in a recorder’s view and near the action. ',
-  'Recargas exatas: o jogador gravou.': 'Exact cooldowns: the player recorded.',
   'Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".':
     'Cooldowns from the game’s base values, no reduction, and unknown after each stretch out of view: "ready" always means "seen ready".',
   ' Comparações só com a mesma arma ou a mesma função, na mesma luta. São fatos para conversar, não uma nota.':

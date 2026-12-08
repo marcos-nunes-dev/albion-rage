@@ -1072,7 +1072,7 @@ export const CLIENT_JS = String.raw`
     const groupLine = judgedDrops < ourDrops.length
       ? '<br><span class="dim">' + L('{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados', { n: judgedDrops, of: ourDrops.length }) + '</span>'
       : '';
-    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
+    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
     const dealt = sum(ours, 'damageToPlayers');
     // every enemy's healing in the stretch (a healer nobody hit is not in the stretch's player list)
     let healedBack = 0;
@@ -1091,7 +1091,7 @@ export const CLIENT_JS = String.raw`
     return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
       + ('<span class="kpi-sub" title="' + L('Dos jogadores com função de drop que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + outsideLine + '</span></div></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
-      + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorders.length, L('gravador'), L('gravadores')) + ': ' + h(battle.recorders.join(', ')) + '</span></div>';
+      + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
   }
 
   function sides(battle, range) {
@@ -1395,7 +1395,7 @@ export const CLIENT_JS = String.raw`
   // our guild: the recorders' (the one most of them play in), else our biggest
   function myGuild(battle) {
     const count = new Map();
-    for (const p of battle.players) if (p.friendly && battle.recorders.includes(p.name)) count.set(p.guild || NO_GUILD, (count.get(p.guild || NO_GUILD) || 0) + 1);
+    for (const g of battle.recorderGuilds) count.set(g || NO_GUILD, (count.get(g || NO_GUILD) || 0) + 1);
     if (!count.size) for (const p of battle.players) if (p.friendly) count.set(p.guild || NO_GUILD, (count.get(p.guild || NO_GUILD) || 0) + 1);
     return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   }
@@ -1680,7 +1680,7 @@ export const CLIENT_JS = String.raw`
   // an "i" with the rules behind a number, shown in the hover box (see the tip box at the end)
   const tip = (text) => '<span class="tip" tabindex="0" role="note" aria-label="' + h(text) + '" data-tip="' + h(text) + '">i</span>';
   const who = (p, size) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>'
-    + (p.hasApp ? ' <span class="badge tone-accent">app</span>' : '') + '<span class="sub">' + h(p.weapon || L('arma não vista')) + '</span></span></span>';
+    + '<span class="sub">' + h(p.weapon || L('arma não vista')) + '</span></span></span>';
 
   // the allies' average in the stretch shown, under the table (not sorted with the rows)
   function averageRow(list) {
@@ -1985,8 +1985,7 @@ export const CLIENT_JS = String.raw`
         : L('Tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo.');
     const legend = [['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
       .map((x) => '<span class="pb-legend-item"><i class="' + x[0] + '"></i>' + x[1] + '</span>').join('');
-    const roleTag = '<span class="badge tone-neutral">' + h(L(ptRole(b.role))) + '</span>'
-      + (b.source === 'app' ? ('<span class="badge tone-accent" title="' + L('O jogador gravou: recargas exatas') + '">' + L('app · exato') + '</span>') : ('<span class="badge tone-neutral" title="' + L('Visto pelos gravadores; recargas pela base do jogo, sem redução') + '">' + L('estimado') + '</span>'));
+    const roleTag = '<span class="badge tone-neutral">' + h(L(ptRole(b.role))) + '</span>';
     const nav = allies.length > 1
       ? ('<div class="pb-nav"><button type="button" data-pb-go="-1" title="' + L('Aliado anterior (←)') + '" aria-label="' + L('Aliado anterior') + '">‹</button><span>') + (index + 1) + ' / ' + allies.length + ('</span><button type="button" data-pb-go="1" title="' + L('Próximo aliado (→)') + '" aria-label="' + L('Próximo aliado') + '">›</button></div>')
       : '';
@@ -2006,7 +2005,7 @@ export const CLIENT_JS = String.raw`
       + ('<th class="has-tip" data-tip="' + L('Dano, cura e segundos de CC (nominais) que a skill fez na luta.') + '">' + L('O que fez') + '</th></tr></thead><tbody>')
       + sub(L('Arma'), weapon) + sub(L('Situacionais · usadas quando a situação pede'), situational) + '</tbody></table></div></section>'
       + ('<details class="pb-how"><summary>' + L('Como ler') + '</summary><p>' + L('Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ')) + judges + ' '
-      + (b.source === 'app' ? L('Recargas exatas: o jogador gravou.') : L('Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".'))
+      + L('Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".')
       + (L(' Comparações só com a mesma arma ou a mesma função, na mesma luta. São fatos para conversar, não uma nota.') + '</p></details>')
       + '</div>';
   }
@@ -2668,7 +2667,7 @@ export const CLIENT_JS = String.raw`
       groups.set(g, (groups.get(g) || new Set()).add(p.name));
     }
     if (!groups.size) return ('<div class="panel"><p class="dim">' + L('Ninguém marcado como brawl. Diga quem jogava sem contagem na aba Configuração.') + '</p></div>');
-    const lone = battle.recorders.length < 2
+    const lone = battle.recorderCount < 2
       ? ('<p class="hint brawl-warn">' + L('Só um gravador nesta luta: golpes em inimigos fora da tela dele não entram, então o foco e a presença de quem joga na frente ficam subestimados.') + '</p>') : '';
     return lone + [...groups].map((g) => brawlGroup(battle, range, g[0], g[1], groups.size > 1)).join('');
   }

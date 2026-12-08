@@ -172,7 +172,12 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
       falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
-      recorders: b.recorders.map((r) => r.name),
+      // who recorded is never published (a list of the tool's users): how many, and our recorders' guilds
+      recorderCount: b.recorders.length,
+      recorderGuilds: b.recorders.flatMap((r) => {
+        const p = b.players.find((x) => x.name === r.name)
+        return p?.friendly ? [p.guild] : []
+      }),
       clockStart: b.start,
       // each engagement's span and who we fought in it: the overview can show the fight against one of them
       engagements: b.engagements.map((e) => ({
@@ -188,7 +193,6 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
         weapon: p.weapon,
         weaponId: p.weaponId ?? null,
         weaponRole: p.weaponRole ?? 'Dano',
-        hasApp: p.hasApp,
         role: p.attackRole ?? p.defenseRole ?? null,
         key: searchKey(p.name),
         metrics: p.metrics,
@@ -198,7 +202,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       })),
       series: b.series ?? null,
       // each of our players over the fight (breakdown.ts) and when the sides were fighting
-      breakdowns: b.breakdowns ?? null,
+      // without `source`: whether a player recorded is never published
+      breakdowns: b.breakdowns ? Object.fromEntries(Object.entries(b.breakdowns).map(([k, { source: _, ...v }]) => [k, v])) : null,
       fight: b.fight ?? null,
       // with a count, brawl or mixed, and the brawl reading (analysis/styles.ts)
       style: b.style ?? null,

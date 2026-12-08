@@ -7,7 +7,6 @@ export const REPORT: Record<string, string> = {
   ' "Nós" é o lado que gravou a luta.': ' "We" is the side that recorded the fight.',
   ' (aos {t})': ' (at {t})',
   ' (dedução fraca)': ' (weak inference)',
-  ' (gravou com o app: recargas exatas)': ' (recorded with the app: exact cooldowns)',
   ' (no limite)': ' (borderline)',
   ' ({n} sem culpa: recarga, derrubados, fora de alcance)': ' ({n} not at fault: cooldown, knocked down, out of reach)',
   ' derrubado': ' knocked down',

@@ -359,7 +359,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
     for (const [name, pb] of breakdowns.sort((x, y) => y[1].totals.damage - x[1].totals.damage)) {
       const t = pb.totals
       const lines = [
-        `#### ${name} — ${L(pb.role)}${pb.source === 'app' ? L(' (gravou com o app: recargas exatas)') : ''}`,
+        `#### ${name} — ${L(pb.role)}`,
         L(
           '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes',
           {
