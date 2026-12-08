@@ -359,8 +359,8 @@ export const CLIENT: Record<string, string> = {
     'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view). Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
   'Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.':
     'Scroll to zoom, drag to move · click a time in the highlights to jump to it.',
-  'Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas.':
-    'Each skill they used in the fight. Weapon: the Q, W, E and passive ones. Situational: armor, helmet, boots, potion and food, used when the situation calls for it and so never counted as idle.',
+  'Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas. Sem skill: o ataque básico e o que não veio das skills de agora (passivas, procs de itens, skills de um loadout trocado antes).':
+    'Each skill they used in the fight. Weapon: the Q, W, E and passive ones. Situational: armor, helmet, boots, potion and food, used when the situation calls for it and so never counted as idle. No skill: the basic attack and what did not come from the current skills (passives, item procs, skills of a loadout swapped earlier).',
   Tecla: 'Key',
   Skill: 'Skill',
   Usos: 'Uses',
@@ -370,8 +370,17 @@ export const CLIENT: Record<string, string> = {
   'Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.':
     'Time with the skill ready and unused, only during actual fighting and only when there was something to do with it: for healers, allies taking heavy damage; for damage dealers, in contact with the enemy (hit or were hit in the last 3 s). Only stretches of 8 s or more count. Not counted: under enemy CC, out of the recorders’ view, dead, and the drop skill, which is meant to be held for the call. Tanks and supports are not graded here.',
   'Pronta e parada': 'Ready and idle',
-  'Dano, cura e segundos de CC (nominais) que a skill fez na luta.':
-    'Damage, healing and seconds of CC (nominal) the skill did in the fight.',
+  'Dano, cura e segundos de CC (nominais) que a skill fez na luta, e a parte do dano ou da cura total dele. Embaixo: acertos, alvos diferentes, o maior acerto e o overheal.':
+    'Damage, healing and seconds of CC (nominal) the skill did in the fight, and its share of their total damage or healing. Below: hits, different targets, the biggest hit and the overheal.',
+  acerto: 'hit',
+  acertos: 'hits',
+  'maior ': 'biggest ',
+  'Sem skill': 'No skill',
+  'Ataque básico': 'Basic attack',
+  'auto ataque': 'auto attack',
+  Outros: 'Other',
+  'passivas, procs e skills trocadas': 'passives, procs and swapped skills',
+  'do total dele': 'of their total',
   'O que fez': 'What it did',
   Arma: 'Weapon',
   'Situacionais · usadas quando a situação pede': 'Situational · used when the situation calls for it',

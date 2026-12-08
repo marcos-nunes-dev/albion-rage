@@ -92,7 +92,12 @@ export interface SlotBreakdown {
   healing: number
   overheal: number
   ccS: number
+  /** Hits that landed: damage on the other side's players and heals on anyone. */
   hits: number
+  /** Different players it hit or healed. */
+  targets: number
+  /** Its biggest single hit, or heal (effective) when it healed more than it damaged. */
+  maxHit: number
 }
 
 /** Averages to read one player's numbers against (see PlayerBreakdown.average). */
@@ -154,7 +159,11 @@ export interface PlayerBreakdown {
   /** Under crowd control from the other side (nominal durations). */
   controlled: Span[]
   slots: SlotBreakdown[]
-  autoAttack: { hits: number; damage: number }
+  /** Basic attacks on the other side's players. */
+  autoAttack: { hits: number; damage: number; targets: number; maxHit: number; perMin: number }
+  /** What came from no slot nor the basic attack: weapon passives, item and mount procs, skills of a loadout
+   * swapped earlier in the map. */
+  other: { hits: number; damage: number; healing: number }
   /** [slice, damage dealt to players, effective healing, overheal, damage taken], 2 s slices, non-empty only. */
   series: number[][]
   sliceSeconds: number
@@ -441,6 +450,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       overheal: 0,
       ccS: 0,
       hits: 0,
+      targets: 0,
+      maxHit: 0,
     }
   })
   const cape = p.equipment[CAPE_SLOT]
@@ -463,6 +474,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       overheal: 0,
       ccS: 0,
       hits: 0,
+      targets: 0,
+      maxHit: 0,
     })
   }
   const slotOf = (spellName: string): SlotBreakdown | null => {
@@ -493,7 +506,20 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     potions: 0,
     deaths: dead.length,
   }
-  const autoAttack = { hits: 0, damage: 0 }
+  const autoAttack = { hits: 0, damage: 0, activeHits: 0 }
+  const other = { hits: 0, damage: 0, healing: 0 }
+  // per slot (and the basic attack): who it landed on, and its biggest hit and heal
+  const targetsOf = new Map<object, Set<Player>>()
+  const biggest = new Map<object, { damage: number; healing: number }>()
+  const landed = (x: object, target: Player | null, amount: number, kind: 'damage' | 'healing') => {
+    const top = biggest.get(x) ?? { damage: 0, healing: 0 }
+    top[kind] = Math.max(top[kind], amount)
+    biggest.set(x, top)
+    if (!target) return
+    const set = targetsOf.get(x) ?? new Set<Player>()
+    set.add(target)
+    targetsOf.set(x, set)
+  }
   const hitVictims = new Map<string, number[]>()
   const lowHealth: { t: number; pct: number }[] = []
   const potionBusy = busyBySlot.get('1') ?? null
@@ -533,9 +559,15 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       if (s) {
         s.damage += -h.change
         s.hits++
+        landed(s, target, -h.change, 'damage')
       } else if (auto) {
         autoAttack.damage += -h.change
         autoAttack.hits++
+        if (inside(active, h.t)) autoAttack.activeHits++
+        landed(autoAttack, target, -h.change, 'damage')
+      } else {
+        other.damage += -h.change
+        other.hits++
       }
     } else if (h.change > 0) {
       const effective = effectiveHeal(h)
@@ -549,6 +581,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         s.healing += effective
         s.overheal += h.change - effective
         s.hits++
+        landed(s, target, effective, 'healing')
+      } else if (!auto) {
+        other.healing += effective
+        other.hits++
       }
     }
   }
@@ -730,8 +766,17 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       healing: Math.round(s.healing),
       overheal: Math.round(s.overheal),
       ccS: Math.round(s.ccS * 10) / 10,
+      targets: targetsOf.get(s)?.size ?? 0,
+      maxHit: Math.round((s.healing > s.damage ? biggest.get(s)?.healing : biggest.get(s)?.damage) ?? 0),
     })),
-    autoAttack: { hits: autoAttack.hits, damage: Math.round(autoAttack.damage) },
+    autoAttack: {
+      hits: autoAttack.hits,
+      damage: Math.round(autoAttack.damage),
+      targets: targetsOf.get(autoAttack)?.size ?? 0,
+      maxHit: Math.round(biggest.get(autoAttack)?.damage ?? 0),
+      perMin: Math.round((autoAttack.activeHits / minutes) * 10) / 10,
+    },
+    other: { hits: other.hits, damage: Math.round(other.damage), healing: Math.round(other.healing) },
     series: [...series.values()].sort((a, b) => (a[0] as number) - (b[0] as number)).map((r) => r.map(Math.round)),
     sliceSeconds: SLICE_MS / 1000,
     totals: {

@@ -75,6 +75,23 @@ describe('a player over the fight', () => {
     expect(b?.notes.some((n) => n.tone === 'warn' && n.text.includes('pronta e parada') && n.at != null)).toBe(true)
   })
 
+  it('splits the damage into skills and basic attacks, with hits, targets and the biggest hit', () => {
+    const extra = [...events, health(30_050, 1, 2, -25, 0), health(30_060, 1, 2, -30, 0)]
+    extra.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const b = playerBreakdowns(world(extra), gd, 3000).Rec as PlayerBreakdown
+    const q = b.slots.find((s) => s.key === 'Q')
+    expect(q?.hits).toBe(181)
+    expect(q?.damage).toBe(181 * 40)
+    expect(q?.targets).toBe(1)
+    expect(q?.maxHit).toBe(40)
+    expect(b.autoAttack).toMatchObject({ hits: 2, damage: 55, targets: 1, maxHit: 30 })
+    expect(b.autoAttack.perMin).toBeGreaterThan(0)
+    // Rec's heal on themselves: its biggest is the heal, not a hit
+    expect(b.slots.find((s) => s.key === 'W')).toMatchObject({ hits: 1, targets: 1, maxHit: 300 })
+    expect(b.other.damage).toBe(0)
+    expect((q?.damage ?? 0) + b.autoAttack.damage + b.other.damage).toBe(b.totals.damage)
+  })
+
   it('never counts a healing skill as idle while nobody needs healing', () => {
     // same fight, but only Rec hits: our side takes no damage, so the heal sitting ready is fine
     const calm: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS')]
