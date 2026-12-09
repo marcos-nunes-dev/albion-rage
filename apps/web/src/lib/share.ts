@@ -8,14 +8,12 @@ import { zoneLabel } from '../components/visual'
 import { type BattleRow, fmtDuration, fmtNumber } from './battles'
 import { getLang } from './i18n'
 import { AREAS, type Area, areaPath, battlePath, versusOf } from './links'
+import { originFrom } from './origin'
 import { type BattleSide, sideQuery } from './sides'
 
-/** This site's address as the visitor reached it (links in previews must be absolute). */
 export async function siteOrigin(): Promise<string> {
   const h = await headers()
-  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3100'
-  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https')
-  return `${proto.split(',')[0]}://${host.split(',')[0]}`
+  return originFrom(h.get('x-forwarded-host'), h.get('host'), h.get('x-forwarded-proto'))
 }
 
 /** "STEELBOUND × FINAL ASCENT" (the two biggest guilds), or a neutral name. */
