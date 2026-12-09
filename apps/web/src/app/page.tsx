@@ -2,6 +2,7 @@ import { LOCALE } from '@ang/i18n'
 import Link from 'next/link'
 import { HeroBackdrop } from '../components/hero-bg'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
+import { PickBar, PickToggle } from '../components/multi-pick'
 import { OpenSource } from '../components/open-source'
 import { Showcase } from '../components/showcase'
 import { LISTED_TIP, Tip } from '../components/tip'
@@ -91,13 +92,14 @@ export default async function Home() {
                 <i /> {t('última luta {ago}', { ago: fmtAgo(stats.lastAt, lang) })}
               </span>
             ) : null}
+            {battles.length > 1 ? <PickToggle lang={lang} /> : null}
           </div>
           {battles.length ? (
             <>
               <BattleHeader lang={lang} />
               <ol className="blist">
                 {battles.map((b, i) => (
-                  <BattleItem key={b.id} b={b} index={i} lang={lang} />
+                  <BattleItem key={b.id} b={b} index={i} pickable lang={lang} />
                 ))}
               </ol>
               <Link className="window-foot" href="/batalhas">
@@ -115,6 +117,7 @@ export default async function Home() {
             </div>
           )}
         </div>
+        <PickBar lang={lang} />
       </section>
 
       <section className="wrap statement reveal">
