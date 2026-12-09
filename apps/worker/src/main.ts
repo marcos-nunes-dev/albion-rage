@@ -10,7 +10,7 @@ import { rebuildBattles } from './battle-report'
 import { fillBattleLines, purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
 import { loadComps } from './comps'
 import { verifyBattles } from './killboard'
-import { heartbeat, record, snapshot } from './ops'
+import { heartbeat, pruneOpsRuns, record, snapshot } from './ops'
 
 const POLL_MS = 15_000
 
@@ -110,6 +110,11 @@ async function main() {
           return 0
         })
         if (filled) console.log(`${filled} batalha(s) com a própria linha e as armas preenchidas`)
+        const pruned = await pruneOpsRuns(db).catch((e: Error) => {
+          console.error(`ops_runs antigos: ${e.message}`)
+          return 0
+        })
+        if (pruned) console.log(`${pruned} registro(s) de operação com mais de 30 dias apagado(s)`)
         // sessions left open (caller crashed or forgot) close after 12 h quiet
         const { data: closed, error: closeError } = await db.rpc('close_stale_sessions')
         if (closeError) console.error(`sessões esquecidas: ${closeError.message}`)

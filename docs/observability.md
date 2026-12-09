@@ -4,7 +4,7 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 
 ## What is recorded
 
-### `ops_runs`: one row per job or event
+### `ops_runs`: one row per job or event (kept 30 days, pruned by the worker's housekeeping)
 
 | service | kind | when | `detail` |
 |---|---|---|---|

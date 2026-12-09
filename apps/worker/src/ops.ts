@@ -33,6 +33,17 @@ export async function record(
   }
 }
 
+/** How long ops_runs keeps its rows; the hourly ops_snapshots keep the long view. */
+const OPS_RUNS_DAYS = 30
+
+/** Deletes the ops_runs rows older than OPS_RUNS_DAYS (the table had no retention); how many went. */
+export async function pruneOpsRuns(db: SupabaseClient): Promise<number> {
+  const before = new Date(Date.now() - OPS_RUNS_DAYS * 86_400_000).toISOString()
+  const { count, error } = await db.from('ops_runs').delete({ count: 'exact' }).lt('at', before)
+  if (error) throw new Error(error.message)
+  return count ?? 0
+}
+
 /**
  * Runs a job and records it: its duration, the memory after it, the files and bytes it read, and what
  * `describe` says of its result (ok, error, counts).
