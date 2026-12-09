@@ -62,7 +62,7 @@ export function PickToggle({ lang = 'pt' }: { lang?: Lang }) {
   return (
     <button
       type="button"
-      className={`btn btn-s ${p.on ? 'btn-light' : 'btn-ghost'} pick-toggle`}
+      className={`btn btn-s pick-toggle${p.on ? ' on' : ''}`}
       aria-pressed={p.on}
       onClick={() => update((x) => ({ ...x, on: !x.on }))}
       title={t('Escolha várias lutas para ler como uma só')}

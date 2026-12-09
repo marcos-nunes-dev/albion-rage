@@ -2282,6 +2282,23 @@ html:root[data-theme="light"] {
 .blist li {
   position: relative;
 }
+/* the list bar's switch into picking, at its right end: red, filled while picking */
+.pick-toggle {
+  color: #ff5470;
+  background: rgb(255 84 112 / 0.1);
+  border-color: rgb(255 84 112 / 0.45);
+}
+.pick-toggle:hover {
+  background: rgb(255 84 112 / 0.18);
+}
+.pick-toggle.on {
+  color: #fff;
+  background: #e5344f;
+  border-color: #e5344f;
+}
+.pick-toggle.on:hover {
+  background: #f04460;
+}
 /* while picking, the row makes room for its check on the left */
 .blist li:has(.pick-row) .brow {
   padding-left: 46px;

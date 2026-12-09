@@ -81,7 +81,6 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
               </Link>
             ))}
           </nav>
-          <PickToggle lang={lang} />
           <nav className="seg" aria-label={t('Ordem')}>
             {SORTS.map(([s, label]) => (
               <Link key={s} href={link({ ordem: s })} className={s === sort ? 'on' : undefined}>
@@ -89,6 +88,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
               </Link>
             ))}
           </nav>
+          <PickToggle lang={lang} />
         </div>
         {battles.length ? (
           <>
