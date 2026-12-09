@@ -58,7 +58,8 @@ export interface RenderOptions {
    * fight gets its own path under it in the address bar (…/jogadores, …/jogadores/Nome), to share.
    */
   share?: {
-    base: string
+    /** The page's address the reader's place is kept under (…/jogadores/Nome); none: the address stays. */
+    base?: string
     title?: string
     /** The battle as a document for an AI (absolute address): the "Perguntar a uma IA" menu. */
     ai?: string
@@ -235,7 +236,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   })
   const title = options.share?.title ?? versusTitle(report)
   return `<!doctype html>
-<html lang="${lang === 'en' ? 'en' : 'pt-BR'}" data-theme="dark"${options.share ? ` data-share-base="${esc(options.share.base)}"` : ''}>
+<html lang="${lang === 'en' ? 'en' : 'pt-BR'}" data-theme="dark"${options.share?.base ? ` data-share-base="${esc(options.share.base)}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -263,7 +264,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   </div>
   ${fights.length ? finder() : ''}
   <div class="tb-actions">
-    ${options.share?.ai ? aiMenu(options.share.ai, side?.label) : ''}
+    ${options.share?.ai ? aiMenu(options.share.ai, side?.label, (report.battles[0]?.parts?.length ?? 0) > 1) : ''}
     ${options.share ? `<button class="tb-btn" type="button" data-share-copy title="${L('Copia o endereço do que está na tela: a aba, ou o jogador aberto')}">${hicon('link')}<span class="tb-label">${L('Copiar link')}</span></button>` : ''}
     ${options.share && fights.length ? `<button class="tb-btn tb-icon tour-help" type="button" aria-label="${L('Como ler este relatório')}" title="${L('Como ler este relatório')}">${hicon('help')}</button>` : ''}
     ${options.links?.length ? langSwitch() : ''}
@@ -334,11 +335,15 @@ const finder = () => `<div class="finder" role="search">
  * Ask an AI about the fight, the reader's own: the document for AIs to download and attach anywhere,
  * or ChatGPT / Claude opened with a first question and the document's address (they read it).
  */
-function aiMenu(doc: string, sideLabel?: string): string {
+function aiMenu(doc: string, sideLabel?: string, several = false): string {
   const ask =
     lang === 'en'
-      ? aiAskEn(doc, sideLabel)
-      : `Leia o relatório desta luta de Albion Online: ${doc}
+      ? aiAskEn(doc, sideLabel, several)
+      : several
+        ? `Leia o relatório destas lutas de Albion Online, lidas juntas: ${doc}
+
+Nele, "nós" é o nosso lado em todas as lutas. Me dê um resumo: como fomos em cada luta e no total, os 3 erros que mais se repetiram do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre as lutas. Responda em português e use os números do relatório.`
+        : `Leia o relatório desta luta de Albion Online: ${doc}
 
 Nele, "nós" é ${sideLabel ? `o lado ${sideLabel} (mais de um lado gravou a luta; este relatório é o ponto de vista de ${sideLabel})` : 'o lado que gravou a luta'}. Me dê um resumo: quem levou a melhor e por quê, os 3 principais erros do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre a luta. Responda em português e use os números do relatório.`
   const q = encodeURIComponent(ask)
@@ -355,7 +360,11 @@ Nele, "nós" é ${sideLabel ? `o lado ${sideLabel} (mais de um lado gravou a lut
 }
 
 /** The first question to an AI, in English. */
-function aiAskEn(doc: string, sideLabel?: string): string {
+function aiAskEn(doc: string, sideLabel?: string, several = false): string {
+  if (several)
+    return `Read the report of these Albion Online fights, read together: ${doc}
+
+In it, "we" is our side in every fight. Give me a summary: how we did in each fight and overall, our side's 3 most repeated mistakes and the 3 highlights. Then I will ask questions about the fights. Answer in English and use the report's numbers.`
   return `Read the report of this Albion Online fight: ${doc}
 
 In it, "we" is ${sideLabel ? `the ${sideLabel} side (more than one side recorded the fight; this report is ${sideLabel}'s point of view)` : 'the side that recorded the fight'}. Give me a summary: who came out ahead and why, our side's 3 main mistakes and the 3 highlights. Then I will ask questions about the fight. Answer in English and use the report's numbers.`

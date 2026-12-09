@@ -8,6 +8,7 @@ import { reportLang } from '../../../../lib/i18n'
 import { multiPath } from '../../../../lib/multi'
 import { multiBattles, multiKey, multiReport } from '../../../../lib/multi-report'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
+import { siteOrigin } from '../../../../lib/share'
 
 export const runtime = 'nodejs'
 
@@ -17,7 +18,9 @@ export async function GET(request: Request) {
   const battles = await multiBattles(new URL(request.url).searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
   const ids = battles.map((b) => b.row.id)
-  const page = await cachedHtml(`multi|${lang}|${multiKey(battles)}`, async () => {
+  // the fights as a document for an AI (the "Perguntar à IA" menu), at the site's public address
+  const ai = `${await siteOrigin()}${multiPath(ids, '/ia')}${lang === 'en' ? '&lang=en' : ''}`
+  const page = await cachedHtml(`multi|${lang}|${multiKey(battles)}|${ai}`, async () => {
     const multi = await multiReport(battles)
     if (!multi) return null
     // which side every fight is read from, and the fights left out (by map and time)
@@ -46,7 +49,7 @@ export async function GET(request: Request) {
         { href: multiPath(ids), label: t('As lutas') },
       ],
       undefined,
-      undefined,
+      { ai },
       { panelsUrl: multiPath(ids, '/relatorio/aba'), notice: notice || undefined },
       lang,
     )

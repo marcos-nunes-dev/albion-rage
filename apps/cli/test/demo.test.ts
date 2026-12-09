@@ -1,7 +1,14 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AttackReport, BattleSummary, DefenseReport, PhaseReport } from '@ang/analysis'
+import {
+  type AttackReport,
+  type BattleReport,
+  type BattleSummary,
+  type DefenseReport,
+  FightCombiner,
+  type PhaseReport,
+} from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { renderReport, renderReportMarkdown } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -25,6 +32,9 @@ beforeAll(() => {
   battle = result.report.battles[0] as BattleSummary
   phases = battle.engagements.flatMap((e) => e.phases)
 })
+
+/** Fights read together in the multi test: a night's worth (the site takes up to 20). */
+const MULTI_FIGHTS = 20
 
 const attack = (i: number) => phases.filter((p) => p.attack)[i]?.attack as AttackReport
 const player = (a: AttackReport, name: string) => a.players.find((p) => p.name === name)
@@ -168,6 +178,44 @@ describe('the report for an AI', () => {
     for (const p of battle.players) expect(md).toContain(`| ${p.name} |`)
     expect(md.match(/^#### Fase \d+/gm)).toHaveLength(phases.length)
     expect(md.match(/^- \d+:\d{2} — (morte|abate) nosso?/gm)?.length ?? 0).toBe((battle.singles ?? []).length)
+  })
+
+  it("has each of our players' build and skills", () => {
+    const md = renderReportMarkdown(result.report)
+    const ours = Object.keys(battle.breakdowns ?? {})
+    expect(ours.length).toBeGreaterThan(0)
+    expect(md.match(/^- Skills: /gm)?.length).toBeGreaterThan(0)
+    // the note every player without the app would repeat is said once, in their line
+    expect(md).not.toContain('- Contexto: Sem o app')
+  })
+
+  it('fits its budget: less detail first, every phase kept, then the end cut and said', () => {
+    const full = renderReportMarkdown(result.report)
+    expect(full).not.toContain('Resumido para caber')
+    const lean = renderReportMarkdown(result.report, { maxChars: Math.floor(full.length * 0.9) })
+    expect(lean.length).toBeLessThanOrEqual(Math.floor(full.length * 0.9))
+    expect(lean).toMatch(/Resumido para caber numa conversa\*\* \(nível [1-3] de 3\)/)
+    expect(lean.match(/^#### Fase \d+/gm)).toHaveLength(phases.length)
+    const tiny = renderReportMarkdown(result.report, { maxChars: 3000, url: 'https://site/batalhas/x' })
+    expect(tiny.length).toBeLessThanOrEqual(3000)
+    expect(tiny).toContain('Documento cortado aqui para caber numa conversa.** O resto está no relatório completo: https://site/batalhas/x')
+  })
+
+  it('many fights read together stay in the budget, each fight named with its own document', () => {
+    const combiner = new FightCombiner()
+    for (let i = 0; i < MULTI_FIGHTS; i++) combiner.add(`f${i}`, structuredClone(result.report))
+    const multi = combiner.finish() as BattleReport
+    const partUrl = (id: string) => `https://site/batalhas/${id}/ia`
+    const full = renderReportMarkdown(multi, { partUrl, maxChars: Number.POSITIVE_INFINITY })
+    const md = renderReportMarkdown(multi, { partUrl, maxChars: Math.floor(full.length / 4) })
+    expect(md.length).toBeLessThanOrEqual(Math.floor(full.length / 4))
+    expect(md).toContain('Relatório de várias lutas')
+    expect(md).toContain(`### As lutas (${MULTI_FIGHTS})`)
+    expect(md).toContain(`${MULTI_FIGHTS}. `)
+    expect(md).toContain(`https://site/batalhas/f${MULTI_FIGHTS - 1}/ia`)
+    expect(md).toContain('O documento de cada luta, listado abaixo, traz tudo.')
+    // the times say the fight and the real time, never the joined timeline's minutes
+    expect(md).toMatch(/^#### Fase 1 — \S+, luta 1, \d{2}:\d{2}:\d{2}/m)
   })
 
   it('never says who called or where a signal came from (roles only helped the analysis)', () => {

@@ -24,6 +24,8 @@ export interface MultiReport {
   used: string[]
   pending: string[]
   otherSide: string[]
+  /** The side each battle in it is read from (its key; null: the battle's default reading). */
+  sides: Record<string, string | null>
 }
 
 /** What a set of battles' report depends on: the battles and their reports' versions. */
@@ -73,11 +75,15 @@ async function build(battles: { row: BattleRow; ready: boolean }[]): Promise<Mul
   const choice = chooseReadings(readings)
   const combiner = new FightCombiner()
   const used: string[] = []
+  const sides: Record<string, string | null> = {}
   for (const { row } of ready) {
     if (!choice.sides.has(row.id)) continue
     const side = pickSide(row.sides ?? [], choice.sides.get(row.id) ?? null)
     const report = await battleReport(row.id, side?.key)
-    if (report && combiner.add(row.id, report)) used.push(row.id)
+    if (report && combiner.add(row.id, report)) {
+      used.push(row.id)
+      sides[row.id] = side?.key ?? null
+    }
   }
   const report = combiner.finish()
   if (!report) return null
@@ -87,5 +93,6 @@ async function build(battles: { row: BattleRow; ready: boolean }[]): Promise<Mul
     used,
     pending: battles.filter((b) => !b.ready).map((b) => b.row.id),
     otherSide: ready.map((b) => b.row.id).filter((id) => !used.includes(id)),
+    sides,
   }
 }

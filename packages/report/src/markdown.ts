@@ -2,8 +2,13 @@
 // each number means, in a size a chat takes (the report's data is megabytes of JSON; this is a tenth
 // of it, the same facts the page shows). Like the page, it never says who called or where a signal
 // came from: the session's roles only helped the analysis.
+//
+// Its size is held under a budget (MarkdownOptions.maxChars): a big fight, or many fights read together,
+// would pass what a chat reads (an AI that opens a link reads less still, and cuts the end). The whole
+// document is written at the fullest detail that fits; past it, the drops' and deaths' detail goes first
+// (the per-fight documents keep it), the totals, the players' table and every phase stay.
 
-import { type BattleReport, type BattleSummary, type PlayerReport, tally } from '@ang/analysis'
+import { type BattleReport, type BattleSummary, type FightPart, type PlayerReport, tally } from '@ang/analysis'
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
 import { englishItem, englishSpells, type ReportNames } from './html'
@@ -18,7 +23,18 @@ export interface MarkdownOptions {
   lang?: Lang
   /** The game's English names, for a document in English. */
   names?: ReportNames
+  /** Several fights read as one: each fight's own document for AIs (its full detail), by its id. */
+  partUrl?: (id: string) => string | null
+  /** At most this many characters (default MAX_CHARS): the detail is cut to fit. */
+  maxChars?: number
 }
+
+/**
+ * The default budget, in characters: ~60k tokens of this text (numbers and names: ~3.3 characters a
+ * token). A chat with 128k–200k of context keeps room for the talk; an AI that reads a link (ChatGPT,
+ * Claude) takes about this much of a page. The biggest single fights of 2026-12 were 250k at full detail.
+ */
+export const MAX_CHARS = 200_000
 
 /** The language of the document being written (set by renderReportMarkdown). */
 let lang: Lang = 'pt'
@@ -29,6 +45,7 @@ const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).t
 const k = (v: number) => (Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : n(v))
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, '0')}`
 const cell = (s: string | null | undefined) => (s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '—'
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 const table = (head: string[], rows: (string | number)[][]) =>
   [
     `| ${head.join(' | ')} |`,
@@ -36,23 +53,128 @@ const table = (head: string[], rows: (string | number)[][]) =>
     ...rows.map((r) => `| ${r.map((c) => cell(String(c))).join(' | ')} |`),
   ].join('\n')
 
+/**
+ * How much of the detail goes in, fullest first: the document is written at the first that fits the budget.
+ * The fights' totals, the guilds, the players' table and every phase's line are in all of them.
+ */
+interface Detail {
+  /** The phases' players who did it, or whom it was not up to: by name (with their numbers) or counted. */
+  okNames: boolean
+  okExtra: boolean
+  /** The errors: one per line with the reason cut to this much (0: by name, one line per verdict). */
+  reasonChars: number
+  /** The enemy defensives around our drops. */
+  enemyDefenses: boolean
+  /** Deaths: who hit (and with what), who healed. */
+  attackers: number
+  attackerSpells: boolean
+  helpers: number
+  /** Our players one by one: notes kept, their skills, their build. */
+  notes: number
+  skills: boolean
+  build: boolean
+}
+const DETAILS: Detail[] = [
+  {
+    okNames: true,
+    okExtra: true,
+    reasonChars: 160,
+    enemyDefenses: true,
+    attackers: 4,
+    attackerSpells: true,
+    helpers: 3,
+    notes: 8,
+    skills: true,
+    build: true,
+  },
+  {
+    okNames: true,
+    okExtra: false,
+    reasonChars: 90,
+    enemyDefenses: true,
+    attackers: 3,
+    attackerSpells: false,
+    helpers: 2,
+    notes: 6,
+    skills: true,
+    build: true,
+  },
+  {
+    okNames: false,
+    okExtra: false,
+    reasonChars: 0,
+    enemyDefenses: false,
+    attackers: 2,
+    attackerSpells: false,
+    helpers: 0,
+    notes: 4,
+    skills: true,
+    build: true,
+  },
+  {
+    okNames: false,
+    okExtra: false,
+    reasonChars: 0,
+    enemyDefenses: false,
+    attackers: 1,
+    attackerSpells: false,
+    helpers: 0,
+    notes: 2,
+    skills: false,
+    build: false,
+  },
+]
+
 export function renderReportMarkdown(original: BattleReport, options: MarkdownOptions = {}): string {
   lang = options.lang ?? 'pt'
   const report = lang === 'pt' ? original : english(original, options.names)
+  const max = options.maxChars ?? MAX_CHARS
+  let doc = ''
+  for (const [i, detail] of DETAILS.entries()) {
+    doc = renderAt(report, options, detail, i)
+    if (doc.length <= max) return doc
+  }
+  // past even the leanest: the end is cut (our players one by one, then the deaths), and the document says so
+  const note = `\n\n${L('> **Documento cortado aqui para caber numa conversa.** O resto está no relatório completo{url}.', { url: options.url ? `: ${options.url}` : '' })}\n`
+  const room = Math.max(0, max - note.length)
+  const at = doc.lastIndexOf('\n\n', room)
+  return `${doc.slice(0, at > 0 ? at : room)}${note}`
+}
+
+function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail, level: number): string {
   const spells = report.spellNames ?? {}
   const spell = (id: string | null | undefined) => (id ? (spells[id] ?? id) : '—')
   const fights = report.battles.filter((b) => b.engagements.length > 0)
+  const several = fights.some((b) => (b.parts?.length ?? 0) > 1)
   const out: string[] = []
   out.push(L('# {title} — relatório do Albion Rage', { title: options.title ?? L('Luta') }))
   out.push(
     [
-      L('> Relatório de uma luta (ZvZ) do Albion Online, gerado pelo Albion Rage a partir das gravações dos jogadores (o tráfego do jogo,'),
-      L(
-        '> analisado depois). Use-o para responder perguntas sobre a luta; cite os números daqui. Quando algo não estiver aqui, diga que o',
-      ),
+      ...(several
+        ? [
+            L(
+              '> Relatório de várias lutas (ZvZ) do Albion Online lidas juntas, gerado pelo Albion Rage a partir das gravações dos jogadores',
+            ),
+            L('> (o tráfego do jogo, analisado depois): os números de cada jogador somam todas as lutas. Use-o para responder perguntas'),
+            L('> sobre as lutas; cite os números daqui. Quando algo não estiver aqui, diga que o'),
+          ]
+        : [
+            L(
+              '> Relatório de uma luta (ZvZ) do Albion Online, gerado pelo Albion Rage a partir das gravações dos jogadores (o tráfego do jogo,',
+            ),
+            L(
+              '> analisado depois). Use-o para responder perguntas sobre a luta; cite os números daqui. Quando algo não estiver aqui, diga que o',
+            ),
+          ]),
       `${L('> relatório não traz essa informação (não invente).')}${report.perspective && report.perspective.sides.length > 1 ? '' : L(' "Nós" é o lado que gravou a luta.')}`,
       perspectiveNote(report),
       options.url ? L('> Fonte: {url}', { url: options.url }) : '',
+      level > 0
+        ? L(
+            '> **Resumido para caber numa conversa** (nível {n} de 3): parte do detalhe dos drops, das mortes e de cada jogador ficou de fora.{more}',
+            { n: level, more: several && options.partUrl ? L(' O documento de cada luta, listado abaixo, traz tudo.') : '' },
+          )
+        : '',
     ]
       .filter(Boolean)
       .join('\n'),
@@ -60,7 +182,7 @@ export function renderReportMarkdown(original: BattleReport, options: MarkdownOp
   out.push(L(GLOSSARY))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
-    out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell))
+    out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
   })
   return `${out.join('\n\n')}\n`
 }
@@ -92,12 +214,24 @@ const GLOSSARY = `## Como ler
 - **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.
 - **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.
 - **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).
-- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).`
+- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).
+- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.`
 
-/** Notes per player at most (the page's order: most useful first). */
-const NOTES_PER_PLAYER = 8
-/** A player's reasons, cut to this much (the first ones say it). */
-const ISSUE_CHARS = 160
+/** The gear named in a player's build, in the game's order (the weapon is in the players' table). */
+const BUILD_SLOTS = [
+  ['off', 'Mão secundária'],
+  ['head', 'Capacete'],
+  ['chest', 'Peitoral'],
+  ['shoes', 'Botas'],
+  ['cape', 'Capa'],
+] as const
+/**
+ * A player's notes the lines above already say (the rank, the drops' count), in both languages (the notes
+ * are the analysis' sentences, translated): left out, so they take no room nor a note's place.
+ */
+const SAID_ABOVE = [/^(Cura|Dano|CC) por minuto na luta: /, / per minute in the fight: /, /^Drops: certo em /, /^Drops: right in /]
+/** The skills named in a player's line: the weapon's, chest, head and shoes (potion and food go in the notes). */
+const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F']
 
 /**
  * A phase's players grouped by what they did: the ones who did it and the ones it was not up to (cooldown,
@@ -107,30 +241,69 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
   players: T[],
   label: (p: T) => { label: string; severity: number },
   extra: (p: T) => string,
+  detail: Detail,
 ): string[] {
   const groups = new Map<string, T[]>()
-  const errors: string[] = []
+  const errors = new Map<string, T[]>()
+  const lines: string[] = []
   for (const p of players) {
     const raw = label(p)
-    const s = { ...raw, label: L(raw.label) }
-    if (s.severity >= ERROR_SEVERITY) {
-      const why = p.issues.join('; ')
-      errors.push(
-        `  - ${p.name} (${p.roleLabel}): ${s.label}${why ? ` — ${why.length > ISSUE_CHARS ? `${why.slice(0, ISSUE_CHARS - 1)}…` : why}` : ''}`,
-      )
-    } else groups.set(s.label, [...(groups.get(s.label) ?? []), p])
+    const s = L(raw.label)
+    if (raw.severity >= ERROR_SEVERITY) {
+      if (detail.reasonChars) {
+        // the reason says the item again after the skill: the role already names it
+        const why = p.issues.map((x) => x.split(` (${p.roleLabel})`).join('')).join('; ')
+        lines.push(`  - ${p.name} (${p.roleLabel}): ${s}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`)
+      } else errors.set(s, [...(errors.get(s) ?? []), p])
+    } else groups.set(s, [...(groups.get(s) ?? []), p])
   }
-  const lines = [...groups].map(
-    ([status, list]) =>
-      `  - ${status}: ${list.map((p) => `${p.name} (${p.roleLabel}${extra(p) ? `, ${extra(p).replace(/, $/, '')}` : ''})`).join(', ')}`,
+  const who = (p: T, withExtra: boolean) => {
+    const more = withExtra ? extra(p).replace(/, $/, '') : ''
+    return `${p.name} (${p.roleLabel}${more ? `, ${more}` : ''})`
+  }
+  const ok = [...groups].map(([status, list]) =>
+    detail.okNames ? `  - ${status}: ${list.map((p) => who(p, detail.okExtra)).join(', ')}` : `${status} ${list.length}`,
   )
-  return [...lines, ...errors]
+  return [
+    ...(detail.okNames ? ok : ok.length ? [`  - ${ok.join(' · ')}`] : []),
+    ...[...errors].map(([status, list]) => `  - ${status}: ${list.map((p) => p.name).join(', ')}`),
+    ...lines,
+  ]
 }
 
-function renderFight(b: BattleSummary, index: number | null, spell: (id: string | null | undefined) => string): string {
+function renderFight(
+  b: BattleSummary,
+  index: number | null,
+  spell: (id: string | null | undefined) => string,
+  items: Record<string, string>,
+  detail: Detail,
+  options: MarkdownOptions,
+): string {
   const out: string[] = []
   const start = Date.parse(b.start)
-  const at = (iso: string) => clock((Date.parse(iso) - start) / 1000)
+  const parts = (b.parts?.length ?? 0) > 1 ? (b.parts as FightPart[]) : null
+  // one fight: minutes from its start; several: the fight and the real time (the report's timeline puts
+  // them one after the other, its seconds mean nothing to a reader)
+  const partAt = (sec: number) => {
+    if (!parts) return null
+    let i = 0
+    while (i + 1 < parts.length && sec >= (parts[i + 1] as FightPart).offsetS) i++
+    return i
+  }
+  const real = (iso: string) => clockOf(iso, lang).slice(0, 8)
+  const atSec = (sec: number) => {
+    const i = partAt(sec)
+    if (i == null) return clock(sec)
+    const part = parts?.[i] as FightPart
+    return L('luta {n}, {t}', { n: i + 1, t: real(new Date(Date.parse(part.start) + (sec - part.offsetS) * 1000).toISOString()) })
+  }
+  const atIso = (iso: string) => {
+    if (!parts) return clock((Date.parse(iso) - start) / 1000)
+    const ms = Date.parse(iso)
+    let i = parts.findIndex((p) => ms <= Date.parse(p.end))
+    if (i < 0) i = parts.length - 1
+    return L('luta {n}, {t}', { n: i + 1, t: real(iso) })
+  }
   const ours = b.players.filter((p) => p.friendly)
   const theirs = b.players.filter((p) => !p.friendly)
   const deaths = (list: PlayerReport[]) => list.reduce((s, p) => s + p.metrics.deaths, 0)
@@ -139,11 +312,26 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
   const ourGuilds = [...new Set(ours.map((p) => p.guild || L('(sem guilda)')))]
 
   out.push(
-    `## ${index ? L('Luta {n}: ', { n: index }) : ''}${b.clusterName ?? L('mapa {c}', { c: b.cluster ?? '?' })}, ${date(b.start)} ${clockOf(b.start, lang).slice(0, 5)} ${L('(horário de Brasília)')}`,
+    parts
+      ? `## ${index ? L('Parte {n}: ', { n: index }) : ''}${L('{n} lutas', { n: parts.length })}, ${date(b.start)} ${clockOf(b.start, lang).slice(0, 5)} → ${date(b.end)} ${clockOf(b.end, lang).slice(0, 5)} ${L('(horário de Brasília)')}`
+      : `## ${index ? L('Luta {n}: ', { n: index }) : ''}${b.clusterName ?? L('mapa {c}', { c: b.cluster ?? '?' })}, ${date(b.start)} ${clockOf(b.start, lang).slice(0, 5)} ${L('(horário de Brasília)')}`,
   )
+  if (parts)
+    out.push(
+      [
+        L('### As lutas ({n})', { n: parts.length }),
+        L('Os horários abaixo dizem a luta e a hora real (horário de Brasília).'),
+        ...parts.map((p, i) => {
+          const url = options.partUrl?.(p.id)
+          return `${i + 1}. ${p.clusterName ?? L('mapa {c}', { c: p.cluster ?? '?' })}, ${date(p.start)} ${real(p.start)}–${real(p.end)} (${clock(p.seconds)})${url ? ` — ${url}` : ''}`
+        }),
+      ].join('\n'),
+    )
   out.push(
     [
-      L('- Duração: {t} (min:s)', { t: clock(b.durationSeconds) }),
+      L(parts ? '- Duração somada: {t} (min:s)' : '- Duração: {t} (min:s)', {
+        t: clock(parts ? parts.reduce((s, p) => s + p.seconds, 0) : b.durationSeconds),
+      }),
       L('- Nós: {guilds} — {players} jogadores, {kills} abates, {deaths} mortes, {damage} de dano, {healing} de cura', {
         guilds: ourGuilds.join(', '),
         players: ours.length,
@@ -260,12 +448,11 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
       ),
     )
   phases.forEach((p, i) => {
-    const sec = (p.t - b.startT) / 1000
     const lines = [
-      L('#### Fase {n} — {kind} aos {t} ({s} s, {how})', {
+      L(parts ? '#### Fase {n} — {kind}, {t} ({s} s, {how})' : '#### Fase {n} — {kind} aos {t} ({s} s, {how})', {
         n: i + 1,
         kind: L(KIND[p.kind]?.label ?? p.kind),
-        t: clock(sec),
+        t: parts ? atIso(p.at) : clock((p.t - b.startT) / 1000),
         s: (p.durationMs / 1000).toFixed(1),
         how: L(p.confidence === 'confirmed' ? 'confirmado' : 'automático'),
       }),
@@ -291,7 +478,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
           },
         ),
       )
-      if (a.enemyDefenses.length)
+      if (a.enemyDefenses.length && detail.enemyDefenses)
         lines.push(
           L('- Defesas deles: {list}', {
             list: a.enemyDefenses
@@ -304,6 +491,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
           judged,
           (pl) => attackStatusOf(pl.status),
           (pl) => `${pl.targets ? L('{n} alvos, ', { n: pl.targets }) : ''}${pl.damage ? L('{d} de dano', { d: k(pl.damage) }) : ''}`,
+          detail,
         ),
       )
     }
@@ -324,6 +512,7 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
           d.players,
           (pl) => defenseStatusOf(pl.status),
           () => '',
+          detail,
         ),
       )
     }
@@ -339,14 +528,17 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
         .map((s) => {
           const where = s.phase == null ? L('fora de drop') : L('na fase {n}', { n: s.phase + 1 })
           const attackers = s.attackers
-            .slice(0, 4)
-            .map((x) => `${x.name} (${x.guild || '—'}) ${k(x.damage)}`)
+            .slice(0, detail.attackers)
+            .map((x) => {
+              const top = detail.attackerSpells ? x.spells[0]?.spell : null
+              return `${x.name} (${x.guild || '—'}) ${k(x.damage)}${top ? ` [${spell(top)}]` : ''}`
+            })
             .join(', ')
           const help = s.help
-            .slice(0, 3)
+            .slice(0, detail.helpers)
             .map((x) => `${x.name} ${k(x.healing)}`)
             .join(', ')
-          return `- ${at(s.at)} — ${L(s.ours ? 'morte nossa' : 'abate nosso')}: ${s.victim} (${s.victimGuild || '—'})${s.type === 'knockdown' ? L(' derrubado') : ''}${s.by ? L(', por {name} ({guild})', { name: s.by, guild: s.byGuild || '—' }) : ''} · ${where}${s.ttkMs != null ? L(' · caiu em {s} s', { s: (s.ttkMs / 1000).toFixed(1) }) : ''} · ${L('{d} de dano recebido', { d: k(s.damage) })}${attackers ? L(' · quem bateu: {list}', { list: attackers }) : ''}${help ? L(' · cura recebida: {list}', { list: help }) : ''}`
+          return `- ${atIso(s.at)} — ${L(s.ours ? 'morte nossa' : 'abate nosso')}: ${s.victim} (${s.victimGuild || '—'})${s.type === 'knockdown' ? L(' derrubado') : ''}${s.by ? L(', por {name} ({guild})', { name: s.by, guild: s.byGuild || '—' }) : ''} · ${where}${s.ttkMs != null ? L(' · caiu em {s} s', { s: (s.ttkMs / 1000).toFixed(1) }) : ''} · ${L('{d} de dano recebido', { d: k(s.damage) })}${attackers ? L(' · quem bateu: {list}', { list: attackers }) : ''}${help ? L(' · cura recebida: {list}', { list: help }) : ''}`
         })
         .join('\n'),
     )
@@ -354,12 +546,20 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
 
   // our players, one by one
   const breakdowns = Object.entries(b.breakdowns ?? {})
+  const players = new Map(b.players.map((p) => [p.name, p]))
+  // said once in the line of each player it is about, not as a note of its own
+  const estimateNote = L('Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
   if (breakdowns.length) {
     out.push(L('### Análise de cada jogador nosso ({n})', { n: breakdowns.length }))
+    out.push(
+      L(
+        '"estimado": jogador sem o app, visto pelos gravadores (recargas pela base do jogo, sem redução). Skills: usos, dano (ou cura), alvos e maior acerto de cada uma.',
+      ),
+    )
     for (const [name, pb] of breakdowns.sort((x, y) => y[1].totals.damage - x[1].totals.damage)) {
       const t = pb.totals
       const lines = [
-        `#### ${name} — ${L(pb.role)}`,
+        `#### ${name} — ${L(pb.role)}${pb.source === 'estimate' ? L(' (estimado)') : ''}`,
         L(
           '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes',
           {
@@ -382,19 +582,48 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
             metric: L(pb.rank.metric === 'damage' ? 'dano' : pb.rank.metric === 'healing' ? 'cura' : 'CC'),
           }),
         )
-      if (pb.drops)
+      if (pb.drops?.graded)
         lines.push(
-          L('- Drops: {good} bons de {graded} julgados ({notUsed} não usou, {missed} errou)', {
-            good: pb.drops.good,
-            graded: pb.drops.graded,
-            notUsed: pb.drops.notUsed,
-            missed: pb.drops.missed,
-          }),
+          L(
+            '- Drops: {good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)',
+            {
+              good: pb.drops.good,
+              graded: pb.drops.graded,
+              late: pb.drops.late,
+              early: pb.drops.early,
+              notUsed: pb.drops.notUsed,
+              missed: pb.drops.missed,
+              excused: pb.drops.excused,
+            },
+          ),
         )
+      const gear = players.get(name)?.gear
+      if (detail.build && gear) {
+        const build = BUILD_SLOTS.flatMap(([slot, label]) => {
+          const id = gear[slot]
+          return id ? [`${L(label)}: ${items[id] ?? id}`] : []
+        })
+        if (build.length) lines.push(`- ${L('Build')}: ${build.join(' · ')}`)
+      }
+      if (detail.skills) {
+        const skills = pb.slots
+          .filter((s) => SKILL_KEYS.includes(s.key) && s.uses.length)
+          .map((s) => {
+            const heals = s.healing > s.damage
+            const amount = heals ? L('{v} de cura', { v: k(s.healing) }) : s.damage ? L('{v} de dano', { v: k(s.damage) }) : ''
+            return `${s.key} ${s.spell ? spell(s.spell) : '?'} ${s.uses.length}×${amount ? `, ${amount}` : ''}${s.targets ? `, ${L('{n} alvos', { n: s.targets })}` : ''}${s.maxHit ? `, ${L('maior {v}', { v: k(s.maxHit) })}` : ''}`
+          })
+        const aa = pb.autoAttack
+        if (aa?.hits) skills.push(L('ataque básico {n}×, {v} de dano', { n: aa.hits, v: k(aa.damage) }))
+        const other = pb.other
+        if (other && (other.damage || other.healing))
+          skills.push(L('sem skill (passivas, procs) {v}', { v: k(other.damage || other.healing) }))
+        if (skills.length) lines.push(`- ${L('Skills')}: ${skills.join('; ')}`)
+      }
       // the most useful first, as the page shows them
-      for (const note of pb.notes.slice(0, NOTES_PER_PLAYER))
+      for (const note of pb.notes.filter((x) => x.text !== estimateNote && !SAID_ABOVE.some((r) => r.test(x.text))).slice(0, detail.notes))
         lines.push(
-          `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${note.text}${note.at != null ? L(' (aos {t})', { t: clock(note.at) }) : ''}`,
+          `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${note.text}${note.at == null ? '' : parts ? ` (${atSec(note.at)})` : L(' (aos {t})', { t: atSec(note.at) })}`,
         )
       out.push(lines.join('\n'))
     }
@@ -406,11 +635,14 @@ function renderFight(b: BattleSummary, index: number | null, spell: (id: string 
 function english(report: BattleReport, names: ReportNames | undefined): BattleReport {
   const out = localize('en', report)
   const items = names?.items
-  if (items)
+  let itemNames = report.itemNames
+  if (items) {
     for (const b of out.battles)
       for (const p of b.players) {
         const name = p.weaponId ? englishItem(p.weaponId, items) : null
         if (name) p.weapon = name
       }
-  return { ...out, spellNames: englishSpells(report.spellNames ?? {}, names?.spells) }
+    itemNames = Object.fromEntries(Object.entries(report.itemNames ?? {}).map(([id, pt]) => [id, englishItem(id, items) ?? pt]))
+  }
+  return { ...out, spellNames: englishSpells(report.spellNames ?? {}, names?.spells), ...(itemNames ? { itemNames } : {}) }
 }
