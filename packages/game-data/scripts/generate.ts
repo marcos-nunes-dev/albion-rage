@@ -15,6 +15,7 @@ import { baseItemName } from '../src/index'
 import { GAME_DATA_FILES, GENERATED_DIR } from '../src/node'
 import { scanTags } from '../src/xml-scan'
 import { buildSpellEffects } from './spell-effects'
+import { buildSpellTree } from './spell-tree'
 
 const RAW = join(GENERATED_DIR, 'raw')
 const force = process.argv.includes('--force')
@@ -178,6 +179,8 @@ async function main(): Promise<void> {
   const weaponSpells = buildWeaponSpells(itemsXml as string)
   const itemSpells = buildItemSpells(itemsXml as string)
   const spellEffects = buildSpellEffects(spellsXml as string)
+  // which skill each hit belongs to (not what the app decodes: outside the version)
+  const spellTree = buildSpellTree(spellsXml as string)
   // The version is the data the app decodes with (not the raw dumps): a patch that changes nothing we
   // read keeps the version, and the app, the server and every recorder agree on it.
   const hash = createHash('sha1')
@@ -190,6 +193,7 @@ async function main(): Promise<void> {
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.weaponSpells), JSON.stringify(weaponSpells, null, 1))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.itemSpells), JSON.stringify(itemSpells))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spellEffects), JSON.stringify(spellEffects))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spellTree), JSON.stringify(spellTree))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.meta), JSON.stringify(meta, null, 1))
 
   console.log(

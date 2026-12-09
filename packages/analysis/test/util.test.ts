@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaCenter, between, inFamily } from '../src/util'
+import { areaCenter, between, inFamily, useSpellTree } from '../src/util'
 
 describe('spell families', () => {
   it('children are named with _ or #', () => {
@@ -10,6 +10,25 @@ describe('spell families', () => {
   it('a longer name is not a child', () => {
     expect(inFamily('ARROWRAINX', 'ARROWRAIN')).toBe(false)
     expect(inFamily('METEOR', 'METEOR_SHOWER')).toBe(false)
+  })
+  it("follows the game's tree when the damage has another name (the Cursed staff)", () => {
+    const tree: Record<string, string[]> = {
+      CURSE_SKELETON_BARF_EFFECT_FDHR: ['CURSE_SKELETON_BARF_FDHR'],
+      CURSE_SKELETON_BARF_DAMAGE_FDHR: ['CURSE_SKELETON_BARF_EFFECT_FDHR'],
+      CURSED_SPLAT_EFFECT: ['CURSED_SPLAT'],
+      CURSEDOT_EFFECT: ['CURSEDOT', 'CURSED_SPLAT_EFFECT'],
+    }
+    useSpellTree({ spellParents: (name) => tree[name] ?? [] })
+    try {
+      expect(inFamily('CURSE_SKELETON_BARF_DAMAGE_FDHR', 'CURSE_SKELETON_BARF_FDHR')).toBe(true)
+      // a shared damage spell belongs to each skill that sets it off, not to the others
+      expect(inFamily('CURSEDOT_EFFECT', 'CURSED_SPLAT')).toBe(true)
+      expect(inFamily('CURSEDOT_EFFECT', 'CURSEDOT')).toBe(true)
+      expect(inFamily('CURSEDOT_EFFECT', 'ARMORPIERCER')).toBe(false)
+      expect(inFamily('CURSE_SKELETON_BARF_FDHR', 'CURSE_SKELETON_BARF_DAMAGE_FDHR')).toBe(false)
+    } finally {
+      useSpellTree({ spellParents: () => [] })
+    }
   })
 })
 

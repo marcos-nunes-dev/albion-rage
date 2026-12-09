@@ -34,6 +34,8 @@ const FILES = {
   weaponSpells: 'weapon-spells.json',
   spellEffects: 'spell-effects.json',
   itemSpells: 'item-spells.json',
+  /** Spell → the spells that set it off (scripts/spell-tree.ts); older data dirs have none. */
+  spellTree: 'spell-tree.json',
   meta: 'meta.json',
 } as const
 
@@ -53,6 +55,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     weaponSpells: read(FILES.weaponSpells),
     spellEffects: read(FILES.spellEffects),
     itemSpells: read(FILES.itemSpells),
+    ...(existsSync(join(dir, FILES.spellTree)) ? { spellTree: read(FILES.spellTree) } : {}),
     meta: read(FILES.meta),
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),

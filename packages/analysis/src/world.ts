@@ -7,7 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { firstAt, inFamily, lowerBound } from './util'
+import { firstAt, inFamily, lowerBound, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -176,6 +176,7 @@ export function healedBy(change: number, now: number | null, before: number | un
 const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category: '' }
 
 export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
+  useSpellTree(gd)
   const players = new Map<string, Player>()
   const entities = new Map<number, Entity>()
   const parties: { names: string[]; seenBy: number[] }[] = []

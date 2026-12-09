@@ -56,6 +56,8 @@ export interface RawGameData {
   spellEffects: Record<string, RawSpellEffects>
   /** Item base name -> selectable active spells (armor, helmet, shoes, offhand). */
   itemSpells: Record<string, string[]>
+  /** Spell unique name -> the spells that set it off (optional: older data, fixtures). */
+  spellTree?: Record<string, string[]>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -144,6 +146,8 @@ export interface GameData {
   spellIndex(name: string): number
   itemIndex(uniqueName: string): number
   spellEffects(name: string): SpellEffects
+  /** The spells that set this one off (a skill's damage under another name: CURSEDOT_EFFECT ← CURSED_SPLAT_EFFECT). */
+  spellParents(name: string): string[]
   itemSpells(base: string | undefined): string[]
   /** Display name of a spell (PT-BR, or English); child spells (X_EFFECT…) take their parent's; else the unique name. */
   spellLabel(name: string, lang?: 'pt' | 'en'): string
@@ -217,6 +221,7 @@ export function createGameData(raw: RawGameData): GameData {
       const e = raw.spellEffects[name]
       return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [] } : NO_EFFECTS
     },
+    spellParents: (name) => raw.spellTree?.[name.split('#')[0] as string] ?? [],
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
     minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),

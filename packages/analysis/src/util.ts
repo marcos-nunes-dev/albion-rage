@@ -3,12 +3,49 @@ import { median, type Vec2 } from '@ang/albion'
 import type { GameData, SpellShape } from '@ang/game-data'
 import type { Hit, Player, World } from './world'
 
-/**
- * A spell of a skill's family: the skill itself or one of its children, named with `_` (FROST_ULTIMATE_EFFECT,
- * DIVINE_JUMP_COOLDOWN_REDUCTION) or `#` (ARROWRAIN#CHANNEL, REFLECTAREA#CHANNEL).
- */
-export const inFamily = (spell: string, root: string): boolean =>
+/** Named after the skill: FROST_ULTIMATE_EFFECT, DIVINE_JUMP_COOLDOWN_REDUCTION, ARROWRAIN#CHANNEL. */
+const namedAfter = (spell: string, root: string): boolean =>
   spell === root || (spell.startsWith(root) && (spell[root.length] === '_' || spell[root.length] === '#'))
+
+/** How far up the game's tree a spell is followed (skill → area → its pulse → the damage is 3). */
+const TREE_DEPTH = 4
+/** The game data's tree of which spell sets off which (useSpellTree), and the answers so far. */
+let parentsOf: ((spell: string) => string[]) | null = null
+const descends = new Map<string, boolean>()
+
+/**
+ * The game's tree for inFamily, from the game data in use (buildWorld sets it: one game data at a time).
+ * Without it, only the names tell a skill's family.
+ */
+export function useSpellTree(gd: Pick<GameData, 'spellParents'>): void {
+  if (parentsOf === gd.spellParents) return
+  parentsOf = gd.spellParents
+  descends.clear()
+}
+
+/**
+ * A spell of a skill's family: the skill itself or one of its children, named after it (FROST_ULTIMATE_EFFECT,
+ * ARROWRAIN#CHANNEL) or set off by it in the game's tree, whatever their names (the Cursed staff's skeleton
+ * CURSE_SKELETON_BARF_FDHR hurts through CURSE_SKELETON_BARF_DAMAGE_FDHR, its Q through CURSEDOT_EFFECT).
+ */
+export function inFamily(spell: string, root: string): boolean {
+  if (namedAfter(spell, root)) return true
+  if (!parentsOf) return false
+  const key = `${spell}|${root}`
+  let known = descends.get(key)
+  if (known == null) {
+    known = upTree(spell.split('#')[0] as string, root, TREE_DEPTH, new Set())
+    descends.set(key, known)
+  }
+  return known
+}
+
+function upTree(spell: string, root: string, depth: number, seen: Set<string>): boolean {
+  if (depth === 0 || seen.has(spell) || !parentsOf) return false
+  seen.add(spell)
+  for (const parent of parentsOf(spell)) if (namedAfter(parent, root) || upTree(parent, root, depth - 1, seen)) return true
+  return false
+}
 
 /** Index of the first item whose key is >= x (items sorted by that key). */
 export function lowerBound<T>(items: readonly T[], x: number, key: (item: T) => number): number {
