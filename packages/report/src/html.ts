@@ -179,6 +179,11 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
         return p?.friendly ? [p.guild] : []
       }),
       clockStart: b.start,
+      // several fights read as one: where each sits on the timeline, for the real clock of a moment
+      parts: b.parts
+        ? b.parts.map((p) => ({ start: p.start, offsetS: p.offsetS, seconds: p.seconds, zone: p.clusterName ?? p.cluster }))
+        : null,
+      minimaps: b.minimaps ?? null,
       // each engagement's span and who we fought in it: the overview can show the fight against one of them
       engagements: b.engagements.map((e) => ({
         startSec: (Date.parse(e.start) - Date.parse(b.start)) / 1000,
@@ -211,7 +216,12 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       // weapon icon + keyed loadout of each player, for the chart tooltips
       minimap: b.minimap ?? null,
       gear: Object.fromEntries(b.players.map((p) => [p.name, { guild: p.guild, weapon: p.weaponId ?? null, loadout: p.loadout ?? {} }])),
-      phases: phasesOf(b).map((p, pi) => (panelsUrl ? lightPhase(phaseData(b, bi, p, pi)) : phaseData(b, bi, p, pi))),
+      phases: phasesOf(b).map((p, pi) => {
+        const data = panelsUrl ? lightPhase(phaseData(b, bi, p, pi)) : phaseData(b, bi, p, pi)
+        // several fights read as one: the zone's map of the fight it was in
+        const map = phaseMaps(b)[pi]
+        return map == null ? data : { ...data, map }
+      }),
     })),
   }
 
@@ -372,6 +382,11 @@ function sidesBar(p: Perspective, links: boolean): string {
 
 function phasesOf(b: BattleSummary): PhaseReport[] {
   return b.engagements.flatMap((e) => e.phases)
+}
+
+/** Several fights read as one: each phase's zone map (an index in `minimaps`), in phasesOf's order. */
+function phaseMaps(b: BattleSummary): (number | null)[] {
+  return b.engagements.flatMap((e) => e.phases.map(() => e.minimap ?? null))
 }
 
 // --- battle --------------------------------------------------------------------------------
@@ -680,6 +695,19 @@ function fightSpan(b: BattleSummary): { start: string; end: string; seconds: num
 
 /** Where and when: the map's name, the day, the clock and the length of the fighting. */
 function whereWhen(b: BattleSummary): { zone: string; when: string; seconds: number } {
+  // several fights read as one: how many, the first one's start to the last one's end, their fighting summed
+  const parts = b.parts ?? []
+  const first = parts[0]
+  const last = parts.at(-1)
+  if (parts.length > 1 && first && last) {
+    const zones = [...new Set(parts.map((p) => p.clusterName ?? p.cluster ?? '?'))]
+    const seconds = parts.reduce((n, p) => n + p.seconds, 0)
+    return {
+      zone: `${L('{n} lutas', { n: parts.length })} · ${esc(zones.length === 1 ? (zones[0] as string) : L('{n} mapas', { n: zones.length }))}`,
+      when: `${date(first.start)} · ${clock(first.start)}–${date(last.end) === date(first.start) ? '' : `${date(last.end)} `}${clock(last.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(seconds)}`,
+      seconds,
+    }
+  }
   const span = fightSpan(b)
   return {
     zone: b.clusterName ? esc(b.clusterName) : L('Mapa {c}', { c: esc(b.cluster ?? '?') }),

@@ -1,6 +1,9 @@
 // Portuguese → English: report texts (packages/report: html.ts, labels.ts, markdown.ts; see ../index.ts).
 
 export const REPORT: Record<string, string> = {
+  // several fights read as one (the site's battles read together)
+  '{n} lutas': '{n} fights',
+  '{n} mapas': '{n} maps',
   'Capuz de Assassino': 'Assassin Hood',
   'Casaco Real': 'Royal Jacket',
   'Casaco Real de aliado': "ally's Royal Jacket",

@@ -47,7 +47,7 @@ export const CLIENT_JS = String.raw`
     return p;
   }
   const phases = new Map();
-  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(turnPhase(p), { gear: b.gear || {}, minimap: b.minimap || null }));
+  for (const b of data.battles) for (const p of b.phases) phases.set(p.id, Object.assign(turnPhase(p), { gear: b.gear || {}, minimap: (b.minimaps && p.map != null ? b.minimaps[p.map] : b.minimap) || null }));
   const root = document.documentElement;
   const css = (name) => getComputedStyle(root).getPropertyValue(name).trim();
   // labels and tones of each status come with the data (labels.ts)
@@ -195,7 +195,12 @@ export const CLIENT_JS = String.raw`
         // damage per bucket: dealt up, taken down; the phases as faint bands behind
         Object.assign(bar(battle.timeline.dealt, 1, t.dealt, L('Dano causado')), {
           markArea: { silent: true, data: shown.map((p) => [{ xAxis: p.startSec, itemStyle: { color: p.kind === 'defense' ? 'rgba(236,131,90,0.10)' : 'rgba(224,184,90,0.10)' } }, { xAxis: Math.max(p.endSec, p.startSec + step) }]) } }),
-        bar(battle.timeline.taken, -1, t.taken, L('Dano recebido')),
+        Object.assign(bar(battle.timeline.taken, -1, t.taken, L('Dano recebido')), battle.parts && battle.parts.length > 1 ? {
+          // several fights read as one: where each begins, with its map
+          markLine: { silent: true, symbol: 'none', lineStyle: { color: t.text3, type: 'dashed', width: 1 },
+            label: { color: t.text3, fontSize: 10, position: 'insideEndTop', formatter: (p) => p.data.zone || '' },
+            data: battle.parts.map((p) => ({ xAxis: p.offsetS, zone: p.zone })) },
+        } : {}),
       ],
     });
     // zooming the chart picks the stretch of the fight everything below shows
@@ -3029,7 +3034,12 @@ export const CLIENT_JS = String.raw`
   });
 
   // the report's one clock (format.ts TIME_ZONE), never the reader's own zone
-  const timeOf = (battle, sec) => new Date(Date.parse(battle.clockStart) + sec * 1000).toLocaleTimeString(LOCALE, { timeZone: TZ });
+  // several fights read as one (battle.parts): a moment's real time is its own fight's
+  const realAt = (battle, sec) => {
+    const part = battle.parts && battle.parts.reduce((found, p) => (sec >= p.offsetS ? p : found), battle.parts[0]);
+    return part ? Date.parse(part.start) + (sec - part.offsetS) * 1000 : Date.parse(battle.clockStart) + sec * 1000;
+  };
+  const timeOf = (battle, sec) => new Date(realAt(battle, sec)).toLocaleTimeString(LOCALE, { timeZone: TZ });
   const lengthOf = (sec) => Math.floor(sec / 60) + 'm' + String(Math.round(sec % 60)).padStart(2, '0') + 's';
 
   // draw every view of a battle for its stretch (null = the whole fight)

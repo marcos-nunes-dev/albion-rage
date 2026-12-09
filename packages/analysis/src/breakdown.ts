@@ -297,14 +297,48 @@ export function playerBreakdowns(
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
   }
-  markHitsUnseen(out, world.players.size)
-  compare(world, out)
-  averages(out)
-  for (const [name, b] of Object.entries(out)) {
-    const weapon = world.players.get(name)?.equipment[0]
-    b.notes = notesOf(b, gd, weapon ? gd.itemLabel(weapon).replace(/ \d\.\d$/, '') : null)
-  }
+  finishBreakdowns(out, {
+    playersInFight: world.players.size,
+    weaponOf: (name) => world.players.get(name)?.equipment[0]?.base ?? null,
+    weaponLabel: (name) => {
+      const weapon = world.players.get(name)?.equipment[0]
+      return weapon ? gd.itemLabel(weapon).replace(/ \d\.\d$/, '') : null
+    },
+    spellLabel: (spell) => gd.spellLabel(spell),
+  })
   return out
+}
+
+/** What the breakdowns' comparisons and notes need to know about the fight's players. */
+export interface BreakdownPeers {
+  /** Everyone in the fight (both sides): a big fight hides hits out of the recorders' view. */
+  playersInFight: number
+  /** A player's weapon, whatever its tier (the same weapon's rhythm is compared). */
+  weaponOf: (name: string) => string | null
+  /** The weapon's name as the notes say it ("Bastão Sagrado"), without its tier. */
+  weaponLabel: (name: string) => string | null
+  spellLabel: (spell: string) => string
+}
+
+/**
+ * The breakdowns read against each other: hits out of view, the same weapon's rhythm and the same role's
+ * ranks, the guild's averages, then each player's notes. Anything left by an earlier reading is replaced
+ * (several fights added up are read again as one).
+ */
+export function finishBreakdowns(all: Record<string, PlayerBreakdown>, peers: BreakdownPeers): void {
+  for (const b of Object.values(all)) {
+    delete b.hitsUnseen
+    b.frontRank = null
+    b.rank = null
+    b.average = null
+    if (b.dropOutput) b.dropOutput.peer = null
+    delete b.kills.peer
+    for (const s of b.slots) s.peers = null
+  }
+  markHitsUnseen(all, peers.playersInFight)
+  compare(peers.weaponOf, all)
+  averages(all)
+  for (const [name, b] of Object.entries(all)) b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name))
 }
 
 interface Context {
@@ -889,9 +923,8 @@ function judged(b: PlayerBreakdown, s: SlotBreakdown): boolean {
 }
 
 /** Like for like: skill use rate against the same weapon, output per minute within the same role. */
-function compare(world: World, all: Record<string, PlayerBreakdown>): void {
+function compare(weapon: (name: string) => string | null, all: Record<string, PlayerBreakdown>): void {
   const enough = Object.entries(all).filter(([, b]) => b.activeS >= PEER_MIN_ACTIVE_S)
-  const weapon = (name: string) => world.players.get(name)?.equipment[0]?.base ?? null
   for (const [name, b] of enough) {
     const same = enough.filter(([n]) => n !== name && weapon(n) && weapon(n) === weapon(name)).map(([, x]) => x)
     for (const s of b.slots) {
@@ -1028,11 +1061,11 @@ const ROLE_GROUP: Record<WeaponRole, string> = { Cura: 'curandeiros', Dano: 'DPS
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
-function notesOf(b: PlayerBreakdown, gd: GameData, weapon: string | null): BreakdownNote[] {
+function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
   const notes: BreakdownNote[] = []
   const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
     notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
-  const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? gd.spellLabel(s.spell) : '?'})`
+  const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? spellLabel(s.spell) : '?'})`
   const t = b.totals
 
   // drops: the comp's own verdicts

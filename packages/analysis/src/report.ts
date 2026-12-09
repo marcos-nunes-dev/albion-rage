@@ -123,6 +123,27 @@ export interface BattleSummary {
   sides?: { ours: SideStats; theirs: SideStats }
   players: PlayerReport[]
   engagements: EngagementReport[]
+  /**
+   * Several fights read as one (combine.ts): each fight's real span and where it sits on this report's
+   * timeline (the fights one after the other). Absent for a single fight.
+   */
+  parts?: FightPart[]
+  /** Several fights read as one: the zones' maps (an engagement's `minimap` points here). */
+  minimaps?: Minimap[]
+}
+
+/** One fight of several read as one (BattleSummary.parts). */
+export interface FightPart {
+  /** The fight's id where it came from (the site's battle). */
+  id: string
+  cluster: string | null
+  clusterName: string | null
+  /** The real moments of the stretch kept (the fighting, a little before and after). */
+  start: string
+  end: string
+  /** Seconds from this report's start where the stretch begins, and its length. */
+  offsetS: number
+  seconds: number
 }
 
 export interface PlayerReport {
@@ -163,6 +184,8 @@ export interface GearSwap {
 }
 
 export interface EngagementReport {
+  /** Several fights read as one: its zone's map, in BattleSummary.minimaps. */
+  minimap?: number
   index: number
   start: string
   end: string

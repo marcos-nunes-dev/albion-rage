@@ -1,6 +1,7 @@
 import { LOCALE } from '@ang/i18n'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { PickBar, PickToggle } from '../../components/multi-pick'
 import { LISTED_TIP, Tip } from '../../components/tip'
 import { BattleDays, BattleHeader, BattleItem } from '../../components/visual'
 import { type BattleSort, listBattles } from '../../lib/battles'
@@ -80,6 +81,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
               </Link>
             ))}
           </nav>
+          <PickToggle lang={lang} />
           <nav className="seg" aria-label={t('Ordem')}>
             {SORTS.map(([s, label]) => (
               <Link key={s} href={link({ ordem: s })} className={s === sort ? 'on' : undefined}>
@@ -92,11 +94,11 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
           <>
             <BattleHeader lang={lang} sort={sort} sortHref={(ordem) => link({ ordem })} />
             {sort === 'recent' ? (
-              <BattleDays battles={battles} lang={lang} />
+              <BattleDays battles={battles} pickable lang={lang} />
             ) : (
               <ol className="blist">
                 {battles.map((b, i) => (
-                  <BattleItem key={b.id} b={b} index={i} lang={lang} />
+                  <BattleItem key={b.id} b={b} index={i} pickable lang={lang} />
                 ))}
               </ol>
             )}
@@ -126,6 +128,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
           </nav>
         ) : null}
       </div>
+      <PickBar lang={lang} />
     </main>
   )
 }

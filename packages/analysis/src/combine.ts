@@ -1,0 +1,721 @@
+// Several fights read as one report: the site's "read together" (several battles of a night). Each fight is
+// already analyzed (its own report); here they are put one after the other on one timeline and added up:
+// the players by name, their breakdowns, the drops, the events, the brawl. Nothing is analyzed again, except
+// the comparisons between players and their notes (finishBreakdowns), which depend on the whole.
+//
+// The timeline: each fight keeps only its fighting (a little before and after: the recordings may hold a
+// long quiet stay in the map), the fights 30 s apart. Times measured from a fight's start move with it;
+// the wall-clock `at` of drops, deaths and events stay real (what the reader sees), and `parts` says where
+// each fight sits, so a page can tell a moment's real time.
+
+import type { Minimap } from '@ang/game-data'
+import { finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
+import type { PlayerMetrics } from './metrics'
+import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
+import type { SingleFall } from './singles'
+import type { BrawlData, FightStyle, StyleReport } from './styles'
+
+/** Seconds kept before the first and after the last moment of fighting of each fight. */
+const PAD_S = 20
+/** Seconds between two fights on the timeline. */
+const GAP_S = 30
+/** Every slice of the report (2 s breakdowns, 5 s series and brawl) divides this: shifts stay whole slices. */
+const ALIGN_S = 10
+const KEY_ORDER = ['Q', 'W', 'E', 'R', 'D', 'F', '1', '2', 'C']
+
+type Span = [number, number]
+
+/** One fight's place on the timeline: maps its own times (seconds from its start) to the report's. */
+class Place {
+  constructor(
+    readonly from: number,
+    readonly length: number,
+    readonly at: number,
+    readonly startT: number,
+  ) {}
+  private inside = (s: number) => s >= this.from && s <= this.from + this.length
+  /** Seconds from its start → the report's; null outside the stretch kept. */
+  sec(s: number): number | null {
+    return this.inside(s) ? round1(this.at + s - this.from) : null
+  }
+  /** The same, held to the stretch kept (a moment just outside it lands on its edge). */
+  clamp(s: number): number {
+    return round1(this.at + Math.min(this.from + this.length, Math.max(this.from, s)) - this.from)
+  }
+  span([a, b]: Span): Span | null {
+    const x = Math.max(a, this.from)
+    const y = Math.min(b, this.from + this.length)
+    return y > x ? [round1(this.at + x - this.from), round1(this.at + y - this.from)] : null
+  }
+  spans(list: Span[] | undefined): Span[] {
+    return (list ?? []).flatMap((s) => {
+      const out = this.span(s)
+      return out ? [out] : []
+    })
+  }
+  /** A slice index of `sliceS` seconds → the report's; null outside the stretch kept. */
+  slice(i: number, sliceS: number): number | null {
+    const s = i * sliceS
+    if (s < this.from || s >= this.from + this.length) return null
+    return i + Math.round((this.at - this.from) / sliceS)
+  }
+  /** A server tick (ms) of the fight → the report's (ms from its start). */
+  tick(t: number): number {
+    return Math.round((this.at + (t - this.startT) / 1000 - this.from) * 1000)
+  }
+}
+
+const round1 = (v: number) => Math.round(v * 10) / 10
+
+/** Names (or kinds) to indices in the report's lists, from each fight's own indices. */
+class Names {
+  readonly list: string[] = []
+  private readonly at = new Map<string, number>()
+  of(name: string): number {
+    let i = this.at.get(name)
+    if (i == null) {
+      i = this.list.length
+      this.list.push(name)
+      this.at.set(name, i)
+    }
+    return i
+  }
+  /** A fight's list → its index of each entry in the report's list. */
+  remap(names: string[]): number[] {
+    return names.map((n) => this.of(n))
+  }
+}
+
+/**
+ * Fights added one at a time (each report can be let go once added: a big fight's is tens of MB), in time
+ * order, then read as one with `finish`.
+ */
+export class FightCombiner {
+  private at = 0
+  private first: { start: string; from: number } | null = null
+  private readonly parts: FightPart[] = []
+  private readonly minimaps: Minimap[] = []
+  private readonly mapOf = new Map<string, number>()
+  private readonly engagements: EngagementReport[] = []
+  private phases = 0
+  private readonly falls: NonNullable<BattleSummary['falls']> = []
+  private readonly singles: SingleFall[] = []
+  private readonly fight: Span[] = []
+  private readonly timeline = { dealt: [] as number[], taken: [] as number[] }
+  private readonly recorders = new Map<string, number>()
+  private readonly stats = { inputEvents: 0, mergedEvents: 0, corroborated: 0 }
+  private readonly sides = { ours: emptySide(), theirs: emptySide() }
+  private dropGroup: { guilds: Set<string>; players: number } | null = null
+  private readonly players = new Map<string, { report: PlayerReport; coverage: number; weight: number }>()
+  private readonly breakdowns = new Map<string, Merged>()
+  private readonly series = new SeriesMerge()
+  private readonly style = new StyleMerge()
+  private readonly spellNames: Record<string, string> = {}
+  private readonly itemNames: Record<string, string> = {}
+  private meta: Pick<BattleReport, 'format' | 'version' | 'gameDataVersion' | 'comp'> | null = null
+  private server: string | null = null
+
+  /** Adds a fight (its report's first: a battle's own report holds one). Fights must come oldest first. */
+  add(id: string, report: BattleReport): boolean {
+    const b = report.battles[0]
+    if (!b) return false
+    this.meta ??= { format: report.format, version: report.version, gameDataVersion: report.gameDataVersion, comp: report.comp }
+    this.meta.gameDataVersion = report.gameDataVersion
+    this.server ??= b.server
+    Object.assign(this.spellNames, report.spellNames ?? {})
+    Object.assign(this.itemNames, report.itemNames ?? {})
+
+    const place = placeOf(b, this.at)
+    this.first ??= { start: b.start, from: place.from }
+    const real = (s: number) => new Date(Date.parse(b.start) + s * 1000).toISOString()
+    this.parts.push({
+      id,
+      cluster: b.cluster,
+      clusterName: b.clusterName ?? null,
+      start: real(place.from),
+      end: real(place.from + place.length),
+      offsetS: place.at,
+      seconds: place.length,
+    })
+    this.at = place.at + place.length + GAP_S
+
+    // the zone's map, once per zone
+    let map: number | undefined
+    if (b.minimap) {
+      const key = b.cluster ?? `#${this.minimaps.length}`
+      map = this.mapOf.get(key)
+      if (map == null) {
+        map = this.minimaps.length
+        this.minimaps.push(b.minimap)
+        this.mapOf.set(key, map)
+      }
+    }
+    const fromStart = (iso: string) => (Date.parse(iso) - Date.parse(b.start)) / 1000
+    for (const e of b.engagements)
+      this.engagements.push({
+        ...e,
+        ...(map == null ? {} : { minimap: map }),
+        index: this.engagements.length,
+        start: this.iso(place.clamp(fromStart(e.start))),
+        end: this.iso(place.clamp(fromStart(e.end))),
+        phases: e.phases.map((p) => ({ ...p, t: place.tick(p.t) })),
+      })
+    const phaseBase = this.phases
+    this.phases += b.engagements.reduce((n, e) => n + e.phases.length, 0)
+
+    for (const f of b.falls ?? []) {
+      const s = place.sec(f.offsetMs / 1000)
+      if (s != null) this.falls.push({ ...f, offsetMs: Math.round(s * 1000) })
+    }
+    for (const f of b.singles ?? []) {
+      const s = place.sec(f.offsetMs / 1000)
+      if (s == null) continue
+      this.singles.push({
+        ...f,
+        id: `${this.parts.length - 1}-${f.id}`,
+        offsetMs: Math.round(s * 1000),
+        phase: f.phase == null ? null : f.phase + phaseBase,
+      })
+    }
+    this.fight.push(...place.spans(b.fight))
+
+    const tl = b.damageTimeline
+    tl.dealt.forEach((v, i) => {
+      addAt(this.timeline.dealt, place.slice(i, tl.bucketSeconds), v)
+    })
+    tl.taken.forEach((v, i) => {
+      addAt(this.timeline.taken, place.slice(i, tl.bucketSeconds), v)
+    })
+
+    for (const r of b.recorders) this.recorders.set(r.name, (this.recorders.get(r.name) ?? 0) + r.segments)
+    this.stats.inputEvents += b.stats.inputEvents
+    this.stats.mergedEvents += b.stats.mergedEvents
+    this.stats.corroborated += b.stats.corroborated
+    if (b.sides) {
+      addSide(this.sides.ours, b.sides.ours)
+      addSide(this.sides.theirs, b.sides.theirs)
+    }
+    if (b.dropGroup) {
+      this.dropGroup ??= { guilds: new Set(), players: 0 }
+      for (const g of b.dropGroup.guilds) this.dropGroup.guilds.add(g)
+      this.dropGroup.players = Math.max(this.dropGroup.players, b.dropGroup.players)
+    }
+
+    for (const p of b.players) this.addPlayer(p, place)
+    for (const [name, x] of Object.entries(b.breakdowns ?? {})) {
+      const kept = this.breakdowns.get(name)
+      this.breakdowns.set(name, mergeBreakdown(kept, x, place))
+    }
+    if (b.series) this.series.add(b.series, place)
+    if (b.style) this.style.add(b.style, place)
+    return true
+  }
+
+  private iso(s: number): string {
+    const first = this.first as { start: string; from: number }
+    return new Date(Date.parse(first.start) + (first.from + s) * 1000).toISOString()
+  }
+
+  private addPlayer(p: PlayerReport, place: Place) {
+    const swaps = (p.swaps ?? []).map((w) => ({ ...w, offsetMs: Math.round(place.clamp(w.offsetMs / 1000) * 1000) }))
+    const kept = this.players.get(p.name)
+    if (!kept) {
+      this.players.set(p.name, {
+        report: { ...p, swaps, metrics: structuredClone(p.metrics) },
+        coverage: p.metrics.coverage * place.length,
+        weight: place.length,
+      })
+      return
+    }
+    const r = kept.report
+    addMetrics(r.metrics, p.metrics)
+    kept.coverage += p.metrics.coverage * place.length
+    kept.weight += place.length
+    // who they were in the latest fight: guild, side, weapon and build
+    Object.assign(r, {
+      guild: p.guild,
+      alliance: p.alliance,
+      friendly: p.friendly,
+      weapon: p.weapon,
+      weaponId: p.weaponId,
+      weaponRole: p.weaponRole,
+      loadout: p.loadout ?? r.loadout,
+      gear: p.gear ?? r.gear,
+      hasApp: r.hasApp || p.hasApp,
+      attackRole: p.attackRole ?? r.attackRole,
+      defenseRole: p.defenseRole ?? r.defenseRole,
+      swaps: [...(r.swaps ?? []), ...swaps],
+    })
+  }
+
+  /** The fights read as one; null when none was added. */
+  finish(): BattleReport | null {
+    const meta = this.meta
+    const first = this.first
+    const last = this.parts.at(-1)
+    if (!meta || !first || !last) return null
+    const total = last.offsetS + last.seconds
+    const players = [...this.players.values()]
+      .map(({ report, coverage, weight }) => {
+        report.metrics.coverage = weight ? Math.round((coverage / weight) * 100) / 100 : 0
+        return report
+      })
+      .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
+    const byName = new Map(players.map((p) => [p.name, p]))
+    const breakdowns = Object.fromEntries([...this.breakdowns].map(([name, m]) => [name, finishMerged(m)]))
+    finishBreakdowns(breakdowns, {
+      playersInFight: players.length,
+      weaponOf: (name) => weaponKind(byName.get(name)?.weaponId ?? null),
+      weaponLabel: (name) => byName.get(name)?.weapon?.replace(/ \d\.\d$/, '') ?? null,
+      spellLabel: (spell) => this.spellNames[spell] ?? spell,
+    })
+    const clusters = new Set(this.parts.map((p) => p.cluster))
+    const only = clusters.size === 1 ? this.parts[0] : null
+    const summary: BattleSummary = {
+      key: `multi|${this.parts.map((p) => p.id).join(',')}`,
+      server: this.server,
+      cluster: only?.cluster ?? null,
+      clusterName: only?.clusterName ?? null,
+      minimap: null,
+      start: this.iso(0),
+      end: this.iso(total),
+      durationSeconds: Math.round(total),
+      startT: 0,
+      endT: Math.round(total * 1000),
+      recorders: [...this.recorders].map(([name, segments]) => ({ name, segments })),
+      stats: this.stats,
+      damageTimeline: {
+        bucketSeconds: 5,
+        dealt: dense(this.timeline.dealt, Math.ceil(total / 5)),
+        taken: dense(this.timeline.taken, Math.ceil(total / 5)),
+      },
+      falls: this.falls,
+      singles: this.singles,
+      breakdowns,
+      fight: this.fight,
+      style: this.style.finish(),
+      dropGroup: this.dropGroup ? { guilds: [...this.dropGroup.guilds].sort(), players: this.dropGroup.players } : null,
+      series: this.series.finish(total),
+      sides: this.sides,
+      players,
+      engagements: this.engagements,
+      parts: this.parts,
+      minimaps: this.minimaps,
+    }
+    return { ...meta, battles: [summary], spellNames: this.spellNames, itemNames: this.itemNames }
+  }
+}
+
+/** Several fights' reports read as one (oldest first); null when none has a fight. */
+export function combineFights(fights: { id: string; report: BattleReport }[]): BattleReport | null {
+  const c = new FightCombiner()
+  for (const f of fights) c.add(f.id, f.report)
+  return c.finish()
+}
+
+/** A weapon whatever its tier and enchantment: T8_MAIN_FIRESTAFF@2 and T7_MAIN_FIRESTAFF are one. */
+export const weaponKind = (id: string | null | undefined): string | null => (id ? id.replace(/^T\d+_/, '').replace(/@\d+$/, '') : null)
+
+/** Where a fight goes: its fighting (padded), from the report's `at` seconds on. */
+function placeOf(b: BattleSummary, at: number): Place {
+  const fromStart = (iso: string) => (Date.parse(iso) - Date.parse(b.start)) / 1000
+  const moments = [
+    ...b.engagements.flatMap((e) => [fromStart(e.start), fromStart(e.end)]),
+    ...(b.fight ?? []).flat(),
+    ...(b.falls ?? []).map((f) => f.offsetMs / 1000),
+  ].filter(Number.isFinite)
+  const dur = Math.max(1, b.durationSeconds)
+  const lo = moments.length ? Math.max(0, Math.min(...moments) - PAD_S) : 0
+  const hi = moments.length ? Math.min(dur, Math.max(...moments) + PAD_S) : dur
+  const from = Math.floor(lo / ALIGN_S) * ALIGN_S
+  const length = Math.max(ALIGN_S, Math.ceil((hi - from) / ALIGN_S) * ALIGN_S)
+  return new Place(from, length, at, b.startT)
+}
+
+const addAt = (list: number[], i: number | null, v: number) => {
+  if (i == null || !v) return
+  list[i] = (list[i] ?? 0) + v
+}
+/** Every bucket of the report, the empty ones 0 (both sides' lists the same length). */
+const dense = (list: number[], length: number) => Array.from({ length: Math.max(length, list.length) }, (_, i) => Math.round(list[i] ?? 0))
+
+const emptySide = (): SideStats => ({ cc: 0, purges: 0, cleanses: 0 })
+function addSide(to: SideStats, x: SideStats) {
+  to.cc = round1(to.cc + x.cc)
+  to.purges += x.purges
+  to.cleanses += x.cleanses
+}
+
+/** Adds a player's numbers of one fight to their total (coverage is weighted by the caller). */
+function addMetrics(to: PlayerMetrics, x: PlayerMetrics) {
+  const out = to as unknown as Record<string, unknown>
+  for (const [k, v] of Object.entries(x)) {
+    if (k === 'coverage') continue
+    if (typeof v === 'number') out[k] = ((out[k] as number) ?? 0) + v
+    else if (v && typeof v === 'object') {
+      const into = (out[k] ?? {}) as Record<string, number>
+      for (const [kk, vv] of Object.entries(v as Record<string, number>)) into[kk] = (into[kk] ?? 0) + vv
+      out[k] = into
+    }
+  }
+}
+
+// --- breakdowns ---------------------------------------------------------------------------------------
+
+/** A player's breakdowns being added up, with what the averages need (weights). */
+interface Merged {
+  b: PlayerBreakdown
+  slots: Map<string, SlotBreakdown & { rate: number }>
+  seen: number
+  aaRate: number
+  healed: number
+  dropDamage: number
+  dropTargets: number
+  supported: number
+}
+
+const slotKey = (s: SlotBreakdown) => `${s.key}|${s.spell ?? ''}`
+
+function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Place): Merged {
+  const series = x.series.flatMap((r) => {
+    const i = place.slice(r[0] as number, x.sliceSeconds)
+    return i == null ? [] : [[i, ...r.slice(1)]]
+  })
+  const uses = (list: number[]) => list.flatMap((u) => place.sec(u) ?? [])
+  const slot = (s: SlotBreakdown): SlotBreakdown & { rate: number } => ({
+    ...s,
+    uses: uses(s.uses),
+    idle: place.spans(s.idle),
+    peers: null,
+    rate: s.perMin * x.activeS,
+  })
+  if (!kept) {
+    const b: PlayerBreakdown = {
+      ...x,
+      active: place.spans(x.active),
+      dead: place.spans(x.dead),
+      unseen: place.spans(x.unseen),
+      away: place.spans(x.away),
+      mounted: place.spans(x.mounted),
+      controlled: place.spans(x.controlled),
+      slots: [],
+      autoAttack: { ...x.autoAttack },
+      other: { ...(x.other ?? { hits: 0, damage: 0, healing: 0 }) },
+      series,
+      totals: { ...x.totals },
+      drops: x.drops ? { ...x.drops } : null,
+      engages: { ...x.engages },
+      healedEngages: x.healedEngages ? { ...x.healedEngages } : null,
+      stops: x.stops ? { ...x.stops } : null,
+      dropOutput: x.dropOutput ? { ...x.dropOutput } : null,
+      setup: x.setup ? { ...x.setup } : null,
+      supportedEngages: x.supportedEngages ? { ...x.supportedEngages } : null,
+      kills: { took: x.kills.took, of: x.kills.of },
+      deaths: x.deaths.flatMap((d) => {
+        const t = place.sec(d.t)
+        return t == null ? [] : [{ ...d, t }]
+      }),
+      lowHealth: x.lowHealth.flatMap((d) => {
+        const t = place.sec(d.t)
+        return t == null ? [] : [{ ...d, t }]
+      }),
+      quietPhases: { ...x.quietPhases },
+      notes: [],
+    }
+    return {
+      b,
+      slots: new Map(x.slots.map((s) => [slotKey(s), slot(s)])),
+      seen: x.seenShare * x.activeS,
+      aaRate: (x.autoAttack.perMin ?? 0) * x.activeS,
+      healed: (x.healedEngages?.average ?? 0) * (x.healedEngages?.healed ?? 0),
+      dropDamage: (x.dropOutput?.damage ?? 0) * (x.dropOutput?.drops ?? 0),
+      dropTargets: (x.dropOutput?.targets ?? 0) * (x.dropOutput?.drops ?? 0),
+      supported: (x.supportedEngages?.allies ?? 0) * (x.supportedEngages?.helped ?? 0),
+    }
+  }
+  const m = kept
+  const b = m.b
+  // who they were in the latest fight
+  b.role = x.role
+  b.guild = x.guild
+  if (x.source === 'app') b.source = 'app'
+  b.active.push(...place.spans(x.active))
+  b.dead.push(...place.spans(x.dead))
+  b.unseen.push(...place.spans(x.unseen))
+  b.away.push(...place.spans(x.away))
+  b.mounted.push(...place.spans(x.mounted))
+  b.controlled.push(...place.spans(x.controlled))
+  b.activeS += x.activeS
+  m.seen += x.seenShare * x.activeS
+  for (const s of x.slots) {
+    const k = slotKey(s)
+    const a = m.slots.get(k)
+    if (!a) {
+      m.slots.set(k, slot(s))
+      continue
+    }
+    const n = slot(s)
+    a.uses.push(...n.uses)
+    a.idle.push(...n.idle)
+    a.idleS += s.idleS
+    a.held ||= s.held
+    a.recastS = s.recastS ?? a.recastS
+    a.damage += s.damage
+    a.healing += s.healing
+    a.overheal += s.overheal
+    a.ccS = round1(a.ccS + s.ccS)
+    a.hits += s.hits
+    a.targets = (a.targets ?? 0) + (s.targets ?? 0)
+    a.maxHit = Math.max(a.maxHit ?? 0, s.maxHit ?? 0)
+    a.rate += n.rate
+  }
+  const aa = b.autoAttack
+  aa.hits += x.autoAttack.hits
+  aa.damage += x.autoAttack.damage
+  aa.targets = (aa.targets ?? 0) + (x.autoAttack.targets ?? 0)
+  aa.maxHit = Math.max(aa.maxHit ?? 0, x.autoAttack.maxHit ?? 0)
+  m.aaRate += (x.autoAttack.perMin ?? 0) * x.activeS
+  if (x.other) {
+    b.other ??= { hits: 0, damage: 0, healing: 0 }
+    b.other.hits += x.other.hits
+    b.other.damage += x.other.damage
+    b.other.healing += x.other.healing
+  }
+  b.series.push(...series)
+  for (const k of Object.keys(b.totals) as (keyof PlayerBreakdown['totals'])[]) b.totals[k] += x.totals[k] ?? 0
+  b.totals.ccS = round1(b.totals.ccS)
+  b.drops = addCounts(b.drops, x.drops)
+  b.engages = addCounts(b.engages, x.engages) as PlayerBreakdown['engages']
+  b.stops = addCounts(b.stops, x.stops)
+  b.setup = addCounts(b.setup, x.setup)
+  if (x.healedEngages) {
+    b.healedEngages = {
+      of: (b.healedEngages?.of ?? 0) + x.healedEngages.of,
+      healed: (b.healedEngages?.healed ?? 0) + x.healedEngages.healed,
+      average: 0,
+    }
+    m.healed += x.healedEngages.average * x.healedEngages.healed
+  }
+  if (x.dropOutput) {
+    b.dropOutput = { drops: (b.dropOutput?.drops ?? 0) + x.dropOutput.drops, damage: 0, targets: 0, peer: null }
+    m.dropDamage += x.dropOutput.damage * x.dropOutput.drops
+    m.dropTargets += x.dropOutput.targets * x.dropOutput.drops
+  }
+  if (x.supportedEngages) {
+    b.supportedEngages = {
+      of: (b.supportedEngages?.of ?? 0) + x.supportedEngages.of,
+      helped: (b.supportedEngages?.helped ?? 0) + x.supportedEngages.helped,
+      allies: 0,
+    }
+    m.supported += x.supportedEngages.allies * x.supportedEngages.helped
+  }
+  b.kills.took += x.kills.took
+  b.kills.of += x.kills.of
+  for (const d of x.deaths) {
+    const t = place.sec(d.t)
+    if (t != null) b.deaths.push({ ...d, t })
+  }
+  for (const d of x.lowHealth) {
+    const t = place.sec(d.t)
+    if (t != null) b.lowHealth.push({ ...d, t })
+  }
+  b.quietPhases.quiet += x.quietPhases.quiet
+  b.quietPhases.of += x.quietPhases.of
+  return m
+}
+
+function addCounts<T extends Record<string, number>>(a: T | null, x: T | null): T | null {
+  if (!x) return a
+  if (!a) return { ...x }
+  const out = { ...a }
+  for (const k of Object.keys(x) as (keyof T)[]) out[k] = ((out[k] ?? 0) + (x[k] ?? 0)) as T[keyof T]
+  return out
+}
+
+/** The averages of a player's merged breakdown, from their weights. */
+function finishMerged(m: Merged): PlayerBreakdown {
+  const b = m.b
+  const activeOr1 = Math.max(1, b.activeS)
+  b.seenShare = Math.round((m.seen / activeOr1) * 100) / 100
+  b.slots = [...m.slots.values()]
+    .map(({ rate, ...s }) => ({ ...s, perMin: b.activeS ? Math.round((rate / b.activeS) * 10) / 10 : s.perMin }))
+    .sort((x, y) => KEY_ORDER.indexOf(x.key) - KEY_ORDER.indexOf(y.key))
+  b.autoAttack.perMin = b.activeS ? Math.round((m.aaRate / b.activeS) * 10) / 10 : 0
+  if (b.healedEngages) b.healedEngages.average = b.healedEngages.healed ? Math.round(m.healed / b.healedEngages.healed) : 0
+  if (b.dropOutput?.drops) {
+    b.dropOutput.damage = Math.round(m.dropDamage / b.dropOutput.drops)
+    b.dropOutput.targets = Math.round((m.dropTargets / b.dropOutput.drops) * 10) / 10
+  }
+  if (b.supportedEngages)
+    b.supportedEngages.allies = b.supportedEngages.helped ? Math.round((m.supported / b.supportedEngages.helped) * 10) / 10 : 0
+  return b
+}
+
+// --- series -------------------------------------------------------------------------------------------
+
+class SeriesMerge {
+  private sliceSeconds = 5
+  private readonly players: Record<string, number[][]> = {}
+  private readonly seen: Record<string, number[]> = {}
+  private readonly sides = { ours: [] as number[][], theirs: [] as number[][] }
+  private readonly names = new Names()
+  private readonly takenFrom: Record<string, number[][]> = {}
+  private any = false
+  private takenAny = false
+
+  add(s: BattleSeries, place: Place) {
+    this.any = true
+    this.sliceSeconds = s.sliceSeconds
+    const rows = (list: number[][]) =>
+      list.flatMap((r) => {
+        const i = place.slice(r[0] as number, s.sliceSeconds)
+        return i == null ? [] : [[i, ...r.slice(1)]]
+      })
+    for (const [name, list] of Object.entries(s.players)) this.players[name] = [...(this.players[name] ?? []), ...rows(list)]
+    for (const [name, list] of Object.entries(s.seen))
+      this.seen[name] = [...(this.seen[name] ?? []), ...list.flatMap((i) => place.slice(i, s.sliceSeconds) ?? [])]
+    this.sides.ours.push(...rows(s.sides.ours))
+    this.sides.theirs.push(...rows(s.sides.theirs))
+    if (s.takenFrom) {
+      this.takenAny = true
+      const idx = this.names.remap(s.takenFrom.names)
+      for (const [enemy, list] of Object.entries(s.takenFrom.rows))
+        this.takenFrom[enemy] = [
+          ...(this.takenFrom[enemy] ?? []),
+          ...rows(list).map((r) => [r[0] as number, idx[r[1] as number] as number, ...r.slice(2)]),
+        ]
+    }
+  }
+
+  finish(total: number): BattleSeries | undefined {
+    if (!this.any) return undefined
+    return {
+      sliceSeconds: this.sliceSeconds,
+      slices: Math.ceil(total / this.sliceSeconds),
+      players: this.players,
+      seen: this.seen,
+      sides: this.sides,
+      ...(this.takenAny ? { takenFrom: { names: this.names.list, rows: this.takenFrom } } : {}),
+    }
+  }
+}
+
+// --- style and brawl ----------------------------------------------------------------------------------
+
+class StyleMerge {
+  private readonly detected = new Set<FightStyle>()
+  private weak = true
+  private close = false
+  private readonly reasons = new Set<string>()
+  private drops = 0
+  private syncedDrops = 0
+  private readonly players: StyleReport['players'] = {}
+  private readonly guilds: NonNullable<StyleReport['guilds']> = {}
+  private readonly groups: NonNullable<StyleReport['groups']> = {}
+  private sliceSeconds = 5
+  private readonly allies = new Names()
+  private readonly foes = new Names()
+  private readonly ccTypes = new Names()
+  private readonly targets = new Map<string, BrawlData['targets'][number]>()
+  private readonly targetIdx = new Names()
+  private readonly brawl = {
+    hits: [] as number[][],
+    healed: [] as number[][],
+    near: [] as number[][],
+    ccDealt: [] as number[][],
+    ccTaken: [] as number[][],
+    ccByFoe: [] as number[][],
+    defensives: [] as number[][],
+    cleans: [] as number[][],
+  }
+  private any = false
+
+  add(s: StyleReport, place: Place) {
+    this.any = true
+    this.detected.add(s.detected)
+    this.weak &&= s.weak
+    this.close ||= s.close
+    for (const r of s.reasons) this.reasons.add(r)
+    this.drops += s.drops
+    this.syncedDrops += s.syncedDrops
+    for (const [name, p] of Object.entries(s.players)) {
+      const kept = this.players[name]
+      this.players[name] = kept
+        ? { style: p.style, inDrops: Math.round(((kept.inDrops + p.inDrops) / 2) * 100) / 100, synced: kept.synced + p.synced }
+        : { ...p }
+    }
+    for (const [g, v] of Object.entries(s.guilds ?? {})) if (v != null || !(g in this.guilds)) this.guilds[g] = v
+    Object.assign(this.groups, s.groups ?? {})
+
+    const d = s.brawl
+    this.sliceSeconds = d.sliceSeconds
+    const ally = this.allies.remap(d.allies)
+    const foe = this.foes.remap(d.foes)
+    const kind = this.ccTypes.remap(d.ccTypes)
+    const target = d.targets.map((t) => {
+      const kept = this.targets.get(t.name)
+      this.targets.set(
+        t.name,
+        kept
+          ? { ...kept, guild: t.guild, armor: t.armor ?? kept.armor, healer: kept.healer || t.healer, died: kept.died || t.died }
+          : { ...t },
+      )
+      return this.targetIdx.of(t.name)
+    })
+    const sl = (i: number) => place.slice(i, d.sliceSeconds)
+    const map = (list: number[][], f: (r: number[], i: number) => number[] | null, into: number[][]) => {
+      for (const r of list) {
+        const i = sl(r[0] as number)
+        if (i == null) continue
+        const out = f(r, i)
+        if (out) into.push(out)
+      }
+    }
+    const who = (side: number, i: number) => (side === 0 ? ally[i] : foe[i]) as number
+    map(
+      d.hits,
+      (r, i) => [i, ally[r[1] as number] as number, r[2] === -1 ? -1 : (target[r[2] as number] as number), r[3] as number],
+      this.brawl.hits,
+    )
+    map(d.healed, (r, i) => [i, target[r[1] as number] as number, r[2] as number], this.brawl.healed)
+    map(d.ccDealt, (r, i) => [i, ally[r[1] as number] as number, kind[r[2] as number] as number, r[3] as number], this.brawl.ccDealt)
+    map(d.ccTaken, (r, i) => [i, ally[r[1] as number] as number, kind[r[2] as number] as number, r[3] as number], this.brawl.ccTaken)
+    map(d.ccByFoe, (r, i) => [i, foe[r[1] as number] as number, kind[r[2] as number] as number, r[3] as number], this.brawl.ccByFoe)
+    map(d.defensives, (r, i) => [i, r[1] as number, who(r[1] as number, r[2] as number), r[3] as number], this.brawl.defensives)
+    map(d.cleans, (r, i) => [i, r[1] as number, who(r[1] as number, r[2] as number), ...r.slice(3)], this.brawl.cleans)
+    for (const r of d.near) {
+      const t = place.sec(r[1] as number)
+      if (t == null) continue
+      this.brawl.near.push([
+        target[r[0] as number] as number,
+        t,
+        r[2] as number,
+        r[3] as number,
+        ...r.slice(4).map((a) => ally[a] as number),
+      ])
+    }
+  }
+
+  finish(): StyleReport | undefined {
+    if (!this.any) return undefined
+    return {
+      detected: this.detected.size === 1 ? ([...this.detected][0] as FightStyle) : 'mixed',
+      weak: this.weak,
+      close: this.close,
+      reasons: [...this.reasons],
+      drops: this.drops,
+      syncedDrops: this.syncedDrops,
+      players: this.players,
+      guilds: this.guilds,
+      groups: this.groups,
+      brawl: {
+        sliceSeconds: this.sliceSeconds,
+        allies: this.allies.list,
+        targets: this.targetIdx.list.map((n) => this.targets.get(n) as BrawlData['targets'][number]),
+        ccTypes: this.ccTypes.list,
+        foes: this.foes.list,
+        ...this.brawl,
+      },
+    }
+  }
+}

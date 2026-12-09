@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react'
 import { type BattleRow, type BattleSort, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
 import { battlePath } from '../lib/links'
 import { hasMinimap, zoneName } from '../lib/zones'
+import { PickDay, PickRow } from './multi-pick'
 import { STAT_TIPS, Tip } from './tip'
 
 /** The zone's map turned 45° like the game camera; a plain tile when there is none. */
@@ -46,16 +47,34 @@ function initials(name: string): string {
 }
 
 /** One battle in the listing: map, where and when, the guilds, the numbers. */
-export function BattleItem({ b, index = 0, clock = false, lang = 'pt' }: { b: BattleRow; index?: number; clock?: boolean; lang?: Lang }) {
+export function BattleItem({
+  b,
+  index = 0,
+  clock = false,
+  when,
+  pickable = false,
+  lang = 'pt',
+}: {
+  b: BattleRow
+  index?: number
+  /** The time of day instead of "3 h ago" (under a day's title). */
+  clock?: boolean
+  /** Its own moment instead (a list of several days: date and time). */
+  when?: string
+  /** A check over the row while picking battles to read together (multi-pick.tsx). */
+  pickable?: boolean
+  lang?: Lang
+}) {
   const guilds = b.summary.guilds
   return (
     <li style={{ ['--i' as string]: Math.min(index, 14) } as CSSProperties}>
+      {pickable ? <PickRow id={b.id} lang={lang} /> : null}
       <Link href={battlePath(b.id, guilds)} className="brow">
         {b.weapon ? <WeaponIcon id={b.weapon} lang={lang} /> : <ZoneMap cluster={b.cluster} />}
         <span className="brow-where">
           <b>{zoneLabel(b.cluster, lang)}</b>
           <small>
-            {clock ? fmtTime(b.startAt, lang) : fmtAgo(b.startAt, lang)}
+            {when ?? (clock ? fmtTime(b.startAt, lang) : fmtAgo(b.startAt, lang))}
             {b.confirmed ? null : (
               <em
                 className="unconfirmed"
@@ -164,7 +183,7 @@ export function BattleHeader({
 }
 
 /** Battles under day headers ("Hoje", "Ontem", "sáb., 28 de nov."), each row with its time. */
-export function BattleDays({ battles, lang = 'pt' }: { battles: BattleRow[]; lang?: Lang }) {
+export function BattleDays({ battles, pickable = false, lang = 'pt' }: { battles: BattleRow[]; pickable?: boolean; lang?: Lang }) {
   const days: { label: string; rows: BattleRow[] }[] = []
   for (const b of battles) {
     const label = dayLabel(b.startAt, lang)
@@ -180,10 +199,11 @@ export function BattleDays({ battles, lang = 'pt' }: { battles: BattleRow[]; lan
           <h3 className="bday-head">
             {d.label}
             <span>{d.rows.length}</span>
+            {pickable ? <PickDay ids={d.rows.map((b) => b.id)} lang={lang} /> : null}
           </h3>
           <ol className="blist">
             {d.rows.map((b) => (
-              <BattleItem key={b.id} b={b} index={i++} clock lang={lang} />
+              <BattleItem key={b.id} b={b} index={i++} clock pickable={pickable} lang={lang} />
             ))}
           </ol>
         </section>
