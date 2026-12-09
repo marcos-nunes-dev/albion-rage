@@ -8,6 +8,7 @@ import { type BattleReport, battleKey, type GuildLine, isRealBattle, type Public
 
 import { readReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { inOwnFolder } from './storage-paths'
 
 /**
  * A battle takes new sessions this long after it was created (the user's decision, 2026-12-02): time for
@@ -445,15 +446,19 @@ export async function purgeRecordings(db: SupabaseClient, batch = 100): Promise<
   const before = new Date(Date.now() - RETAIN_MS).toISOString()
   const { data, error } = await db
     .from('recordings')
-    .select('id, storage_path')
+    .select('id, storage_path, session_id, user_id')
     .is('purged_at', null)
     .lt('uploaded_at', before)
     .limit(batch)
   if (error) throw new Error(error.message)
-  const rows = (data ?? []) as { id: string; storage_path: string }[]
+  const rows = (data ?? []) as { id: string; storage_path: string; session_id: string; user_id: string }[]
   if (!rows.length) return 0
-  const { error: removeError } = await db.storage.from('recordings').remove(rows.map((r) => r.storage_path))
-  if (removeError) throw new Error(removeError.message)
+  // only files in the row's own folder (a row never names another user's file)
+  const paths = rows.filter(inOwnFolder).map((r) => r.storage_path)
+  if (paths.length) {
+    const { error: removeError } = await db.storage.from('recordings').remove(paths)
+    if (removeError) throw new Error(removeError.message)
+  }
   const { error: markError } = await db
     .from('recordings')
     .update({ purged_at: new Date().toISOString() })

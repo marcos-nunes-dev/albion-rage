@@ -26,6 +26,7 @@ import { fillMaps, linkBattles } from './battles'
 import { compFor } from './comps'
 import { isTransient } from './errors'
 import { io, tracked } from './ops'
+import { inOwnFolder } from './storage-paths'
 
 export interface SessionRow {
   id: string
@@ -377,10 +378,7 @@ export async function readRows(
   let budgetLeft = FULL_EVENTS
   const read = await mapLimit(rows, DOWNLOADS_AT_ONCE, async (row) => {
     // a row points only into its own session/user folder (the database checks it too)
-    const bytes =
-      !row.purged_at && row.storage_path.startsWith(`${row.session_id}/${row.user_id}/`)
-        ? await download(db, row.storage_path, row.uploaded_at)
-        : null
+    const bytes = !row.purged_at && inOwnFolder(row) ? await download(db, row.storage_path, row.uploaded_at) : null
     const parsed = bytes ? readSegment(bytes, gd) : null
     if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0 }
     const events = parsed.segment.events.length
