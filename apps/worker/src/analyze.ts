@@ -502,13 +502,21 @@ async function fillSiblingMaps(db: SupabaseClient, gd: GameData, battleIds: stri
 }
 
 /** A file's bytes as a re-validated segment; null when it is not a readable recording. */
+/** Lines in a file (its newline bytes), without decoding it. */
+export function lineCount(bytes: Buffer): number {
+  let n = 0
+  for (let i = bytes.indexOf(0x0a); i !== -1; i = bytes.indexOf(0x0a, i + 1)) n++
+  return n
+}
+
 function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number } | null {
   try {
     // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
-    const text = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes).toString(
-      'utf8',
-    )
-    return parseSegment(text, gd)
+    const raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes
+    // and so is one with more lines than a whole analysis holds (FULL_EVENTS), counted before any line is
+    // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory
+    if (lineCount(raw) > FULL_EVENTS) return null
+    return parseSegment(raw.toString('utf8'), gd)
   } catch {
     return null
   }
