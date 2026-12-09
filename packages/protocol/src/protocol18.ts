@@ -93,10 +93,28 @@ export interface OperationResponse {
 }
 
 export class Reader {
+  /** Elements the message has declared so far (arrays, dictionaries, hashtables), against count(). */
+  private declared = 0
+
   constructor(
     readonly buf: Buffer,
     public pos = 0,
   ) {}
+
+  /**
+   * An element count from the wire. Every real element takes at least one bit of the message, so all the
+   * counts of one message add up to a few times its size; past that the message is refused. A count alone
+   * set the work before: a dictionary of zero-width types (Null, BooleanTrue, IntZero…) reads no byte per
+   * element, so a tiny datagram could loop billions of times on the app's main thread.
+   */
+  count(): number {
+    const n = this.varUint32()
+    this.declared += n
+    if (this.declared > this.buf.length * 16 + 1024) {
+      throw new RangeError(`protocol18: element counts past the message (pos=${this.pos} count=${n} len=${this.buf.length})`)
+    }
+    return n
+  }
 
   private ensure(n: number): void {
     if (this.pos + n > this.buf.length) {
@@ -256,7 +274,7 @@ export function deserialize(r: Reader, typeCode: number = r.byte()): PhotonValue
     case T.CompressedLongArray:
       return repeat(r, () => zigzag64(r.varUint64()))
     case T.CustomTypeArray: {
-      const len = r.varUint32()
+      const len = r.count()
       const code = r.byte()
       const out: CustomType[] = []
       for (let i = 0; i < len; i++) out.push({ customType: code, data: Buffer.from(r.bytes(r.varUint32())) })
@@ -274,7 +292,7 @@ export function deserialize(r: Reader, typeCode: number = r.byte()): PhotonValue
 }
 
 function repeat<V extends PhotonValue>(r: Reader, fn: () => V): V[] {
-  const len = r.varUint32()
+  const len = r.count()
   const out = new Array<V>(len)
   for (let i = 0; i < len; i++) out[i] = fn()
   return out
@@ -290,7 +308,7 @@ function customType(r: Reader, code: number): CustomType {
 }
 
 function booleanArray(r: Reader): boolean[] {
-  const len = r.varUint32()
+  const len = r.count()
   const out = new Array<boolean>(len)
   let i = 0
   while (i < len) {
@@ -301,7 +319,7 @@ function booleanArray(r: Reader): boolean[] {
 }
 
 function hashtable(r: Reader): Record<string, PhotonValue> {
-  const size = r.varUint32()
+  const size = r.count()
   const out: Record<string, PhotonValue> = {}
   for (let i = 0; i < size; i++) {
     const key = deserialize(r)
@@ -343,7 +361,7 @@ function skipArrayType(r: Reader): void {
 }
 
 function dictionaryElements(r: Reader, { keyType, valueType }: DictionaryHeader): Record<string, PhotonValue> {
-  const size = r.varUint32()
+  const size = r.count()
   const out: Record<string, PhotonValue> = {}
   for (let i = 0; i < size; i++) {
     const key = keyType === T.Unknown ? deserialize(r) : deserialize(r, keyType)

@@ -17,6 +17,13 @@ const COMMAND_HEADER_LENGTH = 12
 const FRAGMENT_HEADER_LENGTH = 20
 const FRAGMENT_TIMEOUT_MS = 15_000
 const MAX_FRAGMENTED_LENGTH = 16 * 1024 * 1024
+/**
+ * Fragmented messages being assembled at once, and their bytes: each new one allocates its whole length on
+ * its first fragment, so without a bound a few small datagrams could ask for gigabytes (the game has a
+ * handful at a time).
+ */
+const MAX_PENDING_FRAGMENTS = 64
+const MAX_PENDING_FRAGMENT_BYTES = 64 * 1024 * 1024
 
 const FLAG_ENCRYPTED = 0x01
 const FLAG_CRC = 0xcc
@@ -90,6 +97,7 @@ export class PhotonParser {
   }
 
   private readonly pendingFragments = new Map<string, FragmentAssembly>()
+  private pendingFragmentBytes = 0
   private readonly reliable = new Map<string, ReliableWindow>()
 
   constructor(private readonly handlers: PhotonHandlers = {}) {}
@@ -210,8 +218,14 @@ export class PhotonParser {
     const key = `${peerKey}:${startSequence}`
     let assembly = this.pendingFragments.get(key)
     if (!assembly || assembly.totalLength !== totalLength) {
+      if (assembly) this.dropFragments(key, assembly)
+      if (this.pendingFragments.size >= MAX_PENDING_FRAGMENTS || this.pendingFragmentBytes + totalLength > MAX_PENDING_FRAGMENT_BYTES) {
+        this.stats.fragmentsDropped++
+        return
+      }
       assembly = { totalLength, fragmentCount, payload: Buffer.alloc(totalLength), received: new Set(), lastSeen: meta.ts }
       this.pendingFragments.set(key, assembly)
+      this.pendingFragmentBytes += totalLength
     }
 
     if (!assembly.received.has(fragmentNumber)) {
@@ -221,7 +235,7 @@ export class PhotonParser {
     assembly.lastSeen = meta.ts
 
     if (assembly.received.size >= assembly.fragmentCount) {
-      this.pendingFragments.delete(key)
+      this.dropFragments(key, assembly)
       this.stats.fragmentsCompleted++
       this.handleMessage(assembly.payload, meta)
     }
@@ -230,10 +244,14 @@ export class PhotonParser {
   private expireFragments(now: number): void {
     for (const [key, assembly] of this.pendingFragments) {
       if (now - assembly.lastSeen > FRAGMENT_TIMEOUT_MS) {
-        this.pendingFragments.delete(key)
+        this.dropFragments(key, assembly)
         this.stats.fragmentsDropped++
       }
     }
+  }
+
+  private dropFragments(key: string, assembly: FragmentAssembly): void {
+    if (this.pendingFragments.delete(key)) this.pendingFragmentBytes -= assembly.totalLength
   }
 
   // [signal byte 0xF3][message type][protocol18 body]

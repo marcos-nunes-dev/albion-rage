@@ -161,3 +161,37 @@ describe('ExitLag tunnel', () => {
     }
   })
 })
+
+describe('hostile datagrams cost bounded work', () => {
+  it('element counts past the message are refused (zero-width dictionary)', () => {
+    // Dictionary(20) with Null(8) keys and values, 2^32-1 elements: no byte read per element
+    const bomb = new Reader(Buffer.from([20, 8, 8, 0xff, 0xff, 0xff, 0xff, 0x0f]))
+    const started = Date.now()
+    expect(() => deserialize(bomb)).toThrow(RangeError)
+    expect(Date.now() - started).toBeLessThan(1000)
+    // a small one of the same shape still reads
+    expect(deserialize(new Reader(Buffer.from([20, 28, 29, 3])))).toEqual({ true: 0 })
+  })
+
+  it('fragment assemblies are capped in number and bytes', () => {
+    // one packet of 8 SEND_FRAGMENT commands, each a 1-byte first fragment of a 16 MiB message
+    const count = 8
+    const packet = Buffer.alloc(12 + count * 33)
+    packet[3] = count
+    for (let i = 0; i < count; i++) {
+      const at = 12 + i * 33
+      packet[at] = 8 // SEND_FRAGMENT
+      packet.writeInt32BE(33, at + 4)
+      packet.writeInt32BE(i + 1, at + 8) // reliable sequence
+      packet.writeInt32BE(i + 1, at + 12) // start sequence: a new assembly each
+      packet.writeInt32BE(2, at + 16) // fragment count
+      packet.writeInt32BE(0, at + 20) // fragment number
+      packet.writeInt32BE(16 * 1024 * 1024, at + 24) // total length
+      packet.writeInt32BE(0, at + 28) // offset
+    }
+    const parser = new PhotonParser()
+    parser.handlePayload(packet, { ts: 0, connection: 'a:5056>b:1' })
+    // 64 MiB of pending assemblies at most: 4 kept, the other 4 dropped
+    expect(parser.stats.fragmentsDropped).toBe(4)
+  })
+})
