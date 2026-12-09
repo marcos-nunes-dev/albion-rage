@@ -10,7 +10,7 @@ Sandbox Interactive.
 
 The installer includes:
 
-- bin/ang-capture.exe: the capture helper, built from the repository's recorder-py folder
+- bin/ang-capture/ang-capture.exe: the capture helper, built from the repository's recorder-py folder
   (GPL-2.0-or-later) with PyInstaller. It contains:
   - Scapy (https://scapy.net), GPL-2.0-only. Source: https://github.com/secdev/scapy
   - Python (https://www.python.org), Python Software Foundation License.

@@ -1,5 +1,5 @@
 // Builds the Windows installer (release/). Needs, before running:
-//  - the capture helper: recorder-py -> resources/bin/ang-capture.exe (see recorder-py/build-helper.ps1);
+//  - the capture helper: recorder-py -> resources/bin/ang-capture/ (see recorder-py/build-helper.ps1);
 //  - the game data: `pnpm run game-data` at the repo root;
 //  - the app's server: ANG_SUPABASE_URL, ANG_SUPABASE_ANON_KEY (public anon key) and ANG_SITE_URL in the
 //    environment (the web service's NEXT_PUBLIC_SUPABASE_URL/ANON_KEY). Without them the build stops: an
@@ -18,8 +18,8 @@ const fail = (message: string) => {
   process.exit(1)
 }
 
-if (!existsSync(join(root, 'resources/bin/ang-capture.exe')))
-  fail('Falta resources/bin/ang-capture.exe: rode recorder-py/build-helper.ps1.')
+if (!existsSync(join(root, 'resources/bin/ang-capture/ang-capture.exe')))
+  fail('Falta resources/bin/ang-capture/ang-capture.exe: rode recorder-py/build-helper.ps1.')
 if (!existsSync(join(root, '../../packages/game-data/generated/meta.json')))
   fail('Faltam os dados do jogo: rode `pnpm run game-data` na raiz.')
 

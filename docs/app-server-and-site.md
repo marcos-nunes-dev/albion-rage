@@ -99,7 +99,7 @@ Discord login uses the project's Discord app. The secret lives in `supabase/.env
 ## Publishing an app version
 
 ```bash
-powershell recorder-py/build-helper.ps1            # capture helper (ang-capture.exe), once per change to record.py
+powershell recorder-py/build-helper.ps1            # capture helper (bin/ang-capture/), once per change to record.py and per app version (its version resource)
 # bump the "version" in apps/recorder/package.json
 ANG_SUPABASE_URL=<url> ANG_SUPABASE_ANON_KEY=<anon> pnpm --filter @ang/recorder run dist
 ANG_SUPABASE_URL=<url> ANG_SUPABASE_SERVICE_KEY=<service_role> pnpm --filter @ang/recorder run publish-release -- --notes "what changed" [--required]

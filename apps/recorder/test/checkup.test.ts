@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseScQuery, parseTasklist, regValue } from '../src/main/checkup'
+import { parseScQuery, parseTasklist, regValue, upAdapterDescriptions } from '../src/main/checkup'
 import type { AppState } from '../src/shared/api'
 import { type CheckupProbe, checkupSteps, checkupVerdict, toolsIn } from '../src/shared/checkup'
 
@@ -36,6 +36,20 @@ describe('reading Windows', () => {
     ])
     // ExitLag's service alone is not ExitLag running
     expect(toolsIn(['ExitLagPmService.exe'])).toEqual([])
+  })
+
+  it('the adapters that are up, by description, from the registry and the up connection names', () => {
+    const cls = 'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}'
+    const net = 'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}'
+    const descs = `\r\n${cls}\\0001\r\n    DriverDesc    REG_SZ    Realtek PCIe GbE Family Controller\r\n\r\n${cls}\\0007\r\n    DriverDesc    REG_SZ    Wintun Userspace Tunnel\r\n\r\n${cls}\\0009\r\n    DriverDesc    REG_SZ    Intel(R) Wi-Fi 6 AX200 160MHz\r\n`
+    const ids = `\r\n${cls}\\0001\r\n    NetCfgInstanceId    REG_SZ    {9FA08F28-42C9-4F35-A380-BB5E0E028BA5}\r\n\r\n${cls}\\0007\r\n    NetCfgInstanceId    REG_SZ    {aaaa0000-0000-0000-0000-000000000001}\r\n\r\n${cls}\\0009\r\n    NetCfgInstanceId    REG_SZ    {177FFFFA-2A23-42C7-BBB0-E36A1EFC54AA}\r\n`
+    // the names as reg prints them in a Portuguese console (cp850): "Conexão" comes out as "Conex\xc6o"
+    const names = `\r\n${net}\\{9FA08F28-42C9-4F35-A380-BB5E0E028BA5}\\Connection\r\n    Name    REG_SZ    Ethernet\r\n\r\n${net}\\{AAAA0000-0000-0000-0000-000000000001}\\Connection\r\n    Name    REG_SZ    Conex\xc6o VPN\r\n\r\n${net}\\{177FFFFA-2A23-42C7-BBB0-E36A1EFC54AA}\\Connection\r\n    Name    REG_SZ    Wi-Fi\r\n\r\n${net}\\{BBBB0000-0000-0000-0000-000000000002}\\Connection\r\n    Name    REG_SZ    NordLynx\r\n`
+    expect(upAdapterDescriptions({ descs, ids, names, up: ['Wi-Fi', 'Conexão VPN', 'NordLynx', 'Loopback Pseudo-Interface 1'] })).toEqual([
+      'Wintun Userspace Tunnel',
+      'Intel(R) Wi-Fi 6 AX200 160MHz',
+      'NordLynx',
+    ])
   })
 })
 

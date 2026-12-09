@@ -1,6 +1,6 @@
 {
   "name": "@ang/recorder",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "Desktop recorder: captures the game traffic all the time and sends the fights the player picks.",
   "private": true,
   "type": "module",
@@ -16,6 +16,7 @@
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
+  "author": "Albion Rage",
   "license": "GPL-3.0-only",
   "devDependencies": {
     "@ang/albion": "workspace:*",

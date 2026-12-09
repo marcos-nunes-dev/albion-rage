@@ -1,10 +1,13 @@
 // The PC side of the checkup (shared/checkup.ts): is Npcap installed and running, is the game open,
-// which ping boosters and VPNs are open. Windows' own tools (sc, reg, tasklist, PowerShell), each with a
-// timeout: a probe that fails reads as "not found", never hangs the window. Also installs Npcap: the
-// official installer from npcap.com, run only when its signature is Nmap's (else the page opens).
+// which ping boosters and VPNs are open. Windows' own tools (sc, reg, tasklist), each with a timeout: a
+// probe that fails reads as "not found", never hangs the window. No PowerShell in the probe (it runs every
+// few seconds while the checkup is open): a hidden PowerShell started over and over by an unsigned app is
+// what antivirus behaviour engines flag. Also installs Npcap: the official installer from npcap.com, run
+// only when its signature is Nmap's (else the page opens).
 
 import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { type CheckupProbe, NPCAP_PAGE, toolsIn, VPN_ADAPTER } from '../shared/checkup'
 
@@ -28,6 +31,49 @@ export function regValue(out: string, name: string): string | null {
   return m?.[1] ?? null
 }
 
+/** Per registry key, the value `name` from `reg query <key> /s /v <name>` output. */
+export function regValues(out: string, name: string): Map<string, string> {
+  const values = new Map<string, string>()
+  const value = new RegExp(`^\\s+${name}\\s+REG_\\w+\\s+(.+?)\\s*$`)
+  let key = ''
+  for (const line of out.split(/\r?\n/)) {
+    if (line.startsWith('HKEY_')) key = line.trim()
+    else {
+      const m = value.exec(line)
+      if (m?.[1] && key) values.set(key, m[1])
+    }
+  }
+  return values
+}
+
+/** The network adapters' class (driver description, instance id) and connections (their names). */
+const NET_CLASS = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}'
+const NET_CONNECTIONS = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}'
+/** reg prints in the console's code page, Node's names are Unicode: compare the ASCII part only. */
+const ascii = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').toLowerCase()
+
+/**
+ * The descriptions ("Wintun Userspace Tunnel", "TAP-Windows Adapter V9"…) of the adapters whose
+ * connection name is in `up`: description and instance id from the adapter class, the connection's
+ * name from the network key, joined by the instance id (Get-NetAdapter's InterfaceDescription).
+ */
+export function upAdapterDescriptions(o: { descs: string; ids: string; names: string; up: string[] }): string[] {
+  const descs = regValues(o.descs, 'DriverDesc')
+  const descById = new Map<string, string>()
+  for (const [key, id] of regValues(o.ids, 'NetCfgInstanceId')) {
+    const desc = descs.get(key)
+    if (desc) descById.set(id.toUpperCase(), desc)
+  }
+  const up = new Set(o.up.map(ascii))
+  const out: string[] = []
+  for (const [key, name] of regValues(o.names, 'Name')) {
+    const id = /\\(\{[0-9A-F-]+\})\\Connection$/i.exec(key)?.[1]?.toUpperCase()
+    // without a description (Hyper-V's vEthernet), the connection's own name ("NordLynx", "ProtonVPN"…)
+    if (up.has(ascii(name))) out.push((id && descById.get(id)) || name)
+  }
+  return out
+}
+
 /** Image names from `tasklist /FO CSV /NH`. */
 export function parseTasklist(out: string): string[] {
   return out
@@ -48,18 +94,17 @@ export async function probe(): Promise<CheckupProbe> {
       vpnAdapters: [],
     }
   }
-  const [sc, params, uninstall, tasks, adapters] = await Promise.all([
+  const [sc, params, uninstall, tasks, descs, ids, names] = await Promise.all([
     run('sc', ['query', 'npcap']),
     run('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\npcap\\Parameters', '/v', 'AdminOnly']),
     run('reg', ['query', 'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NpcapInst', '/v', 'DisplayVersion']),
     run('tasklist', ['/FO', 'CSV', '/NH']),
-    run('powershell', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      "Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { $_.InterfaceDescription }",
-    ]),
+    run('reg', ['query', NET_CLASS, '/s', '/v', 'DriverDesc']),
+    run('reg', ['query', NET_CLASS, '/s', '/v', 'NetCfgInstanceId']),
+    run('reg', ['query', NET_CONNECTIONS, '/s', '/v', 'Name']),
   ])
+  // Node lists the adapters that are up (with an address), by connection name
+  const adapters = upAdapterDescriptions({ descs, ids, names, up: Object.keys(networkInterfaces()) })
   const processes = parseTasklist(tasks)
   return {
     at: Date.now(),
@@ -67,10 +112,7 @@ export async function probe(): Promise<CheckupProbe> {
     npcap: { ...parseScQuery(sc), adminOnly: regValue(params, 'AdminOnly') === '0x1', version: regValue(uninstall, 'DisplayVersion') },
     gameRunning: processes.some((p) => /^albion-online\.exe$/i.test(p)),
     tools: toolsIn(processes),
-    vpnAdapters: adapters
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l && VPN_ADAPTER.test(l)),
+    vpnAdapters: adapters.filter((l) => VPN_ADAPTER.test(l)),
   }
 }
 
