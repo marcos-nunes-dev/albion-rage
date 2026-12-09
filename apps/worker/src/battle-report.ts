@@ -147,7 +147,11 @@ export async function buildBattleReport(
   let startedAt = new Date().toISOString()
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
-    const { data: battle, error: battleError } = await db.from('battles').select('cluster, start_at, end_at').eq('id', battleId).single()
+    const { data: battle, error: battleError } = await db
+      .from('battles')
+      .select('cluster, start_at, end_at, report_at')
+      .eq('id', battleId)
+      .single()
     // without it, every fight would fall outside the battle's span and an empty report would be saved
     if (battleError || !battle) throw new Error(battleError?.message ?? 'batalha não encontrada')
     const { data: links, error } = await db
@@ -200,9 +204,8 @@ export async function buildBattleReport(
     const seen = [...(analyzed ?? []).map((r) => r.generated_at as string | null), ...linked.map((x) => x.deleted_at)]
     const newest = seen.reduce<string | null>((max, t) => (t && (!max || Date.parse(t) > Date.parse(max)) ? t : max), null)
     if (newest) startedAt = newest
-    if (!open.length) {
-      // only protected/deleted sessions: no public report
-      await db
+    const hideReport = async () => {
+      const { error: hideError } = await db
         .from('battles')
         .update({
           report: null,
@@ -214,28 +217,35 @@ export async function buildBattleReport(
           attempts: 0,
         })
         .eq('id', battleId)
+      if (hideError) throw new Error(hideError.message)
+    }
+    if (!open.length) {
+      // only protected/deleted sessions: no public report
+      await hideReport()
       return outcome
     }
 
-    // One session recorded it (the usual case): its report already is this fight's, from the same
-    // recordings, comp and calls. Copied instead of downloading and analyzing everything again.
-    const only = open.length === 1 ? (open[0] as LinkedSession) : null
-    if (only && Number.isInteger(only.index)) {
-      const own = await storedSessionReport(db, only.id)
-      const fight = own?.report?.battles[only.index]
+    // One session's own report already is this fight's (from its own recordings, comp and calls): copied
+    // instead of downloading and analyzing everything again. `anyVersion`: the fallback below, when the
+    // recordings are gone (purged after 7 days), takes it even from an older analysis.
+    const copyOwn = async (session: LinkedSession, anyVersion = false): Promise<boolean> => {
+      if (!Number.isInteger(session.index)) return false
+      const own = await storedSessionReport(db, session.id)
+      const fight = own?.report?.battles[session.index]
       // the session analyzed again after this battle was linked: its fights may be in another order,
       // so the copy takes the fight only when it is this battle's (its map, inside its span)
-      if (own?.report && fight && own.analysis_version === ANALYSIS_VERSION && sameFight(fight, battle)) {
-        await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
-        await markSaved(db, battleId, [], startedAt)
-        outcome.sessions = 1
-        outcome.recordings = only.recordings
-        outcome.copied = true
-        outcome.sides = 1
-        outcome.side = [...sideOf(only.fight)].map((k) => k.slice(2))
-        return outcome
-      }
+      if (!own?.report || !fight || (!anyVersion && own.analysis_version !== ANALYSIS_VERSION) || !sameFight(fight, battle)) return false
+      await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
+      await markSaved(db, battleId, [], startedAt)
+      outcome.sessions = 1
+      outcome.recordings = session.recordings
+      outcome.copied = true
+      outcome.sides = 1
+      outcome.side = [...sideOf(session.fight)].map((k) => k.slice(2))
+      return true
     }
+    // One session recorded it (the usual case).
+    if (open.length === 1 && (await copyOwn(open[0] as LinkedSession))) return outcome
 
     // Every side that recorded gets its own report from ALL the recordings (more eyes, the other sides'
     // calls mark the engages to defend), "ours" being that side. Sides = sessions grouped by the
@@ -272,7 +282,22 @@ export async function buildBattleReport(
           }
         : undefined,
     )
-    if (!segments.length) throw new Error('nenhuma gravação legível')
+    if (!segments.length) {
+      // the recordings are gone (purged after 7 days) and the battle is rebuilt anyway: a session linked
+      // to it was deleted after its report (claim_battle_rebuild). The old file has that session's data,
+      // so it is replaced by the biggest remaining session's own report of the fight, which never had it.
+      const biggest = [...open].sort((a, b) => b.recordings - a.recordings)
+      for (const s of biggest) if (await copyOwn(s, true)) return outcome
+      // no copy fits either: a deletion still wins, the battle keeps no public report
+      const deletedSince = linked.some(
+        (x) => x.deleted_at && (!battle.report_at || Date.parse(x.deleted_at) > Date.parse(battle.report_at as string)),
+      )
+      if (deletedSince) {
+        await hideReport()
+        return outcome
+      }
+      throw new Error('nenhuma gravação legível')
+    }
     const start = Date.parse(battle?.start_at as string)
     const end = Date.parse(battle?.end_at as string)
     const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
