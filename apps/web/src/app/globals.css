@@ -613,6 +613,11 @@ a.brow:hover .brow-go {
 a.brow:hover .zmap img {
   filter: none;
 }
+/* in the list the map fills its thumbnail as drawn (the battle's page turns it like the game's minimap) */
+.brow .zmap img {
+  transform: none;
+  object-fit: cover;
+}
 .zweapon img {
   transform: none;
   filter: none;
