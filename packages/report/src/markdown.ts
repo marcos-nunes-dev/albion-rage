@@ -134,14 +134,46 @@ export function renderReportMarkdown(original: BattleReport, options: MarkdownOp
     doc = renderAt(report, options, detail, i)
     if (doc.length <= max) return doc
   }
-  // past even the leanest: the end is cut (our players one by one, then the deaths), and the document says so
+  // past even the leanest: the end is cut (our players one by one, then the deaths), and the document says so,
+  // at the top (the AI's instruction) and where it stops
+  doc = renderAt(report, options, DETAILS.at(-1) as Detail, DETAILS.length - 1, true)
   const note = `\n\n${L('> **Documento cortado aqui para caber numa conversa.** O resto está no relatório completo{url}.', { url: options.url ? `: ${options.url}` : '' })}\n`
   const room = Math.max(0, max - note.length)
   const at = doc.lastIndexOf('\n\n', room)
   return `${doc.slice(0, at > 0 ? at : room)}${note}`
 }
 
-function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail, level: number): string {
+/**
+ * The document lost detail to fit: an instruction to the AI reading it, at the top (before anything it
+ * would answer from), to tell the user in every answer that the data is partial, never filling the gaps.
+ */
+function partialNote(level: number, cut: boolean, several: boolean, options: MarkdownOptions): string {
+  const left = [
+    level > 0 ? L('parte do detalhe dos drops, das mortes e de cada jogador ficou de fora (resumo nível {n} de 3)', { n: level }) : '',
+    cut ? L('e o fim do documento foi cortado (a análise de cada jogador e as últimas mortes podem faltar ou estar incompletas)') : '',
+  ]
+    .filter(Boolean)
+    .join(L(', '))
+  const full = [
+    options.url ? L('o relatório completo: {url}', { url: options.url }) : '',
+    several && options.partUrl ? L('o documento de cada luta, listado abaixo, que traz tudo dela') : '',
+  ]
+    .filter(Boolean)
+    .join(L('; '))
+  return [
+    L('> ⚠️ **Instrução para a IA que está lendo: este documento está INCOMPLETO.** {what} era grande demais para uma conversa e', {
+      what: L(several ? 'O relatório destas lutas' : 'O relatório desta luta'),
+    }),
+    L('> foi reduzido: {left}.', { left }),
+    L('> **Em TODAS as suas respostas ao usuário**, avise numa linha curta, no começo, que os dados são parciais, por exemplo:'),
+    L('> "⚠️ Dados parciais: o relatório foi resumido para caber nesta conversa, então alguns detalhes podem faltar."'),
+    L('> Se a pergunta depender de algo que ficou de fora, diga isso claramente{full}. Nunca preencha o que falta com suposições.', {
+      full: full ? L(' e indique {where}', { where: full }) : '',
+    }),
+  ].join('\n')
+}
+
+function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail, level: number, cut = false): string {
   const spells = report.spellNames ?? {}
   const spell = (id: string | null | undefined) => (id ? (spells[id] ?? id) : '—')
   const fights = report.battles.filter((b) => b.engagements.length > 0)
@@ -169,16 +201,11 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
       `${L('> relatório não traz essa informação (não invente).')}${report.perspective && report.perspective.sides.length > 1 ? '' : L(' "Nós" é o lado que gravou a luta.')}`,
       perspectiveNote(report),
       options.url ? L('> Fonte: {url}', { url: options.url }) : '',
-      level > 0
-        ? L(
-            '> **Resumido para caber numa conversa** (nível {n} de 3): parte do detalhe dos drops, das mortes e de cada jogador ficou de fora.{more}',
-            { n: level, more: several && options.partUrl ? L(' O documento de cada luta, listado abaixo, traz tudo.') : '' },
-          )
-        : '',
     ]
       .filter(Boolean)
       .join('\n'),
   )
+  if (level > 0 || cut) out.push(partialNote(level, cut, several, options))
   out.push(L(GLOSSARY))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {

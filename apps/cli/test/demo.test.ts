@@ -191,13 +191,22 @@ describe('the report for an AI', () => {
 
   it('fits its budget: less detail first, every phase kept, then the end cut and said', () => {
     const full = renderReportMarkdown(result.report)
-    expect(full).not.toContain('Resumido para caber')
+    expect(full).not.toContain('INCOMPLETO')
     const lean = renderReportMarkdown(result.report, { maxChars: Math.floor(full.length * 0.9) })
     expect(lean.length).toBeLessThanOrEqual(Math.floor(full.length * 0.9))
-    expect(lean).toMatch(/Resumido para caber numa conversa\*\* \(nível [1-3] de 3\)/)
+    // the AI reading it is told, before anything it would answer from, to say so in every answer
+    const instruction = lean.indexOf('Instrução para a IA que está lendo: este documento está INCOMPLETO.')
+    expect(instruction).toBeGreaterThan(0)
+    expect(instruction).toBeLessThan(lean.indexOf('## Como ler'))
+    expect(lean).toMatch(/resumo nível [1-3] de 3/)
+    expect(lean).toContain('Em TODAS as suas respostas ao usuário')
+    expect(lean).not.toContain('fim do documento foi cortado')
     expect(lean.match(/^#### Fase \d+/gm)).toHaveLength(phases.length)
     const tiny = renderReportMarkdown(result.report, { maxChars: 3000, url: 'https://site/batalhas/x' })
     expect(tiny.length).toBeLessThanOrEqual(3000)
+    expect(tiny).toContain('Em TODAS as suas respostas ao usuário')
+    expect(tiny).toContain('fim do documento foi cortado')
+    expect(tiny).toContain('o relatório completo: https://site/batalhas/x')
     expect(tiny).toContain('Documento cortado aqui para caber numa conversa.** O resto está no relatório completo: https://site/batalhas/x')
   })
 
@@ -213,7 +222,8 @@ describe('the report for an AI', () => {
     expect(md).toContain(`### As lutas (${MULTI_FIGHTS})`)
     expect(md).toContain(`${MULTI_FIGHTS}. `)
     expect(md).toContain(`https://site/batalhas/f${MULTI_FIGHTS - 1}/ia`)
-    expect(md).toContain('O documento de cada luta, listado abaixo, traz tudo.')
+    expect(md).toContain('O relatório destas lutas era grande demais')
+    expect(md).toContain('o documento de cada luta, listado abaixo, que traz tudo dela')
     // the times say the fight and the real time, never the joined timeline's minutes
     expect(md).toMatch(/^#### Fase 1 — \S+, luta 1, \d{2}:\d{2}:\d{2}/m)
   })
