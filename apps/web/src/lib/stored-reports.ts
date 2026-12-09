@@ -5,18 +5,9 @@
 import 'server-only'
 import type { BattleReport } from '@ang/analysis'
 import { readReportFile } from '@ang/server/reports'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { SUPABASE_URL } from './env'
+import { serviceClient } from './service-client'
 import { pickSide, sideFileId, sidesOf } from './sides'
 import { publicClient } from './supabase'
-
-let service: SupabaseClient | null = null
-function serviceClient(): SupabaseClient {
-  const key = process.env.ANG_SUPABASE_SERVICE_KEY
-  if (!key) throw new Error('ANG_SUPABASE_SERVICE_KEY não configurada no servidor do site')
-  service ??= createClient(SUPABASE_URL, key, { auth: { persistSession: false } })
-  return service
-}
 
 /**
  * A battle's report: its file when stored there, else the database column (older reports). Several

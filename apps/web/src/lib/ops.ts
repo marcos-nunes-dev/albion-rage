@@ -1,7 +1,9 @@
 // Observability of the site (docs/observability.md): its server errors, the reports it renders, and a
-// heartbeat (memory, CPU, the report cache) go to ops_runs through ops_report. Reporting never breaks a
-// page: a lost row is better than a failed request.
+// heartbeat (memory, CPU, the report cache) go to ops_runs through ops_report, with the service key: the
+// anonymous budget is shared by anyone holding the public key, and only the site may report as 'web'.
+// Reporting never breaks a page: a lost row is better than a failed request.
 
+import { serviceClientOrNull } from './service-client'
 import { publicClient } from './supabase'
 
 const VERSION = (process.env.RAILWAY_DEPLOYMENT_ID ?? '').slice(0, 8) || 'local'
@@ -14,7 +16,7 @@ export async function report(
   durationMs?: number,
 ): Promise<void> {
   try {
-    await publicClient().rpc('ops_report', {
+    await (serviceClientOrNull() ?? publicClient()).rpc('ops_report', {
       p_service: 'web',
       p_kind: kind,
       p_ok: ok,
