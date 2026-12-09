@@ -112,7 +112,8 @@ export const WEB: Record<string, string> = {
   'O servidor ainda está juntando as gravações destas lutas. Esta tela se atualiza sozinha.':
     "The server is still putting these fights' recordings together. This screen refreshes on its own.",
   '{n} lutas lidas juntas, do lado de {guild}.': "{n} fights read together, from {guild}'s side.",
-  'Fora, gravadas só pelo outro lado: {list}.': 'Left out, recorded only by the other side: {list}.',
+  'Fora, sem leitura do lado de {guild} (sem {guild} na luta, ou gravada só pelo outro lado): {list}.':
+    "Left out, no reading from {guild}'s side ({guild} not in the fight, or recorded only by the other side): {list}.",
   'Fora, relatório ainda em preparo: {list}.': 'Left out, report still being prepared: {list}.',
   'O relatório destas lutas ainda está sendo preparado.': "These fights' report is still being prepared.",
   'Ver relatório juntas': 'See them together',

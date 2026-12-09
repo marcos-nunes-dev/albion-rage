@@ -29,7 +29,12 @@ export async function GET(request: Request) {
         .join(', ')
     const notice = [
       multi.guild ? t('{n} lutas lidas juntas, do lado de {guild}.', { n: multi.used.length, guild: multi.guild }) : '',
-      multi.otherSide.length ? t('Fora, gravadas só pelo outro lado: {list}.', { list: named(multi.otherSide) }) : '',
+      multi.otherSide.length
+        ? t('Fora, sem leitura do lado de {guild} (sem {guild} na luta, ou gravada só pelo outro lado): {list}.', {
+            guild: multi.guild ?? '?',
+            list: named(multi.otherSide),
+          })
+        : '',
       multi.pending.length ? t('Fora, relatório ainda em preparo: {list}.', { list: named(multi.pending) }) : '',
     ]
       .filter(Boolean)
