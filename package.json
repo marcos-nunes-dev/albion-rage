@@ -32,6 +32,10 @@
     "vitest": "^5.1.2"
   },
   "pnpm": {
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.2",
+      "tar@<8.0.2": "^8.0.2"
+    },
     "onlyBuiltDependencies": [
       "electron",
       "esbuild",

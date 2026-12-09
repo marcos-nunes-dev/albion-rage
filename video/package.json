@@ -25,5 +25,9 @@
     "@types/web": "0.0.166",
     "playwright": "^1.65.2",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "ws": "^8.23.0",
+    "zod": "^4.6.6"
   }
 }
