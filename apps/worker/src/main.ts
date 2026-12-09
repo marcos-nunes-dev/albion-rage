@@ -7,7 +7,7 @@ import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
-import { fillWeapons, purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
+import { fillBattleLines, purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
 import { loadComps } from './comps'
 import { verifyBattles } from './killboard'
 import { heartbeat, record, snapshot } from './ops'
@@ -105,11 +105,11 @@ async function main() {
         }
         const refreshed = await refreshAfterDeletes(db)
         if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
-        const armed = await fillWeapons(db).catch((e: Error) => {
-          console.error(`armas: ${e.message}`)
+        const filled = await fillBattleLines(db).catch((e: Error) => {
+          console.error(`linhas das batalhas: ${e.message}`)
           return 0
         })
-        if (armed) console.log(`${armed} batalha(s) com as armas dos jogadores preenchidas`)
+        if (filled) console.log(`${filled} batalha(s) com a própria linha e as armas preenchidas`)
         // sessions left open (caller crashed or forgot) close after 12 h quiet
         const { data: closed, error: closeError } = await db.rpc('close_stale_sessions')
         if (closeError) console.error(`sessões esquecidas: ${closeError.message}`)

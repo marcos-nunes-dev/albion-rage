@@ -217,7 +217,12 @@ export function titleOrder(list: GuildLine[], ours: Map<string, boolean>): Guild
  * of their views showed 13 kills on the list for a battle whose page had 23 (2026-12-04).
  */
 export async function refreshSummary(db: SupabaseClient, battleId: string, merged?: FightLine): Promise<void> {
-  const { summary, players, weapons } = battleSummary(await battleFights(db, battleId), merged)
+  // without a new reading of the battle, its last one: a session analyzed again after the battle was built
+  // has only its part of the fight (its line listed 39 kills of the 51 the page showed, 2026-12-09)
+  const own = merged ?? (await ownFight(db, battleId))
+  const { summary, players, weapons } = battleSummary(await battleFights(db, battleId), own ?? undefined)
+  // kept when it is the battle's open reading (a battle only protected sessions recorded names nobody)
+  const keep = merged && summary.sessions > summary.protectedSessions
   const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
   // a battle no session points at any more (its session moved, or was deleted) leaves the list; the
   // weapons only when known (lines saved before them have none: the ones already stored stay)
@@ -227,30 +232,56 @@ export async function refreshSummary(db: SupabaseClient, battleId: string, merge
       summary,
       search,
       ...(Object.keys(weapons).length ? { weapons } : {}),
+      ...(keep ? { fight: merged } : {}),
+      // only protected sessions left: nothing with the players' names stays readable on the battle
+      ...(summary.sessions <= summary.protectedSessions ? { fight: {}, weapons: {} } : {}),
       updated_at: new Date().toISOString(),
       ...(summary.sessions === 0 ? { listed: false } : {}),
     })
     .eq('id', battleId)
 }
 
+/** The battle's own fight line, as its last build kept it (null: never kept, or nobody to name). */
+async function ownFight(db: SupabaseClient, battleId: string): Promise<FightLine | null> {
+  const { data, error } = await db.from('battles').select('fight').eq('id', battleId).maybeSingle()
+  if (error) throw new Error(error.message)
+  const line = data?.fight as FightLine | null | undefined
+  return line && Array.isArray(line.players) ? line : null
+}
+
 /**
- * The players' weapons of battles built before they were kept (2026-12-08), from each battle's own report:
- * a few per pass. A battle only protected sessions recorded gets none (its line names nobody either).
+ * Battles built before their own line and their players' weapons were kept (2026-12-08/09), from each
+ * battle's own report: a few per pass, and the list's line read again from it. A battle only protected
+ * sessions recorded gets an empty mark (its line names nobody).
  */
-export async function fillWeapons(db: SupabaseClient, limit = 5): Promise<number> {
-  const { data, error } = await db.from('battles').select('id, summary').is('weapons', null).eq('report_stored', true).limit(limit)
+export async function fillBattleLines(db: SupabaseClient, limit = 5): Promise<number> {
+  const { data, error } = await db
+    .from('battles')
+    .select('id, summary, weapons')
+    .eq('report_stored', true)
+    .or('weapons.is.null,fight.is.null')
+    .limit(limit)
   if (error) throw new Error(error.message)
   for (const row of data ?? []) {
     const s = (row.summary ?? {}) as Partial<PublicBattleSummary>
     const open = (s.sessions ?? 0) > (s.protectedSessions ?? 0)
-    const report = open ? await readReportFile<BattleReport>(db, 'battles', row.id as string) : null
-    const weapons: Record<string, string> = {}
-    for (const p of report?.battles[0]?.players ?? []) {
-      const key = p.name.toLowerCase()
-      if (p.weaponId && !weapons[key]) weapons[key] = p.weaponId
+    const fight = open ? (await readReportFile<BattleReport>(db, 'battles', row.id as string))?.battles[0] : undefined
+    if (!fight) {
+      const { error: saveError } = await db
+        .from('battles')
+        .update({ weapons: row.weapons ?? {}, fight: {} })
+        .eq('id', row.id)
+      if (saveError) throw new Error(saveError.message)
+      continue
     }
-    const { error: saveError } = await db.from('battles').update({ weapons }).eq('id', row.id).is('weapons', null)
-    if (saveError) throw new Error(saveError.message)
+    const line = fightLine(fight)
+    if (!row.weapons) {
+      const weapons: Record<string, string> = {}
+      for (const p of line.players) if (p.weapon && !weapons[p.name.toLowerCase()]) weapons[p.name.toLowerCase()] = p.weapon
+      const { error: saveError } = await db.from('battles').update({ weapons }).eq('id', row.id)
+      if (saveError) throw new Error(saveError.message)
+    }
+    await refreshSummary(db, row.id as string, line)
   }
   return data?.length ?? 0
 }
