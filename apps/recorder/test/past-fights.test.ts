@@ -154,6 +154,15 @@ describe('where a recorded fight stands', () => {
     expect(partOf(live, b, starts)).toBe(false)
   })
 
+  it('a fight whose window starts on a fraction of a millisecond still owns its parts', () => {
+    const c = { from: 900 * S + 0.778, to: 1000 * S }
+    const all = new Set([...starts, c.from])
+    const sentC = part('dddddddd-0000', c.from, { start: 0, end: 950 * S })
+    expect(sentC.fileName).toContain(`-${900 * S}.778.p1.`)
+    expect(partOf(sentC, c, all)).toBe(true)
+    expect(partOf(sentC, a, all)).toBe(false)
+  })
+
   it('only on this PC, waiting, sent, refused; a refused fight sent again goes by the new send', () => {
     expect(fightState([])).toEqual({ state: 'new', session: null })
     expect(fightState([part('s1', a.from, { uploadedAt: null })])).toEqual({ state: 'queued', session: 's1' })

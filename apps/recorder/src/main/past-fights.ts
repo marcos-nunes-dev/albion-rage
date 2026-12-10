@@ -239,8 +239,11 @@ export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN
   return out.sort((a, b) => b.from - a.from)
 }
 
-/** The window start a part was cut for (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`). */
-const PART_WINDOW = /\.sessao-[0-9a-f]{8}-(\d+)\.p\d+\.ndjson\.gz$/
+/**
+ * The window start a part was cut for (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`).
+ * A fight's start may be fractional (its margin cut from an estimated time: `…-1796697953277.778.p0`).
+ */
+const PART_WINDOW = /\.sessao-[0-9a-f]{8}-(\d+(?:\.\d+)?)\.p\d+\.ndjson\.gz$/
 
 /**
  * Whether a queued part belongs to a fight: a fight sent from the app is cut from its own window (the
