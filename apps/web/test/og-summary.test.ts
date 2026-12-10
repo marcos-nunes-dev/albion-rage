@@ -76,6 +76,26 @@ describe("a battle link's preview: what it keeps of the report", () => {
     expect(og.drops).toEqual({ side: 'Guild1', attacks: 2, good: 4, graded: 8, kills: 3, defenses: 1, counters: 1, trades: 2 })
   })
 
+  it("a brawl's drops carry the pressure the page shows instead of an accuracy", () => {
+    const pressure = { dealt: 9000, healedBack: 6000 }
+    const brawl = ogSummary({ ...fight, style: { detected: 'brawl' }, pressure } as unknown as Fight)
+    expect(brawl.drops?.brawl).toEqual(pressure)
+    expect(og.drops && 'brawl' in og.drops).toBe(false)
+  })
+
+  it("the recording side is named by the side's name (its alliance, else its guilds), not its most common guild", () => {
+    const allied = ogSummary({
+      ...fight,
+      players: [
+        { ...player('Player1', 'Guild1', true), alliance: 'ALLY' },
+        { ...player('Player2', 'Guild9', true), alliance: 'ALLY' },
+        player('Player3', 'Guild2', false),
+      ],
+    } as unknown as Fight)
+    expect(allied.falls?.side).toBe('ALLY')
+    expect(allied.drops?.side).toBe('ALLY')
+  })
+
   it('an older report without deaths or engagements draws neither', () => {
     const bare = ogSummary({ players: [] } as unknown as Fight)
     expect(bare).toEqual({ players: [], falls: null, drops: null })

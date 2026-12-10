@@ -2,7 +2,7 @@
 // parsed report: the preview server keeps it per battle, and a whole parsed fight is tens of MB. Pure.
 // The numbers are the analysis' own (score, drops: analysis totals.ts), the same the report page shows.
 
-import { type BattleReport, dropsOf, type PlayerReport, type PlayerRole, scoreOf } from '@ang/analysis'
+import { type BattleReport, dropsOf, type PlayerReport, type PlayerRole, pressureOf, scoreOf, sideNamesOf } from '@ang/analysis'
 
 type Fight = BattleReport['battles'][number]
 
@@ -40,6 +40,11 @@ export interface OgSummary {
     defenses: number
     counters: number
     trades: number
+    /**
+     * A fight read without a count (brawl): no drop is graded, the page shows "Dano × cura deles" instead
+     * (analysis totals.ts pressureOf); null with no healing of theirs seen. Absent in a picture kept before it.
+     */
+    brawl?: { dealt: number; healedBack: number } | null
   } | null
 }
 
@@ -55,13 +60,6 @@ type Fall = {
 type Phase = {
   kind: 'attack' | 'defense' | 'counter' | 'trade'
   attack: { followUp: { kills: number } } | null
-}
-
-/** The most frequent non-empty value. */
-export function mostCommon(values: string[]): string | null {
-  const n = new Map<string, number>()
-  for (const v of values) if (v) n.set(v, (n.get(v) ?? 0) + 1)
-  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
 /** What the preview needs of a fight's report. */
@@ -83,8 +81,8 @@ export function ogSummary(fight: Fight): OgSummary {
       ccTotalSeconds: p.metrics.ccTotalSeconds,
     },
   }))
-  // the guild of the side that recorded (its friendly players' most common guild)
-  const side = mostCommon(players.filter((p) => p.friendly).map((p) => p.guild))
+  // the side that recorded, by its name (analysis side-names.ts: the report's header and the page title's)
+  const side = sideNamesOf(fight).ours[0] ?? null
 
   const allFalls = fight.falls as Fall[] | undefined
   let falls: OgSummary['falls'] = null
@@ -96,7 +94,7 @@ export function ogSummary(fight: Fight): OgSummary {
       ourDeaths: score.deaths,
       ourKills: score.kills,
       // "ours" is the side that recorded: named, since whoever opens the link may be on the other one
-      side: mostCommon(deaths.map((f) => (f.ours ? f.victimGuild : f.byGuild))),
+      side,
       first: deaths.slice(0, 5).map(({ offsetMs, ours, victim, victimGuild, by }) => ({ offsetMs, ours, victim, victimGuild, by })),
       any: allFalls.length > 0,
     }
@@ -118,6 +116,7 @@ export function ogSummary(fight: Fight): OgSummary {
       defenses: count('defense'),
       counters: count('counter'),
       trades: count('trade'),
+      ...(fight.style?.detected === 'brawl' ? { brawl: pressureOf(fight) } : {}),
     }
   }
   return { players, falls, drops }

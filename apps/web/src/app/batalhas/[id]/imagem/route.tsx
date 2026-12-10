@@ -147,7 +147,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     body = <PlayerCard p={player} icon={icon} t={t} lang={lang} />
   } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
   else if (tab === 'eventos' && og?.falls?.any) body = <Falls falls={og.falls} t={t} />
-  else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} />
+  else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} lang={lang} />
   else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} />
@@ -446,11 +446,22 @@ function Big({ label, value, color }: { label: string; value: ReactNode; color: 
   )
 }
 
-function Drops({ drops, t }: { drops: NonNullable<OgSummary['drops']>; t: T }) {
-  const { side, attacks, good, graded, kills } = drops
+function Drops({ drops, t, lang }: { drops: NonNullable<OgSummary['drops']>; t: T; lang: Lang }) {
+  const { side, attacks, good, graded, kills, brawl } = drops
+  // a brawl grades no drop: its number is the pressure, as on the page (analysis totals.ts pressureOf)
+  const lead: [string, ReactNode, string] =
+    brawl !== undefined
+      ? [
+          t('Dano × cura deles'),
+          brawl?.healedBack
+            ? `${(brawl.dealt / brawl.healedBack).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 1 })}×`
+            : '—',
+          brawl?.healedBack && brawl.dealt >= brawl.healedBack ? C.good : C.gold,
+        ]
+      : [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold]
   const tiles: [string, ReactNode, string][] = [
     [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), attacks, C.text],
-    [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold],
+    lead,
     [t('Abates até 5 s depois'), kills, C.good],
     [t('Defesas'), drops.defenses, C.blue],
     [t('Contra-drops'), drops.counters, C.text],
