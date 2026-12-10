@@ -148,6 +148,38 @@ describe('a player over the fight', () => {
     const b = playerBreakdowns(world(fight), gd, 3000).Rec
     expect(b?.kills).toEqual({ took: 1, of: 1 })
   })
+
+  // the killing blow lands a tick after the death event (~0.1 s); an enemy a third party killed is nobody's of ours
+  it("counts the killing blow that lands just after the death, and only our side's kills", () => {
+    const death = (tick: number, victim: number, victimName: string, killer: number, killerName: string, killerGuild: string) =>
+      ({
+        ...at(tick),
+        tickEstimated: true,
+        type: 'death',
+        victim,
+        victimName,
+        victimGuild: 'THEIRS',
+        killer,
+        killerName,
+        killerGuild,
+      }) as AlbionEvent
+    const fight: AlbionEvent[] = [
+      char(1, 'Rec', 'OURS'),
+      char(2, 'Foe', 'THEIRS'),
+      char(3, 'Mate', 'OURS'),
+      char(4, 'Foe2', 'THEIRS'),
+      char(5, 'Foe3', 'THEIRS'),
+      char(6, 'Other', 'THIRD'),
+    ]
+    for (let t = 10_000; t <= 30_000; t += 250) fight.push(health(t, 2, 1, -50, 10), health(t + 100, 1, 2, -40, 10))
+    // Mate kills Foe2 at 20 s; Rec's hit lands 0.1 s after the death event
+    fight.push(health(19_000, 3, 4, -300, 10), death(20_000, 4, 'Foe2', 3, 'Mate', 'OURS'), health(20_100, 1, 4, -40, 10))
+    // a third party kills Foe3 at 25 s, after Rec hit it
+    fight.push(health(24_500, 1, 5, -40, 10), death(25_000, 5, 'Foe3', 6, 'Other', 'THIRD'))
+    fight.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const b = playerBreakdowns(world(fight), gd, 3000).Rec
+    expect(b?.kills).toEqual({ took: 1, of: 1 })
+  })
 })
 
 describe('hits out of the recorders view', () => {

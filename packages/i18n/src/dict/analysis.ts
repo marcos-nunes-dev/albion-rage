@@ -348,9 +348,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',
   ],
   [
-    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava(?:; mediana dos (curadores|DPS|tanques|suportes): (\d+%))?\.$/,
+    /^Participou de (\d+) dos (\d+) abates nossos enquanto lutava \(acertou a vítima nos (\d+) s antes ou deu o golpe final\)(?:; mediana dos (curadores|DPS|tanques|suportes): (\d+%))?\.$/,
     (m) =>
-      `Hit the victim in the 10 s before ${m[1]} of the ${m[2]} enemy kills while fighting${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${m[4]}` : ''}.`,
+      `Took part in ${m[1]} of our ${m[2]} kills while fighting (hit the victim in the ${m[3]} s before or dealt the killing blow)${m[4] ? `; ${ROLE_GROUP[m[4]]} median: ${m[5]}` : ''}.`,
   ],
   [
     /^Dano recebido por minuto: (\d+)º de (\d+) tanques \(quem mais segurou a frente\)\.$/,

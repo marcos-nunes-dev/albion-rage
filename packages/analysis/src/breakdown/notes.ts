@@ -4,7 +4,7 @@ import { SEEN_BARELY, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
-import { type BreakdownNote, ENGAGE_NEEDS_HEAL, type PlayerBreakdown, type SlotBreakdown } from './types'
+import { type BreakdownNote, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown } from './types'
 
 /** A fall from high health to dead in this long (a drop landing on them) left no time to react. */
 const BURST_FALL_S = 3
@@ -125,7 +125,7 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     tones.kills = tone === 'info' ? null : tone
     add(
       tone,
-      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
+      `Participou de ${b.kills.took} dos ${b.kills.of} abates nossos enquanto lutava (acertou a vítima nos ${KILL_ASSIST_S} s antes ou deu o golpe final)${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
     )
   }
   const fr = b.frontRank

@@ -5,6 +5,8 @@ import type { PlayerRole } from '../weapon-roles'
 
 /** An enemy engage that hits at least this many of ours needs healing. */
 export const ENGAGE_NEEDS_HEAL = 3
+/** A kill counts for a player who hit the victim this shortly before it fell (or dealt the killing blow). */
+export const KILL_ASSIST_S = 10
 
 export interface SlotBreakdown {
   /** Q W E R D F 1 2, or C for the cape's passive. */
@@ -170,7 +172,8 @@ export interface PlayerBreakdown {
   /** Supports: enemy engages that caught several allies, in how many the player helped them (shield, cleanse, buff, heal). */
   supportedEngages: { of: number; helped: number; allies: number } | null
   /**
-   * Enemy deaths while this player fought, and in how many they had hit the victim in the last 10 s; `peer`:
+   * Our side's kills while this player fought (alive and seen), and in how many they took part: hit the victim
+   * in the KILL_ASSIST_S before (or the killing blow just after the death event), or killed it; `peer`:
    * the median share of the same role, when 10+ of them fought (a big fight: a fixed bar does not scale).
    */
   kills: { took: number; of: number; peer?: number }

@@ -26,7 +26,7 @@ import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureOf } from './breakdown/spans'
-import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, type PlayerBreakdown } from './breakdown/types'
+import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { corroborated, covered, intersect, merge, type Span, seenShare, sightSpans, subtract, total } from './presence'
@@ -38,7 +38,7 @@ export { DROPS_GOOD, DROPS_WARN } from './breakdown/notes'
 export { MIN_ACTIVE_S, markHitsUnseen, UNDERCOUNT_ALLIES } from './breakdown/peers'
 export { fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
 export type { BreakdownAverage, BreakdownNote, BreakdownPeers, PlayerBreakdown, SlotBreakdown, Tone } from './breakdown/types'
-export { ENGAGE_NEEDS_HEAL } from './breakdown/types'
+export { ENGAGE_NEEDS_HEAL, KILL_ASSIST_S } from './breakdown/types'
 
 /** A skill ready and unused for less than this is positioning, waiting for targets, reaction time. */
 const IDLE_GAP_MS = 8000
@@ -46,8 +46,9 @@ const IDLE_GAP_MS = 8000
 const CONTACT_MS = 3000
 /** After going low, a potion this soon counts as taken. */
 const POTION_REACTION_MS = 5000
-/** A kill counts for a player who hit the victim this shortly before it fell. */
-const ASSIST_MS = 10_000
+const ASSIST_MS = KILL_ASSIST_S * 1000
+/** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
+const KILLING_BLOW_MS = 1000
 /** Health at or above this share is "high": a death from there in a second or two is a burst. */
 const HIGH_HP = 0.7
 /** How far back a death looks for the player's last high health. */
@@ -466,7 +467,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         if (s.actions.length) engages.reacted++
         if (s.died) engages.died++
       }
-      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+      // judged only on the engages the player was alive AND seen in (an unseen one may have had their heal)
+      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(visible, d.enemyStart)) {
         healedEngages ??= { of: 0, healed: 0, average: 0 }
         healedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -475,7 +477,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
           healed.push(help.healing)
         }
       }
-      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(visible, d.enemyStart)) {
         supportedEngages ??= { of: 0, helped: 0, allies: 0 }
         supportedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -523,15 +525,20 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       if (overhealTimes.some((x) => x >= m.t - OVERHEAL_FALL_MS && x <= m.t)) overhealFalls++
     }
   }
-  // enemy deaths while this player fought, and the ones they had a hand in
+  // our kills while this player fought (alive and seen), and the ones they had a hand in: a hit on the victim in
+  // the ASSIST_MS before its death, or the killing blow (it lands a tick after the death event), or being the killer
   const kills = { took: 0, of: 0 }
   for (const m of world.marks) {
     if (m.type !== 'death') continue
     const victim = asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null
+    if (!victim || victim.friendly === p.friendly) continue
+    // only our side's kills: an enemy falling to a third party or a mob was nobody's of ours to take part in
+    const killer = asPlayer(m.by) ?? world.players.get(m.byName) ?? null
+    if (!killer || killer.friendly !== p.friendly) continue
     // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
-    if (!victim || victim.friendly === p.friendly || !(inside(alive, m.t) || inside(alive, m.t - 1))) continue
+    if (!(inside(visible, m.t) || inside(visible, m.t - 1))) continue
     kills.of++
-    if ((hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t)) kills.took++
+    if (killer === p || (hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t + KILLING_BLOW_MS)) kills.took++
   }
 
   return {
