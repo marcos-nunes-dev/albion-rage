@@ -22,6 +22,7 @@ import {
 import { type Battle, mergeSegments } from './merge'
 import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
 import { type Engagement, findEngagements, type PhaseKind } from './phases'
+import { sendsWhole } from './presence'
 import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
@@ -33,7 +34,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.68'
+export const ANALYSIS_VERSION = '2026-12-10.69'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -87,7 +88,8 @@ export interface BattleSummary {
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
   startT: number
   endT: number
-  recorders: { name: string; segments: number }[]
+  /** light: it sent only a light copy (merge.ts): it does not see itself nor anyone whole. Absent: whole. */
+  recorders: { name: string; segments: number; light?: true }[]
   stats: Battle['stats']
   /** Damage between our side and enemy players per bucket, from startT. */
   damageTimeline: { bucketSeconds: number; dealt: number[]; taken: number[] }
@@ -638,11 +640,9 @@ function summarize(
 ): BattleSummary {
   const { battle } = world
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
-  // coverage over the fighting, not the recordings' whole stay in the map
-  const fight: [number, number] | null = engagements.length
-    ? [Math.min(...engagements.map((e) => e.start)), Math.max(...engagements.map((e) => e.end))]
-    : null
-  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000, fight)
+  // "visto" over the fighting (presence.ts), not the recordings' whole stay in the map
+  const windows = fightWindows(world)
+  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000, windows)
 
   // who fought, and the guilds that fought (FIGHTING_GUILD of their players did something): an idle
   // player of such a guild stays (AFK in the middle of the fight is worth seeing); an idle one of a guild
@@ -676,7 +676,7 @@ function summarize(
     phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
   }))
   const style = fightStyles(world, gd, evaluated.flat())
-  const fightSecs = fightWindows(world).map(([a, b]): [number, number] => [
+  const fightSecs = windows.map(([a, b]): [number, number] => [
     Math.round((a - battle.start) / 100) / 10,
     Math.round((b - battle.start) / 100) / 10,
   ])
@@ -692,7 +692,9 @@ function summarize(
     startT: battle.start,
     endT: battle.end,
     // a fight cut from a longer stay: only the recorders that were there (sliceWorld)
-    recorders: battle.recorders.filter((r) => r.segments > 0).map((r) => ({ name: r.name, segments: r.segments })),
+    recorders: battle.recorders
+      .filter((r) => r.segments > 0)
+      .map((r) => ({ name: r.name, segments: r.segments, ...(r.light ? { light: true as const } : {}) })),
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     falls,
@@ -748,7 +750,7 @@ export interface BattleSeries {
   slices: number
   /** Per player: [slice, ...SERIES_COLUMNS] for every slice where they did something. */
   players: Record<string, number[][]>
-  /** Per player: the slices in which some recorder saw them (a recorder: all). */
+  /** Per player: the slices in which some recorder saw them (a recorder that sent its whole recording: all). */
   seen: Record<string, number[]>
   /** Per side: [slice, purges, cleanses]. */
   sides: { ours: number[][]; theirs: number[][] }
@@ -814,7 +816,7 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
   for (const p of world.players.values()) {
     // only the sightings of this battle (a fight cut from a longer stay: the others would clamp onto its edges)
     const mine = p.seen.filter((t) => t >= world.battle.start && t <= world.battle.end)
-    seen[p.name] = p.recorder != null ? Array.from({ length: slices }, (_, i) => i) : [...new Set(mine.map(slotOf))].sort((a, b) => a - b)
+    seen[p.name] = sendsWhole(world, p) ? Array.from({ length: slices }, (_, i) => i) : [...new Set(mine.map(slotOf))].sort((a, b) => a - b)
   }
   const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
   const uses = ownUses(world)

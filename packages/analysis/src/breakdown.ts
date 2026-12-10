@@ -21,6 +21,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
+import { deadSpans, intersect, merge, SEEN_BARELY, SEEN_WELL, type Span, seenShare, sightSpans, subtract, total } from './presence'
 import { effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
@@ -53,8 +54,6 @@ const IDLE_GAP_MS = 8000
 const CONTACT_MS = 3000
 /** The player is in the fight this close to something of their own (a skill, a hit dealt, taken or healed). */
 const NEAR_MS = 12_000
-/** After a death the player is out until they act again, at least this long. */
-const DEAD_MIN_MS = 5000
 /** Health below this share is "low". */
 const LOW_HP = 0.3
 /** After going low, a potion this soon counts as taken. */
@@ -78,8 +77,6 @@ const EARLY_SHARE = 0.25
 /** Comparisons need this much fighting time from each player. */
 const PEER_MIN_ACTIVE_S = 60
 const SLICE_MS = 2000
-
-type Span = [number, number]
 
 export interface SlotBreakdown {
   /** Q W E R D F 1 2, or C for the cape's passive. */
@@ -389,7 +386,7 @@ interface Context {
 }
 
 /**
- * Each player's hits (dealt or taken, once each), casts (made and received) and deaths, in time order:
+ * Each player's hits (dealt or taken, once each) and casts (made and received), in time order:
  * built in one pass per world. Every player's breakdown read the whole battle about eight times (18 s
  * of a 1M-hit fight, 2026-12-04 review); now each reads only its own lists.
  */
@@ -397,7 +394,6 @@ interface PlayerIndex {
   hits: Map<Player, Hit[]>
   castsBy: Map<Player, Cast[]>
   castsOn: Map<Player, Cast[]>
-  deaths: Map<Player, Mark[]>
 }
 const indexes = new WeakMap<World, PlayerIndex>()
 function indexOf(world: World): PlayerIndex {
@@ -409,7 +405,7 @@ function indexOf(world: World): PlayerIndex {
     if (list) list.push(item)
     else map.set(p, [item])
   }
-  const index: PlayerIndex = { hits: new Map(), castsBy: new Map(), castsOn: new Map(), deaths: new Map() }
+  const index: PlayerIndex = { hits: new Map(), castsBy: new Map(), castsOn: new Map() }
   for (const h of world.hits) {
     const causer = asPlayer(h.causerEntity)
     const target = asPlayer(h.targetEntity)
@@ -420,7 +416,6 @@ function indexOf(world: World): PlayerIndex {
     add(index.castsBy, asPlayer(c.casterEntity), c)
     add(index.castsOn, asPlayer(c.targetEntity), c)
   }
-  for (const m of world.marks) if (m.type === 'death') add(index.deaths, asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null, m)
   indexes.set(world, index)
   return index
 }
@@ -449,13 +444,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     } else if (asPlayer(h.targetEntity) === p) involved.push(h.t)
   }
   actions.sort((a, b) => a - b)
-  const dead: Span[] = []
-  for (const m of own.deaths.get(p) ?? []) {
-    const back = actions.find((t) => t > m.t + DEAD_MIN_MS) ?? end
-    dead.push([m.t, back])
-  }
+  // dead, alive and seen: one definition with the players' "visto" (presence.ts)
+  const dead = deadSpans(world, p)
   const alive = subtract(ctx.fight, dead)
-  const seenSpans = p.recorder != null ? [[start, end] as Span] : sightOf(p, alive, ctx.coverageMs)
+  const seenSpans = sightSpans(world, p, alive, ctx.coverageMs)
   const visible = intersect(alive, seenSpans)
   const unseen = subtract(alive, seenSpans)
   const near = merge(involved.map((t): Span => [t - NEAR_MS, t + NEAR_MS]))
@@ -485,7 +477,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
   const contact = merge(contactTimes.map((t): Span => [t, t + CONTACT_MS]))
   // out of sight: what happened is unknown, so a skill may have been used there
-  const blind = p.recorder != null ? [] : subtract([[start, end]], seenSpans.length ? sightOf(p, [[start, end]], ctx.coverageMs) : [])
+  // (a recorder's own skills are known, even from a light copy)
+  const blind =
+    p.recorder != null ? [] : subtract([[start, end]], seenSpans.length ? sightSpans(world, p, [[start, end]], ctx.coverageMs) : [])
 
   // ---- the drop skill (comp role): held for the call
   const dropSpell = p.attackRole ? p.loadout[SLOTS.E] : -1
@@ -866,7 +860,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     activeS: Math.round(activeMs / 1000),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= 2000).map(span),
-    seenShare: total(alive) > 0 ? Math.round((total(visible) / total(alive)) * 100) / 100 : 1,
+    seenShare: seenShare(world, p, ctx.fight, ctx.coverageMs, dead),
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),
     // the first state is where the battle began (sliceWorld), not a change
@@ -1114,69 +1108,12 @@ function cooldowns(p: Player, world: World, slot: number, uses: Cast[], recastMs
   return merge(out)
 }
 
-/** The parts of `within` during which a recorder saw the player (seen ticks ± the coverage window). */
-function sightOf(p: Player, within: Span[], coverageMs: number): Span[] {
-  const out: Span[] = []
-  for (const [a, b] of within) {
-    let from: number | null = null
-    for (let t = a; t < b; t += 1000) {
-      const on = covered(p, t, coverageMs)
-      if (on && from == null) from = t
-      if (!on && from != null) {
-        out.push([from, t])
-        from = null
-      }
-    }
-    if (from != null) out.push([from, b])
-  }
-  return out
-}
-
 const asPlayer = (e: Entity | null): Player | null => (e?.kind === 'player' ? e.player : null)
 const inside = (spans: Span[], t: number) => spans.some((s) => t >= s[0] && t < s[1])
-const total = (spans: Span[]) => spans.reduce((n, s) => n + s[1] - s[0], 0)
 const medianOf = (values: number[]) => {
   const v = [...values].sort((a, b) => a - b)
   const m = Math.floor(v.length / 2)
   return v.length % 2 ? (v[m] as number) : ((v[m - 1] as number) + (v[m] as number)) / 2
-}
-
-function merge(spans: Span[]): Span[] {
-  const sorted = [...spans].filter((s) => s[1] > s[0]).sort((a, b) => a[0] - b[0])
-  const out: Span[] = []
-  for (const s of sorted) {
-    const last = out[out.length - 1]
-    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1])
-    else out.push([s[0], s[1]])
-  }
-  return out
-}
-
-function intersect(a: Span[], b: Span[]): Span[] {
-  const out: Span[] = []
-  for (const x of merge(a))
-    for (const y of merge(b)) {
-      const from = Math.max(x[0], y[0])
-      const to = Math.min(x[1], y[1])
-      if (to > from) out.push([from, to])
-    }
-  return merge(out)
-}
-
-function subtract(a: Span[], b: Span[]): Span[] {
-  let out = merge(a)
-  for (const [from, to] of merge(b)) {
-    const next: Span[] = []
-    for (const [x, y] of out) {
-      if (to <= x || from >= y) next.push([x, y])
-      else {
-        if (from > x) next.push([x, from])
-        if (to < y) next.push([to, y])
-      }
-    }
-    out = next
-  }
-  return out
 }
 
 const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('pt-BR'))
@@ -1420,14 +1357,14 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       tone: 'info',
       text: `Esteve na luta só ${b.activeS} s: pouco tempo para os números dizerem muito, e sem comparação com os outros.`,
     })
-  if (b.seenShare >= BARELY_SEEN && b.seenShare < WELL_SEEN)
+  if (b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_WELL)
     notes.unshift({
       tone: 'info',
       text: `Visto em ${Math.round(b.seenShare * 100)}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real.`,
     })
   // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
   // fight read "hit 0 of the 24 kills", 2026-12-04)
-  if (b.seenShare != null && b.seenShare < BARELY_SEEN) {
+  if (b.seenShare != null && b.seenShare < SEEN_BARELY) {
     for (const note of notes) if (note.tone === 'warn') note.tone = 'info'
     notes.unshift({
       tone: 'info',
@@ -1437,10 +1374,6 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   return notes
 }
 
-/** Below this part of the fight in sight, a player's notes are facts, never faults. */
-const BARELY_SEEN = 0.4
-/** Below this, the page says the numbers are partial. */
-const WELL_SEEN = 0.9
 /** Away from the action this long, and this share of the fight, is worth a word. */
 const AWAY_NOTE_S = 20
 const AWAY_NOTE_SHARE = 0.15

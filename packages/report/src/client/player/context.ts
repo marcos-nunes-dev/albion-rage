@@ -25,8 +25,8 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const noteOf = (n) => (typeof n === 'string' ? { tone: 'info', text: n } : n);
   const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
 
-  /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad. */
-  const PB_PARTIAL = 0.7;
+  /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad (presence.ts SEEN_PARTIAL). */
+  const PB_PARTIAL = SEEN.partial;
 
   /** What the sections of one player's page share: who, the numbers, the guild's averages and how to show them. */
   function pbContext(battle, p, b, allies, index) {

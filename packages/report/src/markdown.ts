@@ -16,6 +16,7 @@ import {
   NO_GUILD,
   type PlayerReport,
   pressureOf,
+  recordersOf,
   scoreOf,
   tally,
 } from '@ang/analysis'
@@ -429,7 +430,7 @@ function renderFight(
             reasons: b.style.reasons.join('; '),
           })
         : '',
-      L('- Gravadores: {n}', { n: b.recorders.length }),
+      L('- Gravadores: {n}', { n: recordersOf(b) }),
     ]
       .filter(Boolean)
       .join('\n'),

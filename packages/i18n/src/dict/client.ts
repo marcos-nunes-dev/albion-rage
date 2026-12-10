@@ -228,8 +228,8 @@ export const CLIENT: Record<string, string> = {
     'Enemies who died with them as the killer, per the game. Knocking down without finishing does not count.',
   'Vezes que morreu (não só derrubado).': 'Times they died (not just knocked down).',
   'Poções bebidas na luta, vistas pelos gravadores.': 'Potions drunk in the fight, seen by the recorders.',
-  'Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.':
-    'Share of the fight in which some recorder saw the player (whoever records: 100%). Below 50% it turns yellow: what they did out of view does not show in the numbers.',
+  'Parte da luta em que o jogador estava vivo e algum gravador o via (quem grava a luta inteira: 100%). Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.':
+    'Share of the fight in which the player was alive and some recorder saw them (whoever records the whole fight: 100%). Below {p} it turns yellow: what they did out of view does not show in the numbers, and their comparisons are not judged.',
   'Guilda do jogador no jogo.': 'The player’s guild in the game.',
   Jogador: 'Player',
   Função: 'Role',
@@ -401,8 +401,8 @@ export const CLIENT: Record<string, string> = {
   'só prata': 'silver only',
   'com a mesma arma': 'with the same weapon',
   Visto: 'Seen',
-  'Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de 70% as comparações não são julgadas.':
-    'Part of the fight (alive) in which a recorder saw the player. What they did outside it does not show: damage, healing and hits may be below the real ones, and under 70% the comparisons are not judged.',
+  'Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de {p} as comparações não são julgadas.':
+    'Part of the fight (alive) in which a recorder saw the player. What they did outside it does not show: damage, healing and hits may be below the real ones, and under {p} the comparisons are not judged.',
   'Usos por minuto de luta efetiva. Entre parênteses, a mediana de quem usou a mesma arma nesta luta.':
     'Uses per minute of actual fighting. In brackets, the median of who used the same weapon in this fight.',
   'Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, montado, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.':

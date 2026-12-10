@@ -173,3 +173,12 @@ export function brawlPressure(
 /** The whole fight's pressure (our whole side): as recorded, or the same from the brawl data of an older report. */
 export const pressureOf = (b: Pick<BattleSummary, 'style' | 'fight' | 'pressure'>): Pressure | null =>
   b.pressure !== undefined ? b.pressure : brawlPressure(b)
+
+/**
+ * How many of ours recorded the whole fight: "N gravadores" and the warnings that hang on it. A light copy
+ * (merge.ts) sees nobody else, and the other side's recorders (several sides recorded) see us from there.
+ */
+export function recordersOf(b: Pick<BattleSummary, 'recorders' | 'players'>): number {
+  const theirs = new Set(b.players.filter((p) => !p.friendly).map((p) => p.name))
+  return b.recorders.filter((r) => !r.light && r.segments > 0 && !theirs.has(r.name)).length
+}

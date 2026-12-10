@@ -1034,15 +1034,33 @@ export const CLIENT_JS = String.raw`
         for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
       }
       const first = Math.floor(range[0] / s.sliceSeconds), last = Math.floor(range[1] / s.sliceSeconds);
+      const slices = [];
+      for (let i = first; i <= last; i++) slices.push(i);
       let seen = 0;
       for (const slice of s.seen[p.name] || []) if (slice >= first && slice <= last) seen++;
-      m.coverage = seen / Math.max(1, last - first + 1);
+      m.coverage = seenIn(battle, p.name, slices);
       // ours: anyone there; theirs: only who fought us in the stretch (dealt or took damage, CC, kills)
       const fought = m.damageToPlayers + m.damageFromOpponents + m.ccTotalSeconds + m.kills > 0
         || battle.falls.some((f) => f.sec >= range[0] && f.sec <= range[1] && (f.victim === p.name || f.by === p.name));
       if (p.friendly ? active || seen : fought) out.push(Object.assign({}, p, { m }));
     }
     return out;
+  }
+  // "visto" in a stretch, slice by slice (analysis presence.ts seenShare): of the fighting slices in which the
+  // player was alive (dead: breakdown.dead), the ones some recorder saw them in
+  function seenIn(battle, name, slices) {
+    const s = battle.series, sl = s.sliceSeconds, fs = fightSlicesOf(battle, sl);
+    const bd = battle.breakdowns && battle.breakdowns[name];
+    const dead = (bd && bd.dead) || [];
+    const seen = new Set(s.seen[name] || []);
+    let alive = 0, visible = 0;
+    for (const i of slices) {
+      if (fs.size && !fs.has(i)) continue;
+      if (dead.some((x) => i * sl + sl / 2 >= x[0] && i * sl + sl / 2 <= x[1])) continue;
+      alive++;
+      if (seen.has(i)) visible++;
+    }
+    return alive ? Math.round(visible / alive * 100) / 100 : 1;
   }
   const phasesIn = (battle, range) => battle.phases.filter((p) => inRange(range, p.startSec, p.endSec));
   const fallsIn = (battle, range) => battle.falls.filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1]));
@@ -1062,6 +1080,9 @@ export const CLIENT_JS = String.raw`
   // The drop accuracy (analysis totals.ts battleDrops, evaluate.ts tally): each of our judged drops' players
   // right out of those who could. The whole fight as shown by default is the analysis' own number; a stretch,
   // or the reader's own setup of who played without a count, is counted the same way here.
+  // how much of the fight a player has to be seen in (analysis presence.ts SEEN_*): barely (nothing counts against
+  // them), partly (numbers not toned good or bad), well (nothing to say)
+  const SEEN = data.seen || { barely: 0.4, partial: 0.7, well: 0.9 };
   const NOT_GRADED = new Set(data.notGraded || ['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm']);
   function dropTally(battle, range) {
     const own = settingsOf(battle);
@@ -1554,7 +1575,7 @@ export const CLIENT_JS = String.raw`
         }
         let seen = 0;
         for (const slice of s.seen[p.name] || []) if (slices.has(slice)) seen++;
-        m.coverage = seen / Math.max(1, slices.size);
+        m.coverage = seenIn(battle, p.name, slices);
         if (s.takenFrom) m.damageToPlayers = onThem.get(p.name) || 0;
         m.kills = falls.filter((f) => !f.ours && f.type === 'death' && f.by === p.name).length;
         m.deaths = falls.filter((f) => f.ours && f.type === 'death' && f.victim === p.name).length;
@@ -1822,7 +1843,7 @@ export const CLIENT_JS = String.raw`
         + barCell(m.damageFromOpponents || 0, max(ours, 'damageFromOpponents'), 'b-taken')
         + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0)))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
-        + '<td class="num ' + (m.coverage < 0.5 ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
+        + '<td class="num ' + (m.coverage < SEEN.partial ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
     }).join('');
     const takers = takenFromIn(battle, range);
     const theirRows = theirs.map((p) => {
@@ -1844,7 +1865,7 @@ export const CLIENT_JS = String.raw`
       kills: L('Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.'),
       deaths: L('Vezes que morreu (não só derrubado).'),
       potions: L('Poções bebidas na luta, vistas pelos gravadores.'),
-      coverage: L('Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.'),
+      coverage: L('Parte da luta em que o jogador estava vivo e algum gravador o via (quem grava a luta inteira: 100%). Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.', { p: pctOf(SEEN.partial) }),
       guild: L('Guilda do jogador no jogo.'),
     };
     return ('<div class="panel players"><div class="panel-head"><h2>' + L('Aliados ') + '<span class="dim">') + ours.length + ('</span></h2></div>')

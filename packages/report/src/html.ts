@@ -16,6 +16,10 @@ import {
   type PhaseReport,
   type PlayerReport,
   pressureOf,
+  recordersOf,
+  SEEN_BARELY,
+  SEEN_PARTIAL,
+  SEEN_WELL,
   type SingleFall,
   scoreOf,
   syncedSubgroup,
@@ -183,8 +187,9 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       drops: dropsOf(b),
       // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
       pressure: pressureOf(b),
-      // who recorded is never published (a list of the tool's users): how many, and our recorders' guilds
-      recorderCount: b.recorders.length,
+      // who recorded is never published (a list of the tool's users): how many of ours sent their whole
+      // recording (a light copy sees no one, the other side's see us from there), and our recorders' guilds
+      recorderCount: recordersOf(b),
       recorderGuilds: b.recorders.flatMap((r) => {
         const p = b.players.find((x) => x.name === r.name)
         return p?.friendly ? [p.guild] : []
@@ -246,6 +251,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // how much of the fight a player has to be seen in (presence.ts)
+    seen: { barely: SEEN_BARELY, partial: SEEN_PARTIAL, well: SEEN_WELL },
     // the statuses a drop's grade leaves out (evaluate.ts tally)
     notGraded: [...NOT_GRADED],
     status: Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, { ...v, label: L(v.label) }])),

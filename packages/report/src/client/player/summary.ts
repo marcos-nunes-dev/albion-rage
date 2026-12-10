@@ -69,7 +69,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const controlled = spanSum(b.controlled);
       const facts = [
         // how much of the fight a recorder saw them: below it, everything here is partial
-        b.seenShare != null && b.seenShare < 0.95 ? [L('Visto'), Math.round(b.seenShare * 100) + '%', b.seenShare < PB_PARTIAL ? 'warn' : null, '', L('Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de 70% as comparações não são julgadas.')] : null,
+        b.seenShare != null && b.seenShare < SEEN.well ? [L('Visto'), Math.round(b.seenShare * 100) + '%', b.seenShare < PB_PARTIAL ? 'warn' : null, '', L('Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de {p} as comparações não são julgadas.', { p: Math.round(PB_PARTIAL * 100) + '%' })] : null,
         [L('Na luta'), secs(b.activeS), null, '', L('Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação (12 s). Todos os números desta janela usam só esse tempo.')],
         [L('Dano recebido'), perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true), L('Dano recebido do outro lado por minuto de luta efetiva (mobs não contam; o reflexo das armaduras deles conta).')],
         [L('Poções'), String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true), L('Poções bebidas na luta.')],
