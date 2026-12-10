@@ -32,7 +32,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.60'
+export const ANALYSIS_VERSION = '2026-12-10.61'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -566,6 +566,8 @@ function itemNamesOf(summaries: BattleSummary[], gd: GameData): Record<string, s
   }
   for (const b of summaries)
     for (const p of b.players) {
+      // the weapon read from the casts when no gear was seen (shown in the Comps tab's tooltip)
+      add(p.weaponId)
       for (const id of Object.values(p.gear ?? {})) add(id)
       for (const x of p.swaps ?? []) {
         add(x.from)

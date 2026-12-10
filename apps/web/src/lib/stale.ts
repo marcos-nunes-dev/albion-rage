@@ -9,6 +9,21 @@ const RETAIN_FROM = Date.parse('2026-12-04T00:00:00Z')
 const DAY = 24 * 3600_000
 
 /**
+ * Whether analysis version `a` ('YYYY-MM-DD.N') is older than `b`. Only an older report is stale: the worker
+ * and the site deploy apart, and a site behind the worker read every newer report as "being rebuilt"
+ * (2026-12-10, all battles for a night).
+ */
+export function olderVersion(a: string, b: string): boolean {
+  const parse = (v: string) => {
+    const [day = '', n = '0'] = v.split('.')
+    return [day, Number(n) || 0] as const
+  }
+  const [dayA, nA] = parse(a)
+  const [dayB, nB] = parse(b)
+  return dayA !== dayB ? dayA < dayB : nA < nB
+}
+
+/**
  * The line above a battle's report when it does not have the current analysis: being rebuilt (its files
  * are still there: 7 days, see apps/worker RETAIN_MS) or for good (they are gone); or its last rebuild
  * failed. Null when it is current.
@@ -19,7 +34,7 @@ export function staleNotice(
   t: (s: string) => string,
   now = Date.now(),
 ): string | null {
-  if (battle.report_version && battle.report_version !== current) {
+  if (battle.report_version && olderVersion(battle.report_version, current)) {
     const created = Date.parse(battle.created_at)
     const rebuildable = created > now - 7 * DAY && (created > now - DAY || created >= RETAIN_FROM)
     return rebuildable

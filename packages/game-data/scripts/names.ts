@@ -23,6 +23,12 @@ const WORLD = 'https://raw.githubusercontent.com/ao-data/ao-bin-dumps/master/clu
 const RAW = join(GENERATED_DIR, 'raw', 'localization.xml')
 const force = process.argv.includes('--force')
 
+/** The game's own effects that have no name anywhere in its data (pt, en). */
+const ENGINE_SPELLS: Record<string, [string, string]> = {
+  PLAYER_COUPDEGRACE: ['Golpe de misericórdia', 'Finishing blow'],
+  CLEANSE_EFFECT: ['Purificação', 'Cleanse'],
+}
+
 async function main(): Promise<void> {
   if (!existsSync(RAW) || force) {
     mkdirSync(join(GENERATED_DIR, 'raw'), { recursive: true })
@@ -58,6 +64,86 @@ async function main(): Promise<void> {
       if (!names[spell] && name) names[spell] = name
       const en = namesEn[key]
       if (!namesEn[spell] && en) namesEn[spell] = en
+    }
+  }
+  // Item names by their full key (T6_POTION_LIFEWARD, UNIQUE_MOUNT_…), the tier taken off
+  const ITEM_UNIT = /<tu tuid="@ITEMS_([A-Z0-9_]+)">([\s\S]*?)<\/tu>/g
+  const TIER = / d[oa] (Iniciante|Novato|Aprendiz|Adepto|Perito|Mestre|Grão-mestre|Ancião)$/
+  // English: "Elder's Holy Staff" -> "Holy Staff"
+  const TIER_EN = /^(Beginner's|Novice's|Journeyman's|Adept's|Expert's|Master's|Grandmaster's|Elder's) /
+  const itemUnits: Record<string, [string | null, string | null]> = {}
+  for (let m = ITEM_UNIT.exec(xml); m; m = ITEM_UNIT.exec(xml)) {
+    const [, key = '', body = ''] = m
+    if (key.endsWith('_DESC')) continue
+    const pt = PT.exec(body)?.[1]?.trim()
+    const en = EN.exec(body)?.[1]?.trim()
+    itemUnits[key] = [pt ? decode(pt).replace(TIER, '') : null, en ? decode(en).replace(TIER_EN, '') : null]
+  }
+  if (existsSync(spellsXml)) {
+    const xmlText = readFileSync(spellsXml, 'utf8')
+    // A spell named after an item (POTION_REVIVE_P5: namelocatag="@ITEMS_T6_POTION_LIFEWARD")
+    const ITEM_TAG = /uniquename="([A-Z0-9_]+)"[^>]*?namelocatag="@ITEMS_([A-Z0-9_]+)"/g
+    for (let m = ITEM_TAG.exec(xmlText); m; m = ITEM_TAG.exec(xmlText)) {
+      const [, spell = '', key = ''] = m
+      const [pt, en] = itemUnits[key] ?? [null, null]
+      if (!names[spell] && pt) names[spell] = pt
+      if (!namesEn[spell] && en) namesEn[spell] = en
+    }
+    // A spell with no name of its own that one named skill applies or ends in (SPIRIT_CHARGE, applied by the
+    // Spirit Spear; DIVEPUNCH_IMPACT, the end of the dive) is shown as that skill. Parents with a name of their
+    // own come first; one several different skills apply keeps no name from them.
+    const SPELL_TAGS = new Set(['activespell', 'passivespell', 'togglespell'])
+    const tags = [...scanTags(xmlText)]
+    const spellTags = tags.filter((t) => t.type === 'open' && SPELL_TAGS.has(t.name)) as Extract<(typeof tags)[number], { type: 'open' }>[]
+    const known = new Set(spellTags.flatMap((t) => (t.attrs.uniquename ? [t.attrs.uniquename] : [])))
+    const sprite = new Map(spellTags.map((t) => [t.attrs.uniquename, t.attrs.uisprite]))
+    const parents = new Map<string, Set<string>>()
+    let current: string | null = null
+    for (const tag of tags) {
+      if (tag.type === 'close') {
+        if (SPELL_TAGS.has(tag.name)) current = null
+        continue
+      }
+      if (SPELL_TAGS.has(tag.name) && tag.attrs.uniquename) current = tag.attrs.uniquename
+      // a condition on a spell (IfSpellActive) or its removal does not apply it
+      else if (current && !/^(if|remove|locareference)/i.test(tag.name))
+        for (const value of Object.values(tag.attrs)) {
+          if (value === current || !known.has(value)) continue
+          const set = parents.get(value) ?? new Set<string>()
+          set.add(current)
+          parents.set(value, set)
+        }
+    }
+    for (const [lang, map] of [
+      ['pt', names],
+      ['en', namesEn],
+    ] as const) {
+      // the game's own effects with no name anywhere (before a parent's: CLEANSE_EFFECT is every cleanse's)
+      for (const [spell, [pt, en]] of Object.entries(ENGINE_SPELLS)) if (!map[spell]) map[spell] = lang === 'pt' ? pt : en
+      // the mount's own spells: knocked off it (FW_GREYWOLF_FORCE_DISMOUNTED_HOSTILE…), riding it
+      // (T5_MOUNT_COUGAR_KEEPER_MOUNTED: the mount's name), an item's overcharge (OVERCHARGE2)
+      for (const spell of known) {
+        if (map[spell]) continue
+        const mount = /^(T\d_MOUNT_[A-Z0-9_]+)_MOUNTED$/.exec(spell)?.[1]
+        const item = mount ? itemUnits[mount]?.[lang === 'pt' ? 0 : 1] : null
+        if (item) map[spell] = item
+        else if (spell.includes('DISMOUNTED')) map[spell] = lang === 'pt' ? 'Derrubado da montaria' : 'Dismounted'
+        else if (/^OVERCHARGE\d*$/.test(spell)) map[spell] = lang === 'pt' ? 'Sobrecarga' : 'Overcharge'
+      }
+      const own = { ...map }
+      const one = (of: Set<string>, from: Record<string, string>) => {
+        const found = new Set([...of].map((x) => from[x]).filter((x): x is string => !!x))
+        return found.size === 1 ? ([...found][0] as string) : found.size ? null : undefined
+      }
+      // chains (a child of a child) resolve over a few passes
+      for (let pass = 0; pass < 4; pass++)
+        for (const [child, of] of parents) {
+          if (map[child]) continue
+          // several skills apply it: the one whose icon it shows (SPIRIT_CHARGE wears the Spirit Spear's)
+          const same = new Set([...of].filter((x) => sprite.get(x) && sprite.get(x) === sprite.get(child)))
+          const name = (same.size ? one(same, own) : null) ?? one(of, own) ?? (one(of, own) === undefined ? one(of, map) : null)
+          if (name) map[child] = name
+        }
     }
   }
   mkdirSync(NAMES_DIR, { recursive: true })
@@ -122,14 +208,13 @@ async function main(): Promise<void> {
   console.log(`OK: ${Object.keys(sortedEn).length} nomes de spells em EN-US.`)
 
   // Items by base name (no tier): "Queda Santa do Ancião" (T8) -> "Queda Santa"
-  const ITEM = /<tu tuid="@ITEMS_T[1-8]_([A-Z0-9_]+)">([\s\S]*?)<\/tu>/g
-  const TIER = / d[oa] (Iniciante|Novato|Aprendiz|Adepto|Perito|Mestre|Grão-mestre|Ancião)$/
-  // English: "Elder's Holy Staff" -> "Holy Staff"
-  const TIER_EN = /^(Beginner's|Novice's|Journeyman's|Adept's|Expert's|Master's|Grandmaster's|Elder's) /
+  // …and the items with no tier (mounts and others: UNIQUE_MOUNT_BAT_PERSONAL) by their whole name
+  const ITEM = /<tu tuid="@ITEMS_(?:T[1-8]_([A-Z0-9_]+)|(UNIQUE_[A-Z0-9_]+))">([\s\S]*?)<\/tu>/g
   const items: Record<string, string> = {}
   const itemsEn: Record<string, string> = {}
   for (let m = ITEM.exec(xml); m; m = ITEM.exec(xml)) {
-    const [, base = '', body = ''] = m
+    const [, tiered, unique, body = ''] = m
+    const base = tiered ?? unique ?? ''
     if (base.endsWith('_DESC')) continue
     const name = PT.exec(body)?.[1]?.trim()
     if (name && !items[base]) items[base] = decode(name).replace(TIER, '')
