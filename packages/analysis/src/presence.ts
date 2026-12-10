@@ -125,3 +125,18 @@ export function seenShare(world: World, p: Player, within: Span[], coverageMs: n
   if (aliveMs <= 0) return 1
   return Math.round((total(intersect(alive, sightSpans(world, p, alive, coverageMs))) / aliveMs) * 100) / 100
 }
+
+/**
+ * An event about a player that can be held against them: seen by a recorder of their own side, or by two
+ * different recordings. One recording of the other side alone could be anyone's (an open-source app: an
+ * upload is not proof), so what it alone says is a fact at most, never a fault (SEC-10).
+ */
+export function corroborated(world: World, p: Player, seenBy: readonly number[] | undefined): boolean {
+  if (!seenBy?.length) return true
+  if (new Set(seenBy).size >= 2) return true
+  return seenBy.some((r) => {
+    const name = world.battle.recorders[r]?.name
+    const recorder = name ? world.players.get(name) : undefined
+    return recorder != null && recorder.friendly === p.friendly
+  })
+}

@@ -93,6 +93,17 @@ describe('a death', () => {
     expect(texts(all.me, 'info').some((x) => x.includes('caiu de 70% de vida em 8 s'))).toBe(true)
   })
 
+  // SEC-10: a fall only the other side's single recording told could be made up: a fact, never a fault
+  it('is never a fault when only one recording of the other side saw it', () => {
+    const all = {
+      me: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8, uncorroborated: true }] }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'bad')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.includes('só uma gravação do outro lado'))).toBe(true)
+  })
+
   it('among the first of ours, early in the fight, is a positioning question', () => {
     const all = {
       first: bd({ dead: [[20, 300]], deaths: [{ t: 20, ready: [] }] }),

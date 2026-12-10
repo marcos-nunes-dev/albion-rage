@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildWorld,
   computeMetrics,
+  corroborated,
   deadSpans,
   fightWindows,
   isLightSegment,
@@ -128,5 +129,22 @@ describe("a player's loot", () => {
     expect(all.Rec?.loot?.length).toBe(1)
     expect(all.Mate?.loot).toBeUndefined()
     expect(all.Mate?.lootUnseen).toBe(true)
+  })
+})
+
+describe('what can be held against a player (SEC-10)', () => {
+  // two recorders, one of each side: Ours (index 0) and Theirs (index 1)
+  const players = new Map([
+    ['Ours', { name: 'Ours', friendly: true }],
+    ['Theirs', { name: 'Theirs', friendly: false }],
+    ['Mate', { name: 'Mate', friendly: true }],
+  ])
+  const world = { battle: { recorders: [{ name: 'Ours' }, { name: 'Theirs' }] }, players } as never
+  const mate = players.get('Mate') as never
+
+  it('is what a recorder of their side saw, or two recordings did; never the other side alone', () => {
+    expect(corroborated(world, mate, [0])).toBe(true)
+    expect(corroborated(world, mate, [0, 1])).toBe(true)
+    expect(corroborated(world, mate, [1])).toBe(false)
   })
 })

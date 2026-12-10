@@ -23,6 +23,7 @@ import { SLOTS, type SlotName } from './comp'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import {
+  corroborated,
   deadSpans,
   intersect,
   merge,
@@ -272,7 +273,7 @@ export interface PlayerBreakdown {
    * before (nothing could be pressed), and how fast they fell: seconds from the last time at 70%+ health (a burst
    * of a second or two leaves no time to react). Absent fields: older reports.
    */
-  deaths: { t: number; ready: string[]; controlled?: boolean; fallS?: number | null }[]
+  deaths: { t: number; ready: string[]; controlled?: boolean; fallS?: number | null; uncorroborated?: true }[]
   /** Among the first of ours to die, early in the fight (finishBreakdowns): its order and when. */
   earlyDeath?: { at: number; order: number } | null
   /** Below 30% health with the potion ready and no potion right after. */
@@ -710,7 +711,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         h.newHealth > 0 &&
         h.newHealth / max < LOW_HP &&
         !inside(potionBusy, h.t) &&
-        !inside(controlled, h.t)
+        !inside(controlled, h.t) &&
+        corroborated(world, p, h.seenBy)
       ) {
         const drank = potions.uses.some((u) => u * 1000 + start >= h.t && u * 1000 + start <= h.t + POTION_REACTION_MS)
         const last = lowHealth[lowHealth.length - 1]
@@ -813,6 +815,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       .map(({ key }) => key),
   ]
   health.sort((a, b) => a.t - b.t)
+  const deathMarks = world.marks.filter(
+    (m) => m.type === 'death' && (m.victim?.kind === 'player' ? m.victim.player === p : m.victimName === p.name),
+  )
   const deaths = dead.map(([t]) => {
     // the last moment at 70%+ health in the 20 s before: from there to the death is how fast it came
     const high = health.findLast((x) => x.t < t && x.t >= t - FALL_LOOKBACK_MS && x.share >= HIGH_HP)
@@ -825,6 +830,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         ? total(intersect(controlled, [[high.t, t]])) >= (t - high.t) * DEATH_CC_SHARE
         : controlled.some((c) => c[1] > t - DEATH_CC_MS && c[0] < t),
       fallS: high ? Math.round((t - high.t) / 100) / 10 : null,
+      // told only by one recording of the other side: a fact, never a fault (presence.ts corroborated)
+      ...(corroborated(world, p, deathMarks.find((m) => m.t === t)?.seenBy) ? {} : { uncorroborated: true as const }),
     }
   })
 
@@ -1377,6 +1384,8 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
     const avail = x.ready.length > 1 ? 'disponíveis' : 'disponível'
     const burst = x.fallS != null && x.fallS <= BURST_FALL_S
     if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
+    else if (x.uncorroborated)
+      add('info', `Morreu aos ${clock(x.t)}; só uma gravação do outro lado viu a queda, então ela não conta como erro.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
       add(
