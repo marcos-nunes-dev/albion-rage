@@ -9,7 +9,7 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
+import { isPlayerName, lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
@@ -192,8 +192,15 @@ function inGroup(b: BattleReport['battles'][number], group: RecordingRow[]): boo
   return (clusters.has(b.cluster) || clusters.has(null)) && Date.parse(b.start) <= to && Date.parse(b.end) >= from
 }
 
-/** A recording inflated past this is refused (hours of ZvZ are well under it). */
-const MAX_INFLATED_BYTES = 400 * 1024 * 1024
+/** A recording inflated past this is refused (the largest real file, 2026-12: 62 MB; parts are 10 min). */
+export const MAX_INFLATED_BYTES = 128 * 1024 * 1024
+/** A line longer than this is refused before it is parsed (real ones: under 600 bytes). */
+export const MAX_LINE_BYTES = 64 * 1024
+/**
+ * Text bytes that count as one event in the FULL_EVENTS budget: real files are ~330 bytes an event, so
+ * their events count; a file of few fat events counts by its size.
+ */
+const BYTES_PER_EVENT = 400
 /** Rows per page when listing recordings (the API returns at most 1000 per request). */
 const PAGE = 1000
 /**
@@ -374,21 +381,23 @@ export async function readRows(
     // a row points only into its own session/user folder (the database checks it too)
     const bytes = !row.purged_at && inOwnFolder(row) ? await download(db, row.storage_path, row.uploaded_at) : null
     const parsed = bytes ? readSegment(bytes, gd) : null
-    if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0 }
+    if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0, cost: 0 }
     const events = parsed.segment.events.length
     const units = coverageUnits(parsed.segment)
-    budgetLeft -= events
+    // its events, or its size when its events are few and fat (what the memory really holds)
+    const cost = Math.max(events, Math.ceil(parsed.bytes / BYTES_PER_EVENT))
+    budgetLeft -= cost
     // past the budget, files are held light from here on (the whole ones so far are lightened below)
-    return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events }
+    return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events, cost }
   })
   io.events += read.reduce((n, r) => n + r.events, 0)
   if (budgetLeft < 0) {
     io.overBudget++
     for (const r of read) if (r.segment) r.segment = lighten(r.segment)
     const chosen = chooseFull(
-      read.filter((r) => r.segment),
+      read.filter((r) => r.segment).map((r) => ({ r, units: r.units, events: r.cost })),
       FULL_EVENTS,
-    )
+    ).map((c) => c.r)
     for (const r of chosen) {
       const bytes = await download(db, r.row.storage_path, r.row.uploaded_at)
       const parsed = bytes ? readSegment(bytes, gd) : null
@@ -495,24 +504,63 @@ async function fillSiblingMaps(db: SupabaseClient, gd: GameData, battleIds: stri
   }
 }
 
-/** A file's bytes as a re-validated segment; null when it is not a readable recording. */
 /** Lines in a file (its newline bytes), without decoding it. */
 export function lineCount(bytes: Buffer): number {
-  let n = 0
-  for (let i = bytes.indexOf(0x0a); i !== -1; i = bytes.indexOf(0x0a, i + 1)) n++
-  return n
+  return lineStats(bytes).lines
 }
 
-function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number } | null {
+/** Lines in a file and its longest line (bytes), without decoding it. */
+export function lineStats(bytes: Buffer): { lines: number; longest: number } {
+  let lines = 0
+  let longest = 0
+  let start = 0
+  for (let i = bytes.indexOf(0x0a); i !== -1; i = bytes.indexOf(0x0a, i + 1)) {
+    lines++
+    longest = Math.max(longest, i - start)
+    start = i + 1
+  }
+  return { lines, longest: Math.max(longest, bytes.length - start) }
+}
+
+/** A file's bytes as a re-validated segment (and its text size); null when it is not a readable recording. */
+export function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number; bytes: number } | null {
   try {
     // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
     const raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes
+    if (raw.length > MAX_INFLATED_BYTES) return null
     // and so is one with more lines than a whole analysis holds (FULL_EVENTS), counted before any line is
-    // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory
-    if (lineCount(raw) > FULL_EVENTS) return null
-    return parseSegment(raw.toString('utf8'), gd)
+    // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory; or with
+    // a line no real event comes near (one huge line is parsed into memory at once)
+    const { lines, longest } = lineStats(raw)
+    if (lines > FULL_EVENTS || longest > MAX_LINE_BYTES) return null
+    const parsed = parseSegment(raw.toString('utf8'), gd)
+    cleanMeta(parsed.segment.meta)
+    return { ...parsed, bytes: raw.length }
   } catch {
     return null
+  }
+}
+
+/**
+ * The segment's header comes from the client like its events: what it says of the place, the recorder and
+ * the app is kept only when it has the shape the game and the app give it (else it is unknown).
+ */
+export function cleanMeta(meta: RecordingSegment['meta']): void {
+  const text = (v: unknown, re: RegExp) => typeof v === 'string' && re.test(v)
+  if (meta.server != null && !text(meta.server, /^[\w.-]{1,100}(:\d{1,5})?$/)) meta.server = null
+  if (meta.cluster != null && !text(meta.cluster, /^[\w@.-]{1,64}$/)) meta.cluster = null
+  const r = meta.recorder
+  if (r != null && (typeof r !== 'object' || !isPlayerName(r.name) || (r.objectId != null && !Number.isInteger(r.objectId))))
+    meta.recorder = null
+  else if (r && r.guid != null && !text(r.guid, /^[\w-]{1,64}$/)) r.guid = null
+  if (!text(meta.appVersion, /^[\w.+-]{1,40}$/)) meta.appVersion = ''
+  if (!text(meta.gameDataVersion, /^[\w.+-]{1,40}$/)) meta.gameDataVersion = ''
+  const clock = meta.clock as Partial<RecordingSegment['meta']['clock']> | null
+  if (clock == null || typeof clock !== 'object') meta.clock = { offset: null, samples: 0, jitter: null }
+  else {
+    if (clock.offset != null && !Number.isFinite(clock.offset)) clock.offset = null
+    if (clock.jitter != null && !Number.isFinite(clock.jitter)) clock.jitter = null
+    if (!Number.isFinite(clock.samples)) clock.samples = 0
   }
 }
 
