@@ -24,6 +24,7 @@ import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metri
 import { type Engagement, findEngagements, type PhaseKind } from './phases'
 import { sendsWhole } from './presence'
 import type { Reach } from './reach'
+import { battleSideNames } from './side-names'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
 import {
@@ -44,7 +45,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.85'
+export const ANALYSIS_VERSION = '2026-12-10.86'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -100,6 +101,8 @@ export interface BattleSummary {
   fightSpan?: FightSpan
   /** Each side's "visto" on average (totals.ts battleCoverage): read it with coverageOf. Absent in older reports. */
   coverage?: { ours: number; theirs: number }
+  /** Each side's name, its alliances that fought (side-names.ts): read it with sideNamesOf. Absent in older reports. */
+  sideNames?: { ours: string[]; theirs: string[] }
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
   startT: number
   endT: number
@@ -753,6 +756,7 @@ function summarize(
     players,
     engagements: phaseReports,
     coverage: battleCoverage({ players }),
+    sideNames: battleSideNames({ players }),
     fightSpan: battleFightSpan({
       engagements: phaseReports,
       start: at(battle.start),

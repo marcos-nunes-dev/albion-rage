@@ -12,6 +12,7 @@ import type { Minimap } from '@ang/game-data'
 import { finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
 import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
+import { battleSideNames } from './side-names'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
 import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure } from './totals'
@@ -309,6 +310,7 @@ export class FightCombiner {
     }
     summary.fightSpan = battleFightSpan(summary)
     summary.coverage = battleCoverage(summary)
+    summary.sideNames = battleSideNames(summary)
     return { ...meta, battles: [summary], spellNames: this.spellNames, itemNames: this.itemNames }
   }
 }

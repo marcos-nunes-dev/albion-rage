@@ -2067,12 +2067,13 @@ ${PLAYER_JS}
       .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players);
   }
   // an alliance with less than this share of its side's fighting is a third party: not in the side's name
-  const NAME_SHARE = 0.05;
+  // (analysis side-names.ts: the same rule and constants as the header's first draw)
+  const NAME_SHARE = data.nameShare || 0.05;
   const fought = (alliances) => {
     const total = alliances.reduce((n, a) => n + a.weight, 0);
     return alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE));
   };
-  const GUILDS_SHOWN = 4;
+  const GUILDS_SHOWN = data.guildsShown || 4;
   function team(list, label, cls) {
     const alliances = alliancesOf(list);
     const named = fought(alliances);

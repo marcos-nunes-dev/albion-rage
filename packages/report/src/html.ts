@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import {
   type AttackReport,
+  alliancesOf,
   type BattleReport,
   type BattleSummary,
   boostLabel,
@@ -13,7 +14,10 @@ import {
   type DefenseReport,
   dropsOf,
   fightSpanOf,
+  GUILDS_SHOWN,
   MIN_ACTIVE_S,
+  NAME_SHARE,
+  NO_GUILD,
   NOT_GRADED,
   type Perspective,
   type PhaseReport,
@@ -26,6 +30,8 @@ import {
   SEEN_WELL,
   type SingleFall,
   scoreOf,
+  sideNameOf,
+  sideNamesOf,
   syncedSubgroup,
   WEAPON_ROLES,
 } from '@ang/analysis'
@@ -257,6 +263,9 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch
+    nameShare: NAME_SHARE,
+    guildsShown: GUILDS_SHOWN,
     // each role's players (the role duel's headers)
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
     // the fighting time a player needs to be compared (breakdown.ts)
@@ -667,57 +676,24 @@ export function renderReportPanel(
     : eventsPanel(b, bi)
 }
 
-/** How much a player was in the fight: damage dealt and taken against the other side, and healing. */
-const involvement = (m: PlayerReport['metrics']) => m.damageToPlayers + m.damageFromOpponents + m.healing
-
-/**
- * One side's alliances, each with its guilds and players, the ones most in the fight first (guilds without
- * an alliance last, together): a third party that barely fought never heads the side's name.
- */
-function alliancesOf(
-  list: PlayerReport[],
-): { alliance: string; players: number; weight: number; guilds: { name: string; players: number }[] }[] {
-  const groups = new Map<string, { weight: number; guilds: Map<string, number> }>()
-  for (const p of list) {
-    const alliance = p.alliance || ''
-    const guild = p.guild || L('(sem guilda)')
-    const g = groups.get(alliance) ?? { weight: 0, guilds: new Map<string, number>() }
-    g.guilds.set(guild, (g.guilds.get(guild) ?? 0) + 1)
-    g.weight += involvement(p.metrics)
-    groups.set(alliance, g)
-  }
-  return [...groups]
-    .map(([alliance, g]) => ({
-      alliance,
-      players: [...g.guilds.values()].reduce((a, b) => a + b, 0),
-      weight: g.weight,
-      guilds: [...g.guilds].map(([name, players]) => ({ name, players })).sort((a, b) => b.players - a.players),
-    }))
-    .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players)
-}
-
-/** An alliance with less than this share of its side's fighting is a third party: not in the side's name. */
-const NAME_SHARE = 0.05
-
-/** Guild chips shown per alliance; the rest is counted ("+3"). */
-const GUILDS_SHOWN = 4
-
 /** A side of the matchup: its name, its players, and each alliance's biggest guilds (the page redraws it per stretch). */
 function team(list: PlayerReport[], label: string, cls: string): string {
+  // one rule for the side's name and its groups (analysis side-names.ts), the page script's too
   const alliances = alliancesOf(list)
-  const total = alliances.reduce((n, a) => n + a.weight, 0)
-  // the name: the alliances that fought (a third party passing by stays in the chips), else the guilds
-  const named = alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE))
-  const title = named.length ? named.map((a) => a.alliance) : (alliances[0]?.guilds ?? []).map((g) => g.name)
+  const title = sideNameOf(alliances).map((x) => (x === NO_GUILD ? L(NO_GUILD) : x))
+  const named = alliances.some((a) => a.alliance)
   const shown = title.slice(0, 3)
   // a single guild with no alliance is already the name
-  const single = alliances.length === 1 && !named.length && (alliances[0]?.guilds.length ?? 0) <= 1
+  const single = alliances.length === 1 && !named && (alliances[0]?.guilds.length ?? 0) <= 1
   const groups = alliances
     .map(
       (a) =>
         `<span class="ally">${a.alliance ? `<b>${esc(a.alliance)}</b>` : `<b class="dim">${L('sem aliança')}</b>`}${a.guilds
           .slice(0, GUILDS_SHOWN)
-          .map((g) => `<span class="guild-chip">${esc(g.name)}<span class="guild-n">${g.players}</span></span>`)
+          .map(
+            (g) =>
+              `<span class="guild-chip">${esc(g.name === NO_GUILD ? L(NO_GUILD) : g.name)}<span class="guild-n">${g.players}</span></span>`,
+          )
           .join('')}${a.guilds.length > GUILDS_SHOWN ? `<span class="guild-more">+${a.guilds.length - GUILDS_SHOWN}</span>` : ''}</span>`,
     )
     .join('')
@@ -1725,12 +1701,9 @@ export { type MarkdownOptions, renderReportMarkdown } from './markdown'
 /** A session's report title: the biggest guild of each side in its biggest fight ("SLICED x EAZYY"). */
 function versusTitle(report: BattleReport): string {
   const fight = [...report.battles].sort((a, b) => b.players.length - a.players.length)[0]
-  const top = (friendly: boolean) => {
-    const count = new Map<string, number>()
-    for (const p of fight?.players ?? []) if (p.friendly === friendly && p.guild) count.set(p.guild, (count.get(p.guild) ?? 0) + 1)
-    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-  }
-  const ours = top(true)
-  const theirs = top(false)
+  // the sides' names as the header has them (analysis side-names.ts)
+  const names = fight ? sideNamesOf(fight) : { ours: [], theirs: [] }
+  const ours = names.ours[0] ?? null
+  const theirs = names.theirs[0] ?? null
   return ours && theirs ? `${ours} x ${theirs}` : (ours ?? L('Relatório da luta'))
 }
