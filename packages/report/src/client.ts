@@ -1659,7 +1659,7 @@ export const CLIENT_JS = String.raw`
     const block = (g) => {
       const shown = g.guildLines.slice(0, 4), rest = g.guildLines.slice(4);
       const restLine = rest.length
-        ? [Object.assign({ name: L(rest.length === 1 ? '+{n} guilda' : '+{n} guildas', { n: rest.length }), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
+        ? [Object.assign({ name: (rest.length === 1 ? L('+{n} guilda', { n: rest.length }) : L('+{n} guildas', { n: rest.length })), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
         : [];
       // the header's columns: name, players, kills / deaths, damage, damage taken, healing, CC, CC taken, potions
       const head = '<div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><b class="grp-name">' + h(g.name) + '</b>'
@@ -1681,7 +1681,7 @@ export const CLIENT_JS = String.raw`
       + '<p class="grp-side">' + h(L('Nosso lado')) + '</p>' + ours.map(block).join('')
       + '<p class="grp-side">' + h(L('Outro lado')) + '</p>' + theirs.map(block).join('')
       + (passing.length
-        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + L(passing.length === 1 ? '{n} grupo pequeno de passagem' : '{n} grupos pequenos de passagem', { n: passing.length }) + '</span></span>'
+        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + (passing.length === 1 ? L('{n} grupo pequeno de passagem', { n: passing.length }) : L('{n} grupos pequenos de passagem', { n: passing.length })) + '</span></span>'
           + cells(passing.reduce(add, zero()), false) + '</div></div>'
         : '')
       + '</div></div>';
@@ -2373,7 +2373,7 @@ ${PLAYER_JS}
     }).join('');
     return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
       + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
-      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + L(list.length - shown === 1 ? '+{n} outro' : '+{n} outros', { n: list.length - shown }) + '</p>' : '') + '</div>';
+      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + (list.length - shown === 1 ? L('+{n} outro', { n: 1 }) : L('+{n} outros', { n: list.length - shown })) + '</p>' : '') + '</div>';
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
     + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
