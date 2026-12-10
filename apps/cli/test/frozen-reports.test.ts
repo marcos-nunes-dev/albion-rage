@@ -30,7 +30,7 @@ const drop = (o: object | null | undefined, ...keys: string[]) => {
 function beforeTotals(r: BattleReport): void {
   for (const b of r.battles) {
     drop(b, 'score', 'drops', 'pressure', 'fightSpan', 'coverage', 'sideNames')
-    for (const p of b.players) drop(p, 'inFight')
+    for (const p of b.players) drop(p, 'fought')
     for (const x of b.recorders) drop(x, 'light')
   }
 }
