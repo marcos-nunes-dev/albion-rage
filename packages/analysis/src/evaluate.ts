@@ -774,8 +774,22 @@ function evaluateDefense(
   // next engage was right (a Holy Intervention burnt on a poke is missing on the real dive)
   const danger = attack.deaths.length > 0 || inDanger(world, start - ENGAGE_BEFORE_MS, until, struck)
 
+  // did the engage hold any of us (a stun, a root, a silence…)? A cleanse answers that, nothing else
+  const ccOnUs = between(world.casts, start - ENGAGE_BEFORE_MS, until).some(
+    (c) =>
+      c.kind === 'hit' &&
+      c.spellInfo != null &&
+      c.casterEntity?.kind === 'player' &&
+      !c.casterEntity.player.friendly &&
+      c.targetEntity?.kind === 'player' &&
+      c.targetEntity.player.friendly &&
+      gd.spellEffects(c.spellInfo.name).cc.length > 0,
+  )
+
   for (const p of judged) {
     for (const role of p.defenseRoles) {
+      // a cleanse is expected only when the engage held allies: with nobody under CC there was nothing to clean
+      if (role.answersCc && !ccOnUs) continue
       const drop = dropSpells(p, role, gd)
       // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
       // from those the engage struck, never as help for the others

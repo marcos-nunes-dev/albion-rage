@@ -43,14 +43,20 @@ describe('between', () => {
 describe('defenses that protect the group', () => {
   it('group skills (and their children) vs personal ones', async () => {
     const { protectsTeam } = await import('../src/defense-scope')
-    expect(['REFLECTAREA', 'REFLECTAREA_EFFECT', 'DISRUPTIONIMMUNITY', 'DIVINE_JUMP', 'EMERGENCY_SHIELD'].map(protectsTeam)).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-    ])
-    expect(['CASTBUBBLE', 'IMMUNEAREA', 'LIFESAVIOR', 'SELF_CLEANSE'].map(protectsTeam)).toEqual([false, false, false, false])
+    // the cowls' Purification cleanses allies in 4 m (spells.xml: CLEANSE on friendall), the Guard Rune and
+    // the arcane staffs' Motivating Cleanse reach allies too
+    const group = [
+      'REFLECTAREA',
+      'REFLECTAREA_EFFECT',
+      'DISRUPTIONIMMUNITY',
+      'DIVINE_JUMP',
+      'EMERGENCY_SHIELD',
+      'SELF_CLEANSE',
+      'GUARDRUNE',
+      'CLEANSESPEED2',
+    ]
+    expect(group.map(protectsTeam)).toEqual(group.map(() => true))
+    expect(['CASTBUBBLE', 'IMMUNEAREA', 'LIFESAVIOR'].map(protectsTeam)).toEqual([false, false, false])
   })
 })
 

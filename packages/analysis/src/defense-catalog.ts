@@ -11,6 +11,7 @@ const role = (
   // a skill picked in Q/W counts by its own name, whatever slot it sits in
   slot: DefenseRole['drop']['slots'][number] | 'skill',
   activeMs: number,
+  answersCc = false,
 ): DefenseRole => ({
   id,
   label,
@@ -21,6 +22,7 @@ const role = (
   minTogether: 1,
   togetherMs: 1000,
   activeMs,
+  answersCc,
 })
 
 export const ENEMY_DEFENSES: DefenseRole[] = [
@@ -40,4 +42,8 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   role('hallowfall', 'Hallowfall', { weapons: ['MAIN_HOLYSTAFF_AVALON'] }, 'E', 1000),
   role('fallen', 'Fallen', { weapons: ['2H_HOLYSTAFF_HELL'] }, 'E', 2000),
   role('guardrune', 'Guard Rune', { spells: ['GUARDRUNE'] }, 'skill', 5000),
+  // cleanses picked as a skill: the arcane staffs' W, the nature staffs' W, the cowls' Purification
+  role('cleanse_arcane', 'Motivating Cleanse', { spells: ['CLEANSESPEED2'] }, 'skill', 500, true),
+  role('cleanse_nature', 'Cleansing Heal', { spells: ['CLEANSEHEAL'] }, 'skill', 500, true),
+  role('cleanse_cowl', 'Purification (cowl)', { spells: ['SELF_CLEANSE'] }, 'skill', 500, true),
 ]

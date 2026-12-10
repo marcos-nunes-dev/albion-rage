@@ -6,6 +6,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'
+import { isCleanse, isPurge, ownUses } from './cleanse'
 import type { PhaseEvaluation } from './evaluate'
 import { effectiveHeal, inFamily } from './util'
 import { weaponRole } from './weapon-roles'
@@ -514,6 +515,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   }
   // the whole fight, like the overview's CC, potions, purges and cleanses (only the fight windows here
   // made the Brawl tab say 2.097,8 s of CC where the overview said 2.106 s)
+  const uses = ownUses(world)
   for (const c of world.casts) {
     if (!c.spellInfo) continue
     const caster = player(c.casterEntity)
@@ -533,9 +535,9 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       const who = caster.friendly ? allyOf(caster.name) : foeOf(caster.name)
       const name = c.spellInfo.name
       if (defensivesOf(caster).some((d) => inFamily(name, d))) count(defCells, [slice(c.t), side, who])
-      // the same spell names as the side totals (report.ts)
-      if (/DISPEL|PURGE/.test(name)) count(cleanCells, [slice(c.t), side, who, 0])
-      else if (/CLEANSE/.test(name)) count(cleanCells, [slice(c.t), side, who, 1])
+      // the same skills and uses as the side totals (report.ts, cleanse.ts)
+      if (uses.has(c) && isPurge(name)) count(cleanCells, [slice(c.t), side, who, 0])
+      if (uses.has(c) && isCleanse(name)) count(cleanCells, [slice(c.t), side, who, 1])
     }
   }
   const tenths = (cells: Map<string, number[]>) =>

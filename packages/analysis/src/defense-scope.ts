@@ -25,6 +25,9 @@ export const TEAM_DEFENSES = [
   'SACRIFICE_HEAL', // Elmo de morto-vivo (sacrifício)
   'HOLY_ULTIMATE', // Cajado Corrompido: cleanse, heal and 2 s invulnerability for up to 20 allies in 5.5 m
   'GUARDRUNE', // Runa Guarda (a W skill): resistances, stun and push/pull immunity for up to 10 allies in 5 m
+  'CLEANSESPEED2', // Purificação Motivadora (arcane staffs' W): cleanses and speeds up allies
+  'CLEANSEHEAL', // Cura Purificadora (nature staffs' W): heals and cleanses allies
+  'SELF_CLEANSE', // Purificação (cowls): cleanses allies in 4 m, its user included
 ]
 
 /** True when a defensive skill protects the group; false = only whoever uses it. */

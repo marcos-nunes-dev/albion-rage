@@ -68,6 +68,11 @@ const defenseRole = role.extend({
   activeMs: z.number().min(0).max(60_000).default(4000),
   /** Farther than this from where the engage landed, the player could not have helped (default DEFENSE_REACH_METERS). */
   reachMeters: z.number().positive().optional(),
+  /**
+   * A cleanse: it answers crowd control already on allies, so it is expected only when the engage held
+   * some of them (a stun, a root, a silence…), and after it lands.
+   */
+  answersCc: z.boolean().default(false),
 })
 
 /**

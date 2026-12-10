@@ -6,6 +6,7 @@ import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData, Minimap, SpellShape } from '@ang/game-data'
 import { fightWindows, type PlayerBreakdown, playerBreakdowns } from './breakdown'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
+import { isCleanse, isPurge, ownUses } from './cleanse'
 import { type Comp, SLOTS } from './comp'
 import type { CooldownInfo } from './cooldown'
 import type { EnemyAttack } from './enemy-attack'
@@ -31,7 +32,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-09.57'
+export const ANALYSIS_VERSION = '2026-12-10.58'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -746,9 +747,6 @@ export interface SideStats {
   cleanses: number
 }
 
-const PURGE = /DISPEL|PURGE/
-const CLEANSE = /CLEANSE/
-
 /**
  * Per side: CC applied, purges, cleanses. No "dismounted": DISMOUNTED_HOSTILE is a player getting off
  * their own mount in a PvP zone (none of 75 followed enemy damage in the 2026-11-29 session).
@@ -758,13 +756,16 @@ function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ours: Sid
   const ours = empty()
   const theirs = empty()
   for (const p of world.players.values()) (p.friendly ? ours : theirs).cc += metrics.get(p.name)?.ccTotalSeconds ?? 0
+  const uses = ownUses(world)
   for (const c of world.casts) {
+    if (!uses.has(c)) continue
     // one use per cast, as the players' numbers and the Brawl tab count them (a cast's seq 0 repeats it)
     if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
     const side = c.casterEntity.player.friendly ? ours : theirs
     const name = c.spellInfo.name
-    if (PURGE.test(name)) side.purges++
-    else if (CLEANSE.test(name)) side.cleanses++
+    // one skill can do both (Purifying Smoke cleanses allies and purges enemies)
+    if (isPurge(name)) side.purges++
+    if (isCleanse(name)) side.cleanses++
   }
   ours.cc = Math.round(ours.cc)
   theirs.cc = Math.round(theirs.cc)
@@ -795,15 +796,19 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
     seen[p.name] = p.recorder != null ? Array.from({ length: slices }, (_, i) => i) : [...new Set(mine.map(slotOf))].sort((a, b) => a - b)
   }
   const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
+  const uses = ownUses(world)
   for (const c of world.casts) {
+    if (!uses.has(c)) continue
     if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
     const name = c.spellInfo.name
-    const column = PURGE.test(name) ? 1 : CLEANSE.test(name) ? 2 : 0
-    if (!column) continue
+    const purge = isPurge(name)
+    const cleanse = isCleanse(name)
+    if (!purge && !cleanse) continue
     const map = c.casterEntity.player.friendly ? side.ours : side.theirs
     const slot = slotOf(c.t)
     const row = map.get(slot) ?? [slot, 0, 0]
-    row[column] = (row[column] ?? 0) + 1
+    if (purge) row[1] = (row[1] ?? 0) + 1
+    if (cleanse) row[2] = (row[2] ?? 0) + 1
     map.set(slot, row)
   }
   const rows = (m: Map<number, number[]>) => [...m.values()].sort((a, b) => (a[0] as number) - (b[0] as number))
