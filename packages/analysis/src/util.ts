@@ -4,7 +4,7 @@ import type { GameData, SpellShape } from '@ang/game-data'
 import type { Hit, Player, World } from './world'
 
 /** Named after the skill: FROST_ULTIMATE_EFFECT, DIVINE_JUMP_COOLDOWN_REDUCTION, ARROWRAIN#CHANNEL. */
-const namedAfter = (spell: string, root: string): boolean =>
+export const namedAfter = (spell: string, root: string): boolean =>
   spell === root || (spell.startsWith(root) && (spell[root.length] === '_' || spell[root.length] === '#'))
 
 /** How far up the game's tree a spell is followed (skill → area → its pulse → the damage is 3). */

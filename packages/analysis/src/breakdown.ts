@@ -20,11 +20,22 @@
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
-import type { PhaseEvaluation } from './evaluate'
+import { NOT_GRADED, type PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
 import { effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
-import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
+import {
+  backAfterDeath,
+  type Cast,
+  covered,
+  dropSpells,
+  type Entity,
+  type Hit,
+  isDropSpell,
+  type Mark,
+  type Player,
+  type World,
+} from './world'
 
 /** Loadout slots in the breakdown, with the key shown (R chest, D head, F shoes, 1 potion, 2 food). */
 const KEYS: [SlotName, string][] = [
@@ -442,11 +453,13 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   actions.sort((a, b) => a - b)
   const dead: Span[] = []
   for (const m of own.deaths.get(p) ?? []) {
-    const back = actions.find((t) => t > m.t + DEAD_MIN_MS) ?? end
+    // back when they did something, or when their character was seen again (respawned, back in view)
+    const back = Math.min(actions.find((t) => t > m.t + DEAD_MIN_MS) ?? end, backAfterDeath(world, p, m.t) ?? end)
     dead.push([m.t, back])
   }
   const alive = subtract(ctx.fight, dead)
-  const seenSpans = p.recorder != null ? [[start, end] as Span] : sightOf(p, alive, ctx.coverageMs)
+  // a recorder sees itself while recording (covered): after its recording stopped, only what others saw of it
+  const seenSpans = p.recorder != null && !p.recording ? [[start, end] as Span] : sightOf(p, alive, ctx.coverageMs)
   const visible = intersect(alive, seenSpans)
   const unseen = subtract(alive, seenSpans)
   const near = merge(involved.map((t): Span => [t - NEAR_MS, t + NEAR_MS]))
@@ -476,7 +489,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
   const contact = merge(contactTimes.map((t): Span => [t, t + CONTACT_MS]))
   // out of sight: what happened is unknown, so a skill may have been used there
-  const blind = p.recorder != null ? [] : subtract([[start, end]], seenSpans.length ? sightOf(p, [[start, end]], ctx.coverageMs) : [])
+  const blind =
+    p.recorder != null && !p.recording ? [] : subtract([[start, end]], seenSpans.length ? sightOf(p, [[start, end]], ctx.coverageMs) : [])
 
   // ---- the drop skill (comp role): held for the call
   const dropSpell = p.attackRole ? p.loadout[SLOTS.E] : -1
@@ -773,7 +787,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     }
     if (r) {
       drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, excused: 0 }
-      if (['cooldown', 'maybeCooldown', 'far', 'down', 'uncovered'].includes(r.status)) drops.excused++
+      if (r.status !== 'anchor' && NOT_GRADED.has(r.status)) drops.excused++
       else {
         drops.graded++
         if (r.status === 'ok' || r.status === 'anchor') drops.good++
@@ -820,7 +834,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // a drop or engage while alive and in sight: did the player do anything in it?
     const { start: a, end: b } = ev.phase
     const mid = (a + b) / 2
-    if (inside(alive, mid) && (p.recorder != null || covered(p, mid, ctx.coverageMs))) {
+    if (inside(alive, mid) && covered(p, mid, ctx.coverageMs)) {
       quietPhases.of++
       if (!actions.some((t) => t >= a - 3000 && t <= b + 3000)) quietPhases.quiet++
     }

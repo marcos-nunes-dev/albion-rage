@@ -125,6 +125,9 @@ const KEEP = new Set([
   'weaponRole',
 ])
 
+/** Texts the analysis writes where a name goes (who downed someone when no player did): translated. */
+const NOT_NAMES = new Set(['guarda/sangramento', 'mob/guarda'])
+
 /**
  * A copy of a stored report (or any part of it) with the analysis' texts in the reader's language: every
  * string goes through localizeText, except the ones under keys that hold names (KEEP).
@@ -132,7 +135,7 @@ const KEEP = new Set([
 export function localize<T>(lang: Lang, value: T): T {
   if (lang === 'pt') return value
   const walk = (v: unknown, key: string | null): unknown => {
-    if (typeof v === 'string') return key != null && KEEP.has(key) ? v : localizeText(lang, v)
+    if (typeof v === 'string') return key != null && KEEP.has(key) && !NOT_NAMES.has(v) ? v : localizeText(lang, v)
     if (Array.isArray(v)) return v.map((x) => walk(x, key))
     if (v && typeof v === 'object') {
       const out: Record<string, unknown> = {}

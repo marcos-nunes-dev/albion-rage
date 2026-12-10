@@ -1,0 +1,461 @@
+// Unfair judgments found by the 2026-12-10 audit, each as a minimal case: who cannot be blamed for not
+// dropping (dead, riding in, supporting, CC done with another skill), what is no use of the E (a stack a Q
+// leaves), when the drop starts (not at a tank's lone pull), multi-stage cooldowns, hits out of view, a
+// weapon swapped mid-fight, CC counted once per use and who downed someone when no player did.
+
+import type { AlbionEvent, RecordingSegment } from '@ang/albion'
+import { createGameData, type Item } from '@ang/game-data'
+import { describe, expect, it } from 'vitest'
+import {
+  armedAt,
+  type Burst,
+  buildWorld,
+  type Cast,
+  ccHolds,
+  cooldownAt,
+  covered,
+  type Engagement,
+  evaluateEngagement,
+  isOwnDropCast,
+  type MajorAction,
+  MOB_KILLER,
+  mergeSegments,
+  NO_PLAYER_KILLER,
+  type Player,
+  parseComp,
+  type World,
+} from '../src'
+
+const SPELLS: Record<number, [string, number, string]> = {
+  1: ['GROUNDBREAKER2', 15, ''],
+  2: ['CURSEULTIMATE', 30, ''],
+  3: ['FIRE_METEOR', 30, ''],
+  4: ['HEROICSTRIKE2', 3, ''],
+  5: ['HEROIC_STACK', 0, 'buff'],
+  6: ['MAJESTIC_SMASH', 20, ''],
+  7: ['MAJESTIC_SMASH_END', 0, ''],
+  8: ['MACE_CRYSTAL_FRAGMENT_STORM', 1.5, ''],
+  9: ['MACE_CRYSTAL_FRAGMENT_STORM_MULTI1', 1.5, ''],
+  10: ['MACE_CRYSTAL_FRAGMENT_STORM_MULTI2', 20, ''],
+  11: ['CHARGE_ROOT', 15, ''],
+  12: ['CHARGE_ROOT_EFFECT', 0, ''],
+  13: ['SHRIEKMACE', 15, ''],
+  14: ['CLEANSESPEED2', 10, ''],
+  15: ['ARCANEORB2', 15, ''],
+  16: ['MULTISHOT2', 3, ''],
+  17: ['BURNINGARROWS', 20, 'buff'],
+  18: ['HELL_ARROW', 25, ''],
+  19: ['HELL_ARROW_DAMAGE', 0, ''],
+}
+const gd = createGameData({
+  codes: { events: {}, operations: {} },
+  spells: SPELLS,
+  items: { 1: ['T8_2H_HAMMER', 'Hammer'], 2: ['T8_2H_ARCANESTAFF', 'Great Arcane'], 3: ['T8_2H_DUALMACE_AVALON', 'Oathkeepers'] },
+  weaponSpells: {},
+  spellEffects: {
+    GROUNDBREAKER2: { t: 'ground', cc: [['stun', 2]] },
+    CHARGE_ROOT_EFFECT: {
+      t: 'self',
+      cc: [
+        ['root', 2.56],
+        ['root', 5.11],
+      ],
+    },
+    CLEANSESPEED2: { t: 'ground', a: true },
+  },
+  itemSpells: {},
+  spellTree: {
+    // the stack every sword's Q (and its E's end) leaves: not the E
+    HEROIC_STACK: ['HEROICSTRIKE2_EFFECT', 'MAJESTIC_SMASH_END', 'BLADE_AREA_END'],
+    CHARGE_ROOT_EFFECT: ['CHARGE_ROOT'],
+    MACE_CRYSTAL_FRAGMENT_STORM_MULTI1: ['MACE_CRYSTAL_FRAGMENT_STORM'],
+    MACE_CRYSTAL_FRAGMENT_STORM_MULTI2: ['MACE_CRYSTAL_FRAGMENT_STORM_MULTI1'],
+    // the bow's W sets off its E's damage in the game's tree: still another skill
+    BURNINGARROWS: ['MULTISHOT2_EFFECT', 'HELL_ARROW_DAMAGE'],
+  },
+  spellAreas: { CHARGE_ROOT: 6 },
+  meta: { version: 'test' } as never,
+})
+
+const comp = parseComp({
+  attack: {
+    anchorRole: 'cc',
+    anchorMode: 'start',
+    roles: [
+      { id: 'pierce', label: 'Pierce', order: 1, match: { weapons: ['P'] }, windowMs: [-2500, 1500] },
+      { id: 'cc', label: 'CC / puxão', order: 2, match: { weapons: ['2H_HAMMER', '2H_ARCANESTAFF'] } },
+      { id: 'burst', label: 'Burst (AoE)', order: 3, match: { weapons: ['B'] } },
+    ],
+  },
+  defense: {
+    roles: [
+      {
+        id: 'oath',
+        label: 'Guardiões do Juramento (escudo)',
+        match: { weapons: ['2H_DUALMACE_AVALON'] },
+        drop: { slots: ['E'] },
+        windowMs: [-1500, 1000],
+      },
+    ],
+  },
+})
+const role = (id: string) => comp.attack.roles.find((r) => r.id === id) ?? null
+const item = (base: string): Item => ({ index: 0, uniqueName: `T8_${base}`, name: base, base })
+
+const DROP = 20_000
+
+function player(name: string, friendly: boolean, roleId: string | null, loadout: number[] = [], weapon = 'X'): Player {
+  return {
+    name,
+    guid: null,
+    guild: friendly ? 'OURS' : 'THEM',
+    alliance: '',
+    equipment: [item(weapon)],
+    loadout,
+    attackRole: roleId ? role(roleId) : null,
+    defenseRole: null,
+    defenseRoles: [],
+    answers: [],
+    friendly,
+    recorder: null,
+    // watched the whole time: their skills' cooldowns are known
+    seen: Array.from({ length: 150 }, (_, i) => i * 1000 - 60_000),
+    gearLog: [],
+  }
+}
+
+const enemy = player('Foe1', false, null)
+
+/** A world with just what the drop's judgment reads. */
+function world(players: Player[], extra: Partial<World> = {}): World {
+  const all = [...players, enemy]
+  return {
+    battle: { events: [], start: 0, end: 80_000, recorders: [], own: new Map() },
+    players: new Map(all.map((p) => [p.name, p])),
+    hits: [],
+    casts: [],
+    pushes: [],
+    marks: [],
+    positions: new Map(),
+    mounts: new Map(),
+    spellsByPlayer: new Map(),
+    cooldownUpdates: new Map(),
+    boosts: new Map(),
+    squad: new Set(),
+    ...extra,
+  } as unknown as World
+}
+
+const spellCast = (p: Player, t: number, spell: number, seq = 1) =>
+  ({
+    t,
+    kind: 'spell',
+    spell,
+    seq,
+    spellInfo: gd.spell(spell),
+    casterEntity: { kind: 'player', player: p },
+    target: null,
+  }) as unknown as Cast
+const hitCast = (p: Player, target: Player, t: number, spell: number) =>
+  ({
+    t,
+    kind: 'hit',
+    spell,
+    seq: 0,
+    spellInfo: gd.spell(spell),
+    casterEntity: { kind: 'player', player: p },
+    targetEntity: { kind: 'player', player: target },
+    targetObject: 7,
+  }) as unknown as Cast
+
+const action = (p: Player, castT: number, effectT: number | null, spell: string, target: [number, number] | null = null): MajorAction =>
+  ({
+    player: p,
+    side: 'ours',
+    castT,
+    effectT,
+    spell,
+    cast: target ? { target } : null,
+    targets: new Set(effectT == null ? [] : [7]),
+    engage: false,
+  }) as unknown as MajorAction
+
+/** Our drop opening at DROP, with these uses, judged over these players. */
+function judge(w: World, actions: MajorAction[], end = DROP + 6000) {
+  const burst = { side: 'ours', start: DROP, end, actions } as unknown as Burst
+  const engagement = {
+    start: DROP,
+    end,
+    phases: [{ kind: 'attack', start: DROP, end, ours: burst, theirs: null, call: true, wave: 1 }],
+  } as unknown as Engagement
+  const [ev] = evaluateEngagement(engagement, w, gd, comp)
+  return ev?.attack as NonNullable<NonNullable<typeof ev>['attack']>
+}
+const statusOf = (a: ReturnType<typeof judge>, name: string) => a.results.find((r) => r.player.name === name)?.status
+
+// a drop that happened: the tank opens, a pierce follows
+const tank = player('Tank1', true, 'cc', [-1, -1, 1], '2H_HAMMER')
+const pierce = player('Pierce1', true, 'pierce', [-1, -1, 2], 'P')
+const opening = () => [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'), action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE')]
+
+describe('nobody is blamed for a drop they could not be in', () => {
+  it('dead and not back: "dead", not "did not use" (back with a new character: judged again)', () => {
+    const dead = player('Player1', true, 'burst', [-1, -1, 3], 'B')
+    const back = player('Player2', true, 'burst', [-1, -1, 3], 'B')
+    const death = (p: Player, t: number) => ({
+      t,
+      type: 'death',
+      victim: { kind: 'player', player: p },
+      victimName: p.name,
+      by: null,
+      byName: 'Foe1',
+    })
+    const w = world([tank, pierce, dead, back], {
+      marks: [death(dead, 5000), death(back, 5000)] as World['marks'],
+      appearances: new Map([['Player2', [12_000]]]),
+    })
+    const a = judge(w, opening())
+    expect(statusOf(a, 'Player1')).toBe('dead')
+    expect(a.results.find((r) => r.player.name === 'Player1')?.issues[0]).toBe('estava morto (morreu 15s antes)')
+    expect(statusOf(a, 'Player2')).toBe('notUsed')
+  })
+
+  it('a recorder sees itself only while recording', () => {
+    const segment: RecordingSegment = {
+      meta: {
+        format: 'ang-segment',
+        version: 1,
+        recorder: { name: 'Rec1', guid: null, objectId: 1 },
+        appVersion: 'test',
+        gameDataVersion: 'test',
+        server: 'srv',
+        cluster: '0309',
+        start: 1000,
+        end: 9000,
+        clock: { offset: 1000, samples: 1, jitter: 0 },
+        stats: { messages: 0, events: 2, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+      },
+      events: [100, 5000].map(
+        (tick) =>
+          ({
+            ts: tick + 1000,
+            tick,
+            type: 'character',
+            objectId: 5,
+            guid: null,
+            name: 'Foe1',
+            guild: 'THEM',
+            alliance: '',
+            equipment: [],
+            loadout: [],
+          }) as AlbionEvent,
+      ),
+      raw: [],
+    }
+    const w = buildWorld(mergeSegments([segment])[0] as never, gd, parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } }))
+    const rec = w.players.get('Rec1') as Player
+    expect(covered(rec, 4000, 3000)).toBe(true)
+    // the recording stopped at 5 s: at 60 s nobody saw the recorder
+    expect(covered(rec, 60_000, 3000)).toBe(false)
+  })
+
+  it('still on the mount: "mounted", not "did not use · could have made it"', () => {
+    const rider = player('Player3', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, rider], { mounts: new Map([['Player3', [{ t: 1000, mounted: true }]]]) })
+    expect(statusOf(judge(w, opening()), 'Player3')).toBe('mounted')
+  })
+
+  it('a support weapon cleansing allies in the drop is doing its job', () => {
+    const arcane = player('Player4', true, 'cc', [-1, 14, 15], '2H_ARCANESTAFF')
+    const ally = player('Player5', true, null)
+    const w = world([tank, pierce, arcane, ally], { casts: [hitCast(arcane, ally, DROP + 400, 14)] })
+    const a = judge(w, opening())
+    expect(statusOf(a, 'Player4')).toBe('support')
+    expect(a.results.find((r) => r.player.name === 'Player4')?.issues[0]).toMatch(/^fez suporte no drop: .+ em 1 aliado$/)
+  })
+
+  it('the CC job done with the W (a Heavy Mace root in the drop) counts', () => {
+    const mace = player('Player6', true, 'cc', [-1, 11, 13], '2H_HAMMER')
+    const w = world([tank, pierce, mace], { casts: [hitCast(mace, enemy, DROP + 600, 12)] })
+    const a = judge(w, opening())
+    expect(statusOf(a, 'Player6')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player6')?.issues[0]).toMatch(/^CC com .+ no drop \(não a E\)$/)
+  })
+
+  it("names the E in the loadout, never the comp role's generic skill", () => {
+    const shaped = parseComp({
+      attack: {
+        anchorRole: 'cc',
+        roles: [
+          { id: 'cc', label: 'CC', order: 1, match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'], spells: ['SHAPESHIFT'] } },
+        ],
+      },
+    })
+    const p = { ...player('Player7', true, null, [-1, -1, 15], '2H_ARCANESTAFF'), attackRole: shaped.attack.roles[0] ?? null }
+    const burst = {
+      side: 'ours',
+      start: DROP,
+      end: DROP + 6000,
+      actions: [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2')],
+    } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true }],
+    }
+    const [ev] = evaluateEngagement(engagement as never, world([tank, p]), gd, shaped)
+    const issue = ev?.attack?.results.find((r) => r.player.name === 'Player7')?.issues[0] ?? ''
+    expect(issue).toMatch(/^não usou a skill de drop \(ARCANEORB2\)/)
+  })
+})
+
+describe('what is a use of the E', () => {
+  it("a sword's Q leaves Heroic Charge: no use of the Kingmaker's E", () => {
+    const sword = player('Player8', true, 'burst', [4, -1, 6], 'B')
+    const w = world([tank, pierce, sword], {
+      spellsByPlayer: new Map([['Player8', [spellCast(sword, DROP + 300, 4), spellCast(sword, DROP + 350, 5)]]]),
+    })
+    const drop = { indices: new Set([6]), prefixes: ['MAJESTIC_SMASH'], names: ['MAJESTIC_SMASH'], any: false }
+    expect(isOwnDropCast(gd.spell(5), drop, gd)).toBe(false)
+    expect(isOwnDropCast(gd.spell(6), drop, gd)).toBe(true)
+    expect(isOwnDropCast(gd.spell(7), drop, gd)).toBe(true)
+    expect(statusOf(judge(w, opening()), 'Player8')).toBe('notUsed')
+  })
+
+  it("the bow's W (Burning Arrows) is not its E, though the game's tree links them", () => {
+    const drop = { indices: new Set([18]), prefixes: ['HELL_ARROW'], names: ['HELL_ARROW'], any: false }
+    expect(isOwnDropCast(gd.spell(17), drop, gd)).toBe(false)
+  })
+
+  it("a multi-stage skill is on its last stage's cooldown, not the 1.5 s of its first", () => {
+    const crystal = player('Player9', true, 'burst', [-1, -1, 8], 'B')
+    const w = world([crystal], { spellsByPlayer: new Map([['Player9', [spellCast(crystal, 10_000, 8)]]]) })
+    const E = { drop: { slots: ['E' as const], spells: [], any: false } }
+    expect(cooldownAt(crystal, E, 14_000, w, gd, 3000).state).toBe('cooldown')
+    // the last stage seen: its own 20 s
+    const w2 = world([crystal], {
+      spellsByPlayer: new Map([
+        ['Player9', [spellCast(crystal, 10_000, 8), spellCast(crystal, 11_000, 9), spellCast(crystal, 12_000, 10)]],
+      ]),
+    })
+    expect(cooldownAt(crystal, E, 30_000, w2, gd, 3000).state).toBe('maybe')
+    expect(cooldownAt(crystal, E, 33_000, w2, gd, 3000).state).toBe('ready')
+  })
+})
+
+describe('when the drop starts', () => {
+  it('a tank pulling alone long before the bulk does not make the bulk late', () => {
+    // 2026-12-10: the pull at 0.35 s, the other seven between 3.96 and 4.37 s: all read "late"
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
+    const group = names.map((n, i) => player(`Player${n}`, true, i % 2 ? 'pierce' : 'burst', [-1, -1, i % 2 ? 2 : 3], i % 2 ? 'P' : 'B'))
+    const second = player('PlayerH', true, 'cc', [-1, -1, 1], '2H_HAMMER')
+    const actions = [
+      action(tank, DROP, DROP + 350, 'GROUNDBREAKER2'),
+      action(second, DROP + 3700, DROP + 3960, 'GROUNDBREAKER2'),
+      ...group.map((p, i) => action(p, DROP + 3800, DROP + 4000 + i * 60, i % 2 ? 'CURSEULTIMATE' : 'FIRE_METEOR')),
+    ]
+    const a = judge(world([tank, second, ...group]), actions)
+    expect(a.results.filter((r) => r.status === 'late').map((r) => r.player.name)).toEqual([])
+    expect(a.earlyOpen?.player.name).toBe('Tank1')
+    expect(a.earlyOpen?.leadMs).toBe(3610)
+    expect(a.results.find((r) => r.player.name === 'Tank1')?.issues).toContain('abriu 3.61s antes do grosso do drop')
+  })
+
+  it('a tank opening with the group stays the anchor', () => {
+    const group = ['I', 'J', 'K'].map((n) => player(`Player${n}`, true, 'burst', [-1, -1, 3], 'B'))
+    const actions = [
+      action(tank, DROP, DROP + 350, 'GROUNDBREAKER2'),
+      ...group.map((p, i) => action(p, DROP + 500, DROP + 900 + i * 100, 'FIRE_METEOR')),
+    ]
+    const a = judge(world([tank, ...group]), actions)
+    expect(a.earlyOpen).toBeUndefined()
+    expect(a.anchor).toBe(DROP + 350)
+  })
+})
+
+describe('a miss only where a recorder could see it', () => {
+  it('aimed far from every recorder: the hit was not seen, not "used it and missed"', () => {
+    const rec = { ...player('Rec2', true, null), recorder: 0 }
+    const far = player('PlayerL', true, 'burst', [-1, -1, 3], 'B')
+    const near = player('PlayerM', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, rec, far, near], { positions: new Map([['Rec2', [{ t: DROP, position: [0, 0] }]]]) })
+    const actions = [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0]),
+      action(far, DROP + 400, null, 'FIRE_METEOR', [90, 0]),
+      action(near, DROP + 400, null, 'FIRE_METEOR', [12, 0]),
+    ]
+    const a = judge(w, actions)
+    expect(statusOf(a, 'PlayerL')).toBe('unseenHit')
+    expect(statusOf(a, 'PlayerM')).toBe('missed')
+  })
+})
+
+describe('a weapon swapped mid-fight', () => {
+  it("the old weapon's defense is not asked after the swap", () => {
+    const p: Player = {
+      ...player('PlayerN', true, null, [], '2H_DUALMACE_AVALON'),
+      defenseRoles: comp.defense.roles,
+      gearLog: [
+        { t: 0, equipment: [3] },
+        { t: 175_900, equipment: [2] },
+      ],
+    }
+    expect(armedAt(p, 100_000, comp, gd)).toBe(p)
+    const later = armedAt(p, 180_000, comp, gd)
+    expect(later.defenseRoles).toEqual([])
+    expect(later.attackRole?.id).toBe('cc')
+  })
+})
+
+describe('CC seconds', () => {
+  it('once per use on a target: the longest variant, not the sum (nor the skill and its effect twice)', () => {
+    const mace = player('PlayerO', true, null, [-1, 11, 13])
+    const count = ccHolds(gd)
+    const total = [hitCast(mace, enemy, 1000, 12), hitCast(mace, enemy, 1100, 12), hitCast(mace, enemy, 30_000, 12)]
+      .map((c) => count(c, mace)?.seconds ?? 0)
+      .reduce((a, b) => a + b, 0)
+    expect(total).toBeCloseTo(10.22)
+  })
+})
+
+describe('who downed someone', () => {
+  it('the victim named as their own killer (a guard, a bleed) and a mob are nobody of ours', () => {
+    const at = (tick: number) => ({ ts: tick + 1000, tick })
+    const events = [
+      { ...at(100), type: 'character', objectId: 5, guid: null, name: 'Player10', guild: 'OURS', alliance: '', equipment: [], loadout: [] },
+      { ...at(200), type: 'knockdown', victim: 5, by: 99, byName: '@MOB_MOB_CASTLE_BASIC_GUARD_ARCHER' },
+      {
+        ...at(300),
+        type: 'death',
+        victim: 5,
+        victimName: 'Player10',
+        victimGuild: 'OURS',
+        killer: 5,
+        killerName: 'Player10',
+        killerGuild: 'OURS',
+      },
+    ] as AlbionEvent[]
+    const segment = {
+      meta: {
+        format: 'ang-segment',
+        version: 1,
+        recorder: { name: 'Rec3', guid: null, objectId: 1 },
+        appVersion: 'test',
+        gameDataVersion: 'test',
+        server: 'srv',
+        cluster: '0309',
+        start: 1000,
+        end: 9000,
+        clock: { offset: 1000, samples: 1, jitter: 0 },
+        stats: { messages: 0, events: 3, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+      },
+      events,
+      raw: [],
+    } as RecordingSegment
+    const w = buildWorld(mergeSegments([segment])[0] as never, gd, parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } }))
+    expect(w.marks.map((m) => [m.type, m.by, m.byName])).toEqual([
+      ['knockdown', null, MOB_KILLER],
+      ['death', null, NO_PLAYER_KILLER],
+    ])
+  })
+})

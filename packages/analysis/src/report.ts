@@ -32,7 +32,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.64'
+export const ANALYSIS_VERSION = '2026-12-10.80'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -233,6 +233,8 @@ export interface AttackReport {
   }
   enemiesHit: number
   damage: number
+  /** The first CC landed alone before the bulk of the drop: who, with what, how long before (the drop is timed from the bulk). */
+  earlyOpen?: { name: string; spell: string; leadMs: number }
   players: {
     name: string
     role: string
@@ -991,6 +993,9 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
       },
       enemiesHit: attack.enemiesHit,
       damage: Math.round(attack.damage),
+      ...(attack.earlyOpen
+        ? { earlyOpen: { name: attack.earlyOpen.player.name, spell: attack.earlyOpen.spell, leadMs: Math.round(attack.earlyOpen.leadMs) } }
+        : {}),
       players: attack.results.map((r) => ({
         name: r.player.name,
         role: r.role.id,
