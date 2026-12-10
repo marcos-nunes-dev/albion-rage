@@ -8,7 +8,7 @@ import { must } from '../../../lib/db'
 import { i18n } from '../../../lib/i18n'
 import { battlePath, isUuid } from '../../../lib/links'
 import { sideOfSession, sideQuery, sidesOf } from '../../../lib/sides'
-import { publicClient } from '../../../lib/supabase'
+import { publicClient, sessionPublic } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
 
 export const dynamic = 'force-dynamic'
@@ -30,12 +30,10 @@ export default async function Sessao({
   const { lang, t } = await i18n()
   // not a session's id: not found (the database would fail on it, read as an error)
   if (!isUuid(id)) notFound()
-  const db = publicClient()
-  const s = must(
-    await db.from('sessions').select('id, caller, opener_character, opened_at').eq('id', id).maybeSingle(),
-    'Não foi possível ler a sessão',
-  )
+  // when it was sent, never who sent it (session_public)
+  const s = await sessionPublic(id)
   if (!s) notFound()
+  const db = publicClient()
   const links = must(
     await db
       .from('battle_sessions')
@@ -72,7 +70,7 @@ export default async function Sessao({
       <div className="head">
         <div>
           <p className="eyebrow">{fmtDate(s.opened_at, lang)}</p>
-          <h1>{t('Luta enviada por {name}', { name: s.caller ?? s.opener_character })}</h1>
+          <h1>{t('Luta enviada')}</h1>
           {battles.length ? (
             <ul className="session-battles">
               {battles.map((b) => (

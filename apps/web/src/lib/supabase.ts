@@ -38,6 +38,18 @@ export async function forgetPassword(sessionId: string): Promise<void> {
   ;(await cookies()).delete(cookieName(sessionId))
 }
 
+/**
+ * What the site may know of a sent fight's session (session_public): when it was opened and whether it
+ * has a password. Never who recorded it (the table is not readable by the public). null: no such session.
+ */
+export async function sessionPublic(sessionId: string): Promise<{ opened_at: string; protected: boolean } | null> {
+  if (!isUuid(sessionId)) return null
+  return must(
+    await publicClient().rpc('session_public', { p_id: sessionId }).maybeSingle<{ opened_at: string; protected: boolean }>(),
+    'Não foi possível ler a sessão',
+  )
+}
+
 /** The report files are read on the server only (stored-reports.ts), loaded when needed. */
 const storedReports = () => import('./stored-reports')
 
@@ -63,10 +75,9 @@ const versionOf = (row: ReportRow) => `${row.generated_at}|${row.analysis_versio
 const hasReport = (row: ReportRow | null): row is ReportRow => !!row && (!!row.report_stored || (!!row.generated_at && !row.error))
 
 export async function sessionAccess(sessionId: string): Promise<SessionAccess> {
-  if (!isUuid(sessionId)) return { state: 'missing' }
-  const db = publicClient()
-  const session = must(await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle(), 'Não foi possível ler a sessão')
+  const session = await sessionPublic(sessionId)
   if (!session) return { state: 'missing' }
+  const db = publicClient()
   if (!session.protected) {
     const row = must(
       await db.from('reports').select('report_stored, generated_at, analysis_version, error').eq('session_id', sessionId).maybeSingle(),

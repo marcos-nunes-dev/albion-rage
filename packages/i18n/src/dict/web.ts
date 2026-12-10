@@ -384,7 +384,7 @@ export const WEB: Record<string, string> = {
     'The server analyzes the fight right after it is sent. Refresh in a moment.',
   'Este relatório foi enviado com senha por uma versão antiga do app. Quem gravou recebeu a senha do caller.':
     'This report was sent with a password by an older version of the app. Those who recorded got the password from the caller.',
-  'Luta enviada por {name}': 'Fight sent by {name}',
+  'Luta enviada': 'Sent fight',
   'Analisando a luta: esta página se atualiza sozinha e abre a batalha quando ela estiver pronta.':
     'Analyzing the fight: this page refreshes by itself and opens the battle when it is ready.',
   'Não deu uma luta de verdade para o site: os dois lados lutando (4+ jogadores de cada) e mortes.':
