@@ -70,6 +70,18 @@ export type SessionAccess =
   | { state: 'missing' | 'locked' | 'preparing' }
   | { state: 'open'; protected: boolean; version: string; load: () => Promise<BattleReport | null> }
 
+/**
+ * A public session's report row, by its id (session_report_row): the public never reads the reports table
+ * itself, so no list of sessions comes out of it. null: none yet, or the session has a password.
+ */
+export async function sessionReportRowPublic(sessionId: string): Promise<ReportRow | null> {
+  if (!isUuid(sessionId)) return null
+  return must(
+    await publicClient().rpc('session_report_row', { p_id: sessionId }).maybeSingle<ReportRow>(),
+    'Não foi possível ler o relatório da sessão',
+  )
+}
+
 const versionOf = (row: ReportRow) => `${row.generated_at}|${row.analysis_version ?? ''}`
 /** A report there to show: in its file, or (older ones) analyzed without an error into the column. */
 const hasReport = (row: ReportRow | null): row is ReportRow => !!row && (!!row.report_stored || (!!row.generated_at && !row.error))
@@ -79,10 +91,7 @@ export async function sessionAccess(sessionId: string): Promise<SessionAccess> {
   if (!session) return { state: 'missing' }
   const db = publicClient()
   if (!session.protected) {
-    const row = must(
-      await db.from('reports').select('report_stored, generated_at, analysis_version, error').eq('session_id', sessionId).maybeSingle(),
-      'Não foi possível ler o relatório da sessão',
-    ) as ReportRow | null
+    const row = await sessionReportRowPublic(sessionId)
     if (!hasReport(row)) return { state: 'preparing' }
     const version = versionOf(row)
     return {
@@ -93,9 +102,9 @@ export async function sessionAccess(sessionId: string): Promise<SessionAccess> {
         row.report_stored
           ? (await storedReports()).sessionReportFile(sessionId, version)
           : ((must(
-              await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle(),
+              await db.rpc('session_report_json', { p_id: sessionId }),
               'Não foi possível ler o relatório da sessão',
-            )?.report as BattleReport | null) ?? null),
+            ) as BattleReport | null) ?? null),
     }
   }
   const password = await savedPassword(sessionId)

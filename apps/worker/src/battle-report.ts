@@ -7,6 +7,7 @@
 // (their data is behind a password); deleted ones too; and so do sessions whose recordings are not in the
 // fight the most accounts recorded (corroboration.ts).
 
+import { createHash } from 'node:crypto'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
@@ -72,9 +73,15 @@ export interface BattleSide {
   label: string
   /** Distinct accounts that recorded on this side. */
   accounts: number
+  /** Its sessions by sessionTag: battles.sides is public, session ids are not (session_battles reads them). */
   sessions: string[]
   /** Its players in its own report (a player's link opens on their side). */
   players: string[]
+}
+
+/** A session as battles.sides names it: the sha256 of its id (session_battles matches it, SQL sha256). */
+export function sessionTag(id: string): string {
+  return createHash('sha256').update(id).digest('hex')
 }
 
 type Tagged = { name: string; guild: string; alliance: string }
@@ -366,7 +373,7 @@ export async function buildBattleReport(
         key: sideKey(labels[i] as string, taken),
         label: labels[i] as string,
         accounts: accountsOf(g.items),
-        sessions: g.items.map((s) => s.id),
+        sessions: g.items.map((s) => sessionTag(s.id)),
         players: [],
       }))
       const multi = groups.length > 1

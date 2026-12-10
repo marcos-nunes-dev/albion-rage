@@ -9,12 +9,12 @@ import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { isPlayerName, lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
+import { isPlayerName, lightSegment, parseSegment, type RecordingSegment, SEGMENT_FORMAT } from '@ang/albion'
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fillMaps, linkBattles } from './battles'
+import { fillMaps, linkBattles, purgeRejectedFiles } from './battles'
 import { compFor } from './comps'
 import { isTransient } from './errors'
 import { io, tracked } from './ops'
@@ -427,17 +427,37 @@ export async function readRows(db: SupabaseClient, gd: GameData, rows: Recording
   const read = await mapLimit(rows, DOWNLOADS_AT_ONCE, async (row) => {
     // a row points only into its own session/user folder (the database checks it too)
     const bytes = !row.purged_at && inOwnFolder(row) ? await download(db, row.storage_path, row.uploaded_at) : null
-    const parsed = bytes ? readSegment(bytes, gd) : null
-    if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0, cost: 0 }
+    const file = bytes ? readSegmentFile(bytes, gd) : null
+    const parsed = file?.read ?? null
+    // garbage (never a recording, whatever the worker): its file goes at once (below)
+    if (!parsed) return { row, segment: null, refused: !!file?.garbage, rejected: 0, units: new Set<string>(), events: 0, cost: 0 }
     const events = parsed.segment.events.length
     const units = coverageUnits(parsed.segment)
     // its events, or its size when its events are few and fat (what the memory really holds)
     const cost = Math.max(events, Math.ceil(parsed.bytes / BYTES_PER_EVENT))
     budgetLeft -= cost
     // past the budget, files are held light from here on (the whole ones so far are lightened below)
-    return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events, cost }
+    return {
+      row,
+      segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment),
+      refused: false,
+      rejected: parsed.rejected,
+      units,
+      events,
+      cost,
+    }
   })
   io.events += read.reduce((n, r) => n + r.events, 0)
+  // a garbage file never goes into a report: it is removed now, not kept 7 days against the storage
+  // budget (best effort: the analysis goes on without it either way)
+  const refused = read.filter((r) => r.refused).map((r) => r.row)
+  if (refused.length) {
+    try {
+      await purgeRejectedFiles(db, refused)
+    } catch (error) {
+      console.warn(`arquivos recusados não removidos: ${(error as Error).message}`)
+    }
+  }
   if (budgetLeft < 0) {
     io.overBudget++
     for (const r of read) if (r.segment) r.segment = lighten(r.segment)
@@ -572,21 +592,57 @@ export function lineStats(bytes: Buffer): { lines: number; longest: number } {
 }
 
 /** A file's bytes as a re-validated segment (and its text size); null when it is not a readable recording. */
-export function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number; bytes: number } | null {
+export function readSegment(bytes: Buffer, gd: GameData): SegmentRead | null {
+  return readSegmentFile(bytes, gd).read
+}
+
+export interface SegmentRead {
+  segment: RecordingSegment
+  rejected: number
+  bytes: number
+}
+
+/**
+ * readSegment, saying also whether a refused file is garbage: never a recording whatever the worker's
+ * version (not gzip or a segment, inflating or with lines past any real recording, an impossible time).
+ * Garbage is removed at once (readRows). A file refused for what another worker might read (a newer segment
+ * version, events this game data does not know) is only skipped.
+ */
+export function readSegmentFile(bytes: Buffer, gd: GameData): { read: SegmentRead | null; garbage: boolean } {
+  let raw: Buffer
   try {
     // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
-    const raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes
-    if (raw.length > MAX_INFLATED_BYTES) return null
-    // and so is one with more lines than a whole analysis holds (FULL_EVENTS), counted before any line is
-    // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory; or with
-    // a line no real event comes near (one huge line is parsed into memory at once)
-    const { lines, longest } = lineStats(raw)
-    if (lines > FULL_EVENTS || longest > MAX_LINE_BYTES) return null
+    raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes
+  } catch {
+    return { read: null, garbage: true }
+  }
+  if (raw.length > MAX_INFLATED_BYTES) return { read: null, garbage: true }
+  // and so is one with more lines than a whole analysis holds (FULL_EVENTS), counted before any line is
+  // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory; or with
+  // a line no real event comes near (one huge line is parsed into memory at once)
+  const { lines, longest } = lineStats(raw)
+  if (lines > FULL_EVENTS || longest > MAX_LINE_BYTES) return { read: null, garbage: true }
+  if (!segmentHeader(raw)) return { read: null, garbage: true }
+  try {
     const parsed = parseSegment(raw.toString('utf8'), gd)
     cleanMeta(parsed.segment.meta)
-    return { ...parsed, bytes: raw.length }
+    return { read: { ...parsed, bytes: raw.length }, garbage: false }
   } catch {
-    return null
+    return { read: null, garbage: false }
+  }
+}
+
+/** The first line is a segment's header (any version) with a possible time span. */
+function segmentHeader(raw: Buffer): boolean {
+  const end = raw.indexOf(0x0a)
+  try {
+    const head = JSON.parse(raw.subarray(0, end < 0 ? raw.length : end).toString('utf8')) as { meta?: Record<string, unknown> } | null
+    const meta = head?.meta
+    if (meta?.format !== SEGMENT_FORMAT) return false
+    const { start, end: to } = meta as { start: unknown; end: unknown }
+    return typeof start === 'number' && typeof to === 'number' && Number.isFinite(start) && Number.isFinite(to) && to >= start
+  } catch {
+    return false
   }
 }
 

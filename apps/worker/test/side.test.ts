@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupBySide, sameSide, sideKey, sideLabel, uniqueLabels } from '../src/battle-report'
+import { groupBySide, sameSide, sessionTag, sideKey, sideLabel, uniqueLabels } from '../src/battle-report'
 
 describe('groupBySide', () => {
   it('joins sessions of the same alliance (even through a guild they share) and keeps the enemy apart', () => {
@@ -44,5 +44,13 @@ describe('sameSide', () => {
     expect(sameSide(players('Ana', 'Beto', 'Caio'), new Set(['ana']))).toBe(false)
     // nothing known of it: not merged
     expect(sameSide([], new Set(['ana']))).toBe(false)
+  })
+})
+
+describe('a side names its sessions without their ids', () => {
+  it('the sha256 of the id, as the database matches it (session_battles)', () => {
+    const id = '6f1c2a9e-1b2c-4d3e-8f4a-5b6c7d8e9f00'
+    // encode(sha256(convert_to(id, 'UTF8')), 'hex') in Postgres
+    expect(sessionTag(id)).toBe('ef1531ce29343f30b50c49f4ebf18bc00f49067cc970a0e3c7d304386d1438f1')
   })
 })

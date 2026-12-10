@@ -7,6 +7,10 @@ export interface BattleSide {
   label: string
   /** People (accounts) who recorded on this side. */
   accounts: number
+  /**
+   * Its sessions, by the sha256 of their id (older rows: the id): the site never lists session ids. A
+   * session's page gets its side from the database (session_battles).
+   */
   sessions: string[]
   /** Its players, as its own report has them. */
   players: string[]
@@ -35,12 +39,6 @@ export function sideOfPlayer(sides: BattleSide[], name: string): BattleSide | nu
   if (sides.length < 2) return null
   const lower = name.toLowerCase()
   return sides.find((s) => (s.players ?? []).some((p) => p.toLowerCase() === lower)) ?? null
-}
-
-/** The side a session recorded for (who arrives from their session lands on their side). */
-export function sideOfSession(sides: BattleSide[], sessionId: string): BattleSide | null {
-  if (sides.length < 2) return null
-  return sides.find((s) => s.sessions.includes(sessionId)) ?? null
 }
 
 /** The ?lado=… a link to this side carries (nothing for the default side). */

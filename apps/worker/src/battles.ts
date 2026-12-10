@@ -519,6 +519,28 @@ export async function purgeRecordings(db: SupabaseClient, batch = 100): Promise<
 }
 
 /**
+ * Removes at once the files the analysis refused (not a recording, past the size or line limits): they
+ * never go into a report, and kept RETAIN_MS they would hold the storage budget (recording_upload_quota_ok
+ * counts the files kept). The row stays, marked purged_at; a file written again after the row's upload
+ * that was read is a new file and stays (recording_mark_rejected). How many went.
+ */
+export async function purgeRejectedFiles(
+  db: SupabaseClient,
+  rows: { storage_path: string; session_id: string; user_id: string; uploaded_at: string }[],
+): Promise<number> {
+  const paths: string[] = []
+  for (const r of rows.filter(inOwnFolder)) {
+    const { data, error } = await db.rpc('recording_mark_rejected', { p_path: r.storage_path, p_uploaded_at: r.uploaded_at })
+    if (error) throw new Error(error.message)
+    if (data === true) paths.push(r.storage_path)
+  }
+  if (!paths.length) return 0
+  const { error: removeError } = await db.storage.from('recordings').remove(paths)
+  if (removeError) throw new Error(removeError.message)
+  return paths.length
+}
+
+/**
  * Removes the files of the recordings bucket that no recording row points at (uploaded without one, or
  * left behind by a purge), an hour after their last write (recording_orphan_files): the purge above walks
  * the rows, so such files stayed for good. How many went.

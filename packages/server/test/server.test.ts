@@ -92,6 +92,53 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     await expect(send(users.caller, { from: to, to: from })).rejects.toThrow(/janela/)
   })
 
+  it('what a client writes has a size: names, callers, recording rows, the comp config is not kept', async () => {
+    await expect(
+      openPastSession(users.caller.db, {
+        character: 'x'.repeat(65),
+        guild: '',
+        comp: 'c',
+        compConfig: null,
+        dropSlot: null,
+        dropKey: null,
+        from,
+        to,
+      }),
+    ).rejects.toThrow(/inválidos/)
+    const { id } = await openPastSession(users.caller.db, {
+      character: `Caller${run}`,
+      guild: 'SLICED',
+      comp: 'ZvZ genérica',
+      compConfig: { name: 'ZvZ genérica', big: 'x'.repeat(1000) },
+      dropSlot: 'E',
+      dropKey: null,
+      from,
+      to,
+    })
+    expect((await admin.from('sessions').select('comp_config, created_at').eq('id', id).single()).data).toEqual({
+      comp_config: null,
+      created_at: expect.any(String),
+    })
+    const many = Array.from({ length: 400 }, (_, i) => ({ name: `Player${i}${'x'.repeat(30)}`, dropSlot: 'E' as const, dropKey: null }))
+    await expect(updateRoles(users.caller.db, id, { callers: many })).rejects.toThrow(/grandes demais/)
+    const meta = { pad: 'x'.repeat(5000) }
+    await expect(
+      uploadRecording(users.caller.db, {
+        userId: users.caller.id,
+        character: 'X',
+        guild: 'SLICED',
+        sessionId: id,
+        fileName: 'big-meta.ndjson.gz',
+        bytes: new TextEncoder().encode('x'),
+        server: 'srv',
+        cluster: '0309',
+        start: from + 60_000,
+        end: to - 60_000,
+        meta,
+      }),
+    ).rejects.toBeInstanceOf(ServerError)
+  })
+
   it('who called is set by whoever sent the fight, nobody else', async () => {
     const { id } = await send()
     await updateRoles(users.caller.db, id, { callers: [{ name: `Caller${run}`, dropSlot: 'E', dropKey: null }] })
@@ -154,7 +201,12 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
   it('sent fights are public, without signing in; the comp config and the code are not', async () => {
     const { id } = await send()
     await admin.from('reports').upsert({ session_id: id, report: { ok: 1 }, generated_at: new Date().toISOString() })
-    expect((await anon.from('reports').select('report').eq('session_id', id).single()).data?.report).toEqual({ ok: 1 })
+    // read by its id only: the reports table and the session ids are not listable
+    expect((await anon.rpc('session_report_json', { p_id: id })).data).toEqual({ ok: 1 })
+    expect((await anon.rpc('session_report_row', { p_id: id }).single()).data).toMatchObject({ generated_at: expect.any(String) })
+    expect((await anon.from('reports').select('session_id')).error).not.toBeNull()
+    expect((await anon.from('battle_sessions').select('session_id')).error).not.toBeNull()
+    expect((await anon.from('sessions').select('id')).error).not.toBeNull()
     expect((await anon.from('sessions').select('comp_config').eq('id', id)).error).not.toBeNull()
     // who sent it is never readable: the site reads the session through session_public
     expect((await anon.from('sessions').select('opener_character').eq('id', id)).error).not.toBeNull()
@@ -194,7 +246,8 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect((await users.member.db.rpc('join_session', { p_code: code, p_character: 'M', p_password: 'guilda123' })).data).toBe(id)
 
     await admin.from('reports').upsert({ session_id: id, report: { ok: true }, generated_at: new Date().toISOString() })
-    expect((await anon.from('reports').select('report').eq('session_id', id)).data).toEqual([])
+    expect((await anon.rpc('session_report_json', { p_id: id })).data).toBeNull()
+    expect((await anon.rpc('session_report_row', { p_id: id })).data).toEqual([])
     expect(await unlock(id, 'errada')).toMatchObject({ ok: false })
     expect(await unlock(id, 'guilda123')).toMatchObject({ ok: true, report: { ok: true }, can_delete: false })
     expect(await unlock(id, 'caller456')).toMatchObject({ ok: true, can_delete: true })
