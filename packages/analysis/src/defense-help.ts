@@ -5,7 +5,7 @@
 import type { GameData } from '@ang/game-data'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
-import { between, consumableFamily, effectiveHeal, inFamily, loadoutRoot } from './util'
+import { between, consumableFamily, effectiveHeal, inFamily, loadoutRoot, lowerBound } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -61,6 +61,26 @@ const ally = (e: Hit['causerEntity']): Player | null => (e?.kind === 'player' &&
  * `victims`: our players the engage hit or dropped. Help counts only on them: two healers topping
  * each other up during an engage on someone else did not help hold it.
  */
+/**
+ * A helper's casts of one skill's family, in time order, kept per world: every help of an engage asked
+ * for them again, filtering all the helper's casts (55% of a 213-player fight's analysis, 2026-12-10).
+ */
+const familyUses = new WeakMap<World, Map<string, Cast[]>>()
+function usesOf(world: World, helper: Player, spell: string): Cast[] {
+  let byKey = familyUses.get(world)
+  if (!byKey) {
+    byKey = new Map()
+    familyUses.set(world, byKey)
+  }
+  const key = `${helper.name}|${spell}`
+  let list = byKey.get(key)
+  if (!list) {
+    list = (world.spellsByPlayer.get(helper.name) ?? []).filter((c) => c.spellInfo && inFamily(c.spellInfo.name, spell))
+    byKey.set(key, list)
+  }
+  return list
+}
+
 export function defenseHelp(
   burst: Burst,
   world: World,
@@ -112,10 +132,13 @@ export function defenseHelp(
     // the help is when it landed: the latest cast of that skill before it is this very use (a heal
     // that pulses lands seconds after its cast), the previous use is one well before it (a skill casts
     // children at the same instant)
-    const uses = (world.spellsByPlayer.get(helper.name) ?? []).filter((c) => c.t <= t && c.spellInfo && inFamily(c.spellInfo.name, spell))
-    const own = uses.at(-1)
+    const all = usesOf(world, helper, spell)
+    const end = lowerBound(all, t + 1, (c) => c.t)
+    const own = all[end - 1]
     if (!own) return null
-    const previous = uses.findLast((c) => c.t < own.t - THIS_USE_MS)
+    let i = end - 2
+    while (i >= 0 && (all[i] as Cast).t >= own.t - THIS_USE_MS) i--
+    const previous = i >= 0 ? all[i] : undefined
     // they used it, so it was ready by then at the latest (cooldown reductions make the estimate long)
     return previous ? Math.min(previous.t + recast, own.t) : null
   }
@@ -170,8 +193,8 @@ export function defenseHelp(
     }
   }
   // skills applied on another ally (CastHit on a friendly target): cleanses, runes, shields, buffs
-  for (const c of world.casts as Cast[]) {
-    if (c.t < from || c.t > until || c.kind !== 'hit' || !c.spellInfo) continue
+  for (const c of between(world.casts as Cast[], from, until)) {
+    if (c.kind !== 'hit' || !c.spellInfo) continue
     const caster = ally(c.casterEntity)
     const target = ally(c.targetEntity)
     if (!caster || !target || caster === target || !victims.has(target.name)) continue
@@ -193,9 +216,9 @@ export function defenseHelp(
   // effects of an ally's ground area that showed up on another ally (Guard Rune, Judicator's field…):
   // the game sends no CastHit for them, only the effect on the ally, so the source is the ally's cast of
   // that effect's skill shortly before, the nearest one to where the ally stood
-  for (const g of world.gains ?? []) {
-    // a preventive area (a Guard Rune before the dive lands) counts from a little before the engage
-    if (g.t < burst.start - PREVENTIVE_MS || g.t > until || !g.target.friendly || !victims.has(g.target.name)) continue
+  // a preventive area (a Guard Rune before the dive lands) counts from a little before the engage
+  for (const g of between(world.gains ?? [], burst.start - PREVENTIVE_MS, until)) {
+    if (!g.target.friendly || !victims.has(g.target.name)) continue
     const name = g.spell.name
     if (name.startsWith('PASSIVE_') || consumableFamily(name)) continue
     const recent = between(world.casts, g.t - AREA_SOURCE_MS, g.t).filter(

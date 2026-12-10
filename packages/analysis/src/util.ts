@@ -11,7 +11,8 @@ export const namedAfter = (spell: string, root: string): boolean =>
 const TREE_DEPTH = 4
 /** The game data's tree of which spell sets off which (useSpellTree), and the answers so far. */
 let parentsOf: ((spell: string) => string[]) | null = null
-const descends = new Map<string, boolean>()
+/** By root, then by spell: no key string built per call (inFamily runs millions of times in a big fight). */
+const descends = new Map<string, Map<string, boolean>>()
 
 /**
  * The game's tree for inFamily, from the game data in use (buildWorld sets it: one game data at a time).
@@ -31,11 +32,15 @@ export function useSpellTree(gd: Pick<GameData, 'spellParents'>): void {
 export function inFamily(spell: string, root: string): boolean {
   if (namedAfter(spell, root)) return true
   if (!parentsOf) return false
-  const key = `${spell}|${root}`
-  let known = descends.get(key)
+  let byRoot = descends.get(root)
+  if (!byRoot) {
+    byRoot = new Map()
+    descends.set(root, byRoot)
+  }
+  let known = byRoot.get(spell)
   if (known == null) {
     known = upTree(spell.split('#')[0] as string, root, TREE_DEPTH, new Set())
-    descends.set(key, known)
+    byRoot.set(spell, known)
   }
   return known
 }
