@@ -1389,7 +1389,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
   // fight read "hit 0 of the 24 kills", 2026-12-04)
   if (b.seenShare != null && b.seenShare < SEEN_BARELY) {
-    for (const note of notes) if (note.tone === 'warn') note.tone = 'info'
+    for (const note of notes) if (note.tone === 'warn' || note.tone === 'bad') note.tone = 'info'
     notes.unshift({
       tone: 'info',
       text: `Visto em só ${Math.round(b.seenShare * 100)}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,

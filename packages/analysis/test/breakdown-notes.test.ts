@@ -82,6 +82,17 @@ describe('a death', () => {
     expect(texts(all.slow, 'bad')[0]).toContain('caiu de 70% de vida em 8 s')
   })
 
+  // a player barely seen: what happened before the death is unknown, so it is a fact, not a fault
+  it('is never a fault for a player barely seen', () => {
+    const all = {
+      me: bd({ seenShare: 0.3, dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }] }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'bad')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.includes('caiu de 70% de vida em 8 s'))).toBe(true)
+  })
+
   it('among the first of ours, early in the fight, is a positioning question', () => {
     const all = {
       first: bd({ dead: [[20, 300]], deaths: [{ t: 20, ready: [] }] }),
