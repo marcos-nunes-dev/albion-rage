@@ -81,6 +81,39 @@ function usesOf(world: World, helper: Player, spell: string): Cast[] {
   return list
 }
 
+/**
+ * Our players' area and spell casts (what can put an effect on an ally with no CastHit), per world: by the skill
+ * cast, and for each effect seen on an ally the casts of its family (the effect is the skill or one of its
+ * children), in the fight's order. Each effect asked for every cast of the 12 s before it, and an inFamily
+ * check on each (35% of a big fight's analysis, 2026-12-10): now the family is found once per effect and the
+ * window by binary search. Only allies' casts: an enemy's never gives an ally an effect we count.
+ */
+const areaCasts = new WeakMap<World, { byName: Map<string, number[]>; family: Map<string, Cast[]> }>()
+function familyCasts(world: World, effect: string): Cast[] {
+  let w = areaCasts.get(world)
+  if (!w) {
+    const byName = new Map<string, number[]>()
+    world.casts.forEach((c, i) => {
+      if ((c.kind !== 'spell' && c.kind !== 'area') || c.spellInfo == null || !ally(c.casterEntity)) return
+      const list = byName.get(c.spellInfo.name)
+      if (list) list.push(i)
+      else byName.set(c.spellInfo.name, [i])
+    })
+    w = { byName, family: new Map() }
+    areaCasts.set(world, w)
+  }
+  let list = w.family.get(effect)
+  if (!list) {
+    const at: number[] = []
+    for (const [name, indexes] of w.byName) if (inFamily(effect, name)) for (const i of indexes) at.push(i)
+    // the fight's own order (time, then as the casts came)
+    at.sort((a, b) => a - b)
+    list = at.map((i) => world.casts[i] as Cast)
+    w.family.set(effect, list)
+  }
+  return list
+}
+
 export function defenseHelp(
   burst: Burst,
   world: World,
@@ -221,13 +254,8 @@ export function defenseHelp(
     if (!g.target.friendly || !victims.has(g.target.name)) continue
     const name = g.spell.name
     if (name.startsWith('PASSIVE_') || consumableFamily(name)) continue
-    const recent = between(world.casts, g.t - AREA_SOURCE_MS, g.t).filter(
-      (c) =>
-        (c.kind === 'spell' || c.kind === 'area') &&
-        c.spellInfo != null &&
-        // the effect is the skill itself (Arcane Protection on one ally) or one of its children (Guard Rune's)
-        inFamily(name, c.spellInfo.name),
-    )
+    // our casts of the effect's skill (itself, like Arcane Protection on one ally, or a parent, like Guard Rune's)
+    const recent = between(familyCasts(world, name), g.t - AREA_SOURCE_MS, g.t)
     // the ally's own skill gave it (their cleanse potion, their own rune): nobody helped them
     if (recent.some((c) => ally(c.casterEntity) === g.target)) continue
     // a skill of another ally that helps allies by the game's data (not two allies drinking the same potion)
