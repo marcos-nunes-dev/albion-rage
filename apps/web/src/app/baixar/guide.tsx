@@ -105,16 +105,26 @@ const STEPS: Step[] = [
   },
   {
     title: 'Configs',
-    shot: { src: '/guia/configs.jpg', w: 1440, h: 1296, alt: 'Configurações: pasta das gravações, por quanto tempo guardar e este PC' },
+    shot: {
+      src: '/guia/configs.jpg',
+      w: 1440,
+      h: 1776,
+      alt: 'Configurações: pasta das gravações, espaço em disco, iniciar com o Windows',
+    },
     body: (
       <>
         <p>
-          Em <b>Configs</b>, no menu à esquerda, você escolhe a pasta das gravações e por quanto tempo guardar (7 dias por padrão; o que
-          ainda não subiu nunca é apagado).
+          Em <b>Configs</b>, no menu à esquerda, você escolhe a pasta das gravações e vê quanto espaço o app ocupa: as lutas, a captura
+          bruta, o que espera envio e o download de atualização.
         </p>
         <p>
-          <b>Limpar tudo</b> apaga as gravações deste PC na hora. A gravação em andamento fica e, se algo enviado ainda não subiu, ele
-          pergunta antes.
+          Você decide por quanto tempo guardar as gravações (7 dias por padrão) e a captura bruta (1 dia; ela é só para investigar um
+          problema e ocupa a maior parte do espaço), e um limite de espaço (3 GB). Passando do limite, o app apaga primeiro o mais antigo. O
+          que ainda não subiu nunca é apagado.
+        </p>
+        <p>
+          <b>Iniciar com o Windows</b> (ligado por padrão) abre o app junto com o PC, direto na bandeja e gravando. <b>Limpar tudo</b> apaga
+          as gravações deste PC na hora; se algo enviado ainda não subiu, ele pergunta antes.
         </p>
       </>
     ),
@@ -232,16 +242,26 @@ const STEPS_EN: Step[] = [
   },
   {
     title: 'Settings',
-    shot: { src: '/guia/en/configs.jpg', w: 1440, h: 1296, alt: 'Settings: recordings folder, how long to keep them and this PC' },
+    shot: {
+      src: '/guia/en/configs.jpg',
+      w: 1440,
+      h: 1700,
+      alt: 'Settings: recordings folder, disk space, start with Windows',
+    },
     body: (
       <>
         <p>
-          In <b>Settings</b>, in the menu on the left, you pick the recordings folder and how long to keep them (7 days by default; what has
-          not gone up yet is never deleted).
+          In <b>Settings</b>, in the menu on the left, you pick the recordings folder and see how much space the app takes: the fights, the
+          raw capture, what waits to upload and the update download.
         </p>
         <p>
-          <b>Clear everything</b> deletes this PC's recordings right away. The recording in progress stays and, if something you sent has
-          not gone up yet, it asks first.
+          You decide how long to keep the recordings (7 days by default) and the raw capture (1 day; it is only for looking into a problem
+          and takes most of the space), and a space limit (3 GB). Past the limit, the app deletes the oldest first. What has not gone up yet
+          is never deleted.
+        </p>
+        <p>
+          <b>Start with Windows</b> (on by default) opens the app with the PC, straight to the tray and recording. <b>Clear all</b> deletes
+          this PC's recordings right away; if something you sent has not gone up yet, it asks first.
         </p>
       </>
     ),

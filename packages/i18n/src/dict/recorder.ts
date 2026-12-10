@@ -335,7 +335,7 @@ export const RECORDER: Record<string, string> = {
   'Com menos de 7 dias, uma luta pode sumir antes de você enviar (o servidor aceita até 7 dias).':
     'With less than 7 days, a fight may be gone before you send it (the server takes fights up to 7 days old).',
   '"Limpar tudo" apaga as gravações deste PC na hora (a gravação em andamento fica). Se algo enviado ainda não subiu para o servidor, ele pergunta antes.':
-    '"Clear everything" deletes this PC\'s recordings right away (the recording in progress stays). If something you sent has not reached the server yet, it asks first.',
+    '"Clear all" deletes this PC\'s recordings right away (the recording in progress stays). If something you sent has not reached the server yet, it asks first.',
   'Este PC': 'This PC',
   'Iniciar com o Windows': 'Start with Windows',
   'Abrir o {app} ao ligar o PC': 'Open {app} when the PC starts',
