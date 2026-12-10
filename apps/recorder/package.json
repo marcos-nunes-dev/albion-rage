@@ -41,6 +41,7 @@
     },
     "files": [
       "dist/main.mjs",
+      "dist/scan-worker.mjs",
       "dist/preload.cjs",
       "dist/renderer/**",
       "package.json"

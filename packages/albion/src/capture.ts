@@ -5,7 +5,7 @@ import type { GameData } from '@ang/game-data'
 import { ALBION_UDP_PORTS, type PacketMeta, PhotonParser, type PhotonStats, readAlbionUdp, type UdpDatagram } from '@ang/protocol'
 import { AlbionDecoder, type DecodedMessage, type Direction, type PhotonMessage } from './decode'
 import type { AlbionEvent } from './events'
-import { type RecordingSegment, SegmentBuilder } from './segment'
+import { type RecordingSegment, SegmentBuilder, type SegmentBuilderOptions } from './segment'
 
 export interface CaptureOptions {
   appVersion?: string
@@ -13,6 +13,8 @@ export interface CaptureOptions {
   onMessage?(message: DecodedMessage): void
   /** Keep the raw game messages in the segments (default true; see SegmentBuilderOptions). */
   keepRaw?: boolean
+  /** Long maps closed in pieces, and the map being recorded followed event by event (SegmentBuilderOptions). */
+  segments?: Pick<SegmentBuilderOptions, 'piece' | 'onEvent' | 'onMapEnd'>
 }
 
 export class CaptureSession {
@@ -26,7 +28,7 @@ export class CaptureSession {
     private readonly options: CaptureOptions = {},
   ) {
     this.decoder = new AlbionDecoder(gd)
-    this.builder = new SegmentBuilder(gd, options.appVersion ?? 'dev', { keepRaw: options.keepRaw ?? true })
+    this.builder = new SegmentBuilder(gd, options.appVersion ?? 'dev', { ...options.segments, keepRaw: options.keepRaw ?? true })
     const handle = (direction: Direction) => (message: PhotonMessage, meta: PacketMeta) => this.onPhoton(direction, message, meta)
     this.parser = new PhotonParser({ onEvent: handle('event'), onRequest: handle('request'), onResponse: handle('response') })
   }
