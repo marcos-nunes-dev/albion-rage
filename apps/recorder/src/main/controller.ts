@@ -443,6 +443,7 @@ export class AppController {
         this.gameCheckedAt = now
         this.gameRunning = await isGameRunning()
       }
+      this.recorder.flushJournal()
       // over half the room left under the space limit since the last clean
       if (this.overLimit()) this.clean()
       // the map being recorded, now and then, outside fights

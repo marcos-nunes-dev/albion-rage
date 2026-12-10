@@ -16,6 +16,12 @@ import { type PendingUpload, readPending, writePending } from './uploads'
 
 /** The capture journal is flushed to disk at least this often (what a crash or power cut may lose). */
 const JOURNAL_FLUSH_MS = 30_000
+/**
+ * Bytes waiting in the journal's gzip stream (a disk stalled, an antivirus scanning the file): past this,
+ * the journal skips the capture's bytes until it catches up, instead of growing in memory. The journal is
+ * for debugging; the fights never depend on it.
+ */
+const JOURNAL_MAX_PENDING = 32 * 1024 * 1024
 const DAY_MS = 86_400_000
 
 /** A time's UTC day: the day folders' names. */
@@ -127,6 +133,15 @@ export class Recorder {
     return open
   }
 
+  /** The journal's tail on disk when the game went quiet (the controller's heartbeat calls it). */
+  flushJournal(): void {
+    const j = this.journal
+    if (j && this.now() - j.flushedAt >= JOURNAL_FLUSH_MS) {
+      j.flushedAt = this.now()
+      j.gzip.flush()
+    }
+  }
+
   /** Keep the capture journal or not (Configs); turned off, the open one is closed now. */
   setRawCapture(on: boolean): void {
     this.rawCapture = on
@@ -139,6 +154,8 @@ export class Recorder {
     this.journalDone = true
     this.closed = true
     await this.closeJournal()
+    // a journal closed at the day's turn may still be finishing: the run ends with it on disk
+    await Promise.all(this.closing)
     return files
   }
 
@@ -194,7 +211,7 @@ export class Recorder {
       this.o.onRotate?.()
     }
     const j = this.journal ?? this.openJournal(now)
-    if (!j) return
+    if (!j || j.gzip.writableLength > JOURNAL_MAX_PENDING) return
     j.gzip.write(bytes)
     if (now - j.flushedAt >= JOURNAL_FLUSH_MS) {
       j.flushedAt = now
@@ -231,11 +248,14 @@ export class Recorder {
     }
   }
 
+  /** Journals still being closed (their gzip's end written). */
+  private readonly closing = new Set<Promise<void>>()
+
   private closeJournal(): Promise<void> {
     const j = this.journal
     this.journal = null
     if (!j) return Promise.resolve()
-    return new Promise<void>((resolve) => {
+    const done = new Promise<void>((resolve) => {
       const done = () => {
         this.writtenBytes += j.file.bytesWritten
         resolve()
@@ -244,6 +264,9 @@ export class Recorder {
       j.file.once('error', done)
       j.gzip.end()
     })
+    this.closing.add(done)
+    void done.then(() => this.closing.delete(done))
+    return done
   }
 }
 
