@@ -6,6 +6,7 @@ import type { BattleReport, BattleSummary } from '@ang/analysis'
 import { MIN_ACTIVE_S, SEEN_PARTIAL, UNSEEN_WEAPON } from '@ang/analysis'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { echartsSource } from '../src/echarts'
 import { SCALED } from '../src/sim/zvz-scaled'
 import { expectFairToTheUnseen, expectOneScore, readSide, scaledSegments } from './scaled'
 
@@ -95,7 +96,7 @@ describe('both sides recorded: a report from each side', () => {
 
   it('every reading renders, names its side and links to the other', () => {
     for (const r of reports) expectRenders(r)
-    const html = renderReport(reports[1] as BattleReport, [], { share: { base: '/batalhas/x' } })
+    const html = renderReport(reports[1] as BattleReport, [], { echartsSource: echartsSource(), share: { base: '/batalhas/x' } })
     expect(html).toContain('class="sides-bar"')
     expect(html).toContain('href="?lado=guild1"')
     expect(renderReportMarkdown(reports[1] as BattleReport)).toContain(`**Ponto de vista: ${SCALED.theirs}.**`)

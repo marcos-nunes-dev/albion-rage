@@ -7,6 +7,7 @@ import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, parse
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
 import { attackStatusOf, renderReport, statusOf } from '@ang/report'
+import { echartsSource } from '../echarts'
 import { type InputSource, loadInput } from '../inputs'
 import { DEFAULT_COMP, GAME_DATA_DIR } from '../paths'
 
@@ -48,7 +49,7 @@ export function analyzeFiles(
   const jsonFile = join(outDir, `${base}.report.json`)
   const htmlFile = join(outDir, `${base}.html`)
   writeFileSync(jsonFile, JSON.stringify(analysis.report, null, 1))
-  writeFileSync(htmlFile, renderReport(analysis.report, sources))
+  writeFileSync(htmlFile, renderReport(analysis.report, sources, { echartsSource: echartsSource() }))
   return { ...analysis, sources, comp, jsonFile, htmlFile }
 }
 

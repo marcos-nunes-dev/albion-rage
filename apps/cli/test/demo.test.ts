@@ -13,6 +13,7 @@ import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { renderReport, renderReportMarkdown } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
+import { echartsSource } from '../src/echarts'
 import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
 
 // End to end on the synthetic two-recorder fight (see src/sim/zvz-fight.ts for the planted mistakes).
@@ -237,7 +238,9 @@ describe('the report for an AI', () => {
     a.earlyOpen = { name: 'Golemzin', spell: a.sequence?.[0]?.spell ?? 'X', leadMs: 2400 }
     expect(renderReportMarkdown(report)).toMatch(/^- Golemzin abriu com .+ 2,4 s antes do grosso do drop/m)
     expect(renderReportMarkdown(report, { lang: 'en' })).toMatch(/^- Golemzin opened with .+ 2\.4 s before the bulk of the drop/m)
-    expect(renderReport(report)).toMatch(/<b>Golemzin<\/b> abriu com .+ 2,4 s antes do grosso do drop/)
+    expect(renderReport(report, [], { echartsSource: echartsSource() })).toMatch(
+      /<b>Golemzin<\/b> abriu com .+ 2,4 s antes do grosso do drop/,
+    )
   })
 
   it("has what the player's page shows: every job, how much they were seen, their loot, what they cleansed", () => {
@@ -377,6 +380,7 @@ describe('the report for an AI', () => {
       },
       [],
       {
+        echartsSource: echartsSource(),
         share: { base: '/batalhas/x', ai: 'https://site/batalhas/x/ia' },
       },
     )
@@ -402,7 +406,7 @@ describe('one side’s reading, when several sides recorded', () => {
   const share = { base: '/batalhas/x', ai: 'https://site/batalhas/x/ia' }
 
   it('names the side wherever "we" would mislead, and switches to the other side', () => {
-    const html = renderReport(as('sliced', 'SLICED'), [], { share })
+    const html = renderReport(as('sliced', 'SLICED'), [], { echartsSource: echartsSource(), share })
     expect(html).toContain('class="sides-bar"')
     expect(html).toContain('ponto de vista de <b>SLICED</b>')
     expect(html).toContain('href="?lado=rivais"')
@@ -414,7 +418,7 @@ describe('one side’s reading, when several sides recorded', () => {
   })
 
   it('without a site, says whose it is but links nowhere', () => {
-    const html = renderReport(as('rivais', 'RIVAIS <b>'), [], {})
+    const html = renderReport(as('rivais', 'RIVAIS <b>'), [], { echartsSource: echartsSource() })
     expect(html).toContain('class="sides-bar"')
     expect(html).not.toContain('?lado=')
   })
@@ -423,7 +427,7 @@ describe('one side’s reading, when several sides recorded', () => {
     const html = renderReport(
       { ...result.report, perspective: { key: 'sliced', label: 'SLICED', sides: [sides[0] as (typeof sides)[0]] } },
       [],
-      { share },
+      { echartsSource: echartsSource(), share },
     )
     expect(html).not.toContain('class="sides-bar"')
     expect(html).toMatch(/team-label"><i class="side-dot"><\/i>Nós · /)

@@ -51,6 +51,9 @@ importers:
       '@ang/report':
         specifier: workspace:*
         version: link:../../packages/report
+      echarts:
+        specifier: ^6.1.0
+        version: 6.1.0
     devDependencies:
       '@types/jsdom':
         specifier: ^30.0.0
