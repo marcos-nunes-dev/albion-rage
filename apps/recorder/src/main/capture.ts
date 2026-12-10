@@ -16,6 +16,8 @@ export interface HelperEvents {
 
 const RESTART_MS = 5000
 const RESTART_MAX_MS = 5 * 60_000
+/** Without Npcap, the helper is tried again this rarely (the checkup retries at once when it sees Npcap). */
+const NPCAP_RECHECK_MS = 10 * 60_000
 /** The helper's exit code when Npcap is missing or not allowed (record.py). */
 export const NO_NPCAP_EXIT = 2
 
@@ -67,10 +69,12 @@ export class CaptureHelper {
     child.on('exit', (code) => {
       this.child = null
       if (this.stopped) return
-      // no Npcap: nothing changes by starting again; the checkup calls retry() once it sees Npcap
+      // no Npcap: starting again changes nothing until it is installed; the checkup calls retry() once it sees
+      // Npcap, and a rare retry covers a player who installs it without opening the checkup
       if (code === NO_NPCAP_EXIT) {
         this.waitingNpcap = true
         this.fail('Npcap não encontrado ou sem permissão.')
+        this.timer = setTimeout(() => this.retry(), NPCAP_RECHECK_MS)
         return
       }
       this.events.onState('error', { error: `A captura parou (código ${code}). Reiniciando…` })
@@ -82,6 +86,7 @@ export class CaptureHelper {
   /** Starts the helper again if it stopped for want of Npcap (the checkup found Npcap installed). */
   retry(): void {
     if (!this.waitingNpcap || this.child || this.stopped) return
+    if (this.timer) clearTimeout(this.timer)
     this.waitingNpcap = false
     this.failures = 0
     this.start()
