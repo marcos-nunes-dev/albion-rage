@@ -21,7 +21,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
-import { ccHolds } from './metrics'
+import { ccHolds, type PlayerMetrics } from './metrics'
 import {
   deadSpans,
   intersect,
@@ -358,11 +358,12 @@ export function playerBreakdowns(
   gd: GameData,
   coverageMs: number,
   evaluated: PhaseEvaluation[] = [],
+  metrics: Map<string, PlayerMetrics> | null = null,
 ): Record<string, PlayerBreakdown> {
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
   if (!fight.length) return out
-  const context = { fight, pressure: pressureOf(world, fight), evaluated, coverageMs }
+  const context = { fight, pressure: pressureOf(world, fight), evaluated, coverageMs, metrics }
   for (const p of world.players.values()) {
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
@@ -420,6 +421,8 @@ interface Context {
   pressure: Span[]
   evaluated: PhaseEvaluation[]
   coverageMs: number
+  /** The players' numbers (metrics.ts): the stay's totals come from there, one sum for every surface. */
+  metrics?: Map<string, PlayerMetrics> | null
 }
 
 /**
@@ -487,6 +490,34 @@ export function inFightOf(
   const visible = intersect(alive, sightSpans(world, p, alive, coverageMs))
   const near = merge(involved.map((t): Span => [t - NEAR_MS, t + NEAR_MS]))
   return { actions, dead, alive, visible, near, active: intersect(visible, near) }
+}
+
+/**
+ * The stay's totals: the players' numbers (metrics.ts, the table's and the report's) when given, so the
+ * player's page and the table never sum the same thing twice their own way; the breakdown's own sums
+ * (the same definitions, per slot) otherwise. Self-healing and casts are the breakdown's own.
+ */
+function totalsOf(own: PlayerBreakdown['totals'], m: PlayerMetrics | undefined): PlayerBreakdown['totals'] {
+  const round = { ...own, selfHealing: Math.round(own.selfHealing) }
+  if (!m)
+    return {
+      ...round,
+      damage: Math.round(own.damage),
+      healing: Math.round(own.healing),
+      overheal: Math.round(own.overheal),
+      taken: Math.round(own.taken),
+      ccS: Math.round(own.ccS * 10) / 10,
+    }
+  return {
+    ...round,
+    damage: Math.round(m.damageToPlayers),
+    healing: Math.round(m.healing),
+    overheal: Math.round(m.overhealing),
+    taken: Math.round(m.damageFromOpponents),
+    ccS: Math.round(m.ccTotalSeconds * 10) / 10,
+    potions: m.potions,
+    deaths: m.deaths,
+  }
 }
 
 /** The game's silver amounts are in ten-thousandths of a silver (1,826,550 = 182 silver). */
@@ -980,15 +1011,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     other: { hits: other.hits, damage: Math.round(other.damage), healing: Math.round(other.healing) },
     series: [...series.values()].sort((a, b) => (a[0] as number) - (b[0] as number)).map((r) => r.map(Math.round)),
     sliceSeconds: SLICE_MS / 1000,
-    totals: {
-      ...totals,
-      damage: Math.round(totals.damage),
-      healing: Math.round(totals.healing),
-      overheal: Math.round(totals.overheal),
-      selfHealing: Math.round(totals.selfHealing),
-      taken: Math.round(totals.taken),
-      ccS: Math.round(totals.ccS * 10) / 10,
-    },
+    totals: totalsOf(totals, ctx.metrics?.get(p.name)),
     drops,
     engages,
     healedEngages,

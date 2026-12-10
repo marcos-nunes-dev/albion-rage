@@ -1,7 +1,16 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, fightWindows, markHitsUnseen, mergeSegments, type PlayerBreakdown, parseComp, playerBreakdowns } from '../src'
+import {
+  buildWorld,
+  computeMetrics,
+  fightWindows,
+  markHitsUnseen,
+  mergeSegments,
+  type PlayerBreakdown,
+  parseComp,
+  playerBreakdowns,
+} from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -99,6 +108,17 @@ describe('a player over the fight', () => {
     extra.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
     const b = playerBreakdowns(world(extra), gd, 3000).Rec as PlayerBreakdown
     expect(b.totals.taken).toBe(181 * 50)
+  })
+
+  // one sum: the player's page totals are the table's (metrics.ts), the breakdown's own sums agree with them
+  it("takes the stay's totals from the players' numbers", () => {
+    const w2 = world(events)
+    const metrics = computeMetrics(w2, gd, 3000)
+    const own = playerBreakdowns(w2, gd, 3000).Rec as PlayerBreakdown
+    const read = playerBreakdowns(w2, gd, 3000, [], metrics).Rec as PlayerBreakdown
+    const m = metrics.get('Rec')
+    expect(read.totals).toMatchObject({ damage: m?.damageToPlayers, healing: m?.healing, taken: m?.damageFromOpponents, deaths: m?.deaths })
+    expect(own.totals).toMatchObject({ damage: read.totals.damage, healing: read.totals.healing, taken: read.totals.taken })
   })
 
   it('never counts a healing skill as idle while nobody needs healing', () => {
