@@ -1,0 +1,462 @@
+// Their engage (defense/trade): did our defensive roles react inside their window, together, from where; who
+// was in danger, who stopped it, and how everyone hit came through.
+
+import type { Vec2 } from '@ang/albion'
+import type { GameData } from '@ang/game-data'
+import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
+import { cooldownAt } from '../cooldown'
+import { defenseHelp } from '../defense-help'
+import { protectsTeam } from '../defense-scope'
+import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from '../enemy-attack'
+import type { Burst } from '../phases'
+import { dropReach } from '../reach'
+import { between, consumableUse, inFamily, loadoutRoot } from '../util'
+
+import { weaponRole } from '../weapon-roles'
+import { armedAt, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
+import { fmtMs, whyAbsent } from './common'
+import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
+import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
+
+/** An enemy engage that struck this share of the judged group caught the whole group. */
+const GROUP_CAUGHT = 0.25
+
+/**
+ * `nextEnemyStart`: the next enemy engage; deaths and potions from then on belong to it. `judged`: whose
+ * reactions are graded (the call's group); survival and who stopped the engage count everyone present.
+ */
+/**
+ * An ally the engage hit and took under this share of their health was in danger: the engage was real and
+ * the defensives were due (they are timed to the engage, not to a low health). Above it for everyone hit,
+ * the engage was a poke.
+ */
+const DANGER_HP = 0.7
+
+/**
+ * Did any of the allies the engage hit (`struck`) drop under DANGER_HP between from and to? Calm only when
+ * their health was seen (hits on them with the health after): without it nothing tells the engage was harmless.
+ */
+function inDanger(world: World, from: number, to: number, struck: Set<string>): boolean {
+  let seen = false
+  for (const h of between(world.hits, from, to)) {
+    if (h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly || h.newHealth == null) continue
+    if (!struck.has(h.targetEntity.player.name)) continue
+    const m = h.max
+    if (!m) continue
+    seen = true
+    if (h.newHealth / m < DANGER_HP) return true
+  }
+  return !seen
+}
+
+export function evaluateDefense(
+  burst: Burst,
+  present: Player[],
+  judged: Player[],
+  world: World,
+  gd: GameData,
+  comp: Comp,
+  nextEnemyStart: number | null,
+): DefenseEvaluation {
+  const coverage = comp.detection.coverageWindowSeconds * 1000
+  const start = burst.start
+  // one period for everything this engage did to us (damage, deaths, potions, the enemy's side):
+  // from just before it to a few seconds after, cut where the next enemy engage starts
+  // ...and the next engage's period starts ENGAGE_BEFORE_MS before it: stop there, so no second counts twice
+  // (never before the engage itself: two engages starting together still get their own seconds)
+  const until = Math.max(
+    burst.start,
+    Math.min(burst.end + ENGAGE_AFTER_MS, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS),
+  )
+  const attack = enemyAttack(burst, world, gd, until)
+  const where = engagePoints(attack, world, burst.start, until)
+  const results: DefenseResult[] = []
+  // who this engage struck: the allies its skills hit, and its dead
+  const struck = new Set([...attack.sequence.flatMap((e) => e.victims), ...attack.deaths.map((d) => d.name)])
+  // an engage on a few of the group (one flank of a big fight): someone whose position nobody saw may have
+  // been far from it; one that caught a good part of the group caught everyone near it
+  const local = judged.length > 0 && judged.filter((p) => struck.has(p.name)).length < judged.length * GROUP_CAUGHT
+  // was anyone in danger? someone fell, or an ally dropped under DANGER_HP: else holding the defensive for the
+  // next engage was right (a Holy Intervention burnt on a poke is missing on the real dive)
+  const danger = attack.deaths.length > 0 || inDanger(world, start - ENGAGE_BEFORE_MS, until, struck)
+
+  // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
+  // and is timed from it (null: it held nobody, there was nothing to clean)
+  const ccAt =
+    between(world.casts, start - ENGAGE_BEFORE_MS, until).find(
+      (c) =>
+        c.kind === 'hit' &&
+        c.spellInfo != null &&
+        c.casterEntity?.kind === 'player' &&
+        !c.casterEntity.player.friendly &&
+        c.targetEntity?.kind === 'player' &&
+        c.targetEntity.player.friendly &&
+        gd.spellEffects(c.spellInfo.name).cc.length > 0,
+    )?.t ?? null
+
+  for (const fighter of judged) {
+    // as armed at the engage: after a weapon swap, the old weapon's defenses are not asked for
+    const p = armedAt(fighter, start, comp, gd)
+    for (const role of p.defenseRoles) {
+      // a cleanse is expected only when the engage held allies, and from when it did: with nobody under
+      // CC there was nothing to clean
+      if (role.answersCc && ccAt == null) continue
+      const anchor = role.answersCc ? (ccAt as number) : start
+      const drop = dropSpells(p, role, gd)
+      // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
+      // from those the engage struck, never as help for the others
+      const skill = drop.prefixes[0]
+      const personal = skill != null && !protectsTeam(skill)
+      if (personal && !struck.has(p.name)) continue
+      const [from, to] = role.windowMs
+      const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
+        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
+      )
+      const cast = candidates.find((c) => c.t >= anchor + from && c.t <= anchor + to) ?? candidates[0]
+      if (!cast) {
+        // too far from where the engage landed: no one could ask them to react
+        const away = distanceTo(where, trackAt(positions(world).get(p.name), anchor, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+        const reach = defenseReach(role, drop.prefixes, gd)
+        if (away != null && away > reach) {
+          results.push({
+            player: fighter,
+            role,
+            status: 'far',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [
+              `estava a ${Math.ceil(away)} m do engage (alcance ~${reach} m): não tinha como ajudar${arrivedLate(p, drop, anchor + to, until, world, gd, anchor)}`,
+            ],
+            cooldown: null,
+          })
+          continue
+        }
+        if (away == null && local && !struck.has(p.name)) {
+          results.push({
+            player: fighter,
+            role,
+            status: 'uncovered',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: ['posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto'],
+            cooldown: null,
+          })
+          continue
+        }
+        const absent = whyAbsent(p, role, anchor, coverage, world, gd)
+        const { cooldown, issue } = absent
+        const status: DefenseStatus = absent.status === 'notUsed' && !danger ? 'calm' : absent.status
+        if (status === 'calm') {
+          results.push({
+            player: fighter,
+            role,
+            status,
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [
+              `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
+            ],
+            cooldown,
+          })
+          continue
+        }
+        results.push({
+          player: fighter,
+          role,
+          status,
+          castT: null,
+          offsetMs: null,
+          spell: null,
+          issues: [
+            status === 'notUsed'
+              ? `${personal ? 'foi atingido e não se protegeu' : 'não reagiu ao engage inimigo'} · ${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+              : issue,
+          ],
+          cooldown,
+        })
+        continue
+      }
+      const offset = cast.t - anchor
+      // cast before the window but still on when the engage landed, covering a good part of it (a Guard
+      // Rune or a Demon Armor up on the way in): it held the engage, not early
+      const stillOn = offset < from && offset + role.activeMs >= STILL_ON_MS
+      const status: DefenseStatus = offset < from && !stillOn ? 'early' : offset > to ? 'late' : 'ok'
+      const issues =
+        status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
+      results.push({
+        player: fighter,
+        role,
+        status,
+        castT: cast.t,
+        offsetMs: offset,
+        spell: cast.spellInfo?.name ?? null,
+        issues,
+        cooldown: null,
+      })
+    }
+  }
+
+  const groups = comp.defense.roles.map((role) => {
+    const times = results
+      .filter((r) => r.role.id === role.id && r.status === 'ok')
+      .map((r) => r.castT as number)
+      .sort((x, y) => x - y)
+    let together = times.length ? 1 : 0
+    for (let i = 0; i < times.length; i++) {
+      let j = i
+      while (j + 1 < times.length && (times[j + 1] as number) - (times[i] as number) <= role.togetherMs) j++
+      together = Math.max(together, j - i + 1)
+    }
+    return { role: role.id, label: role.label, required: role.minTogether, together, ok: together >= role.minTogether }
+  })
+
+  const hitOurs = new Set<string>()
+  let damageTaken = 0
+  for (const h of between(world.hits, start - ENGAGE_BEFORE_MS, until)) {
+    if (h.change >= 0) continue
+    if (
+      h.targetEntity?.kind === 'player' &&
+      h.targetEntity.player.friendly &&
+      h.causerEntity?.kind === 'player' &&
+      !h.causerEntity.player.friendly
+    ) {
+      hitOurs.add(h.targetEntity.player.name)
+      damageTaken += -h.change
+    }
+  }
+
+  const lived = survival(burst, present, world, comp, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
+  const deaths = new Map(lived.flatMap((s) => (s.died && s.fall ? [[s.player.name, s.fall.t] as const] : [])))
+  const victims = new Set(lived.filter((s) => s.hit).map((s) => s.player.name))
+  return {
+    enemyStart: start,
+    enemies: burst.actions.map((x) => ({ name: x.player.name, guild: x.player.guild, spell: x.spell, t: x.castT })),
+    ourPlayersHit: hitOurs.size,
+    damageTaken,
+    results,
+    groups,
+    survival: lived,
+    help: defenseHelp(burst, world, gd, until, deaths, victims),
+    stoppers: engageStoppers(burst, attack, present, world, gd, coverage),
+    attack,
+  }
+}
+
+/** A defense cast before its window still holds the engage when it stays on this long into it. */
+const STILL_ON_MS = 1500
+
+/** An engage's effects on us: from this long before it starts… */
+const ENGAGE_BEFORE_MS = 1000
+/** …to this long after it ends (unless the next enemy engage starts first). */
+const ENGAGE_AFTER_MS = 6000
+
+/** A defensive role's reach when neither the comp nor the game data gives one. */
+const DEFENSE_REACH_METERS = 15
+/** Over a skill's own reach: a few steps the player could have taken to get it there. */
+const DEFENSE_STEP_METERS = 5
+
+/**
+ * How far from the engage a defense could still help: the comp's, else its skill's cast range plus its area
+ * from the game data (a cowl's Purification 4 m around its user, a Guard Rune 14 m away and 5 m wide) and a
+ * few steps.
+ */
+function defenseReach(role: DefenseRole, spells: string[], gd: GameData): number {
+  if (role.reachMeters != null) return role.reachMeters
+  // only a skill whose area the data knows: without it, how far it covers is unknown
+  const known = spells.filter((s) => gd.spellArea(s) != null)
+  if (!known.length) return DEFENSE_REACH_METERS
+  return Math.round(Math.max(...known.map((s) => (gd.spellReach(s)?.range ?? 0) + (gd.spellArea(s) ?? 0))) + DEFENSE_STEP_METERS)
+}
+
+/**
+ * Where the engage landed on us: the aim of the enemy skills that hurt us, where our hit players
+ * were seen (around the hit) and where our dead died.
+ */
+function engagePoints(attack: EnemyAttack, world: World, from: number, until: number): Vec2[] {
+  const points: Vec2[] = []
+  for (const e of attack.sequence) if (e.damage > 0 && e.aim) points.push(e.aim)
+  for (const d of attack.deaths) if (d.position && !d.approx) points.push(d.position)
+  const track = positions(world)
+  for (const h of between(world.hits, from, until)) {
+    if (h.change >= 0 || h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
+    const at = trackAt(track.get(h.targetEntity.player.name), h.t, 1500, 1500)
+    if (at) points.push(at)
+  }
+  return points
+}
+
+/** A far defender who came and used the skill later in the engage: say when (the reaction came, late). */
+function arrivedLate(
+  p: Player,
+  drop: ReturnType<typeof dropSpells>,
+  after: number,
+  until: number,
+  world: World,
+  gd: GameData,
+  start: number,
+): string {
+  const later = (world.spellsByPlayer.get(p.name) ?? []).find(
+    (c) => c.t > after && c.t <= until && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+  )
+  return later
+    ? ` · chegou e usou ${later.spellInfo ? gd.spellLabel(later.spellInfo.name) : 'a skill'} aos +${((later.t - start) / 1000).toFixed(1)}s`
+    : ''
+}
+
+/** An E used this long after the stop window was saved for our answer to the engage (the counter-drop), not missed. */
+const HELD_FOR_COUNTER_MS = 5000
+
+/** CC on the engage's casters this long after it opened stops it (or its follow-up). */
+const STOP_WINDOW_MS = 3000
+
+/**
+ * Who stopped the enemy engage: our players whose crowd control (stun, knockback, pull, silence…)
+ * landed on the enemies opening it, while it opened. And who could have: players whose E applies
+ * crowd control, ready (cooldown), with the engage within its reach (skill range + area + 2 s on foot
+ * + boots), who did not use it.
+ */
+function engageStoppers(
+  burst: Burst,
+  attack: EnemyAttack,
+  present: Player[],
+  world: World,
+  gd: GameData,
+  coverage: number,
+): EngageStoppers {
+  const from = burst.start - 1000
+  const to = burst.start + STOP_WINDOW_MS
+  const engagers = new Set(attack.sequence.filter((e) => e.t <= to).map((e) => e.player.name))
+  const cc = (name: string) => gd.spellEffects(name).cc.length > 0
+  const did = new Map<string, { player: Player; spell: string; t: number; enemies: Set<string> }>()
+  // a CC lands under a child spell (CHARGE_ROOT_EFFECT): name it by the caster's skill
+  const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
+  const mark = (caster: Player, cast: string, t: number, enemy: string) => {
+    const spell = rootOf(caster, cast)
+    const key = `${caster.name}|${spell}`
+    const entry = did.get(key) ?? { player: caster, spell, t, enemies: new Set<string>() }
+    entry.enemies.add(enemy)
+    did.set(key, entry)
+  }
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || !c.casterEntity.player.friendly) continue
+    const target = c.targetEntity?.kind === 'player' ? c.targetEntity.player : null
+    if (target && !target.friendly && engagers.has(target.name) && cc(c.spellInfo.name))
+      mark(c.casterEntity.player, c.spellInfo.name, c.t, target.name)
+  }
+  for (const h of between(world.hits, from, to)) {
+    if (!h.spellInfo || h.causerEntity?.kind !== 'player' || !h.causerEntity.player.friendly) continue
+    const target = h.targetEntity?.kind === 'player' ? h.targetEntity.player : null
+    if (target && !target.friendly && engagers.has(target.name) && cc(h.spellInfo.name))
+      mark(h.causerEntity.player, h.spellInfo.name, h.t, target.name)
+  }
+  const doers = new Set([...did.values()].map((d) => d.player.name))
+  // any CC of theirs on any enemy in the window (not only on the engagers: they were stopping someone)
+  const ccBy = new Set<string>()
+  for (const c of between(world.casts, from, to))
+    if (
+      c.kind === 'hit' &&
+      c.spellInfo &&
+      c.casterEntity?.kind === 'player' &&
+      c.targetEntity?.kind === 'player' &&
+      !c.targetEntity.player.friendly &&
+      cc(c.spellInfo.name)
+    )
+      ccBy.add(c.casterEntity.player.name)
+  const track = positions(world)
+  const engagerPoints = [...engagers].flatMap((name) => {
+    const at = trackAt(track.get(name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+    return at ? [at] : []
+  })
+  const E: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], any: false } }
+  const could: EngageStoppers['could'] = []
+  for (const p of present) {
+    if (doers.has(p.name)) continue
+    const spell = dropSpells(p, E, gd).prefixes[0]
+    // the front line: tank / engage weapons, or an E that opens fights (a damage bomb with a knockback is not a stop)
+    const frontLine =
+      weaponRole(p.equipment[0]?.base) === 'Tanque / engage' || (spell != null && ENGAGE_SPELLS.some((x) => inFamily(spell, x)))
+    if (!spell || !frontLine || !cc(spell)) continue
+    if (cooldownAt(p, E, burst.start, world, gd, coverage).state !== 'ready') continue
+    // out of the fight (dead, riding in) or busy with another CC on them (a Q's root, a W's silence)
+    if (deadAt(world, p, burst.start) != null || mountedAt(world, p.name, burst.start) || ccBy.has(p.name)) continue
+    // the E saved for our answer and used in it right after (the counter-drop of a counted fight): held, not missed
+    const usedIt = (world.spellsByPlayer.get(p.name) ?? []).some(
+      (c) => c.t >= from && c.t <= to + HELD_FOR_COUNTER_MS && c.spellInfo && inFamily(c.spellInfo.name, spell),
+    )
+    if (usedIt) continue
+    // the CC has to land on the enemies opening the engage: measured to where they were as it opened
+    // (unseen engagers or tank: not claimed)
+    const distance = distanceTo(engagerPoints, trackAt(positions(world).get(p.name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+    const reach = dropReach(p, E, burst.start, STOP_WINDOW_MS / 1000 - 1, world, gd, coverage).total
+    if (distance != null && distance <= reach) could.push({ player: p, spell, distance, reach })
+  }
+  return {
+    did: [...did.values()].map((d) => ({ player: d.player, spell: d.spell, t: d.t, enemies: [...d.enemies] })).sort((a, b) => a.t - b.t),
+    could: could.sort((a, b) => a.distance - b.distance),
+  }
+}
+
+const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
+
+function survival(burst: Burst, present: Player[], world: World, comp: Comp, next: number): SurvivalEntry[] {
+  const from = burst.start - 2000
+  const to = Math.min(burst.end + ENGAGE_AFTER_MS, next)
+  // Potions are drunk when the health is already low, often well after the engage: their own window.
+  const potionTo = Math.min(burst.end + comp.detection.potionWindowSeconds * 1000, next)
+  const damage = new Map<string, number>()
+  for (const h of between(world.hits, burst.start - ENGAGE_BEFORE_MS, to)) {
+    if (h.change >= 0) continue
+    if (h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
+    damage.set(h.targetEntity.player.name, (damage.get(h.targetEntity.player.name) ?? 0) - h.change)
+  }
+  // allies who went down count even when the recorder never saw them alive around the engage
+  const fallen = world.marks.flatMap((m) => {
+    if ((m.type !== 'death' && m.type !== 'knockdown') || m.t < burst.start - 1000 || m.t > to) return []
+    const p = m.victim?.kind === 'player' ? m.victim.player : world.players.get(m.victimName)
+    return p?.friendly && !present.includes(p) ? [p] : []
+  })
+  const entries: SurvivalEntry[] = []
+  for (const p of new Set([...present, ...fallen])) {
+    const fall = (type: 'knockdown' | 'death') =>
+      world.marks.find(
+        (m) =>
+          m.type === type &&
+          m.t >= burst.start - 1000 &&
+          m.t <= to &&
+          ((m.victim?.kind === 'player' && m.victim.player === p) || m.victimName === p.name),
+      )
+    const death = fall('death')
+    const actions: SurvivalEntry['actions'] = []
+    for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+      if (c.t < from || !c.spellInfo || c.spell == null) continue
+      const name = c.spellInfo.name
+      const kind = SURVIVAL_SLOTS[p.loadout.indexOf(c.spell)] ?? consumableUse(name) ?? undefined
+      if (!kind) continue
+      const end = kind === 'potion' || kind === 'food' ? Math.min(potionTo, death?.t ?? potionTo) : to
+      if (c.t > end) continue
+      actions.push({ kind, spell: name, t: c.t })
+    }
+    const knockdown = fall('knockdown')
+    const knockedDown = knockdown != null
+    const down = death ?? knockdown
+    const by = down ? (down.by?.kind === 'player' ? down.by.player.name : down.byName || null) : null
+    const hit = damage.has(p.name)
+    // a death or knockdown is a hit too, even when the damage itself was out of the recorder's view
+    if (!hit && !actions.length && !death && !knockedDown) continue
+    entries.push({
+      player: p,
+      hit: hit || death != null || knockedDown,
+      damageTaken: damage.get(p.name) ?? 0,
+      actions,
+      knockedDown,
+      died: death != null,
+      fall: down ? { t: down.t, type: down.type === 'death' ? 'death' : 'knockdown', by } : null,
+    })
+  }
+  return entries.sort((a, b) => b.damageTaken - a.damageTaken)
+}

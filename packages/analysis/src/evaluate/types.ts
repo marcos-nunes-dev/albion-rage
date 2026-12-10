@@ -1,0 +1,243 @@
+// A phase's grades: the statuses, and what the attack and the defense evaluations hold.
+
+import type { Vec2 } from '@ang/albion'
+import type { AttackRole, DefenseRole } from '../comp'
+import type { CooldownInfo } from '../cooldown'
+import type { DefenseHelp } from '../defense-help'
+import type { EnemyAttack } from '../enemy-attack'
+import type { Phase } from '../phases'
+import type { Reach } from '../reach'
+import type { Player } from '../world'
+
+/**
+ * dead: died and not back yet. mounted: still riding in. support: a support weapon that was cleansing or
+ * shielding allies in the drop instead. unseenHit: used, aimed where no recorder could see the hits.
+ */
+export type AttackStatus =
+  | 'ok'
+  | 'late'
+  | 'early'
+  | 'missed'
+  | 'notUsed'
+  | 'cooldown'
+  | 'maybeCooldown'
+  | 'down'
+  | 'dead'
+  | 'mounted'
+  | 'support'
+  | 'unseenHit'
+  | 'uncovered'
+  | 'far'
+  | 'anchor'
+/** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
+export type DefenseStatus =
+  | 'ok'
+  | 'late'
+  | 'early'
+  | 'notUsed'
+  | 'cooldown'
+  | 'maybeCooldown'
+  | 'down'
+  | 'dead'
+  | 'mounted'
+  | 'uncovered'
+  | 'far'
+  | 'calm'
+
+/** Statuses that are not the player's fault: excluded from the score (and counted as excused; tally; the page script gets the list). */
+export const NOT_GRADED: ReadonlySet<string> = new Set([
+  'anchor',
+  'uncovered',
+  'down',
+  'dead',
+  'mounted',
+  'support',
+  'unseenHit',
+  'cooldown',
+  'maybeCooldown',
+  'far',
+  'calm',
+])
+
+export interface AttackResult {
+  player: Player
+  role: AttackRole
+  status: AttackStatus
+  castT: number | null
+  effectT: number | null
+  spell: string | null
+  targets: number
+  damage: number
+  reflected: number
+  issues: string[]
+  /** Where the skill was aimed (world position), when the cast was seen. */
+  aim: Vec2 | null
+  distanceToReference: number | null
+  outlier: boolean
+  /** Angle between the aim and the reference as seen from the caster (directional skills only). */
+  directionErrorDeg: number | null
+  wrongDirection: boolean
+  /** Share of this player's targets that the anchor (or the rest of the drop) also hit. */
+  targetOverlap: number | null
+  /** For players who did not use the skill: was it ready? */
+  cooldown: CooldownInfo | null
+  /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood, Royal Jacket…). */
+  boosts: CooldownInfo['boosts']
+  /** Set when the only fault is landing before the previous group (its role id): that group may be the late one. */
+  behind: string | null
+  /** Players who did not drop: how far from the drop they were when it started, and how far they could have come. */
+  distance: number | null
+  reach: Reach | null
+}
+
+export interface AttackEvaluation {
+  anchor: number | null
+  reference: Vec2 | null
+  /** Radius (m) around the reference containing 80% of the aims. */
+  spread80: number | null
+  results: AttackResult[]
+  /** Share of graded players on time, in order and on target; null when nobody could be graded. */
+  score: number | null
+  /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluateEngagement). */
+  otherGroup?: boolean
+  /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
+  good: number
+  graded: number
+  excused: number
+  /**
+   * Enemy defensive skills (the comp's defense roles, worn by them) around our drop: burned before it
+   * (bait worked, the drop met an open target) or used as it landed (it hit a defense).
+   */
+  enemyDefenses: EnemyDefense[]
+  /** What the drop converted into within FOLLOW_UP_MS: enemies knocked down and killed (unique names). */
+  followUp: { knockdowns: number; kills: number; falls: { name: string; type: 'death' | 'knockdown'; t: number; by: string | null }[] }
+  enemiesHit: number
+  damage: number
+  /** Every big skill of ours in the drop, in the order it landed (players outside the comp too). */
+  sequence: DropUse[]
+  /** Where the enemies were when the drop landed: hit by it or not, fell after it. */
+  enemies: DropEnemy[]
+  /** Crowd control and purges on the enemies around the drop, from skills other than the drop skills. */
+  setup: DropSetup[]
+  /**
+   * Every skill each player of the drop used around it (Q, W, armor, helmet, boots, potion…), in
+   * time order: the whole combo before and after their drop skill. Per player name.
+   */
+  combos: Map<string, { spell: string; t: number }[]>
+  /**
+   * The first CC landed long before the bulk of the drop (a tank opening alone): the drop is timed from the
+   * bulk, and this says who opened and how long before it.
+   */
+  earlyOpen?: { player: Player; spell: string; leadMs: number }
+}
+
+export interface DropEnemy {
+  name: string
+  guild: string
+  position: Vec2
+  /** No position seen: placed where the skill that hit them was aimed. */
+  approx: boolean
+  /** Numbers (1-based, in `sequence`) of our uses that hit them. */
+  hitBy: number[]
+  fell: 'death' | 'knockdown' | null
+}
+
+export interface DropUse {
+  player: Player
+  spell: string
+  castT: number
+  /** First hit on an enemy; null = no hit seen. */
+  effectT: number | null
+  /** Damage of this use on enemy players (its hits within SEQUENCE_HIT_MS). */
+  damage: number
+  enemies: number
+  /** Enemy players it hit (damage or a landed effect seen). */
+  victims: string[]
+  /** Where it was aimed (ground skills), when the cast was seen. */
+  aim: Vec2 | null
+  /** Where the caster was when casting (cones and lines start there), when seen. */
+  from: Vec2 | null
+  /**
+   * Where its area was: a circle's center (at the aim, or on the caster for skills around them), the
+   * middle of a cone or a line (they start on the caster and only take their direction from the aim:
+   * the aim is the cursor). The aim when the shape or the caster's position is unknown.
+   */
+  at: Vec2 | null
+}
+
+export interface EnemyDefense {
+  name: string
+  guild: string
+  label: string
+  spell: string
+  /** Cast time - our first effect (ms): negative = before the drop landed. */
+  offsetMs: number
+  /** 'burned': used and over before the drop; 'active': up when the drop landed. */
+  timing: 'burned' | 'active'
+}
+
+export interface DefenseResult {
+  player: Player
+  role: DefenseRole
+  status: DefenseStatus
+  castT: number | null
+  /** castT - enemy burst start (ms). */
+  offsetMs: number | null
+  spell: string | null
+  issues: string[]
+  cooldown: CooldownInfo | null
+}
+
+export type SurvivalKind = 'potion' | 'armor' | 'head' | 'shoes' | 'food'
+
+/** What each ally did to survive an enemy engage (potion, armor/helmet/boots skills…). */
+export interface SurvivalEntry {
+  player: Player
+  hit: boolean
+  damageTaken: number
+  actions: { kind: SurvivalKind; spell: string; t: number }[]
+  knockedDown: boolean
+  died: boolean
+  /** When they went down (death, else knockdown) and who did it, if seen. */
+  fall: { t: number; type: 'death' | 'knockdown'; by: string | null } | null
+}
+
+export interface DefenseEvaluation {
+  enemyStart: number
+  enemies: { name: string; guild: string; spell: string; t: number }[]
+  ourPlayersHit: number
+  damageTaken: number
+  results: DefenseResult[]
+  groups: { role: string; label: string; required: number; together: number; ok: boolean }[]
+  survival: SurvivalEntry[]
+  /** Our side's help: healing and support skills on the others, and who helped each ally hit. */
+  help: DefenseHelp
+  /** The enemy's side of the engage: order, damage, what killed our dead, where. */
+  attack: EnemyAttack
+  /** Who put crowd control on the enemies opening the engage in time, and who could have (in reach, ready). */
+  stoppers: EngageStoppers
+}
+
+export interface EngageStoppers {
+  /** Our players whose CC landed on the engage's casters while it opened. */
+  did: { player: Player; spell: string; t: number; enemies: string[] }[]
+  /** Front-line players with a CC skill ready and an enemy opening the engage within reach (skill + area + on foot + boots) who did not use it. */
+  could: { player: Player; spell: string; distance: number; reach: number }[]
+}
+
+export interface PhaseEvaluation {
+  phase: Phase
+  attack: AttackEvaluation | null
+  defense: DefenseEvaluation | null
+}
+
+export interface DropSetup {
+  player: Player
+  /** The caster's skill (its loadout name). */
+  spell: string
+  /** First time it landed on an enemy. */
+  t: number
+  /** What it did: a crowd control type (stun, root, silence, knockback, pull…) or 'purge'. */
+  effect: string
+  enemies: string[]
+}
