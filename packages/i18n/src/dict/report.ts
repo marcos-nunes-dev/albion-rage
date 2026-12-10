@@ -75,8 +75,31 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
-  '## Como ler\n- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.\n- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.\n- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.\n- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.\n- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.\n- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.\n- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).\n- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).\n- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.':
-    '## How to read\n- **We / they**: we = the guilds of the side that recorded; they = the rest.\n- **Damage / healing**: damage dealt to players and effective healing (without the excess), over the whole fight.\n- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills\' nominal duration.\n- **Coverage**: share of the fight some recorder saw the player; numbers of players seen little are partial.\n- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone.\n- **A player\'s situation in a drop**: Used, Used and missed, Did not use, On cooldown, Knocked down, Out of view, Out of reach. Only "Used and missed" and "Did not use" count as mistakes; the others are not the player\'s fault.\n- **Drop accuracy**: how many of those who should release the skill released it well, among those who could (on cooldown, knocked down or out of reach don\'t count).\n- **Fight style**: with a count (synced drops, judged one by one) or without a count (brawl: pressure, focus, presence).\n- **Not here** (only on the page): positions and the map, the second-by-second numbers, the brawl matrix (who hit whom) and the full sequence of each death.',
+  '## Como ler': '## How to read',
+  '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.':
+    '- **We / they**: we = the guilds of the side that recorded; they = the rest.',
+  '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.':
+    '- **Damage / healing**: damage dealt to players and effective healing (without the excess), over the whole fight.',
+  '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.':
+    "- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills' nominal duration.",
+  '- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.':
+    '- **Coverage**: share of the fight some recorder saw the player; numbers of players seen little are partial.',
+  '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.':
+    "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.':
+    '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone.',
+  '- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.':
+    '- **A player\'s situation in a drop**: Used, Used and missed, Did not use, On cooldown, Knocked down, Out of view, Out of reach. Only "Used and missed" and "Did not use" count as mistakes; the others are not the player\'s fault.',
+  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).':
+    "- **Drop accuracy**: how many of those who should release the skill released it well, among those who could (on cooldown, knocked down or out of reach don't count).",
+  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).':
+    '- **Fight style**: with a count (synced drops, judged one by one) or without a count (brawl: pressure, focus, presence).',
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.':
+    '- **Not here** (only on the page): positions and the map, the second-by-second numbers, the brawl matrix (who hit whom) and the full sequence of each death.',
+  '- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}':
+    '- CC applied: we {a} s, they {b} s · effective purges: we {c}, they {d} · effective cleanses: we {e}, they {f}',
+  '- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f} (todos os usos)':
+    '- CC applied: we {a} s, they {b} s · purges: we {c}, they {d} · cleanses: we {e}, they {f} (every use)',
   '### Análise de cada jogador nosso ({n})': '### Each of our players ({n})',
   '### Fases ({n}), em ordem': '### Phases ({n}), in order',
   '### Guildas': '### Guilds',
@@ -89,8 +112,6 @@ export const REPORT: Record<string, string> = {
   ', por {name} ({guild})': ', by {name} ({guild})',
   '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes':
     '- Active {t} · {damage} damage · {healing} healing · {taken} taken · {cc} s of CC · {casts} skills · {potions} potions · {deaths} deaths',
-  '- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f}':
-    '- CC applied: we {a} s, they {b} s · purges: we {c}, they {d} · cleanses: we {e}, they {f}',
   '- Defesas deles: {list}': '- Their defenses: {list}',
   '- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.':
     '- Drop by another group on our side (another guild, another caller): nobody is judged on it.',

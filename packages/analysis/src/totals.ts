@@ -174,6 +174,46 @@ export function brawlPressure(
 export const pressureOf = (b: Pick<BattleSummary, 'style' | 'fight' | 'pressure'>): Pressure | null =>
   b.pressure !== undefined ? b.pressure : brawlPressure(b)
 
+/** One player's effective purges and cleanses (allies or enemies it took something off). */
+export interface CleanserCount {
+  name: string
+  friendly: boolean
+  purges: number
+  cleanses: number
+}
+
+/** The effective purges and cleanses: per side and who made them, most first. */
+export interface CleansDone {
+  ours: { purges: number; cleanses: number }
+  theirs: { purges: number; cleanses: number }
+  players: CleanserCount[]
+}
+
+/**
+ * Purges and cleanses that took something off (styles.ts cleansDone: an enemy's buff or shield, an ally's CC or
+ * debuff), as the page's overview, role duel and Brawl tab count them: each one is the players it served on. A
+ * purge that found nothing is not one. Null in a report from before they were kept (its sides count every use).
+ */
+export function cleansDoneOf(b: Pick<BattleSummary, 'style'>): CleansDone | null {
+  const B = b.style?.brawl
+  if (!B?.cleansDone) return null
+  const out: CleansDone = { ours: { purges: 0, cleanses: 0 }, theirs: { purges: 0, cleanses: 0 }, players: [] }
+  const byName = new Map<string, CleanserCount>()
+  for (const [, side, who, what, n] of B.cleansDone as [number, number, number, number, number][]) {
+    const friendly = side === 0
+    const name = (friendly ? B.allies : B.foes)[who]
+    if (!name) continue
+    const key = what === 0 ? 'purges' : 'cleanses'
+    out[friendly ? 'ours' : 'theirs'][key] += n
+    const id = `${friendly ? 'o' : 't'}|${name}`
+    const p = byName.get(id) ?? { name, friendly, purges: 0, cleanses: 0 }
+    p[key] += n
+    byName.set(id, p)
+  }
+  out.players = [...byName.values()].sort((x, y) => y.purges + y.cleanses - (x.purges + x.cleanses))
+  return out
+}
+
 /**
  * How many of ours recorded the whole fight: "N gravadores" and the warnings that hang on it. A light copy
  * (merge.ts) sees nobody else, and the other side's recorders (several sides recorded) see us from there.

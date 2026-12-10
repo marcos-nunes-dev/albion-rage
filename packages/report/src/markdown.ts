@@ -12,6 +12,7 @@ import {
   averageSeen,
   type BattleReport,
   type BattleSummary,
+  cleansDoneOf,
   dropsOf,
   type FightPart,
   fightSpanOf,
@@ -230,7 +231,7 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
       .join('\n'),
   )
   if (level > 0 || cut) out.push(partialNote(level, cut, several, options))
-  out.push(L(GLOSSARY))
+  out.push(GLOSSARY.map((line) => L(line)).join('\n'))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
@@ -257,16 +258,20 @@ function perspectiveNote(report: BattleReport): string {
   ].join('\n')
 }
 
-const GLOSSARY = `## Como ler
-- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.
-- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.
-- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.
-- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.
-- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.
-- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.
-- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).
-- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).
-- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.`
+/** "## Como ler": one key per line (each translated on its own, so a line can change without the others). */
+const GLOSSARY = [
+  '## Como ler',
+  '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.',
+  '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.',
+  '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.',
+  '- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.',
+  '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.',
+  '- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.',
+  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).',
+  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).',
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.',
+]
 
 /** The gear named in a player's build, in the game's order (the weapon is in the players' table). */
 const BUILD_SLOTS = [
@@ -425,16 +430,27 @@ function renderFight(
             })
           : ''
       })(),
-      b.sides
-        ? L('- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f}', {
-            a: n(b.sides.ours.cc),
-            b: n(b.sides.theirs.cc),
-            c: b.sides.ours.purges,
-            d: b.sides.theirs.purges,
-            e: b.sides.ours.cleanses,
-            f: b.sides.theirs.cleanses,
-          })
-        : '',
+      (() => {
+        if (!b.sides) return ''
+        // the effective ones, as the page counts them (analysis totals.ts); every use in a report from before them
+        const done = cleansDoneOf(b)
+        const cc = { a: n(b.sides.ours.cc), b: n(b.sides.theirs.cc) }
+        return done
+          ? L('- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}', {
+              ...cc,
+              c: done.ours.purges,
+              d: done.theirs.purges,
+              e: done.ours.cleanses,
+              f: done.theirs.cleanses,
+            })
+          : L('- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f} (todos os usos)', {
+              ...cc,
+              c: b.sides.ours.purges,
+              d: b.sides.theirs.purges,
+              e: b.sides.ours.cleanses,
+              f: b.sides.theirs.cleanses,
+            })
+      })(),
       b.style
         ? L('- Estilo detectado: {style}{weak} — {reasons}', {
             style: L(b.style.detected === 'count' ? 'com contagem' : b.style.detected === 'brawl' ? 'sem contagem (brawl)' : 'misto'),
