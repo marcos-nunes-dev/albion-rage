@@ -21,6 +21,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import type { PhaseEvaluation } from './evaluate'
+import { ccHolds } from './metrics'
 import { effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
@@ -659,11 +660,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       }
     }
   }
+  const ccHold = ccHolds(gd)
   for (const c of own.castsBy.get(p) ?? []) {
     if (c.kind !== 'hit' || !c.spellInfo) continue
     const target = asPlayer(c.targetEntity)
     if (!target || target.friendly === p.friendly) continue
-    const cc = gd.spellEffects(c.spellInfo.name).cc.reduce((n, [, seconds]) => n + seconds, 0)
+    const cc = ccHold(c, p)?.seconds ?? 0
     if (!cc) continue
     totals.ccS += cc
     const s = slotOf(c.spellInfo.name)
