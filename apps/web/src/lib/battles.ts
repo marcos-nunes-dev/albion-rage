@@ -163,6 +163,8 @@ export const battle = cache(async function battle(id: string): Promise<{
   battle: BattleRow
   check: BattleCheck
   report: { ready: boolean; error: string | null }
+  /** In the public list (listBattles' rule): the killboard's relevance and enough kills. */
+  listed: boolean
 } | null> {
   const db = publicClient()
   const b = must(
@@ -202,6 +204,7 @@ export const battle = cache(async function battle(id: string): Promise<{
     },
     check,
     report: { ready: !!b.has_report || !!b.report_stored, error: (b.report_error as string | null) ?? null },
+    listed: !!b.listed && summaryOf(b.summary).kills >= MIN_LISTED_KILLS,
   }
 })
 
