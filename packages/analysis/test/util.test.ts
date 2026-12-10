@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaCenter, between, inFamily, useSpellTree } from '../src/util'
+import { areaCenter, between, inFamily, isHealthPotion, useSpellTree } from '../src/util'
 
 describe('spell families', () => {
   it('children are named with _ or #', () => {
@@ -57,6 +57,17 @@ describe('defenses that protect the group', () => {
     ]
     expect(group.map(protectsTeam)).toEqual(group.map(() => true))
     expect(['CASTBUBBLE', 'IMMUNEAREA', 'LIFESAVIOR'].map(protectsTeam)).toEqual([false, false, false])
+  })
+})
+
+describe('a potion for low health', () => {
+  // "Poção pronta e não tomou" was said of players carrying a Cleanse or Resistance potion (2026-12-10 audit)
+  it('is one that gives health back', () => {
+    expect(isHealthPotion('POTION_HEAL_P6')).toBe(true)
+    expect(isHealthPotion('POTION_MAXHP_P5')).toBe(true)
+    expect(isHealthPotion('POTION_CLEANSE2')).toBe(false)
+    expect(isHealthPotion('POTION_RESISTANCE')).toBe(false)
+    expect(isHealthPotion(null)).toBe(false)
   })
 })
 

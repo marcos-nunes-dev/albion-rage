@@ -34,7 +34,7 @@ import {
   subtract,
   total,
 } from './presence'
-import { effectiveHeal, inFamily } from './util'
+import { effectiveHeal, inFamily, isHealthPotion } from './util'
 import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
@@ -616,6 +616,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const lowHealth: { t: number; pct: number }[] = []
   const potionBusy = busyBySlot.get('1') ?? null
   const potions = slots.find((s) => s.key === '1')
+  // only a potion that gives health back is the answer to low health (a Cleanse potion in the slot is not)
+  const healthPotion = isHealthPotion(potions?.spell)
   for (const h of myHits) {
     const causer = asPlayer(h.causerEntity)
     const target = asPlayer(h.targetEntity)
@@ -631,6 +633,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       const max = h.max
       if (
         potions &&
+        healthPotion &&
         potionBusy &&
         max &&
         h.newHealth != null &&
