@@ -11,6 +11,8 @@ export interface CaptureOptions {
   appVersion?: string
   /** Every decoded message, including ones without a decoder (used by `ang discover`). */
   onMessage?(message: DecodedMessage): void
+  /** Keep the raw game messages in the segments (default true; see SegmentBuilderOptions). */
+  keepRaw?: boolean
 }
 
 export class CaptureSession {
@@ -24,7 +26,7 @@ export class CaptureSession {
     private readonly options: CaptureOptions = {},
   ) {
     this.decoder = new AlbionDecoder(gd)
-    this.builder = new SegmentBuilder(gd, options.appVersion ?? 'dev')
+    this.builder = new SegmentBuilder(gd, options.appVersion ?? 'dev', { keepRaw: options.keepRaw ?? true })
     const handle = (direction: Direction) => (message: PhotonMessage, meta: PacketMeta) => this.onPhoton(direction, message, meta)
     this.parser = new PhotonParser({ onEvent: handle('event'), onRequest: handle('request'), onResponse: handle('response') })
   }
@@ -46,6 +48,16 @@ export class CaptureSession {
 
   get anomalies(): Record<string, number> {
     return this.decoder.anomalies
+  }
+
+  /** Maps finished and not drained yet (SegmentBuilder.drain). */
+  get finishedMaps(): number {
+    return this.builder.finishedMaps
+  }
+
+  /** The finished maps, handed out once and let go of (SegmentBuilder.drain). */
+  drain(): RecordingSegment[] {
+    return this.builder.drain()
   }
 
   finish(): RecordingSegment[] {
