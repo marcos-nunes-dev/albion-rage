@@ -274,10 +274,6 @@ const DECODERS: Record<string, Decoder> = {
       silver: p[3] === true,
     },
   ],
-  // real (2026-12-09 capture, one trade): the invitation's p0 inviter object, p1 inviter's name, p6 trade id; the
-  // finish's p0 trade id. Sent only to the two in the trade: the recorder's own.
-  'event:InvitationPlayerTrade': (p, ts) => [{ ts, type: 'tradeInvite', tradeId: int(p[6]), partner: str(p[1]) }],
-  'event:PlayerTradeFinished': (p, ts) => [{ ts, type: 'tradeDone', tradeId: int(p[0]) }],
   // SA KnockedDownEvent.cs
   'event:KnockedDown': (p, ts) => [{ ts, type: 'knockdown', victim: int(p[0]), by: optInt(p[2]), byName: optStr(p[3]) ?? '' }],
 

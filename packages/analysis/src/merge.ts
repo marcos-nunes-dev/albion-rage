@@ -66,17 +66,7 @@ const SELF_CAST_BEFORE_MS = 200
 const SELF_CAST_AFTER_MS = 1500
 const SELF_CAST_MIN_MATCHES = 3
 
-const OWN_TYPES = new Set<AlbionEvent['type']>([
-  'selfMove',
-  'selfCast',
-  'cooldown',
-  'join',
-  'cluster',
-  'gameServer',
-  'signal',
-  'tradeInvite',
-  'tradeDone',
-])
+const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'cooldown', 'join', 'cluster', 'gameServer', 'signal'])
 
 export function mergeSegments(segments: RecordingSegment[]): Battle[] {
   return groupInstances(segments.filter((s) => s.meta.clock.offset != null)).map(mergeInstance)

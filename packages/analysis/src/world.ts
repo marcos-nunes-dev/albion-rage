@@ -129,14 +129,6 @@ export interface World {
   gains?: EffectGain[]
   /** What players took from the ground (bodies, mobs), in time order. Recordings from app 0.9.8 on. */
   loots?: Loot[]
-  /** The recorders' own finished trades, by recorder name (the game tells no one else). From app 0.9.8 on. */
-  trades?: Map<string, Trade[]>
-}
-
-export interface Trade {
-  t: number
-  /** Who the recorder traded with; null when the recorder opened it (its request names an object, not a player). */
-  partner: string | null
 }
 
 export interface Loot {
@@ -195,7 +187,6 @@ export function sliceWorld(world: World, from: number, to: number): World {
     boosts: upTo(world.boosts),
     gains: world.gains?.filter((g) => inside(g.t)),
     loots: world.loots?.filter((l) => inside(l.t)),
-    trades: world.trades && new Map([...world.trades].map(([k, list]) => [k, list.filter((x) => inside(x.t))])),
   }
 }
 
@@ -554,20 +545,6 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  // the recorders' trades: an invitation names the other player, the end says it went through
-  const trades = new Map<string, Trade[]>()
-  for (const [r, list] of battle.own) {
-    const name = battle.recorders[r]?.name
-    if (!name) continue
-    const partners = new Map<number, string>()
-    const done: Trade[] = []
-    for (const e of list) {
-      if (e.type === 'tradeInvite') partners.set(e.tradeId, e.partner)
-      else if (e.type === 'tradeDone') done.push({ t: e.t, partner: partners.get(e.tradeId) ?? null })
-    }
-    if (done.length) trades.set(name, done)
-  }
-
   const spellsByPlayer = new Map<string, Cast[]>()
   for (const c of casts) {
     if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player') continue
@@ -590,23 +567,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  return {
-    battle,
-    players,
-    hits,
-    casts,
-    pushes,
-    marks,
-    positions,
-    mounts,
-    spellsByPlayer,
-    cooldownUpdates,
-    boosts,
-    squad,
-    gains,
-    loots,
-    trades,
-  }
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad, gains, loots }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player, skills: Set<string>): R | null {

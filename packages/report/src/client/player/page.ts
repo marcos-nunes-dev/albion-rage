@@ -8,7 +8,7 @@
  * root) → handled }. A new block on the page is one more section.
  */
 export const PLAYER_PAGE_JS = String.raw`
-  const PB_SECTIONS = [pbSummarySection, pbTimelineSection, pbLootSection, pbTradeSection, pbSkillsSection];
+  const PB_SECTIONS = [pbSummarySection, pbTimelineSection, pbLootSection, pbSkillsSection];
 
   function breakdownButton(battle, p) {
     if (!battle.breakdowns || !battle.breakdowns[p.name]) return '';

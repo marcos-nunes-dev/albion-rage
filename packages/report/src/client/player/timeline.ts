@@ -30,8 +30,6 @@ export const PLAYER_TIMELINE_JS = String.raw`
       collect: (ctx) => (ctx.b.mountChanges || []).filter((m) => m.mounted).map((m) => ({ at: m.at, tip: '<b>' + L('Montou') + '</b> · ' + clockAt(m.at) })) },
     { id: 'dismount', label: L('desmontou'), icon: PB_ICONS.dismount, color: 'text3',
       collect: (ctx) => (ctx.b.mountChanges || []).filter((m) => !m.mounted).map((m) => ({ at: m.at, tip: '<b>' + L('Desmontou') + '</b> · ' + clockAt(m.at) })) },
-    { id: 'trade', label: L('troca com jogador'), icon: PB_ICONS.trade, color: 'good',
-      collect: (ctx) => (ctx.b.trades || []).map((x) => ({ at: x.at, tip: pbTradeLine(x) })) },
     { id: 'loot', label: L('loot'), icon: PB_ICONS.bag, color: 'warn',
       collect: (ctx) => pbLootGroups(ctx).map((g) => ({ at: g.at, tip: pbLootTip(g) })) },
   ];
@@ -53,7 +51,7 @@ export const PLAYER_TIMELINE_JS = String.raw`
       const legend = pbLegend([['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
         .map((x) => ['<i class="pb-swatch ' + x[0] + '"></i>', x[1]])
         .concat(PB_MOMENTS.filter((k) => seen.has(k.id)).map((k) => [pbIcon(k), k.label])));
-      return pbSection('timeline', L('Linha do tempo'), L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria, loot e trocas com jogadores. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.'),
+      return pbSection('timeline', L('Linha do tempo'), L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.'),
         '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + height + 'px"></div></figure>'
         + '<p class="dim small pb-tip">' + L('Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.') + '</p>',
         legend);

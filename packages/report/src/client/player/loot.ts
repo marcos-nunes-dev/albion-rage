@@ -59,22 +59,6 @@ export const PLAYER_LOOT_JS = String.raw`
     return '<span class="pb-loot-badge' + (died ? ' died' : '') + '" data-tip="' + h(text) + '" aria-label="' + h(text) + '">' + pbSvg(PB_ICONS.bag, 13) + '</span>';
   }
 
-  // one finished trade: with whom (unknown when the recorder opened it)
-  const pbTradeLine = (x) => '<b>' + L('Troca concluída') + '</b> · ' + clockAt(x.at) + '<br>'
-    + (x.partner ? L('com {name}', { name: '<b>' + h(x.partner) + '</b>' }) : L('com outro jogador (quem abriu a troca foi ele)'));
-
-  /** The recorder's trades with other players: the game tells only the two in a trade, so only for who recorded. */
-  const pbTradeSection = {
-    id: 'trades',
-    render(ctx) {
-      const list = ctx.b.trades || [];
-      if (!list.length) return '';
-      return pbSection('trades', L('Trocas'), L('Trocas concluídas com outros jogadores (a janela de troca). O jogo só avisa os dois que estão na troca, então aparecem só para quem gravou a batalha. O que foi trocado não é registrado.'),
-        '<ul class="pb-loot">' + list.map((x) => '<li class="pb-loot-row">' + pbAt(x.at) + '<span class="pb-loot-from">' + (x.partner ? L('com {name}', { name: '<b>' + h(x.partner) + '</b>' }) : L('com outro jogador')) + '</span><span class="pb-loot-items dim small">' + L('troca concluída') + '</span></li>').join('') + '</ul>',
-        '<span class="pb-meta">' + plural(list.length, L('troca'), L('trocas')) + '</span>');
-    },
-  };
-
   const pbLootSection = {
     id: 'loot',
     render(ctx) {

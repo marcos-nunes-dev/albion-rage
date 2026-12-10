@@ -87,10 +87,6 @@ export function validateEvent(e: AlbionEvent, gd: GameData): string | null {
       return check(isId(e.victim), 'victim') ?? check(e.killer == null || isId(e.killer), 'killer')
     case 'knockdown':
       return check(isId(e.victim), 'victim')
-    case 'tradeInvite':
-      return check(Number.isInteger(e.tradeId) && e.tradeId >= 0, 'tradeId') ?? check(isName(e.partner), 'partner')
-    case 'tradeDone':
-      return check(Number.isInteger(e.tradeId) && e.tradeId >= 0, 'tradeId')
     case 'loot':
       return (
         check(isName(e.looter), 'looter') ??
