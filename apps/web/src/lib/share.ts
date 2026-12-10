@@ -42,7 +42,7 @@ export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide 
   const facts = [
     zoneLabel(b.cluster, lang),
     tr('{n} jogadores', { n: fmtNumber(s.players, lang) }),
-    tr('{n} abates', { n: fmtNumber(s.kills, lang) }),
+    tr('{n} mortes na luta', { n: fmtNumber(s.kills, lang) }),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
   ]
     .filter(Boolean)
