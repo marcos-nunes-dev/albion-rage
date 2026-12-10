@@ -13,10 +13,12 @@ import {
   coverageOf,
   type DefenseReport,
   dropsOf,
+  ENGAGE_NEEDS_HEAL,
   fightSpanOf,
   GUILDS_SHOWN,
   MIN_ACTIVE_S,
   NAME_SHARE,
+  NEAR_MS,
   NO_GUILD,
   NOT_GRADED,
   type Perspective,
@@ -272,6 +274,9 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
     // the fighting time a player needs to be compared (breakdown.ts)
     minActiveS: MIN_ACTIVE_S,
+    // the player's page states these rules (breakdown.ts)
+    engageNeedsHeal: ENGAGE_NEEDS_HEAL,
+    nearS: NEAR_MS / 1000,
     // how much of the fight a player has to be seen in (presence.ts)
     seen: { barely: SEEN_BARELY, partial: SEEN_PARTIAL, well: SEEN_WELL },
     // the statuses a drop's grade leaves out (evaluate.ts tally)

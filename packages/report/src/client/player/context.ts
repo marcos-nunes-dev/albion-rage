@@ -27,6 +27,9 @@ export const PLAYER_CONTEXT_JS = String.raw`
 
   /** Fighting time a player needs for rates per minute and comparisons (breakdown.ts MIN_ACTIVE_S). */
   const MIN_ACTIVE_S = data.minActiveS || 60;
+  /** An enemy engage that hits this many of ours needs healing and support; near the action: this close (breakdown.ts). */
+  const ENGAGE_NEEDS = data.engageNeedsHeal || 3;
+  const NEAR_S = data.nearS || 12;
   /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad (presence.ts SEEN_PARTIAL). */
   const PB_PARTIAL = SEEN.partial;
 

@@ -35,7 +35,7 @@ import {
   subtract,
   total,
 } from './presence'
-import { consumableUse, effectiveHeal, inFamily, isHealthPotion, overhealShare } from './util'
+import { consumableUse, effectiveHeal, inFamily, isHealthPotion, LOW_HP, overhealShare } from './util'
 import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
@@ -66,13 +66,11 @@ const IDLE_GAP_MS = 8000
 /** In contact: dealt damage to, or took damage from, the other side this recently (a target was there). */
 const CONTACT_MS = 3000
 /** The player is in the fight this close to something of their own (a skill, a hit dealt, taken or healed). */
-const NEAR_MS = 12_000
-/** Health below this share is "low". */
-const LOW_HP = 0.3
+export const NEAR_MS = 12_000
 /** After going low, a potion this soon counts as taken. */
 const POTION_REACTION_MS = 5000
 /** An enemy engage that hits at least this many of ours needs healing. */
-const ENGAGE_NEEDS_HEAL = 3
+export const ENGAGE_NEEDS_HEAL = 3
 /** A kill counts for a player who hit the victim this shortly before it fell. */
 const ASSIST_MS = 10_000
 /** Health at or above this share is "high": a death from there in a second or two is a burst. */

@@ -10,7 +10,7 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
-import { effectiveHeal, inFamily } from './util'
+import { effectiveHeal, inFamily, LOW_HP } from './util'
 import { weaponRole } from './weapon-roles'
 import { dropSpells, type Player, type World } from './world'
 
@@ -116,7 +116,6 @@ const MIN_DEALERS = 3
 const MIN_GROUP_SHARE = 0.15
 const MIN_DAMAGE = 20_000
 /** Near kill: under this health share, with our damage on the target in the WHO_MS before. */
-const LOW_HP = 0.3
 const RECOVERED_HP = 0.6
 const WHO_MS = 10_000
 /** A low ends as saved after this long above LOW_HP (healed partly, out of the fight); a death counts within DEATH_MS of the lowest point. */

@@ -75,6 +75,9 @@ export function anyBetween(times: readonly number[], from: number, to: number): 
 /** Component-wise median: one far-off point does not drag the estimate. */
 export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0])), median(points.map((p) => p[1]))]
 
+/** Health below this share is "low": the low-health note and the Brawl tab's near kills. */
+export const LOW_HP = 0.3
+
 /**
  * A potion that gives health back when drunk (Healing, Gigantify): the one a player low on health is
  * expected to drink. A Cleanse, Resistance or Energy potion in the slot is not for that.

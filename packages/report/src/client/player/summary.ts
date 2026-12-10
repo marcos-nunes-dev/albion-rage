@@ -15,7 +15,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
         T ? T.drops || null : d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1),
         L('Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral). Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.')) : null;
       const rankTile = r ? tile(r.place + ('º<span>' + L(' de ')) + r.of + '</span>', (r.metric === 'healing' ? L('Cura') : r.metric === 'damage' ? L('Dano') : 'CC') + L(' por minuto'), (r.weapon ? L('com a mesma arma') : L('na mesma função')), r.place <= Math.ceil(r.of / 3) ? 'good' : null, null,
-        L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou 1 min ou mais, para comparar tempos parecidos.')) : null;
+        L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou {s} s ou mais, para comparar tempos parecidos.', { s: MIN_ACTIVE_S })) : null;
       const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;
       const vsTone = (mine, peer) => (!peer ? null : mine >= peer * 1.2 ? 'good' : mine < peer * 0.4 ? 'warn' : null);
       const outTile = out && out.drops >= 2
@@ -31,12 +31,12 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const stopTile = st && (st.did || st.could) ? tile(st.did + '', L('Engages parados'), st.could ? st.could + L(' com CC pronto sem usar') : L('com CC'), st.could > st.did ? 'warn' : st.did ? 'good' : null, null,
         L('Engages inimigos em que ele pôs CC (stun, silêncio, root) em quem estava entrando, a tempo de atrapalhar. "Com CC pronto sem usar": tinha a skill pronta, estava no alcance e não usou.')) : null;
       const frontTile = fr ? tile(fr.place + ('º<span>' + L(' de ')) + fr.of + '</span>', L('Linha de frente'), short(fr.perMin) + L(' de dano recebido/min'), null, null,
-        L('Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou 1 min ou mais.')) : null;
+        L('Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou {s} s ou mais.', { s: MIN_ACTIVE_S })) : null;
       const setupTile = su && su.drops >= 2 ? tile(su.drops + '', L('Drops preparados'), [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good', null,
         L('Drops em que ele pôs CC ou tirou buffs dos inimigos de 3 s antes até 2 s depois do drop, com skills que não são a de drop. Mostrado a partir de 2.')) : null;
-      const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', L('Engages com suporte'), L('que pegaram 3+ aliados'), se.helped / se.of >= 0.7 ? 'good' : 'warn',
+      const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', L('Engages com suporte'), L('que pegaram {n}+ aliados', { n: ENGAGE_NEEDS }), se.helped / se.of >= 0.7 ? 'good' : 'warn',
         cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1),
-        L('Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.')) : null;
+        L('Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.', { n: ENGAGE_NEEDS })) : null;
       const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (ctx.brief ? L('nominal') : (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal')), null,
         cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
         L('Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).'));
@@ -58,9 +58,9 @@ export const PLAYER_SUMMARY_JS = String.raw`
         ? [tile(short(t.healing), L('Cura efetiva'), perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), T ? T.overheal || null : overPct >= 40 ? 'warn' : null,
             cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1),
             L('Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).')),
-          he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', L('Engages com cura'), L('que pegaram 3+ aliados'), he.healed / he.of >= 0.8 ? 'good' : 'warn',
+          he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', L('Engages com cura'), L('que pegaram {n}+ aliados', { n: ENGAGE_NEEDS }), he.healed / he.of >= 0.8 ? 'good' : 'warn',
             cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1),
-            L('Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.')) : null, rankTile]
+            L('Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.', { n: ENGAGE_NEEDS })) : null, rankTile]
         : ptRole(b.role) === 'Dano'
           ? [tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1),
             L('Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.')), dropsTile, outTile, killTile]
@@ -72,12 +72,12 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const facts = [
         // how much of the fight a recorder saw them: below it, everything here is partial
         b.seenShare != null && b.seenShare < SEEN.well ? [L('Visto'), Math.round(b.seenShare * 100) + '%', b.seenShare < PB_PARTIAL ? 'warn' : null, '', L('Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de {p} as comparações não são julgadas.', { p: Math.round(PB_PARTIAL * 100) + '%' })] : null,
-        [L('Na luta'), secs(b.activeS), null, '', L('Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação (12 s). Todos os números desta janela usam só esse tempo.')],
+        [L('Na luta'), secs(b.activeS), null, '', L('Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação ({near} s). Todos os números desta janela usam só esse tempo.', { near: NEAR_S })],
         [L('Dano recebido'), perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true), L('Dano recebido do outro lado por minuto de luta efetiva (mobs não contam; o reflexo das armaduras deles conta).')],
         [L('Poções'), String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true), L('Poções bebidas na luta.')],
         [L('Mortes'), String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true), L('Vezes que morreu (não só derrubado).')],
         controlled >= 3 ? [L('Sob CC'), secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true), L('Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.')] : null,
-        (T ? T.away : spanSum(b.away) >= 15) ? [L('Afastado'), secs(spanSum(b.away)), 'warn', '', L('Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 20 s e 15% do tempo na luta.')] : null,
+        (T ? T.away : spanSum(b.away) >= 15) ? [L('Afastado'), secs(spanSum(b.away)), 'warn', '', L('Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 20 s e 15% do tempo na luta.', { near: NEAR_S })] : null,
       ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + (f[4] ? tip(f[4]) : '') + '</span><b>' + f[1] + '</b>' + (f[3] || '') + '</span>').join('');
       const versus = A ? ('<p class="pb-versus dim small">' + L('Comparado com a média ')) + (A.scope === 'guild' ? (L('da guild ') + '<b>') + h(A.name) + '</b>' : (L('dos ') + '<b>' + L('aliados') + '</b>' + L(' (a guild tinha poucos jogadores aqui)')))
         + L(' nesta batalha: ') + A.players + L(' jogadores') + (A.sameRole > 1 && A.sameRole !== A.players ? L('; nos números da função, os ') + A.sameRole + L(' da mesma função') : '') + '.</p>' : '';

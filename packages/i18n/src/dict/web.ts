@@ -74,8 +74,8 @@ export const WEB: Record<string, string> = {
   'Copiar {text}': 'Copy {text}',
   'copiado ✓': 'copied ✓',
   copiar: 'copy',
-  'Lutas com 4 ou mais jogadores lutando de cada lado e 5 ou mais abates. A mesma luta gravada por várias sessões vira uma batalha só. Cada uma é conferida no killboard oficial do Albion: as recentes ficam como "não confirmada" até ele mostrar a luta, o que leva horas.':
-    'Fights with 4 or more players fighting on each side and 5 or more kills. The same fight recorded by several sessions becomes a single battle. Each one is checked against Albion\'s official killboard: recent ones show as "unconfirmed" until it lists the fight, which takes hours.',
+  'Lutas com {f} ou mais jogadores lutando de cada lado e {k} ou mais mortes na luta. A mesma luta gravada por várias sessões vira uma batalha só. Cada uma é conferida no killboard oficial do Albion: as recentes ficam como "não confirmada" até ele mostrar a luta, o que leva horas.':
+    'Fights with {f} or more players fighting on each side and {k} or more deaths in the fight. The same fight recorded by several sessions becomes a single battle. Each one is checked against Albion\'s official killboard: recent ones show as "unconfirmed" until it lists the fight, which takes hours.',
   'Drops e engages achados na luta: nossos drops, contra-drops, trocas e defesas.':
     'Drops and engages found in the fight: our drops, counter-drops, trades and defenses.',
   'Relatório de ZvZ do seu grupo: drops, defesas, calls e execução da comp.':
