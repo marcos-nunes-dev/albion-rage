@@ -231,6 +231,15 @@ describe('the report for an AI', () => {
     expect(md).not.toMatch(/^- Drops: \d+ bons/m)
   })
 
+  it('says when a CC opened the drop alone, well before its bulk (timings count from the bulk)', () => {
+    const report = structuredClone(result.report)
+    const a = (report.battles[0] as BattleSummary).engagements.flatMap((e) => e.phases).find((p) => p.attack)?.attack as AttackReport
+    a.earlyOpen = { name: 'Golemzin', spell: a.sequence?.[0]?.spell ?? 'X', leadMs: 2400 }
+    expect(renderReportMarkdown(report)).toMatch(/^- Golemzin abriu com .+ 2,4 s antes do grosso do drop/m)
+    expect(renderReportMarkdown(report, { lang: 'en' })).toMatch(/^- Golemzin opened with .+ 2\.4 s before the bulk of the drop/m)
+    expect(renderReport(report)).toMatch(/<b>Golemzin<\/b> abriu com .+ 2,4 s antes do grosso do drop/)
+  })
+
   it('says whom a player is ranked against: the same weapon, else the same role', () => {
     const report = structuredClone(result.report)
     const [first, second] = Object.values((report.battles[0] as BattleSummary).breakdowns ?? {})

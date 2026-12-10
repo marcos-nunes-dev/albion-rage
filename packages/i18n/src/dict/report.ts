@@ -86,6 +86,8 @@ export const REPORT: Record<string, string> = {
     'Fight without a count (brawl): as on the page, our drops show only what they did, with no accuracy and no "Did not use" for each player; the defenses are judged.',
   '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
     '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
+  '{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.':
+    "{tank} opened with {spell} {s} s before the bulk of the drop: everyone's timing counts from the bulk.",
   '## Como ler': '## How to read',
   '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.':
     '- **We / they**: we = the guilds of the side that recorded; they = the rest.',

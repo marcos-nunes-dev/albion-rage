@@ -892,11 +892,24 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
   <div class="phase-body">
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Nosso drop')}</h3>` : ''}
     ${p.attack?.otherGroup ? `<p class="hint">${L('Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.')}</p>` : ''}
+    ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
     ${p.attack ? renderAttack(p.attack, id, players) : ''}
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Engage inimigo')}</h3>` : ''}
     ${p.defense ? renderDefense(p.defense, id, players) : ''}
   </div>
 </details>`
+}
+
+/**
+ * A CC that opened the drop alone, well before its bulk (evaluate.ts earlyOpen): said in one line, since every
+ * player's timing in the drop counts from the bulk, not from that first CC. `name` marks the player's name up.
+ */
+function earlyOpenLine(o: NonNullable<AttackReport['earlyOpen']>, name: (s: string) => string = (s) => s): string {
+  return L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', {
+    tank: name(o.name),
+    spell: spellName(o.spell),
+    s: (o.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }),
+  })
 }
 
 /** A drop of this many of ours mixes the whole zerg: the group that landed together tells the count. */

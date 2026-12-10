@@ -598,6 +598,10 @@ function renderFight(
               },
             ),
       )
+      if (a.earlyOpen)
+        lines.push(
+          `- ${L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', { tank: inline(a.earlyOpen.name), spell: spell(a.earlyOpen.spell), s: (a.earlyOpen.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }) })}`,
+        )
       if (a.enemyDefenses.length && detail.enemyDefenses)
         lines.push(
           L('- Defesas deles: {list}', {
