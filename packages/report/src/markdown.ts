@@ -15,6 +15,7 @@ import {
   cleansDoneOf,
   dropsOf,
   type FightPart,
+  fightClock,
   fightLens,
   fightSpanOf,
   NO_GUILD,
@@ -59,7 +60,8 @@ const date = (iso: string) => dateOf(iso, lang)
 
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString(LOCALE[lang]))
 const k = (v: number) => (Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : n(v))
-const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, '0')}`
+/** "3:07" from the fight's start (analysis clock.ts, the notes' and the link picture's). */
+const clock = fightClock
 /**
  * A name from the game (player, guild, alliance, a side's label, a title made of them) inside a line: one line,
  * without the characters that make Markdown structure (#, >, [ ], `, |). The game and an open app send these

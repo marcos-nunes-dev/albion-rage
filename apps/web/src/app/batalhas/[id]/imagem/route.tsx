@@ -3,7 +3,7 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import { type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
+import { fightClock, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
 import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -256,7 +256,8 @@ const short = (n: number, lang: Lang = 'pt') =>
       : n >= 1000
         ? `${(n / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}k`
         : String(Math.round(n))
-const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`
+/** "3:07" from the fight's start (analysis clock.ts, the AI document's). */
+const clock = (ms: number) => fightClock(ms / 1000)
 
 function Logo() {
   return (
