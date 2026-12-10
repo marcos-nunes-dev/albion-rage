@@ -20,5 +20,9 @@
     "@ang/protocol": "workspace:*",
     "@ang/report": "workspace:*"
   },
-  "license": "GPL-3.0-only"
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "jsdom": "^31.1.0"
+  }
 }
