@@ -81,6 +81,44 @@ less than 20k damage seen): stays counted, which is the old behavior, without th
 
 Healers and support (by weapon) are read as what they already are, in both styles.
 
+### Big fights (25+ damage players of ours)
+
+The rules above count players in a burst, and in a zerg that breaks: with 30 to 90 of ours fighting, every
+burst has 8+ of them using the E on their own cooldowns, and tight groups of 6 to 12 (10 m, 2 s) turn up by
+chance. The old rule ("twice the needed players is a drop however wide", the need capped at 4) marked every
+burst a synchronized drop: a simulated 40-a-side brawl, and all five real 170-240 player fights of 2026-12-10,
+read "90-100% of our damage came from groups dropping together".
+
+So a big fight is read by the **rhythm of each player's E**, which scales with the fight's size:
+
+- around each E use of our damage players (where it was aimed, else where the caster stood), count our other
+  E uses **in the same spot (10 m) within 2 s**, and the ones **in the same spot 2-10 s away**, scaled to the
+  same length (the chance of landing together given how many are using the E there and then);
+- a brawler uses the E when it is back: about as many land with them as around them. A group that holds the E
+  for the call lands together and leaves the spot empty around it;
+- each **weapon group** (3+ players) reads counted when its E lands together **4 times or more** what the spot's
+  rhythm explains; a weapon of one or two by the player's own rhythm (4+ uses seen); a player in a brawling
+  group whose own rhythm is 1.5 times the line still reads counted (a Damnation staff dropping with the
+  perma squad);
+- a **drop** is a tight group (4+, 10 m, 2 s) of the players read counted; the fight is counted, mixed or brawl
+  by the share of our damage done by counted players (mixed between 15% and 85%, borderline within 5 points
+  of either line).
+
+The control is taken in the same spot a few seconds apart, so a moving zerg weighs the same on both sides:
+the brawling players of the same blob stay low. Measured:
+
+| Fight | Rhythm of the brawling groups | Rhythm of the counted groups | Result |
+|---|---|---|---|
+| simulated brawl, 40 / 60 / 100 a side | 0.9-2.6 | none | brawl |
+| simulated count, 40 / 100 a side | none | 190-550 | counted |
+| simulated mixed (one guild counted), 40 / 100 a side | 0.9-2.1 | 25-54 | mixed (44-47%) |
+| real, 171 players (Rift Glaive, arcane, mace brawl) | 1.5-2.3 | 4.6-6.5 (perma, bombs, Wailing Bows) | mixed, borderline (84%) |
+| real, 186 players, same alliance | 0.1-3.3 | 7.3-11.3 | counted (92%) |
+| real, 206 players (Bedrock, arcanes brawl) | 0.6-3.8 | 9.7 (perma) | mixed (49%) |
+| real, 213 and 237 players (bow squads of 13-18) | 1.6-3.2 | 5.0-13.5 | counted (91%, 89%) |
+
+Small and medium fights keep the burst rule above (it was calibrated there and reads them well).
+
 The selector shows the reason, for example: "10 of our 25 drops with 4+ players together (average of 4.0 per
 burst); drops together take up 18% of the fight time and hold 25% of our damage".
 

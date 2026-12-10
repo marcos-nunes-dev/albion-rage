@@ -161,6 +161,15 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^Visto em só (\d+)% da luta \(longe de quem gravava\): os números dele são parciais, então nada aqui conta como erro\.$/,
     'Seen in only $1% of the fight (away from the recorders): their numbers are partial, so nothing here counts as a mistake.',
   ],
+  // --- a player seen only from when they came (breakdown.ts notesOf)
+  [
+    /^Chegou aos (\d+:\d\d): visto só a partir dali \((\d+)% da luta\), então os números dele são parciais e nada aqui conta como erro\.$/,
+    'Arrived at $1: seen only from then on ($2% of the fight), so their numbers are partial and nothing here counts as a mistake.',
+  ],
+  [
+    /^Chegou aos (\d+:\d\d): visto só a partir dali \((\d+)% da luta\), então dano, cura e acertos contam só dali em diante\.$/,
+    'Arrived at $1: seen only from then on ($2% of the fight), so damage, healing and hits count only from then on.',
+  ],
   // --- cooldowns (cooldown.ts describeCooldown)
   [/^skill em recarga: usou há (\d+)s, volta em (\d+)s$/, 'skill on cooldown: used $1s ago, back in $2s'],
   [

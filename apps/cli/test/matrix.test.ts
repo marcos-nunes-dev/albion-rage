@@ -39,15 +39,36 @@ describe('a brawl', () => {
   })
 })
 
-describe('a big brawl (25+ damage dealers of ours)', () => {
-  // BUG (suspected, left to the analysis' owners): in a big fight every burst has 8+ of ours casting their E
-  // (dozens of brawlers on their own cooldowns), so styles.ts CROWD_FACTOR ("twice the needed players
-  // dropping together is synced however wide it landed", need capped at MAX_NEEDED = 4) marks every burst a
-  // synced drop, 25-29 m wide, and the fight reads as a count with "100% of our damage in groups dropping
-  // together". The rule's own comment says the chance argument holds below a big fight's size.
-  it.fails('reads as a brawl', () => {
+describe('a big fight (25+ damage dealers of ours)', () => {
+  // dozens of brawlers on their own cooldowns put 8+ of ours in every burst and tight groups of 6-12 by
+  // chance: the count is read from each weapon's E landing together beyond the spot's rhythm
+  it('a big brawl reads as a brawl', () => {
     const b = fightOf(readSide(scaledSegments({ perSide: 40, style: 'brawl' }), [SCALED.ours]))
     expect(b.style?.detected).toBe('brawl')
+    expect(b.style?.syncedDrops).toBe(0)
+    expect(Object.values(b.style?.groups ?? {}).every((st) => st === 'brawl')).toBe(true)
+  })
+
+  it('a big brawl of 100 a side still reads as a brawl', () => {
+    const b = fightOf(readSide(scaledSegments({ perSide: 100, style: 'brawl', seed: 5 }), [SCALED.ours]))
+    expect(b.style?.detected).toBe('brawl')
+  })
+
+  it('a big fight on a count reads as a count', () => {
+    const b = fightOf(readSide(scaledSegments({ perSide: 40, style: 'count' }), [SCALED.ours]))
+    expect(b.style?.detected).toBe('count')
+    expect(b.style?.syncedDrops).toBe(b.style?.drops)
+  })
+
+  it('a big fight where one guild drops on a count and the other brawls reads mixed, by weapon', () => {
+    const b = fightOf(readSide(scaledSegments({ perSide: 40, style: 'mixed' }), [], [SCALED.alliance]))
+    expect(b.style?.detected).toBe('mixed')
+    // the first guild's weapons drop on the count, the second's brawl (zvz-scaled.ts DEALERS halves)
+    const groups = Object.entries(b.style?.groups ?? {})
+    expect(groups.filter(([, st]) => st === 'count')).toHaveLength(5)
+    expect(groups.filter(([, st]) => st === 'brawl')).toHaveLength(5)
+    const second = b.players.filter((p) => p.friendly && p.guild === SCALED.oursBrawl && b.style?.players[p.name]?.style === 'count')
+    expect(second.map((p) => p.name)).toEqual([])
   })
 })
 
@@ -133,8 +154,18 @@ describe('a light recorder beside a whole one; came late, fell early, barely see
   it('barely seen: nothing counts against them', () => {
     const far = breakdown(SCALED.far)
     expect(far?.seenShare).toBeLessThan(0.4)
-    expect(far?.notes.some((n) => /^Visto em só \d+% da luta/.test(n.text))).toBe(true)
+    expect(far?.notes.some((n) => /^Visto em só \d+% da luta \(longe de quem gravava\)/.test(n.text))).toBe(true)
+    expect(far?.arrived).toBeUndefined()
     expectFairToTheUnseen(b)
+  })
+
+  it('came late: said when they came, not "far from the recorders"', () => {
+    const late = breakdown(SCALED.late)
+    // Late1 comes 40 s before the end of a 150 s fight
+    expect(late?.arrived).toBeGreaterThanOrEqual(105)
+    expect(late?.arrived).toBeLessThanOrEqual(115)
+    expect(late?.notes.some((n) => /^Chegou aos 1:[45]\d: visto só a partir dali \(\d+% da luta\)/.test(n.text))).toBe(true)
+    expect(late?.notes.some((n) => n.text.includes('longe de quem gravava'))).toBe(false)
   })
 
   it('a weapon nobody saw: out of every average, ranking and comparison', () => {
