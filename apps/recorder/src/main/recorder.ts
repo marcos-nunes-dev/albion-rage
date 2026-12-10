@@ -7,7 +7,7 @@ import { createWriteStream, existsSync, mkdirSync, renameSync, statSync, unlinkS
 import { basename, dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { createGzip, type Gzip } from 'node:zlib'
+import { constants, createGzip, type Gzip } from 'node:zlib'
 import { CaptureSession, type RecordingSegment, serializedChunks } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { PcapStream } from '@ang/protocol'
@@ -138,7 +138,7 @@ export class Recorder {
     const j = this.journal
     if (j && this.now() - j.flushedAt >= JOURNAL_FLUSH_MS) {
       j.flushedAt = this.now()
-      j.gzip.flush()
+      j.gzip.flush(constants.Z_SYNC_FLUSH)
     }
   }
 
@@ -215,7 +215,7 @@ export class Recorder {
     j.gzip.write(bytes)
     if (now - j.flushedAt >= JOURNAL_FLUSH_MS) {
       j.flushedAt = now
-      j.gzip.flush()
+      j.gzip.flush(constants.Z_SYNC_FLUSH)
     }
   }
 
