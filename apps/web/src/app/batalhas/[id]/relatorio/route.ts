@@ -7,6 +7,7 @@ import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
 import { battlePath, versusOf } from '../../../../lib/links'
+import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
@@ -19,6 +20,8 @@ export const runtime = 'nodejs'
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const lang = await reportLang(request)
   const t = translator(lang)
+  const wait = rateLimited(request, 'report')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   // what the page depends on, without the report itself: a rendered page of this version is reused

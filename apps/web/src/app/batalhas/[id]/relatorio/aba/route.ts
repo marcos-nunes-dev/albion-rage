@@ -7,6 +7,7 @@ import { renderReportPanel } from '@ang/report'
 import { resolveBattleId } from '../../../../../lib/battles'
 import { must } from '../../../../../lib/db'
 import { reportLang } from '../../../../../lib/i18n'
+import { rateLimited, tooManyResponse } from '../../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, languageOptions, textResponse } from '../../../../../lib/report-response'
 import { pickSide, sidesOf } from '../../../../../lib/sides'
 import { battleReport } from '../../../../../lib/stored-reports'
@@ -18,6 +19,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const url = new URL(request.url)
   const lang = await reportLang(request)
   const t = translator(lang)
+  const wait = rateLimited(request, 'report')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const which = url.searchParams.get('aba')
   const bi = Number(url.searchParams.get('b') ?? '0')
   if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)

@@ -13,6 +13,7 @@ import { must } from '../../../../lib/db'
 import { AREAS, type AreaSlug, versusOf } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { type OgDeath, type OgPlayer, type OgSummary, ogSummary } from '../../../../lib/og-summary'
+import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { pickSide, sidesOf } from '../../../../lib/sides'
 import { type BattleReportRow, battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -101,6 +102,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // fetched by crawlers, whose cookie or Accept-Language say nothing about the link's language
   const lang: Lang = parseLang(url.searchParams.get('lang')) ?? 'pt'
   const t = translator(lang)
+  const wait = rateLimited(request, 'image')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const id = await resolveBattleId((await params).id)
   if (!id) return new Response(t('Batalha não encontrada.'), { status: 404 })
   const asked = url.searchParams.get('aba')

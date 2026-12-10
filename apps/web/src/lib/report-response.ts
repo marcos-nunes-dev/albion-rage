@@ -149,7 +149,3 @@ export function cachedHtmlResponse(gz: Buffer): Response {
 
 export const textResponse = (text: string, status: number) =>
   new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
-
-/** Too many requests: try again in `seconds` (429 with Retry-After). */
-export const tooManyResponse = (text: string, seconds: number) =>
-  new Response(text, { status: 429, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(seconds) } })

@@ -129,6 +129,7 @@ export const WEB: Record<string, string> = {
   'Na lista de batalhas, toque em "Juntar lutas" e escolha de 2 a {n} lutas.':
     'On the battle list, tap "Combine fights" and pick 2 to {n} fights.',
   'Nenhuma batalha nesta seleção': 'No battle in this selection',
+  'Muitos pedidos seguidos: tente de novo em {n} s.': 'Too many requests in a row: try again in {n} s.',
   'Muitos relatórios sendo montados agora: tente de novo em {n} s.': 'Too many reports being put together right now: try again in {n} s.',
   'No máximo {n} lutas': '{n} fights at most',
   'Selecionar esta luta': 'Select this fight',

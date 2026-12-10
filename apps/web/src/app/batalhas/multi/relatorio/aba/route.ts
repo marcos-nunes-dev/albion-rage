@@ -6,7 +6,8 @@ import { renderReportPanel } from '@ang/report'
 import { reportLang } from '../../../../../lib/i18n'
 import { multiPrefer } from '../../../../../lib/multi'
 import { MultiBusy, multiBattles, multiKey, multiReport } from '../../../../../lib/multi-report'
-import { cachedHtml, cachedHtmlResponse, languageOptions, textResponse, tooManyResponse } from '../../../../../lib/report-response'
+import { rateLimited, tooManyResponse } from '../../../../../lib/rate-limit'
+import { cachedHtml, cachedHtmlResponse, languageOptions, textResponse } from '../../../../../lib/report-response'
 
 export const runtime = 'nodejs'
 
@@ -14,6 +15,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url)
   const lang = await reportLang(request)
   const t = translator(lang)
+  const wait = rateLimited(request, 'report')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const which = url.searchParams.get('aba')
   const bi = Number(url.searchParams.get('b') ?? '0')
   if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)

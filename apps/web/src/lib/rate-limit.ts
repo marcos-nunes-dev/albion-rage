@@ -1,0 +1,82 @@
+// Requests per visitor (IP) to the routes that cost the server the most (a report rendered, an AI document,
+// a link preview, several battles combined): a token bucket each, in memory. Loose for people (a report
+// opens its tabs, a night's reports are opened one after the other); a script hammering them is told to
+// wait (429 with Retry-After) instead of eating the server's CPU and memory for everyone.
+
+/** A visitor's bucket: tokens left and when it was last filled. */
+export interface Bucket {
+  tokens: number
+  at: number
+}
+
+export interface Limit {
+  /** Tokens added per minute. */
+  perMinute: number
+  /** The most a bucket holds (the requests allowed at once). */
+  burst: number
+}
+
+/** The routes' limits: reports (page, tabs, AI document, several battles) and link pictures apart. */
+export const LIMITS = {
+  report: { perMinute: 60, burst: 60 },
+  // chat apps fetch previews from a few addresses for everyone who pastes a link
+  image: { perMinute: 120, burst: 60 },
+} satisfies Record<string, Limit>
+
+/** Buckets kept at most (a flood of addresses cleans the full ones first, then the oldest). */
+const MAX_BUCKETS = 20_000
+
+/**
+ * Takes one token from `key`'s bucket. 0: allowed; else the seconds until a token is back. Pure but for
+ * `buckets`, which it updates.
+ */
+export function take(buckets: Map<string, Bucket>, key: string, limit: Limit, now: number): number {
+  const rate = limit.perMinute / 60_000
+  const b = buckets.get(key) ?? { tokens: limit.burst, at: now }
+  b.tokens = Math.min(limit.burst, b.tokens + Math.max(0, now - b.at) * rate)
+  b.at = now
+  buckets.delete(key)
+  buckets.set(key, b)
+  if (buckets.size > MAX_BUCKETS) prune(buckets, limit, now)
+  if (b.tokens >= 1) {
+    b.tokens -= 1
+    return 0
+  }
+  return Math.max(1, Math.ceil((1 - b.tokens) / rate / 1000))
+}
+
+/** Drops the buckets that would be full by now (nothing to remember), then the least recently used. */
+function prune(buckets: Map<string, Bucket>, limit: Limit, now: number): void {
+  const rate = limit.perMinute / 60_000
+  for (const [k, v] of buckets) if (v.tokens + (now - v.at) * rate >= limit.burst) buckets.delete(k)
+  for (const k of buckets.keys()) {
+    if (buckets.size <= MAX_BUCKETS / 2) break
+    buckets.delete(k)
+  }
+}
+
+/**
+ * The visitor's address. Behind Railway's proxy: X-Real-IP, else the last X-Forwarded-For entry (the one
+ * the proxy added; the ones before it come from the request and can be anything).
+ */
+export function clientIp(headers: Headers): string {
+  const real = headers.get('x-real-ip')?.trim()
+  if (real) return real.slice(0, 64)
+  const last = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
+  return last ? last.slice(0, 64) : 'unknown'
+}
+
+/** One set of buckets per limit for the whole server (Next bundles the routes apart). */
+const shared = globalThis as typeof globalThis & { __angRate?: Record<string, Map<string, Bucket>> }
+shared.__angRate ??= {}
+const allBuckets = shared.__angRate
+
+/** 0 when the request may go on; else the seconds the visitor should wait. */
+export function rateLimited(request: Request, kind: keyof typeof LIMITS): number {
+  allBuckets[kind] ??= new Map()
+  return take(allBuckets[kind], clientIp(request.headers), LIMITS[kind], Date.now())
+}
+
+/** Too many requests: try again in `seconds` (429 with Retry-After). */
+export const tooManyResponse = (text: string, seconds: number) =>
+  new Response(text, { status: 429, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(seconds) } })

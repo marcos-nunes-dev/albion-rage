@@ -7,7 +7,8 @@ import { fmtTime } from '../../../../lib/battles'
 import { reportLang } from '../../../../lib/i18n'
 import { multiPath, multiPrefer } from '../../../../lib/multi'
 import { MultiBusy, multiBattles, multiKey, multiReport } from '../../../../lib/multi-report'
-import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse, tooManyResponse } from '../../../../lib/report-response'
+import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 
 export const runtime = 'nodejs'
@@ -15,6 +16,8 @@ export const runtime = 'nodejs'
 export async function GET(request: Request) {
   const lang = await reportLang(request)
   const t = translator(lang)
+  const wait = rateLimited(request, 'report')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const url = new URL(request.url)
   const battles = await multiBattles(url.searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
