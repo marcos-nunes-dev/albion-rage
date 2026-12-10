@@ -23,7 +23,7 @@ import { SLOTS, type SlotName } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
-import { type Cast, covered, type Entity, type Hit, type Mark, type Player, type World } from './world'
+import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
 /** Loadout slots in the breakdown, with the key shown (R chest, D head, F shoes, 1 potion, 2 food). */
 const KEYS: [SlotName, string][] = [
@@ -663,9 +663,17 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- deaths: which defensives were ready
   // (busy already covers the stretches out of sight, so "ready" means seen ready)
+  // the gear's defensives, and any weapon skill that is one of their defense jobs (a Guard Rune, Fallen's E)
+  const defenseRoles = p.defenseRoles.map((r) => dropSpells(p, r, gd))
+  const defensiveKeys = [
+    ...DEFENSIVE_KEYS,
+    ...loadout
+      .filter(({ key, index }) => !DEFENSIVE_KEYS.includes(key) && defenseRoles.some((d) => isDropSpell(gd.spell(index), d)))
+      .map(({ key }) => key),
+  ]
   const deaths = dead.map(([t]) => ({
     t: sec(t),
-    ready: DEFENSIVE_KEYS.filter((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], t - 500)),
+    ready: defensiveKeys.filter((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], t - 500)),
   }))
 
   // ---- drops, enemy engages, quiet phases (from the phase verdicts)
@@ -1066,6 +1074,11 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
     notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
   const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? spellLabel(s.spell) : '?'})`
+  // a weapon skill that is a defense (a Guard Rune on W): its key and name
+  const slotWord = (key: string) => {
+    const s = b.slots.find((x) => x.key === key)
+    return s ? name(s) : key
+  }
   const t = b.totals
 
   // drops: the comp's own verdicts
@@ -1166,7 +1179,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
     x.ready.length
       ? add(
           'bad',
-          `Morreu aos ${clock(x.t)} com ${x.ready.map((key) => SLOT_WORD[key] ?? key).join(', ')} pront${x.ready.length > 1 ? 'os' : 'o'}.`,
+          `Morreu aos ${clock(x.t)} com ${x.ready.map((key) => SLOT_WORD[key] ?? slotWord(key)).join(', ')} pront${x.ready.length > 1 ? 'os' : 'o'}.`,
           x.t,
         )
       : add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)

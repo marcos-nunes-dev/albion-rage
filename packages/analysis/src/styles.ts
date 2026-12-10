@@ -10,7 +10,7 @@ import { isCleanse, isPurge, ownUses } from './cleanse'
 import type { PhaseEvaluation } from './evaluate'
 import { effectiveHeal, inFamily } from './util'
 import { weaponRole } from './weapon-roles'
-import type { Player, World } from './world'
+import { dropSpells, type Player, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a player is read: by the drops (count), by the brawl numbers, or as a healer / support (both). */
@@ -507,8 +507,12 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const defensivesOf = (p: Player) => {
     let list = defensiveSpells.get(p.name)
     if (!list) {
-      // head (2) and chest (3): the armor and helmet skills
-      list = [p.equipment[2]?.base, p.equipment[3]?.base].flatMap((b) => gd.itemSpells(b))
+      // head (2) and chest (3): the armor and helmet skills; and every defense job's skill (a Guard Rune, a
+      // cleanse, Fallen's E…), ours from the comp, theirs from the catalog
+      list = [
+        ...[p.equipment[2]?.base, p.equipment[3]?.base].flatMap((b) => gd.itemSpells(b)),
+        ...[...p.defenseRoles, ...p.answers].flatMap((r) => dropSpells(p, r, gd).prefixes),
+      ]
       defensiveSpells.set(p.name, list)
     }
     return list

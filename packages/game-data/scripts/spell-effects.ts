@@ -2,6 +2,8 @@
 // "pierce" (armor / magic resistance reduction), the targeting class and whether it is aimed
 // by direction. Effects referenced through <applyspell spell=…> / <spelleffectarea effect=…>
 // are followed (bounded depth) so e.g. IMPULSE_PUNCH inherits IMPULSE_PUNCH_CONDITION.
+// Whether a spell helps allies (a buff, shield, immunity, heal, cleanse… on friendly targets) is followed the
+// same way: Guard Rune helps through GUARDRUNE_EFFECT, Barbed Roots through its aura's spell.
 // Cooldown effects (<resetcooldowns>, short magiccooldownreduction buffs) are read from the spell itself
 // only: referenced effects are often conditional (on kill, on hit) and would claim resets that never happened.
 
@@ -14,6 +16,30 @@ const MOVEMENT_CC = new Set(['knockback', 'pull', 'forcedmovement'])
 const PIERCE_STATS = new Set(['physicalarmor', 'magicresistance'])
 const ENEMY_TARGETS = new Set(['enemy', 'enemyplayers', 'enemymobs', 'enemyunmounted', 'all', 'allplayers', 'allunmounted', undefined])
 const MAX_DEPTH = 3
+/** Friendly player targets (friendall, friendother, friendotherplayers, ally, a knocked-down ally…), not mobs. */
+const isAllyTarget = (target: string | undefined) =>
+  !!target && !target.endsWith('mobs') && (target.startsWith('friend') || target === 'ally' || target === 'knockeddownfriendplayer')
+/** Targets that take allies among others (an area on everyone: Locus's void). */
+const isAnyoneTarget = (target: string | undefined) => target === 'all' || target === 'allplayers' || target === 'allunmounted'
+/** The targets of a spell put on someone, inside it: whoever got it (self, the target, the channel's target). */
+const RECIPIENT_TARGETS = new Set(['self', 'target', 'channeltarget', 'storedtarget'])
+/** Effects removed that were bad for whoever had them: a cleanse (removing buffs is a purge). */
+const BAD_EFFECTS = new Set(['crowdcontrol', 'debuff', 'damage', 'forcedmovement'])
+/** Effects that help whoever gets them (on a friendly target): buffs, shields, immunities, heals, cleanses. */
+const HELP_TAGS = new Set([
+  'buff',
+  'buffovertime',
+  'damageshield',
+  'absorbdamage',
+  'cceffectimmunity',
+  'spellimmunity',
+  'invincibility',
+  'invisibility',
+  'directattributechange',
+  'attributechangeovertime',
+  'removeactiveeffects',
+  'reflectdamageactive',
+])
 /** Game slot names of <resetcooldowns> -> loadout slot names (transformation slots are ignored). */
 const RESET_SLOTS: Record<string, string> = {
   mainhand1: 'Q',
@@ -38,6 +64,23 @@ interface Parsed {
   haste: CooldownHaste[]
   /** Duration of the channel (effectinterval × effectcount), for buffs linked to it. */
   channel: number
+  /** A helping effect on friendly targets in the spell itself (see HELP_TAGS). */
+  helps: boolean
+  /** A helping effect on whoever gets the spell (self, the target…): helps an ally it is put on. */
+  helpsRecipient: boolean
+  /**
+   * Spells it puts on allies, followed only for helping them (not for CC): applied or areas on friendly
+   * targets, its auras, a dash's end effect (Hallowfall's landing). One applied on its user is not followed
+   * (a cleanse potion applies CLEANSE on its drinker only).
+   */
+  allyRefs: Set<string>
+  /**
+   * Spells its auras and a dash's end effect put on those around: allies or enemies alike, so they help only
+   * when their own effects aim at allies (Hallowfall's landing heals allies; a hammer's leap stuns enemies).
+   */
+  aroundRefs: Set<string>
+  /** The game's own assessment of the spell: positive = good for whoever gets it. */
+  positive: boolean
 }
 
 export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> {
@@ -56,7 +99,21 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
     if (depth === 2) {
       current = null
       if (TOP_LEVEL.has(tag.name) && a.uniquename) {
-        current = { target: a.target ?? '', cc: [], pierce: [], refs: new Set(), directional: false, reset: [], haste: [], channel: 0 }
+        current = {
+          target: a.target ?? '',
+          cc: [],
+          pierce: [],
+          refs: new Set(),
+          directional: false,
+          reset: [],
+          haste: [],
+          channel: 0,
+          helps: false,
+          helpsRecipient: false,
+          allyRefs: new Set(),
+          aroundRefs: new Set(),
+          positive: a.assessment === 'positive',
+        }
         if (!parsed.has(a.uniquename)) parsed.set(a.uniquename, current)
       }
       continue
@@ -84,7 +141,21 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
       if (who && seconds > 0 && seconds <= MAX_HASTE_SECONDS) current.haste.push([Number(a.value), seconds, who])
     }
 
+    // a heal or buff on allies (health changes up, buffs and shields of any sign but the enemy's pierce)
+    if (HELP_TAGS.has(tag.name)) {
+      const change = Number(a.change ?? a.value ?? 1)
+      const healthOrStat = tag.name === 'directattributechange' || tag.name === 'attributechangeovertime' || tag.name.startsWith('buff')
+      const good = (!healthOrStat || change > 0) && (tag.name !== 'removeactiveeffects' || BAD_EFFECTS.has(a.category ?? ''))
+      // 'all' alone is not an ally: an area on everyone helps only through what it puts on friends
+      if (good && isAllyTarget(a.target)) current.helps = true
+      if (good && RECIPIENT_TARGETS.has(a.target ?? '')) current.helpsRecipient = true
+    }
     if (a.spell && tag.name === 'applyspell') current.refs.add(a.spell)
+    const onAllies = isAllyTarget(a.target) || isAnyoneTarget(a.target)
+    if (a.spell && (tag.name === 'applyspell' || tag.name === 'pulsingspell') && onAllies) current.allyRefs.add(a.spell)
+    if (a.effect && tag.name === 'spelleffectarea' && onAllies) current.allyRefs.add(a.effect)
+    if (a.spell && tag.name === 'aura') current.aroundRefs.add(a.spell)
+    if (a.endeffect) current.aroundRefs.add(a.endeffect)
     if (a.effect && (tag.name === 'spelleffectarea' || tag.name === 'spelleffect')) current.refs.add(a.effect)
     if (tag.name === 'spelleffectarea' && (a.rotation === 'castdirection' || a.position === 'atcaster')) current.directional = true
   }
@@ -97,6 +168,7 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
     if (resolved.pierce.length) entry.pierce = resolved.pierce
     if (spell.reset.length) entry.reset = spell.reset
     if (spell.haste.length) entry.haste = spell.haste
+    if (helpsAllies(name, parsed, 0, new Set())) entry.a = true
     out[name] = entry
   }
   return out
@@ -116,6 +188,25 @@ function resolve(name: string, parsed: Map<string, Parsed>, depth: number, seen:
     }
   }
   return { cc, pierce }
+}
+
+/**
+ * Whether a spell helps allies: a good effect on friendly targets in it, or in a spell it puts on allies (one the
+ * game calls positive or that is good for whoever gets it, Enigmatic's beam shield), or in what its auras and a
+ * dash's landing put on friends.
+ */
+function helpsAllies(name: string, parsed: Map<string, Parsed>, depth: number, seen: Set<string>): boolean {
+  const spell = parsed.get(name)
+  if (!spell || seen.has(name)) return false
+  if (spell.helps) return true
+  seen.add(name)
+  if (depth >= MAX_DEPTH) return false
+  for (const ref of spell.allyRefs) {
+    const child = parsed.get(ref)
+    if (child?.positive || child?.helpsRecipient || helpsAllies(ref, parsed, depth + 1, seen)) return true
+  }
+  for (const ref of spell.aroundRefs) if (helpsAllies(ref, parsed, depth + 1, seen)) return true
+  return false
 }
 
 function targeting(spell: Parsed): SpellTargeting {

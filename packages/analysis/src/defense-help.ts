@@ -72,6 +72,7 @@ export function defenseHelp(
   const from = burst.start - 1000
   // a skill's effects arrive under child spells (HOLYORB_EFFECT…): name them by the loadout spell
   const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
+  const helps = (spell: string) => gd.spellEffects(spell).helpsAllies
   // for the dead only what came in the seconds before they died
   const counts = (target: string, t: number) => {
     const died = deaths.get(target)
@@ -177,6 +178,8 @@ export function defenseHelp(
     const name = c.spellInfo.name
     if (name === 'AUTO_ATTACK' || name.startsWith('PASSIVE_')) continue
     const spell = rootOf(caster, name)
+    // only a skill that helps allies by the game's data (a blink's or a taunt's hit on a friend is no help)
+    if (!helps(spell) && !helps(name)) continue
     const support = helper(caster).support
     const s = support.get(spell) ?? { allies: new Set<string>(), t: c.t }
     s.allies.add(target.name)
@@ -195,16 +198,19 @@ export function defenseHelp(
     if (g.t < burst.start - PREVENTIVE_MS || g.t > until || !g.target.friendly || !victims.has(g.target.name)) continue
     const name = g.spell.name
     if (name.startsWith('PASSIVE_') || name.startsWith('POTION_') || name.startsWith('FOOD_')) continue
-    const sources = between(world.casts, g.t - AREA_SOURCE_MS, g.t).filter((c) => {
-      const caster = ally(c.casterEntity)
-      return (
-        caster != null &&
-        caster !== g.target &&
+    const recent = between(world.casts, g.t - AREA_SOURCE_MS, g.t).filter(
+      (c) =>
         (c.kind === 'spell' || c.kind === 'area') &&
         c.spellInfo != null &&
-        c.spellInfo.name !== name &&
-        inFamily(name, c.spellInfo.name)
-      )
+        // the effect is the skill itself (Arcane Protection on one ally) or one of its children (Guard Rune's)
+        inFamily(name, c.spellInfo.name),
+    )
+    // the ally's own skill gave it (their cleanse potion, their own rune): nobody helped them
+    if (recent.some((c) => ally(c.casterEntity) === g.target)) continue
+    // a skill of another ally that helps allies by the game's data (not two allies drinking the same potion)
+    const sources = recent.filter((c) => {
+      const caster = ally(c.casterEntity)
+      return caster != null && caster !== g.target && helps(c.spellInfo?.name ?? '')
     })
     if (!sources.length) continue
     const at = trackPositionAt(track.get(g.target.name), g.t, POSITION_MS, POSITION_MS)

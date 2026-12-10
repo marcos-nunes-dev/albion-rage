@@ -41,6 +41,8 @@ const OWN: Record<string, string> = {
   'Guardiões do Juramento (escudo)': 'Oathkeepers (shield)',
   'Cajado Corrompido (invulnerável)': 'Fallen Staff (invulnerable)',
   'Runa Guarda': 'Guard Rune',
+  'Cajado Sagrado Elevado (explosão)': 'Great Holy Staff (explosion)',
+  'Raízes Farpadas': 'Barbed Roots',
   'Purificação Motivadora (limpeza)': 'Motivating Cleanse (cleanse)',
   'Cura Purificadora (limpeza)': 'Cleansing Heal (cleanse)',
   'Capuz de Purificação (limpeza)': 'Purification cowl (cleanse)',

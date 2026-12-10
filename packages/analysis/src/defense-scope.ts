@@ -24,6 +24,8 @@ export const TEAM_DEFENSES = [
   'DIVINE_JUMP', // Queda Santa
   'SACRIFICE_HEAL', // Elmo de morto-vivo (sacrifício)
   'HOLY_ULTIMATE', // Cajado Corrompido: cleanse, heal and 2 s invulnerability for up to 20 allies in 5.5 m
+  'HOLYEXPLOSION', // Cajado Sagrado Elevado: knocks enemies back, resistances for up to 10 allies in 7 m
+  'ENT_CHANNEL_TREE', // Raízes Farpadas: a shield for up to 20 allies in 11 m while it channels
   'GUARDRUNE', // Runa Guarda (a W skill): resistances, stun and push/pull immunity for up to 10 allies in 5 m
   'CLEANSESPEED2', // Purificação Motivadora (arcane staffs' W): cleanses and speeds up allies
   'CLEANSEHEAL', // Cura Purificadora (nature staffs' W): heals and cleanses allies

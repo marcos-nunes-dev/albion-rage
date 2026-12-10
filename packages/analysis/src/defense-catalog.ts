@@ -41,7 +41,9 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   role('oathkeepers', 'Oathkeepers', { weapons: ['2H_DUALMACE_AVALON'] }, 'E', 4000),
   role('hallowfall', 'Hallowfall', { weapons: ['MAIN_HOLYSTAFF_AVALON'] }, 'E', 1000),
   role('fallen', 'Fallen', { weapons: ['2H_HOLYSTAFF_HELL'] }, 'E', 2000),
+  role('holyexplosion', 'Great Holy Staff', { weapons: ['2H_HOLYSTAFF'] }, 'E', 2500),
   role('guardrune', 'Guard Rune', { spells: ['GUARDRUNE'] }, 'skill', 5000),
+  role('barbedroots', 'Barbed Roots', { spells: ['ENT_CHANNEL_TREE'] }, 'skill', 3000),
   // cleanses picked as a skill: the arcane staffs' W, the nature staffs' W, the cowls' Purification
   role('cleanse_arcane', 'Motivating Cleanse', { spells: ['CLEANSESPEED2'] }, 'skill', 500, true),
   role('cleanse_nature', 'Cleansing Heal', { spells: ['CLEANSEHEAL'] }, 'skill', 500, true),

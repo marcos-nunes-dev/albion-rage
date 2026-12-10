@@ -405,6 +405,33 @@
         "activeMs": 2000
       },
       {
+        "id": "holyexplosion",
+        "label": "Cajado Sagrado Elevado (explosão)",
+        "color": "#e8d78a",
+        "match": {
+          "weapons": ["2H_HOLYSTAFF"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
+        "windowMs": [-500, 1500],
+        "activeMs": 2500
+      },
+      {
+        "id": "barbedroots",
+        "label": "Raízes Farpadas",
+        "color": "#7fb27f",
+        "match": {
+          "spells": ["ENT_CHANNEL_TREE"]
+        },
+        "drop": {
+          "slots": [],
+          "spells": ["ENT_CHANNEL_TREE"]
+        },
+        "windowMs": [-1000, 1500],
+        "activeMs": 3000
+      },
+      {
         "id": "guardrune",
         "label": "Runa Guarda",
         "color": "#7fa7c9",

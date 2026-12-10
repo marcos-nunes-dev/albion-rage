@@ -35,6 +35,8 @@ export interface RawSpellEffects {
   pierce?: PierceEffect[]
   reset?: CooldownReset[]
   haste?: CooldownHaste[]
+  /** It (or what it sets off) helps allies: a buff, shield, immunity, heal, cleanse… on friendly targets. */
+  a?: true
 }
 
 export interface GameDataMeta {
@@ -92,6 +94,8 @@ export interface SpellEffects {
   pierce: PierceEffect[]
   reset: CooldownReset[]
   haste: CooldownHaste[]
+  /** It (or what it sets off) helps allies (spells.xml friendly-target effects): support, not only its user. */
+  helpsAllies: boolean
 }
 
 /**
@@ -165,7 +169,7 @@ export interface GameData {
   spellShape(name: string): SpellShape | null
 }
 
-const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [] }
+const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [], helpsAllies: false }
 
 export function createGameData(raw: RawGameData): GameData {
   const eventNames = invert(raw.codes.events)
@@ -219,7 +223,9 @@ export function createGameData(raw: RawGameData): GameData {
     },
     spellEffects: (name) => {
       const e = raw.spellEffects[name]
-      return e ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [] } : NO_EFFECTS
+      return e
+        ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [], helpsAllies: e.a === true }
+        : NO_EFFECTS
     },
     spellParents: (name) => raw.spellTree?.[name.split('#')[0] as string] ?? [],
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),

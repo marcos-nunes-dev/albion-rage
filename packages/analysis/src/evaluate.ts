@@ -8,6 +8,7 @@
 
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
+import { isPurge } from './cleanse'
 import { type AttackRole, type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
@@ -774,22 +775,26 @@ function evaluateDefense(
   // next engage was right (a Holy Intervention burnt on a poke is missing on the real dive)
   const danger = attack.deaths.length > 0 || inDanger(world, start - ENGAGE_BEFORE_MS, until, struck)
 
-  // did the engage hold any of us (a stun, a root, a silence…)? A cleanse answers that, nothing else
-  const ccOnUs = between(world.casts, start - ENGAGE_BEFORE_MS, until).some(
-    (c) =>
-      c.kind === 'hit' &&
-      c.spellInfo != null &&
-      c.casterEntity?.kind === 'player' &&
-      !c.casterEntity.player.friendly &&
-      c.targetEntity?.kind === 'player' &&
-      c.targetEntity.player.friendly &&
-      gd.spellEffects(c.spellInfo.name).cc.length > 0,
-  )
+  // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
+  // and is timed from it (null: it held nobody, there was nothing to clean)
+  const ccAt =
+    between(world.casts, start - ENGAGE_BEFORE_MS, until).find(
+      (c) =>
+        c.kind === 'hit' &&
+        c.spellInfo != null &&
+        c.casterEntity?.kind === 'player' &&
+        !c.casterEntity.player.friendly &&
+        c.targetEntity?.kind === 'player' &&
+        c.targetEntity.player.friendly &&
+        gd.spellEffects(c.spellInfo.name).cc.length > 0,
+    )?.t ?? null
 
   for (const p of judged) {
     for (const role of p.defenseRoles) {
-      // a cleanse is expected only when the engage held allies: with nobody under CC there was nothing to clean
-      if (role.answersCc && !ccOnUs) continue
+      // a cleanse is expected only when the engage held allies, and from when it did: with nobody under
+      // CC there was nothing to clean
+      if (role.answersCc && ccAt == null) continue
+      const anchor = role.answersCc ? (ccAt as number) : start
       const drop = dropSpells(p, role, gd)
       // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
       // from those the engage struck, never as help for the others
@@ -798,13 +803,13 @@ function evaluateDefense(
       if (personal && !struck.has(p.name)) continue
       const [from, to] = role.windowMs
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
-        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= start + from - 5000 && c.t <= start + to + 5000,
+        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
       )
-      const cast = candidates.find((c) => c.t >= start + from && c.t <= start + to) ?? candidates[0]
+      const cast = candidates.find((c) => c.t >= anchor + from && c.t <= anchor + to) ?? candidates[0]
       if (!cast) {
         // too far from where the engage landed: no one could ask them to react
-        const away = distanceTo(where, trackAt(positions(world).get(p.name), start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
-        const reach = role.reachMeters ?? DEFENSE_REACH_METERS
+        const away = distanceTo(where, trackAt(positions(world).get(p.name), anchor, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+        const reach = defenseReach(role, drop.prefixes, gd)
         if (away != null && away > reach) {
           results.push({
             player: p,
@@ -814,7 +819,7 @@ function evaluateDefense(
             offsetMs: null,
             spell: null,
             issues: [
-              `estava a ${Math.ceil(away)} m do engage (alcance ~${reach} m): não tinha como ajudar${arrivedLate(p, drop, start + to, until, world, gd, start)}`,
+              `estava a ${Math.ceil(away)} m do engage (alcance ~${reach} m): não tinha como ajudar${arrivedLate(p, drop, anchor + to, until, world, gd, anchor)}`,
             ],
             cooldown: null,
           })
@@ -833,7 +838,7 @@ function evaluateDefense(
           })
           continue
         }
-        const absent = whyAbsent(p, role, start, coverage, world, gd)
+        const absent = whyAbsent(p, role, anchor, coverage, world, gd)
         const { cooldown, issue } = absent
         const status: DefenseStatus = absent.status === 'notUsed' && !danger ? 'calm' : absent.status
         if (status === 'calm') {
@@ -867,7 +872,7 @@ function evaluateDefense(
         })
         continue
       }
-      const offset = cast.t - start
+      const offset = cast.t - anchor
       // cast before the window but still on when the engage landed, covering a good part of it (a Guard
       // Rune or a Demon Armor up on the way in): it held the engage, not early
       const stillOn = offset < from && offset + role.activeMs >= STILL_ON_MS
@@ -941,8 +946,23 @@ const ENGAGE_BEFORE_MS = 1000
 /** …to this long after it ends (unless the next enemy engage starts first). */
 const ENGAGE_AFTER_MS = 6000
 
-/** A defensive role's reach when the comp gives none (Hallowfall: 11 m cast range + its area). */
+/** A defensive role's reach when neither the comp nor the game data gives one. */
 const DEFENSE_REACH_METERS = 15
+/** Over a skill's own reach: a few steps the player could have taken to get it there. */
+const DEFENSE_STEP_METERS = 5
+
+/**
+ * How far from the engage a defense could still help: the comp's, else its skill's cast range plus its area
+ * from the game data (a cowl's Purification 4 m around its user, a Guard Rune 14 m away and 5 m wide) and a
+ * few steps.
+ */
+function defenseReach(role: DefenseRole, spells: string[], gd: GameData): number {
+  if (role.reachMeters != null) return role.reachMeters
+  // only a skill whose area the data knows: without it, how far it covers is unknown
+  const known = spells.filter((s) => gd.spellArea(s) != null)
+  if (!known.length) return DEFENSE_REACH_METERS
+  return Math.round(Math.max(...known.map((s) => (gd.spellReach(s)?.range ?? 0) + (gd.spellArea(s) ?? 0))) + DEFENSE_STEP_METERS)
+}
 /** A drop skill used this long after the drop opened, once the drop was over, is late (not "did not use"). */
 const LATE_CAST_MS = 6000
 /** A drop skill used this long before the drop's first cast still belongs to it (a transform, a buff). */
@@ -1131,8 +1151,6 @@ function autoAttackRole(p: Player): AttackRole | null {
 const SETUP_BEFORE_MS = 3000
 /** …to this long after its end. */
 const SETUP_AFTER_MS = 2000
-/** Skills that strip the enemy's buffs (Holy dispel, purges). */
-const PURGE_SPELL = /PURGE|DISPEL/
 
 export interface DropSetup {
   player: Player
@@ -1159,7 +1177,7 @@ function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]
   const out = new Map<string, DropSetup & { set: Set<string> }>()
   const mark = (caster: Player, name: string, t: number, enemy: Player) => {
     const cc = gd.spellEffects(name).cc
-    const effect = cc.length ? (cc[0] as [string, number])[0] : PURGE_SPELL.test(name) ? 'purge' : null
+    const effect = cc.length ? (cc[0] as [string, number])[0] : isPurge(name) ? 'purge' : null
     if (!effect) return
     const spell = rootOf(caster, name)
     if ((dropSpell.get(caster.name) ?? []).some((d) => inFamily(spell, d) || inFamily(d, spell))) return
