@@ -1,6 +1,6 @@
 // Runs the capture helper (pcap stream on stdout, status lines on stderr) and restarts it if it dies:
 // after 5 s, then twice as long each time it dies again without capturing, up to 5 min. Without Npcap
-// (exit code 2) it waits for the checkup to see Npcap installed (retry) instead of starting over forever.
+// (exit code 2) it waits for the checkup to see Npcap installed (retry), or tries again every 10 min.
 // Helper resolution: ANG_CAPTURE_CMD (dev override) > bundled bin/ang-capture/ang-capture.exe (installer,
 // built from recorder-py with build-helper.ps1: a folder, not a one-file exe, see there) > `python recorder-py/record.py --stdout` (development).
 
