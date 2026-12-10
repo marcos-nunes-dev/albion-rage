@@ -80,20 +80,64 @@ describe('assignWaves', () => {
 })
 
 describe('blameLateGroups', () => {
+  const drop = (c: Comp, pierce: number, bomb: number) => {
+    const rs = [result(c, 'p', pierce), result(c, 'b', bomb), result(c, 'a', 3000)]
+    gradeTiming(rs, 3000, c, null)
+    return { results: rs } as unknown as AttackEvaluation
+  }
+
+  it('an inversion blames one side, never both: the group that landed after, with no history', () => {
+    const c = comp('end')
+    const one = drop(c, 1500, 500)
+    expect(one.results.map((r) => r.status)).toEqual(['late', 'ok', 'anchor'])
+  })
+
   it('blames the group that ran late, not the ones that kept their usual timing', () => {
     const c = comp('end')
     // drops 1 and 2: pierce at 0, bomb at +500; drop 3: pierce slipped to +1500, bomb still at +500 (now "before the pierce")
-    const drop = (pierce: number, bomb: number) => {
-      const rs = [result(c, 'p', pierce), result(c, 'b', bomb), result(c, 'a', 3000)]
-      gradeTiming(rs, 3000, c, null)
-      return { results: rs } as unknown as AttackEvaluation
-    }
-    const evals = [drop(0, 500), drop(0, 500), drop(1500, 500)]
-    // before the pass: the pierce is late (after the bomb) and the bomb 'out of order'
-    expect(evals[2]?.results.map((r) => r.status)).toEqual(['late', 'early', 'anchor'])
+    const evals = [drop(c, 0, 500), drop(c, 0, 500), drop(c, 1500, 500)]
     blameLateGroups(evals, c)
     expect(evals[2]?.results.map((r) => r.status)).toEqual(['late', 'ok', 'anchor'])
-    expect(evals[2]?.results[1]?.issues[0]).toMatch(/Pierce atrasou/)
+    expect(evals[2]?.results[0]?.issues.join(' ')).toMatch(/Pierce atrasou/)
+  })
+
+  it('the group that ran early against its own timing carries the inversion, the other is not late', () => {
+    const c = comp('end')
+    // usual: pierce at 0, bomb at +1500; drop 3: the bomb came at -1000 (pierce on its usual 0)
+    const evals = [drop(c, 0, 1500), drop(c, 0, 1500), drop(c, 0, -1000)]
+    blameLateGroups(evals, c)
+    expect(evals[2]?.results.map((r) => r.status)).toEqual(['ok', 'early', 'anchor'])
+    expect(evals[2]?.results[1]?.issues.join(' ')).toMatch(/Bomba adiantou/)
+  })
+
+  it('a skill with a delay is ordered by its cast too: cast first, landed later is no inversion', () => {
+    // 2026-12-10: a pierce cast before the bomb, its hit 0.8 s later: "after the bomb group" for both
+    const c = comp('end')
+    const pierce = { ...result(c, 'p', 1500), castT: 300 } as AttackResult
+    const bomb = { ...result(c, 'b', 500), castT: 500 } as AttackResult
+    const rs = [pierce, bomb, result(c, 'a', 3000)]
+    gradeTiming(rs, 3000, c, null)
+    expect(rs.map((r) => r.status)).toEqual(['ok', 'ok', 'anchor'])
+  })
+})
+
+describe('chained CC', () => {
+  it('a CC landing while the first still holds is chained, not out of sync; two pulls must land together', () => {
+    // 2026-12-10: a black hole 1.95 s after a 2.7 s stun read "fora de sincronia"
+    const c = comp('end')
+    const holds: Record<string, { ms: number; displace: boolean }> = {
+      stun: { ms: 2700, displace: false },
+      hole: { ms: 0, displace: true },
+      pull: { ms: 800, displace: true },
+      pull2: { ms: 800, displace: true },
+    }
+    const rs = [result(c, 'a', 2000, 'stun'), result(c, 'a', 3950, 'hole'), result(c, 'a', 6000, 'late')]
+    gradeTiming(rs, 2000, c, null, (r) => holds[r.player.name] ?? null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor', 'late'])
+    expect(rs[1]?.issues[0]).toBe('encadeou o CC: caiu enquanto o de stun ainda segurava')
+    const pulls = [result(c, 'a', 2000, 'pull'), result(c, 'a', 2750, 'pull2')]
+    gradeTiming(pulls, 2000, c, null, (r) => holds[r.player.name] ?? null)
+    expect(pulls.map((r) => r.status)).toEqual(['anchor', 'late'])
   })
 })
 

@@ -218,6 +218,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `landed before ${tr(m[1] as string)} because ${tr(m[2] as string)} was late (not your fault)`,
   ],
   [/^(.+) fora de sincronia: ([\d.]+m?s) depois do primeiro$/, (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after the first`],
+  [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
+  [
+    /^(.+) adiantou ~([\d.]+m?s) em relação ao normal desta luta: caiu antes do grupo (.+)$/,
+    (m, tr) => `${tr(m[1] as string)} was ~${m[2]} early compared to this fight's usual: landed before the ${tr(m[3] as string)} group`,
+  ],
   [
     /^caiu ([\d.]+m?s) depois da âncora \((.+); janela até ([\d.]+m?s)\)$/,
     (m, tr) => `landed ${m[1]} after the anchor (${tr(m[2] as string)}; window up to ${m[3]})`,

@@ -86,8 +86,13 @@ export interface AttackResult {
   cooldown: CooldownInfo | null
   /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood, Royal Jacket…). */
   boosts: CooldownInfo['boosts']
-  /** Set when the only fault is landing before the previous group (its role id): that group may be the late one. */
+  /**
+   * Landed ahead of the previous group (its role id), by effect and by cast: not marked here, the battle pass
+   * (blameLateGroups) blames this player only when their group ran early against its own usual timing.
+   */
   behind: string | null
+  /** Late only for landing after the next group (its role id): taken back when that group was the one that ran early. */
+  orderLate?: string | null
   /** Players who did not drop: how far from the drop they were when it started, and how far they could have come. */
   distance: number | null
   reach: Reach | null

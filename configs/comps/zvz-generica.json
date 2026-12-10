@@ -14,7 +14,7 @@
   "attack": {
     "anchorRole": "cc",
     "deadlineBeforeAnchorMs": 400,
-    "orderToleranceMs": 200,
+    "orderToleranceMs": 650,
     "roles": [
       {
         "id": "pierce",
