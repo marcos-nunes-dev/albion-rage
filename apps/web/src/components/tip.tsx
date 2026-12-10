@@ -21,4 +21,5 @@ export const LISTED_VARS = { f: MIN_FIGHTERS_PER_SIDE, k: MIN_LISTED_KILLS }
 
 export const STAT_TIPS = {
   phases: 'Drops e engages achados na luta: nossos drops, contra-drops, trocas e defesas.',
+  deaths: 'Todas as mortes da luta, dos dois lados, terceiros incluídos. O placar do relatório conta só as nossas contra as deles.',
 }

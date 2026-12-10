@@ -52,7 +52,7 @@ export const OVERVIEW_MATCHUP_JS = String.raw`
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const { kills, deaths, verdict } = score(battle, range, players);
     return team(ours, h(US), 'team-ours')
-      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + tip(L('Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.')) + '</span></div>'
+      + '<div class="fh-score tone-' + verdict[1] + '"><b>' + kills + '<i>×</i>' + deaths + '</b><span>' + verdict[0] + tip(L('Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.') + ' ' + L('Mortes por terceiros não entram: por isso pode ser menor que as mortes na luta.')) + '</span></div>'
       + team(theirs, THEM, 'team-theirs');
   }
   // the header folded into the slim bar: who, the score, how it went

@@ -114,7 +114,10 @@ export default async function Batalha({ params, searchParams }: { params: Params
               <dd>{fmtNumber(b.summary.players, lang)}</dd>
             </div>
             <div>
-              <dt>{t('Mortes na luta')}</dt>
+              <dt>
+                {t('Mortes na luta')}
+                <Tip text={t(STAT_TIPS.deaths)} />
+              </dt>
               <dd className="hot">{fmtNumber(b.summary.kills, lang)}</dd>
             </div>
             <div>

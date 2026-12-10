@@ -26,6 +26,8 @@ export const CLIENT: Record<string, string> = {
   'perdemos a troca': 'we lost the trade',
   'Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.':
     'Kills: enemies who died (not just knocked down) at our side’s hands. Deaths: allies who died. Only what the recorders saw; with a stretch picked on the chart, only that stretch. The trade compares the two.',
+  'Mortes por terceiros não entram: por isso pode ser menor que as mortes na luta.':
+    'Third-party deaths are not counted: that is why it can be lower than the deaths in the fight.',
   ': o lado deste ponto de vista (mais de um lado gravou a luta)':
     ': the side of this point of view (more than one side recorded the fight)',
   'Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores)':
@@ -674,7 +676,7 @@ export const CLIENT: Record<string, string> = {
   'Luta grande: a análise separou por arma, pelo grupo que soltou junto (mesmo ponto, mesmo segundo). Quem jogava diferente do grupo da própria arma só fica certo se você marcar.':
     'Big fight: the analysis split by weapon, by the group that landed together (same spot, same second). Whoever played differently from their weapon’s group is only right if you mark them.',
   '{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados':
-    "{n} of {of} drops by our call group: the others, other callers', are not judged",
+    "{n} of {of} drops were our call group's; other callers' drops are not judged",
   '{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.':
     "{n} allies had their hits out of the recording's view: our damage shows lower than it was. The kills tell better who came out ahead.",
   contagem: 'count',

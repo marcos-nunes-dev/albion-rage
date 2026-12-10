@@ -92,8 +92,8 @@ export const REPORT: Record<string, string> = {
     '- **Coverage / seen**: share of the fight in which the player was alive and some recorder saw them (dead does not count as unseen); numbers of players seen little are partial.',
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).':
     "- **Roles**: each player's job in the drop and in the defenses, by weapon, items and skills; a player may have more than one (CC + Guard Rune). With no drop role: the weapon's job (Healer, Support).",
-  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.':
-    "- **Not here** (only on the page): positions and the map, the second-by-second numbers, the brawl matrix (who hit whom), the full sequence of each death, each player's timeline (every skill, the mount) and the items of each loot.",
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.':
+    "- **Not here** (only on the page): positions and the map, the second-by-second numbers, the brawl's focus and presence (targets at once, who hit whom, who spent the fight hitting), the full sequence of each death, each player's timeline (every skill, the mount) and the items of each loot.",
   Funções: 'Roles',
   'Visto em {p}% da luta': 'Seen in {p}% of the fight',
   'Loot: {n} itens de {b} corpos': 'Loot: {n} items from {b} bodies',
@@ -111,8 +111,8 @@ export const REPORT: Record<string, string> = {
     "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.':
     '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone.',
-  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).':
-    '- **Fight style**: with a count (synced drops, judged one by one) or without a count (brawl: pressure, focus, presence).',
+  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).':
+    "- **Fight style**: with a count (synced drops, judged one by one), without a count (brawl: judged by the pressure, the damage × their healing) or mixed (part of our side on a count, part brawling; in a big fight each weapon is read by its group's E rhythm, and each player is judged by their own lens).",
   '- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}':
     '- CC applied: we {a} s, they {b} s · effective purges: we {c}, they {d} · effective cleanses: we {e}, they {f}',
   '- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f} (todos os usos)':
