@@ -833,8 +833,8 @@ export const CLIENT: Record<string, string> = {
   'Sim, me mostre': 'Yes, show me',
   // role against role (overview)
   'Função × função': 'Role × role',
-  'Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
-    "Each of our roles against the same role on their side, by weapon: per minute in combat (the stretches in which the player dealt, took, healed or crowd-controlled), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
+  'Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
+    "Each of our roles against the same role on their side, by weapon: per minute in combat (alive, in view and near their own action: the player's page \"In the fight\"), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
   'Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.':
     'Share of the healing that landed on players already full. Normally high in a big fight with area heals: context, not a score.',
   'Mortes por curador': 'Deaths per healer',
@@ -913,7 +913,7 @@ export const CLIENT: Record<string, string> = {
   'Todos da função, do maior para o menor.': 'Everyone in the role, highest first.',
   'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.':
     "Everyone in the role, best first. Green: the best 3. Yellow: under 70% of their own side's average per player.",
-  'Em cinza, no fim: menos de 30 s em combate (a taxa diz pouco).': 'Greyed, at the end: under 30 s in combat (the rate says little).',
+  'Em cinza, no fim: menos de {s} s em combate (a taxa diz pouco).': 'Greyed, at the end: under {s} s in combat (the rate says little).',
   'em combate': 'in combat',
   'morreu 1 vez no trecho': 'died once in the stretch',
   'morreu {n} vezes no trecho': 'died {n} times in the stretch',

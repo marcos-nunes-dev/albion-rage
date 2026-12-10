@@ -456,6 +456,38 @@ function indexOf(world: World): PlayerIndex {
   return index
 }
 
+/**
+ * "Em combate": when a player could act in the fight, the one definition for every surface (the player's page,
+ * the role duel's rates, the Brawl tab): alive (presence.ts deadSpans), seen by some recorder, inside the
+ * fight windows, and within NEAR_MS of something of their own (a skill, a hit dealt, taken or healed). Any
+ * player, either side. `actions`: what they did themselves, in time order.
+ */
+export function inFightOf(
+  world: World,
+  p: Player,
+  fight: Span[],
+  coverageMs: number,
+): { actions: number[]; dead: Span[]; alive: Span[]; visible: Span[]; near: Span[]; active: Span[] } {
+  const { start, end } = world.battle
+  const actions: number[] = (world.spellsByPlayer.get(p.name) ?? [])
+    .filter((c) => c.spellInfo && (c.seq == null || c.seq > 0) && c.t >= start && c.t <= end)
+    .map((c) => c.t)
+  const involved: number[] = [...actions]
+  for (const h of indexOf(world).hits.get(p) ?? []) {
+    if (asPlayer(h.causerEntity) === p) {
+      actions.push(h.t)
+      involved.push(h.t)
+    } else if (asPlayer(h.targetEntity) === p) involved.push(h.t)
+  }
+  actions.sort((a, b) => a - b)
+  // dead, alive and seen: one definition with the players' "visto" (presence.ts)
+  const dead = deadSpans(world, p)
+  const alive = subtract(fight, dead)
+  const visible = intersect(alive, sightSpans(world, p, alive, coverageMs))
+  const near = merge(involved.map((t): Span => [t - NEAR_MS, t + NEAR_MS]))
+  return { actions, dead, alive, visible, near, active: intersect(visible, near) }
+}
+
 /** The game's silver amounts are in ten-thousandths of a silver (1,826,550 = 182 silver). */
 const SILVER_UNIT = 10_000
 
@@ -470,24 +502,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const allCasts = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.spellInfo && (c.seq == null || c.seq > 0))
   const casts = allCasts.filter((c) => c.t >= start && c.t <= end)
 
-  // ---- when the player could act: alive, in sight, during the fight, near their own action
-  const actions: number[] = casts.map((c) => c.t)
-  const involved: number[] = [...actions]
-  for (const h of myHits) {
-    if (asPlayer(h.causerEntity) === p) {
-      actions.push(h.t)
-      involved.push(h.t)
-    } else if (asPlayer(h.targetEntity) === p) involved.push(h.t)
-  }
-  actions.sort((a, b) => a - b)
-  // dead, alive and seen: one definition with the players' "visto" (presence.ts)
-  const dead = deadSpans(world, p)
-  const alive = subtract(ctx.fight, dead)
+  // ---- when the player could act: alive, in sight, during the fight, near their own action (inFight)
+  const { actions, dead, alive, visible, near, active } = inFightOf(world, p, ctx.fight, ctx.coverageMs)
   const seenSpans = sightSpans(world, p, alive, ctx.coverageMs)
-  const visible = intersect(alive, seenSpans)
   const unseen = subtract(alive, seenSpans)
-  const near = merge(involved.map((t): Span => [t - NEAR_MS, t + NEAR_MS]))
-  const active = intersect(visible, near)
   const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
   const activeMs = total(active)
   const minutes = Math.max(1 / 60, activeMs / 60_000)

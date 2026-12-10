@@ -1170,7 +1170,8 @@ export const CLIENT_JS = String.raw`
   // recorders' side is seen the whole fight (regrouping too), theirs mostly while fighting us, so totals
   // and "per minute seen" would favor one side. A role's rate pools its players (sum / summed combat
   // time): a player who hit once in one slice does not pull it.
-  const DUEL_MIN_ACTIVE_S = 30;
+  // the same minimum as the player's page (analysis breakdown.ts MIN_ACTIVE_S)
+  const DUEL_MIN_ACTIVE_S = data.minActiveS || 60;
   // Cards built when opened, not with the page: a big fight's lines (every player of each role, both
   // sides) held over 1 MB of cards, built again at every stretch picked on the chart.
   const lazyTips = new Map();
@@ -1234,10 +1235,20 @@ export const CLIENT_JS = String.raw`
   }
   // each role's players, as every surface names them (analysis weapon-roles.ts ROLE_PLURAL)
   const DUEL_ROLE_NAME = data.rolePlural || { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
-  // each player's seconds in combat in the stretch: the slices in which they dealt, took from the other side, healed or controlled
+  // each player's seconds in combat in the stretch: "em combate" as the analysis reads it (breakdown.ts inFightOf,
+  // series.active: alive, seen, near their own action), the player's page "Na luta"; older reports, the slices
+  // in which they dealt, took from the other side, healed or controlled
   function combatSeconds(battle, range, name) {
     const s = battle.series;
     if (!s) return null;
+    if (s.active) {
+      let secs = 0;
+      for (const w of s.active[name] || []) {
+        const a = range ? Math.max(w[0], range[0]) : w[0], b = range ? Math.min(w[1], range[1]) : w[1];
+        if (b > a) secs += b - a;
+      }
+      return secs;
+    }
     let slices = 0;
     for (const row of s.players[name] || []) {
       const at = row[0] * s.sliceSeconds;
@@ -1311,7 +1322,7 @@ export const CLIENT_JS = String.raw`
   // per-minute numbers need time in combat to mean something; totals and shares do not
   const PER_MINUTE = new Set(['rate', 'sideRate', 'overheal']);
   // one side's players on one row, every one of them (the list scrolls): best first (deaths: most first);
-  // the best 3 and who fell under the side's average marked; who was in combat under 30 s last, greyed (a
+  // the best 3 and who fell under the side's average marked; who was in combat under a minute last, greyed (a
   // rate over a few seconds means little)
   function duelPeople(battle, side, metric, avg, mine, other, label, cls) {
     const timed = PER_MINUTE.has(metric.kind);
@@ -1347,7 +1358,7 @@ export const CLIENT_JS = String.raw`
       : metric.kind === 'sideRate' ? L('O lado inteiro, quem mais apanhou primeiro: quem foi focado.')
       : metric.better === 'none' ? L('Todos da função, do maior para o menor.')
       : L('Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.'))
-      + (PER_MINUTE.has(metric.kind) ? ' ' + L('Em cinza, no fim: menos de 30 s em combate (a taxa diz pouco).') : '');
+      + (PER_MINUTE.has(metric.kind) ? ' ' + L('Em cinza, no fim: menos de {s} s em combate (a taxa diz pouco).', { s: DUEL_MIN_ACTIVE_S }) : '');
     return richCard(roleName + ' · ' + metric.label, desc,
       duelPeople(battle, sa, metric, avgA, totA, totB, US, 'ours') + duelPeople(battle, sb, metric, avgB, totB, totA, THEM, 'theirs'));
   }
@@ -1408,7 +1419,7 @@ export const CLIENT_JS = String.raw`
         + '<span class="duel-verdict tone-' + tone + '">' + h(verdict) + '</span></th></tr>' + rows + '</tbody>');
     }
     if (!blocks.length) return '';
-    return '<div class="panel versus-panel duel-panel"><div class="panel-head"><h2>' + L('Função × função') + tip(L('Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.')) + '</h2>'
+    return '<div class="panel versus-panel duel-panel"><div class="panel-head"><h2>' + L('Função × função') + tip(L('Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.')) + '</h2>'
       + '</div>'
       // the reading in one line: where each side was ahead
       + ((read.ours.length || read.theirs.length || read.even.length) ? '<p class="duel-read">' + [

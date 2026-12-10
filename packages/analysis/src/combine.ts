@@ -576,6 +576,8 @@ class SeriesMerge {
   private readonly sides = { ours: [] as number[][], theirs: [] as number[][] }
   private readonly names = new Names()
   private readonly takenFrom: Record<string, number[][]> = {}
+  private readonly active: Record<string, [number, number][]> = {}
+  private activeAny = false
   private any = false
   private takenAny = false
 
@@ -590,6 +592,10 @@ class SeriesMerge {
     for (const [name, list] of Object.entries(s.players)) this.players[name] = [...(this.players[name] ?? []), ...rows(list)]
     for (const [name, list] of Object.entries(s.seen))
       this.seen[name] = [...(this.seen[name] ?? []), ...list.flatMap((i) => place.slice(i, s.sliceSeconds) ?? [])]
+    if (s.active) {
+      this.activeAny = true
+      for (const [name, list] of Object.entries(s.active)) this.active[name] = [...(this.active[name] ?? []), ...place.spans(list)]
+    }
     this.sides.ours.push(...rows(s.sides.ours))
     this.sides.theirs.push(...rows(s.sides.theirs))
     if (s.takenFrom) {
@@ -612,6 +618,7 @@ class SeriesMerge {
       seen: this.seen,
       sides: this.sides,
       ...(this.takenAny ? { takenFrom: { names: this.names.list, rows: this.takenFrom } } : {}),
+      ...(this.activeAny ? { active: this.active } : {}),
     }
   }
 }

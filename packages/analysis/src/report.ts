@@ -4,7 +4,7 @@
 
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData, Minimap, SpellShape } from '@ang/game-data'
-import { fightWindows, type PlayerBreakdown, playerBreakdowns } from './breakdown'
+import { fightWindows, inFightOf, type PlayerBreakdown, playerBreakdowns } from './breakdown'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { isCleanse, isPurge, ownUses } from './cleanse'
 import { type Comp, SLOTS } from './comp'
@@ -34,7 +34,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.75'
+export const ANALYSIS_VERSION = '2026-12-10.76'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -720,7 +720,19 @@ function summarize(
           players: [...group].filter((n) => world.players.has(n)).length,
         }
       : null,
-    series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
+    series: {
+      ...seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
+      active: Object.fromEntries(
+        players.map((p) => {
+          const player = world.players.get(p.name) as Player
+          const spans = inFightOf(world, player, windows, comp.detection.coverageWindowSeconds * 1000).active
+          return [
+            p.name,
+            spans.map(([a, b]): [number, number] => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
+          ]
+        }),
+      ),
+    },
     players,
     engagements: phaseReports,
   }
@@ -754,6 +766,11 @@ export interface BattleSeries {
   seen: Record<string, number[]>
   /** Per side: [slice, purges, cleanses]. */
   sides: { ours: number[][]; theirs: number[][] }
+  /**
+   * Per player (either side): when they were in combat (breakdown.ts inFightOf), seconds from the start: the
+   * role duel's time in combat, the same as the player's page "Na luta". Absent in older reports.
+   */
+  active?: Record<string, [number, number][]>
   /**
    * Who hit each enemy: `rows[enemy]` = [slice, index in `names`, damage]. What isn't here of their
    * damageTaken came from no player (mobs).
