@@ -199,7 +199,13 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
         weapon: p.weapon,
         weaponId: p.weaponId ?? null,
         weaponRole: p.weaponRole ?? 'Dano',
-        role: p.attackRole ?? p.defenseRole ?? null,
+        // every job they do: attack and defenses (CC + Runa Guarda)
+        role:
+          [p.attackRole, p.defenseRole]
+            .filter((x): x is string => !!x)
+            .flatMap((x) => x.split(' + '))
+            .map((x) => L(x))
+            .join(' + ') || null,
         key: searchKey(p.name),
         metrics: p.metrics,
         // the whole build and the gear changed in the map (the Comps tab)

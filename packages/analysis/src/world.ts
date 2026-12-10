@@ -95,6 +95,17 @@ export interface CooldownBoost {
   haste: [value: number, seconds: number][]
 }
 
+/**
+ * An effect that showed up on a player (ActiveSpellEffectsUpdate): the game says it is on them now, not
+ * who put it there. Effects of ground areas (Guard Rune, Locus, Judicator's field…) reach allies only this
+ * way: no CastHit per ally (2026-12-10: 616 Guard Runes, 47 CastHits, 14k effect updates).
+ */
+export interface EffectGain {
+  t: number
+  target: Player
+  spell: Spell
+}
+
 export interface World {
   battle: Battle
   players: Map<string, Player>
@@ -114,6 +125,8 @@ export interface World {
   boosts: Map<string, CooldownBoost[]>
   /** Members of our recorders' parties: the groups that play on the calls the recorders hear. */
   squad: Set<string>
+  /** Effects that showed up on players, in time order (who put them there is worked out by the reader). */
+  gains?: EffectGain[]
 }
 
 /**
@@ -159,6 +172,7 @@ export function sliceWorld(world: World, from: number, to: number): World {
     spellsByPlayer: upTo(world.spellsByPlayer),
     cooldownUpdates: upTo(world.cooldownUpdates),
     boosts: upTo(world.boosts),
+    gains: world.gains?.filter((g) => inside(g.t)),
   }
 }
 
@@ -188,6 +202,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   // hits whose target's max health was not seen yet, by object id (filled by its next hitPoints)
   const noMax = new Map<number, Hit[]>()
   const casts: Cast[] = []
+  const gains: EffectGain[] = []
+  /** Skills each player was seen casting (a loadout the game never sent still tells their skill jobs). */
+  const castSkills = new Map<string, Set<string>>()
   const pushes: Push[] = []
   const marks: Mark[] = []
   const pendingGear = new Map<number, { t: number; equipment: number[]; loadout: number[] | null }>()
@@ -239,10 +256,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     setRoles(p)
   }
   const setRoles = (p: Player) => {
-    p.attackRole = matchRole(comp.attack.roles, p)
-    p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p))
+    // the skills they bring: the loadout the game sent, and any skill seen cast
+    const skills = new Set([...p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name), ...(castSkills.get(p.name) ?? [])])
+    p.attackRole = matchRole(comp.attack.roles, p, skills)
+    p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p, skills))
     p.defenseRole = p.defenseRoles[0] ?? null
-    p.answers = ENEMY_DEFENSES.filter((r) => matches(r, p))
+    p.answers = ENEMY_DEFENSES.filter((r) => matches(r, p, skills))
   }
 
   // Recorders are known up front: their own character never arrives as NewCharacter.
@@ -334,6 +353,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         for (const index of e.spells) {
           if (before?.has(index)) continue
           const spell = gd.spell(index)
+          gains.push({ t: e.t, target: entity.player, spell })
           const haste = gd
             .spellEffects(spell.name)
             .haste.filter(([, , who]) => who === 'ally')
@@ -385,6 +405,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         casts.push({ ...e, casterEntity, targetEntity, spellInfo })
         touch(casterEntity, e.t)
         if (e.kind === 'spell' && spellInfo && casterEntity?.kind === 'player') {
+          const seen = castSkills.get(casterEntity.player.name) ?? new Set<string>()
+          seen.add(spellInfo.name)
+          castSkills.set(casterEntity.player.name, seen)
           const effects = gd.spellEffects(spellInfo.name)
           const haste = effects.haste.filter(([, , who]) => who === 'self').map(([value, seconds]) => [value, seconds] as [number, number])
           if (effects.reset.length || haste.length) {
@@ -476,6 +499,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     setRoles(p)
   }
 
+  // the skill jobs of skills only seen cast (no loadout sent for them)
+  for (const p of players.values()) if (castSkills.has(p.name)) setRoles(p)
+
   const friendly = friendlyPredicate(comp, battle, players, parties, hits)
   for (const p of players.values()) {
     p.friendly = friendly(p)
@@ -523,17 +549,21 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad }
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad, gains }
 }
 
-function matchRole<R extends Role>(roles: R[], p: Player): R | null {
-  return roles.find((r) => matches(r, p)) ?? null
+function matchRole<R extends Role>(roles: R[], p: Player, skills: Set<string>): R | null {
+  return roles.find((r) => matches(r, p, skills)) ?? null
 }
 
-/** The role fits the player's main-hand weapon or any equipped item. */
-function matches(r: Role, p: Player): boolean {
+/** The role fits the player's main-hand weapon, any equipped item, or a skill they bring (loadout or cast). */
+function matches(r: Role, p: Player, skills: Set<string>): boolean {
   const weapon = p.equipment[0]?.base
-  return (weapon != null && r.match.weapons.includes(weapon)) || r.match.items.some((i) => p.equipment.some((e) => e?.base === i))
+  return (
+    (weapon != null && r.match.weapons.includes(weapon)) ||
+    r.match.items.some((i) => p.equipment.some((e) => e?.base === i)) ||
+    r.match.spells.some((root) => [...skills].some((s) => inFamily(s, root)))
+  )
 }
 
 function friendlyPredicate(

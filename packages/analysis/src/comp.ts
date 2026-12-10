@@ -15,8 +15,14 @@ const match = z
     weapons: z.array(z.string()).default([]),
     /** Any equipped item base names (armor, helmet, shoes, off hand…), e.g. ARMOR_PLATE_HELL. */
     items: z.array(z.string()).default([]),
+    /**
+     * Skills the player brings (any loadout slot, or seen cast), by unique name: a skill picked in Q/W
+     * makes a job of its own whatever the weapon (Guard Rune on a tank's mace: a group defense besides
+     * its engage), so one player can hold several jobs.
+     */
+    spells: z.array(z.string()).default([]),
   })
-  .refine((m) => m.weapons.length + m.items.length > 0, 'role.match precisa de weapons ou items')
+  .refine((m) => m.weapons.length + m.items.length + m.spells.length > 0, 'role.match precisa de weapons, items ou spells')
 
 const dropSkill = z
   .object({

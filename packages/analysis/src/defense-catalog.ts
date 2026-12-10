@@ -1,5 +1,5 @@
 // The ZvZ defensive answers we look for on the ENEMY side, independent of our comp (their comp is
-// unknown). Same items, slots and protection times as the generic comp's defense roles
+// unknown). A player may carry several (armor + helmet + a skill like Guard Rune on a tank). Same items, slots and protection times as the generic comp's defense roles
 // (configs/comps/zvz-generica.json; a test keeps both in sync). Labels use the names callers say.
 
 import type { DefenseRole } from './comp'
@@ -7,15 +7,16 @@ import type { DefenseRole } from './comp'
 const role = (
   id: string,
   label: string,
-  match: { weapons?: string[]; items?: string[] },
-  slot: DefenseRole['drop']['slots'][number],
+  match: { weapons?: string[]; items?: string[]; spells?: string[] },
+  // a skill picked in Q/W counts by its own name, whatever slot it sits in
+  slot: DefenseRole['drop']['slots'][number] | 'skill',
   activeMs: number,
 ): DefenseRole => ({
   id,
   label,
   color: '#888888',
-  match: { weapons: match.weapons ?? [], items: match.items ?? [] },
-  drop: { slots: [slot], spells: [], any: false },
+  match: { weapons: match.weapons ?? [], items: match.items ?? [], spells: match.spells ?? [] },
+  drop: slot === 'skill' ? { slots: [], spells: match.spells ?? [], any: false } : { slots: [slot], spells: [], any: false },
   windowMs: [0, 0],
   minTogether: 1,
   togetherMs: 1000,
@@ -37,4 +38,6 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   role('enigmatic', 'Enigmatic', { weapons: ['2H_ENIGMATICSTAFF'] }, 'E', 4000),
   role('oathkeepers', 'Oathkeepers', { weapons: ['2H_DUALMACE_AVALON'] }, 'E', 4000),
   role('hallowfall', 'Hallowfall', { weapons: ['MAIN_HOLYSTAFF_AVALON'] }, 'E', 1000),
+  role('fallen', 'Fallen', { weapons: ['2H_HOLYSTAFF_HELL'] }, 'E', 2000),
+  role('guardrune', 'Guard Rune', { spells: ['GUARDRUNE'] }, 'skill', 5000),
 ]

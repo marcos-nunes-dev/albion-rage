@@ -39,6 +39,8 @@ const OWN: Record<string, string> = {
   'Elmo Avaloniano (purifica)': 'Avalonian Helmet (cleanse)',
   'Elmo de Cavaleiro (anti-puxão)': 'Knight Helmet (anti-pull)',
   'Guardiões do Juramento (escudo)': 'Oathkeepers (shield)',
+  'Cajado Corrompido (invulnerável)': 'Fallen Staff (invulnerable)',
+  'Runa Guarda': 'Guard Rune',
   'Jaqueta de Andarilho da Névoa': 'Mistwalker Jacket',
   'Jaqueta de Matador de Dragão': 'Dragonslayer Jacket',
   'Locus Malévolo': 'Malevolent Locus',

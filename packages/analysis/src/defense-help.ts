@@ -47,6 +47,11 @@ const REACH_SLACK = 2
 /** Casts this close together are one use of a skill (the skill and its children). */
 const THIS_USE_MS = 2500
 
+/** An effect showing up on an ally comes from an area cast at most this long before (Guard Rune lasts 5 s, others up to ~10 s). */
+const AREA_SOURCE_MS = 12_000
+/** A protective effect that showed up this long before the engage started still held it (cast on the way in). */
+const PREVENTIVE_MS = 3000
+
 /** Help this long before a death counts as trying to save them. */
 const BEFORE_DEATH_MS = 6000
 
@@ -179,6 +184,43 @@ export function defenseHelp(
     if (counts(target.name, c.t)) {
       gotFrom(target.name, caster).spells.add(spell)
       helpAt(target.name, caster, spell, c.t, 0)
+    }
+  }
+
+  // effects of an ally's ground area that showed up on another ally (Guard Rune, Judicator's field…):
+  // the game sends no CastHit for them, only the effect on the ally, so the source is the ally's cast of
+  // that effect's skill shortly before, the nearest one to where the ally stood
+  for (const g of world.gains ?? []) {
+    // a preventive area (a Guard Rune before the dive lands) counts from a little before the engage
+    if (g.t < burst.start - PREVENTIVE_MS || g.t > until || !g.target.friendly || !victims.has(g.target.name)) continue
+    const name = g.spell.name
+    if (name.startsWith('PASSIVE_') || name.startsWith('POTION_') || name.startsWith('FOOD_')) continue
+    const sources = between(world.casts, g.t - AREA_SOURCE_MS, g.t).filter((c) => {
+      const caster = ally(c.casterEntity)
+      return (
+        caster != null &&
+        caster !== g.target &&
+        (c.kind === 'spell' || c.kind === 'area') &&
+        c.spellInfo != null &&
+        c.spellInfo.name !== name &&
+        inFamily(name, c.spellInfo.name)
+      )
+    })
+    if (!sources.length) continue
+    const at = trackPositionAt(track.get(g.target.name), g.t, POSITION_MS, POSITION_MS)
+    const distance = (c: Cast) => (at && c.target ? Math.hypot(c.target[0] - at[0], c.target[1] - at[1]) : Number.POSITIVE_INFINITY)
+    const source = sources.reduce((best, c) =>
+      distance(c) < distance(best) || (distance(c) === distance(best) && c.t > best.t) ? c : best,
+    )
+    const caster = ally(source.casterEntity) as Player
+    const spell = rootOf(caster, source.spellInfo?.name ?? name)
+    const support = helper(caster).support
+    const s = support.get(spell) ?? { allies: new Set<string>(), t: g.t }
+    s.allies.add(g.target.name)
+    support.set(spell, s)
+    if (counts(g.target.name, g.t)) {
+      gotFrom(g.target.name, caster).spells.add(spell)
+      helpAt(g.target.name, caster, spell, g.t, 0)
     }
   }
 

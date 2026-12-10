@@ -929,7 +929,8 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     gear,
     swaps: swapsOf(p, gd, battle),
     attackRole: p.attackRole?.label ?? null,
-    defenseRole: p.defenseRole?.label ?? null,
+    // every defense they hold (a tank's Guard Rune besides its armor): one player can do several jobs
+    defenseRole: p.defenseRoles.map((r) => r.label).join(' + ') || null,
     metrics: metrics as PlayerMetrics,
   }
 }

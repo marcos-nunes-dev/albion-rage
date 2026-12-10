@@ -4,7 +4,8 @@
     "Pierce = E que reduz resistência (Damnation -18%, Chamador das Sombras -30%, Talhadora até -20%, Espírito-caçador -12%, Monarca -18%, Besta -15%) ou vida máxima (Quebra-reinos -15%, Íncubo -20%, Martelo Tumular -10%), ou que purga/bloqueia escudo (Lifecurse). Valores do spells.xml.",
     "CC = stun/puxão/silêncio/derrubada/empurrão na E. Burst = AoE melee/mágico. Ranged = arcos/bestas/cajados de drop à distância. Dano = o resto que bate (E de alvo único ou de mobilidade). Perma = o Prisma.",
     "Âncora: o primeiro acerto de CC abre o drop (clap). Drop sem nenhum CC que a Perma fecha (caiu depois de todas as outras funções) é kite: julgado contra a Perma (kiteAnchor), tudo antes dela.",
-    "Cada jogador cai em UMA função de ataque e UMA de defesa (a primeira que casar, na ordem da lista): armaduras antes de elmos antes de armas."
+    "Cada jogador cai em UMA função de ataque (a primeira que casar) e em TODAS as funções de defesa que casarem: um jogador faz função dupla quando a build pede (tanque de Maça Pétrea = CC no E + Runa Guarda no W; Judicante + Elmo de Guardião = duas defesas). A defesa casa pela arma, por um item vestido ou por uma habilidade escolhida (match.spells, no loadout ou vista sendo usada). O nome exibido junta todas (CC + Runa Guarda).",
+    "Fallen = E do Cajado Corrompido: limpa, cura 270 e deixa até 20 aliados invulneráveis por 2 s em 5,5 m (o efeito cai 2 s depois do cast). Runa Guarda = habilidade W das maças (e de cajados arcanos): +6% armadura/resistência, imune a stun e a empurrão/puxão por 5 s em 5 m, até 10 aliados."
   ],
   "name": "ZvZ genérica",
   "guilds": [],
@@ -388,6 +389,33 @@
         },
         "windowMs": [0, 3000],
         "activeMs": 1000
+      },
+      {
+        "id": "fallen",
+        "label": "Cajado Corrompido (invulnerável)",
+        "color": "#c9b458",
+        "match": {
+          "weapons": ["2H_HOLYSTAFF_HELL"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
+        "windowMs": [-2000, 1000],
+        "activeMs": 2000
+      },
+      {
+        "id": "guardrune",
+        "label": "Runa Guarda",
+        "color": "#7fa7c9",
+        "match": {
+          "spells": ["GUARDRUNE"]
+        },
+        "drop": {
+          "slots": [],
+          "spells": ["GUARDRUNE"]
+        },
+        "windowMs": [-2000, 1000],
+        "activeMs": 5000
       }
     ]
   }

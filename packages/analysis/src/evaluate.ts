@@ -854,7 +854,10 @@ function evaluateDefense(
         continue
       }
       const offset = cast.t - start
-      const status: DefenseStatus = offset < from ? 'early' : offset > to ? 'late' : 'ok'
+      // cast before the window but still on when the engage landed, covering a good part of it (a Guard
+      // Rune or a Demon Armor up on the way in): it held the engage, not early
+      const stillOn = offset < from && offset + role.activeMs >= STILL_ON_MS
+      const status: DefenseStatus = offset < from && !stillOn ? 'early' : offset > to ? 'late' : 'ok'
       const issues =
         status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
       results.push({
@@ -915,6 +918,9 @@ function evaluateDefense(
     attack,
   }
 }
+
+/** A defense cast before its window still holds the engage when it stays on this long into it. */
+const STILL_ON_MS = 1500
 
 /** An engage's effects on us: from this long before it starts… */
 const ENGAGE_BEFORE_MS = 1000
@@ -1101,7 +1107,7 @@ function autoAttackRole(p: Player): AttackRole | null {
     id: `${AUTO_ROLE}${base ? kind : 'unseen'}`,
     label: base ? `${kind} (fora da comp)` : 'Arma não vista',
     color: '#8a8f99',
-    match: { weapons: [], items: [] },
+    match: { weapons: [], items: [], spells: [] },
     drop: { slots: ['E'], spells: [], any: false },
     order: 99,
   }

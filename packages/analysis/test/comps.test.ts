@@ -44,8 +44,21 @@ describe('enemy defense catalog', () => {
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
     const generic = JSON.parse(readFileSync(join(__dirname, '../../../configs/comps/zvz-generica.json'), 'utf8'))
-    const key = (r: { id: string; match: { weapons?: string[]; items?: string[] }; drop: { slots: string[] }; activeMs?: number }) =>
-      JSON.stringify([r.id, r.match.weapons ?? [], r.match.items ?? [], r.drop.slots, r.activeMs])
+    const key = (r: {
+      id: string
+      match: { weapons?: string[]; items?: string[]; spells?: string[] }
+      drop: { slots: string[]; spells?: string[] }
+      activeMs?: number
+    }) =>
+      JSON.stringify([
+        r.id,
+        r.match.weapons ?? [],
+        r.match.items ?? [],
+        r.match.spells ?? [],
+        r.drop.slots,
+        r.drop.spells ?? [],
+        r.activeMs,
+      ])
     expect(ENEMY_DEFENSES.map(key).sort()).toEqual(generic.defense.roles.map(key).sort())
   })
 })
