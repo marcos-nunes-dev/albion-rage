@@ -2,6 +2,7 @@
 // recorded fight, uploads) + update check, folded into one AppState. The app records all the time; a
 // fight goes to the site only when the player sends it (no live sessions since 2026-12-04).
 
+import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import { AUTO_COMP, type Comp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
@@ -368,6 +369,9 @@ export class AppController {
     const fight = this.pastFightsById.get(r.fightId)
     if (!fight) throw new Error('Luta não encontrada: procure as lutas de novo.')
     if (fight.state !== 'new' && fight.state !== 'failed') throw new Error('Essa luta já foi enviada.')
+    // cleaned meanwhile (age, space limit, "Limpar tudo"): no session is opened for a fight with nothing to send
+    const files = fight.files.filter((f) => existsSync(f))
+    if (!files.length) throw new Error('Os arquivos dessa luta não estão mais neste PC: procure as lutas de novo.')
     const character = fight.recorder ?? this.recorder.live.identity?.name ?? 'desconhecido'
     const guild = fight.players.find((p) => p.name === character)?.guild ?? ''
     const { id } = await openPastSession(db, {
@@ -382,7 +386,7 @@ export class AppController {
     })
     await updateRoles(db, id, { callers: r.callers.map((name) => ({ name, dropSlot: r.dropSlot, dropKey: null })) })
     const window = { id, from: fight.from, to: fight.to }
-    for (const file of fight.files) {
+    for (const file of files) {
       const segment = await readSegmentFile(file, this.o.gd)
       if (!segment) continue
       const base = basename(file).replace(/\.ndjson\.gz$/, '')

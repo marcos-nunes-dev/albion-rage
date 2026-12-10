@@ -296,6 +296,8 @@ export const RECORDER: Record<string, string> = {
   'Prazo inválido.': 'Invalid period.',
   'Esta versão não tem servidor.': 'This build has no server.',
   'Luta não encontrada: procure as lutas de novo.': 'Fight not found: search for fights again.',
+  'Os arquivos dessa luta não estão mais neste PC: procure as lutas de novo.':
+    "This fight's files are no longer on this PC: search for fights again.",
   'nenhuma versão nova publicada': 'no new version published',
   'O login não foi concluído a tempo. Tente de novo.': 'Sign-in did not finish in time. Try again.',
   'Login indisponível.': 'Sign-in unavailable.',
