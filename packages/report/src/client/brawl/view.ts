@@ -105,9 +105,11 @@ export const BRAWL_VIEW_JS = String.raw`
     if (!battle.style) return ('<div class="panel"><p class="dim">' + L('Relatório antigo, sem a leitura de brawl. Ele é refeito sozinho em alguns minutos.') + '</p></div>');
     const mode = modeOf(battle);
     const groups = new Map();
+    // a mixed fight: the groups of ours read by the brawl (healers and supports are read by the count); else our
+    // whole side, healers and supports too: the same players as the overview's "Dano × cura deles" (pressureIn)
     for (const p of battle.players) {
-      if (!p.friendly || fixedRole(battle, p.name)) continue;
-      if (mode === 'mixed' && lensOf(battle, p.name) !== 'brawl') continue;
+      if (!p.friendly) continue;
+      if (mode === 'mixed' && (fixedRole(battle, p.name) || lensOf(battle, p.name) !== 'brawl')) continue;
       const g = mode === 'mixed' ? groupOf(battle, p) : L('Nosso lado');
       groups.set(g, (groups.get(g) || new Set()).add(p.name));
     }
@@ -200,7 +202,8 @@ export const BRAWL_VIEW_JS = String.raw`
     }).join('');
     const nearPanel = ('<div class="panel"><div class="panel-head"><h2>' + L('Quase-abates')) + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, L('inimigo levado'), L('inimigos levados')) + L(' abaixo de 30% · ') + died + L(' morreram · ') + (x.near.length - died) + (L(' curados de volta') + '</p></div>')
       + (nearRows ? ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Quando') + '</th><th>' + L('Inimigo') + '</th><th class="num">' + L('Menor vida') + '</th><th>' + L('Resultado') + '</th><th>' + L('Quem bateu (10 s antes)') + '</th></tr></thead><tbody>') + nearRows + '</tbody></table></div>' : ('<p class="dim">' + L('Nenhum inimigo levado abaixo de 30% neste trecho.') + '</p>')) + '</div>';
-    const people = battle.players.filter((p) => members.has(p.name)).map((p) => {
+    // presence is the damage dealers': healers and supports are in the group's numbers, not in this list
+    const people = battle.players.filter((p) => members.has(p.name) && !fixedRole(battle, p.name)).map((p) => {
       const pr = presenceOf(battle, range, p.name), a = x.ally.get(p.name), bd = battle.breakdowns && battle.breakdowns[p.name];
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
       // their hits were out of the recorders' view (breakdown.hitsUnseen): not judged here, listed last

@@ -154,8 +154,11 @@ export const CLIENT: Record<string, string> = {
   'Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
     'Average, across allies, of the share of the fight in which some recorder saw the player (whoever records counts 100%). What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.',
   'Dano × cura deles': 'Damage × their healing',
-  'Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. É o mesmo número da aba Brawl. A cura deles é só a vista pelos gravadores, então a real é maior.':
-    'In the fight windows (both sides trading damage): our damage on the enemies divided by the healing those same enemies received. Below 1×, their healing erased our damage: in a brawl it is the first number to look at. It is the same number as the Brawl tab. Their healing is only what the recorders saw, so the real one is higher.',
+  'Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.':
+    'In the fight windows (both sides trading damage): our damage on the enemies divided by the healing those same enemies received. Below 1×, their healing erased our damage: in a brawl it is the first number to look at. Their healing is only what the recorders saw, so the real one is higher.',
+  'A aba Brawl mostra o mesmo número para cada grupo que jogou sem contagem.':
+    'The Brawl tab shows the same number for each group that played without a count.',
+  'É o mesmo número da aba Brawl.': 'It is the same number as the Brawl tab.',
   ' de dano · ': ' damage · ',
   ' de cura deles': ' of their healing',
   'Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.':
