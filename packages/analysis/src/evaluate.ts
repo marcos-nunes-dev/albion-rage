@@ -16,7 +16,7 @@ import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
 import { dropReach, type Reach } from './reach'
-import { anyBetween, areaCenter, between, damages, inFamily, loadoutRoot } from './util'
+import { anyBetween, areaCenter, between, consumableUse, damages, inFamily, loadoutRoot } from './util'
 
 export { areaCenter }
 
@@ -1363,9 +1363,7 @@ function survival(burst: Burst, present: Player[], world: World, comp: Comp, nex
     for (const c of world.spellsByPlayer.get(p.name) ?? []) {
       if (c.t < from || !c.spellInfo || c.spell == null) continue
       const name = c.spellInfo.name
-      const kind =
-        SURVIVAL_SLOTS[p.loadout.indexOf(c.spell)] ??
-        (name.startsWith('POTION_') ? 'potion' : name.startsWith('FOOD_') || name.startsWith('MEAL_') ? 'food' : undefined)
+      const kind = SURVIVAL_SLOTS[p.loadout.indexOf(c.spell)] ?? consumableUse(name) ?? undefined
       if (!kind) continue
       const end = kind === 'potion' || kind === 'food' ? Math.min(potionTo, death?.t ?? potionTo) : to
       if (c.t > end) continue

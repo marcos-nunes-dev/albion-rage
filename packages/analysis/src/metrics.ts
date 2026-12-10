@@ -2,7 +2,7 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
-import { effectiveHeal } from './util'
+import { consumableUse, effectiveHeal } from './util'
 import type { Entity, Player, World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
@@ -142,8 +142,9 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
       const m = get(caster)
       m.spells[c.spellInfo.name] = (m.spells[c.spellInfo.name] ?? 0) + 1
-      if (c.spellInfo.name.startsWith('POTION_')) m.potions++
-      if (c.spellInfo.name.startsWith('FOOD_') || c.spellInfo.name.startsWith('MEAL_')) m.foods++
+      const use = consumableUse(c.spellInfo.name)
+      if (use === 'potion') m.potions++
+      if (use === 'food') m.foods++
     }
     if (c.kind === 'hit' && opponents(caster, c.targetEntity)) {
       const effects = gd.spellEffects(c.spellInfo.name)

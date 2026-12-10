@@ -21,7 +21,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import type { PhaseEvaluation } from './evaluate'
-import { effectiveHeal, inFamily } from './util'
+import { consumableUse, effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
@@ -669,7 +669,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const s = slotOf(c.spellInfo.name)
     if (s) s.ccS += cc
   }
-  totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo?.name.startsWith('POTION_')).length
+  totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo && consumableUse(c.spellInfo.name) === 'potion').length
 
   // ---- mounted during the fight
   const mounted: Span[] = []
