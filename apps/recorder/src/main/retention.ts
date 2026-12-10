@@ -9,8 +9,8 @@
 // Never cleaned: what still waits to go up (never lost before its upload) and the files being written
 // (the journal and the map being recorded).
 
-import { existsSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { existsSync, lstatSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readPending } from './uploads'
 
@@ -33,6 +33,15 @@ function waitsForUpload(file: string): boolean {
   const p = readPending(file)
   return !!p?.sessionId && !p.failed && (p.uploadedAt == null || p.uploadedAt < p.savedAt)
 }
+
+/**
+ * A file being written (writeAtomic, writeSegmentFile: `<file>.tmp`, renamed when done): never cleaned
+ * while it may still be in use, or a map written in pieces lost its file before the rename (its memory
+ * already let go). One left behind by a crash goes once it is this old.
+ */
+const TEMP_FILE = /\.tmp$/
+const TEMP_STALE_MS = 6 * 3600_000
+const inUseTemp = (e: { name: string; mtime: number }, now: number) => TEMP_FILE.test(e.name) && now - e.mtime < TEMP_STALE_MS
 
 /** Days between a day folder's date and now (folders are named by the UTC date). */
 const ageDays = (day: string, now: number) => (now - Date.parse(`${day}T00:00:00Z`)) / 86_400_000
@@ -60,31 +69,43 @@ interface Entry {
   raw: boolean
 }
 
-/** Every file of the day folders (sub-folders too), oldest day first. */
+/**
+ * The files the app writes (capture journals, segments and session parts, their queue entries, files
+ * being written): the only ones it ever deletes. The recordings folder is the player's choice (it may
+ * hold anything, even day-named folders of photos).
+ */
+const APP_FILE = /^captura-.*\.pcap(\.gz)?$|\.ndjson\.gz(\.upload\.json)?(\.tmp)?$/
+/** The only sub-folder the app made in a day folder (unreadable recordings put aside, 0.8.x). */
+const APP_SUBFOLDER = '_arquivo-ilegivel'
+
+/** The app's files in the day folders (and their one app sub-folder), oldest day first. Links are never followed. */
 function walk(baseDir: string): { days: string[]; files: Entry[] } {
   const days = readdirSync(baseDir)
     .filter((d) => DAY.test(d) && isDir(join(baseDir, d)))
     .sort()
   const files: Entry[] = []
-  const visit = (dir: string, day: string) => {
+  const visit = (dir: string, day: string, top: boolean) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name)
       try {
-        const st = statSync(path)
-        if (st.isDirectory()) visit(path, day)
-        else files.push({ path, name, day, size: st.size, mtime: st.mtimeMs, raw: RAW_FILE.test(name) })
+        const st = lstatSync(path)
+        if (st.isDirectory()) {
+          if (top && name === APP_SUBFOLDER) visit(path, day, false)
+        } else if (st.isFile() && APP_FILE.test(name))
+          files.push({ path, name, day, size: st.size, mtime: st.mtimeMs, raw: RAW_FILE.test(name) })
       } catch {
         // gone meanwhile
       }
     }
   }
-  for (const day of days) visit(join(baseDir, day), day)
+  for (const day of days) visit(join(baseDir, day), day, true)
   return { days, files }
 }
 
+/** A real folder (a link or junction is not: never followed). */
 const isDir = (path: string): boolean => {
   try {
-    return statSync(path).isDirectory()
+    return lstatSync(path).isDirectory()
   } catch {
     return false
   }
@@ -100,7 +121,7 @@ export function cleanRecordings(baseDir: string, o: CleanOptions): CleanResult {
   if (!existsSync(baseDir)) return out
   const { days, files } = walk(baseDir)
   const kept = (e: Entry) => {
-    if (o.open?.has(e.path)) return true
+    if (o.open?.has(e.path) || inUseTemp(e, now)) return true
     // a session part waiting to go up stays, with its queue entry
     const part = e.name.endsWith(SUFFIX) ? e.path.slice(0, -SUFFIX.length) : e.path
     return waitsForUpload(part) && existsSync(part)
@@ -142,10 +163,11 @@ export function cleanRecordings(baseDir: string, o: CleanOptions): CleanResult {
   return out
 }
 
-/** Removes a folder's empty sub-folders, and the folder itself when nothing is left. */
+/** Removes a day folder's empty app sub-folder, and the folder itself when nothing is left. */
 function removeEmpty(dir: string): void {
   try {
-    for (const name of readdirSync(dir)) if (isDir(join(dir, name))) removeEmpty(join(dir, name))
+    const sub = join(dir, APP_SUBFOLDER)
+    if (isDir(sub) && readdirSync(sub).length === 0) rmdirSync(sub)
     if (readdirSync(dir).length === 0) rmdirSync(dir)
   } catch {
     // in use or gone
@@ -179,9 +201,9 @@ export async function storageUsage(baseDir: string, updaterCacheDir: string | nu
     for (const name of names) {
       const path = join(dir, name)
       try {
-        const st = await stat(path)
+        const st = await lstat(path)
         if (st.isDirectory()) list.push(...(await files(path)))
-        else list.push({ path, name, size: st.size })
+        else if (st.isFile()) list.push({ path, name, size: st.size })
       } catch {
         // gone meanwhile
       }
@@ -230,8 +252,9 @@ export function clearRecordings(baseDir: string, o: { keepPending: boolean; open
   const out: CleanResult = { files: 0, bytes: 0 }
   if (!existsSync(baseDir)) return out
   const { days, files } = walk(baseDir)
+  const now = Date.now()
   for (const e of files) {
-    if (o.open?.has(e.path) || (o.only && !o.only.test(e.name))) continue
+    if (o.open?.has(e.path) || inUseTemp(e, now) || (o.only && !o.only.test(e.name))) continue
     const part = e.name.endsWith(SUFFIX) ? e.path.slice(0, -SUFFIX.length) : e.path
     if (o.keepPending && waitsForUpload(part) && existsSync(part)) continue
     try {

@@ -79,8 +79,8 @@ export function updaterCacheDir(localAppData: string | undefined, resourcesDir: 
   } catch {
     // development: no app-update.yml
   }
-  // a name only, never a path out of the cache folder
-  return /^[\w@.-]+$/.test(name) ? join(localAppData, name) : null
+  // a name only (no '.', '..' nor separators), never a path out of %LOCALAPPDATA%
+  return /^[\w@][\w@.-]*$/.test(name) ? join(localAppData, name) : null
 }
 
 export class Updates {

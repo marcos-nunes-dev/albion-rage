@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { cleanRecordings, clearRecordings, pendingParts, RAW_FILE, recordingsUsage, storageUsage } from '../src/main/retention'
-import { clearUpdaterCache } from '../src/main/updates'
+import { clearUpdaterCache, updaterCacheDir } from '../src/main/updates'
 
 const NOW = Date.parse('2026-12-20T15:00:00Z')
 const keep = (keepDays: number, o: { rawDays?: number; maxBytes?: number | null; open?: Set<string> } = {}) => ({
@@ -156,6 +156,40 @@ describe('a small disk: 1 day, and clearing everything', () => {
     expect(r.files).toBe(2)
     expect(readdirSync(join(base, '2026-12-20'))).toHaveLength(2)
     expect(readdirSync(join(base, '2026-11-20'))).toHaveLength(5)
+  })
+})
+
+describe("the player's own files in the recordings folder", () => {
+  it('only what the app writes is ever deleted: not a photo, a sub-folder of theirs, nor what a link points to', () => {
+    const base = fixture()
+    const day = join(base, '2026-11-20')
+    writeFileSync(join(day, 'foto.jpg'), Buffer.alloc(5000))
+    mkdirSync(join(day, 'album'))
+    writeFileSync(join(day, 'album', 'b.jpg'), 'x')
+    const outside = mkdtempSync(join(tmpdir(), 'ang-outside-'))
+    writeFileSync(join(outside, 'c.jpg'), 'x')
+    symlinkSync(outside, join(base, '2026-11-21'), 'junction')
+    cleanRecordings(base, keep(1, { rawDays: 0, maxBytes: 1 }))
+    clearRecordings(base, { keepPending: false })
+    expect(readdirSync(day).sort()).toEqual(['album', 'foto.jpg'])
+    expect(readdirSync(join(day, 'album'))).toEqual(['b.jpg'])
+    expect(readdirSync(outside)).toEqual(['c.jpg'])
+  })
+
+  it('a file being written is never deleted (one left by a crash goes later)', () => {
+    const base = fixture()
+    const temp = join(base, '2026-11-20', 'p-2026-11-20T10-00-00.2-0301.ndjson.gz.tmp')
+    writeFileSync(temp, 'writing')
+    clearRecordings(base, { keepPending: false })
+    expect(existsSync(temp)).toBe(true)
+  })
+
+  it("the updater's cache folder is a name, never a way out of %LOCALAPPDATA%", () => {
+    const res = mkdtempSync(join(tmpdir(), 'ang-res-'))
+    writeFileSync(join(res, 'app-update.yml'), 'updaterCacheDirName: ..\n')
+    expect(updaterCacheDir('C:\\x', res)).toBeNull()
+    writeFileSync(join(res, 'app-update.yml'), "updaterCacheDirName: '@angrecorder-updater'\n")
+    expect(updaterCacheDir('C:\\x', res)).toBe(join('C:\\x', '@angrecorder-updater'))
   })
 })
 
