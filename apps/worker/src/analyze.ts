@@ -5,20 +5,12 @@
 // every open session of the fight together.
 
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
-import {
-  ANALYSIS_VERSION,
-  analyzeBattles,
-  type BattleReport,
-  type CallerSetup,
-  type Comp,
-  type DefenseCallerSetup,
-  parseComp,
-} from '@ang/analysis'
+import { isPlayerName, lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
+import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -32,6 +24,8 @@ export interface SessionRow {
   id: string
   comp: string
   comp_config: unknown | null
+  opened_at: string
+  caller_seen_at: string | null
   callers: CallerSetup[]
   defense_callers: DefenseCallerSetup[]
   /** Last change of callers/defense callers (database clock). */
@@ -61,12 +55,12 @@ export async function analyzeSession(
   try {
     const { data: session, error } = await db
       .from('sessions')
-      .select('id, comp, comp_config, callers, defense_callers, roles_at')
+      .select('id, comp, comp_config, opened_at, caller_seen_at, callers, defense_callers, roles_at')
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
-    // The caller's own comp travels with the session; the bundled ones are the fallback.
-    const comp = compFor(comps, session.comp, sessionComp(session.comp_config))
+    // the automatic comp (a session made before comps left the app: its own, compFor)
+    const comp = compFor(comps, session)
     if (!comp) throw new Error('nenhuma comp configurada')
     const rows = await recordingRows(db, [sessionId])
     const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
@@ -165,10 +159,7 @@ async function previousReport(
   return { generatedAt: r.generated_at, head: { ...head, battles: [] }, battles: battles ?? [], spellNames: spellNames ?? {} }
 }
 
-/**
- * A session's report row and its report: from storage when stored there, else the database column
- * (older reports), read only then (a column with megabytes is never read for nothing).
- */
+/** A session's report row and its report (from storage). */
 export async function storedSessionReport(
   db: SupabaseClient,
   sessionId: string,
@@ -181,12 +172,8 @@ export async function storedSessionReport(
   if (error) throw new Error(error.message)
   if (!data) return null
   const row = data as { generated_at: string | null; analysis_version: string | null; error: string | null; report_stored: boolean }
-  let report: BattleReport | null = row.report_stored ? await readReportFile<BattleReport>(db, 'sessions', sessionId) : null
-  if (!report) {
-    const { data: old, error: oldError } = await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()
-    if (oldError) throw new Error(oldError.message)
-    report = (old?.report as BattleReport | null) ?? null
-  }
+  // the old report column is always empty since 2026-12-02 (its reports moved to storage): never read
+  const report = row.report_stored ? await readReportFile<BattleReport>(db, 'sessions', sessionId) : null
   return { ...row, report }
 }
 
@@ -198,8 +185,15 @@ function inGroup(b: BattleReport['battles'][number], group: RecordingRow[]): boo
   return (clusters.has(b.cluster) || clusters.has(null)) && Date.parse(b.start) <= to && Date.parse(b.end) >= from
 }
 
-/** A recording inflated past this is refused (hours of ZvZ are well under it). */
-const MAX_INFLATED_BYTES = 400 * 1024 * 1024
+/** A recording inflated past this is refused (the largest real file, 2026-12: 62 MB; parts are 10 min). */
+export const MAX_INFLATED_BYTES = 128 * 1024 * 1024
+/** A line longer than this is refused before it is parsed (real ones: under 600 bytes). */
+export const MAX_LINE_BYTES = 64 * 1024
+/**
+ * Text bytes that count as one event in the FULL_EVENTS budget: real files are ~330 bytes an event, so
+ * their events count; a file of few fat events counts by its size.
+ */
+const BYTES_PER_EVENT = 400
 /** Rows per page when listing recordings (the API returns at most 1000 per request). */
 const PAGE = 1000
 /**
@@ -213,7 +207,57 @@ const CACHE_BYTES = Number(process.env.ANG_CACHE_BYTES) || 3 * 1024 ** 3
 const cached = new Map<string, number>()
 let cachedBytes = 0
 const cacheName = (key: string) => createHash('sha1').update(key).digest('hex')
+let indexed: Promise<void> | null = null
+/**
+ * The files a previous run left in the cache directory (a restart kept the files but lost their index:
+ * they were downloaded again and never counted against CACHE_BYTES), the least recently written first.
+ * Read once, before the cache is first used. On Railway the directory survives restarts only on a volume.
+ */
+export function indexCache(dir = CACHE_DIR): Promise<void> {
+  indexed ??= (async () => {
+    let names: string[]
+    try {
+      names = (await readdir(dir)).filter((n) => /^[0-9a-f]{40}$/.test(n))
+    } catch {
+      return // no directory yet
+    }
+    const files = (
+      await Promise.all(
+        names.map(async (name) => {
+          try {
+            const s = await stat(join(dir, name))
+            return s.isFile() ? { name, size: s.size, at: s.mtimeMs } : null
+          } catch {
+            return null
+          }
+        }),
+      )
+    ).filter((f): f is { name: string; size: number; at: number } => f != null)
+    for (const f of files.sort((a, b) => a.at - b.at)) {
+      if (cached.has(f.name)) continue
+      cached.set(f.name, f.size)
+      cachedBytes += f.size
+    }
+    await trimCache(dir)
+  })()
+  return indexed
+}
+
+/** The least recently used files go until the cache fits CACHE_BYTES. */
+async function trimCache(dir = CACHE_DIR): Promise<void> {
+  for (const [old, size] of cached) {
+    if (cachedBytes <= CACHE_BYTES) break
+    cached.delete(old)
+    cachedBytes -= size
+    await unlink(join(dir, old)).catch(() => {})
+  }
+}
+
+/** What the cache holds now (files, bytes). */
+export const cacheUsage = () => ({ files: cached.size, bytes: cachedBytes })
+
 async function fromCache(key: string): Promise<Buffer | null> {
+  await indexCache()
   const name = cacheName(key)
   const size = cached.get(name)
   if (size == null) return null
@@ -229,6 +273,7 @@ async function fromCache(key: string): Promise<Buffer | null> {
   }
 }
 async function remember(key: string, bytes: Buffer): Promise<void> {
+  await indexCache()
   const name = cacheName(key)
   if (cached.has(name)) return
   try {
@@ -239,12 +284,7 @@ async function remember(key: string, bytes: Buffer): Promise<void> {
   }
   cached.set(name, bytes.length)
   cachedBytes += bytes.length
-  for (const [old, size] of cached) {
-    if (cachedBytes <= CACHE_BYTES) break
-    cached.delete(old)
-    cachedBytes -= size
-    await unlink(join(CACHE_DIR, old)).catch(() => {})
-  }
+  await trimCache()
 }
 
 /** A storage error that will not go away by retrying (the file is gone or refused). */
@@ -290,6 +330,15 @@ export interface RecordingRow {
   purged_at?: string | null
 }
 
+/** Read recordings: each segment with the row it came from (`sources[i]` is `segments[i]`'s). */
+export interface ReadSegments {
+  segments: RecordingSegment[]
+  sources: RecordingRow[]
+  rejected: number
+  badFiles: number
+  lastUploadAt: string | null
+}
+
 /**
  * Downloads and re-validates the recordings of these sessions (a few files at a time). A file that is
  * gone or unreadable is counted and skipped; only a network failure that outlasts the retries fails
@@ -301,7 +350,7 @@ export async function loadSegments(
   sessionIds: string[],
   /** Only the recordings of one fight: its map (or none known) and time, with a margin. */
   fight?: { cluster: string | null; from: string; to: string },
-): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
+): Promise<ReadSegments> {
   return readRows(db, gd, await recordingRows(db, sessionIds, fight))
 }
 
@@ -366,11 +415,7 @@ export function fightGroups(rows: RecordingRow[]): RecordingRow[][] {
 const FIGHT_GAP_MS = 10 * 60_000
 
 /** Downloads and reads these rows' files within the FULL_EVENTS budget (see below). */
-export async function readRows(
-  db: SupabaseClient,
-  gd: GameData,
-  rows: RecordingRow[],
-): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
+export async function readRows(db: SupabaseClient, gd: GameData, rows: RecordingRow[]): Promise<ReadSegments> {
   // One file at a time from download to its parsed events (a few downloads ahead): the compressed files
   // are never all held at once. Each read file is kept whole while the fight fits FULL_EVENTS; past it,
   // every file keeps only what its own recorder alone has (lighten) and the files that see the most of
@@ -380,21 +425,23 @@ export async function readRows(
     // a row points only into its own session/user folder (the database checks it too)
     const bytes = !row.purged_at && inOwnFolder(row) ? await download(db, row.storage_path, row.uploaded_at) : null
     const parsed = bytes ? readSegment(bytes, gd) : null
-    if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0 }
+    if (!parsed) return { row, segment: null, rejected: 0, units: new Set<string>(), events: 0, cost: 0 }
     const events = parsed.segment.events.length
     const units = coverageUnits(parsed.segment)
-    budgetLeft -= events
+    // its events, or its size when its events are few and fat (what the memory really holds)
+    const cost = Math.max(events, Math.ceil(parsed.bytes / BYTES_PER_EVENT))
+    budgetLeft -= cost
     // past the budget, files are held light from here on (the whole ones so far are lightened below)
-    return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events }
+    return { row, segment: budgetLeft >= 0 ? parsed.segment : lighten(parsed.segment), rejected: parsed.rejected, units, events, cost }
   })
   io.events += read.reduce((n, r) => n + r.events, 0)
   if (budgetLeft < 0) {
     io.overBudget++
     for (const r of read) if (r.segment) r.segment = lighten(r.segment)
     const chosen = chooseFull(
-      read.filter((r) => r.segment),
+      read.filter((r) => r.segment).map((r) => ({ r, units: r.units, events: r.cost })),
       FULL_EVENTS,
-    )
+    ).map((c) => c.r)
     for (const r of chosen) {
       const bytes = await download(db, r.row.storage_path, r.row.uploaded_at)
       const parsed = bytes ? readSegment(bytes, gd) : null
@@ -402,6 +449,7 @@ export async function readRows(
     }
   }
   const segments: RecordingSegment[] = []
+  const sources: RecordingRow[] = []
   let rejected = 0
   let badFiles = 0
   for (const r of read) {
@@ -413,13 +461,14 @@ export async function readRows(
     if (!r.segment) badFiles++
     else {
       segments.push(r.segment)
+      sources.push(r.row)
       rejected += r.rejected
     }
   }
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   fillServers(segments)
-  return { segments, rejected, badFiles, lastUploadAt }
+  return { segments, sources, rejected, badFiles, lastUploadAt }
 }
 
 /**
@@ -501,24 +550,63 @@ async function fillSiblingMaps(db: SupabaseClient, gd: GameData, battleIds: stri
   }
 }
 
-/** A file's bytes as a re-validated segment; null when it is not a readable recording. */
 /** Lines in a file (its newline bytes), without decoding it. */
 export function lineCount(bytes: Buffer): number {
-  let n = 0
-  for (let i = bytes.indexOf(0x0a); i !== -1; i = bytes.indexOf(0x0a, i + 1)) n++
-  return n
+  return lineStats(bytes).lines
 }
 
-function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number } | null {
+/** Lines in a file and its longest line (bytes), without decoding it. */
+export function lineStats(bytes: Buffer): { lines: number; longest: number } {
+  let lines = 0
+  let longest = 0
+  let start = 0
+  for (let i = bytes.indexOf(0x0a); i !== -1; i = bytes.indexOf(0x0a, i + 1)) {
+    lines++
+    longest = Math.max(longest, i - start)
+    start = i + 1
+  }
+  return { lines, longest: Math.max(longest, bytes.length - start) }
+}
+
+/** A file's bytes as a re-validated segment (and its text size); null when it is not a readable recording. */
+export function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSegment; rejected: number; bytes: number } | null {
   try {
     // a file that inflates past any real recording is refused (a "gzip bomb" would take the worker down)
     const raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_INFLATED_BYTES }) : bytes
+    if (raw.length > MAX_INFLATED_BYTES) return null
     // and so is one with more lines than a whole analysis holds (FULL_EVENTS), counted before any line is
-    // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory
-    if (lineCount(raw) > FULL_EVENTS) return null
-    return parseSegment(raw.toString('utf8'), gd)
+    // read: ~400 KB of gzip can be 9 million tiny valid events, several times the worker's memory; or with
+    // a line no real event comes near (one huge line is parsed into memory at once)
+    const { lines, longest } = lineStats(raw)
+    if (lines > FULL_EVENTS || longest > MAX_LINE_BYTES) return null
+    const parsed = parseSegment(raw.toString('utf8'), gd)
+    cleanMeta(parsed.segment.meta)
+    return { ...parsed, bytes: raw.length }
   } catch {
     return null
+  }
+}
+
+/**
+ * The segment's header comes from the client like its events: what it says of the place, the recorder and
+ * the app is kept only when it has the shape the game and the app give it (else it is unknown).
+ */
+export function cleanMeta(meta: RecordingSegment['meta']): void {
+  const text = (v: unknown, re: RegExp) => typeof v === 'string' && re.test(v)
+  if (meta.server != null && !text(meta.server, /^[\w.-]{1,100}(:\d{1,5})?$/)) meta.server = null
+  if (meta.cluster != null && !text(meta.cluster, /^[\w@.-]{1,64}$/)) meta.cluster = null
+  const r = meta.recorder
+  if (r != null && (typeof r !== 'object' || !isPlayerName(r.name) || (r.objectId != null && !Number.isInteger(r.objectId))))
+    meta.recorder = null
+  else if (r && r.guid != null && !text(r.guid, /^[\w-]{1,64}$/)) r.guid = null
+  if (!text(meta.appVersion, /^[\w.+-]{1,40}$/)) meta.appVersion = ''
+  if (!text(meta.gameDataVersion, /^[\w.+-]{1,40}$/)) meta.gameDataVersion = ''
+  const clock = meta.clock as Partial<RecordingSegment['meta']['clock']> | null
+  if (clock == null || typeof clock !== 'object') meta.clock = { offset: null, samples: 0, jitter: null }
+  else {
+    if (clock.offset != null && !Number.isFinite(clock.offset)) clock.offset = null
+    if (clock.jitter != null && !Number.isFinite(clock.jitter)) clock.jitter = null
+    if (!Number.isFinite(clock.samples)) clock.samples = 0
   }
 }
 
@@ -592,15 +680,6 @@ export function fillServers(segments: RecordingSegment[]): void {
 
 /** Parts of the same map this close in time are the same visit (the recorder never left). */
 const SAME_MAP_GAP_MS = 60 * 60_000
-
-export function sessionComp(value: unknown): Comp | null {
-  if (!value) return null
-  try {
-    return parseComp(value)
-  } catch {
-    return null
-  }
-}
 
 /**
  * (Re)analyzes every session whose report is stale, one claimed at a time (claim_session_analysis):
