@@ -19,10 +19,9 @@ export const TIME_ZONE = 'America/Sao_Paulo'
 export const clock = (iso: string, lang: Lang = 'pt') =>
   new Date(iso).toLocaleTimeString(LOCALE[lang], lang === 'en' ? { timeZone: ZONES[lang], hourCycle: 'h23' } : { timeZone: ZONES[lang] })
 export const date = (iso: string, lang: Lang = 'pt') => new Date(iso).toLocaleDateString(LOCALE[lang], { timeZone: ZONES[lang] })
-export const duration = (seconds: number) => {
-  const s = Math.max(0, Math.round(seconds))
-  return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
-}
+/** "12m03s": the site's own format (@ang/i18n/web), one for both. */
+export { duration } from '@ang/i18n/web'
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 export function esc(value: unknown): string {

@@ -71,8 +71,8 @@ export type DefenseStatus =
   | 'far'
   | 'calm'
 
-/** Statuses that are not the player's fault: excluded from the score (and counted as excused). */
-export const NOT_GRADED = new Set([
+/** Statuses that are not the player's fault: excluded from the score (and counted as excused; tally; the page script gets the list). */
+export const NOT_GRADED: ReadonlySet<string> = new Set([
   'anchor',
   'uncovered',
   'down',

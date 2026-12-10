@@ -12,8 +12,10 @@ import type { Minimap } from '@ang/game-data'
 import { finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
 import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
+import { battleSideNames } from './side-names'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
+import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -271,6 +273,7 @@ export class FightCombiner {
     })
     const clusters = new Set(this.parts.map((p) => p.cluster))
     const only = clusters.size === 1 ? this.parts[0] : null
+    const style = this.style.finish()
     const summary: BattleSummary = {
       key: `multi|${this.parts.map((p) => p.id).join(',')}`,
       server: this.server,
@@ -290,10 +293,13 @@ export class FightCombiner {
         taken: dense(this.timeline.taken, Math.ceil(total / 5)),
       },
       falls: this.falls,
+      score: battleScore({ falls: this.falls, players }),
       singles: this.singles,
       breakdowns,
       fight: this.fight,
-      style: this.style.finish(),
+      style,
+      drops: battleDrops({ engagements: this.engagements, style }),
+      pressure: brawlPressure({ style, fight: this.fight }),
       dropGroup: this.dropGroup ? { guilds: [...this.dropGroup.guilds].sort(), players: this.dropGroup.players } : null,
       series: this.series.finish(total),
       sides: this.sides,
@@ -302,6 +308,9 @@ export class FightCombiner {
       parts: this.parts,
       minimaps: this.minimaps,
     }
+    summary.fightSpan = battleFightSpan(summary)
+    summary.coverage = battleCoverage(summary)
+    summary.sideNames = battleSideNames(summary)
     return { ...meta, battles: [summary], spellNames: this.spellNames, itemNames: this.itemNames }
   }
 }
@@ -493,6 +502,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   for (const k of Object.keys(b.totals) as (keyof PlayerBreakdown['totals'])[]) b.totals[k] += x.totals[k] ?? 0
   b.totals.ccS = round1(b.totals.ccS)
   b.drops = addCounts(b.drops, x.drops)
+  if (x.overhealFalls != null) b.overhealFalls = (b.overhealFalls ?? 0) + x.overhealFalls
   b.engages = addCounts(b.engages, x.engages) as PlayerBreakdown['engages']
   b.stops = addCounts(b.stops, x.stops)
   b.setup = addCounts(b.setup, x.setup)
@@ -570,6 +580,8 @@ class SeriesMerge {
   private readonly sides = { ours: [] as number[][], theirs: [] as number[][] }
   private readonly names = new Names()
   private readonly takenFrom: Record<string, number[][]> = {}
+  private readonly active: Record<string, [number, number][]> = {}
+  private activeAny = false
   private any = false
   private takenAny = false
 
@@ -584,6 +596,10 @@ class SeriesMerge {
     for (const [name, list] of Object.entries(s.players)) this.players[name] = [...(this.players[name] ?? []), ...rows(list)]
     for (const [name, list] of Object.entries(s.seen))
       this.seen[name] = [...(this.seen[name] ?? []), ...list.flatMap((i) => place.slice(i, s.sliceSeconds) ?? [])]
+    if (s.active) {
+      this.activeAny = true
+      for (const [name, list] of Object.entries(s.active)) this.active[name] = [...(this.active[name] ?? []), ...place.spans(list)]
+    }
     this.sides.ours.push(...rows(s.sides.ours))
     this.sides.theirs.push(...rows(s.sides.theirs))
     if (s.takenFrom) {
@@ -606,6 +622,7 @@ class SeriesMerge {
       seen: this.seen,
       sides: this.sides,
       ...(this.takenAny ? { takenFrom: { names: this.names.list, rows: this.takenFrom } } : {}),
+      ...(this.activeAny ? { active: this.active } : {}),
     }
   }
 }

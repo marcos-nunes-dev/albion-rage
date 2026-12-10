@@ -11,7 +11,8 @@ export const namedAfter = (spell: string, root: string): boolean =>
 const TREE_DEPTH = 4
 /** The game data's tree of which spell sets off which (useSpellTree), and the answers so far. */
 let parentsOf: ((spell: string) => string[]) | null = null
-const descends = new Map<string, boolean>()
+/** By root, then by spell: no key string built per call (inFamily runs millions of times in a big fight). */
+const descends = new Map<string, Map<string, boolean>>()
 
 /**
  * The game's tree for inFamily, from the game data in use (buildWorld sets it: one game data at a time).
@@ -31,11 +32,15 @@ export function useSpellTree(gd: Pick<GameData, 'spellParents'>): void {
 export function inFamily(spell: string, root: string): boolean {
   if (namedAfter(spell, root)) return true
   if (!parentsOf) return false
-  const key = `${spell}|${root}`
-  let known = descends.get(key)
+  let byRoot = descends.get(root)
+  if (!byRoot) {
+    byRoot = new Map()
+    descends.set(root, byRoot)
+  }
+  let known = byRoot.get(spell)
   if (known == null) {
     known = upTree(spell.split('#')[0] as string, root, TREE_DEPTH, new Set())
-    descends.set(key, known)
+    byRoot.set(spell, known)
   }
   return known
 }
@@ -74,6 +79,18 @@ export function anyBetween(times: readonly number[], from: number, to: number): 
 
 /** Component-wise median: one far-off point does not drag the estimate. */
 export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0])), median(points.map((p) => p[1]))]
+
+/** Health below this share is "low": the low-health note and the Brawl tab's near kills. */
+export const LOW_HP = 0.3
+
+/**
+ * A potion that gives health back when drunk (Healing, Gigantify): the one a player low on health is
+ * expected to drink. A Cleanse, Resistance or Energy potion in the slot is not for that.
+ */
+export const isHealthPotion = (spell: string | null | undefined): boolean => !!spell && /^POTION_(HEAL|MAXHP)(_|$)/.test(spell)
+
+/** The share of the healing that went on full health: overheal / (effective + overheal), 0 with no healing. */
+export const overhealShare = (healing: number, overheal: number): number => (healing + overheal > 0 ? overheal / (healing + overheal) : 0)
 
 /** Healing that filled missing health (worked out once, in buildWorld); the rest of h.change is overheal. */
 export const effectiveHeal = (h: Hit): number => h.healed

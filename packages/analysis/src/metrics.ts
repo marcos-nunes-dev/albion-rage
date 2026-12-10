@@ -2,6 +2,7 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
+import { type Span, seenShare } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot } from './util'
 import type { Cast, Entity, Player, World } from './world'
 
@@ -65,20 +66,20 @@ export interface PlayerMetrics {
   potions: number
   foods: number
   mountedSeconds: number
-  /** Share of the battle during which some recorder saw this player. */
+  /** "Visto": share of the fighting in which this player was alive and some recorder saw them (presence.ts seenShare). */
   coverage: number
 }
 
 /**
- * `fight`: when the fighting was (first engagement to last). Coverage is the part of it each player was
- * seen in: over the recordings' whole stay in the map (a recorder may enter 10 min before the fight)
- * every player read as "barely seen" (35%, 2026-12-04).
+ * `fight`: when the sides were fighting (breakdown.ts fightWindows). Coverage is the part of it each player
+ * was alive and seen in (presence.ts): over the recordings' whole stay in the map (a recorder may enter 10
+ * min before the fight) every player read as "barely seen" (35%, 2026-12-04), and a dead player is not unseen.
  */
 export function computeMetrics(
   world: World,
   gd: GameData,
   coverageWindowMs: number,
-  fight: [number, number] | null = null,
+  fight: Span[] | null = null,
 ): Map<string, PlayerMetrics> {
   const out = accumulate(world, gd, () => 0).get(0) ?? new Map<string, PlayerMetrics>()
   const get = (p: Player): PlayerMetrics => {
@@ -105,13 +106,8 @@ export function computeMetrics(
     get(p).mountedSeconds = total / 1000
   }
 
-  const [from, to] = fight ?? [world.battle.start, world.battle.end]
-  const duration = Math.max(1, to - from)
-  for (const p of world.players.values()) {
-    const m = get(p)
-    // a recorder always sees itself
-    m.coverage = p.recorder != null ? 1 : coveredTime(p.seen, coverageWindowMs, from, to) / duration
-  }
+  const within: Span[] = fight?.length ? fight : [[world.battle.start, world.battle.end]]
+  for (const p of world.players.values()) get(p).coverage = seenShare(world, p, within, coverageWindowMs)
   return out
 }
 
@@ -228,30 +224,6 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
   }
 
   return slots
-}
-
-/** Length of the union of [t - window, t + window] around each sighting, clipped to the battle. */
-function coveredTime(seen: number[], window: number, start: number, end: number): number {
-  let total = 0
-  let from: number | null = null
-  let to = 0
-  for (const t of seen) {
-    const a = Math.max(start, t - window)
-    const b = Math.min(end, t + window)
-    // seen outside the span (before the fighting began, or after it)
-    if (b <= a) continue
-    if (from == null) {
-      from = a
-      to = b
-    } else if (a <= to) to = Math.max(to, b)
-    else {
-      total += to - from
-      from = a
-      to = b
-    }
-  }
-  if (from != null) total += to - from
-  return total
 }
 
 function empty(): PlayerMetrics {

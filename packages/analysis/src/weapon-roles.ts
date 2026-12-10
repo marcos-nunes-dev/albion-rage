@@ -12,6 +12,19 @@ export type WeaponRole = 'Tanque / engage' | 'Suporte' | 'Cura' | 'Dano'
 /** Display order: front line first, damage last. */
 export const WEAPON_ROLES: WeaponRole[] = ['Tanque / engage', 'Suporte', 'Cura', 'Dano']
 
+/**
+ * A player whose weapon no recorder saw (no gear, no skill of it): its job is not guessed (the user's
+ * decision, 2026-12-10), and the player stays out of every average, ranking and role comparison.
+ */
+export const UNSEEN_WEAPON = 'Arma não vista'
+export type PlayerRole = WeaponRole | typeof UNSEEN_WEAPON
+
+/** Each role's players, as every surface names them (the role duel, the notes, the comps picture). */
+export const ROLE_PLURAL: Record<WeaponRole, string> = { 'Tanque / engage': 'Tanques', Suporte: 'Suportes', Cura: 'Curadores', Dano: 'DPS' }
+
+/** The role of a player's weapon, or UNSEEN_WEAPON when no recorder saw it. */
+export const playerRole = (base: string | null | undefined): PlayerRole => (base ? weaponRole(base) : UNSEEN_WEAPON)
+
 /** Weapon base name (no tier/enchant) -> role, for the weapons whose ZvZ job is clear. */
 const CURATED: Record<string, WeaponRole> = {
   // front line: pulls, stuns, knock-ups that open or hold a fight

@@ -6,7 +6,7 @@
 // two occurrences from the SAME recorder are always distinct (a spell can really hit twice). So the
 // merged multiplicity of a key is the max over recorders, not the sum.
 
-import { type AlbionEvent, median, type RecordingSegment } from '@ang/albion'
+import { type AlbionEvent, LIGHT_EVENT_TYPES, median, type RecordingSegment } from '@ang/albion'
 import { firstAt } from './util'
 
 /** Ticks a recorder estimated from its own clock can drift by the network jitter. */
@@ -45,7 +45,16 @@ export interface BattleRecorder {
   /** Object id of the recorder's character in this instance (null for pre-Join segments). */
   objectId: number | null
   segments: number
+  /**
+   * Every segment of it was a light copy (@ang/albion lightSegment: its own moves, skills and the falls,
+   * nothing about the others): it does not see itself, nor anyone, the whole fight. Absent: whole.
+   */
+  light?: boolean
 }
+
+/** A light copy of a recording (the app's, or the worker's over its budget): only the types it keeps. */
+export const isLightSegment = (s: RecordingSegment): boolean =>
+  s.raw.length === 0 && s.events.length > 0 && s.events.every((e) => LIGHT_EVENT_TYPES.has(e.type))
 
 export interface Battle {
   server: string | null
@@ -192,6 +201,9 @@ function mergeInstance(segments: RecordingSegment[]): Battle {
     }
     const recorder = recorders[i] as BattleRecorder
     recorder.objectId ??= selfObjectId(s.events)
+    // light only while every segment of it is
+    if (isLightSegment(s) && (recorder.segments === 0 || recorder.light)) recorder.light = true
+    else delete recorder.light
     recorder.segments++
     return i
   }

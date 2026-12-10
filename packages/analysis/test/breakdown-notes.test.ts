@@ -82,6 +82,28 @@ describe('a death', () => {
     expect(texts(all.slow, 'bad')[0]).toContain('caiu de 70% de vida em 8 s')
   })
 
+  // a player barely seen: what happened before the death is unknown, so it is a fact, not a fault
+  it('is never a fault for a player barely seen', () => {
+    const all = {
+      me: bd({ seenShare: 0.3, dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }] }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'bad')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.includes('caiu de 70% de vida em 8 s'))).toBe(true)
+  })
+
+  // SEC-10: a fall only the other side's single recording told could be made up: a fact, never a fault
+  it('is never a fault when only one recording of the other side saw it', () => {
+    const all = {
+      me: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8, uncorroborated: true }] }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'bad')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.includes('só uma gravação do outro lado'))).toBe(true)
+  })
+
   it('among the first of ours, early in the fight, is a positioning question', () => {
     const all = {
       first: bd({ dead: [[20, 300]], deaths: [{ t: 20, ready: [] }] }),
@@ -157,11 +179,78 @@ describe('what a caller asks', () => {
   })
 })
 
+describe("a healer's overheal", () => {
+  const healer = (overheal: number, extra: Partial<PlayerBreakdown> = {}) =>
+    bd({ role: 'Cura', totals: { ...bd().totals, damage: 0, healing: 25_000, overheal }, ...extra })
+  // a channeled heal on the Q overheals by design (Kielzze, 75% with a Wild Staff); 0 deaths of ours: nothing
+  // to blame (Trizfei, 71%) (2026-12-10 audit)
+  it('is a fault only past the same weapon and with allies dying while it spilled over', () => {
+    const all = {
+      calm: healer(75_000, { overhealFalls: 0 }),
+      fell: healer(75_000, { overhealFalls: 2 }),
+      a: healer(20_000),
+      b: healer(25_000),
+      alone: healer(75_000, { overhealFalls: 6 }),
+    }
+    finishBreakdowns(all, peers({ calm: 'Sagrado', fell: 'Sagrado', a: 'Sagrado', b: 'Sagrado', alone: 'Selvagem' }))
+    expect(texts(all.calm, 'warn')).toEqual([])
+    expect(texts(all.calm, 'info').some((x) => x.includes('75% da cura foi overheal, sem aliado morrendo'))).toBe(true)
+    expect(all.calm.tones?.overheal).toBeUndefined()
+    expect(texts(all.fell, 'warn').some((x) => x.includes('2 aliados morreram'))).toBe(true)
+    expect(all.fell.tones?.overheal).toBe('warn')
+    // nobody else with the weapon: context, whatever happened around
+    expect(texts(all.alone, 'warn')).toEqual([])
+  })
+
+  it('like the others with the same weapon is context', () => {
+    const all = { me: healer(75_000, { overhealFalls: 3 }), a: healer(70_000), b: healer(80_000) }
+    finishBreakdowns(all, peers({ me: 'Selvagem', a: 'Selvagem', b: 'Selvagem' }))
+    expect(all.me.overhealPeer).toBe(0.75)
+    expect(texts(all.me, 'warn')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.includes('como os outros com a mesma arma'))).toBe(true)
+  })
+})
+
+describe('a weapon nobody saw', () => {
+  // the user's decision (2026-12-10): no role guessed, out of every average, ranking and comparison
+  it('is in no average, no ranking and no comparison, its own or the others', () => {
+    const all = {
+      unseen: bd({ role: 'Arma não vista', totals: { ...bd().totals, damage: 900_000, taken: 900_000 } }),
+      a: bd(),
+      b: bd(),
+      c: bd({ totals: { ...bd().totals, damage: 60_000 } }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.unseen.average).toBeNull()
+    expect(all.unseen.rank).toBeNull()
+    expect(all.a.average?.players).toBe(3)
+    expect(all.a.average?.damagePerMin).toBe(Math.round((40_000 / 5) * 100) / 100)
+    expect(all.c.rank).toMatchObject({ place: 1, of: 3 })
+  })
+})
+
 describe('little fighting time', () => {
   it('is said, and the player is not compared', () => {
     const all = { me: bd({ activeS: 40, active: [[0, 40]] }), a: bd(), b: bd(), c: bd() }
     finishBreakdowns(all, peers())
     expect(all.me.notes[0]?.text).toContain('Esteve na luta só 40 s')
     expect(all.me.rank).toBeNull()
+    // no average to read their numbers against either (the page shows no ▲▼)
+    expect(all.me.average).toBeNull()
+  })
+})
+
+describe("the guild's average", () => {
+  it('leaves out who was barely seen and whose hits never reached the recordings', () => {
+    const all = {
+      a: bd({ slots: [slot({})] }),
+      b: bd(),
+      partly: bd({ seenShare: 0.5, totals: { ...bd().totals, damage: 0 } }),
+      // casts the same damaging skill others hit with, and nothing of it was seen
+      blind: bd({ slots: [slot({ damage: 0, uses: Array(25).fill(10) })], totals: { ...bd().totals, damage: 0, casts: 40 } }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.a.average?.players).toBe(2)
+    expect(all.a.average?.damagePerMin).toBe(6000)
   })
 })

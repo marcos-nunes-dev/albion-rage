@@ -1,7 +1,16 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, fightWindows, markHitsUnseen, mergeSegments, type PlayerBreakdown, parseComp, playerBreakdowns } from '../src'
+import {
+  buildWorld,
+  computeMetrics,
+  fightWindows,
+  markHitsUnseen,
+  mergeSegments,
+  type PlayerBreakdown,
+  parseComp,
+  playerBreakdowns,
+} from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -92,6 +101,26 @@ describe('a player over the fight', () => {
     expect((q?.damage ?? 0) + b.autoAttack.damage + b.other.damage).toBe(b.totals.damage)
   })
 
+  // "Recebido" is the other side's damage everywhere (metrics.damageFromOpponents): an ally's hit (friendly
+  // fire, a self-damaging skill) or a mob's does not make the player look focused
+  it("counts as taken only the other side's damage, as the players' table does", () => {
+    const extra = [...events, char(3, 'Mate', 'OURS'), health(30_050, 3, 1, -500, 10), health(30_060, 1, 1, -200, 10)]
+    extra.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const b = playerBreakdowns(world(extra), gd, 3000).Rec as PlayerBreakdown
+    expect(b.totals.taken).toBe(181 * 50)
+  })
+
+  // one sum: the player's page totals are the table's (metrics.ts), the breakdown's own sums agree with them
+  it("takes the stay's totals from the players' numbers", () => {
+    const w2 = world(events)
+    const metrics = computeMetrics(w2, gd, 3000)
+    const own = playerBreakdowns(w2, gd, 3000).Rec as PlayerBreakdown
+    const read = playerBreakdowns(w2, gd, 3000, [], metrics).Rec as PlayerBreakdown
+    const m = metrics.get('Rec')
+    expect(read.totals).toMatchObject({ damage: m?.damageToPlayers, healing: m?.healing, taken: m?.damageFromOpponents, deaths: m?.deaths })
+    expect(own.totals).toMatchObject({ damage: read.totals.damage, healing: read.totals.healing, taken: read.totals.taken })
+  })
+
   it('never counts a healing skill as idle while nobody needs healing', () => {
     // same fight, but only Rec hits: our side takes no damage, so the heal sitting ready is fine
     const calm: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS')]
@@ -151,5 +180,16 @@ describe('hits out of the recorders view', () => {
     expect(big.a.hitsUnseen).toBe(true)
     expect(big.healer.hitsUnseen).toBeUndefined()
     expect(big.tank.hitsUnseen).toBeUndefined()
+  })
+
+  // the tolerance follows how much the recorders could see, not the fight's size alone
+  it('a fight of 150 recorded whole by two is not out of view; by one it is', () => {
+    const quiet = () => dps([{ spell: 'SHIELDFRIENDLY', uses: 30, damage: 0 }])
+    const two = { a: quiet() }
+    markHitsUnseen(two, 150, 2)
+    expect(two.a.hitsUnseen).toBeUndefined()
+    const one = { a: quiet() }
+    markHitsUnseen(one, 150, 1)
+    expect(one.a.hitsUnseen).toBe(true)
   })
 })

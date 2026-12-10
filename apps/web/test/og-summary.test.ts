@@ -4,7 +4,7 @@ import { ogSummary } from '../src/lib/og-summary'
 
 type Fight = BattleReport['battles'][number]
 
-const metrics = { damageToPlayers: 1000, healing: 200, damageTaken: 300, kills: 1, deaths: 0, ccTotalSeconds: 4, castsTotal: 99 }
+const metrics = { damageToPlayers: 1000, healing: 200, damageFromOpponents: 300, kills: 1, deaths: 0, ccTotalSeconds: 4, castsTotal: 99 }
 const player = (name: string, guild: string, friendly: boolean) => ({
   name,
   guild,
@@ -33,6 +33,8 @@ const fight = {
     death('Player1', 'Guild1', true, 3000),
     ...Array.from({ length: 6 }, (_, i) => death(`Enemy${i}`, 'Guild2', false, 4000 + i)),
   ],
+  // the drops' accuracy as the analysis recorded it (totals.ts), what the picture reads
+  drops: { drops: 2, judged: 2, good: 4, graded: 8, excused: 0 },
   engagements: [
     {
       phases: [
@@ -61,7 +63,7 @@ describe("a battle link's preview: what it keeps of the report", () => {
       weapon: 'Arma',
       weaponId: 'T8_MAIN_X',
       weaponRole: 'Dano',
-      metrics: { damageToPlayers: 1000, healing: 200, damageTaken: 300, kills: 1, deaths: 0, ccTotalSeconds: 4 },
+      metrics: { damageToPlayers: 1000, healing: 200, damageFromOpponents: 300, kills: 1, deaths: 0, ccTotalSeconds: 4 },
     })
   })
 
@@ -70,7 +72,7 @@ describe("a battle link's preview: what it keeps of the report", () => {
     expect(og.falls?.first.map((d) => d.victim)).toEqual(['Player3', 'Player1', 'Enemy0', 'Enemy1', 'Enemy2'])
   })
 
-  it("the recording side's drops, the same sums as the picture had", () => {
+  it("the recording side's drops, as the report counts them", () => {
     expect(og.drops).toEqual({ side: 'Guild1', attacks: 2, good: 4, graded: 8, kills: 3, defenses: 1, counters: 1, trades: 2 })
   })
 

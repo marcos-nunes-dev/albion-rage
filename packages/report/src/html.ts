@@ -5,16 +5,40 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import {
   type AttackReport,
+  alliancesOf,
   type BattleReport,
   type BattleSummary,
   boostLabel,
   boostSummary,
+  coverageOf,
   type DefenseReport,
+  DROPS_GOOD,
+  DROPS_WARN,
+  dropsOf,
+  ENGAGE_NEEDS_HEAL,
+  fightSpanOf,
+  GUILDS_SHOWN,
+  MIN_ACTIVE_S,
+  NAME_SHARE,
+  NEAR_MS,
+  NO_GUILD,
+  NOT_GRADED,
   type Perspective,
   type PhaseReport,
   type PlayerReport,
+  pressureOf,
+  REAL_GROUP,
+  ROLE_PLURAL,
+  recordersOf,
+  SEEN_BARELY,
+  SEEN_PARTIAL,
+  SEEN_WELL,
   type SingleFall,
+  scoreOf,
+  sideNameOf,
+  sideNamesOf,
   syncedSubgroup,
+  UNDERCOUNT_ALLIES,
   WEAPON_ROLES,
 } from '@ang/analysis'
 import { logoSvg } from '@ang/brand'
@@ -173,8 +197,17 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
       falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
-      // who recorded is never published (a list of the tool's users): how many, and our recorders' guilds
-      recorderCount: b.recorders.length,
+      // the whole fight's score (analysis totals.ts); a stretch or one group of theirs is counted from the falls
+      score: scoreOf(b),
+      // the drops' accuracy (analysis totals.ts), the overview's ring for the whole fight
+      drops: dropsOf(b),
+      // each side's "visto" on average (analysis totals.ts), the overview's Cobertura
+      coverage: coverageOf(b),
+      // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
+      pressure: pressureOf(b),
+      // who recorded is never published (a list of the tool's users): how many of ours sent their whole
+      // recording (a light copy sees no one, the other side's see us from there), and our recorders' guilds
+      recorderCount: recordersOf(b),
       recorderGuilds: b.recorders.flatMap((r) => {
         const p = b.players.find((x) => x.name === r.name)
         return p?.friendly ? [p.guild] : []
@@ -236,6 +269,24 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch
+    nameShare: NAME_SHARE,
+    realGroup: REAL_GROUP,
+    undercountAllies: UNDERCOUNT_ALLIES,
+    dropsGood: DROPS_GOOD,
+    dropsWarn: DROPS_WARN,
+    guildsShown: GUILDS_SHOWN,
+    // each role's players (the role duel's headers)
+    rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
+    // the fighting time a player needs to be compared (breakdown.ts)
+    minActiveS: MIN_ACTIVE_S,
+    // the player's page states these rules (breakdown.ts)
+    engageNeedsHeal: ENGAGE_NEEDS_HEAL,
+    nearS: NEAR_MS / 1000,
+    // how much of the fight a player has to be seen in (presence.ts)
+    seen: { barely: SEEN_BARELY, partial: SEEN_PARTIAL, well: SEEN_WELL },
+    // the statuses a drop's grade leaves out (evaluate.ts tally)
+    notGraded: [...NOT_GRADED],
     status: Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, { ...v, label: L(v.label) }])),
     defenseLabels: Object.fromEntries(Object.entries(DEFENSE_LABELS).map(([k, v]) => [k, L(v)])),
     effectLabels: Object.fromEntries(Object.entries(EFFECT_LABELS).map(([k, v]) => [k, L(v)])),
@@ -491,7 +542,7 @@ const lazyPlaceholder = () => `    <p class="dim lazy-loading">${L('Carregando�
 function phasesPanel(b: BattleSummary, bi: number): string {
   const phases = phasesOf(b)
   const players = new Map(b.players.map((p) => [p.name, p]))
-  const drops = phases.filter((p) => p.attack).length
+  const { drops } = dropsOf(b)
   const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
   return `    <div class="phase-filters" role="group" aria-label="${L('Filtrar fases')}">
       <button type="button" class="chip-btn" aria-pressed="true" data-kinds="">${L('Todas')} <span>${phases.length}</span></button>
@@ -600,6 +651,9 @@ function lightPhase(p: PhaseData) {
         name: r.name,
         castMs: r.castMs,
         status: r.status,
+        // the drop's grade (tally): right is on time and on the drop's point
+        ...(r.outlier ? { outlier: true } : {}),
+        ...(r.wrongDirection ? { wrongDirection: true } : {}),
         distance: r.distance ?? null,
         reach: r.reach ? { total: r.reach.total } : null,
       })),
@@ -635,57 +689,24 @@ export function renderReportPanel(
     : eventsPanel(b, bi)
 }
 
-/** How much a player was in the fight: damage dealt and taken against the other side, and healing. */
-const involvement = (m: PlayerReport['metrics']) => m.damageToPlayers + m.damageFromOpponents + m.healing
-
-/**
- * One side's alliances, each with its guilds and players, the ones most in the fight first (guilds without
- * an alliance last, together): a third party that barely fought never heads the side's name.
- */
-function alliancesOf(
-  list: PlayerReport[],
-): { alliance: string; players: number; weight: number; guilds: { name: string; players: number }[] }[] {
-  const groups = new Map<string, { weight: number; guilds: Map<string, number> }>()
-  for (const p of list) {
-    const alliance = p.alliance || ''
-    const guild = p.guild || L('(sem guilda)')
-    const g = groups.get(alliance) ?? { weight: 0, guilds: new Map<string, number>() }
-    g.guilds.set(guild, (g.guilds.get(guild) ?? 0) + 1)
-    g.weight += involvement(p.metrics)
-    groups.set(alliance, g)
-  }
-  return [...groups]
-    .map(([alliance, g]) => ({
-      alliance,
-      players: [...g.guilds.values()].reduce((a, b) => a + b, 0),
-      weight: g.weight,
-      guilds: [...g.guilds].map(([name, players]) => ({ name, players })).sort((a, b) => b.players - a.players),
-    }))
-    .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players)
-}
-
-/** An alliance with less than this share of its side's fighting is a third party: not in the side's name. */
-const NAME_SHARE = 0.05
-
-/** Guild chips shown per alliance; the rest is counted ("+3"). */
-const GUILDS_SHOWN = 4
-
 /** A side of the matchup: its name, its players, and each alliance's biggest guilds (the page redraws it per stretch). */
 function team(list: PlayerReport[], label: string, cls: string): string {
+  // one rule for the side's name and its groups (analysis side-names.ts), the page script's too
   const alliances = alliancesOf(list)
-  const total = alliances.reduce((n, a) => n + a.weight, 0)
-  // the name: the alliances that fought (a third party passing by stays in the chips), else the guilds
-  const named = alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE))
-  const title = named.length ? named.map((a) => a.alliance) : (alliances[0]?.guilds ?? []).map((g) => g.name)
+  const title = sideNameOf(alliances).map((x) => (x === NO_GUILD ? L(NO_GUILD) : x))
+  const named = alliances.some((a) => a.alliance)
   const shown = title.slice(0, 3)
   // a single guild with no alliance is already the name
-  const single = alliances.length === 1 && !named.length && (alliances[0]?.guilds.length ?? 0) <= 1
+  const single = alliances.length === 1 && !named && (alliances[0]?.guilds.length ?? 0) <= 1
   const groups = alliances
     .map(
       (a) =>
         `<span class="ally">${a.alliance ? `<b>${esc(a.alliance)}</b>` : `<b class="dim">${L('sem aliança')}</b>`}${a.guilds
           .slice(0, GUILDS_SHOWN)
-          .map((g) => `<span class="guild-chip">${esc(g.name)}<span class="guild-n">${g.players}</span></span>`)
+          .map(
+            (g) =>
+              `<span class="guild-chip">${esc(g.name === NO_GUILD ? L(NO_GUILD) : g.name)}<span class="guild-n">${g.players}</span></span>`,
+          )
           .join('')}${a.guilds.length > GUILDS_SHOWN ? `<span class="guild-more">+${a.guilds.length - GUILDS_SHOWN}</span>` : ''}</span>`,
     )
     .join('')
@@ -696,34 +717,20 @@ function team(list: PlayerReport[], label: string, cls: string): string {
   </div>`
 }
 
-/**
- * When the fighting was: its first engagement to its last. The recordings may hold a long quiet stay in
- * the map before it (one began 20 min before its fight, 2026-12-04): the header said 33 min for 10.
- */
-function fightSpan(b: BattleSummary): { start: string; end: string; seconds: number } {
-  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
-  if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
-  const start = Math.min(...times)
-  const end = Math.max(...times)
-  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
-}
-
 /** Where and when: the map's name, the day, the clock and the length of the fighting. */
 function whereWhen(b: BattleSummary): { zone: string; when: string; seconds: number } {
-  // several fights read as one: how many, the first one's start to the last one's end, their fighting summed
+  // the fighting (analysis totals.ts): several fights read as one, the first one's start to the last one's end,
+  // their fighting summed
+  const span = fightSpanOf(b)
   const parts = b.parts ?? []
-  const first = parts[0]
-  const last = parts.at(-1)
-  if (parts.length > 1 && first && last) {
+  if (parts.length > 1) {
     const zones = [...new Set(parts.map((p) => p.clusterName ?? p.cluster ?? '?'))]
-    const seconds = parts.reduce((n, p) => n + p.seconds, 0)
     return {
       zone: `${L('{n} lutas', { n: parts.length })} · ${esc(zones.length === 1 ? (zones[0] as string) : L('{n} mapas', { n: zones.length }))}`,
-      when: `${date(first.start)} · ${clock(first.start)}–${date(last.end) === date(first.start) ? '' : `${date(last.end)} `}${clock(last.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(seconds)}`,
-      seconds,
+      when: `${date(span.start)} · ${clock(span.start)}–${date(span.end) === date(span.start) ? '' : `${date(span.end)} `}${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,
+      seconds: span.seconds,
     }
   }
-  const span = fightSpan(b)
   return {
     zone: b.clusterName ? esc(b.clusterName) : L('Mapa {c}', { c: esc(b.cluster ?? '?') }),
     when: `${date(span.start)} · ${clock(span.start)}–${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,
@@ -1707,12 +1714,9 @@ export { type MarkdownOptions, renderReportMarkdown } from './markdown'
 /** A session's report title: the biggest guild of each side in its biggest fight ("SLICED x EAZYY"). */
 function versusTitle(report: BattleReport): string {
   const fight = [...report.battles].sort((a, b) => b.players.length - a.players.length)[0]
-  const top = (friendly: boolean) => {
-    const count = new Map<string, number>()
-    for (const p of fight?.players ?? []) if (p.friendly === friendly && p.guild) count.set(p.guild, (count.get(p.guild) ?? 0) + 1)
-    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-  }
-  const ours = top(true)
-  const theirs = top(false)
+  // the sides' names as the header has them (analysis side-names.ts)
+  const names = fight ? sideNamesOf(fight) : { ours: [], theirs: [] }
+  const ours = names.ours[0] ?? null
+  const theirs = names.theirs[0] ?? null
   return ours && theirs ? `${ours} x ${theirs}` : (ours ?? L('Relatório da luta'))
 }

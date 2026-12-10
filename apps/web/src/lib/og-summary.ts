@@ -1,9 +1,8 @@
 // What a battle's link preview (app/batalhas/[id]/imagem) draws from its report, taken out of the
 // parsed report: the preview server keeps it per battle, and a whole parsed fight is tens of MB. Pure.
-// The numbers are the preview's own (same formulas as before this file); the analysis' canonical tally
-// will replace them (review backlog A2/A3).
+// The numbers are the analysis' own (score, drops: analysis totals.ts), the same the report page shows.
 
-import type { BattleReport, PlayerReport, WeaponRole } from '@ang/analysis'
+import { type BattleReport, dropsOf, type PlayerReport, type PlayerRole, scoreOf } from '@ang/analysis'
 
 type Fight = BattleReport['battles'][number]
 
@@ -15,8 +14,8 @@ export interface OgPlayer {
   friendly: boolean
   weapon: string | null
   weaponId: string | null
-  weaponRole: WeaponRole | null
-  metrics: Pick<PlayerReport['metrics'], 'damageToPlayers' | 'healing' | 'damageTaken' | 'kills' | 'deaths' | 'ccTotalSeconds'>
+  weaponRole: PlayerRole | null
+  metrics: Pick<PlayerReport['metrics'], 'damageToPlayers' | 'healing' | 'damageFromOpponents' | 'kills' | 'deaths' | 'ccTotalSeconds'>
 }
 
 export interface OgDeath {
@@ -55,7 +54,7 @@ type Fall = {
 }
 type Phase = {
   kind: 'attack' | 'defense' | 'counter' | 'trade'
-  attack: { good: number; graded: number; followUp: { kills: number } } | null
+  attack: { followUp: { kills: number } } | null
 }
 
 /** The most frequent non-empty value. */
@@ -78,7 +77,7 @@ export function ogSummary(fight: Fight): OgSummary {
     metrics: {
       damageToPlayers: p.metrics.damageToPlayers,
       healing: p.metrics.healing,
-      damageTaken: p.metrics.damageTaken,
+      damageFromOpponents: p.metrics.damageFromOpponents,
       kills: p.metrics.kills,
       deaths: p.metrics.deaths,
       ccTotalSeconds: p.metrics.ccTotalSeconds,
@@ -91,10 +90,11 @@ export function ogSummary(fight: Fight): OgSummary {
   let falls: OgSummary['falls'] = null
   if (allFalls) {
     const deaths = allFalls.filter((f) => f.type === 'death')
-    const ourDeaths = deaths.filter((f) => f.ours).length
+    // the fight's score (analysis totals.ts), the page's
+    const score = scoreOf(fight)
     falls = {
-      ourDeaths,
-      ourKills: deaths.length - ourDeaths,
+      ourDeaths: score.deaths,
+      ourKills: score.kills,
       // "ours" is the side that recorded: named, since whoever opens the link may be on the other one
       side: mostCommon(deaths.map((f) => (f.ours ? f.victimGuild : f.byGuild))),
       first: deaths.slice(0, 5).map(({ offsetMs, ours, victim, victimGuild, by }) => ({ offsetMs, ours, victim, victimGuild, by })),
@@ -106,14 +106,15 @@ export function ogSummary(fight: Fight): OgSummary {
   let drops: OgSummary['drops'] = null
   if (engagements) {
     const phases = engagements.flatMap((e) => e.phases)
-    const attacks = phases.filter((p) => p.kind === 'attack' && p.attack)
     const count = (kind: Phase['kind']) => phases.filter((p) => p.kind === kind).length
+    // our drops and their accuracy as the report's ring, the drops tab and the /ia count them (analysis totals.ts)
+    const d = dropsOf(fight)
     drops = {
       side,
-      attacks: attacks.length,
-      good: attacks.reduce((n, p) => n + (p.attack?.good ?? 0), 0),
-      graded: attacks.reduce((n, p) => n + (p.attack?.graded ?? 0), 0),
-      kills: attacks.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0),
+      attacks: d.drops,
+      good: d.good,
+      graded: d.graded,
+      kills: phases.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0),
       defenses: count('defense'),
       counters: count('counter'),
       trades: count('trade'),

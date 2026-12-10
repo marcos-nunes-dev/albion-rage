@@ -1,0 +1,228 @@
+// The fight's headline numbers, one definition each. The analysis records them in the report
+// (BattleSummary.score, …) and every surface reads them from there: the report page, the player's page,
+// the /ia document, the share picture, the worker's list line. Each function also works on a report
+// saved before its field existed (the frozen ones), from what that report already had: a reader does
+// `b.score ?? battleScore(b)` through the `*Of` helpers and never computes it its own way.
+
+import { tally } from './evaluate'
+import type { BattleSummary } from './report'
+
+/** A player without a guild, in every per-guild count. */
+export const NO_GUILD = '(sem guilda)'
+
+/** One guild's part of the score (the same falls as the score: kills and deaths between the two sides). */
+export interface GuildScore {
+  guild: string
+  friendly: boolean
+  /** Players of the other side who died with one of this guild as the killer. */
+  kills: number
+  /** This guild's players who died. */
+  deaths: number
+}
+
+export interface BattleScore {
+  /** Enemies who died by our side's hands (falls: a death, not ours). */
+  kills: number
+  /** Ours who died (falls: a death of ours). */
+  deaths: number
+  /**
+   * Every death of the fight, either side, third parties too (an enemy killed by another enemy guild): "N
+   * mortes na luta" on the list and the header. The site's list counts it (MIN_LISTED_KILLS).
+   */
+  allDeaths: number
+  /** Per guild and side, from the same falls as kills/deaths (most in the fight first). */
+  byGuild: GuildScore[]
+}
+
+/**
+ * The score from the fight's falls (analysis/report.ts fallsOf: deaths between the two sides; an enemy
+ * killed by a third party is not our fight) and its deaths of either side.
+ */
+export function battleScore(b: Pick<BattleSummary, 'falls' | 'players'>): BattleScore {
+  const guilds = new Map<string, GuildScore>()
+  const guildOf = (guild: string, friendly: boolean) => {
+    const name = guild || NO_GUILD
+    const key = `${friendly ? 'o' : 't'}|${name}`
+    let g = guilds.get(key)
+    if (!g) {
+      g = { guild: name, friendly, kills: 0, deaths: 0 }
+      guilds.set(key, g)
+    }
+    return g
+  }
+  let kills = 0
+  let deaths = 0
+  for (const f of b.falls ?? []) {
+    if (f.type !== 'death') continue
+    if (f.ours) deaths++
+    else kills++
+    guildOf(f.victimGuild, f.ours).deaths++
+    // the killer is on the other side of the victim (an unknown killer: no guild credited)
+    if (f.by) guildOf(f.byGuild, !f.ours).kills++
+  }
+  return {
+    kills,
+    deaths,
+    // every death the recordings saw, either side: each victim's deaths (metrics.ts counts every Died)
+    allDeaths: b.players.reduce((n, p) => n + (p.metrics?.deaths ?? 0), 0),
+    byGuild: [...guilds.values()].sort((a, b) => b.kills + b.deaths - (a.kills + a.deaths) || a.guild.localeCompare(b.guild)),
+  }
+}
+
+/** The fight's score: as recorded, or from the report's falls (a report from before it was recorded). */
+export const scoreOf = (b: Pick<BattleSummary, 'falls' | 'players' | 'score'>): BattleScore => b.score ?? battleScore(b)
+
+/** Our drops and how they went: the drop accuracy every surface shows (evaluate.ts tally). */
+export interface DropTally {
+  /** Our drops: every phase where we dropped (an attack, a counter-drop or a trade). */
+  drops: number
+  /** The ones judged: our call's group's (a drop of another group of our side, another caller, judges nobody). */
+  judged: number
+  /** Over the judged drops' players: right (on time, on the point), graded, and not counted (cooldown, far…). */
+  good: number
+  graded: number
+  excused: number
+}
+
+/**
+ * The drop accuracy: each judged drop's grade (tally) summed. In a mixed fight whoever played without a count
+ * (styles.ts: brawl) is out of the drops, as on the page; the page script does the same for a stretch or a
+ * reader's own setup of who played which way.
+ */
+export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): DropTally {
+  const out: DropTally = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 }
+  const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
+  for (const e of b.engagements)
+    for (const p of e.phases) {
+      const a = p.attack
+      if (!a) continue
+      out.drops++
+      if (a.otherGroup) continue
+      out.judged++
+      const t = tally(a.players.filter((x) => !brawler(x.name)))
+      out.good += t.good
+      out.graded += t.graded
+      out.excused += t.excused
+    }
+  return out
+}
+
+/** The drops' accuracy: as recorded, or the same from the report's phases (a report from before it was recorded). */
+export const dropsOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'drops'>): DropTally => b.drops ?? battleDrops(b)
+
+/** good / graded, null when nothing was graded. */
+export const dropAccuracy = (d: Pick<DropTally, 'good' | 'graded'>): number | null => (d.graded ? d.good / d.graded : null)
+
+/** Our damage on them against their healing that undid it: "Dano × cura deles". */
+export interface Pressure {
+  /** Our damage on their players inside the fight windows. */
+  dealt: number
+  /** The effective healing the enemies we hit got back, in the same window. */
+  healedBack: number
+}
+
+/**
+ * The pressure, window by window of fighting (BattleSummary.fight): our damage on them (style.brawl.hits)
+ * against the healing that the enemies hit in that window got back in it (style.brawl.healed). A healer on
+ * another flank healing someone we never touched does not undo our damage. `members`: only these of ours
+ * (a group of the Brawl tab); `range`: only this stretch (seconds from the start). The page script's
+ * brawlOf counts its windows exactly this way (a stretch, a group); null without the brawl data.
+ */
+export function brawlPressure(
+  b: Pick<BattleSummary, 'style' | 'fight'>,
+  members: ReadonlySet<string> | null = null,
+  range: [number, number] | null = null,
+): Pressure | null {
+  const B = b.style?.brawl
+  if (!B) return null
+  const sl = B.sliceSeconds
+  const inRange = (from: number, to: number) => !range || (to >= range[0] && from <= range[1])
+  const inR = (s: number) => inRange(s * sl, s * sl + sl)
+  const mine = new Set<number>()
+  B.allies.forEach((n, i) => {
+    if (!members || members.has(n)) mine.add(i)
+  })
+  // per slice: our damage (on each target, and the small hits summed on nobody), and the healing per target
+  const bySlice = new Map<number, { damage: number; targets: Set<number> }>()
+  for (const [s, a, t, d] of B.hits as [number, number, number, number][]) {
+    if (!mine.has(a) || !inR(s)) continue
+    const x = bySlice.get(s) ?? { damage: 0, targets: new Set<number>() }
+    x.damage += d
+    if (t >= 0) x.targets.add(t)
+    bySlice.set(s, x)
+  }
+  let dealt = 0
+  let healedBack = 0
+  for (const [from, to] of b.fight ?? []) {
+    if (!inRange(from, to)) continue
+    const first = Math.floor(from / sl)
+    const inW = (s: number) => s >= first && s * sl < to && inR(s)
+    const hit = new Set<number>()
+    for (let s = first; s * sl < to; s++) {
+      if (!inR(s)) continue
+      const x = bySlice.get(s)
+      if (!x) continue
+      dealt += x.damage
+      for (const t of x.targets) hit.add(t)
+    }
+    for (const [s, t, heal] of B.healed as [number, number, number][]) if (inW(s) && hit.has(t)) healedBack += heal
+  }
+  return { dealt, healedBack }
+}
+
+/** The whole fight's pressure (our whole side): as recorded, or the same from the brawl data of an older report. */
+export const pressureOf = (b: Pick<BattleSummary, 'style' | 'fight' | 'pressure'>): Pressure | null =>
+  b.pressure !== undefined ? b.pressure : brawlPressure(b)
+
+/**
+ * How many of ours recorded the whole fight: "N gravadores" and the warnings that hang on it. A light copy
+ * (merge.ts) sees nobody else, and the other side's recorders (several sides recorded) see us from there.
+ */
+export function recordersOf(b: Pick<BattleSummary, 'recorders' | 'players'>): number {
+  const theirs = new Set(b.players.filter((p) => !p.friendly).map((p) => p.name))
+  return b.recorders.filter((r) => !r.light && r.segments > 0 && !theirs.has(r.name)).length
+}
+
+/** When the fighting was and how long: the header's, the list's and the /ia's "duração". */
+export interface FightSpan {
+  start: string
+  end: string
+  seconds: number
+}
+
+/**
+ * The fighting: its first engagement to its last (deaths are inside them), not the recordings' whole stay
+ * in the map (a recording may begin 20 min before its fight: the header said 33 min for 10, 2026-12-04).
+ * Several fights read as one: the first's start to the last's end, their fighting summed. A stay with no
+ * engagement: the stay.
+ */
+export function battleFightSpan(b: Pick<BattleSummary, 'engagements' | 'start' | 'end' | 'durationSeconds' | 'parts'>): FightSpan {
+  const parts = b.parts ?? []
+  const first = parts[0]
+  const last = parts.at(-1)
+  if (parts.length > 1 && first && last) return { start: first.start, end: last.end, seconds: parts.reduce((n, p) => n + p.seconds, 0) }
+  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
+  if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
+  const start = Math.min(...times)
+  const end = Math.max(...times)
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
+}
+
+/** The fighting's span: as recorded, or the same from the report's engagements (a report from before it was recorded). */
+export const fightSpanOf = (
+  b: Pick<BattleSummary, 'engagements' | 'start' | 'end' | 'durationSeconds' | 'parts' | 'fightSpan'>,
+): FightSpan => b.fightSpan ?? battleFightSpan(b)
+
+/** "Visto" on average over these players (each one's metrics.coverage, presence.ts), 0 with nobody. */
+export const averageSeen = (players: readonly Pick<BattleSummary['players'][number], 'metrics'>[]): number =>
+  players.length ? Math.round((players.reduce((n, p) => n + (p.metrics.coverage ?? 0), 0) / players.length) * 100) / 100 : 0
+
+/** The sides' "visto" on average: the overview's "Cobertura" and the /ia's. */
+export const battleCoverage = (b: Pick<BattleSummary, 'players'>): { ours: number; theirs: number } => ({
+  ours: averageSeen(b.players.filter((p) => p.friendly)),
+  theirs: averageSeen(b.players.filter((p) => !p.friendly)),
+})
+
+/** The sides' "visto": as recorded, or the same from the players (a report from before it was recorded). */
+export const coverageOf = (b: Pick<BattleSummary, 'players' | 'coverage'>): { ours: number; theirs: number } =>
+  b.coverage ?? battleCoverage(b)

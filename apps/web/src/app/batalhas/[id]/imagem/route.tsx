@@ -3,7 +3,7 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import type { PublicBattleSummary } from '@ang/analysis'
+import { type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
 import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -159,7 +159,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     fmtDate(row.start_at, lang),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
     t('{n} jogadores', { n: s.players }),
-    t('{n} abates', { n: s.kills }),
+    t('{n} mortes na luta', { n: s.kills }),
   ].filter(Boolean)
 
   const picture = new ImageResponse(
@@ -367,7 +367,7 @@ function PlayerCard({ p, icon, t, lang }: { p: OgPlayer; icon: string | null; t:
   const tiles: [string, string, string][] = [
     [t('Dano causado'), short(m.damageToPlayers, lang), C.gold],
     [t('Cura'), short(m.healing, lang), C.good],
-    [t('Dano recebido'), short(m.damageTaken, lang), C.text],
+    [t('Dano recebido'), short(m.damageFromOpponents, lang), C.text],
     [t('Abates'), String(m.kills), C.good],
     [t('Mortes'), String(m.deaths), C.bad],
     [t('CC aplicado'), `${Math.round(m.ccTotalSeconds)} s`, C.blue],
@@ -471,7 +471,6 @@ function Drops({ drops, t }: { drops: NonNullable<OgSummary['drops']>; t: T }) {
 
 /** Per guild (the biggest four): how many of each weapon role. */
 function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
-  const roles = ['Tanque / engage', 'Suporte', 'Cura', 'Dano'] as const
   const guilds = new Map<string, Record<string, number>>()
   for (const p of players) {
     const g = guilds.get(p.guild || t('(sem guilda)')) ?? {}
@@ -482,10 +481,11 @@ function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
   const top = [...guilds].sort((a, b) => (b[1].total ?? 0) - (a[1].total ?? 0)).slice(0, 5)
   return (
     <Table
-      head={[t('Guilda'), t('Tanques'), t('Suportes'), t('Curas'), t('Dano')]}
+      head={[t('Guilda'), ...WEAPON_ROLES.map((r) => t(ROLE_PLURAL[r]))]}
       rows={top.map(([name, g]) => ({
         key: name,
-        cells: [clip(name, 26), ...roles.map((r) => g[r] ?? 0)],
+        // a weapon nobody saw is in no role
+        cells: [clip(name, 26), ...WEAPON_ROLES.map((r) => g[r] ?? 0)],
         colors: [undefined, C.blue, C.gold, C.good, C.bad],
       }))}
     />
@@ -501,7 +501,7 @@ function Brawl({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) 
     g.n++
     g.dmg += p.metrics.damageToPlayers
     g.heal += p.metrics.healing
-    g.taken += p.metrics.damageTaken
+    g.taken += p.metrics.damageFromOpponents
     guilds.set(key, g)
   }
   const top = [...guilds].sort((a, b) => b[1].n - a[1].n).slice(0, 5)

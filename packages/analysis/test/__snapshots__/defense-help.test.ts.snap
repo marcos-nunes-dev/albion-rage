@@ -1,0 +1,63 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`an engage's help > says who healed whom, when, and when the skill was ready 1`] = `
+[
+  {
+    "healing": 1300,
+    "name": "Healer",
+    "overheal": 0,
+  },
+]
+`;
+
+exports[`an engage's help > says who healed whom, when, and when the skill was ready 2`] = `
+{
+  "Mate": [
+    {
+      "healing": 800,
+      "name": "Healer",
+      "spells": [],
+    },
+  ],
+  "Mate2": [
+    {
+      "healing": 500,
+      "name": "Healer",
+      "spells": [],
+    },
+  ],
+}
+`;
+
+exports[`an engage's help > says who healed whom, when, and when the skill was ready 3`] = `
+{
+  "Mate": [
+    {
+      "earliest": {
+        "distance": null,
+        "reach": 2,
+        "t": 18000,
+      },
+      "healing": 800,
+      "name": "Healer",
+      "readyAt": 12000,
+      "spell": "HEAL_WAVE",
+      "t": 20300,
+    },
+  ],
+  "Mate2": [
+    {
+      "earliest": {
+        "distance": null,
+        "reach": 2,
+        "t": 18050,
+      },
+      "healing": 500,
+      "name": "Healer",
+      "readyAt": 12000,
+      "spell": "HEAL_WAVE",
+      "t": 20400,
+    },
+  ],
+}
+`;

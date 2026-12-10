@@ -1011,7 +1011,10 @@ export const CLIENT_JS = String.raw`
   const short = (v) => (v >= 10000 ? Math.round(v / 1000) + 'k' : num(v));
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const pctOf = (v) => Math.round(v * 100) + '%';
-  const toneOf = (score) => (score == null ? 'neutral' : score >= 0.8 ? 'good' : score >= 0.5 ? 'warn' : 'bad');
+  // the share of the healing that went on full health (analysis util.ts overhealShare), null with no healing
+  const overhealShare = (healing, overheal) => ((healing || 0) + (overheal || 0) > 0 ? (overheal || 0) / ((healing || 0) + (overheal || 0)) : null);
+  // a drop accuracy's tone: the player's notes' thresholds (analysis breakdown.ts DROPS_GOOD / DROPS_WARN)
+  const toneOf = (score) => (score == null ? 'neutral' : score >= (data.dropsGood || 0.7) ? 'good' : score >= (data.dropsWarn || 0.5) ? 'warn' : 'bad');
   const ringHtml = (score) => score == null
     ? '<span class="ring ring-sm tone-neutral" style="--p:0"><span>—</span></span>'
     : '<span class="ring ring-sm tone-' + toneOf(score) + '" style="--p:' + Math.round(score * 100) + '"><span>' + Math.round(score * 100) + '<small>%</small></span></span>';
@@ -1023,80 +1026,138 @@ export const CLIENT_JS = String.raw`
     const out = [];
     for (const p of battle.players) {
       if (!range || !s) { out.push(Object.assign({}, p, { m: p.metrics })); continue; }
-      const m = { coverage: 0 };
-      for (const c of COLS) m[c] = 0;
-      let active = false;
-      for (const row of s.players[p.name] || []) {
-        const at = row[0] * s.sliceSeconds;
-        if (!inRange(range, at, at + s.sliceSeconds)) continue;
-        active = true;
-        // reports from before a column existed have shorter rows
-        for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
-      }
       const first = Math.floor(range[0] / s.sliceSeconds), last = Math.floor(range[1] / s.sliceSeconds);
-      let seen = 0;
-      for (const slice of s.seen[p.name] || []) if (slice >= first && slice <= last) seen++;
-      m.coverage = seen / Math.max(1, last - first + 1);
-      // ours: anyone there; theirs: only who fought us in the stretch (dealt or took damage, CC, kills)
-      const fought = m.damageToPlayers + m.damageFromOpponents + m.ccTotalSeconds + m.kills > 0
+      const slices = new Set();
+      for (let i = first; i <= last; i++) slices.add(i);
+      const { m, active, seen } = metricsIn(battle, p.name, slices);
+      // ours: anyone there; theirs: only who fought us in the stretch (analysis report.ts inFight)
+      const fought = foughtIn(m)
         || battle.falls.some((f) => f.sec >= range[0] && f.sec <= range[1] && (f.victim === p.name || f.by === p.name));
       if (p.friendly ? active || seen : fought) out.push(Object.assign({}, p, { m }));
     }
     return out;
   }
+  // a player's numbers in some slices of the series (a stretch, or the moments we fought one group of theirs):
+  // the one recount from the per-slice series, its "visto" too; active: did something there; seen: seen there
+  function metricsIn(battle, name, slices) {
+    const s = battle.series;
+    const m = { coverage: 0 };
+    for (const c of COLS) m[c] = 0;
+    let active = false;
+    for (const row of s.players[name] || []) {
+      if (!slices.has(row[0])) continue;
+      active = true;
+      // reports from before a column existed have shorter rows
+      for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
+    }
+    let seen = 0;
+    for (const slice of s.seen[name] || []) if (slices.has(slice)) seen++;
+    m.coverage = seenIn(battle, name, slices);
+    return { m, active, seen };
+  }
+  // "visto" in a stretch, slice by slice (analysis presence.ts seenShare): of the fighting slices in which the
+  // player was alive (dead: breakdown.dead), the ones some recorder saw them in
+  function seenIn(battle, name, slices) {
+    const s = battle.series, sl = s.sliceSeconds, fs = fightSlicesOf(battle, sl);
+    const bd = battle.breakdowns && battle.breakdowns[name];
+    const dead = (bd && bd.dead) || [];
+    const seen = new Set(s.seen[name] || []);
+    let alive = 0, visible = 0;
+    for (const i of slices) {
+      if (fs.size && !fs.has(i)) continue;
+      if (dead.some((x) => i * sl + sl / 2 >= x[0] && i * sl + sl / 2 <= x[1])) continue;
+      alive++;
+      if (seen.has(i)) visible++;
+    }
+    return alive ? Math.round(visible / alive * 100) / 100 : 1;
+  }
+  // took part in the fight (analysis report.ts inFight): hurt or was hurt by the other side, healed, controlled
+  // or was controlled, killed, died or went down
+  const foughtIn = (m) => (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0) + (m.overhealing || 0) + (m.ccTotalSeconds || 0) + (m.ccReceivedSeconds || 0) + (m.kills || 0) + (m.deaths || 0) + (m.knockdowns || 0) + (m.knockedDown || 0) > 0;
+  // a group of the other side this big is a real part of it (analysis report.ts REAL_GROUP)
+  const REAL_GROUP = data.realGroup || 5;
+  // this many allies with their hits out of view: our damage is undercounted (analysis breakdown.ts UNDERCOUNT_ALLIES)
+  const UNDERCOUNT_ALLIES = data.undercountAllies || 3;
   const phasesIn = (battle, range) => battle.phases.filter((p) => inRange(range, p.startSec, p.endSec));
   const fallsIn = (battle, range) => battle.falls.filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1]));
   const sum = (list, key) => list.reduce((n, p) => n + (p.m[key] || 0), 0);
 
+  // the score: the whole fight's as the analysis recorded it (totals.ts battleScore); a stretch, or one group
+  // of theirs (focus), counted the same way from the falls in it
   function score(battle, range, players) {
     const falls = fallsIn(battle, range);
-    const kills = battle.falls.length || !players ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(players.filter((p) => !p.friendly), 'deaths');
-    const deaths = battle.falls.length || !players ? falls.filter((f) => f.ours && f.type === 'death').length : sum(players.filter((p) => p.friendly), 'deaths');
+    const whole = !range && battle.score;
+    const kills = whole ? battle.score.kills : battle.falls.length || !players ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(players.filter((p) => !p.friendly), 'deaths');
+    const deaths = whole ? battle.score.deaths : battle.falls.length || !players ? falls.filter((f) => f.ours && f.type === 'death').length : sum(players.filter((p) => p.friendly), 'deaths');
     const verdict = kills > deaths ? [SIDE ? h(SIDE.label) + L(' venceu a troca') : L('vencemos a troca'), 'good'] : kills === deaths ? [L('troca empatada'), 'warn'] : [SIDE ? h(SIDE.label) + L(' perdeu a troca') : L('perdemos a troca'), 'bad'];
     return { kills, deaths, verdict };
   }
 
+  // The drop accuracy (analysis totals.ts battleDrops, evaluate.ts tally): each of our judged drops' players
+  // right out of those who could. The whole fight as shown by default is the analysis' own number; a stretch,
+  // or the reader's own setup of who played without a count, is counted the same way here.
+  // how much of the fight a player has to be seen in (analysis presence.ts SEEN_*): barely (nothing counts against
+  // them), partly (numbers not toned good or bad), well (nothing to say)
+  const SEEN = data.seen || { barely: 0.4, partial: 0.7, well: 0.9 };
+  const NOT_GRADED = new Set(data.notGraded || ['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm']);
+  function dropTally(battle, range) {
+    const own = settingsOf(battle);
+    if (!range && battle.drops && !own.mode && !Object.keys(own.players).length) return battle.drops;
+    const out = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 };
+    for (const p of phasesIn(battle, range)) {
+      if (!p.attack) continue;
+      out.drops++;
+      if (p.attack.otherGroup) continue;
+      out.judged++;
+      for (const r of p.attack.players) {
+        if (lensOf(battle, r.name) === 'brawl') continue;
+        if (NOT_GRADED.has(r.status)) { if (r.status !== 'anchor') out.excused++; continue; }
+        out.graded++;
+        if (r.status === 'ok' && !r.outlier && !r.wrongDirection) out.good++;
+      }
+    }
+    return out;
+  }
+
   function kpisView(battle, range, players) {
     const phases = phasesIn(battle, range);
-    // of the comp's players who could drop (skill ready, within reach), how many did: a fact, not a grade
-    let used = 0, missedChance = 0;
+    // of the comp's players who could drop (skill ready, within reach), how many did not: a fact beside the accuracy
+    let missedChance = 0;
     for (const p of phases) if (p.attack) for (const r of p.attack.players) {
       if (lensOf(battle, r.name) === 'brawl') continue;
-      if (r.castMs != null) used++;
-      else if (r.status === 'notUsed' && r.distance != null && r.reach && r.distance <= r.reach.total) missedChance++;
+      if (r.castMs == null && r.status === 'notUsed' && r.distance != null && r.reach && r.distance <= r.reach.total) missedChance++;
     }
+    const dt = dropTally(battle, range);
     const kinds = ['attack', 'counter', 'trade', 'defense'].map((k) => [k, phases.filter((p) => p.kind === k).length]).filter((x) => x[1] > 0)
       .map((x) => '<span class="kind-' + x[0] + '">' + x[1] + ' ' + KINDS[x[0]][x[1] === 1 ? 0 : 1] + '</span>').join('');
     const ours = players.filter((p) => p.friendly);
-    const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
+    // our side's "visto" on average: the analysis' own for the whole fight (totals.ts), else over the stretch's allies
+    const whole = !range && battle.coverage && ours.length === battle.players.filter((p) => p.friendly).length;
+    const coverage = whole ? battle.coverage.ours : ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
     // allies with no drop role (healers, supports) are not counted: say who
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
     const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, L('aliado'), L('aliados')) + (L(' sem função de drop (cura, suporte; não contados)') + '</span>') : '';
-    const chances = used + missedChance;
     const mode = modeOf(battle);
     // a big alliance: most drops are other guilds' (other callers), judged in none: say how many were ours
-    const ourDrops = phases.filter((p) => p.attack), judgedDrops = ourDrops.filter((p) => !p.attack.otherGroup).length;
-    const groupLine = judgedDrops < ourDrops.length
-      ? '<br><span class="dim">' + L('{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados', { n: judgedDrops, of: ourDrops.length }) + '</span>'
+    const groupLine = dt.judged < dt.drops
+      ? '<br><span class="dim">' + L('{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados', { n: dt.judged, of: dt.drops }) + '</span>'
       : '';
+    const accuracy = dt.graded ? dt.good / dt.graded : null;
+    const goodLine = dt.graded ? L('{n} de {of} certos', { n: dt.good, of: dt.graded }) : L('nenhum drop avaliável');
+    const missedLine = missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '';
     const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
-    const dealt = sum(ours, 'damageToPlayers');
-    // every enemy's healing in the stretch (a healer nobody hit is not in the stretch's player list)
-    let healedBack = 0;
-    for (const p of battle.players) {
-      if (p.friendly) continue;
-      if (!range || !battle.series) { healedBack += p.metrics.healing || 0; continue; }
-      const sl = battle.series.sliceSeconds;
-      for (const r of battle.series.players[p.name] || []) if (inRange(range, r[0] * sl, r[0] * sl + sl)) healedBack += r[2] || 0;
-    }
-    const pressureKpi = ('<div class="kpi"><span class="kpi-label">' + L('Dano × cura deles')) + tip(L('Nosso dano nos inimigos dividido pela cura de todo o lado deles, no trecho mostrado. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.')) + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + L(' de dano · ') + short(healedBack) + (L(' de cura deles') + '</span></div>');
+    // the pressure as the Brawl tab reads it (its windows, the healing on the enemies we hit), for our whole
+    // side or, narrowed to our guild, for it
+    const pr = pressureIn(battle, range, ours.length === battle.players.filter((p) => p.friendly).length ? null : new Set(ours.map((p) => p.name)));
+    const dealt = pr ? pr.dealt : 0, healedBack = pr ? pr.healedBack : 0;
+    const pressureKpi = ('<div class="kpi"><span class="kpi-label">' + L('Dano × cura deles')) + tip(L('Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. É o mesmo número da aba Brawl. A cura deles é só a vista pelos gravadores, então a real é maior.')) + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + L(' de dano · ') + short(healedBack) + (L(' de cura deles') + '</span></div>');
     if (mode === 'brawl') {
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
       return pressureKpi + ('<div class="kpi"><span class="kpi-label">' + L('Engages deles')) + tip(L('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.')) + '</span><b>' + engages + ('</b><span class="kpi-sub">' + L('na aba Defesas') + '</span></div>') + coverageKpi;
     }
-    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Só de quem jogava com contagem (aba Configuração): dos jogadores com função de drop que podiam dropar em cada drop nosso, quantos usaram.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null) + '<span class="kpi-sub">' + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
-    return ('<div class="kpi"><span class="kpi-label">' + L('Skills de drop usadas')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar (skill pronta e o alvo no alcance), quantos usaram. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É presença no drop, não nota.')) + '</span><div class="kpi-row">' + ringHtml(chances ? used / chances : null)
-      + ('<span class="kpi-sub" title="' + L('Dos jogadores com função de drop que podiam dropar (skill pronta e no alcance), quantos usaram. Em recarga, longe, derrubado ou fora da visão não entram.') + '">') + used + L(' usaram') + (missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '') + groupLine + outsideLine + '</span></div></div>'
+    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Só de quem jogava com contagem (aba Configuração): em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo (na hora e no ponto do drop).')) + '</span><div class="kpi-row">' + ringHtml(accuracy) + '<span class="kpi-sub">' + goodLine + missedLine + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
+    return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.')) + '</span><div class="kpi-row">' + ringHtml(accuracy)
+      + '<span class="kpi-sub">' + goodLine + missedLine + groupLine + outsideLine + '</span></div></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
   }
@@ -1127,7 +1188,8 @@ export const CLIENT_JS = String.raw`
   // recorders' side is seen the whole fight (regrouping too), theirs mostly while fighting us, so totals
   // and "per minute seen" would favor one side. A role's rate pools its players (sum / summed combat
   // time): a player who hit once in one slice does not pull it.
-  const DUEL_MIN_ACTIVE_S = 30;
+  // the same minimum as the player's page (analysis breakdown.ts MIN_ACTIVE_S)
+  const DUEL_MIN_ACTIVE_S = data.minActiveS || 60;
   // Cards built when opened, not with the page: a big fight's lines (every player of each role, both
   // sides) held over 1 MB of cards, built again at every stretch picked on the chart.
   const lazyTips = new Map();
@@ -1157,8 +1219,8 @@ export const CLIENT_JS = String.raw`
   function duelMetrics(role, mode) {
     if (role === 'Cura') return {
       rows: [
-        { kind: 'of', key: 'healing', of: 'damageTaken', label: L('Cura devolvida'), unit: L('% do dano tomado'), tip: L('A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
-        { kind: 'sideRate', key: 'damageTaken', label: L('Dano que o lado tomou por min'), tip: L('Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.'), better: 'none' },
+        { kind: 'of', key: 'healing', of: 'damageFromOpponents', label: L('Cura devolvida'), unit: L('% do dano tomado'), tip: L('A cura dos curadores dividida pelo dano que o próprio lado tomou do outro lado, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
+        { kind: 'sideRate', key: 'damageFromOpponents', label: L('Dano que o lado tomou por min'), tip: L('O dano que o lado tomou do outro lado, por jogador e por minuto em combate: o trabalho que os curadores tiveram.'), better: 'none' },
         { kind: 'rate', key: 'damageFromOpponents', label: L('Dano nos curadores por min'), tip: L('Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.'), better: 'none' },
         { kind: 'overheal', label: 'Overheal', unit: L('% da cura'), tip: L('Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.'), better: 'none', fmt: pctOf },
         DEATHS(L('Mortes por curador')),
@@ -1184,16 +1246,27 @@ export const CLIENT_JS = String.raw`
     return {
       rows: [
         { kind: 'rate', key: 'damageToPlayers', label: L('Dano por min em combate'), tip: L('Dano em jogadores do outro lado por minuto em combate.'), better: 'more' },
-        { kind: 'killShare', key: 'kills', label: L('Participação nos abates'), unit: L('% dos abates'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
+        { kind: 'killShare', key: 'kills', label: L('Parte dos golpes finais'), unit: L('% das mortes deles'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
         DEATHS(L('Mortes por DPS')),
       ],
     };
   }
-  const DUEL_ROLE_NAME = { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
-  // each player's seconds in combat in the stretch: the slices in which they dealt, took from the other side, healed or controlled
+  // each role's players, as every surface names them (analysis weapon-roles.ts ROLE_PLURAL)
+  const DUEL_ROLE_NAME = data.rolePlural || { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
+  // each player's seconds in combat in the stretch: "em combate" as the analysis reads it (breakdown.ts inFightOf,
+  // series.active: alive, seen, near their own action), the player's page "Na luta"; older reports, the slices
+  // in which they dealt, took from the other side, healed or controlled
   function combatSeconds(battle, range, name) {
     const s = battle.series;
     if (!s) return null;
+    if (s.active) {
+      let secs = 0;
+      for (const w of s.active[name] || []) {
+        const a = range ? Math.max(w[0], range[0]) : w[0], b = range ? Math.min(w[1], range[1]) : w[1];
+        if (b > a) secs += b - a;
+      }
+      return secs;
+    }
     let slices = 0;
     for (const row of s.players[name] || []) {
       const at = row[0] * s.sliceSeconds;
@@ -1211,7 +1284,7 @@ export const CLIENT_JS = String.raw`
       const m = p.m;
       const secs = combatSeconds(battle, range, p.name);
       // passed by: nothing exchanged with the other side
-      if (!(m.damageToPlayers + m.healing + m.damageFromOpponents + m.ccTotalSeconds > 0) || !secs) continue;
+      if (!foughtIn(m) || !secs) continue;
       // their hits never reached the recordings (a big fight): their damage is not known
       const blind = battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen;
       if (blind) out.unseen++;
@@ -1223,7 +1296,7 @@ export const CLIENT_JS = String.raw`
   function duelTotals(battle, range, list) {
     const out = { damageFromOpponents: 0, damageTaken: 0, deaths: 0, secs: 0, n: 0 };
     for (const p of list) {
-      if (p.m.damageToPlayers + p.m.healing + p.m.damageFromOpponents + p.m.ccTotalSeconds > 0) out.n++;
+      if (foughtIn(p.m)) out.n++;
       out.damageFromOpponents += p.m.damageFromOpponents || 0;
       out.damageTaken += p.m.damageTaken || 0;
       out.deaths += p.m.deaths || 0;
@@ -1245,7 +1318,7 @@ export const CLIENT_JS = String.raw`
     if (metric.kind === 'sideRate') return mine && mine.secs ? mine[metric.key] / (mine.secs / 60) : null;
     if (metric.kind === 'side') return mine && mine[metric.key] != null ? mine[metric.key] : null;
     if (metric.kind === 'control') return other && other.secs ? sum(metric.key) / other.secs / list.length : null;
-    if (metric.kind === 'overheal') { const healed = sum('healing'), over = sum('overhealing'); return healed + over ? over / (healed + over) : null; }
+    if (metric.kind === 'overheal') return overhealShare(sum('healing'), sum('overhealing'));
     return sum(metric.key) / list.length;
   }
   const duelFmt = (metric, v) => (v == null ? '—' : metric.fmt ? metric.fmt(v) : metric.kind === 'perPlayer' ? v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : short(v));
@@ -1257,7 +1330,7 @@ export const CLIENT_JS = String.raw`
     if (metric.kind === 'killShare') return other && other.deaths ? (m.kills || 0) / other.deaths : null;
     if (metric.kind === 'load') return mine && mine[metric.key] && mine.n ? (m[metric.key] || 0) / mine[metric.key] * mine.n : null;
     if (metric.kind === 'control') return other && other.secs ? (m[metric.key] || 0) / other.secs : null;
-    if (metric.kind === 'overheal') { const all = (m.healing || 0) + (m.overhealing || 0); return all ? (m.overhealing || 0) / all : null; }
+    if (metric.kind === 'overheal') return overhealShare(m.healing, m.overhealing);
     return m[metric.key] || 0;
   }
   // died in the stretch: a skull before the time in combat (it explains a short one). The time already
@@ -1267,7 +1340,7 @@ export const CLIENT_JS = String.raw`
   // per-minute numbers need time in combat to mean something; totals and shares do not
   const PER_MINUTE = new Set(['rate', 'sideRate', 'overheal']);
   // one side's players on one row, every one of them (the list scrolls): best first (deaths: most first);
-  // the best 3 and who fell under the side's average marked; who was in combat under 30 s last, greyed (a
+  // the best 3 and who fell under the side's average marked; who was in combat under a minute last, greyed (a
   // rate over a few seconds means little)
   function duelPeople(battle, side, metric, avg, mine, other, label, cls) {
     const timed = PER_MINUTE.has(metric.kind);
@@ -1303,7 +1376,7 @@ export const CLIENT_JS = String.raw`
       : metric.kind === 'sideRate' ? L('O lado inteiro, quem mais apanhou primeiro: quem foi focado.')
       : metric.better === 'none' ? L('Todos da função, do maior para o menor.')
       : L('Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.'))
-      + (PER_MINUTE.has(metric.kind) ? ' ' + L('Em cinza, no fim: menos de 30 s em combate (a taxa diz pouco).') : '');
+      + (PER_MINUTE.has(metric.kind) ? ' ' + L('Em cinza, no fim: menos de {s} s em combate (a taxa diz pouco).', { s: DUEL_MIN_ACTIVE_S }) : '');
     return richCard(roleName + ' · ' + metric.label, desc,
       duelPeople(battle, sa, metric, avgA, totA, totB, US, 'ours') + duelPeople(battle, sb, metric, avgB, totB, totA, THEM, 'theirs'));
   }
@@ -1329,7 +1402,7 @@ export const CLIENT_JS = String.raw`
       const metrics = spec.rows;
       const main = metrics[0];
       // a big fight with our hits out of view: the damage names no winner
-      const blindDamage = (m) => m.key === 'damageToPlayers' && a.unseen >= 3;
+      const blindDamage = (m) => m.key === 'damageToPlayers' && a.unseen >= UNDERCOUNT_ALLIES;
       const rows = metrics.map((m) => {
         const va = duelValue(a, m, totA, totB), vb = duelValue(b, m, totB, totA);
         const both = va != null && vb != null;
@@ -1364,7 +1437,7 @@ export const CLIENT_JS = String.raw`
         + '<span class="duel-verdict tone-' + tone + '">' + h(verdict) + '</span></th></tr>' + rows + '</tbody>');
     }
     if (!blocks.length) return '';
-    return '<div class="panel versus-panel duel-panel"><div class="panel-head"><h2>' + L('Função × função') + tip(L('Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (os trechos em que o jogador causou, recebeu, curou ou prendeu), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.')) + '</h2>'
+    return '<div class="panel versus-panel duel-panel"><div class="panel-head"><h2>' + L('Função × função') + tip(L('Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.')) + '</h2>'
       + '</div>'
       // the reading in one line: where each side was ahead
       + ((read.ours.length || read.theirs.length || read.even.length) ? '<p class="duel-read">' + [
@@ -1401,8 +1474,8 @@ export const CLIENT_JS = String.raw`
       g.main = [...g.guilds].sort((a, b) => b[1] - a[1])[0][0];
       g.name = label(g.alliance || g.main);
       for (const e of battle.engagements || []) if (e.opponents.some((o) => g.guilds.has(o || NO_GUILD))) g.windows.push([e.startSec, e.endSec]);
-      // a real opponent: in an engagement with us, and a group (5 or more) or someone killed or died
-      g.fought = !g.friendly && g.windows.length > 0 && (g.players >= 5 || g.fell > 0);
+      // a real opponent: in an engagement with us, and a real group or someone killed or died
+      g.fought = !g.friendly && g.windows.length > 0 && (g.players >= REAL_GROUP || g.fell > 0);
     }
     return [...groups.values()].sort((a, b) => b.players - a.players);
   }
@@ -1503,7 +1576,7 @@ export const CLIENT_JS = String.raw`
       ? inOurs(f.victimGuild) && (f.by ? inTheirs(f.byGuild) : inWins(f.sec, f.sec))
       : inTheirs(f.victimGuild) && inOurs(f.byGuild)));
     // purges and cleanses are counted per side, not per guild: left out when narrowed
-    const view = Object.assign({}, battle, { falls, sidesUnknown: true });
+    const view = Object.assign({}, battle, { falls, score: null, sidesUnknown: true });
     const theirs = players.filter((p) => !p.friendly && inTheirs(p.guild));
     let ours = players.filter((p) => p.friendly && inOurs(p.guild));
     const s = battle.series;
@@ -1522,17 +1595,7 @@ export const CLIENT_JS = String.raw`
       ours = [];
       for (const p of battle.players) {
         if (!p.friendly || !inOurs(p.guild)) continue;
-        const m = { coverage: 0 };
-        for (const c of COLS) m[c] = 0;
-        let active = false;
-        for (const row of s.players[p.name] || []) {
-          if (!slices.has(row[0])) continue;
-          active = true;
-          for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
-        }
-        let seen = 0;
-        for (const slice of s.seen[p.name] || []) if (slices.has(slice)) seen++;
-        m.coverage = seen / Math.max(1, slices.size);
+        const { m, active, seen } = metricsIn(battle, p.name, slices);
         if (s.takenFrom) m.damageToPlayers = onThem.get(p.name) || 0;
         m.kills = falls.filter((f) => !f.ours && f.type === 'death' && f.by === p.name).length;
         m.deaths = falls.filter((f) => f.ours && f.type === 'death' && f.victim === p.name).length;
@@ -1583,9 +1646,9 @@ export const CLIENT_JS = String.raw`
       return Object.assign({ guildLines: guilds }, g, guilds.reduce(add, zero()));
     }).filter((g) => g.players);
     const ours = lines.filter((g) => g.friendly);
-    // of theirs, who we fought or a real group (5 or more); the handful passing by, in one line
-    const theirs = lines.filter((g) => !g.friendly && (g.fought || g.players >= 5));
-    const passing = lines.filter((g) => !g.friendly && !g.fought && g.players < 5);
+    // of theirs, who we fought or a real group; the handful passing by, in one line
+    const theirs = lines.filter((g) => !g.friendly && (g.fought || g.players >= REAL_GROUP));
+    const passing = lines.filter((g) => !g.friendly && !g.fought && g.players < REAL_GROUP);
     // two groups only (us and them, one guild or alliance each): Nós × Eles says it all
     if (ours.length + theirs.length < 3 && lines.every((g) => g.guildLines.length < 2)) return '';
     const kd = (x) => '<span class="kd"><b class="t-good">' + x.kills + '</b> / <b class="t-bad">' + x.deaths + '</b></span>';
@@ -1714,7 +1777,7 @@ export const CLIENT_JS = String.raw`
     const damageLabel = L('Dano causado');
     const body = rows.map((r) => {
       const total = Math.max(1, r[2] + r[3]);
-      const undercounted = unseen >= 3 && r[0] === damageLabel;
+      const undercounted = unseen >= UNDERCOUNT_ALLIES && r[0] === damageLabel;
       const win = undercounted || r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
       const bars = r[2] + r[3] === 0
         ? '<span class="vb vb-zero"></span>'
@@ -1726,7 +1789,7 @@ export const CLIENT_JS = String.raw`
     }).join('');
     return '<div class="panel versus-panel"><div class="panel-head"><h2>' + h(US) + ' × ' + THEM + tip(L('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.')) + ('</h2><p class="hint">' + L('em destaque o lado que levou a melhor em cada linha · visto pelos gravadores') + '</p></div>')
       + '<table class="versus-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table>'
-      + (unseen >= 3 ? '<p class="hint">' + L('{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.', { n: unseen }) + '</p>' : '')
+      + (unseen >= UNDERCOUNT_ALLIES ? '<p class="hint">' + L('{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.', { n: unseen }) + '</p>' : '')
       + '</div>';
   }
 
@@ -1745,7 +1808,7 @@ export const CLIENT_JS = String.raw`
     const one = (v, digits) => (v ? v.toLocaleString(LOCALE, { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
     const cell = (v, digits) => '<td class="num">' + one(v, digits) + '</td>';
     return ('<tfoot><tr class="avg-row"><td colspan="2">' + L('Média dos ')) + list.length + L(' aliados') + tip(L('Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.')) + '</td>'
-      + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageTaken')))
+      + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageFromOpponents')))
       + cell(avg('ccTotalSeconds'), 1) + cell(avg('ccReceivedSeconds'), 1) + cell(avg('pierceApplications'), 1) + cell(avg('pushesCaused'), 1)
       + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
       + '<td class="num">' + Math.round(avg('coverage') * 100) + '%</td></tr></tfoot>';
@@ -1781,7 +1844,7 @@ export const CLIENT_JS = String.raw`
     const ours = players.filter((p) => p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const theirs = players.filter((p) => !p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const max = (list, key) => Math.max(1, ...list.map((p) => p.m[key] || 0));
-    const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + Math.round(m.overhealing / Math.max(1, m.healing + m.overhealing) * 100) + '%)</span>' : '—');
+    const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + pctOf(overhealShare(m.healing, m.overhealing) || 0) + ')</span>' : '—');
     // a mixed fight: each player's lens next to the role; hits out of the recorders' view instead of a 0
     const mixed = battle.style && battle.style.detected === 'mixed';
     const LENS_TAG = { count: L('contagem'), brawl: L('brawl') };
@@ -1797,10 +1860,10 @@ export const CLIENT_JS = String.raw`
           : barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt'))
         + barCell(m.healing, max(ours, 'healing'), 'b-heal')
         + '<td class="num dim" data-v="' + m.overhealing + '">' + share(m) + '</td>'
-        + barCell(m.damageTaken, max(ours, 'damageTaken'), 'b-taken')
+        + barCell(m.damageFromOpponents || 0, max(ours, 'damageFromOpponents'), 'b-taken')
         + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0)))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
-        + '<td class="num ' + (m.coverage < 0.5 ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
+        + '<td class="num ' + (m.coverage < SEEN.partial ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
     }).join('');
     const takers = takenFromIn(battle, range);
     const theirRows = theirs.map((p) => {
@@ -1815,14 +1878,14 @@ export const CLIENT_JS = String.raw`
       role: L('A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop).'),
       damage: L('Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.'),
       healing: L('Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.'),
-      taken: L('Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).'),
-      takenEnemy: L('Todo o dano que o inimigo recebeu na luta, visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.'),
+      taken: L('Dano que o jogador recebeu de jogadores do outro lado (mobs não contam; o reflexo das armaduras deles conta).'),
+      takenEnemy: L('Todo o dano que o inimigo recebeu na luta, de todas as fontes (inclui reflexo, mobs e terceiros), visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.'),
       pierce: L('Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).'),
       pulls: L('Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).'),
       kills: L('Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.'),
       deaths: L('Vezes que morreu (não só derrubado).'),
       potions: L('Poções bebidas na luta, vistas pelos gravadores.'),
-      coverage: L('Parte da luta em que algum gravador via o jogador (quem grava: 100%). Abaixo de 50% fica amarelo: o que ele fez fora da vista não aparece nos números.'),
+      coverage: L('Parte da luta em que o jogador estava vivo e algum gravador o via (quem grava a luta inteira: 100%). Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.', { p: pctOf(SEEN.partial) }),
       guild: L('Guilda do jogador no jogo.'),
     };
     return ('<div class="panel players"><div class="panel-head"><h2>' + L('Aliados ') + '<span class="dim">') + ours.length + ('</span></h2></div>')
@@ -1833,7 +1896,7 @@ export const CLIENT_JS = String.raw`
       + ('<p class="filter-empty" hidden>' + L('Nenhum jogador neste filtro.') + '</p></div></div>')
       + ('<div class="panel players"><div class="panel-head"><h2>' + L('Inimigos ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.')) + ('</h2><p class="hint">' + L('o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)') + '</p></div>')
       + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Guilda'), 'text', '', T.guild) + th(L('Dano'), 'num', 'num', T.damage)
-      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido'), 'num', 'num', T.takenEnemy) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido (todas as fontes)'), 'num', 'num', T.takenEnemy) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // --- one player's page (client/player: its sections, its timeline, its loot)
@@ -1841,16 +1904,18 @@ ${PLAYER_JS}
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
   // the role a weapon usually plays in a ZvZ comes with each player (analysis/weapon-roles.ts)
   // weapon roles are compared in Portuguese (the data may come translated) and shown through L
-  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano' };
+  // a weapon nobody saw has no role (analysis weapon-roles.ts UNSEEN_WEAPON): out of every average and duel
+  const UNSEEN_WEAPON = 'Arma não vista';
+  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano', [L('Arma não vista')]: UNSEEN_WEAPON };
   const ptRole = (v) => ROLE_PT[v] || v;
   const ROLES = (data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano']).map(ptRole);
-  const roleOf = (p) => ptRole(p.weaponRole || 'Dano');
+  const roleOf = (p) => (p.weaponId ? ptRole(p.weaponRole || 'Dano') : UNSEEN_WEAPON);
   // --- Comps: each guild in detail, every build seen (weapon to food, the skills picked) and the gear
   // changed in the map (before, during or after the fight)
   const BUILD_SLOTS = ['main', 'off', 'head', 'chest', 'shoes', 'cape'];
   const SLOT_LABEL = { main: L('Arma'), off: L('Mão secundária'), head: L('Capacete'), chest: L('Peitoral'), shoes: L('Botas'), cape: L('Capa'), bag: L('Bolsa'), mount: L('Montaria'), potion: L('Poção'), food: L('Comida') };
   const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F'];
-  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps' };
+  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps', [UNSEEN_WEAPON]: 'unseen' };
   const itemName = (id) => (id && data.itemNames && data.itemNames[id]) || id || '';
   const itemIcon = (id, size, slot) => id
     ? '<span class="bd-item" data-tip="' + h((slot ? SLOT_LABEL[slot] + ': ' : '') + itemName(id)) + '">' + img('item', id, size) + '</span>'
@@ -1897,7 +1962,7 @@ ${PLAYER_JS}
   const roleChip = (role, n) => '<span class="gc-count"><i class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '"></i>' + h(L(role)) + ' <b>' + n + '</b></span>';
   // one guild: its size, its roles (a bar), the weapons by role, then every member's build
   function guildCard(battle, name, members, alliance) {
-    const byRole = ROLES.map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
+    const byRole = ROLES.concat([UNSEEN_WEAPON]).map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
     const healers = (byRole.find((r) => r[0] === 'Cura') || [null, []])[1].length;
     const ratio = members.length >= 5 ? '<span class="gc-ratio">' + (healers ? L('1 cura : {n}', { n: Math.round(members.length / healers) }) : L('sem cura')) + '</span>' : '';
     const weapons = byRole.map((r) => {
@@ -2006,12 +2071,13 @@ ${PLAYER_JS}
       .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players);
   }
   // an alliance with less than this share of its side's fighting is a third party: not in the side's name
-  const NAME_SHARE = 0.05;
+  // (analysis side-names.ts: the same rule and constants as the header's first draw)
+  const NAME_SHARE = data.nameShare || 0.05;
   const fought = (alliances) => {
     const total = alliances.reduce((n, a) => n + a.weight, 0);
     return alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE));
   };
-  const GUILDS_SHOWN = 4;
+  const GUILDS_SHOWN = data.guildsShown || 4;
   function team(list, label, cls) {
     const alliances = alliancesOf(list);
     const named = fought(alliances);
@@ -2232,6 +2298,14 @@ ${PLAYER_JS}
     const near = B.near.filter((n) => inRange(range, n[1], n[1]) && n.slice(4).some((a) => allyIdx.has(a)));
     return { B, target, healed, total, armor, focus, windows, near, ally, allyIdx, healerHeal, pairs, byAlly };
   }
+  // "Dano × cura deles" (analysis totals.ts brawlPressure): the Brawl windows of these of ours (null: our whole
+  // side) summed; the whole fight's is the analysis' own number
+  function pressureIn(battle, range, members) {
+    if (!battle.style || !battle.style.brawl) return null;
+    if (!range && !members && battle.pressure !== undefined) return battle.pressure;
+    const x = brawlOf(battle, range, members || new Set(battle.players.filter((p) => p.friendly).map((p) => p.name)));
+    return { dealt: x.windows.reduce((n, w) => n + w.dmg, 0), healedBack: x.windows.reduce((n, w) => n + w.heal, 0) };
+  }
   // how much of the fight a player spent hitting someone (slices they were seen in while the sides fought)
   function presenceOf(battle, range, name) {
     const S = battle.series;
@@ -2252,7 +2326,7 @@ ${PLAYER_JS}
     return seen ? { share: hit / seen, perMin: dmg / ((seen * sl) / 60), seen } : null;
   }
   const BRAWL_TIPS = {
-    pressure: L('Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.'),
+    pressure: L('Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), como o número do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.'),
     focus: L('Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta. Golpes pequenos (menos de 300 num trecho, num alvo) ficam de fora.'),
     armor: L('Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.'),
     targets: L('Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.'),
@@ -2425,6 +2499,7 @@ ${PLAYER_JS}
     const x = brawlOf(battle, range, members), B = x.B;
     const pctTxt = (v) => Math.round(v * 100) + '%';
     const times = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×';
+    // the group's pressure: the same windows the overview's "Dano × cura deles" sums (pressureIn)
     const totalHeal = x.windows.reduce((n, w) => n + w.heal, 0), totalDmg = x.windows.reduce((n, w) => n + w.dmg, 0);
     const ratio = totalHeal ? totalDmg / totalHeal : null;
     const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, L('jogador'), L('jogadores')) + '</span></h3>' : '';
@@ -2508,7 +2583,9 @@ ${PLAYER_JS}
       const pr = presenceOf(battle, range, p.name), a = x.ally.get(p.name), bd = battle.breakdowns && battle.breakdowns[p.name];
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
       // their hits were out of the recorders' view (breakdown.hitsUnseen): not judged here, listed last
-      return { p, pr, a, away, unseen: !!(bd && bd.hitsUnseen) };
+      // away: the player's page rule (analysis breakdown.ts tones.away); older reports, a minute or more
+      const awayWarn = bd && bd.tones ? bd.tones.away === 'warn' : away != null && away >= 60;
+      return { p, pr, a, away, awayWarn, unseen: !!(bd && bd.hitsUnseen) };
     }).sort((u, v) => (u.unseen - v.unseen) || ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
     const presRows = people.map((o) => '<tr><td><span class="with-card">' + who(o.p, 20) + cardBtn(richCard(o.p.name, L('Onde foi o dano dele nos inimigos, e quanto em cada um.'),
         cardList(battle, L('Alvos'), 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
@@ -2519,9 +2596,9 @@ ${PLAYER_JS}
           + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>')
       + '<td class="num">' + (o.a ? o.a.targets.size : '—') + '</td>'
       + '<td class="num">' + (o.a && o.a.damage ? pctTxt(o.a.cloth / o.a.damage) : '—') + '</td>'
-      + '<td class="num' + (o.away != null && o.away >= 60 ? ' t-warn' : '') + '">' + (o.away == null ? '—' : Math.round(o.away) + ' s') + '</td></tr>').join('');
+      + '<td class="num' + (o.awayWarn ? ' t-warn' : '') + '">' + (o.away == null ? '—' : Math.round(o.away) + ' s') + '</td></tr>').join('');
     const presence = ('<div class="panel"><div class="panel-head"><h2>' + L('Presença')) + tip(BRAWL_TIPS.presence) + '</h2></div>'
-      + ('<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>' + L('Jogador') + '</th><th class="num has-tip" data-tip="' + L('Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.') + '">' + L('Batendo') + '</th><th class="num has-tip" data-tip="' + L('Dano por minuto nos trechos de luta em que estava à vista.') + '">' + L('Dano/min') + '</th><th class="num has-tip" data-tip="' + L('Inimigos diferentes em que deu dano.') + '">' + L('Alvos') + '</th><th class="num has-tip" data-tip="' + L('Parte do dano dele que foi em inimigos de pano.') + '">' + L('Em pano') + '</th><th class="num has-tip" data-tip="' + L('Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 1 min ou mais.') + '">' + L('Afastado') + '</th></tr></thead><tbody>')
+      + ('<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>' + L('Jogador') + '</th><th class="num has-tip" data-tip="' + L('Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.') + '">' + L('Batendo') + '</th><th class="num has-tip" data-tip="' + L('Dano por minuto nos trechos de luta em que estava à vista.') + '">' + L('Dano/min') + '</th><th class="num has-tip" data-tip="' + L('Inimigos diferentes em que deu dano.') + '">' + L('Alvos') + '</th><th class="num has-tip" data-tip="' + L('Parte do dano dele que foi em inimigos de pano.') + '">' + L('Em pano') + '</th><th class="num has-tip" data-tip="' + L('Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.') + '">' + L('Afastado') + '</th></tr></thead><tbody>')
       + presRows + '</tbody></table></div></div>';
     const control = B.ccTypes ? controlPanel(battle, range, x, members, titled) : '';
     return '<section class="brawl">' + head + pressure + control + focus + healersPanel + nearPanel + presence + '</section>';

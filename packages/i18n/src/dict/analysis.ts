@@ -139,16 +139,23 @@ const dropMisses = (list: string): string =>
       if (m) return `${m[1]} early`
       m = /^(\d+) sem acertar ninguém$/.exec(x)
       if (m) return `${m[1]} hitting no one`
+      m = /^(\d+) longe do ponto do drop$/.exec(x)
+      if (m) return `${m[1]} away from the drop's point`
       m = /^(\d+) sem usar com a skill pronta e no alcance$/.exec(x)
       if (m) return `${m[1]} not used with the skill ready and in reach`
       return x
     })
     .join(', ')
 
-const ROLE_GROUP: Record<string, string> = { curandeiros: 'healers', DPS: 'DPS', tanques: 'tanks', suportes: 'supports' }
+const ROLE_GROUP: Record<string, string> = { curadores: 'healers', DPS: 'DPS', tanques: 'tanks', suportes: 'supports' }
 const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'CC' }
 
 export const ANALYSIS_PATTERNS: Rule[] = [
+  // --- a death only the other side's single recording told (breakdown.ts notesOf)
+  [
+    /^Morreu aos (\d+:\d\d); só uma gravação do outro lado viu a queda, então ela não conta como erro\.$/,
+    'Died at $1; only one recording from the other side saw it, so it does not count as a mistake.',
+  ],
   // --- a player barely seen (breakdown.ts notesOf)
   [
     /^Visto em só (\d+)% da luta \(longe de quem gravava\): os números dele são parciais, então nada aqui conta como erro\.$/,
@@ -302,8 +309,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^Parou (\d+) engages? inimigos? com CC\.$/, (m) => `Stopped ${n(m[1] as string, 'enemy engage')} with CC.`],
   [
-    /^Em (\d+) engages? inimigos? tinha CC pronto e quem abria no alcance, e não usou\.$/,
-    (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it.`,
+    /^Em (\d+) engages? inimigos? tinha CC pronto e quem abria no alcance, e não usou nem logo depois\.$/,
+    (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it, not even right after.`,
   ],
   [
     /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS: ([\d.,k]+))?\.$/,
@@ -311,7 +318,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
       `In the ${m[1]} drops they used the skill: average ${num(m[2] as string)} damage and ${n(num(m[3] as string), 'enemy', 'enemies')} hit per drop${m[4] ? `; DPS median: ${num(m[4])}` : ''}.`,
   ],
   [
-    /^Nos (\d+) drops em que soltou a skill: pegou em média ([\d,]+) inimigos por drop(?:; mediana dos (curandeiros|DPS|tanques|suportes): ([\d,]+))?\.$/,
+    /^Nos (\d+) drops em que soltou a skill: pegou em média ([\d,]+) inimigos por drop(?:; mediana dos (curadores|DPS|tanques|suportes): ([\d,]+))?\.$/,
     (m) =>
       `In the ${m[1]} drops they used the skill: caught ${n(num(m[2] as string), 'enemy', 'enemies')} per drop on average${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${num(m[4] as string)}` : ''}.`,
   ],
@@ -332,7 +339,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',
   ],
   [
-    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava(?:; mediana dos (curandeiros|DPS|tanques|suportes): (\d+%))?\.$/,
+    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava(?:; mediana dos (curadores|DPS|tanques|suportes): (\d+%))?\.$/,
     (m) =>
       `Hit the victim in the 10 s before ${m[1]} of the ${m[2]} enemy kills while fighting${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${m[4]}` : ''}.`,
   ],
@@ -365,12 +372,12 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^Ficou (\d+) s montado durante a luta \(montado não usa skill\)\.$/, 'Spent $1 s mounted during the fight (no skills while mounted).'],
   [
-    /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curandeiros|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,
+    /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,
     (m) =>
       `Spent ${m[1]} s under CC, ${num(m[2] as string)}× the average of the ${m[4] === 'da guild' ? "guild's " : 'allied '}${ROLE_GROUP[m[3] as string]} (${m[5]} s): an exposed position.`,
   ],
   [
-    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curandeiros (da guild|aliados): foi muito focado, posição exposta\.$/,
+    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curadores (da guild|aliados): foi muito focado, posição exposta\.$/,
     (m) =>
       `Took ${num(m[1] as string)} damage per minute, ${num(m[2] as string)}× the average of the ${m[3] === 'da guild' ? "guild's" : 'allied'} healers: heavily focused, an exposed position.`,
   ],
@@ -427,6 +434,20 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     '$1% of the healing was overheal: a lot of it landed on players already at full health.',
   ],
   [
+    /^(\d+)% da cura foi overheal e (\d+) aliados? morre(?:u|ram) enquanto ela caía em quem já estava cheio(?:; com a mesma arma: (\d+)%)?\.$/,
+    (m) =>
+      `${m[1]}% of the healing was overheal and ${n(m[2] as string, 'ally', 'allies')} died while it landed on players already at full health${m[3] ? `; with the same weapon: ${m[3]}%` : ''}.`,
+  ],
+  [
+    /^(\d+)% da cura foi overheal, como os outros com a mesma arma \((\d+)%\)\.$/,
+    '$1% of the healing was overheal, like the others with the same weapon ($2%).',
+  ],
+  [
+    /^(\d+)% da cura foi overheal, sem aliado morrendo enquanto ela sobrava(?:; com a mesma arma: (\d+)%)?\.$/,
+    (m) =>
+      `${m[1]}% of the healing was overheal, with no ally dying while it was spilling over${m[2] ? `; with the same weapon: ${m[2]}%` : ''}.`,
+  ],
+  [
     /^(\d+)% da cura foi overheal \(comum com cura contínua e em área numa luta grande\)\.$/,
     '$1% of the healing was overheal (common with heals over time and area heals in a big fight).',
   ],
@@ -435,7 +456,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'No skill or hit in $1 of $2 drops and engages they were alive and in view for: may be repositioning, but worth checking.',
   ],
   [
-    /^(Cura|Dano|CC) por minuto na luta: (\d+)º de (\d+) (curandeiros|DPS|tanques|suportes)( \(cada arma rende diferente: compare com cuidado\))?\.$/,
+    /^(Cura|Dano|CC) por minuto na luta: (\d+)º de (\d+) (curadores|DPS|tanques|suportes)( \(cada arma rende diferente: compare com cuidado\))?\.$/,
     (m) =>
       `${METRIC[m[1] as string]} per minute in the fight: ${ordinal(m[2] as string)} of ${m[3]} ${ROLE_GROUP[m[4] as string]}${m[5] ? ' (each weapon yields differently: compare with care)' : ''}.`,
   ],

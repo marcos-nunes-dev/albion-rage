@@ -8,7 +8,20 @@
 // document is written at the fullest detail that fits; past it, the drops' and deaths' detail goes first
 // (the per-fight documents keep it), the totals, the players' table and every phase stay.
 
-import { type BattleReport, type BattleSummary, type FightPart, type PlayerReport, tally } from '@ang/analysis'
+import {
+  averageSeen,
+  type BattleReport,
+  type BattleSummary,
+  dropsOf,
+  type FightPart,
+  fightSpanOf,
+  NO_GUILD,
+  type PlayerReport,
+  pressureOf,
+  recordersOf,
+  scoreOf,
+  tally,
+} from '@ang/analysis'
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
 import { englishItem, englishSpells, type ReportNames } from './html'
@@ -333,8 +346,10 @@ function renderFight(
   }
   const ours = b.players.filter((p) => p.friendly)
   const theirs = b.players.filter((p) => !p.friendly)
-  const deaths = (list: PlayerReport[]) => list.reduce((s, p) => s + p.metrics.deaths, 0)
-  const kills = (list: PlayerReport[]) => list.reduce((s, p) => s + p.metrics.kills, 0)
+  // kills and deaths between the two sides: the fight's score (its falls), as the page counts them
+  const score = scoreOf(b)
+  const guildScore = (guild: string, friendly: boolean) =>
+    score.byGuild.find((g) => g.guild === (guild || NO_GUILD) && g.friendly === friendly) ?? { kills: 0, deaths: 0 }
   const sum = (list: PlayerReport[], f: (p: PlayerReport) => number) => list.reduce((s, p) => s + f(p), 0)
   const ourGuilds = [...new Set(ours.map((p) => p.guild || L('(sem guilda)')))]
 
@@ -356,25 +371,49 @@ function renderFight(
     )
   out.push(
     [
-      L(parts ? '- Duração somada: {t} (min:s)' : '- Duração: {t} (min:s)', {
-        t: clock(parts ? parts.reduce((s, p) => s + p.seconds, 0) : b.durationSeconds),
-      }),
+      // the fighting's length (analysis totals.ts), the header's and the list's, not the stay in the map
+      L(parts ? '- Duração somada: {t} (min:s)' : '- Duração: {t} (min:s)', { t: clock(fightSpanOf(b).seconds) }),
+      L('- Mortes na luta: {n} (dos dois lados, terceiros incluídos)', { n: score.allDeaths }),
       L('- Nós: {guilds} — {players} jogadores, {kills} abates, {deaths} mortes, {damage} de dano, {healing} de cura', {
         guilds: ourGuilds.join(', '),
         players: ours.length,
-        kills: kills(ours),
-        deaths: deaths(ours),
+        kills: score.kills,
+        deaths: score.deaths,
         damage: k(sum(ours, (p) => p.metrics.damageToPlayers)),
         healing: k(sum(ours, (p) => p.metrics.healing)),
       }),
       // their kills and deaths against us only, as on the page: a third party killing them is not our fight
       L('- Eles: {players} jogadores, {kills} abates (em nós), {deaths} mortes (por nós), {damage} de dano, {healing} de cura', {
         players: theirs.length,
-        kills: deaths(ours),
-        deaths: kills(ours),
+        kills: score.deaths,
+        deaths: score.kills,
         damage: k(sum(theirs, (p) => p.metrics.damageToPlayers)),
         healing: k(sum(theirs, (p) => p.metrics.healing)),
       }),
+      (() => {
+        // the drops' accuracy, as the page's ring and the link's picture show it (analysis totals.ts)
+        const d = dropsOf(b)
+        return d.graded
+          ? L('- Acerto nos drops: {p}% ({good} de {graded} certos, em {n} drops nossos julgados de {all})', {
+              p: Math.round((d.good / d.graded) * 100),
+              good: d.good,
+              graded: d.graded,
+              n: d.judged,
+              all: d.drops,
+            })
+          : ''
+      })(),
+      (() => {
+        // "Dano × cura deles" as the page's overview and Brawl tab read it (analysis totals.ts)
+        const pr = pressureOf(b)
+        return pr?.healedBack
+          ? L('- Dano × cura deles: {r}× ({dealt} do nosso dano contra {heal} de cura nos inimigos que acertamos, nas janelas de luta)', {
+              r: (pr.dealt / pr.healedBack).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }),
+              dealt: k(pr.dealt),
+              heal: k(pr.healedBack),
+            })
+          : ''
+      })(),
       b.sides
         ? L('- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f}', {
             a: n(b.sides.ours.cc),
@@ -392,7 +431,7 @@ function renderFight(
             reasons: b.style.reasons.join('; '),
           })
         : '',
-      L('- Gravadores: {n}', { n: b.recorders.length }),
+      L('- Gravadores: {n}', { n: recordersOf(b) }),
     ]
       .filter(Boolean)
       .join('\n'),
@@ -414,9 +453,9 @@ function renderFight(
           list.length,
           k(sum(list, (p) => p.metrics.damageToPlayers)),
           k(sum(list, (p) => p.metrics.healing)),
-          kills(list),
-          deaths(list),
-          `${Math.round((sum(list, (p) => p.metrics.coverage) / list.length) * 100)}%`,
+          guildScore(g === L('(sem guilda)') ? '' : g, !!list[0]?.friendly).kills,
+          guildScore(g === L('(sem guilda)') ? '' : g, !!list[0]?.friendly).deaths,
+          `${Math.round(averageSeen(list) * 100)}%`,
         ]),
     ),
   )
@@ -438,7 +477,7 @@ function renderFight(
         'Função da arma',
         'Dano',
         'Cura',
-        'Dano recebido',
+        'Dano recebido (do outro lado)',
         'CC (s)',
         'Abates',
         'Mortes',
@@ -454,7 +493,7 @@ function renderFight(
           p.weaponRole ? L(p.weaponRole) : '—',
           k(p.metrics.damageToPlayers),
           k(p.metrics.healing),
-          k(p.metrics.damageTaken),
+          k(p.metrics.damageFromOpponents),
           n(p.metrics.ccTotalSeconds),
           p.metrics.kills,
           p.metrics.deaths,

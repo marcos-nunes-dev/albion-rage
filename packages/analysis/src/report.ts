@@ -4,7 +4,7 @@
 
 import type { RecordingSegment, Vec2 } from '@ang/albion'
 import type { GameData, Minimap, SpellShape } from '@ang/game-data'
-import { fightWindows, type PlayerBreakdown, playerBreakdowns } from './breakdown'
+import { fightWindows, inFightOf, type PlayerBreakdown, playerBreakdowns } from './breakdown'
 import { type CallerSetup, type DefenseCallerSetup, findCalls, matchCalls } from './calls'
 import { isCleanse, isPurge, ownUses } from './cleanse'
 import { type Comp, SLOTS } from './comp'
@@ -22,17 +22,30 @@ import {
 import { type Battle, mergeSegments } from './merge'
 import { computeMetricSeries, computeMetrics, type PlayerMetrics } from './metrics'
 import { type Engagement, findEngagements, type PhaseKind } from './phases'
+import { sendsWhole } from './presence'
 import type { Reach } from './reach'
+import { battleSideNames } from './side-names'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
-import { type WeaponRole, weaponRole } from './weapon-roles'
+import {
+  type BattleScore,
+  battleCoverage,
+  battleDrops,
+  battleFightSpan,
+  battleScore,
+  brawlPressure,
+  type DropTally,
+  type FightSpan,
+  type Pressure,
+} from './totals'
+import { type PlayerRole, playerRole, UNSEEN_WEAPON, type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
 /**
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.81'
+export const ANALYSIS_VERSION = '2026-12-10.90'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -80,13 +93,21 @@ export interface BattleSummary {
   clusterName?: string | null
   /** The zone's top-down image, drawn under the maps (absent in older reports, null when none). */
   minimap?: Minimap | null
+  /** The recordings' stay in the map (the report's timeline): the fight's own span is `fightSpan`. */
   start: string
   end: string
   durationSeconds: number
+  /** The fighting, first engagement to last (totals.ts battleFightSpan): read it with fightSpanOf. Absent in older reports. */
+  fightSpan?: FightSpan
+  /** Each side's "visto" on average (totals.ts battleCoverage): read it with coverageOf. Absent in older reports. */
+  coverage?: { ours: number; theirs: number }
+  /** Each side's name, its alliances that fought (side-names.ts): read it with sideNamesOf. Absent in older reports. */
+  sideNames?: { ours: string[]; theirs: string[] }
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
   startT: number
   endT: number
-  recorders: { name: string; segments: number }[]
+  /** light: it sent only a light copy (merge.ts): it does not see itself nor anyone whole. Absent: whole. */
+  recorders: { name: string; segments: number; light?: true }[]
   stats: Battle['stats']
   /** Damage between our side and enemy players per bucket, from startT. */
   damageTimeline: { bucketSeconds: number; dealt: number[]; taken: number[] }
@@ -115,6 +136,12 @@ export interface BattleSummary {
     by: string | null
     byGuild: string
   }[]
+  /** The score (totals.ts battleScore, from `falls`): read it with scoreOf. Absent in older reports. */
+  score?: BattleScore
+  /** Our drops and their accuracy (totals.ts battleDrops): read it with dropsOf. Absent in older reports. */
+  drops?: DropTally
+  /** Our damage against their healing on the enemies we hit, in the fight windows (totals.ts brawlPressure): read it with pressureOf. Absent in older reports. */
+  pressure?: Pressure | null
   /**
    * The players' numbers per time slice (the damage timeline's), so a report can show any stretch of
    * the fight. Absent in older reports.
@@ -156,8 +183,8 @@ export interface PlayerReport {
   weapon: string | null
   /** Main hand unique name with tier/enchant (T8_MAIN_HOLYSTAFF_AVALON@3), for its icon. Absent in older reports. */
   weaponId?: string | null
-  /** The role the weapon usually plays in a ZvZ (weapon-roles.ts). Absent in older reports. */
-  weaponRole?: WeaponRole
+  /** The role the weapon usually plays in a ZvZ (weapon-roles.ts); 'Arma não vista' when nobody saw it. Absent in older reports. */
+  weaponRole?: PlayerRole
   /** Spell unique name per key (Q, W, E, R chest, D head, F shoes, 1 potion, 2 food), as seen. Absent in older reports. */
   loadout?: Record<string, string>
   /** The gear they fought with, item unique name per slot (only the slots seen). Absent in older reports. */
@@ -167,6 +194,8 @@ export interface PlayerReport {
   attackRole: string | null
   defenseRole: string | null
   metrics: PlayerMetrics
+  /** Took part in the fight (inFight); false: stayed for their guild, idle. Absent in older reports. */
+  fought?: boolean
 }
 
 /** The equipment slots, in the game's order. */
@@ -609,18 +638,22 @@ const FIGHTING_GUILD = 2
  * Someone who took part in the fight: hurt or was hurt by the other side, healed, controlled or was
  * controlled, killed, died or went down. Idle players stay when their guild fought (summarize); the rest
  * only passed by (a lone ganker on a mount, a gatherer, a scout) and leave the report, its counts and comps.
+ * One rule for every "who fought" (PlayerReport.fought; the page script counts a stretch the same way).
  */
-function inFight(m: PlayerMetrics | undefined): boolean {
+export function inFight(m: Partial<PlayerMetrics> | undefined): boolean {
   return (
     m != null &&
-    (m.damageToPlayers > 0 ||
-      m.damageFromOpponents > 0 ||
-      m.healing + m.overhealing > 0 ||
-      m.ccTotalSeconds > 0 ||
-      m.ccReceivedSeconds > 0 ||
-      m.kills + m.deaths + m.knockdowns + m.knockedDown > 0)
+    ((m.damageToPlayers ?? 0) > 0 ||
+      (m.damageFromOpponents ?? 0) > 0 ||
+      (m.healing ?? 0) + (m.overhealing ?? 0) > 0 ||
+      (m.ccTotalSeconds ?? 0) > 0 ||
+      (m.ccReceivedSeconds ?? 0) > 0 ||
+      (m.kills ?? 0) + (m.deaths ?? 0) + (m.knockdowns ?? 0) + (m.knockedDown ?? 0) > 0)
   )
 }
+
+/** A group of the other side with this many players is a real part of it, even if it fought little. */
+export const REAL_GROUP = 5
 
 function summarize(
   world: World,
@@ -633,11 +666,9 @@ function summarize(
 ): BattleSummary {
   const { battle } = world
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
-  // coverage over the fighting, not the recordings' whole stay in the map
-  const fight: [number, number] | null = engagements.length
-    ? [Math.min(...engagements.map((e) => e.start)), Math.max(...engagements.map((e) => e.end))]
-    : null
-  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000, fight)
+  // "visto" over the fighting (presence.ts), not the recordings' whole stay in the map
+  const windows = fightWindows(world)
+  const metrics = computeMetrics(world, gd, comp.detection.coverageWindowSeconds * 1000, windows)
 
   // who fought, and the guilds that fought (FIGHTING_GUILD of their players did something): an idle
   // player of such a guild stays (AFK in the middle of the fight is worth seeing); an idle one of a guild
@@ -660,6 +691,21 @@ function summarize(
     .map((p) => playerReport(p, metrics.get(p.name), gd, battle))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
+  const falls = fallsOf(world, at)
+  const phaseReports = engagements.map((e, i) => ({
+    // numbered within the fight (a fight cut from a longer stay starts at its own first)
+    index: i,
+    start: at(e.start),
+    end: at(e.end),
+    durationSeconds: Math.round((e.end - e.start) / 1000),
+    opponents: e.opponents,
+    phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
+  }))
+  const style = fightStyles(world, gd, evaluated.flat())
+  const fightSecs = windows.map(([a, b]): [number, number] => [
+    Math.round((a - battle.start) / 100) / 10,
+    Math.round((b - battle.start) / 100) / 10,
+  ])
   return {
     key,
     server: battle.server,
@@ -672,10 +718,13 @@ function summarize(
     startT: battle.start,
     endT: battle.end,
     // a fight cut from a longer stay: only the recorders that were there (sliceWorld)
-    recorders: battle.recorders.filter((r) => r.segments > 0).map((r) => ({ name: r.name, segments: r.segments })),
+    recorders: battle.recorders
+      .filter((r) => r.segments > 0)
+      .map((r) => ({ name: r.name, segments: r.segments, ...(r.light ? { light: true as const } : {}) })),
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
-    falls: fallsOf(world, at),
+    falls,
+    score: battleScore({ falls, players }),
     singles: singleFalls(
       world,
       gd,
@@ -683,9 +732,11 @@ function summarize(
       at,
     ),
     sides: sidesOf(world, metrics),
-    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat()),
-    fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
-    style: fightStyles(world, gd, evaluated.flat()),
+    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat(), metrics),
+    fight: fightSecs,
+    style,
+    drops: battleDrops({ engagements: phaseReports, style }),
+    pressure: brawlPressure({ style, fight: fightSecs }),
     // the call group's players in this fight (a fight cut from a longer stay may miss some)
     dropGroup: group
       ? {
@@ -695,17 +746,29 @@ function summarize(
           players: [...group].filter((n) => world.players.has(n)).length,
         }
       : null,
-    series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
+    series: {
+      ...seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
+      active: Object.fromEntries(
+        players.map((p) => {
+          const player = world.players.get(p.name) as Player
+          const spans = inFightOf(world, player, windows, comp.detection.coverageWindowSeconds * 1000).active
+          return [
+            p.name,
+            spans.map(([a, b]): [number, number] => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
+          ]
+        }),
+      ),
+    },
     players,
-    engagements: engagements.map((e, i) => ({
-      // numbered within the fight (a fight cut from a longer stay starts at its own first)
-      index: i,
-      start: at(e.start),
-      end: at(e.end),
-      durationSeconds: Math.round((e.end - e.start) / 1000),
-      opponents: e.opponents,
-      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
-    })),
+    engagements: phaseReports,
+    coverage: battleCoverage({ players }),
+    sideNames: battleSideNames({ players }),
+    fightSpan: battleFightSpan({
+      engagements: phaseReports,
+      start: at(battle.start),
+      end: at(battle.end),
+      durationSeconds: Math.round((battle.end - battle.start) / 1000),
+    }),
   }
 }
 
@@ -733,10 +796,15 @@ export interface BattleSeries {
   slices: number
   /** Per player: [slice, ...SERIES_COLUMNS] for every slice where they did something. */
   players: Record<string, number[][]>
-  /** Per player: the slices in which some recorder saw them (a recorder: all). */
+  /** Per player: the slices in which some recorder saw them (a recorder that sent its whole recording: all). */
   seen: Record<string, number[]>
   /** Per side: [slice, purges, cleanses]. */
   sides: { ours: number[][]; theirs: number[][] }
+  /**
+   * Per player (either side): when they were in combat (breakdown.ts inFightOf), seconds from the start: the
+   * role duel's time in combat, the same as the player's page "Na luta". Absent in older reports.
+   */
+  active?: Record<string, [number, number][]>
   /**
    * Who hit each enemy: `rows[enemy]` = [slice, index in `names`, damage]. What isn't here of their
    * damageTaken came from no player (mobs).
@@ -799,7 +867,7 @@ function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSeries {
   for (const p of world.players.values()) {
     // only the sightings of this battle (a fight cut from a longer stay: the others would clamp onto its edges)
     const mine = p.seen.filter((t) => t >= world.battle.start && t <= world.battle.end)
-    seen[p.name] = p.recorder != null ? Array.from({ length: slices }, (_, i) => i) : [...new Set(mine.map(slotOf))].sort((a, b) => a - b)
+    seen[p.name] = sendsWhole(world, p) ? Array.from({ length: slices }, (_, i) => i) : [...new Set(mine.map(slotOf))].sort((a, b) => a - b)
   }
   const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
   const uses = ownUses(world)
@@ -935,7 +1003,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     hasApp: p.recorder != null,
     weapon: p.equipment[0] ? gd.itemLabel(p.equipment[0]) : null,
     weaponId: p.equipment[0]?.uniqueName || null,
-    weaponRole: weaponRole(p.equipment[0]?.base),
+    weaponRole: playerRole(p.equipment[0]?.base),
     loadout,
     gear,
     swaps: swapsOf(p, gd, battle),
@@ -943,6 +1011,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     // every defense they hold (a tank's Guard Rune besides its armor): one player can do several jobs
     defenseRole: p.defenseRoles.map((r) => r.label).join(' + ') || null,
     metrics: metrics as PlayerMetrics,
+    fought: inFight(metrics),
   }
 }
 
@@ -1128,10 +1197,10 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
 }
 
 /** The usual job of an ally with no drop role (a healer's or a support's skill in the drop), else null. */
-const jobOf = (p: Player): WeaponRole | 'Arma não vista' | null => {
+const jobOf = (p: Player): PlayerRole | null => {
   if (p.attackRole) return null
   const base = p.equipment[0]?.base
-  if (!base) return 'Arma não vista'
+  if (!base) return UNSEEN_WEAPON
   // a damage dealer outside an old custom comp stays "fora da comp" (the report's fallback)
   const job = weaponRole(base)
   return job === 'Cura' || job === 'Suporte' ? job : null

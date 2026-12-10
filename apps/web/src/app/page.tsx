@@ -5,7 +5,7 @@ import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
 import { PickBar, PickToggle } from '../components/multi-pick'
 import { OpenSource } from '../components/open-source'
 import { Showcase } from '../components/showcase'
-import { LISTED_TIP, Tip } from '../components/tip'
+import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
 import { i18n } from '../lib/i18n'
@@ -82,7 +82,7 @@ export default async function Home() {
               </svg>
               {t('Batalhas recentes')}
               <span className="window-count">{total}</span>
-              <Tip text={t(LISTED_TIP)} below />
+              <Tip text={t(LISTED_TIP, LISTED_VARS)} below />
             </span>
             <form className="window-search" action="/batalhas">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

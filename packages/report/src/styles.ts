@@ -811,7 +811,7 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .gc-role-btn[aria-pressed="true"] .gc-clear{display:inline-block}
 /* the four roles, one color each, everywhere in the tab */
 .bd-role{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
-.bd-tank{background:#d9a441}.bd-support{background:#8f7ae6}.bd-heal{background:var(--good)}.bd-dps{background:#e0566a}
+.bd-tank{background:#d9a441}.bd-support{background:#8f7ae6}.bd-heal{background:var(--good)}.bd-dps{background:#e0566a}.bd-unseen{background:var(--text-3)}
 .build-table td{vertical-align:middle}
 .build-table .bd-who{display:flex;align-items:center;gap:8px;min-width:170px}
 .build-table .bd-who .sub{display:block;font-size:11.5px;color:var(--text-3);white-space:nowrap}

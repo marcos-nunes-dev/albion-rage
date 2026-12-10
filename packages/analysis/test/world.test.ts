@@ -198,6 +198,6 @@ describe('everyone’s loot', () => {
       gd,
       comp,
     )
-    expect(w.loots).toEqual([{ t: 500, looter: 'Foe', from: 'Ally', item: 0, quantity: 18_039_645, silver: true }])
+    expect(w.loots).toEqual([{ t: 500, looter: 'Foe', from: 'Ally', item: 0, quantity: 18_039_645, silver: true, seenBy: [0] }])
   })
 })

@@ -36,7 +36,10 @@ export interface PublicBattleSummary {
   protectedSessions: number
 }
 
-/** Players of each side that dealt or took player damage in the fight. */
+/**
+ * Players of each side that dealt or took player damage in the fight: a battle needs players exchanging
+ * blows (a healer behind them is in the fight, report.ts inFight, but makes no fight on their own).
+ */
 export function fightersOf(b: BattleSummary): { ours: number; theirs: number } {
   let ours = 0
   let theirs = 0

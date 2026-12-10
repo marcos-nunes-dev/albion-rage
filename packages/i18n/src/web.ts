@@ -13,6 +13,12 @@ export function translator(lang: Lang): (text: string, vars?: Record<string, str
   }
 }
 
+/** A length as the site and the report write it: "12m03s" (the same in both languages). */
+export const duration = (seconds: number): string => {
+  const s = Math.max(0, Math.round(seconds))
+  return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
+}
+
 /** A guild's name as shown: the stored "(sem guilda)" (players with no guild) in the reader's language. */
 export function guildLabel(name: string, lang: Lang): string {
   return name === '(sem guilda)' ? translator(lang)('(sem guilda)') : name

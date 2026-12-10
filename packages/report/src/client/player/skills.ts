@@ -25,7 +25,7 @@ export const PLAYER_SKILLS_JS = String.raw`
         x.maxHit ? L('maior ') + short(x.maxHit) : '', over ? over + '% overheal' : ''].filter(Boolean).join(' · ');
       const out = (v, of, cls, tipText) => (v ? '<td class="num"' + (tipText ? ' data-tip="' + h(tipText) + '"' : '') + '><span class="' + cls + '">' + short(v) + '</span>' + share(v, of) + '</td>' : '<td class="num">' + dash + '</td>');
       const row = (x) => {
-        const over = x.healing + (x.overheal || 0) ? Math.round((x.overheal || 0) / (x.healing + x.overheal) * 100) : 0;
+        const over = Math.round((overhealShare(x.healing, x.overheal) || 0) * 100);
         const about = x.extra ? x.note : (SLOT_NAMES[x.key] || x.key) + (x.key === 'C' ? L(' · passiva') : '') + (x.recastS ? L(' · recarga ') + x.recastS + ' s' : '');
         const skill = '<td><span class="pb-skill" data-tip="' + h(about) + '"><span class="pb-key">' + h(x.key) + '</span>' + (x.spell ? img('spell', x.spell, 20) : '')
           + '<span class="pb-skill-name">' + h(x.extra ? x.name : x.spell ? spell(x.spell) : '—') + '</span></span></td>';

@@ -87,6 +87,8 @@ export interface Mark {
   victimName: string
   by: Entity | null
   byName: string
+  /** Recorders that saw it (merge.ts): a fall told by one side's recording only is not corroborated. */
+  seenBy?: number[]
 }
 
 /** Something that sped up a player's cooldowns: a reset (Q/W/E…) or a short cooldown-rate buff. */
@@ -152,6 +154,8 @@ export interface Loot {
   item: number
   quantity: number
   silver: boolean
+  /** Recorders that saw it (merge.ts): the ones whose app keeps the loot (0.9.8 on, a whole recording). */
+  seenBy?: number[]
 }
 
 /**
@@ -367,7 +371,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         break
       }
       case 'loot':
-        loots.push({ t: e.t, looter: e.looter, from: e.from, item: e.item, quantity: e.quantity, silver: e.silver })
+        loots.push({ t: e.t, looter: e.looter, from: e.from, item: e.item, quantity: e.quantity, silver: e.silver, seenBy: e.seenBy })
         break
       case 'leave':
         // "Left MY view" for one recorder; another may still see it. A reused id always arrives
@@ -479,6 +483,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
             victim,
             victimName: e.victimName,
             ...killerOf(victim, resolve(e.killer), e.killerName, e.victimName),
+            seenBy: e.seenBy,
           })
         }
         break
