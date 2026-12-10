@@ -1,14 +1,11 @@
 // The PC side of the checkup (shared/checkup.ts): is Npcap installed and running, is the game open,
 // which ping boosters and VPNs are open. Windows' own tools (sc, reg, tasklist), each with a timeout: a
-// probe that fails reads as "not found", never hangs the window. No PowerShell in the probe (it runs every
-// few seconds while the checkup is open): a hidden PowerShell started over and over by an unsigned app is
-// what antivirus behaviour engines flag. Also installs Npcap: the official installer from npcap.com, run
-// only when its signature is Nmap's (else the page opens).
+// probe that fails reads as "not found", never hangs the window. No PowerShell anywhere in the app: a
+// hidden PowerShell started by an unsigned app is what antivirus behaviour engines flag. Npcap's
+// install opens the official installer's download in the browser.
 
 import { execFile } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
-import { join } from 'node:path'
 import { type CheckupProbe, NPCAP_PAGE, toolsIn, VPN_ADAPTER } from '../shared/checkup'
 
 const run = (cmd: string, args: string[], timeout = 8000): Promise<string> =>
@@ -116,54 +113,31 @@ export async function probe(): Promise<CheckupProbe> {
   }
 }
 
-/** The current Npcap installer from npcap.com, saved in tmpDir; throws unless signed by Nmap. */
-export async function downloadNpcap(tmpDir: string): Promise<string> {
+/** The current Npcap installer's address on npcap.com (read from its page), or null. */
+export async function npcapInstallerUrl(): Promise<string | null> {
   const page = await (await fetch('https://npcap.com/', { signal: AbortSignal.timeout(15_000) })).text()
   const version = /dist\/npcap-(\d+\.\d+)\.exe/.exec(page)?.[1]
-  if (!version) throw new Error('versão do Npcap não encontrada')
-  const res = await fetch(`https://npcap.com/dist/npcap-${version}.exe`, { signal: AbortSignal.timeout(120_000) })
-  if (!res.ok) throw new Error(`download ${res.status}`)
-  const file = join(tmpDir, `npcap-${version}.exe`)
-  writeFileSync(file, Buffer.from(await res.arrayBuffer()))
-  await verifyNpcap(file)
-  return file
+  return version ? `https://npcap.com/dist/npcap-${version}.exe` : null
 }
-
-/** Throws unless the file carries a valid Authenticode signature by Nmap (Npcap's publisher). */
-export async function verifyNpcap(file: string): Promise<void> {
-  const sig = await run('powershell', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    `$s = Get-AuthenticodeSignature -LiteralPath '${file.replace(/'/g, "''")}'; "$($s.Status)|$($s.SignerCertificate.Subject)"`,
-  ])
-  const [status, subject = ''] = sig.trim().split('|')
-  if (status !== 'Valid' || !NPCAP_SIGNER.test(subject)) throw new Error(`assinatura inválida: ${sig.trim()}`)
-}
-
-/** The signer of Npcap's installers. */
-const NPCAP_SIGNER = /Nmap Software LLC/
 
 /**
- * Downloads the current Npcap installer from npcap.com, checks its Authenticode signature and runs it
- * (Windows asks for admin). Any failure opens the download page instead. Refuses while the game runs:
- * the install resets the network adapters.
+ * Opens the official Npcap installer's download in the browser (else Npcap's page): the player runs it
+ * from there. The app used to download it to %TEMP%, check its signature with a hidden PowerShell and
+ * run it: download + hidden PowerShell + run is what antivirus behaviour engines flag. Refused while
+ * the game runs: the install resets the network adapters.
  */
-export async function installNpcap(o: {
-  tmpDir: string
-  openPath(file: string): Promise<string>
-  openExternal(url: string): Promise<void>
-}): Promise<'installer' | 'page'> {
+export async function installNpcap(o: { openExternal(url: string): Promise<void> }): Promise<'link' | 'page'> {
   const p = await probe()
   if (p.gameRunning) throw new Error('Feche o Albion antes de instalar o Npcap: a instalação reinicia a rede e derrubaria o jogo.')
   try {
-    const file = await downloadNpcap(o.tmpDir)
-    const error = await o.openPath(file)
-    if (error) throw new Error(error)
-    return 'installer'
+    const url = await npcapInstallerUrl()
+    if (url) {
+      await o.openExternal(url)
+      return 'link'
+    }
   } catch (error) {
-    console.error('npcap install', error)
-    await o.openExternal(NPCAP_PAGE)
-    return 'page'
+    console.error('npcap', error)
   }
+  await o.openExternal(NPCAP_PAGE)
+  return 'page'
 }

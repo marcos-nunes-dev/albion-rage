@@ -1,7 +1,7 @@
 // What the window keeps besides the main process' AppState: the fights list, the open screens, feedback.
 
 import type { SlotName } from '@ang/analysis'
-import type { AppState, PastFight } from '../shared/api'
+import type { AppState, PastFight, StorageUsage } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
 import { t } from '../shared/i18n'
 
@@ -45,8 +45,8 @@ export interface Ui {
   checkup: CheckupUi
   /** The settings screen (folder, how long recordings stay). */
   settings: { open: boolean }
-  /** Space used by the recordings (read when the settings open and after a clean). */
-  storage: { usage: { bytes: number; days: number } | null }
+  /** Space used by the recordings, by kind (read when the settings open and after a clean). */
+  storage: { usage: StorageUsage | null }
 }
 
 export const initialUi = (): Ui => ({

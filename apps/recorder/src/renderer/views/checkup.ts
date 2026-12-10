@@ -53,7 +53,7 @@ function stepRow(st: CheckStep, i: number, installing: boolean): string {
   const action = st.action
     ? button({
         act: st.action.act,
-        label: st.action.act === 'npcap-install' && installing ? t('Baixando o Npcap…') : st.action.label,
+        label: st.action.act === 'npcap-install' && installing ? t('Abrindo o download…') : st.action.label,
         variant: st.status === 'bad' ? 'primary' : 'ghost',
         icon: st.action.act === 'npcap-install' ? 'download' : st.action.act === 'sign-in' ? 'discord' : 'download',
         small: true,

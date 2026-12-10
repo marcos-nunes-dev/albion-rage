@@ -39,8 +39,12 @@ function confirmTwice(el: HTMLElement, k: ActionKit): boolean {
   return false
 }
 
-/** While the checkup is open, the PC is probed again every few seconds (Npcap installed, game opened…). */
-const CHECKUP_EVERY_MS = 3000
+/**
+ * While the checkup is open, the PC is probed again now and then (Npcap installed, game opened…): every
+ * 10 s, only while the window has the focus (each probe runs a few Windows tools; the player installing
+ * Npcap comes back to the window, which probes again right then).
+ */
+const CHECKUP_EVERY_MS = 10_000
 let checkupTimer: ReturnType<typeof setInterval> | null = null
 let probing = false
 function probeNow(k: ActionKit): void {
@@ -133,6 +137,20 @@ export const ACTIONS: Record<string, Handler> = {
       loadUsage(k)
       scanFights(k)
     }),
+  'raw-clear': (_el, _s, k) =>
+    void local(k, async () => {
+      const r = await k.api.clearRaw()
+      k.toast(r.files ? t('Capturas brutas apagadas: {mb} MB liberados.', { mb: Math.round(r.bytes / 1e6) }) : t('Nada para apagar.'))
+      loadUsage(k)
+    }),
+  'updater-clear': (_el, _s, k) =>
+    void local(k, async () => {
+      const r = await k.api.clearUpdaterCache()
+      k.toast(
+        r.bytes ? t('Download de atualização apagado: {mb} MB liberados.', { mb: Math.round(r.bytes / 1e6) }) : t('Nada para apagar.'),
+      )
+      loadUsage(k)
+    }),
   relaunch: (_el, _s, k) => void local(k, () => k.api.relaunch()),
   'settings-open': (_el, _s, k) => {
     k.ui.settings.open = true
@@ -151,9 +169,10 @@ export const ACTIONS: Record<string, Handler> = {
     k.render()
     probeNow(k)
     if (checkupTimer) clearInterval(checkupTimer)
-    checkupTimer = setInterval(() => (k.ui.checkup.open ? probeNow(k) : undefined), CHECKUP_EVERY_MS)
+    checkupTimer = setInterval(() => (k.ui.checkup.open && document.hasFocus() ? probeNow(k) : undefined), CHECKUP_EVERY_MS)
   },
   'checkup-refresh': (_el, _s, k) => probeNow(k),
+  'login-notice-ok': (_el, _s, k) => void local(k, () => k.api.setLoginNoticeSeen()),
   lang: (el, _s, k) => void local(k, () => k.api.setLanguage(el.dataset.lang === 'en' ? 'en' : 'pt')),
   'checkup-close': (_el, s, k) => {
     const c = k.ui.checkup
@@ -174,9 +193,9 @@ export const ACTIONS: Record<string, Handler> = {
       .run(async () => {
         const how = await k.api.installNpcap()
         c.note =
-          how === 'installer'
-            ? 'O instalador do Npcap abriu (aceite o aviso do Windows). Siga as telas com as opções padrão: esta checagem atualiza sozinha quando terminar.'
-            : 'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
+          how === 'link'
+            ? 'O download do instalador oficial do Npcap abriu no navegador. Abra o arquivo baixado (aceite o aviso do Windows) e siga com as opções padrão: esta checagem atualiza sozinha quando terminar.'
+            : 'Abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
       })
       .finally(() => {
         c.installing = false

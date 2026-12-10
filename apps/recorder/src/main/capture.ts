@@ -1,4 +1,6 @@
-// Runs the capture helper (pcap stream on stdout, status lines on stderr) and restarts it if it dies.
+// Runs the capture helper (pcap stream on stdout, status lines on stderr) and restarts it if it dies:
+// after 5 s, then twice as long each time it dies again without capturing, up to 5 min. Without Npcap
+// (exit code 2) it waits for the checkup to see Npcap installed (retry) instead of starting over forever.
 // Helper resolution: ANG_CAPTURE_CMD (dev override) > bundled bin/ang-capture/ang-capture.exe (installer,
 // built from recorder-py with build-helper.ps1: a folder, not a one-file exe, see there) > `python recorder-py/record.py --stdout` (development).
 
@@ -13,6 +15,9 @@ export interface HelperEvents {
 }
 
 const RESTART_MS = 5000
+const RESTART_MAX_MS = 5 * 60_000
+/** The helper's exit code when Npcap is missing or not allowed (record.py). */
+export const NO_NPCAP_EXIT = 2
 
 export function helperCommand(resourcesDir: string, repoRoot: string): { command: string; args: string[] } {
   const override = process.env.ANG_CAPTURE_CMD
@@ -29,6 +34,10 @@ export class CaptureHelper {
   private child: ChildProcess | null = null
   private stopped = false
   private timer: NodeJS.Timeout | null = null
+  /** Deaths in a row without capturing: the next restart waits longer. */
+  private failures = 0
+  /** Stopped for want of Npcap: started again only by retry(). */
+  private waitingNpcap = false
 
   constructor(
     private readonly cmd: { command: string; args: string[] },
@@ -58,10 +67,24 @@ export class CaptureHelper {
     child.on('exit', (code) => {
       this.child = null
       if (this.stopped) return
-      if (code === 2) this.fail('Npcap não encontrado ou sem permissão.')
-      else this.events.onState('error', { error: `A captura parou (código ${code}). Reiniciando…` })
-      this.timer = setTimeout(() => this.start(), RESTART_MS)
+      // no Npcap: nothing changes by starting again; the checkup calls retry() once it sees Npcap
+      if (code === NO_NPCAP_EXIT) {
+        this.waitingNpcap = true
+        this.fail('Npcap não encontrado ou sem permissão.')
+        return
+      }
+      this.events.onState('error', { error: `A captura parou (código ${code}). Reiniciando…` })
+      this.timer = setTimeout(() => this.start(), Math.min(RESTART_MS * 2 ** this.failures, RESTART_MAX_MS))
+      this.failures++
     })
+  }
+
+  /** Starts the helper again if it stopped for want of Npcap (the checkup found Npcap installed). */
+  retry(): void {
+    if (!this.waitingNpcap || this.child || this.stopped) return
+    this.waitingNpcap = false
+    this.failures = 0
+    this.start()
   }
 
   stop(): void {
@@ -79,8 +102,10 @@ export class CaptureHelper {
     try {
       const status = JSON.parse(line.slice(4)) as { event: string; iface?: string; error?: string }
       if (status.event === 'searching' || status.event === 'noTraffic') this.events.onState('searching', {})
-      else if (status.event === 'capturing') this.events.onState('capturing', status.iface ? { iface: status.iface } : {})
-      else if (status.event === 'noCapture') this.events.onState('error', { error: status.error ?? 'Npcap não encontrado.' })
+      else if (status.event === 'capturing') {
+        this.failures = 0
+        this.events.onState('capturing', status.iface ? { iface: status.iface } : {})
+      } else if (status.event === 'noCapture') this.events.onState('error', { error: status.error ?? 'Npcap não encontrado.' })
     } catch {
       // not a status line
     }

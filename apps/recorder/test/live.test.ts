@@ -55,5 +55,12 @@ describe('LiveTracker', () => {
     live.onDatagram()
     for (let i = 0; i < 200; i++) live.onMessage(msg([], i % 2))
     expect(live.status({ captureError: false, gameRunning: true })).toBe('outdated')
+    // the rate is of the last 500 messages: 500 good ones later it is back to recording
+    expect(live.anomalyRate()).toBe(0.5)
+    for (let i = 0; i < 400; i++) live.onMessage(msg([]))
+    expect(live.anomalyRate()).toBeCloseTo(50 / 500)
+    for (let i = 0; i < 100; i++) live.onMessage(msg([]))
+    expect(live.anomalyRate()).toBe(0)
+    expect(live.status({ captureError: false, gameRunning: true })).toBe('recording')
   })
 })

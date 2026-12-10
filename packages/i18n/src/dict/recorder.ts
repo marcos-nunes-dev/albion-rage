@@ -25,10 +25,10 @@ export const RECORDER: Record<string, string> = {
   // --- toasts and notes (window) ---
   'Gravações apagadas: {files} arquivos, {mb} MB liberados.': 'Recordings deleted: {files} files, {mb} MB freed.',
   'Nada para apagar.': 'Nothing to delete.',
-  'O instalador do Npcap abriu (aceite o aviso do Windows). Siga as telas com as opções padrão: esta checagem atualiza sozinha quando terminar.':
-    'The Npcap installer opened (accept the Windows prompt). Go through it with the default options: this check updates by itself when it is done.',
-  'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.':
-    'The installer could not be downloaded here: the Npcap page opened in your browser. Download "Npcap installer", install it with the default options and come back.',
+  'O download do instalador oficial do Npcap abriu no navegador. Abra o arquivo baixado (aceite o aviso do Windows) e siga com as opções padrão: esta checagem atualiza sozinha quando terminar.':
+    'The download of the official Npcap installer opened in your browser. Open the downloaded file (accept the Windows prompt) and go through it with the default options: this check updates by itself when it is done.',
+  'Abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.':
+    'The Npcap page opened in your browser. Download "Npcap installer", install it with the default options and come back.',
   'Luta enviada: o relatório fica pronto em alguns minutos.': 'Fight sent: the report will be ready in a few minutes.',
   'Limpeza: {files} arquivos apagados ({mb} MB liberados).': 'Cleanup: {files} files deleted ({mb} MB freed).',
   'Confirmar?': 'Confirm?',
@@ -80,7 +80,7 @@ export const RECORDER: Record<string, string> = {
   Fechar: 'Close',
   'A checagem se atualiza sozinha enquanto esta tela está aberta. Ela fica sempre em <b>Diagnóstico</b>, no menu à esquerda.':
     'The checkup updates by itself while this screen is open. It is always under <b>Checkup</b>, in the menu on the left.',
-  'Baixando o Npcap…': 'Downloading Npcap…',
+  'Abrindo o download…': 'Opening the download…',
   ok: 'ok',
   atenção: 'attention',
   resolver: 'fix',
@@ -95,8 +95,8 @@ export const RECORDER: Record<string, string> = {
   'O Npcap não está instalado. Sem ele o app não enxerga o jogo.': 'Npcap is not installed. Without it the app cannot see the game.',
   'O Npcap é o programa gratuito que deixa o app escutar o tráfego do jogo (o mesmo que os damage meters usam). O app só escuta: não mexe no jogo nem envia nada a ele.':
     'Npcap is the free program that lets the app listen to the game traffic (the same one damage meters use). The app only listens: it never touches the game or sends it anything.',
-  'O app baixa o instalador oficial (npcap.com), confere a assinatura e abre. Aceite o aviso do Windows e mantenha as opções padrão.':
-    'The app downloads the official installer (npcap.com), checks its signature and opens it. Accept the Windows prompt and keep the default options.',
+  'O app abre no navegador o download do instalador oficial (npcap.com). Abra o arquivo baixado, aceite o aviso do Windows e mantenha as opções padrão.':
+    'The app opens the download of the official installer (npcap.com) in your browser. Open the downloaded file, accept the Windows prompt and keep the default options.',
   'Não marque "Restrict Npcap driver\'s access to Administrators only".':
     'Do not tick "Restrict Npcap driver\'s access to Administrators only".',
   'Instalar o Npcap': 'Install Npcap',
@@ -200,7 +200,6 @@ export const RECORDER: Record<string, string> = {
   'Segmentos salvos': 'Saved segments',
   'Placa de rede': 'Network adapter',
   'Abrir pasta': 'Open folder',
-  'Espaço usado': 'Space used',
   '1 dia': '1 day',
   '{n} dias': '{n} days',
   'A pasta escolhida ({dir}) não estava disponível quando o app abriu (disco desconectado?): gravando na pasta padrão. Conecte o disco e reinicie o app, ou escolha outra pasta.':
@@ -217,9 +216,39 @@ export const RECORDER: Record<string, string> = {
   '14 dias': '14 days',
   '30 dias': '30 days',
   'Sempre (nunca apagar)': 'Forever (never delete)',
-  'Depois desse prazo o app apaga sozinho as gravações deste PC. O que ainda não subiu para o servidor nunca é apagado. A captura bruta (<span class="mono">captura-*.pcap</span>, a maior parte do espaço) fica no máximo 2 dias.':
-    'After that, the app deletes the recordings on this PC by itself. Anything not yet uploaded is never deleted. The raw capture (<span class="mono">captura-*.pcap</span>, most of the space) is kept 2 days at most.',
-  'Nada é apagado: a pasta cresce uns 100 MB por dia de jogo.': 'Nothing is deleted: the folder grows about 100 MB per day of play.',
+  'Depois desse prazo o app apaga sozinho as gravações deste PC. O que ainda não subiu para o servidor nunca é apagado.':
+    'After that, the app deletes the recordings on this PC by itself. Anything not yet uploaded is never deleted.',
+  'Nada é apagado pelo prazo: só o limite de espaço segura a pasta.':
+    'Nothing is deleted by age: only the space limit holds the folder back.',
+  'Espaço em disco': 'Disk space',
+  'O {app} abre sozinho quando o Windows liga, minimizado na bandeja e já gravando. Para desligar: Configs, "Iniciar com o Windows".':
+    '{app} opens by itself when Windows starts, minimized to the tray and already recording. To turn it off: Settings, "Start with Windows".',
+  Entendi: 'Got it',
+  'Capturas brutas': 'Raw captures',
+  'Esperando envio': 'Waiting to upload',
+  'Download de atualização': 'Update download',
+  'Total das gravações': 'Recordings in total',
+  'Guardar captura bruta por': 'Keep the raw capture for',
+  'Não gravar': 'Do not record',
+  '1 dia (padrão)': '1 day (default)',
+  '2 dias': '2 days',
+  '7 dias': '7 days',
+  'Limite de espaço': 'Space limit',
+  '3 GB (padrão)': '3 GB (default)',
+  'Sem limite': 'No limit',
+  'A captura bruta (<span class="mono">captura-*.pcap.gz</span>) é o tráfego inteiro do jogo, só para investigar um problema: é a maior parte do espaço. As lutas não dependem dela.':
+    'The raw capture (<span class="mono">captura-*.pcap.gz</span>) is the whole game traffic, only for looking into a problem: it is most of the space. Fights do not depend on it.',
+  'Sem captura bruta: as lutas continuam gravadas e enviadas normalmente.': 'No raw capture: fights are still recorded and sent as usual.',
+  'Passando do limite, o app apaga primeiro as capturas brutas mais antigas, depois as gravações mais antigas. O que ainda não subiu fica.':
+    'Past the limit, the app deletes the oldest raw captures first, then the oldest recordings. Anything not yet uploaded stays.',
+  'Sem limite: a pasta só diminui pelo prazo.': 'No limit: the folder only shrinks by age.',
+  'Apagar capturas brutas agora': 'Delete raw captures now',
+  'Limpar download de atualização': 'Clear update download',
+  'Capturas brutas apagadas: {mb} MB liberados.': 'Raw captures deleted: {mb} MB freed.',
+  'Download de atualização apagado: {mb} MB liberados.': 'Update download deleted: {mb} MB freed.',
+  'atualizador indisponível': 'updater unavailable',
+  'A atualização está baixando: espere terminar.': 'The update is downloading: wait for it to finish.',
+  'Limite inválido.': 'Invalid limit.',
   'Salvando a gravação em andamento e procurando as lutas…': 'Saving the recording in progress and looking for fights…',
   'Procurando…': 'Searching…',
   'Procurar de novo': 'Search again',
@@ -262,7 +291,6 @@ export const RECORDER: Record<string, string> = {
   'assinatura inválida: {x}': 'invalid signature: {x}',
   'Npcap não encontrado ou sem permissão.': 'Npcap not found or no permission.',
   'Npcap não encontrado.': 'Npcap not found.',
-  'versão do Npcap não encontrada': 'Npcap version not found',
   'Feche o Albion antes de instalar o Npcap: a instalação reinicia a rede e derrubaria o jogo.':
     'Close Albion before installing Npcap: the install restarts the network and would drop the game.',
   'Prazo inválido.': 'Invalid period.',

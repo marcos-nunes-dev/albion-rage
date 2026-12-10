@@ -1,6 +1,12 @@
-import type { AlbionEvent, RecordingSegment } from '@ang/albion'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { type AlbionEvent, type RecordingSegment, recordPcap } from '@ang/albion'
+import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { describe, expect, it } from 'vitest'
-import { fightState, findFights, partOf, readRun } from '../src/main/past-fights'
+import { buildSimFightCaptures } from '../../cli/src/sim/zvz-fight'
+import { fightState, findFights, newScanCache, partOf, scanPastFights } from '../src/main/past-fights'
+import { Recorder } from '../src/main/recorder'
 import type { PendingUpload } from '../src/main/uploads'
 
 const S = 1000
@@ -86,23 +92,35 @@ describe('fights found in a recording', () => {
 })
 
 describe("a run's files", () => {
-  it('an unreadable file (the opening, idle for a day) leaves every fight on its own file', async () => {
-    const fight = [
-      ...people,
-      ...exchange(100),
-      died(110 * S, 'Foe1', 'RIVAIS', 'Rec', 'SLICED'),
-      died(111 * S, 'Foe2', 'RIVAIS', 'Ally1', 'SLICED'),
-    ]
-    const disk: Record<string, RecordingSegment | null> = {
-      'run.1-sem-mapa.ndjson.gz': null,
-      'run.2-3309.ndjson.gz': seg('3309', 0, 60 * S, people),
-      'run.3-2358.ndjson.gz': seg('2358', 60 * S, 200 * S, fight),
-    }
-    const { segments, read } = await readRun(Object.keys(disk), async (f) => disk[f] ?? null)
-    const [found, ...rest] = findFights(segments, read)
-    expect(rest).toHaveLength(0)
-    expect(found?.cluster).toBe('2358')
-    expect(found?.files).toEqual(['run.3-2358.ndjson.gz'])
+  it('an unreadable file (the opening, idle for a day) leaves every fight on its own file; a scan reads only what changed', async () => {
+    const gd = loadGameData(MINI_FIXTURE_DIR)
+    const [caller] = buildSimFightCaptures(gd)
+    if (!caller) throw new Error('sim')
+    const base = mkdtempSync(join(tmpdir(), 'fights-'))
+    const rec = new Recorder(gd, base, 'test', { rawCapture: false })
+    rec.handleChunk(caller.pcap)
+    const files = await rec.close()
+    const [first] = files as [string]
+    const now = recordPcap(caller.pcap, gd).segments.at(-1)?.meta.end ?? 0
+    // the run's opening, unreadable, numbered before the fight's map
+    const opening = first.replace(/\.\d+-[\w-]+\.ndjson\.gz$/, '.0-sem-mapa.ndjson.gz')
+    writeFileSync(opening, 'not a recording')
+    const cache = newScanCache()
+    const found = await scanPastFights(base, gd, cache, now)
+    expect(found.length).toBeGreaterThan(0)
+    for (const f of found) expect(f.files).not.toContain(opening)
+    expect(found[0]?.files).toContain(first)
+    // another file of the run changes (the map being recorded): the others are not read again
+    const digests = new Map([...cache.files].map(([f, c]) => [f, c.digest]))
+    const runs = new Map(cache.runs)
+    writeFileSync(opening, 'still not a recording')
+    expect((await scanPastFights(base, gd, cache, now)).map((f) => f.from)).toEqual(found.map((f) => f.from))
+    expect(cache.files.get(first)?.digest).toBe(digests.get(first))
+    // nothing changed: the run's fights as they were
+    const after = new Map(cache.runs)
+    await scanPastFights(base, gd, cache, now)
+    for (const [run, entry] of after) expect(cache.runs.get(run)).toBe(entry)
+    expect([...runs.keys()]).toEqual([...after.keys()])
   })
 })
 

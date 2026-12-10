@@ -6,6 +6,12 @@ import type { UpdateState } from '@ang/server'
 import type { LocalStatus } from '@ang/session'
 import type { CheckupProbe } from './checkup'
 
+/**
+ * A fight is on while a hit between players is this recent: the app saves nothing and searches no
+ * recordings until it is over (and the list then shows it by itself).
+ */
+export const FIGHT_OVER_MS = 60_000
+
 export interface AppSettings {
   /** Recordings older than this many days are cleaned (retention.ts); 0 = never. */
   keepDays: number
@@ -15,6 +21,19 @@ export interface AppSettings {
   lang: 'pt' | 'en' | null
   /** Opens by itself (in the tray) when Windows starts. */
   openAtLogin: boolean
+  /** Days the capture journals (captura-*.pcap.gz) stay; 0 = none is recorded (retention.ts RAW_DAYS_OPTIONS). */
+  rawDays: number
+  /** Ceiling for the recordings folder in bytes (retention.ts MAX_BYTES_OPTIONS); null = none. */
+  maxBytes: number | null
+}
+
+/** The space used, by kind (Configs). */
+export interface StorageUsage {
+  raw: number
+  fights: number
+  pending: number
+  updaterCache: number
+  days: number
 }
 
 export type HelperState = 'starting' | 'searching' | 'capturing' | 'stopped' | 'error'
@@ -47,6 +66,8 @@ export interface AppState {
   settings: AppSettings
   /** The checkup (Diagnóstico) was seen once: it opens by itself only on the first run. */
   checkupSeen: boolean
+  /** The "opens with Windows" notice was dismissed (shown once, on the first runs). */
+  loginNoticeSeen: boolean
   /** The recordings folder in use, and the default one (settings.recordingsDir applies on the next start). */
   storage: { dir: string; defaultDir: string; unavailable: string | null }
   /** The language the app speaks: the setting, else the system's. */
@@ -97,12 +118,14 @@ export interface RecorderApi {
   installUpdate(): Promise<void>
   /** Probes the PC for the checkup: Npcap, the game, ping boosters and VPNs (shared/checkup.ts). */
   checkup(): Promise<CheckupProbe>
-  /** Runs Npcap's official installer (or opens its page): refused while the game runs. */
-  installNpcap(): Promise<'installer' | 'page'>
+  /** Opens the official Npcap installer's download in the browser (or its page): refused while the game runs. */
+  installNpcap(): Promise<'link' | 'page'>
   /** The checkup was seen: it no longer opens by itself. */
   setCheckupSeen(): Promise<void>
-  /** Space used by the recordings (walks the folder: on demand). */
-  storageUsage(): Promise<{ bytes: number; days: number }>
+  /** The "opens with Windows" notice was read. */
+  setLoginNoticeSeen(): Promise<void>
+  /** Space used by the recordings, by kind, and the update download (walks the folders: on demand). */
+  storageUsage(): Promise<StorageUsage>
   /**
    * Removes every recording of this PC (the run being recorded stays), after a confirmation that warns
    * about what still waits for its upload. Null = cancelled.
@@ -110,6 +133,14 @@ export interface RecorderApi {
   clearRecordings(): Promise<{ files: number; bytes: number } | null>
   /** Keeps recordings this many days (0 = never cleans); cleans right away. */
   setKeepDays(days: number): Promise<{ files: number; bytes: number }>
+  /** Keeps the capture journals this many days (0 = none recorded); cleans right away. */
+  setRawDays(days: number): Promise<{ files: number; bytes: number }>
+  /** The recordings folder's ceiling (null = none); cleans right away. */
+  setMaxBytes(bytes: number | null): Promise<{ files: number; bytes: number }>
+  /** Deletes the capture journals now (the open one stays). */
+  clearRaw(): Promise<{ files: number; bytes: number }>
+  /** Empties the updater's download cache. */
+  clearUpdaterCache(): Promise<{ bytes: number }>
   /** Opens a folder picker; the new folder applies on the next start. Null = cancelled. */
   chooseRecordingsDir(): Promise<string | null>
   /** Back to Documents\Albion Rage (on the next start). */

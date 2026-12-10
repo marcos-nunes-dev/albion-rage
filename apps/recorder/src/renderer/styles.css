@@ -1333,6 +1333,23 @@ input[type="color"] {
   font-size: 15px;
   font-weight: 700;
 }
+.login-notice {
+  flex-wrap: wrap;
+}
+.login-notice > span:first-of-type {
+  flex: 1 1 320px;
+}
+.login-notice .actions {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+}
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
 .fights-card .table-wrap {
   margin: 0 -20px;
   border-bottom: 1px solid var(--line-soft);

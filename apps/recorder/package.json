@@ -1,7 +1,7 @@
 {
   "name": "@ang/recorder",
   "version": "0.9.8",
-  "description": "Desktop recorder: captures the game traffic all the time and sends the fights the player picks.",
+  "description": "Albion Rage – análise de lutas do Albion Online",
   "private": true,
   "type": "module",
   "main": "dist/main.mjs",
@@ -82,6 +82,10 @@
       }
     ],
     "npmRebuild": false,
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
     "win": {
       "target": "nsis",
       "icon": "resources/icon-256.png"
@@ -93,7 +97,8 @@
       "shortcutName": "Albion Rage",
       "runAfterFinish": true,
       "artifactName": "Albion-Rage-Setup-${version}.${ext}",
-      "include": "resources/installer.nsh"
+      "include": "resources/installer.nsh",
+      "packElevateHelper": false
     }
   }
 }

@@ -80,12 +80,22 @@ interface Draft {
   anomalies: Record<string, number>
 }
 
+export interface SegmentBuilderOptions {
+  /**
+   * Keep the raw game messages (keepRaw) in the segments (default). The desktop app does not: they were
+   * 9/10 of its memory over a session, the upload never carries them, and its capture journal (the
+   * pcap) holds every byte anyway.
+   */
+  keepRaw?: boolean
+}
+
 /**
  * Splits a recorder's decoded messages into segments, one per map instance: a ChangeCluster
  * response (or a fresh Join) starts a new segment, as does a server tick going back in time.
  */
 export class SegmentBuilder {
-  private readonly done: Draft[] = []
+  /** Finished maps not handed out yet (drain). */
+  private done: Draft[] = []
   private current: Draft = emptyDraft(null, null)
   private recorder: Recorder | null = null
   private server: string | null = null
@@ -93,23 +103,21 @@ export class SegmentBuilder {
   private lastTick: number | null = null
   /** Last kept presence time per object (keepPresence). */
   private readonly lastPresence = new Map<number, number>()
-  /**
-   * A finished map never changes again: its segment is built once, and the draft lets go of its events
-   * (the segment holds them). Every save rebuilt every map of the run, sorted and copied, for as long as
-   * the app stayed open in the tray (2026-12-04 review).
-   */
-  private readonly built = new WeakMap<Draft, RecordingSegment>()
+  private readonly keepRaw: boolean
 
   constructor(
     private readonly gd: GameData,
     private readonly appVersion: string,
-  ) {}
+    options: SegmentBuilderOptions = {},
+  ) {
+    this.keepRaw = options.keepRaw ?? true
+  }
 
   add(message: DecodedMessage): void {
     for (const event of message.events) this.route(event)
     this.current.messages++
     if (message.invalid > 0) this.current.anomalies[message.name] = (this.current.anomalies[message.name] ?? 0) + message.invalid
-    if (keepRaw(message)) {
+    if (this.keepRaw && keepRaw(message)) {
       this.current.raw.push({
         ts: message.ts,
         direction: message.direction,
@@ -123,6 +131,16 @@ export class SegmentBuilder {
   /** Events produced by the app itself (e.g. the caller's drop key), not decoded from the network. */
   addLocal(event: AlbionEvent): void {
     this.route(event)
+  }
+
+  /** Maps finished (a later one started) and not handed out yet by drain(). */
+  get finishedMaps(): number {
+    return this.done.length
+  }
+
+  /** Events of the map being recorded so far (a save skips a map that did not grow). */
+  get currentEvents(): number {
+    return this.current.events.length
   }
 
   private route(event: AlbionEvent): void {
@@ -151,58 +169,64 @@ export class SegmentBuilder {
   }
 
   private startNew(cluster: string | null): void {
-    if (this.current.events.length || this.current.raw.length) this.done.push(this.current)
+    if (this.current.events.length) this.done.push(this.current)
     this.current = emptyDraft(this.server, cluster, this.recorder)
     this.lastTick = null
     this.lastPresence.clear()
   }
 
+  /**
+   * The finished maps (a later one started), in order, built and let go of: a finished map never changes
+   * again, so the app writes it out right away and keeps nothing of it. The app kept every map of the
+   * day in memory until it quit (959 MB after 8.5 h, 2026-12-10 review).
+   */
+  drain(): RecordingSegment[] {
+    const drafts = this.done
+    this.done = []
+    return drafts.map((d) => this.build(d, null))
+  }
+
+  /**
+   * Every map not drained yet, then the one being recorded (when it has events), which carries the
+   * capture's counters. The current map stays open: the app calls this again on every save.
+   */
   finish(counters: CaptureCounters): RecordingSegment[] {
-    const drafts = [...this.done, this.current].filter((d) => d.events.length > 0 || this.built.has(d))
-    return drafts.map((draft, i) => {
-      const isLast = i === drafts.length - 1
-      // a finished map, not the last (the last carries the capture's counters, which keep growing)
-      const finished = draft !== this.current && !isLast
-      const known = finished ? this.built.get(draft) : undefined
-      if (known) return known
-      const events = [...draft.events].sort((a, b) => a.ts - b.ts)
-      const clock = estimateClock(events)
-      const segment: RecordingSegment = {
-        meta: {
-          format: SEGMENT_FORMAT,
-          version: SEGMENT_VERSION,
-          // its own character (a later switch must not relabel it); before any Join, the run's
-          recorder: draft.recorder ?? this.recorder,
-          appVersion: this.appVersion,
-          gameDataVersion: this.gd.version,
-          // only a server seen for this stretch: a later map's host would keep it from merging (the
-          // merge places a segment with no server by the characters it shares with the others)
-          server: draft.server,
-          cluster: draft.cluster,
-          start: (events[0] as AlbionEvent).ts,
-          end: (events.at(-1) as AlbionEvent).ts,
-          clock,
-          stats: {
-            messages: draft.messages,
-            events: events.length,
-            anomalies: draft.anomalies,
-            // Capture-level counters are reported once, on the last segment.
-            retransmissions: isLast ? counters.retransmissions : 0,
-            fragmentsDropped: isLast ? counters.fragmentsDropped : 0,
-            decodeErrors: isLast ? counters.decodeErrors : 0,
-          },
+    const drafts = [...this.done, this.current].filter((d) => d.events.length > 0)
+    return drafts.map((draft, i) => this.build(draft, i === drafts.length - 1 ? counters : null))
+  }
+
+  private build(draft: Draft, counters: CaptureCounters | null): RecordingSegment {
+    const events = [...draft.events].sort((a, b) => a.ts - b.ts)
+    const clock = estimateClock(events)
+    return {
+      meta: {
+        format: SEGMENT_FORMAT,
+        version: SEGMENT_VERSION,
+        // its own character (a later switch must not relabel it); before any Join, the run's
+        recorder: draft.recorder ?? this.recorder,
+        appVersion: this.appVersion,
+        gameDataVersion: this.gd.version,
+        // only a server seen for this stretch: a later map's host would keep it from merging (the
+        // merge places a segment with no server by the characters it shares with the others)
+        server: draft.server,
+        cluster: draft.cluster,
+        start: (events[0] as AlbionEvent).ts,
+        end: (events.at(-1) as AlbionEvent).ts,
+        clock,
+        stats: {
+          messages: draft.messages,
+          events: events.length,
+          anomalies: draft.anomalies,
+          // Capture-level counters are reported once, on the last segment.
+          retransmissions: counters?.retransmissions ?? 0,
+          fragmentsDropped: counters?.fragmentsDropped ?? 0,
+          decodeErrors: counters?.decodeErrors ?? 0,
         },
-        events: assignTicks(events, clock),
-        // a copy: capture keeps going while a save writes this out
-        raw: [...draft.raw],
-      }
-      if (finished) {
-        this.built.set(draft, segment)
-        draft.events = []
-        draft.raw = []
-      }
-      return segment
-    })
+      },
+      events: assignTicks(events, clock),
+      // a copy: capture keeps going while a save writes this out
+      raw: [...draft.raw],
+    }
   }
 }
 
@@ -211,10 +235,31 @@ function emptyDraft(server: string | null, cluster: string | null, recorder: Dra
 }
 
 export function serializeSegment(segment: RecordingSegment): string {
-  const lines = [toJson({ meta: segment.meta })]
-  for (const e of segment.events) lines.push(toJson({ e }))
-  for (const r of segment.raw) lines.push(toJson({ r }))
-  return `${lines.join('\n')}\n`
+  let out = ''
+  for (const chunk of serializedChunks(segment)) out += chunk
+  return out
+}
+
+/**
+ * serializeSegment's text in pieces of `lines` lines: a big map is written out piece by piece (into a
+ * stream, the app free between pieces) instead of one string that blocked the app for seconds.
+ */
+export function* serializedChunks(segment: RecordingSegment, lines = 2000): Generator<string> {
+  let batch: string[] = [toJson({ meta: segment.meta })]
+  const flush = () => {
+    const text = `${batch.join('\n')}\n`
+    batch = []
+    return text
+  }
+  for (const e of segment.events) {
+    batch.push(toJson({ e }))
+    if (batch.length >= lines) yield flush()
+  }
+  for (const r of segment.raw) {
+    batch.push(toJson({ r }))
+    if (batch.length >= lines) yield flush()
+  }
+  if (batch.length) yield flush()
 }
 
 /** At most one presence event per character in this long (see keepPresence). */

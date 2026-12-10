@@ -1,5 +1,5 @@
-// Electron entry: one window (hides to the tray: closing it keeps recording), IPC for the window,
-// and the AppController doing the work.
+// Electron entry: one window (closing it keeps recording in the tray, which opens a new one), IPC for
+// the window, and the AppController doing the work.
 
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -8,7 +8,7 @@ import { BRAND } from '@ang/brand'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { langOfLocale } from '@ang/i18n/recorder'
 import { fetchVersion } from '@ang/server'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import type { SendPastFightRequest } from '../shared/api'
 import { setLang, sizeText, t } from '../shared/i18n'
 import { helperCommand } from './capture'
@@ -18,7 +18,7 @@ import { AppController } from './controller'
 import { AppOps } from './ops'
 import { ServerLink } from './server'
 import { SettingsFile } from './settings'
-import { type Installer, Updates } from './updates'
+import { type Installer, Updates, updaterCacheDir } from './updates'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..', '..', '..')
@@ -56,6 +56,28 @@ function releasesUrl(): string | null {
     return file.releases ? String(file.releases) : null
   } catch {
     return null
+  }
+}
+
+/**
+ * electron-updater against the published releases, loaded only when an update is installed: it was
+ * imported at every start (also at login, in the tray), for a check the app does through its server.
+ */
+function lazyInstaller(feedUrl: string): Installer {
+  let loaded: Promise<Installer | null> | null = null
+  const load = async () => {
+    loaded ??= electronInstaller(feedUrl)
+    const installer = await loaded
+    if (!installer) throw new Error('atualizador indisponível')
+    return installer
+  }
+  let ready: Installer | null = null
+  return {
+    download: async (onProgress) => {
+      ready = await load()
+      await ready.download(onProgress)
+    },
+    quitAndInstall: () => ready?.quitAndInstall(),
   }
 }
 
@@ -136,6 +158,8 @@ if (!app.requestSingleInstanceLock()) app.quit()
 
 /** Started by Windows at login (the Run entry below): straight to the tray, no window. */
 const STARTUP_ARG = '--hidden'
+/** Opened hidden at login, the app starts its work this much later. */
+const HIDDEN_START_DELAY_MS = 45_000
 const startedHidden = process.argv.includes(STARTUP_ARG)
 /** The Run entry of the current user (HKCU): named after the app, the uninstaller removes it (installer.nsh). */
 const loginItem = { name: BRAND.name, args: [STARTUP_ARG] }
@@ -155,7 +179,6 @@ let tray: Tray | null = null
 let buildTray = (): void => {}
 /** Whether the tray icon shows the update badge now. */
 let trayShowsUpdate = false
-let quitting = false
 
 app.whenReady().then(async () => {
   // login tokens sealed by the OS keychain (DPAPI on Windows) when it is available
@@ -176,9 +199,15 @@ app.whenReady().then(async () => {
   process.on('uncaughtException', (error) => ops.failed('crash', error))
   process.on('unhandledRejection', (error) => ops.failed('crash', error, { rejection: true }))
   let controller: AppController
+  let started = false
+  const startNow = () => {
+    if (started) return
+    started = true
+    controller.start()
+  }
   let installing = false
   const feed = releasesUrl()
-  const installer = feed && app.isPackaged ? await electronInstaller(feed) : null
+  const installer = feed && app.isPackaged ? lazyInstaller(feed) : null
   const updates = new Updates({
     current: APP_VERSION,
     fetch: async () => (link ? fetchVersion(link.db) : null),
@@ -212,7 +241,10 @@ app.whenReady().then(async () => {
     link,
     updates,
     ops,
-    systemLang: langOfLocale(app.getLocale()),
+    // the system's own language list: the app ships only pt-BR and en-US locales (electronLanguages), so
+    // getLocale() would say en-US on a pt-PT Windows
+    systemLang: langOfLocale(app.getPreferredSystemLanguages()[0] ?? app.getLocale()),
+    updaterCacheDir: app.isPackaged && process.platform === 'win32' ? updaterCacheDir(process.env.LOCALAPPDATA, resources) : null,
   })
   applyOpenAtLogin(settings.settings.openAtLogin)
   // the main process speaks the app's language too (tray, dialogs, errors shown in the window)
@@ -222,6 +254,7 @@ app.whenReady().then(async () => {
   // the same icon with an amber "!" badge (scripts/tray-badge.py): an update waits
   const updateIcon = nativeImage.createFromPath(join(resources, 'icon-update.png'))
   const show = () => {
+    startNow()
     if (!window) createWindow()
     window?.show()
     window?.focus()
@@ -254,16 +287,20 @@ app.whenReady().then(async () => {
       }
     })
     void window.loadFile(join(here, 'renderer', 'index.html'))
-    window.on('close', (e) => {
-      // Closing the window keeps recording in the tray; quit from the tray menu.
-      if (!quitting) {
-        e.preventDefault()
-        window?.hide()
-      }
-    })
+    // Closing the window closes it for real (its renderer's memory and timers go); the app keeps recording
+    // in the tray and the tray opens a new window. A hidden window kept its renderer alive, fed the
+    // state every 5 s, for hours nobody looked at it.
     window.on('closed', () => {
       window = null
+      controller.setWindowVisible(false)
     })
+    // what only the window shows (game closed or unseen: a process list) is worked out while it shows
+    const visible = () => controller.setWindowVisible(!!window && window.isVisible() && !window.isMinimized())
+    window.on('show', visible)
+    window.on('hide', visible)
+    window.on('minimize', visible)
+    window.on('restore', visible)
+    controller.setWindowVisible(true)
   }
 
   tray = new Tray(icon)
@@ -301,13 +338,21 @@ app.whenReady().then(async () => {
   ipcMain.handle('signIn', () => controller.signIn())
   ipcMain.handle('signOut', () => controller.signOut())
   ipcMain.handle('installUpdate', () => controller.installUpdate())
-  ipcMain.handle('checkup', () => probe())
-  ipcMain.handle('installNpcap', () =>
-    installNpcap({ tmpDir: app.getPath('temp'), openPath: (file) => shell.openPath(file), openExternal: (url) => openSafe(url) }),
-  )
+  ipcMain.handle('checkup', async () => {
+    const p = await probe()
+    // Npcap installed since the capture gave up on it: it starts now, no restart of the app
+    if (p.npcap.installed && p.npcap.running) controller.retryCapture()
+    return p
+  })
+  ipcMain.handle('installNpcap', () => installNpcap({ openExternal: (url) => openSafe(url) }))
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
+  ipcMain.handle('setLoginNoticeSeen', () => controller.setLoginNoticeSeen())
   ipcMain.handle('storageUsage', () => controller.storageUsage())
   ipcMain.handle('setKeepDays', (_e, days: number) => controller.setKeepDays(days))
+  ipcMain.handle('setRawDays', (_e, days: unknown) => controller.setRawDays(days as number))
+  ipcMain.handle('setMaxBytes', (_e, bytes: unknown) => controller.setMaxBytes(bytes as number | null))
+  ipcMain.handle('clearRaw', () => controller.clearRaw())
+  ipcMain.handle('clearUpdaterCache', () => controller.clearUpdaterCache())
   // "Limpar tudo" (Gravações): a native confirmation, louder when something has not gone up yet
   ipcMain.handle('clearRecordings', async () => {
     const info = controller.clearInfo()
@@ -364,7 +409,6 @@ app.whenReady().then(async () => {
   // Save the recording before leaving (tray "Sair", system shutdown…).
   let stopping = false
   app.on('before-quit', (e) => {
-    quitting = true
     // The updater already saved everything and is quitting to run the installer.
     if (stopping || installing) return
     stopping = true
@@ -372,9 +416,16 @@ app.whenReady().then(async () => {
     void controller.stop().finally(() => app.exit(0))
   })
 
-  // opened by Windows at login: recording in the tray, the window only when the player asks
+  // opened by Windows at login: recording in the tray, the window only when the player asks; the capture,
+  // the server and the update check wait a little (the PC is busy logging in, the game is not open yet),
+  // unless the player opens the window first
   if (!startedHidden) createWindow()
-  controller.start()
+  if (startedHidden) setTimeout(startNow, HIDDEN_START_DELAY_MS)
+  else startNow()
+  // on battery the app's background work slows down (controller.setOnBattery)
+  controller.setOnBattery(powerMonitor.isOnBatteryPower())
+  powerMonitor.on('on-battery', () => controller.setOnBattery(true))
+  powerMonitor.on('on-ac', () => controller.setOnBattery(false))
 
   // Development only: sign in with a local test account (the Discord login needs a person), to exercise
   // sending a fight against the local Supabase.
