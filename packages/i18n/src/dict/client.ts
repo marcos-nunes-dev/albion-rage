@@ -277,16 +277,16 @@ export const CLIENT: Record<string, string> = {
     'Rank among allies in the same role, by pace per minute of actual fighting. Only those who fought {s} s or more count, to compare similar times.',
   'Dano por drop': 'Damage per drop',
   ' inimigos/drop': ' enemies/drop',
-  'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.':
-    'Average damage of their drop skill in the drops where they used it. Shown from 2 drops.',
+  'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.':
+    'Average damage of their drop skill in the drops where they used it. Shown from {n} drops.',
   'Inimigos por drop': 'Enemies per drop',
   'pegos pela skill de drop': 'caught by the drop skill',
-  'Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.':
-    'Average enemies caught by their drop skill in the drops where they used it. Shown from 2 drops.',
+  'Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.':
+    'Average enemies caught by their drop skill in the drops where they used it. Shown from {n} drops.',
   'Abates com participação': 'Kill participation',
-  'acertou a vítima nos 10 s antes': 'hit the victim in the 10 s before',
-  'Dos inimigos que morreram enquanto ele estava na luta, em quantos ele deu dano nos 10 s antes da morte. Não precisa ser o golpe final. Mostrado a partir de 3 abates.':
-    'Of the enemies who died while they were in the fight, how many they damaged in the 10 s before the death. It need not be the final blow. Shown from 3 kills.',
+  'acertou a vítima nos {s} s antes ou deu o golpe final': 'hit the victim in the {s} s before or dealt the killing blow',
+  'Dos abates nossos enquanto ele estava na luta (vivo e à vista), em quantos ele participou: deu dano na vítima nos {s} s antes da morte, deu o golpe final ou matou. Mostrado a partir de {n} abates.':
+    'Of our kills while they were in the fight (alive and in view), how many they took part in: damaged the victim in the {s} s before the death, dealt the killing blow or killed. Shown from {n} kills.',
   'Engages parados': 'Engages stopped',
   ' com CC pronto sem usar': ' with CC ready and unused',
   'com CC': 'with CC',
@@ -297,8 +297,8 @@ export const CLIENT: Record<string, string> = {
   'Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou {s} s ou mais.':
     'Rank among tanks by damage taken per minute of actual fighting: whoever holds the front takes more. Only those who fought {s} s or more count.',
   'Drops preparados': 'Drops set up',
-  'Drops em que ele pôs CC ou tirou buffs dos inimigos de 3 s antes até 2 s depois do drop, com skills que não são a de drop. Mostrado a partir de 2.':
-    'Drops in which they put CC on the enemies or stripped their buffs from 3 s before to 2 s after the drop, with skills other than the drop skill. Shown from 2.',
+  'Drops em que ele pôs CC ou tirou buffs dos inimigos em volta, logo antes ou logo depois do drop, com skills que não são a de drop. Mostrado a partir de {n}.':
+    'Drops in which they put CC on the enemies around or stripped their buffs, right before or right after the drop, with skills other than the drop skill. Shown from {n}.',
   'Engages com suporte': 'Engages supported',
   'que pegaram {n}+ aliados': 'that caught {n}+ allies',
   'Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.':
@@ -312,8 +312,8 @@ export const CLIENT: Record<string, string> = {
     'Seconds of control they applied to enemies in the battle, by the skills’ nominal duration (before resistance and cleanses).',
   Presença: 'Presence',
   'dos trechos de luta batendo em alguém': 'of fighting stretches hitting someone',
-  'Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.':
-    'Of the 5 s fighting stretches in which they were alive and in view, in how many they damaged some enemy. In a brawl, DPS must be hitting almost all the time.',
+  'Dos trechos de {s} s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.':
+    'Of the {s} s fighting stretches in which they were alive and in view, in how many they damaged some enemy. In a brawl, DPS must be hitting almost all the time.',
   'Dano em pano': 'Damage on cloth',
   alvo: 'target',
   alvos: 'targets',
@@ -322,14 +322,14 @@ export const CLIENT: Record<string, string> = {
   'Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.':
     'Damage on enemy players in the battle; per minute, divided only by the time they were in the fight.',
   'Cura efetiva': 'Effective healing',
-  'Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
-    'Only the missing health, in the battle. Overheal: healing that landed on someone already at full health (yellow past 70%, above those with the same weapon, with allies dying while it spilled over).',
+  'Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de {p}, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
+    'Only the missing health, in the battle. Overheal: healing that landed on someone already at full health (yellow past {p}, above those with the same weapon, with allies dying while it spilled over).',
   'Engages com cura': 'Engages healed',
   'Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.':
     'Enemy engages that hit {n} or more allies while they were in the fight, and in how many they healed some ally who was hit right after.',
   'Na luta': 'In the fight',
-  'Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação ({near} s). Todos os números desta janela usam só esse tempo.':
-    'Only actual fighting time: seconds with 3+ hits between the two sides (pauses of up to 6 s still count), while they were alive, in a recorder’s view and near their own action ({near} s). Every number in this window uses only that time.',
+  'Só o tempo de luta efetiva: segundos com {hits}+ acertos entre os dois lados (pausas de até {gap} s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação ({near} s). Todos os números desta janela usam só esse tempo.':
+    'Only actual fighting time: seconds with {hits}+ hits between the two sides (pauses of up to {gap} s still count), while they were alive, in a recorder’s view and near their own action ({near} s). Every number in this window uses only that time.',
   'Dano recebido do outro lado por minuto de luta efetiva (mobs não contam; o reflexo das armaduras deles conta).':
     "Damage taken from the other side per minute of actual fighting (mobs not counted; their armors' reflect counts).",
   'Poções bebidas na luta.': 'Potions drunk in the fight.',
@@ -337,8 +337,10 @@ export const CLIENT: Record<string, string> = {
   'sob CC': 'under CC',
   'Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.':
     'Time under enemy control (stun, silence, root…) during the fight. That time does not count as an idle skill.',
-  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 20 s e 15% do tempo na luta.':
-    'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from 20 s and 15% of the time in the fight.',
+  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
+    'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
+  '{p}º': '#{p}',
+  'números parciais': 'partial numbers',
   'Comparado com a média ': 'Compared with the average ',
   'da guild ': 'of the guild ',
   'dos ': 'of the ',

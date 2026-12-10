@@ -211,7 +211,25 @@ export interface PlayerBreakdown {
    * The tone of each judged number, the one the notes give (finishBreakdowns): the player's page tones its
    * tiles with it, so a number never reads good on the tile and bad in the notes. Absent in older reports.
    */
-  tones?: { drops?: Tone; overheal?: Tone; kills?: Tone; away?: Tone }
+  tones?: {
+    drops?: Tone
+    overheal?: Tone
+    kills?: Tone
+    away?: Tone
+    /** Older reports (before 2026-12-10.110) have only the four above: the page then tones nothing else. */
+    rank?: Tone
+    output?: Tone
+    healedEngages?: Tone
+    supportedEngages?: Tone
+    stops?: Tone
+    presence?: Tone
+  }
+  /**
+   * "Presença" (breakdown/presence-share.ts): the share of the fight's slices the player was seen in (alive) in
+   * which they hit an enemy player, and our damage dealers' median in a big fight (null: none to read against).
+   * Absent without a brawl reading and in older reports.
+   */
+  presence?: { share: number; median: number | null }
   /** Drops and enemy engages while the player was alive and in sight, and how many had no action of theirs. */
   quietPhases: { quiet: number; of: number }
   /** Output per minute ranked among the same role in this fight (damage, healing or CC). */

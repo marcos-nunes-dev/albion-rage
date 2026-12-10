@@ -9,7 +9,7 @@
 // each fight sits, so a page can tell a moment's real time.
 
 import type { Minimap } from '@ang/game-data'
-import { finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
+import { addPresence, finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
 import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import { battleSideNames } from './side-names'
@@ -265,6 +265,14 @@ export class FightCombiner {
       .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
     const byName = new Map(players.map((p) => [p.name, p]))
     const breakdowns = Object.fromEntries([...this.breakdowns].map(([name, m]) => [name, finishMerged(m)]))
+    const style = this.style.finish()
+    const series = this.series.finish(total)
+    // "Presença" over the fights together, from the combined series (the same reading as one fight's)
+    addPresence(
+      breakdowns,
+      { series, fight: this.fight, style },
+      players.filter((p) => p.friendly).map((p) => p.name),
+    )
     finishBreakdowns(breakdowns, {
       playersInFight: players.length,
       weaponOf: (name) => weaponKind(byName.get(name)?.weaponId ?? null),
@@ -273,7 +281,6 @@ export class FightCombiner {
     })
     const clusters = new Set(this.parts.map((p) => p.cluster))
     const only = clusters.size === 1 ? this.parts[0] : null
-    const style = this.style.finish()
     const summary: BattleSummary = {
       key: `multi|${this.parts.map((p) => p.id).join(',')}`,
       server: this.server,
@@ -301,7 +308,7 @@ export class FightCombiner {
       drops: battleDrops({ engagements: this.engagements, style }),
       pressure: brawlPressure({ style, fight: this.fight }),
       dropGroup: this.dropGroup ? { guilds: [...this.dropGroup.guilds].sort(), players: this.dropGroup.players } : null,
-      series: this.series.finish(total),
+      series,
       sides: this.sides,
       players,
       engagements: this.engagements,

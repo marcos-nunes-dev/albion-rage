@@ -268,6 +268,7 @@ function summarize(
     Math.round((a - battle.start) / 100) / 10,
     Math.round((b - battle.start) / 100) / 10,
   ])
+  const series = seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000)
   return {
     key,
     server: battle.server,
@@ -294,7 +295,12 @@ function summarize(
       at,
     ),
     sides: sidesOf(world, metrics),
-    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat(), metrics),
+    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat(), metrics, {
+      series,
+      fight: fightSecs,
+      style,
+      ours: players.filter((p) => p.friendly).map((p) => p.name),
+    }),
     fight: fightSecs,
     style,
     drops: battleDrops({ engagements: phaseReports, style }),
@@ -309,7 +315,7 @@ function summarize(
         }
       : null,
     series: {
-      ...seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
+      ...series,
       active: Object.fromEntries(
         players.map((p) => {
           const player = world.players.get(p.name) as Player

@@ -24,6 +24,7 @@
 import type { GameData } from '@ang/game-data'
 import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
+import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureOf } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
@@ -34,9 +35,19 @@ import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
 
-export { DROPS_GOOD, DROPS_WARN } from './breakdown/notes'
+export {
+  AWAY_NOTE_S,
+  AWAY_NOTE_SHARE,
+  DROP_OUTPUT_MIN,
+  DROPS_GOOD,
+  DROPS_WARN,
+  KILLS_MIN,
+  OVERHEAL_HIGH,
+  SETUP_MIN,
+} from './breakdown/notes'
 export { MIN_ACTIVE_S, markHitsUnseen, UNDERCOUNT_ALLIES } from './breakdown/peers'
-export { fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
+export { addPresence, presenceShare } from './breakdown/presence-share'
+export { FIGHT_GAP_MS, FIGHT_HITS, fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
 export type { BreakdownAverage, BreakdownNote, BreakdownPeers, PlayerBreakdown, SlotBreakdown, Tone } from './breakdown/types'
 export { ENGAGE_NEEDS_HEAL, KILL_ASSIST_S } from './breakdown/types'
 
@@ -66,6 +77,8 @@ export function playerBreakdowns(
   coverageMs: number,
   evaluated: PhaseEvaluation[] = [],
   metrics: Map<string, PlayerMetrics> | null = null,
+  /** The report's series, fight (seconds) and style, and our players in it: each one's "Presença" (presence-share.ts). */
+  brawl: Parameters<typeof addPresence>[1] & { ours: string[] } = { ours: [] },
 ): Record<string, PlayerBreakdown> {
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
@@ -75,6 +88,7 @@ export function playerBreakdowns(
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
   }
+  addPresence(out, brawl, brawl.ours)
   finishBreakdowns(out, {
     playersInFight: world.players.size,
     wholeRecorders: world.battle.recorders.filter((r) => r.segments > 0 && !r.light).length,
