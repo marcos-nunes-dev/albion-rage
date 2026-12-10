@@ -35,7 +35,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', L('Engages com suporte'), L('que pegaram 3+ aliados'), se.helped / se.of >= 0.7 ? 'good' : 'warn',
         cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1),
         L('Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.')) : null;
-      const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal'), null,
+      const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (ctx.brief ? L('nominal') : (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal')), null,
         cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
         L('Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).'));
       const pres = brawl && battle.style ? presenceOf(battle, null, p.name) : null;

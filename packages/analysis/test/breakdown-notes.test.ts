@@ -181,5 +181,22 @@ describe('little fighting time', () => {
     finishBreakdowns(all, peers())
     expect(all.me.notes[0]?.text).toContain('Esteve na luta só 40 s')
     expect(all.me.rank).toBeNull()
+    // no average to read their numbers against either (the page shows no ▲▼)
+    expect(all.me.average).toBeNull()
+  })
+})
+
+describe("the guild's average", () => {
+  it('leaves out who was barely seen and whose hits never reached the recordings', () => {
+    const all = {
+      a: bd({ slots: [slot({})] }),
+      b: bd(),
+      partly: bd({ seenShare: 0.5, totals: { ...bd().totals, damage: 0 } }),
+      // casts the same damaging skill others hit with, and nothing of it was seen
+      blind: bd({ slots: [slot({ damage: 0, uses: Array(25).fill(10) })], totals: { ...bd().totals, damage: 0, casts: 40 } }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.a.average?.players).toBe(2)
+    expect(all.a.average?.damagePerMin).toBe(6000)
   })
 })

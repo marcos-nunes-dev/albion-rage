@@ -25,6 +25,8 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const noteOf = (n) => (typeof n === 'string' ? { tone: 'info', text: n } : n);
   const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
 
+  /** Fighting time a player needs for rates per minute and comparisons (breakdown.ts MIN_ACTIVE_S). */
+  const MIN_ACTIVE_S = data.minActiveS || 60;
   /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad (presence.ts SEEN_PARTIAL). */
   const PB_PARTIAL = SEEN.partial;
 
@@ -41,7 +43,7 @@ export const PLAYER_CONTEXT_JS = String.raw`
     // seen in under this share of the fight: the numbers are partial (the page says so)
     const partial = b.seenShare != null && b.seenShare < PB_PARTIAL;
     const cmp = (mine, avg, fmt, better, compact) => {
-      if (!A || avg == null || mine == null) return '';
+      if (!A || avg == null || mine == null || brief) return '';
       const gap = avg ? (mine - avg) / Math.abs(avg) : 0;
       // a player seen in little of the fight has partial numbers: compared, never judged
       const tone = !better || Math.abs(gap) < 0.15 || partial ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
@@ -53,10 +55,12 @@ export const PLAYER_CONTEXT_JS = String.raw`
     };
     const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
       + (sub ? '<small>' + sub + '</small>' : '') + (vs || '') + '</div>';
-    const minutes = Math.max(1, b.activeS / 60);
-    const perMin = (v) => short(v / minutes) + '/min';
+    // under a minute of fighting (analysis breakdown.ts MIN_ACTIVE_S) a rate per minute says little: none
+    const brief = b.activeS < MIN_ACTIVE_S;
+    const minutes = Math.max(1 / 60, b.activeS / 60);
+    const perMin = (v) => (brief ? '' : short(v / minutes) + '/min');
     // a section's derived data, computed once per page (pbMemo)
-    return { battle, p, b, allies, index, lens, brawl, partial, role: ptRole(b.role), A, t, minutes, fmtNum, fmtPct, cmp, tile, perMin, memo: new Map() };
+    return { battle, p, b, allies, index, lens, brawl, partial, role: ptRole(b.role), A, t, minutes, brief, fmtNum, fmtPct, cmp, tile, perMin, memo: new Map() };
   }
   const pbMemo = (ctx, key, build) => {
     if (!ctx.memo.has(key)) ctx.memo.set(key, build());

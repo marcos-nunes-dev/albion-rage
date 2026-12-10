@@ -11,6 +11,7 @@ import {
   boostSummary,
   type DefenseReport,
   dropsOf,
+  MIN_ACTIVE_S,
   NOT_GRADED,
   type Perspective,
   type PhaseReport,
@@ -254,6 +255,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     weaponRoles: WEAPON_ROLES,
     // each role's players (the role duel's headers)
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
+    // the fighting time a player needs to be compared (breakdown.ts)
+    minActiveS: MIN_ACTIVE_S,
     // how much of the fight a player has to be seen in (presence.ts)
     seen: { barely: SEEN_BARELY, partial: SEEN_PARTIAL, well: SEEN_WELL },
     // the statuses a drop's grade leaves out (evaluate.ts tally)

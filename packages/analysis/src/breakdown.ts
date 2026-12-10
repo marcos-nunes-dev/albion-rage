@@ -21,7 +21,19 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
-import { deadSpans, intersect, merge, SEEN_BARELY, SEEN_WELL, type Span, seenShare, sightSpans, subtract, total } from './presence'
+import {
+  deadSpans,
+  intersect,
+  merge,
+  SEEN_BARELY,
+  SEEN_PARTIAL,
+  SEEN_WELL,
+  type Span,
+  seenShare,
+  sightSpans,
+  subtract,
+  total,
+} from './presence'
 import { effectiveHeal, inFamily } from './util'
 import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
@@ -74,8 +86,11 @@ const BURST_FALL_S = 3
 /** Among the first this many of ours to die, in the first part of the fight: an early death. */
 const EARLY_DEATHS = 3
 const EARLY_SHARE = 0.25
-/** Comparisons need this much fighting time from each player. */
-const PEER_MIN_ACTIVE_S = 60
+/**
+ * Comparisons need this much fighting time from each player (came late, fell early: too little behind the
+ * numbers): no average, rank or rate against the others, theirs nor in the others'. The page script reads it.
+ */
+export const MIN_ACTIVE_S = 60
 const SLICE_MS = 2000
 
 export interface SlotBreakdown {
@@ -961,15 +976,19 @@ const GUILD_MIN_PLAYERS = 3
 
 /** Each player's numbers against the average of their guild in this battle (or every ally of ours). */
 function averages(all: Record<string, PlayerBreakdown>): void {
-  const list = Object.values(all).filter((b) => b.activeS >= PEER_MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON)
+  // the averages' players: enough fighting time, a weapon seen, seen in most of the fight, and their hits in
+  // view (a player whose damage never reached the recordings would pull the guild's down)
+  const list = Object.values(all).filter(
+    (b) => b.activeS >= MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON && b.seenShare >= SEEN_PARTIAL && !b.hitsUnseen,
+  )
   const mean = (values: (number | null | undefined)[]) => {
     const v = values.filter((x): x is number => x != null && Number.isFinite(x))
     return v.length >= 2 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
   }
   const perMin = (x: PlayerBreakdown, v: number) => v / Math.max(1, x.activeS / 60)
   for (const b of Object.values(all)) {
-    // whose weapon nobody saw is compared with no one
-    if (b.role === UNSEEN_WEAPON) continue
+    // whose weapon nobody saw, or who fought under a minute, is compared with no one
+    if (b.role === UNSEEN_WEAPON || b.activeS < MIN_ACTIVE_S) continue
     const guild = list.filter((x) => x.guild === b.guild && b.guild)
     const scope: BreakdownAverage['scope'] = guild.length >= GUILD_MIN_PLAYERS ? 'guild' : 'allies'
     const group = scope === 'guild' ? guild : list
@@ -1036,7 +1055,7 @@ function judged(b: PlayerBreakdown, s: SlotBreakdown): boolean {
 
 /** Like for like: skill use rate against the same weapon, output per minute within the same role. */
 function compare(weapon: (name: string) => string | null, all: Record<string, PlayerBreakdown>): void {
-  const enough = Object.entries(all).filter(([, b]) => b.activeS >= PEER_MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON)
+  const enough = Object.entries(all).filter(([, b]) => b.activeS >= MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON)
   for (const [name, b] of enough) {
     const same = enough.filter(([n]) => n !== name && weapon(n) && weapon(n) === weapon(name)).map(([, x]) => x)
     for (const s of b.slots) {
@@ -1315,7 +1334,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
     )
   const takenPerMin = t.taken / Math.max(1, b.activeS / 60)
-  if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= PEER_MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
+  if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
     add(
       'warn',
       `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guild' : 'aliados'}: foi muito focado, posição exposta.`,
@@ -1357,7 +1376,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
   if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
   // little fighting time (came late, fell early): the numbers have little behind them, and no comparisons
-  if (b.activeS < PEER_MIN_ACTIVE_S)
+  if (b.activeS < MIN_ACTIVE_S)
     notes.unshift({
       tone: 'info',
       text: `Esteve na luta só ${b.activeS} s: pouco tempo para os números dizerem muito, e sem comparação com os outros.`,
