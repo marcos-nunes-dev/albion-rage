@@ -1269,7 +1269,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
     if (st.could)
       add(
         'warn',
-        `Em ${st.could} engage${st.could > 1 ? 's' : ''} inimigo${st.could > 1 ? 's' : ''} tinha CC pronto e quem abria no alcance, e não usou.`,
+        `Em ${st.could} engage${st.could > 1 ? 's' : ''} inimigo${st.could > 1 ? 's' : ''} tinha CC pronto e quem abria no alcance, e não usou nem logo depois.`,
       )
   }
   // the role's job in our drops and kills

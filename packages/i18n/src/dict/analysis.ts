@@ -304,8 +304,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^Parou (\d+) engages? inimigos? com CC\.$/, (m) => `Stopped ${n(m[1] as string, 'enemy engage')} with CC.`],
   [
-    /^Em (\d+) engages? inimigos? tinha CC pronto e quem abria no alcance, e não usou\.$/,
-    (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it.`,
+    /^Em (\d+) engages? inimigos? tinha CC pronto e quem abria no alcance, e não usou nem logo depois\.$/,
+    (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it, not even right after.`,
   ],
   [
     /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS: ([\d.,k]+))?\.$/,
