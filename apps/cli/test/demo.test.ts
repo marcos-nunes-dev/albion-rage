@@ -261,7 +261,14 @@ describe('the report for an AI', () => {
     expect(md).toContain('| Funções |')
     expect(md).toMatch(new RegExp(`\\| ${name} \\|[^\\n]*\\| [^|]+ \\+ Runa Guarda \\|`))
     const block = md.slice(md.indexOf(`#### ${name} — `))
-    expect(block).toMatch(/^- Visto em \d+% da luta · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
+    pb.seenShare = 0.6
+    const seen = renderReportMarkdown(report)
+    const seenBlock = seen.slice(seen.indexOf(`#### ${name} — `))
+    // on the numbers' line, only what tells something: seen in less than most of the fight, loot, cleanses
+    expect(seenBlock).toMatch(/^- Ativo .* · Visto em 60% da luta · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
+    pb.seenShare = 1
+    expect(renderReportMarkdown(report).slice(md.indexOf(`#### ${name} — `))).not.toMatch(/Visto em 100%/)
+    expect(block).toMatch(/^- Ativo .* · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
     expect(md).toContain('cleanses efetivos: nós 2')
     // loot nobody that keeps it saw: not said (unknown is not "nothing")
     delete pb.loot

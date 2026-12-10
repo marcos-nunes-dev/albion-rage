@@ -21,6 +21,7 @@ import {
   type PlayerReport,
   pressureOf,
   recordersOf,
+  SEEN_WELL,
   scoreOf,
   tally,
 } from '@ang/analysis'
@@ -710,19 +711,22 @@ function renderFight(
           },
         ),
       ]
-      // what the player's page shows next to the numbers, said short: how much of the fight they were seen in,
-      // what they took from the ground (only when a recorder that keeps the loot saw them), what they cleansed
-      const facts = [L('Visto em {p}% da luta', { p: Math.round(pb.seenShare * 100) })]
+      // what the player's page shows next to the numbers, said short and only when it tells something (a big
+      // fight's file has no room for a line per player saying "seen 100%, no loot"): seen in less than most of
+      // the fight, what they took from the ground (only when a recorder that keeps the loot saw them), what
+      // they cleansed; on the numbers' line
+      const facts: string[] = []
+      if (pb.seenShare < SEEN_WELL) facts.push(L('Visto em {p}% da luta', { p: Math.round(pb.seenShare * 100) }))
       if (pb.loot) {
         const picks = pb.loot.filter((l) => !l.silver && l.item)
         const items = picks.reduce((s, l) => s + l.quantity, 0)
         const bodies = new Set(picks.filter((l) => l.from && !l.from.startsWith('@')).map((l) => l.from)).size
-        facts.push(items ? L('Loot: {n} itens de {b} corpos', { n: items, b: bodies }) : L('Loot: nenhum item'))
+        if (items) facts.push(L('Loot: {n} itens de {b} corpos', { n: items, b: bodies }))
       }
       const cleanser = cleansers.get(name)
       if (cleanser?.purges) facts.push(L('{n} purges efetivos', { n: cleanser.purges }))
       if (cleanser?.cleanses) facts.push(L('{n} cleanses efetivos', { n: cleanser.cleanses }))
-      lines.push(`- ${facts.join(' · ')}`)
+      if (facts.length) lines[1] = `${lines[1]} · ${facts.join(' · ')}`
       if (pb.rank) {
         // against the same weapon when enough carried it, else the same role (breakdown.ts), as the page says
         const vars = {

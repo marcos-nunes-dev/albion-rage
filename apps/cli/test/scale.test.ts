@@ -53,7 +53,8 @@ describe.runIf(run).each([
     expect((renderReportPanel(report, 0, 'phases')?.length ?? 0) / KB).toBeLessThan(PHASES_KB)
     expect((renderReportPanel(report, 0, 'events')?.length ?? 0) / KB).toBeLessThan(EVENTS_KB)
     expect(JSON.stringify(report).length / KB).toBeLessThan(JSON_KB)
-    // the whole document fits the /ia budget (markdown.ts MAX_CHARS): nothing cut at this size
-    expect(renderReportMarkdown(report)).not.toContain('INCOMPLETO')
+    // the document fits the /ia budget (markdown.ts MAX_CHARS) at one of its detail levels, as the real big
+    // fights do (level 2 of 3): never cut at the end
+    expect(renderReportMarkdown(report)).not.toContain('Documento cortado aqui')
   })
 })
