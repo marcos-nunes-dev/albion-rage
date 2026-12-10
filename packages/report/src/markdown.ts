@@ -9,6 +9,7 @@
 // (the per-fight documents keep it), the totals, the players' table and every phase stay.
 
 import {
+  averageSeen,
   type BattleReport,
   type BattleSummary,
   dropsOf,
@@ -454,7 +455,7 @@ function renderFight(
           k(sum(list, (p) => p.metrics.healing)),
           guildScore(g === L('(sem guilda)') ? '' : g, !!list[0]?.friendly).kills,
           guildScore(g === L('(sem guilda)') ? '' : g, !!list[0]?.friendly).deaths,
-          `${Math.round((sum(list, (p) => p.metrics.coverage) / list.length) * 100)}%`,
+          `${Math.round(averageSeen(list) * 100)}%`,
         ]),
     ),
   )

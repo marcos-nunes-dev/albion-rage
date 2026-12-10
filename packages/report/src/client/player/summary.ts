@@ -7,7 +7,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
     id: 'summary',
     render(ctx) {
       const { battle, p, b, lens, brawl, A, t, minutes, fmtNum, fmtPct, cmp, tile, perMin } = ctx;
-      const overPct = t.healing + t.overheal ? Math.round(t.overheal / (t.healing + t.overheal) * 100) : 0;
+      const overPct = Math.round((overhealShare(t.healing, t.overheal) || 0) * 100);
       const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
       // each judged number's tone is the notes' own (analysis breakdown.ts tones); older reports: the old rules
       const T = b.tones || null;

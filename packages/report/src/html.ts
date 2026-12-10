@@ -9,6 +9,7 @@ import {
   type BattleSummary,
   boostLabel,
   boostSummary,
+  coverageOf,
   type DefenseReport,
   dropsOf,
   fightSpanOf,
@@ -188,6 +189,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       score: scoreOf(b),
       // the drops' accuracy (analysis totals.ts), the overview's ring for the whole fight
       drops: dropsOf(b),
+      // each side's "visto" on average (analysis totals.ts), the overview's Cobertura
+      coverage: coverageOf(b),
       // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
       pressure: pressureOf(b),
       // who recorded is never published (a list of the tool's users): how many of ours sent their whole

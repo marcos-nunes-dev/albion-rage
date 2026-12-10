@@ -212,3 +212,17 @@ export function battleFightSpan(b: Pick<BattleSummary, 'engagements' | 'start' |
 export const fightSpanOf = (
   b: Pick<BattleSummary, 'engagements' | 'start' | 'end' | 'durationSeconds' | 'parts' | 'fightSpan'>,
 ): FightSpan => b.fightSpan ?? battleFightSpan(b)
+
+/** "Visto" on average over these players (each one's metrics.coverage, presence.ts), 0 with nobody. */
+export const averageSeen = (players: readonly Pick<BattleSummary['players'][number], 'metrics'>[]): number =>
+  players.length ? Math.round((players.reduce((n, p) => n + (p.metrics.coverage ?? 0), 0) / players.length) * 100) / 100 : 0
+
+/** The sides' "visto" on average: the overview's "Cobertura" and the /ia's. */
+export const battleCoverage = (b: Pick<BattleSummary, 'players'>): { ours: number; theirs: number } => ({
+  ours: averageSeen(b.players.filter((p) => p.friendly)),
+  theirs: averageSeen(b.players.filter((p) => !p.friendly)),
+})
+
+/** The sides' "visto": as recorded, or the same from the players (a report from before it was recorded). */
+export const coverageOf = (b: Pick<BattleSummary, 'players' | 'coverage'>): { ours: number; theirs: number } =>
+  b.coverage ?? battleCoverage(b)

@@ -1011,6 +1011,8 @@ export const CLIENT_JS = String.raw`
   const short = (v) => (v >= 10000 ? Math.round(v / 1000) + 'k' : num(v));
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const pctOf = (v) => Math.round(v * 100) + '%';
+  // the share of the healing that went on full health (analysis util.ts overhealShare), null with no healing
+  const overhealShare = (healing, overheal) => ((healing || 0) + (overheal || 0) > 0 ? (overheal || 0) / ((healing || 0) + (overheal || 0)) : null);
   const toneOf = (score) => (score == null ? 'neutral' : score >= 0.8 ? 'good' : score >= 0.5 ? 'warn' : 'bad');
   const ringHtml = (score) => score == null
     ? '<span class="ring ring-sm tone-neutral" style="--p:0"><span>—</span></span>'
@@ -1115,7 +1117,9 @@ export const CLIENT_JS = String.raw`
     const kinds = ['attack', 'counter', 'trade', 'defense'].map((k) => [k, phases.filter((p) => p.kind === k).length]).filter((x) => x[1] > 0)
       .map((x) => '<span class="kind-' + x[0] + '">' + x[1] + ' ' + KINDS[x[0]][x[1] === 1 ? 0 : 1] + '</span>').join('');
     const ours = players.filter((p) => p.friendly);
-    const coverage = ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
+    // our side's "visto" on average: the analysis' own for the whole fight (totals.ts), else over the stretch's allies
+    const whole = !range && battle.coverage && ours.length === battle.players.filter((p) => p.friendly).length;
+    const coverage = whole ? battle.coverage.ours : ours.length ? ours.reduce((n, p) => n + p.m.coverage, 0) / ours.length : 0;
     // allies with no drop role (healers, supports) are not counted: say who
     const outside = ours.some((p) => p.role) ? ours.filter((p) => !p.role) : [];
     const outsideLine = outside.length ? '<br><span title="' + h(outside.map((p) => p.name).join(', ')) + '">' + plural(outside.length, L('aliado'), L('aliados')) + (L(' sem função de drop (cura, suporte; não contados)') + '</span>') : '';
@@ -1300,7 +1304,7 @@ export const CLIENT_JS = String.raw`
     if (metric.kind === 'sideRate') return mine && mine.secs ? mine[metric.key] / (mine.secs / 60) : null;
     if (metric.kind === 'side') return mine && mine[metric.key] != null ? mine[metric.key] : null;
     if (metric.kind === 'control') return other && other.secs ? sum(metric.key) / other.secs / list.length : null;
-    if (metric.kind === 'overheal') { const healed = sum('healing'), over = sum('overhealing'); return healed + over ? over / (healed + over) : null; }
+    if (metric.kind === 'overheal') return overhealShare(sum('healing'), sum('overhealing'));
     return sum(metric.key) / list.length;
   }
   const duelFmt = (metric, v) => (v == null ? '—' : metric.fmt ? metric.fmt(v) : metric.kind === 'perPlayer' ? v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : short(v));
@@ -1312,7 +1316,7 @@ export const CLIENT_JS = String.raw`
     if (metric.kind === 'killShare') return other && other.deaths ? (m.kills || 0) / other.deaths : null;
     if (metric.kind === 'load') return mine && mine[metric.key] && mine.n ? (m[metric.key] || 0) / mine[metric.key] * mine.n : null;
     if (metric.kind === 'control') return other && other.secs ? (m[metric.key] || 0) / other.secs : null;
-    if (metric.kind === 'overheal') { const all = (m.healing || 0) + (m.overhealing || 0); return all ? (m.overhealing || 0) / all : null; }
+    if (metric.kind === 'overheal') return overhealShare(m.healing, m.overhealing);
     return m[metric.key] || 0;
   }
   // died in the stretch: a skull before the time in combat (it explains a short one). The time already
@@ -1836,7 +1840,7 @@ export const CLIENT_JS = String.raw`
     const ours = players.filter((p) => p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const theirs = players.filter((p) => !p.friendly).sort((a, b) => b.m.damageToPlayers - a.m.damageToPlayers);
     const max = (list, key) => Math.max(1, ...list.map((p) => p.m[key] || 0));
-    const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + Math.round(m.overhealing / Math.max(1, m.healing + m.overhealing) * 100) + '%)</span>' : '—');
+    const share = (m) => (m.overhealing ? num(m.overhealing) + ' <span class="dim">(' + pctOf(overhealShare(m.healing, m.overhealing) || 0) + ')</span>' : '—');
     // a mixed fight: each player's lens next to the role; hits out of the recorders' view instead of a 0
     const mixed = battle.style && battle.style.detected === 'mixed';
     const LENS_TAG = { count: L('contagem'), brawl: L('brawl') };

@@ -28,6 +28,7 @@ import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
 import {
   type BattleScore,
+  battleCoverage,
   battleDrops,
   battleFightSpan,
   battleScore,
@@ -43,7 +44,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.83'
+export const ANALYSIS_VERSION = '2026-12-10.84'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -97,6 +98,8 @@ export interface BattleSummary {
   durationSeconds: number
   /** The fighting, first engagement to last (totals.ts battleFightSpan): read it with fightSpanOf. Absent in older reports. */
   fightSpan?: FightSpan
+  /** Each side's "visto" on average (totals.ts battleCoverage): read it with coverageOf. Absent in older reports. */
+  coverage?: { ours: number; theirs: number }
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
   startT: number
   endT: number
@@ -749,6 +752,7 @@ function summarize(
     },
     players,
     engagements: phaseReports,
+    coverage: battleCoverage({ players }),
     fightSpan: battleFightSpan({
       engagements: phaseReports,
       start: at(battle.start),
