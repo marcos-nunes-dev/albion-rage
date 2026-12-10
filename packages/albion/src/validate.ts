@@ -10,13 +10,31 @@ const MAX_OBJECT_ID = 2 ** 31
 const MAX_COORDINATE = 5000
 const MAX_HEALTH_CHANGE = 1_000_000
 const NAME = /^[\p{L}\p{N}_ ]{1,40}$/u
+/**
+ * A guild or alliance name. Real ones (recordings of 2026-12) use letters, digits, spaces, "-" and "_",
+ * 25 characters at most; "." and "'" are allowed too. Empty = none.
+ */
+const GUILD = /^[\p{L}\p{N}_ .'-]{1,40}$/u
+/** A mob's text tag (a knockdown or death by a mob). */
+const MOB_TAG = /^@\w{1,80}$/
 
+/** A player's name as the game allows it. */
+export const isPlayerName = (v: unknown): v is string => typeof v === 'string' && NAME.test(v)
+/** A guild or alliance name (empty: none). */
+export const isGuildName = (v: unknown): v is string => typeof v === 'string' && (v === '' || GUILD.test(v))
+
+/**
+ * Checks an event; a guild or alliance name that no real one could be is cleared (the event stays: the
+ * rest of it is still good) so it never reaches a report, a list or a search.
+ */
 export function validateEvent(e: AlbionEvent, gd: GameData): string | null {
   if (e.tick != null && !isTick(e.tick)) return 'tick'
   switch (e.type) {
     case 'join':
+      clearGuilds(e)
       return check(isId(e.objectId), 'objectId') ?? check(isName(e.name), 'name') ?? optVec(e.position)
     case 'character':
+      clearGuilds(e)
       return (
         check(isId(e.objectId), 'objectId') ??
         check(isName(e.name), 'name') ??
@@ -82,10 +100,18 @@ export function validateEvent(e: AlbionEvent, gd: GameData): string | null {
         check(e.spell == null || isSpell(e.spell, gd, true), 'spell')
       )
     case 'kill':
+      if (!isName(e.victimName)) e.victimName = ''
       return check(isId(e.killer), 'killer') ?? check(isId(e.victim), 'victim')
     case 'death':
+      // the names travel with the death (a player never seen otherwise is named by it): one no player or
+      // mob could have is cleared, the death stays
+      if (!isName(e.victimName)) e.victimName = ''
+      if (!isName(e.killerName) && !MOB_TAG.test(e.killerName)) e.killerName = ''
+      if (!isGuildName(e.victimGuild)) e.victimGuild = ''
+      if (!isGuildName(e.killerGuild)) e.killerGuild = ''
       return check(isId(e.victim), 'victim') ?? check(e.killer == null || isId(e.killer), 'killer')
     case 'knockdown':
+      if (!isName(e.byName) && !MOB_TAG.test(e.byName)) e.byName = ''
       return check(isId(e.victim), 'victim')
     case 'loot':
       return (
@@ -127,7 +153,13 @@ function isTick(v: number): boolean {
 }
 
 function isName(v: string): boolean {
-  return NAME.test(v)
+  return typeof v === 'string' && NAME.test(v)
+}
+
+/** Guild and alliance names no real one could be: cleared. */
+function clearGuilds(e: { guild: string; alliance: string }): void {
+  if (!isGuildName(e.guild)) e.guild = ''
+  if (!isGuildName(e.alliance)) e.alliance = ''
 }
 
 /** Spell index within the known table; `allowEmpty` accepts -1/0 (auto attack / empty slot). */

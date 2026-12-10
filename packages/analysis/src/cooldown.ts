@@ -8,12 +8,45 @@
 //  - Both: resets (<resetcooldowns>) and short cooldown-rate buffs used after the last cast — the
 //    Assassin Hood "reset" (80% for 3 s), the Royal Jacket banner — pull the ready time earlier.
 
-import type { GameData } from '@ang/game-data'
+import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
-import { type Cast, covered, dropSpells, isDropSpell, type Player, type World } from './world'
+import { type Cast, covered, dropSpells, isOwnDropCast, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
 const MAX_COOLDOWN_REDUCTION = 0.15
+
+/** How long a multi-stage skill waits for its next stage before its cooldown starts (assumed: not in the game data). */
+const STAGE_WINDOW_MS = 5000
+
+const STAGE = /_MULTI_?(\d+)$/
+
+/**
+ * A multi-stage skill (MACE_CRYSTAL_FRAGMENT_STORM, then _MULTI1, then _MULTI2): its cooldown is its last
+ * stage's (1.5 s for the first stages, 20 s for the last), and it starts only once the stages end. The
+ * recast to count after a cast of `name` (seconds), and whether stages could still follow it.
+ */
+export function stageRecast(gd: GameData, spell: Spell): { recast: number; more: boolean } {
+  const name = spell.name
+  const root = name.replace(STAGE, '')
+  const stage = Number(STAGE.exec(name)?.[1] ?? 0)
+  const recastOf = (n: string) => {
+    const i = gd.spellIndex(n)
+    return i >= 0 ? gd.spell(i).recast : null
+  }
+  const own = spell.recast
+  let last: number | null = null
+  let lastStage = stage
+  for (let k = 1; k <= 9; k++) {
+    for (const n of [`${root}_MULTI${k}`, `${root}_MULTI_${k}`]) {
+      const r = recastOf(n)
+      if (r != null && k > lastStage) {
+        lastStage = k
+        last = r
+      }
+    }
+  }
+  return last == null ? { recast: own, more: false } : { recast: Math.max(own, last), more: true }
+}
 
 export type CooldownState = 'ready' | 'cooldown' | 'maybe' | 'unknown'
 
@@ -55,12 +88,12 @@ export function cooldownAt(
   let last: Cast | null = null
   for (const c of casts) {
     if (c.t >= t - 50) break
-    if (c.spellInfo && c.spellInfo.recast > 0 && (c.seq == null || c.seq > 0) && isDropSpell(c.spellInfo, drop)) last = c
+    if (c.spellInfo && c.spellInfo.recast > 0 && (c.seq == null || c.seq > 0) && isOwnDropCast(c.spellInfo, drop, gd)) last = c
   }
   const source = p.recorder != null ? 'app' : 'estimate'
 
   if (!last?.spellInfo) {
-    const recastMs = Math.max(0, ...[...drop.indices].map((i) => gd.spell(i).recast * 1000))
+    const recastMs = Math.max(0, ...[...drop.indices].map((i) => stageRecast(gd, gd.spell(i)).recast * 1000))
     // Ready if we watched the player for the whole recast window and saw no use.
     const watched = recastMs > 0 && watchedThroughout(p, t - recastMs, t, coverageMs)
     return {
@@ -76,10 +109,13 @@ export function cooldownAt(
 
   // The skill is ready somewhere in [earliest, latest]; resets, cooldown-rate buffs and the server's
   // recalculations (app) move both bounds.
-  const recastMs = last.spellInfo.recast * 1000
+  // a stage of a multi-stage skill: the cooldown is the last stage's, from when the stages end (soon, or
+  // STAGE_WINDOW_MS later when the player let the next stage go)
+  const stages = stageRecast(gd, last.spellInfo)
+  const recastMs = stages.recast * 1000
   const slot = p.loadout.indexOf(last.spell ?? -1)
-  let latest = last.t + recastMs
-  let earliest = source === 'app' ? latest : last.t + recastMs * (1 - MAX_COOLDOWN_REDUCTION)
+  let latest = last.t + recastMs + (stages.more ? STAGE_WINDOW_MS : 0)
+  let earliest = source === 'app' && !stages.more ? latest : last.t + recastMs * (1 - MAX_COOLDOWN_REDUCTION)
   const used: CooldownInfo['boosts'] = []
   const since = (x: { t: number }) => x.t >= last.t && x.t <= t
   const updates = (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot && since(u))

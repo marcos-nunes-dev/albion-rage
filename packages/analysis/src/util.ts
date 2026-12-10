@@ -4,7 +4,7 @@ import type { GameData, SpellShape } from '@ang/game-data'
 import type { Hit, Player, World } from './world'
 
 /** Named after the skill: FROST_ULTIMATE_EFFECT, DIVINE_JUMP_COOLDOWN_REDUCTION, ARROWRAIN#CHANNEL. */
-const namedAfter = (spell: string, root: string): boolean =>
+export const namedAfter = (spell: string, root: string): boolean =>
   spell === root || (spell.startsWith(root) && (spell[root.length] === '_' || spell[root.length] === '#'))
 
 /** How far up the game's tree a spell is followed (skill → area → its pulse → the damage is 3). */
@@ -77,6 +77,22 @@ export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0]))
 
 /** Healing that filled missing health (worked out once, in buildWorld); the rest of h.change is overheal. */
 export const effectiveHeal = (h: Hit): number => h.healed
+
+/** A potion's or a food's spell, its own effects included (POTION_TORNADO_EFFECT_P5 is the tornado potion's). */
+export function consumableFamily(spell: string): 'potion' | 'food' | null {
+  if (spell.startsWith('POTION_')) return 'potion'
+  if (spell.startsWith('FOOD_') || spell.startsWith('MEAL_')) return 'food'
+  return null
+}
+
+/**
+ * Drinking a potion or eating a food: the consumable's own cast (…_P<tier>), never one of the effects it
+ * sets off (…_EFFECT_P5, …_P1_SLOW), which would count one potion twice.
+ */
+export function consumableUse(spell: string): 'potion' | 'food' | null {
+  const family = consumableFamily(spell)
+  return family && /_P\d+$/.test(spell) && !/_(EFFECT|DEBUFF)(_|$)/.test(spell) ? family : null
+}
 
 const damagingCache = new WeakMap<World, Set<string>>()
 /** A skill seen doing damage at least once in the fight (under its own name or a child's, e.g. X_EFFECT). */

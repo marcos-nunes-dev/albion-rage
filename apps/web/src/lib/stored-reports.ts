@@ -5,26 +5,56 @@
 import 'server-only'
 import type { BattleReport } from '@ang/analysis'
 import { readReportFile } from '@ang/server/reports'
+import { must } from './db'
 import { serviceClient } from './service-client'
-import { pickSide, sideFileId, sidesOf } from './sides'
+import { type BattleSide, pickSide, sideFileId, sidesOf } from './sides'
 import { publicClient } from './supabase'
+
+/** The battle's row as a report read needs it (a route that already read it passes it: one version). */
+export interface BattleReportRow {
+  report_stored: boolean | null
+  sides: unknown
+  report_at: string | null
+}
+
+export interface StoredBattleReport {
+  report: BattleReport
+  /** The side whose reading it is (its key; null: the battle has one side only). */
+  side: string | null
+  /**
+   * The side asked had no file yet (a rebuild in progress) and this is the default side's reading: shown,
+   * but never kept under the side asked (it would stay the wrong side's for that report version).
+   */
+  fallback: boolean
+}
 
 /**
  * A battle's report: its file when stored there, else the database column (older reports). Several
- * sides recorded: the reading of the side ?lado names (sides.ts), the default side's otherwise.
+ * sides recorded: the reading of the side ?lado names (sides.ts), the default side's otherwise. `row`:
+ * the battle's row the caller already read, so the report read is the version its cache key names.
  */
-export async function battleReport(id: string, lado?: string | null): Promise<BattleReport | null> {
-  const { data } = await publicClient().from('battles').select('report_stored, sides, report_at').eq('id', id).maybeSingle()
+export async function battleReport(id: string, lado?: string | null, row?: BattleReportRow): Promise<StoredBattleReport | null> {
+  const data =
+    row ??
+    must(
+      await publicClient().from('battles').select('report_stored, sides, report_at').eq('id', id).maybeSingle(),
+      'Não foi possível ler a batalha',
+    )
   if (!data) return null
-  const key = `${id}|${lado ?? ''}|${data.report_at}`
+  const sides = sidesOf(data.sides)
+  const side = pickSide(sides, lado)
+  const key = `${id}|${side?.key ?? ''}|${data.report_at}`
   const kept = recent.get(key)
   if (kept && Date.now() - kept.at < RECENT_MS) return kept.report
-  const report = readBattleReport(id, lado, data)
-  recent.set(key, { at: Date.now(), report })
+  const entry = { at: Date.now(), report: readBattleReport(id, sides, side, data) }
+  recent.set(key, entry)
   for (const [k, v] of recent) if (recent.size > RECENT_MAX || Date.now() - v.at >= RECENT_MS) recent.delete(k)
-  // a failed read is not kept
-  report.then((r) => r ?? recent.delete(key)).catch(() => recent.delete(key))
-  return report
+  // a failed read, none, or another side's reading is not kept
+  const drop = () => {
+    if (recent.get(key) === entry) recent.delete(key)
+  }
+  entry.report.then((r) => (!r || r.fallback ? drop() : undefined), drop)
+  return entry.report
 }
 
 /**
@@ -32,29 +62,61 @@ export async function battleReport(id: string, lado?: string | null): Promise<Ba
  * phases and events) right after the page, and each of those downloaded and parsed the whole file again.
  * A few only: a big fight's report is tens of MB once parsed. Includes reads in progress.
  */
-const recent = new Map<string, { at: number; report: Promise<BattleReport | null> }>()
+const recent = new Map<string, { at: number; report: Promise<StoredBattleReport | null> }>()
 const RECENT_MAX = 4
 const RECENT_MS = 2 * 60_000
 
 async function readBattleReport(
   id: string,
-  lado: string | null | undefined,
-  data: { report_stored: boolean | null; sides: unknown },
-): Promise<BattleReport | null> {
-  if (data.report_stored) {
-    const sides = sidesOf(data.sides)
-    const file = sideFileId(id, sides, pickSide(sides, lado))
-    // a side's file not there (a rebuild in progress): the default side's, which names its side
-    const report =
-      (await readReportFile<BattleReport>(serviceClient(), 'battles', file)) ??
-      (file !== id ? await readReportFile<BattleReport>(serviceClient(), 'battles', id) : null)
-    if (report) return report
+  sides: BattleSide[],
+  side: BattleSide | null,
+  data: BattleReportRow,
+): Promise<StoredBattleReport | null> {
+  const asked = side?.key ?? null
+  // the battle's own file and the database column hold the default side's reading
+  const ofDefault = (report: BattleReport): StoredBattleReport => {
+    const read = sides[0]?.key ?? null
+    return { report, side: read, fallback: read !== asked }
   }
-  const { data: old } = await publicClient().from('battles').select('report').eq('id', id).maybeSingle()
-  return (old?.report as BattleReport | null) ?? null
+  if (data.report_stored) {
+    const file = sideFileId(id, sides, side)
+    const own = await readReportFile<BattleReport>(serviceClient(), 'battles', file)
+    if (own) return { report: own, side: asked, fallback: false }
+    // a side's file not there (a rebuild in progress): the default side's, which names its side
+    const first = file !== id ? await readReportFile<BattleReport>(serviceClient(), 'battles', id) : null
+    if (first) return ofDefault(first)
+  }
+  const old = must(await publicClient().from('battles').select('report').eq('id', id).maybeSingle(), 'Não foi possível ler o relatório')
+  const report = (old?.report as BattleReport | null) ?? null
+  return report ? ofDefault(report) : null
 }
 
-/** A session's report file, for a reader the database already let in (open session, or unlocked). */
-export async function sessionReportFile(id: string): Promise<BattleReport | null> {
-  return readReportFile<BattleReport>(serviceClient(), 'sessions', id)
+/**
+ * A session's report file, for a reader the database already let in (open session, or unlocked). By its
+ * version (the row's): kept parsed a short while, as a battle's, for the tabs its page fetches next.
+ */
+export function sessionReportFile(id: string, version: string): Promise<BattleReport | null> {
+  const key = `${id}|${version}`
+  const kept = recentSessions.get(key)
+  if (kept && Date.now() - kept.at < RECENT_MS) return kept.report
+  const entry = { at: Date.now(), report: readReportFile<BattleReport>(serviceClient(), 'sessions', id) }
+  recentSessions.set(key, entry)
+  for (const [k, v] of recentSessions) if (recentSessions.size > RECENT_SESSIONS || Date.now() - v.at >= RECENT_MS) recentSessions.delete(k)
+  const drop = () => {
+    if (recentSessions.get(key) === entry) recentSessions.delete(key)
+  }
+  entry.report.then((r) => r ?? drop(), drop)
+  return entry.report
+}
+const recentSessions = new Map<string, { at: number; report: Promise<BattleReport | null> }>()
+const RECENT_SESSIONS = 2
+
+/** A session's report row as the site checks it (service key: only after the reader was let in). */
+export async function sessionReportRow(
+  id: string,
+): Promise<{ report_stored: boolean | null; generated_at: string | null; analysis_version: string | null; error: string | null } | null> {
+  return must(
+    await serviceClient().from('reports').select('report_stored, generated_at, analysis_version, error').eq('session_id', id).maybeSingle(),
+    'Não foi possível ler o relatório da sessão',
+  )
 }

@@ -11,7 +11,7 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 | worker | `session_analysis` | each session analysis | `recordings`, `battles`, `linked`, `rejected`, `bad_files`, `downloads`, `downloadedBytes`, `cacheHits`, `files`, `lightened`, `events`, `overBudget`, `rss_mb`, `error` |
 | worker | `battle_rebuild` | each consolidated report | `sessions`, `recordings`, `copied` (copied the fight from the single session), read counters, `rss_mb`, `error` |
 | worker | `killboard` | each check against the official killboard | `verified`, `relevant`, `confirmed`, `checked`, `fame`, `final`; `ok=false` = game API down |
-| worker | `purge` | files older than 7 days removed | `files` |
+| worker | `housekeeping` | a pass of the housekeeping (once a minute) that did something or failed | counts: `unlisted` (battles off the list; `detail.unlisted` lists up to 50 ids), `purged` (files older than 7 days removed), `orphan_files` (files without a recording row removed), `refreshed`, `pruned`, `closed`; `ok=false` + `error` (`step: message`) when a step failed. Rows before 2026-12-10 used `purge` (`files`) |
 | worker | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu` (average vCPUs used), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |
 | worker | `snapshot` | every hour (took `ops_snapshots`) | `error` |
 | worker | `queue_error` | a whole queue failed | `ref` = queue, `error` |
@@ -25,7 +25,7 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 
 `version` holds the Railway deploy id (worker/site) or the app version.
 
-The app never sends recordings, chat or anything from the game through here: only its own state. Repeated errors are sent at most once every 10 min per PC. The database limits it to 30 rows per minute per account and 300 per minute for clients without login.
+The app never sends recordings, chat or anything from the game through here: only its own state. Repeated errors are sent at most once every 10 min per PC. The database limits it to 30 rows per minute per account and 300 per minute for clients without login (2000 an hour for all of those together, detail up to 1 KB); rows sent without login are kept 7 days.
 
 ### `ops_snapshots`: a picture of the system, every hour
 
@@ -118,7 +118,7 @@ The snapshot numbers `db_bytes` and `storage.bytes` against these limits tell ho
 | sign | where | what to do |
 |---|---|---|
 | `db_bytes` going over ~70% of the plan | `ops_snapshots` | upgrade Supabase or move the reports to storage |
-| `storage.bytes` growing even with `purge` running, or `purge_overdue` > 0 | snapshot / `ops_runs purge` | the 7-day cleanup stopped: look at `queue_error` for the `manutenção` queue |
+| `storage.bytes` growing even with the purge running, or `purge_overdue` > 0 | snapshot / `ops_runs housekeeping` | the 7-day cleanup stopped: look at `housekeeping` rows with `ok=false` (`error` names the step) |
 | `sessions_stale` high for hours, or `session_analysis` with `duration_ms` rising | snapshot / `ops_daily` | the worker can't keep up: more replicas on Railway |
 | worker `rss_mb` near 3000 | heartbeats / `max_rss_mb` | fight too big for the budget: lower `FULL_EVENTS` or give it more memory (`NODE_OPTIONS`) |
 | high `loop_lag_p99_ms` | heartbeats | CPU work blocking the queues |

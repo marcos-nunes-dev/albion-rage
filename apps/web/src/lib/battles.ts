@@ -3,6 +3,7 @@
 import { type GuildLine, MIN_LISTED_KILLS, type PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
 import { cache } from 'react'
+import { must } from './db'
 import { battleRefId } from './links'
 import { shared } from './memo'
 import { type BattleSide, sidesOf } from './sides'
@@ -106,11 +107,14 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   total: number
 }> {
   const page = Math.min(Math.max(0, requested), MAX_PAGE)
+  const term = searchTerm(q)
+  // the total of a filtered list is counted with it; unfiltered it is the same for everyone (listedTotal)
+  const filtered = !!term || min > 0
   // real fights (the worker decides): confirmed by the killboard, or still waiting for it
   let query = publicClient()
     .from('battles')
     // a search may name a player: their weapon replaces the map (weapons only then, it is the largest column)
-    .select(`id, cluster, start_at, end_at, summary, verified_at${searchTerm(q) ? ', weapons' : ''}`, { count: 'exact' })
+    .select(`id, cluster, start_at, end_at, summary, verified_at${term ? ', weapons' : ''}`, filtered ? { count: 'exact' } : undefined)
     .eq('listed', true)
     .gte('kills', MIN_LISTED_KILLS)
   if (sort === 'players') query = query.order('players', { ascending: false })
@@ -118,9 +122,8 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   if (sort === 'duration') query = query.order('duration_s', { ascending: false })
   query = query.order('start_at', { ascending: false }).range(page * size, page * size + size - 1)
   if (min > 0) query = query.gte('players', min)
-  const term = searchTerm(q)
   if (term) query = query.ilike('search', `%${term}%`)
-  const { data, error, count } = await query
+  const [{ data, error, count }, listed] = await Promise.all([query, filtered ? null : listedTotal()])
   if (error) throw new Error(`Não foi possível listar as batalhas: ${error.message}`)
   const rows = ((data ?? []) as unknown as BattleListRow[]).map((b): BattleRow => {
     const summary = summaryOf(b.summary)
@@ -134,9 +137,23 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
       weapon: weaponFor(b.weapons, summary.guilds, q),
     }
   })
-  const total = count ?? rows.length
+  const total = (filtered ? count : listed) ?? rows.length
   return { battles: rows, more: page < MAX_PAGE && (page + 1) * size < total, total }
 }
+
+/**
+ * How many battles are listed, unfiltered: the home and the list's first pages asked the database to count
+ * every listed battle on each visit. Shared for 30 s (a battle listed meanwhile shows up in the count late).
+ */
+const listedTotal = shared(30_000, async () => {
+  const { count, error } = await publicClient()
+    .from('battles')
+    .select('id', { count: 'exact', head: true })
+    .eq('listed', true)
+    .gte('kills', MIN_LISTED_KILLS)
+  if (error) throw new Error(`Não foi possível contar as batalhas: ${error.message}`)
+  return count ?? 0
+})
 
 /**
  * A battle's page data: its row, the killboard check, the report's state. Once per request (cache): the
@@ -146,15 +163,20 @@ export const battle = cache(async function battle(id: string): Promise<{
   battle: BattleRow
   check: BattleCheck
   report: { ready: boolean; error: string | null }
+  /** In the public list (listBattles' rule): the killboard's relevance and enough kills. */
+  listed: boolean
 } | null> {
   const db = publicClient()
-  const { data: b } = await db
-    .from('battles')
-    .select(
-      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification, sides',
-    )
-    .eq('id', id)
-    .maybeSingle()
+  const b = must(
+    await db
+      .from('battles')
+      .select(
+        'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification, sides',
+      )
+      .eq('id', id)
+      .maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!b) return null
   const v = (b.verification ?? {}) as { fame?: number; kills?: number }
   const check: BattleCheck = {
@@ -182,6 +204,7 @@ export const battle = cache(async function battle(id: string): Promise<{
     },
     check,
     report: { ready: !!b.has_report || !!b.report_stored, error: (b.report_error as string | null) ?? null },
+    listed: !!b.listed && summaryOf(b.summary).kills >= MIN_LISTED_KILLS,
   }
 })
 
@@ -222,7 +245,9 @@ export interface SiteStats {
 
 /** Totals over the public battles, summed by the database (battle_stats); the home reads them once a minute. */
 export const siteStats = async (): Promise<SiteStats> => statsRow(await readStats())
-const readStats = shared(60_000, async () => (await publicClient().rpc('battle_stats').maybeSingle()).data)
+const readStats = shared(60_000, async () =>
+  must(await publicClient().rpc('battle_stats').maybeSingle(), 'Não foi possível ler os totais das batalhas'),
+)
 
 function statsRow(data: unknown): SiteStats {
   const r = data as { battles: number; players: number; kills: number; seconds: number; last_at: string | null } | null
@@ -257,12 +282,15 @@ export async function resolveBattleId(ref: string): Promise<string | null> {
   const parsed = battleRefId(ref)
   if (!parsed) return null
   if ('full' in parsed) return parsed.full
-  const { data } = await publicClient()
-    .from('battles')
-    .select('id')
-    .gte('id', `${parsed.short}-0000-0000-0000-000000000000`)
-    .lte('id', `${parsed.short}-ffff-ffff-ffff-ffffffffffff`)
-    .order('start_at', { ascending: false })
-    .limit(1)
+  const data = must(
+    await publicClient()
+      .from('battles')
+      .select('id')
+      .gte('id', `${parsed.short}-0000-0000-0000-000000000000`)
+      .lte('id', `${parsed.short}-ffff-ffff-ffff-ffffffffffff`)
+      .order('start_at', { ascending: false })
+      .limit(1),
+    'Não foi possível procurar a batalha',
+  )
   return (data?.[0]?.id as string | undefined) ?? null
 }

@@ -26,30 +26,20 @@ export function echartsUrl(): string {
   return echartsAddress
 }
 
-export function reportResponse(
-  report: BattleReport,
-  links: { href: string; label: string }[] = [],
-  seal?: RenderOptions['seal'],
-  share?: RenderOptions['share'],
-  lang: Lang = 'pt',
-): Response {
-  return htmlResponse(reportHtml(report, links, seal, share, undefined, lang))
-}
-
 /** What a report in this language needs besides its texts: the game's English names. */
 export const languageOptions = (lang: Lang): Pick<RenderOptions, 'lang' | 'names'> =>
   lang === 'en' ? { lang, names: englishNames() } : { lang }
 
 /**
- * A report page. A session's report keeps everything inline: it runs in a sandboxed frame,
- * self-contained.
+ * A report page: everything inline (a protected session's report: its sandboxed frame can't fetch its
+ * tabs with the password cookie), or in `site` mode.
  */
 export function reportHtml(
   report: BattleReport,
   links: { href: string; label: string }[] = [],
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
-  /** The battle's page: the chart library from its own file, the two heaviest tabs fetched when opened. */
+  /** The site's pages: the chart library from its own file, the two heaviest tabs fetched when opened. */
   site?: { panelsUrl: string; notice?: string },
   lang: Lang = 'pt',
 ): string {
@@ -76,7 +66,14 @@ let htmlBytes = 0
  * missed the cache and downloaded, parsed and rendered the same report. They now wait for the one render.
  */
 const rendering = new Map<string, Promise<Buffer | null>>()
-export async function cachedHtml(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
+
+/** A page rendered but not to be kept (it is not what its key names, e.g. another side's reading). */
+export interface Unkept {
+  html: string
+  keep: false
+}
+
+export async function cachedHtml(key: string, render: () => Promise<string | Unkept | null>): Promise<Buffer | null> {
   const hit = htmlCache.get(key)
   if (hit != null) {
     htmlCache.delete(key)
@@ -91,13 +88,15 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
   return job
 }
 
-async function renderAndKeep(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
+async function renderAndKeep(key: string, render: () => Promise<string | Unkept | null>): Promise<Buffer | null> {
   const started = performance.now()
-  const html = await render()
-  if (html == null) return null
+  const out = await render()
+  if (out == null) return null
+  const html = typeof out === 'string' ? out : out.html
   const gz = gzipSync(html)
   reportCache.renders++
   void report('report_render', true, key.split('|')[1] ?? null, { bytes: html.length, gzip_bytes: gz.length }, performance.now() - started)
+  if (typeof out !== 'string') return gz
   htmlCache.set(key, gz)
   htmlBytes += gz.length
   for (const [k, v] of htmlCache) {
@@ -109,12 +108,17 @@ async function renderAndKeep(key: string, render: () => Promise<string | null>):
   return gz
 }
 
+/** The page of a report read: kept unless it is the default side's reading standing in for another side. */
+export const keepUnlessFallback = (read: { fallback: boolean }, html: string | null): string | Unkept | null =>
+  html != null && read.fallback ? { html, keep: false } : html
+
 /**
  * The report's isolation: its own inline script and styles, fonts, the game's icons; `self` for the
- * chart library's file and the tabs fetched when opened.
+ * chart library's file and the tabs fetched when opened (and the site's address by name: a sandboxed
+ * frame's origin is opaque).
  */
-const csp = (self: boolean) =>
-  `default-src 'none'; script-src 'unsafe-inline'${self ? " 'self'" : ''};${self ? " connect-src 'self';" : ''} style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`
+const csp = (self: boolean, origin = '') =>
+  `default-src 'none'; script-src 'unsafe-inline'${self ? ` 'self'${origin && ` ${origin}`}` : ''};${self ? ` connect-src 'self'${origin && ` ${origin}`};` : ''} style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://render.albiononline.com; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`
 
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -122,16 +126,22 @@ const HTML_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 }
 
-export function htmlResponse(html: string): Response {
-  return new Response(html, { headers: { ...HTML_HEADERS, 'Content-Security-Policy': csp(false) } })
-}
-
 /**
  * A cached report page (kept gzipped), inflated to send: Next compresses route responses itself and
  * ignores a Content-Encoding set here (it gzipped the gzip: seen 2026-12-02).
  */
-export function cachedHtmlResponse(gz: Buffer): Response {
-  return new Response(new Uint8Array(gunzipSync(gz)), { headers: { ...HTML_HEADERS, 'Content-Security-Policy': csp(true) } })
+export function cachedHtmlResponse(
+  gz: Buffer,
+  /** origin: the site's address, for a page shown in a sandboxed frame; cors: a tab such a page fetches. */
+  options: { origin?: string; cors?: boolean } = {},
+): Response {
+  return new Response(new Uint8Array(gunzipSync(gz)), {
+    headers: {
+      ...HTML_HEADERS,
+      'Content-Security-Policy': csp(true, options.origin),
+      ...(options.cors ? { 'Access-Control-Allow-Origin': '*' } : {}),
+    },
+  })
 }
 
 export const textResponse = (text: string, status: number) =>

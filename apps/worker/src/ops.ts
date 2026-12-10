@@ -35,13 +35,26 @@ export async function record(
 
 /** How long ops_runs keeps its rows; the hourly ops_snapshots keep the long view. */
 const OPS_RUNS_DAYS = 30
+/** Rows the apps sent without signing in (anyone with the public key can send them): kept a week. */
+const ANON_RUNS_DAYS = 7
 
-/** Deletes the ops_runs rows older than OPS_RUNS_DAYS (the table had no retention); how many went. */
+/**
+ * Deletes the ops_runs rows older than OPS_RUNS_DAYS (the table had no retention), and the apps'
+ * anonymous rows older than ANON_RUNS_DAYS; how many went.
+ */
 export async function pruneOpsRuns(db: SupabaseClient): Promise<number> {
   const before = new Date(Date.now() - OPS_RUNS_DAYS * 86_400_000).toISOString()
   const { count, error } = await db.from('ops_runs').delete({ count: 'exact' }).lt('at', before)
   if (error) throw new Error(error.message)
-  return count ?? 0
+  const anonBefore = new Date(Date.now() - ANON_RUNS_DAYS * 86_400_000).toISOString()
+  const { count: anon, error: anonError } = await db
+    .from('ops_runs')
+    .delete({ count: 'exact' })
+    .eq('service', 'app')
+    .is('user_id', null)
+    .lt('at', anonBefore)
+  if (anonError) throw new Error(anonError.message)
+  return (count ?? 0) + (anon ?? 0)
 }
 
 /**

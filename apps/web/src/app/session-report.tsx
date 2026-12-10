@@ -3,13 +3,14 @@
 
 import { Pill } from '../components/ui'
 import { i18n } from '../lib/i18n'
-import { sessionReport } from '../lib/supabase'
+import { sessionAccess } from '../lib/supabase'
 import { unlockSession } from './actions'
 import { ReportFrame } from './report-frame'
 
 export async function SessionReport({ id, back, error }: { id: string; back: string; error?: string }) {
-  const [state, { lang, t }] = await Promise.all([sessionReport(id), i18n()])
-  if (!state) {
+  // whether it can be shown, without reading the report (its frame reads it)
+  const [access, { lang, t }] = await Promise.all([sessionAccess(id), i18n()])
+  if (access.state === 'missing' || access.state === 'preparing') {
     return (
       <div className="empty">
         <h3>{t('Relatório em preparo')}</h3>
@@ -17,7 +18,7 @@ export async function SessionReport({ id, back, error }: { id: string; back: str
       </div>
     )
   }
-  if (state.locked) {
+  if (access.state === 'locked') {
     return (
       <section className="card lock">
         <div className="lock-icon" aria-hidden="true">

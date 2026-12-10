@@ -7,10 +7,11 @@ import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
-import { fillBattleLines, purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
+import { fillAllBattleLines } from './battles'
 import { loadComps } from './comps'
+import { housekeeping } from './housekeeping'
 import { verifyBattles } from './killboard'
-import { heartbeat, pruneOpsRuns, record, snapshot } from './ops'
+import { heartbeat, record, snapshot } from './ops'
 
 const POLL_MS = 15_000
 
@@ -92,33 +93,10 @@ async function main() {
       'manutenção',
       HOUSEKEEPING_MS,
       async () => {
-        // a failed read unlists nothing and does not hold back the rest of the housekeeping
-        const orphans = await unlistOrphans(db).catch((e: Error) => {
-          console.error(`órfãs: ${e.message}`)
-          return 0
-        })
-        if (orphans) console.log(`${orphans} batalha(s) sem sessão fora da lista`)
-        const purged = await purgeRecordings(db)
-        if (purged) {
-          console.log(`${purged} gravação(ões) com mais de 7 dias removida(s) do armazenamento`)
-          await record(db, { kind: 'purge', ok: true, detail: { files: purged } })
-        }
-        const refreshed = await refreshAfterDeletes(db)
-        if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
-        const filled = await fillBattleLines(db).catch((e: Error) => {
-          console.error(`linhas das batalhas: ${e.message}`)
-          return 0
-        })
-        if (filled) console.log(`${filled} batalha(s) com a própria linha e as armas preenchidas`)
-        const pruned = await pruneOpsRuns(db).catch((e: Error) => {
-          console.error(`ops_runs antigos: ${e.message}`)
-          return 0
-        })
-        if (pruned) console.log(`${pruned} registro(s) de operação com mais de 30 dias apagado(s)`)
-        // sessions left open (caller crashed or forgot) close after 12 h quiet
-        const { data: closed, error: closeError } = await db.rpc('close_stale_sessions')
-        if (closeError) console.error(`sessões esquecidas: ${closeError.message}`)
-        if (closed) console.log(`${closed} sessão(ões) esquecida(s) encerrada(s)`)
+        // every step runs even when another fails; the pass is one ops_runs row (housekeeping.ts)
+        const { counts, errors } = await housekeeping(db)
+        for (const [step, error] of Object.entries(errors)) console.error(`manutenção (${step}): ${error}`)
+        if (Object.keys(counts).length) console.log(`manutenção: ${JSON.stringify(counts)}`)
       },
     ],
     // observability (ops.ts, docs/observability.md): how the process is doing, and the system's picture
@@ -133,6 +111,11 @@ async function main() {
       await record(db, { kind: 'queue_error', ref: name, ok: false, detail: { error: (error as Error).message } })
     }
   }
+  // battles built before their own line was kept: filled once, at start (fillAllBattleLines)
+  await pass('linhas das batalhas', async () => {
+    const filled = await fillAllBattleLines(db)
+    if (filled) console.log(`${filled} batalha(s) com a própria linha e as armas preenchidas`)
+  })
   if (once) {
     for (const [name, , run] of queues) await pass(name, run)
     return

@@ -2,11 +2,40 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
-import { effectiveHeal } from './util'
-import type { Entity, Player, World } from './world'
+import { consumableUse, effectiveHeal, loadoutRoot } from './util'
+import type { Cast, Entity, Player, World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
 const KILL_MATCH_MS = 3000
+/** CC hits of one skill on one target this close together are one use (the skill and its effect). */
+const CC_SAME_USE_MS = 1000
+
+/**
+ * The CC seconds a skill's hit put on an opponent, counted once per use: the data lists every variant of a
+ * skill's CC (a root of 2.56 s and of 5.11 s) and a skill's CC again under its effect, and both arrive as hits.
+ * Summed, a Heavy Mace read 197 s of CC in a 2:28 fight (2026-12-10). The longest one counts, once per use of
+ * the skill on that target (hits within CC_SAME_USE_MS); a later hit only adds what it holds longer. Feed the
+ * hits in time order; one counter per pass.
+ */
+export function ccHolds(gd: GameData): (c: Cast, caster: Player) => { type: string; seconds: number } | null {
+  const holds = new Map<string, { t: number; seconds: number }>()
+  return (c, caster) => {
+    const name = c.spellInfo?.name
+    const cc = name ? gd.spellEffects(name).cc : []
+    if (!name || !cc.length) return null
+    const [type, seconds] = cc.reduce((a, b) => (b[1] > a[1] ? b : a))
+    const key = `${caster.name}|${c.targetObject}|${loadoutRoot(gd, caster, name)}`
+    const before = holds.get(key)
+    if (before && c.t - before.t <= CC_SAME_USE_MS) {
+      if (seconds <= before.seconds) return null
+      const more = seconds - before.seconds
+      before.seconds = seconds
+      return { type, seconds: more }
+    }
+    holds.set(key, { t: c.t, seconds })
+    return { type, seconds }
+  }
+}
 
 export interface PlayerMetrics {
   damageToPlayers: number
@@ -135,6 +164,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     }
   }
 
+  const ccHold = ccHolds(gd)
   for (const c of world.casts) {
     at = slot(c.t)
     const caster = asPlayer(c.casterEntity)
@@ -142,18 +172,20 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     if (c.kind === 'spell' && (c.seq == null || c.seq > 0)) {
       const m = get(caster)
       m.spells[c.spellInfo.name] = (m.spells[c.spellInfo.name] ?? 0) + 1
-      if (c.spellInfo.name.startsWith('POTION_')) m.potions++
-      if (c.spellInfo.name.startsWith('FOOD_') || c.spellInfo.name.startsWith('MEAL_')) m.foods++
+      const use = consumableUse(c.spellInfo.name)
+      if (use === 'potion') m.potions++
+      if (use === 'food') m.foods++
     }
     if (c.kind === 'hit' && opponents(caster, c.targetEntity)) {
       const effects = gd.spellEffects(c.spellInfo.name)
       const m = get(caster)
-      for (const [type, seconds] of effects.cc) {
-        m.ccSeconds[type] = (m.ccSeconds[type] ?? 0) + seconds
-        m.ccTotalSeconds += seconds
+      const held = ccHold(c, caster)
+      if (held) {
+        m.ccSeconds[held.type] = (m.ccSeconds[held.type] ?? 0) + held.seconds
+        m.ccTotalSeconds += held.seconds
       }
       const target = asPlayer(c.targetEntity)
-      if (target) for (const [, seconds] of effects.cc) get(target).ccReceivedSeconds += seconds
+      if (target && held) get(target).ccReceivedSeconds += held.seconds
       if (effects.pierce.length) {
         m.pierceApplications++
         m.pierceSeconds += Math.max(...effects.pierce.map((x) => x[2]))

@@ -38,7 +38,9 @@ export function dropReach(
   gd: GameData,
   coverageMs: number,
 ): Reach {
-  const spell = dropSpells(p, role, gd).prefixes[0] ?? null
+  // the player's own skill (a comp's generic name like SHAPESHIFT has no range)
+  const own = dropSpells(p, role, gd)
+  const spell = own.names[0] ?? own.prefixes[0] ?? null
   const skill = spell ? (gd.spellReach(spell)?.range ?? 0) : 0
   const area = spell ? (gd.spellArea(spell) ?? 0) : 0
   const walk = BASE_SPEED_MPS * seconds

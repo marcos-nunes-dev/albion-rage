@@ -69,7 +69,12 @@ const SELF_CAST_MIN_MATCHES = 3
 const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'cooldown', 'join', 'cluster', 'gameServer', 'signal'])
 
 export function mergeSegments(segments: RecordingSegment[]): Battle[] {
-  return groupInstances(segments.filter((s) => s.meta.clock.offset != null)).map(mergeInstance)
+  return segmentInstances(segments).map(mergeInstance)
+}
+
+/** The segments of each map instance, as mergeSegments groups them (one list per battle, same order). */
+export function segmentInstances(segments: RecordingSegment[]): RecordingSegment[][] {
+  return groupInstances(segments.filter((s) => s.meta.clock.offset != null))
 }
 
 function groupInstances(segments: RecordingSegment[]): RecordingSegment[][] {

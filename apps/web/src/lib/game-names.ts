@@ -9,15 +9,12 @@ const NAMES = join(process.cwd(), 'node_modules', '@ang', 'game-data', 'names')
 
 let english: { spells: Record<string, string>; items: Record<string, string> } | null = null
 
-const read = (file: string): Record<string, string> => {
-  try {
-    return JSON.parse(readFileSync(join(NAMES, file), 'utf8'))
-  } catch {
-    return {}
-  }
-}
+const read = (file: string): Record<string, string> => JSON.parse(readFileSync(join(NAMES, file), 'utf8'))
 
-/** English spell and item names (empty maps when the files are missing: names stay as stored). */
+/**
+ * English spell and item names. The files ship with the site: missing or broken is a broken deploy, so
+ * it throws (and is tried again on the next report) instead of quietly keeping Portuguese names for good.
+ */
 export function englishNames(): { spells: Record<string, string>; items: Record<string, string> } {
   english ??= { spells: read('spells.en-US.json'), items: read('items.en-US.json') }
   return english
