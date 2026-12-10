@@ -38,7 +38,7 @@ import {
   type FightSpan,
   type Pressure,
 } from './totals'
-import { type PlayerRole, playerRole, UNSEEN_WEAPON, type WeaponRole, weaponRole } from './weapon-roles'
+import { type PlayerRole, playerRole, UNSEEN_WEAPON, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
 /**
