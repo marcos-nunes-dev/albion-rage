@@ -22,6 +22,7 @@ import {
   SEEN_PARTIAL,
   SEEN_WELL,
   scoreOf,
+  sideNamesOf,
   UNDERCOUNT_ALLIES,
   WEAPON_ROLES,
 } from '@ang/analysis'
@@ -301,6 +302,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
       coverage: coverageOf(b),
       // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
       pressure: pressureOf(b),
+      // each side's name (analysis side-names.ts): the header's for the whole fight; a stretch is recounted
+      sideNames: sideNamesOf(b),
       // who recorded is never published (a list of the tool's users): how many of ours sent their whole
       // recording (a light copy sees no one, the other side's see us from there), and our recorders' guilds
       recorderCount: recordersOf(b),

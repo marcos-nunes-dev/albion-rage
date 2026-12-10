@@ -7,7 +7,18 @@
 // (their data is behind a password); deleted ones too; and so do sessions whose recordings are not in the
 // fight the most accounts recorded (corroboration.ts).
 
-import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
+import {
+  ANALYSIS_VERSION,
+  alliancesOf,
+  analyzeBattles,
+  type BattleReport,
+  type CallerSetup,
+  type Comp,
+  type DefenseCallerSetup,
+  NO_GUILD,
+  type PlayerReport,
+  sideNameOf,
+} from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -77,7 +88,7 @@ export interface BattleSide {
   players: string[]
 }
 
-type Tagged = { name: string; guild: string; alliance: string }
+type Tagged = { name: string; guild: string; alliance: string; metrics?: Partial<PlayerReport['metrics']> }
 /** Sessions of one side; `players`: its players as a reading of all the recordings had them (a merged side). */
 type Group = { items: LinkedSession[]; side: Set<string>; players?: Tagged[] }
 
@@ -93,18 +104,16 @@ function friendlyOf(items: LinkedSession[]): Tagged[] {
 }
 
 /**
- * A side's name: the alliance (else guild) most of its players are in, and the second one when it is a
- * real part of the side too ("CURE + TIMBA"). "Sem guilda" when nobody has one.
+ * A side's name: the report header's (analysis side-names.ts sideNameOf: the alliances that fought, a third
+ * party passing by left out, else the biggest group's guilds), its first two ("CURE + TIMBA"). "Sem guilda"
+ * when nobody has one.
  */
 export function sideLabel(players: Tagged[]): string {
-  const counts = new Map<string, number>()
-  for (const p of players) {
-    const tag = p.alliance || p.guild
-    if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-  }
-  const [first, second] = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  if (!first) return 'Sem guilda'
-  return second && second[1] * 3 >= first[1] ? `${first[0]} + ${second[0]}` : first[0]
+  const alliances = alliancesOf(
+    players.map((p) => ({ alliance: p.alliance, guild: p.guild, metrics: (p.metrics ?? {}) as PlayerReport['metrics'] })),
+  )
+  const words = sideNameOf(alliances).filter((w) => w && w !== NO_GUILD)
+  return words.length ? words.slice(0, 2).join(' + ') : 'Sem guilda'
 }
 
 /** Two sides never share a name (two sides without guild: "Sem guilda" and "Sem guilda (2)"). */

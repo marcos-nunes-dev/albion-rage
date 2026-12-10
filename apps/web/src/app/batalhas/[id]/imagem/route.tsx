@@ -122,8 +122,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))
   const read = FROM_REPORT(playerName ? 'player' : tab) ? await summaryOf(id, side?.key ?? null, b) : null
   const og = read?.og ?? null
-  const row = b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }
-  const s = row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as PublicBattleSummary)
+  const row = b as {
+    cluster: string | null
+    start_at: string
+    summary: (PublicBattleSummary & { sideNames?: { ours: string[]; theirs: string[] } }) | null
+    verified_at: string | null
+  }
+  const s =
+    row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as NonNullable<typeof row.summary>)
   const players = og?.players ?? []
   const player = playerName ? players.find((p) => p.name.toLowerCase() === playerName.toLowerCase()) : undefined
 
@@ -152,7 +158,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} />
 
-  const title = versusOf(s.guilds) ?? t('Batalha')
+  const title = versusOf(s.guilds, s.sideNames) ?? t('Batalha')
   const facts = [
     side && og ? t('Visão de {side}', { side: side.label }) : null,
     zoneLabel(row.cluster, lang),

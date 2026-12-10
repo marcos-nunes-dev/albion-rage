@@ -17,8 +17,17 @@ export const AREAS = Object.fromEntries(REPORT_TABS.flatMap((t) => (t.slug ? [[t
 export type Area = { tab: AreaSlug | null; player: string | null }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-/** "STEELBOUND × FINAL ASCENT": the two biggest guilds; null when none is known. */
-export function versusOf(guilds: readonly { name: string }[] | null | undefined): string | null {
+/**
+ * "STEELBOUND × FINAL ASCENT": each side's name as the battle's report names it (analysis side-names.ts,
+ * kept on the list's line by the worker); a line from before it, the two guilds the list puts first. Null
+ * when none is known.
+ */
+export function versusOf(
+  guilds: readonly { name: string }[] | null | undefined,
+  sideNames?: { ours?: readonly string[]; theirs?: readonly string[] } | null,
+): string | null {
+  const sides = [sideNames?.ours?.[0], sideNames?.theirs?.[0]].filter((x): x is string => !!x)
+  if (sides.length) return sides.join(' × ')
   const names = (guilds ?? []).slice(0, 2).map((g) => g.name)
   return names.length ? names.join(' × ') : null
 }
