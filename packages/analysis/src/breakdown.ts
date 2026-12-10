@@ -1395,6 +1395,12 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   ].filter(Boolean)
   if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
   if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
+  // little fighting time (came late, fell early): the numbers have little behind them, and no comparisons
+  if (b.activeS < PEER_MIN_ACTIVE_S)
+    notes.unshift({
+      tone: 'info',
+      text: `Esteve na luta só ${b.activeS} s: pouco tempo para os números dizerem muito, e sem comparação com os outros.`,
+    })
   if (b.seenShare >= BARELY_SEEN && b.seenShare < WELL_SEEN)
     notes.unshift({
       tone: 'info',

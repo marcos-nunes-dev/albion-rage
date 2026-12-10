@@ -368,6 +368,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
       `${METRIC[m[1] as string]} per minute in the fight: ${ordinal(m[2] as string)} of ${m[3]} with ${m[4] === 'a mesma arma' ? 'the same weapon' : tr(m[4] as string)}.`,
   ],
   [
+    /^Esteve na luta só (\d+) s: pouco tempo para os números dizerem muito, e sem comparação com os outros\.$/,
+    'In the fight for only $1 s: too little time for the numbers to say much, and no comparison with the others.',
+  ],
+  [
     /^Visto em (\d+)% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real\.$/,
     'Seen in $1% of the fight: what they did far from the recorders does not show, so damage, healing and hits may be below the real ones.',
   ],

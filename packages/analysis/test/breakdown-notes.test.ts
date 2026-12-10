@@ -156,3 +156,12 @@ describe('what a caller asks', () => {
     expect(all.c.rank?.weapon).toBeUndefined()
   })
 })
+
+describe('little fighting time', () => {
+  it('is said, and the player is not compared', () => {
+    const all = { me: bd({ activeS: 40, active: [[0, 40]] }), a: bd(), b: bd(), c: bd() }
+    finishBreakdowns(all, peers())
+    expect(all.me.notes[0]?.text).toContain('Esteve na luta só 40 s')
+    expect(all.me.rank).toBeNull()
+  })
+})
