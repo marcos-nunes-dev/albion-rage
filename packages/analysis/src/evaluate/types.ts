@@ -12,6 +12,7 @@ import type { Player } from '../world'
 /**
  * dead: died and not back yet. mounted: still riding in. support: a support weapon that was cleansing or
  * shielding allies in the drop instead. unseenHit: used, aimed where no recorder could see the hits.
+ * unplaced: did not use it, ready, but nobody saw where they were (in reach or not): not graded.
  */
 export type AttackStatus =
   | 'ok'
@@ -19,6 +20,7 @@ export type AttackStatus =
   | 'early'
   | 'missed'
   | 'notUsed'
+  | 'unplaced'
   | 'cooldown'
   | 'maybeCooldown'
   | 'down'
@@ -53,6 +55,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'mounted',
   'support',
   'unseenHit',
+  'unplaced',
   'cooldown',
   'maybeCooldown',
   'far',

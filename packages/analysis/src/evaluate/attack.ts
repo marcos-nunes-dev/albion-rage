@@ -188,7 +188,9 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
         away == null
           ? unknownDistance('drop', dropPoints)
           : `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
-      results.push({ ...emptyResult(p, role, status, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown), ...placed })
+      // nobody saw where they were: maybe in reach, maybe not. Said, never counted against them
+      const final: AttackStatus = status === 'notUsed' && away == null ? 'unplaced' : status
+      results.push({ ...emptyResult(p, role, final, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown), ...placed })
       continue
     }
     results.push({
@@ -866,16 +868,17 @@ const AUTO_ROLE = 'auto:'
 /**
  * An ally outside the comp who carries a damage or front-line weapon is still expected to drop with
  * their E (healers and supports are not): judged like the comp's roles, labeled as outside it. An ally
- * whose weapon no recorder saw is judged the same way, labeled as such (the automatic comp maps every
- * weapon: there, nobody else is outside it).
+ * whose weapon no recorder saw is never judged (the user's decision, 2026-12-10: an unseen weapon is no
+ * damage dealer by default, UNSEEN_WEAPON stays out of everything). The automatic comp maps every weapon.
  */
 function autoAttackRole(p: Player): AttackRole | null {
   const base = p.equipment[0]?.base
+  if (!base) return null
   const kind = weaponRole(base)
   if (kind !== 'Dano' && kind !== 'Tanque / engage') return null
   return {
-    id: `${AUTO_ROLE}${base ? kind : 'unseen'}`,
-    label: base ? `${kind} (fora da comp)` : 'Arma não vista',
+    id: `${AUTO_ROLE}${kind}`,
+    label: `${kind} (fora da comp)`,
     color: '#8a8f99',
     match: { weapons: [], items: [], spells: [] },
     drop: { slots: ['E'], spells: [], any: false },

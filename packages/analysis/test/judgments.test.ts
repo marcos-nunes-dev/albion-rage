@@ -225,7 +225,7 @@ describe('nobody is blamed for a drop they could not be in', () => {
     const a = judge(w, opening())
     expect(statusOf(a, 'Player1')).toBe('dead')
     expect(a.results.find((r) => r.player.name === 'Player1')?.issues[0]).toBe('estava morto (morreu 15s antes)')
-    expect(statusOf(a, 'Player2')).toBe('notUsed')
+    expect(statusOf(a, 'Player2')).toBe('unplaced') // judged again (no position seen: not graded)
   })
 
   it('the respawn\'s own casts are no "back in the fight"', () => {
@@ -296,6 +296,28 @@ describe('nobody is blamed for a drop they could not be in', () => {
       spellsByPlayer: new Map([['Player3', [spellCast(rider, 15_000, 4)]]]),
     })
     expect(statusOf(judge(w2, opening()), 'Player3')).not.toBe('mounted')
+  })
+
+  it('did not use it, but nobody saw where they were: "unplaced", out of the grade; in reach: "did not use"', () => {
+    // 2026-12-10: 34 of 54 "Não usou" in a fight were players whose position no recorder saw
+    const rec = { ...player('Rec4', true, null), recorder: 0 }
+    const unseen = player('Player16', true, 'burst', [-1, -1, 3], 'B')
+    const near = player('Player17', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, rec, unseen, near], {
+      positions: new Map([
+        ['Rec4', [{ t: DROP, position: [0, 0] }]],
+        ['Player17', [{ t: DROP, position: [3, 0] }]],
+      ]),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player16')).toBe('unplaced')
+    expect(statusOf(a, 'Player17')).toBe('notUsed')
+    expect(a.graded).toBe(1)
+  })
+
+  it("a weapon no recorder saw is never judged in a drop (the user's decision)", () => {
+    const blind = { ...player('Player18', true, null), equipment: [] }
+    expect(statusOf(judge(world([tank, pierce, blind]), opening()), 'Player18')).toBeUndefined()
   })
 
   it('mounted long ago and out of every view since: "not seen", never "riding in"', () => {
@@ -378,7 +400,7 @@ describe('what is a use of the E', () => {
     expect(isOwnDropCast(gd.spell(5), drop, gd)).toBe(false)
     expect(isOwnDropCast(gd.spell(6), drop, gd)).toBe(true)
     expect(isOwnDropCast(gd.spell(7), drop, gd)).toBe(true)
-    expect(statusOf(judge(w, opening()), 'Player8')).toBe('notUsed')
+    expect(statusOf(judge(w, opening()), 'Player8')).toBe('unplaced') // did not use it (no position seen: not graded)
   })
 
   it('the free return to human form is no use of a transform E (the comp names SHAPESHIFT)', () => {

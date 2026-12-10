@@ -14,6 +14,7 @@ export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone:
   early: { label: 'Fora de ordem', tone: 'warn', severity: 3 },
   missed: { label: 'Usou e errou', tone: 'bad', severity: 4 },
   notUsed: { label: 'Não usou', tone: 'bad', severity: 5 },
+  unplaced: { label: 'Não usou (posição não vista)', tone: 'neutral', severity: 1 },
   cooldown: { label: 'Em recarga', tone: 'neutral', severity: 1 },
   maybeCooldown: { label: 'Talvez em recarga', tone: 'neutral', severity: 1 },
   down: { label: 'Derrubado', tone: 'neutral', severity: 1 },
