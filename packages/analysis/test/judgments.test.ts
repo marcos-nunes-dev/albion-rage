@@ -16,6 +16,7 @@ import {
   covered,
   type Engagement,
   evaluateEngagement,
+  isDropSpell,
   isOwnDropCast,
   type MajorAction,
   MOB_KILLER,
@@ -48,6 +49,11 @@ const SPELLS: Record<number, [string, number, string]> = {
   19: ['HELL_ARROW_DAMAGE', 0, ''],
   20: ['TIME_FREEZE', 25, ''],
   21: ['CLEANSE_EFFECT', 0, ''],
+  22: ['SHAPESHIFT_HUMAN', 0, ''],
+  23: ['SHAPESHIFT_ROCK_ELEMENTAL', 25, ''],
+  24: ['SPAWN_BUFFIMMUNITY_ONDEATH', 0, ''],
+  25: ['HIDEOUT_EXIT_ON_RESPAWN', 0, ''],
+  26: ['SHAPESHIFT_WEREWOLF_TO_HUMAN', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -222,6 +228,18 @@ describe('nobody is blamed for a drop they could not be in', () => {
     expect(statusOf(a, 'Player2')).toBe('notUsed')
   })
 
+  it('the respawn\'s own casts are no "back in the fight"', () => {
+    // 2026-12-10: SPAWN_BUFFIMMUNITY_ONDEATH and HIDEOUT_EXIT_ON_RESPAWN (seq 0) right after a respawn read as back
+    const dead = player('Player14', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, dead], {
+      marks: [{ t: 5000, type: 'death', victim: { kind: 'player', player: dead }, victimName: dead.name, by: null, byName: 'Foe1' }],
+      spellsByPlayer: new Map([
+        ['Player14', [spellCast(dead, 19_500, 25, 0), spellCast(dead, 19_500, 24, 0), spellCast(dead, 19_600, 24)]],
+      ]),
+    } as Partial<World>)
+    expect(statusOf(judge(w, opening()), 'Player14')).toBe('dead')
+  })
+
   it('a recorder sees itself only while recording', () => {
     const segment: RecordingSegment = {
       meta: {
@@ -278,6 +296,14 @@ describe('nobody is blamed for a drop they could not be in', () => {
       spellsByPlayer: new Map([['Player3', [spellCast(rider, 15_000, 4)]]]),
     })
     expect(statusOf(judge(w2, opening()), 'Player3')).not.toBe('mounted')
+  })
+
+  it('mounted long ago and out of every view since: "not seen", never "riding in"', () => {
+    // 2026-12-10: "Montado (chegando na luta)" in four drops for a player no recorder saw
+    // seen around the fight (12 s), not at the drop (20 s)
+    const rider = { ...player('Player15', true, 'burst', [-1, -1, 3], 'B'), seen: [0, 1000, 12_000] }
+    const w = world([tank, pierce, rider], { mounts: new Map([['Player15', [{ t: 1000, mounted: true }]]]) })
+    expect(statusOf(judge(w, opening()), 'Player15')).toBe('uncovered')
   })
 
   it('a support weapon cleansing allies in the drop is doing its job', () => {
@@ -353,6 +379,15 @@ describe('what is a use of the E', () => {
     expect(isOwnDropCast(gd.spell(6), drop, gd)).toBe(true)
     expect(isOwnDropCast(gd.spell(7), drop, gd)).toBe(true)
     expect(statusOf(judge(w, opening()), 'Player8')).toBe('notUsed')
+  })
+
+  it('the free return to human form is no use of a transform E (the comp names SHAPESHIFT)', () => {
+    const drop = { indices: new Set<number>(), prefixes: ['SHAPESHIFT', 'ROCK_ELEMENTAL_SPLITTING_EARTH'], names: [], any: false }
+    expect(isOwnDropCast(gd.spell(22), drop, gd)).toBe(false)
+    expect(isOwnDropCast(gd.spell(26), drop, gd)).toBe(false)
+    expect(isDropSpell(gd.spell(22), drop)).toBe(false)
+    expect(isOwnDropCast(gd.spell(23), drop, gd)).toBe(true)
+    expect(isDropSpell(gd.spell(23), drop)).toBe(true)
   })
 
   it("the bow's W (Burning Arrows) is not its E, though the game's tree links them", () => {

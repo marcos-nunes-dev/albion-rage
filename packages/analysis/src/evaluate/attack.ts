@@ -12,7 +12,18 @@ import { dropReach, type Reach } from '../reach'
 import { areaCenter, between, damages, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
-import { armedAt, type Cast, dropSpells, isDropSpell, isOwnDropCast, type Player, parentCasts, positionAt, type World } from '../world'
+import {
+  armedAt,
+  type Cast,
+  dropSpells,
+  isDropSpell,
+  isOwnDropCast,
+  type Player,
+  parentCasts,
+  positionAt,
+  RESPAWN_CAST,
+  type World,
+} from '../world'
 import { fmtMs, whyAbsent } from './common'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
 import {
@@ -736,8 +747,10 @@ const DROP_JOIN_SECONDS = 3
 const COMBO_BEFORE_MS = 4000
 /** …to this long after its last one. */
 const COMBO_AFTER_MS = 3000
-/** Casts that are not part of a combo: mounting, respawn, passives, auto attacks, stacks and late effects of a skill. */
-const NOT_COMBO = /^(AUTO_ATTACK|PASSIVE_|MOUNT|DISMOUNT|T\d_MOUNT|HIDEOUT|SPAWN_)|MOUNTED$|_STACKS?$|_EFFECT\d*$|_BUFF$/
+/** Casts that are not part of a combo: mounting, respawn (RESPAWN_CAST), passives, auto attacks, stacks and late effects of a skill. */
+const NOT_COMBO = new RegExp(
+  `${RESPAWN_CAST.source}|^(AUTO_ATTACK|PASSIVE_|MOUNT|DISMOUNT|T\\d_MOUNT)|MOUNTED$|_STACKS?$|_EFFECT\\d*$|_BUFF$`,
+)
 
 /**
  * Every skill each player of the drop used around it, in time order: what they did before and after

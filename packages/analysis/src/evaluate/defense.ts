@@ -14,7 +14,7 @@ import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
 import { armedAt, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
-import { fmtMs, whyAbsent } from './common'
+import { deadIssue, fmtMs, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
@@ -102,6 +102,12 @@ export function evaluateDefense(
       // CC there was nothing to clean
       if (role.answersCc && ccAt == null) continue
       const anchor = role.answersCc ? (ccAt as number) : start
+      // dead at the engage: dead in every job they hold (a cleanse cast before dying is no reaction to it)
+      const dead = deadIssue(world, p, anchor)
+      if (dead) {
+        results.push({ player: fighter, role, status: 'dead', castT: null, offsetMs: null, spell: null, issues: [dead], cooldown: null })
+        continue
+      }
       const drop = dropSpells(p, role, gd)
       // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
       // from those the engage struck, never as help for the others

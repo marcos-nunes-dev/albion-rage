@@ -275,6 +275,36 @@ describe('defenders far from the engage', () => {
     ])
   })
 
+  it('dead before the engage: dead in every job, not "reacted before the engage" with a cast from before dying', () => {
+    // 2026-12-10: a healer dead 5 s before, "Morto" as Hallowfall and "Antes do engage" for the cowl's cleanse
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const dead = { ...player('dead', true, 6), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
+    const w = world({
+      enemies,
+      allies: [a1, dead],
+      casts: [...drop(10_000), [dead, 6000, 6]],
+      deaths: [[dead, 6200]],
+      hits: [[e1, a1, 10_500, 1]],
+    })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('dead', [{ t: 6000, position: [5, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    expect(ev?.defense?.results.find((r) => r.player.name === 'dead')?.status).toBe('dead')
+  })
+
   it('an engage that put no one in danger (health seen, nobody under half): holding the defensive was right', () => {
     const role = parseComp({
       attack: { anchorRole: 'x', roles: [] },

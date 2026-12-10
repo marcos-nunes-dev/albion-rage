@@ -16,6 +16,12 @@ const ABSENCE_ISSUE = {
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
 
+/** Dead at t and not back yet: out of the fight in every job they hold (checked before anything they did). */
+export function deadIssue(world: World, p: Player, t: number): string | null {
+  const died = deadAt(world, p, t)
+  return died == null ? null : `estava morto (morreu ${Math.round((t - died) / 1000)}s antes)`
+}
+
 /**
  * Why a player of the role has no action: knocked down, out of every recorder's view, skill on
  * cooldown, or they simply did not use it (with whether the skill was ready, when we can tell).
@@ -33,15 +39,19 @@ export function whyAbsent(
   issue: string
 } {
   // died and not back (no new character of theirs, nothing cast since): out of the fight
-  const died = deadAt(world, p, t)
-  if (died != null) return { status: 'dead', cooldown: null, issue: `estava morto (morreu ${Math.round((t - died) / 1000)}s antes)` }
+  const dead = deadIssue(world, p, t)
+  if (dead) return { status: 'dead', cooldown: null, issue: dead }
   const down = world.marks.some(
     (m) =>
       m.type === 'knockdown' && m.victim?.kind === 'player' && m.victim.player.name === p.name && m.t <= t && t - m.t <= DOWN_WINDOW_MS,
   )
   if (down) return { status: 'down', cooldown: null, issue: ABSENCE_ISSUE.down }
-  // still on the mount: riding in, no skill to cast yet
-  if (mountedAt(world, p.name, t)) return { status: 'mounted', cooldown: null, issue: ABSENCE_ISSUE.mounted }
+  // still on the mount: riding in, no skill to cast yet. Only while a recorder sees them: out of view, the last
+  // mount seen is stale (they may have dismounted long ago), and all we know is that nobody saw them.
+  if (mountedAt(world, p.name, t))
+    return covered(world, p, t, coverage)
+      ? { status: 'mounted', cooldown: null, issue: ABSENCE_ISSUE.mounted }
+      : { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.uncovered }
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(world, p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
