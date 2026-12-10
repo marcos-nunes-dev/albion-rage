@@ -1337,9 +1337,10 @@ export const CLIENT_JS = String.raw`
         // a context line (no winner) still shows how the two sides split it, faded
         const bars = !both || (!va && !vb) ? '<span class="vb vb-zero"></span>'
           : '<span class="vb vb-ours' + (m.better === 'none' ? ' vb-muted' : '') + '" style="--w:' + ((va || 0) / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs' + (m.better === 'none' ? ' vb-muted' : '') + '" style="--w:' + ((vb || 0) / total * 100).toFixed(1) + '%"></span>';
-        // each row's own players (not for what is known per side only: purges, cleanses)
-        const btn = m.kind === 'side' ? '' : lazyCardBtn('duel|' + battle.id + '|' + role + '|' + m.label,
-          () => rowCard(battle, DUEL_ROLE_NAME[role], m, a, b, va, vb, totA, totB, allA, allB), L('Ver os jogadores nesta métrica'));
+        // each row's own players; purges and cleanses are the whole side's: who on each side made them
+        const btn = m.kind === 'side' ? sideCardBtn(battle, range, m)
+          : lazyCardBtn('duel|' + battle.id + '|' + role + '|' + m.label,
+            () => rowCard(battle, DUEL_ROLE_NAME[role], m, a, b, va, vb, totA, totB, allA, allB), L('Ver os jogadores nesta métrica'));
         return '<tr class="win-' + win + '"><th scope="row"><span class="with-card"><span class="has-tip" data-tip="' + h(m.tip) + '">' + h(m.label) + '</span>' + (m.unit ? '<span class="duel-unit">' + h(m.unit) + '</span>' : '') + btn + '</span></th><td class="num v-ours">' + duelFmt(m, va) + '</td><td class="vs-bar">' + bars + '</td><td class="num v-theirs">' + duelFmt(m, vb) + '</td></tr>';
       }).join('');
       // the verdict: the role's main number
@@ -1665,6 +1666,21 @@ export const CLIENT_JS = String.raw`
     return out;
   }
 
+  /** Who made a side's effective purges or cleanses, on each side ('purge' | 'cleanse'). */
+  function cleansCard(battle, done, what) {
+    const purge = what === 'purge';
+    return cardBtn(richCard(purge ? L('Purges efetivos') : L('Limpezas efetivas'),
+      purge ? L('Inimigos que perderam um buff, escudo ou velocidade por cada jogador. Purge que não achou nada para tirar não conta.')
+        : L('Aliados (ou ele mesmo) que tiveram CC ou debuff tirado por cada jogador. Limpeza usada sem nada para tirar não conta.'),
+      cardList(battle, US, 'ours', done[what].ours, num, 8) + cardList(battle, THEM, 'theirs', done[what].theirs, num, 8)), L('Ver quem fez'));
+  }
+  /** The role duel's whole-side lines (purges, cleanses): the same card, or none in an older report. */
+  function sideCardBtn(battle, range, metric) {
+    const done = cleansDone(battle, range);
+    if (!done) return '';
+    return metric.key === 'purges' ? cleansCard(battle, done, 'purge') : metric.key === 'cleanses' ? cleansCard(battle, done, 'cleanse') : '';
+  }
+
   function versusView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const { kills, deaths } = score(battle, range, players);
@@ -1680,13 +1696,11 @@ export const CLIENT_JS = String.raw`
     // purges and cleanses that served (the game took something off), and who did them on each side
     const done = cleansDone(battle, range);
     if (done) {
-      const card = (title, desc, what) => cardBtn(richCard(title, desc,
-        cardList(battle, US, 'ours', done[what].ours, num, 8) + cardList(battle, THEM, 'theirs', done[what].theirs, num, 8)), L('Ver quem fez'));
       rows.push(
         ['Purges', L('purges que tiraram algo de fato (buff, escudo, cura ou velocidade) de um inimigo; cada inimigo purgado conta um'), sum1(done.purge.ours), sum1(done.purge.theirs), 'more', num,
-          card(L('Purges efetivos'), L('Inimigos que perderam um buff, escudo ou velocidade por cada jogador. Purge que não achou nada para tirar não conta.'), 'purge')],
+          cleansCard(battle, done, 'purge')],
         ['Cleanses', L('limpezas que tiraram algo de fato (CC ou debuff) de um aliado; cada aliado limpo conta um'), sum1(done.cleanse.ours), sum1(done.cleanse.theirs), 'more', num,
-          card(L('Limpezas efetivas'), L('Aliados (ou ele mesmo) que tiveram CC ou debuff tirado por cada jogador. Limpeza usada sem nada para tirar não conta.'), 'cleanse')],
+          cleansCard(battle, done, 'cleanse')],
       );
     } else if (sd) rows.push(
       ['Purges', L('buffs tirados do outro lado'), sd.ours.purges, sd.theirs.purges, 'more', num],
