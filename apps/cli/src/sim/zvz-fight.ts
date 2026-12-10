@@ -30,7 +30,7 @@ const ENEMY_GUILD = 'RIVAIS'
 const SERVER = 'live01-win-23.dc02.albiononline.com:5056'
 const CLUSTER = '0309'
 /** Server tick when the fight starts. */
-const T0 = 16_000_000
+export const T0 = 16_000_000
 const FIGHT_LENGTH = 112_000
 const CLUMP: [number, number] = [100, 50]
 const OUR_LINE: [number, number] = [80, 50]
@@ -137,7 +137,7 @@ const CALLS = [SIM_DROPS.first, SIM_DROPS.counter, SIM_DROPS.third, SIM_DROPS.tr
 /** Players nobody can see during [from, to). */
 const HIDDEN: [name: string, from: number, to: number][] = [['Lanceiro', 82_000, 96_000]]
 
-interface Actor {
+export interface Actor {
   name: string
   id: number
   weapon: string
@@ -404,7 +404,7 @@ function isHealth(gd: GameData, message: Buffer): boolean {
   return message[1] === 4 && code === gd.events.HealthUpdate
 }
 
-function equipment(gd: GameData, a: Actor): number[] {
+export function equipment(gd: GameData, a: Actor): number[] {
   const item = (base: string | null) => (base ? Math.max(gd.itemIndex(`T8_${base}`), 0) : 0)
   return [item(a.weapon), 0, 0, item(a.chest), 0, 0, 0, 0, 0, 0]
 }
@@ -417,7 +417,7 @@ function loadout(a: Actor): number[] {
   return slots
 }
 
-function newCharacter(gd: GameData, a: Actor, guild: string): Buffer {
+export function newCharacter(gd: GameData, a: Actor, guild: string, alliance = ''): Buffer {
   return eventMessage(gd.events.NewCharacter as number, {
     0: P.int(a.id),
     1: P.str(a.name),
@@ -425,16 +425,16 @@ function newCharacter(gd: GameData, a: Actor, guild: string): Buffer {
     8: P.str(guild),
     40: P.shorts(equipment(gd, a)),
     43: P.shorts(loadout(a)),
-    51: P.str(''),
+    51: P.str(alliance),
   })
 }
 
-function castSpell(gd: GameData, t: number, caster: Actor, spell: number, seq: number, aim: [number, number]): Buffer {
+export function castSpell(gd: GameData, t: number, caster: Actor, spell: number, seq: number, aim: [number, number]): Buffer {
   const params: TypedParameters = { 0: P.int(caster.id), 2: P.floats(aim), 3: P.short(spell), 4: P.int(T0 + Math.round(t)), 6: P.int(seq) }
   return eventMessage(gd.events.CastSpell as number, params)
 }
 
-function health(gd: GameData, t: number, target: Actor, change: number, causer: Actor, spell: number, origin: number): Buffer {
+export function health(gd: GameData, t: number, target: Actor, change: number, causer: Actor, spell: number, origin: number): Buffer {
   return eventMessage(gd.events.HealthUpdate as number, {
     0: P.int(target.id),
     1: P.int(T0 + Math.round(t)),
@@ -457,11 +457,11 @@ function forcedMovement(gd: GameData, t: number, moved: Actor, caster: Actor, fr
   })
 }
 
-function pick<T>(list: T[], rand: () => number): T {
+export function pick<T>(list: T[], rand: () => number): T {
   return list[Math.floor(rand() * list.length)] as T
 }
 
-function pickMany<T>(list: T[], n: number, rand: () => number): T[] {
+export function pickMany<T>(list: T[], n: number, rand: () => number): T[] {
   const copy = [...list]
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1))
@@ -470,7 +470,7 @@ function pickMany<T>(list: T[], n: number, rand: () => number): T[] {
   return copy.slice(0, n)
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let state = seed
   return () => {
     state = (state + 0x6d2b79f5) | 0
