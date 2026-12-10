@@ -12,7 +12,7 @@ import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
 import { effectiveHeal, inFamily, LOW_HP } from './util'
 import { weaponRole } from './weapon-roles'
-import { dropSpells, type Player, type World } from './world'
+import { dropSpells, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a player is read: by the drops (count), by the brawl numbers, or as a healer / support (both). */
@@ -133,13 +133,30 @@ const BIG_SIDE_DEALERS = 25
 const SUBGROUP_MIN = 4
 const SUBGROUP_M = 10
 const SUBGROUP_MS = 2000
-/** A big fight's player (or weapon group, by its median) dropped on a count in this many synced subgroups. */
-const COUNT_SYNCED_USES = 2
+/**
+ * In a big fight dozens of ours fire their E all the time, so a tight subgroup turns up by chance too (up to
+ * 10-12 together in a simulated 100-a-side brawl, every burst with 8+ casting). What tells a count is that
+ * a player's E lands with others far more than the fight's rhythm explains: around each E cast, the other
+ * E casts of ours in the same spot (SUBGROUP_M) within SUBGROUP_MS, against those in the same spot in the
+ * seconds just before and after (SUBGROUP_MS to CONTROL_MS away), scaled to the same length. A brawler
+ * fires when the cooldown is back: about as many land with them as around them (1-2.6 times in the
+ * simulated brawls, 0.7-3.3 for the Rift Glaive, arcane and Bedrock players of real zergs); a group
+ * holding E for the call lands together and leaves the spot empty around it (5-14 times on the perma,
+ * bomb and bow squads of the same zergs). The control is taken in the same spot seconds apart, so a
+ * moving zerg weighs the same on both sides (the brawlers of the same blob stay low).
+ */
+const CONTROL_MS = 10_000
+const SYNC_RATIO = 4
+/** A weapon group (or a player) needs this many E casts seen in the fight to be read by its own rhythm. */
+const SYNC_MIN_USES = 3
 /** A weapon group reads on its own with this many dealers. */
 const GROUP_MIN = 3
-/** A player in a brawl weapon group still reads on a count with this many synced subgroups and this share of their damage in them. */
-const OWN_COUNT_SYNCED = 4
-const OWN_COUNT_SHARE = 0.5
+/**
+ * A player of a weapon of one or two reads by their own rhythm from this many E casts seen; one in a
+ * brawling weapon group still reads on a count when their own rhythm is OWN_COUNT_FACTOR times the line.
+ */
+const OWN_COUNT_USES = 4
+const OWN_COUNT_FACTOR = 1.5
 
 /** The largest set of our uses landing together (same spot, same moment): a count's mark inside a big burst. */
 export function syncedSubgroup(uses: { name: string; at: [number, number]; t: number }[]): Set<string> {
@@ -199,35 +216,6 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const need = Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(dealers.length * SYNC_SHARE)))
   const big = dealers.length >= BIG_SIDE_DEALERS
   const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours)
-  const usersPerDrop: number[] = []
-  const synced: { from: number; to: number; users: Set<string> }[] = []
-  for (const ev of attacks) {
-    const a = ev.attack as NonNullable<PhaseEvaluation['attack']>
-    const users = new Set(a.sequence.filter((u) => u.player.friendly).map((u) => u.player.name))
-    usersPerDrop.push(users.size)
-    const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
-    const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
-    // twice the needed players dropping together is a count however wide it landed: a kite's perma and its
-    // ranged drops cover a spread zerg (21-24 m on a real perma comp), and that many of one side firing the
-    // drop skill inside one burst by chance is rare (one in ~50 windows below a big fight's size)
-    const crowd = users.size >= need * CROWD_FACTOR
-    if ((users.size >= need && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) {
-      synced.push({ from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS, users })
-    } else if (big) {
-      // the whole zerg never lands in one spot: the group that dropped together inside the burst
-      const firsts = new Map<string, { name: string; at: [number, number]; t: number }>()
-      for (const u of a.sequence)
-        if (u.player.friendly && u.at && u.effectT != null && !firsts.has(u.player.name))
-          firsts.set(u.player.name, { name: u.player.name, at: u.at as [number, number], t: u.effectT })
-      const group = syncedSubgroup([...firsts.values()])
-      if (group.size >= SUBGROUP_MIN) synced.push({ from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS, users: group })
-    }
-  }
-  const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
-  // A drop's damage by its cause, not only its seconds: the drop skill (E) a player cast inside a synced drop
-  // keeps hurting after it (a perma's prism, a Rotcaller's or a Longbow's area, burns and bleeds): those hits
-  // are the drop's too. Measured 2026-12-10 on a perma comp: 67% of our damage from E skills, 36% inside the
-  // drops' seconds, read as "no count".
   const eSkills = new Map<string, string[]>()
   const eOf = (name: string): string[] => {
     let list = eSkills.get(name)
@@ -239,6 +227,98 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     }
     return list
   }
+  const weaponOf = (p: Player) => p.equipment[0]?.base ?? ''
+  // A big fight: every drop-skill cast of our damage dealers while fighting, where it was aimed (else where
+  // the caster stood), and how many of ours landed with it against how many land in that spot around it
+  type ECast = { name: string; weapon: string; t: number; at: [number, number] }
+  const bigCasts: ECast[] = []
+  if (big)
+    for (const p of dealers) {
+      const skills = eOf(p.name)
+      for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+        if ((c.seq != null && c.seq <= 0) || !inFight(c.t) || !skills.some((e) => inFamily(c.spellInfo?.name ?? '', e))) continue
+        const at = (c.target ?? positionAt(world, p.name, c.t)) as [number, number] | null
+        if (at) bigCasts.push({ name: p.name, weapon: weaponOf(p), t: c.t, at })
+      }
+    }
+  bigCasts.sort((x, y) => x.t - y.t)
+  // per player: their casts, the others landing with them, and the chance of that from the spot's rhythm
+  const rhythm = new Map<string, { uses: number; together: number; around: number }>()
+  for (let i = 0, lo = 0; i < bigCasts.length; i++) {
+    const u = bigCasts[i] as ECast
+    while ((bigCasts[lo] as ECast).t < u.t - CONTROL_MS) lo++
+    let together = 0
+    let around = 0
+    for (let j = lo; j < bigCasts.length; j++) {
+      const v = bigCasts[j] as ECast
+      if (v.t > u.t + CONTROL_MS) break
+      if (v.name === u.name || Math.hypot(v.at[0] - u.at[0], v.at[1] - u.at[1]) > SUBGROUP_M) continue
+      if (Math.abs(v.t - u.t) <= SUBGROUP_MS) together++
+      else around++
+    }
+    const r = rhythm.get(u.name) ?? { uses: 0, together: 0, around: 0 }
+    r.uses++
+    r.together += together
+    // the seconds around, scaled to the length of "together"
+    r.around += (around * SUBGROUP_MS) / (CONTROL_MS - SUBGROUP_MS)
+    rhythm.set(u.name, r)
+  }
+  /** E landing with others this many times more than the spot's rhythm explains (smoothed for few casts). */
+  const syncOf = (list: { uses: number; together: number; around: number }[]) => {
+    const uses = list.reduce((n, r) => n + r.uses, 0)
+    if (uses < SYNC_MIN_USES) return null
+    return list.reduce((n, r) => n + r.together, 0) / (list.reduce((n, r) => n + r.around, 0) + 1)
+  }
+  // Each weapon group (3+ dealers) by its players' rhythm together, a weapon of one or two by the player's
+  // own; mixed (below) when both styles carry a real share of the damage. A player whose own rhythm is
+  // clearly a count outweighs a brawling group: a Damnation staff that dropped with the perma squad.
+  const weaponGroups = new Map<string, Player[]>()
+  if (big) for (const p of dealers) weaponGroups.set(weaponOf(p), [...(weaponGroups.get(weaponOf(p)) ?? []), p])
+  const rhythmOf = (list: Player[]) => syncOf(list.flatMap((p) => rhythm.get(p.name) ?? []))
+  const weaponStyle = new Map<string, 'count' | 'brawl'>()
+  for (const [w, list] of weaponGroups) {
+    const sync = w && list.length >= GROUP_MIN ? rhythmOf(list) : null
+    if (sync != null) weaponStyle.set(w, sync >= SYNC_RATIO ? 'count' : 'brawl')
+  }
+  const own = (p: Player) => ((rhythm.get(p.name)?.uses ?? 0) >= OWN_COUNT_USES ? (rhythmOf([p]) ?? 0) : 0)
+  const bigStyle = (p: Player): 'count' | 'brawl' => {
+    const group = weaponStyle.get(weaponOf(p))
+    if (group === 'count' || own(p) >= SYNC_RATIO * (group ? OWN_COUNT_FACTOR : 1)) return 'count'
+    return 'brawl'
+  }
+  const countByName = new Map(dealers.map((p) => [p.name, big && bigStyle(p) === 'count']))
+  const onCount = (name: string) => countByName.get(name) === true
+  const usersPerDrop: number[] = []
+  const synced: { from: number; to: number; users: Set<string> }[] = []
+  for (const ev of attacks) {
+    const a = ev.attack as NonNullable<PhaseEvaluation['attack']>
+    const users = new Set(a.sequence.filter((u) => u.player.friendly).map((u) => u.player.name))
+    usersPerDrop.push(users.size)
+    const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
+    const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }
+    if (!big) {
+      const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
+      // twice the needed players dropping together is a count however wide it landed: a kite's perma and its
+      // ranged drops cover a spread zerg (21-24 m on a real perma comp), and that many of one side firing the
+      // drop skill inside one burst by chance is rare (one in ~50 windows below a big fight's size)
+      const crowd = users.size >= need * CROWD_FACTOR
+      if ((users.size >= need && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ...span, users })
+      continue
+    }
+    // A big fight: the whole zerg never lands in one spot, and with dozens firing all the time a crowd in one
+    // burst, or a tight group of a few, is chance. A drop is the group of those on the count (by their E rhythm,
+    // above) that landed together in it (same spot, same second).
+    const firsts = new Map<string, ECast>()
+    for (const c of bigCasts)
+      if (c.t >= span.from && c.t <= burst.end + DROP_BEFORE_MS && onCount(c.name) && !firsts.has(c.name)) firsts.set(c.name, c)
+    const group = syncedSubgroup([...firsts.values()])
+    if (group.size >= SUBGROUP_MIN || (ev.phase.call && group.size >= MIN_SYNCED)) synced.push({ ...span, users: group })
+  }
+  const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
+  // A drop's damage by its cause, not only its seconds: the drop skill (E) a player cast inside a synced drop
+  // keeps hurting after it (a perma's prism, a Rotcaller's or a Longbow's area, burns and bleeds): those hits
+  // are the drop's too. Measured 2026-12-10 on a perma comp: 67% of our damage from E skills, 36% inside the
+  // drops' seconds, read as "no count".
   // each ally's drop-skill casts, in time order, and the synced drops (by index) each one was cast in
   const eCasts = new Map<string, { t: number; drops: number[] }[]>()
   for (const name of new Set(ourHits.map((x) => x.ally))) {
@@ -298,25 +378,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   // reader is told it was close. Mixed only when groups really played opposite ways.
   const clear = synced.length < 2 ? 'brawl' : reads(dropShare)
   const overall = clear ?? (dropShare >= 0.5 ? 'count' : 'brawl')
-  // A big fight: each weapon group by how its players dropped (the median of their synced subgroups),
-  // a weapon of one or two by the player's own; mixed when both styles carry a real share of the damage.
-  const weaponOf = (p: Player) => p.equipment[0]?.base ?? ''
   const groupName = (base: string) => gd.itemLabel({ index: 0, uniqueName: base, name: base, base })
-  const syncedOf = (name: string) => synced.filter((d) => d.users.has(name)).length
-  const weaponGroups = new Map<string, Player[]>()
-  if (big) for (const p of dealers) weaponGroups.set(weaponOf(p), [...(weaponGroups.get(weaponOf(p)) ?? []), p])
-  const weaponStyle = new Map<string, 'count' | 'brawl'>()
-  for (const [w, list] of weaponGroups) {
-    if (!w || list.length < GROUP_MIN) continue
-    const counts = list.map((p) => syncedOf(p.name)).sort((x, y) => x - y)
-    weaponStyle.set(w, (counts[Math.floor((counts.length - 1) / 2)] ?? 0) >= COUNT_SYNCED_USES ? 'count' : 'brawl')
-  }
-  // a player's own strong evidence outweighs the group's: a Damnation staff that dropped with the perma squad
-  const ownCount = (p: Player) =>
-    syncedOf(p.name) >= OWN_COUNT_SYNCED &&
-    (ownDropDamage.get(p.name) ?? 0) >= OWN_COUNT_SHARE * (damageOf.get(p.name) ?? Number.POSITIVE_INFINITY)
-  const bigStyle = (p: Player): 'count' | 'brawl' =>
-    ownCount(p) ? 'count' : (weaponStyle.get(weaponOf(p)) ?? (syncedOf(p.name) >= COUNT_SYNCED_USES ? 'count' : 'brawl'))
   let bigDetected: FightStyle | null = null
   let countShare = 0
   if (big && !weak) {
