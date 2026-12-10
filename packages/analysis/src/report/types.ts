@@ -139,6 +139,8 @@ export interface FightPart {
   /** Seconds from this report's start where the stretch begins, and its length. */
   offsetS: number
   seconds: number
+  /** The fight's own fighting span (totals.ts fightSpanOf), without the stretch's padding. Absent in older reports. */
+  fightSeconds?: number
 }
 
 export interface PlayerReport {

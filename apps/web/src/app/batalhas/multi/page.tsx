@@ -1,3 +1,4 @@
+import { addedFightSeconds } from '@ang/analysis'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BattleHeader, BattleItem, ZoneMap } from '../../../components/visual'
@@ -54,7 +55,8 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
   const first = battles[0]?.row
   const last = battles.at(-1)?.row
   const kills = battles.reduce((n, b) => n + b.row.summary.kills, 0)
-  const seconds = battles.reduce((n, b) => n + b.row.summary.durationSeconds, 0)
+  // each fight's fighting span added, as the combined report's own length (analysis totals.ts)
+  const seconds = addedFightSeconds(battles.map((b) => b.row.summary.durationSeconds))
   const ready = battles.some((b) => b.ready)
   return (
     <main className="wrap page">

@@ -99,6 +99,9 @@ export interface PlayerBreakdown {
   unseen: Span[]
   /** The part of the fight (alive) in which a recorder saw the player: 1 for a recorder. */
   seenShare: number
+  /** Its time (presence.ts seenTime): alive in the fight, and of it seen, in seconds. Absent in older reports. */
+  aliveS?: number
+  seenS?: number
   /**
    * When a recorder first saw the player in the fight (seconds), only when all of their unseen time was
    * before it: they came late (or out of every recorder's sight until then), not far from the recorders

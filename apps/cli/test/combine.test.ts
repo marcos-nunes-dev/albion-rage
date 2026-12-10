@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type BattleReport, type BattleSummary, cleansDoneOf, combineFights } from '@ang/analysis'
+import { addedFightSeconds, type BattleReport, type BattleSummary, cleansDoneOf, combineFights, fightSpanOf } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { renderReport } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -130,6 +130,80 @@ describe('several fights read as one', () => {
       { id: 'b', report: old },
     ])?.battles[0] as BattleSummary
     expect(cleansDoneOf(mixed)).toBeNull()
+  })
+
+  // the length is the fights' fighting added (the list's own), never the stretches kept around them
+  it("lasts the fights' fighting, as the list adds them up", () => {
+    const span = fightSpanOf(one).seconds
+    expect(both.parts?.map((p) => p.fightSeconds)).toEqual([span, span])
+    expect(fightSpanOf(both).seconds).toBe(addedFightSeconds([span, span]))
+    expect(fightSpanOf(both).seconds).toBeLessThan((both.parts ?? []).reduce((n, p) => n + p.seconds, 0))
+  })
+
+  // "visto" weighs each fight by the time alive in it, the table and the player's page alike
+  it('weighs "visto" by the time alive in each fight', () => {
+    const second = structuredClone(report)
+    const b2 = second.battles[0] as BattleSummary
+    const name = Object.keys(b2.breakdowns ?? {})[0] as string
+    const x = b2.breakdowns?.[name] as NonNullable<BattleSummary['breakdowns']>[string]
+    const p = b2.players.find((q) => q.name === name) as BattleSummary['players'][number]
+    const x1 = one.breakdowns?.[name] as typeof x
+    expect(x1.aliveS).toBeGreaterThan(0)
+    // the second fight: alive three times as long, seen in half of it
+    x.aliveS = (x1.aliveS ?? 0) * 3
+    x.seenS = x.aliveS / 2
+    x.seenShare = 0.5
+    p.metrics.aliveSeconds = x.aliveS
+    p.metrics.coverage = 0.5
+    const sum = combineFights([
+      { id: 'a', report },
+      { id: 'b', report: second },
+    ])?.battles[0] as BattleSummary
+    const expected = Math.round(((x1.seenShare * (x1.aliveS ?? 0) + 0.5 * x.aliveS) / ((x1.aliveS ?? 0) + x.aliveS)) * 100) / 100
+    expect(sum.breakdowns?.[name]?.seenShare).toBe(expected)
+    const m1 = one.players.find((q) => q.name === name)?.metrics
+    expect(sum.players.find((q) => q.name === name)?.metrics.coverage).toBe(
+      Math.round((((m1?.coverage ?? 0) * (m1?.aliveSeconds ?? 0) + 0.5 * x.aliveS) / ((m1?.aliveSeconds ?? 0) + x.aliveS)) * 100) / 100,
+    )
+  })
+
+  // "came late" moves with its fight, and holds only for the first fight of the selection
+  it('keeps a late arrival only in the first fight, on the combined timeline', () => {
+    const name = Object.keys(one.breakdowns ?? {})[0] as string
+    const late = (r: BattleReport, at: number) => {
+      const c = structuredClone(r)
+      const b = (c.battles[0] as BattleSummary).breakdowns?.[name]
+      if (b) b.arrived = at
+      return c
+    }
+    const fromSecond = (r: BattleReport) => {
+      const c = structuredClone(r)
+      const b = c.battles[0] as BattleSummary
+      const kept = b.breakdowns?.[name]
+      b.breakdowns = Object.fromEntries(Object.entries(b.breakdowns ?? {}).filter(([n]) => n !== name))
+      return { c, kept }
+    }
+    const at = Math.round((one.fight?.[0]?.[0] ?? 0) + 5)
+    // late in the first fight, seen from the start in the second: gone
+    const twice = combineFights([
+      { id: 'a', report: late(report, at) },
+      { id: 'b', report: structuredClone(report) },
+    ])?.battles[0] as BattleSummary
+    expect(twice.breakdowns?.[name]?.arrived).toBeUndefined()
+    // late in the only fight they were in, the first: kept, moved to the combined timeline
+    const { c: without } = fromSecond(report)
+    const firstOnly = combineFights([
+      { id: 'a', report: late(report, at) },
+      { id: 'b', report: without },
+    ])?.battles[0] as BattleSummary
+    const from = Math.floor(Math.max(0, Math.min(...(one.fight ?? []).flat()) - 20) / 10) * 10
+    expect(firstOnly.breakdowns?.[name]?.arrived).toBe(Math.round(at - from))
+    // in the second fight only: not "came late" (the first fight's time was not theirs to be seen in)
+    const secondOnly = combineFights([
+      { id: 'a', report: without },
+      { id: 'b', report: late(report, at) },
+    ])?.battles[0] as BattleSummary
+    expect(secondOnly.breakdowns?.[name]?.arrived).toBeUndefined()
   })
 
   it('renders as one report, without changing the reports it read', () => {

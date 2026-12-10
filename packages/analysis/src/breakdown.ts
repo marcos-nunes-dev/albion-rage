@@ -30,7 +30,7 @@ import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureOf } from '
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
-import { corroborated, covered, intersect, merge, type Span, seenShare, sightSpans, subtract, total } from './presence'
+import { corroborated, covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
@@ -190,6 +190,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const unseenAfter = firstSeen == null ? 0 : total(intersect(unseen, [[firstSeen, end]]))
   const arrived =
     firstSeen != null && total(unseen) - unseenAfter > 0 && unseenAfter < UNSEEN_GAP_MS ? Math.round((firstSeen - start) / 1000) : null
+  const seen = seenTime(world, p, ctx.fight, ctx.coverageMs, dead)
   const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
   const activeMs = total(active)
   const minutes = Math.max(1 / 60, activeMs / 60_000)
@@ -563,7 +564,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     activeS: Math.round(activeMs / 1000),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= UNSEEN_GAP_MS).map(span),
-    seenShare: seenShare(world, p, ctx.fight, ctx.coverageMs, dead),
+    seenShare: shareOf(seen),
+    aliveS: seen.aliveS,
+    seenS: seen.seenS,
     ...(arrived != null ? { arrived } : {}),
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),

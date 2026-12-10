@@ -133,11 +133,28 @@ export function covered(world: World, p: Player, t: number, windowMs: number): b
  * rounded to the hundredth (1 when they were never alive in it: nothing to see).
  */
 export function seenShare(world: World, p: Player, within: Span[], coverageMs: number, dead: Span[] = deadSpans(world, p)): number {
-  const alive = subtract(within, dead)
-  const aliveMs = total(alive)
-  if (aliveMs <= 0) return 1
-  return Math.round((total(intersect(alive, sightSpans(world, p, alive, coverageMs))) / aliveMs) * 100) / 100
+  return shareOf(seenTime(world, p, within, coverageMs, dead))
 }
+
+/**
+ * The time behind "visto" (seconds, to the tenth): alive in `within`, and of it seen. Several fights read as one
+ * weigh each fight's "visto" by its alive time (combine.ts), the one weight for the table and the player's page.
+ */
+export function seenTime(
+  world: World,
+  p: Player,
+  within: Span[],
+  coverageMs: number,
+  dead: Span[] = deadSpans(world, p),
+): { aliveS: number; seenS: number } {
+  const alive = subtract(within, dead)
+  const tenth = (ms: number) => Math.round(ms / 100) / 10
+  return { aliveS: tenth(total(alive)), seenS: tenth(total(intersect(alive, sightSpans(world, p, alive, coverageMs)))) }
+}
+
+/** "Visto" from its time, to the hundredth: 1 when never alive in it (nothing to see). */
+export const shareOf = ({ aliveS, seenS }: { aliveS: number; seenS: number }): number =>
+  aliveS <= 0 ? 1 : Math.round((seenS / aliveS) * 100) / 100
 
 /**
  * An event about a player that can be held against them: seen by a recorder of their own side, or by two
