@@ -21,6 +21,8 @@ export const LIMITS = {
   report: { perMinute: 60, burst: 60 },
   // chat apps fetch previews from a few addresses for everyone who pastes a link
   image: { perMinute: 120, burst: 60 },
+  // new several-battles reports started by one visitor (the server's own budget is in multi-report.ts)
+  build: { perMinute: 2, burst: 3 },
 } satisfies Record<string, Limit>
 
 /** Buckets kept at most (a flood of addresses cleans the full ones first, then the oldest). */
@@ -61,9 +63,21 @@ function prune(buckets: Map<string, Bucket>, limit: Limit, now: number): void {
  */
 export function clientIp(headers: Headers): string {
   const real = headers.get('x-real-ip')?.trim()
-  if (real) return real.slice(0, 64)
-  const last = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
-  return last ? last.slice(0, 64) : 'unknown'
+  const ip = real || headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
+  return ip ? visitorOf(ip.slice(0, 64)) : 'unknown'
+}
+
+/** An IPv6 address by its /64 (one connection holds the whole block, and could change address at will). */
+function visitorOf(ip: string): string {
+  if (!ip.includes(':') || /^::ffff:\d/i.test(ip)) return ip
+  const [head = '', tail] = ip.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail != null && tail ? tail.split(':') : []
+  const groups = tail == null ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+  return `${groups
+    .slice(0, 4)
+    .map((g) => (g || '0').toLowerCase().replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`
 }
 
 /** One set of buckets per limit for the whole server (Next bundles the routes apart). */
@@ -72,9 +86,9 @@ shared.__angRate ??= {}
 const allBuckets = shared.__angRate
 
 /** 0 when the request may go on; else the seconds the visitor should wait. */
-export function rateLimited(request: Request, kind: keyof typeof LIMITS): number {
+export function rateLimited(request: Request | string, kind: keyof typeof LIMITS): number {
   allBuckets[kind] ??= new Map()
-  return take(allBuckets[kind], clientIp(request.headers), LIMITS[kind], Date.now())
+  return take(allBuckets[kind], typeof request === 'string' ? request : clientIp(request.headers), LIMITS[kind], Date.now())
 }
 
 /** Too many requests: try again in `seconds` (429 with Retry-After). */

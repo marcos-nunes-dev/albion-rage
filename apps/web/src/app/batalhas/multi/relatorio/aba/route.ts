@@ -5,8 +5,8 @@ import { translator } from '@ang/i18n'
 import { renderReportPanel } from '@ang/report'
 import { reportLang } from '../../../../../lib/i18n'
 import { multiPrefer } from '../../../../../lib/multi'
-import { MultiBusy, multiBattles, multiKey, multiReport } from '../../../../../lib/multi-report'
-import { rateLimited, tooManyResponse } from '../../../../../lib/rate-limit'
+import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../../../../../lib/multi-report'
+import { clientIp, rateLimited, tooManyResponse } from '../../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, languageOptions, textResponse } from '../../../../../lib/report-response'
 
 export const runtime = 'nodejs'
@@ -22,10 +22,10 @@ export async function GET(request: Request) {
   if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
   const battles = await multiBattles(url.searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
-  const prefer = multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda'))
+  const prefer = multiSide(battles, multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda')))
   try {
     const panel = await cachedHtml(`multi-panel|${lang}|${multiKey(battles, prefer)}|${bi}|${which}`, async () => {
-      const multi = await multiReport(battles, prefer)
+      const multi = await multiReport(battles, prefer, clientIp(request.headers))
       return multi ? renderReportPanel(multi.report, bi, which, languageOptions(lang)) : null
     })
     return panel ? cachedHtmlResponse(panel) : textResponse(t('Aba não encontrada.'), 404)

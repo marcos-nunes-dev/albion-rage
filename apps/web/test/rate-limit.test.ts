@@ -23,4 +23,12 @@ describe('requests per visitor', () => {
     expect(clientIp(new Headers({ 'x-forwarded-for': '9.9.9.9, 5.6.7.8' }))).toBe('5.6.7.8')
     expect(clientIp(new Headers())).toBe('unknown')
   })
+
+  it('an IPv6 visitor is their /64 (one connection holds the whole block)', () => {
+    const ip = (a: string) => clientIp(new Headers({ 'x-real-ip': a }))
+    expect(ip('2804:14c:5b:8000:1:2:3:4')).toBe('2804:14c:5b:8000::/64')
+    expect(ip('2804:14c:5b:8000::ffff')).toBe('2804:14c:5b:8000::/64')
+    expect(ip('2804:014c::1')).toBe('2804:14c:0:0::/64')
+    expect(ip('::ffff:1.2.3.4')).toBe('::ffff:1.2.3.4')
+  })
 })

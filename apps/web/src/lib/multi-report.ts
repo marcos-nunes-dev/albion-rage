@@ -5,7 +5,8 @@
 import 'server-only'
 import { type BattleReport, FightCombiner } from '@ang/analysis'
 import { type BattleRow, battle, resolveBattleId } from './battles'
-import { type BattleReadings, chooseReadings, multiRefs } from './multi'
+import { type BattleReadings, chooseReadings, knownPrefer, multiRefs } from './multi'
+import { rateLimited } from './rate-limit'
 import { pickSide } from './sides'
 import { battleReport } from './stored-reports'
 
@@ -31,9 +32,19 @@ export interface MultiReport {
   sides: Record<string, string | null>
 }
 
-/** What a set of battles' report depends on: the battles, their reports' versions and the side asked. */
+/**
+ * The side an address asks for, as these battles know it (a side's key or one of their guilds, as a key);
+ * null for anything else.
+ */
+export const multiSide = (battles: { row: BattleRow }[], prefer: string | null) =>
+  knownPrefer(
+    prefer,
+    battles.map((b) => ({ sides: b.row.sides, guilds: b.row.summary.guilds })),
+  )
+
+/** What a set of battles' report depends on: the battles, their reports' versions and the side asked (multiSide). */
 export const multiKey = (battles: { row: BattleRow }[], prefer?: string | null) =>
-  battles.map((b) => `${b.row.id}@${b.row.version ?? ''}`).join(',') + (prefer ? `|${prefer.toLowerCase()}` : '')
+  battles.map((b) => `${b.row.id}@${b.row.version ?? ''}`).join(',') + (prefer ? `|${prefer}` : '')
 
 /**
  * A new report could not be built now: another one is being built, or too many were built in the last
@@ -65,11 +76,17 @@ interface MultiState {
 const RECENT_MAX = 2
 
 /**
- * The battles' report: each battle read from the same side (the one `prefer` names when a reading has
- * it), combined in time order. Kept by `multiKey` (the last few: one is tens of MB), a build in progress
- * shared. A new one while another is built, or past BUILDS_PER_MINUTE, throws MultiBusy.
+ * The battles' report: each battle read from the same side (the one `prefer`, a multiSide, names when a
+ * reading has it), combined in time order. Kept by `multiKey` (the last few: one is tens of MB), a build in
+ * progress shared. A new one while another is built, past BUILDS_PER_MINUTE for the server or past the
+ * visitor's own budget (`visitor`: their address, rate-limit.ts) throws MultiBusy: one visitor alone can't
+ * spend the server's budget.
  */
-export function multiReport(battles: { row: BattleRow; ready: boolean }[], prefer?: string | null): Promise<MultiReport | null> {
+export function multiReport(
+  battles: { row: BattleRow; ready: boolean }[],
+  prefer: string | null,
+  visitor: string,
+): Promise<MultiReport | null> {
   const key = multiKey(battles, prefer)
   const kept = state.recent.get(key)
   if (kept) {
@@ -84,6 +101,8 @@ export function multiReport(battles: { row: BattleRow; ready: boolean }[], prefe
     const oldest = state.started[0] ?? now
     return Promise.reject(new MultiBusy(Math.max(1, Math.ceil((oldest + 60_000 - now) / 1000))))
   }
+  const wait = rateLimited(visitor, 'build')
+  if (wait) return Promise.reject(new MultiBusy(wait))
   state.started.push(now)
   state.building = key
   const job = build(battles, prefer).finally(() => {

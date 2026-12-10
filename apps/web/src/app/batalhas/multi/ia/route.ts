@@ -8,8 +8,8 @@ import { renderReportMarkdown } from '@ang/report'
 import { langVary, reportLang } from '../../../../lib/i18n'
 import { battlePath } from '../../../../lib/links'
 import { multiPath, multiPrefer } from '../../../../lib/multi'
-import { MultiBusy, multiBattles, multiKey, multiReport } from '../../../../lib/multi-report'
-import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../../../../lib/multi-report'
+import { clientIp, rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery } from '../../../../lib/sides'
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const battles = await multiBattles(url.searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
   const ids = battles.map((b) => b.row.id)
-  const prefer = multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda'))
+  const prefer = multiSide(battles, multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda')))
   const origin = await siteOrigin()
   const en = (path: string) => (lang === 'en' ? `${path}${path.includes('?') ? '&' : '?'}lang=en` : path)
   let doc: Buffer | null
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
 
   function render() {
     return cachedHtml(`multi-ia|${lang}|${origin}|${multiKey(battles, prefer)}`, async () => {
-      const multi = await multiReport(battles, prefer)
+      const multi = await multiReport(battles, prefer, clientIp(request.headers))
       if (!multi) return null
       const rows = new Map(battles.map((b) => [b.row.id, b.row]))
       return renderReportMarkdown(multi.report, {

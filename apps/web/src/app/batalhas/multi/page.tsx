@@ -4,7 +4,7 @@ import { BattleHeader, BattleItem, ZoneMap } from '../../../components/visual'
 import { fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { i18n } from '../../../lib/i18n'
 import { MULTI_MAX, multiPath, multiPrefer, multiRefs } from '../../../lib/multi'
-import { multiBattles } from '../../../lib/multi-report'
+import { multiBattles, multiSide } from '../../../lib/multi-report'
 import { OpenReport } from '../[id]/open-report'
 
 export const dynamic = 'force-dynamic'
@@ -24,9 +24,9 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
 export default async function Multi({ searchParams }: { searchParams: Search }) {
   const { ids, lado, guilda } = await searchParams
   const { lang, t } = await i18n()
-  // the side asked for (?lado= or ?guilda=), carried to the report
-  const prefer = multiPrefer(lado ?? guilda)
   const battles = await multiBattles(ids)
+  // the side asked for (?lado= or ?guilda=), as these battles know it, carried to the report
+  const prefer = multiSide(battles, multiPrefer(lado ?? guilda))
 
   if (!battles.length)
     return (

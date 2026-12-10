@@ -34,6 +34,17 @@ export function multiPrefer(raw: string | string[] | null | undefined): string |
   return text ? text : null
 }
 
+/**
+ * The preference as a key, only when some of the battles can be read from it (a side's key, or the name of
+ * one of their guilds): anything else is no preference, so made-up values all read (and are kept) as one.
+ */
+export function knownPrefer(prefer: string | null, battles: { sides?: { key: string }[]; guilds: { name: string }[] }[]): string | null {
+  const want = prefer ? multiSlug(prefer) : ''
+  if (!want) return null
+  const known = battles.some((b) => (b.sides ?? []).some((s) => s.key === want) || b.guilds.some((g) => multiSlug(g.name) === want))
+  return known ? want : null
+}
+
 /** A name as a side's key spells it (the worker's sideKey): "Os Brabos" and "os-brabos" are the same. */
 export const multiSlug = (name: string) =>
   name

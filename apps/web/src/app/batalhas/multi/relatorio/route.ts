@@ -6,8 +6,8 @@ import { zoneLabel } from '../../../../components/visual'
 import { fmtTime } from '../../../../lib/battles'
 import { reportLang } from '../../../../lib/i18n'
 import { multiPath, multiPrefer } from '../../../../lib/multi'
-import { MultiBusy, multiBattles, multiKey, multiReport } from '../../../../lib/multi-report'
-import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../../../../lib/multi-report'
+import { clientIp, rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
   const ids = battles.map((b) => b.row.id)
   // the side asked for (?lado= or ?guilda=), carried to every address of the report
-  const prefer = multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda'))
+  const prefer = multiSide(battles, multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda')))
   // the fights as a document for an AI (the "Perguntar à IA" menu), at the site's public address
   const ai = `${await siteOrigin()}${multiPath(ids, '/ia', prefer)}${lang === 'en' ? '&lang=en' : ''}`
   let page: Buffer | null
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
 
   function render() {
     return cachedHtml(`multi|${lang}|${multiKey(battles, prefer)}|${ai}`, async () => {
-      const multi = await multiReport(battles, prefer)
+      const multi = await multiReport(battles, prefer, clientIp(request.headers))
       if (!multi) return null
       // which side every fight is read from, and the fights left out (by map and time)
       const named = (list: string[]) =>
