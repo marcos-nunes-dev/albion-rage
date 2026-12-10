@@ -189,6 +189,48 @@ describe('the report for an AI', () => {
     expect(md).not.toContain('- Contexto: Sem o app')
   })
 
+  it('says a late or early use as such: it counts against the accuracy', () => {
+    const md = renderReportMarkdown(result.report)
+    expect(md).toMatch(/Socador \([^)]*\): Usou \(atrasado\)/)
+    expect(md).toMatch(/Archeiro \([^)]*\): Usou \(adiantado\)/)
+    expect(renderReportMarkdown(result.report, { lang: 'en' })).toContain('Used (late)')
+  })
+
+  it('names a player judged in two jobs once, with both jobs', () => {
+    const report = structuredClone(result.report)
+    const d = (report.battles[0] as BattleSummary).engagements.flatMap((e) => e.phases).find((p) => p.defense)?.defense as DefenseReport
+    // "Não usou" in each of three jobs: named in every summary level
+    const row = d.players[0] as DefenseReport['players'][number]
+    row.status = 'notUsed'
+    d.players.push({ ...row, roleLabel: 'Runa Guarda' }, { ...row, roleLabel: 'Runa Guarda 2' })
+    const lean = (md: string) => md.split('\n').filter((l) => l.includes(row.name) && /^ {2}- /.test(l))
+    // the fullest detail and a leaner one (names only, no reasons), not cut
+    const full = renderReportMarkdown(report).length
+    const levels = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7].map((f) => renderReportMarkdown(report, { maxChars: Math.floor(full * f) }))
+    const lean2 = levels.find((md) => md.includes('resumo nível 2') && !md.includes('fim do documento foi cortado'))
+    if (!lean2) throw new Error('a size that keeps the second summary level')
+    for (const md of [levels[0] as string, lean2]) {
+      const phase = md.slice(md.indexOf('Engage deles'))
+      const line = lean(phase)[0] ?? ''
+      expect(line.split(row.name).length - 1).toBe(1)
+      expect(line).toContain('Runa Guarda + Runa Guarda 2')
+    }
+  })
+
+  it('a fight without a count: our drops with what they did, nobody judged in them, as on the page', () => {
+    const report = structuredClone(result.report)
+    const fight = report.battles[0] as BattleSummary
+    if (!fight.style) throw new Error('the synthetic fight has a style')
+    fight.style.detected = 'brawl'
+    const md = renderReportMarkdown(report)
+    expect(md).toContain('Luta sem contagem (brawl)')
+    expect(md).not.toContain('- Acerto nos drops')
+    expect(md).not.toMatch(/- Nosso drop: acerto/)
+    const attacks = md.split('#### Fase').filter((x) => /— (Ataque|Contra-drop)/.test(x))
+    for (const a of attacks) expect(a).not.toMatch(/Não usou|Usou/)
+    expect(md).not.toMatch(/^- Drops: \d+ bons/m)
+  })
+
   it('says whom a player is ranked against: the same weapon, else the same role', () => {
     const report = structuredClone(result.report)
     const [first, second] = Object.values((report.battles[0] as BattleSummary).breakdowns ?? {})

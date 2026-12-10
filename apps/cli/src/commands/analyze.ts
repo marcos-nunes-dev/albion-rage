@@ -80,7 +80,7 @@ export function printSummary({ report, sources, htmlFile, jsonFile }: AnalyzeRes
           : ''
         console.log(`     ${clock(p.at)} ${KIND_PT[p.kind]}${facts}`)
         for (const pl of p.attack?.players ?? []) {
-          if (attackStatusOf(pl.status).label === 'Usou') continue
+          if (attackStatusOf(pl.status, pl).label === 'Usou') continue
           console.log(`        ${statusPt(pl.status)} ${pl.name.padEnd(14)} ${pl.roleLabel.padEnd(16)} ${pl.issues.join('; ')}`)
         }
         for (const pl of p.defense?.players ?? []) {

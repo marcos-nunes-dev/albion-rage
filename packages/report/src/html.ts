@@ -125,7 +125,7 @@ type DefenseRow = DefenseReport['players'][number]
 type SurvivalRow = DefenseReport['survival'][number]
 
 /** Problems first: errors (>= ERROR_SEVERITY) above notes worth knowing (cooldown, knocked down, out of view, far), then the rest. */
-const attackSeverity = (r: AttackRow) => attackStatusOf(r.status).severity
+const attackSeverity = (r: AttackRow) => attackStatusOf(r.status, r).severity
 const defenseSeverity = (r: DefenseRow) => statusOf(r.status).severity
 const survivalSeverity = (s: SurvivalRow) => (s.died ? 3 : s.knockedDown ? 2 : 0)
 /** Stable: rows with the same severity keep their (chronological) order. */
@@ -793,7 +793,7 @@ function playerTally(phases: PhaseReport[]): Map<string, Tally> {
   for (const p of phases) {
     for (const r of p.attack?.players ?? []) {
       const severity = attackSeverity(r)
-      const label = L(attackStatusOf(r.status).label)
+      const label = L(attackStatusOf(r.status, r).label)
       if (severity >= ERROR_SEVERITY) get(r.name).errors.push(label)
       else if (severity > 0) get(r.name).notes.push(label)
     }

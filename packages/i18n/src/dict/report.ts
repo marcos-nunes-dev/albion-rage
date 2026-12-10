@@ -75,6 +75,17 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.':
+    "- **A player's situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; On cooldown, Knocked down, Dead, Mounted (riding in), Supported, Hit not seen, Out of view and Out of reach are not the player's fault and are left out of the count.",
+  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.':
+    "- **Drop accuracy**: how many of those who should release the skill released it right (on time, on the point and in the drop's direction), among those who could. In a fight without a count (brawl) drops are not judged.",
+  'Usou (atrasado)': 'Used (late)',
+  'Usou (adiantado)': 'Used (early)',
+  'Usou (fora do ponto)': 'Used (off the point)',
+  'Luta sem contagem (brawl): como na página, os nossos drops aparecem só com o que fizeram, sem acerto e sem "Não usou" de cada um; as defesas são julgadas.':
+    'Fight without a count (brawl): as on the page, our drops show only what they did, with no accuracy and no "Did not use" for each player; the defenses are judged.',
+  '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
+    '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
   '## Como ler': '## How to read',
   '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.':
     '- **We / they**: we = the guilds of the side that recorded; they = the rest.',
@@ -88,10 +99,6 @@ export const REPORT: Record<string, string> = {
     "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.':
     '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone.',
-  '- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.':
-    '- **A player\'s situation in a drop**: Used, Used and missed, Did not use, On cooldown, Knocked down, Out of view, Out of reach. Only "Used and missed" and "Did not use" count as mistakes; the others are not the player\'s fault.',
-  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).':
-    "- **Drop accuracy**: how many of those who should release the skill released it well, among those who could (on cooldown, knocked down or out of reach don't count).",
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).':
     '- **Fight style**: with a count (synced drops, judged one by one) or without a count (brawl: pressure, focus, presence).',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.':

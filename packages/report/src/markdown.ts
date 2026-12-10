@@ -15,6 +15,7 @@ import {
   cleansDoneOf,
   dropsOf,
   type FightPart,
+  fightLens,
   fightSpanOf,
   NO_GUILD,
   type PlayerReport,
@@ -267,8 +268,8 @@ const GLOSSARY = [
   '- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.',
-  '- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.',
-  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.',
+  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.',
 ]
@@ -291,7 +292,8 @@ const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F']
 
 /**
  * A phase's players grouped by what they did: the ones who did it and the ones it was not up to (cooldown,
- * down, out of reach…) in one line each, by name; the errors one per line, with the reason.
+ * down, out of reach…) in one line each, by name; the errors one per line, with the reason. A player judged
+ * in several jobs (a tank's CC and its Guard Rune) is named once per status, with the jobs together.
  */
 function byStatus<T extends { name: string; roleLabel: string; status: string; issues: string[] }>(
   players: T[],
@@ -299,32 +301,43 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
   extra: (p: T) => string,
   detail: Detail,
 ): string[] {
-  const groups = new Map<string, T[]>()
-  const errors = new Map<string, T[]>()
-  const lines: string[] = []
+  // status -> player -> their rows with it, in the phase's order
+  const groups = new Map<string, Map<string, T[]>>()
+  const errors = new Map<string, Map<string, T[]>>()
+  const add = (into: Map<string, Map<string, T[]>>, s: string, p: T) => {
+    const byName = into.get(s) ?? new Map<string, T[]>()
+    byName.set(p.name, [...(byName.get(p.name) ?? []), p])
+    into.set(s, byName)
+  }
   for (const p of players) {
     const raw = label(p)
-    const s = L(raw.label)
-    if (raw.severity >= ERROR_SEVERITY) {
-      if (detail.reasonChars) {
-        // the reason says the item again after the skill: the role already names it
-        const why = inline(p.issues.map((x) => x.split(` (${p.roleLabel})`).join('')).join('; '))
-        lines.push(`  - ${inline(p.name)} (${inline(p.roleLabel)}): ${s}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`)
-      } else errors.set(s, [...(errors.get(s) ?? []), p])
-    } else groups.set(s, [...(groups.get(s) ?? []), p])
+    add(raw.severity >= ERROR_SEVERITY ? errors : groups, L(raw.label), p)
   }
-  const who = (p: T, withExtra: boolean) => {
-    const more = withExtra ? extra(p).replace(/, $/, '') : ''
-    return `${inline(p.name)} (${inline(p.roleLabel)}${more ? `, ${more}` : ''})`
+  const roles = (rows: T[]) => [...new Set(rows.map((r) => inline(r.roleLabel)).filter(Boolean))].join(' + ')
+  const who = (rows: T[], withExtra: boolean) => {
+    const first = rows[0] as T
+    const more = withExtra ? extra(first).replace(/, $/, '') : ''
+    const jobs = roles(rows)
+    return `${inline(first.name)}${jobs || more ? ` (${[jobs, more].filter(Boolean).join(', ')})` : ''}`
   }
-  const ok = [...groups].map(([status, list]) =>
-    detail.okNames ? `  - ${status}: ${list.map((p) => who(p, detail.okExtra)).join(', ')}` : `${status} ${list.length}`,
+  const ok = [...groups].map(([status, byName]) =>
+    detail.okNames
+      ? `  - ${status}: ${[...byName.values()].map((rows) => who(rows, detail.okExtra)).join(', ')}`
+      : `${status} ${byName.size}`,
   )
-  return [
-    ...(detail.okNames ? ok : ok.length ? [`  - ${ok.join(' · ')}`] : []),
-    ...[...errors].map(([status, list]) => `  - ${status}: ${list.map((p) => inline(p.name)).join(', ')}`),
-    ...lines,
-  ]
+  const errorLines = [...errors].flatMap(([status, byName]) =>
+    detail.reasonChars
+      ? [...byName.values()].map((rows) => {
+          // the reason says the item again after the skill: the role already names it
+          const why = inline(rows.flatMap((r) => r.issues.map((x) => x.split(` (${r.roleLabel})`).join(''))).join('; '))
+          return `  - ${who(rows, false)}: ${status}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`
+        })
+      : // one job each: the name alone; several: the jobs, so a name never reads as repeated
+        [
+          `  - ${status}: ${[...byName.values()].map((rows) => (rows.length > 1 ? who(rows, false) : inline((rows[0] as T).name))).join(', ')}`,
+        ],
+  )
+  return [...(detail.okNames ? ok : ok.length ? [`  - ${ok.join(' · ')}`] : []), ...errorLines]
 }
 
 function renderFight(
@@ -368,6 +381,8 @@ function renderFight(
     score.byGuild.find((g) => g.guild === (guild || NO_GUILD) && g.friendly === friendly) ?? { kills: 0, deaths: 0 }
   const sum = (list: PlayerReport[], f: (p: PlayerReport) => number) => list.reduce((s, p) => s + f(p), 0)
   const ourGuilds = [...new Set(ours.map((p) => inline(p.guild) || L('(sem guilda)')))]
+  // without a count our drops are not judged one by one (the page hides them and their accuracy): their facts only
+  const brawlFight = b.style?.detected === 'brawl'
 
   out.push(
     parts
@@ -409,7 +424,7 @@ function renderFight(
       (() => {
         // the drops' accuracy, as the page's ring and the link's picture show it (analysis totals.ts)
         const d = dropsOf(b)
-        return d.graded
+        return d.graded && !brawlFight
           ? L('- Acerto nos drops: {p}% ({good} de {graded} certos, em {n} drops nossos julgados de {all})', {
               p: Math.round((d.good / d.graded) * 100),
               good: d.good,
@@ -531,8 +546,13 @@ function renderFight(
 
   // phases
   const phases = b.engagements.flatMap((e) => e.phases)
-  const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
   out.push(L('### Fases ({n}), em ordem', { n: phases.length }))
+  if (brawlFight)
+    out.push(
+      L(
+        'Luta sem contagem (brawl): como na página, os nossos drops aparecem só com o que fizeram, sem acerto e sem "Não usou" de cada um; as defesas são julgadas.',
+      ),
+    )
   if (b.dropGroup)
     out.push(
       L(
@@ -553,23 +573,30 @@ function renderFight(
     const a = p.attack
     if (a) {
       // a mixed fight reads who brawled by the brawl numbers: out of the drops, as on the page
-      const judged = a.players.filter((pl) => !brawler(pl.name))
+      const judged = brawlFight ? [] : a.players.filter((pl) => fightLens(b, pl.name) === 'count')
       const t = judged.length < a.players.length ? tally(judged) : a
       if (a.otherGroup) lines.push(L('- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.'))
       lines.push(
-        L(
-          '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
-          {
-            good: t.good,
-            graded: t.graded,
-            excused: t.excused ? L(' ({n} sem culpa: recarga, derrubados, fora de alcance)', { n: t.excused }) : '',
-            hit: a.enemiesHit,
-            damage: k(a.damage),
-            kills: a.followUp.kills,
-            downs: a.followUp.knockdowns,
-            brawl: judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
-          },
-        ),
+        brawlFight
+          ? L('- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', {
+              hit: a.enemiesHit,
+              damage: k(a.damage),
+              kills: a.followUp.kills,
+              downs: a.followUp.knockdowns,
+            })
+          : L(
+              '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
+              {
+                good: t.good,
+                graded: t.graded,
+                excused: t.excused ? L(' ({n} sem culpa: recarga, derrubados, fora de alcance)', { n: t.excused }) : '',
+                hit: a.enemiesHit,
+                damage: k(a.damage),
+                kills: a.followUp.kills,
+                downs: a.followUp.knockdowns,
+                brawl: judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
+              },
+            ),
       )
       if (a.enemyDefenses.length && detail.enemyDefenses)
         lines.push(
@@ -585,7 +612,7 @@ function renderFight(
       lines.push(
         ...byStatus(
           judged,
-          (pl) => attackStatusOf(pl.status),
+          (pl) => attackStatusOf(pl.status, pl),
           (pl) => `${pl.targets ? L('{n} alvos, ', { n: pl.targets }) : ''}${pl.damage ? L('{d} de dano', { d: k(pl.damage) }) : ''}`,
           detail,
         ),
@@ -683,7 +710,8 @@ function renderFight(
             : L('- {place}º de {of} da mesma função em {metric} por minuto', vars),
         )
       }
-      if (pb.drops?.graded)
+      const lens = fightLens(b, name)
+      if (pb.drops?.graded && lens === 'count')
         lines.push(
           L(
             '- Drops: {good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)',
@@ -722,7 +750,10 @@ function renderFight(
         if (skills.length) lines.push(`- ${L('Skills')}: ${skills.join('; ')}`)
       }
       // the most useful first, as the page shows them
-      for (const note of pb.notes.filter((x) => x.text !== estimateNote && !SAID_ABOVE.some((r) => r.test(x.text))).slice(0, detail.notes))
+      const notes = pb.notes.filter(
+        (x) => x.text !== estimateNote && !SAID_ABOVE.some((r) => r.test(x.text)) && x.topic !== (lens === 'brawl' ? 'drop' : 'brawl'),
+      )
+      for (const note of notes.slice(0, detail.notes))
         lines.push(
           `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${inline(note.text)}${note.at == null ? '' : parts ? ` (${atSec(note.at)})` : L(' (aos {t})', { t: atSec(note.at) })}`,
         )

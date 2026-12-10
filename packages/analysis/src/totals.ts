@@ -107,6 +107,17 @@ export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): Dr
   return out
 }
 
+/**
+ * How one of ours is read in the fight's detected style, as the page reads them before a reader picks their own
+ * (client.ts lensOf): by the drops ('count') or by the brawl numbers ('brawl'). A fight without a count reads
+ * everyone by the brawl; a mixed one, whoever brawled.
+ */
+export function fightLens(b: Pick<BattleSummary, 'style'>, name: string): 'count' | 'brawl' {
+  const st = b.style
+  if (st?.detected === 'brawl') return 'brawl'
+  return st?.detected === 'mixed' && st.players[name]?.style === 'brawl' ? 'brawl' : 'count'
+}
+
 /** The drops' accuracy: as recorded, or the same from the report's phases (a report from before it was recorded). */
 export const dropsOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'drops'>): DropTally => b.drops ?? battleDrops(b)
 
