@@ -5,7 +5,7 @@
 // every open session of the fight together.
 
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -207,7 +207,57 @@ const CACHE_BYTES = Number(process.env.ANG_CACHE_BYTES) || 3 * 1024 ** 3
 const cached = new Map<string, number>()
 let cachedBytes = 0
 const cacheName = (key: string) => createHash('sha1').update(key).digest('hex')
+let indexed: Promise<void> | null = null
+/**
+ * The files a previous run left in the cache directory (a restart kept the files but lost their index:
+ * they were downloaded again and never counted against CACHE_BYTES), the least recently written first.
+ * Read once, before the cache is first used. On Railway the directory survives restarts only on a volume.
+ */
+export function indexCache(dir = CACHE_DIR): Promise<void> {
+  indexed ??= (async () => {
+    let names: string[]
+    try {
+      names = (await readdir(dir)).filter((n) => /^[0-9a-f]{40}$/.test(n))
+    } catch {
+      return // no directory yet
+    }
+    const files = (
+      await Promise.all(
+        names.map(async (name) => {
+          try {
+            const s = await stat(join(dir, name))
+            return s.isFile() ? { name, size: s.size, at: s.mtimeMs } : null
+          } catch {
+            return null
+          }
+        }),
+      )
+    ).filter((f): f is { name: string; size: number; at: number } => f != null)
+    for (const f of files.sort((a, b) => a.at - b.at)) {
+      if (cached.has(f.name)) continue
+      cached.set(f.name, f.size)
+      cachedBytes += f.size
+    }
+    await trimCache(dir)
+  })()
+  return indexed
+}
+
+/** The least recently used files go until the cache fits CACHE_BYTES. */
+async function trimCache(dir = CACHE_DIR): Promise<void> {
+  for (const [old, size] of cached) {
+    if (cachedBytes <= CACHE_BYTES) break
+    cached.delete(old)
+    cachedBytes -= size
+    await unlink(join(dir, old)).catch(() => {})
+  }
+}
+
+/** What the cache holds now (files, bytes). */
+export const cacheUsage = () => ({ files: cached.size, bytes: cachedBytes })
+
 async function fromCache(key: string): Promise<Buffer | null> {
+  await indexCache()
   const name = cacheName(key)
   const size = cached.get(name)
   if (size == null) return null
@@ -223,6 +273,7 @@ async function fromCache(key: string): Promise<Buffer | null> {
   }
 }
 async function remember(key: string, bytes: Buffer): Promise<void> {
+  await indexCache()
   const name = cacheName(key)
   if (cached.has(name)) return
   try {
@@ -233,12 +284,7 @@ async function remember(key: string, bytes: Buffer): Promise<void> {
   }
   cached.set(name, bytes.length)
   cachedBytes += bytes.length
-  for (const [old, size] of cached) {
-    if (cachedBytes <= CACHE_BYTES) break
-    cached.delete(old)
-    cachedBytes -= size
-    await unlink(join(CACHE_DIR, old)).catch(() => {})
-  }
+  await trimCache()
 }
 
 /** A storage error that will not go away by retrying (the file is gone or refused). */
