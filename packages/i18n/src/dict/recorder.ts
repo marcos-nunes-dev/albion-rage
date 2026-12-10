@@ -221,6 +221,9 @@ export const RECORDER: Record<string, string> = {
   'Nada é apagado pelo prazo: só o limite de espaço segura a pasta.':
     'Nothing is deleted by age: only the space limit holds the folder back.',
   'Espaço em disco': 'Disk space',
+  'O {app} abre sozinho quando o Windows liga, minimizado na bandeja e já gravando. Para desligar: Configs, "Iniciar com o Windows".':
+    '{app} opens by itself when Windows starts, minimized to the tray and already recording. To turn it off: Settings, "Start with Windows".',
+  Entendi: 'Got it',
   'Capturas brutas': 'Raw captures',
   'Esperando envio': 'Waiting to upload',
   'Download de atualização': 'Update download',
@@ -243,6 +246,7 @@ export const RECORDER: Record<string, string> = {
   'Limpar download de atualização': 'Clear update download',
   'Capturas brutas apagadas: {mb} MB liberados.': 'Raw captures deleted: {mb} MB freed.',
   'Download de atualização apagado: {mb} MB liberados.': 'Update download deleted: {mb} MB freed.',
+  'atualizador indisponível': 'updater unavailable',
   'A atualização está baixando: espere terminar.': 'The update is downloading: wait for it to finish.',
   'Limite inválido.': 'Invalid limit.',
   'Salvando a gravação em andamento e procurando as lutas…': 'Saving the recording in progress and looking for fights…',

@@ -20,6 +20,7 @@ const api: RecorderApi = {
   checkup: () => ipcRenderer.invoke('checkup'),
   installNpcap: () => ipcRenderer.invoke('installNpcap'),
   setCheckupSeen: () => ipcRenderer.invoke('setCheckupSeen'),
+  setLoginNoticeSeen: () => ipcRenderer.invoke('setLoginNoticeSeen'),
   storageUsage: () => ipcRenderer.invoke('storageUsage'),
   setKeepDays: (days) => ipcRenderer.invoke('setKeepDays', days),
   setRawDays: (days) => ipcRenderer.invoke('setRawDays', days),

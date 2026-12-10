@@ -108,6 +108,7 @@ const base = (o: Partial<AppState> = {}): AppState => ({
   },
   settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true, rawDays: 1, maxBytes: 3e9 },
   checkupSeen: true,
+  loginNoticeSeen: false,
   storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone' },
   lang: 'en',
   ...o,

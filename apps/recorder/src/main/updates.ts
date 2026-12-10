@@ -23,6 +23,8 @@ export interface UpdateInfo {
 }
 
 const CHECK_EVERY_MS = 30 * 60_000
+/** On battery (setSlow). */
+const CHECK_SLOW_MS = 2 * 60 * 60_000
 
 /**
  * electron-updater's download cache (%LOCALAPPDATA%\\<updaterCacheDirName>): a downloaded installer waits
@@ -99,9 +101,21 @@ export class Updates {
     this.info = { state: { kind: 'current' }, current: o.current, progress: null, error: null }
   }
 
+  private slow = false
+
   start(): void {
     void this.check()
-    this.timer = setInterval(() => void this.check(), CHECK_EVERY_MS)
+    this.timer = setInterval(() => void this.check(), this.slow ? CHECK_SLOW_MS : CHECK_EVERY_MS)
+  }
+
+  /** On battery: the version is checked every 2 h instead of every 30 min. */
+  setSlow(slow: boolean): void {
+    if (slow === this.slow) return
+    this.slow = slow
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = setInterval(() => void this.check(), slow ? CHECK_SLOW_MS : CHECK_EVERY_MS)
+    }
   }
 
   stop(): void {

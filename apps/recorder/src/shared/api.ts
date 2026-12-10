@@ -66,6 +66,8 @@ export interface AppState {
   settings: AppSettings
   /** The checkup (Diagnóstico) was seen once: it opens by itself only on the first run. */
   checkupSeen: boolean
+  /** The "opens with Windows" notice was dismissed (shown once, on the first runs). */
+  loginNoticeSeen: boolean
   /** The recordings folder in use, and the default one (settings.recordingsDir applies on the next start). */
   storage: { dir: string; defaultDir: string; unavailable: string | null }
   /** The language the app speaks: the setting, else the system's. */
@@ -120,6 +122,8 @@ export interface RecorderApi {
   installNpcap(): Promise<'link' | 'page'>
   /** The checkup was seen: it no longer opens by itself. */
   setCheckupSeen(): Promise<void>
+  /** The "opens with Windows" notice was read. */
+  setLoginNoticeSeen(): Promise<void>
   /** Space used by the recordings, by kind, and the update download (walks the folders: on demand). */
   storageUsage(): Promise<StorageUsage>
   /**

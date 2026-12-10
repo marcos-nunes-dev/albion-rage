@@ -50,6 +50,8 @@ export interface ControllerOptions {
 }
 
 const HEARTBEAT_MS = 5000
+/** On battery: the heartbeat (state, retries, saves, the space check) slows down to this. */
+const HEARTBEAT_BATTERY_MS = 30_000
 /** Game packets this recent: the game is surely open, no need to list the processes. */
 const GAME_PACKETS_MS = 10_000
 /**
@@ -75,6 +77,7 @@ const AUTOSAVE_MS = 5 * 60_000
 /** Exit waits this long at most for the last upload. */
 const EXIT_UPLOAD_TIMEOUT_MS = 15_000
 const STORE_CHECKUP_SEEN = 'checkup.seen'
+const STORE_LOGIN_NOTICE_SEEN = 'loginNotice.seen'
 
 export class AppController {
   private readonly recorder: Recorder
@@ -126,13 +129,29 @@ export class AppController {
     link?.onChange(() => this.emit())
   }
 
+  private onBattery = false
+  private started = false
+
+  /** Notebook on battery (powerMonitor): less background work, slower update check. */
+  setOnBattery(on: boolean): void {
+    if (on === this.onBattery) return
+    this.onBattery = on
+    this.o.updates.setSlow(on)
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = setInterval(() => void this.tick(), on ? HEARTBEAT_BATTERY_MS : HEARTBEAT_MS)
+    }
+  }
+
   start(): void {
+    if (this.started) return
+    this.started = true
     this.helper.start()
     void this.o.link?.restore().catch((e: Error) => {
       this.serverError = e.message
     })
     this.o.updates.start()
-    this.timer = setInterval(() => void this.tick(), HEARTBEAT_MS)
+    this.timer = setInterval(() => void this.tick(), this.onBattery ? HEARTBEAT_BATTERY_MS : HEARTBEAT_MS)
     void this.tick()
     // after the start settles: the first clean walks every day folder
     setTimeout(() => this.clean(), 30_000)
@@ -261,6 +280,7 @@ export class AppController {
       capture: this.captureInfo(),
       settings: this.o.settings.settings,
       checkupSeen: this.o.settings.store.get(STORE_CHECKUP_SEEN) === '1',
+      loginNoticeSeen: this.o.settings.store.get(STORE_LOGIN_NOTICE_SEEN) === '1',
       storage: { dir: this.o.recordingsDir, defaultDir: this.o.defaultRecordingsDir, unavailable: this.o.unavailableDir ?? null },
       lang: this.lang,
     }
@@ -307,6 +327,12 @@ export class AppController {
   /** The checkup found Npcap installed and running: the capture starts again if it is waiting for it. */
   retryCapture(): void {
     this.helper.retry()
+  }
+
+  /** The "opens with Windows" notice was read. */
+  setLoginNoticeSeen(): void {
+    this.o.settings.store.set(STORE_LOGIN_NOTICE_SEEN, '1')
+    this.emit()
   }
 
   /** The checkup no longer opens by itself (it was seen once). */

@@ -20,7 +20,16 @@ export function homePage(c: Ctx): string {
           'warn',
         )
       : ''
-  return `${offline}${statusHero(c)}${fightsCard(c)}`
+  return `${offline}${loginNotice(c)}${statusHero(c)}${fightsCard(c)}`
+}
+
+/** Once (until dismissed): the app opens with Windows, in the tray, and where to turn that off. */
+function loginNotice({ s }: Ctx): string {
+  if (s.loginNoticeSeen || !s.settings.openAtLogin || !s.checkupSeen) return ''
+  return `<div class="alert alert-info login-notice" role="status">${icon('bolt', 16)}<span>${t(
+    'O {app} abre sozinho quando o Windows liga, minimizado na bandeja e já gravando. Para desligar: Configs, "Iniciar com o Windows".',
+    { app: 'Albion Rage' },
+  )}</span><span class="actions">${button({ act: 'settings-open', label: t('Configs'), small: true, variant: 'subtle' })}${button({ act: 'login-notice-ok', label: t('Entendi'), small: true })}</span></div>`
 }
 
 /** The game names our character only on entering a map: an app opened after the game has to wait for it. */

@@ -119,6 +119,7 @@ const state = (): AppState => ({
   },
   settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, rawDays, maxBytes },
   checkupSeen: view !== 'first',
+  loginNoticeSeen: view !== 'login',
   storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
   lang: previewLang ?? 'pt',
 })
@@ -160,6 +161,7 @@ const api: RecorderApi = {
     return 'link'
   },
   setCheckupSeen: async () => {},
+  setLoginNoticeSeen: async () => {},
   storageUsage: async () => ({ raw: 310_200_000, fights: 205_700_000, pending: 7_500_000, updaterCache: 136_300_000, days: 5 }),
   setKeepDays: async (days) => {
     keepDays = days

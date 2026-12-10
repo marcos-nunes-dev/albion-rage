@@ -156,6 +156,10 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
         })
   })
   root.addEventListener('submit', (e) => e.preventDefault())
+  // back to the window (Npcap installed meanwhile): the open checkup probes again at once
+  window.addEventListener('focus', () => {
+    if (ui.checkup.open && state) ACTIONS['checkup-refresh']?.(root, state, kit)
+  })
   root.addEventListener('click', (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
     if (!el || !state || (el as HTMLButtonElement).disabled) return
