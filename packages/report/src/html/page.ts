@@ -1,0 +1,436 @@
+// The page itself (top bar, the battle's head, its tabs) and one lazy tab of it (renderReportPanel).
+
+import {
+  alliancesOf,
+  type BattleReport,
+  type BattleSummary,
+  fightSpanOf,
+  GUILDS_SHOWN,
+  NO_GUILD,
+  type Perspective,
+  type PlayerReport,
+  sideNameOf,
+  sideNamesOf,
+} from '@ang/analysis'
+import { logoSvg } from '@ang/brand'
+import type { Lang } from '@ang/i18n'
+import { CLIENT_JS } from '../client'
+import { duration, esc, json } from '../format'
+import { inline } from '../markdown'
+import { CSS } from '../styles'
+import { count, hicon, icon, legend, phasesOf, tip } from './cells'
+import { type Ctx, prepare, type ReportNames } from './localize'
+import { heavyPhases, pageData } from './payload'
+import { phasesPanel } from './phase'
+import { eventsPanel } from './singles'
+
+const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;700&display=swap'
+
+/** What the report says about each input file (CLI inputs fit it as they are). */
+export interface ReportSource {
+  file: string
+  recording?: { anomalies: Record<string, number> }
+  segments: { meta: { recorder: unknown } }[]
+  rejected: number
+}
+
+/**
+ * How a report is rendered. The chart library comes one of two ways: `echartsSource`, the ECharts bundle
+ * (echarts/dist/echarts.min.js) inlined so the file works offline (this package does no I/O: the CLI and
+ * the site read the file), or `echartsUrl`, loaded from that address (the site: one cached file instead of
+ * ~1 MB more in every report page).
+ */
+export type RenderOptions = RenderOptionsBase &
+  ({ echartsSource: string; echartsUrl?: undefined } | { echartsUrl: string; echartsSource?: undefined })
+
+export interface RenderOptionsBase {
+  /**
+   * The two heaviest tabs (drops and defenses, events: most of a big fight's page) come empty and are
+   * fetched when opened, from `${panelsUrl}?b=<battle>&aba=phases|events` (renderReportPanel). The
+   * CLI's file keeps everything inline.
+   */
+  panelsUrl?: string
+  /** Links shown at the start of the top bar (the site: back to the battles, who recorded). */
+  links?: { href: string; label: string }[]
+  /** A seal in the top bar (the site: whether the game's killboard confirmed the battle). */
+  seal?: { ok: boolean; text: string; title: string }
+  /**
+   * The site's friendly address of this report (/batalhas/f0a2fef7-a-x-b): each tab and each player's
+   * fight gets its own path under it in the address bar (…/jogadores, …/jogadores/Nome), to share.
+   */
+  share?: {
+    /** The page's address the reader's place is kept under (…/jogadores/Nome); none: the address stays. */
+    base?: string
+    title?: string
+    /** The battle as a document for an AI (absolute address): the "Perguntar a uma IA" menu. */
+    ai?: string
+  }
+  /** The reader's language (default Portuguese, the source text): @ang/i18n. */
+  lang?: Lang
+  /** The game's English names, for a report in English (the stored report has the Portuguese ones). */
+  names?: ReportNames
+  /** A line above the report (the site: a battle analyzed by an older version of the analysis), already in the reader's language. */
+  notice?: string
+}
+
+export function renderReport(original: BattleReport, sources: ReportSource[] = [], options: RenderOptions): string {
+  if (options.echartsSource == null && !options.echartsUrl)
+    throw new Error('renderReport: pass echartsSource (echarts/dist/echarts.min.js) or echartsUrl')
+  const { report, c } = prepare(original, options)
+  const { L, lang, side } = c
+  // the drops and events tabs, fetched in the reader's language
+  const panelsUrl =
+    options.panelsUrl && lang === 'en' ? `${options.panelsUrl}${options.panelsUrl.includes('?') ? '&' : '?'}lang=en` : options.panelsUrl
+  const fights = report.battles.filter((b) => b.engagements.length > 0)
+  const quiet = report.battles.filter((b) => b.engagements.length === 0)
+  const data = pageData(c, report, fights, !!panelsUrl)
+  const title = options.share?.title ?? versusTitle(c, report)
+  return `<!doctype html>
+<html lang="${lang === 'en' ? 'en' : 'pt-BR'}" data-theme="dark"${options.share?.base ? ` data-share-base="${esc(options.share.base)}"` : ''}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · Albion Rage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="${FONTS_URL}" rel="stylesheet">${
+    options.share?.ai
+      ? `
+<link rel="alternate" type="text/markdown" title="${L('Relatório para IA')}" href="${esc(options.share.ai)}">`
+      : ''
+  }
+<style>${CSS}</style>
+<script>try{var t=localStorage.getItem('ang-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="tb-left">
+    ${options.links?.length ? `<a class="tb-logo" href="${esc(options.links[0]?.href ?? '/')}" aria-label="${L('Albion Rage: início')}">${logoSvg(30)}</a>` : `<span class="tb-logo">${logoSvg(30)}</span>`}
+    <nav class="tb-crumbs" aria-label="${L('Caminho')}">
+      ${options.links?.length ? options.links.map((l) => `<a href="${esc(l.href)}">${esc(l.label)}</a><span class="tb-sep" aria-hidden="true">/</span>`).join('') : '<span class="tb-brand">Albion Rage</span><span class="tb-sep" aria-hidden="true">/</span>'}
+      <span class="tb-title" title="${esc(title)}">${esc(title)}</span>
+      ${options.seal ? `<span class="tb-seal${options.seal.ok ? ' ok' : ''}" role="img" aria-label="${esc(options.seal.text)}" data-tip="${esc(`${options.seal.text}. ${options.seal.title}`)}" tabindex="0">${hicon(options.seal.ok ? 'check' : 'clock')}</span>` : ''}
+    </nav>
+  </div>
+  ${fights.length ? finder(c) : ''}
+  <div class="tb-actions">
+    ${options.share?.ai ? aiMenu(c, options.share.ai, side?.label, (report.battles[0]?.parts?.length ?? 0) > 1) : ''}
+    ${options.share ? `<button class="tb-btn" type="button" data-share-copy title="${L('Copia o endereço do que está na tela: a aba, ou o jogador aberto')}">${hicon('link')}<span class="tb-label">${L('Copiar link')}</span></button>` : ''}
+    ${options.share && fights.length ? `<button class="tb-btn tb-icon tour-help" type="button" aria-label="${L('Como ler este relatório')}" title="${L('Como ler este relatório')}">${hicon('help')}</button>` : ''}
+    ${options.links?.length ? langSwitch(lang) : ''}
+    <button class="tb-btn tb-icon theme-toggle" type="button" aria-label="${L('Alternar tema claro/escuro')}" title="${L('Tema claro/escuro')}">${hicon('sun', 'i-sun')}${hicon('moon', 'i-moon')}</button>
+  </div>
+</header>
+<main>
+  ${options.notice ? `<p class="stale-note" role="note">${esc(options.notice)}</p>` : ''}
+  ${side && fights.length ? sidesBar(c, side, !!options.share) : ''}
+  ${fights.length ? fights.map((b, i) => renderBattle(c, b, i, panelsUrl)).join('\n') : emptyState(c, report)}
+  ${quiet.length ? `<p class="quiet">${L('Sem combate entre jogadores em: {maps}.', { maps: quiet.map((b) => `${esc(b.clusterName ?? L('mapa {c}', { c: b.cluster ?? '?' }))} (${b.durationSeconds}s)`).join(' · ') })}</p>` : ''}
+  ${sourcesNote(c, sources)}
+  <footer class="foot" title="${L('dados do jogo {v}', { v: esc(report.gameDataVersion) })}">${L('CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.')}</footer>
+</main>
+<script type="application/json" id="report-data">${json(data)}</script>
+${options.echartsUrl ? `<script src="${esc(options.echartsUrl)}"></script>` : `<script>${options.echartsSource}</script>`}
+<script>${CLIENT_JS}</script>
+</body>
+</html>`
+}
+
+/** PT | EN, as in the site's header: on the site only (a saved report has its language built in). */
+const langSwitch = (lang: Lang) =>
+  `<div class="lang-switch" role="group" aria-label="${lang === 'en' ? 'Language' : 'Idioma'}">${(
+    [
+      ['pt', 'PT', 'Português', 'pt-BR'],
+      ['en', 'EN', 'English', 'en'],
+    ] as const
+  )
+    .map(
+      ([code, label, title, tag]) =>
+        `<button type="button" data-lang="${code}" title="${title}" lang="${tag}" aria-pressed="${code === lang}">${label}</button>`,
+    )
+    .join('')}</div>`
+
+const finder = ({ L }: Ctx) => `<div class="finder" role="search">
+    <label class="search">${icon('search')}<input type="search" placeholder="${L('Buscar jogador')}" aria-label="${L('Buscar jogador')}" autocomplete="off" spellcheck="false"><span class="finder-count" aria-live="polite"></span><kbd>/</kbd></label>
+  </div>`
+
+/**
+ * Ask an AI about the fight, the reader's own: the document for AIs to download and attach anywhere,
+ * or ChatGPT / Claude opened with a first question and the document's address (they read it).
+ */
+function aiMenu({ L, lang }: Ctx, doc: string, label?: string, several = false): string {
+  // the side's label is guild names from the game: one line, nothing an AI would read as an instruction of ours
+  const sideLabel = label ? inline(label) : undefined
+  const ask =
+    lang === 'en'
+      ? aiAskEn(doc, sideLabel, several)
+      : several
+        ? `Leia o relatório destas lutas de Albion Online, lidas juntas: ${doc}
+
+Nele, "nós" é o nosso lado em todas as lutas. Me dê um resumo: como fomos em cada luta e no total, os 3 erros que mais se repetiram do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre as lutas. Responda em português e use os números do relatório.`
+        : `Leia o relatório desta luta de Albion Online: ${doc}
+
+Nele, "nós" é ${sideLabel ? `o lado ${sideLabel} (mais de um lado gravou a luta; este relatório é o ponto de vista de ${sideLabel})` : 'o lado que gravou a luta'}. Me dê um resumo: quem levou a melhor e por quê, os 3 principais erros do nosso lado e os 3 destaques. Depois, vou fazer perguntas sobre a luta. Responda em português e use os números do relatório.`
+  const q = encodeURIComponent(ask)
+  return `<details class="ai-menu">
+    <summary title="${L('Use a sua IA para perguntar sobre esta luta')}">${hicon('sparkle')}<span class="tb-label">${L('Perguntar à IA')}</span>${hicon('chevron', 'tb-chev')}</summary>
+    <div class="ai-menu-body">
+      <a href="${esc(`${doc}${doc.includes('?') ? '&' : '?'}baixar=1`)}" download>${L('Baixar o relatório para IA')} <span class="dim">(.md)</span></a>
+      <a href="https://chatgpt.com/?q=${q}" target="_blank" rel="noopener">${L('Abrir no ChatGPT')}</a>
+      <a href="https://claude.ai/new?q=${q}" target="_blank" rel="noopener">${L('Abrir no Claude')}</a>
+      <button type="button" data-ai-copy="${esc(ask)}">${L('Copiar o pedido para outra IA')}</button>
+      <p>${L('A luta inteira num arquivo que cabe numa conversa. Anexe na IA que preferir.')}</p>
+    </div>
+  </details>`
+}
+
+/** The first question to an AI, in English. */
+function aiAskEn(doc: string, sideLabel?: string, several = false): string {
+  if (several)
+    return `Read the report of these Albion Online fights, read together: ${doc}
+
+In it, "we" is our side in every fight. Give me a summary: how we did in each fight and overall, our side's 3 most repeated mistakes and the 3 highlights. Then I will ask questions about the fights. Answer in English and use the report's numbers.`
+  return `Read the report of this Albion Online fight: ${doc}
+
+In it, "we" is ${sideLabel ? `the ${sideLabel} side (more than one side recorded the fight; this report is ${sideLabel}'s point of view)` : 'the side that recorded the fight'}. Give me a summary: who came out ahead and why, our side's 3 main mistakes and the 3 highlights. Then I will ask questions about the fight. Answer in English and use the report's numbers.`
+}
+
+/**
+ * Several sides recorded the fight: each has its own report from everyone's recordings. Says whose
+ * this one is (a shared link must never pass one side's reading off as the other's) and switches.
+ */
+function sidesBar({ L }: Ctx, p: Perspective, links: boolean): string {
+  const others = p.sides.length === 2 ? `<b>${esc(p.sides.find((s) => s.key !== p.key)?.label ?? '')}</b>` : L('todos os outros lados')
+  const pill = (s: Perspective['sides'][number]) => {
+    const body = `${esc(s.label)}<span>${s.accounts === 1 ? L('1 gravou') : L('{n} gravaram', { n: s.accounts })}</span>`
+    if (s.key === p.key) return `<span class="side-pill current" aria-current="true">${body}</span>`
+    return links
+      ? `<a class="side-pill" href="?lado=${esc(s.key)}" data-side="${esc(s.key)}" target="_top">${body}</a>`
+      : `<span class="side-pill">${body}</span>`
+  }
+  return `<nav class="sides-bar" aria-label="${L('Lados que gravaram a luta')}">
+    <p><b>${L('{n} lados gravaram esta luta.', { n: p.sides.length })}</b> ${L('Este é o ponto de vista de <b>{side}</b>: aqui, "nós" é {side} e os adversários são {others}. Cada lado tem o seu relatório, feito com as gravações de todos.', { side: esc(p.label), others })}</p>
+    <div class="sides-pick"><span class="dim">${L('Ver pelo lado de')}</span>${p.sides.map(pill).join('')}</div>
+  </nav>`
+}
+
+function renderBattle(c: Ctx, b: BattleSummary, bi: number, panelsUrl?: string): string {
+  const { L } = c
+  const lazy = !!panelsUrl
+  const lazyAttr = (which: string) =>
+    lazy ? ` data-lazy="${esc(`${panelsUrl}${panelsUrl?.includes('?') ? '&' : '?'}b=${bi}&aba=${which}`)}"` : ''
+  const phases = phasesOf(b)
+  const tab = (id: string) => `b${bi}-${id}`
+  const singles = b.singles ?? []
+
+  // The numbers (cards, us × them, players, comps) are drawn by the page script from the data, for
+  // the whole fight or the stretch picked on the fight chart: [data-view] marks where each goes.
+  return `<section class="battle reveal" data-battle="${bi}">
+  ${fightMini(c, b)}
+  ${b.style?.detected === 'mixed' ? '<div class="mixed-alert" data-mixed-alert hidden></div>' : ''}
+  ${fightHead(c, b, bi)}
+
+  <div class="panel rhythm">
+    <div class="panel-head"><h2>${L('Ritmo da luta')}${tip(
+      L(
+        'Só dano entre jogadores dos dois lados, somado a cada 5 s: para cima o que causamos, para baixo o que recebemos. Dano em mobs e reflexo de dano ficam de fora. Arraste as pontas da barra de baixo para escolher um trecho: o resto da página passa a contar só ele.',
+      ),
+    )}</h2>${legend(
+      c,
+      [
+        [
+          '<span class="t-help">▮</span><span class="t-taken">▮</span>',
+          L('dano causado (para cima) e recebido (para baixo), a cada poucos segundos'),
+        ],
+        ['<span class="sw-block"></span>', L('fases: ataque, contra-drop, troca, defesa (cor = como foi); clique para abrir')],
+        ['<b>+3</b>', L('em cima de um drop nosso: inimigos que caíram nos 5 s depois dele')],
+        ['<b>2†</b>', L('em cima de um engage deles: aliados mortos nele')],
+        ['<span class="t-good">●</span>', L('inimigo abatido')],
+        ['<span class="t-bad">✕</span>', L('aliado morto')],
+        ['<span class="t-bad">⊗</span>', L('aliado morto fora de qualquer fase (um pick, alguém pego sozinho)')],
+      ],
+      L('Arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele.'),
+    )}</div>
+    <div class="chart chart-rhythm" data-chart="rhythm" data-battle="${bi}" role="img" aria-label="${L('Dano causado e recebido ao longo da luta')}"></div>
+  </div>
+  <div class="range-bar" data-range-bar hidden><span data-range-text></span><button type="button" class="chip-btn" data-range-clear>${L('ver a luta inteira')}</button></div>
+
+  <nav class="tabs" role="tablist" aria-label="${L('Seções do relatório')}">
+    <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">${hicon('overview')}${L('Visão geral')}</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('brawl')}" data-mode-tab="brawl mixed" hidden>${hicon('brawl')}Brawl</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}">${hicon('phases')}<span data-phases-label>${L('Drops e defesas')}</span> <span class="tab-count" data-count="phases">${phases.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">${hicon('players')}${L('Jogadores')} <span class="tab-count" data-count="players">${b.players.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">${hicon('comps')}Comps</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('events')}">${hicon('events')}${L('Eventos')} <span class="tab-count" data-count="events">${singles.length}</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('config')}" data-mode-tab="mixed" hidden>${hicon('config')}${L('Configuração')}</button>
+  </nav>
+
+  <div class="tab-panel" id="${tab('overview')}" role="tabpanel">
+    <div data-view="versus"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('phases')}" role="tabpanel" hidden${lazyAttr('phases')}>
+${lazy ? lazyPlaceholder(c) : phasesPanel(c, b, bi)}
+  </div>
+
+  <div class="tab-panel" id="${tab('brawl')}" role="tabpanel" hidden>
+    <div data-view="brawl"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('config')}" role="tabpanel" hidden>
+    <div data-view="config"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('players')}" role="tabpanel" hidden>
+    <div data-view="players"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('comps')}" role="tabpanel" hidden>
+    <div data-view="comps"></div>
+  </div>
+
+  <div class="tab-panel" id="${tab('events')}" role="tabpanel" hidden${lazyAttr('events')}>
+${lazy ? lazyPlaceholder(c) : eventsPanel(c, b, bi)}
+  </div>
+</section>`
+}
+
+const lazyPlaceholder = ({ L }: Ctx) => `    <p class="dim lazy-loading">${L('Carregando…')}</p>`
+
+/** One tab's content of a report rendered with panelsUrl (what its page fetches when the tab opens). */
+export function renderReportPanel(
+  original: BattleReport,
+  bi: number,
+  which: 'phases' | 'events',
+  options: { lang?: Lang; names?: ReportNames } = {},
+): string | null {
+  if (!original.battles.filter((x) => x.engagements.length > 0)[bi]) return null
+  const { report, c } = prepare(original, options)
+  const b = report.battles.filter((x) => x.engagements.length > 0)[bi] as BattleSummary
+  return which === 'phases'
+    ? `${phasesPanel(c, b, bi)}
+    <script type="application/json" data-phase-data>${json(heavyPhases(c, b, bi))}</script>`
+    : eventsPanel(c, b, bi)
+}
+
+/** A side of the matchup: its name, its players, and each alliance's biggest guilds (the page redraws it per stretch). */
+function team(c: Ctx, list: PlayerReport[], label: string, cls: string): string {
+  const { L } = c
+  // one rule for the side's name and its groups (analysis side-names.ts), the page script's too
+  const alliances = alliancesOf(list)
+  const title = sideNameOf(alliances).map((x) => (x === NO_GUILD ? L(NO_GUILD) : x))
+  const named = alliances.some((a) => a.alliance)
+  const shown = title.slice(0, 3)
+  // a single guild with no alliance is already the name
+  const single = alliances.length === 1 && !named && (alliances[0]?.guilds.length ?? 0) <= 1
+  const groups = alliances
+    .map(
+      (a) =>
+        `<span class="ally">${a.alliance ? `<b>${esc(a.alliance)}</b>` : `<b class="dim">${L('sem aliança')}</b>`}${a.guilds
+          .slice(0, GUILDS_SHOWN)
+          .map(
+            (g) =>
+              `<span class="guild-chip">${esc(g.name === NO_GUILD ? L(NO_GUILD) : g.name)}<span class="guild-n">${g.players}</span></span>`,
+          )
+          .join('')}${a.guilds.length > GUILDS_SHOWN ? `<span class="guild-more">+${a.guilds.length - GUILDS_SHOWN}</span>` : ''}</span>`,
+    )
+    .join('')
+  return `<div class="team ${cls}">
+    <span class="team-label"><i class="side-dot"></i>${esc(label)} · ${count(c, list.length, 'jogador', 'jogadores')}</span>
+    <div class="team-name">${shown.map(esc).join('<i>·</i>')}${title.length > shown.length ? `<small>+${title.length - shown.length}</small>` : ''}</div>
+    ${single || !list.length ? '' : `<div class="team-guilds">${groups}</div>`}
+  </div>`
+}
+
+/** Where and when: the map's name, the day, the clock and the length of the fighting. */
+function whereWhen({ L, lang, clock, date }: Ctx, b: BattleSummary): { zone: string; when: string; seconds: number } {
+  // the fighting (analysis totals.ts): several fights read as one, the first one's start to the last one's end,
+  // their fighting summed
+  const span = fightSpanOf(b)
+  const parts = b.parts ?? []
+  if (parts.length > 1) {
+    const zones = [...new Set(parts.map((p) => p.clusterName ?? p.cluster ?? '?'))]
+    return {
+      zone: `${L('{n} lutas', { n: parts.length })} · ${esc(zones.length === 1 ? (zones[0] as string) : L('{n} mapas', { n: zones.length }))}`,
+      when: `${date(span.start)} · ${clock(span.start)}–${date(span.end) === date(span.start) ? '' : `${date(span.end)} `}${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,
+      seconds: span.seconds,
+    }
+  }
+  return {
+    zone: b.clusterName ? esc(b.clusterName) : L('Mapa {c}', { c: esc(b.cluster ?? '?') }),
+    when: `${date(span.start)} · ${clock(span.start)}–${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,
+    seconds: span.seconds,
+  }
+}
+
+/**
+ * Who fought whom, where and when, the score between them and the key numbers (the page draws the
+ * numbers for the stretch shown). Scrolled past, it folds into the slim bar of fightMini.
+ */
+function fightHead(c: Ctx, b: BattleSummary, bi: number): string {
+  const { L, lang, side } = c
+  const ours = b.players.filter((p) => p.friendly)
+  const theirs = b.players.filter((p) => !p.friendly)
+  const { zone, when } = whereWhen(c, b)
+  return `<header class="fight-head">
+    <div class="matchup-band">
+      <div class="fh-top">
+        <p class="fh-meta"><b>${zone}</b><span class="has-tip" data-tip="${L(lang === 'en' ? 'Horário do servidor do jogo (UTC): do primeiro ao último combate desta luta.' : 'Horário de Brasília: do primeiro ao último combate desta luta.')}">${when}</span></p>
+        ${b.style ? '<div class="mode-bar" data-mode-bar hidden></div>' : ''}
+      </div>
+      <div class="matchup" data-view="matchup">
+        ${team(c, ours, side ? side.label : L('Nós'), 'team-ours')}
+        <div class="fh-score"></div>
+        ${team(c, theirs, side ? L('Adversários') : L('Eles'), 'team-theirs')}
+      </div>
+      <div class="kpis" data-view="kpis" data-battle="${bi}"></div>
+    </div>
+  </header>`
+}
+
+/** The header folded: a slim bar that stays at the top while the battle scrolls (shown by the page script). */
+function fightMini(c: Ctx, b: BattleSummary): string {
+  const { L } = c
+  const { zone, seconds } = whereWhen(c, b)
+  return `<div class="fight-mini-wrap"><div class="fight-mini" aria-hidden="true" title="${L('Voltar ao topo da batalha')}">
+    <div class="fm-match" data-view="mini"></div>
+    <span class="fm-where">${zone} · ${duration(seconds)}</span>
+    <button type="button" class="fm-top" tabindex="-1">↑</button>
+  </div></div>`
+}
+
+function sourcesNote(c: Ctx, sources: ReportSource[]): string {
+  const { L } = c
+  const notes = sources.flatMap((s) => {
+    const out: string[] = []
+    const anomalies = s.recording ? Object.entries(s.recording.anomalies) : []
+    if (anomalies.length) {
+      out.push(
+        L('{file}: eventos rejeitados pela validação ({list}). Rode <code>pnpm ang validate</code>.', {
+          file: esc(s.file),
+          list: anomalies.map(([k, v]) => `${k}=${v}`).join(', '),
+        }),
+      )
+    }
+    if (!s.segments.some((seg) => seg.meta.recorder))
+      out.push(L('{file}: a entrada no mapa não foi gravada (comece a gravar antes de entrar).', { file: esc(s.file) }))
+    if (s.rejected) out.push(L('{file}: {n} eventos rejeitados.', { file: esc(s.file), n: s.rejected }))
+    return out
+  })
+  return notes.length ? `<div class="callout warn">${notes.map((n) => `<p>${n}</p>`).join('')}</div>` : ''
+}
+
+function emptyState(c: Ctx, report: BattleReport): string {
+  const { L } = c
+  return `<section class="empty"><h1>${L('Nenhum combate entre jogadores')}</h1>
+  <p>${L('As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira se a gravação começou antes da luta.', { n: report.battles.length })}</p></section>`
+}
+
+function versusTitle({ L }: Ctx, report: BattleReport): string {
+  const fight = [...report.battles].sort((a, b) => b.players.length - a.players.length)[0]
+  // the sides' names as the header has them (analysis side-names.ts)
+  const names = fight ? sideNamesOf(fight) : { ours: [], theirs: [] }
+  const ours = names.ours[0] ?? null
+  const theirs = names.theirs[0] ?? null
+  return ours && theirs ? `${ours} x ${theirs}` : (ours ?? L('Relatório da luta'))
+}
