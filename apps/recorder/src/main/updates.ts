@@ -3,7 +3,9 @@
 // stops sending until updated). Installing uses electron-updater against the published
 // releases (GitHub); without it (development) the download page is opened instead.
 
-import { type AppVersion, type UpdateState, updateState } from '@ang/server'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { type AppVersion, compareVersions, type UpdateState, updateState } from '@ang/server'
 
 export interface Installer {
   /** Downloads the new version; resolves when ready to install. */
@@ -21,6 +23,63 @@ export interface UpdateInfo {
 }
 
 const CHECK_EVERY_MS = 30 * 60_000
+
+/**
+ * electron-updater's download cache (%LOCALAPPDATA%\\<updaterCacheDirName>): a downloaded installer waits
+ * in pending/ and stayed there after it was installed (136 MB a version, never cleaned). A stale one (a
+ * version not newer than the app's) goes; `all` empties the whole cache (Configs; the next update is then
+ * downloaded whole, with no delta from the previous installer). Resolves with the bytes freed.
+ */
+export function clearUpdaterCache(dir: string, o: { current: string; all: boolean }): number {
+  if (!existsSync(dir)) return 0
+  const targets: string[] = []
+  if (o.all) targets.push(...readdirSync(dir).map((name) => join(dir, name)))
+  else {
+    let waiting: string | null = null
+    try {
+      const info = JSON.parse(readFileSync(join(dir, 'pending', 'update-info.json'), 'utf8')) as { fileName?: string }
+      waiting = /(\d+\.\d+\.\d+)/.exec(info.fileName ?? '')?.[1] ?? null
+    } catch {
+      // nothing pending, or no info about it
+    }
+    if (existsSync(join(dir, 'pending')) && (!waiting || compareVersions(waiting, o.current) <= 0)) targets.push(join(dir, 'pending'))
+  }
+  let freed = 0
+  for (const target of targets) {
+    const size = sizeOf(target)
+    try {
+      rmSync(target, { recursive: true, force: true })
+      freed += size
+    } catch {
+      // in use: next time
+    }
+  }
+  return freed
+}
+
+const sizeOf = (path: string): number => {
+  try {
+    const st = statSync(path)
+    if (!st.isDirectory()) return st.size
+    return readdirSync(path).reduce((sum, name) => sum + sizeOf(join(path, name)), 0)
+  } catch {
+    return 0
+  }
+}
+
+/** The updater's cache folder named in the installed app's app-update.yml (electron-builder writes it). */
+export function updaterCacheDir(localAppData: string | undefined, resourcesDir: string): string | null {
+  if (!localAppData) return null
+  let name = '@angrecorder-updater'
+  try {
+    name =
+      /^updaterCacheDirName:\s*['"]?([^'"\r\n]+)/m.exec(readFileSync(join(resourcesDir, 'app-update.yml'), 'utf8'))?.[1]?.trim() || name
+  } catch {
+    // development: no app-update.yml
+  }
+  // a name only, never a path out of the cache folder
+  return /^[\w@.-]+$/.test(name) ? join(localAppData, name) : null
+}
 
 export class Updates {
   info: UpdateInfo

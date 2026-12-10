@@ -18,7 +18,7 @@ import { AppController } from './controller'
 import { AppOps } from './ops'
 import { ServerLink } from './server'
 import { SettingsFile } from './settings'
-import { type Installer, Updates } from './updates'
+import { type Installer, Updates, updaterCacheDir } from './updates'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..', '..', '..')
@@ -212,6 +212,7 @@ app.whenReady().then(async () => {
     updates,
     ops,
     systemLang: langOfLocale(app.getLocale()),
+    updaterCacheDir: app.isPackaged && process.platform === 'win32' ? updaterCacheDir(process.env.LOCALAPPDATA, resources) : null,
   })
   applyOpenAtLogin(settings.settings.openAtLogin)
   // the main process speaks the app's language too (tray, dialogs, errors shown in the window)
@@ -311,6 +312,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
   ipcMain.handle('storageUsage', () => controller.storageUsage())
   ipcMain.handle('setKeepDays', (_e, days: number) => controller.setKeepDays(days))
+  ipcMain.handle('setRawDays', (_e, days: unknown) => controller.setRawDays(days as number))
+  ipcMain.handle('setMaxBytes', (_e, bytes: unknown) => controller.setMaxBytes(bytes as number | null))
+  ipcMain.handle('clearRaw', () => controller.clearRaw())
+  ipcMain.handle('clearUpdaterCache', () => controller.clearUpdaterCache())
   // "Limpar tudo" (Gravações): a native confirmation, louder when something has not gone up yet
   ipcMain.handle('clearRecordings', async () => {
     const info = controller.clearInfo()

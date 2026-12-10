@@ -135,9 +135,16 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
         ui.error = errorText(e)
         render()
       })
-    if (el.name === 'keep-days')
-      void api
-        .setKeepDays(Number(el.value))
+    const cleaned =
+      el.name === 'keep-days'
+        ? api.setKeepDays(Number(el.value))
+        : el.name === 'raw-days'
+          ? api.setRawDays(Number(el.value))
+          : el.name === 'max-bytes'
+            ? api.setMaxBytes(el.value ? Number(el.value) : null)
+            : null
+    if (cleaned)
+      void cleaned
         .then((r) => {
           if (r.files)
             toast(t('Limpeza: {files} arquivos apagados ({mb} MB liberados).', { files: r.files, mb: Math.round(r.bytes / 1e6) }))

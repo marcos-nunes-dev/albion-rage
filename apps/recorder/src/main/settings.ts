@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { AppSettings } from '../shared/api'
-import { DEFAULT_KEEP_DAYS } from './retention'
+import { DEFAULT_KEEP_DAYS, DEFAULT_MAX_BYTES, DEFAULT_RAW_DAYS, MAX_BYTES_OPTIONS, RAW_DAYS_OPTIONS } from './retention'
 
 /** Small persistent strings (login tokens, the checkup seen). */
 export interface KeyValueStore {
@@ -26,7 +26,17 @@ export interface Sealer {
   open(sealed: string): string
 }
 
-const DEFAULTS: AppSettings = { keepDays: DEFAULT_KEEP_DAYS, recordingsDir: null, lang: null, openAtLogin: true }
+const DEFAULTS: AppSettings = {
+  keepDays: DEFAULT_KEEP_DAYS,
+  recordingsDir: null,
+  lang: null,
+  openAtLogin: true,
+  rawDays: DEFAULT_RAW_DAYS,
+  maxBytes: DEFAULT_MAX_BYTES,
+}
+
+export const validRawDays = (v: unknown): v is number => (RAW_DAYS_OPTIONS as readonly unknown[]).includes(v)
+export const validMaxBytes = (v: unknown): v is number | null => v === null || (MAX_BYTES_OPTIONS as readonly unknown[]).includes(v)
 
 /** Only known keys (older versions stored the server connection here). */
 function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
@@ -36,6 +46,8 @@ function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
   if (s.recordingsDir === null || (typeof s.recordingsDir === 'string' && s.recordingsDir.trim())) out.recordingsDir = s.recordingsDir
   if (s.lang === null || s.lang === 'pt' || s.lang === 'en') out.lang = s.lang
   if (typeof s.openAtLogin === 'boolean') out.openAtLogin = s.openAtLogin
+  if (validRawDays(s.rawDays)) out.rawDays = s.rawDays
+  if (validMaxBytes(s.maxBytes)) out.maxBytes = s.maxBytes
   return out
 }
 

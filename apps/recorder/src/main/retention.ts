@@ -1,20 +1,32 @@
-// How long this PC keeps its recordings. The app records all the time (recorder.ts): without cleaning,
-// a player's folder grows by ~100 MB a day. Day folders older than the player's choice (Configs,
-// default 7 days: the most the server accepts for a fight sent after the fact) are emptied, except for
-// what still waits to go up (never lost before its upload). The raw capture journals (captura-*.pcap,
-// most of the space) are only for debugging: kept RAW_DAYS at most. 0 days = never clean.
+// How much this PC keeps of its recordings. The app records all the time (recorder.ts): without
+// cleaning, a player's folder grows every day. The player decides in Configs:
+// - keepDays: recordings older than this go (default 7 days: the most the server accepts for a fight
+//   sent after the fact); 0 = never by age;
+// - rawDays: the capture journals (captura-*.pcap.gz, most of the space, for debugging) go sooner
+//   (default 1 day; 0 = not recorded at all);
+// - maxBytes: a ceiling for the whole folder (default 3 GB; null = none): over it, the oldest capture
+//   journals go first, then the oldest recordings.
+// Never cleaned: what still waits to go up (never lost before its upload) and the files being written
+// (the journal and the map being recorded).
 
 import { existsSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readPending } from './uploads'
 
 /** How long a recording stays on this PC unless the player chooses otherwise (Configs). */
 export const DEFAULT_KEEP_DAYS = 7
-/** The raw capture journal of a run: debugging only, the biggest file of a day. */
-export const RAW_DAYS = 2
+/** How long a capture journal stays (Configs); 0 = none is recorded. */
+export const RAW_DAYS_OPTIONS = [0, 1, 2, 7] as const
+export const DEFAULT_RAW_DAYS = 1
+/** The ceiling for the recordings folder (Configs); null = none. */
+export const MAX_BYTES_OPTIONS = [1e9, 3e9, 10e9] as const
+export const DEFAULT_MAX_BYTES = 3e9
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const SUFFIX = '.upload.json'
+/** A capture journal (plain .pcap from apps up to 0.9.8, gzipped since). */
+export const RAW_FILE = /^captura-.*\.pcap(\.gz)?$/
 
 /** A session part still to send (same rule as the upload queue: pendingUploads). */
 function waitsForUpload(file: string): boolean {
@@ -22,7 +34,7 @@ function waitsForUpload(file: string): boolean {
   return !!p?.sessionId && !p.failed && (p.uploadedAt == null || p.uploadedAt < p.savedAt)
 }
 
-/** Days between a day folder's date and now (folders are named by the run's UTC date). */
+/** Days between a day folder's date and now (folders are named by the UTC date). */
 const ageDays = (day: string, now: number) => (now - Date.parse(`${day}T00:00:00Z`)) / 86_400_000
 
 export interface CleanResult {
@@ -30,113 +42,206 @@ export interface CleanResult {
   bytes: number
 }
 
-/**
- * Removes what is older than `keepDays` (and raw journals older than RAW_DAYS), never a file waiting
- * for its upload nor anything of the run being recorded (`currentFolder`).
- */
-export function cleanRecordings(baseDir: string, keepDays: number, o: { now?: number; currentFolder?: string | null } = {}): CleanResult {
-  const now = o.now ?? Date.now()
-  const out: CleanResult = { files: 0, bytes: 0 }
-  if (keepDays <= 0 || !existsSync(baseDir)) return out
-  for (const day of readdirSync(baseDir)) {
-    const dir = join(baseDir, day)
-    if (!DAY.test(day) || dir === o.currentFolder || !statSync(dir).isDirectory()) continue
-    const age = ageDays(day, now)
-    // a folder is a day old once that day is over: "keep 7 days" keeps today and the 7 before
-    const expired = age > keepDays + 1
-    const rawExpired = age > Math.min(keepDays, RAW_DAYS) + 1
-    if (!expired && !rawExpired) continue
-    for (const f of readdirSync(dir)) {
-      const file = join(dir, f)
-      const raw = /^captura-.*\.pcap$/.test(f)
-      if (!(expired || (raw && rawExpired))) continue
-      // a session part waiting to go up stays, with its queue entry
-      const part = f.endsWith(SUFFIX) ? file.slice(0, -SUFFIX.length) : file
-      if (waitsForUpload(part) && existsSync(part)) continue
-      try {
-        const size = statSync(file).size
-        unlinkSync(file)
-        out.files++
-        out.bytes += size
-      } catch {
-        // in use or gone: next time
-      }
-    }
-    if (expired && readdirSync(dir).length === 0) {
-      try {
-        rmdirSync(dir)
-      } catch {
-        // not empty after all
-      }
-    }
-  }
-  return out
+export interface CleanOptions {
+  keepDays: number
+  rawDays: number
+  maxBytes: number | null
+  /** Files being written (the journal, the map being recorded): never touched. */
+  open?: Set<string>
+  now?: number
 }
 
-/** Space used by the recordings and how many day folders. */
-export function recordingsUsage(baseDir: string): { bytes: number; days: number } {
-  let bytes = 0
-  let days = 0
-  if (!existsSync(baseDir)) return { bytes, days }
-  for (const day of readdirSync(baseDir)) {
-    const dir = join(baseDir, day)
-    if (!DAY.test(day) || !statSync(dir).isDirectory()) continue
-    days++
-    for (const f of readdirSync(dir)) {
+interface Entry {
+  path: string
+  name: string
+  day: string
+  size: number
+  mtime: number
+  raw: boolean
+}
+
+/** Every file of the day folders (sub-folders too), oldest day first. */
+function walk(baseDir: string): { days: string[]; files: Entry[] } {
+  const days = readdirSync(baseDir)
+    .filter((d) => DAY.test(d) && isDir(join(baseDir, d)))
+    .sort()
+  const files: Entry[] = []
+  const visit = (dir: string, day: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
       try {
-        bytes += statSync(join(dir, f)).size
+        const st = statSync(path)
+        if (st.isDirectory()) visit(path, day)
+        else files.push({ path, name, day, size: st.size, mtime: st.mtimeMs, raw: RAW_FILE.test(name) })
       } catch {
         // gone meanwhile
       }
     }
   }
-  return { bytes, days }
+  for (const day of days) visit(join(baseDir, day), day)
+  return { days, files }
+}
+
+const isDir = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Removes what the player's choices say (see the top of this file), never a file waiting for its upload
+ * (nor its queue entry) nor a file being written. Emptied folders go.
+ */
+export function cleanRecordings(baseDir: string, o: CleanOptions): CleanResult {
+  const now = o.now ?? Date.now()
+  const out: CleanResult = { files: 0, bytes: 0 }
+  if (!existsSync(baseDir)) return out
+  const { days, files } = walk(baseDir)
+  const kept = (e: Entry) => {
+    if (o.open?.has(e.path)) return true
+    // a session part waiting to go up stays, with its queue entry
+    const part = e.name.endsWith(SUFFIX) ? e.path.slice(0, -SUFFIX.length) : e.path
+    return waitsForUpload(part) && existsSync(part)
+  }
+  const remove = (e: Entry): boolean => {
+    try {
+      unlinkSync(e.path)
+      out.files++
+      out.bytes += e.size
+      return true
+    } catch {
+      return false // in use or gone: next time
+    }
+  }
+  let total = files.reduce((sum, e) => sum + e.size, 0)
+  const left: Entry[] = []
+  for (const e of files) {
+    const age = ageDays(e.day, now)
+    // a folder is a day old once that day is over: "keep 7 days" keeps today and the 7 before
+    const expired = o.keepDays > 0 && age > o.keepDays + 1
+    const rawExpired = e.raw && (o.rawDays <= 0 || age > o.rawDays + 1)
+    if ((expired || rawExpired) && !kept(e) && remove(e)) total -= e.size
+    else left.push(e)
+  }
+  // over the ceiling: the oldest journals, then the oldest recordings (a part with its queue entry)
+  if (o.maxBytes != null && total > o.maxBytes) {
+    const byAge = (a: Entry, b: Entry) => a.day.localeCompare(b.day) || a.mtime - b.mtime
+    const order = [...left.filter((e) => e.raw).sort(byAge), ...left.filter((e) => !e.raw && !e.name.endsWith(SUFFIX)).sort(byAge)]
+    const queue = new Map(left.filter((e) => e.name.endsWith(SUFFIX)).map((e) => [e.path, e]))
+    for (const e of order) {
+      if (total <= o.maxBytes) break
+      if (kept(e) || !remove(e)) continue
+      total -= e.size
+      const entry = queue.get(e.path + SUFFIX)
+      if (entry && remove(entry)) total -= entry.size
+    }
+  }
+  for (const day of days) removeEmpty(join(baseDir, day))
+  return out
+}
+
+/** Removes a folder's empty sub-folders, and the folder itself when nothing is left. */
+function removeEmpty(dir: string): void {
+  try {
+    for (const name of readdirSync(dir)) if (isDir(join(dir, name))) removeEmpty(join(dir, name))
+    if (readdirSync(dir).length === 0) rmdirSync(dir)
+  } catch {
+    // in use or gone
+  }
+}
+
+export interface StorageUsage {
+  /** Capture journals. */
+  raw: number
+  /** Recordings (segments, sent parts). */
+  fights: number
+  /** Parts still waiting for their upload. */
+  pending: number
+  /** The update downloaded by the updater (outside the recordings folder). */
+  updaterCache: number
+  /** Day folders. */
+  days: number
+}
+
+/** The space used, by kind (walks the folders without holding the app). */
+export async function storageUsage(baseDir: string, updaterCacheDir: string | null): Promise<StorageUsage> {
+  const out: StorageUsage = { raw: 0, fights: 0, pending: 0, updaterCache: 0, days: 0 }
+  const files = async (dir: string): Promise<{ path: string; name: string; size: number }[]> => {
+    const list: { path: string; name: string; size: number }[] = []
+    let names: string[]
+    try {
+      names = await readdir(dir)
+    } catch {
+      return list
+    }
+    for (const name of names) {
+      const path = join(dir, name)
+      try {
+        const st = await stat(path)
+        if (st.isDirectory()) list.push(...(await files(path)))
+        else list.push({ path, name, size: st.size })
+      } catch {
+        // gone meanwhile
+      }
+    }
+    return list
+  }
+  let days: string[] = []
+  try {
+    days = (await readdir(baseDir)).filter((d) => DAY.test(d))
+  } catch {
+    // no folder yet
+  }
+  for (const day of days) {
+    const list = await files(join(baseDir, day))
+    out.days++
+    for (const f of list) {
+      const part = f.name.endsWith(SUFFIX) ? f.path.slice(0, -SUFFIX.length) : f.path
+      if (RAW_FILE.test(f.name)) out.raw += f.size
+      else if (waitsForUpload(part)) out.pending += f.size
+      else out.fights += f.size
+    }
+  }
+  if (updaterCacheDir) for (const f of await files(updaterCacheDir)) out.updaterCache += f.size
+  return out
+}
+
+/** Space used by the recordings and how many day folders. */
+export function recordingsUsage(baseDir: string): { bytes: number; days: number } {
+  if (!existsSync(baseDir)) return { bytes: 0, days: 0 }
+  const { days, files } = walk(baseDir)
+  return { bytes: files.reduce((sum, e) => sum + e.size, 0), days: days.length }
 }
 
 /** Session parts still waiting for their upload under baseDir (the "clear everything" warning). */
 export function pendingParts(baseDir: string): number {
-  let n = 0
-  if (!existsSync(baseDir)) return n
-  for (const day of readdirSync(baseDir)) {
-    const dir = join(baseDir, day)
-    if (!DAY.test(day) || !statSync(dir).isDirectory()) continue
-    for (const f of readdirSync(dir)) if (f.endsWith(SUFFIX) && waitsForUpload(join(dir, f.slice(0, -SUFFIX.length)))) n++
-  }
-  return n
+  if (!existsSync(baseDir)) return 0
+  return walk(baseDir).files.filter((e) => e.name.endsWith(SUFFIX) && waitsForUpload(e.path.slice(0, -SUFFIX.length))).length
 }
 
 /**
- * "Clear everything" (Configs, for a small disk): every recording of this PC, except the run being
- * recorded (its files are open: named with `currentRun`, its start stamp) and, with keepPending, the parts
- * still waiting for their upload.
+ * "Clear everything" (Configs, for a small disk): every recording of this PC, except the files being
+ * written (`open`) and, with keepPending, the parts still waiting for their upload. `only` narrows it to
+ * some files by name ("delete the capture journals now").
  */
-export function clearRecordings(baseDir: string, o: { keepPending: boolean; currentRun?: string | null }): CleanResult {
+export function clearRecordings(baseDir: string, o: { keepPending: boolean; open?: Set<string>; only?: RegExp }): CleanResult {
   const out: CleanResult = { files: 0, bytes: 0 }
   if (!existsSync(baseDir)) return out
-  for (const day of readdirSync(baseDir)) {
-    const dir = join(baseDir, day)
-    if (!DAY.test(day) || !statSync(dir).isDirectory()) continue
-    for (const f of readdirSync(dir)) {
-      if (o.currentRun && f.includes(o.currentRun)) continue
-      const file = join(dir, f)
-      const part = f.endsWith(SUFFIX) ? file.slice(0, -SUFFIX.length) : file
-      if (o.keepPending && waitsForUpload(part) && existsSync(part)) continue
-      try {
-        const size = statSync(file).size
-        unlinkSync(file)
-        out.files++
-        out.bytes += size
-      } catch {
-        // in use or gone
-      }
-    }
-    if (readdirSync(dir).length === 0) {
-      try {
-        rmdirSync(dir)
-      } catch {
-        // not empty after all
-      }
+  const { days, files } = walk(baseDir)
+  for (const e of files) {
+    if (o.open?.has(e.path) || (o.only && !o.only.test(e.name))) continue
+    const part = e.name.endsWith(SUFFIX) ? e.path.slice(0, -SUFFIX.length) : e.path
+    if (o.keepPending && waitsForUpload(part) && existsSync(part)) continue
+    try {
+      unlinkSync(e.path)
+      out.files++
+      out.bytes += e.size
+    } catch {
+      // in use or gone
     }
   }
+  for (const day of days) removeEmpty(join(baseDir, day))
   return out
 }

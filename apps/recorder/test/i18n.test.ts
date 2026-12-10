@@ -106,7 +106,7 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     savedSegments: 3,
     lastCombatAt: null,
   },
-  settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true },
+  settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true, rawDays: 1, maxBytes: 3e9 },
   checkupSeen: true,
   storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone' },
   lang: 'en',
@@ -195,18 +195,31 @@ describe('the windows in English', () => {
     expect(pages.flatMap(leftovers)).toEqual([])
   })
 
-  it('the settings: folder lost or changed, every keep option', () => {
+  it('the settings: folder lost or changed, every keep, raw and space option', () => {
     setLang('en')
     const pages = [
       render(base(), (ui) => {
         ui.settings.open = true
       }),
-      ...[0, 1, 7].map((keepDays) =>
+      ...[
+        [0, 0, null],
+        [1, 1, 1e9],
+        [7, 7, 10e9],
+      ].map(([keepDays, rawDays, maxBytes]) =>
         render(
-          base({ settings: { ...base().settings, keepDays, recordingsDir: 'E:\\x' }, storage: { ...base().storage, unavailable: null } }),
+          base({
+            settings: {
+              ...base().settings,
+              keepDays: keepDays as number,
+              rawDays: rawDays as number,
+              maxBytes: maxBytes ?? null,
+              recordingsDir: 'E:\\x',
+            },
+            storage: { ...base().storage, unavailable: null },
+          }),
           (ui) => {
             ui.settings.open = true
-            ui.storage.usage = { bytes: 2.5e9, days: 4 }
+            ui.storage.usage = { raw: 1.5e9, fights: 0.9e9, pending: 0.1e9, updaterCache: 136e6, days: 4 }
           },
         ),
       ),

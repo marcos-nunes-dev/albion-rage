@@ -42,6 +42,8 @@ const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' 
 
 let keepDays = 7
 let openAtLogin = true
+let rawDays = 1
+let maxBytes: number | null = 3e9
 let recordingsDir: string | null = null
 
 const fight = (n: number, hoursAgo: number, patch: Partial<PastFight>): PastFight => {
@@ -115,7 +117,7 @@ const state = (): AppState => ({
     savedSegments: 3,
     lastCombatAt: null,
   },
-  settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin },
+  settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, rawDays, maxBytes },
   checkupSeen: view !== 'first',
   storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
   lang: previewLang ?? 'pt',
@@ -158,12 +160,24 @@ const api: RecorderApi = {
     return 'installer'
   },
   setCheckupSeen: async () => {},
-  storageUsage: async () => ({ bytes: 523_400_000, days: 5 }),
+  storageUsage: async () => ({ raw: 310_200_000, fights: 205_700_000, pending: 7_500_000, updaterCache: 136_300_000, days: 5 }),
   setKeepDays: async (days) => {
     keepDays = days
     emit()
     return { files: days && days < 7 ? 41 : 0, bytes: days && days < 7 ? 180_000_000 : 0 }
   },
+  setRawDays: async (days) => {
+    rawDays = days
+    emit()
+    return { files: 0, bytes: 0 }
+  },
+  setMaxBytes: async (bytes) => {
+    maxBytes = bytes
+    emit()
+    return { files: 0, bytes: 0 }
+  },
+  clearRaw: async () => ({ files: 3, bytes: 310_200_000 }),
+  clearUpdaterCache: async () => ({ bytes: 136_300_000 }),
   clearRecordings: async () => ({ files: 214, bytes: 498_000_000 }),
   chooseRecordingsDir: async () => {
     recordingsDir = 'D:\\Gravacoes Albion'

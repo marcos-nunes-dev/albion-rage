@@ -133,6 +133,20 @@ export const ACTIONS: Record<string, Handler> = {
       loadUsage(k)
       scanFights(k)
     }),
+  'raw-clear': (_el, _s, k) =>
+    void local(k, async () => {
+      const r = await k.api.clearRaw()
+      k.toast(r.files ? t('Capturas brutas apagadas: {mb} MB liberados.', { mb: Math.round(r.bytes / 1e6) }) : t('Nada para apagar.'))
+      loadUsage(k)
+    }),
+  'updater-clear': (_el, _s, k) =>
+    void local(k, async () => {
+      const r = await k.api.clearUpdaterCache()
+      k.toast(
+        r.bytes ? t('Download de atualização apagado: {mb} MB liberados.', { mb: Math.round(r.bytes / 1e6) }) : t('Nada para apagar.'),
+      )
+      loadUsage(k)
+    }),
   relaunch: (_el, _s, k) => void local(k, () => k.api.relaunch()),
   'settings-open': (_el, _s, k) => {
     k.ui.settings.open = true
