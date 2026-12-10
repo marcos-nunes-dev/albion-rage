@@ -621,10 +621,20 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-cmp.t-good{color:var(--good)}.pb-cmp.t-warn{color:var(--warn)}
 .avg-row td{position:sticky;bottom:0;background:var(--surface-2);color:var(--text-2);font-weight:500;border-top:1px solid var(--line)}
 .pb-versus{margin:2px 2px 0}.pb-versus b{color:var(--text-2);font-weight:500}
-.pb-insights{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px;align-items:start}
-.pb-group{padding:14px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);min-width:0}
-.pb-group h3,.pb-section-head h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--text-2)}
-.pb-group ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+/* left: what to work on / strengths / context, as tabs; right: the numbers */
+.pb-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.pb-insights{padding:6px 16px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);min-width:0}
+.pb-itabs{display:flex;gap:4px;border-bottom:1px solid var(--grid);margin:0 -4px 12px;overflow-x:auto;scrollbar-width:none}
+.pb-itab{flex:none;display:inline-flex;align-items:center;gap:7px;padding:10px 10px 9px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:var(--text-3);font:500 13px var(--font-body);cursor:pointer;transition:color .15s,border-color .15s}
+.pb-itab:hover{color:var(--text-2)}
+.pb-itab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--text-2)}
+.pb-itab.t-bad[aria-selected="true"]{border-bottom-color:var(--bad)}.pb-itab.t-good[aria-selected="true"]{border-bottom-color:var(--good)}
+.pb-count{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 6px;border-radius:999px;background:var(--surface-2);font-size:11.5px;color:var(--text-2)}
+.pb-itab.t-bad .pb-count{color:var(--bad)}.pb-itab.t-good .pb-count{color:var(--good)}
+.pb-ipanel ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.pb-ipanel-tip{margin:0 0 12px;font-size:12.5px;line-height:1.45}
+.pb-split .pb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pb-section-head h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--text-2)}
 .pb-note{display:grid;grid-template-columns:auto 1fr auto;gap:9px;align-items:start;font-size:13.5px;line-height:1.45;color:var(--text-2)}
 .pb-dot{width:7px;height:7px;border-radius:50%;margin-top:6px;background:var(--text-3)}
 .pb-note.t-bad .pb-dot{background:var(--bad)}.pb-note.t-warn .pb-dot{background:var(--warn)}.pb-note.t-good .pb-dot{background:var(--good)}
@@ -649,11 +659,8 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-table .sub{display:block}
 .pb-key{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:6px;border:1px solid var(--line);font:600 12px var(--font-body);color:var(--text-2)}
 .pb-tag{display:inline-block;padding:1px 8px;border-radius:999px;border:1px dashed var(--line);font-size:11.5px;color:var(--text-3);white-space:nowrap}
-.pb-how{border-top:1px solid var(--grid);padding-top:12px;font-size:13px;color:var(--text-3)}
-.pb-how summary{cursor:pointer;color:var(--text-2);font-weight:500}
-.pb-how p{margin:8px 0 0;max-width:90ch}
-@media (max-width:900px){.pb-insights{grid-template-columns:1fr}}
-@media (max-width:720px){.pb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-body{padding:14px 0 6px;gap:20px}.pb-hero{padding:16px}.pb-hero .pb-who .who b{font-size:21px}.pb-nav span{display:none}.pb-tile b{font-size:22px}}
+@media (max-width:900px){.pb-split{grid-template-columns:1fr}}
+@media (max-width:720px){.pb-itab{flex:1 1 0;justify-content:center;flex-wrap:wrap;gap:4px;padding:9px 4px;font-size:12.5px;text-align:center}.pb-tiles,.pb-split .pb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-body{padding:14px 0 6px;gap:20px}.pb-hero{padding:16px}.pb-hero .pb-who .who b{font-size:21px}.pb-nav span{display:none}.pb-tile b{font-size:22px}}
 
 /* The site's look (linear.app style): near-black, hairline borders, Inter, sentence-case labels,
    red only where it means something. Overrides the brand defaults above; the charts keep their colors. */

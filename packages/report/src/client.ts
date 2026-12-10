@@ -1875,6 +1875,12 @@ export const CLIENT_JS = String.raw`
       (document.querySelector('main') || document.body).prepend(pbPage);
       pbPage.addEventListener('click', (e) => {
         if (e.target.closest && e.target.closest('[data-pb-back]')) return closeBreakdown();
+        const tab = e.target.closest && e.target.closest('[data-pb-tab]');
+        if (tab) {
+          for (const t of pbPage.querySelectorAll('[data-pb-tab]')) t.setAttribute('aria-selected', String(t === tab));
+          for (const panel of pbPage.querySelectorAll('[data-pb-panel]')) panel.hidden = panel.dataset.pbPanel !== tab.dataset.pbTab;
+          return;
+        }
         const nav = e.target.closest && e.target.closest('[data-pb-go]');
         if (nav && pbState) return step(Number(nav.dataset.pbGo));
         const at = e.target.closest && e.target.closest('[data-pb-at]');
@@ -1886,6 +1892,8 @@ export const CLIENT_JS = String.raw`
         if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
         if (e.key === 'Escape' && !document.querySelector('.dd.open')) closeBreakdown();
       });
+      // the timeline follows the page's width (a window resized, a phone turned)
+      window.addEventListener('resize', () => { if (pbChart) pbChart.resize(); });
       window.addEventListener('popstate', (e) => {
         const st = e.state;
         const target = st && st.pb != null ? data.battles[Number(st.battle)] : null;
@@ -2060,11 +2068,17 @@ export const CLIENT_JS = String.raw`
       [L('Pontos fortes')]: L('O que ele fez acima da média da mesma função ou da mesma arma nesta luta.'),
       [L('Contexto')]: L('Fatos que explicam os números sem serem erro: quanto tempo ficou fora de vista, sob CC, morto, e de onde vêm as recargas.'),
     };
-    const group = (title, list, empty) => '<div class="pb-group"><h3>' + title + (GROUP_TIPS[title] ? tip(GROUP_TIPS[title]) : '') + ' <span class="dim">' + list.length + '</span></h3>'
-      + (list.length ? '<ul>' + list.map(item).join('') + '</ul>' : '<p class="dim small">' + empty + '</p>') + '</div>';
     const attention = notes.filter((n) => n.tone === 'bad' || n.tone === 'warn');
     const strong = notes.filter((n) => n.tone === 'good');
     const context = notes.filter((n) => n.tone === 'info');
+    // the three groups as tabs: the first one with something in it is open (what to work on first)
+    const groups = [['attention', L('Pontos de atenção'), attention, L('Nada a apontar.'), 'bad'], ['strong', L('Pontos fortes'), strong, L('Nada que se destaque.'), 'good'], ['context', L('Contexto'), context, '—', 'info']];
+    const open = (groups.find((g) => g[2].length) || groups[0])[0];
+    const insights = '<div class="pb-itabs" role="tablist">' + groups.map((g) => '<button type="button" role="tab" class="pb-itab t-' + g[4] + '" data-pb-tab="' + g[0] + '" aria-selected="' + (g[0] === open) + '">'
+        + g[1] + ' <span class="pb-count">' + g[2].length + '</span></button>').join('') + '</div>'
+      + groups.map((g) => '<div class="pb-ipanel" role="tabpanel" data-pb-panel="' + g[0] + '"' + (g[0] === open ? '' : ' hidden') + '>'
+        + '<p class="pb-ipanel-tip dim small">' + GROUP_TIPS[g[1]] + '</p>'
+        + (g[2].length ? '<ul>' + g[2].map(item).join('') + '</ul>' : '<p class="dim small">' + g[3] + '</p>') + '</div>').join('');
 
     const judged = (x) => !x.situational && (brawl || !x.held) && (ptRole(b.role) === 'Cura' ? x.healing > x.damage && x.healing > 0 : ptRole(b.role) === 'Dano' ? x.damage >= x.healing && x.damage > 0 : false);
     // what a skill (or the basic attack) did: the output, its share of the player's, and how it landed
@@ -2101,10 +2115,6 @@ export const CLIENT_JS = String.raw`
       + '<td class="num"><span class="dim">—</span></td><td>' + effectOf(Object.assign({}, x, { hits: 0 })) + '</td></tr>';
     const extras = [aa && aa.hits ? Object.assign({ key: 'AA', name: L('Ataque básico'), note: L('auto ataque') }, aa) : null,
       other && (other.damage || other.healing) ? Object.assign({ key: '+', name: L('Outros'), note: L('passivas, procs e skills trocadas') }, other) : null].filter(Boolean);
-    const judges = brawl ? L('Lido como brawl (sem contagem): não há drops a julgar; contam a presença (quanto da luta passou batendo), onde foi o dano e a skill parada em contato com o inimigo, inclusive a de drop. ') + (ptRole(b.role) === 'Cura' ? L('Cura parada só conta enquanto os aliados tomavam muito dano.') : '')
-      : ptRole(b.role) === 'Cura' ? L('Cura parada só conta enquanto os aliados tomavam muito dano.')
-      : ptRole(b.role) === 'Dano' ? L('Dano parado só conta em contato com o inimigo.')
-        : L('Tanques e suportes são julgados pelos drops e pelos engages parados: suas skills são de momento, não de ritmo.');
     const legend = [['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
       .map((x) => '<span class="pb-legend-item"><i class="' + x[0] + '"></i>' + x[1] + '</span>').join('');
     const roleTag = '<span class="badge tone-neutral">' + h(L(ptRole(b.role))) + '</span>';
@@ -2132,8 +2142,8 @@ export const CLIENT_JS = String.raw`
       + '<div class="pb-who">' + who(p, 56) + '<div class="pb-tags">' + roleTag + (p.guild ? '<span class="badge tone-neutral">' + h(p.guild) + '</span>' : '') + '</div></div>'
       + (fightLine ? '<p class="pb-context">' + L('Batalha') + ': ' + fightLine + '</p>' : '') + '</header>'
       + '<div class="pb-body">'
-      + '<section class="pb-summary"><div class="pb-tiles">' + shownTiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section>'
-      + '<section class="pb-insights">' + group(L('Pontos de atenção'), attention, L('Nada a apontar.')) + group(L('Pontos fortes'), strong, L('Nada que se destaque.')) + group(L('Contexto'), context, '—') + '</section>'
+      + '<div class="pb-split"><section class="pb-insights">' + insights + '</section>'
+      + '<section class="pb-summary"><div class="pb-tiles">' + shownTiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section></div>'
       + ('<section class="pb-section"><div class="pb-section-head"><h3>' + L('Linha do tempo')) + tip(L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.')) + '</h3><div class="pb-legend">' + legend + '</div></div>'
       + '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + (30 + (b.slots.length + 2) * 26 + 26 + 100 + 40) + 'px"></div></figure>'
       + ('<p class="dim small pb-tip">' + L('Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.') + '</p></section>')
@@ -2143,9 +2153,6 @@ export const CLIENT_JS = String.raw`
       + ('<th class="num has-tip" data-tip="' + L('Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.') + '">' + L('Pronta e parada') + '</th>')
       + ('<th class="has-tip" data-tip="' + L('Dano, cura e segundos de CC (nominais) que a skill fez na luta, e a parte do dano ou da cura total dele. Embaixo: acertos, alvos diferentes, o maior acerto e o overheal.') + '">' + L('O que fez') + '</th></tr></thead><tbody>')
       + sub(L('Arma'), weapon) + sub(L('Situacionais · usadas quando a situação pede'), situational) + sub(L('Sem skill'), extras, extraRow) + '</tbody></table></div></section>'
-      + ('<details class="pb-how"><summary>' + L('Como ler') + '</summary><p>' + L('Só contam os trechos de luta (os dois lados trocando dano) com o jogador vivo, à vista de um gravador e perto da ação. ')) + judges + ' '
-      + L('Recargas pela base do jogo, sem redução, e desconhecidas depois de cada trecho fora de vista: "pronta" é sempre "vista pronta".')
-      + (L(' Comparações só com a mesma arma ou a mesma função, na mesma luta. São fatos para conversar, não uma nota.') + '</p></details>')
       + '</div>';
   }
 
