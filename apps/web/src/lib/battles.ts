@@ -107,11 +107,14 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   total: number
 }> {
   const page = Math.min(Math.max(0, requested), MAX_PAGE)
+  const term = searchTerm(q)
+  // the total of a filtered list is counted with it; unfiltered it is the same for everyone (listedTotal)
+  const filtered = !!term || min > 0
   // real fights (the worker decides): confirmed by the killboard, or still waiting for it
   let query = publicClient()
     .from('battles')
     // a search may name a player: their weapon replaces the map (weapons only then, it is the largest column)
-    .select(`id, cluster, start_at, end_at, summary, verified_at${searchTerm(q) ? ', weapons' : ''}`, { count: 'exact' })
+    .select(`id, cluster, start_at, end_at, summary, verified_at${term ? ', weapons' : ''}`, filtered ? { count: 'exact' } : undefined)
     .eq('listed', true)
     .gte('kills', MIN_LISTED_KILLS)
   if (sort === 'players') query = query.order('players', { ascending: false })
@@ -119,9 +122,8 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
   if (sort === 'duration') query = query.order('duration_s', { ascending: false })
   query = query.order('start_at', { ascending: false }).range(page * size, page * size + size - 1)
   if (min > 0) query = query.gte('players', min)
-  const term = searchTerm(q)
   if (term) query = query.ilike('search', `%${term}%`)
-  const { data, error, count } = await query
+  const [{ data, error, count }, listed] = await Promise.all([query, filtered ? null : listedTotal()])
   if (error) throw new Error(`Não foi possível listar as batalhas: ${error.message}`)
   const rows = ((data ?? []) as unknown as BattleListRow[]).map((b): BattleRow => {
     const summary = summaryOf(b.summary)
@@ -135,9 +137,23 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
       weapon: weaponFor(b.weapons, summary.guilds, q),
     }
   })
-  const total = count ?? rows.length
+  const total = (filtered ? count : listed) ?? rows.length
   return { battles: rows, more: page < MAX_PAGE && (page + 1) * size < total, total }
 }
+
+/**
+ * How many battles are listed, unfiltered: the home and the list's first pages asked the database to count
+ * every listed battle on each visit. Shared for 30 s (a battle listed meanwhile shows up in the count late).
+ */
+const listedTotal = shared(30_000, async () => {
+  const { count, error } = await publicClient()
+    .from('battles')
+    .select('id', { count: 'exact', head: true })
+    .eq('listed', true)
+    .gte('kills', MIN_LISTED_KILLS)
+  if (error) throw new Error(`Não foi possível contar as batalhas: ${error.message}`)
+  return count ?? 0
+})
 
 /**
  * A battle's page data: its row, the killboard check, the report's state. Once per request (cache): the
