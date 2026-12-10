@@ -321,6 +321,8 @@ function identity(e: AlbionEvent): string {
       return `d|${e.victim}|${e.killer}`
     case 'knockdown':
       return `kd|${e.victim}|${e.by}`
+    case 'loot':
+      return `l|${e.looter}|${e.from}|${e.item}|${e.quantity}`
     case 'party':
       return `pa|${e.kind}|${e.names.join(',')}|${e.guids.join(',')}`
     case 'presence':

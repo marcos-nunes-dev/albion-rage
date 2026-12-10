@@ -156,6 +156,13 @@ export interface PlayerBreakdown {
   /** The group was fighting and this player did, dealt and took nothing for a while. */
   away: Span[]
   mounted: Span[]
+  /** Each time the player got on or off a mount in the battle (seconds), fighting or not. Absent in older reports. */
+  mountChanges?: { at: number; mounted: boolean }[]
+  /**
+   * What the player took from the ground in the battle (seconds): items and silver from bodies and mobs. Absent when
+   * the battle has no loot at all (recorded by apps before 0.9.8, which did not keep it) and in older reports.
+   */
+  loot?: { at: number; from: string; item: string | null; quantity: number; silver: boolean }[]
   /** Under crowd control from the other side (nominal durations). */
   controlled: Span[]
   slots: SlotBreakdown[]
@@ -384,6 +391,9 @@ function indexOf(world: World): PlayerIndex {
   indexes.set(world, index)
   return index
 }
+
+/** The game's silver amounts are in ten-thousandths of a silver (1,826,550 = 182 silver). */
+const SILVER_UNIT = 10_000
 
 function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): PlayerBreakdown {
   const { start, end } = world.battle
@@ -801,6 +811,23 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     seenShare: total(alive) > 0 ? Math.round((total(visible) / total(alive)) * 100) / 100 : 1,
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),
+    // the first state is where the battle began (sliceWorld), not a change
+    mountChanges: (world.mounts.get(p.name) ?? [])
+      .filter((m, i, list) => m.t > start && m.t <= end && (i === 0 || list[i - 1]?.mounted !== m.mounted))
+      .map((m) => ({ at: sec(m.t), mounted: m.mounted })),
+    // no loot at all in the battle: recorded by apps that did not keep it (before 0.9.8), so unknown, not none
+    loot: world.loots?.some((l) => l.t >= start && l.t <= end)
+      ? world.loots
+          .filter((l) => l.looter === p.name && l.t >= start && l.t <= end)
+          .map((l) => ({
+            at: sec(l.t),
+            from: l.from,
+            item: l.silver || l.item <= 0 ? null : (gd.item(l.item)?.uniqueName ?? null),
+            // the game counts silver in ten-thousandths
+            quantity: l.silver ? Math.round(l.quantity / SILVER_UNIT) : l.quantity,
+            silver: l.silver,
+          }))
+      : undefined,
     controlled: intersect(controlled, active).map(span),
     slots: slots.map((s) => ({
       ...s,

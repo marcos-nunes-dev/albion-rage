@@ -127,6 +127,19 @@ export interface World {
   squad: Set<string>
   /** Effects that showed up on players, in time order (who put them there is worked out by the reader). */
   gains?: EffectGain[]
+  /** What players took from the ground (bodies, mobs), in time order. Recordings from app 0.9.8 on. */
+  loots?: Loot[]
+}
+
+export interface Loot {
+  t: number
+  looter: string
+  /** A player's name, or a mob's text tag (@MOB_…). */
+  from: string
+  /** Item index; 0 for silver. */
+  item: number
+  quantity: number
+  silver: boolean
 }
 
 /**
@@ -173,6 +186,7 @@ export function sliceWorld(world: World, from: number, to: number): World {
     cooldownUpdates: upTo(world.cooldownUpdates),
     boosts: upTo(world.boosts),
     gains: world.gains?.filter((g) => inside(g.t)),
+    loots: world.loots?.filter((l) => inside(l.t)),
   }
 }
 
@@ -305,6 +319,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   }
 
   const mounts = new Map<string, { t: number; mounted: boolean }[]>()
+  const loots: Loot[] = []
   for (const e of battle.events) {
     switch (e.type) {
       case 'character': {
@@ -335,6 +350,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         mounts.set(entity.player.name, list)
         break
       }
+      case 'loot':
+        loots.push({ t: e.t, looter: e.looter, from: e.from, item: e.item, quantity: e.quantity, silver: e.silver })
+        break
       case 'leave':
         // "Left MY view" for one recorder; another may still see it. A reused id always arrives
         // with a new 'character' event, which replaces the mapping.
@@ -549,7 +567,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad, gains }
+  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad, gains, loots }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player, skills: Set<string>): R | null {

@@ -171,6 +171,23 @@ export interface DeathEvent extends Base {
   killerGuild: string
 }
 
+/**
+ * Someone took an item (or silver) from a body or a mob on the ground (OtherGrabbedLoot). The game sends it
+ * to everyone around, not only the looter.
+ */
+export interface LootEvent extends Base {
+  type: 'loot'
+  /** Who took it (a player's name). */
+  looter: string
+  /** Whose it was: a player's name, or a mob's text tag (@MOB_…). */
+  from: string
+  /** Item index; 0 for silver. */
+  item: number
+  /** How many (silver: the amount, in ten-thousandths of a silver). */
+  quantity: number
+  silver: boolean
+}
+
 export interface KnockdownEvent extends Base {
   type: 'knockdown'
   victim: number
@@ -237,6 +254,7 @@ export type AlbionEvent =
   | KillEvent
   | DeathEvent
   | KnockdownEvent
+  | LootEvent
   | SelfMoveEvent
   | SelfCastEvent
   | CooldownEvent

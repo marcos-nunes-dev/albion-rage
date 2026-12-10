@@ -261,6 +261,19 @@ const DECODERS: Record<string, Decoder> = {
       killerGuild: optStr(p[11]) ?? '',
     },
   ],
+  // real (2026-12-09 capture: 2,065 of them, 487 from players' bodies): p1 whose (a player's name, or @MOB_…),
+  // p2 who took it, p3 silver, p4 item index (none for silver), p5 quantity (silver: the amount)
+  'event:OtherGrabbedLoot': (p, ts) => [
+    {
+      ts,
+      type: 'loot',
+      looter: str(p[2]),
+      from: optStr(p[1]) ?? '',
+      item: optInt(p[4]) ?? 0,
+      quantity: optInt(p[5]) ?? 1,
+      silver: p[3] === true,
+    },
+  ],
   // SA KnockedDownEvent.cs
   'event:KnockedDown': (p, ts) => [{ ts, type: 'knockdown', victim: int(p[0]), by: optInt(p[2]), byName: optStr(p[3]) ?? '' }],
 

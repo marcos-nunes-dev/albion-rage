@@ -87,6 +87,13 @@ export function validateEvent(e: AlbionEvent, gd: GameData): string | null {
       return check(isId(e.victim), 'victim') ?? check(e.killer == null || isId(e.killer), 'killer')
     case 'knockdown':
       return check(isId(e.victim), 'victim')
+    case 'loot':
+      return (
+        check(isName(e.looter), 'looter') ??
+        check(e.from === '' || isName(e.from) || /^@[A-Z0-9_]{1,80}$/.test(e.from), 'from') ??
+        check(Number.isInteger(e.item) && e.item >= 0, 'item') ??
+        check(Number.isInteger(e.quantity) && e.quantity > 0, 'quantity')
+      )
     case 'selfMove':
       return optVec(e.position) ?? optVec(e.destination)
     case 'cooldown':
