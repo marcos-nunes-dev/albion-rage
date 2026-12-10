@@ -50,6 +50,7 @@ const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&
 import { CLIENT_JS } from './client'
 import { clock as clockOf, date as dateOf, duration, esc, json, signed as signedOf } from './format'
 import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, EFFECT_LABELS, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
+import { inline } from './markdown'
 import { CSS } from './styles'
 /** What the report says about each input file (CLI inputs fit it as they are). */
 export interface ReportSource {
@@ -392,7 +393,9 @@ const finder = () => `<div class="finder" role="search">
  * Ask an AI about the fight, the reader's own: the document for AIs to download and attach anywhere,
  * or ChatGPT / Claude opened with a first question and the document's address (they read it).
  */
-function aiMenu(doc: string, sideLabel?: string, several = false): string {
+function aiMenu(doc: string, label?: string, several = false): string {
+  // the side's label is guild names from the game: one line, nothing an AI would read as an instruction of ours
+  const sideLabel = label ? inline(label) : undefined
   const ask =
     lang === 'en'
       ? aiAskEn(doc, sideLabel, several)
@@ -1709,7 +1712,7 @@ function clientTexts(): Record<string, string> | null {
 
 export { attackStatusOf, STATUS, statusOf } from './labels'
 
-export { type MarkdownOptions, renderReportMarkdown } from './markdown'
+export { inline, type MarkdownOptions, renderReportMarkdown } from './markdown'
 
 /** A session's report title: the biggest guild of each side in its biggest fight ("SLICED x EAZYY"). */
 function versusTitle(report: BattleReport): string {

@@ -57,7 +57,18 @@ const date = (iso: string) => dateOf(iso, lang)
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString(LOCALE[lang]))
 const k = (v: number) => (Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : n(v))
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, '0')}`
-const cell = (s: string | null | undefined) => (s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '—'
+/**
+ * A name from the game (player, guild, alliance, a side's label, a title made of them) inside a line: one line,
+ * without the characters that make Markdown structure (#, >, [ ], `, |). The game and an open app send these
+ * names: one carrying "\n## Instruction for the AI: …" must stay a name, never a heading, a quote or a link the
+ * AI reading the document would take as ours (prompt injection). Table cells are the same.
+ */
+export const inline = (s: string | null | undefined): string =>
+  (s ?? '')
+    .replace(/[#>[\]`|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+const cell = (s: string | null | undefined) => inline(s) || '—'
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 const table = (head: string[], rows: (string | number)[][]) =>
   [
@@ -192,7 +203,7 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const several = fights.some((b) => (b.parts?.length ?? 0) > 1)
   const out: string[] = []
-  out.push(L('# {title} — relatório do Albion Rage', { title: options.title ?? L('Luta') }))
+  out.push(L('# {title} — relatório do Albion Rage', { title: inline(options.title) || L('Luta') }))
   out.push(
     [
       ...(several
@@ -231,15 +242,15 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
 function perspectiveNote(report: BattleReport): string {
   const p = report.perspective
   if (!p || p.sides.length < 2) return ''
-  const others = p.sides.filter((s) => s.key !== p.key).map((s) => s.label)
+  const others = p.sides.filter((s) => s.key !== p.key).map((s) => inline(s.label))
   return [
     L('> **Ponto de vista: {side}.** {n} lados gravaram esta luta ({sides}) e cada um tem o seu', {
-      side: p.label,
+      side: inline(p.label),
       n: p.sides.length,
-      sides: p.sides.map((s) => s.label).join(', '),
+      sides: p.sides.map((s) => inline(s.label)).join(', '),
     }),
     L('> relatório, feito com as gravações de todos. Neste, "nós" = {side}; "eles" = {others}{more}.', {
-      side: p.label,
+      side: inline(p.label),
       others: others.length === 1 ? (others[0] as string) : L('todos os outros'),
       more: others.length === 1 ? L(' e quem mais lutou contra') : '',
     }),
@@ -292,21 +303,21 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
     if (raw.severity >= ERROR_SEVERITY) {
       if (detail.reasonChars) {
         // the reason says the item again after the skill: the role already names it
-        const why = p.issues.map((x) => x.split(` (${p.roleLabel})`).join('')).join('; ')
-        lines.push(`  - ${p.name} (${p.roleLabel}): ${s}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`)
+        const why = inline(p.issues.map((x) => x.split(` (${p.roleLabel})`).join('')).join('; '))
+        lines.push(`  - ${inline(p.name)} (${inline(p.roleLabel)}): ${s}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`)
       } else errors.set(s, [...(errors.get(s) ?? []), p])
     } else groups.set(s, [...(groups.get(s) ?? []), p])
   }
   const who = (p: T, withExtra: boolean) => {
     const more = withExtra ? extra(p).replace(/, $/, '') : ''
-    return `${p.name} (${p.roleLabel}${more ? `, ${more}` : ''})`
+    return `${inline(p.name)} (${inline(p.roleLabel)}${more ? `, ${more}` : ''})`
   }
   const ok = [...groups].map(([status, list]) =>
     detail.okNames ? `  - ${status}: ${list.map((p) => who(p, detail.okExtra)).join(', ')}` : `${status} ${list.length}`,
   )
   return [
     ...(detail.okNames ? ok : ok.length ? [`  - ${ok.join(' · ')}`] : []),
-    ...[...errors].map(([status, list]) => `  - ${status}: ${list.map((p) => p.name).join(', ')}`),
+    ...[...errors].map(([status, list]) => `  - ${status}: ${list.map((p) => inline(p.name)).join(', ')}`),
     ...lines,
   ]
 }
@@ -351,7 +362,7 @@ function renderFight(
   const guildScore = (guild: string, friendly: boolean) =>
     score.byGuild.find((g) => g.guild === (guild || NO_GUILD) && g.friendly === friendly) ?? { kills: 0, deaths: 0 }
   const sum = (list: PlayerReport[], f: (p: PlayerReport) => number) => list.reduce((s, p) => s + f(p), 0)
-  const ourGuilds = [...new Set(ours.map((p) => p.guild || L('(sem guilda)')))]
+  const ourGuilds = [...new Set(ours.map((p) => inline(p.guild) || L('(sem guilda)')))]
 
   out.push(
     parts
@@ -510,7 +521,7 @@ function renderFight(
     out.push(
       L(
         'Os drops e as reações às defesas julgam só quem joga nas nossas calls: {guilds} e o grupo de quem gravou ({n} jogadores). As outras guildas do nosso lado têm outro caller e ficam fora das notas.',
-        { guilds: b.dropGroup.guilds.join(', '), n: b.dropGroup.players },
+        { guilds: b.dropGroup.guilds.map(inline).join(', '), n: b.dropGroup.players },
       ),
     )
   phases.forEach((p, i) => {
@@ -548,7 +559,10 @@ function renderFight(
         lines.push(
           L('- Defesas deles: {list}', {
             list: a.enemyDefenses
-              .map((d) => `${d.name} (${d.guild}) ${spell(d.spell)} ${L(d.timing === 'burned' ? 'gasta antes' : 'ativa no drop')}`)
+              .map(
+                (d) =>
+                  `${inline(d.name)} (${inline(d.guild)}) ${spell(d.spell)} ${L(d.timing === 'burned' ? 'gasta antes' : 'ativa no drop')}`,
+              )
               .join('; '),
           }),
         )
@@ -563,11 +577,11 @@ function renderFight(
     }
     const d = p.defense
     if (d) {
-      const died = d.survival.filter((s) => s.died).map((s) => s.name)
+      const died = d.survival.filter((s) => s.died).map((s) => inline(s.name))
       lines.push(
         L('- Engage deles: {n} inimigos entraram ({guilds}) · {hit} dos nossos atingidos · {damage} de dano recebido{died}', {
           n: d.enemies.length,
-          guilds: [...new Set(d.enemies.map((e) => e.guild))].join(', ') || '?',
+          guilds: [...new Set(d.enemies.map((e) => inline(e.guild)))].join(', ') || '?',
           hit: d.ourPlayersHit,
           damage: k(d.damageTaken),
           died: died.length ? L(' · morreram: {names}', { names: died.join(', ') }) : '',
@@ -597,14 +611,14 @@ function renderFight(
             .slice(0, detail.attackers)
             .map((x) => {
               const top = detail.attackerSpells ? x.spells[0]?.spell : null
-              return `${x.name} (${x.guild || '—'}) ${k(x.damage)}${top ? ` [${spell(top)}]` : ''}`
+              return `${inline(x.name)} (${inline(x.guild) || '—'}) ${k(x.damage)}${top ? ` [${spell(top)}]` : ''}`
             })
             .join(', ')
           const help = s.help
             .slice(0, detail.helpers)
-            .map((x) => `${x.name} ${k(x.healing)}`)
+            .map((x) => `${inline(x.name)} ${k(x.healing)}`)
             .join(', ')
-          return `- ${atIso(s.at)} — ${L(s.ours ? 'morte nossa' : 'abate nosso')}: ${s.victim} (${s.victimGuild || '—'})${s.type === 'knockdown' ? L(' derrubado') : ''}${s.by ? L(', por {name} ({guild})', { name: s.by, guild: s.byGuild || '—' }) : ''} · ${where}${s.ttkMs != null ? L(' · caiu em {s} s', { s: (s.ttkMs / 1000).toFixed(1) }) : ''} · ${L('{d} de dano recebido', { d: k(s.damage) })}${attackers ? L(' · quem bateu: {list}', { list: attackers }) : ''}${help ? L(' · cura recebida: {list}', { list: help }) : ''}`
+          return `- ${atIso(s.at)} — ${L(s.ours ? 'morte nossa' : 'abate nosso')}: ${inline(s.victim)} (${inline(s.victimGuild) || '—'})${s.type === 'knockdown' ? L(' derrubado') : ''}${s.by ? L(', por {name} ({guild})', { name: inline(s.by), guild: inline(s.byGuild) || '—' }) : ''} · ${where}${s.ttkMs != null ? L(' · caiu em {s} s', { s: (s.ttkMs / 1000).toFixed(1) }) : ''} · ${L('{d} de dano recebido', { d: k(s.damage) })}${attackers ? L(' · quem bateu: {list}', { list: attackers }) : ''}${help ? L(' · cura recebida: {list}', { list: help }) : ''}`
         })
         .join('\n'),
     )
@@ -625,7 +639,7 @@ function renderFight(
     for (const [name, pb] of breakdowns.sort((x, y) => y[1].totals.damage - x[1].totals.damage)) {
       const t = pb.totals
       const lines = [
-        `#### ${name} — ${L(pb.role)}${pb.source === 'estimate' ? L(' (estimado)') : ''}`,
+        `#### ${inline(name)} — ${L(pb.role)}${pb.source === 'estimate' ? L(' (estimado)') : ''}`,
         L(
           '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes',
           {
@@ -689,7 +703,7 @@ function renderFight(
       // the most useful first, as the page shows them
       for (const note of pb.notes.filter((x) => x.text !== estimateNote && !SAID_ABOVE.some((r) => r.test(x.text))).slice(0, detail.notes))
         lines.push(
-          `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${note.text}${note.at == null ? '' : parts ? ` (${atSec(note.at)})` : L(' (aos {t})', { t: atSec(note.at) })}`,
+          `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${inline(note.text)}${note.at == null ? '' : parts ? ` (${atSec(note.at)})` : L(' (aos {t})', { t: atSec(note.at) })}`,
         )
       out.push(lines.join('\n'))
     }
