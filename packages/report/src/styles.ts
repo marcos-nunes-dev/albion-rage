@@ -578,11 +578,22 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .who-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .pb-btn{display:inline-grid;place-items:center;width:26px;height:26px;flex:none;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--text-3);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
 .pb-btn:hover,.pb-btn:focus-visible{color:var(--text);border-color:var(--text-3);background:var(--surface)}
-.pb-dialog{width:min(1160px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg-2);color:var(--text);overflow:auto;overscroll-behavior:contain;
-  box-shadow:0 40px 100px -30px rgb(0 0 0 / .85);animation:pb-in .28s cubic-bezier(.22,1,.36,1)}
-.pb-dialog::backdrop{background:rgb(0 0 0 / .6);backdrop-filter:blur(3px)}
-@keyframes pb-in{from{transform:translateY(10px) scale(.985)}}
-.pb-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;background:color-mix(in oklch,var(--bg-2) 92%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--grid)}
+.pb-btn{text-decoration:none}
+/* the player's page: it takes the report's place while open */
+body.pb-on main>:not(.pb-page){display:none!important}
+.pb-page{display:flex;flex-direction:column;animation:pb-in .28s cubic-bezier(.22,1,.36,1)}
+.pb-page[hidden]{display:none}
+@keyframes pb-in{from{opacity:0;transform:translateY(8px)}}
+.pb-top{position:sticky;top:var(--top-h,0px);z-index:4;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  margin:0 0 4px;padding:10px 0;background:color-mix(in oklch,var(--bg) 90%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--grid)}
+.pb-back{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text-2);font:500 13px var(--font-body);cursor:pointer;transition:color .15s,border-color .15s}
+.pb-back:hover,.pb-back:focus-visible{color:var(--text);border-color:var(--text-3)}
+.pb-hero{display:flex;flex-direction:column;gap:12px;padding:22px 24px;margin:16px 0 4px;border-radius:16px;background:var(--surface);border:1px solid var(--grid)}
+.pb-kicker{margin:0;font:600 11px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-3)}
+.pb-hero .pb-who .who b{font-size:26px;letter-spacing:-.01em}
+.pb-context{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:13.5px;color:var(--text-3)}
+.pb-context b{color:var(--text-2);font-weight:600}
+.pb-sep{color:var(--line)}
 .pb-who{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
 .pb-who .who b{font-size:18px}
 .pb-tags{display:flex;gap:6px;flex-wrap:wrap}
@@ -590,9 +601,9 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .pb-nav{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-3)}
 .pb-nav button,.pb-close{display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:18px;line-height:1;cursor:pointer;transition:color .15s,border-color .15s}
 .pb-nav button:hover,.pb-close:hover{color:var(--text);border-color:var(--text-3)}
-.pb-body{padding:18px 20px 22px;display:flex;flex-direction:column;gap:22px}
+.pb-body{padding:18px 0 8px;display:flex;flex-direction:column;gap:28px}
 .pb-summary{display:flex;flex-direction:column;gap:10px}
-.pb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.pb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .pb-tile{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);position:relative;overflow:hidden}
 .pb-tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--line)}
 .pb-tile.t-good::before{background:var(--good)}.pb-tile.t-warn::before{background:var(--warn)}.pb-tile.t-bad::before{background:var(--bad)}
@@ -610,7 +621,7 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .pb-cmp.t-good{color:var(--good)}.pb-cmp.t-warn{color:var(--warn)}
 .avg-row td{position:sticky;bottom:0;background:var(--surface-2);color:var(--text-2);font-weight:500;border-top:1px solid var(--line)}
 .pb-versus{margin:2px 2px 0}.pb-versus b{color:var(--text-2);font-weight:500}
-.pb-insights{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;align-items:start}
+.pb-insights{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px;align-items:start}
 .pb-group{padding:14px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);min-width:0}
 .pb-group h3,.pb-section-head h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--text-2)}
 .pb-group ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
@@ -627,12 +638,12 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .pb-l-use{width:9px!important;height:9px!important;border-radius:50%!important;background:var(--series-1)}
 .pb-l-idle{background:rgba(224,184,90,.75)}.pb-l-cc{background:rgba(168,128,230,.7)}.pb-l-dead{background:var(--bad)}
 .pb-l-unseen{background:rgba(128,140,160,.3)}.pb-l-fight{background:rgba(128,140,160,.14);border:1px solid var(--grid)}
-.pb-chart-box{margin:10px 0 0;padding:10px 8px 4px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);transition:box-shadow .4s}
+.pb-chart-box{margin:12px 0 0;padding:14px 12px 6px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);transition:box-shadow .4s}
 .pb-chart-box.pb-flash{animation:pb-flash 1.2s ease-out}
 @keyframes pb-flash{0%{box-shadow:0 0 0 2px var(--warn)}100%{box-shadow:0 0 0 2px transparent}}
 .pb-chart{width:100%}
 .pb-tip{margin:6px 2px 0;font-size:12px}
-.pb-dialog .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden}
+.pb-page .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden}
 .pb-table{margin-top:10px}
 .pb-table .pb-sub th{padding-top:14px;font-size:11.5px;font-weight:600;color:var(--text-3);background:transparent;border-bottom:1px solid var(--grid)}
 .pb-table .sub{display:block}
@@ -642,7 +653,7 @@ section[data-fight-mode="brawl"] .ev-ctx.ctx-attack,section[data-fight-mode="bra
 .pb-how summary{cursor:pointer;color:var(--text-2);font-weight:500}
 .pb-how p{margin:8px 0 0;max-width:90ch}
 @media (max-width:900px){.pb-insights{grid-template-columns:1fr}}
-@media (max-width:720px){.pb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-body{padding:14px;gap:18px}.pb-head{padding:10px 14px}.pb-nav span{display:none}.pb-tile b{font-size:22px}}
+@media (max-width:720px){.pb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-body{padding:14px 0 6px;gap:20px}.pb-hero{padding:16px}.pb-hero .pb-who .who b{font-size:21px}.pb-nav span{display:none}.pb-tile b{font-size:22px}}
 
 /* The site's look (linear.app style): near-black, hairline borders, Inter, sentence-case labels,
    red only where it means something. Overrides the brand defaults above; the charts keep their colors. */

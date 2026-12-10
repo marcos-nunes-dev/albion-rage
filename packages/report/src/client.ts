@@ -1840,69 +1840,118 @@ export const CLIENT_JS = String.raw`
   const ICON_TIMELINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h7M14 6h7M3 12h3M10 12h11M3 18h11M18 18h3"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>';
   function breakdownButton(battle, p) {
     if (!battle.breakdowns || !battle.breakdowns[p.name]) return '';
-    return '<button type="button" class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="' + L('Ver a luta de {name}', { name: h(p.name) }) + '">' + ICON_TIMELINE + '</button>';
+    // on the site a link to the player's page (a new tab with ctrl or the middle button); elsewhere a button
+    const base = document.documentElement.dataset.shareBase || '';
+    const attrs = ' class="pb-btn" data-pb="' + h(p.name) + '" data-battle="' + battle.id + '" title="' + L('Ver a luta de {name}', { name: h(p.name) }) + '">' + ICON_TIMELINE;
+    return base
+      ? '<a href="' + h(base + '/jogadores/' + encodeURIComponent(p.name)) + '"' + attrs + '</a>'
+      : '<button type="button"' + attrs + '</button>';
   }
   const SLOT_NAMES = { Q: 'Q', W: 'W', E: 'E', R: L('Peito'), D: L('Cabeça'), F: L('Bota'), 1: L('Poção'), 2: L('Comida'), C: L('Capa') };
   const spanSum = (list) => (list || []).reduce((n, x) => n + x[1] - x[0], 0);
   const secs = (v) => Math.round(v) + ' s';
   const clockAt = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
   const PB = { idle: 'rgba(224,184,90,0.75)', cc: 'rgba(168,128,230,0.7)', away: 'rgba(224,184,90,0.35)', unseen: 'rgba(128,140,160,0.22)', active: 'rgba(128,140,160,0.32)' };
-  let pbDialog = null, pbChart = null, pbState = null;
+  // the player's page: it takes the report's place (the battle stays behind it, as it was), with its own
+  // address (…/jogadores/Nome) and a way back (the button, the browser's back, Esc)
+  let pbPage = null, pbChart = null, pbState = null, pbScroll = 0, pbTitle = '';
+  const pbOpen = () => !!(pbPage && !pbPage.hidden);
 
   // older reports keep plain strings
   const noteOf = (n) => (typeof n === 'string' ? { tone: 'info', text: n } : n);
   const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
 
-  function openBreakdown(battle, name) {
+  /** how: 'push' (a click: the browser's back returns to the battle), else the address is replaced. */
+  function openBreakdown(battle, name, how) {
     const b = battle.breakdowns && battle.breakdowns[name];
     const p = battle.players.find((x) => x.name === name);
     if (!b || !p) return;
-    if (!pbDialog) {
-      pbDialog = document.createElement('dialog');
-      pbDialog.className = 'pb-dialog';
-      pbDialog.setAttribute('aria-label', L('A luta do jogador'));
-      document.body.append(pbDialog);
-      pbDialog.addEventListener('close', () => { if (pbChart) { pbChart.dispose(); pbChart = null; } pbState = null; setAddress(tabPath); });
-      pbDialog.addEventListener('click', (e) => {
-        if (e.target === pbDialog || (e.target.closest && e.target.closest('.pb-close'))) return pbDialog.close();
+    if (!pbPage) {
+      pbPage = document.createElement('div');
+      pbPage.className = 'pb-page';
+      pbPage.hidden = true;
+      pbPage.setAttribute('role', 'region');
+      pbPage.setAttribute('aria-label', L('A luta do jogador'));
+      (document.querySelector('main') || document.body).prepend(pbPage);
+      pbPage.addEventListener('click', (e) => {
+        if (e.target.closest && e.target.closest('[data-pb-back]')) return closeBreakdown();
         const nav = e.target.closest && e.target.closest('[data-pb-go]');
         if (nav && pbState) return step(Number(nav.dataset.pbGo));
         const at = e.target.closest && e.target.closest('[data-pb-at]');
         if (at) focusAt(Number(at.dataset.pbAt));
       });
-      pbDialog.addEventListener('keydown', (e) => {
-        if (!pbState || e.target.closest('input, select, textarea')) return;
+      document.addEventListener('keydown', (e) => {
+        if (!pbOpen() || !pbState || (e.target.closest && e.target.closest('input, select, textarea'))) return;
         if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
         if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+        if (e.key === 'Escape' && !document.querySelector('.dd.open')) closeBreakdown();
+      });
+      window.addEventListener('popstate', (e) => {
+        const st = e.state;
+        const target = st && st.pb != null ? data.battles[Number(st.battle)] : null;
+        if (target) openBreakdown(target, st.pb, 'pop');
+        else if (pbOpen()) hideBreakdown();
       });
     }
     if (pbChart) { pbChart.dispose(); pbChart = null; }
     const allies = alliesOf(battle);
     const index = allies.findIndex((x) => x.name === name);
-    pbState = { battle, allies, index };
-    pbDialog.innerHTML = breakdownHtml(battle, p, b, allies, index);
-    if (!pbDialog.open) pbDialog.showModal();
-    pbDialog.scrollTop = 0;
-    setAddress(playerPath(name));
-    // the chart right after the dialog shows: building it first stalled the opening
-    const el = pbDialog.querySelector('.pb-chart');
+    const pushed = how === 'push' || how === 'pop' || (pbState ? pbState.pushed : false);
+    if (!pbOpen()) {
+      pbScroll = window.scrollY;
+      pbTitle = document.title;
+      hideTip();
+    }
+    pbState = { battle, allies, index, pushed };
+    pbPage.innerHTML = breakdownHtml(battle, p, b, allies, index);
+    pbPage.hidden = false;
+    document.body.classList.add('pb-on');
+    document.title = p.name + ' · ' + pbTitle;
+    window.scrollTo(0, 0);
+    const state = { pb: name, battle: battle.id };
+    if (how === 'push') {
+      try { history.pushState(state, '', location.href); } catch {}
+      setAddress(playerPath(name));
+    } else if (how !== 'pop') {
+      setAddress(playerPath(name));
+      try { history.replaceState(state, '', location.href); } catch {}
+    }
+    // the chart right after the page shows (its width is known then)
+    const el = pbPage.querySelector('.pb-chart');
     requestAnimationFrame(() => setTimeout(() => {
-      if (!pbDialog.open || !el.isConnected) return;
+      if (!pbOpen() || !el.isConnected) return;
       pbChart = echarts.init(el, null, { renderer: 'svg' });
       pbChart.setOption(breakdownChart(battle, b, theme(), lensOf(battle, name)));
     }, 0));
+  }
+  function hideBreakdown() {
+    if (pbChart) { pbChart.dispose(); pbChart = null; }
+    pbState = null;
+    hideTip();
+    pbPage.hidden = true;
+    pbPage.innerHTML = '';
+    document.body.classList.remove('pb-on');
+    if (pbTitle) document.title = pbTitle;
+    setAddress(tabPath);
+    window.scrollTo(0, pbScroll);
+  }
+  // back to the battle: the browser's own back when the page was opened from it (the history stays right)
+  function closeBreakdown() {
+    if (!pbOpen()) return;
+    if (pbState && pbState.pushed && history.state && history.state.pb != null) history.back();
+    else hideBreakdown();
   }
   function step(dir) {
     const s = pbState;
     if (!s || !s.allies.length) return;
     const next = s.allies[(s.index + dir + s.allies.length) % s.allies.length];
-    openBreakdown(s.battle, next.name);
+    openBreakdown(s.battle, next.name, 'replace');
   }
   // a fact with a moment: zoom the timeline there and bring it into view
   function focusAt(sec) {
     if (!pbChart) return;
     pbChart.dispatchAction({ type: 'dataZoom', startValue: Math.max(0, sec - 25), endValue: sec + 25 });
-    const box = pbDialog.querySelector('.pb-chart-box');
+    const box = pbPage.querySelector('.pb-chart-box');
     if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
     box && box.classList.remove('pb-flash');
     box && void box.offsetWidth;
@@ -2063,8 +2112,25 @@ export const CLIENT_JS = String.raw`
       ? ('<div class="pb-nav"><button type="button" data-pb-go="-1" title="' + L('Aliado anterior (←)') + '" aria-label="' + L('Aliado anterior') + '">‹</button><span>') + (index + 1) + ' / ' + allies.length + ('</span><button type="button" data-pb-go="1" title="' + L('Próximo aliado (→)') + '" aria-label="' + L('Próximo aliado') + '">›</button></div>')
       : '';
 
-    return '<header class="pb-head"><div class="pb-who">' + who(p, 44) + '<div class="pb-tags">' + roleTag + '</div></div>'
-      + '<div class="pb-head-actions">' + nav + (shareBase ? ('<button type="button" class="pb-share" data-share-copy title="' + L('Copia o link direto para a luta deste jogador') + '">' + L('Copiar link') + '</button>') : '') + ('<button type="button" class="pb-close" aria-label="' + L('Fechar (Esc)') + '" title="' + L('Fechar (Esc)') + '">×</button></div></header>')
+    // the battle these numbers are from: where and when (the battle's own header), and who fought whom
+    const meta = document.querySelector('section.battle[data-battle="' + battle.id + '"] .fh-meta');
+    const zone = meta && meta.querySelector('b') ? meta.querySelector('b').textContent : '';
+    const when = meta && meta.querySelector('span') ? meta.querySelector('span').textContent : '';
+    const topGuild = (list) => {
+      const n = new Map();
+      for (const x of list) if (x.guild) n.set(x.guild, (n.get(x.guild) || 0) + 1);
+      const top = [...n].sort((x, y) => y[1] - x[1])[0];
+      return top ? top[0] : '';
+    };
+    const ours = topGuild(battle.players.filter((x) => x.friendly)), theirs = topGuild(battle.players.filter((x) => !x.friendly));
+    const matchup = ours || theirs ? '<b>' + h(ours || L('Nós')) + '</b> <span class="dim">' + L('vs') + '</span> <b>' + h(theirs || L('Eles')) + '</b>' : '';
+    const fightLine = [matchup, zone ? h(zone) : '', when ? h(when) : ''].filter(Boolean).join('<span class="pb-sep">·</span>');
+
+    return '<div class="pb-top"><button type="button" class="pb-back" data-pb-back title="' + L('Voltar para a batalha (Esc)') + '">← ' + L('Voltar para a batalha') + '</button>'
+      + '<div class="pb-head-actions">' + nav + (shareBase ? ('<button type="button" class="pb-share" data-share-copy title="' + L('Copia o link direto para a luta deste jogador') + '">' + L('Copiar link') + '</button>') : '') + '</div></div>'
+      + '<header class="pb-hero"><p class="pb-kicker">' + L('Dados individuais do jogador nesta batalha') + '</p>'
+      + '<div class="pb-who">' + who(p, 56) + '<div class="pb-tags">' + roleTag + (p.guild ? '<span class="badge tone-neutral">' + h(p.guild) + '</span>' : '') + '</div></div>'
+      + (fightLine ? '<p class="pb-context">' + L('Batalha') + ': ' + fightLine + '</p>' : '') + '</header>'
       + '<div class="pb-body">'
       + '<section class="pb-summary"><div class="pb-tiles">' + shownTiles.join('') + '</div><div class="pb-facts">' + facts + '</div>' + versus + '</section>'
       + '<section class="pb-insights">' + group(L('Pontos de atenção'), attention, L('Nada a apontar.')) + group(L('Pontos fortes'), strong, L('Nada que se destaque.')) + group(L('Contexto'), context, '—') + '</section>'
@@ -2159,8 +2225,11 @@ export const CLIENT_JS = String.raw`
     const btn = e.target.closest && e.target.closest('.pb-btn');
     if (!btn) return;
     e.stopPropagation();
+    // ctrl/cmd/shift + click: the browser opens the player's page in a new tab or window
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
     const battle = data.battles[Number(btn.dataset.battle)];
-    if (battle) openBreakdown(battle, btn.dataset.pb);
+    if (battle) openBreakdown(battle, btn.dataset.pb, 'push');
   });
 
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
@@ -2400,7 +2469,8 @@ export const CLIENT_JS = String.raw`
     q.delete('aba');
     q.delete('jogador');
     const rest = q.toString();
-    try { history.replaceState(null, '', shareBase + path + (rest ? '?' + rest : '')); } catch {}
+    // the page's own state (the player's page open) stays with the address
+    try { history.replaceState(history.state, '', shareBase + path + (rest ? '?' + rest : '')); } catch {}
   }
   const playerPath = (name) => '/jogadores/' + encodeURIComponent(name);
   const linkParams = new URLSearchParams(location.search);
@@ -3176,7 +3246,7 @@ export const CLIENT_JS = String.raw`
     const slug = TAB_SLUG[panel.id.replace(/^b\d+-/, '')];
     tabPath = slug ? '/' + slug : '';
     if (!shareBase) { try { history.replaceState(null, '', '#' + panel.id); } catch {} }
-    else if (!(pbDialog && pbDialog.open)) setAddress(tabPath);
+    else if (!pbOpen()) setAddress(tabPath);
     scheduleRender();
     setTimeout(() => resizeAll(), 30);
   }
@@ -3763,7 +3833,8 @@ export const CLIENT_JS = String.raw`
   window.addEventListener('resize', replaceTour);
   window.addEventListener('scroll', replaceTour, { passive: true });
   // the corner card, a moment after the page opens: only on the site, never inside a frame
-  if (shareBase && window.parent === window && !tourSeen() && document.querySelector('section.battle[data-battle]')) {
+  // not over a player's page (opened by its link): the tour shows the battle
+  if (shareBase && window.parent === window && !tourSeen() && !pbOpen() && document.querySelector('section.battle[data-battle]')) {
     setTimeout(() => {
       if (tour || tourSeen()) return;
       const card = document.createElement('div');
