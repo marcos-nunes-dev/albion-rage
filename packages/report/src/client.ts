@@ -1232,7 +1232,8 @@ export const CLIENT_JS = String.raw`
       ],
     };
   }
-  const DUEL_ROLE_NAME = { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
+  // each role's players, as every surface names them (analysis weapon-roles.ts ROLE_PLURAL)
+  const DUEL_ROLE_NAME = data.rolePlural || { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
   // each player's seconds in combat in the stretch: the slices in which they dealt, took from the other side, healed or controlled
   function combatSeconds(battle, range, name) {
     const s = battle.series;
@@ -1884,16 +1885,18 @@ ${PLAYER_JS}
   // the role a weapon usually plays in a ZvZ: a hint for reading comps, not what the player did
   // the role a weapon usually plays in a ZvZ comes with each player (analysis/weapon-roles.ts)
   // weapon roles are compared in Portuguese (the data may come translated) and shown through L
-  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano' };
+  // a weapon nobody saw has no role (analysis weapon-roles.ts UNSEEN_WEAPON): out of every average and duel
+  const UNSEEN_WEAPON = 'Arma não vista';
+  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano', [L('Arma não vista')]: UNSEEN_WEAPON };
   const ptRole = (v) => ROLE_PT[v] || v;
   const ROLES = (data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano']).map(ptRole);
-  const roleOf = (p) => ptRole(p.weaponRole || 'Dano');
+  const roleOf = (p) => (p.weaponId ? ptRole(p.weaponRole || 'Dano') : UNSEEN_WEAPON);
   // --- Comps: each guild in detail, every build seen (weapon to food, the skills picked) and the gear
   // changed in the map (before, during or after the fight)
   const BUILD_SLOTS = ['main', 'off', 'head', 'chest', 'shoes', 'cape'];
   const SLOT_LABEL = { main: L('Arma'), off: L('Mão secundária'), head: L('Capacete'), chest: L('Peitoral'), shoes: L('Botas'), cape: L('Capa'), bag: L('Bolsa'), mount: L('Montaria'), potion: L('Poção'), food: L('Comida') };
   const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F'];
-  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps' };
+  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps', [UNSEEN_WEAPON]: 'unseen' };
   const itemName = (id) => (id && data.itemNames && data.itemNames[id]) || id || '';
   const itemIcon = (id, size, slot) => id
     ? '<span class="bd-item" data-tip="' + h((slot ? SLOT_LABEL[slot] + ': ' : '') + itemName(id)) + '">' + img('item', id, size) + '</span>'
@@ -1940,7 +1943,7 @@ ${PLAYER_JS}
   const roleChip = (role, n) => '<span class="gc-count"><i class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '"></i>' + h(L(role)) + ' <b>' + n + '</b></span>';
   // one guild: its size, its roles (a bar), the weapons by role, then every member's build
   function guildCard(battle, name, members, alliance) {
-    const byRole = ROLES.map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
+    const byRole = ROLES.concat([UNSEEN_WEAPON]).map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
     const healers = (byRole.find((r) => r[0] === 'Cura') || [null, []])[1].length;
     const ratio = members.length >= 5 ? '<span class="gc-ratio">' + (healers ? L('1 cura : {n}', { n: Math.round(members.length / healers) }) : L('sem cura')) + '</span>' : '';
     const weapons = byRole.map((r) => {

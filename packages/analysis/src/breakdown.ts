@@ -23,7 +23,7 @@ import { SLOTS, type SlotName } from './comp'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { deadSpans, intersect, merge, SEEN_BARELY, SEEN_WELL, type Span, seenShare, sightSpans, subtract, total } from './presence'
 import { effectiveHeal, inFamily } from './util'
-import { type WeaponRole, weaponRole } from './weapon-roles'
+import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
 /** Loadout slots in the breakdown, with the key shown (R chest, D head, F shoes, 1 potion, 2 food). */
@@ -153,7 +153,8 @@ export interface BreakdownNote {
 }
 
 export interface PlayerBreakdown {
-  role: WeaponRole
+  /** The weapon's usual job; 'Arma não vista': out of every average, ranking and comparison. */
+  role: PlayerRole
   guild: string
   /** 'app': exact (the player recorded); 'estimate': seen through the recorders, cooldowns from spells.xml. */
   source: 'app' | 'estimate'
@@ -693,7 +694,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure. The held
   // drop skill gets it too: never judged with a count, it is plain damage in a brawl (the page picks the lens)
-  const role = weaponRole(p.equipment[0]?.base)
+  const role = playerRole(p.equipment[0]?.base)
   for (const s of slots) {
     if (s.situational) continue
     const heals = s.healing > s.damage
@@ -960,13 +961,15 @@ const GUILD_MIN_PLAYERS = 3
 
 /** Each player's numbers against the average of their guild in this battle (or every ally of ours). */
 function averages(all: Record<string, PlayerBreakdown>): void {
-  const list = Object.values(all).filter((b) => b.activeS >= PEER_MIN_ACTIVE_S)
+  const list = Object.values(all).filter((b) => b.activeS >= PEER_MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON)
   const mean = (values: (number | null | undefined)[]) => {
     const v = values.filter((x): x is number => x != null && Number.isFinite(x))
     return v.length >= 2 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
   }
   const perMin = (x: PlayerBreakdown, v: number) => v / Math.max(1, x.activeS / 60)
   for (const b of Object.values(all)) {
+    // whose weapon nobody saw is compared with no one
+    if (b.role === UNSEEN_WEAPON) continue
     const guild = list.filter((x) => x.guild === b.guild && b.guild)
     const scope: BreakdownAverage['scope'] = guild.length >= GUILD_MIN_PLAYERS ? 'guild' : 'allies'
     const group = scope === 'guild' ? guild : list
@@ -1033,7 +1036,7 @@ function judged(b: PlayerBreakdown, s: SlotBreakdown): boolean {
 
 /** Like for like: skill use rate against the same weapon, output per minute within the same role. */
 function compare(weapon: (name: string) => string | null, all: Record<string, PlayerBreakdown>): void {
-  const enough = Object.entries(all).filter(([, b]) => b.activeS >= PEER_MIN_ACTIVE_S)
+  const enough = Object.entries(all).filter(([, b]) => b.activeS >= PEER_MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON)
   for (const [name, b] of enough) {
     const same = enough.filter(([n]) => n !== name && weapon(n) && weapon(n) === weapon(name)).map(([, x]) => x)
     for (const s of b.slots) {
@@ -1120,7 +1123,9 @@ const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const rate = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 const SLOT_WORD: Record<string, string> = { R: 'peito', D: 'cabeça', F: 'bota', '1': 'poção' }
-const ROLE_GROUP: Record<WeaponRole, string> = { Cura: 'curandeiros', Dano: 'DPS', 'Tanque / engage': 'tanques', Suporte: 'suportes' }
+/** A role's players in a sentence ("a média dos curadores"): weapon-roles.ts ROLE_PLURAL. */
+const roleGroup = (role: PlayerRole) =>
+  role === UNSEEN_WEAPON ? '' : role === 'Dano' ? ROLE_PLURAL[role] : ROLE_PLURAL[role].toLowerCase()
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
@@ -1182,7 +1187,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       tone,
       dps
         ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.`
-        : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${ROLE_GROUP[b.role]}: ${rate(out.peer)}` : ''}.`,
+        : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${roleGroup(b.role)}: ${rate(out.peer)}` : ''}.`,
       undefined,
       'drop',
     )
@@ -1225,7 +1230,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
               : 'info'
     add(
       tone,
-      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${ROLE_GROUP[b.role]}: ${Math.round(peer * 100)}%` : ''}.`,
+      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
     )
   }
   const fr = b.frontRank
@@ -1307,13 +1312,13 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   if ((b.role === 'Cura' || b.role === 'Dano') && A?.controlledRole && ccS >= EXPOSED_MIN_CC_S && ccS >= A.controlledRole * EXPOSED_FACTOR)
     add(
       'warn',
-      `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${ROLE_GROUP[b.role]} ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
+      `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
     )
   const takenPerMin = t.taken / Math.max(1, b.activeS / 60)
   if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= PEER_MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
     add(
       'warn',
-      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curandeiros ${A.scope === 'guild' ? 'da guild' : 'aliados'}: foi muito focado, posição exposta.`,
+      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guild' : 'aliados'}: foi muito focado, posição exposta.`,
     )
   // role context
   if (b.role === 'Cura') {
@@ -1338,7 +1343,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       r.place <= Math.ceil(r.of / 3) ? 'good' : 'info',
       r.weapon
         ? `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} com ${weapon ?? 'a mesma arma'}.`
-        : `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${ROLE_GROUP[b.role]}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
+        : `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${roleGroup(b.role)}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
     )
   // what was used, for reference
   const potion = b.slots.find((s) => s.key === '1')

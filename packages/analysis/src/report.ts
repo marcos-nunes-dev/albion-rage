@@ -27,14 +27,14 @@ import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
 import { type BattleScore, battleDrops, battleScore, brawlPressure, type DropTally, type Pressure } from './totals'
-import { type WeaponRole, weaponRole } from './weapon-roles'
+import { type PlayerRole, playerRole, UNSEEN_WEAPON, type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
 /**
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.69'
+export const ANALYSIS_VERSION = '2026-12-10.70'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -165,8 +165,8 @@ export interface PlayerReport {
   weapon: string | null
   /** Main hand unique name with tier/enchant (T8_MAIN_HOLYSTAFF_AVALON@3), for its icon. Absent in older reports. */
   weaponId?: string | null
-  /** The role the weapon usually plays in a ZvZ (weapon-roles.ts). Absent in older reports. */
-  weaponRole?: WeaponRole
+  /** The role the weapon usually plays in a ZvZ (weapon-roles.ts); 'Arma não vista' when nobody saw it. Absent in older reports. */
+  weaponRole?: PlayerRole
   /** Spell unique name per key (Q, W, E, R chest, D head, F shoes, 1 potion, 2 food), as seen. Absent in older reports. */
   loadout?: Record<string, string>
   /** The gear they fought with, item unique name per slot (only the slots seen). Absent in older reports. */
@@ -952,7 +952,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     hasApp: p.recorder != null,
     weapon: p.equipment[0] ? gd.itemLabel(p.equipment[0]) : null,
     weaponId: p.equipment[0]?.uniqueName || null,
-    weaponRole: weaponRole(p.equipment[0]?.base),
+    weaponRole: playerRole(p.equipment[0]?.base),
     loadout,
     gear,
     swaps: swapsOf(p, gd, battle),
@@ -1142,10 +1142,10 @@ function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t: number
 }
 
 /** The usual job of an ally with no drop role (a healer's or a support's skill in the drop), else null. */
-const jobOf = (p: Player): WeaponRole | 'Arma não vista' | null => {
+const jobOf = (p: Player): PlayerRole | null => {
   if (p.attackRole) return null
   const base = p.equipment[0]?.base
-  if (!base) return 'Arma não vista'
+  if (!base) return UNSEEN_WEAPON
   // a damage dealer outside an old custom comp stays "fora da comp" (the report's fallback)
   const job = weaponRole(base)
   return job === 'Cura' || job === 'Suporte' ? job : null

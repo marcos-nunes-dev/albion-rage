@@ -3,7 +3,16 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import { type BattleReport, type DropTally, dropAccuracy, dropsOf, type PlayerReport, type PublicBattleSummary } from '@ang/analysis'
+import {
+  type BattleReport,
+  type DropTally,
+  dropAccuracy,
+  dropsOf,
+  type PlayerReport,
+  type PublicBattleSummary,
+  ROLE_PLURAL,
+  WEAPON_ROLES,
+} from '@ang/analysis'
 import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -447,7 +456,6 @@ function Drops({ phases, drops, side, t }: { phases: Phase[]; drops: DropTally; 
 
 /** Per guild (the biggest four): how many of each weapon role. */
 function Comps({ players, t }: { players: PlayerReport[]; t: T }) {
-  const roles = ['Tanque / engage', 'Suporte', 'Cura', 'Dano'] as const
   const guilds = new Map<string, Record<string, number>>()
   for (const p of players) {
     const g = guilds.get(p.guild || t('(sem guilda)')) ?? {}
@@ -458,10 +466,11 @@ function Comps({ players, t }: { players: PlayerReport[]; t: T }) {
   const top = [...guilds].sort((a, b) => (b[1].total ?? 0) - (a[1].total ?? 0)).slice(0, 5)
   return (
     <Table
-      head={[t('Guilda'), t('Tanques'), t('Suportes'), t('Curas'), t('Dano')]}
+      head={[t('Guilda'), ...WEAPON_ROLES.map((r) => t(ROLE_PLURAL[r]))]}
       rows={top.map(([name, g]) => ({
         key: name,
-        cells: [clip(name, 26), ...roles.map((r) => g[r] ?? 0)],
+        // a weapon nobody saw is in no role
+        cells: [clip(name, 26), ...WEAPON_ROLES.map((r) => g[r] ?? 0)],
         colors: [undefined, C.blue, C.gold, C.good, C.bad],
       }))}
     />

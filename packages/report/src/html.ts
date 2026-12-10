@@ -16,6 +16,7 @@ import {
   type PhaseReport,
   type PlayerReport,
   pressureOf,
+  ROLE_PLURAL,
   recordersOf,
   SEEN_BARELY,
   SEEN_PARTIAL,
@@ -251,6 +252,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // each role's players (the role duel's headers)
+    rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
     // how much of the fight a player has to be seen in (presence.ts)
     seen: { barely: SEEN_BARELY, partial: SEEN_PARTIAL, well: SEEN_WELL },
     // the statuses a drop's grade leaves out (evaluate.ts tally)

@@ -157,6 +157,24 @@ describe('what a caller asks', () => {
   })
 })
 
+describe('a weapon nobody saw', () => {
+  // the user's decision (2026-12-10): no role guessed, out of every average, ranking and comparison
+  it('is in no average, no ranking and no comparison, its own or the others', () => {
+    const all = {
+      unseen: bd({ role: 'Arma não vista', totals: { ...bd().totals, damage: 900_000, taken: 900_000 } }),
+      a: bd(),
+      b: bd(),
+      c: bd({ totals: { ...bd().totals, damage: 60_000 } }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.unseen.average).toBeNull()
+    expect(all.unseen.rank).toBeNull()
+    expect(all.a.average?.players).toBe(3)
+    expect(all.a.average?.damagePerMin).toBe(Math.round((40_000 / 5) * 100) / 100)
+    expect(all.c.rank).toMatchObject({ place: 1, of: 3 })
+  })
+})
+
 describe('little fighting time', () => {
   it('is said, and the player is not compared', () => {
     const all = { me: bd({ activeS: 40, active: [[0, 40]] }), a: bd(), b: bd(), c: bd() }
