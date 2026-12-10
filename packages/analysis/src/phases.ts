@@ -13,7 +13,18 @@ import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
 import { inFamily } from './util'
-import { type Cast, CHILD_CAST_MS, dropSpells, type Hit, isDropSpell, type Mark, type Player, parentCasts, type World } from './world'
+import {
+  type Cast,
+  CHILD_CAST_MS,
+  dropSpells,
+  type Hit,
+  isDropSpell,
+  isOwnDropCast,
+  type Mark,
+  type Player,
+  parentCasts,
+  type World,
+} from './world'
 
 export type Side = 'ours' | 'theirs'
 export type PhaseKind = 'attack' | 'defense' | 'counter' | 'trade'
@@ -215,7 +226,8 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     const children = parentCasts(casts)
     const actionOf = new Map<Cast, MajorAction>()
     for (const c of casts) {
-      if (!c.spellInfo || !isDropSpell(c.spellInfo, drop)) continue
+      // the skill itself (its stages and effects): not a W or a stack its tree links to it (Burning Arrows, Heroic Charge)
+      if (!c.spellInfo || !isOwnDropCast(c.spellInfo, drop, gd)) continue
       // the skill this cast belongs to: a child-named cast (COMBATSTAFF_SLASH_EFFECT) is its skill's
       const root = drop.prefixes.find((x) => inFamily(c.spellInfo?.name ?? '', x)) ?? c.spellInfo.name
       const linked = effects.filter(

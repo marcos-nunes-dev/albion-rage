@@ -65,6 +65,7 @@ function world(opts: {
     battle: { events: [] },
     casts: [],
     positions: new Map(),
+    mounts: new Map(),
     pushes: [],
     // the drop's skill (spell 1) hurts someone once, far from the tested moments, as in any real fight:
     // a cast of it with no hit seen still counts (only skills that never hurt anyone are dropped)

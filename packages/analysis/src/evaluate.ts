@@ -8,8 +8,8 @@
 
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
-import { isPurge } from './cleanse'
-import { type AttackRole, type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from './comp'
+import { isCleanse, isPurge } from './cleanse'
+import { type AttackRole, type Comp, type DefenseRole, ENGAGE_SPELLS, type Role, SLOTS } from './comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from './cooldown'
 import { type DefenseHelp, defenseHelp } from './defense-help'
 import { protectsTeam } from './defense-scope'
@@ -21,8 +21,25 @@ import { anyBetween, areaCenter, between, consumableUse, damages, inFamily, load
 export { areaCenter }
 
 import { weaponRole } from './weapon-roles'
-import { covered, dropSpells, isDropSpell, type Player, parentCasts, positionAt, type World } from './world'
+import {
+  armedAt,
+  type Cast,
+  covered,
+  deadAt,
+  dropSpells,
+  isDropSpell,
+  isOwnDropCast,
+  mountedAt,
+  type Player,
+  parentCasts,
+  positionAt,
+  type World,
+} from './world'
 
+/**
+ * dead: died and not back yet. mounted: still riding in. support: a support weapon that was cleansing or
+ * shielding allies in the drop instead. unseenHit: used, aimed where no recorder could see the hits.
+ */
 export type AttackStatus =
   | 'ok'
   | 'late'
@@ -32,14 +49,42 @@ export type AttackStatus =
   | 'cooldown'
   | 'maybeCooldown'
   | 'down'
+  | 'dead'
+  | 'mounted'
+  | 'support'
+  | 'unseenHit'
   | 'uncovered'
   | 'far'
   | 'anchor'
 /** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
-export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'far' | 'calm'
+export type DefenseStatus =
+  | 'ok'
+  | 'late'
+  | 'early'
+  | 'notUsed'
+  | 'cooldown'
+  | 'maybeCooldown'
+  | 'down'
+  | 'dead'
+  | 'mounted'
+  | 'uncovered'
+  | 'far'
+  | 'calm'
 
-/** Statuses that are not the player's fault: excluded from the score. */
-const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm'])
+/** Statuses that are not the player's fault: excluded from the score (and counted as excused). */
+export const NOT_GRADED = new Set([
+  'anchor',
+  'uncovered',
+  'down',
+  'dead',
+  'mounted',
+  'support',
+  'unseenHit',
+  'cooldown',
+  'maybeCooldown',
+  'far',
+  'calm',
+])
 
 export interface AttackResult {
   player: Player
@@ -106,6 +151,11 @@ export interface AttackEvaluation {
    * time order: the whole combo before and after their drop skill. Per player name.
    */
   combos: Map<string, { spell: string; t: number }[]>
+  /**
+   * The first CC landed long before the bulk of the drop (a tank opening alone): the drop is timed from the
+   * bulk, and this says who opened and how long before it.
+   */
+  earlyOpen?: { player: Player; spell: string; leadMs: number }
 }
 
 export interface DropEnemy {
@@ -288,7 +338,10 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const firstHit = (xs: MajorAction[]) => Math.min(...xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
   const byComp = firstHit(burst.actions.filter((x) => x.player.attackRole))
   const opener = Number.isFinite(byComp) ? byComp : firstHit(burst.actions)
-  const anchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
+  const firstAnchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
+  // a CC landed alone well before the bulk of the drop (the tank opening early): the drop is timed from its bulk
+  const bulk = (comp.attack as KiteAttack).kiteDrop || firstAnchor == null ? null : dropBulk(burst, a.anchorRole, firstAnchor)
+  const anchor = bulk?.t ?? firstAnchor
   const anchorMissing = !anchorTimes.length
 
   // where the drop was aimed: the ground points of our skills in it
@@ -297,7 +350,9 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
   const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
   const opened = landed.length ? Math.min(...landed) : burst.start
   const results: AttackResult[] = []
-  for (const p of present) {
+  for (const fighter of present) {
+    // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
+    const p = armedAt(fighter, burst.start, comp, gd)
     const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
     const action = firstAction.get(p.name)
@@ -305,9 +360,15 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       // used it with no hit seen (a transform, hits out of view) or after the drop was over: not absent
       // (nor far: they came). Measured from the drop's first skill, never from a comp's anchor.
       const drop = dropSpells(p, role, gd)
-      // (also just before it opened: a transform or a buff the drop's hits did not pick up)
+      // (also just before it opened: a transform or a buff the drop's hits did not pick up). Only the skill
+      // itself: a buff or stack other skills leave (Heroic Charge after a sword's Q) is no use of it.
       const lateCast = (world.spellsByPlayer.get(p.name) ?? []).find(
-        (c) => c.t >= burst.start - EARLY_CAST_MS && c.t <= opened + LATE_CAST_MS && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+        (c) =>
+          c.t >= burst.start - EARLY_CAST_MS &&
+          c.t <= opened + LATE_CAST_MS &&
+          (c.seq == null || c.seq > 0) &&
+          c.spellInfo != null &&
+          isOwnDropCast(c.spellInfo, drop, gd),
       )
       if (lateCast?.spellInfo) {
         const offset = lateCast.t - opened
@@ -323,6 +384,43 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
           ...emptyResult(p, role, status, issue, null),
           castT: lateCast.t,
           spell: lateCast.spellInfo.name,
+          aim: lateCast.target ?? null,
+        })
+        continue
+      }
+      const absent = whyAbsent(p, role, burst.start, coverage, world, gd)
+      // dead or riding in: not in the fight yet (or any more), whatever the distance
+      if (absent.status === 'dead' || absent.status === 'mounted') {
+        results.push(emptyResult(p, role, absent.status, absent.issue, absent.cooldown))
+        continue
+      }
+      // the CC job done with another skill: a Q or W that held enemies in the drop (a Heavy Mace's root)
+      const otherCc = role.id === compIn.attack.anchorRole ? ccInDrop(p, burst, world, gd) : null
+      if (otherCc) {
+        results.push({
+          ...emptyResult(p, role, 'ok', `CC com ${gd.spellLabel(otherCc.spell)} no drop (não a E)`, null),
+          castT: otherCc.t,
+          spell: otherCc.spell,
+        })
+        continue
+      }
+      // a support weapon (weapon-roles) is not asked for its E in the drop: judged when it used it (its
+      // timing, its aim), never "did not use". Cleansing or shielding allies in it shows as their work.
+      const support = weaponRole(p.equipment[0]?.base) === 'Suporte'
+      const helped = support ? supportInDrop(p, burst, world, gd) : null
+      if (support && !helped) continue
+      if (helped) {
+        const n = helped.allies
+        results.push({
+          ...emptyResult(
+            p,
+            role,
+            'support',
+            `fez suporte no drop: ${gd.spellLabel(helped.spell)} em ${n} ${n === 1 ? 'aliado' : 'aliados'}`,
+            null,
+          ),
+          castT: helped.t,
+          spell: helped.spell,
         })
         continue
       }
@@ -332,7 +430,7 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       const reach = dropReach(p, role, opened, DROP_JOIN_SECONDS, world, gd, coverage)
       const limit = role.reachMeters ?? reach.total
       const placed = { distance: away, reach }
-      const { status, cooldown, issue } = whyAbsent(p, role, burst.start, coverage, world, gd)
+      const { status, cooldown, issue } = absent
       if (away != null && away > limit) {
         const why = role.reachMeters ? `alcance ~${limit} m` : `alcance ≈ ${limit.toFixed(1)} m: ${describeReach(reach, gd)}`
         results.push({
@@ -373,11 +471,15 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
       reach: null,
     })
   }
+  // the players themselves (armedAt gave a copy to whoever swapped weapons): everything later compares them
+  for (const r of results) r.player = world.players.get(r.player.name) ?? r.player
 
-  gradeTiming(results, anchor, comp, anchorMissing ? 'primeira skill do drop' : null)
+  gradeTiming(results, anchor, comp, bulk ? 'grosso do drop' : anchorMissing ? 'primeira skill do drop' : null)
+  const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, burst, world)
   const sequence = dropSequence(burst, world, gd)
   const spatial = addSpatial(results, burst, world, gd, comp, sequence)
+  hitsOutOfView(results, sequence, world)
 
   const fu = followUp(burst, world)
   return {
@@ -396,6 +498,133 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
     enemies: dropEnemies(world, sequence, fu),
     enemiesHit: new Set(burst.actions.flatMap((x) => [...x.targets])).size,
     damage: results.reduce((sum, r) => sum + r.damage, 0),
+    ...(earlyOpen ? { earlyOpen } : {}),
+  }
+}
+
+/** The bulk of a drop: the most of our skills landing within this long of each other. */
+const BULK_WINDOW_MS = 2000
+/** A first CC landing more than this before the bulk of the drop opened alone (the drop is timed from the bulk). */
+const EARLY_OPEN_MS = 2000
+/** Landed skills of the comp in the bulk for it to set the drop's time. */
+const BULK_MIN = 3
+
+/**
+ * The drop's bulk when its first CC (`first`) landed alone, EARLY_OPEN_MS or more before it: when the most
+ * skills of the comp's players landed within BULK_WINDOW_MS. Timed from the first CC in it (a second
+ * tank's clap), else from its first skill. Null when the first CC opened together with the drop.
+ * (2026-12-10: a tank's pull at 0.35 s, the 15 others at 3.6–4.4 s: everyone read as late.)
+ */
+function dropBulk(burst: Burst, anchorRole: string, first: number): { t: number; size: number } | null {
+  const hits = burst.actions
+    .filter((x) => x.player.attackRole && x.effectT != null)
+    .map((x) => ({ t: x.effectT as number, cc: x.player.attackRole?.id === anchorRole }))
+    .sort((x, y) => x.t - y.t)
+  let best: { from: number; size: number } | null = null
+  for (let i = 0, j = 0; i < hits.length; i++) {
+    while (j < hits.length && (hits[j] as { t: number }).t - (hits[i] as { t: number }).t <= BULK_WINDOW_MS) j++
+    if (!best || j - i > best.size) best = { from: i, size: j - i }
+  }
+  if (!best || best.size < BULK_MIN) return null
+  const bulk = hits.slice(best.from, best.from + best.size)
+  const start = (bulk[0] as { t: number }).t
+  // the first CC opened with the drop (inside its first seconds, or the bulk itself): nothing to move
+  if (start - first <= EARLY_OPEN_MS) return null
+  // only CC before the bulk (tanks opening alone): a wave of damage before it is a drop in two waves, where
+  // the bulk is no better a start than the first CC
+  if (hits.some((x) => x.t < start && !x.cc)) return null
+  return { t: bulk.find((x) => x.cc)?.t ?? start, size: best.size }
+}
+
+/** Who opened the drop alone before its bulk: their row says so (and nobody else is late for it). */
+function openedEarly(
+  results: AttackResult[],
+  bulk: { t: number },
+  first: number,
+  anchorRole: string,
+): AttackEvaluation['earlyOpen'] | undefined {
+  const opener = results.find((r) => r.role.id === anchorRole && r.effectT === first)
+  if (!opener) return undefined
+  const leadMs = bulk.t - first
+  opener.issues.push(`abriu ${fmtMs(leadMs)} antes do grosso do drop`)
+  return { player: opener.player, spell: opener.spell ?? '', leadMs }
+}
+
+/** The weapon's skills: a CC tank's Q, W and E. */
+const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
+
+/**
+ * A CC in an area the player landed on an enemy in the drop with a skill of their weapon (a Heavy Mace's W
+ * root, a Q's silence), named by that skill. Not the helmet's or the cape's: the CC job is the weapon's.
+ */
+function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number } | null {
+  const from = burst.start - EARLY_CAST_MS
+  const to = burst.end
+  const enemy = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly
+  const weaponCc = (name: string) => {
+    if (!gd.spellEffects(name).cc.length) return null
+    const root = loadoutRoot(gd, p, name)
+    const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
+    return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? root : null
+  }
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
+    const spell = enemy(c.targetEntity) ? weaponCc(c.spellInfo.name) : null
+    if (spell) return { spell, t: c.t }
+  }
+  for (const h of between(world.hits, from, to)) {
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || !enemy(h.targetEntity)) continue
+    const spell = weaponCc(h.spellInfo.name)
+    if (spell) return { spell, t: h.t }
+  }
+  return null
+}
+
+/**
+ * Support work in the drop: a cleanse, shield or buff the player put on other allies (CastHits of a skill the
+ * data marks as helping allies, or a cleanse). Heals alone are not it (every staff heals a little).
+ */
+function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number; allies: number } | null {
+  const from = burst.start - EARLY_CAST_MS
+  const to = burst.end
+  const by = new Map<string, { t: number; allies: Set<string> }>()
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
+    const ally = c.targetEntity?.kind === 'player' && c.targetEntity.player.friendly ? c.targetEntity.player : null
+    if (!ally || ally.name === p.name) continue
+    const name = c.spellInfo.name
+    if (!isCleanse(name) && !gd.spellEffects(name).helpsAllies) continue
+    const spell = loadoutRoot(gd, p, name)
+    const entry = by.get(spell) ?? { t: c.t, allies: new Set<string>() }
+    entry.allies.add(ally.name)
+    by.set(spell, entry)
+  }
+  const best = [...by].sort((x, y) => y[1].allies.size - x[1].allies.size)[0]
+  return best ? { spell: best[0], t: best[1].t, allies: best[1].allies.size } : null
+}
+
+/** No recorder this close to where a skill landed: its hits there may never have reached a recorder. */
+const VIEW_METERS = 40
+
+/**
+ * "Used it and hit no one" only when some recorder could see where it landed: aimed farther than VIEW_METERS
+ * from every recorder (2026-12-10: 71 of 239 misses), the hits may simply not have reached anyone recording.
+ */
+function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: World): void {
+  const recorders = [...world.players.values()].filter((p) => p.recorder != null)
+  for (const r of results) {
+    if (r.status !== 'missed' || r.castT == null) continue
+    const use = sequence.find((x) => x.player.name === r.player.name && x.castT === r.castT)
+    const at = use?.at ?? r.aim
+    if (!at) continue
+    const near = recorders.flatMap((x) => {
+      const pos = positionAt(world, x.name, r.castT as number)
+      return pos ? [distance(pos, at)] : []
+    })
+    // no recorder position at all: nothing tells whether it was out of view
+    if (!near.length || Math.min(...near) <= VIEW_METERS) continue
+    r.status = 'unseenHit'
+    r.issues = [`mirou a ${Math.round(Math.min(...near))} m do gravador mais perto: acerto fora da visão, não dá para saber se acertou`]
   }
 }
 
@@ -423,7 +652,8 @@ export function blameLateGroups(evals: AttackEvaluation[], comp: Comp, slackMs =
   if (evals.length < 2) return
   const offsets = (e: AttackEvaluation) => {
     const landed = e.results.flatMap((r) => (r.effectT == null ? [] : [r.effectT]))
-    const t0 = landed.length ? Math.min(...landed) : 0
+    // from the drop's bulk when a CC opened alone long before it (its pierce was not seconds late)
+    const t0 = e.earlyOpen && e.anchor != null ? e.anchor : landed.length ? Math.min(...landed) : 0
     const byRole = new Map<string, number[]>()
     for (const r of e.results) if (r.effectT != null) byRole.set(r.role.id, [...(byRole.get(r.role.id) ?? []), r.effectT - t0])
     return new Map([...byRole].map(([id, list]) => [id, median(list)]))
@@ -534,7 +764,9 @@ export function gradeTiming(results: AttackResult[], anchor: number | null, comp
       r.status = 'anchor'
       if (anchor != null && t - anchor > a.anchorSyncMs) {
         r.status = 'late'
-        r.issues.push(`${anchorLabel} fora de sincronia: ${fmtMs(t - anchor)} depois do primeiro`)
+        // the anchor role's own name: the players out of sync with the first of them
+        const label = a.roles.find((x) => x.id === a.anchorRole)?.label ?? a.anchorRole
+        r.issues.push(`${label} fora de sincronia: ${fmtMs(t - anchor)} depois do primeiro`)
       }
       continue
     }
@@ -789,7 +1021,9 @@ function evaluateDefense(
         gd.spellEffects(c.spellInfo.name).cc.length > 0,
     )?.t ?? null
 
-  for (const p of judged) {
+  for (const fighter of judged) {
+    // as armed at the engage: after a weapon swap, the old weapon's defenses are not asked for
+    const p = armedAt(fighter, start, comp, gd)
     for (const role of p.defenseRoles) {
       // a cleanse is expected only when the engage held allies, and from when it did: with nobody under
       // CC there was nothing to clean
@@ -812,7 +1046,7 @@ function evaluateDefense(
         const reach = defenseReach(role, drop.prefixes, gd)
         if (away != null && away > reach) {
           results.push({
-            player: p,
+            player: fighter,
             role,
             status: 'far',
             castT: null,
@@ -827,7 +1061,7 @@ function evaluateDefense(
         }
         if (away == null && local && !struck.has(p.name)) {
           results.push({
-            player: p,
+            player: fighter,
             role,
             status: 'uncovered',
             castT: null,
@@ -843,7 +1077,7 @@ function evaluateDefense(
         const status: DefenseStatus = absent.status === 'notUsed' && !danger ? 'calm' : absent.status
         if (status === 'calm') {
           results.push({
-            player: p,
+            player: fighter,
             role,
             status,
             castT: null,
@@ -857,7 +1091,7 @@ function evaluateDefense(
           continue
         }
         results.push({
-          player: p,
+          player: fighter,
           role,
           status,
           castT: null,
@@ -880,7 +1114,7 @@ function evaluateDefense(
       const issues =
         status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
       results.push({
-        player: p,
+        player: fighter,
         role,
         status,
         castT: cast.t,
@@ -1200,6 +1434,9 @@ function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]
   return [...out.values()].map(({ set, ...e }) => ({ ...e, enemies: [...set] })).sort((a, b) => a.t - b.t)
 }
 
+/** An E used this long after the stop window was saved for our answer to the engage (the counter-drop), not missed. */
+const HELD_FOR_COUNTER_MS = 5000
+
 /** CC on the engage's casters this long after it opened stops it (or its follow-up). */
 const STOP_WINDOW_MS = 3000
 
@@ -1244,6 +1481,18 @@ function engageStoppers(
       mark(h.causerEntity.player, h.spellInfo.name, h.t, target.name)
   }
   const doers = new Set([...did.values()].map((d) => d.player.name))
+  // any CC of theirs on any enemy in the window (not only on the engagers: they were stopping someone)
+  const ccBy = new Set<string>()
+  for (const c of between(world.casts, from, to))
+    if (
+      c.kind === 'hit' &&
+      c.spellInfo &&
+      c.casterEntity?.kind === 'player' &&
+      c.targetEntity?.kind === 'player' &&
+      !c.targetEntity.player.friendly &&
+      cc(c.spellInfo.name)
+    )
+      ccBy.add(c.casterEntity.player.name)
   const track = positions(world)
   const engagerPoints = [...engagers].flatMap((name) => {
     const at = trackAt(track.get(name), burst.start, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
@@ -1259,8 +1508,11 @@ function engageStoppers(
       weaponRole(p.equipment[0]?.base) === 'Tanque / engage' || (spell != null && ENGAGE_SPELLS.some((x) => inFamily(spell, x)))
     if (!spell || !frontLine || !cc(spell)) continue
     if (cooldownAt(p, E, burst.start, world, gd, coverage).state !== 'ready') continue
+    // out of the fight (dead, riding in) or busy with another CC on them (a Q's root, a W's silence)
+    if (deadAt(world, p, burst.start) != null || mountedAt(world, p.name, burst.start) || ccBy.has(p.name)) continue
+    // the E saved for our answer and used in it right after (the counter-drop of a counted fight): held, not missed
     const usedIt = (world.spellsByPlayer.get(p.name) ?? []).some(
-      (c) => c.t >= from && c.t <= to && c.spellInfo && inFamily(c.spellInfo.name, spell),
+      (c) => c.t >= from && c.t <= to + HELD_FOR_COUNTER_MS && c.spellInfo && inFamily(c.spellInfo.name, spell),
     )
     if (usedIt) continue
     // the CC has to land on the enemies opening the engage: measured to where they were as it opened
@@ -1291,6 +1543,7 @@ const DOWN_WINDOW_MS = 15_000
 
 const ABSENCE_ISSUE = {
   down: 'estava derrubado (knockdown) no momento',
+  mounted: 'estava montado (chegando na luta)',
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
 
@@ -1305,11 +1558,21 @@ function whyAbsent(
   coverage: number,
   world: World,
   gd: GameData,
-): { status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered'; cooldown: CooldownInfo | null; issue: string } {
+): {
+  status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'dead' | 'mounted' | 'uncovered'
+  cooldown: CooldownInfo | null
+  issue: string
+} {
+  // died and not back (no new character of theirs, nothing cast since): out of the fight
+  const died = deadAt(world, p, t)
+  if (died != null) return { status: 'dead', cooldown: null, issue: `estava morto (morreu ${Math.round((t - died) / 1000)}s antes)` }
   const down = world.marks.some(
-    (m) => m.type === 'knockdown' && m.victim?.kind === 'player' && m.victim.player === p && m.t <= t && t - m.t <= DOWN_WINDOW_MS,
+    (m) =>
+      m.type === 'knockdown' && m.victim?.kind === 'player' && m.victim.player.name === p.name && m.t <= t && t - m.t <= DOWN_WINDOW_MS,
   )
   if (down) return { status: 'down', cooldown: null, issue: ABSENCE_ISSUE.down }
+  // still on the mount: riding in, no skill to cast yet
+  if (mountedAt(world, p.name, t)) return { status: 'mounted', cooldown: null, issue: ABSENCE_ISSUE.mounted }
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
@@ -1317,7 +1580,9 @@ function whyAbsent(
   if (cooldown.state === 'maybe' || cooldown.state === 'unknown')
     return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   // name what they did not use: the skill itself when known (Meteoro), else the role (Robe da Pureza)
-  const spell = cooldown.spell ?? dropSpells(p, role, gd).prefixes[0]
+  // (a drop: the player's own E, never the comp's generic name for a family of weapons)
+  const drop = dropSpells(p, role, gd)
+  const spell = cooldown.spell ?? ('order' in role ? drop.names[0] : undefined) ?? drop.prefixes[0]
   const skill = spell ? gd.spellLabel(spell) : null
   const what =
     'order' in role

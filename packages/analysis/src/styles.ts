@@ -9,6 +9,7 @@ import { fightWindows } from './breakdown'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
+import { ccHolds } from './metrics'
 import { effectiveHeal, inFamily } from './util'
 import { weaponRole } from './weapon-roles'
 import { dropSpells, type Player, type World } from './world'
@@ -568,6 +569,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   // the whole fight, like the overview's CC, potions, purges and cleanses (only the fight windows here
   // made the Brawl tab say 2.097,8 s of CC where the overview said 2.106 s)
   const uses = ownUses(world)
+  const ccHold = ccHolds(gd)
   for (const c of world.casts) {
     if (!c.spellInfo) continue
     const caster = player(c.casterEntity)
@@ -582,7 +584,9 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       if (cleansedSomething(name) && target.friendly === caster.friendly) count(doneCells, [slice(c.t), side, who, 1])
       if (purgedSomething(name) && target.friendly !== caster.friendly) count(doneCells, [slice(c.t), side, who, 0])
       if (target.friendly === caster.friendly) continue
-      for (const [kind, sec] of gd.spellEffects(c.spellInfo.name).cc) {
+      const held = ccHold(c, caster)
+      if (held) {
+        const { type: kind, seconds: sec } = held
         if (caster.friendly) ccCells(dealtCells, slice(c.t), allyOf(caster.name), kindOf(kind), sec)
         else {
           ccCells(takenCells, slice(c.t), allyOf(target.name), kindOf(kind), sec)
