@@ -5,6 +5,18 @@
 export const CORE_JS = String.raw`
 (() => {
   const data = JSON.parse(document.getElementById('report-data').textContent);
+  // each fight's per-slice numbers come packed (html/payload.ts packSeries): back to the arrays every part reads
+  for (const b of data.battles) if (b.series && b.series.packed) unpackSeries(b.series);
+  function unpackSeries(s) {
+    const width = s.packed.width;
+    for (const rows of Object.values(s.players)) for (const r of rows) while (r.length < width) r.push(0);
+    for (const name of Object.keys(s.seen)) {
+      const runs = s.seen[name], out = [];
+      for (let i = 0; i < runs.length; i += 2) for (let j = 0; j < runs[i + 1]; j++) out.push(runs[i] + j);
+      s.seen[name] = out;
+    }
+    delete s.packed;
+  }
   // The reader's language (set by the server): numbers and times in its format and clock, every text
   // through L (the Portuguese text is the key; data.i18n holds the English of exactly the keys below).
   const LOCALE = data.locale || 'pt-BR';

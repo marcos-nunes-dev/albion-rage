@@ -124,14 +124,77 @@ export function lightPhase(p: PhaseData) {
   }
 }
 
-/** The details lightPhase left out, by phase id (the page script merges them in when the tab arrives). */
-export function heavyPhases(c: Ctx, b: BattleSummary, bi: number): Record<string, unknown> {
+/** The details lightPhase left out of one phase (the page script merges them in when its card's body arrives). */
+export function heavyPhase(c: Ctx, b: BattleSummary, bi: number, pi: number) {
+  const d = phaseData(c, b, bi, phasesOf(b)[pi] as PhaseReport, pi)
+  return { attack: d.attack && pick(d.attack, HEAVY_ATTACK), defense: d.defense && pick(d.defense, HEAVY_DEFENSE) }
+}
+
+type Breakdowns = NonNullable<BattleSummary['breakdowns']>
+type Breakdown = Breakdowns[string]
+
+/** A player's page as sent: without `source` (whether a player recorded is never published). */
+export function breakdownOf(b: BattleSummary, name: string): Omit<Breakdown, 'source'> | null {
+  const x = b.breakdowns && Object.hasOwn(b.breakdowns, name) ? b.breakdowns[name] : undefined
+  if (!x) return null
+  const { source: _, ...rest } = x
+  return rest
+}
+
+/** What the battle's own tabs read of each player's page (the players' table, presence, Brawl); the rest comes when the page opens. */
+const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen'] as const
+
+/**
+ * Each of our players' page as the battle page needs it: in full (the CLI's file), or, when the pages are
+ * fetched as they open (renderReportPanel 'player'), only what the battle's tabs read: spans dead, unseen and
+ * away, the page's tones, hits out of view, and what they looted (the bag by the name). `lazy` marks the rest
+ * as not here yet. A big fight's pages were 0.8 MB of the battle page.
+ */
+function breakdownsOf(b: BattleSummary, lazy: boolean) {
+  if (!b.breakdowns) return null
   return Object.fromEntries(
-    phasesOf(b).map((p, pi) => {
-      const d = phaseData(c, b, bi, p, pi)
-      return [d.id, { attack: d.attack && pick(d.attack, HEAVY_ATTACK), defense: d.defense && pick(d.defense, HEAVY_DEFENSE) }]
+    Object.keys(b.breakdowns).map((name) => {
+      const full = breakdownOf(b, name) as Omit<Breakdown, 'source'>
+      if (!lazy) return [name, full]
+      const loot = (full.loot ?? []).filter((l) => !l.silver && l.item).map((l) => ({ at: l.at, item: l.item, quantity: l.quantity }))
+      return [name, { ...pick(full, LIGHT_BREAKDOWN), ...(loot.length ? { loot } : {}), lazy: true }]
     }),
   )
+}
+
+type Series = NonNullable<BattleSummary['series']>
+
+/**
+ * The fight's per-slice numbers, smaller and the same numbers (the page script's unpackSeries gives back the
+ * same arrays): each player's row without its trailing zeros (a row's missing columns read as 0, as older
+ * reports' shorter rows already do), and the slices each player was seen in as runs ([first, count]).
+ */
+export function packSeries(s: Series | null | undefined) {
+  if (!s) return null
+  const width = Math.max(0, ...Object.values(s.players).flatMap((rows) => rows.map((r) => r.length)))
+  const players = Object.fromEntries(
+    Object.entries(s.players).map(([name, rows]) => [
+      name,
+      rows.map((r) => {
+        let n = r.length
+        while (n > 1 && r[n - 1] === 0) n--
+        return n === r.length ? r : r.slice(0, n)
+      }),
+    ]),
+  )
+  const seen = Object.fromEntries(Object.entries(s.seen).map(([name, slices]) => [name, runsOf(slices)]))
+  return { ...s, players, seen, packed: { width } }
+}
+
+/** [3, 4, 5, 9] → [3, 3, 9, 1]: each run of consecutive slices as its first and its length, in order. */
+function runsOf(list: number[]): number[] {
+  const out: number[] = []
+  for (const v of list) {
+    const last = out.length - 2
+    if (last >= 0 && v === (out[last] as number) + (out[last + 1] as number)) (out[last + 1] as number)++
+    else out.push(v, 1)
+  }
+  return out
 }
 
 interface Tally {
@@ -211,7 +274,8 @@ function stripOf(c: Ctx, p: PhaseReport): { tone: Tone; short: string; facts: st
 }
 
 /** What the page script reads (the report-data JSON): every fight in the page, and the rules it states. */
-export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], lazy: boolean) {
+export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], panelsUrl: string | undefined) {
+  const lazy = !!panelsUrl
   const { L, lang, side, spellNames, clock } = c
   const data = {
     spellNames,
@@ -277,10 +341,10 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
         build: p.gear ?? null,
         swaps: p.swaps ?? [],
       })),
-      series: b.series ?? null,
+      series: packSeries(b.series),
       // each of our players over the fight (breakdown.ts) and when the sides were fighting
       // without `source`: whether a player recorded is never published
-      breakdowns: b.breakdowns ? Object.fromEntries(Object.entries(b.breakdowns).map(([k, { source: _, ...v }]) => [k, v])) : null,
+      breakdowns: breakdownsOf(b, lazy),
       fight: b.fight ?? null,
       // with a count, brawl or mixed, and the brawl reading (analysis/styles.ts)
       style: b.style ?? null,
@@ -301,6 +365,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // where the lazy tabs, cards and players' pages come from (renderReportPanel), in the reader's language
+    panelsUrl: panelsUrl ?? null,
     // each tab's part of the site's address (tabs.ts REPORT_TABS)
     tabSlugs: Object.fromEntries(REPORT_TABS.map((t) => [t.id, t.slug])),
     // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch

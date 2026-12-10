@@ -1,14 +1,16 @@
-// One of the two heaviest tabs of a battle's report (drops and defenses, events), fetched by the
-// report page when the tab opens (@ang/report's panelsUrl): half of a big fight's page, only for who
-// looks at it. Kept rendered and compressed by report version, like the page.
+// What a battle's report page fetches as the reader opens it (@ang/report's panelsUrl, lib/report-panels.ts):
+// a heavy tab (drops and defenses, events), the cards' bodies of the drops tab, one of our players' page. Most
+// of a big fight's page, only for who looks at it. Each piece kept rendered and compressed by report version,
+// like the page.
 
 import { translator } from '@ang/i18n'
-import { isLazyTab, renderReportPanel } from '@ang/report'
+import { renderReportPanel } from '@ang/report'
 import { resolveBattleId } from '../../../../../lib/battles'
 import { must } from '../../../../../lib/db'
 import { reportLang } from '../../../../../lib/i18n'
 import { rateLimited, tooManyResponse } from '../../../../../lib/rate-limit'
-import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, languageOptions, textResponse } from '../../../../../lib/report-response'
+import { panelAsk, panelHtml } from '../../../../../lib/report-panels'
+import { htmlResponse, keepUnlessFallback, languageOptions, textResponse } from '../../../../../lib/report-response'
 import { pickSide, sidesOf } from '../../../../../lib/sides'
 import { battleReport } from '../../../../../lib/stored-reports'
 import { publicClient } from '../../../../../lib/supabase'
@@ -21,9 +23,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const t = translator(lang)
   const wait = rateLimited(request, 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
-  const which = url.searchParams.get('aba')
-  const bi = Number(url.searchParams.get('b') ?? '0')
-  if (!isLazyTab(which) || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
+  const ask = panelAsk(url)
+  if (!ask) return textResponse(t('Aba desconhecida.'), 400)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   const data = must(
@@ -32,9 +33,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   )
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const side = pickSide(sidesOf(data.sides), url.searchParams.get('lado'))
-  const panel = await cachedHtml(`panel|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${bi}|${which}`, async () => {
+  const panel = await panelHtml(ask, `panel|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${ask.bi}`, async (part) => {
     const read = await battleReport(id, side?.key, data)
-    return read ? keepUnlessFallback(read, renderReportPanel(read.report, bi, which, languageOptions(lang))) : null
+    return read ? keepUnlessFallback(read, renderReportPanel(read.report, ask.bi, ask.which, languageOptions(lang), part)) : null
   })
-  return panel ? cachedHtmlResponse(panel) : textResponse(t('Aba não encontrada.'), 404)
+  return panel != null ? htmlResponse(panel) : textResponse(t('Aba não encontrada.'), 404)
 }

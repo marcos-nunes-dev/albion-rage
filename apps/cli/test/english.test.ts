@@ -52,6 +52,10 @@ describe('the report in English', () => {
     expect(phases).toContain('Our drops')
     expect(chrome(phases)).not.toMatch(PORTUGUESE)
     expect(chrome(renderReportPanel(report, 0, 'events', { lang: 'en', names }) ?? '')).not.toMatch(PORTUGUESE)
+    // a card's body, fetched as it opens
+    const card = renderReportPanel(report, 0, 'phase', { lang: 'en', names }, { phase: 0 }) ?? ''
+    expect(card).toContain('data-phase-data')
+    expect(chrome(card)).not.toMatch(PORTUGUESE)
   })
 
   it('the AI document is English, with UTC times', () => {

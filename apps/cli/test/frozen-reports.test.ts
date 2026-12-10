@@ -16,9 +16,9 @@ import {
   sideNamesOf,
 } from '@ang/analysis'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
-import { JSDOM, VirtualConsole } from 'jsdom'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { SCALED } from '../src/sim/zvz-scaled'
+import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
 
 type Loose = Record<string, unknown>
@@ -73,46 +73,9 @@ const MILESTONES: [string, (r: BattleReport) => void][] = [
   ['the first reports (no style, breakdowns, series, singles)', first],
 ]
 
-/** A chart library that draws nothing (the page's own code is what is tested, not ECharts in a DOM without canvas). */
-const ECHARTS_STUB = `window.echarts = { init: function () { var o = {}; return {
-  setOption: function (x) { o = x || o; }, getOption: function () { return { dataZoom: [{ start: 0, end: 100 }], series: [] }; },
-  on: function () {}, off: function () {}, resize: function () {}, dispose: function () {}, dispatchAction: function () {},
-  getDom: function () { return null; } }; }, getInstanceByDom: function () { return null; } };`
-
 /** Runs the page in a DOM, opens every tab and the first player's page; returns the document and what threw. */
 async function open(html: string): Promise<{ doc: Document; errors: string[]; playerPage: boolean }> {
-  const errors: string[] = []
-  const virtualConsole = new VirtualConsole()
-  // what a browser has and jsdom does not (navigation, scrolling, layout) is no error of the page
-  virtualConsole.on('jsdomError', (e) => {
-    if (!/^Not implemented/.test(e.message)) errors.push(e.stack ?? e.message)
-  })
-  virtualConsole.on('error', (...args) => errors.push(args.map(String).join(' ')))
-  const dom = new JSDOM(html, {
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
-    url: 'https://example.test/batalhas/x',
-    virtualConsole,
-    beforeParse(window) {
-      const w = window as unknown as Loose
-      w.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
-      w.ResizeObserver ??= class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-      w.IntersectionObserver ??= class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-      window.HTMLElement.prototype.scrollIntoView = () => {}
-      window.scrollTo = () => {}
-    },
-  })
-  const doc = dom.window.document
-  const settle = () => new Promise((done) => setTimeout(done, 20))
-  await settle()
+  const { dom, doc, errors, settle } = await loadPage(html)
   for (const tab of doc.querySelectorAll<HTMLElement>('.tab')) {
     tab.hidden = false
     tab.click()
@@ -164,8 +127,11 @@ describe.each(MILESTONES)('a report frozen %s', (_, freeze) => {
 
   it('renders its page, its tabs and its /ia document', () => {
     expect(renderReport(report, [], { echartsUrl: '/vendor/echarts', panelsUrl: '/painel' })).toContain('id="report-data"')
-    expect(renderReportPanel(report, 0, 'phases')).toContain('data-phase-data')
+    expect(renderReportPanel(report, 0, 'phases')).toContain('data-lazy-body')
+    expect(renderReportPanel(report, 0, 'phase', {}, { phase: 0 })).toContain('data-phase-data')
     expect(renderReportPanel(report, 0, 'events')).toBeTruthy()
+    const ally = Object.keys(b.breakdowns ?? {})[0]
+    if (ally) expect(renderReportPanel(report, 0, 'player', {}, { player: ally })).toContain('data-breakdown')
     const score = scoreOf(b)
     const md = renderReportMarkdown(report)
     expect(md).toContain(`${score.kills} abates, ${score.deaths} mortes`)

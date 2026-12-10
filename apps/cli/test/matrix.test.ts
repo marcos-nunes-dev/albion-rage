@@ -10,12 +10,15 @@ import { echartsSource } from '../src/echarts'
 import { SCALED } from '../src/sim/zvz-scaled'
 import { expectFairToTheUnseen, expectOneScore, readSide, scaledSegments } from './scaled'
 
-/** Every surface renders: the page as the site sends it, its two tabs fetched later, and the AI document. */
+/** Every surface renders: the page as the site sends it, what it fetches later (tabs, a card, a player), and the AI document. */
 function expectRenders(report: BattleReport): void {
   const html = renderReport(report, [], { echartsUrl: '/vendor/echarts', panelsUrl: '/painel' })
   expect(html).toContain('id="report-data"')
-  expect(renderReportPanel(report, 0, 'phases')).toContain('data-phase-data')
+  expect(renderReportPanel(report, 0, 'phases')).toContain('data-lazy-body')
+  expect(renderReportPanel(report, 0, 'phase', {}, { phase: 0 })).toContain('data-phase-data')
   expect(renderReportPanel(report, 0, 'events')).toBeTruthy()
+  const ally = Object.keys(report.battles[0]?.breakdowns ?? {})[0]
+  if (ally) expect(renderReportPanel(report, 0, 'player', {}, { player: ally })).toContain('data-breakdown')
   expect(renderReportMarkdown(report)).toContain('## Como ler')
 }
 

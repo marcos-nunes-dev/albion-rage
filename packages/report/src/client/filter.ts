@@ -11,15 +11,7 @@ export const FILTER_JS = String.raw`
     // a search looks in every tab: the ones not fetched yet come first (each runs this again)
     if (filter.q && lazyLeft()) hydrateAll();
     const active = !!filter.q;
-    for (const row of document.querySelectorAll('[data-player]')) {
-      const show = nameMatches(row.dataset.player);
-      row.classList.toggle('is-hidden', !show);
-    }
-    for (const empty of document.querySelectorAll('.filter-empty')) {
-      const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
-      empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden') && !r.classList.contains('pick-hidden'));
-      if (!empty.hidden && !empty.dataset.rangeEmpty) empty.innerHTML = rows.some((r) => r.classList.contains('is-hidden')) ? noMatch() : L('Nenhum jogador neste filtro.');
-    }
+    filterRows(document);
     for (const d of document.querySelectorAll('details.phase')) {
       const names = d.dataset.players ? d.dataset.players.split('|') : [];
       const hit = !filter.q || names.some(nameMatches);
@@ -35,6 +27,18 @@ export const FILTER_JS = String.raw`
     const everyone = data.battles.flatMap((b) => b.players || []);
     if (count) count.textContent = active ? everyone.filter((p) => nameMatches(p.key)).length + L(' de ') + everyone.length : '';
     scheduleRender();
+  }
+  // the rows of the player searched (and the "nobody here" lines), in the page or in what came later
+  function filterRows(root) {
+    for (const row of root.querySelectorAll('[data-player]')) {
+      const show = nameMatches(row.dataset.player);
+      row.classList.toggle('is-hidden', !show);
+    }
+    for (const empty of root.querySelectorAll('.filter-empty')) {
+      const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
+      empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden') && !r.classList.contains('pick-hidden'));
+      if (!empty.hidden && !empty.dataset.rangeEmpty) empty.innerHTML = rows.some((r) => r.classList.contains('is-hidden')) ? noMatch() : L('Nenhum jogador neste filtro.');
+    }
   }
   // typing a name: one pass over every row once the keys stop, not one per key (big fights have thousands)
   let typing = 0;

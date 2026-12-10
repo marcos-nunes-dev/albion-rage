@@ -54,9 +54,23 @@ function contextOf(lang: Lang, spellNames: Record<string, string>, side: Perspec
 export function prepare(report: BattleReport, options: { lang?: Lang; names?: ReportNames }): { report: BattleReport; c: Ctx } {
   const lang = options.lang ?? 'pt'
   if (lang === 'pt') return { report, c: contextOf(lang, report.spellNames ?? {}, sideOf(report)) }
+  // the site renders the same report again and again (its page, then each card and player's page opened):
+  // translated once per report, language and names (a report is never changed once read)
+  const kept = translated.get(report)?.get(lang)
+  if (kept && kept.names === options.names) return kept.prepared
+  const prepared = translate(report, lang, options.names)
+  const byLang = translated.get(report) ?? new Map()
+  byLang.set(lang, { names: options.names, prepared })
+  translated.set(report, byLang)
+  return prepared
+}
+
+const translated = new WeakMap<BattleReport, Map<Lang, { names: ReportNames | undefined; prepared: { report: BattleReport; c: Ctx } }>>()
+
+function translate(report: BattleReport, lang: Lang, names: ReportNames | undefined): { report: BattleReport; c: Ctx } {
   const out = localize(lang, report)
-  const spellNames = englishSpells(report.spellNames ?? {}, options.names?.spells)
-  const items = options.names?.items
+  const spellNames = englishSpells(report.spellNames ?? {}, names?.spells)
+  const items = names?.items
   let itemNames = report.itemNames
   if (items) {
     for (const b of out.battles)

@@ -1,15 +1,19 @@
 // The drops and defenses tab: one card per phase (renderAttack / renderDefense inside).
 
 import { type BattleSummary, dropsOf, type PhaseReport, type PlayerReport } from '@ang/analysis'
-import { esc } from '../format'
+import { esc, json } from '../format'
 import { KIND } from '../labels'
 import { earlyOpenLine, renderAttack } from './attack'
 import { count, icon, LOW_IMPACT_DAMAGE, phasesOf, searchKey, tip } from './cells'
 import { renderDefense } from './defense'
 import type { Ctx } from './localize'
+import { heavyPhase } from './payload'
 
-/** The drops and defenses tab's content (inline, or fetched when opened: renderReportPanel). */
-export function phasesPanel(c: Ctx, b: BattleSummary, bi: number): string {
+/**
+ * The drops and defenses tab's content: inline, or fetched when opened (renderReportPanel). `lazyBodies`: each
+ * card comes closed and empty, its body fetched when it opens (phasePiece): a big fight's tab was 14 MB.
+ */
+export function phasesPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = false): string {
   const { L } = c
   const phases = phasesOf(b)
   const players = new Map(b.players.map((p) => [p.name, p]))
@@ -36,7 +40,7 @@ export function phasesPanel(c: Ctx, b: BattleSummary, bi: number): string {
     }
     <p class="filter-empty" data-range-empty hidden>${L('Nenhuma fase neste trecho.')}</p>
     <div class="phases">
-      ${phases.map((p, pi) => renderPhase(c, p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000)).join('\n')}
+      ${phases.map((p, pi) => renderPhase(c, p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000, lazyBodies)).join('\n')}
     </div>`
 }
 
@@ -47,7 +51,15 @@ const KIND_TIPS: Record<string, string> = {
   defense: 'Defesa: eles dropam em nós.',
 }
 
-function renderPhase(c: Ctx, p: PhaseReport, id: string, index: number, players: Map<string, PlayerReport>, startSec: number): string {
+function renderPhase(
+  c: Ctx,
+  p: PhaseReport,
+  id: string,
+  index: number,
+  players: Map<string, PlayerReport>,
+  startSec: number,
+  lazyBody: boolean,
+): string {
   const { L, clock } = c
   const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
   const facts: string[] = []
@@ -81,13 +93,31 @@ function renderPhase(c: Ctx, p: PhaseReport, id: string, index: number, players:
     <span class="ring-spacer"></span>
     <span class="chev" aria-hidden="true"></span>
   </summary>
-  <div class="phase-body">
+  ${lazyBody ? `<div class="phase-body" data-lazy-body><p class="dim lazy-loading">${L('Carregando…')}</p></div>` : `<div class="phase-body">${phaseBody(c, p, id, players)}</div>`}
+</details>`
+}
+
+/** What a phase's card shows when opened: our drop, their engage. */
+function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, PlayerReport>): string {
+  const { L } = c
+  return `
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Nosso drop')}</h3>` : ''}
     ${p.attack?.otherGroup ? `<p class="hint">${L('Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.')}</p>` : ''}
     ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(c, p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
     ${p.attack ? renderAttack(c, p.attack, id, players) : ''}
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Engage inimigo')}</h3>` : ''}
     ${p.defense ? renderDefense(c, p.defense, id, players) : ''}
-  </div>
-</details>`
+  `
+}
+
+/**
+ * One phase's card body as a lazy drops tab fetches it when the card opens: its HTML, and the details its
+ * charts read (heavyPhase), merged by the page script into the phase it already has. Null: no such phase.
+ */
+export function phasePiece(c: Ctx, b: BattleSummary, bi: number, pi: number): string | null {
+  const p = phasesOf(b)[pi]
+  if (!p) return null
+  const id = `b${bi}p${pi}`
+  const players = new Map(b.players.map((x) => [x.name, x]))
+  return `<div data-phase-body="${id}">${phaseBody(c, p, id, players)}<script type="application/json" data-phase-data>${json({ [id]: heavyPhase(c, b, bi, pi) })}</script></div>`
 }

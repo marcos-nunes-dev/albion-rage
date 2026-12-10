@@ -4,7 +4,15 @@
 // (the events tab), page (the page itself, and one lazy tab of it). Design context: .impeccable.md.
 
 export { englishItem, englishSpells, type ReportNames } from './html/localize'
-export { type RenderOptions, type RenderOptionsBase, type ReportSource, renderReport, renderReportPanel } from './html/page'
+export {
+  isReportPanel,
+  type RenderOptions,
+  type RenderOptionsBase,
+  type ReportPanel,
+  type ReportSource,
+  renderReport,
+  renderReportPanel,
+} from './html/page'
 export { attackStatusOf, STATUS, statusOf } from './labels'
 export { inline, type MarkdownOptions, renderReportMarkdown } from './markdown'
 export { isLazyTab, type LazyTabId, REPORT_TABS, type ReportTab, type ReportTabId, type ReportTabSlug } from './tabs'

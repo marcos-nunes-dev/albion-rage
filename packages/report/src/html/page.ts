@@ -18,11 +18,11 @@ import { CLIENT_JS } from '../client'
 import { duration, esc, json } from '../format'
 import { inline } from '../markdown'
 import { CSS } from '../styles'
-import { type LazyTabId, REPORT_TABS, type ReportTab } from '../tabs'
+import { isLazyTab, type LazyTabId, REPORT_TABS, type ReportTab } from '../tabs'
 import { count, hicon, icon, legend, phasesOf, tip } from './cells'
 import { type Ctx, prepare, type ReportNames } from './localize'
-import { heavyPhases, pageData } from './payload'
-import { phasesPanel } from './phase'
+import { breakdownOf, pageData } from './payload'
+import { phasePiece, phasesPanel } from './phase'
 import { eventsPanel } from './singles'
 
 const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;700&display=swap'
@@ -84,7 +84,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     options.panelsUrl && lang === 'en' ? `${options.panelsUrl}${options.panelsUrl.includes('?') ? '&' : '?'}lang=en` : options.panelsUrl
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const quiet = report.battles.filter((b) => b.engagements.length === 0)
-  const data = pageData(c, report, fights, !!panelsUrl)
+  const data = pageData(c, report, fights, panelsUrl)
   const title = options.share?.title ?? versusTitle(c, report)
   return `<!doctype html>
 <html lang="${lang === 'en' ? 'en' : 'pt-BR'}" data-theme="dark"${options.share?.base ? ` data-share-base="${esc(options.share.base)}"` : ''}>
@@ -294,20 +294,34 @@ ${body}
 
 const lazyPlaceholder = ({ L }: Ctx) => `    <p class="dim lazy-loading">${L('Carregando…')}</p>`
 
-/** One tab's content of a report rendered with panelsUrl (what its page fetches when the tab opens). */
+/**
+ * What a page rendered with panelsUrl fetches as the reader opens it (`?b=<battle>&aba=<which>`): a lazy tab
+ * (tabs.ts: drops and defenses, its cards closed and empty; events), one card's body of the drops tab
+ * (`phase`, its index: `&f=`) or one of our players' page (`player`, the name: `&j=`).
+ */
+export type ReportPanel = LazyTabId | 'phase' | 'player'
+export const isReportPanel = (which: string | null | undefined): which is ReportPanel =>
+  which === 'phase' || which === 'player' || isLazyTab(which)
+
+/** One panel of a report rendered with panelsUrl (ReportPanel); null when the report has no such thing. */
 export function renderReportPanel(
   original: BattleReport,
   bi: number,
-  which: LazyTabId,
+  which: ReportPanel,
   options: { lang?: Lang; names?: ReportNames } = {},
+  part: { phase?: number; player?: string } = {},
 ): string | null {
-  if (!original.battles.filter((x) => x.engagements.length > 0)[bi]) return null
+  const fight = original.battles.filter((x) => x.engagements.length > 0)[bi]
+  if (!fight) return null
+  // what does not exist is not rendered (nor kept by the site under its address)
+  if (which === 'phase' && !(Number.isInteger(part.phase) && phasesOf(fight)[part.phase as number])) return null
+  if (which === 'player' && !breakdownOf(fight, part.player ?? '')) return null
   const { report, c } = prepare(original, options)
   const b = report.battles.filter((x) => x.engagements.length > 0)[bi] as BattleSummary
-  return which === 'phases'
-    ? `${phasesPanel(c, b, bi)}
-    <script type="application/json" data-phase-data>${json(heavyPhases(c, b, bi))}</script>`
-    : eventsPanel(c, b, bi)
+  if (which === 'phases') return phasesPanel(c, b, bi, true)
+  if (which === 'phase') return phasePiece(c, b, bi, part.phase as number)
+  if (which === 'player') return `<script type="application/json" data-breakdown>${json(breakdownOf(b, part.player as string))}</script>`
+  return eventsPanel(c, b, bi)
 }
 
 /** A side of the matchup: its name, its players, and each alliance's biggest guilds (the page redraws it per stretch). */

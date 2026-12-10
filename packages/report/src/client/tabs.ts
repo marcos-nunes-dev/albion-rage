@@ -144,7 +144,8 @@ export const TABS_JS = String.raw`
       });
     }
     // Charts inside collapsed phases are drawn when opened.
-    for (const d of root.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) scheduleRender(); });
+    // (a lazy drops tab's card brings its body as it opens: loadBody)
+    for (const d of root.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) { loadBody(d); scheduleRender(); } });
   }
   bindPanels(document);
 
@@ -161,22 +162,10 @@ export const TABS_JS = String.raw`
         .then((html) => {
           panel.innerHTML = html;
           delete panel.dataset.lazy;
-          // the phases' details (their charts' data) come with the drops tab: into the phases the page has
-          const details = panel.querySelector('script[data-phase-data]');
-          if (details) {
-            for (const [id, x] of Object.entries(JSON.parse(details.textContent))) {
-              const p = phases.get(id);
-              if (!p) continue;
-              turnPhase(x);
-              if (p.attack && x.attack) Object.assign(p.attack, x.attack);
-              if (p.defense && x.defense) Object.assign(p.defense, x.defense);
-            }
-            details.remove();
-          }
           bindPanels(panel);
-          const section = panel.closest('section.battle[data-battle]');
-          const b = section && data.battles[Number(section.dataset.battle)];
-          if (b && b.style) applyMode(section); else if (section) applyRange(section, ranges.get(b && b.id) || null);
+          refreshSection(panel);
+          // a search typed before the tab came: its cards that have the player open (and fetch their bodies)
+          if (filter.q) applyFilter();
           scheduleRender();
         })
         .catch((error) => {
@@ -188,6 +177,87 @@ export const TABS_JS = String.raw`
     }
     return load;
   }
+  // what came later is brought to the page's state: the reading mode, the stretch
+  function refreshSection(el) {
+    const section = el.closest('section.battle[data-battle]');
+    const b = section && data.battles[Number(section.dataset.battle)];
+    if (b && b.style) applyMode(section); else if (section) applyRange(section, ranges.get(b && b.id) || null);
+  }
+  // a phase's details (its charts' data), into the phase the page has
+  function mergePhases(list) {
+    for (const [id, x] of Object.entries(list)) {
+      const p = phases.get(id);
+      if (!p) continue;
+      turnPhase(x);
+      if (p.attack && x.attack) Object.assign(p.attack, x.attack);
+      if (p.defense && x.defense) Object.assign(p.defense, x.defense);
+    }
+  }
+  // a panel's address (html/page.ts renderReportPanel): a lazy tab, a card's body, a player's page
+  const panelUrl = (bi, which, extra) => data.panelsUrl + (data.panelsUrl.indexOf('?') >= 0 ? '&' : '?') + 'b=' + bi + '&aba=' + which + (extra || '');
+
+  // --- a lazy drops tab comes with its cards closed and empty (a big fight's tab was 14 MB): each card's
+  // body is fetched as it opens; cards opened together (a search opens every card with the player) go ten
+  // to a request
+  const BODIES_PER_REQUEST = 10;
+  const bodyWant = new Set();
+  let bodyTimer = 0;
+  function loadBody(d) {
+    const body = d.querySelector(':scope > .phase-body[data-lazy-body]');
+    if (!body || body.dataset.loading || !data.panelsUrl || !/^b\d+p\d+$/.test(d.id)) return;
+    body.dataset.loading = '1';
+    bodyWant.add(d.id);
+    clearTimeout(bodyTimer);
+    bodyTimer = setTimeout(() => {
+      const byBattle = new Map();
+      for (const id of bodyWant) {
+        const m = /^b(\d+)p(\d+)$/.exec(id);
+        byBattle.set(m[1], (byBattle.get(m[1]) || []).concat([Number(m[2])]));
+      }
+      bodyWant.clear();
+      for (const [bi, list] of byBattle)
+        for (let i = 0; i < list.length; i += BODIES_PER_REQUEST) fetchBodies(bi, list.slice(i, i + BODIES_PER_REQUEST));
+    }, 0);
+  }
+  function fetchBodies(bi, list) {
+    const bodyOf = (pi) => { const d = document.getElementById('b' + bi + 'p' + pi); return d && d.querySelector(':scope > .phase-body[data-lazy-body]'); };
+    return fetch(panelUrl(bi, 'phase', '&f=' + list.join('.')))
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((html) => {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        for (const piece of tpl.content.querySelectorAll('[data-phase-body]')) {
+          const details = piece.querySelector('script[data-phase-data]');
+          if (details) { mergePhases(JSON.parse(details.textContent)); details.remove(); }
+          const body = bodyOf(Number(piece.dataset.phaseBody.replace(/^b\d+p/, '')));
+          if (!body) continue;
+          body.replaceChildren(...piece.childNodes);
+          delete body.dataset.lazyBody;
+          delete body.dataset.loading;
+          bindPanels(body);
+          refreshSection(body);
+          if (filter.q) filterRows(body);
+        }
+        scheduleRender();
+      })
+      .catch((error) => {
+        console.error('fase sob demanda', error);
+        for (const pi of list) {
+          const body = bodyOf(pi);
+          if (!body) continue;
+          delete body.dataset.loading;
+          body.innerHTML = '<p class="dim">' + L('Não foi possível carregar esta fase. ') + '<button type="button" class="chip-btn" data-body-retry>' + L('Tentar de novo') + '</button></p>';
+        }
+      });
+  }
+  document.addEventListener('click', (e) => {
+    const retry = e.target.closest && e.target.closest('[data-body-retry]');
+    if (!retry) return;
+    const d = retry.closest('details.phase');
+    retry.closest('.phase-body').innerHTML = '<p class="dim lazy-loading">' + L('Carregando…') + '</p>';
+    if (d) loadBody(d);
+  });
+
   const lazyLeft = () => document.querySelector('.tab-panel[data-lazy]');
   const hydrateAll = () => Promise.all([...document.querySelectorAll('.tab-panel[data-lazy]')].map(hydrate));
   document.addEventListener('click', (e) => {
