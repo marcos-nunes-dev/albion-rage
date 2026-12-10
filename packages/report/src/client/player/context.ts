@@ -25,6 +25,9 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const noteOf = (n) => (typeof n === 'string' ? { tone: 'info', text: n } : n);
   const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
 
+  /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad. */
+  const PB_PARTIAL = 0.7;
+
   /** What the sections of one player's page share: who, the numbers, the guild's averages and how to show them. */
   function pbContext(battle, p, b, allies, index) {
     const t = b.totals;
@@ -35,10 +38,13 @@ export const PLAYER_CONTEXT_JS = String.raw`
     const fmtNum = (v) => (Math.abs(v) >= 1000 ? short(v) : v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }));
     const fmtPct = (v) => Math.round(v * 100) + '%';
     // better: 1 higher is better, -1 lower is better, 0 just context
+    // seen in under this share of the fight: the numbers are partial (the page says so)
+    const partial = b.seenShare != null && b.seenShare < PB_PARTIAL;
     const cmp = (mine, avg, fmt, better, compact) => {
       if (!A || avg == null || mine == null) return '';
       const gap = avg ? (mine - avg) / Math.abs(avg) : 0;
-      const tone = !better || Math.abs(gap) < 0.15 ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
+      // a player seen in little of the fight has partial numbers: compared, never judged
+      const tone = !better || Math.abs(gap) < 0.15 || partial ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
       const title = ' title="' + L('média de {name} nesta batalha', { name: h(A.name) }) + '"';
       // chips and table cells: short; tiles: spelled out so the arrow cannot be read the other way
       if (compact) return '<span class="pb-cmp ' + tone + '"' + title + '>' + scopeWord + ' ' + fmt(avg) + '</span>';
@@ -50,7 +56,7 @@ export const PLAYER_CONTEXT_JS = String.raw`
     const minutes = Math.max(1, b.activeS / 60);
     const perMin = (v) => short(v / minutes) + '/min';
     // a section's derived data, computed once per page (pbMemo)
-    return { battle, p, b, allies, index, lens, brawl, role: ptRole(b.role), A, t, minutes, fmtNum, fmtPct, cmp, tile, perMin, memo: new Map() };
+    return { battle, p, b, allies, index, lens, brawl, partial, role: ptRole(b.role), A, t, minutes, fmtNum, fmtPct, cmp, tile, perMin, memo: new Map() };
   }
   const pbMemo = (ctx, key, build) => {
     if (!ctx.memo.has(key)) ctx.memo.set(key, build());

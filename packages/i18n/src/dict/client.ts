@@ -391,6 +391,20 @@ export const CLIENT: Record<string, string> = {
   'um mob': 'a mob',
   'do chão': 'from the ground',
   'só prata': 'silver only',
+  'com a mesma arma': 'with the same weapon',
+  Visto: 'Seen',
+  'Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de 70% as comparações não são julgadas.':
+    'Part of the fight (alive) in which a recorder saw the player. What they did outside it does not show: damage, healing and hits may be below the real ones, and under 70% the comparisons are not judged.',
+  'Usos por minuto de luta efetiva. Entre parênteses, a mediana de quem usou a mesma arma nesta luta.':
+    'Uses per minute of actual fighting. In brackets, the median of who used the same weapon in this fight.',
+  'Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, montado, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.':
+    'Time with the skill ready and unused, only during actual fighting and only when there was something to do with it: for a healer, allies taking heavy damage; for a damage dealer, in contact with the enemy (hit or was hit in the last 3 s). Only stretches of 8 s or more count. Not counted: under enemy CC, mounted, out of the recorders’ view, dead, and the drop skill, which is held for the call. Tanks and supports are not judged here.',
+  'Dano em jogadores inimigos e a parte do total dele. Passe o mouse para ver acertos, alvos e o maior acerto.':
+    'Damage on enemy players and its share of their total. Hover for hits, targets and the biggest hit.',
+  'Cura efetiva e a parte do total dele. Passe o mouse para ver acertos, alvos e o overheal.':
+    'Effective healing and its share of their total. Hover for hits, targets and the overheal.',
+  'Segundos de CC (nominais) que a skill aplicou nos inimigos.': 'Seconds of CC (nominal) the skill put on enemies.',
+  Situacionais: 'Situational',
   'Looteou {items} e morreu depois': 'Looted {items} and died after',
   'Looteou {items} e sobreviveu': 'Looted {items} and survived',
   pega: 'pick',

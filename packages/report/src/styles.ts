@@ -617,7 +617,6 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-fact.t-bad b{color:var(--bad)}.pb-fact.t-warn b{color:var(--warn)}
 .pb-cmp{display:block;margin-top:3px;font-size:11.5px;font-weight:500;white-space:nowrap}
 .pb-fact .pb-cmp{display:inline;margin:0 0 0 4px;font-size:11px}
-.pb-table .sub .pb-cmp{display:inline;margin:0}
 .pb-cmp.t-good{color:var(--good)}.pb-cmp.t-warn{color:var(--warn)}
 .avg-row td{position:sticky;bottom:0;background:var(--surface-2);color:var(--text-2);font-weight:500;border-top:1px solid var(--line)}
 .pb-versus{margin:2px 2px 0}.pb-versus b{color:var(--text-2);font-weight:500}
@@ -656,6 +655,13 @@ body.pb-on main>:not(.pb-page){display:none!important}
 /* the page scrolls past its tables: no height of their own, and the wheel goes on to the page */
 .pb-page .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior:auto}
 .pb-table{margin-top:10px}
+/* the skills: one line each */
+.pb-table td{padding:5px 10px;vertical-align:middle;white-space:nowrap}
+.pb-table th{padding:6px 10px}
+.pb-skill{display:inline-flex;align-items:center;gap:8px;cursor:help}
+.pb-skill .pb-key{min-width:22px;height:22px;font-size:11.5px}
+.pb-skill-name{font-weight:600;color:var(--text)}
+.pb-table .pb-cmp{display:inline;margin:0;font-size:11px}
 /* loot: one row per body, the items it gave */
 .pb-loot{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
 .pb-loot-row{display:grid;grid-template-columns:auto minmax(140px,220px) 1fr;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--grid)}
@@ -671,8 +677,7 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-loot-badge.died{fill:var(--text-3);opacity:.55}
 .pb-at-static{cursor:default;color:var(--text-3)}
 @media (max-width:720px){.pb-loot-row{grid-template-columns:auto 1fr}.pb-loot-items{grid-column:1/-1}}
-.pb-table .pb-sub th{padding-top:14px;font-size:11.5px;font-weight:600;color:var(--text-3);background:transparent;border-bottom:1px solid var(--grid)}
-.pb-table .sub{display:block}
+.pb-table .pb-sub th{padding:10px 10px 4px;font-size:11.5px;font-weight:600;color:var(--text-3);background:transparent;border-bottom:1px solid var(--grid)}
 .pb-key{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:6px;border:1px solid var(--line);font:600 12px var(--font-body);color:var(--text-2)}
 .pb-tag{display:inline-block;padding:1px 8px;border-radius:999px;border:1px dashed var(--line);font-size:11.5px;color:var(--text-3);white-space:nowrap}
 @media (max-width:900px){.pb-split{grid-template-columns:1fr}}
