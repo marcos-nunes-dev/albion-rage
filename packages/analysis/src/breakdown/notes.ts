@@ -1,0 +1,327 @@
+// A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
+
+import { SEEN_BARELY, SEEN_WELL, type Span, total } from '../presence'
+import { overhealShare } from '../util'
+import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
+import { MIN_ACTIVE_S } from './peers'
+import { type BreakdownNote, ENGAGE_NEEDS_HEAL, type PlayerBreakdown, type SlotBreakdown } from './types'
+
+/** A fall from high health to dead in this long (a drop landing on them) left no time to react. */
+const BURST_FALL_S = 3
+
+const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('pt-BR'))
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+const rate = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+const SLOT_WORD: Record<string, string> = { R: 'peito', D: 'cabeça', F: 'bota', '1': 'poção' }
+/** A role's players in a sentence ("a média dos curadores"): weapon-roles.ts ROLE_PLURAL. */
+const roleGroup = (role: PlayerRole) =>
+  role === UNSEEN_WEAPON ? '' : role === 'Dano' ? ROLE_PLURAL[role] : ROLE_PLURAL[role].toLowerCase()
+const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
+
+/** Plain facts, most useful first: only what the player can act on, with the context to read it. */
+export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
+  const notes: BreakdownNote[] = []
+  const tones: NonNullable<PlayerBreakdown['tones']> = {}
+  b.tones = tones
+  const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
+    notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
+  const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? spellLabel(s.spell) : '?'})`
+  // a weapon skill that is a defense (a Guard Rune on W): its key and name
+  const slotWord = (key: string) => {
+    const s = b.slots.find((x) => x.key === key)
+    return s ? name(s) : key
+  }
+  const t = b.totals
+
+  // drops: the comp's own verdicts
+  const d = b.drops
+  if (d?.graded) {
+    const off = [
+      d.late && `${d.late} atrasado${d.late > 1 ? 's' : ''}`,
+      d.early && `${d.early} adiantado${d.early > 1 ? 's' : ''}`,
+      d.missed && `${d.missed} sem acertar ninguém`,
+      d.off && `${d.off} longe do ponto do drop`,
+      d.notUsed && `${d.notUsed} sem usar com a skill pronta e no alcance`,
+    ]
+      .filter(Boolean)
+      .join(', ')
+    const share = d.good / d.graded
+    const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
+    tones.drops = tone === 'info' ? null : tone
+    add(
+      tone,
+      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
+      undefined,
+      'drop',
+    )
+  }
+  // the role's job in enemy engages
+  const he = b.healedEngages
+  if (he?.of)
+    add(
+      he.healed / he.of >= 0.8 ? 'good' : 'warn',
+      `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: curou em ${he.healed} de ${he.of}${he.healed ? ` (média ${k(he.average)} por engage)` : ''}.`,
+    )
+  const st = b.stops
+  if (st && (st.did || st.could) && (b.role === 'Tanque / engage' || b.role === 'Suporte')) {
+    if (st.did) add('good', `Parou ${st.did} engage${st.did > 1 ? 's' : ''} inimigo${st.did > 1 ? 's' : ''} com CC.`)
+    if (st.could)
+      add(
+        'warn',
+        `Em ${st.could} engage${st.could > 1 ? 's' : ''} inimigo${st.could > 1 ? 's' : ''} tinha CC pronto e quem abria no alcance, e não usou nem logo depois.`,
+      )
+  }
+  // the role's job in our drops and kills
+  const out = b.dropOutput
+  if (out && out.drops >= 2) {
+    const dps = b.role === 'Dano'
+    const mine = dps ? out.damage : out.targets
+    const tone = out.peer == null || out.peer <= 0 ? 'info' : mine >= out.peer * 1.2 ? 'good' : mine < out.peer * 0.4 ? 'warn' : 'info'
+    add(
+      tone,
+      dps
+        ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.`
+        : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${roleGroup(b.role)}: ${rate(out.peer)}` : ''}.`,
+      undefined,
+      'drop',
+    )
+  }
+  const su = b.setup
+  if (su && su.drops >= 2 && b.role !== 'Cura')
+    add(
+      'good',
+      `Preparou ${su.drops} drop${su.drops > 1 ? 's' : ''} com ${[su.cc && `${su.cc} CC`, su.purges && `${su.purges} purge${su.purges > 1 ? 's' : ''}`].filter(Boolean).join(' e ')} nos inimigos em volta.`,
+      undefined,
+      'drop',
+    )
+  const se = b.supportedEngages
+  if (se?.of)
+    add(
+      se.helped / se.of >= 0.7 ? 'good' : 'warn',
+      `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: ajudou (escudo, limpeza, buff ou cura) em ${se.helped} de ${se.of}${se.allies ? ` (até ${rate(se.allies)} aliados por vez, em média)` : ''}.`,
+    )
+  if (b.hitsUnseen)
+    add(
+      'info',
+      `Usou ${t.casts} skills, mas quase nenhum acerto dele chegou a quem gravou: os alvos estavam longe da gravação (o jogo só manda os acertos para quem está perto). O dano dele não entra no ranking nem nos abates.`,
+    )
+  if (b.kills.of >= 3 && b.role !== 'Cura' && !b.hitsUnseen) {
+    const share = b.kills.took / b.kills.of
+    const peer = b.kills.peer
+    const tone =
+      b.role !== 'Dano'
+        ? 'info'
+        : peer != null
+          ? share >= peer * 1.5 && share > 0
+            ? 'good'
+            : share < peer * 0.5
+              ? 'warn'
+              : 'info'
+          : share >= KILLS_GOOD
+            ? 'good'
+            : share < KILLS_WARN
+              ? 'warn'
+              : 'info'
+    tones.kills = tone === 'info' ? null : tone
+    add(
+      tone,
+      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
+    )
+  }
+  const fr = b.frontRank
+  if (fr) add('info', `Dano recebido por minuto: ${fr.place}º de ${fr.of} tanques (quem mais segurou a frente).`)
+  // the first of ours to fall, early: where they stood
+  const early = b.earlyDeath
+  const front = b.role === 'Tanque / engage' || b.role === 'Suporte'
+  if (early)
+    add(
+      front ? 'info' : 'warn',
+      `Foi ${early.order === 1 ? 'o primeiro' : `o ${early.order}º`} dos nossos a morrer, aos ${clock(early.at)}, no começo da luta: ${front ? 'comum para quem abre na frente' : 'vale rever a posição'}.`,
+      early.at,
+    )
+  // deaths: a fault only when something could have been pressed (not under CC, not a burst of a second or two)
+  for (const x of b.deaths) {
+    const ready = x.ready.map((key) => SLOT_WORD[key] ?? slotWord(key)).join(', ')
+    const avail = x.ready.length > 1 ? 'disponíveis' : 'disponível'
+    const burst = x.fallS != null && x.fallS <= BURST_FALL_S
+    if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
+    else if (x.uncorroborated)
+      add('info', `Morreu aos ${clock(x.t)}; só uma gravação do outro lado viu a queda, então ela não conta como erro.`, x.t)
+    else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
+    else if (burst)
+      add(
+        'info',
+        `Morreu aos ${clock(x.t)} numa rajada (de 70% de vida a morto em ${rate(x.fallS ?? 0)} s): ${ready} ${avail}, sem tempo de reagir.`,
+        x.t,
+      )
+    else
+      add(
+        'bad',
+        `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
+        x.t,
+      )
+  }
+  for (const x of b.lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
+  if (b.lowHealth.length > 2)
+    add('warn', `E mais ${b.lowHealth.length - 2} vez${b.lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
+  if (b.engages.hit >= 3)
+    b.engages.reacted / b.engages.hit < 0.5
+      ? add('warn', `Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)
+      : add('good', `Reagiu (defensiva, poção ou bota) em ${b.engages.reacted} dos ${b.engages.hit} engages inimigos em que foi atingido.`)
+  // weapon skills: long stretches ready, and the same weapon's rhythm
+  for (const s of b.slots) {
+    if (s.situational || s.idleS < (s.healing > s.damage ? 30 : 20)) continue
+    const longest = s.idle.reduce((m, x) => (x[1] - x[0] > m[1] - m[0] ? x : m), [0, 0] as Span)
+    const heals = s.healing > s.damage
+    add(
+      'warn',
+      `${name(s)} ficou pronta e parada por trechos de 8 s ou mais ${heals ? 'enquanto os aliados tomavam muito dano' : 'em contato com o inimigo'}: ${s.idleS} s no total (maior ${Math.round(longest[1] - longest[0])} s, aos ${clock(longest[0])}).`,
+      longest[0],
+      // the drop skill held for the call: idle only in a brawl
+      s.held ? 'brawl' : undefined,
+    )
+  }
+  for (const s of b.slots) {
+    const peers = s.peers
+    if (!peers || s.perMin >= peers.median * 0.6 || peers.median < 0.5) continue
+    add(
+      'warn',
+      `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
+      undefined,
+      // the drop skill is held for the call with a count: its rhythm matters only in a brawl
+      s.held ? 'brawl' : undefined,
+    )
+  }
+  // presence: alive and in sight but away from the action, or mounted in the middle of it
+  const awayS = Math.round(total(b.away))
+  if (awayS >= AWAY_NOTE_S && awayS >= (b.activeS + awayS) * AWAY_NOTE_SHARE) tones.away = 'warn'
+  if (tones.away)
+    add('warn', `Ficou ${awayS} s longe da ação durante a luta (vivo e à vista, sem usar skill, bater, curar ou apanhar).`, b.away[0]?.[0])
+  const mountedS = Math.round(total(b.mounted))
+  if (mountedS >= MOUNTED_NOTE_S)
+    add(
+      b.role === 'Tanque / engage' || mountedS < b.activeS * 0.15 ? 'info' : 'warn',
+      `Ficou ${mountedS} s montado durante a luta (montado não usa skill).`,
+      b.mounted[0]?.[0],
+    )
+  // exposure: the backline under CC or taking damage far beyond the same role (the front is meant to take it)
+  const A = b.average
+  const ccS = Math.round(total(b.controlled))
+  if ((b.role === 'Cura' || b.role === 'Dano') && A?.controlledRole && ccS >= EXPOSED_MIN_CC_S && ccS >= A.controlledRole * EXPOSED_FACTOR)
+    add(
+      'warn',
+      `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
+    )
+  const takenPerMin = t.taken / Math.max(1, b.activeS / 60)
+  if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
+    add(
+      'warn',
+      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guild' : 'aliados'}: foi muito focado, posição exposta.`,
+    )
+  // role context
+  if (b.role === 'Cura') {
+    const self = t.selfHealing / Math.max(1, t.healing)
+    if (t.healing > 0 && self >= SELF_HEAL_SHARE)
+      add('info', `${Math.round(self * 100)}% da cura efetiva dele foi nele mesmo (apanhou muito, sobrou menos para o grupo).`)
+    const over = overhealShare(t.healing, t.overheal)
+    // half the healing on full bars is ordinary in a ZvZ (heals over time, area heals): only far past it, past
+    // the others with the same weapon (a channeled heal overheals by design), and with allies falling while
+    // it went on full health, is a fault
+    const pct = Math.round(over * 100)
+    const peer = b.overhealPeer
+    const peerText = peer != null ? `; com a mesma arma: ${Math.round(peer * 100)}%` : ''
+    const falls = b.overhealFalls ?? 0
+    if (over >= OVERHEAL_HIGH) {
+      // nobody else with the weapon to compare with: a channeled or area heal overheals by design, so context
+      if (peer == null) add('info', `${pct}% da cura foi overheal (comum com cura contínua e em área numa luta grande).`)
+      else if (falls && over >= peer + OVERHEAL_PEER_GAP) {
+        tones.overheal = 'warn'
+        add(
+          'warn',
+          `${pct}% da cura foi overheal e ${falls} aliado${falls > 1 ? 's' : ''} morre${falls > 1 ? 'ram' : 'u'} enquanto ela caía em quem já estava cheio${peerText}.`,
+        )
+      } else if (over < peer + OVERHEAL_PEER_GAP)
+        add('info', `${pct}% da cura foi overheal, como os outros com a mesma arma (${Math.round(peer * 100)}%).`)
+      else add('info', `${pct}% da cura foi overheal, sem aliado morrendo enquanto ela sobrava${peerText}.`)
+    } else if (over >= OVERHEAL_NOTE) add('info', `${pct}% da cura foi overheal (comum com cura contínua e em área numa luta grande).`)
+  }
+  const q = b.quietPhases
+  if (q.quiet >= 3 && q.quiet / Math.max(1, q.of) >= 0.25)
+    add(
+      'warn',
+      `Sem nenhuma skill ou acerto em ${q.quiet} de ${q.of} drops e engages em que estava vivo e à vista: pode estar reposicionando, mas vale conferir.`,
+    )
+  const r = b.rank
+  if (r)
+    add(
+      r.place <= Math.ceil(r.of / 3) ? 'good' : 'info',
+      r.weapon
+        ? `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} com ${weapon ?? 'a mesma arma'}.`
+        : `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${roleGroup(b.role)}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
+    )
+  // what was used, for reference
+  const potion = b.slots.find((s) => s.key === '1')
+  const boots = b.slots.find((s) => s.key === 'F')
+  const cape = b.slots.find((s) => s.key === 'C')
+  const used = [
+    potion && (potion.uses.length ? `poção ${potion.uses.length}× (${potion.uses.map(clock).join(', ')})` : 'nenhuma poção'),
+    boots && `bota ${boots.uses.length}×`,
+    cape?.uses.length && `capa ${cape.uses.length} ativaç${cape.uses.length > 1 ? 'ões' : 'ão'}`,
+  ].filter(Boolean)
+  if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
+  if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
+  // little fighting time (came late, fell early): the numbers have little behind them, and no comparisons
+  if (b.activeS < MIN_ACTIVE_S)
+    notes.unshift({
+      tone: 'info',
+      text: `Esteve na luta só ${b.activeS} s: pouco tempo para os números dizerem muito, e sem comparação com os outros.`,
+    })
+  // seen only from the moment they came: said so, not "far from the recorders"
+  const seen = Math.round(b.seenShare * 100)
+  if (b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_WELL)
+    notes.unshift({
+      tone: 'info',
+      text:
+        b.arrived != null
+          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então dano, cura e acertos contam só dali em diante.`
+          : `Visto em ${seen}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real.`,
+    })
+  // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
+  // fight read "hit 0 of the 24 kills", 2026-12-04)
+  if (b.seenShare != null && b.seenShare < SEEN_BARELY) {
+    for (const note of notes) if (note.tone === 'warn' || note.tone === 'bad') note.tone = 'info'
+    for (const k of Object.keys(tones) as (keyof typeof tones)[]) tones[k] = null
+    notes.unshift({
+      tone: 'info',
+      text:
+        b.arrived != null
+          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então os números dele são parciais e nada aqui conta como erro.`
+          : `Visto em só ${seen}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
+    })
+  }
+  return notes
+}
+
+/**
+ * Away from the action this long, and this share of the fight, is worth a word: the note, the player's
+ * page and the Brawl tab's presence table read the same rule (PlayerBreakdown.tones.away).
+ */
+const AWAY_NOTE_S = 20
+const AWAY_NOTE_SHARE = 0.15
+/** Drops right: from this share good, under the other worth a look (the note, the page's tile and the overview's ring). */
+export const DROPS_GOOD = 0.7
+export const DROPS_WARN = 0.5
+/** Kill participation of a damage dealer when too few of the same role fought to take their median. */
+const KILLS_GOOD = 0.4
+const KILLS_WARN = 0.15
+/** A healer's overheal: said from OVERHEAL_NOTE; a fault only from OVERHEAL_HIGH, above the same weapon by OVERHEAL_PEER_GAP, with allies falling meanwhile. */
+const OVERHEAL_NOTE = 0.5
+const OVERHEAL_HIGH = 0.7
+const OVERHEAL_PEER_GAP = 0.1
+/** Mounted this long while fighting. */
+const MOUNTED_NOTE_S = 15
+/** A backline player this many times the same role's CC or damage taken stood exposed. */
+const EXPOSED_FACTOR = 1.6
+const EXPOSED_MIN_CC_S = 10
+/** A healer's own share of their healing from which it is said. */
+const SELF_HEAL_SHARE = 0.4

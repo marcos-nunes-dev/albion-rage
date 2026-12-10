@@ -24,7 +24,7 @@ export interface Page {
 
 /**
  * Loads the page. `report`: answer its fetches as the site's panel routes would (lib/report-panels.ts: the
- * lazy tabs, `&f=` cards' bodies, `&j=` a player's page).
+ * lazy tabs, `&f=` the drops' or events' cards' bodies, `&j=` a player's page).
  */
 export async function loadPage(html: string, report?: BattleReport): Promise<Page> {
   const errors: string[] = []
@@ -62,10 +62,13 @@ export async function loadPage(html: string, report?: BattleReport): Promise<Pag
           const which = url.searchParams.get('aba') as Parameters<typeof renderReportPanel>[2]
           const bi = Number(url.searchParams.get('b'))
           const lang = url.searchParams.get('lang') === 'en' ? ('en' as const) : ('pt' as const)
+          const cards = (url.searchParams.get('f') ?? '').split('.').map(Number)
           const parts =
             which === 'phase'
-              ? (url.searchParams.get('f') ?? '').split('.').map((f) => ({ phase: Number(f) }))
-              : [{ player: url.searchParams.get('j') ?? undefined }]
+              ? cards.map((phase) => ({ phase }))
+              : which === 'event'
+                ? cards.map((event) => ({ event }))
+                : [{ player: url.searchParams.get('j') ?? undefined }]
           const pieces = parts.map((part) => renderReportPanel(report, bi, which, { lang }, part))
           const ok = pieces.every((p) => p != null)
           return Promise.resolve({ ok, status: ok ? 200 : 404, text: () => Promise.resolve(pieces.join('\n')) })

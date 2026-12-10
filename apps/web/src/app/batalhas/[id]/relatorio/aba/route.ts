@@ -1,5 +1,5 @@
 // What a battle's report page fetches as the reader opens it (@ang/report's panelsUrl, lib/report-panels.ts):
-// a heavy tab (drops and defenses, events), the cards' bodies of the drops tab, one of our players' page. Most
+// a heavy tab (drops and defenses, events), the cards' bodies of those two tabs, one of our players' page. Most
 // of a big fight's page, only for who looks at it. Each piece kept rendered and compressed by report version,
 // like the page.
 

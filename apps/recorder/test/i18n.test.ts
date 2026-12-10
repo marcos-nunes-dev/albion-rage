@@ -41,11 +41,11 @@ describe('the English dictionary', () => {
 
   it('has no text the app no longer shows', () => {
     // a key is alive when some source still has it, or the server raises it (supabase/migrations)
-    const code = [
-      ...sources,
-      ...readdirSync(join(root, 'packages/server/src')).map((f) => join(root, 'packages/server/src', f)),
-      ...readdirSync(join(root, 'packages/analysis/src')).map((f) => join(root, 'packages/analysis/src', f)),
-    ]
+    const tree = (dir: string) =>
+      readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })
+        .filter((f) => f.endsWith('.ts'))
+        .map((f) => join(root, dir, f))
+    const code = [...sources, ...tree('packages/server/src'), ...tree('packages/analysis/src')]
       .map((f) => readFileSync(f, 'utf8'))
       .join('\n')
     const raised = readdirSync(join(root, 'supabase/migrations'))
