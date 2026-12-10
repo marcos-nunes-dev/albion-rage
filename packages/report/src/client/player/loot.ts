@@ -40,6 +40,23 @@ export const PLAYER_LOOT_JS = String.raw`
   const pbLootTip = (g) => '<b>' + L('Loot') + '</b> · ' + clockAt(g.at) + '<br>' + pbLootFrom(g)
     + '<div class="pb-loot-tip">' + g.items.map((x) => pbLootItem(x, 22)).join('') + (g.silver ? pbSilver(g.silver) : '') + '</div>';
 
+  /**
+   * The players' list: a small bag by the name of whoever took items from the ground; faded when they died after
+   * it (what they took was likely lost), bright when they lived. Silver alone does not count (it is picked up
+   * walking over it).
+   */
+  function pbLootBadge(battle, name) {
+    const b = battle.breakdowns && battle.breakdowns[name];
+    const picks = ((b && b.loot) || []).filter((l) => !l.silver && l.item);
+    if (!picks.length) return '';
+    const items = picks.reduce((n, l) => n + l.quantity, 0);
+    const died = (b.dead || []).some((s) => s[0] >= picks[0].at);
+    const text = died
+      ? L('Looteou {items} e morreu depois', { items: plural(items, L('item'), L('itens')) })
+      : L('Looteou {items} e sobreviveu', { items: plural(items, L('item'), L('itens')) });
+    return '<span class="pb-loot-badge' + (died ? ' died' : '') + '" data-tip="' + h(text) + '" aria-label="' + h(text) + '">' + pbSvg(PB_ICONS.bag, 13) + '</span>';
+  }
+
   const pbLootSection = {
     id: 'loot',
     render(ctx) {
@@ -50,7 +67,7 @@ export const PLAYER_LOOT_JS = String.raw`
       const silver = groups.reduce((n, g) => n + g.silver, 0);
       const bodies = new Set(groups.filter((g) => g.from && !g.mob).map((g) => g.from)).size;
       const summary = groups.length
-        ? '<span class="pb-legend">' + [items ? plural(items, L('item'), L('itens')) : '', silver ? short(silver) + ' ' + L('prata') : '', bodies ? plural(bodies, L('corpo'), L('corpos')) : ''].filter(Boolean).join(' · ') + '</span>'
+        ? '<span class="pb-meta">' + [items ? plural(items, L('item'), L('itens')) : '', silver ? short(silver) + ' ' + L('prata') : '', bodies ? plural(bodies, L('corpo'), L('corpos')) : ''].filter(Boolean).join(' · ') + '</span>'
         : '';
       // one row per pick with items; the silver picked up alone (the many small drops) in one line
       const row = (at, from, body) => '<li class="pb-loot-row">' + at + '<span class="pb-loot-from">' + from + '</span><span class="pb-loot-items">' + body + '</span></li>';

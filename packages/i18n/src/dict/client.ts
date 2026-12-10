@@ -391,6 +391,8 @@ export const CLIENT: Record<string, string> = {
   'um mob': 'a mob',
   'do chão': 'from the ground',
   'só prata': 'silver only',
+  'Looteou {items} e morreu depois': 'Looted {items} and died after',
+  'Looteou {items} e sobreviveu': 'Looted {items} and survived',
   pega: 'pick',
   pegas: 'picks',
   'corpo de {name}': "{name}'s body",

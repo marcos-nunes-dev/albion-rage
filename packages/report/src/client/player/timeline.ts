@@ -13,9 +13,9 @@ export const PLAYER_TIMELINE_JS = String.raw`
   // the skill lanes say only the key and the skill's icon (the name is in the tooltip and the skills table)
   const PB_LABEL_W = 76;
 
-  /** The moments of note on the timeline. collect(ctx) gives [{ at (s), tip (html) }]. */
+  /** The moments of note on the timeline: icon, color (a theme key), and collect(ctx) → [{ at (s), tip (html) }]. */
   const PB_MOMENTS = [
-    { id: 'swap', label: L('troca de equipamento'), symbol: 'diamond', color: 'warn',
+    { id: 'swap', label: L('troca de equipamento'), icon: PB_ICONS.swap, color: 'accent',
       collect: (ctx) => {
         // the slots changed at once are one swap
         const at = new Map();
@@ -26,18 +26,17 @@ export const PLAYER_TIMELINE_JS = String.raw`
         }
         return [...at].map(([sec, list]) => ({ at: sec, tip: '<b>' + L('Trocou equipamento') + '</b><br>' + list.map((x) => h(swapLine(ctx.battle, x))).join('<br>') }));
       } },
-    { id: 'mount', label: L('montou'), symbol: 'triangle', color: 'text2',
+    { id: 'mount', label: L('montou'), icon: PB_ICONS.mount, color: 'text2',
       collect: (ctx) => (ctx.b.mountChanges || []).filter((m) => m.mounted).map((m) => ({ at: m.at, tip: '<b>' + L('Montou') + '</b> · ' + clockAt(m.at) })) },
-    { id: 'dismount', label: L('desmontou'), symbol: 'triangle', rotate: 180, color: 'text3',
+    { id: 'dismount', label: L('desmontou'), icon: PB_ICONS.dismount, color: 'text3',
       collect: (ctx) => (ctx.b.mountChanges || []).filter((m) => !m.mounted).map((m) => ({ at: m.at, tip: '<b>' + L('Desmontou') + '</b> · ' + clockAt(m.at) })) },
-    { id: 'loot', label: L('loot'), symbol: 'roundRect', color: 'good',
+    { id: 'loot', label: L('loot'), icon: PB_ICONS.bag, color: 'warn',
       collect: (ctx) => pbLootGroups(ctx).map((g) => ({ at: g.at, tip: pbLootTip(g) })) },
   ];
   const pbMoments = (ctx) => pbMemo(ctx, 'moments', () => PB_MOMENTS.map((k) => ({ kind: k, list: k.collect(ctx) })));
-
-  // the legend's marker for a moment: the chart's own shape, in the theme's color
-  const PB_SHAPES = { diamond: 'M6 1 11 6 6 11 1 6z', triangle: 'M6 1.5 11 10.5H1z', roundRect: 'M2.5 2.5h7v7h-7z' };
-  const pbShape = (k) => '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" style="flex:none' + (k.rotate ? ';transform:rotate(' + k.rotate + 'deg)' : '') + '"><path d="' + PB_SHAPES[k.symbol] + '" fill="var(--' + (k.color === 'text2' ? 'text-2' : k.color === 'text3' ? 'text-3' : k.color) + ')"/></svg>';
+  // a theme key as its CSS variable (text2 → --text-2)
+  const pbCssColor = (key) => 'var(--' + key.replace(/(\d)$/, '-$1') + ')';
+  const pbIcon = (k) => '<span style="display:inline-flex;fill:' + pbCssColor(k.color) + '">' + pbSvg(k.icon, 16) + '</span>';
 
   /** The lanes, top to bottom: their count sizes the chart box (render) and the chart (mount) alike. */
   const pbLanes = (ctx) => [{ label: L('Fases') }, { label: L('Situação') }, { label: L('Momentos') }]
@@ -49,13 +48,13 @@ export const PLAYER_TIMELINE_JS = String.raw`
       const lanes = pbLanes(ctx);
       const height = 30 + lanes.length * PB_LANE + 26 + 100 + 40;
       const seen = new Set(pbMoments(ctx).filter((m) => m.list.length).map((m) => m.kind.id));
-      const legend = [['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
-        .map((x) => '<span class="pb-legend-item"><i class="' + x[0] + '"></i>' + x[1] + '</span>')
-        .concat(PB_MOMENTS.filter((k) => seen.has(k.id)).map((k) => '<span class="pb-legend-item">' + pbShape(k) + k.label + '</span>')).join('');
+      const legend = pbLegend([['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
+        .map((x) => ['<i class="pb-swatch ' + x[0] + '"></i>', x[1]])
+        .concat(PB_MOMENTS.filter((k) => seen.has(k.id)).map((k) => [pbIcon(k), k.label])));
       return pbSection('timeline', L('Linha do tempo'), L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.'),
         '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + height + 'px"></div></figure>'
         + '<p class="dim small pb-tip">' + L('Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.') + '</p>',
-        '<div class="pb-legend">' + legend + '</div>');
+        legend);
     },
     // the chart right after the page shows (its width is known then)
     mount(root, ctx) {
@@ -120,8 +119,8 @@ export const PLAYER_TIMELINE_JS = String.raw`
     band(1, b.dead, L('Morto'), t.bad, 0.6);
     // the moments of note: one series per kind (its own shape and color)
     const moments = pbMoments(ctx).filter((m) => m.list.length).map((m) => ({
-      type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbol: m.kind.symbol, symbolRotate: m.kind.rotate || 0, symbolSize: 11, z: 4, clip: true,
-      itemStyle: { color: t[m.kind.color], borderColor: t.surface, borderWidth: 1 },
+      type: 'scatter', xAxisIndex: 0, yAxisIndex: 0, symbol: 'path://' + m.kind.icon, symbolKeepAspect: true, symbolSize: 16, z: 4, clip: true,
+      itemStyle: { color: t[m.kind.color] },
       data: m.list.map((x) => ({ value: [x.at, 2], tip: x.tip })),
     }));
     const uses = [];

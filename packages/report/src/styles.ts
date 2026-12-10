@@ -642,9 +642,9 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-at:hover{color:var(--text);border-color:var(--text-3)}
 .pb-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .pb-section-head h3{margin:0}
-.pb-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--text-3)}
-.pb-legend-item{display:inline-flex;align-items:center;gap:6px}
-.pb-legend-item i{display:inline-block;width:14px;height:8px;border-radius:2px}
+.pb-meta{font-size:12px;color:var(--text-3)}
+.pb-swatch{display:inline-block;width:14px;height:8px;border-radius:2px}
+.pb-section-head .legend .legend-pop{left:auto;right:0}
 .pb-l-use{width:9px!important;height:9px!important;border-radius:50%!important;background:var(--series-1)}
 .pb-l-idle{background:rgba(224,184,90,.75)}.pb-l-cc{background:rgba(168,128,230,.7)}.pb-l-dead{background:var(--bad)}
 .pb-l-unseen{background:rgba(128,140,160,.3)}.pb-l-fight{background:rgba(128,140,160,.14);border:1px solid var(--grid)}
@@ -665,6 +665,8 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-loot-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pb-loot-item b{font-weight:600;color:var(--text)}
 .pb-loot-silver{padding:4px 10px;color:var(--warn)}
+.pb-loot-badge{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;fill:var(--warn);cursor:help}
+.pb-loot-badge.died{fill:var(--text-3);opacity:.55}
 .pb-at-static{cursor:default;color:var(--text-3)}
 @media (max-width:720px){.pb-loot-row{grid-template-columns:auto 1fr}.pb-loot-items{grid-column:1/-1}}
 .pb-table .pb-sub th{padding-top:14px;font-size:11.5px;font-weight:600;color:var(--text-3);background:transparent;border-bottom:1px solid var(--grid)}

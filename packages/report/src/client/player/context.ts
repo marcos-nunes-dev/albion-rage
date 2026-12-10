@@ -11,6 +11,15 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const spanSum = (list) => (list || []).reduce((n, x) => n + x[1] - x[0], 0);
   const secs = (v) => Math.round(v) + ' s';
   const clockAt = (sec) => Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+  // the page's icons (24×24 paths), drawn by the timeline, its legend and the players' list alike
+  const PB_HORSE = 'M2 21h12v-2c0-2.4-.8-4.4-2.3-6l.8-2.7-1.5-1-.5-3.3-1.9 1.7C6.7 8.2 5.1 9.8 4.1 11.8l1 1.8 2.5-.8.8 1.4L4 18.5z';
+  const PB_ICONS = {
+    swap: 'M8 3 3 8l5 5V9.5h11v-3H8zM16 11v3.5H5v3h11V21l5-5z',
+    mount: PB_HORSE + 'M19.5 3 23 7.5h-2.3V12h-2.4V7.5H16z',
+    dismount: PB_HORSE + 'M18.3 12h2.4v4.5H23L19.5 21 16 16.5h2.3z',
+    bag: 'M9 2h6l-1.6 3.2h-2.8zM12 6.5c-4.4 0-7.5 4.3-7.5 8.6C4.5 19 7.3 22 12 22s7.5-3 7.5-6.9c0-4.3-3.1-8.6-7.5-8.6z',
+  };
+  const pbSvg = (path, size, cls) => '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + path + '"/></svg>';
   // older reports keep plain strings
   const noteOf = (n) => (typeof n === 'string' ? { tone: 'info', text: n } : n);
   const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
@@ -46,6 +55,9 @@ export const PLAYER_CONTEXT_JS = String.raw`
     if (!ctx.memo.has(key)) ctx.memo.set(key, build());
     return ctx.memo.get(key);
   };
+  /** A chart's legend as the report's other charts have it: a "Legenda" chip that opens on hover ([symbol html, text]). */
+  const pbLegend = (items) => '<span class="legend" tabindex="0"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-1 6h2v7h-2Zm0-3h2v2h-2Z"/></svg>' + L('Legenda')
+    + '<span class="legend-pop" role="tooltip"><span class="legend-list">' + items.map((x) => '<span class="legend-item"><span class="legend-sym">' + x[0] + '</span><span>' + x[1] + '</span></span>').join('') + '</span></span></span>';
   /** A moment's time that takes the timeline there (the page routes data-pb-at to the sections that can show it). */
   const pbAt = (sec) => '<button type="button" class="pb-at" data-pb-at="' + sec + '" title="' + L('Ver na linha do tempo') + '">' + clockAt(sec) + ' →</button>';
   /** A section of the page: its title (and what it means), what sits by the title, and its body. */
