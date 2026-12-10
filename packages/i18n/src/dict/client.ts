@@ -109,6 +109,9 @@ export const CLIENT: Record<string, string> = {
   ' m (alcance ≈ ': ' m (reach ≈ ',
   ': fora do alcance': ': out of reach',
   'podia ter ajudado antes': 'could have helped earlier',
+  'podia ajudar desde {t}': 'could help from {t}',
+  'chegou {t} depois': 'came {t} later',
+  ajudou: 'helped',
   Poção: 'Potion',
   Comida: 'Food',
   ' do engage': ' of the engage',
@@ -162,8 +165,11 @@ export const CLIENT: Record<string, string> = {
   'nenhum drop avaliável': 'no drop to grade',
   'Só de quem jogava com contagem (aba Configuração): em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo (na hora e no ponto do drop).':
     'Only those who played on a count (Setup tab): in each of our drops, of the players with a drop role who could drop, how many dropped right (on time and on the drop point).',
-  'Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.':
-    "In each of our drops, of the players with a drop role who could drop, how many dropped right: on time, on the drop point and facing it. Whoever was on cooldown, far, knocked down or out of the recorders' view is not counted. It is the same accuracy as the Drops tab, the AI document and the link's picture.",
+  'Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele.':
+    'In each of our drops, of the players with a drop role who could drop, how many dropped right: on time, on the drop point and facing it.',
+  'Não entram na conta: {list}.': 'Left out of the count: {list}.',
+  'É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.':
+    "It is the same accuracy as the Drops tab, the AI document and the link's picture.",
   'Só de quem jogava com contagem (aba Configuração): dos jogadores com função de drop que podiam dropar em cada drop nosso, quantos usaram.':
     'Only for those who played on a count (Setup tab): of the players with a drop role who could drop in each of our drops, how many did.',
   ' usaram': ' used it',
@@ -522,10 +528,10 @@ export const CLIENT: Record<string, string> = {
   'Deslocado à força (outros movimentos forçados).': 'Forcibly moved (other forced movements).',
   'Ver quem fez': 'See who did it',
   'CC total': 'Total CC',
-  'Segundos de controle (pela duração nominal das skills que acertaram) que ':
-    'Seconds of control (by the nominal duration of the skills that hit) that ',
-  ' pôs neles, contra o que eles puseram em ': ' put on them, against what they put on ',
-  '. Quem fica preso não bate nem cura.': '. Whoever is held neither hits nor heals.',
+  'Segundos de controle (pela duração nominal das skills que acertaram) que nós pusemos neles, contra o que eles puseram em nós. Quem fica preso não bate nem cura.':
+    'Seconds of control (by the nominal duration of the skills that hit) we put on them, against what they put on us. Whoever is held neither hits nor heals.',
+  'Segundos de controle (pela duração nominal das skills que acertaram) que o grupo pôs neles, contra o que eles puseram no grupo. Quem fica preso não bate nem cura.':
+    'Seconds of control (by the nominal duration of the skills that hit) the group put on them, against what they put on the group. Whoever is held neither hits nor heals.',
   'Defensivas usadas': 'Defensives used',
   'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.':
     'Armor and helmet skills used (shields, immunities, reflects, self cleanses). More of their defensives = more burst absorbed.',
@@ -806,8 +812,8 @@ export const CLIENT: Record<string, string> = {
     '<b>Presence</b>: who spent the fight hitting someone and who stood still.',
   'Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.':
     'Every time one side jumped on the other becomes a card. <b>Attack</b>: our drop. <b>Defense</b>: their drop on us. <b>Counter-drop</b>: our drop answering theirs. <b>Trade</b>: both at once.',
-  'Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado, morto, montado chegando) e quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
-    "Click a card to open it. On our drop: who used the skill, who did not and why (on cooldown, far, knocked down, dead, still riding in) and how many fell right after. When a CC opened alone before the bulk, the card says who opened and how long before: everyone's timing counts from the bulk. On a defense: who got caught, who defended and who died.",
+  'Clique num cartão para abrir. No nosso drop: quem usou a skill <b>na hora</b>, <b>atrasado</b>, <b>adiantado</b> ou <b>fora do ponto</b> (os três contam contra o acerto), quem não usou ou errou, e quem não conta e por quê ({why}). E quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
+    "Click a card to open it. In our drop: who used the skill <b>on time</b>, <b>late</b>, <b>early</b> or <b>off the point</b> (those three count against the accuracy), who did not use it or missed, and who does not count and why ({why}). And how many fell right after. When a CC opened alone before the bulk, the card says who opened and how much earlier: everyone's timing counts from the bulk. In a defense: who got caught, who defended and who died.",
   'As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.':
     'The colors: <span class="t-good">teal</span> is good, <span class="t-warn">yellow</span> is a warning, <span class="t-bad">red</span> is a mistake or a death and grey counts against no one.',
   'Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.':

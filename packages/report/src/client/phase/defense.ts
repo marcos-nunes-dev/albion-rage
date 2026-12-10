@@ -13,8 +13,8 @@ export const PHASE_DEFENSE_JS = String.raw`
     const where = e.distance == null ? L('posição dele ou do aliado não vista')
       : L('estava a ') + dec1(e.distance) + L(' m (alcance ≈ ') + dec1(e.reach) + ' m)' + (e.distance > e.reach ? L(': fora do alcance') : '');
     const slow = e.distance != null && e.distance <= e.reach && wait > SLOW_HELP_MS;
-    return { slow, text: '<span style="opacity:.8">' + ready + '<br>podia ajudar desde ' + fmtMs(e.offsetMs) + ' · ' + where
-      + '<br>chegou ' + fmtMs(wait) + ' depois' + (slow ? (': <b>' + L('podia ter ajudado antes') + '</b>') : '') + '</span>' };
+    return { slow, text: '<span style="opacity:.8">' + ready + '<br>' + L('podia ajudar desde {t}', { t: fmtMs(e.offsetMs) }) + ' · ' + where
+      + '<br>' + L('chegou {t} depois', { t: fmtMs(wait) }) + (slow ? (': <b>' + L('podia ter ajudado antes') + '</b>') : '') + '</span>' };
   }
   const SELF_KIND = { potion: L('Poção'), armor: L('Armadura'), head: L('Capacete'), shoes: L('Botas'), food: L('Comida') };
   function defense(el, phase, t) {
@@ -43,7 +43,7 @@ export const PHASE_DEFENSE_JS = String.raw`
         tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' · ' + fmtMs(e.offsetMs) + L(' do engage') + (e.damage ? ' · ' + e.damage.toLocaleString(LOCALE) + L(' de dano') : ''), who], e.guild) });
       for (const v of e.victims || []) if (victimNames.has(v))
         points.push({ lane: v, x: e.offsetMs, kind: 'enemy', color: t.taken, size: 9,
-          tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' acertou <b>' + h(v) + '</b> · ' + fmtMs(e.offsetMs)], e.guild) });
+          tip: card(phase.gear, e.name, e.spell, ['#' + (i + 1) + ' ' + L('acertou ') + '<b>' + h(v) + '</b> · ' + fmtMs(e.offsetMs)], e.guild) });
     });
     for (const s of victims) {
       for (const a of s.actions) points.push({ lane: s.name, x: a.offsetMs, kind: 'self', symbol: 'rect', size: 10, color: t.good,
@@ -52,10 +52,10 @@ export const PHASE_DEFENSE_JS = String.raw`
         if (only && s.name !== only && x.name !== only) continue;
         const pace = helpPace(x);
         points.push({ lane: s.name, x: x.offsetMs, kind: 'help', size: 10, color: t.dealt, ring: pace.slow ? t.warn : null,
-          tip: card(phase.gear, x.name, x.spell, ['ajudou <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? L(' · curou ') + x.healing.toLocaleString(LOCALE) : ''), pace.text]) });
+          tip: card(phase.gear, x.name, x.spell, [L('ajudou') + ' <b>' + h(s.name) + '</b> · ' + fmtMs(x.offsetMs) + (x.healing ? L(' · curou ') + x.healing.toLocaleString(LOCALE) : ''), pace.text]) });
       }
       if (s.fall) points.push({ lane: s.name, x: s.fall.offsetMs, kind: 'fall', color: s.fall.type === 'death' ? t.bad : t.warn,
-        tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? 'morreu' : L('derrubado')) + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? L(' · por ') + h(s.fall.by) : '') });
+        tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? L('morreu') : L('derrubado')) + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? L(' · por ') + h(s.fall.by) : '') });
     }
     for (const r of reactions) if (r.offsetMs != null)
       points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', symbol: 'diamond', size: 14, color: r.color, bad: BAD.has(r.status),

@@ -102,6 +102,10 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
   // them), partly (numbers not toned good or bad), well (nothing to say)
   const SEEN = data.seen || { barely: 0.4, partial: 0.7, well: 0.9 };
   const NOT_GRADED = new Set(data.notGraded || ['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm']);
+  // who is left out of a drop's accuracy: the statuses the analysis does not grade (evaluate NOT_GRADED), by their
+  // labels (the anchor is graded as a use; "não precisou" is a defense's)
+  const excusedLabels = () => [...NOT_GRADED].filter((k) => k !== 'anchor' && k !== 'calm' && data.status[k])
+    .map((k) => data.status[k].label.toLowerCase()).join(', ');
   function dropTally(battle, range) {
     const own = settingsOf(battle);
     if (!range && battle.drops && !own.mode && !Object.keys(own.players).length) return battle.drops;
@@ -147,6 +151,7 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     const accuracy = dt.graded ? dt.good / dt.graded : null;
     const goodLine = dt.graded ? L('{n} de {of} certos', { n: dt.good, of: dt.graded }) : L('nenhum drop avaliável');
     const missedLine = missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '';
+    const excused = L('Não entram na conta: {list}.', { list: excusedLabels() });
     const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
     // the pressure as the Brawl tab reads it (its windows, the healing on the enemies we hit), for our whole
     // side or, narrowed to our guild, for it
@@ -157,8 +162,8 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
       return pressureKpi + ('<div class="kpi"><span class="kpi-label">' + L('Engages deles')) + tip(L('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.')) + '</span><b>' + engages + ('</b><span class="kpi-sub">' + L('na aba Defesas') + '</span></div>') + coverageKpi;
     }
-    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Só de quem jogava com contagem (aba Configuração): em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo (na hora e no ponto do drop).')) + '</span><div class="kpi-row">' + ringHtml(accuracy) + '<span class="kpi-sub">' + goodLine + missedLine + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
-    return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.')) + '</span><div class="kpi-row">' + ringHtml(accuracy)
+    if (mode === 'mixed') return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Só de quem jogava com contagem (aba Configuração): em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo (na hora e no ponto do drop).') + ' ' + excused) + '</span><div class="kpi-row">' + ringHtml(accuracy) + '<span class="kpi-sub">' + goodLine + missedLine + groupLine + '</span></div></div>' + pressureKpi + coverageKpi;
+    return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele.') + ' ' + excused + ' ' + L('É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.')) + '</span><div class="kpi-row">' + ringHtml(accuracy)
       + '<span class="kpi-sub">' + goodLine + missedLine + groupLine + outsideLine + '</span></div></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';

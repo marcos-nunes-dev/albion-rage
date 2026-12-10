@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { analyzeFiles } from '../src/commands/analyze'
 import { echartsSource } from '../src/echarts'
 import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
+import { loadPage } from './dom'
 
 // The report in English (the site's language switch): the synthetic fight rendered with lang 'en'.
 let report: BattleReport
@@ -56,6 +57,47 @@ describe('the report in English', () => {
     const card = renderReportPanel(report, 0, 'phase', { lang: 'en', names }, { phase: 0 }) ?? ''
     expect(card).toContain('data-phase-data')
     expect(chrome(card)).not.toMatch(PORTUGUESE)
+  })
+
+  // the charts' hover cards (radar, the engage lane by lane, the drop's timeline, the enemy map) are written by
+  // the page script into the chart options: no other test reads them as text
+  it("the charts' hover cards are English too", async () => {
+    const stub = `window.__options = []; window.echarts = { init: function () { var o = {}; return {
+      setOption: function (x) { o = x || o; window.__options.push(x); }, getOption: function () { return { dataZoom: [{ start: 0, end: 100 }], series: [] }; },
+      on: function () {}, off: function () {}, resize: function () {}, dispose: function () {}, dispatchAction: function () {},
+      getDom: function () { return null; } }; }, getInstanceByDom: function () { return null; } };`
+    const page = await loadPage(renderReport(report, [], { echartsSource: stub, lang: 'en', names }))
+    page.doc.querySelector<HTMLElement>('.tab[aria-controls="b0-phases"]')?.click()
+    await page.settle()
+    for (const d of page.doc.querySelectorAll<HTMLDetailsElement>('details.phase')) {
+      d.open = true
+      d.dispatchEvent(new page.dom.window.Event('toggle'))
+    }
+    await page.settle()
+    await page.settle()
+    const options = (page.dom.window as unknown as { __options: { series?: unknown }[] }).__options ?? []
+    // every hover card the page wrote on a chart's points
+    const tips: string[] = []
+    const walk = (x: unknown) => {
+      if (Array.isArray(x)) for (const y of x) walk(y)
+      else if (x && typeof x === 'object') {
+        const o = x as Record<string, unknown>
+        if (typeof o.tip === 'string') tips.push(o.tip)
+        for (const v of Object.values(o)) if (typeof v === 'object') walk(v)
+      }
+    }
+    for (const o of options) walk(o.series)
+    const kinds = new Set([...page.doc.querySelectorAll<HTMLElement>('[data-chart]')].map((el) => el.dataset.chart))
+    expect([...kinds]).toEqual(expect.arrayContaining(['radar', 'defense', 'timeline']))
+    expect(tips.length).toBeGreaterThan(20)
+    // the page's words: a card's lines, past its head (the player, the weapon and the skill's game name)
+    const words = (html: string) => {
+      const lines = html.lastIndexOf('<div style="margin-top:6px">')
+      return (lines >= 0 ? html.slice(lines) : html).replace(/<[^>]+>/g, ' ')
+    }
+    const LEFT = /\b(morreu|derrubado|ajudou|acertou|podia|chegou|depois|desde)\b/
+    expect(tips.map(words).filter((x) => PORTUGUESE.test(x) || LEFT.test(x))).toEqual([])
+    expect(page.errors).toEqual([])
   })
 
   it('the AI document is English, with UTC times', () => {

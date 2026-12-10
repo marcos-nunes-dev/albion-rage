@@ -53,12 +53,14 @@ export const BRAWL_VIEW_JS = String.raw`
     const secsTxt = (v) => (v ? v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s' : '0');
     const sumOf = (m) => [...m.values()].reduce((n, v) => n + v, 0);
     const merge = (maps) => { const out = new Map(); for (const m of maps) for (const e of m) out.set(e[0], (out.get(e[0]) || 0) + e[1]); return out; };
-    const us = titled ? L('o grupo') : L('nós');
     const kinds = [...c.cc.keys()].sort((a, b) => (sumOf(c.cc.get(b).ours) + sumOf(c.cc.get(b).onUs)) - (sumOf(c.cc.get(a).ours) + sumOf(c.cc.get(a).onUs)));
     const allCc = { ours: merge(kinds.map((k) => c.cc.get(k).ours)), theirs: merge(kinds.map((k) => c.cc.get(k).theirs)), onUs: merge(kinds.map((k) => c.cc.get(k).onUs)) };
     // a row: [label, what it counts, ours, theirs, which is better, format, a CC kind (indented), who of ours, who of theirs, who of ours took it]
     const ccRow = (label, desc, v, kind) => [label, desc, sumOf(v.ours), sumOf(v.onUs), 'more', secsTxt, kind, v.ours, v.theirs, v.onUs];
-    const rows = [ccRow(L('CC total'), L('Segundos de controle (pela duração nominal das skills que acertaram) que ') + us + L(' pôs neles, contra o que eles puseram em ') + us + L('. Quem fica preso não bate nem cura.'), allCc, false)]
+    const ccTotalTip = titled
+      ? L('Segundos de controle (pela duração nominal das skills que acertaram) que o grupo pôs neles, contra o que eles puseram no grupo. Quem fica preso não bate nem cura.')
+      : L('Segundos de controle (pela duração nominal das skills que acertaram) que nós pusemos neles, contra o que eles puseram em nós. Quem fica preso não bate nem cura.');
+    const rows = [ccRow(L('CC total'), ccTotalTip, allCc, false)]
       .concat(kinds.map((k) => { const name = B.ccTypes[k]; return ccRow(CC_LABEL[name] || name, CC_TIP[name] || '', c.cc.get(k), true); }))
       .concat([
         [L('Defensivas usadas'), L('Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.'), sumOf(c.defensives.ours), sumOf(c.defensives.theirs), 'none', num, false, c.defensives.ours, c.defensives.theirs],
