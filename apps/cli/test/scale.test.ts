@@ -1,9 +1,13 @@
 // Budgets of a 250-player fight (125 a side, both sides recording, a light copy beside the whole ones), on
-// the scaled synthetic fight: how long the analysis takes and how big each thing the site sends gets. Each
-// budget is about twice what it measured when written (2026-12-10, see the numbers by each): a change that
-// blows one up (an O(n²) loop per player × event, a field repeated per row) fails here before a real fight.
+// the scaled synthetic fight made dense (zvz-scaled.ts `dense`: potions, the hood, plate reflects with their
+// effects, healers at work, four times the swings, four minutes): how long the analysis takes and how big each
+// thing the site sends gets. Each budget is twice what it measured when written (2026-12-10, the numbers by
+// each), so a change that doubles one (an O(n²) loop per player × event, a field repeated per row) fails here
+// before a real fight. The sparse fight these budgets were first set on measured a third of a real one's
+// stored report and player pages; the dense one is about half of the real 213-player fight's (JSON 4.2 of
+// 8.35 MB, an event's body 35 of 54 KB, a player's page 4.6 of 13 KB).
 //
-// Runs with the rest; ANG_SCALE=0 skips it (it takes ~10 s of one worker).
+// Runs with the rest; ANG_SCALE=0 skips it (it takes ~12 s of one worker).
 
 import type { BattleReport, BattleSummary } from '@ang/analysis'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
@@ -12,25 +16,25 @@ import { SCALED, type ScaledStyle } from '../src/sim/zvz-scaled'
 import { expectOneScore, readSide, scaledSegments } from './scaled'
 
 const KB = 1024
-/** Analysis of one side's reading of the 250 players (measured 1.6-2.1 s alone, up to 3.8 s beside the other test files). */
-const ANALYSIS_MS = 8000
 /**
- * The page as the site sends it, its heavy tabs, cards and players' pages left out (measured 1.08-1.09 MB;
- * 1.33-1.42 MB before the players' pages and the packed series left it).
+ * Analysis of one side's reading of the 250 players (measured 1.9-2.2 s alone, ~4 s beside the other test
+ * files: twice that). The real 213-player fight took 13.6 s on the worker, with ~3M events against 190k here.
  */
-const PAGE_KB = 2200
-/** The drops-and-defenses tab, its cards closed and empty (measured 19-25 KB; 1.8-3.4 MB when it came whole). */
-const PHASES_KB = 50
-/** The biggest card's body with its charts' data, fetched as it opens (measured 212 KB with a count, 380 KB in a brawl). */
-const CARD_KB = 760
-/** The biggest of our players' page, fetched as it opens (measured 3 KB; the real 213-player fight's: 13 KB). */
-const PLAYER_KB = 8
-/** The events tab, its cards closed and empty (measured 49-87 KB; 0.58-0.72 MB when it came whole). */
-const EVENTS_KB = 180
-/** The biggest event's body, fetched as it opens (measured 15-21 KB; the real 206-player fight's: 47 KB). */
-const EVENT_KB = 50
-/** The stored report, JSON (measured 1.7-2.5 MB). */
-const JSON_KB = 5000
+const ANALYSIS_MS = 8000
+/** The page as the site sends it, its heavy tabs, cards and players' pages left out (measured 1.58-1.61 MB). */
+const PAGE_KB = 3200
+/** The drops-and-defenses tab, its cards closed and empty (measured 33-40 KB). */
+const PHASES_KB = 80
+/** The biggest card's body with its charts' data, fetched as it opens (measured 218 KB with a count, 426 KB in a brawl). */
+const CARD_KB = 860
+/** The biggest of our players' page, fetched as it opens (measured 4.6 KB; the real 213-player fight's: 13 KB). */
+const PLAYER_KB = 9.5
+/** The events tab, its cards closed and empty (measured 71-112 KB). */
+const EVENTS_KB = 230
+/** The biggest event's body, fetched as it opens (measured 31-35 KB; the real 206-player fight's: 47-54 KB). */
+const EVENT_KB = 70
+/** The stored report, JSON (measured 3.4-4.2 MB; the real 213-player fight's: 8.35 MB). */
+const JSON_KB = 8400
 
 const run = process.env.ANG_SCALE !== '0'
 
@@ -42,7 +46,7 @@ describe.runIf(run).each([
   let b: BattleSummary
   let analysisMs: number
   beforeAll(() => {
-    const segments = scaledSegments({ perSide: 125, style, ...setup })
+    const segments = scaledSegments({ perSide: 125, style, dense: true, ...setup })
     const started = performance.now()
     report = readSide(segments, [SCALED.ours])
     analysisMs = performance.now() - started
