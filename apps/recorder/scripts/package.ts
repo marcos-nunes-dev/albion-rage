@@ -7,7 +7,7 @@
 //    `-- --no-server` builds one anyway, for a local test.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RELEASES_REPO } from './releases'
@@ -18,8 +18,21 @@ const fail = (message: string) => {
   process.exit(1)
 }
 
-if (!existsSync(join(root, 'resources/bin/ang-capture/ang-capture.exe')))
-  fail('Falta resources/bin/ang-capture/ang-capture.exe: rode recorder-py/build-helper.ps1.')
+const helper = join(root, 'resources/bin/ang-capture/ang-capture.exe')
+if (!existsSync(helper)) fail('Falta resources/bin/ang-capture/ang-capture.exe: rode recorder-py/build-helper.ps1.')
+// the helper is stamped with the app's version (build-helper.ps1): a stale one would ship old capture code
+const appVersion = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }).version
+if (process.platform === 'win32') {
+  const helperVersion = execFileSync(
+    'powershell',
+    ['-NoProfile', '-Command', `(Get-Item -LiteralPath '${helper.replace(/'/g, "''")}').VersionInfo.FileVersion`],
+    {
+      encoding: 'utf8',
+    },
+  ).trim()
+  if (helperVersion !== appVersion)
+    fail(`O ang-capture.exe é da versão ${helperVersion || '(sem versão)'}, o app é ${appVersion}: rode recorder-py/build-helper.ps1.`)
+}
 if (!existsSync(join(root, '../../packages/game-data/generated/meta.json')))
   fail('Faltam os dados do jogo: rode `pnpm run game-data` na raiz.')
 
