@@ -74,7 +74,7 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
               <dd>{battles.length}</dd>
             </div>
             <div>
-              <dt>{t('Abates')}</dt>
+              <dt>{t('Mortes na luta')}</dt>
               <dd className="hot">{fmtNumber(kills, lang)}</dd>
             </div>
             <div>

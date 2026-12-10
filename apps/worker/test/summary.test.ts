@@ -74,4 +74,32 @@ describe("a battle's line on the list", () => {
     expect(battleSummary(fights).weapons).toEqual({})
     expect(battleSummary([{ protected: true, fight: armed(left, 'X') }]).weapons).toEqual({})
   })
+
+  // the report's score (its falls): a guild's kills and deaths are the page's, not each player's metrics
+  // (a third party's kill on an enemy is not ours); the list's number stays every death, either side
+  it("reads each guild's kills and deaths from the report's score when the line has it", () => {
+    const scored = line(
+      [
+        ['A', 'OURS', true, 2, 0],
+        ['X1', 'THEM', false, 1, 1],
+        ['Y1', 'THIRD', false, 0, 1],
+      ],
+      {
+        score: {
+          kills: 1,
+          deaths: 0,
+          allDeaths: 2,
+          byGuild: [
+            { guild: 'OURS', friendly: true, kills: 1, deaths: 0 },
+            { guild: 'THEM', friendly: false, kills: 0, deaths: 1 },
+          ],
+        },
+      },
+    )
+    const { summary } = battleSummary([{ protected: false, fight: scored }], scored)
+    expect(summary.kills).toBe(2)
+    expect(summary.guilds.find((g) => g.name === 'OURS')).toMatchObject({ players: 1, kills: 1, deaths: 0 })
+    expect(summary.guilds.find((g) => g.name === 'THEM')).toMatchObject({ players: 1, kills: 0, deaths: 1 })
+    expect(summary.guilds.find((g) => g.name === 'THIRD')).toMatchObject({ players: 1, kills: 0, deaths: 0 })
+  })
 })

@@ -1048,10 +1048,13 @@ export const CLIENT_JS = String.raw`
   const fallsIn = (battle, range) => battle.falls.filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1]));
   const sum = (list, key) => list.reduce((n, p) => n + (p.m[key] || 0), 0);
 
+  // the score: the whole fight's as the analysis recorded it (totals.ts battleScore); a stretch, or one group
+  // of theirs (focus), counted the same way from the falls in it
   function score(battle, range, players) {
     const falls = fallsIn(battle, range);
-    const kills = battle.falls.length || !players ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(players.filter((p) => !p.friendly), 'deaths');
-    const deaths = battle.falls.length || !players ? falls.filter((f) => f.ours && f.type === 'death').length : sum(players.filter((p) => p.friendly), 'deaths');
+    const whole = !range && battle.score;
+    const kills = whole ? battle.score.kills : battle.falls.length || !players ? falls.filter((f) => !f.ours && f.type === 'death').length : sum(players.filter((p) => !p.friendly), 'deaths');
+    const deaths = whole ? battle.score.deaths : battle.falls.length || !players ? falls.filter((f) => f.ours && f.type === 'death').length : sum(players.filter((p) => p.friendly), 'deaths');
     const verdict = kills > deaths ? [SIDE ? h(SIDE.label) + L(' venceu a troca') : L('vencemos a troca'), 'good'] : kills === deaths ? [L('troca empatada'), 'warn'] : [SIDE ? h(SIDE.label) + L(' perdeu a troca') : L('perdemos a troca'), 'bad'];
     return { kills, deaths, verdict };
   }
@@ -1503,7 +1506,7 @@ export const CLIENT_JS = String.raw`
       ? inOurs(f.victimGuild) && (f.by ? inTheirs(f.byGuild) : inWins(f.sec, f.sec))
       : inTheirs(f.victimGuild) && inOurs(f.byGuild)));
     // purges and cleanses are counted per side, not per guild: left out when narrowed
-    const view = Object.assign({}, battle, { falls, sidesUnknown: true });
+    const view = Object.assign({}, battle, { falls, score: null, sidesUnknown: true });
     const theirs = players.filter((p) => !p.friendly && inTheirs(p.guild));
     let ours = players.filter((p) => p.friendly && inOurs(p.guild));
     const s = battle.series;

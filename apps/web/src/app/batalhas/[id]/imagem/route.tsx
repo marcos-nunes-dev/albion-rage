@@ -119,7 +119,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     fmtDate(row.start_at, lang),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
     t('{n} jogadores', { n: s.players }),
-    t('{n} abates', { n: s.kills }),
+    t('{n} mortes na luta', { n: s.kills }),
   ].filter(Boolean)
 
   return new ImageResponse(

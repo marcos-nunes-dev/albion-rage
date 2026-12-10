@@ -171,7 +171,7 @@ export function BattleHeader({
       <span>{t(lang, 'Local')}</span>
       <span>{t(lang, 'Guildas')}</span>
       {column('players', t(lang, 'Jogadores'))}
-      {column('kills', t(lang, 'Abates'))}
+      {column('kills', t(lang, 'Mortes'))}
       {column('duration', t(lang, 'Duração'))}
       <span className="brow-n">
         {t(lang, 'Fases')}

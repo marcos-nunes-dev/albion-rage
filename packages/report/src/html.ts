@@ -14,6 +14,7 @@ import {
   type PhaseReport,
   type PlayerReport,
   type SingleFall,
+  scoreOf,
   syncedSubgroup,
   WEAPON_ROLES,
 } from '@ang/analysis'
@@ -173,6 +174,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
       falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
+      // the whole fight's score (analysis totals.ts); a stretch or one group of theirs is counted from the falls
+      score: scoreOf(b),
       // who recorded is never published (a list of the tool's users): how many, and our recorders' guilds
       recorderCount: b.recorders.length,
       recorderGuilds: b.recorders.flatMap((r) => {

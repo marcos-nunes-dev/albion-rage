@@ -25,6 +25,7 @@ import { type Engagement, findEngagements, type PhaseKind } from './phases'
 import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
+import { type BattleScore, battleScore } from './totals'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
@@ -32,7 +33,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.64'
+export const ANALYSIS_VERSION = '2026-12-10.65'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -115,6 +116,8 @@ export interface BattleSummary {
     by: string | null
     byGuild: string
   }[]
+  /** The score (totals.ts battleScore, from `falls`): read it with scoreOf. Absent in older reports. */
+  score?: BattleScore
   /**
    * The players' numbers per time slice (the damage timeline's), so a report can show any stretch of
    * the fight. Absent in older reports.
@@ -658,6 +661,7 @@ function summarize(
     .map((p) => playerReport(p, metrics.get(p.name), gd, battle))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
+  const falls = fallsOf(world, at)
   return {
     key,
     server: battle.server,
@@ -673,7 +677,8 @@ function summarize(
     recorders: battle.recorders.filter((r) => r.segments > 0).map((r) => ({ name: r.name, segments: r.segments })),
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
-    falls: fallsOf(world, at),
+    falls,
+    score: battleScore({ falls, players }),
     singles: singleFalls(
       world,
       gd,

@@ -14,6 +14,7 @@ import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
+import { battleScore } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -290,6 +291,7 @@ export class FightCombiner {
         taken: dense(this.timeline.taken, Math.ceil(total / 5)),
       },
       falls: this.falls,
+      score: battleScore({ falls: this.falls, players }),
       singles: this.singles,
       breakdowns,
       fight: this.fight,

@@ -4,7 +4,16 @@
 // site lists them at once as "not confirmed yet" until the game's killboard confirms them (killboard.ts).
 // Protected sessions add their report behind a password and nothing to the public summary but counts.
 
-import { type BattleReport, battleKey, type GuildLine, isRealBattle, type PublicBattleSummary } from '@ang/analysis'
+import {
+  type BattleReport,
+  type BattleScore,
+  battleKey,
+  type GuildLine,
+  isRealBattle,
+  NO_GUILD,
+  type PublicBattleSummary,
+  scoreOf,
+} from '@ang/analysis'
 
 import { readReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -155,6 +164,11 @@ export interface FightLine {
     weapon?: string | null
   }[]
   deaths: { victim: string; victimGuild?: string; by: string | null; at: string }[]
+  /**
+   * The fight's score as its report reads it (analysis totals.ts): the list's deaths and each guild's kills
+   * and deaths. Absent in lines saved before it (and in the database's battle_fight_line): the players' counts.
+   */
+  score?: BattleScore
 }
 
 /** The fight line, stored with the session's link (same fields as the database's battle_fight_line). */
@@ -177,8 +191,37 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
     deaths: (b.falls ?? []).flatMap((f) =>
       f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, at: f.at }] : [],
     ),
+    score: scoreOf(b),
   }
 }
+
+/**
+ * A line's guilds: players from its players, kills and deaths from its score (the report's, the same the
+ * page shows); a line saved before the score, from its players' counts.
+ */
+function guildsOfLine(b: FightLine): Map<string, GuildLine> {
+  const out = new Map<string, GuildLine>()
+  for (const p of b.players) {
+    const key = p.guild || NO_GUILD
+    const g = out.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
+    g.players++
+    if (!b.score) {
+      g.kills += p.kills ?? 0
+      g.deaths += p.deaths ?? 0
+    }
+    out.set(key, g)
+  }
+  for (const x of b.score?.byGuild ?? []) {
+    const g = out.get(x.guild) ?? { name: x.guild, alliance: '', players: 0, kills: 0, deaths: 0 }
+    g.kills += x.kills
+    g.deaths += x.deaths
+    out.set(x.guild, g)
+  }
+  return out
+}
+
+/** Every death of the line's fight, either side (each one somebody's kill). */
+const deathsOfLine = (b: FightLine) => b.score?.allDeaths ?? b.players.reduce((n, p) => n + (p.deaths ?? 0), 0)
 
 /**
  * The fight of each open (not deleted) session of a battle. A session's whole report is megabytes;
@@ -317,34 +360,23 @@ export function battleSummary(
       protectedSessions++
       continue
     }
-    let sessionKills = 0
     for (const p of b.players) {
       players.add(p.name)
       weaponOf(p)
-      // every death of the fight, either side (a public list has no "our" side)
-      sessionKills += p.deaths ?? 0
-      const key = p.guild || '(sem guilda)'
-      const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
-      guilds.set(key, g)
+      const key = p.guild || NO_GUILD
+      if (!guilds.has(key)) guilds.set(key, { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 })
       if (!ours.has(key)) ours.set(key, p.friendly)
     }
     // per guild: the largest view among the sessions (they may see different parts of the fight)
-    const perGuild = new Map<string, GuildLine>()
-    for (const p of b.players) {
-      const key = p.guild || '(sem guilda)'
-      const g = perGuild.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
-      g.players++
-      g.kills += p.kills ?? 0
-      g.deaths += p.deaths ?? 0
-      perGuild.set(key, g)
-    }
-    for (const [key, g] of perGuild) {
-      const total = guilds.get(key) as GuildLine
+    for (const [key, g] of guildsOfLine(b)) {
+      const total = guilds.get(key) ?? { ...g, players: 0, kills: 0, deaths: 0 }
+      guilds.set(key, total)
       total.players = Math.max(total.players, g.players)
       total.kills = Math.max(total.kills, g.kills)
       total.deaths = Math.max(total.deaths, g.deaths)
     }
-    kills = Math.max(kills, sessionKills)
+    // every death of the fight, either side (a public list has no "our" side)
+    kills = Math.max(kills, deathsOfLine(b))
   }
   // the battle read as a whole (only its open sessions, as the sessions' lines above): its own counts
   if (merged && sessions > protectedSessions) {
@@ -355,15 +387,11 @@ export function battleSummary(
     for (const p of merged.players) {
       players.add(p.name)
       weaponOf(p)
-      const key = p.guild || '(sem guilda)'
-      const g = guilds.get(key) ?? { name: key, alliance: p.alliance, players: 0, kills: 0, deaths: 0 }
-      g.players++
-      g.kills += p.kills ?? 0
-      g.deaths += p.deaths ?? 0
-      guilds.set(key, g)
+      const key = p.guild || NO_GUILD
       if (!ours.has(key)) ours.set(key, p.friendly)
     }
-    kills = merged.players.reduce((n, p) => n + (p.deaths ?? 0), 0)
+    for (const [key, g] of guildsOfLine(merged)) guilds.set(key, g)
+    kills = deathsOfLine(merged)
     duration = merged.durationSeconds
     phases = merged.phases
   }

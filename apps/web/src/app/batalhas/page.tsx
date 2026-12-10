@@ -17,7 +17,7 @@ const PAGE = 30
 const SORTS: [BattleSort, string][] = [
   ['recent', 'Recentes'],
   ['players', 'Maiores'],
-  ['kills', 'Mais abates'],
+  ['kills', 'Mais mortes'],
   ['duration', 'Mais longas'],
 ]
 const SIZES = [0, 20, 40, 80]
