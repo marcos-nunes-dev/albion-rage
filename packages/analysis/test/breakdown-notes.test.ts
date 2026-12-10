@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import { type BreakdownPeers, finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from '../src'
+
+// a player's breakdown with only what the notes read; each test sets what it is about
+function bd(extra: Partial<PlayerBreakdown> = {}): PlayerBreakdown {
+  return {
+    role: 'Dano',
+    guild: 'G',
+    source: 'estimate',
+    active: [[0, 300]],
+    activeS: 300,
+    dead: [],
+    unseen: [],
+    seenShare: 1,
+    away: [],
+    mounted: [],
+    controlled: [],
+    slots: [],
+    autoAttack: { hits: 0, damage: 0, targets: 0, maxHit: 0, perMin: 0 },
+    other: { hits: 0, damage: 0, healing: 0 },
+    series: [],
+    sliceSeconds: 2,
+    totals: { damage: 30_000, healing: 0, overheal: 0, selfHealing: 0, taken: 10_000, ccS: 0, casts: 50, potions: 1, deaths: 0 },
+    drops: null,
+    engages: { hit: 0, reacted: 0, died: 0 },
+    healedEngages: null,
+    stops: null,
+    dropOutput: null,
+    setup: null,
+    supportedEngages: null,
+    kills: { took: 0, of: 0 },
+    frontRank: null,
+    average: null,
+    deaths: [],
+    lowHealth: [],
+    quietPhases: { quiet: 0, of: 0 },
+    rank: null,
+    notes: [],
+    ...extra,
+  }
+}
+const slot = (extra: Partial<SlotBreakdown>): SlotBreakdown => ({
+  key: 'Q',
+  spell: 'SPELL',
+  recastS: 5,
+  uses: [],
+  perMin: 5,
+  idle: [],
+  idleS: 0,
+  held: false,
+  situational: false,
+  peers: null,
+  damage: 1000,
+  healing: 0,
+  overheal: 0,
+  ccS: 0,
+  hits: 10,
+  targets: 3,
+  maxHit: 300,
+  ...extra,
+})
+const peers = (weapons: Record<string, string> = {}): BreakdownPeers => ({
+  playersInFight: 40,
+  weaponOf: (name) => weapons[name] ?? null,
+  weaponLabel: (name) => weapons[name] ?? null,
+  spellLabel: (s) => s,
+})
+const texts = (b: PlayerBreakdown, tone?: string) => b.notes.filter((n) => !tone || n.tone === tone).map((n) => n.text)
+
+describe('a death', () => {
+  it('is a fault only when the defensives could have been pressed', () => {
+    const all = {
+      cc: bd({ dead: [[100, 300]], deaths: [{ t: 100, ready: ['R'], controlled: true, fallS: 6 }] }),
+      burst: bd({ dead: [[120, 300]], deaths: [{ t: 120, ready: ['R'], controlled: false, fallS: 1.2 }] }),
+      slow: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }] }),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.cc, 'bad')).toEqual([])
+    expect(texts(all.cc, 'info').some((x) => x.includes('sob CC'))).toBe(true)
+    expect(texts(all.burst, 'bad')).toEqual([])
+    expect(texts(all.burst, 'info').some((x) => x.includes('rajada'))).toBe(true)
+    expect(texts(all.slow, 'bad')[0]).toContain('caiu de 70% de vida em 8 s')
+  })
+
+  it('among the first of ours, early in the fight, is a positioning question', () => {
+    const all = {
+      first: bd({ dead: [[20, 300]], deaths: [{ t: 20, ready: [] }] }),
+      late: bd({ dead: [[250, 300]], deaths: [{ t: 250, ready: [] }] }),
+      alive: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.first.earlyDeath).toEqual({ at: 20, order: 1 })
+    expect(texts(all.first, 'warn').some((x) => x.includes('primeiro dos nossos'))).toBe(true)
+    expect(all.late.earlyDeath).toBeNull()
+  })
+})
+
+describe('the drop skill', () => {
+  it('is not blamed for its rhythm with a count (held for the call): only in a brawl', () => {
+    const e = slot({ key: 'E', held: true, perMin: 0.5 })
+    const all = {
+      me: bd({ slots: [e] }),
+      other1: bd({ slots: [slot({ key: 'E', held: true, perMin: 2 })] }),
+      other2: bd({ slots: [slot({ key: 'E', held: true, perMin: 2 })] }),
+    }
+    finishBreakdowns(all, peers({ me: 'X', other1: 'X', other2: 'X' }))
+    const rhythm = all.me.notes.find((n) => n.text.includes('usos/min'))
+    expect(rhythm?.topic).toBe('brawl')
+  })
+})
+
+describe('what a caller asks', () => {
+  it('says the numbers are partial when the player was only partly seen', () => {
+    const all = { me: bd({ seenShare: 0.6 }), other: bd() }
+    finishBreakdowns(all, peers())
+    expect(all.me.notes[0]?.text).toContain('Visto em 60% da luta')
+    expect(texts(all.other).some((x) => x.includes('Visto em'))).toBe(false)
+  })
+
+  it('points at a damage dealer mounted or away in the middle of the fight', () => {
+    const all = {
+      me: bd({
+        mounted: [[100, 160]],
+        away: [[200, 260]],
+      }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'warn').some((x) => x.includes('60 s montado'))).toBe(true)
+    expect(texts(all.me, 'warn').some((x) => x.includes('60 s longe da ação'))).toBe(true)
+  })
+
+  it('points at a backline player under far more CC than the same role', () => {
+    const all = {
+      me: bd({ controlled: [[10, 40]] }),
+      a: bd({ controlled: [[10, 15]] }),
+      b: bd({ controlled: [[10, 15]] }),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'warn').some((x) => x.includes('sob CC') && x.includes('posição exposta'))).toBe(true)
+    expect(texts(all.a, 'warn').some((x) => x.includes('posição exposta'))).toBe(false)
+  })
+
+  it('ranks against the same weapon when three or more fought with it', () => {
+    const all = {
+      me: bd({ totals: { ...bd().totals, damage: 60_000 } }),
+      a: bd(),
+      b: bd(),
+      c: bd({ totals: { ...bd().totals, damage: 90_000 } }),
+    }
+    finishBreakdowns(all, peers({ me: 'Arco', a: 'Arco', b: 'Arco', c: 'Prisma' }))
+    expect(all.me.rank).toMatchObject({ place: 1, of: 3, weapon: true })
+    expect(texts(all.me).some((x) => x.includes('1º de 3 com Arco'))).toBe(true)
+    // the only one with its weapon: against the role
+    expect(all.c.rank).toMatchObject({ place: 1, of: 4 })
+    expect(all.c.rank?.weapon).toBeUndefined()
+  })
+})

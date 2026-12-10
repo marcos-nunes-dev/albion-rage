@@ -325,7 +325,54 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m) => `Damage taken per minute: ${ordinal(m[1] as string)} of ${m[2]} tanks (who held the front the most).`,
   ],
   [
-    /^Morreu aos (\d+:\d+) com (.+) prontos?\.$/,
+    /^Foi (o primeiro|o (\d+)º) dos nossos a morrer, aos (\d+:\d+), no começo da luta: (vale rever a posição|comum para quem abre na frente)\.$/,
+    (m) =>
+      `Was the ${m[2] ? ordinal(m[2]) : 'first'} of ours to die, at ${m[3]}, early in the fight: ${m[4] === 'vale rever a posição' ? 'worth reviewing the position' : 'common for who opens at the front'}.`,
+  ],
+  [
+    /^Morreu aos (\d+:\d+) sob CC: (.+) disponíve(?:l|is), mas sem como usar\.$/,
+    (m, tr) => `Died at ${m[1]} under CC: ${(m[2] as string).split(', ').map(tr).join(', ')} ready, but no way to use it.`,
+  ],
+  [
+    /^Morreu aos (\d+:\d+) numa rajada \(de 70% de vida a morto em ([\d,]+) s\): (.+) disponíve(?:l|is), sem tempo de reagir\.$/,
+    (m, tr) =>
+      `Died at ${m[1]} in a burst (from 70% health to dead in ${num(m[2] as string)} s): ${(m[3] as string).split(', ').map(tr).join(', ')} ready, no time to react.`,
+  ],
+  [
+    /^Morreu aos (\d+:\d+) com (.+) disponíve(?:l|is) \(caiu de 70% de vida em ([\d,]+) s\)\.$/,
+    (m, tr) =>
+      `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready (fell from 70% health in ${num(m[3] as string)} s).`,
+  ],
+  [
+    /^Ficou (\d+) s longe da ação durante a luta \(vivo e à vista, sem usar skill, bater, curar ou apanhar\)\.$/,
+    'Spent $1 s away from the action during the fight (alive and in view, no skill, hit, heal or damage taken).',
+  ],
+  [/^Ficou (\d+) s montado durante a luta \(montado não usa skill\)\.$/, 'Spent $1 s mounted during the fight (no skills while mounted).'],
+  [
+    /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curandeiros|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,
+    (m) =>
+      `Spent ${m[1]} s under CC, ${num(m[2] as string)}× the average of the ${m[4] === 'da guild' ? "guild's " : 'allied '}${ROLE_GROUP[m[3] as string]} (${m[5]} s): an exposed position.`,
+  ],
+  [
+    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curandeiros (da guild|aliados): foi muito focado, posição exposta\.$/,
+    (m) =>
+      `Took ${num(m[1] as string)} damage per minute, ${num(m[2] as string)}× the average of the ${m[3] === 'da guild' ? "guild's" : 'allied'} healers: heavily focused, an exposed position.`,
+  ],
+  [
+    /^(\d+)% da cura efetiva dele foi nele mesmo \(apanhou muito, sobrou menos para o grupo\)\.$/,
+    '$1% of their effective healing went on themselves (they took a lot; less was left for the group).',
+  ],
+  [
+    /^(Cura|Dano|CC) por minuto na luta: (\d+)º de (\d+) com (.+)\.$/,
+    (m, tr) =>
+      `${METRIC[m[1] as string]} per minute in the fight: ${ordinal(m[2] as string)} of ${m[3]} with ${m[4] === 'a mesma arma' ? 'the same weapon' : tr(m[4] as string)}.`,
+  ],
+  [
+    /^Visto em (\d+)% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real\.$/,
+    'Seen in $1% of the fight: what they did far from the recorders does not show, so damage, healing and hits may be below the real ones.',
+  ],
+  [
+    /^Morreu aos (\d+:\d+) com (.+) (?:prontos?|disponíve(?:l|is))\.$/,
     (m, tr) => `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready.`,
   ],
   [/^Morreu aos (\d+:\d+) com as defensivas em recarga\.$/, 'Died at $1 with the defensives on cooldown.'],

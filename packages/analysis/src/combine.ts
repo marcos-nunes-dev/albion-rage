@@ -382,6 +382,12 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     return i == null ? [] : [[i, ...r.slice(1)]]
   })
   const uses = (list: number[]) => list.flatMap((u) => place.sec(u) ?? [])
+  // moments of the fight (a mount, a loot) on the combined timeline; out of its kept stretch they go
+  const moments = <T extends { at: number }>(list: T[] | undefined) =>
+    list?.flatMap((m) => {
+      const at = place.sec(m.at)
+      return at == null ? [] : [{ ...m, at }]
+    })
   const slot = (s: SlotBreakdown): SlotBreakdown & { rate: number } => ({
     ...s,
     uses: uses(s.uses),
@@ -397,6 +403,8 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
       unseen: place.spans(x.unseen),
       away: place.spans(x.away),
       mounted: place.spans(x.mounted),
+      mountChanges: moments(x.mountChanges),
+      loot: moments(x.loot),
       controlled: place.spans(x.controlled),
       slots: [],
       autoAttack: { ...x.autoAttack },
@@ -511,6 +519,8 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   }
   b.kills.took += x.kills.took
   b.kills.of += x.kills.of
+  if (x.mountChanges) b.mountChanges = [...(b.mountChanges ?? []), ...(moments(x.mountChanges) ?? [])]
+  if (x.loot) b.loot = [...(b.loot ?? []), ...(moments(x.loot) ?? [])]
   for (const d of x.deaths) {
     const t = place.sec(d.t)
     if (t != null) b.deaths.push({ ...d, t })
