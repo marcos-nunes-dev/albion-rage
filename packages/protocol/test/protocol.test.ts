@@ -1,3 +1,4 @@
+import { createGzip, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   deserialize,
@@ -97,6 +98,25 @@ describe('pcap stream', () => {
   })
 })
 
+describe('gzipped capture journal', () => {
+  it('reads a .pcap.gz like the .pcap, and a gzip cut short up to where it stops', async () => {
+    const pcap = new PcapWriter()
+    for (let i = 0; i < 400; i++) pcap.udp(1_700_000_000_000 + i, Buffer.alloc(200, i % 251))
+    const file = pcap.toBuffer()
+    const plain = [...readAlbionUdp(file)].map((d) => d.ts)
+    expect([...readAlbionUdp(gzipSync(file, { level: 1 }))].map((d) => d.ts)).toEqual(plain)
+    // what a stream flushed now and then leaves when the app dies: all but the unflushed tail
+    const z = createGzip({ level: 1 })
+    const chunks: Buffer[] = []
+    z.on('data', (c: Buffer) => chunks.push(c))
+    z.write(file.subarray(0, 50_000))
+    await new Promise<void>((done) => z.flush(() => done()))
+    const cut = [...readAlbionUdp(Buffer.concat(chunks))].map((d) => d.ts)
+    expect(cut.length).toBe(Math.floor(((50_000 - 24) / (file.length - 24)) * 400))
+    expect(cut).toEqual(plain.slice(0, cut.length))
+  })
+})
+
 describe('ExitLag tunnel', () => {
   // the wrapper as captured on 2026-12-02: kind 9 = data / 10 = ack, direction 1 = server / 2 = client
   const wrap = (kind: number, dir: number, flow: number, seq: number, game?: Buffer) => {
@@ -111,6 +131,16 @@ describe('ExitLag tunnel', () => {
     head.writeUInt16LE(body.length, 1)
     return Buffer.concat([head, body])
   }
+
+  it('forgets the oldest copies past its memory, not the recent ones', () => {
+    const pcap = new PcapWriter()
+    const game = (i: number) => Buffer.from(`game packet ${i}`)
+    for (let i = 0; i < 5000; i++) pcap.udp(1000 + i, wrap(9, 1, 0xab, 1, game(i)), { ports: [29634, 61744] })
+    // packet 0 left the memory (5000 > 4096 since): a copy of it counts again; packet 4999's copy does not
+    pcap.udp(7000, wrap(9, 1, 0xab, 1, game(0)), { ports: [41494, 61745] })
+    pcap.udp(7001, wrap(9, 1, 0xab, 1, game(4999)), { ports: [41494, 61745] })
+    expect([...readAlbionUdp(pcap.toBuffer())].map((d) => d.ts).slice(-2)).toEqual([5999, 7000])
+  })
 
   it('unwraps the game packets, one per pair of relay copies, with their direction; acks are skipped', () => {
     const pcap = new PcapWriter()

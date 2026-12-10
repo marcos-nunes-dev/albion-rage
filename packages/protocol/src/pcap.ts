@@ -3,6 +3,8 @@
 // reassembles IPv4 fragments (large Photon datagrams get fragmented at IP level). Also unwraps the
 // game packets that a ping booster carries in its own tunnel (see unwrapExitLag).
 
+import { gunzipSync, constants as zlibConstants } from 'node:zlib'
+
 export const ALBION_UDP_PORTS: ReadonlySet<number> = new Set([5055, 5056, 5058])
 
 const LINKTYPE = {
@@ -107,19 +109,26 @@ export function unwrapExitLag(b: Buffer): TunnelPacket | null {
   return null
 }
 
+/** How many recent tunnel packets are remembered to drop the second relay's copy. */
+const TUNNEL_RECENT = 4096
+
 /** A tunnel sends each packet over two routes at once: the second copy is dropped. */
 class TunnelDedupe {
   private readonly recent = new Set<string>()
-  private readonly order: string[] = []
+  /** The keys in arrival order, in a ring: the oldest leaves without shifting the whole list per packet. */
+  private readonly order: (string | undefined)[] = new Array(TUNNEL_RECENT)
+  private next = 0
 
   seen(p: TunnelPacket): boolean {
     let h = 0x811c9dc5
     for (const byte of p.payload) h = Math.imul(h ^ byte, 0x01000193)
     const key = `${p.flow}${p.fromServer ? 's' : 'c'}${p.payload.length}:${h >>> 0}`
     if (this.recent.has(key)) return true
+    const oldest = this.order[this.next]
+    if (oldest !== undefined) this.recent.delete(oldest)
+    this.order[this.next] = key
+    this.next = (this.next + 1) % TUNNEL_RECENT
     this.recent.add(key)
-    this.order.push(key)
-    if (this.order.length > 4096) this.recent.delete(this.order.shift() as string)
     return false
   }
 }
@@ -165,10 +174,18 @@ export class PcapStream {
   }
 }
 
+/**
+ * The frames of a pcap or pcapng file, gzipped or not (the app writes its capture journal gzipped:
+ * `captura-*.pcap.gz`). A gzip cut short (the app or the PC stopped mid-write) yields what it holds.
+ */
 export function* readFrames(buf: Buffer): Generator<Frame> {
+  if (isGzip(buf)) buf = gunzipSync(buf, { finishFlush: zlibConstants.Z_SYNC_FLUSH })
   if (buf.length >= 4 && buf.readUInt32LE(0) === 0x0a0d0d0a) yield* readPcapng(buf)
   else yield* readPcap(buf)
 }
+
+/** Gzip's magic bytes. */
+export const isGzip = (buf: Buffer): boolean => buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b
 
 function* readPcap(buf: Buffer): Generator<Frame> {
   if (buf.length < 24) throw new Error('not a pcap/pcapng file')
