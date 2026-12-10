@@ -220,6 +220,7 @@ export const REPORT: Record<string, string> = {
   Cobertura: 'Coverage',
   'Com mortes nossas': 'With our deaths',
   Configuração: 'Setup',
+  'Config.': 'Setup',
   Confirmado: 'Confirmed',
   Contexto: 'Context',
   'Contra-drop': 'Counter-drop',

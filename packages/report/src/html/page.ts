@@ -261,9 +261,13 @@ function tabsNav(c: Ctx, b: BattleSummary, bi: number): string {
   const counts: Record<string, number> = { phases: phasesOf(b).length, players: b.players.length, events: (b.singles ?? []).length }
   const button = (t: ReportTab, i: number) => {
     // a tab named otherwise without a count: the page script swaps the name (data-brawl-label)
-    const name = t.brawlLabel
+    const full = t.brawlLabel
       ? `<span data-label="${esc(L(t.label))}" data-brawl-label="${esc(L(t.brawlLabel))}">${L(t.label)}</span>`
       : L(t.label)
+    // a phone shows the short name, if any (styles.ts .tab-short)
+    const name = t.short
+      ? `<span class="tab-name tab-long">${full}</span><span class="tab-name tab-short">${L(t.short)}</span>`
+      : `<span class="tab-name">${full}</span>`
     const count = t.counted ? ` <span class="tab-count" data-count="${t.id}">${counts[t.id] ?? 0}</span>` : ''
     const modes = t.modes ? ` data-mode-tab="${t.modes.join(' ')}" hidden` : ''
     return `    <button type="button" role="tab" class="tab" aria-selected="${i === 0}" aria-controls="b${bi}-${t.id}"${modes}>${hicon(t.id)}${name}${count}</button>`
