@@ -665,7 +665,8 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-loot-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pb-loot-item b{font-weight:600;color:var(--text)}
 .pb-loot-silver{padding:4px 10px;color:var(--warn)}
-.pb-loot-badge{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;fill:var(--warn);cursor:help}
+.pb-loot-badge{display:inline-grid;place-items:center;vertical-align:-2px;margin-left:4px;fill:var(--warn);cursor:help}
+.pb-trash{display:inline-grid;place-items:center;flex:none;border-radius:4px;background:var(--surface);fill:var(--text-3)}
 .pb-loot-badge.died{fill:var(--text-3);opacity:.55}
 .pb-at-static{cursor:default;color:var(--text-3)}
 @media (max-width:720px){.pb-loot-row{grid-template-columns:auto 1fr}.pb-loot-items{grid-column:1/-1}}

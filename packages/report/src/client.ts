@@ -1734,7 +1734,8 @@ export const CLIENT_JS = String.raw`
   const numCell = (v, text) => '<td class="num" data-v="' + v + '">' + (v ? (text || num(v)) : '—') + '</td>';
   // an "i" with the rules behind a number, shown in the hover box (see the tip box at the end)
   const tip = (text) => '<span class="tip" tabindex="0" role="note" aria-label="' + h(text) + '" data-tip="' + h(text) + '">i</span>';
-  const who = (p, size) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>'
+  // badge: a small mark right after the name (the players' list: who looted)
+  const who = (p, size, badge) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>' + (badge || '')
     + '<span class="sub">' + h(p.weapon || L('arma não vista')) + '</span></span></span>';
 
   // the allies' average in the stretch shown, under the table (not sorted with the rows)
@@ -1789,7 +1790,7 @@ export const CLIENT_JS = String.raw`
       const bd = battle.breakdowns && battle.breakdowns[p.name];
       const lens = mixed && !fixedRole(battle, p.name) ? lensOf(battle, p.name) : null;
       return '<tr data-player="' + h(p.key) + '">'
-        + '<td data-v="' + h(p.name) + '"><span class="who-row">' + who(p, 20) + pbLootBadge(battle, p.name) + breakdownButton(battle, p) + '</span></td>'
+        + '<td data-v="' + h(p.name) + '"><span class="who-row">' + who(p, 20, pbLootBadge(battle, p.name)) + breakdownButton(battle, p) + '</span></td>'
         + '<td class="dim" data-v="' + h(p.role || '') + '">' + h(p.role || '—') + (LENS_TAG[lens] ? ' <span class="lens-tag lens-' + lens + '">' + LENS_TAG[lens] + '</span>' : '') + '</td>'
         + (bd && bd.hitsUnseen
           ? '<td class="num dim has-tip" data-v="' + m.damageToPlayers + '" data-tip="' + L('Usou skills de dano, mas quase nenhum acerto dele chegou à gravação: os alvos estavam longe dela. O dano dele não aparece.') + '">' + L('fora da visão') + '</td>'

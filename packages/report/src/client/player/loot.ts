@@ -32,7 +32,9 @@ export const PLAYER_LOOT_JS = String.raw`
     const owner = battle && battle.players.find((x) => x.name === g.from);
     return L('corpo de {name}', { name: '<b>' + h(g.from) + '</b>' }) + (owner && owner.guild ? ' <span class="dim">' + h(owner.guild) + '</span>' : '');
   };
-  const pbLootItem = (x, size) => '<span class="pb-loot-item" title="' + h(itemName(x.item)) + '">' + img('item', x.item, size) + '<span>' + h(itemName(x.item)) + '</span>'
+  // broken gear (T7_TRASH…) has no picture in the game's renders: its own icon
+  const pbItemIcon = (item, size) => (/_TRASH$/.test(item) ? '<span class="pb-trash" style="width:' + size + 'px;height:' + size + 'px">' + pbSvg(PB_ICONS.trash, Math.round(size * 0.7)) + '</span>' : img('item', item, size));
+  const pbLootItem = (x, size) => '<span class="pb-loot-item" title="' + h(itemName(x.item)) + '">' + pbItemIcon(x.item, size) + '<span>' + h(itemName(x.item)) + '</span>'
     + (x.quantity > 1 ? '<b>×' + x.quantity.toLocaleString(LOCALE) + '</b>' : '') + '</span>';
   const pbSilver = (v) => '<span class="pb-loot-item pb-loot-silver">' + short(v) + ' ' + L('prata') + '</span>';
 
