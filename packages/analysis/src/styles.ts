@@ -7,6 +7,7 @@
 import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
+import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { effectiveHeal, inFamily } from './util'
 import { weaponRole } from './weapon-roles'
@@ -84,9 +85,13 @@ const MIN_SYNCED = 3
 const MAX_NEEDED = 4
 /** …and 80% of the skills landed this close together (or the session's call matched it). */
 const SYNC_SPREAD_M = 12
+/** This many times the needed players dropping together is synced whatever the spread (see where it is used). */
+const CROWD_FACTOR = 2
 /** Damage counted as part of a drop: from just before the burst to a little after it. */
 const DROP_BEFORE_MS = 1000
 const DROP_AFTER_MS = 3000
+/** A drop skill's hits this long after its cast still come from it (areas, channels, damage over time). */
+const E_LINGER_MS = 12_000
 /**
  * With a count, most of the damage lands in the synced drops, and the damage per second inside them is
  * far above the one outside ("contrast"). Calibrated on 9 labelled fights (2026-12): Kite comps 57-89% of
@@ -175,14 +180,14 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const fight = fightWindows(world)
   const inFight = (t: number) => fight.some(([a, b]) => t >= a && t <= b)
   const damageOf = new Map<string, number>()
-  const ourHits: { t: number; ally: string; target: Player; damage: number }[] = []
+  const ourHits: { t: number; ally: string; target: Player; damage: number; spell: string }[] = []
   for (const h of world.hits) {
     if (h.change >= 0 || h.origin === 'reflect') continue
     const c = player(h.causerEntity)
     const t = player(h.targetEntity)
     if (!c || !t || !c.friendly || t.friendly) continue
     damageOf.set(c.name, (damageOf.get(c.name) ?? 0) - h.change)
-    ourHits.push({ t: h.t, ally: c.name, target: t, damage: -h.change })
+    ourHits.push({ t: h.t, ally: c.name, target: t, damage: -h.change, spell: h.spellInfo.name })
   }
 
   // ---- our drops: which ones were synced (several burst players together, tight, or called)
@@ -202,7 +207,11 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     usersPerDrop.push(users.size)
     const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
     const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
-    if ((users.size >= need && tight) || (ev.phase.call && users.size >= MIN_SYNCED)) {
+    // twice the needed players dropping together is a count however wide it landed: a kite's perma and its
+    // ranged drops cover a spread zerg (21-24 m on a real perma comp), and that many of one side firing the
+    // drop skill inside one burst by chance is rare (one in ~50 windows below a big fight's size)
+    const crowd = users.size >= need * CROWD_FACTOR
+    if ((users.size >= need && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) {
       synced.push({ from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS, users })
     } else if (big) {
       // the whole zerg never lands in one spot: the group that dropped together inside the burst
@@ -215,14 +224,47 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     }
   }
   const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
+  // A drop's damage by its cause, not only its seconds: the drop skill (E) a player cast inside a synced drop
+  // keeps hurting after it (a perma's prism, a Rotcaller's or a Longbow's area, burns and bleeds): those hits
+  // are the drop's too. Measured 2026-12-10 on a perma comp: 67% of our damage from E skills, 36% inside the
+  // drops' seconds, read as "no count".
+  const eSkills = new Map<string, string[]>()
+  const eOf = (name: string): string[] => {
+    let list = eSkills.get(name)
+    if (!list) {
+      const p = world.players.get(name)
+      const index = p?.loadout[SLOTS.E] ?? -1
+      list = index > 0 ? [gd.spell(index).name] : gd.weaponESpells(p?.equipment[0]?.base)
+      eSkills.set(name, list)
+    }
+    return list
+  }
+  // each ally's drop-skill casts, in time order, and the synced drops (by index) each one was cast in
+  const eCasts = new Map<string, { t: number; drops: number[] }[]>()
+  for (const name of new Set(ourHits.map((x) => x.ally))) {
+    const skills = eOf(name)
+    if (!skills.length) continue
+    const list = (world.spellsByPlayer.get(name) ?? [])
+      .filter((c) => c.spellInfo != null && skills.some((e) => inFamily(c.spellInfo?.name ?? '', e)))
+      .map((c) => ({ t: c.t, drops: synced.flatMap((d, i) => (c.t >= d.from && c.t <= d.to ? [i] : [])) }))
+    eCasts.set(name, list)
+  }
+  /** The synced drops a hit belongs to: its seconds, or the drop-skill cast it came from. */
+  const dropsOf = (x: (typeof ourHits)[number]): number[] => {
+    const byTime = synced.flatMap((d, i) => (x.t >= d.from && x.t <= d.to ? [i] : []))
+    if (!eOf(x.ally).some((e) => inFamily(x.spell, e))) return byTime
+    const cast = (eCasts.get(x.ally) ?? []).findLast((c) => c.t <= x.t && x.t - c.t <= E_LINGER_MS)
+    return cast?.drops.length ? [...new Set([...byTime, ...cast.drops])] : byTime
+  }
   const dropDamage = new Map<string, number>()
-  for (const x of ourHits) if (inDrop(x.t)) dropDamage.set(x.ally, (dropDamage.get(x.ally) ?? 0) + x.damage)
   // a big fight always has some group dropping: a player's share counts only the drops they were part of
   const ownDropDamage = new Map<string, number>()
-  if (big)
-    for (const x of ourHits)
-      if (synced.some((d) => x.t >= d.from && x.t <= d.to && d.users.has(x.ally)))
-        ownDropDamage.set(x.ally, (ownDropDamage.get(x.ally) ?? 0) + x.damage)
+  for (const x of ourHits) {
+    const drops = dropsOf(x)
+    if (!drops.length) continue
+    dropDamage.set(x.ally, (dropDamage.get(x.ally) ?? 0) + x.damage)
+    if (big && drops.some((i) => synced[i]?.users.has(x.ally))) ownDropDamage.set(x.ally, (ownDropDamage.get(x.ally) ?? 0) + x.damage)
+  }
   // Share of the fighting time the synced drops take: a long brawl has bursts of 4 by chance too, so what
   // tells a count is the damage piling into the drops beyond the time they take (readStyle).
   const fightMs = fight.reduce((n, [a, b]) => n + b - a, 0)
