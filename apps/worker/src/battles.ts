@@ -165,7 +165,7 @@ export interface FightLine {
   deaths: { victim: string; victimGuild?: string; by: string | null; at: string }[]
 }
 
-/** The fight line, stored with the session's link (same fields as the database's battle_fight_line). */
+/** The fight line, stored with the session's link: the only implementation (the database's battle_fight_line returns null since 2026-12-10). */
 export function fightLine(b: BattleReport['battles'][number]): FightLine {
   const range = fightRange(b)
   return {
