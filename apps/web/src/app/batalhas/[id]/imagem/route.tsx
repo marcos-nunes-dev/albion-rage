@@ -326,7 +326,7 @@ function PlayerCard({ p, icon, t, lang }: { p: PlayerReport; icon: string | null
   const tiles: [string, string, string][] = [
     [t('Dano causado'), short(m.damageToPlayers, lang), C.gold],
     [t('Cura'), short(m.healing, lang), C.good],
-    [t('Dano recebido'), short(m.damageTaken, lang), C.text],
+    [t('Dano recebido'), short(m.damageFromOpponents, lang), C.text],
     [t('Abates'), String(m.kills), C.good],
     [t('Mortes'), String(m.deaths), C.bad],
     [t('CC aplicado'), `${Math.round(m.ccTotalSeconds)} s`, C.blue],
@@ -477,7 +477,7 @@ function Brawl({ players, t, lang }: { players: PlayerReport[]; t: T; lang: Lang
     g.n++
     g.dmg += p.metrics.damageToPlayers
     g.heal += p.metrics.healing
-    g.taken += p.metrics.damageTaken
+    g.taken += p.metrics.damageFromOpponents
     guilds.set(key, g)
   }
   const top = [...guilds].sort((a, b) => b[1].n - a[1].n).slice(0, 5)

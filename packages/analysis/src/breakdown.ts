@@ -608,8 +608,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const target = asPlayer(h.targetEntity)
     if (target === p && h.max && h.newHealth != null) health.push({ t: h.t, share: h.newHealth / h.max })
     if (target === p && h.change < 0) {
-      totals.taken += -h.change
-      ;(row(h.t)[4] as number) += -h.change
+      // taken: from the other side's players (their reflect too), as metrics.damageFromOpponents and the
+      // page's "Recebido"; mobs and third parties stay out
+      if (causer && causer.friendly !== p.friendly) {
+        totals.taken += -h.change
+        ;(row(h.t)[4] as number) += -h.change
+      }
       // low health with the potion ready, and no potion right after
       const max = h.max
       if (

@@ -218,8 +218,8 @@ export const CLIENT: Record<string, string> = {
     'Damage on the other side’s players during the fight. Damage on mobs and reflected damage do not count.',
   'Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.':
     'Effective healing: only the missing health, on any ally (self included). What went past full health is overheal.',
-  'Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).':
-    'All the damage the player took in the fight, from any source (players, mobs, reflect).',
+  'Dano que o jogador recebeu de jogadores do outro lado (mobs não contam; o reflexo das armaduras deles conta).':
+    "Damage the player took from the other side's players (mobs not counted; their armors' reflect counts).",
   'Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).':
     'How many times they hit an enemy with a skill that strips resistance (pierce).',
   'Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).':
@@ -323,7 +323,8 @@ export const CLIENT: Record<string, string> = {
   'Na luta': 'In the fight',
   'Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação (12 s). Todos os números desta janela usam só esse tempo.':
     'Only actual fighting time: seconds with 3+ hits between the two sides (pauses of up to 6 s still count), while they were alive, in a recorder’s view and near their own action (12 s). Every number in this window uses only that time.',
-  'Dano recebido por minuto de luta efetiva, de qualquer fonte.': 'Damage taken per minute of actual fighting, from any source.',
+  'Dano recebido do outro lado por minuto de luta efetiva (mobs não contam; o reflexo das armaduras deles conta).':
+    "Damage taken from the other side per minute of actual fighting (mobs not counted; their armors' reflect counts).",
   'Poções bebidas na luta.': 'Potions drunk in the fight.',
   'Sob CC': 'Under CC',
   'sob CC': 'under CC',
@@ -587,8 +588,9 @@ export const CLIENT: Record<string, string> = {
   'Quem bateu nele': 'Who hit them',
   'sem jogador (mobs)': 'no player (mobs)',
   'Quem bateu nele e quanto do dano que ele recebeu veio de cada um.': 'Who hit them, and how much of the damage they took came from each.',
-  'Todo o dano que o inimigo recebeu na luta, visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.':
-    'All the damage the enemy took in the fight, as the recorders saw it. Hover the number to see who hit them and how much came from each.',
+  'Recebido (todas as fontes)': 'Taken (all sources)',
+  'Todo o dano que o inimigo recebeu na luta, de todas as fontes (inclui reflexo, mobs e terceiros), visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.':
+    'All the damage the enemy took in the fight, from every source (reflect, mobs and third parties included), as the recorders saw it. Hover the number to see who hit them and how much came from each.',
   'cura vista ': 'healing seen ',
   'curado de volta': 'healed back',
   'Quase-abates': 'Near kills',
@@ -871,11 +873,11 @@ export const CLIENT: Record<string, string> = {
   '% da cura': '% of healing',
   '% do combate deles': '% of their combat',
   '% dos abates': '% of kills',
-  'A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
-    "The healers' healing divided by all the damage their own side took, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
+  'A cura dos curadores dividida pelo dano que o próprio lado tomou do outro lado, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
+    "The healers' healing divided by the damage their own side took from the other side, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
   'Dano que o lado tomou por min': 'Damage the side took per min',
-  'Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.':
-    'All the damage the side took, per player and per minute in combat: the work the healers had.',
+  'O dano que o lado tomou do outro lado, por jogador e por minuto em combate: o trabalho que os curadores tiveram.':
+    'The damage the side took from the other side, per player and per minute in combat: the work the healers had.',
   'Carga por tanque': 'Load per tank',
   'Participação nos abates': 'Share of the kills',
   'Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.':

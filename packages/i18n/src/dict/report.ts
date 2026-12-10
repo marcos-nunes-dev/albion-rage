@@ -200,6 +200,7 @@ export const REPORT: Record<string, string> = {
   'Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".':
     'Damage the engage dealt to our players, from its start until a few seconds after. Below 1,000 the phase shows as "no impact".',
   'Dano recebido': 'Damage taken',
+  'Dano recebido (do outro lado)': 'Damage taken (from the other side)',
   'Dava para dropar': 'Could have dropped',
   Defesa: 'Defense',
   'Defesa: eles dropam em nós.': 'Defense: they drop on us.',

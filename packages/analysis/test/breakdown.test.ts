@@ -92,6 +92,15 @@ describe('a player over the fight', () => {
     expect((q?.damage ?? 0) + b.autoAttack.damage + b.other.damage).toBe(b.totals.damage)
   })
 
+  // "Recebido" is the other side's damage everywhere (metrics.damageFromOpponents): an ally's hit (friendly
+  // fire, a self-damaging skill) or a mob's does not make the player look focused
+  it("counts as taken only the other side's damage, as the players' table does", () => {
+    const extra = [...events, char(3, 'Mate', 'OURS'), health(30_050, 3, 1, -500, 10), health(30_060, 1, 1, -200, 10)]
+    extra.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+    const b = playerBreakdowns(world(extra), gd, 3000).Rec as PlayerBreakdown
+    expect(b.totals.taken).toBe(181 * 50)
+  })
+
   it('never counts a healing skill as idle while nobody needs healing', () => {
     // same fight, but only Rec hits: our side takes no damage, so the heal sitting ready is fine
     const calm: AlbionEvent[] = [char(1, 'Rec', 'OURS'), char(2, 'Foe', 'THEIRS')]

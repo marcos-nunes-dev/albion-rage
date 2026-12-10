@@ -1179,8 +1179,8 @@ export const CLIENT_JS = String.raw`
   function duelMetrics(role, mode) {
     if (role === 'Cura') return {
       rows: [
-        { kind: 'of', key: 'healing', of: 'damageTaken', label: L('Cura devolvida'), unit: L('% do dano tomado'), tip: L('A cura dos curadores dividida por todo o dano que o próprio lado tomou, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
-        { kind: 'sideRate', key: 'damageTaken', label: L('Dano que o lado tomou por min'), tip: L('Todo o dano que o lado tomou, por jogador e por minuto em combate: o trabalho que os curadores tiveram.'), better: 'none' },
+        { kind: 'of', key: 'healing', of: 'damageFromOpponents', label: L('Cura devolvida'), unit: L('% do dano tomado'), tip: L('A cura dos curadores dividida pelo dano que o próprio lado tomou do outro lado, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.'), better: 'more', fmt: pctOf },
+        { kind: 'sideRate', key: 'damageFromOpponents', label: L('Dano que o lado tomou por min'), tip: L('O dano que o lado tomou do outro lado, por jogador e por minuto em combate: o trabalho que os curadores tiveram.'), better: 'none' },
         { kind: 'rate', key: 'damageFromOpponents', label: L('Dano nos curadores por min'), tip: L('Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.'), better: 'none' },
         { kind: 'overheal', label: 'Overheal', unit: L('% da cura'), tip: L('Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.'), better: 'none', fmt: pctOf },
         DEATHS(L('Mortes por curador')),
@@ -1767,7 +1767,7 @@ export const CLIENT_JS = String.raw`
     const one = (v, digits) => (v ? v.toLocaleString(LOCALE, { maximumFractionDigits: digits == null ? 0 : digits }) : '—');
     const cell = (v, digits) => '<td class="num">' + one(v, digits) + '</td>';
     return ('<tfoot><tr class="avg-row"><td colspan="2">' + L('Média dos ')) + list.length + L(' aliados') + tip(L('Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.')) + '</td>'
-      + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageTaken')))
+      + cell(Math.round(avg('damageToPlayers'))) + cell(Math.round(avg('healing'))) + cell(Math.round(avg('overhealing'))) + cell(Math.round(avg('damageFromOpponents')))
       + cell(avg('ccTotalSeconds'), 1) + cell(avg('ccReceivedSeconds'), 1) + cell(avg('pierceApplications'), 1) + cell(avg('pushesCaused'), 1)
       + cell(avg('kills'), 1) + cell(avg('deaths'), 1) + cell(avg('potions'), 1) + cell(avg('foods'), 1)
       + '<td class="num">' + Math.round(avg('coverage') * 100) + '%</td></tr></tfoot>';
@@ -1819,7 +1819,7 @@ export const CLIENT_JS = String.raw`
           : barCell(m.damageToPlayers, max(ours, 'damageToPlayers'), 'b-dealt'))
         + barCell(m.healing, max(ours, 'healing'), 'b-heal')
         + '<td class="num dim" data-v="' + m.overhealing + '">' + share(m) + '</td>'
-        + barCell(m.damageTaken, max(ours, 'damageTaken'), 'b-taken')
+        + barCell(m.damageFromOpponents || 0, max(ours, 'damageFromOpponents'), 'b-taken')
         + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0)))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
         + '<td class="num ' + (m.coverage < 0.5 ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
@@ -1837,8 +1837,8 @@ export const CLIENT_JS = String.raw`
       role: L('A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop).'),
       damage: L('Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.'),
       healing: L('Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.'),
-      taken: L('Todo o dano que o jogador recebeu na luta, de qualquer fonte (jogadores, mobs, reflexo).'),
-      takenEnemy: L('Todo o dano que o inimigo recebeu na luta, visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.'),
+      taken: L('Dano que o jogador recebeu de jogadores do outro lado (mobs não contam; o reflexo das armaduras deles conta).'),
+      takenEnemy: L('Todo o dano que o inimigo recebeu na luta, de todas as fontes (inclui reflexo, mobs e terceiros), visto pelos gravadores. Passe o mouse no número para ver quem bateu nele e quanto veio de cada um.'),
       pierce: L('Quantas vezes acertou um inimigo com uma skill que tira resistência (pierce).'),
       pulls: L('Inimigos que ele puxou ou empurrou (deslocamento forçado causado por skills dele).'),
       kills: L('Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.'),
@@ -1855,7 +1855,7 @@ export const CLIENT_JS = String.raw`
       + ('<p class="filter-empty" hidden>' + L('Nenhum jogador neste filtro.') + '</p></div></div>')
       + ('<div class="panel players"><div class="panel-head"><h2>' + L('Inimigos ') + '<span class="dim">') + theirs.length + '</span>' + tip(L('Os inimigos costumam ser menos vistos que os aliados: os gravadores estão do nosso lado. Os números deles são o que deu para ver, não o total.')) + ('</h2><p class="hint">' + L('o que cada um fez, visto pelos gravadores · clique no cabeçalho para ordenar (3 cliques: volta ao original)') + '</p></div>')
       + '<div class="table-scroll tall"><table class="grid-table compact sticky-first"><thead><tr>' + th(L('Jogador'), 'text') + th(L('Guilda'), 'text', '', T.guild) + th(L('Dano'), 'num', 'num', T.damage)
-      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido'), 'num', 'num', T.takenEnemy) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
+      + th(L('Cura'), 'num', 'num', T.healing) + th(L('Recebido (todas as fontes)'), 'num', 'num', T.takenEnemy) + th(L('CC causado'), 'num', 'num', L('Segundos de controle aplicados em nós, pela duração nominal das skills.')) + th(L('CC recebido'), 'num', 'num', L('Segundos de controle que nós aplicamos neste jogador, pela duração nominal das skills.')) + th(L('Abates'), 'num', 'num', T.kills) + th(L('Mortes'), 'num', 'num', T.deaths) + '</tr></thead><tbody>' + theirRows + '</tbody></table></div></div>';
   }
 
   // --- one player's page (client/player: its sections, its timeline, its loot)
