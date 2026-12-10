@@ -309,7 +309,10 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
   const synced: { ev: PhaseEvaluation; from: number; to: number; users: Set<string> }[] = []
   for (const ev of attacks) {
     const a = ev.attack as NonNullable<PhaseEvaluation['attack']>
-    const users = new Set(a.sequence.filter((u) => u.player.friendly).map((u) => u.player.name))
+    // the drop players who used their drop skill: a healer's jump or a support's corridor in the same seconds is
+    // no one dropping (2026-12-10: a trade of 3 E read as a synced drop of 6 with two Hallowfalls and two Arcanes)
+    const drops = (p: Player) => roleOf(p) !== 'Cura' && (p.attackRole != null || roleOf(p) !== 'Suporte')
+    const users = new Set(a.sequence.filter((u) => u.player.friendly && drops(u.player)).map((u) => u.player.name))
     usersPerDrop.push(users.size)
     const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }

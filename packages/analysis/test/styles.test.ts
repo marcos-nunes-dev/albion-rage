@@ -1,7 +1,17 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, fightStyles, mergeSegments, type PhaseEvaluation, parseComp, readStyle, syncedSubgroup, type World } from '../src'
+import {
+  buildWorld,
+  fightStyles,
+  mergeSegments,
+  type PhaseEvaluation,
+  parseComp,
+  readDrops,
+  readStyle,
+  syncedSubgroup,
+  type World,
+} from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -156,6 +166,22 @@ describe('fight styles', () => {
     expect(s.detected).toBe('count')
     expect(s.syncedDrops).toBe(4)
     expect(Object.values(s.players).every((p) => p.style === 'count')).toBe(true)
+  })
+
+  it('healers jumping in the same seconds are no one dropping: a burst of 2 dealers is no synced drop', () => {
+    // 2026-12-10: a trade of 3 E read as a synced drop of 6 with two Hallowfalls' jumps in it
+    const ours: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+    ]
+    const healers: [number, string][] = [
+      [3, 'OURS'],
+      [4, 'OURS'],
+    ]
+    const events = [...brawlEvents(ours, 10_000, 90_000, 2000), ...healers.map(([id, g]) => char(id, `A${id}`, g, 8))]
+    const w = world(events)
+    const s = readDrops(w, gd, [drop(w, 20_000, 21_500, ['A1', 'A2', 'A3', 'A4'])])
+    expect(s.synced.length).toBe(0)
   })
 
   it('mixed: one guild drops on a count while the other brawls', () => {
