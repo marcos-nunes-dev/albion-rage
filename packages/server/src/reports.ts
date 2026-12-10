@@ -1,7 +1,7 @@
 // Reports live in storage, gzipped (bucket `reports`, private): reports/sessions/<id>.json.gz and
 // reports/battles/<id>.json.gz, ~8x smaller than as jsonb in the database. Who may read one is decided
 // by the database first (open session, password, deleted); then the worker or the site's server reads
-// the file with the service key. Older reports may still be in the database column (report_stored false).
+// the file with the service key. The old database columns are always empty since 2026-12-02 (kept, unread).
 
 import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
@@ -35,15 +35,4 @@ export async function readReportFile<T>(db: SupabaseClient, kind: ReportKind, id
     throw new Error(`relatório no armazenamento: ${error?.message ?? 'vazio'}`)
   }
   return JSON.parse((await gunzipAsync(Buffer.from(await data.arrayBuffer()))).toString('utf8')) as T
-}
-
-/** The report of a row: its file when stored there, else the database column (older reports). */
-export async function rowReport<T>(
-  db: SupabaseClient,
-  kind: ReportKind,
-  id: string,
-  row: { report?: unknown; report_stored?: boolean | null } | null,
-): Promise<T | null> {
-  if (row?.report_stored) return (await readReportFile<T>(db, kind, id)) ?? (row.report as T | null) ?? null
-  return (row?.report as T | null) ?? null
 }

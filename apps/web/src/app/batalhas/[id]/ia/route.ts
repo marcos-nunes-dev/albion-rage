@@ -7,9 +7,11 @@ import type { GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
+import { must } from '../../../../lib/db'
 import { langVary, reportLang } from '../../../../lib/i18n'
 import { battlePath, slugify, versusOf } from '../../../../lib/links'
-import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
+import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { cachedHtml, keepUnlessFallback, languageOptions, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
@@ -20,13 +22,14 @@ export const runtime = 'nodejs'
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const lang = await reportLang(request)
   const t = translator(lang)
+  const wait = rateLimited(request, 'report')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
-  const { data } = await publicClient()
-    .from('battles')
-    .select('summary, report_at, has_report, report_stored, sides')
-    .eq('id', id)
-    .maybeSingle()
+  const data = must(
+    await publicClient().from('battles').select('summary, report_at, has_report, report_stored, sides').eq('id', id).maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
   const title = versusOf(guilds) ?? t('Batalha')
@@ -37,13 +40,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const lado = sideQuery(sides, side)
   const page = `${await siteOrigin()}${battlePath(id, guilds)}${lado}${lang === 'en' ? `${lado ? '&' : '?'}lang=en` : ''}`
   const doc = await cachedHtml(`ia|${lang}|${id}|${data.report_at}|${side?.key ?? ''}`, async () => {
-    const report = await battleReport(id, side?.key)
-    return report
-      ? renderReportMarkdown(report, {
-          title: side ? t('{title} (visão de {side})', { title, side: side.label }) : title,
-          url: page,
-          ...languageOptions(lang),
-        })
+    const read = await battleReport(id, side?.key, data)
+    return read
+      ? keepUnlessFallback(
+          read,
+          renderReportMarkdown(read.report, {
+            title: side ? t('{title} (visão de {side})', { title, side: side.label }) : title,
+            url: page,
+            ...languageOptions(lang),
+          }),
+        )
       : null
   })
   if (!doc) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)

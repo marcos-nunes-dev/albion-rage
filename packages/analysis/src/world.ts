@@ -7,7 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { firstAt, inFamily, lowerBound, useSpellTree } from './util'
+import { firstAt, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -42,7 +42,12 @@ export interface Player {
   /** Server ticks at which some recorder saw anything about this player (sorted). */
   seen: number[]
   /** Every gear the game sent for them, in time order (item indices per slot; a dead player's all-zero update left out). */
-  gearLog: { t: number; equipment: number[] }[]
+  gearLog: { t: number; equipment: number[]; loadout?: number[] | null }[]
+  /**
+   * A recorder: the stretches its recording covers (server ticks). It sees itself only while recording: a
+   * recording that ended before the fight did says nothing about what its player did after.
+   */
+  recording?: [number, number][]
 }
 
 export type Entity = { kind: 'player'; player: Player } | { kind: 'mob'; mobType: number }
@@ -129,7 +134,14 @@ export interface World {
   gains?: EffectGain[]
   /** What players took from the ground (bodies, mobs), in time order. Recordings from app 0.9.8 on. */
   loots?: Loot[]
+  /** When each player's character came into some recorder's view (NewCharacter), by name, in time order. */
+  appearances?: Map<string, number[]>
 }
+
+/** Who downed a player when no player did it: the victim named as their own killer (a guard's arrows, a bleed). */
+export const NO_PLAYER_KILLER = 'guarda/sangramento'
+/** A mob's knockdown or kill (byName '@MOB_…'). */
+export const MOB_KILLER = 'mob/guarda'
 
 export interface Loot {
   t: number
@@ -260,7 +272,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   // every set of gear each player showed, for the one they fought with (fightingGear)
   const gearSeen = new Map<string, { equipment: number[]; loadout: number[] | null }[]>()
   const setGear = (p: Player, equipment: number[], loadout: number[] | null, remember = true, t: number | null = null) => {
-    if (t != null && equipment.some((i) => i > 0)) p.gearLog.push({ t, equipment })
+    if (t != null && equipment.some((i) => i > 0)) p.gearLog.push({ t, equipment, loadout })
     if (remember && (equipment[0] ?? 0) > 0) {
       const list = gearSeen.get(p.name) ?? []
       list.push({ equipment, loadout })
@@ -322,10 +334,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
 
   const mounts = new Map<string, { t: number; mounted: boolean }[]>()
   const loots: Loot[] = []
+  const appearances = new Map<string, number[]>()
   for (const e of battle.events) {
     switch (e.type) {
       case 'character': {
         const p = player(e.name)
+        const seenAt = appearances.get(e.name)
+        if (seenAt) seenAt.push(e.t)
+        else appearances.set(e.name, [e.t])
         p.guid = e.guid ?? p.guid
         p.guild = e.guild
         p.alliance = e.alliance
@@ -442,9 +458,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         touch(movedEntity, e.t)
         break
       }
-      case 'kill':
-        marks.push({ t: e.t, type: 'kill', victim: resolve(e.victim), victimName: e.victimName, by: resolve(e.killer), byName: '' })
+      case 'kill': {
+        const victim = resolve(e.victim)
+        const killer = killerOf(victim, resolve(e.killer), '', e.victimName)
+        marks.push({ t: e.t, type: 'kill', victim, victimName: e.victimName, ...killer })
         break
+      }
       case 'death':
         // the only place a recorder without Join gets its guild
         for (const [name, guild] of [
@@ -454,18 +473,22 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
           const p = name ? players.get(name) : undefined
           if (p && !p.guild && guild) p.guild = guild
         }
-        marks.push({
-          t: e.t,
-          type: 'death',
-          victim: resolve(e.victim),
-          victimName: e.victimName,
-          by: resolve(e.killer),
-          byName: e.killerName,
-        })
+        {
+          const victim = resolve(e.victim)
+          marks.push({
+            t: e.t,
+            type: 'death',
+            victim,
+            victimName: e.victimName,
+            ...killerOf(victim, resolve(e.killer), e.killerName, e.victimName),
+          })
+        }
         break
-      case 'knockdown':
-        marks.push({ t: e.t, type: 'knockdown', victim: resolve(e.victim), victimName: '', by: resolve(e.by), byName: e.byName })
+      case 'knockdown': {
+        const victim = resolve(e.victim)
+        marks.push({ t: e.t, type: 'knockdown', victim, victimName: '', ...killerOf(victim, resolve(e.by), e.byName, '') })
         break
+      }
       default:
         break
     }
@@ -569,7 +592,57 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
-  return { battle, players, hits, casts, pushes, marks, positions, mounts, spellsByPlayer, cooldownUpdates, boosts, squad, gains, loots }
+  // what each recorder recorded: a recording that stopped (closed app, a crash) sees nothing of its player after
+  const recordedAt = battle.recorders.map(() => [] as number[])
+  for (const e of battle.events) for (const r of e.seenBy) recordedAt[r]?.push(e.t)
+  for (const [r, list] of battle.own) for (const e of list) recordedAt[r]?.push(e.t)
+  battle.recorders.forEach((r, i) => {
+    const p = players.get(r.name)
+    const times = recordedAt[i] as number[]
+    if (!p || !times.length) return
+    times.sort((a, b) => a - b)
+    const spans: [number, number][] = []
+    for (const t of times) {
+      const last = spans.at(-1)
+      if (last && t - last[1] <= RECORDING_GAP_MS) last[1] = t
+      else spans.push([t, t])
+    }
+    p.recording = [...(p.recording ?? []), ...spans].sort((a, b) => a[0] - b[0])
+  })
+
+  return {
+    battle,
+    players,
+    hits,
+    casts,
+    pushes,
+    marks,
+    positions,
+    mounts,
+    spellsByPlayer,
+    cooldownUpdates,
+    boosts,
+    squad,
+    gains,
+    loots,
+    appearances,
+  }
+}
+
+/** A recording with no event at all for this long had stopped (a busy fight sends several per second). */
+const RECORDING_GAP_MS = 30_000
+
+/**
+ * Who downed a player, as a mark keeps it. The game names the victim as their own killer when no player did
+ * it (a castle guard's arrows, a bleed after a mob's knockdown): never blamed on the victim. A mob's text tag
+ * (@MOB_…) is a mob, not a name.
+ */
+function killerOf(victim: Entity | null, by: Entity | null, byName: string, victimName: string): Pick<Mark, 'by' | 'byName'> {
+  const self =
+    (by?.kind === 'player' && victim?.kind === 'player' && by.player === victim.player) || (byName !== '' && byName === victimName)
+  if (self) return { by: null, byName: NO_PLAYER_KILLER }
+  if (byName.startsWith('@')) return { by: by?.kind === 'player' ? null : by, byName: MOB_KILLER }
+  return { by, byName }
 }
 
 function matchRole<R extends Role>(roles: R[], p: Player, skills: Set<string>): R | null {
@@ -681,26 +754,58 @@ function healedSide(p: Player, hits: Hit[]): Player | null {
   return [...bySide.values()].sort((a, b) => b.amount - a.amount)[0]?.player ?? null
 }
 
+/** The spells that count as a player's drop skill for a role (dropSpells). */
+export interface DropSpells {
+  indices: Set<number>
+  /** Names a spell of the skill starts with: the role's (comp) ones, then the player's own skills. */
+  prefixes: string[]
+  /**
+   * The player's own skills only (loadout slots, else the weapon's E), never the comp's generic names: the
+   * skill to name when they did not drop (a comp's SHAPESHIFT is no name for an Arcane Staff's Arcane Orb).
+   */
+  names: string[]
+  any: boolean
+}
+
 /** Spell indices that count as this player's drop skill for a role. */
-export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): { indices: Set<number>; prefixes: string[]; any: boolean } {
+export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): DropSpells {
   const indices = new Set<number>()
   for (const slot of role.drop.slots) {
     const spell = p.loadout[SLOTS[slot]]
     if (spell != null && spell > 0) indices.add(spell)
   }
   // Effects are reported under child spells (FROST_ULTIMATE -> FROST_ULTIMATE_EFFECT): match by name too.
-  const prefixes = [...role.drop.spells, ...[...indices].map((i) => gd.spell(i).name)]
+  const names = [...indices].map((i) => gd.spell(i).name)
   // No loadout seen (e.g. the recorder itself): fall back to the weapon's E from items.xml.
-  if (!indices.size && role.drop.slots.includes('E')) prefixes.push(...gd.weaponESpells(p.equipment[0]?.base))
-  return { indices, prefixes, any: role.drop.any }
+  if (!indices.size && role.drop.slots.includes('E')) names.push(...gd.weaponESpells(p.equipment[0]?.base))
+  const prefixes = [...role.drop.spells, ...names]
+  return { indices, prefixes, names, any: role.drop.any }
 }
 
-export function isDropSpell(spell: Spell, drop: ReturnType<typeof dropSpells>): boolean {
+export function isDropSpell(spell: Spell, drop: DropSpells): boolean {
   if (spell.index <= 0) return false
   if (drop.any || drop.indices.has(spell.index)) return true
   const name = spell.name
   for (const prefix of drop.prefixes) if (inFamily(name, prefix)) return true
   return false
+}
+
+/**
+ * A cast that is the player's use of their drop skill: the skill in the slot, a cast named after it (its
+ * stages and effects: MACE_CRYSTAL_FRAGMENT_STORM_MULTI2, DIVINE_JUMP_EFFECT), a skill the role names (a
+ * transform, never the free return to human form), or a free step that only this skill sets off. Not a
+ * skill with a cooldown of its own (the bow's W Burning Arrows sets off its E's damage in the game's tree:
+ * another skill) nor a stack or buff many skills set off (Heroic Charge, which every sword's Q leaves):
+ * those were judged as the E (isDropSpell follows the tree for the E's damage, which is right for hits).
+ */
+export function isOwnDropCast(spell: Spell, drop: DropSpells, gd: Pick<GameData, 'spellParents'>): boolean {
+  if (spell.index <= 0) return false
+  if (drop.any || drop.indices.has(spell.index)) return true
+  const name = spell.name
+  if (drop.names.some((n) => namedAfter(name, n))) return true
+  for (const prefix of drop.prefixes) if (name === prefix || (spell.recast > 0 && namedAfter(name, prefix))) return true
+  if (spell.recast > 0 || gd.spellParents(name).length > 1) return false
+  return drop.prefixes.some((prefix) => inFamily(name, prefix))
 }
 
 /** A cast within this long after its parent is the parent's follow-up (its effect), not a new use. */
@@ -724,12 +829,83 @@ export function parentCasts(casts: Cast[]): Map<Cast, Cast> {
   return parents
 }
 
-/** True when some recorder saw the player within `windowMs` of t. A recorder always sees itself. */
+/**
+ * True when some recorder saw the player within `windowMs` of t. A recorder sees itself while recording
+ * (after its recording stopped, only what other recorders saw of it counts).
+ */
 export function covered(p: Player, t: number, windowMs: number): boolean {
-  if (p.recorder != null) return true
+  if (p.recorder != null && (!p.recording || p.recording.some(([from, to]) => t >= from - windowMs && t <= to + windowMs))) return true
   const seen = p.seen
   const lo = lowerBound(seen, t - windowMs, (x) => x)
   return lo < seen.length && (seen[lo] as number) <= t + windowMs
+}
+
+/** A cast this long after a death is the player back (respawned), not one of theirs still landing. */
+export const BACK_AFTER_DEATH_MS = 5000
+
+/**
+ * When a player who died at `deathT` was back in the fight: their character seen again (respawned, or into a
+ * recorder's view with a new object) or a skill of theirs. Null: never seen back.
+ */
+export function backAfterDeath(world: World, p: Player, deathT: number): number | null {
+  const appeared = world.appearances?.get(p.name) ?? []
+  const again = appeared[lowerBound(appeared, deathT + 1, (x) => x)] ?? null
+  const casts = world.spellsByPlayer.get(p.name) ?? []
+  const cast = casts[firstAt(casts, deathT + BACK_AFTER_DEATH_MS)]?.t ?? null
+  return again == null ? cast : cast == null ? again : Math.min(again, cast)
+}
+
+/** The death the player had not come back from at t (its time), null when alive at t. */
+export function deadAt(world: World, p: Player, t: number): number | null {
+  let death: number | null = null
+  for (const m of world.marks) {
+    if (m.t > t) break
+    if (m.type === 'knockdown') continue
+    if ((m.victim?.kind === 'player' && m.victim.player.name === p.name) || m.victimName === p.name) death = m.t
+  }
+  if (death == null) return null
+  const back = backAfterDeath(world, p, death)
+  return back != null && back <= t ? null : death
+}
+
+/** On a mount at t: the last mount change seen before t put them on it (riding in, not fighting yet). */
+export function mountedAt(world: World, name: string, t: number): boolean {
+  const list = world.mounts.get(name)
+  if (!list?.length) return false
+  const i = firstAt(list, t + 1) - 1
+  const last = list[i]
+  if (i < 0 || !last?.mounted) return false
+  // a skill cast since then is off the mount (a dismount the recorders missed): riding no more
+  const casts = world.spellsByPlayer.get(name) ?? []
+  for (let j = firstAt(casts, last.t + 1); j < casts.length && (casts[j] as Cast).t <= t; j++) {
+    const spell = (casts[j] as Cast).spellInfo?.name
+    if (spell && !/MOUNT/.test(spell)) return false
+  }
+  return true
+}
+
+/**
+ * The player as they were armed at t: a weapon swapped in the middle of the fight (Oathkeepers to an Occult
+ * Staff) changes the job they can be asked for. The same player when the main hand at t is the one they
+ * fought with (or unknown); else a copy with the gear (and loadout, when the game sent it) worn at t and the
+ * comp's roles for it. Compare it by name, never by reference.
+ */
+export function armedAt(p: Player, t: number, comp: Comp, gd: GameData): Player {
+  const log = p.gearLog
+  if (!log.length) return p
+  const gear = log[Math.max(0, firstAt(log, t + 1) - 1)] as Player['gearLog'][number]
+  const weapon = gear.equipment[0] ?? 0
+  if (weapon <= 0 || gd.item(weapon)?.base === p.equipment[0]?.base) return p
+  const view: Player = {
+    ...p,
+    equipment: gear.equipment.map((x) => (x > 0 ? gd.item(x) : null)),
+    loadout: gear.loadout?.some((x) => x > 0) ? gear.loadout : [],
+  }
+  const skills = new Set(view.loadout.filter((x) => x > 0).map((x) => gd.spell(x).name))
+  view.attackRole = p.friendly ? matchRole(comp.attack.roles, view, skills) : null
+  view.defenseRoles = p.friendly ? comp.defense.roles.filter((r) => matches(r, view, skills)) : []
+  view.defenseRole = view.defenseRoles[0] ?? null
+  return view
 }
 
 /** Recorder position closest in time to t (within 1.5 s), if the player has the app. */

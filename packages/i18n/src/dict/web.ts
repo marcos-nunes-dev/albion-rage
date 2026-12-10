@@ -109,6 +109,7 @@ export const WEB: Record<string, string> = {
   'Relatório de {n} lutas': 'Report of {n} fights',
   'Relatório de várias lutas': 'Report of several fights',
   '{n} lutas juntas': '{n} fights together',
+  '{n} lutas juntas, do lado de {guild}': "{n} fights together, from {guild}'s side",
   'O servidor ainda está juntando as gravações destas lutas. Esta tela se atualiza sozinha.':
     "The server is still putting these fights' recordings together. This screen refreshes on its own.",
   '{n} lutas lidas juntas, do lado de {guild}.': "{n} fights read together, from {guild}'s side.",
@@ -129,6 +130,8 @@ export const WEB: Record<string, string> = {
   'Na lista de batalhas, toque em "Juntar lutas" e escolha de 2 a {n} lutas.':
     'On the battle list, tap "Combine fights" and pick 2 to {n} fights.',
   'Nenhuma batalha nesta seleção': 'No battle in this selection',
+  'Muitos pedidos seguidos: tente de novo em {n} s.': 'Too many requests in a row: try again in {n} s.',
+  'Muitos relatórios sendo montados agora: tente de novo em {n} s.': 'Too many reports being put together right now: try again in {n} s.',
   'No máximo {n} lutas': '{n} fights at most',
   'Selecionar esta luta': 'Select this fight',
   'Selecionar o dia': 'Select the day',
@@ -243,8 +246,12 @@ export const WEB: Record<string, string> = {
   Suporte: 'Support',
   'Relatórios de lutas (ZvZ) do Albion Online, feitos a partir das gravações dos próprios jogadores: quem estava, dano, cura, CC, abates e mortes de cada um, cada drop e defesa com o que cada jogador fez, cada morte com o que aconteceu antes.':
     "Albion Online fight (ZvZ) reports, built from the players' own recordings: who was there, each one's damage, healing, CC, kills and deaths, every drop and defense with what each player did, every death with what happened before it.",
-  'Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url} (o mesmo endereço da batalha no site, com {suffix} no fim). Ele explica como ler cada número. "Nós" é o lado que gravou a luta.':
-    'Every battle has its full report in Markdown, made for AIs, at {url} (the battle\'s address on the site, with {suffix} at the end). It explains how to read every number. "We" is the side that recorded the fight.',
+  'Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url} (o mesmo endereço da batalha no site, com {suffix} no fim). Ele explica como ler cada número.':
+    "Every battle has its full report in Markdown, made for AIs, at {url} (the battle's address on the site, with {suffix} at the end). It explains how to read every number.",
+  '"Nós" é o lado cuja leitura o relatório mostra. Quando os dois lados gravaram, cada um tem a sua, escolhida com {lado} no endereço; sem ele, a do lado com mais gente gravando.':
+    '"We" is the side whose reading the report shows. When both sides recorded, each has its own, picked with {lado} in the address; without it, the side with the most people recording.',
+  'Várias lutas lidas juntas, do mesmo lado, num documento só: {url}, com até {n} ids separados por vírgula; {lado} ou {guilda} escolhe o lado.':
+    'Several fights read together, from the same side, in one document: {url}, with up to {n} ids separated by commas; {lado} or {guilda} picks the side.',
   'Batalha das {when}': 'Battle at {when}',
   'Instale o Albion Rage': 'Install Albion Rage',
   'Se o Windows disser "aplicativo não reconhecido": Mais informações → Executar assim mesmo (veja abaixo por quê).':
@@ -385,7 +392,7 @@ export const WEB: Record<string, string> = {
     'The server analyzes the fight right after it is sent. Refresh in a moment.',
   'Este relatório foi enviado com senha por uma versão antiga do app. Quem gravou recebeu a senha do caller.':
     'This report was sent with a password by an older version of the app. Those who recorded got the password from the caller.',
-  'Luta enviada por {name}': 'Fight sent by {name}',
+  'Luta enviada': 'Sent fight',
   'Analisando a luta: esta página se atualiza sozinha e abre a batalha quando ela estiver pronta.':
     'Analyzing the fight: this page refreshes by itself and opens the battle when it is ready.',
   'Não deu uma luta de verdade para o site: os dois lados lutando (4+ jogadores de cada) e mortes.':

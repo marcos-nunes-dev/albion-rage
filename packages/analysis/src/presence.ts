@@ -3,7 +3,7 @@
 // which the player was ALIVE and some recorder saw them. A dead player is not "unseen", and a recorder sees
 // itself whole only when it sent its whole recording (a light copy has none of the others' events about it).
 
-import type { Player, World } from './world'
+import { backAfterDeath, type Player, type World } from './world'
 
 /** A stretch of time (ms on the battle clock, or seconds on a report's). */
 export type Span = [number, number]
@@ -91,20 +91,28 @@ function indexOf(world: World) {
   return index
 }
 
-/** When the player was dead: from each death until they acted again (at least DEAD_MIN_MS), or the battle's end. */
+/**
+ * When the player was dead: from each death until they acted again (at least DEAD_MIN_MS later) or their
+ * character was seen again (world.ts backAfterDeath: respawned, back in view), else the battle's end.
+ */
 export function deadSpans(world: World, p: Player): Span[] {
   const { actions, deaths } = indexOf(world)
   const mine = actions.get(p) ?? []
-  return (deaths.get(p) ?? []).map((t): Span => [t, mine.find((x) => x > t + DEAD_MIN_MS) ?? world.battle.end])
+  const end = world.battle.end
+  return (deaths.get(p) ?? []).map(
+    (t): Span => [t, Math.min(mine.find((x) => x > t + DEAD_MIN_MS) ?? end, backAfterDeath(world, p, t) ?? end)],
+  )
 }
 
-/** The parts of `within` in which some recorder saw the player: each sighting ± the coverage window. */
+/**
+ * The parts of `within` in which some recorder saw the player: each sighting ± the coverage window. A recorder
+ * that sent its whole recording sees itself while recording (world.ts covered: after it stopped, only what
+ * the others saw of it); a light copy sees nothing of itself.
+ */
 export function sightSpans(world: World, p: Player, within: Span[], coverageMs: number): Span[] {
-  if (sendsWhole(world, p)) return merge(within)
-  return intersect(
-    within,
-    p.seen.map((t): Span => [t - coverageMs, t + coverageMs]),
-  )
+  if (sendsWhole(world, p) && !p.recording) return merge(within)
+  const own = sendsWhole(world, p) ? (p.recording ?? []).map(([a, b]): Span => [a - coverageMs, b + coverageMs]) : []
+  return intersect(within, [...own, ...p.seen.map((t): Span => [t - coverageMs, t + coverageMs])])
 }
 
 /**

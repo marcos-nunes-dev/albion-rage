@@ -21,6 +21,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
+import { ccHolds } from './metrics'
 import {
   deadSpans,
   intersect,
@@ -34,7 +35,7 @@ import {
   subtract,
   total,
 } from './presence'
-import { effectiveHeal, inFamily, isHealthPotion, overhealShare } from './util'
+import { consumableUse, effectiveHeal, inFamily, isHealthPotion, overhealShare } from './util'
 import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
@@ -727,17 +728,18 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       }
     }
   }
+  const ccHold = ccHolds(gd)
   for (const c of own.castsBy.get(p) ?? []) {
     if (c.kind !== 'hit' || !c.spellInfo) continue
     const target = asPlayer(c.targetEntity)
     if (!target || target.friendly === p.friendly) continue
-    const cc = gd.spellEffects(c.spellInfo.name).cc.reduce((n, [, seconds]) => n + seconds, 0)
+    const cc = ccHold(c, p)?.seconds ?? 0
     if (!cc) continue
     totals.ccS += cc
     const s = slotOf(c.spellInfo.name)
     if (s) s.ccS += cc
   }
-  totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo?.name.startsWith('POTION_')).length
+  totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo && consumableUse(c.spellInfo.name) === 'potion').length
 
   // ---- mounted during the fight
   const mounted: Span[] = []
@@ -890,7 +892,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // a drop or engage while alive and in sight: did the player do anything in it?
     const { start: a, end: b } = ev.phase
     const mid = (a + b) / 2
-    if (inside(alive, mid) && (p.recorder != null || covered(p, mid, ctx.coverageMs))) {
+    if (inside(alive, mid) && covered(p, mid, ctx.coverageMs)) {
       quietPhases.of++
       if (!actions.some((t) => t >= a - 3000 && t <= b + 3000)) quietPhases.quiet++
     }

@@ -1,6 +1,6 @@
 {
   "_doc": [
-    "ZvZ genérica: a única comp do app (desde 2026-12-04 ninguém monta comp). Toda arma do jogo tem uma função de ataque, menos cura e suporte (sem drop: não são julgados no drop) + os principais itens defensivos.",
+    "ZvZ genérica: a única comp do app (desde 2026-12-04 ninguém monta comp). Toda arma do jogo tem uma função de ataque, menos cura e suporte sem E de drop (não são julgados no drop) + os principais itens defensivos. Suportes cujo E entra no drop (Cajado Arcano e Grande Arcano, Runaterra, Chamador das Sombras, Lifecurse, Íncubo, Pingente de Gelo) fazem função dupla: quando usam o E no drop ele conta (tempo, mira, âncora), mas nunca são cobrados por não usar; quem limpou ou protegeu aliados no drop aparece como suporte.",
     "Pierce = E que reduz resistência (Damnation -18%, Chamador das Sombras -30%, Talhadora até -20%, Espírito-caçador -12%, Monarca -18%, Besta -15%) ou vida máxima (Quebra-reinos -15%, Íncubo -20%, Martelo Tumular -10%), ou que purga/bloqueia escudo (Lifecurse). Valores do spells.xml.",
     "CC = stun/puxão/silêncio/derrubada/empurrão na E. Burst = AoE melee/mágico. Ranged = arcos/bestas/cajados de drop à distância. Dano = o resto que bate (E de alvo único ou de mobilidade). Perma = o Prisma.",
     "Âncora: o primeiro acerto de CC abre o drop (clap). Drop sem nenhum CC que a Perma fecha (caiu depois de todas as outras funções) é kite: julgado contra a Perma (kiteAnchor), tudo antes dela.",

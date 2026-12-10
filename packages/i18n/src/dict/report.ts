@@ -211,6 +211,9 @@ export const REPORT: Record<string, string> = {
     'Enemy defenses (shields, immunities, area cleanses) around our drop. Burned before: used before the drop landed, so the bait worked. Up in the drop: it was up when the drop landed and held part of it.',
   Derrubada: 'Knockdown',
   Derrubado: 'Knocked down',
+  'Montado (chegando)': 'Mounted (riding in)',
+  'Fez suporte': 'Supported',
+  'Acerto não visto': 'Hit not seen',
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

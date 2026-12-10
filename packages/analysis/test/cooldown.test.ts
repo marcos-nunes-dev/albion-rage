@@ -9,7 +9,7 @@ const spell = (index: number): Spell => ({
   recast: index === E ? 30 : 0,
   category: '',
 })
-const gd = { spell, weaponESpells: () => [] } as unknown as GameData
+const gd = { spell, weaponESpells: () => [], spellIndex: () => -1, spellParents: () => [] } as unknown as GameData
 const role = { drop: { slots: ['E' as const], spells: [], any: false } }
 
 function setup(recorder: boolean, updates: { t: number; slot: number; end: number }[] = [], boosts: CooldownBoost[] = []) {

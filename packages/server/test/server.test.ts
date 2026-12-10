@@ -156,6 +156,10 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     await admin.from('reports').upsert({ session_id: id, report: { ok: 1 }, generated_at: new Date().toISOString() })
     expect((await anon.from('reports').select('report').eq('session_id', id).single()).data?.report).toEqual({ ok: 1 })
     expect((await anon.from('sessions').select('comp_config').eq('id', id)).error).not.toBeNull()
+    // who sent it is never readable: the site reads the session through session_public
+    expect((await anon.from('sessions').select('opener_character').eq('id', id)).error).not.toBeNull()
+    expect((await anon.from('sessions').select('caller, opened_at').eq('id', id)).error).not.toBeNull()
+    expect((await anon.rpc('session_public', { p_id: id }).single()).data).toEqual({ opened_at: expect.any(String), protected: false })
     expect((await anon.from('session_codes').select('*')).data).toEqual([])
     expect(await fetchVersion(anon)).toMatchObject({ latest: expect.any(String) })
   })

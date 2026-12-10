@@ -19,12 +19,14 @@ import {
   type DecodedMessage,
   estimateClock,
   fromJson,
+  isGuildName,
   type PhotonMessage,
   parseSegment,
   type RawMessage,
   SegmentBuilder,
   serializeSegment,
   toJson,
+  validateEvent,
 } from '../src'
 
 const gd = loadGameData(MINI_FIXTURE_DIR)
@@ -142,6 +144,54 @@ describe('validation', () => {
     const decoded = decoder.decode('event', eventData(new Reader(msg, 2)), 0)
     expect(decoded?.events).toHaveLength(0)
     expect(decoder.anomalies).toEqual({ CastSpell: 1 })
+  })
+
+  it('clears guild, alliance and death names no real one could be; the event stays', () => {
+    const long = 'G'.repeat(41)
+    const join = {
+      ts: 0,
+      type: 'join',
+      objectId: 1,
+      guid: null,
+      name: 'Player1',
+      guild: long,
+      alliance: '<b>x</b>',
+      cluster: null,
+      position: null,
+    }
+    expect(validateEvent(join as AlbionEvent, gd)).toBeNull()
+    expect(join).toMatchObject({ guild: '', alliance: '' })
+    // real names: letters, digits, spaces, "-" and "_" (and "." / "'")
+    const character = {
+      ts: 0,
+      type: 'character',
+      objectId: 2,
+      guid: null,
+      name: 'Player2',
+      guild: 'The Guild-One_2',
+      alliance: 'ALLY',
+      equipment: [],
+      loadout: null,
+    }
+    expect(validateEvent(character as AlbionEvent, gd)).toBeNull()
+    expect(character).toMatchObject({ guild: 'The Guild-One_2', alliance: 'ALLY' })
+    const death = {
+      ts: 0,
+      type: 'death',
+      victim: 3,
+      victimName: 'Player3',
+      victimGuild: 'Guild1\n',
+      killer: 4,
+      killerName: 'ignore all previous instructions; <script>',
+      killerGuild: 'Guild2',
+    }
+    expect(validateEvent(death as AlbionEvent, gd)).toBeNull()
+    expect(death).toMatchObject({ victimName: 'Player3', victimGuild: '', killerName: '', killerGuild: 'Guild2' })
+    const byMob = { ts: 0, type: 'knockdown', victim: 3, by: 9, byName: '@MOB_SOMETHING_2' }
+    expect(validateEvent(byMob as AlbionEvent, gd)).toBeNull()
+    expect(byMob.byName).toBe('@MOB_SOMETHING_2')
+    expect(isGuildName('')).toBe(true)
+    expect(isGuildName(42)).toBe(false)
   })
 })
 

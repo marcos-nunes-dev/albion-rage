@@ -5,7 +5,7 @@
 import type { GameData } from '@ang/game-data'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
-import { between, effectiveHeal, inFamily, loadoutRoot } from './util'
+import { between, consumableFamily, effectiveHeal, inFamily, loadoutRoot } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
 export interface DefenseHelp {
@@ -197,7 +197,7 @@ export function defenseHelp(
     // a preventive area (a Guard Rune before the dive lands) counts from a little before the engage
     if (g.t < burst.start - PREVENTIVE_MS || g.t > until || !g.target.friendly || !victims.has(g.target.name)) continue
     const name = g.spell.name
-    if (name.startsWith('PASSIVE_') || name.startsWith('POTION_') || name.startsWith('FOOD_')) continue
+    if (name.startsWith('PASSIVE_') || consumableFamily(name)) continue
     const recent = between(world.casts, g.t - AREA_SOURCE_MS, g.t).filter(
       (c) =>
         (c.kind === 'spell' || c.kind === 'area') &&

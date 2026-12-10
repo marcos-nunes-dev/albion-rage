@@ -7,7 +7,7 @@
 // guilds (no last-10 limit): an official battle at that time with the same players confirms it.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { battleFights } from './battles'
+import { battleFights, type FightLine } from './battles'
 
 const HOSTS = {
   americas: 'gameinfo.albiononline.com',
@@ -20,8 +20,15 @@ type Region = keyof typeof HOSTS
 const SAME_DEATH_MS = 4 * 60_000
 /** Deaths looked up per attempt (each costs 1-4 requests). */
 const DEATHS_PER_TRY = 8
-/** Confirmed deaths for a battle to count as verified (fewer when the recording saw fewer). */
+/** Recorded dead an official battle must have among its players to be this fight (fewer when fewer died). */
 const MIN_CONFIRMED = 2
+/**
+ * Share of the looked-up deaths the killboard must confirm for the battle to count as verified: a couple
+ * of real deaths among made-up ones is not a confirmation.
+ */
+export const CONFIRMED_SHARE = 0.75
+/** The recordings may count this many times the official battles' kills (deaths just outside them). */
+export const DEATHS_OVER_OFFICIAL = 1.25
 /** Official fame (all official battles of the fight together) for a fight to stay listed. */
 export const MIN_FAME = 300_000
 /** Official kills for a fight to stay listed. */
@@ -76,8 +83,8 @@ export interface Verification {
 const parseTime = (t: string) => Date.parse(t.replace(/(\.\d{3})\d*/, '$1'))
 const same = (a: string, b: string | null | undefined) => b != null && a.toLowerCase() === b.toLowerCase()
 
-/** The API limits request rates (429): one request at a time, this far apart. */
-const GAP_MS = 350
+/** The API limits request rates (429): one request at a time, this far apart (tests set 0). */
+export const pacing = { gapMs: 350 }
 let nextSlot = 0
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -88,7 +95,7 @@ class KillboardDown extends Error {}
 async function api<T>(region: Region, path: string): Promise<T | null> {
   for (let i = 0; i < 4; i++) {
     const wait = nextSlot - Date.now()
-    nextSlot = Math.max(Date.now(), nextSlot) + GAP_MS
+    nextSlot = Math.max(Date.now(), nextSlot) + pacing.gapMs
     if (wait > 0) await sleep(wait)
     try {
       const res = await fetch(`https://${HOSTS[region]}/api/gameinfo${path}`, { signal: AbortSignal.timeout(20_000) })
@@ -165,6 +172,8 @@ export interface RecordedDeath {
   guild?: string
   by: string | null
   at: string
+  /** The accounts whose recordings saw it: the sample takes deaths of every account in turn. */
+  accounts?: string[]
 }
 
 /** What the recordings say about a fight: where, when, who died, who was there. */
@@ -175,7 +184,7 @@ export interface RecordedFight {
   deaths: RecordedDeath[]
   /** Every player seen (lower case). */
   names: Set<string>
-  /** Guilds by players seen, the largest first. */
+  /** Guilds whose official battles may confirm it, the largest first: the default side's when it is known. */
   guilds: string[]
 }
 
@@ -217,10 +226,30 @@ function empty(checked: number): Verification {
   }
 }
 
+/** Confirmed deaths needed out of a sample of `n`. */
+export const confirmedNeeded = (n: number) => Math.ceil(n * CONFIRMED_SHARE)
+
+/**
+ * The verdict on what the killboard returned: official battles found; enough of the sample confirmed, or
+ * official battles of the fight's guilds that are this fight (the deaths may have rolled off the players'
+ * last-10 lists); and no more recorded deaths than those battles had kills (DEATHS_OVER_OFFICIAL of
+ * slack). A fight padded with deaths the game never had is not confirmed by its real part.
+ */
+export function judge(v: { sample: number; confirmed: number; byGuild: number; battles: number; kills: number; deaths: number }): {
+  verified: boolean
+  reason: string | null
+} {
+  if (!v.battles) return { verified: false, reason: 'ainda não apareceu no killboard' }
+  if (v.confirmed < confirmedNeeded(v.sample) && !v.byGuild) return { verified: false, reason: 'poucas mortes confirmadas no killboard' }
+  if (v.deaths > Math.ceil(v.kills * DEATHS_OVER_OFFICIAL))
+    return { verified: false, reason: 'mais mortes gravadas que abates no killboard' }
+  return { verified: true, reason: null }
+}
+
 async function check(fight: RecordedFight): Promise<Verification> {
   const { deaths, names } = fight
   const sample = pick(deaths, DEATHS_PER_TRY)
-  const need = Math.min(MIN_CONFIRMED, deaths.length)
+  const need = confirmedNeeded(sample.length)
   const base = empty(sample.length)
   if (!sample.length) return { ...base, reason: 'nenhuma morte gravada' }
   for (const region of regionsOf(fight.server)) {
@@ -266,10 +295,18 @@ async function check(fight: RecordedFight): Promise<Verification> {
       kills: battles.reduce((n, b) => n + b.totalKills, 0),
       overlap: theirNames.size ? Math.round((seen / theirNames.size) * 100) / 100 : 0,
     }
-    // deaths found but no official battle (yet): checked again later
-    v.verified = battles.length > 0 && ((need > 0 && events.length >= need) || byGuild > 0)
+    // deaths found but no official battle (yet), or too few of them: checked again later
+    const verdict = judge({
+      sample: sample.length,
+      confirmed: events.length,
+      byGuild,
+      battles: battles.length,
+      kills: v.kills,
+      deaths: deaths.length,
+    })
+    v.verified = verdict.verified
     v.relevant = v.fame >= MIN_FAME && v.kills >= MIN_OFFICIAL_KILLS
-    v.reason = !v.verified ? 'ainda não apareceu no killboard' : !v.relevant ? 'luta pequena demais no killboard (fama/abates)' : null
+    v.reason = verdict.reason ?? (!v.relevant ? 'luta pequena demais no killboard (fama/abates)' : null)
     return v
   }
   return { ...base, reason: 'jogadores não encontrados no killboard' }
@@ -302,34 +339,86 @@ async function guildFights(kb: Killboard, fight: RecordedFight): Promise<Officia
 }
 
 /** Up to `n` deaths spread over the fight, the ones with a known killer first. */
-function pick(deaths: RecordedDeath[], n: number): RecordedDeath[] {
+function spread(deaths: RecordedDeath[], n: number): RecordedDeath[] {
   const sorted = [...deaths].sort((a, b) => Number(b.by != null) - Number(a.by != null))
   if (sorted.length <= n) return sorted
   const step = sorted.length / n
   return Array.from({ length: n }, (_, i) => sorted[Math.floor(i * step)] as RecordedDeath)
 }
 
+/**
+ * Up to `n` deaths to look up, taken in turn from every account that recorded the fight (each account's
+ * own deaths spread over the fight): one account can neither fill the sample alone nor stay out of it.
+ * Deaths without accounts are one account.
+ */
+export function pick(deaths: RecordedDeath[], n: number): RecordedDeath[] {
+  if (deaths.length <= n) return spread(deaths, n)
+  const byAccount = new Map<string, RecordedDeath[]>()
+  for (const d of deaths) for (const a of d.accounts?.length ? d.accounts : ['']) byAccount.set(a, [...(byAccount.get(a) ?? []), d])
+  const queues = [...byAccount.keys()].sort().map((a) => spread(byAccount.get(a) ?? [], n))
+  const out = new Set<RecordedDeath>()
+  for (let i = 0; out.size < n && queues.some((q) => i < q.length); i++)
+    for (const q of queues) {
+      const d = q[i]
+      if (d && out.size < n) out.add(d)
+    }
+  // accounts with few deaths of their own leave room: the rest spread over the whole fight
+  for (const d of spread(deaths, deaths.length)) if (out.size < n) out.add(d)
+  return [...out]
+}
+
 /** What the reports of all its sessions say about a battle. */
 async function battleFight(
   db: SupabaseClient,
-  battle: { id: string; server: string | null; start_at: string; end_at: string },
+  battle: { id: string; server: string | null; start_at: string; end_at: string; fight: FightLine | null },
 ): Promise<RecordedFight> {
   // battleFights throws on a failed read: it must not look like "no death recorded" (off the list)
+  const fights = await battleFights(db, battle.id)
+  const { data: uploads, error } = await db
+    .from('recordings')
+    .select('session_id, user_id')
+    .in(
+      'session_id',
+      fights.map((f) => f.sessionId),
+    )
+    .limit(10_000)
+  if (error) throw new Error(error.message)
+  return recordedFight(battle, fights, uploads ?? [], battle.fight)
+}
+
+/**
+ * The fight the killboard checks, from its sessions' lines: every death once, with the accounts that saw
+ * it. The guilds whose official battles may confirm it are the default side's (the battle's own line,
+ * `own`, when it was built), else everyone's.
+ */
+export function recordedFight(
+  battle: { server: string | null; start_at: string; end_at: string },
+  fights: { sessionId: string; fight: FightLine | null }[],
+  uploads: { session_id: string; user_id: string }[],
+  own?: FightLine | null,
+): RecordedFight {
   const deaths = new Map<string, RecordedDeath>()
   const names = new Set<string>()
   const guilds = new Map<string, Set<string>>()
-  for (const { fight: b } of await battleFights(db, battle.id)) {
+  const countGuild = (p: FightLine['players'][number]) => {
+    if (p.guild) guilds.set(p.guild, (guilds.get(p.guild) ?? new Set<string>()).add(p.name))
+  }
+  for (const { sessionId, fight: b } of fights) {
     if (!b) continue
+    const accounts = [...new Set(uploads.filter((u) => u.session_id === sessionId).map((u) => u.user_id))]
     for (const p of b.players) {
       names.add(p.name.toLowerCase())
-      if (p.guild) guilds.set(p.guild, (guilds.get(p.guild) ?? new Set<string>()).add(p.name))
+      if (!own?.players?.length) countGuild(p)
     }
     for (const f of b.deaths ?? []) {
-      // the same death seen by several sessions: once
+      // the same death seen by several sessions: once, with every account that saw it
       const key = `${f.victim.toLowerCase()}|${Math.round(Date.parse(f.at) / 30_000)}`
-      if (!deaths.has(key)) deaths.set(key, { victim: f.victim, guild: f.victimGuild || undefined, by: f.by, at: f.at })
+      const d = deaths.get(key) ?? { victim: f.victim, guild: f.victimGuild || undefined, by: f.by, at: f.at, accounts: [] }
+      d.accounts = [...new Set([...(d.accounts ?? []), ...accounts])]
+      deaths.set(key, d)
     }
   }
+  if (own?.players?.length) for (const p of own.players) if (p.friendly) countGuild(p)
   return {
     server: battle.server,
     start: battle.start_at,
@@ -346,33 +435,34 @@ async function battleFight(
  * leaves the list (still reachable by its link).
  */
 export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ battleId: string; v: Verification; final: boolean }[]> {
-  const { data } = await db
+  const { data, error } = await db
     .from('battles')
-    .select('id, server, start_at, end_at, verify_tries')
+    .select('id, server, start_at, end_at, verify_tries, fight')
     .is('verified_at', null)
     .lt('verify_tries', RETRY_MINUTES.length)
     .lte('verify_at', new Date().toISOString())
     .order('verify_at')
     .limit(limit)
+  // a failed read must not look like "nothing to check" (nor a failed write like a check done)
+  if (error) throw new Error(error.message)
   const out: { battleId: string; v: Verification; final: boolean }[] = []
   for (const b of data ?? []) {
     const v = await verifyFight(await battleFight(db, b))
     const tries = (b.verify_tries as number) + 1
     // the last try gives up: out of the list
     const wait = tries < RETRY_MINUTES.length ? RETRY_MINUTES[tries - 1] : undefined
-    if (v.verified) {
-      await db.from('battles').update({ verified_at: v.at, verification: v, listed: v.relevant, verify_tries: tries }).eq('id', b.id)
-    } else {
-      await db
-        .from('battles')
-        .update({
-          verification: v,
-          verify_tries: tries,
-          verify_at: wait == null ? null : new Date(Date.now() + wait * 60_000).toISOString(),
-          ...(wait == null ? { listed: false } : {}),
-        })
-        .eq('id', b.id)
-    }
+    const { error: saveError } = v.verified
+      ? await db.from('battles').update({ verified_at: v.at, verification: v, listed: v.relevant, verify_tries: tries }).eq('id', b.id)
+      : await db
+          .from('battles')
+          .update({
+            verification: v,
+            verify_tries: tries,
+            verify_at: wait == null ? null : new Date(Date.now() + wait * 60_000).toISOString(),
+            ...(wait == null ? { listed: false } : {}),
+          })
+          .eq('id', b.id)
+    if (saveError) throw new Error(saveError.message)
     out.push({ battleId: b.id, v, final: v.verified || wait == null })
   }
   return out

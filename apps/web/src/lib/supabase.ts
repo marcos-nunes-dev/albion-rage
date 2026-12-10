@@ -1,9 +1,12 @@
 // The site reads public data only (no login): battles, open sessions' reports. Protected reports are
 // unlocked with the session's password, kept in an httpOnly cookie per session.
 
+import type { BattleReport } from '@ang/analysis'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { must } from './db'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
+import { isUuid } from './links'
 
 const newClient = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
 let client: ReturnType<typeof newClient> | null = null
@@ -35,29 +38,83 @@ export async function forgetPassword(sessionId: string): Promise<void> {
   ;(await cookies()).delete(cookieName(sessionId))
 }
 
-/** The report files are read on the server only (stored-reports.ts), loaded when needed. */
-const sessionReportFile = async (id: string) => (await import('./stored-reports')).sessionReportFile(id)
+/**
+ * What the site may know of a sent fight's session (session_public): when it was opened and whether it
+ * has a password. Never who recorded it (the table is not readable by the public). null: no such session.
+ */
+export async function sessionPublic(sessionId: string): Promise<{ opened_at: string; protected: boolean } | null> {
+  if (!isUuid(sessionId)) return null
+  return must(
+    await publicClient().rpc('session_public', { p_id: sessionId }).maybeSingle<{ opened_at: string; protected: boolean }>(),
+    'Não foi possível ler a sessão',
+  )
+}
 
-/** The report of a sent fight: public ones directly, protected ones (apps up to 0.8.x) with the saved password. */
-export async function sessionReport(sessionId: string): Promise<{ report: unknown; locked: boolean } | null> {
+/** The report files are read on the server only (stored-reports.ts), loaded when needed. */
+const storedReports = () => import('./stored-reports')
+
+/** What a session's report row says without the report: whether there is one, and its version. */
+interface ReportRow {
+  report_stored: boolean | null
+  generated_at: string | null
+  analysis_version: string | null
+  error: string | null
+}
+
+/**
+ * Who may see a sent fight's report, decided before reading it: missing (no such session), locked
+ * (protected, apps up to 0.8.x: no or wrong saved password), preparing (not analyzed yet), or open, with
+ * the report's version (what a rendered page of it is kept by) and how to load it.
+ */
+export type SessionAccess =
+  | { state: 'missing' | 'locked' | 'preparing' }
+  | { state: 'open'; protected: boolean; version: string; load: () => Promise<BattleReport | null> }
+
+const versionOf = (row: ReportRow) => `${row.generated_at}|${row.analysis_version ?? ''}`
+/** A report there to show: in its file, or (older ones) analyzed without an error into the column. */
+const hasReport = (row: ReportRow | null): row is ReportRow => !!row && (!!row.report_stored || (!!row.generated_at && !row.error))
+
+export async function sessionAccess(sessionId: string): Promise<SessionAccess> {
+  const session = await sessionPublic(sessionId)
+  if (!session) return { state: 'missing' }
   const db = publicClient()
-  const { data: session } = await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle()
-  if (!session) return null
   if (!session.protected) {
-    const { data } = await db.from('reports').select('report_stored').eq('session_id', sessionId).maybeSingle()
-    if (!data) return null
-    const report = data.report_stored
-      ? await sessionReportFile(sessionId)
-      : (await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()).data?.report
-    return report ? { report, locked: false } : null
+    const row = must(
+      await db.from('reports').select('report_stored, generated_at, analysis_version, error').eq('session_id', sessionId).maybeSingle(),
+      'Não foi possível ler o relatório da sessão',
+    ) as ReportRow | null
+    if (!hasReport(row)) return { state: 'preparing' }
+    const version = versionOf(row)
+    return {
+      state: 'open',
+      protected: false,
+      version,
+      load: async () =>
+        row.report_stored
+          ? (await storedReports()).sessionReportFile(sessionId, version)
+          : ((must(
+              await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle(),
+              'Não foi possível ler o relatório da sessão',
+            )?.report as BattleReport | null) ?? null),
+    }
   }
   const password = await savedPassword(sessionId)
-  if (!password) return { report: null, locked: true }
+  if (!password) return { state: 'locked' }
   const { data, error } = await db.rpc('unlock_report', { p_session: sessionId, p_password: password })
-  const row = (data as { report: unknown; ok: boolean }[] | null)?.[0]
-  if (error || !row?.ok) return { report: null, locked: true }
-  // right password: the report (its file, for the newer ones); analysis still running: "in
-  // preparation", not the password form again
-  const report = row.report ?? (await sessionReportFile(sessionId))
-  return report ? { report, locked: false } : null
+  const unlocked = (data as { report: unknown; ok: boolean }[] | null)?.[0]
+  // too many wrong passwords: the form again (it says to wait); any other failure is the database's
+  if (error && error.hint !== 'locked') throw new Error(`Não foi possível abrir o relatório da sessão: ${error.message}`)
+  if (error || !unlocked?.ok) return { state: 'locked' }
+  // right password: the row is read with the service key (the public can't read a protected session's);
+  // analysis still running: "in preparation", not the password form again
+  const stored = await storedReports()
+  const row = await stored.sessionReportRow(sessionId)
+  if (!hasReport(row) && !unlocked.report) return { state: 'preparing' }
+  const version = row ? versionOf(row) : 'column'
+  return {
+    state: 'open',
+    protected: true,
+    version,
+    load: async () => (unlocked.report as BattleReport | null) ?? (await stored.sessionReportFile(sessionId, version)),
+  }
 }

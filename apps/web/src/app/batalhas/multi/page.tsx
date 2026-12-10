@@ -3,13 +3,13 @@ import Link from 'next/link'
 import { BattleHeader, BattleItem, ZoneMap } from '../../../components/visual'
 import { fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { i18n } from '../../../lib/i18n'
-import { MULTI_MAX, multiPath, multiRefs } from '../../../lib/multi'
-import { multiBattles } from '../../../lib/multi-report'
+import { MULTI_MAX, multiPath, multiPrefer, multiRefs } from '../../../lib/multi'
+import { multiBattles, multiSide } from '../../../lib/multi-report'
 import { OpenReport } from '../[id]/open-report'
 
 export const dynamic = 'force-dynamic'
 
-type Search = Promise<{ ids?: string | string[] }>
+type Search = Promise<{ ids?: string | string[]; lado?: string | string[]; guilda?: string | string[] }>
 
 export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
   const { t } = await i18n()
@@ -22,9 +22,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
  * battle's: this screen shows while it is put together).
  */
 export default async function Multi({ searchParams }: { searchParams: Search }) {
-  const { ids } = await searchParams
+  const { ids, lado, guilda } = await searchParams
   const { lang, t } = await i18n()
   const battles = await multiBattles(ids)
+  // the side asked for (?lado= or ?guilda=), as these battles know it, carried to the report
+  const prefer = multiSide(battles, multiPrefer(lado ?? guilda))
 
   if (!battles.length)
     return (
@@ -47,6 +49,7 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
   const href = multiPath(
     battles.map((b) => b.row.id),
     '/relatorio',
+    prefer,
   )
   const first = battles[0]?.row
   const last = battles.at(-1)?.row
