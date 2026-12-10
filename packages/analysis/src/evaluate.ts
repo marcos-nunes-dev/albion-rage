@@ -15,6 +15,7 @@ import { type DefenseHelp, defenseHelp } from './defense-help'
 import { protectsTeam } from './defense-scope'
 import { castOrigin, type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from './enemy-attack'
 import type { Burst, Engagement, MajorAction, Phase } from './phases'
+import { covered } from './presence'
 import { dropReach, type Reach } from './reach'
 import { anyBetween, areaCenter, between, consumableUse, damages, inFamily, loadoutRoot } from './util'
 
@@ -24,7 +25,6 @@ import { weaponRole } from './weapon-roles'
 import {
   armedAt,
   type Cast,
-  covered,
   deadAt,
   dropSpells,
   isDropSpell,
@@ -1575,7 +1575,7 @@ function whyAbsent(
   if (mountedAt(world, p.name, t)) return { status: 'mounted', cooldown: null, issue: ABSENCE_ISSUE.mounted }
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
-  if (!covered(p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
+  if (!covered(world, p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }
   // out of view before (cooldown unknown) is no proof they could: not blamed, like a maybe
   if (cooldown.state === 'maybe' || cooldown.state === 'unknown')
     return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }

@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib'
 import { type AlbionEvent, serializeSegment } from '@ang/albion'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { describe, expect, it } from 'vitest'
-import { cleanMeta, lineStats, MAX_LINE_BYTES, readSegment } from '../src/analyze'
+import { cleanMeta, lineStats, MAX_LINE_BYTES, readSegment, recordingRows } from '../src/analyze'
 
 const gd = loadGameData(MINI_FIXTURE_DIR)
 const meta = {
@@ -59,5 +59,34 @@ describe('reading a recording file', () => {
     const m = structuredClone(meta) as never
     cleanMeta(m)
     expect(m).toEqual(meta)
+  })
+})
+
+describe("a fight's recordings, by its cluster", () => {
+  // a query builder that keeps the filters it was given and answers no rows
+  const fakeDb = () => {
+    const calls: [string, unknown[]][] = []
+    const q: Record<string, unknown> = {}
+    for (const m of ['from', 'select', 'in', 'lte', 'gte', 'or', 'is', 'order'])
+      q[m] = (...args: unknown[]) => {
+        calls.push([m, args])
+        return q
+      }
+    q.range = async () => ({ data: [], error: null })
+    return { db: q as never, calls }
+  }
+  const fight = (cluster: string) => ({ cluster, from: '2026-12-10T00:00:00Z', to: '2026-12-10T00:10:00Z' })
+
+  it('a real cluster goes quoted into the filter', async () => {
+    const { db, calls } = fakeDb()
+    await recordingRows(db, ['s'], fight('@ISLAND@1a2b-3c'))
+    expect(calls.find(([m]) => m === 'or')?.[1]).toEqual(['cluster.eq."@ISLAND@1a2b-3c",cluster.is.null'])
+  })
+
+  it("one with the filter's own syntax never becomes a filter", async () => {
+    const { db, calls } = fakeDb()
+    await recordingRows(db, ['s'], fight('0309,user_id.neq.x'))
+    expect(calls.some(([m]) => m === 'or')).toBe(false)
+    expect(calls.find(([m]) => m === 'is')?.[1]).toEqual(['cluster', null])
   })
 })

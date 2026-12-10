@@ -368,7 +368,10 @@ export async function recordingRows(
       .in('session_id', sessionIds)
     if (fight) {
       query = query.lte('start_at', fight.to).gte('end_at', fight.from)
-      if (fight.cluster != null) query = query.or(`cluster.eq.${fight.cluster},cluster.is.null`)
+      // the cluster goes into a PostgREST filter string: only the shape the game gives it (cleanMeta), quoted;
+      // anything else matches the recordings without a cluster only, never a filter of its own
+      if (fight.cluster != null)
+        query = CLUSTER_RE.test(fight.cluster) ? query.or(`cluster.eq."${fight.cluster}",cluster.is.null`) : query.is('cluster', null)
     }
     const { data, error } = await query.order('storage_path').range(from, from + PAGE - 1)
     if (error) throw new Error(error.message)
@@ -587,6 +590,9 @@ export function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSe
   }
 }
 
+/** A cluster (map instance) id as the game gives it: "0309", "@ISLAND@…", letters, digits, _ @ . - only. */
+export const CLUSTER_RE = /^[\w@.-]{1,64}$/
+
 /**
  * The segment's header comes from the client like its events: what it says of the place, the recorder and
  * the app is kept only when it has the shape the game and the app give it (else it is unknown).
@@ -594,7 +600,7 @@ export function readSegment(bytes: Buffer, gd: GameData): { segment: RecordingSe
 export function cleanMeta(meta: RecordingSegment['meta']): void {
   const text = (v: unknown, re: RegExp) => typeof v === 'string' && re.test(v)
   if (meta.server != null && !text(meta.server, /^[\w.-]{1,100}(:\d{1,5})?$/)) meta.server = null
-  if (meta.cluster != null && !text(meta.cluster, /^[\w@.-]{1,64}$/)) meta.cluster = null
+  if (meta.cluster != null && !text(meta.cluster, CLUSTER_RE)) meta.cluster = null
   const r = meta.recorder
   if (r != null && (typeof r !== 'object' || !isPlayerName(r.name) || (r.objectId != null && !Number.isInteger(r.objectId))))
     meta.recorder = null

@@ -50,6 +50,7 @@ const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&
 import { CLIENT_JS } from './client'
 import { clock as clockOf, date as dateOf, duration, esc, json, signed as signedOf } from './format'
 import { attackStatusOf, DEFENSE_LABELS, defenseStatusOf, EFFECT_LABELS, ERROR_SEVERITY, KIND, STATUS, statusOf, type Tone } from './labels'
+import { inline } from './markdown'
 import { CSS } from './styles'
 /** What the report says about each input file (CLI inputs fit it as they are). */
 export interface ReportSource {
@@ -124,7 +125,7 @@ type DefenseRow = DefenseReport['players'][number]
 type SurvivalRow = DefenseReport['survival'][number]
 
 /** Problems first: errors (>= ERROR_SEVERITY) above notes worth knowing (cooldown, knocked down, out of view, far), then the rest. */
-const attackSeverity = (r: AttackRow) => attackStatusOf(r.status).severity
+const attackSeverity = (r: AttackRow) => attackStatusOf(r.status, r).severity
 const defenseSeverity = (r: DefenseRow) => statusOf(r.status).severity
 const survivalSeverity = (s: SurvivalRow) => (s.died ? 3 : s.knockedDown ? 2 : 0)
 /** Stable: rows with the same severity keep their (chronological) order. */
@@ -392,7 +393,9 @@ const finder = () => `<div class="finder" role="search">
  * Ask an AI about the fight, the reader's own: the document for AIs to download and attach anywhere,
  * or ChatGPT / Claude opened with a first question and the document's address (they read it).
  */
-function aiMenu(doc: string, sideLabel?: string, several = false): string {
+function aiMenu(doc: string, label?: string, several = false): string {
+  // the side's label is guild names from the game: one line, nothing an AI would read as an instruction of ours
+  const sideLabel = label ? inline(label) : undefined
   const ask =
     lang === 'en'
       ? aiAskEn(doc, sideLabel, several)
@@ -790,7 +793,7 @@ function playerTally(phases: PhaseReport[]): Map<string, Tally> {
   for (const p of phases) {
     for (const r of p.attack?.players ?? []) {
       const severity = attackSeverity(r)
-      const label = L(attackStatusOf(r.status).label)
+      const label = L(attackStatusOf(r.status, r).label)
       if (severity >= ERROR_SEVERITY) get(r.name).errors.push(label)
       else if (severity > 0) get(r.name).notes.push(label)
     }
@@ -889,11 +892,24 @@ function renderPhase(p: PhaseReport, id: string, index: number, players: Map<str
   <div class="phase-body">
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Nosso drop')}</h3>` : ''}
     ${p.attack?.otherGroup ? `<p class="hint">${L('Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.')}</p>` : ''}
+    ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
     ${p.attack ? renderAttack(p.attack, id, players) : ''}
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Engage inimigo')}</h3>` : ''}
     ${p.defense ? renderDefense(p.defense, id, players) : ''}
   </div>
 </details>`
+}
+
+/**
+ * A CC that opened the drop alone, well before its bulk (evaluate.ts earlyOpen): said in one line, since every
+ * player's timing in the drop counts from the bulk, not from that first CC. `name` marks the player's name up.
+ */
+function earlyOpenLine(o: NonNullable<AttackReport['earlyOpen']>, name: (s: string) => string = (s) => s): string {
+  return L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', {
+    tank: name(o.name),
+    spell: spellName(o.spell),
+    s: (o.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }),
+  })
 }
 
 /** A drop of this many of ours mixes the whole zerg: the group that landed together tells the count. */
@@ -1040,7 +1056,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
       return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono" data-ms="${e.effectMs ?? e.castMs}">${signed((e.effectMs ?? e.castMs) - ref)}</td>
         <td>${whoCell(e.name, null, players, 18)}${boost}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
-        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : e.job ? esc(e.job) : L('fora da comp')}</td>
+        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : e.job ? esc(e.job) : L('sem função de drop')}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? `<span class="dim">${L('errou')}</span>` : e.enemies || '—'}</td><td class="num">${dmg(e.damage)}</td>
         <td class="num">${distFrom(e.at ?? e.aim ?? null, a.reference)}</td></tr>`
     })
@@ -1067,7 +1083,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       (
         x,
       ) => `<tr${rowAttrs(x.name)}><td class="num mono" data-ms="${x.castMs}">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
-        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('fora da comp')}</td></tr>`,
+        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('sem função de drop')}</td></tr>`,
     )
     .join('')
   return `<div class="attack-tables">
@@ -1709,7 +1725,7 @@ function clientTexts(): Record<string, string> | null {
 
 export { attackStatusOf, STATUS, statusOf } from './labels'
 
-export { type MarkdownOptions, renderReportMarkdown } from './markdown'
+export { inline, type MarkdownOptions, renderReportMarkdown } from './markdown'
 
 /** A session's report title: the biggest guild of each side in its biggest fight ("SLICED x EAZYY"). */
 function versusTitle(report: BattleReport): string {

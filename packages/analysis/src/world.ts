@@ -832,17 +832,6 @@ export function parentCasts(casts: Cast[]): Map<Cast, Cast> {
   return parents
 }
 
-/**
- * True when some recorder saw the player within `windowMs` of t. A recorder sees itself while recording
- * (after its recording stopped, only what other recorders saw of it counts).
- */
-export function covered(p: Player, t: number, windowMs: number): boolean {
-  if (p.recorder != null && (!p.recording || p.recording.some(([from, to]) => t >= from - windowMs && t <= to + windowMs))) return true
-  const seen = p.seen
-  const lo = lowerBound(seen, t - windowMs, (x) => x)
-  return lo < seen.length && (seen[lo] as number) <= t + windowMs
-}
-
 /** A cast this long after a death is the player back (respawned), not one of theirs still landing. */
 export const BACK_AFTER_DEATH_MS = 5000
 

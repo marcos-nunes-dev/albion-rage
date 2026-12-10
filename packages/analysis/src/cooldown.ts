@@ -10,7 +10,8 @@
 
 import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
-import { type Cast, covered, dropSpells, isOwnDropCast, type Player, type World } from './world'
+import { covered } from './presence'
+import { type Cast, dropSpells, isOwnDropCast, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
 const MAX_COOLDOWN_REDUCTION = 0.15
@@ -95,7 +96,7 @@ export function cooldownAt(
   if (!last?.spellInfo) {
     const recastMs = Math.max(0, ...[...drop.indices].map((i) => stageRecast(gd, gd.spell(i)).recast * 1000))
     // Ready if we watched the player for the whole recast window and saw no use.
-    const watched = recastMs > 0 && watchedThroughout(p, t - recastMs, t, coverageMs)
+    const watched = recastMs > 0 && watchedThroughout(world, p, t - recastMs, t, coverageMs)
     return {
       state: watched ? 'ready' : 'unknown',
       source,
@@ -167,9 +168,9 @@ function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof d
   return slot >= 0 ? index === slot : role.drop.slots.includes(resetSlot as SlotName)
 }
 
-function watchedThroughout(p: Player, from: number, to: number, coverageMs: number): boolean {
+function watchedThroughout(world: World, p: Player, from: number, to: number, coverageMs: number): boolean {
   // the step never drops below 500 ms: a tiny window from a hand-made comp must not stall the server
-  for (let t = from; t <= to; t += Math.max(500, coverageMs)) if (!covered(p, t, coverageMs)) return false
+  for (let t = from; t <= to; t += Math.max(500, coverageMs)) if (!covered(world, p, t, coverageMs)) return false
   return true
 }
 

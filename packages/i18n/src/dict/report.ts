@@ -75,8 +75,48 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
-  '## Como ler\n- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.\n- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.\n- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.\n- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.\n- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.\n- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.\n- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).\n- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).\n- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.':
-    '## How to read\n- **We / they**: we = the guilds of the side that recorded; they = the rest.\n- **Damage / healing**: damage dealt to players and effective healing (without the excess), over the whole fight.\n- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills\' nominal duration.\n- **Coverage**: share of the fight some recorder saw the player; numbers of players seen little are partial.\n- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone.\n- **A player\'s situation in a drop**: Used, Used and missed, Did not use, On cooldown, Knocked down, Out of view, Out of reach. Only "Used and missed" and "Did not use" count as mistakes; the others are not the player\'s fault.\n- **Drop accuracy**: how many of those who should release the skill released it well, among those who could (on cooldown, knocked down or out of reach don\'t count).\n- **Fight style**: with a count (synced drops, judged one by one) or without a count (brawl: pressure, focus, presence).\n- **Not here** (only on the page): positions and the map, the second-by-second numbers, the brawl matrix (who hit whom) and the full sequence of each death.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.':
+    "- **A player's situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; On cooldown, Knocked down, Dead, Mounted (riding in), Supported, Hit not seen, Out of view and Out of reach are not the player's fault and are left out of the count.",
+  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.':
+    "- **Drop accuracy**: how many of those who should release the skill released it right (on time, on the point and in the drop's direction), among those who could. In a fight without a count (brawl) drops are not judged.",
+  'Usou (atrasado)': 'Used (late)',
+  'Usou (adiantado)': 'Used (early)',
+  'Usou (fora do ponto)': 'Used (off the point)',
+  'Luta sem contagem (brawl): como na página, os nossos drops aparecem só com o que fizeram, sem acerto e sem "Não usou" de cada um; as defesas são julgadas.':
+    'Fight without a count (brawl): as on the page, our drops show only what they did, with no accuracy and no "Did not use" for each player; the defenses are judged.',
+  '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
+    '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
+  '{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.':
+    "{tank} opened with {spell} {s} s before the bulk of the drop: everyone's timing counts from the bulk.",
+  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.':
+    '- **Coverage / seen**: share of the fight in which the player was alive and some recorder saw them (dead does not count as unseen); numbers of players seen little are partial.',
+  '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).':
+    "- **Roles**: each player's job in the drop and in the defenses, by weapon, items and skills; a player may have more than one (CC + Guard Rune). With no drop role: the weapon's job (Healer, Support).",
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.':
+    "- **Not here** (only on the page): positions and the map, the second-by-second numbers, the brawl matrix (who hit whom), the full sequence of each death, each player's timeline (every skill, the mount) and the items of each loot.",
+  Funções: 'Roles',
+  'Visto em {p}% da luta': 'Seen in {p}% of the fight',
+  'Loot: {n} itens de {b} corpos': 'Loot: {n} items from {b} bodies',
+  'Loot: nenhum item': 'Loot: no items',
+  '{n} purges efetivos': '{n} effective purges',
+  '{n} cleanses efetivos': '{n} effective cleanses',
+  '## Como ler': '## How to read',
+  '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.':
+    '- **We / they**: we = the guilds of the side that recorded; they = the rest.',
+  '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.':
+    '- **Damage / healing**: damage dealt to players and effective healing (without the excess), over the whole fight.',
+  '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.':
+    "- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills' nominal duration.",
+  '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.':
+    "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.':
+    '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone.',
+  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).':
+    '- **Fight style**: with a count (synced drops, judged one by one) or without a count (brawl: pressure, focus, presence).',
+  '- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}':
+    '- CC applied: we {a} s, they {b} s · effective purges: we {c}, they {d} · effective cleanses: we {e}, they {f}',
+  '- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f} (todos os usos)':
+    '- CC applied: we {a} s, they {b} s · purges: we {c}, they {d} · cleanses: we {e}, they {f} (every use)',
   '### Análise de cada jogador nosso ({n})': '### Each of our players ({n})',
   '### Fases ({n}), em ordem': '### Phases ({n}), in order',
   '### Guildas': '### Guilds',
@@ -89,8 +129,6 @@ export const REPORT: Record<string, string> = {
   ', por {name} ({guild})': ', by {name} ({guild})',
   '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes':
     '- Active {t} · {damage} damage · {healing} healing · {taken} taken · {cc} s of CC · {casts} skills · {potions} potions · {deaths} deaths',
-  '- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f}':
-    '- CC applied: we {a} s, they {b} s · purges: we {c}, they {d} · cleanses: we {e}, they {f}',
   '- Defesas deles: {list}': '- Their defenses: {list}',
   '- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.':
     '- Drop by another group on our side (another guild, another caller): nobody is judged on it.',
@@ -113,6 +151,7 @@ export const REPORT: Record<string, string> = {
   '- Nós: {guilds} — {players} jogadores, {kills} abates, {deaths} mortes, {damage} de dano, {healing} de cura':
     '- We: {guilds} — {players} players, {kills} kills, {deaths} deaths, {damage} damage, {healing} healing',
   '- {place}º de {of} da mesma função em {metric} por minuto': '- #{place} of {of} in the same role in {metric} per minute',
+  '- {place}º de {of} com a mesma arma em {metric} por minuto': '- #{place} of {of} with the same weapon in {metric} per minute',
   '0 = início do engage': '0 = start of the engage',
   '0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.':
     '0 = start of the engage. One line per ally hit, in the order they were hit. Name in red = died.',
@@ -435,7 +474,7 @@ export const REPORT: Record<string, string> = {
     'phases: attack, counter-drop, trade, defense (color = how it went); click to open',
   'fez setup:': 'did setup:',
   'foi derrubado': 'was knocked down',
-  'fora da comp': 'outside the comp',
+  'sem função de drop': 'no drop role',
   'fora de drop': 'outside drops',
   'gasta antes': 'burned before',
   inimigo: 'enemy',

@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type BattleReport, type BattleSummary, combineFights } from '@ang/analysis'
+import { type BattleReport, type BattleSummary, cleansDoneOf, combineFights } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { renderReport } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -91,6 +91,44 @@ describe('several fights read as one', () => {
     expect(brawl?.allies).toEqual(one.style?.brawl.allies)
     expect(brawl?.hits.length).toBe((one.style?.brawl.hits.length ?? 0) * 2)
     for (const r of brawl?.hits ?? []) expect((r[0] as number) * 5).toBeLessThanOrEqual(both.durationSeconds)
+  })
+
+  it('adds up the effective purges and cleanses, by who made them, only when every fight has them', () => {
+    // [slice, side (0 ours), ally or foe, what (0 purge, 1 cleanse), players it served on]
+    const planted = () => {
+      const copy = structuredClone(report)
+      const B = (copy.battles[0] as BattleSummary).style?.brawl
+      if (!B) throw new Error('the synthetic fight has brawl data')
+      B.cleansDone = [
+        [0, 0, 0, 1, 2],
+        [1, 1, 0, 0, 1],
+      ]
+      return copy
+    }
+    const a = planted()
+    const sum = combineFights([
+      { id: 'a', report: a },
+      { id: 'b', report: planted() },
+    ])?.battles[0] as BattleSummary
+    const once = cleansDoneOf(a.battles[0] as BattleSummary)
+    const twice = cleansDoneOf(sum)
+    expect(twice?.ours.cleanses).toBe((once?.ours.cleanses ?? 0) * 2)
+    expect(twice?.theirs.purges).toBe((once?.theirs.purges ?? 0) * 2)
+    expect(twice?.players.map((p) => [p.name, p.cleanses, p.purges])).toEqual(
+      once?.players.map((p) => [p.name, p.cleanses * 2, p.purges * 2]),
+    )
+    // the second fight's rows sit after the first on the timeline
+    const rows = sum.style?.brawl.cleansDone ?? []
+    expect(rows).toHaveLength(4)
+    expect((rows[2]?.[0] ?? 0) * 5).toBeGreaterThanOrEqual(sum.parts?.[1]?.offsetS ?? 0)
+    // with one fight from before they were kept, none: its sides count every use, the two can't be summed
+    const old = structuredClone(report)
+    delete (old.battles[0] as BattleSummary).style?.brawl.cleansDone
+    const mixed = combineFights([
+      { id: 'a', report: planted() },
+      { id: 'b', report: old },
+    ])?.battles[0] as BattleSummary
+    expect(cleansDoneOf(mixed)).toBeNull()
   })
 
   it('renders as one report, without changing the reports it read', () => {

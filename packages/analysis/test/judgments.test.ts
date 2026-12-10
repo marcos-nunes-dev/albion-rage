@@ -252,11 +252,18 @@ describe('nobody is blamed for a drop they could not be in', () => {
       ),
       raw: [],
     }
-    const w = buildWorld(mergeSegments([segment])[0] as never, gd, parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } }))
+    const comp = parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } })
+    // a whole recording (it has what only a whole one keeps: someone else's presence)
+    const whole = { ...segment, events: [...segment.events, { ts: 2000, tick: 1000, type: 'presence', objectId: 5 } as AlbionEvent] }
+    const w = buildWorld(mergeSegments([whole])[0] as never, gd, comp)
     const rec = w.players.get('Rec1') as Player
-    expect(covered(rec, 4000, 3000)).toBe(true)
+    expect(covered(w, rec, 4000, 3000)).toBe(true)
     // the recording stopped at 5 s: at 60 s nobody saw the recorder
-    expect(covered(rec, 60_000, 3000)).toBe(false)
+    expect(covered(w, rec, 60_000, 3000)).toBe(false)
+    // a light copy has none of the others' events about it: it does not see itself, as in "visto" (presence.ts)
+    const light = buildWorld(mergeSegments([segment])[0] as never, gd, comp)
+    expect(light.battle.recorders[0]?.light).toBe(true)
+    expect(covered(light, light.players.get('Rec1') as Player, 4000, 3000)).toBe(false)
   })
 
   it('still on the mount: "mounted", not "did not use · could have made it"', () => {

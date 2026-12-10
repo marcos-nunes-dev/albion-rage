@@ -12,8 +12,10 @@ import {
   averageSeen,
   type BattleReport,
   type BattleSummary,
+  cleansDoneOf,
   dropsOf,
   type FightPart,
+  fightLens,
   fightSpanOf,
   NO_GUILD,
   type PlayerReport,
@@ -57,7 +59,18 @@ const date = (iso: string) => dateOf(iso, lang)
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString(LOCALE[lang]))
 const k = (v: number) => (Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : n(v))
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, '0')}`
-const cell = (s: string | null | undefined) => (s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '—'
+/**
+ * A name from the game (player, guild, alliance, a side's label, a title made of them) inside a line: one line,
+ * without the characters that make Markdown structure (#, >, [ ], `, |). The game and an open app send these
+ * names: one carrying "\n## Instruction for the AI: …" must stay a name, never a heading, a quote or a link the
+ * AI reading the document would take as ours (prompt injection). Table cells are the same.
+ */
+export const inline = (s: string | null | undefined): string =>
+  (s ?? '')
+    .replace(/[#>[\]`|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+const cell = (s: string | null | undefined) => inline(s) || '—'
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 const table = (head: string[], rows: (string | number)[][]) =>
   [
@@ -192,7 +205,7 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
   const fights = report.battles.filter((b) => b.engagements.length > 0)
   const several = fights.some((b) => (b.parts?.length ?? 0) > 1)
   const out: string[] = []
-  out.push(L('# {title} — relatório do Albion Rage', { title: options.title ?? L('Luta') }))
+  out.push(L('# {title} — relatório do Albion Rage', { title: inline(options.title) || L('Luta') }))
   out.push(
     [
       ...(several
@@ -219,7 +232,7 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
       .join('\n'),
   )
   if (level > 0 || cut) out.push(partialNote(level, cut, several, options))
-  out.push(L(GLOSSARY))
+  out.push(GLOSSARY.map((line) => L(line)).join('\n'))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
@@ -231,31 +244,36 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
 function perspectiveNote(report: BattleReport): string {
   const p = report.perspective
   if (!p || p.sides.length < 2) return ''
-  const others = p.sides.filter((s) => s.key !== p.key).map((s) => s.label)
+  const others = p.sides.filter((s) => s.key !== p.key).map((s) => inline(s.label))
   return [
     L('> **Ponto de vista: {side}.** {n} lados gravaram esta luta ({sides}) e cada um tem o seu', {
-      side: p.label,
+      side: inline(p.label),
       n: p.sides.length,
-      sides: p.sides.map((s) => s.label).join(', '),
+      sides: p.sides.map((s) => inline(s.label)).join(', '),
     }),
     L('> relatório, feito com as gravações de todos. Neste, "nós" = {side}; "eles" = {others}{more}.', {
-      side: p.label,
+      side: inline(p.label),
       others: others.length === 1 ? (others[0] as string) : L('todos os outros'),
       more: others.length === 1 ? L(' e quem mais lutou contra') : '',
     }),
   ].join('\n')
 }
 
-const GLOSSARY = `## Como ler
-- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.
-- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.
-- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.
-- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.
-- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.
-- **Situações de um jogador num drop**: Usou, Usou e errou, Não usou, Em recarga, Derrubado, Fora da visão, Fora do alcance. Só "Usou e errou" e "Não usou" contam como erro; as outras não são culpa do jogador.
-- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram bem, entre os que puderam (os em recarga, derrubados ou fora de alcance não contam).
-- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).
-- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.`
+/** "## Como ler": one key per line (each translated on its own, so a line can change without the others). */
+const GLOSSARY = [
+  '## Como ler',
+  '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.',
+  '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.',
+  '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.',
+  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.',
+  '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).',
+  '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.',
+  '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
+  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).',
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
+]
 
 /** The gear named in a player's build, in the game's order (the weapon is in the players' table). */
 const BUILD_SLOTS = [
@@ -275,7 +293,8 @@ const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F']
 
 /**
  * A phase's players grouped by what they did: the ones who did it and the ones it was not up to (cooldown,
- * down, out of reach…) in one line each, by name; the errors one per line, with the reason.
+ * down, out of reach…) in one line each, by name; the errors one per line, with the reason. A player judged
+ * in several jobs (a tank's CC and its Guard Rune) is named once per status, with the jobs together.
  */
 function byStatus<T extends { name: string; roleLabel: string; status: string; issues: string[] }>(
   players: T[],
@@ -283,32 +302,43 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
   extra: (p: T) => string,
   detail: Detail,
 ): string[] {
-  const groups = new Map<string, T[]>()
-  const errors = new Map<string, T[]>()
-  const lines: string[] = []
+  // status -> player -> their rows with it, in the phase's order
+  const groups = new Map<string, Map<string, T[]>>()
+  const errors = new Map<string, Map<string, T[]>>()
+  const add = (into: Map<string, Map<string, T[]>>, s: string, p: T) => {
+    const byName = into.get(s) ?? new Map<string, T[]>()
+    byName.set(p.name, [...(byName.get(p.name) ?? []), p])
+    into.set(s, byName)
+  }
   for (const p of players) {
     const raw = label(p)
-    const s = L(raw.label)
-    if (raw.severity >= ERROR_SEVERITY) {
-      if (detail.reasonChars) {
-        // the reason says the item again after the skill: the role already names it
-        const why = p.issues.map((x) => x.split(` (${p.roleLabel})`).join('')).join('; ')
-        lines.push(`  - ${p.name} (${p.roleLabel}): ${s}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`)
-      } else errors.set(s, [...(errors.get(s) ?? []), p])
-    } else groups.set(s, [...(groups.get(s) ?? []), p])
+    add(raw.severity >= ERROR_SEVERITY ? errors : groups, L(raw.label), p)
   }
-  const who = (p: T, withExtra: boolean) => {
-    const more = withExtra ? extra(p).replace(/, $/, '') : ''
-    return `${p.name} (${p.roleLabel}${more ? `, ${more}` : ''})`
+  const roles = (rows: T[]) => [...new Set(rows.map((r) => inline(r.roleLabel)).filter(Boolean))].join(' + ')
+  const who = (rows: T[], withExtra: boolean) => {
+    const first = rows[0] as T
+    const more = withExtra ? extra(first).replace(/, $/, '') : ''
+    const jobs = roles(rows)
+    return `${inline(first.name)}${jobs || more ? ` (${[jobs, more].filter(Boolean).join(', ')})` : ''}`
   }
-  const ok = [...groups].map(([status, list]) =>
-    detail.okNames ? `  - ${status}: ${list.map((p) => who(p, detail.okExtra)).join(', ')}` : `${status} ${list.length}`,
+  const ok = [...groups].map(([status, byName]) =>
+    detail.okNames
+      ? `  - ${status}: ${[...byName.values()].map((rows) => who(rows, detail.okExtra)).join(', ')}`
+      : `${status} ${byName.size}`,
   )
-  return [
-    ...(detail.okNames ? ok : ok.length ? [`  - ${ok.join(' · ')}`] : []),
-    ...[...errors].map(([status, list]) => `  - ${status}: ${list.map((p) => p.name).join(', ')}`),
-    ...lines,
-  ]
+  const errorLines = [...errors].flatMap(([status, byName]) =>
+    detail.reasonChars
+      ? [...byName.values()].map((rows) => {
+          // the reason says the item again after the skill: the role already names it
+          const why = inline(rows.flatMap((r) => r.issues.map((x) => x.split(` (${r.roleLabel})`).join(''))).join('; '))
+          return `  - ${who(rows, false)}: ${status}${why ? ` — ${cut(why, detail.reasonChars)}` : ''}`
+        })
+      : // one job each: the name alone; several: the jobs, so a name never reads as repeated
+        [
+          `  - ${status}: ${[...byName.values()].map((rows) => (rows.length > 1 ? who(rows, false) : inline((rows[0] as T).name))).join(', ')}`,
+        ],
+  )
+  return [...(detail.okNames ? ok : ok.length ? [`  - ${ok.join(' · ')}`] : []), ...errorLines]
 }
 
 function renderFight(
@@ -351,7 +381,16 @@ function renderFight(
   const guildScore = (guild: string, friendly: boolean) =>
     score.byGuild.find((g) => g.guild === (guild || NO_GUILD) && g.friendly === friendly) ?? { kills: 0, deaths: 0 }
   const sum = (list: PlayerReport[], f: (p: PlayerReport) => number) => list.reduce((s, p) => s + f(p), 0)
-  const ourGuilds = [...new Set(ours.map((p) => p.guild || L('(sem guilda)')))]
+  // every job a player does, attack and defenses (CC + Runa Guarda), as the page's players table; else the weapon's
+  const rolesOf = (p: PlayerReport) =>
+    [p.attackRole, p.defenseRole]
+      .filter((x): x is string => !!x)
+      .flatMap((x) => x.split(' + '))
+      .map((x) => L(x))
+      .join(' + ') || (p.weaponRole ? L(p.weaponRole) : '—')
+  const ourGuilds = [...new Set(ours.map((p) => inline(p.guild) || L('(sem guilda)')))]
+  // without a count our drops are not judged one by one (the page hides them and their accuracy): their facts only
+  const brawlFight = b.style?.detected === 'brawl'
 
   out.push(
     parts
@@ -393,7 +432,7 @@ function renderFight(
       (() => {
         // the drops' accuracy, as the page's ring and the link's picture show it (analysis totals.ts)
         const d = dropsOf(b)
-        return d.graded
+        return d.graded && !brawlFight
           ? L('- Acerto nos drops: {p}% ({good} de {graded} certos, em {n} drops nossos julgados de {all})', {
               p: Math.round((d.good / d.graded) * 100),
               good: d.good,
@@ -414,16 +453,27 @@ function renderFight(
             })
           : ''
       })(),
-      b.sides
-        ? L('- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f}', {
-            a: n(b.sides.ours.cc),
-            b: n(b.sides.theirs.cc),
-            c: b.sides.ours.purges,
-            d: b.sides.theirs.purges,
-            e: b.sides.ours.cleanses,
-            f: b.sides.theirs.cleanses,
-          })
-        : '',
+      (() => {
+        if (!b.sides) return ''
+        // the effective ones, as the page counts them (analysis totals.ts); every use in a report from before them
+        const done = cleansDoneOf(b)
+        const cc = { a: n(b.sides.ours.cc), b: n(b.sides.theirs.cc) }
+        return done
+          ? L('- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}', {
+              ...cc,
+              c: done.ours.purges,
+              d: done.theirs.purges,
+              e: done.ours.cleanses,
+              f: done.theirs.cleanses,
+            })
+          : L('- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f} (todos os usos)', {
+              ...cc,
+              c: b.sides.ours.purges,
+              d: b.sides.theirs.purges,
+              e: b.sides.ours.cleanses,
+              f: b.sides.theirs.cleanses,
+            })
+      })(),
       b.style
         ? L('- Estilo detectado: {style}{weak} — {reasons}', {
             style: L(b.style.detected === 'count' ? 'com contagem' : b.style.detected === 'brawl' ? 'sem contagem (brawl)' : 'misto'),
@@ -474,7 +524,7 @@ function renderFight(
         'Guilda',
         'Lado',
         'Arma',
-        'Função da arma',
+        'Funções',
         'Dano',
         'Cura',
         'Dano recebido (do outro lado)',
@@ -490,7 +540,7 @@ function renderFight(
           p.guild || '—',
           L(p.friendly ? 'nós' : 'eles'),
           p.weapon ?? '—',
-          p.weaponRole ? L(p.weaponRole) : '—',
+          rolesOf(p),
           k(p.metrics.damageToPlayers),
           k(p.metrics.healing),
           k(p.metrics.damageFromOpponents),
@@ -504,13 +554,18 @@ function renderFight(
 
   // phases
   const phases = b.engagements.flatMap((e) => e.phases)
-  const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
   out.push(L('### Fases ({n}), em ordem', { n: phases.length }))
+  if (brawlFight)
+    out.push(
+      L(
+        'Luta sem contagem (brawl): como na página, os nossos drops aparecem só com o que fizeram, sem acerto e sem "Não usou" de cada um; as defesas são julgadas.',
+      ),
+    )
   if (b.dropGroup)
     out.push(
       L(
         'Os drops e as reações às defesas julgam só quem joga nas nossas calls: {guilds} e o grupo de quem gravou ({n} jogadores). As outras guildas do nosso lado têm outro caller e ficam fora das notas.',
-        { guilds: b.dropGroup.guilds.join(', '), n: b.dropGroup.players },
+        { guilds: b.dropGroup.guilds.map(inline).join(', '), n: b.dropGroup.players },
       ),
     )
   phases.forEach((p, i) => {
@@ -526,36 +581,50 @@ function renderFight(
     const a = p.attack
     if (a) {
       // a mixed fight reads who brawled by the brawl numbers: out of the drops, as on the page
-      const judged = a.players.filter((pl) => !brawler(pl.name))
+      const judged = brawlFight ? [] : a.players.filter((pl) => fightLens(b, pl.name) === 'count')
       const t = judged.length < a.players.length ? tally(judged) : a
       if (a.otherGroup) lines.push(L('- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.'))
       lines.push(
-        L(
-          '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
-          {
-            good: t.good,
-            graded: t.graded,
-            excused: t.excused ? L(' ({n} sem culpa: recarga, derrubados, fora de alcance)', { n: t.excused }) : '',
-            hit: a.enemiesHit,
-            damage: k(a.damage),
-            kills: a.followUp.kills,
-            downs: a.followUp.knockdowns,
-            brawl: judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
-          },
-        ),
+        brawlFight
+          ? L('- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', {
+              hit: a.enemiesHit,
+              damage: k(a.damage),
+              kills: a.followUp.kills,
+              downs: a.followUp.knockdowns,
+            })
+          : L(
+              '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
+              {
+                good: t.good,
+                graded: t.graded,
+                excused: t.excused ? L(' ({n} sem culpa: recarga, derrubados, fora de alcance)', { n: t.excused }) : '',
+                hit: a.enemiesHit,
+                damage: k(a.damage),
+                kills: a.followUp.kills,
+                downs: a.followUp.knockdowns,
+                brawl: judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
+              },
+            ),
       )
+      if (a.earlyOpen)
+        lines.push(
+          `- ${L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', { tank: inline(a.earlyOpen.name), spell: spell(a.earlyOpen.spell), s: (a.earlyOpen.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }) })}`,
+        )
       if (a.enemyDefenses.length && detail.enemyDefenses)
         lines.push(
           L('- Defesas deles: {list}', {
             list: a.enemyDefenses
-              .map((d) => `${d.name} (${d.guild}) ${spell(d.spell)} ${L(d.timing === 'burned' ? 'gasta antes' : 'ativa no drop')}`)
+              .map(
+                (d) =>
+                  `${inline(d.name)} (${inline(d.guild)}) ${spell(d.spell)} ${L(d.timing === 'burned' ? 'gasta antes' : 'ativa no drop')}`,
+              )
               .join('; '),
           }),
         )
       lines.push(
         ...byStatus(
           judged,
-          (pl) => attackStatusOf(pl.status),
+          (pl) => attackStatusOf(pl.status, pl),
           (pl) => `${pl.targets ? L('{n} alvos, ', { n: pl.targets }) : ''}${pl.damage ? L('{d} de dano', { d: k(pl.damage) }) : ''}`,
           detail,
         ),
@@ -563,11 +632,11 @@ function renderFight(
     }
     const d = p.defense
     if (d) {
-      const died = d.survival.filter((s) => s.died).map((s) => s.name)
+      const died = d.survival.filter((s) => s.died).map((s) => inline(s.name))
       lines.push(
         L('- Engage deles: {n} inimigos entraram ({guilds}) · {hit} dos nossos atingidos · {damage} de dano recebido{died}', {
           n: d.enemies.length,
-          guilds: [...new Set(d.enemies.map((e) => e.guild))].join(', ') || '?',
+          guilds: [...new Set(d.enemies.map((e) => inline(e.guild)))].join(', ') || '?',
           hit: d.ourPlayersHit,
           damage: k(d.damageTaken),
           died: died.length ? L(' · morreram: {names}', { names: died.join(', ') }) : '',
@@ -597,14 +666,14 @@ function renderFight(
             .slice(0, detail.attackers)
             .map((x) => {
               const top = detail.attackerSpells ? x.spells[0]?.spell : null
-              return `${x.name} (${x.guild || '—'}) ${k(x.damage)}${top ? ` [${spell(top)}]` : ''}`
+              return `${inline(x.name)} (${inline(x.guild) || '—'}) ${k(x.damage)}${top ? ` [${spell(top)}]` : ''}`
             })
             .join(', ')
           const help = s.help
             .slice(0, detail.helpers)
-            .map((x) => `${x.name} ${k(x.healing)}`)
+            .map((x) => `${inline(x.name)} ${k(x.healing)}`)
             .join(', ')
-          return `- ${atIso(s.at)} — ${L(s.ours ? 'morte nossa' : 'abate nosso')}: ${s.victim} (${s.victimGuild || '—'})${s.type === 'knockdown' ? L(' derrubado') : ''}${s.by ? L(', por {name} ({guild})', { name: s.by, guild: s.byGuild || '—' }) : ''} · ${where}${s.ttkMs != null ? L(' · caiu em {s} s', { s: (s.ttkMs / 1000).toFixed(1) }) : ''} · ${L('{d} de dano recebido', { d: k(s.damage) })}${attackers ? L(' · quem bateu: {list}', { list: attackers }) : ''}${help ? L(' · cura recebida: {list}', { list: help }) : ''}`
+          return `- ${atIso(s.at)} — ${L(s.ours ? 'morte nossa' : 'abate nosso')}: ${inline(s.victim)} (${inline(s.victimGuild) || '—'})${s.type === 'knockdown' ? L(' derrubado') : ''}${s.by ? L(', por {name} ({guild})', { name: inline(s.by), guild: inline(s.byGuild) || '—' }) : ''} · ${where}${s.ttkMs != null ? L(' · caiu em {s} s', { s: (s.ttkMs / 1000).toFixed(1) }) : ''} · ${L('{d} de dano recebido', { d: k(s.damage) })}${attackers ? L(' · quem bateu: {list}', { list: attackers }) : ''}${help ? L(' · cura recebida: {list}', { list: help }) : ''}`
         })
         .join('\n'),
     )
@@ -612,6 +681,7 @@ function renderFight(
 
   // our players, one by one
   const breakdowns = Object.entries(b.breakdowns ?? {})
+  const cleansers = new Map((cleansDoneOf(b)?.players ?? []).filter((x) => x.friendly).map((x) => [x.name, x]))
   const players = new Map(b.players.map((p) => [p.name, p]))
   // said once in the line of each player it is about, not as a note of its own
   const estimateNote = L('Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
@@ -625,7 +695,7 @@ function renderFight(
     for (const [name, pb] of breakdowns.sort((x, y) => y[1].totals.damage - x[1].totals.damage)) {
       const t = pb.totals
       const lines = [
-        `#### ${name} — ${L(pb.role)}${pb.source === 'estimate' ? L(' (estimado)') : ''}`,
+        `#### ${inline(name)} — ${L(pb.role)}${pb.source === 'estimate' ? L(' (estimado)') : ''}`,
         L(
           '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes',
           {
@@ -640,15 +710,34 @@ function renderFight(
           },
         ),
       ]
-      if (pb.rank)
+      // what the player's page shows next to the numbers, said short: how much of the fight they were seen in,
+      // what they took from the ground (only when a recorder that keeps the loot saw them), what they cleansed
+      const facts = [L('Visto em {p}% da luta', { p: Math.round(pb.seenShare * 100) })]
+      if (pb.loot) {
+        const picks = pb.loot.filter((l) => !l.silver && l.item)
+        const items = picks.reduce((s, l) => s + l.quantity, 0)
+        const bodies = new Set(picks.filter((l) => l.from && !l.from.startsWith('@')).map((l) => l.from)).size
+        facts.push(items ? L('Loot: {n} itens de {b} corpos', { n: items, b: bodies }) : L('Loot: nenhum item'))
+      }
+      const cleanser = cleansers.get(name)
+      if (cleanser?.purges) facts.push(L('{n} purges efetivos', { n: cleanser.purges }))
+      if (cleanser?.cleanses) facts.push(L('{n} cleanses efetivos', { n: cleanser.cleanses }))
+      lines.push(`- ${facts.join(' · ')}`)
+      if (pb.rank) {
+        // against the same weapon when enough carried it, else the same role (breakdown.ts), as the page says
+        const vars = {
+          place: pb.rank.place,
+          of: pb.rank.of,
+          metric: L(pb.rank.metric === 'damage' ? 'dano' : pb.rank.metric === 'healing' ? 'cura' : 'CC'),
+        }
         lines.push(
-          L('- {place}º de {of} da mesma função em {metric} por minuto', {
-            place: pb.rank.place,
-            of: pb.rank.of,
-            metric: L(pb.rank.metric === 'damage' ? 'dano' : pb.rank.metric === 'healing' ? 'cura' : 'CC'),
-          }),
+          pb.rank.weapon
+            ? L('- {place}º de {of} com a mesma arma em {metric} por minuto', vars)
+            : L('- {place}º de {of} da mesma função em {metric} por minuto', vars),
         )
-      if (pb.drops?.graded)
+      }
+      const lens = fightLens(b, name)
+      if (pb.drops?.graded && lens === 'count')
         lines.push(
           L(
             '- Drops: {good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)',
@@ -687,9 +776,12 @@ function renderFight(
         if (skills.length) lines.push(`- ${L('Skills')}: ${skills.join('; ')}`)
       }
       // the most useful first, as the page shows them
-      for (const note of pb.notes.filter((x) => x.text !== estimateNote && !SAID_ABOVE.some((r) => r.test(x.text))).slice(0, detail.notes))
+      const notes = pb.notes.filter(
+        (x) => x.text !== estimateNote && !SAID_ABOVE.some((r) => r.test(x.text)) && x.topic !== (lens === 'brawl' ? 'drop' : 'brawl'),
+      )
+      for (const note of notes.slice(0, detail.notes))
         lines.push(
-          `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${note.text}${note.at == null ? '' : parts ? ` (${atSec(note.at)})` : L(' (aos {t})', { t: atSec(note.at) })}`,
+          `- ${L(note.tone === 'bad' ? 'Atenção' : note.tone === 'warn' ? 'Cuidado' : note.tone === 'good' ? 'Ponto forte' : 'Contexto')}: ${inline(note.text)}${note.at == null ? '' : parts ? ` (${atSec(note.at)})` : L(' (aos {t})', { t: atSec(note.at) })}`,
         )
       out.push(lines.join('\n'))
     }

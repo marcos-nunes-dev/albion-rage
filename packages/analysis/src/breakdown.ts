@@ -24,6 +24,7 @@ import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import {
   corroborated,
+  covered,
   deadSpans,
   intersect,
   merge,
@@ -38,7 +39,7 @@ import {
 } from './presence'
 import { consumableUse, effectiveHeal, inFamily, isHealthPotion, LOW_HP, overhealShare } from './util'
 import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
-import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
+import { type Cast, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
 /** Loadout slots in the breakdown, with the key shown (R chest, D head, F shoes, 1 potion, 2 food). */
 const KEYS: [SlotName, string][] = [
@@ -931,7 +932,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // a drop or engage while alive and in sight: did the player do anything in it?
     const { start: a, end: b } = ev.phase
     const mid = (a + b) / 2
-    if (inside(alive, mid) && covered(p, mid, ctx.coverageMs)) {
+    if (inside(alive, mid) && covered(world, p, mid, ctx.coverageMs)) {
       quietPhases.of++
       if (!actions.some((t) => t >= a - 3000 && t <= b + 3000)) quietPhases.quiet++
     }

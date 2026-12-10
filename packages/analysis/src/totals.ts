@@ -107,6 +107,17 @@ export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): Dr
   return out
 }
 
+/**
+ * How one of ours is read in the fight's detected style, as the page reads them before a reader picks their own
+ * (client.ts lensOf): by the drops ('count') or by the brawl numbers ('brawl'). A fight without a count reads
+ * everyone by the brawl; a mixed one, whoever brawled.
+ */
+export function fightLens(b: Pick<BattleSummary, 'style'>, name: string): 'count' | 'brawl' {
+  const st = b.style
+  if (st?.detected === 'brawl') return 'brawl'
+  return st?.detected === 'mixed' && st.players[name]?.style === 'brawl' ? 'brawl' : 'count'
+}
+
 /** The drops' accuracy: as recorded, or the same from the report's phases (a report from before it was recorded). */
 export const dropsOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'drops'>): DropTally => b.drops ?? battleDrops(b)
 
@@ -173,6 +184,46 @@ export function brawlPressure(
 /** The whole fight's pressure (our whole side): as recorded, or the same from the brawl data of an older report. */
 export const pressureOf = (b: Pick<BattleSummary, 'style' | 'fight' | 'pressure'>): Pressure | null =>
   b.pressure !== undefined ? b.pressure : brawlPressure(b)
+
+/** One player's effective purges and cleanses (allies or enemies it took something off). */
+export interface CleanserCount {
+  name: string
+  friendly: boolean
+  purges: number
+  cleanses: number
+}
+
+/** The effective purges and cleanses: per side and who made them, most first. */
+export interface CleansDone {
+  ours: { purges: number; cleanses: number }
+  theirs: { purges: number; cleanses: number }
+  players: CleanserCount[]
+}
+
+/**
+ * Purges and cleanses that took something off (styles.ts cleansDone: an enemy's buff or shield, an ally's CC or
+ * debuff), as the page's overview, role duel and Brawl tab count them: each one is the players it served on. A
+ * purge that found nothing is not one. Null in a report from before they were kept (its sides count every use).
+ */
+export function cleansDoneOf(b: Pick<BattleSummary, 'style'>): CleansDone | null {
+  const B = b.style?.brawl
+  if (!B?.cleansDone) return null
+  const out: CleansDone = { ours: { purges: 0, cleanses: 0 }, theirs: { purges: 0, cleanses: 0 }, players: [] }
+  const byName = new Map<string, CleanserCount>()
+  for (const [, side, who, what, n] of B.cleansDone as [number, number, number, number, number][]) {
+    const friendly = side === 0
+    const name = (friendly ? B.allies : B.foes)[who]
+    if (!name) continue
+    const key = what === 0 ? 'purges' : 'cleanses'
+    out[friendly ? 'ours' : 'theirs'][key] += n
+    const id = `${friendly ? 'o' : 't'}|${name}`
+    const p = byName.get(id) ?? { name, friendly, purges: 0, cleanses: 0 }
+    p[key] += n
+    byName.set(id, p)
+  }
+  out.players = [...byName.values()].sort((x, y) => y.purges + y.cleanses - (x.purges + x.cleanses))
+  return out
+}
 
 /**
  * How many of ours recorded the whole fight: "N gravadores" and the warnings that hang on it. A light copy

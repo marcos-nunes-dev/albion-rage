@@ -32,12 +32,27 @@ export const ERROR_SEVERITY = 2
 export const statusOf = (status: string) => STATUS[status as AttackStatus] ?? { label: status, tone: 'neutral' as Tone, severity: 0 }
 
 /**
- * In an attack the report shows what happened, not whether the order or timing was right (the
- * reader knows the plan): every use is 'Usou'; only facts stay (missed, did not use, cooldown, far…).
+ * In an attack the report shows what happened: a use is 'Usou', and one that landed late or ahead of the drop
+ * says so, because it counts against the drop's accuracy (evaluate.ts tally: only an on-time use is right);
+ * the other facts stay as they are (missed, did not use, cooldown, far…).
  */
 const USED = { label: 'Usou', tone: 'good' as Tone, severity: 0 }
-export const attackStatusOf = (status: string) =>
-  status === 'ok' || status === 'late' || status === 'early' || status === 'anchor' ? USED : statusOf(status)
+const USED_LATE = { label: 'Usou (atrasado)', tone: 'warn' as Tone, severity: ERROR_SEVERITY }
+const USED_EARLY = { label: 'Usou (adiantado)', tone: 'warn' as Tone, severity: ERROR_SEVERITY }
+const USED_OFF = { label: 'Usou (fora do ponto)', tone: 'warn' as Tone, severity: ERROR_SEVERITY }
+/** `row`: the player's row in the drop, when known: an on-time use far from the point or the other way is not right either. */
+export const attackStatusOf = (status: string, row?: { outlier?: boolean; wrongDirection?: boolean }) =>
+  status === 'anchor'
+    ? USED
+    : status === 'ok'
+      ? row?.outlier || row?.wrongDirection
+        ? USED_OFF
+        : USED
+      : status === 'late'
+        ? USED_LATE
+        : status === 'early'
+          ? USED_EARLY
+          : statusOf(status)
 
 /** Crowd control and purge, as callers say them. */
 export const EFFECT_LABELS: Record<string, string> = {

@@ -394,7 +394,7 @@ export const CLIENT_JS = String.raw`
     for (const e of uses) {
       const at = landedAt(e) - ref;
       const hit = e.effectMs != null || e.enemies > 0;
-      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : e.job ? ' · ' + h(e.job) : L(' · fora da comp')),
+      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : e.job ? ' · ' + h(e.job) : L(' · sem função de drop')),
         hit ? L('acertou ') + (e.victims && e.victims.length ? e.victims.map(h).join(', ') : e.enemies + (e.enemies > 1 ? L(' inimigos') : L(' inimigo'))) + (e.damage ? ' · ' + e.damage.toLocaleString(LOCALE) + L(' de dano') : '')
           : ('<span style="opacity:.75">' + L('nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') + '</span>')];
       if (e.effectMs != null && e.castMs < e.effectMs - 60) {
@@ -1659,7 +1659,7 @@ export const CLIENT_JS = String.raw`
     const block = (g) => {
       const shown = g.guildLines.slice(0, 4), rest = g.guildLines.slice(4);
       const restLine = rest.length
-        ? [Object.assign({ name: L(rest.length === 1 ? '+{n} guilda' : '+{n} guildas', { n: rest.length }), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
+        ? [Object.assign({ name: (rest.length === 1 ? L('+{n} guilda', { n: rest.length }) : L('+{n} guildas', { n: rest.length })), title: rest.map((x) => x.name).join(', ') }, rest.reduce(add, zero()))]
         : [];
       // the header's columns: name, players, kills / deaths, damage, damage taken, healing, CC, CC taken, potions
       const head = '<div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><b class="grp-name">' + h(g.name) + '</b>'
@@ -1681,7 +1681,7 @@ export const CLIENT_JS = String.raw`
       + '<p class="grp-side">' + h(L('Nosso lado')) + '</p>' + ours.map(block).join('')
       + '<p class="grp-side">' + h(L('Outro lado')) + '</p>' + theirs.map(block).join('')
       + (passing.length
-        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + L(passing.length === 1 ? '{n} grupo pequeno de passagem' : '{n} grupos pequenos de passagem', { n: passing.length }) + '</span></span>'
+        ? '<div class="grp grp-passing" title="' + h(passing.map((g) => g.name).join(', ')) + '"><div class="grp-head grp-cols"><span class="grp-title"><span class="g-dot"></span><span>' + (passing.length === 1 ? L('{n} grupo pequeno de passagem', { n: passing.length }) : L('{n} grupos pequenos de passagem', { n: passing.length })) + '</span></span>'
           + cells(passing.reduce(add, zero()), false) + '</div></div>'
         : '')
       + '</div></div>';
@@ -1863,7 +1863,10 @@ export const CLIENT_JS = String.raw`
         + barCell(m.damageFromOpponents || 0, max(ours, 'damageFromOpponents'), 'b-taken')
         + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0)))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
-        + '<td class="num ' + (m.coverage < SEEN.partial ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
+        // barely seen: said in words too (underlined, with why), never by the color alone
+        + (m.coverage < SEEN.partial
+          ? '<td class="num t-warn has-tip" data-tip="' + h(L('Pouco visto: os números dele estão incompletos.')) + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>'
+          : '<td class="num" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>');
     }).join('');
     const takers = takenFromIn(battle, range);
     const theirRows = theirs.map((p) => {
@@ -2009,7 +2012,7 @@ ${PLAYER_JS}
     const bar = '<div class="comp-filter">'
       + '<label class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg><input type="search" data-comp-q value="' + h(compFilter.q) + '" placeholder="' + L('Filtrar jogador') + '" aria-label="' + L('Filtrar jogador') + '" autocomplete="off" spellcheck="false"></label>'
       + '<select data-comp-g aria-label="' + L('Filtrar guilda') + '"><option value="">' + L('Todas as guildas') + '</option>' + options(L('Nosso lado'), guildsOf(ours, 'o')) + options(L('Outro lado'), guildsOf(theirs, 't')) + '</select>'
-      + '<span class="comp-filter-count dim" aria-live="polite"></span></div>';
+      + '<span class="comp-filter-count dim" aria-live="polite"></span>' + tip(L('A função de cada um vem da arma: o que ela costuma fazer numa ZvZ (tanque, suporte, cura, dano); sem o equipamento visto, a arma sai da E que ele usou, e sem nenhum dos dois fica "arma não vista", fora das contas. Build não vista: o jogador passou longe dos gravadores. "1 cura : N": quantos jogadores para cada curador da guilda. Trocas: equipamento trocado no mapa, antes, durante ou depois da luta.')) + '</div>';
     // a fight analyzed before the builds were kept: only each player's weapon is known
     const old = !players.some((p) => p.build);
     const note = old ? '<p class="comp-old">' + L('Luta analisada antes das builds completas: aqui só aparece a arma de cada jogador.') + '</p>' : '';
@@ -2373,7 +2376,7 @@ ${PLAYER_JS}
     }).join('');
     return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
       + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
-      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + L(list.length - shown === 1 ? '+{n} outro' : '+{n} outros', { n: list.length - shown }) + '</p>' : '') + '</div>';
+      + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + (list.length - shown === 1 ? L('+{n} outro', { n: 1 }) : L('+{n} outros', { n: list.length - shown })) + '</p>' : '') + '</div>';
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'
     + (desc ? '<p class="tc-desc">' + h(desc) + '</p>' : '') + body + '</div>';
@@ -3331,7 +3334,8 @@ ${PLAYER_JS}
   // A corner card asks whether it is the reader's first time; yes walks through the page with the rest
   // darkened around each part. Either answer is kept: the card never comes back (the ? in the header
   // replays the tour).
-  const TOUR_KEY = 'ang-tour';
+  // a new key when the tour changes a lot: it is offered again to who saw the old one
+  const TOUR_KEY = 'ang-tour-2';
   const tourSeen = () => { try { return localStorage.getItem(TOUR_KEY); } catch { return 'blocked'; } };
   const tourMark = (v) => { try { localStorage.setItem(TOUR_KEY, v); } catch {} };
   function tourSteps() {
@@ -3370,8 +3374,8 @@ ${PLAYER_JS}
       { el: one('.tabs'), tab: true, title: L('As abas'), before: () => openTab('overview'),
         body: L('Daqui para baixo, cada aba mostra a luta por um ângulo diferente. Vamos passar por elas.') },
       tab('overview', L('Visão geral: nós contra eles'),
-        L('Os dois lados lado a lado: abates, dano, cura, CC, poções, purges e quantos tanques, suportes, curadores e DPS cada um tinha. A barra de cada linha mostra quem ficou com a maior parte.') + '<br><br>'
-        + L('Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.')),
+        L('<b>Quem estava na luta</b>, por aliança e guilda, com um filtro para comparar só contra uma delas. Depois os dois lados lado a lado: abates, dano, cura, CC, poções e os purges e cleanses <b>efetivos</b> (só os que tiraram algo), com quem fez cada um. A barra de cada linha mostra quem ficou com a maior parte.') + '<br><br>'
+        + L('<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto em combate. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.')),
       mode !== 'count' ? tab('brawl', L('Brawl: a briga sem contagem'),
         '<ul><li>' + L('<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.') + '</li>'
         + '<li>' + L('<b>Foco</b>: se o grupo bateu no mesmo alvo. Dano junto num alvo mata; dano espalhado é curado de volta.') + '</li>'
@@ -3382,13 +3386,13 @@ ${PLAYER_JS}
         + L('As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.'))
       : tab('phases', L('Drops e defesas'),
         L('Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.') + '<br><br>'
-        + L('Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado) e quantos caíram logo depois. Na defesa: quem foi pego, quem se defendeu e quem morreu.') + '<br><br>'
+        + L('Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado, morto, montado chegando) e quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.') + '<br><br>'
         + L('As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.')),
       tab('players', L('Jogadores'),
         L('Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.') + '<br><br>'
-        + L('O ícone ao lado do nome abre <b>a luta daquele jogador</b>: uma linha do tempo com cada skill que ele usou e o que dá para melhorar. Cobertura em amarelo quer dizer que ele foi pouco visto: os números dele estão incompletos.')),
+        + L('O ícone ao lado do nome abre <b>a página do jogador</b>: os números dele, uma linha do tempo com cada skill que usou, o loot e o que dá para melhorar. A <b>bolsinha</b> ao lado do nome mostra quem pegou itens do chão (apagada: morreu depois). Cobertura em amarelo e sublinhada quer dizer que ele foi pouco visto: os números dele estão incompletos.')),
       tab('comps', 'Comps',
-        L('As armas que cada lado levou, por guilda. Passe o mouse numa arma para ver quem usou. Bom para entender a comp deles e comparar com a nossa.')),
+        L('A comp de cada lado, por guilda: as armas por função (clique numa função para ver só ela), quantos jogadores para cada curador e a build de cada um (equipamento, skills, poção, comida) com as trocas de equipamento no mapa. Filtre por jogador ou guilda no topo.')),
       tab('events', L('Eventos'),
         L('Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes.')),
       mode === 'mixed' ? tab('config', L('Configuração'),
@@ -3396,7 +3400,8 @@ ${PLAYER_JS}
       { el: () => document.querySelector('.tour-help'), title: L('Pronto!'), before: () => openTab('overview'),
         body: L('Na dúvida, passe o mouse em qualquer <b>i</b>, ou pergunte à IA. Para ver este tour de novo, clique aqui.') },
     ];
-    return steps.filter((s) => s && (!s.el || (s.el() && !s.el().hidden)));
+    // only what is on screen: hidden itself or inside something hidden, nothing to light
+    return steps.filter((s) => s && (!s.el || (s.el() && !s.el().hidden && s.el().getClientRects().length > 0)));
   }
   let tour = null;
   // what the sticky bars cover at the top: the header, and the battle's slim bar once scrolled past
@@ -3476,6 +3481,8 @@ ${PLAYER_JS}
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function tourOpen() {
+    // the tour shows the battle: a player's page open over it goes first (its parts would light empty spots)
+    if (pbOpen()) hideBreakdown();
     const steps = tourSteps();
     if (!steps.length) return;
     if (tour) tourClose();

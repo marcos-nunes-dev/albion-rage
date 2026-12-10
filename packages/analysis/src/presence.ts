@@ -3,6 +3,7 @@
 // which the player was ALIVE and some recorder saw them. A dead player is not "unseen", and a recorder sees
 // itself whole only when it sent its whole recording (a light copy has none of the others' events about it).
 
+import { lowerBound } from './util'
 import { backAfterDeath, type Player, type World } from './world'
 
 /** A stretch of time (ms on the battle clock, or seconds on a report's). */
@@ -113,6 +114,18 @@ export function sightSpans(world: World, p: Player, within: Span[], coverageMs: 
   if (sendsWhole(world, p) && !p.recording) return merge(within)
   const own = sendsWhole(world, p) ? (p.recording ?? []).map(([a, b]): Span => [a - coverageMs, b + coverageMs]) : []
   return intersect(within, [...own, ...p.seen.map((t): Span => [t - coverageMs, t + coverageMs])])
+}
+
+/**
+ * Some recorder saw the player within `windowMs` of t: the same sight as sightSpans, at one moment (the drops'
+ * "Fora da visão", a cooldown watched, a phase in sight). A recorder that sent its whole recording sees itself
+ * while recording (after it stopped, only what the others saw of it); a light copy sees nothing of itself.
+ */
+export function covered(world: World, p: Player, t: number, windowMs: number): boolean {
+  if (sendsWhole(world, p) && (!p.recording || p.recording.some(([from, to]) => t >= from - windowMs && t <= to + windowMs))) return true
+  const seen = p.seen
+  const lo = lowerBound(seen, t - windowMs, (x) => x)
+  return lo < seen.length && (seen[lo] as number) <= t + windowMs
 }
 
 /**
