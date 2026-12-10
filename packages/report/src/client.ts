@@ -1025,28 +1025,34 @@ export const CLIENT_JS = String.raw`
     const out = [];
     for (const p of battle.players) {
       if (!range || !s) { out.push(Object.assign({}, p, { m: p.metrics })); continue; }
-      const m = { coverage: 0 };
-      for (const c of COLS) m[c] = 0;
-      let active = false;
-      for (const row of s.players[p.name] || []) {
-        const at = row[0] * s.sliceSeconds;
-        if (!inRange(range, at, at + s.sliceSeconds)) continue;
-        active = true;
-        // reports from before a column existed have shorter rows
-        for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
-      }
       const first = Math.floor(range[0] / s.sliceSeconds), last = Math.floor(range[1] / s.sliceSeconds);
-      const slices = [];
-      for (let i = first; i <= last; i++) slices.push(i);
-      let seen = 0;
-      for (const slice of s.seen[p.name] || []) if (slice >= first && slice <= last) seen++;
-      m.coverage = seenIn(battle, p.name, slices);
+      const slices = new Set();
+      for (let i = first; i <= last; i++) slices.add(i);
+      const { m, active, seen } = metricsIn(battle, p.name, slices);
       // ours: anyone there; theirs: only who fought us in the stretch (analysis report.ts inFight)
       const fought = foughtIn(m)
         || battle.falls.some((f) => f.sec >= range[0] && f.sec <= range[1] && (f.victim === p.name || f.by === p.name));
       if (p.friendly ? active || seen : fought) out.push(Object.assign({}, p, { m }));
     }
     return out;
+  }
+  // a player's numbers in some slices of the series (a stretch, or the moments we fought one group of theirs):
+  // the one recount from the per-slice series, its "visto" too; active: did something there; seen: seen there
+  function metricsIn(battle, name, slices) {
+    const s = battle.series;
+    const m = { coverage: 0 };
+    for (const c of COLS) m[c] = 0;
+    let active = false;
+    for (const row of s.players[name] || []) {
+      if (!slices.has(row[0])) continue;
+      active = true;
+      // reports from before a column existed have shorter rows
+      for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
+    }
+    let seen = 0;
+    for (const slice of s.seen[name] || []) if (slices.has(slice)) seen++;
+    m.coverage = seenIn(battle, name, slices);
+    return { m, active, seen };
   }
   // "visto" in a stretch, slice by slice (analysis presence.ts seenShare): of the fighting slices in which the
   // player was alive (dead: breakdown.dead), the ones some recorder saw them in
@@ -1586,17 +1592,7 @@ export const CLIENT_JS = String.raw`
       ours = [];
       for (const p of battle.players) {
         if (!p.friendly || !inOurs(p.guild)) continue;
-        const m = { coverage: 0 };
-        for (const c of COLS) m[c] = 0;
-        let active = false;
-        for (const row of s.players[p.name] || []) {
-          if (!slices.has(row[0])) continue;
-          active = true;
-          for (let i = 0; i < COLS.length; i++) m[COLS[i]] += row[i + 1] || 0;
-        }
-        let seen = 0;
-        for (const slice of s.seen[p.name] || []) if (slices.has(slice)) seen++;
-        m.coverage = seenIn(battle, p.name, slices);
+        const { m, active, seen } = metricsIn(battle, p.name, slices);
         if (s.takenFrom) m.damageToPlayers = onThem.get(p.name) || 0;
         m.kills = falls.filter((f) => !f.ours && f.type === 'death' && f.by === p.name).length;
         m.deaths = falls.filter((f) => f.ours && f.type === 'death' && f.victim === p.name).length;
