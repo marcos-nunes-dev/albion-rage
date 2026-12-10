@@ -76,7 +76,14 @@ let htmlBytes = 0
  * missed the cache and downloaded, parsed and rendered the same report. They now wait for the one render.
  */
 const rendering = new Map<string, Promise<Buffer | null>>()
-export async function cachedHtml(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
+
+/** A page rendered but not to be kept (it is not what its key names, e.g. another side's reading). */
+export interface Unkept {
+  html: string
+  keep: false
+}
+
+export async function cachedHtml(key: string, render: () => Promise<string | Unkept | null>): Promise<Buffer | null> {
   const hit = htmlCache.get(key)
   if (hit != null) {
     htmlCache.delete(key)
@@ -91,13 +98,15 @@ export async function cachedHtml(key: string, render: () => Promise<string | nul
   return job
 }
 
-async function renderAndKeep(key: string, render: () => Promise<string | null>): Promise<Buffer | null> {
+async function renderAndKeep(key: string, render: () => Promise<string | Unkept | null>): Promise<Buffer | null> {
   const started = performance.now()
-  const html = await render()
-  if (html == null) return null
+  const out = await render()
+  if (out == null) return null
+  const html = typeof out === 'string' ? out : out.html
   const gz = gzipSync(html)
   reportCache.renders++
   void report('report_render', true, key.split('|')[1] ?? null, { bytes: html.length, gzip_bytes: gz.length }, performance.now() - started)
+  if (typeof out !== 'string') return gz
   htmlCache.set(key, gz)
   htmlBytes += gz.length
   for (const [k, v] of htmlCache) {
@@ -108,6 +117,10 @@ async function renderAndKeep(key: string, render: () => Promise<string | null>):
   reportCache.bytes = htmlBytes
   return gz
 }
+
+/** The page of a report read: kept unless it is the default side's reading standing in for another side. */
+export const keepUnlessFallback = (read: { fallback: boolean }, html: string | null): string | Unkept | null =>
+  html != null && read.fallback ? { html, keep: false } : html
 
 /**
  * The report's isolation: its own inline script and styles, fonts, the game's icons; `self` for the

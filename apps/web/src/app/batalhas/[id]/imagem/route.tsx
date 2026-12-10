@@ -58,7 +58,7 @@ function fightOf(id: string, version: string, lado: string | null): Promise<Batt
   const key = `${id}|${version}|${lado ?? ''}`
   let fight = fights.get(key)
   if (!fight) {
-    fight = battleReport(id, lado).then((r) => r?.battles[0] ?? null)
+    fight = battleReport(id, lado).then((r) => r?.report.battles[0] ?? null)
     fight.catch(() => fights.delete(key))
     if (fights.size > 20) fights.delete(fights.keys().next().value as string)
     fights.set(key, fight)

@@ -58,7 +58,7 @@ async function build(battles: { row: BattleRow; ready: boolean }[]): Promise<Mul
   // whose reading: each battle's players and guilds from its default report, each side's players from the list
   const readings: BattleReadings[] = []
   for (const { row } of ready) {
-    const report = await battleReport(row.id)
+    const report = (await battleReport(row.id))?.report
     const fight = report?.battles[0]
     if (!fight) continue
     const guilds = Object.fromEntries(fight.players.map((p) => [p.name, p.guild]))
@@ -79,7 +79,7 @@ async function build(battles: { row: BattleRow; ready: boolean }[]): Promise<Mul
   for (const { row } of ready) {
     if (!choice.sides.has(row.id)) continue
     const side = pickSide(row.sides ?? [], choice.sides.get(row.id) ?? null)
-    const report = await battleReport(row.id, side?.key)
+    const report = (await battleReport(row.id, side?.key))?.report
     if (report && combiner.add(row.id, report)) {
       used.push(row.id)
       sides[row.id] = side?.key ?? null

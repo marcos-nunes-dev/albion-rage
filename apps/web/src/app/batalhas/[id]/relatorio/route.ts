@@ -7,7 +7,7 @@ import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
 import { battlePath, versusOf } from '../../../../lib/links'
-import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
+import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { staleNotice } from '../../../../lib/stale'
@@ -61,15 +61,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const page = await cachedHtml(
     `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}|${notice ?? ''}`,
     async () => {
-      const report = await battleReport(id, side?.key)
-      return report
-        ? reportHtml(
-            report,
-            [{ href: '/batalhas', label: t('Batalhas') }],
-            seal,
-            share,
-            { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice },
-            lang,
+      const read = await battleReport(id, side?.key, data)
+      return read
+        ? keepUnlessFallback(
+            read,
+            reportHtml(
+              read.report,
+              [{ href: '/batalhas', label: t('Batalhas') }],
+              seal,
+              share,
+              { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice },
+              lang,
+            ),
           )
         : null
     },
