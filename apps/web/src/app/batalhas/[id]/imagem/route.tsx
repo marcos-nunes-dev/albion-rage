@@ -9,6 +9,7 @@ import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../../../components/visual'
 import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
+import { must } from '../../../../lib/db'
 import { AREAS, type AreaSlug, versusOf } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { pickSide, sidesOf } from '../../../../lib/sides'
@@ -78,11 +79,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const asked = url.searchParams.get('aba')
   const tab = asked && asked in AREAS ? (asked as AreaSlug) : null
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
-  const { data: b } = await publicClient()
-    .from('battles')
-    .select('cluster, start_at, summary, verified_at, report_at, sides')
-    .eq('id', id)
-    .maybeSingle()
+  const b = must(
+    await publicClient().from('battles').select('cluster, start_at, summary, verified_at, report_at, sides').eq('id', id).maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!b) return new Response(t('Batalha não encontrada.'), { status: 404 })
   // several sides recorded: the picture says whose reading it shows ("ours" in it is that side)
   const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))

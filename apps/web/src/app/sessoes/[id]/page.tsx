@@ -4,8 +4,9 @@ import { Reload } from '../../../components/reload'
 import { Tip } from '../../../components/tip'
 import { zoneLabel } from '../../../components/visual'
 import { fmtDate } from '../../../lib/battles'
+import { must } from '../../../lib/db'
 import { i18n } from '../../../lib/i18n'
-import { battlePath } from '../../../lib/links'
+import { battlePath, isUuid } from '../../../lib/links'
 import { sideOfSession, sideQuery, sidesOf } from '../../../lib/sides'
 import { publicClient } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
@@ -27,14 +28,22 @@ export default async function Sessao({
   const { id } = await params
   const { erro, gerenciar } = await searchParams
   const { lang, t } = await i18n()
+  // not a session's id: not found (the database would fail on it, read as an error)
+  if (!isUuid(id)) notFound()
   const db = publicClient()
-  const { data: s } = await db.from('sessions').select('id, caller, opener_character, opened_at').eq('id', id).maybeSingle()
+  const s = must(
+    await db.from('sessions').select('id, caller, opener_character, opened_at').eq('id', id).maybeSingle(),
+    'Não foi possível ler a sessão',
+  )
   if (!s) notFound()
-  const { data: links } = await db
-    .from('battle_sessions')
-    .select('battle_index, battles(id, cluster, start_at, summary, sides)')
-    .eq('session_id', id)
-    .order('battle_index')
+  const links = must(
+    await db
+      .from('battle_sessions')
+      .select('battle_index, battles(id, cluster, start_at, summary, sides)')
+      .eq('session_id', id)
+      .order('battle_index'),
+    'Não foi possível ler as batalhas da sessão',
+  )
   const battles = (links ?? []).flatMap((l) => {
     const b = l.battles as unknown as {
       id: string
@@ -50,9 +59,12 @@ export default async function Sessao({
   })
   if (battles.length === 1 && !erro && !gerenciar) redirect(battles[0]?.href ?? '/batalhas')
   // no battle yet: the worker has not analyzed the fight (it reloads), or it was not a real fight
-  const { data: analysis } = battles.length
-    ? { data: null }
-    : await db.from('reports').select('generated_at, error').eq('session_id', id).maybeSingle()
+  const analysis = battles.length
+    ? null
+    : must(
+        await db.from('reports').select('generated_at, error').eq('session_id', id).maybeSingle(),
+        'Não foi possível ler a análise da sessão',
+      )
   const analyzing = !battles.length && !analysis?.generated_at && !analysis?.error
 
   return (

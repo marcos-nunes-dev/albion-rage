@@ -4,6 +4,7 @@
 import { ANALYSIS_VERSION, type GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { resolveBattleId } from '../../../../lib/battles'
+import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
 import { battlePath, versusOf } from '../../../../lib/links'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
@@ -21,11 +22,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   // what the page depends on, without the report itself: a rendered page of this version is reused
-  const { data } = await publicClient()
-    .from('battles')
-    .select('summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at')
-    .eq('id', id)
-    .maybeSingle()
+  const data = must(
+    await publicClient()
+      .from('battles')
+      .select('summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at')
+      .eq('id', id)
+      .maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   // shown as the battle page itself: a way back to the list
   const seal = data.verified_at

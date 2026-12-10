@@ -5,6 +5,7 @@
 import 'server-only'
 import type { BattleReport } from '@ang/analysis'
 import { readReportFile } from '@ang/server/reports'
+import { must } from './db'
 import { serviceClient } from './service-client'
 import { pickSide, sideFileId, sidesOf } from './sides'
 import { publicClient } from './supabase'
@@ -14,7 +15,10 @@ import { publicClient } from './supabase'
  * sides recorded: the reading of the side ?lado names (sides.ts), the default side's otherwise.
  */
 export async function battleReport(id: string, lado?: string | null): Promise<BattleReport | null> {
-  const { data } = await publicClient().from('battles').select('report_stored, sides, report_at').eq('id', id).maybeSingle()
+  const data = must(
+    await publicClient().from('battles').select('report_stored, sides, report_at').eq('id', id).maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!data) return null
   const key = `${id}|${lado ?? ''}|${data.report_at}`
   const kept = recent.get(key)
@@ -50,7 +54,7 @@ async function readBattleReport(
       (file !== id ? await readReportFile<BattleReport>(serviceClient(), 'battles', id) : null)
     if (report) return report
   }
-  const { data: old } = await publicClient().from('battles').select('report').eq('id', id).maybeSingle()
+  const old = must(await publicClient().from('battles').select('report').eq('id', id).maybeSingle(), 'Não foi possível ler o relatório')
   return (old?.report as BattleReport | null) ?? null
 }
 

@@ -3,6 +3,7 @@
 import { type GuildLine, MIN_LISTED_KILLS, type PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
 import { cache } from 'react'
+import { must } from './db'
 import { battleRefId } from './links'
 import { shared } from './memo'
 import { type BattleSide, sidesOf } from './sides'
@@ -148,13 +149,16 @@ export const battle = cache(async function battle(id: string): Promise<{
   report: { ready: boolean; error: string | null }
 } | null> {
   const db = publicClient()
-  const { data: b } = await db
-    .from('battles')
-    .select(
-      'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification, sides',
-    )
-    .eq('id', id)
-    .maybeSingle()
+  const b = must(
+    await db
+      .from('battles')
+      .select(
+        'id, cluster, start_at, end_at, summary, updated_at, report_error, report_at, has_report, report_stored, listed, verified_at, verify_at, verification, sides',
+      )
+      .eq('id', id)
+      .maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!b) return null
   const v = (b.verification ?? {}) as { fame?: number; kills?: number }
   const check: BattleCheck = {
@@ -222,7 +226,9 @@ export interface SiteStats {
 
 /** Totals over the public battles, summed by the database (battle_stats); the home reads them once a minute. */
 export const siteStats = async (): Promise<SiteStats> => statsRow(await readStats())
-const readStats = shared(60_000, async () => (await publicClient().rpc('battle_stats').maybeSingle()).data)
+const readStats = shared(60_000, async () =>
+  must(await publicClient().rpc('battle_stats').maybeSingle(), 'Não foi possível ler os totais das batalhas'),
+)
 
 function statsRow(data: unknown): SiteStats {
   const r = data as { battles: number; players: number; kills: number; seconds: number; last_at: string | null } | null
@@ -257,12 +263,15 @@ export async function resolveBattleId(ref: string): Promise<string | null> {
   const parsed = battleRefId(ref)
   if (!parsed) return null
   if ('full' in parsed) return parsed.full
-  const { data } = await publicClient()
-    .from('battles')
-    .select('id')
-    .gte('id', `${parsed.short}-0000-0000-0000-000000000000`)
-    .lte('id', `${parsed.short}-ffff-ffff-ffff-ffffffffffff`)
-    .order('start_at', { ascending: false })
-    .limit(1)
+  const data = must(
+    await publicClient()
+      .from('battles')
+      .select('id')
+      .gte('id', `${parsed.short}-0000-0000-0000-000000000000`)
+      .lte('id', `${parsed.short}-ffff-ffff-ffff-ffffffffffff`)
+      .order('start_at', { ascending: false })
+      .limit(1),
+    'Não foi possível procurar a batalha',
+  )
   return (data?.[0]?.id as string | undefined) ?? null
 }

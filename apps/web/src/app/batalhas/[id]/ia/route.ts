@@ -7,6 +7,7 @@ import type { GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
+import { must } from '../../../../lib/db'
 import { langVary, reportLang } from '../../../../lib/i18n'
 import { battlePath, slugify, versusOf } from '../../../../lib/links'
 import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
@@ -22,11 +23,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const t = translator(lang)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
-  const { data } = await publicClient()
-    .from('battles')
-    .select('summary, report_at, has_report, report_stored, sides')
-    .eq('id', id)
-    .maybeSingle()
+  const data = must(
+    await publicClient().from('battles').select('summary, report_at, has_report, report_stored, sides').eq('id', id).maybeSingle(),
+    'Não foi possível ler a batalha',
+  )
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
   const title = versusOf(guilds) ?? t('Batalha')

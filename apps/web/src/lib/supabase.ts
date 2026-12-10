@@ -3,7 +3,9 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { must } from './db'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env'
+import { isUuid } from './links'
 
 const newClient = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } })
 let client: ReturnType<typeof newClient> | null = null
@@ -40,21 +42,30 @@ const sessionReportFile = async (id: string) => (await import('./stored-reports'
 
 /** The report of a sent fight: public ones directly, protected ones (apps up to 0.8.x) with the saved password. */
 export async function sessionReport(sessionId: string): Promise<{ report: unknown; locked: boolean } | null> {
+  if (!isUuid(sessionId)) return null
   const db = publicClient()
-  const { data: session } = await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle()
+  const session = must(await db.from('sessions').select('protected').eq('id', sessionId).maybeSingle(), 'Não foi possível ler a sessão')
   if (!session) return null
   if (!session.protected) {
-    const { data } = await db.from('reports').select('report_stored').eq('session_id', sessionId).maybeSingle()
+    const data = must(
+      await db.from('reports').select('report_stored').eq('session_id', sessionId).maybeSingle(),
+      'Não foi possível ler o relatório da sessão',
+    )
     if (!data) return null
     const report = data.report_stored
       ? await sessionReportFile(sessionId)
-      : (await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()).data?.report
+      : must(
+          await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle(),
+          'Não foi possível ler o relatório da sessão',
+        )?.report
     return report ? { report, locked: false } : null
   }
   const password = await savedPassword(sessionId)
   if (!password) return { report: null, locked: true }
   const { data, error } = await db.rpc('unlock_report', { p_session: sessionId, p_password: password })
   const row = (data as { report: unknown; ok: boolean }[] | null)?.[0]
+  // too many wrong passwords: the form again (it says to wait); any other failure is the database's
+  if (error && error.hint !== 'locked') throw new Error(`Não foi possível abrir o relatório da sessão: ${error.message}`)
   if (error || !row?.ok) return { report: null, locked: true }
   // right password: the report (its file, for the newer ones); analysis still running: "in
   // preparation", not the password form again
