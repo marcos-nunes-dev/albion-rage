@@ -4,6 +4,7 @@
 
 export const FILTER_JS = String.raw`
   const search = document.querySelector('.finder input[type=search]');
+  const OPEN_MIN_CHARS = 3;
   const count = document.querySelector('.finder-count');
   function applyFilter() {
     filter.q = norm(search ? search.value : '');
@@ -12,20 +13,24 @@ export const FILTER_JS = String.raw`
     if (filter.q && lazyLeft()) hydrateAll();
     const active = !!filter.q;
     filterRows(document);
+    // from the data, not a table: the players' table is drawn only once its tab opens ("0 de 0" before)
+    const everyone = data.battles.flatMap((b) => b.players || []);
+    const found = active ? everyone.filter((p) => nameMatches(p.key)).length : 0;
+    // the cards with the player open by themselves only for a name, not a letter: "a" opened every card of a
+    // big fight (160 bodies, ~17 MB fetched); with fewer letters they are only marked, unless one player is found
+    const opens = filter.q.length >= OPEN_MIN_CHARS || found === 1;
     for (const d of document.querySelectorAll('details.phase')) {
       const names = d.dataset.players ? d.dataset.players.split('|') : [];
       const hit = !filter.q || names.some(nameMatches);
       d.classList.toggle('phase-miss', !hit);
-      if (filter.q && hit) d.open = true;
+      if (filter.q && hit && opens) d.open = true;
     }
     if (filter.q) {
       const first = document.querySelector('details.phase:not(.phase-miss):not(.range-hidden):not(.kind-hidden)');
       const panel = first && first.closest('.tab-panel');
       if (panel && panel.hidden && !document.querySelector('.tab-panel:not([hidden]) tr[data-player]:not(.is-hidden)')) showTab(panel);
     }
-    // from the data, not a table: the players' table is drawn only once its tab opens ("0 de 0" before)
-    const everyone = data.battles.flatMap((b) => b.players || []);
-    if (count) count.textContent = active ? everyone.filter((p) => nameMatches(p.key)).length + L(' de ') + everyone.length : '';
+    if (count) count.textContent = active ? found + L(' de ') + everyone.length : '';
     scheduleRender();
   }
   // the rows of the player searched (and the "nobody here" lines), in the page or in what came later

@@ -133,6 +133,22 @@ describe.each(['count', 'brawl'] as ScaledStyle[])('a report page whose heavy pa
     // (dozens of cards' bodies rendered and parsed in a DOM: seconds under a full test run's load)
   }, 15_000)
 
+  it('a search of one or two letters marks the cards, opens none and fetches no body', async () => {
+    const before = lazy.fetched.length
+    const cards = [...lazy.doc.querySelectorAll<HTMLDetailsElement>('#b0-phases details.phase')]
+    for (const d of cards) d.open = false
+    const search = lazy.doc.querySelector<HTMLInputElement>('.finder input[type=search]') as HTMLInputElement
+    search.value = 'a'
+    search.dispatchEvent(new lazy.dom.window.Event('input'))
+    await new Promise((done) => setTimeout(done, 200))
+    await lazy.settle()
+    expect(cards.filter((d) => d.open)).toEqual([])
+    expect(lazy.fetched.slice(before).filter((a) => /aba=(phase|event)&/.test(a))).toEqual([])
+    search.value = ''
+    search.dispatchEvent(new lazy.dom.window.KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(lazy.errors).toEqual([])
+  })
+
   it("a player's page comes as it opens, the same page", async () => {
     await opened(lazy, 'players')
     await opened(full, 'players')
