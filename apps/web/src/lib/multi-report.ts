@@ -14,11 +14,40 @@ import { battleReport } from './stored-reports'
  * The battles an address names that exist and are in the public list (a battle only reachable by its link
  * is not added up with others), oldest first, and whether each has a report to read.
  */
-export async function multiBattles(raw: string | string[] | undefined): Promise<{ row: BattleRow; ready: boolean }[]> {
-  const ids = [...new Set((await Promise.all(multiRefs(raw).map(resolveBattleId))).filter((id): id is string => !!id))]
+export function multiBattles(raw: string | string[] | undefined): Promise<{ row: BattleRow; ready: boolean }[]> {
+  const refs = multiRefs(raw)
+  const key = refs.join(',')
+  const now = Date.now()
+  const kept = battlesKept.get(key)
+  if (kept && now - kept.at < BATTLES_MS) return kept.battles
+  const battles = readBattles(refs)
+  battlesKept.set(key, { at: now, battles })
+  for (const [k, v] of battlesKept) if (battlesKept.size > BATTLES_MAX || now - v.at >= BATTLES_MS) battlesKept.delete(k)
+  // a failed read is not kept
+  battles.catch(() => {
+    if (battlesKept.get(key)?.battles === battles) battlesKept.delete(key)
+  })
+  return battles
+}
+
+async function readBattles(refs: string[]): Promise<{ row: BattleRow; ready: boolean }[]> {
+  const ids = [...new Set((await Promise.all(refs.map(resolveBattleId))).filter((id): id is string => !!id))]
   const found = (await Promise.all(ids.map(battle))).filter((b) => b != null).filter((b) => b.listed)
   return found.map((b) => ({ row: b.battle, ready: b.report.ready })).sort((a, b) => Date.parse(a.row.startAt) - Date.parse(b.row.startAt))
 }
+
+/**
+ * The battles of an address, kept a short while: the page and then each tab, card body and player's page it
+ * fetches name the same battles, and reading them is two queries each (up to 40 for 20 battles) on every
+ * request. A battle's new version (a new reading) shows within BATTLES_MS. Shared by every route (globalThis).
+ */
+const BATTLES_MS = 30_000
+const BATTLES_MAX = 50
+const sharedBattles = globalThis as typeof globalThis & {
+  __angMultiBattles?: Map<string, { at: number; battles: Promise<{ row: BattleRow; ready: boolean }[]> }>
+}
+sharedBattles.__angMultiBattles ??= new Map()
+const battlesKept = sharedBattles.__angMultiBattles
 
 export interface MultiReport {
   report: BattleReport
@@ -121,14 +150,13 @@ export function multiReport(
 async function build(battles: { row: BattleRow; ready: boolean }[], prefer?: string | null): Promise<MultiReport | null> {
   const ready = battles.filter((b) => b.ready)
   // whose reading: each battle's players and guilds from its default report, each side's players from the
-  // list. The default reports read here are kept for the combining below (read once, not twice).
+  // list. Only that is kept from each report (20 whole reports held at once were hundreds of MB): the reports
+  // are read again below, the last few still in battleReport's short cache.
   const readings: BattleReadings[] = []
-  const defaults = new Map<string, { side: string | null; report: BattleReport }>()
   for (const { row } of ready) {
     const read = await battleReport(row.id)
     const fight = read?.report.battles[0]
     if (!read || !fight) continue
-    defaults.set(row.id, { side: read.side, report: read.report })
     const guilds = Object.fromEntries(fight.players.map((p) => [p.name, p.guild]))
     const sides = row.sides ?? []
     readings.push({
@@ -145,12 +173,9 @@ async function build(battles: { row: BattleRow; ready: boolean }[], prefer?: str
   const used: string[] = []
   const sides: Record<string, string | null> = {}
   for (const { row } of ready) {
-    const first = defaults.get(row.id)
-    // let go of each default report as the loop passes it
-    defaults.delete(row.id)
     if (!choice.sides.has(row.id)) continue
     const side = pickSide(row.sides ?? [], choice.sides.get(row.id) ?? null)
-    const report = first && first.side === (side?.key ?? null) ? first.report : (await battleReport(row.id, side?.key))?.report
+    const report = (await battleReport(row.id, side?.key))?.report
     if (report && combiner.add(row.id, report)) {
       used.push(row.id)
       sides[row.id] = side?.key ?? null
