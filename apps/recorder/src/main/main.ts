@@ -199,7 +199,6 @@ app.whenReady().then(async () => {
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => openSafe(url) }) : null
   // the app's own state to the server: its start and its failures (ops.ts)
   const ops = new AppOps(() => link?.db ?? null, APP_VERSION)
-  ops.started(gd.version)
   process.on('uncaughtException', (error) => ops.failed('crash', error))
   process.on('unhandledRejection', (error) => ops.failed('crash', error, { rejection: true }))
   let controller: AppController
@@ -207,6 +206,8 @@ app.whenReady().then(async () => {
   const startNow = () => {
     if (started) return
     started = true
+    // the network waits for the start too (45 s after a login to Windows): the start row, the login
+    ops.started(gd.version)
     controller.start()
   }
   let installing = false

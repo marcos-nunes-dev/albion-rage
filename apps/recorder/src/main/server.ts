@@ -27,13 +27,24 @@ export interface ServerLinkOptions {
 }
 
 export class ServerLink {
-  readonly db: SupabaseClient
   account: Account | null = null
   private readonly listeners = new Set<() => void>()
+  private client: SupabaseClient | null = null
 
-  constructor(private readonly o: ServerLinkOptions) {
-    const store = o.store
-    this.db = createClient(o.url, o.anonKey, {
+  constructor(private readonly o: ServerLinkOptions) {}
+
+  /**
+   * The server's client, made on first use: making it restores the saved login, which may refresh the
+   * token over the network. Opened hidden at login, the app touches no network before its delayed start.
+   */
+  get db(): SupabaseClient {
+    this.client ??= this.connect()
+    return this.client
+  }
+
+  private connect(): SupabaseClient {
+    const store = this.o.store
+    const db = createClient(this.o.url, this.o.anonKey, {
       auth: {
         flowType: 'pkce',
         persistSession: true,
@@ -47,7 +58,7 @@ export class ServerLink {
         },
       },
     })
-    this.db.auth.onAuthStateChange((_event, session) => {
+    db.auth.onAuthStateChange((_event, session) => {
       const user = session?.user
       this.account = user
         ? {
@@ -60,6 +71,7 @@ export class ServerLink {
         : null
       this.emit()
     })
+    return db
   }
 
   onChange(listener: () => void): void {
