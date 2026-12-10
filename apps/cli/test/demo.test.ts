@@ -240,6 +240,34 @@ describe('the report for an AI', () => {
     expect(renderReport(report)).toMatch(/<b>Golemzin<\/b> abriu com .+ 2,4 s antes do grosso do drop/)
   })
 
+  it("has what the player's page shows: every job, how much they were seen, their loot, what they cleansed", () => {
+    const report = structuredClone(result.report)
+    const fight = report.battles[0] as BattleSummary
+    // one of ours with a drop role and their fight
+    const [name, pb] = Object.entries(fight.breakdowns ?? {}).find(([n]) => fight.players.find((x) => x.name === n)?.attackRole) ?? []
+    if (!name || !pb) throw new Error('one of ours with a drop role and their fight')
+    const p = fight.players.find((x) => x.name === name) as BattleSummary['players'][number]
+    p.defenseRole = 'Runa Guarda'
+    pb.loot = [
+      { at: 10, from: 'Inimigo01', item: 'T8_HEAD_PLATE_SET1', quantity: 1, silver: false },
+      { at: 11, from: 'Inimigo02', item: 'T8_SHOES_PLATE_SET1', quantity: 2, silver: false },
+      { at: 12, from: '@MOB_X', item: 'T4_BAG', quantity: 1, silver: false },
+      { at: 13, from: '', item: null, quantity: 500, silver: true },
+    ]
+    const B = fight.style?.brawl
+    if (!B) throw new Error('the synthetic fight has brawl data')
+    B.cleansDone = [[0, 0, B.allies.indexOf(name), 1, 2]]
+    const md = renderReportMarkdown(report)
+    expect(md).toContain('| Funções |')
+    expect(md).toMatch(new RegExp(`\\| ${name} \\|[^\\n]*\\| [^|]+ \\+ Runa Guarda \\|`))
+    const block = md.slice(md.indexOf(`#### ${name} — `))
+    expect(block).toMatch(/^- Visto em \d+% da luta · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
+    expect(md).toContain('cleanses efetivos: nós 2')
+    // loot nobody that keeps it saw: not said (unknown is not "nothing")
+    delete pb.loot
+    expect(renderReportMarkdown(report)).not.toMatch(new RegExp(`#### ${name} — [^#]*Loot:`))
+  })
+
   it('says whom a player is ranked against: the same weapon, else the same role', () => {
     const report = structuredClone(result.report)
     const [first, second] = Object.values((report.battles[0] as BattleSummary).breakdowns ?? {})

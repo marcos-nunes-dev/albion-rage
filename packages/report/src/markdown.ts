@@ -265,13 +265,14 @@ const GLOSSARY = [
   '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.',
   '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.',
   '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.',
-  '- **Cobertura**: parte da luta em que algum gravador via o jogador; números de quem foi pouco visto são parciais.',
+  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.',
+  '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.',
   '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).',
-  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem) e a sequência completa de cada morte.',
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
 ]
 
 /** The gear named in a player's build, in the game's order (the weapon is in the players' table). */
@@ -380,6 +381,13 @@ function renderFight(
   const guildScore = (guild: string, friendly: boolean) =>
     score.byGuild.find((g) => g.guild === (guild || NO_GUILD) && g.friendly === friendly) ?? { kills: 0, deaths: 0 }
   const sum = (list: PlayerReport[], f: (p: PlayerReport) => number) => list.reduce((s, p) => s + f(p), 0)
+  // every job a player does, attack and defenses (CC + Runa Guarda), as the page's players table; else the weapon's
+  const rolesOf = (p: PlayerReport) =>
+    [p.attackRole, p.defenseRole]
+      .filter((x): x is string => !!x)
+      .flatMap((x) => x.split(' + '))
+      .map((x) => L(x))
+      .join(' + ') || (p.weaponRole ? L(p.weaponRole) : '—')
   const ourGuilds = [...new Set(ours.map((p) => inline(p.guild) || L('(sem guilda)')))]
   // without a count our drops are not judged one by one (the page hides them and their accuracy): their facts only
   const brawlFight = b.style?.detected === 'brawl'
@@ -516,7 +524,7 @@ function renderFight(
         'Guilda',
         'Lado',
         'Arma',
-        'Função da arma',
+        'Funções',
         'Dano',
         'Cura',
         'Dano recebido (do outro lado)',
@@ -532,7 +540,7 @@ function renderFight(
           p.guild || '—',
           L(p.friendly ? 'nós' : 'eles'),
           p.weapon ?? '—',
-          p.weaponRole ? L(p.weaponRole) : '—',
+          rolesOf(p),
           k(p.metrics.damageToPlayers),
           k(p.metrics.healing),
           k(p.metrics.damageFromOpponents),
@@ -673,6 +681,7 @@ function renderFight(
 
   // our players, one by one
   const breakdowns = Object.entries(b.breakdowns ?? {})
+  const cleansers = new Map((cleansDoneOf(b)?.players ?? []).filter((x) => x.friendly).map((x) => [x.name, x]))
   const players = new Map(b.players.map((p) => [p.name, p]))
   // said once in the line of each player it is about, not as a note of its own
   const estimateNote = L('Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
@@ -701,6 +710,19 @@ function renderFight(
           },
         ),
       ]
+      // what the player's page shows next to the numbers, said short: how much of the fight they were seen in,
+      // what they took from the ground (only when a recorder that keeps the loot saw them), what they cleansed
+      const facts = [L('Visto em {p}% da luta', { p: Math.round(pb.seenShare * 100) })]
+      if (pb.loot) {
+        const picks = pb.loot.filter((l) => !l.silver && l.item)
+        const items = picks.reduce((s, l) => s + l.quantity, 0)
+        const bodies = new Set(picks.filter((l) => l.from && !l.from.startsWith('@')).map((l) => l.from)).size
+        facts.push(items ? L('Loot: {n} itens de {b} corpos', { n: items, b: bodies }) : L('Loot: nenhum item'))
+      }
+      const cleanser = cleansers.get(name)
+      if (cleanser?.purges) facts.push(L('{n} purges efetivos', { n: cleanser.purges }))
+      if (cleanser?.cleanses) facts.push(L('{n} cleanses efetivos', { n: cleanser.cleanses }))
+      lines.push(`- ${facts.join(' · ')}`)
       if (pb.rank) {
         // against the same weapon when enough carried it, else the same role (breakdown.ts), as the page says
         const vars = {
