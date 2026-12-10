@@ -55,6 +55,11 @@ export class CaptureSession {
     return this.builder.finishedMaps
   }
 
+  /** Events of the map being recorded (SegmentBuilder.currentEvents). */
+  get currentEvents(): number {
+    return this.builder.currentEvents
+  }
+
   /** The finished maps, handed out once and let go of (SegmentBuilder.drain). */
   drain(): RecordingSegment[] {
     return this.builder.drain()

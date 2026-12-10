@@ -13,6 +13,7 @@
     { "path": "../../packages/albion" },
     { "path": "../../packages/analysis" },
     { "path": "../../packages/session" },
-    { "path": "../../packages/i18n" }
+    { "path": "../../packages/i18n" },
+    { "path": "../cli" }
   ]
 }

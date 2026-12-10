@@ -140,6 +140,13 @@ class TunnelDedupe {
 export class PcapStream {
   private pending: Buffer = Buffer.alloc(0)
   private header: { le: boolean; nanos: boolean; linkType: number } | null = null
+  /** The stream's pcap file header (24 bytes), once read: what a file cut from the stream starts with. */
+  fileHeader: Buffer | null = null
+  /**
+   * The whole records the last push completed, as bytes (without the file header): fileHeader plus these
+   * from any push on is a valid pcap, so a journal of the stream can start a new file between pushes.
+   */
+  complete: Buffer = Buffer.alloc(0)
   private readonly reassembler = new Ipv4Reassembler()
   private readonly tunnel = new TunnelDedupe()
 
@@ -147,6 +154,7 @@ export class PcapStream {
     this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk
     const out: UdpDatagram[] = []
     let offset = 0
+    this.complete = Buffer.alloc(0)
     if (!this.header) {
       if (this.pending.length < 24) return out
       const magic = this.pending.readUInt32LE(0)
@@ -156,8 +164,10 @@ export class PcapStream {
       const nanos = le ? magic === 0xa1b23c4d : be === 0xa1b23c4d
       const linkType = (le ? this.pending.readUInt32LE(20) : this.pending.readUInt32BE(20)) & 0x0fffffff
       this.header = { le, nanos, linkType }
+      this.fileHeader = Buffer.from(this.pending.subarray(0, 24))
       offset = 24
     }
+    const first = offset
     const { le, nanos, linkType } = this.header
     const buf = this.pending
     const u32 = (o: number) => (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o))
@@ -169,6 +179,7 @@ export class PcapStream {
       if (udp) out.push({ ...udp, payload: Buffer.from(udp.payload) })
       offset += 16 + capLen
     }
+    this.complete = buf.subarray(first, offset)
     this.pending = buf.subarray(offset)
     return out
   }

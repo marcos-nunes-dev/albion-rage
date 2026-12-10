@@ -45,6 +45,13 @@ const GAME_PACKETS_MS = 10_000
 const RETRY_UPLOAD_MS = 60_000
 /** Old recordings are cleaned at start and this often (retention.ts). */
 const CLEAN_EVERY_MS = 6 * 60 * 60_000
+/**
+ * The map being recorded is saved this often (a finished map is written when it ends: recorder.ts), so
+ * a crash or a power cut loses minutes, not the day. Never during a fight: it waits for a quiet minute.
+ */
+const AUTOSAVE_MS = 5 * 60_000
+/** A hit between players this recent: a fight is on (no save, no search of the recordings). */
+export const COMBAT_QUIET_MS = 60_000
 /** Exit waits this long at most for the last upload. */
 const EXIT_UPLOAD_TIMEOUT_MS = 15_000
 const STORE_CHECKUP_SEEN = 'checkup.seen'
@@ -60,6 +67,7 @@ export class AppController {
   private serverError: string | null = null
   private signingIn = false
   private lastUploadRunAt = 0
+  private lastSaveAt = Date.now()
   private timer: NodeJS.Timeout | null = null
   private cleanTimer: NodeJS.Timeout | null = null
   private readonly listeners = new Set<(state: AppState) => void>()
@@ -216,9 +224,12 @@ export class AppController {
   /** The last scan's fights, by id: sending one never trusts a path sent back by the window. */
   private readonly pastFightsById = new Map<string, FoundFight>()
 
-  /** Fights in this PC's recordings of the last days (past-fights.ts); the recording in progress is saved first. */
+  /**
+   * Fights in this PC's recordings of the last days (past-fights.ts); the recording in progress is saved
+   * first, unless a fight is on (the list then shows what was saved before it).
+   */
   async pastFights(): Promise<PastFight[]> {
-    await this.saveNow().catch(() => undefined)
+    if (!this.inCombat()) await this.saveNow().catch(() => undefined)
     const found = await scanPastFights(this.o.recordingsDir, this.o.gd)
     this.pastFightsById.clear()
     for (const f of found) this.pastFightsById.set(f.id, f)
@@ -267,6 +278,7 @@ export class AppController {
 
   /** Saves the recording in progress now. */
   async saveNow(): Promise<string[]> {
+    this.lastSaveAt = Date.now()
     const files = await this.recorder.save()
     this.emit()
     return files
@@ -285,6 +297,11 @@ export class AppController {
     return link.db
   }
 
+  private inCombat(now = Date.now()): boolean {
+    const combat = this.recorder.live.lastCombatAt
+    return combat != null && now - combat < COMBAT_QUIET_MS
+  }
+
   private canUpload(): boolean {
     return !!this.o.link?.account && this.o.updates.info.state.kind !== 'required'
   }
@@ -299,6 +316,9 @@ export class AppController {
       // packets coming in: the game is open (no process list every 5 s)
       const packetAt = this.recorder.live.lastPacketAt
       this.gameRunning = packetAt != null && Date.now() - packetAt < GAME_PACKETS_MS ? true : await isGameRunning()
+      // the map being recorded, now and then, outside fights
+      if (this.recorder.packets && Date.now() - this.lastSaveAt >= AUTOSAVE_MS && !this.inCombat())
+        void this.saveNow().catch((e) => console.error('salvar', e))
       // what failed to go up (offline, server down) is tried again
       const u = this.uploader
       if (u && this.canUpload() && u.status.pending && !u.status.uploading && Date.now() - this.lastUploadRunAt > RETRY_UPLOAD_MS) {

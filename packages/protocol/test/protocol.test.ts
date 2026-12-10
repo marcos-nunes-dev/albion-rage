@@ -90,11 +90,18 @@ describe('pcap stream', () => {
     const expected = [...readAlbionUdp(file)].map((d) => [d.ts, d.payload.length, d.payload[0]])
     const stream = new PcapStream()
     const got: unknown[] = []
+    // the whole records of each push, after the header: the file again (a journal can cut it anywhere)
+    const records: Buffer[] = []
     for (let offset = 0, size = 1; offset < file.length; offset += size, size = (size * 7) % 97 || 3) {
       for (const d of stream.push(file.subarray(offset, offset + size))) got.push([d.ts, d.payload.length, d.payload[0]])
+      records.push(Buffer.from(stream.complete))
     }
     expect(expected).toHaveLength(50)
     expect(got).toEqual(expected)
+    expect(Buffer.concat([stream.fileHeader as Buffer, ...records]).equals(file)).toBe(true)
+    // any later push starts a valid file too
+    const tail = Buffer.concat([stream.fileHeader as Buffer, ...records.slice(records.length >> 1)])
+    expect([...readAlbionUdp(tail)].length).toBeGreaterThan(10)
   })
 })
 

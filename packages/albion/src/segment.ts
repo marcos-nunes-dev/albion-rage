@@ -138,6 +138,11 @@ export class SegmentBuilder {
     return this.done.length
   }
 
+  /** Events of the map being recorded so far (a save skips a map that did not grow). */
+  get currentEvents(): number {
+    return this.current.events.length
+  }
+
   private route(event: AlbionEvent): void {
     // The game server answer arrives after the ChangeCluster response, so it belongs to the new segment.
     if (event.type === 'gameServer') {
