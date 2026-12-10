@@ -6,7 +6,7 @@ import type { PlayerBreakdown } from '../breakdown'
 import type { CallerSetup, DefenseCallerSetup } from '../calls'
 import type { CooldownInfo } from '../cooldown'
 import type { AttackStatus, DefenseStatus, PhaseEvaluation, SurvivalKind } from '../evaluate'
-import type { Battle } from '../merge'
+import type { AccountOf, Battle } from '../merge'
 import type { PlayerMetrics } from '../metrics'
 import type { PhaseKind } from '../phases'
 import type { Reach } from '../reach'
@@ -391,6 +391,13 @@ export interface AnalyzeOptions {
   defenseCallers?: DefenseCallerSetup[]
   /** The other side's callers, when they recorded the same fight: their drop calls mark the engages we defend. */
   enemyCallers?: CallerSetup[]
+  /** The account that uploaded each segment (the server's record): each recorder is its account (merge.ts). */
+  accountOf?: AccountOf
+  /**
+   * What one recorder of the player's own side alone saw can be a fault (presence.ts corroboration): true only for
+   * the page of one's own session; a battle's public report passes false. Absent: true (a local reading).
+   */
+  ownSideCorroborates?: boolean
 }
 
 export interface BattleSeries {

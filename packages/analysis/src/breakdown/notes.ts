@@ -19,7 +19,13 @@ const roleGroup = (role: PlayerRole) =>
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
-export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
+export function notesOf(
+  b: PlayerBreakdown,
+  spellLabel: (spell: string) => string,
+  weapon: string | null,
+  /** A recorder of the player's own side alone backs a fault (BreakdownPeers.ownSideCorroborates). */
+  ownSide = true,
+): BreakdownNote[] {
   const notes: BreakdownNote[] = []
   // every tone written, null when not judged: the page tones only from here (a report without `rank` is older)
   const tones: NonNullable<PlayerBreakdown['tones']> = {
@@ -170,6 +176,8 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
     else if (x.uncorroborated)
       add('info', `Morreu aos ${clock(x.t)}; só uma gravação do outro lado viu a queda, então ela não conta como erro.`, x.t)
+    else if (x.ownSideOnly && !ownSide)
+      add('info', `Morreu aos ${clock(x.t)}; só uma conta gravou a queda, então ela não conta como erro.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
       add(
@@ -186,9 +194,11 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
         ),
       )
   }
-  for (const x of b.lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
-  if (b.lowHealth.length > 2)
-    add('warn', `E mais ${b.lowHealth.length - 2} vez${b.lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
+  // only one recorder of their own side saw it: held against them only on their own session's page
+  const lowHealth = b.lowHealth.filter((x) => ownSide || !x.ownSideOnly)
+  for (const x of lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
+  if (lowHealth.length > 2)
+    add('warn', `E mais ${lowHealth.length - 2} vez${lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
   if (b.engages.hit >= 3)
     b.engages.reacted / b.engages.hit < 0.5
       ? add('warn', `Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)

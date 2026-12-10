@@ -198,11 +198,20 @@ export interface PlayerBreakdown {
    * before (nothing could be pressed), and how fast they fell: seconds from the last time at 70%+ health (a burst
    * of a second or two leaves no time to react). Absent fields: older reports.
    */
-  deaths: { t: number; ready: string[]; controlled?: boolean; fallS?: number | null; uncorroborated?: true }[]
+  deaths: {
+    t: number
+    ready: string[]
+    controlled?: boolean
+    fallS?: number | null
+    /** Told only by one recording of the other side: a fact, never a fault. */
+    uncorroborated?: true
+    /** Told only by one recorder of the player's own side: a fault only on the page of one's own session. */
+    ownSideOnly?: true
+  }[]
   /** Among the first of ours to die, early in the fight (finishBreakdowns): its order and when. */
   earlyDeath?: { at: number; order: number } | null
   /** Below 30% health with the potion ready and no potion right after. */
-  lowHealth: { t: number; pct: number }[]
+  lowHealth: { t: number; pct: number; ownSideOnly?: true }[]
   /**
    * Healers: allies of ours who died while this player's heals were landing on full health (overheal in
    * the OVERHEAL_FALL_MS before). Absent in older reports.
@@ -252,4 +261,10 @@ export interface BreakdownPeers {
   /** The weapon's name as the notes say it ("Bastão Sagrado"), without its tier. */
   weaponLabel: (name: string) => string | null
   spellLabel: (spell: string) => string
+  /**
+   * What one recorder of the player's own side alone saw is a fault (presence.ts corroboration 'ownSide'): only
+   * on the page of one's own session. A battle's public report and several fights read together: false.
+   * Absent: true (a local reading).
+   */
+  ownSideCorroborates?: boolean
 }

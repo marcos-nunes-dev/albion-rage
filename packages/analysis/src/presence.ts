@@ -157,16 +157,22 @@ export const shareOf = ({ aliveS, seenS }: { aliveS: number; seenS: number }): n
   aliveS <= 0 ? 1 : Math.round((seenS / aliveS) * 100) / 100
 
 /**
- * An event about a player that can be held against them: seen by a recorder of their own side, or by two
- * different recordings. One recording of the other side alone could be anyone's (an open-source app: an
- * upload is not proof), so what it alone says is a fact at most, never a fault (SEC-10).
+ * How far an event about a player can be held against them (SEC-10, R-01):
+ *  - 'yes': seen by two different recorders: two accounts when the server knows them (merge.ts), else two
+ *    recorder names (a local reading);
+ *  - 'ownSide': seen by one recorder only, of the player's own side. A file says what it wants about its own
+ *    recorder (an open-source app: an upload is not proof), so this holds only on the page of one's own session
+ *    (Battle.ownSideCorroborates), never on a battle's public report;
+ *  - 'no': one recording of the other side alone: a fact at most, never a fault.
  */
-export function corroborated(world: World, p: Player, seenBy: readonly number[] | undefined): boolean {
-  if (!seenBy?.length) return true
-  if (new Set(seenBy).size >= 2) return true
-  return seenBy.some((r) => {
-    const name = world.battle.recorders[r]?.name
+export function corroboration(world: World, p: Player, seenBy: readonly number[] | undefined): 'yes' | 'ownSide' | 'no' {
+  if (!seenBy?.length) return 'yes'
+  const recorders = world.battle.recorders
+  if (new Set(seenBy.map((r) => recorders[r]?.account ?? `#${r}`)).size >= 2) return 'yes'
+  const ownSide = seenBy.some((r) => {
+    const name = recorders[r]?.name
     const recorder = name ? world.players.get(name) : undefined
     return recorder != null && recorder.friendly === p.friendly
   })
+  return ownSide ? 'ownSide' : 'no'
 }

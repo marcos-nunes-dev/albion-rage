@@ -93,7 +93,8 @@ export function fightGroups(engagements: Engagement[], world: World, splitMs: nu
 }
 
 export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp, options: AnalyzeOptions = {}): BattleAnalysis {
-  const battles = mergeSegments(segments)
+  const battles = mergeSegments(segments, options.accountOf)
+  if (options.ownSideCorroborates === false) for (const b of battles) b.ownSideCorroborates = false
   const callers = options.callers ?? []
   const worlds: World[] = []
   const evaluations: PhaseEvaluation[][][] = []
