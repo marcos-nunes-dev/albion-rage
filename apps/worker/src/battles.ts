@@ -71,26 +71,34 @@ export async function linkBattles(
   const changed = [...touched.filter((id) => !previous.has(id)), ...[...previous].filter((id) => !touched.includes(id))]
   // a frozen battle (FREEZE_MS after it was created) keeps its report and checks: it is never rebuilt
   const live = new Date(Date.now() - FREEZE_MS).toISOString()
-  if (changed.length) await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed).gt('created_at', live)
+  // every write checked: a lost one left a battle unbuilt or unchecked with nothing to retry it
+  const ok = ({ error: e }: { error: { message: string } | null }) => {
+    if (e) throw new Error(e.message)
+  }
+  if (changed.length) ok(await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed).gt('created_at', live))
   // new deaths to look up on the killboard: an unconfirmed battle starts its checks over
   if (changed.length)
-    await db
-      .from('battles')
-      .update({ listed: true, verify_tries: 0, verify_at: new Date().toISOString() })
-      .in('id', changed)
-      .is('verified_at', null)
-      .gt('created_at', live)
+    ok(
+      await db
+        .from('battles')
+        .update({ listed: true, verify_tries: 0, verify_at: new Date().toISOString() })
+        .in('id', changed)
+        .is('verified_at', null)
+        .gt('created_at', live),
+    )
   // the links were cleared above and made again: the orphan sweep (another loop) may have unlisted a
   // confirmed battle in between, and nothing lists a confirmed one again (a 107-player fight stayed off
   // the list after a re-analysis, 2026-12-05). Back on it when the killboard found it relevant.
   if (touched.length)
-    await db
-      .from('battles')
-      .update({ listed: true })
-      .in('id', touched)
-      .eq('listed', false)
-      .not('verified_at', 'is', null)
-      .eq('verification->>relevant', 'true')
+    ok(
+      await db
+        .from('battles')
+        .update({ listed: true })
+        .in('id', touched)
+        .eq('listed', false)
+        .not('verified_at', 'is', null)
+        .eq('verification->>relevant', 'true'),
+    )
   for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
   // the battles this session came into in this analysis (not the ones it was already in)
   return { touched, joined: touched.filter((id) => !previous.has(id)), byIndex }
@@ -227,7 +235,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string, merge
   const search = [...summary.guilds.flatMap((g) => [g.name, g.alliance]), ...players].join(' ').toLowerCase()
   // a battle no session points at any more (its session moved, or was deleted) leaves the list; the
   // weapons only when known (lines saved before them have none: the ones already stored stay)
-  await db
+  const { error } = await db
     .from('battles')
     .update({
       summary,
@@ -240,6 +248,7 @@ export async function refreshSummary(db: SupabaseClient, battleId: string, merge
       ...(summary.sessions === 0 ? { listed: false } : {}),
     })
     .eq('id', battleId)
+  if (error) throw new Error(error.message)
 }
 
 /** The battle's own fight line, as its last build kept it (null: never kept, or nobody to name). */
@@ -252,8 +261,9 @@ async function ownFight(db: SupabaseClient, battleId: string): Promise<FightLine
 
 /**
  * Battles built before their own line and their players' weapons were kept (2026-12-08/09), from each
- * battle's own report: a few per pass, and the list's line read again from it. A battle only protected
- * sessions recorded gets an empty mark (its line names nobody).
+ * battle's own report: a few per call, and the list's line read again from it. A battle only protected
+ * sessions recorded gets an empty mark (its line names nobody). Every build keeps its line now (a copied
+ * fight too): the worker runs this once at start (fillAllBattleLines), not on every pass.
  */
 export async function fillBattleLines(db: SupabaseClient, limit = 5): Promise<number> {
   const { data, error } = await db
@@ -285,6 +295,13 @@ export async function fillBattleLines(db: SupabaseClient, limit = 5): Promise<nu
     await refreshSummary(db, row.id as string, line)
   }
   return data?.length ?? 0
+}
+
+/** fillBattleLines until none is left (at most `max` battles: a backfill, never a loop). */
+export async function fillAllBattleLines(db: SupabaseClient, max = 2000): Promise<number> {
+  let filled = 0
+  for (let n = -1; n !== 0 && filled < max; filled += n) n = await fillBattleLines(db, 50)
+  return filled
 }
 
 /** The public line (refreshSummary) from the sessions' fight lines, and the battle's own one when built. */
@@ -387,9 +404,9 @@ export function battleSummary(
  * chunks: a read capped at 1000 links once took the battles past the cap for orphans and unlisted
  * them. A failed read unlists nothing.
  */
-export async function unlistOrphans(db: SupabaseClient, chunk = 50): Promise<number> {
+export async function unlistOrphans(db: SupabaseClient, chunk = 50): Promise<string[]> {
   const since = new Date(Date.now() - 30 * 24 * 3600_000).toISOString()
-  let orphaned = 0
+  const orphaned: string[] = []
   for (let from = 0; ; from += chunk) {
     const { data: listed, error } = await db
       .from('battles')
@@ -408,7 +425,7 @@ export async function unlistOrphans(db: SupabaseClient, chunk = 50): Promise<num
     if (orphans.length) {
       const { error: updateError } = await db.from('battles').update({ listed: false }).in('id', orphans)
       if (updateError) throw new Error(updateError.message)
-      orphaned += orphans.length
+      orphaned.push(...orphans)
       // the next page shifts by those taken out of the list
       from -= orphans.length
     }
@@ -420,10 +437,11 @@ export async function unlistOrphans(db: SupabaseClient, chunk = 50): Promise<num
 /** Battles that still show a session deleted (on the site) since their last refresh: refresh them. */
 export async function refreshAfterDeletes(db: SupabaseClient): Promise<number> {
   const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString()
-  const { data } = await db
+  const { data, error } = await db
     .from('battle_sessions')
     .select('battle_id, battles(updated_at), sessions!inner(deleted_at)')
     .gte('sessions.deleted_at', since)
+  if (error) throw new Error(error.message)
   const stale = new Set(
     (data ?? [])
       .filter((r) => {

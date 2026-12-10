@@ -159,10 +159,7 @@ async function previousReport(
   return { generatedAt: r.generated_at, head: { ...head, battles: [] }, battles: battles ?? [], spellNames: spellNames ?? {} }
 }
 
-/**
- * A session's report row and its report: from storage when stored there, else the database column
- * (older reports), read only then (a column with megabytes is never read for nothing).
- */
+/** A session's report row and its report (from storage). */
 export async function storedSessionReport(
   db: SupabaseClient,
   sessionId: string,
@@ -175,12 +172,8 @@ export async function storedSessionReport(
   if (error) throw new Error(error.message)
   if (!data) return null
   const row = data as { generated_at: string | null; analysis_version: string | null; error: string | null; report_stored: boolean }
-  let report: BattleReport | null = row.report_stored ? await readReportFile<BattleReport>(db, 'sessions', sessionId) : null
-  if (!report) {
-    const { data: old, error: oldError } = await db.from('reports').select('report').eq('session_id', sessionId).maybeSingle()
-    if (oldError) throw new Error(oldError.message)
-    report = (old?.report as BattleReport | null) ?? null
-  }
+  // the old report column is always empty since 2026-12-02 (its reports moved to storage): never read
+  const report = row.report_stored ? await readReportFile<BattleReport>(db, 'sessions', sessionId) : null
   return { ...row, report }
 }
 

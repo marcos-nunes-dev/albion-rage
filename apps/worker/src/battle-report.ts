@@ -240,6 +240,8 @@ export async function buildBattleReport(
       if (!own?.report || !fight || (!anyVersion && own.analysis_version !== ANALYSIS_VERSION) || !sameFight(fight, battle)) return false
       await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
       await markSaved(db, battleId, [], startedAt)
+      // the list's line from the copied fight, kept with the battle (as a built one keeps its own)
+      await refreshSummary(db, battleId, fightLine(fight))
       outcome.sessions = 1
       outcome.recordings = session.recordings
       outcome.copied = true
