@@ -30,9 +30,15 @@ import sys
 import threading
 import time
 
+import logging
+
 # Import enxuto: só a captura do scapy (não scapy.all, que carrega todas as camadas)
 from scapy.arch.windows import get_windows_if_list
 from scapy.config import conf
+
+# Sem as camadas carregadas, o socket avisa que não sabe dissecar o tipo de enlace a cada placa aberta:
+# não disseca nada mesmo (bytes crus), então o aviso só sujaria o stderr que o app lê.
+logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
 
 ALBION_PORTS = (5055, 5056, 5058)
 # Portas do Photon + fragmento IP de UDP (fragmentos não-iniciais não têm cabeçalho UDP, então o filtro
