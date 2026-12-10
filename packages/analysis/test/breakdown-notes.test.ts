@@ -139,6 +139,20 @@ describe('what a caller asks', () => {
     expect(texts(all.other).some((x) => x.includes('Visto em'))).toBe(false)
   })
 
+  // came late: the time before they showed up is not "far from the recorders"
+  it('says when a late arrival came instead of "far from the recorders"', () => {
+    const all = { barely: bd({ seenShare: 0.28, arrived: 110 }), partly: bd({ seenShare: 0.6, arrived: 65 }), far: bd({ seenShare: 0.28 }) }
+    finishBreakdowns(all, peers())
+    expect(all.barely.notes[0]?.text).toBe(
+      'Chegou aos 1:50: visto só a partir dali (28% da luta), então os números dele são parciais e nada aqui conta como erro.',
+    )
+    expect(all.partly.notes[0]?.text).toBe(
+      'Chegou aos 1:05: visto só a partir dali (60% da luta), então dano, cura e acertos contam só dali em diante.',
+    )
+    expect(all.far.notes[0]?.text).toContain('(longe de quem gravava)')
+    expect(texts(all.barely).some((x) => x.includes('longe de quem gravava'))).toBe(false)
+  })
+
   it('points at a damage dealer mounted or away in the middle of the fight', () => {
     const all = {
       me: bd({

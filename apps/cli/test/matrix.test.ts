@@ -154,8 +154,18 @@ describe('a light recorder beside a whole one; came late, fell early, barely see
   it('barely seen: nothing counts against them', () => {
     const far = breakdown(SCALED.far)
     expect(far?.seenShare).toBeLessThan(0.4)
-    expect(far?.notes.some((n) => /^Visto em só \d+% da luta/.test(n.text))).toBe(true)
+    expect(far?.notes.some((n) => /^Visto em só \d+% da luta \(longe de quem gravava\)/.test(n.text))).toBe(true)
+    expect(far?.arrived).toBeUndefined()
     expectFairToTheUnseen(b)
+  })
+
+  it('came late: said when they came, not "far from the recorders"', () => {
+    const late = breakdown(SCALED.late)
+    // Late1 comes 40 s before the end of a 150 s fight
+    expect(late?.arrived).toBeGreaterThanOrEqual(105)
+    expect(late?.arrived).toBeLessThanOrEqual(115)
+    expect(late?.notes.some((n) => /^Chegou aos 1:[45]\d: visto só a partir dali \(\d+% da luta\)/.test(n.text))).toBe(true)
+    expect(late?.notes.some((n) => n.text.includes('longe de quem gravava'))).toBe(false)
   })
 
   it('a weapon nobody saw: out of every average, ranking and comparison', () => {

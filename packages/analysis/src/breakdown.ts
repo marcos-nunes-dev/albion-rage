@@ -184,6 +184,12 @@ export interface PlayerBreakdown {
   unseen: Span[]
   /** The part of the fight (alive) in which a recorder saw the player: 1 for a recorder. */
   seenShare: number
+  /**
+   * When a recorder first saw the player in the fight (seconds), only when all of their unseen time was
+   * before it: they came late (or out of every recorder's sight until then), not far from the recorders
+   * while fighting. Absent otherwise and in older reports.
+   */
+  arrived?: number
   /** The group was fighting and this player did, dealt and took nothing for a while. */
   away: Span[]
   mounted: Span[]
@@ -524,6 +530,8 @@ function totalsOf(own: PlayerBreakdown['totals'], m: PlayerMetrics | undefined):
 
 /** The game's silver amounts are in ten-thousandths of a silver (1,826,550 = 182 silver). */
 const SILVER_UNIT = 10_000
+/** Unseen stretches shorter than this are a sighting's edge, not time out of sight (listed from this length on). */
+const UNSEEN_GAP_MS = 2000
 
 function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): PlayerBreakdown {
   const { start, end } = world.battle
@@ -540,6 +548,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const { actions, dead, alive, visible, near, active } = inFightOf(world, p, ctx.fight, ctx.coverageMs)
   const seenSpans = sightSpans(world, p, alive, ctx.coverageMs)
   const unseen = subtract(alive, seenSpans)
+  // unseen only before they were first seen (a short gap after it, under UNSEEN_GAP_MS, is a sighting's
+  // edge): they came late, the time before is not "far from the recorders"
+  const firstSeen = seenSpans[0]?.[0]
+  const unseenAfter = firstSeen == null ? 0 : total(intersect(unseen, [[firstSeen, end]]))
+  const arrived =
+    firstSeen != null && total(unseen) - unseenAfter > 0 && unseenAfter < UNSEEN_GAP_MS ? Math.round((firstSeen - start) / 1000) : null
   const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
   const activeMs = total(active)
   const minutes = Math.max(1 / 60, activeMs / 60_000)
@@ -977,8 +991,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     active: active.map(span),
     activeS: Math.round(activeMs / 1000),
     dead: dead.map(span),
-    unseen: unseen.filter((s) => s[1] - s[0] >= 2000).map(span),
+    unseen: unseen.filter((s) => s[1] - s[0] >= UNSEEN_GAP_MS).map(span),
     seenShare: seenShare(world, p, ctx.fight, ctx.coverageMs, dead),
+    ...(arrived != null ? { arrived } : {}),
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),
     // the first state is where the battle began (sliceWorld), not a change
@@ -1515,10 +1530,15 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       tone: 'info',
       text: `Esteve na luta só ${b.activeS} s: pouco tempo para os números dizerem muito, e sem comparação com os outros.`,
     })
+  // seen only from the moment they came: said so, not "far from the recorders"
+  const seen = Math.round(b.seenShare * 100)
   if (b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_WELL)
     notes.unshift({
       tone: 'info',
-      text: `Visto em ${Math.round(b.seenShare * 100)}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real.`,
+      text:
+        b.arrived != null
+          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então dano, cura e acertos contam só dali em diante.`
+          : `Visto em ${seen}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real.`,
     })
   // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
   // fight read "hit 0 of the 24 kills", 2026-12-04)
@@ -1527,7 +1547,10 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
     for (const k of Object.keys(tones) as (keyof typeof tones)[]) tones[k] = null
     notes.unshift({
       tone: 'info',
-      text: `Visto em só ${Math.round(b.seenShare * 100)}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
+      text:
+        b.arrived != null
+          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então os números dele são parciais e nada aqui conta como erro.`
+          : `Visto em só ${seen}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
     })
   }
   return notes
