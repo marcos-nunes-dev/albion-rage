@@ -655,6 +655,18 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-tip{margin:6px 2px 0;font-size:12px}
 .pb-page .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden}
 .pb-table{margin-top:10px}
+/* loot: one row per body, the items it gave */
+.pb-loot{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.pb-loot-row{display:grid;grid-template-columns:auto minmax(140px,220px) 1fr;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--grid)}
+.pb-loot-from{font-size:13px;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-loot-items,.pb-loot-tip{display:flex;flex-wrap:wrap;gap:6px}
+.pb-loot-tip{margin-top:6px}
+.pb-loot-item{display:inline-flex;align-items:center;gap:6px;padding:2px 8px 2px 2px;border-radius:8px;background:var(--surface-2);border:1px solid var(--grid);font-size:12.5px;color:var(--text-2);max-width:100%}
+.pb-loot-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-loot-item b{font-weight:600;color:var(--text)}
+.pb-loot-silver{padding:4px 10px;color:var(--warn)}
+.pb-at-static{cursor:default;color:var(--text-3)}
+@media (max-width:720px){.pb-loot-row{grid-template-columns:auto 1fr}.pb-loot-items{grid-column:1/-1}}
 .pb-table .pb-sub th{padding-top:14px;font-size:11.5px;font-weight:600;color:var(--text-3);background:transparent;border-bottom:1px solid var(--grid)}
 .pb-table .sub{display:block}
 .pb-key{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:6px;border:1px solid var(--line);font:600 12px var(--font-body);color:var(--text-2)}

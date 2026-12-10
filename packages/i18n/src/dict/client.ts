@@ -377,8 +377,31 @@ export const CLIENT: Record<string, string> = {
   Batalha: 'Battle',
   vs: 'vs',
   'Linha do tempo': 'Timeline',
-  'Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.':
-    'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view). Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
+  'Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.':
+    'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view). Moments: gear swaps, mounts and loot. Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
+  Momentos: 'Moments',
+  'troca de equipamento': 'gear swap',
+  'Trocou equipamento': 'Swapped gear',
+  montou: 'mounted',
+  Montou: 'Mounted',
+  desmontou: 'dismounted',
+  Desmontou: 'Dismounted',
+  loot: 'loot',
+  Loot: 'Loot',
+  'um mob': 'a mob',
+  'do chão': 'from the ground',
+  'só prata': 'silver only',
+  pega: 'pick',
+  pegas: 'picks',
+  'corpo de {name}': "{name}'s body",
+  prata: 'silver',
+  item: 'item',
+  itens: 'items',
+  corpo: 'body',
+  corpos: 'bodies',
+  'O que ele pegou do chão na batalha: itens e prata de corpos de jogadores e de mobs, na ordem em que pegou. Pegas do mesmo corpo em poucos segundos aparecem juntas. Gravado a partir do app 0.9.8.':
+    'What they picked up from the ground in the battle: items and silver from players’ bodies and from mobs, in the order they took them. Grabs from the same body a few seconds apart show together. Recorded from app 0.9.8 on.',
+  'Não pegou nada do chão nesta batalha.': 'Picked up nothing from the ground in this battle.',
   'Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.':
     'Scroll to zoom, drag to move · click a time in the highlights to jump to it.',
   'Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas. Sem skill: o ataque básico e o que não veio das skills de agora (passivas, procs de itens, skills de um loadout trocado antes).':
