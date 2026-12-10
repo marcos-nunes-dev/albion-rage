@@ -25,8 +25,10 @@ const PHASES_KB = 50
 const CARD_KB = 760
 /** The biggest of our players' page, fetched as it opens (measured 3 KB; the real 213-player fight's: 13 KB). */
 const PLAYER_KB = 8
-/** The events tab (measured 0.58-0.72 MB). */
-const EVENTS_KB = 1500
+/** The events tab, its cards closed and empty (measured 49-87 KB; 0.58-0.72 MB when it came whole). */
+const EVENTS_KB = 180
+/** The biggest event's body, fetched as it opens (measured 15-21 KB; the real 206-player fight's: 47 KB). */
+const EVENT_KB = 50
 /** The stored report, JSON (measured 1.7-2.5 MB). */
 const JSON_KB = 5000
 
@@ -54,15 +56,17 @@ describe.runIf(run).each([
     expect(analysisMs).toBeLessThan(ANALYSIS_MS)
   })
 
-  it("the page, its tabs, a card, a player's page, the stored report and the AI document fit their budgets", () => {
+  it("the page, its tabs, a card, an event, a player's page, the stored report and the AI document fit their budgets", () => {
     const page = renderReport(report, [], { echartsUrl: '/vendor/echarts', panelsUrl: '/painel' })
     const size = (html: string | null) => (html?.length ?? 0) / KB
     const phases = b.engagements.flatMap((e) => e.phases).map((_, phase) => size(renderReportPanel(report, 0, 'phase', {}, { phase })))
     const players = Object.keys(b.breakdowns ?? {}).map((player) => size(renderReportPanel(report, 0, 'player', {}, { player })))
+    const events = (b.singles ?? []).map((_, event) => size(renderReportPanel(report, 0, 'event', {}, { event })))
     expect(size(page)).toBeLessThan(PAGE_KB)
     expect(size(renderReportPanel(report, 0, 'phases'))).toBeLessThan(PHASES_KB)
     expect(size(renderReportPanel(report, 0, 'events'))).toBeLessThan(EVENTS_KB)
     expect(Math.max(...phases)).toBeLessThan(CARD_KB)
+    expect(Math.max(...events)).toBeLessThan(EVENT_KB)
     expect(Math.max(...players)).toBeLessThan(PLAYER_KB)
     expect(JSON.stringify(report).length / KB).toBeLessThan(JSON_KB)
     // the document fits the /ia budget (markdown.ts MAX_CHARS) at one of its detail levels, as the real big

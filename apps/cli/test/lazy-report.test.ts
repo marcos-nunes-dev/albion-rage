@@ -1,4 +1,4 @@
-// The site's report page sends only what the battle's tabs show first: the drops tab, its cards' bodies and
+// The site's report page sends only what the battle's tabs show first: the drops and events tabs, their cards' bodies and
 // each player's page come as they open (@ang/report renderReportPanel). Run in a DOM against the page with
 // everything in it: the same numbers on every tab, the same card and the same player's page once fetched.
 
@@ -8,6 +8,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { SCALED, type ScaledStyle } from '../src/sim/zvz-scaled'
 import { ECHARTS_STUB, loadPage, type Page } from './dom'
 import { readSide, scaledSegments } from './scaled'
+
+/** Cards' bodies in one request at most (the page script's BODIES_PER_REQUEST, the site's MAX_CARDS). */
+const BODIES = 10
 
 const opened = async (page: Page, id: string) => {
   const tab = page.doc.querySelector<HTMLElement>(`.tab[aria-controls="b0-${id}"]`)
@@ -63,6 +66,41 @@ describe.each(['count', 'brawl'] as ScaledStyle[])('a report page whose heavy pa
     expect(lazy.errors).toEqual([])
   })
 
+  it('the events tab comes with its cards empty, each brings the same body as it opens, ten to a request', async () => {
+    const panel = await opened(lazy, 'events')
+    const whole = await opened(full, 'events')
+    expect(lazy.fetched.at(-1)).toBe('/painel?b=0&aba=events')
+    const cards = [...(panel?.querySelectorAll<HTMLDetailsElement>('details.kind-single') ?? [])]
+    const fullCards = [...(whole?.querySelectorAll<HTMLDetailsElement>('details.kind-single') ?? [])]
+    expect(cards.length).toBeGreaterThan(2)
+    // the list: the same cards, their summaries and filters, before any body came
+    expect(cards.map((d) => d.id)).toEqual(fullCards.map((d) => d.id))
+    expect(cards.map((d) => d.querySelector('summary')?.outerHTML)).toEqual(fullCards.map((d) => d.querySelector('summary')?.outerHTML))
+    expect(text(panel?.querySelector('.ev-filters'))).toBe(text(whole?.querySelector('.ev-filters')))
+    expect(cards.every((d) => d.querySelector('.phase-body[data-lazy-body]'))).toBe(true)
+    // one card: its body, as the whole tab has it
+    const card = cards[1] as HTMLDetailsElement
+    openCard(lazy, card)
+    await lazy.settle()
+    expect(lazy.fetched.at(-1)).toBe('/painel?b=0&aba=event&f=1')
+    expect(card.querySelector('.phase-body')?.hasAttribute('data-lazy-body')).toBe(false)
+    expect(card.querySelector('.phase-body')?.innerHTML).toBe(fullCards[1]?.querySelector('.phase-body')?.innerHTML)
+    // every other card at once: ten to a request, and then the tab reads as the whole one
+    const before = lazy.fetched.length
+    for (const d of cards) if (d !== card) openCard(lazy, d)
+    await lazy.settle()
+    await lazy.settle()
+    const asked = lazy.fetched.slice(before)
+    expect(asked.length).toBe(Math.ceil((cards.length - 1) / BODIES))
+    expect(asked.every((a) => /aba=event&f=\d+(\.\d+){0,9}$/.test(a))).toBe(true)
+    expect(cards.every((d) => !d.querySelector('.phase-body[data-lazy-body]'))).toBe(true)
+    cards.forEach((d, i) => {
+      expect(d.querySelector('.phase-body')?.innerHTML, d.id).toBe(fullCards[i]?.querySelector('.phase-body')?.innerHTML)
+    })
+    expect(text(panel)).toBe(text(whole))
+    expect(lazy.errors).toEqual([])
+  })
+
   it('a search opens every card with the player: their bodies come ten to a request at most', async () => {
     const before = lazy.fetched.length
     const cards = [...lazy.doc.querySelectorAll<HTMLDetailsElement>('#b0-phases details.phase')]
@@ -75,12 +113,12 @@ describe.each(['count', 'brawl'] as ScaledStyle[])('a report page whose heavy pa
     search.dispatchEvent(new lazy.dom.window.Event('input'))
     await new Promise((done) => setTimeout(done, 200))
     await lazy.settle()
-    // (the search looks in the events tab too: it comes whole)
+    // (the search looks in the events tab too: its list, then the bodies of the events with the player)
     const asked = lazy.fetched.slice(before).filter((a) => !a.endsWith('aba=events'))
     expect(asked.length).toBeGreaterThan(0)
     const shown = cards.filter((d) => d.open)
     expect(shown.length).toBeGreaterThan(1)
-    expect(asked.filter((a) => !/aba=phase&f=\d+(\.\d+){0,9}$/.test(a))).toEqual([])
+    expect(asked.filter((a) => !/aba=(phase|event)&f=\d+(\.\d+){0,9}$/.test(a))).toEqual([])
     expect(shown.every((d) => !d.querySelector('.phase-body[data-lazy-body]'))).toBe(true)
     // and the rows of anyone else are hidden in what came
     const rows = shown.flatMap((d) => [...d.querySelectorAll<HTMLElement>('tr[data-player]')])

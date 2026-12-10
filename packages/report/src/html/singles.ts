@@ -6,15 +6,18 @@ import { KIND } from '../labels'
 import { count, dmg, fact, filterEmpty, phasesOf, rowAttrs, searchKey, skillCell, tip, whoCell } from './cells'
 import type { Ctx } from './localize'
 
-/** The events tab's content (inline, or fetched when opened: renderReportPanel). */
-export function eventsPanel(c: Ctx, b: BattleSummary, bi: number): string {
+/**
+ * The events tab's content (inline, or fetched when opened: renderReportPanel). `lazyBodies`: each card comes
+ * closed and empty, its body fetched when it opens (eventPiece): a big fight's tab was 2.1 MB.
+ */
+export function eventsPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = false): string {
   const { L } = c
   const phases = phasesOf(b)
   const players = new Map(b.players.map((p) => [p.name, p]))
   const singles = b.singles ?? []
   const tab = (id: string) => `b${bi}-${id}`
   // falls nobody recorded (a big fight, few recording): known only from the game's death notice
-  const unseen = singles.filter((s) => !s.attackers.length && !s.sequence.length && !s.help.length && !s.own.length).length
+  const unseen = singles.filter(unseenFall).length
   return `${
     unseen >= 3
       ? `
@@ -29,7 +32,7 @@ export function eventsPanel(c: Ctx, b: BattleSummary, bi: number): string {
       <button type="button" class="chip-btn" aria-pressed="false" data-ev="kills">${L('Abates')} <span>${singles.filter((s) => !s.ours).length}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-ev="out">${L('Fora de drop')} <span>${singles.filter((s) => s.phase == null).length}</span></button>
     </div>
-    <div class="phases events">${singles.map((s, i) => renderSingle(c, s, `${tab('ev')}-${s.id}`, i + 1, players, 0, phases, bi)).join('\n')}</div>`
+    <div class="phases events">${singles.map((s, i) => renderSingle(c, s, `${tab('ev')}-${s.id}`, i + 1, players, 0, phases, bi, lazyBodies)).join('\n')}</div>`
         : `<p class="dim">${L('Nenhuma morte ou abate nesta luta.')}</p>`
     }`
 }
@@ -58,6 +61,7 @@ function renderSingle(
   startSec: number,
   phases: PhaseReport[],
   bi: number,
+  lazyBody = false,
 ): string {
   const { L, clock } = c
   // where it happened: a phase (its card has the full analysis) or outside every phase
@@ -67,13 +71,45 @@ function renderSingle(
     : `<span class="ev-ctx ctx-out" data-tip="${L('Fora de qualquer drop ou engage: um pick, alguém pego sozinho, uma troca entre os drops.')}">${L('fora de drop')}</span>`
   const verb = L(s.ours ? (s.type === 'death' ? 'morreu' : 'foi derrubado') : s.type === 'death' ? 'abatido' : 'derrubado')
   const tone = s.ours ? 't-bad' : 't-good'
-  const top = s.attackers[0]
-  const helped = s.help.reduce((n, x) => n + x.healing, 0)
   const facts = [
     `<span class="${tone}"><b>${esc(s.victim)}</b> ${verb}</span>`,
     s.by ? L('por <b>{name}</b>', { name: esc(s.by) }) : '',
     s.attackers.length ? count(c, s.attackers.length, 'atacante', 'atacantes') : '',
   ].filter(Boolean)
+  const names = [...new Set([s.victim, ...(s.by ? [s.by] : []), ...s.attackers.map((a) => a.name), ...s.help.map((h) => h.name)])].map(
+    searchKey,
+  )
+  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-ctx="${ph ? ph.kind : 'out'}" data-ours="${s.ours ? 1 : 0}" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}">
+  <summary>
+    <span class="phase-index">${String(index).padStart(2, '0')}</span>
+    <span class="kind-tag kind-${s.ours ? 'defense' : 'attack'}">${L(s.ours ? (s.type === 'death' ? 'Morte' : 'Derrubado') : s.type === 'death' ? 'Abate' : 'Derrubada')}</span>
+    <span class="phase-time">${clock(s.at)}${ctx}</span>
+    <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}${unseenFall(s) ? `<span class="dot-sep"></span><span class="dim">${L('fora da visão')}</span>` : ''}</span>
+    <span class="ring-spacer"></span>
+    <span class="chev" aria-hidden="true"></span>
+  </summary>
+  ${lazyBody ? `<div class="phase-body" data-lazy-body data-event="${index - 1}"><p class="dim lazy-loading">${L('Carregando…')}</p></div>` : `<div class="phase-body">${singleBody(c, s, players)}</div>`}
+</details>`
+}
+
+/**
+ * One event's card body as a lazy events tab fetches it when the card opens (`event`: its index in the
+ * fight's events). Null: no such event.
+ */
+export function eventPiece(c: Ctx, b: BattleSummary, event: number): string | null {
+  const s = (b.singles ?? [])[event]
+  if (!s) return null
+  return `<div data-event-body="${event}">${singleBody(c, s, new Map(b.players.map((p) => [p.name, p])))}</div>`
+}
+
+/** A fall out of every recorder's view (a big fight, one recorder): only who fell and who killed are known. */
+const unseenFall = (s: SingleFall) => !s.attackers.length && !s.sequence.length && !s.help.length && !s.own.length
+
+/** What an event's card shows when opened: who hit, in what order, who helped, what the player used. */
+function singleBody(c: Ctx, s: SingleFall, players: Map<string, PlayerReport>): string {
+  const { L } = c
+  const top = s.attackers[0]
+  const helped = s.help.reduce((n, x) => n + x.healing, 0)
   const attackerRows = s.attackers
     .map(
       (a) => `<tr${rowAttrs(a.name)}><td>${whoCell(c, a.name, a.guild, players, 20)}</td><td class="num">${dmg(c, a.damage)}</td>
@@ -118,25 +154,11 @@ function renderSingle(
       `${count(c, s.help.length, 'aliado ajudou', 'aliados ajudaram')}${s.healing > helped ? ` · ${L('+{d} da própria cura', { d: dmg(c, s.healing - helped) })}` : ''}`,
     )}
   </div>`
-  const names = [...new Set([s.victim, ...(s.by ? [s.by] : []), ...s.attackers.map((a) => a.name), ...s.help.map((h) => h.name)])].map(
-    searchKey,
-  )
-  // a fall out of every recorder's view (a big fight, one recorder): only who fell and who killed are known;
-  // one line instead of four empty tables
-  const unseen = !s.attackers.length && !s.sequence.length && !s.help.length && !s.own.length
-  const body = unseen
+  // a fall out of every recorder's view: one line instead of four empty tables
+  const body = unseenFall(s)
     ? `${summaryUnseen(c, s, players)}<p class="hint">${L('Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.')}</p>`
     : null
-  return `<details class="phase kind-single reveal" id="${id}" data-kind="single" data-ctx="${ph ? ph.kind : 'out'}" data-ours="${s.ours ? 1 : 0}" data-sec="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-start="${(startSec + s.offsetMs / 1000 - 15).toFixed(1)}" data-end="${(startSec + s.offsetMs / 1000).toFixed(1)}" data-players="${esc(names.join('|'))}">
-  <summary>
-    <span class="phase-index">${String(index).padStart(2, '0')}</span>
-    <span class="kind-tag kind-${s.ours ? 'defense' : 'attack'}">${L(s.ours ? (s.type === 'death' ? 'Morte' : 'Derrubado') : s.type === 'death' ? 'Abate' : 'Derrubada')}</span>
-    <span class="phase-time">${clock(s.at)}${ctx}</span>
-    <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}${unseen ? `<span class="dot-sep"></span><span class="dim">${L('fora da visão')}</span>` : ''}</span>
-    <span class="ring-spacer"></span>
-    <span class="chev" aria-hidden="true"></span>
-  </summary>
-  <div class="phase-body">
+  return `
     ${
       body ??
       `${summary}
@@ -163,8 +185,7 @@ function renderSingle(
         <p>${own}</p></figure>
     </div>`
     }
-  </div>
-</details>`
+  `
 }
 
 /** An unseen fall's summary: who fell and who killed, nothing else is known. */

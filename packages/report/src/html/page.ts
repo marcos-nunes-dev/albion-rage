@@ -23,7 +23,7 @@ import { count, hicon, icon, legend, phasesOf, tip } from './cells'
 import { type Ctx, prepare, type ReportNames } from './localize'
 import { breakdownOf, pageData } from './payload'
 import { phasePiece, phasesPanel } from './phase'
-import { eventsPanel } from './singles'
+import { eventPiece, eventsPanel } from './singles'
 
 const FONTS_URL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@500;700&display=swap'
 
@@ -296,12 +296,13 @@ const lazyPlaceholder = ({ L }: Ctx) => `    <p class="dim lazy-loading">${L('Ca
 
 /**
  * What a page rendered with panelsUrl fetches as the reader opens it (`?b=<battle>&aba=<which>`): a lazy tab
- * (tabs.ts: drops and defenses, its cards closed and empty; events), one card's body of the drops tab
- * (`phase`, its index: `&f=`) or one of our players' page (`player`, the name: `&j=`).
+ * (tabs.ts: drops and defenses, events, their cards closed and empty), one card's body of the drops tab
+ * (`phase`, its index: `&f=`) or of the events tab (`event`, its index: `&f=`), or one of our players' page
+ * (`player`, the name: `&j=`).
  */
-export type ReportPanel = LazyTabId | 'phase' | 'player'
+export type ReportPanel = LazyTabId | 'phase' | 'event' | 'player'
 export const isReportPanel = (which: string | null | undefined): which is ReportPanel =>
-  which === 'phase' || which === 'player' || isLazyTab(which)
+  which === 'phase' || which === 'event' || which === 'player' || isLazyTab(which)
 
 /** One panel of a report rendered with panelsUrl (ReportPanel); null when the report has no such thing. */
 export function renderReportPanel(
@@ -309,19 +310,21 @@ export function renderReportPanel(
   bi: number,
   which: ReportPanel,
   options: { lang?: Lang; names?: ReportNames } = {},
-  part: { phase?: number; player?: string } = {},
+  part: { phase?: number; event?: number; player?: string } = {},
 ): string | null {
   const fight = original.battles.filter((x) => x.engagements.length > 0)[bi]
   if (!fight) return null
   // what does not exist is not rendered (nor kept by the site under its address)
   if (which === 'phase' && !(Number.isInteger(part.phase) && phasesOf(fight)[part.phase as number])) return null
+  if (which === 'event' && !(Number.isInteger(part.event) && (fight.singles ?? [])[part.event as number])) return null
   if (which === 'player' && !breakdownOf(fight, part.player ?? '')) return null
   const { report, c } = prepare(original, options)
   const b = report.battles.filter((x) => x.engagements.length > 0)[bi] as BattleSummary
   if (which === 'phases') return phasesPanel(c, b, bi, true)
   if (which === 'phase') return phasePiece(c, b, bi, part.phase as number)
+  if (which === 'event') return eventPiece(c, b, part.event as number)
   if (which === 'player') return `<script type="application/json" data-breakdown>${json(breakdownOf(b, part.player as string))}</script>`
-  return eventsPanel(c, b, bi)
+  return eventsPanel(c, b, bi, true)
 }
 
 /** A side of the matchup: its name, its players, and each alliance's biggest guilds (the page redraws it per stretch). */

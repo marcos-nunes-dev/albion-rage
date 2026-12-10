@@ -196,40 +196,56 @@ export const TABS_JS = String.raw`
   // a panel's address (html/page.ts renderReportPanel): a lazy tab, a card's body, a player's page
   const panelUrl = (bi, which, extra) => data.panelsUrl + (data.panelsUrl.indexOf('?') >= 0 ? '&' : '?') + 'b=' + bi + '&aba=' + which + (extra || '');
 
-  // --- a lazy drops tab comes with its cards closed and empty (a big fight's tab was 14 MB): each card's
-  // body is fetched as it opens; cards opened together (a search opens every card with the player) go ten
-  // to a request
+  // --- a lazy drops or events tab comes with its cards closed and empty (a big fight's drops tab was 14 MB,
+  // its events 2.1 MB): each card's body is fetched as it opens; cards opened together (a search opens every
+  // card with the player) go ten to a request
   const BODIES_PER_REQUEST = 10;
   const bodyWant = new Set();
   let bodyTimer = 0;
+  // whose body: a drop's card (b0p3: its index in the drops tab) or an event's (b0-ev-…: its index in data-event)
+  function pieceOf(d, body) {
+    const phase = /^b(\d+)p(\d+)$/.exec(d.id);
+    if (phase) return phase[1] + ' phase ' + phase[2];
+    const event = /^b(\d+)-ev-/.exec(d.id);
+    return event && /^\d+$/.test(body.dataset.event || '') ? event[1] + ' event ' + body.dataset.event : null;
+  }
   function loadBody(d) {
     const body = d.querySelector(':scope > .phase-body[data-lazy-body]');
-    if (!body || body.dataset.loading || !data.panelsUrl || !/^b\d+p\d+$/.test(d.id)) return;
+    if (!body || body.dataset.loading || !data.panelsUrl) return;
+    const piece = pieceOf(d, body);
+    if (!piece) return;
     body.dataset.loading = '1';
-    bodyWant.add(d.id);
+    bodyWant.add(piece);
     clearTimeout(bodyTimer);
     bodyTimer = setTimeout(() => {
-      const byBattle = new Map();
-      for (const id of bodyWant) {
-        const m = /^b(\d+)p(\d+)$/.exec(id);
-        byBattle.set(m[1], (byBattle.get(m[1]) || []).concat([Number(m[2])]));
+      const asked = new Map();
+      for (const want of bodyWant) {
+        const [bi, which, i] = want.split(' ');
+        const key = bi + ' ' + which;
+        asked.set(key, (asked.get(key) || []).concat([Number(i)]));
       }
       bodyWant.clear();
-      for (const [bi, list] of byBattle)
-        for (let i = 0; i < list.length; i += BODIES_PER_REQUEST) fetchBodies(bi, list.slice(i, i + BODIES_PER_REQUEST));
+      for (const [key, list] of asked) {
+        const [bi, which] = key.split(' ');
+        for (let i = 0; i < list.length; i += BODIES_PER_REQUEST) fetchBodies(bi, which, list.slice(i, i + BODIES_PER_REQUEST));
+      }
     }, 0);
   }
-  function fetchBodies(bi, list) {
-    const bodyOf = (pi) => { const d = document.getElementById('b' + bi + 'p' + pi); return d && d.querySelector(':scope > .phase-body[data-lazy-body]'); };
-    return fetch(panelUrl(bi, 'phase', '&f=' + list.join('.')))
+  function fetchBodies(bi, which, list) {
+    const bodyOf = (i) => {
+      if (which === 'event') return document.querySelector('#b' + bi + '-events .phase-body[data-lazy-body][data-event="' + i + '"]');
+      const d = document.getElementById('b' + bi + 'p' + i);
+      return d && d.querySelector(':scope > .phase-body[data-lazy-body]');
+    };
+    return fetch(panelUrl(bi, which, '&f=' + list.join('.')))
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
       .then((html) => {
         const tpl = document.createElement('template');
         tpl.innerHTML = html;
-        for (const piece of tpl.content.querySelectorAll('[data-phase-body]')) {
+        for (const piece of tpl.content.querySelectorAll('[data-phase-body], [data-event-body]')) {
           const details = piece.querySelector('script[data-phase-data]');
           if (details) { mergePhases(JSON.parse(details.textContent)); details.remove(); }
-          const body = bodyOf(Number(piece.dataset.phaseBody.replace(/^b\d+p/, '')));
+          const body = bodyOf(Number(piece.dataset.eventBody != null ? piece.dataset.eventBody : piece.dataset.phaseBody.replace(/^b\d+p/, '')));
           if (!body) continue;
           body.replaceChildren(...piece.childNodes);
           delete body.dataset.lazyBody;
@@ -241,12 +257,12 @@ export const TABS_JS = String.raw`
         scheduleRender();
       })
       .catch((error) => {
-        console.error('fase sob demanda', error);
-        for (const pi of list) {
-          const body = bodyOf(pi);
+        console.error(which === 'event' ? 'evento sob demanda' : 'fase sob demanda', error);
+        for (const i of list) {
+          const body = bodyOf(i);
           if (!body) continue;
           delete body.dataset.loading;
-          body.innerHTML = '<p class="dim">' + L('Não foi possível carregar esta fase. ') + '<button type="button" class="chip-btn" data-body-retry>' + L('Tentar de novo') + '</button></p>';
+          body.innerHTML = '<p class="dim">' + (which === 'event' ? L('Não foi possível carregar este evento. ') : L('Não foi possível carregar esta fase. ')) + '<button type="button" class="chip-btn" data-body-retry>' + L('Tentar de novo') + '</button></p>';
         }
       });
   }
