@@ -36,6 +36,7 @@ import {
   sideNameOf,
   sideNamesOf,
   syncedSubgroup,
+  UNDERCOUNT_ALLIES,
   WEAPON_ROLES,
 } from '@ang/analysis'
 import { logoSvg } from '@ang/brand'
@@ -269,6 +270,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch
     nameShare: NAME_SHARE,
     realGroup: REAL_GROUP,
+    undercountAllies: UNDERCOUNT_ALLIES,
     guildsShown: GUILDS_SHOWN,
     // each role's players (the role duel's headers)
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),

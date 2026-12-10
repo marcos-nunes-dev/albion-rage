@@ -368,6 +368,7 @@ export function playerBreakdowns(
   }
   finishBreakdowns(out, {
     playersInFight: world.players.size,
+    wholeRecorders: world.battle.recorders.filter((r) => r.segments > 0 && !r.light).length,
     weaponOf: (name) => world.players.get(name)?.equipment[0]?.base ?? null,
     weaponLabel: (name) => {
       const weapon = world.players.get(name)?.equipment[0]
@@ -382,6 +383,8 @@ export function playerBreakdowns(
 export interface BreakdownPeers {
   /** Everyone in the fight (both sides): a big fight hides hits out of the recorders' view. */
   playersInFight: number
+  /** Recorders that sent their whole recording (a light copy sees no one): each sees part of a big fight. */
+  wholeRecorders?: number
   /** A player's weapon, whatever its tier (the same weapon's rhythm is compared). */
   weaponOf: (name: string) => string | null
   /** The weapon's name as the notes say it ("Bastão Sagrado"), without its tier. */
@@ -408,7 +411,7 @@ export function finishBreakdowns(all: Record<string, PlayerBreakdown>, peers: Br
     for (const s of b.slots) s.peers = null
   }
   earlyDeaths(all)
-  markHitsUnseen(all, peers.playersInFight)
+  markHitsUnseen(all, peers.playersInFight, peers.wholeRecorders ?? 1)
   compare(peers.weaponOf, all)
   averages(all)
   for (const [name, b] of Object.entries(all)) b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name))
@@ -1052,8 +1055,13 @@ function earlyDeaths(all: Record<string, PlayerBreakdown>): void {
 /** A damage dealer with this many casts of damaging skills and less damage than this: its hits were out of view (hitsUnseen). */
 const UNSEEN_CASTS = 20
 const UNSEEN_DAMAGE = 500
-/** Players seen in the fight (both sides) from which a recorder can miss part of it. */
-const UNSEEN_BIG_FIGHT = 100
+/**
+ * Players in the fight (both sides) per recorder of the whole fight from which the recorders can miss part
+ * of it: one recorder misses part of a 100-player fight, three see most of a 200-player one.
+ */
+const UNSEEN_PER_RECORDER = 100
+/** This many of our allies with their hits out of view: our damage is undercounted (no winner on damage). */
+export const UNDERCOUNT_ALLIES = 3
 /** Players of the same role from which kill participation is judged against their median. */
 const KILL_PEERS = 10
 
@@ -1121,13 +1129,15 @@ function averages(all: Record<string, PlayerBreakdown>): void {
  * support build of a DPS weapon (an Occult staff with a shield, Mimic and Arcane Corridor) really deals
  * no damage and stays judged.
  */
-export function markHitsUnseen(all: Record<string, PlayerBreakdown>, playersInFight: number): void {
+export function markHitsUnseen(all: Record<string, PlayerBreakdown>, playersInFight: number, wholeRecorders = 1): void {
+  // how much of the fight the recorders could miss: its size for each recorder of the whole fight
+  const crowded = playersInFight >= UNSEEN_PER_RECORDER * Math.max(1, wholeRecorders)
   const damaging = new Set(Object.values(all).flatMap((b) => b.slots.filter((s) => s.damage > 0).map((s) => s.spell)))
   for (const b of Object.values(all)) {
     const t = b.totals
     if (b.role !== 'Dano' || t.damage >= UNSEEN_DAMAGE) continue
     const damagingCasts = b.slots.filter((s) => damaging.has(s.spell)).reduce((n, s) => n + s.uses.length, 0)
-    const nothingSeen = playersInFight >= UNSEEN_BIG_FIGHT && t.casts >= UNSEEN_CASTS && t.healing < UNSEEN_DAMAGE && t.ccS < 1
+    const nothingSeen = crowded && t.casts >= UNSEEN_CASTS && t.healing < UNSEEN_DAMAGE && t.ccS < 1
     if (damagingCasts >= UNSEEN_CASTS || nothingSeen) b.hitsUnseen = true
   }
 }

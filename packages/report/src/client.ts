@@ -1075,6 +1075,8 @@ export const CLIENT_JS = String.raw`
   const foughtIn = (m) => (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0) + (m.overhealing || 0) + (m.ccTotalSeconds || 0) + (m.ccReceivedSeconds || 0) + (m.kills || 0) + (m.deaths || 0) + (m.knockdowns || 0) + (m.knockedDown || 0) > 0;
   // a group of the other side this big is a real part of it (analysis report.ts REAL_GROUP)
   const REAL_GROUP = data.realGroup || 5;
+  // this many allies with their hits out of view: our damage is undercounted (analysis breakdown.ts UNDERCOUNT_ALLIES)
+  const UNDERCOUNT_ALLIES = data.undercountAllies || 3;
   const phasesIn = (battle, range) => battle.phases.filter((p) => inRange(range, p.startSec, p.endSec));
   const fallsIn = (battle, range) => battle.falls.filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1]));
   const sum = (list, key) => list.reduce((n, p) => n + (p.m[key] || 0), 0);
@@ -1399,7 +1401,7 @@ export const CLIENT_JS = String.raw`
       const metrics = spec.rows;
       const main = metrics[0];
       // a big fight with our hits out of view: the damage names no winner
-      const blindDamage = (m) => m.key === 'damageToPlayers' && a.unseen >= 3;
+      const blindDamage = (m) => m.key === 'damageToPlayers' && a.unseen >= UNDERCOUNT_ALLIES;
       const rows = metrics.map((m) => {
         const va = duelValue(a, m, totA, totB), vb = duelValue(b, m, totB, totA);
         const both = va != null && vb != null;
@@ -1774,7 +1776,7 @@ export const CLIENT_JS = String.raw`
     const damageLabel = L('Dano causado');
     const body = rows.map((r) => {
       const total = Math.max(1, r[2] + r[3]);
-      const undercounted = unseen >= 3 && r[0] === damageLabel;
+      const undercounted = unseen >= UNDERCOUNT_ALLIES && r[0] === damageLabel;
       const win = undercounted || r[4] === 'none' || r[2] === r[3] ? 'none' : (r[2] > r[3]) === (r[4] === 'more') ? 'ours' : 'theirs';
       const bars = r[2] + r[3] === 0
         ? '<span class="vb vb-zero"></span>'
@@ -1786,7 +1788,7 @@ export const CLIENT_JS = String.raw`
     }).join('');
     return '<div class="panel versus-panel"><div class="panel-head"><h2>' + h(US) + ' × ' + THEM + tip(L('Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.')) + ('</h2><p class="hint">' + L('em destaque o lado que levou a melhor em cada linha · visto pelos gravadores') + '</p></div>')
       + '<table class="versus-table"><thead><tr><th></th><th class="num">' + h(US) + '</th><th></th><th class="num">' + THEM + '</th></tr></thead><tbody>' + body + '</tbody></table>'
-      + (unseen >= 3 ? '<p class="hint">' + L('{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.', { n: unseen }) + '</p>' : '')
+      + (unseen >= UNDERCOUNT_ALLIES ? '<p class="hint">' + L('{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.', { n: unseen }) + '</p>' : '')
       + '</div>';
   }
 

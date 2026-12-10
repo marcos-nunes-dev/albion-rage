@@ -181,4 +181,15 @@ describe('hits out of the recorders view', () => {
     expect(big.healer.hitsUnseen).toBeUndefined()
     expect(big.tank.hitsUnseen).toBeUndefined()
   })
+
+  // the tolerance follows how much the recorders could see, not the fight's size alone
+  it('a fight of 150 recorded whole by two is not out of view; by one it is', () => {
+    const quiet = () => dps([{ spell: 'SHIELDFRIENDLY', uses: 30, damage: 0 }])
+    const two = { a: quiet() }
+    markHitsUnseen(two, 150, 2)
+    expect(two.a.hitsUnseen).toBeUndefined()
+    const one = { a: quiet() }
+    markHitsUnseen(one, 150, 1)
+    expect(one.a.hitsUnseen).toBe(true)
+  })
 })
