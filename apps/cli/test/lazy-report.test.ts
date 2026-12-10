@@ -99,7 +99,7 @@ describe.each(['count', 'brawl'] as ScaledStyle[])('a report page whose heavy pa
     })
     expect(text(panel)).toBe(text(whole))
     expect(lazy.errors).toEqual([])
-  })
+  }, 15_000)
 
   it('a search opens every card with the player: their bodies come ten to a request at most', async () => {
     const before = lazy.fetched.length
@@ -130,7 +130,8 @@ describe.each(['count', 'brawl'] as ScaledStyle[])('a report page whose heavy pa
     search.value = ''
     search.dispatchEvent(new lazy.dom.window.KeyboardEvent('keydown', { key: 'Escape' }))
     expect(lazy.errors).toEqual([])
-  })
+    // (dozens of cards' bodies rendered and parsed in a DOM: seconds under a full test run's load)
+  }, 15_000)
 
   it("a player's page comes as it opens, the same page", async () => {
     await opened(lazy, 'players')
