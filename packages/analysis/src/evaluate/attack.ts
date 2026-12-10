@@ -54,18 +54,21 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
     if (!known || (known.effectT == null && action.effectT != null)) firstAction.set(action.player.name, action)
   }
 
-  const anchorTimes = burst.actions
-    .filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null)
-    .map((x) => x.effectT as number)
+  // the drop is timed by those it judges (our call's group): another guild's tank or CC in the same burst is
+  // no anchor of ours (2026-12-10: another guild's CC opened "our" drop and our brawlers read late/not used)
+  const judgedNames = new Set(present.map((p) => p.name))
+  const ours = present.length ? burst.actions.filter((x) => judgedNames.has(x.player.name)) : burst.actions
+  const anchorTimes = ours.filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null).map((x) => x.effectT as number)
   // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit,
   // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
   // drop would make the whole drop "late")
   const firstHit = (xs: MajorAction[]) => Math.min(...xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
-  const byComp = firstHit(burst.actions.filter((x) => x.player.attackRole))
-  const opener = Number.isFinite(byComp) ? byComp : firstHit(burst.actions)
+  const byComp = firstHit(ours.filter((x) => x.player.attackRole))
+  const opener = Number.isFinite(byComp) ? byComp : firstHit(ours)
   const firstAnchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
   // a CC landed alone well before the bulk of the drop (the tank opening early): the drop is timed from its bulk
-  const bulk = (comp.attack as KiteAttack).kiteDrop || firstAnchor == null ? null : dropBulk(burst, a.anchorRole, firstAnchor)
+  const bulk =
+    (comp.attack as KiteAttack).kiteDrop || firstAnchor == null ? null : dropBulk({ ...burst, actions: ours }, a.anchorRole, firstAnchor)
   const anchor = bulk?.t ?? firstAnchor
   const anchorMissing = !anchorTimes.length
 

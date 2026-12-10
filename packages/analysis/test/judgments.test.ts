@@ -18,6 +18,7 @@ import {
   evaluateEngagement,
   isDropSpell,
   isOwnDropCast,
+  judgeDrops,
   type MajorAction,
   MOB_KILLER,
   mergeSegments,
@@ -460,6 +461,68 @@ describe('when the drop starts', () => {
     const a = judge(world([tank, ...group]), actions)
     expect(a.earlyOpen).toBeUndefined()
     expect(a.anchor).toBe(DROP + 350)
+  })
+})
+
+describe('only drops are judged (judgeDrops)', () => {
+  // 2026-12-10: 3 E over 7 s with no anchor, or CCs spread over 10 s, judged as drops: 8-11 "Não usou" each
+  const evaluate = (call: boolean, actions = opening()) => {
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call, wave: 1 }],
+    } as unknown as Engagement
+    const idle = player('Player19', true, 'burst', [-1, -1, 3], 'B')
+    return evaluateEngagement(engagement, world([tank, pierce, idle]), gd, comp)
+  }
+
+  it('a burst that was no synced drop (and no call): nobody judged, its damage stays', () => {
+    const evs = evaluate(false)
+    judgeDrops(evs, new Map(), null, false, 'cc')
+    expect(evs[0]?.attack).toMatchObject({ burst: true, results: [], graded: 0 })
+    expect(evs[0]?.attack?.sequence.length).toBe(2)
+  })
+
+  it('a synced drop is judged and keeps who dropped together; a call is judged even unsynced', () => {
+    const evs = evaluate(false)
+    judgeDrops(evs, new Map([[evs[0] as never, new Set(['Tank1', 'Pierce1'])]]), null, false, 'cc')
+    expect(evs[0]?.attack?.burst).toBeUndefined()
+    expect(evs[0]?.attack?.synced).toEqual(['Pierce1', 'Tank1'])
+    expect(evs[0]?.attack?.results.length).toBeGreaterThan(0)
+    const called = evaluate(true)
+    judgeDrops(called, new Map(), null, false, 'cc')
+    expect(called[0]?.attack?.burst).toBeUndefined()
+  })
+
+  it('a fight too small to read judges no burst on the style alone', () => {
+    const evs = evaluate(false)
+    judgeDrops(evs, new Map([[evs[0] as never, new Set(['Tank1', 'Pierce1'])]]), null, true, 'cc')
+    expect(evs[0]?.attack?.burst).toBe(true)
+  })
+
+  it("another guild's synced drop is not our group's: 2 of the group in it, or a CC of the group", () => {
+    const evs = evaluate(false)
+    const users = new Map([[evs[0] as never, new Set(['Tank1', 'Pierce1'])]])
+    judgeDrops(evs, users, new Set(['Pierce1', 'Player19']), false, 'cc')
+    expect(evs[0]?.attack?.otherGroup).toBe(true)
+    const withCc = evaluate(false)
+    judgeDrops(withCc, new Map([[withCc[0] as never, new Set(['Tank1', 'Pierce1'])]]), new Set(['Tank1']), false, 'cc')
+    expect(withCc[0]?.attack?.otherGroup).toBeUndefined()
+  })
+
+  it("the drop's anchor is a CC of the judged group, never another guild's", () => {
+    // 2026-12-10: another guild's tank opened "our" drop and our players read early/late against it
+    const theirTank = { ...player('Tank2', true, 'cc', [-1, -1, 1], '2H_HAMMER'), guild: 'OTHER' }
+    const actions = [action(theirTank, DROP, DROP + 100, 'GROUNDBREAKER2'), ...opening()]
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const [ev] = evaluateEngagement(engagement, world([tank, pierce, theirTank]), gd, comp, new Set(['Tank1', 'Pierce1']))
+    expect(ev?.attack?.anchor).toBe(DROP + 300)
   })
 })
 

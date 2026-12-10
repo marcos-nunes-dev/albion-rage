@@ -76,7 +76,7 @@ export const scoreOf = (b: Pick<BattleSummary, 'falls' | 'players' | 'score'>): 
 export interface DropTally {
   /** Our drops: every phase where we dropped (an attack, a counter-drop or a trade). */
   drops: number
-  /** The ones judged: our call's group's (a drop of another group of our side, another caller, judges nobody). */
+  /** The ones judged: synced drops of our call's group, or called (another group's drop, a burst that was no drop: nobody). */
   judged: number
   /** Over the judged drops' players: right (on time, on the point), graded, and not counted (cooldown, far…). */
   good: number
@@ -91,13 +91,15 @@ export interface DropTally {
  */
 export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): DropTally {
   const out: DropTally = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 }
-  const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
+  // read without a count (the whole fight, or their group in a mixed one): no drops of theirs judged, as on the page
+  const brawler = (name: string) => fightLens(b, name) === 'brawl'
   for (const e of b.engagements)
     for (const p of e.phases) {
       const a = p.attack
       if (!a) continue
       out.drops++
-      if (a.otherGroup) continue
+      // another group's drop, or a burst that was no drop (judgeDrops): nobody judged
+      if (a.otherGroup || a.burst) continue
       out.judged++
       const t = tally(a.players.filter((x) => !brawler(x.name)))
       out.good += t.good

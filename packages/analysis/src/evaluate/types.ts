@@ -106,8 +106,15 @@ export interface AttackEvaluation {
   results: AttackResult[]
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null
-  /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluateEngagement). */
+  /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluate.ts judgeDrops). */
   otherGroup?: boolean
+  /**
+   * A burst of ours that was no drop: not synced (styles.ts readDrops) nor confirmed by a call, or a fight too
+   * small to read. Its damage shows, nobody is judged in it (judgeDrops).
+   */
+  burst?: boolean
+  /** A synced drop: who dropped together in it (the drop's group, the "Grupo junto" of the page). */
+  synced?: string[]
   /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
   good: number
   graded: number
