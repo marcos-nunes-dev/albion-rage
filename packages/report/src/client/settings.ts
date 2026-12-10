@@ -16,7 +16,8 @@ export const SETTINGS_JS = String.raw`
   // battle's (…/jogadores, …/eventos, …/jogadores/Nome), kept in the address bar so whatever is on
   // screen can be shared. Elsewhere (the CLI's file, a session's report) the tab stays in the #hash.
   const shareBase = document.documentElement.dataset.shareBase || '';
-  const TAB_SLUG = { overview: '', brawl: 'brawl', phases: 'drops', players: 'jogadores', comps: 'comps', events: 'eventos', config: 'configuracao' };
+  // each tab's address part (tabs.ts REPORT_TABS)
+  const TAB_SLUG = data.tabSlugs;
   let tabPath = '';
   function setAddress(path) {
     if (!shareBase) return;

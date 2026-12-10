@@ -3,16 +3,15 @@
 // hex digits of the battle's id find it; the names after them are only there to read. The report keeps
 // the address bar on these paths as the reader moves around (@ang/report, client.ts).
 
-/** The report's tabs by their address (the report's own tab ids on the right). */
-export const AREAS = {
-  brawl: { tab: 'brawl', label: 'Brawl' },
-  drops: { tab: 'phases', label: 'Drops e defesas' },
-  jogadores: { tab: 'players', label: 'Jogadores' },
-  comps: { tab: 'comps', label: 'Comps' },
-  eventos: { tab: 'events', label: 'Eventos' },
-  configuracao: { tab: 'config', label: 'Configuração' },
-} as const
-export type AreaSlug = keyof typeof AREAS
+import { REPORT_TABS, type ReportTabId, type ReportTabSlug } from '@ang/report/tabs'
+
+export type AreaSlug = ReportTabSlug
+
+/** The report's tabs by their address (@ang/report's REPORT_TABS: its own tab id and its name). */
+export const AREAS = Object.fromEntries(REPORT_TABS.flatMap((t) => (t.slug ? [[t.slug, { tab: t.id, label: t.label }]] : []))) as Record<
+  AreaSlug,
+  { tab: ReportTabId; label: string }
+>
 
 /** What an address points at inside a battle: the overview, a tab, or a player. */
 export type Area = { tab: AreaSlug | null; player: string | null }

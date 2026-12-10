@@ -37,6 +37,7 @@ import {
   statusOf,
   type Tone,
 } from '../labels'
+import { REPORT_TABS } from '../tabs'
 import {
   attackSeverity,
   boostText,
@@ -300,6 +301,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // each tab's part of the site's address (tabs.ts REPORT_TABS)
+    tabSlugs: Object.fromEntries(REPORT_TABS.map((t) => [t.id, t.slug])),
     // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch
     nameShare: NAME_SHARE,
     realGroup: REAL_GROUP,

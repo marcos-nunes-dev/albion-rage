@@ -2,7 +2,7 @@
 // tab opens, like a battle's (../../../[id]/relatorio/aba).
 
 import { translator } from '@ang/i18n'
-import { renderReportPanel } from '@ang/report'
+import { isLazyTab, renderReportPanel } from '@ang/report'
 import { reportLang } from '../../../../../lib/i18n'
 import { multiPrefer } from '../../../../../lib/multi'
 import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../../../../../lib/multi-report'
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const which = url.searchParams.get('aba')
   const bi = Number(url.searchParams.get('b') ?? '0')
-  if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
+  if (!isLazyTab(which) || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
   const battles = await multiBattles(url.searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
   const prefer = multiSide(battles, multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda')))

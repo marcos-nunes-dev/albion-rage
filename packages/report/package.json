@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/html.ts"
+    ".": "./src/html.ts",
+    "./tabs": "./src/tabs.ts"
   },
   "dependencies": {
     "@ang/analysis": "workspace:*",

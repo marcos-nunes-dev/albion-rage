@@ -115,8 +115,8 @@ export const CONFIG_JS = String.raw`
     const alert = section.querySelector('[data-mixed-alert]');
     if (alert) { alert.hidden = false; alert.innerHTML = mixedAlert(battle); }
     for (const t of section.querySelectorAll('[data-mode-tab]')) t.hidden = !t.dataset.modeTab.split(' ').includes(mode);
-    const label = section.querySelector('[data-phases-label]');
-    if (label) label.textContent = mode === 'brawl' ? L('Defesas') : L('Drops e defesas');
+    // a tab named otherwise without a count (tabs.ts brawlLabel)
+    for (const label of section.querySelectorAll('[data-brawl-label]')) label.textContent = mode === 'brawl' ? label.dataset.brawlLabel : label.dataset.label;
     // without a count there were no drops of ours to judge: only their engages stay
     for (const d of section.querySelectorAll('details.phase')) d.classList.toggle('mode-hidden', mode === 'brawl' && (d.dataset.kind === 'attack' || d.dataset.kind === 'counter'));
     for (const c of section.querySelectorAll('.phase-filters [data-kinds="attack counter trade"]')) {

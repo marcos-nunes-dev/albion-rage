@@ -3,7 +3,7 @@
 // looks at it. Kept rendered and compressed by report version, like the page.
 
 import { translator } from '@ang/i18n'
-import { renderReportPanel } from '@ang/report'
+import { isLazyTab, renderReportPanel } from '@ang/report'
 import { resolveBattleId } from '../../../../../lib/battles'
 import { must } from '../../../../../lib/db'
 import { reportLang } from '../../../../../lib/i18n'
@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
   const which = url.searchParams.get('aba')
   const bi = Number(url.searchParams.get('b') ?? '0')
-  if ((which !== 'phases' && which !== 'events') || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
+  if (!isLazyTab(which) || !Number.isInteger(bi) || bi < 0) return textResponse(t('Aba desconhecida.'), 400)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   const data = must(

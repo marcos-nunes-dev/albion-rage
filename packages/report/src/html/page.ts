@@ -18,6 +18,7 @@ import { CLIENT_JS } from '../client'
 import { duration, esc, json } from '../format'
 import { inline } from '../markdown'
 import { CSS } from '../styles'
+import { type LazyTabId, REPORT_TABS, type ReportTab } from '../tabs'
 import { count, hicon, icon, legend, phasesOf, tip } from './cells'
 import { type Ctx, prepare, type ReportNames } from './localize'
 import { heavyPhases, pageData } from './payload'
@@ -45,9 +46,9 @@ export type RenderOptions = RenderOptionsBase &
 
 export interface RenderOptionsBase {
   /**
-   * The two heaviest tabs (drops and defenses, events: most of a big fight's page) come empty and are
-   * fetched when opened, from `${panelsUrl}?b=<battle>&aba=phases|events` (renderReportPanel). The
-   * CLI's file keeps everything inline.
+   * The heavy tabs (tabs.ts `lazy`: drops and defenses, events, most of a big fight's page) come empty and
+   * are fetched when opened, from `${panelsUrl}?b=<battle>&aba=<tab id>` (renderReportPanel). The CLI's file
+   * keeps everything inline.
    */
   panelsUrl?: string
   /** Links shown at the start of the top bar (the site: back to the battles, who recorded). */
@@ -216,12 +217,6 @@ function sidesBar({ L }: Ctx, p: Perspective, links: boolean): string {
 
 function renderBattle(c: Ctx, b: BattleSummary, bi: number, panelsUrl?: string): string {
   const { L } = c
-  const lazy = !!panelsUrl
-  const lazyAttr = (which: string) =>
-    lazy ? ` data-lazy="${esc(`${panelsUrl}${panelsUrl?.includes('?') ? '&' : '?'}b=${bi}&aba=${which}`)}"` : ''
-  const phases = phasesOf(b)
-  const tab = (id: string) => `b${bi}-${id}`
-  const singles = b.singles ?? []
 
   // The numbers (cards, us × them, players, comps) are drawn by the page script from the data, for
   // the whole fight or the stretch picked on the fight chart: [data-view] marks where each goes.
@@ -255,44 +250,46 @@ function renderBattle(c: Ctx, b: BattleSummary, bi: number, panelsUrl?: string):
   </div>
   <div class="range-bar" data-range-bar hidden><span data-range-text></span><button type="button" class="chip-btn" data-range-clear>${L('ver a luta inteira')}</button></div>
 
-  <nav class="tabs" role="tablist" aria-label="${L('Seções do relatório')}">
-    <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="${tab('overview')}">${hicon('overview')}${L('Visão geral')}</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('brawl')}" data-mode-tab="brawl mixed" hidden>${hicon('brawl')}Brawl</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('phases')}">${hicon('phases')}<span data-phases-label>${L('Drops e defesas')}</span> <span class="tab-count" data-count="phases">${phases.length}</span></button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('players')}">${hicon('players')}${L('Jogadores')} <span class="tab-count" data-count="players">${b.players.length}</span></button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('comps')}">${hicon('comps')}Comps</button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('events')}">${hicon('events')}${L('Eventos')} <span class="tab-count" data-count="events">${singles.length}</span></button>
-    <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="${tab('config')}" data-mode-tab="mixed" hidden>${hicon('config')}${L('Configuração')}</button>
-  </nav>
-
-  <div class="tab-panel" id="${tab('overview')}" role="tabpanel">
-    <div data-view="versus"></div>
-  </div>
-
-  <div class="tab-panel" id="${tab('phases')}" role="tabpanel" hidden${lazyAttr('phases')}>
-${lazy ? lazyPlaceholder(c) : phasesPanel(c, b, bi)}
-  </div>
-
-  <div class="tab-panel" id="${tab('brawl')}" role="tabpanel" hidden>
-    <div data-view="brawl"></div>
-  </div>
-
-  <div class="tab-panel" id="${tab('config')}" role="tabpanel" hidden>
-    <div data-view="config"></div>
-  </div>
-
-  <div class="tab-panel" id="${tab('players')}" role="tabpanel" hidden>
-    <div data-view="players"></div>
-  </div>
-
-  <div class="tab-panel" id="${tab('comps')}" role="tabpanel" hidden>
-    <div data-view="comps"></div>
-  </div>
-
-  <div class="tab-panel" id="${tab('events')}" role="tabpanel" hidden${lazyAttr('events')}>
-${lazy ? lazyPlaceholder(c) : eventsPanel(c, b, bi)}
-  </div>
+${tabsNav(c, b, bi)}
+${REPORT_TABS.map((t, i) => tabPanel(c, b, bi, t, i, panelsUrl)).join('\n')}
 </section>`
+}
+
+/** The tab bar (analysis' style decides which show: data-mode-tab), each tab with how many things it lists. */
+function tabsNav(c: Ctx, b: BattleSummary, bi: number): string {
+  const { L } = c
+  const counts: Record<string, number> = { phases: phasesOf(b).length, players: b.players.length, events: (b.singles ?? []).length }
+  const button = (t: ReportTab, i: number) => {
+    // a tab named otherwise without a count: the page script swaps the name (data-brawl-label)
+    const name = t.brawlLabel
+      ? `<span data-label="${esc(L(t.label))}" data-brawl-label="${esc(L(t.brawlLabel))}">${L(t.label)}</span>`
+      : L(t.label)
+    const count = t.counted ? ` <span class="tab-count" data-count="${t.id}">${counts[t.id] ?? 0}</span>` : ''
+    const modes = t.modes ? ` data-mode-tab="${t.modes.join(' ')}" hidden` : ''
+    return `    <button type="button" role="tab" class="tab" aria-selected="${i === 0}" aria-controls="b${bi}-${t.id}"${modes}>${hicon(t.id)}${name}${count}</button>`
+  }
+  return `  <nav class="tabs" role="tablist" aria-label="${L('Seções do relatório')}">
+${(REPORT_TABS as readonly ReportTab[]).map(button).join('\n')}
+  </nav>`
+}
+
+/**
+ * A tab's panel: the views the page script draws ([data-view]), or a lazy tab's content (inline, or fetched
+ * when opened from `panelsUrl`: renderReportPanel).
+ */
+function tabPanel(c: Ctx, b: BattleSummary, bi: number, t: ReportTab, i: number, panelsUrl?: string): string {
+  const lazy = t.lazy && panelsUrl ? ` data-lazy="${esc(`${panelsUrl}${panelsUrl.includes('?') ? '&' : '?'}b=${bi}&aba=${t.id}`)}"` : ''
+  const body = !t.lazy
+    ? `    <div data-view="${t.id === 'overview' ? 'versus' : t.id}"></div>`
+    : panelsUrl
+      ? lazyPlaceholder(c)
+      : t.id === 'phases'
+        ? phasesPanel(c, b, bi)
+        : eventsPanel(c, b, bi)
+  return `
+  <div class="tab-panel" id="b${bi}-${t.id}" role="tabpanel"${i === 0 ? '' : ' hidden'}${lazy}>
+${body}
+  </div>`
 }
 
 const lazyPlaceholder = ({ L }: Ctx) => `    <p class="dim lazy-loading">${L('Carregando…')}</p>`
@@ -301,7 +298,7 @@ const lazyPlaceholder = ({ L }: Ctx) => `    <p class="dim lazy-loading">${L('Ca
 export function renderReportPanel(
   original: BattleReport,
   bi: number,
-  which: 'phases' | 'events',
+  which: LazyTabId,
   options: { lang?: Lang; names?: ReportNames } = {},
 ): string | null {
   if (!original.battles.filter((x) => x.engagements.length > 0)[bi]) return null
