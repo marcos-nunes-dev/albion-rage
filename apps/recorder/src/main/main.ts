@@ -25,10 +25,14 @@ const repoRoot = join(here, '..', '..', '..')
 const resources = app.isPackaged ? process.resourcesPath : join(here, '..', 'resources')
 const APP_VERSION = app.getVersion()
 
+/** The game data: the installer's; ANG_GAME_DATA and the repo's only in a development build. */
 function gameDataDir(): string {
-  const candidates = [process.env.ANG_GAME_DATA, join(resources, 'game-data'), join(repoRoot, 'packages', 'game-data', 'generated')].filter(
-    (d): d is string => !!d,
-  )
+  const dev = !app.isPackaged
+  const candidates = [
+    dev ? process.env.ANG_GAME_DATA : undefined,
+    join(resources, 'game-data'),
+    dev ? join(repoRoot, 'packages', 'game-data', 'generated') : undefined,
+  ].filter((d): d is string => !!d)
   return candidates.find((d) => existsSync(join(d, 'meta.json'))) ?? MINI_FIXTURE_DIR
 }
 
@@ -235,7 +239,7 @@ app.whenReady().then(async () => {
     recordingsDir,
     defaultRecordingsDir,
     unavailableDir: !devDir && chosenDir && !chosenOk ? chosenDir : null,
-    helper: helperCommand(resources, repoRoot),
+    helper: helperCommand(resources, repoRoot, !app.isPackaged),
     appVersion: APP_VERSION,
     comp,
     link,

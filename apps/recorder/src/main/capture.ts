@@ -1,7 +1,7 @@
 // Runs the capture helper (pcap stream on stdout, status lines on stderr) and restarts it if it dies:
 // after 5 s, then twice as long each time it dies again without capturing, up to 5 min. Without Npcap
 // (exit code 2) it waits for the checkup to see Npcap installed (retry), or tries again every 10 min.
-// Helper resolution: ANG_CAPTURE_CMD (dev override) > bundled bin/ang-capture/ang-capture.exe (installer,
+// Helper resolution: ANG_CAPTURE_CMD (development builds only) > bundled bin/ang-capture/ang-capture.exe (installer,
 // built from recorder-py with build-helper.ps1: a folder, not a one-file exe, see there) > `python recorder-py/record.py --stdout` (development).
 
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
@@ -21,8 +21,12 @@ const NPCAP_RECHECK_MS = 10 * 60_000
 /** The helper's exit code when Npcap is missing or not allowed (record.py). */
 export const NO_NPCAP_EXIT = 2
 
-export function helperCommand(resourcesDir: string, repoRoot: string): { command: string; args: string[] } {
-  const override = process.env.ANG_CAPTURE_CMD
+/**
+ * The capture helper to run. ANG_CAPTURE_CMD is read only by a development build (`dev`): in the installed
+ * app an environment variable must never choose which program runs with capture rights.
+ */
+export function helperCommand(resourcesDir: string, repoRoot: string, dev = false): { command: string; args: string[] } {
+  const override = dev ? process.env.ANG_CAPTURE_CMD : undefined
   if (override) {
     const [command = '', ...args] = override.split(' ')
     return { command, args }
