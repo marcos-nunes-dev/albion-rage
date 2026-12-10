@@ -190,3 +190,26 @@ describe('who the drops judge when our side is several guilds', () => {
     expect(dropGroup(world([player('Rec', '', { recorder: 0 }), player('Mate', 'B')]), [])).toBeNull()
   })
 })
+
+describe('the recorder’s trades and everyone’s loot', () => {
+  it('pairs a trade’s invitation with its end, and keeps who took what from whom', () => {
+    const w = buildWorld(
+      battle([
+        foe as AlbionEvent,
+        // the layout seen on the 2026-12-09 capture: an invitation from someone, then the trade went through
+        { ...at(200), type: 'tradeInvite', tradeId: 473, partner: 'Friend' },
+        { ...at(260), type: 'tradeDone', tradeId: 473 },
+        // a trade the recorder opened: no invitation, the partner is unknown
+        { ...at(400), type: 'tradeDone', tradeId: 474 },
+        { ...at(500), type: 'loot', looter: 'Foe', from: 'Ally', item: 0, quantity: 18_039_645, silver: true },
+      ]),
+      gd,
+      comp,
+    )
+    expect(w.trades?.get('Rec')).toEqual([
+      { t: 260, partner: 'Friend' },
+      { t: 400, partner: null },
+    ])
+    expect(w.loots).toEqual([{ t: 500, looter: 'Foe', from: 'Ally', item: 0, quantity: 18_039_645, silver: true }])
+  })
+})

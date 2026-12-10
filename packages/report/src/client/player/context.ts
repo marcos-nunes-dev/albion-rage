@@ -18,6 +18,8 @@ export const PLAYER_CONTEXT_JS = String.raw`
     mount: PB_HORSE + 'M19.5 3 23 7.5h-2.3V12h-2.4V7.5H16z',
     dismount: PB_HORSE + 'M18.3 12h2.4v4.5H23L19.5 21 16 16.5h2.3z',
     trash: 'M9 2.5h6l1 2h4.5v2.2h-17V4.5H8zM5.2 8h13.6l-1.1 13.5H6.3zm4 2.5v8.5h1.8v-8.5zm3.8 0v8.5h1.8v-8.5z',
+    // two coins, one over the other: a trade
+    trade: 'M9 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15 7.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13z',
     bag: 'M9 2h6l-1.6 3.2h-2.8zM12 6.5c-4.4 0-7.5 4.3-7.5 8.6C4.5 19 7.3 22 12 22s7.5-3 7.5-6.9c0-4.3-3.1-8.6-7.5-8.6z',
   };
   const pbSvg = (path, size, cls) => '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + path + '"/></svg>';

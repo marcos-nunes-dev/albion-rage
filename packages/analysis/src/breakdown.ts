@@ -163,6 +163,11 @@ export interface PlayerBreakdown {
    * the battle has no loot at all (recorded by apps before 0.9.8, which did not keep it) and in older reports.
    */
   loot?: { at: number; from: string; item: string | null; quantity: number; silver: boolean }[]
+  /**
+   * The player's finished trades in the battle (seconds), known only for those who recorded it (the game tells no
+   * one else): absent for the others and in older reports.
+   */
+  trades?: { at: number; partner: string | null }[]
   /** Under crowd control from the other side (nominal durations). */
   controlled: Span[]
   slots: SlotBreakdown[]
@@ -816,6 +821,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       .filter((m, i, list) => m.t > start && m.t <= end && (i === 0 || list[i - 1]?.mounted !== m.mounted))
       .map((m) => ({ at: sec(m.t), mounted: m.mounted })),
     // no loot at all in the battle: recorded by apps that did not keep it (before 0.9.8), so unknown, not none
+    trades:
+      p.recorder != null
+        ? (world.trades?.get(p.name) ?? []).filter((x) => x.t >= start && x.t <= end).map((x) => ({ at: sec(x.t), partner: x.partner }))
+        : undefined,
     loot: world.loots?.some((l) => l.t >= start && l.t <= end)
       ? world.loots
           .filter((l) => l.looter === p.name && l.t >= start && l.t <= end)

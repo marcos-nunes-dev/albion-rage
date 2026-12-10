@@ -377,8 +377,8 @@ export const CLIENT: Record<string, string> = {
   Batalha: 'Battle',
   vs: 'vs',
   'Linha do tempo': 'Timeline',
-  'Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.':
-    'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view). Moments: gear swaps, mounts and loot. Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
+  'Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria, loot e trocas com jogadores. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.':
+    'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view). Moments: gear swaps, mounts, loot and trades with players. Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
   Momentos: 'Moments',
   'troca de equipamento': 'gear swap',
   'Trocou equipamento': 'Swapped gear',
@@ -391,6 +391,15 @@ export const CLIENT: Record<string, string> = {
   'um mob': 'a mob',
   'do chão': 'from the ground',
   'só prata': 'silver only',
+  'troca com jogador': 'trade with a player',
+  'Troca concluída': 'Trade done',
+  'troca concluída': 'trade done',
+  'com {name}': 'with {name}',
+  'com outro jogador (quem abriu a troca foi ele)': 'with another player (they opened the trade)',
+  'com outro jogador': 'with another player',
+  Trocas: 'Trades',
+  'Trocas concluídas com outros jogadores (a janela de troca). O jogo só avisa os dois que estão na troca, então aparecem só para quem gravou a batalha. O que foi trocado não é registrado.':
+    'Trades finished with other players (the trade window). The game tells only the two in a trade, so they show only for whoever recorded the battle. What was traded is not kept.',
   'Looteou {items} e morreu depois': 'Looted {items} and died after',
   'Looteou {items} e sobreviveu': 'Looted {items} and survived',
   pega: 'pick',

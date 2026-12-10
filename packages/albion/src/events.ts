@@ -188,6 +188,23 @@ export interface LootEvent extends Base {
   silver: boolean
 }
 
+/**
+ * The recorder's own trades (the game sends a trade only to the two in it). An invitation names who asked;
+ * the end says the trade went through. What was traded is not kept (only one real trade seen so far, 2026-12-09:
+ * silver amounts without the side that gave them).
+ */
+export interface TradeInviteEvent extends Base {
+  type: 'tradeInvite'
+  tradeId: number
+  /** Who invited the recorder. */
+  partner: string
+}
+
+export interface TradeDoneEvent extends Base {
+  type: 'tradeDone'
+  tradeId: number
+}
+
 export interface KnockdownEvent extends Base {
   type: 'knockdown'
   victim: number
@@ -255,6 +272,8 @@ export type AlbionEvent =
   | DeathEvent
   | KnockdownEvent
   | LootEvent
+  | TradeInviteEvent
+  | TradeDoneEvent
   | SelfMoveEvent
   | SelfCastEvent
   | CooldownEvent
