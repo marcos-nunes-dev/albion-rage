@@ -80,7 +80,7 @@ export function Showcase({ lang }: { lang: Lang }) {
             src={s.src}
             width={s.w}
             height={s.h}
-            alt={t('{title}: captura de um relatório real', { title: t(s.title) })}
+            alt={t('{title}: captura do relatório', { title: t(s.title) })}
             className={i === on ? 'on' : undefined}
             loading={i ? 'lazy' : 'eager'}
           />

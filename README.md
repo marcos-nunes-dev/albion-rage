@@ -28,7 +28,12 @@ Several players of a guild record the same fight. Their recordings are **merged*
   - waves (re-drop after a reset), enemy defenses burned or still up, and the 5-second score (downed and killed);
   - who did not use the skill, who used it and missed, who was off everyone's screen;
   - **where each skill was aimed** (distance from the drop point, wrong direction, shared targets);
-- **defense review:** whether the defensive reactions (Demon, Judicator, Guardian…) came out in the right window, and together.
+- **defense review:** whether the defensive reactions (Demon, Judicator, Guardian…) came out in the right window, and together; a player can hold several jobs at once (attack plus defenses, from the weapon, a worn item or a picked skill);
+- **fights with no count (brawl):** our damage against their healing, focus, their healers and who sat out; effective purges and cleanses (the ones that removed something) and who did them;
+- **each player's own page:** numbers against the same weapon or role, what to work on, every skill on the timeline, gear swaps and the loot they took;
+- **several fights read together**, and an **AI-ready Markdown** of every battle to ask ChatGPT or Claude about it.
+
+A verdict is never given where the data cannot back it: a player who was dead, mounted, off every recorder's screen or whose hit landed out of sight is marked as such, not as "did not use" or "missed".
 
 It works with any composition and needs no setup: every weapon in the game has a drop role (healers and support do not drop), through the automatic comp [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json).
 

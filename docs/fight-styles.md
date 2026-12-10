@@ -94,6 +94,9 @@ burst); drops together take up 18% of the fight time and hold 25% of our damage"
   and coverage.
 - **Brawl tab**: counts only what landed in the fight windows (both sides trading damage), so the total can
   be smaller than the header's; the text says so.
+- **Effective purges and cleanses**: a purge counts only when it took a buff off an enemy, a cleanse only when
+  it took a CC or a debuff off an ally (conditional `CLEANSE_EFFECT` / `PURGE_*_EFFECT` hits in the recording),
+  never every cast of the skill. The overview shows them per side with who did them.
 - **Link**: `?modo=contagem|brawl|misto` picks the mode and `cfg0=...` (per fight on the page) carries the
   setup. The "Copy link with this setup" button builds both.
 

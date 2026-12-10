@@ -38,9 +38,13 @@ const REPORT: [string, string][] = [
   ['Drops', 'A ordem em que cada skill caiu, quem acertou quantos e quem podia dropar e não dropou.'],
   ['Defesas', 'O engage inimigo aliado a aliado: quem foi atingido, quem reagiu e quem estopou.'],
   ['Eventos', 'Cada morte e abate fora de drop, com quem deu o dano, a sequência e a ajuda recebida.'],
-  ['Mapa', 'Miras, áreas e posições sobre o mapa real da zona, girado como a câmera do jogo.'],
-  ['Visão geral', 'Quem estava na luta, aliança por aliança e guilda por guilda, e o nosso lado contra cada uma delas.'],
-  ['Função × função', 'Curadores contra curadores, tanques contra tanques: cada função nossa contra a mesma função deles.'],
+  ['Mapa', 'Miras e áreas sobre o mapa real da zona, girado como a câmera do jogo.'],
+  ['Visão geral', 'Quem estava na luta, aliança por aliança e guilda por guilda, e cada função nossa contra a mesma função deles.'],
+  ['Brawl', 'Luta sem contagem: nosso dano contra a cura deles, foco, curadores deles e quem ficou sem lutar.'],
+  ['A luta de cada jogador', 'Uma página por jogador: o que trabalhar, pontos fortes, cada skill na linha do tempo e o loot que pegou.'],
+  ['Comps', 'A build de cada jogador, guilda por guilda, com as trocas de equipamento na luta.'],
+  ['Várias lutas juntas', 'Escolha as lutas da noite e leia um relatório só.'],
+  ['Pergunte à IA', 'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.'],
 ]
 
 export default async function Home() {
@@ -63,7 +67,7 @@ export default async function Home() {
               {t('O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.')}
             </p>
             <Link className="hero-new" href="#relatorio">
-              <b>{t('Novo')}</b> {t('Visão geral por aliança e guilda →')}
+              <b>{t('Novo')}</b> {t('A página de cada jogador →')}
             </Link>
           </div>
         </section>

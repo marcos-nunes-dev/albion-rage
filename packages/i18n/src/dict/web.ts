@@ -34,8 +34,8 @@ export const WEB: Record<string, string> = {
   'Cada morte e abate fora de drop, com quem deu o dano, a sequência e a ajuda recebida.':
     'Every death and kill outside a drop, with who dealt the damage, the sequence and the help received.',
   Mapa: 'Map',
-  'Miras, áreas e posições sobre o mapa real da zona, girado como a câmera do jogo.':
-    "Aims, areas and positions on the zone's real map, rotated like the game's camera.",
+  'Miras e áreas sobre o mapa real da zona, girado como a câmera do jogo.':
+    "Aims and areas on the zone's real map, rotated like the game's camera.",
   'Veja cada drop.': 'See every drop.',
   'Exatamente como no relatório.': 'Exactly as in the report.',
   'O que tem': "What's in",
@@ -56,7 +56,7 @@ export const WEB: Record<string, string> = {
   'Ordem das skills': 'Skill order',
   'A sequência completa: momento, função no drop, inimigos atingidos, dano e distância do centro do drop.':
     "The full sequence: timing, role in the drop, enemies hit, damage and distance from the drop's center.",
-  '{title}: captura de um relatório real': '{title}: screenshot of a real report',
+  '{title}: captura do relatório': '{title}: report screenshot',
   'Captura passiva': 'Passive capture',
   'O app só lê o tráfego de rede do jogo. Não injeta nada, não lê a memória do jogo, não envia pacotes e não automatiza nada.':
     "The app only reads the game's network traffic. It injects nothing, doesn't read the game's memory, sends no packets and automates nothing.",
@@ -209,12 +209,13 @@ export const WEB: Record<string, string> = {
     'Drops and defenses one by one: who hit, who was late, what landed.',
   'Cada jogador da luta: dano, cura, abates, mortes e a luta de cada um.':
     "Every player in the fight: damage, healing, kills, deaths and each one's fight.",
-  'As comps de cada guilda: tanques, suportes, curas e dano.': "Each guild's comp: tanks, supports, healers and damage.",
+  'As comps e a build de cada jogador, guilda por guilda.': "The comps and every player's build, guild by guild.",
   'Cada morte e cada abate da luta, com onde aconteceu.': 'Every death and kill of the fight, with where it happened.',
   'Como a luta foi lida: o estilo de cada guilda e de cada jogador.': "How the fight was read: each guild's and each player's style.",
   '{n} jogadores': '{n} players',
   '{n} abates': '{n} kills',
-  'A luta de {player} em {fight}: dano, cura, abates e mortes.': "{player}'s fight in {fight}: damage, healing, kills and deaths.",
+  'A luta de {player} em {fight}: números, skills, o que trabalhar e o loot.':
+    "{player}'s fight in {fight}: numbers, skills, what to work on and loot.",
   'Batalha não encontrada.': 'Battle not found.',
   Jogador: 'Player',
   'Visão de {side}': "{side}'s view",
@@ -329,13 +330,22 @@ export const WEB: Record<string, string> = {
   'A última atualização desta batalha falhou: o relatório pode estar desatualizado.':
     "This battle's last update failed: the report may be out of date.",
   // the home and the download page: the overview by guild, the checkup, the map warning, the language, a forgotten fight
-  'Visão geral por aliança e guilda →': 'Overview by alliance and guild →',
+  'A página de cada jogador →': "Each player's own page →",
   'Visão geral': 'Overview',
-  'Quem estava na luta, aliança por aliança e guilda por guilda, e o nosso lado contra cada uma delas.':
-    'Who was in the fight, alliance by alliance and guild by guild, and our side against each of them.',
-  'Função × função': 'Role × role',
-  'Curadores contra curadores, tanques contra tanques: cada função nossa contra a mesma função deles.':
-    'Healers against healers, tanks against tanks: each of our roles against the same role of theirs.',
+  'Quem estava na luta, aliança por aliança e guilda por guilda, e cada função nossa contra a mesma função deles.':
+    'Who was in the fight, alliance by alliance and guild by guild, and each of our roles against the same role of theirs.',
+  'Luta sem contagem: nosso dano contra a cura deles, foco, curadores deles e quem ficou sem lutar.':
+    'Fights with no count: our damage against their healing, focus, their healers and who sat out.',
+  'A luta de cada jogador': "Each player's fight",
+  'Uma página por jogador: o que trabalhar, pontos fortes, cada skill na linha do tempo e o loot que pegou.':
+    'A page per player: what to work on, strengths, every skill on the timeline and the loot they took.',
+  'A build de cada jogador, guilda por guilda, com as trocas de equipamento na luta.':
+    "Every player's build, guild by guild, with the gear swaps in the fight.",
+  'Várias lutas juntas': 'Several fights together',
+  'Escolha as lutas da noite e leia um relatório só.': "Pick the night's fights and read one report.",
+  'Pergunte à IA': 'Ask an AI',
+  'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.':
+    'The whole fight in one file for ChatGPT or Claude to answer with the numbers.',
   'Aliança por aliança': 'Alliance by alliance',
   'Quem estava na luta, guilda por guilda: abates, dano, cura e CC. E o nosso lado contra cada aliança ou guilda, separado.':
     'Who was in the fight, guild by guild: kills, damage, healing and CC. And our side against each alliance or guild, on its own.',
@@ -348,6 +358,9 @@ export const WEB: Record<string, string> = {
   'Aviso de mapa': 'Map warning',
   'Abriu o app já dentro do mapa da luta? Ele mostra e toca um aviso até você trocar de mapa.':
     "Opened the app already inside the fight's map? It shows and plays a warning until you change map.",
+  'Abre com o Windows': 'Starts with Windows',
+  'Liga junto com o PC, direto na bandeja e gravando. Dá para desligar em Configs.':
+    'Starts with the PC, straight to the tray and recording. You can turn it off in Configs.',
   'Português e inglês': 'Portuguese and English',
   'O app inteiro nos dois idiomas, com a troca no menu.': 'The whole app in both languages, switched from the menu.',
   'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.':

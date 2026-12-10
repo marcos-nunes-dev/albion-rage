@@ -27,14 +27,14 @@ Live sessions (link `/s/CÓDIGO`, roles, passwords, presence) existed up to 0.8.
 | Page | What it has |
 |---|---|
 | `/` | Recent battles, with search by guild, alliance or player |
-| `/batalhas/<id>` | The battle's guilds and **a single report**: the sends of everyone who submitted the fight, analyzed together, with the callers marked |
+| `/batalhas/<id>` | The battle's guilds and **a single report**: the sends of everyone who submitted the fight, analyzed together |
 | `/sessoes/<id>` | The app's "View report": leads to the battle of the sent fight; while the server is analyzing, it shows "Analyzing" and refreshes itself. With `?gerenciar=1`: the report of this send only (and, for old password-protected sends, the password form) |
 | `/s/<código>` | Live session invite (up to 0.8.x): leads to `/baixar` |
 | `/baixar` | Current version, release notes, installer and the Npcap walkthrough |
 
 - Only **real battles** show up: 4+ players fighting on each side (ganks, mists and PvE are left out), 2+ deaths, and checked against the official Albion **killboard**. Since the killboard takes hours to show a fight, the battle enters the list right away with the **"unconfirmed"** badge; the server checks it periodically for ~24 h (the recorded deaths, or the guilds' official battles at the same time with the same players). Once confirmed with official fame of 300k+, it gets the badge; too small or never confirmed, it leaves the list (the link still opens).
 - The same fight sent by several people (allies, or both sides) is **one battle**: same server, same map and overlapping times (±2 min).
-- **Battle report:** a battle is a single one, no matter how many people sent it. The server merges the recordings from all sends of the fight (each recorder counts once per time slice) and the callers marked on the same side. The point of view is that of the side with the most sends; if the enemy also sent, their recordings increase coverage and their caller marks the engages we had to defend.
+- **Battle report:** a battle is a single one, no matter how many people sent it. The server merges the recordings from all sends of the fight (each recorder counts once per time slice), keeping the fight that the most distinct accounts recorded. Every side with a recorder gets its own reading of all the recordings (`?lado=<key>`; the default is the side recorded by the most accounts); the other sides' recordings add coverage and mark the engages each side had to defend. Who called or who recorded is never shown.
 - **A sent fight stays on the site forever:** there is no delete.
 - **Old password-protected sends** (apps up to 0.8.x): they stay out of the battle's public report. They have their own report, opened with the password; it is kept in a cookie for that browser only.
 

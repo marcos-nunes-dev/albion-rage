@@ -25,7 +25,7 @@ const AREA_LINE: Record<keyof typeof AREAS, string> = {
   brawl: 'Brawl: dano contra a cura deles, foco e presença de cada lado.',
   drops: 'Os drops e as defesas, um a um: quem acertou, quem atrasou, o que caiu.',
   jogadores: 'Cada jogador da luta: dano, cura, abates, mortes e a luta de cada um.',
-  comps: 'As comps de cada guilda: tanques, suportes, curas e dano.',
+  comps: 'As comps e a build de cada jogador, guilda por guilda.',
   eventos: 'Cada morte e cada abate da luta, com onde aconteceu.',
   configuracao: 'Como a luta foi lida: o estilo de cada guilda e de cada jogador.',
 }
@@ -47,7 +47,7 @@ export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide 
     .filter(Boolean)
     .join(' · ')
   const description = area.player
-    ? `${tr('A luta de {player} em {fight}: dano, cura, abates e mortes.', { player: area.player, fight })} ${facts}.`
+    ? `${tr('A luta de {player} em {fight}: números, skills, o que trabalhar e o loot.', { player: area.player, fight })} ${facts}.`
     : area.tab
       ? `${tr(AREA_LINE[area.tab])} ${facts}.`
       : `${s.guilds
