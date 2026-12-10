@@ -40,12 +40,10 @@ function confirmTwice(el: HTMLElement, k: ActionKit): boolean {
 }
 
 /**
- * While the checkup is open, the PC is probed again now and then (Npcap installed, game opened…): every
- * 10 s, only while the window has the focus (each probe runs a few Windows tools; the player installing
- * Npcap comes back to the window, which probes again right then).
+ * The checkup probes the PC when it opens, when the window gets the focus back (the player installing
+ * Npcap or opening the game comes back to it) and on "check again": never on a timer (it ran Windows
+ * tools every 10 s while open).
  */
-const CHECKUP_EVERY_MS = 10_000
-let checkupTimer: ReturnType<typeof setInterval> | null = null
 let probing = false
 function probeNow(k: ActionKit): void {
   if (probing) return
@@ -168,8 +166,6 @@ export const ACTIONS: Record<string, Handler> = {
     c.note = null
     k.render()
     probeNow(k)
-    if (checkupTimer) clearInterval(checkupTimer)
-    checkupTimer = setInterval(() => (k.ui.checkup.open && document.hasFocus() ? probeNow(k) : undefined), CHECKUP_EVERY_MS)
   },
   'checkup-refresh': (_el, _s, k) => probeNow(k),
   'login-notice-ok': (_el, _s, k) => void local(k, () => k.api.setLoginNoticeSeen()),
@@ -178,8 +174,6 @@ export const ACTIONS: Record<string, Handler> = {
     const c = k.ui.checkup
     c.open = false
     c.firstRun = false
-    if (checkupTimer) clearInterval(checkupTimer)
-    checkupTimer = null
     if (!s.checkupSeen) void k.api.setCheckupSeen().catch(() => {})
     k.render()
   },

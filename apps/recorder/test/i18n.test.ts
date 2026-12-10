@@ -268,7 +268,7 @@ describe('the windows in English', () => {
       tools: [],
       vpnAdapters: [],
       ...o,
-      npcap: { installed: true, running: true, adminOnly: false, version: '1.84', ...npcap },
+      npcap: { installed: true, running: true, ...npcap },
     })
     const cases: [CheckupProbe, AppState][] = [
       [probe(), base()],
@@ -277,7 +277,7 @@ describe('the windows in English', () => {
         base({ capture: { ...base().capture, status: 'noCapture', helper: 'error', error: 'Npcap não encontrado.' } }),
       ],
       [
-        probe({ gameRunning: false }, { adminOnly: true }),
+        probe({ gameRunning: false }, { running: false }),
         base({ capture: { ...base().capture, status: 'noCapture', helper: 'searching' } }),
       ],
       [probe({}, { running: false }), base({ account: null })],

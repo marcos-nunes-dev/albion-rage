@@ -90,7 +90,6 @@ export const RECORDER: Record<string, string> = {
     'Close Albion first: the install restarts the network for a few seconds and would drop the game. The button unlocks when the game is closed.',
   'Feche o Albion para instalar': 'Close Albion to install',
   'A captura só funciona no Windows.': 'Capture only works on Windows.',
-  'Npcap {version} instalado e ativo.': 'Npcap {version} installed and running.',
   'Npcap instalado e ativo.': 'Npcap installed and running.',
   'O Npcap não está instalado. Sem ele o app não enxerga o jogo.': 'Npcap is not installed. Without it the app cannot see the game.',
   'O Npcap é o programa gratuito que deixa o app escutar o tráfego do jogo (o mesmo que os damage meters usam). O app só escuta: não mexe no jogo nem envia nada a ele.':
@@ -100,13 +99,9 @@ export const RECORDER: Record<string, string> = {
   'Não marque "Restrict Npcap driver\'s access to Administrators only".':
     'Do not tick "Restrict Npcap driver\'s access to Administrators only".',
   'Instalar o Npcap': 'Install Npcap',
-  'O Npcap foi instalado só para administradores: o app não consegue usar.':
-    'Npcap was installed for administrators only: the app cannot use it.',
   'Reinstale o Npcap e, na tela de opções, desmarque "Restrict Npcap driver\'s access to Administrators only".':
     'Reinstall Npcap and, on the options screen, untick "Restrict Npcap driver\'s access to Administrators only".',
   'Reinstalar o Npcap': 'Reinstall Npcap',
-  'O Npcap está instalado, mas parado.': 'Npcap is installed, but stopped.',
-  'Reinicie o PC. Se continuar parado, reinstale o Npcap.': 'Restart the PC. If it is still stopped, reinstall Npcap.',
   Captura: 'Capture',
   'Espera o Npcap: começa sozinha depois de instalado.': 'Waiting for Npcap: starts by itself once it is installed.',
   'A captura não iniciou.': 'The capture did not start.',
@@ -348,6 +343,8 @@ export const RECORDER: Record<string, string> = {
   'Só neste PC': 'Only on this PC',
   Recusada: 'Refused',
   'Essa luta já foi enviada.': 'This fight was already sent.',
+  'O Npcap está instalado, mas o app não consegue usar.': 'Npcap is installed, but the app cannot use it.',
+  'Reinicie o PC. Se continuar, reinstale o Npcap.': 'Restart the PC. If it persists, reinstall Npcap.',
   'Essa pasta fica dentro do OneDrive: ele sobe cada gravação para a nuvem e pode travar o arquivo enquanto o app grava. Troque para uma pasta fora do OneDrive.':
     'This folder is inside OneDrive: it uploads every recording to the cloud and may lock the file while the app writes it. Pick a folder outside OneDrive.',
   'A captura bruta parou de gravar ({error}): o app tenta de novo a cada 10 minutos. As lutas continuam gravadas.':

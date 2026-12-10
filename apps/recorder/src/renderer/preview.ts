@@ -25,7 +25,7 @@ let npcapInstalled = !['nonpcap', 'nonpcap-closed'].includes(ck)
 const checkupProbe = (): CheckupProbe => ({
   at: Date.now(),
   windows: true,
-  npcap: { installed: npcapInstalled, running: npcapInstalled, adminOnly: ck === 'adminonly', version: npcapInstalled ? '1.84' : null },
+  npcap: { installed: npcapInstalled, running: npcapInstalled && ck !== 'adminonly' },
   gameRunning: !['closed', 'nonpcap-closed'].includes(ck),
   tools: ck === 'exitlag' ? [{ name: 'ExitLag', kind: 'exitlag' }] : ck === 'noping' ? [{ name: 'NoPing', kind: 'booster' }] : [],
   vpnAdapters: ck === 'vpn' ? ['NordLynx Tunnel'] : [],

@@ -113,6 +113,7 @@ export class AppController {
   private readonly uploader: Uploader | null
   private helperState: HelperState = 'starting'
   private iface: string | null = null
+  private captureErrorSent = false
   private helperError: string | null = null
   private gameRunning = false
   private gameCheckedAt = 0
@@ -155,7 +156,11 @@ export class AppController {
         this.helperState = state
         if (detail.iface) this.iface = detail.iface
         this.helperError = state === 'error' ? (detail.error ?? null) : null
-        if (state === 'error') o.ops?.failed('capture_error', new Error(detail.error ?? 'captura parada'))
+        // once per run: a PC without Npcap reported it at every retry
+        if (state === 'error' && !this.captureErrorSent) {
+          this.captureErrorSent = true
+          o.ops?.failed('capture_error', new Error(detail.error ?? 'captura parada'))
+        }
         this.emit()
       },
     })
@@ -382,9 +387,14 @@ export class AppController {
     }
   }
 
-  /** The checkup found Npcap installed and running: the capture starts again if it is waiting for it. */
+  /** The checkup found Npcap installed: the capture starts again if it is waiting for it. */
   retryCapture(): void {
     this.helper.retry()
+  }
+
+  /** What the capture helper knows of the PC (the checkup): Npcap usable or not, the adapters up. */
+  helperView(): { npcapUnusable: boolean; adapters: string[] } {
+    return { npcapUnusable: this.helper.npcapUnusable, adapters: this.helper.adapters }
   }
 
   /** The "opens with Windows" notice was read. */

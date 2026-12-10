@@ -11,7 +11,7 @@ import { fetchVersion } from '@ang/server'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import type { SendPastFightRequest } from '../shared/api'
 import { setLang, sizeText, t } from '../shared/i18n'
-import { helperCommand } from './capture'
+import { helperCommand, npcapInstalled } from './capture'
 import { installNpcap, probe } from './checkup'
 import { loadAutoComp } from './comps'
 import { AppController } from './controller'
@@ -360,10 +360,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('signOut', () => controller.signOut())
   ipcMain.handle('installUpdate', () => controller.installUpdate())
   ipcMain.handle('checkup', async () => {
-    const p = await probe()
-    // Npcap installed since the capture gave up on it: it starts now, no restart of the app
-    if (p.npcap.installed && p.npcap.running) controller.retryCapture()
-    return p
+    const helper = controller.helperView()
+    // Npcap installed since the capture gave up on it: it starts now, no restart of the app (the probe
+    // says "installed, not usable" until the helper tries it)
+    if (helper.npcapUnusable && npcapInstalled()) controller.retryCapture()
+    return probe(helper)
   })
   ipcMain.handle('installNpcap', () => installNpcap({ openExternal: (url) => openSafe(url) }))
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
