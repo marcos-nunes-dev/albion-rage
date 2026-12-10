@@ -305,10 +305,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('signIn', () => controller.signIn())
   ipcMain.handle('signOut', () => controller.signOut())
   ipcMain.handle('installUpdate', () => controller.installUpdate())
-  ipcMain.handle('checkup', () => probe())
-  ipcMain.handle('installNpcap', () =>
-    installNpcap({ tmpDir: app.getPath('temp'), openPath: (file) => shell.openPath(file), openExternal: (url) => openSafe(url) }),
-  )
+  ipcMain.handle('checkup', async () => {
+    const p = await probe()
+    // Npcap installed since the capture gave up on it: it starts now, no restart of the app
+    if (p.npcap.installed && p.npcap.running) controller.retryCapture()
+    return p
+  })
+  ipcMain.handle('installNpcap', () => installNpcap({ openExternal: (url) => openSafe(url) }))
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
   ipcMain.handle('storageUsage', () => controller.storageUsage())
   ipcMain.handle('setKeepDays', (_e, days: number) => controller.setKeepDays(days))

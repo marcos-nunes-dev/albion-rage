@@ -304,6 +304,11 @@ export class AppController {
     }
   }
 
+  /** The checkup found Npcap installed and running: the capture starts again if it is waiting for it. */
+  retryCapture(): void {
+    this.helper.retry()
+  }
+
   /** The checkup no longer opens by itself (it was seen once). */
   setCheckupSeen(): void {
     this.o.settings.store.set(STORE_CHECKUP_SEEN, '1')

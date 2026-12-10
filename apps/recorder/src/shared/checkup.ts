@@ -130,7 +130,7 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
         ),
         ...closeGame,
         t(
-          'O app baixa o instalador oficial (npcap.com), confere a assinatura e abre. Aceite o aviso do Windows e mantenha as opções padrão.',
+          'O app abre no navegador o download do instalador oficial (npcap.com). Abra o arquivo baixado, aceite o aviso do Windows e mantenha as opções padrão.',
         ),
         t('Não marque "Restrict Npcap driver\'s access to Administrators only".'),
       ],

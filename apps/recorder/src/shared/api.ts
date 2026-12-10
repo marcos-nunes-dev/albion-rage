@@ -116,8 +116,8 @@ export interface RecorderApi {
   installUpdate(): Promise<void>
   /** Probes the PC for the checkup: Npcap, the game, ping boosters and VPNs (shared/checkup.ts). */
   checkup(): Promise<CheckupProbe>
-  /** Runs Npcap's official installer (or opens its page): refused while the game runs. */
-  installNpcap(): Promise<'installer' | 'page'>
+  /** Opens the official Npcap installer's download in the browser (or its page): refused while the game runs. */
+  installNpcap(): Promise<'link' | 'page'>
   /** The checkup was seen: it no longer opens by itself. */
   setCheckupSeen(): Promise<void>
   /** Space used by the recordings, by kind, and the update download (walks the folders: on demand). */

@@ -79,6 +79,42 @@ def detect_interface(candidates, seconds=8, quiet=False):
     return best if counts[best] > 0 else None
 
 
+# Sem tráfego do jogo (jogo fechado), a procura escuta todas as placas por alguns segundos: a cada ~10 s
+# nos primeiros minutos, depois a cada minuto (dois na bateria). Antes procurava a cada 10 s para sempre.
+SEARCH_FAST_SECONDS = 5 * 60
+SEARCH_PAUSE = 4
+SEARCH_PAUSE_SLOW = 60 - 6
+SEARCH_PAUSE_BATTERY = 120 - 6
+
+
+def on_battery():
+    """Notebook na bateria (Windows: GetSystemPowerStatus); em dúvida, não."""
+    try:
+        import ctypes
+
+        class PowerStatus(ctypes.Structure):
+            _fields_ = [
+                ("ACLineStatus", ctypes.c_ubyte),
+                ("BatteryFlag", ctypes.c_ubyte),
+                ("BatteryLifePercent", ctypes.c_ubyte),
+                ("SystemStatusFlag", ctypes.c_ubyte),
+                ("BatteryLifeTime", ctypes.c_ulong),
+                ("BatteryFullLifeTime", ctypes.c_ulong),
+            ]
+
+        ps = PowerStatus()
+        return bool(ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(ps))) and ps.ACLineStatus == 0
+    except Exception:
+        return False
+
+
+def search_pause(searching_for):
+    """Quanto esperar entre duas procuras, pelo tempo que já se procura sem achar."""
+    if searching_for < SEARCH_FAST_SECONDS:
+        return SEARCH_PAUSE
+    return SEARCH_PAUSE_BATTERY if on_battery() else SEARCH_PAUSE_SLOW
+
+
 def status(event, **fields):
     """Linha de estado para o app (modo --stdout)."""
     print("ANG " + json.dumps({"event": event, **fields}), file=sys.stderr, flush=True)
@@ -99,12 +135,13 @@ def run_stdout(args, candidates):
 
     while True:
         iface = args.iface
+        since = time.time()
         while not iface:
             status("searching", interfaces=len(candidates))
             iface = detect_interface(candidates, seconds=6, quiet=True)
             if not iface:
                 status("noTraffic")
-                time.sleep(4)
+                time.sleep(search_pause(time.time() - since))
                 candidates = interfaces()
         status("capturing", iface=iface)
         last[0] = time.time()

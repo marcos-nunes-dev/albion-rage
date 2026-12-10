@@ -157,7 +157,7 @@ const api: RecorderApi = {
     await new Promise((r) => setTimeout(r, 1200))
     npcapInstalled = true
     emit()
-    return 'installer'
+    return 'link'
   },
   setCheckupSeen: async () => {},
   storageUsage: async () => ({ raw: 310_200_000, fights: 205_700_000, pending: 7_500_000, updaterCache: 136_300_000, days: 5 }),

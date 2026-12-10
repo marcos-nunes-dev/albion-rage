@@ -188,9 +188,9 @@ export const ACTIONS: Record<string, Handler> = {
       .run(async () => {
         const how = await k.api.installNpcap()
         c.note =
-          how === 'installer'
-            ? 'O instalador do Npcap abriu (aceite o aviso do Windows). Siga as telas com as opções padrão: esta checagem atualiza sozinha quando terminar.'
-            : 'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
+          how === 'link'
+            ? 'O download do instalador oficial do Npcap abriu no navegador. Abra o arquivo baixado (aceite o aviso do Windows) e siga com as opções padrão: esta checagem atualiza sozinha quando terminar.'
+            : 'Abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
       })
       .finally(() => {
         c.installing = false

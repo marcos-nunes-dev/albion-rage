@@ -327,8 +327,7 @@ describe('the windows in English', () => {
         ui.checkup.open = true
         ui.checkup.firstRun = true
         ui.checkup.probe = p
-        ui.checkup.note =
-          'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
+        ui.checkup.note = 'Abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.'
       })
       return [
         ...leftovers(page),

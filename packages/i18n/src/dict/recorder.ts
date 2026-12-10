@@ -25,10 +25,10 @@ export const RECORDER: Record<string, string> = {
   // --- toasts and notes (window) ---
   'Gravações apagadas: {files} arquivos, {mb} MB liberados.': 'Recordings deleted: {files} files, {mb} MB freed.',
   'Nada para apagar.': 'Nothing to delete.',
-  'O instalador do Npcap abriu (aceite o aviso do Windows). Siga as telas com as opções padrão: esta checagem atualiza sozinha quando terminar.':
-    'The Npcap installer opened (accept the Windows prompt). Go through it with the default options: this check updates by itself when it is done.',
-  'Não deu para baixar o instalador aqui: abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.':
-    'The installer could not be downloaded here: the Npcap page opened in your browser. Download "Npcap installer", install it with the default options and come back.',
+  'O download do instalador oficial do Npcap abriu no navegador. Abra o arquivo baixado (aceite o aviso do Windows) e siga com as opções padrão: esta checagem atualiza sozinha quando terminar.':
+    'The download of the official Npcap installer opened in your browser. Open the downloaded file (accept the Windows prompt) and go through it with the default options: this check updates by itself when it is done.',
+  'Abrimos a página do Npcap no navegador. Baixe "Npcap installer", instale com as opções padrão e volte.':
+    'The Npcap page opened in your browser. Download "Npcap installer", install it with the default options and come back.',
   'Luta enviada: o relatório fica pronto em alguns minutos.': 'Fight sent: the report will be ready in a few minutes.',
   'Limpeza: {files} arquivos apagados ({mb} MB liberados).': 'Cleanup: {files} files deleted ({mb} MB freed).',
   'Confirmar?': 'Confirm?',
@@ -80,7 +80,7 @@ export const RECORDER: Record<string, string> = {
   Fechar: 'Close',
   'A checagem se atualiza sozinha enquanto esta tela está aberta. Ela fica sempre em <b>Diagnóstico</b>, no menu à esquerda.':
     'The checkup updates by itself while this screen is open. It is always under <b>Checkup</b>, in the menu on the left.',
-  'Baixando o Npcap…': 'Downloading Npcap…',
+  'Abrindo o download…': 'Opening the download…',
   ok: 'ok',
   atenção: 'attention',
   resolver: 'fix',
@@ -95,8 +95,8 @@ export const RECORDER: Record<string, string> = {
   'O Npcap não está instalado. Sem ele o app não enxerga o jogo.': 'Npcap is not installed. Without it the app cannot see the game.',
   'O Npcap é o programa gratuito que deixa o app escutar o tráfego do jogo (o mesmo que os damage meters usam). O app só escuta: não mexe no jogo nem envia nada a ele.':
     'Npcap is the free program that lets the app listen to the game traffic (the same one damage meters use). The app only listens: it never touches the game or sends it anything.',
-  'O app baixa o instalador oficial (npcap.com), confere a assinatura e abre. Aceite o aviso do Windows e mantenha as opções padrão.':
-    'The app downloads the official installer (npcap.com), checks its signature and opens it. Accept the Windows prompt and keep the default options.',
+  'O app abre no navegador o download do instalador oficial (npcap.com). Abra o arquivo baixado, aceite o aviso do Windows e mantenha as opções padrão.':
+    'The app opens the download of the official installer (npcap.com) in your browser. Open the downloaded file, accept the Windows prompt and keep the default options.',
   'Não marque "Restrict Npcap driver\'s access to Administrators only".':
     'Do not tick "Restrict Npcap driver\'s access to Administrators only".',
   'Instalar o Npcap': 'Install Npcap',
@@ -287,7 +287,6 @@ export const RECORDER: Record<string, string> = {
   'assinatura inválida: {x}': 'invalid signature: {x}',
   'Npcap não encontrado ou sem permissão.': 'Npcap not found or no permission.',
   'Npcap não encontrado.': 'Npcap not found.',
-  'versão do Npcap não encontrada': 'Npcap version not found',
   'Feche o Albion antes de instalar o Npcap: a instalação reinicia a rede e derrubaria o jogo.':
     'Close Albion before installing Npcap: the install restarts the network and would drop the game.',
   'Prazo inválido.': 'Invalid period.',
