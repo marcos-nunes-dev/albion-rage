@@ -4,7 +4,8 @@
 // and its callers' drop calls mark the engages we had to defend. Every side that recorded gets a report
 // from its own point of view (battles.sides); the default one is the side with the most people
 // recording. A side nobody recorded gets none (only what others saw of it). Protected sessions stay out
-// (their data is behind a password); deleted ones too.
+// (their data is behind a password); deleted ones too; and so do sessions whose recordings are not in the
+// fight the most accounts recorded (corroboration.ts).
 
 import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
@@ -13,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, storedSessionReport } from './analyze'
 import { battleFights, type FightLine, fightLine, fightRange, refreshSummary } from './battles'
 import { compFor } from './comps'
+import { corroborated } from './corroboration'
 import { isTransient } from './errors'
 import { tracked } from './ops'
 
@@ -38,6 +40,8 @@ export interface BattleOutcome {
   sides: number
   /** Copied from its only session's report instead of analyzed again. */
   copied: boolean
+  /** Open sessions left out: none of their files is in the fight the most accounts recorded. */
+  excluded: number
   error: string | null
 }
 
@@ -138,7 +142,7 @@ export async function buildBattleReport(
   comps: Map<string, Comp>,
   battleId: string,
 ): Promise<BattleOutcome> {
-  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, error: null }
+  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, excluded: 0, error: null }
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
   let mainFight: BattleReport['battles'][number] | null = null
   // When the report was made, for claim_battle_rebuild (a session's generated_at > report_at takes the
@@ -272,10 +276,11 @@ export async function buildBattleReport(
       accountsOf(b.items) - accountsOf(a.items) ||
       b.items.length - a.items.length ||
       Math.min(...a.items.map((s) => Date.parse(s.openedAt))) - Math.min(...b.items.map((s) => Date.parse(s.openedAt)))
-    let groups: Group[] = groupBySide(open.map((s) => ({ item: s, side: sideOf(s.fight) }))).sort(byWeight)
+    // the sides, once the sessions in the fight are known (below)
+    let groups: Group[] = []
 
     const margin = 5 * 60_000
-    const { segments } = await loadSegments(
+    const loaded = await loadSegments(
       db,
       gd,
       open.map((s) => s.id),
@@ -287,7 +292,7 @@ export async function buildBattleReport(
           }
         : undefined,
     )
-    if (!segments.length) {
+    if (!loaded.segments.length) {
       // the recordings are gone (purged after 7 days) and the battle is rebuilt anyway: a session linked
       // to it was deleted after its report (claim_battle_rebuild). The old file has that session's data,
       // so it is replaced by the biggest remaining session's own report of the fight, which never had it.
@@ -303,6 +308,15 @@ export async function buildBattleReport(
       }
       throw new Error('nenhuma gravação legível')
     }
+    // The fight is the instance the most accounts recorded (corroboration.ts): a session none of whose
+    // files are in it stays out of the report (its files may be another visit to the map, or no fight at all)
+    const main = corroborated(loaded.segments, loaded.sources, battle)
+    const segments = main.segments
+    const inFight = open.filter((s) => main.sessions.has(s.id))
+    outcome.excluded = open.length - inFight.length
+    if (!inFight.length) throw new Error('nenhuma gravação legível')
+    if (inFight.length === 1 && (await copyOwn(inFight[0] as LinkedSession))) return outcome
+    groups = groupBySide(inFight.map((s) => ({ item: s, side: sideOf(s.fight) }))).sort(byWeight)
     const start = Date.parse(battle?.start_at as string)
     const end = Date.parse(battle?.end_at as string)
     const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
@@ -389,7 +403,7 @@ export async function buildBattleReport(
         }
       }
     }
-    outcome.sessions = open.length
+    outcome.sessions = inFight.length
     outcome.sides = sides.length
     await markSaved(db, battleId, sides.length > 1 ? sides : [], startedAt)
     // the list's line from the battle's own report (the sessions together), as its page shows it
@@ -464,7 +478,14 @@ export async function rebuildBattles(
         () => buildBattleReport(db, gd, comps, id as string),
         (b) => ({
           ok: !b.error,
-          detail: { error: b.error ?? undefined, sessions: b.sessions, recordings: b.recordings, sides: b.sides, copied: b.copied },
+          detail: {
+            error: b.error ?? undefined,
+            sessions: b.sessions,
+            recordings: b.recordings,
+            sides: b.sides,
+            copied: b.copied,
+            excluded: b.excluded,
+          },
         }),
       ),
     )

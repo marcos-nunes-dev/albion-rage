@@ -330,6 +330,15 @@ export interface RecordingRow {
   purged_at?: string | null
 }
 
+/** Read recordings: each segment with the row it came from (`sources[i]` is `segments[i]`'s). */
+export interface ReadSegments {
+  segments: RecordingSegment[]
+  sources: RecordingRow[]
+  rejected: number
+  badFiles: number
+  lastUploadAt: string | null
+}
+
 /**
  * Downloads and re-validates the recordings of these sessions (a few files at a time). A file that is
  * gone or unreadable is counted and skipped; only a network failure that outlasts the retries fails
@@ -341,7 +350,7 @@ export async function loadSegments(
   sessionIds: string[],
   /** Only the recordings of one fight: its map (or none known) and time, with a margin. */
   fight?: { cluster: string | null; from: string; to: string },
-): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
+): Promise<ReadSegments> {
   return readRows(db, gd, await recordingRows(db, sessionIds, fight))
 }
 
@@ -406,11 +415,7 @@ export function fightGroups(rows: RecordingRow[]): RecordingRow[][] {
 const FIGHT_GAP_MS = 10 * 60_000
 
 /** Downloads and reads these rows' files within the FULL_EVENTS budget (see below). */
-export async function readRows(
-  db: SupabaseClient,
-  gd: GameData,
-  rows: RecordingRow[],
-): Promise<{ segments: RecordingSegment[]; rejected: number; badFiles: number; lastUploadAt: string | null }> {
+export async function readRows(db: SupabaseClient, gd: GameData, rows: RecordingRow[]): Promise<ReadSegments> {
   // One file at a time from download to its parsed events (a few downloads ahead): the compressed files
   // are never all held at once. Each read file is kept whole while the fight fits FULL_EVENTS; past it,
   // every file keeps only what its own recorder alone has (lighten) and the files that see the most of
@@ -444,6 +449,7 @@ export async function readRows(
     }
   }
   const segments: RecordingSegment[] = []
+  const sources: RecordingRow[] = []
   let rejected = 0
   let badFiles = 0
   for (const r of read) {
@@ -455,13 +461,14 @@ export async function readRows(
     if (!r.segment) badFiles++
     else {
       segments.push(r.segment)
+      sources.push(r.row)
       rejected += r.rejected
     }
   }
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   fillServers(segments)
-  return { segments, rejected, badFiles, lastUploadAt }
+  return { segments, sources, rejected, badFiles, lastUploadAt }
 }
 
 /**
