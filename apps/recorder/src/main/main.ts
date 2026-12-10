@@ -15,9 +15,11 @@ import { helperCommand } from './capture'
 import { installNpcap, probe } from './checkup'
 import { loadAutoComp } from './comps'
 import { AppController } from './controller'
+import { readDigests } from './digest'
 import { AppOps } from './ops'
+import { readInWorker } from './scan-worker'
 import { ServerLink } from './server'
-import { SettingsFile } from './settings'
+import { inOneDrive, SettingsFile } from './settings'
 import { type Installer, Updates, updaterCacheDir } from './updates'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -228,8 +230,13 @@ app.whenReady().then(async () => {
       if (trayShowsUpdate !== (updates.info.state.kind !== 'current')) buildTray()
     },
   })
-  // the player's folder (Configs) when it is still writable (a removed USB drive falls back)
-  const defaultRecordingsDir = join(app.getPath('documents'), BRAND.name)
+  // The default folder: %LOCALAPPDATA%\Albion Rage\gravacoes for a new install (Documents is often synced
+  // by OneDrive, which uploads every recording, and watched by anti-ransomware tools); a player who already
+  // records in Documents\Albion Rage stays there (nothing is moved). The player's folder (Configs) when
+  // it is still writable (a removed USB drive falls back).
+  const legacyDir = join(app.getPath('documents'), BRAND.name)
+  const defaultRecordingsDir =
+    process.env.LOCALAPPDATA && !existsSync(legacyDir) ? join(process.env.LOCALAPPDATA, BRAND.name, 'gravacoes') : legacyDir
   const chosenDir = settings.settings.recordingsDir
   const devDir = !app.isPackaged ? process.env.ANG_RECORDINGS_DIR : undefined
   const chosenOk = !!chosenDir && writableDir(chosenDir)
@@ -250,6 +257,10 @@ app.whenReady().then(async () => {
     // getLocale() would say en-US on a pt-PT Windows
     systemLang: langOfLocale(app.getPreferredSystemLanguages()[0] ?? app.getLocale()),
     updaterCacheDir: app.isPackaged && process.platform === 'win32' ? updaterCacheDir(process.env.LOCALAPPDATA, resources) : null,
+    scanCacheDir: join(app.getPath('userData'), 'fights-cache'),
+    // the recordings not digested yet are read in a worker thread; if it cannot start, here
+    readDigests: (files) => readInWorker(join(here, 'scan-worker.mjs'), files).catch(() => readDigests(files)),
+    oneDrive: (dir) => inOneDrive(dir, process.env),
   })
   applyOpenAtLogin(settings.settings.openAtLogin)
   // the main process speaks the app's language too (tray, dialogs, errors shown in the window)
@@ -305,6 +316,11 @@ app.whenReady().then(async () => {
     window.on('hide', visible)
     window.on('minimize', visible)
     window.on('restore', visible)
+    // back on screen: the state it missed, once
+    const resend = () => window?.webContents.send('state', controller.state())
+    window.on('show', resend)
+    window.on('restore', resend)
+    window.on('session-end', () => controller.saveAll())
     controller.setWindowVisible(true)
   }
 
@@ -409,9 +425,19 @@ app.whenReady().then(async () => {
     app.relaunch()
     app.quit()
   })
-  controller.onState((state) => window?.webContents.send('state', state))
+  // the window gets the state only while it is on screen: minimized or hidden it renders nothing
+  // (it got one every 5 s, for hours), and once when it comes back
+  const onScreen = () => !!window && window.isVisible() && !window.isMinimized()
+  controller.onState((state) => {
+    if (onScreen()) window?.webContents.send('state', state)
+  })
 
-  // Save the recording before leaving (tray "Sair", system shutdown…).
+  // Windows ending the session (shut down, restart, log off): the window, when open, is told; and macOS
+  // and Linux tell powerMonitor. In the tray Windows tells nothing: the saves when a fight ends and when
+  // the game goes quiet (controller.ts) are what keep the last fight then.
+  powerMonitor.on('shutdown', () => controller.saveAll())
+
+  // Save the recording before leaving (tray "Sair", the updater; a Windows shutdown never gets here).
   let stopping = false
   app.on('before-quit', (e) => {
     // The updater already saved everything and is quitting to run the installer.

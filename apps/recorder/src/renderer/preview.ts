@@ -115,12 +115,21 @@ const state = (): AppState => ({
     cluster: params.get('map') === 'none' ? null : '0309',
     clusterName: params.get('map') === 'none' ? null : 'Widemoor Shore',
     savedSegments: 3,
+    journalError: params.get('journal') === 'broken' ? 'ENOSPC: no space left on device, write' : null,
     lastCombatAt: null,
   },
   settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, rawDays, maxBytes },
   checkupSeen: view !== 'first',
   loginNoticeSeen: view !== 'login',
-  storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
+  storage: {
+    dir:
+      params.get('dir') === 'onedrive'
+        ? 'C:\\Users\\voce\\OneDrive\\Documentos\\Albion Rage'
+        : 'C:\\Users\\voce\\AppData\\Local\\Albion Rage\\gravacoes',
+    defaultDir: 'C:\\Users\\voce\\AppData\\Local\\Albion Rage\\gravacoes',
+    unavailable: null,
+    oneDrive: params.get('dir') === 'onedrive',
+  },
   lang: previewLang ?? 'pt',
 })
 const emit = () => {

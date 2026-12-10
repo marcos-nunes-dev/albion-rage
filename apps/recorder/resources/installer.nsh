@@ -41,7 +41,7 @@
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Albion Rage"
     RMDir /r "$LOCALAPPDATA\@angrecorder-updater"
-    Delete "$APPDATA\Albion Rage\fights-cache.json"
+    RMDir /r "$APPDATA\Albion Rage\fights-cache"
     ${if} ${FileExists} "$LOCALAPPDATA\Albion Rage\gravacoes\*.*"
     ${orIf} ${FileExists} "$DOCUMENTS\Albion Rage\*.*"
       ${if} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também as gravações deste PC (pasta padrão do app)?$\r$\n$\r$\nAlso delete this PC's recordings (the app's default folder)?" /SD IDNO IDYES`

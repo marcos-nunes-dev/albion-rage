@@ -35,6 +35,17 @@ const DEFAULTS: AppSettings = {
   maxBytes: DEFAULT_MAX_BYTES,
 }
 
+/**
+ * A folder inside OneDrive (its folders from the environment, or a "OneDrive" / "OneDrive - Company"
+ * folder on the path): OneDrive uploads every recording and may hold a file while the app writes it.
+ */
+export function inOneDrive(dir: string, env: Record<string, string | undefined>): boolean {
+  const norm = (p: string) => `${p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()}\\`
+  const roots = [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].filter((r): r is string => !!r)
+  if (roots.some((r) => norm(dir).startsWith(norm(r)))) return true
+  return /[\\/]onedrive( - [^\\/]+)?[\\/]/i.test(`${dir}\\`)
+}
+
 export const validRawDays = (v: unknown): v is number => (RAW_DAYS_OPTIONS as readonly unknown[]).includes(v)
 export const validMaxBytes = (v: unknown): v is number | null => v === null || (MAX_BYTES_OPTIONS as readonly unknown[]).includes(v)
 
