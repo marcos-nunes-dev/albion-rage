@@ -9,23 +9,30 @@ Uso:
     python recorder-py/record.py --iface "Wi-Fi"      # força uma interface
     python recorder-py/record.py --list               # lista interfaces
     python recorder-py/record.py --stdout             # modo do app: pcap contínuo na saída padrão
+    python recorder-py/record.py --stdout --from-file captura.pcap   # o mesmo, lendo um pcap (teste)
 Ctrl+C para parar. O arquivo fica em captures/.
 
 No modo --stdout (usado pelo app de gravação), os pacotes saem como um pcap contínuo na saída padrão
 e o estado sai em stderr, uma linha JSON por evento prefixada com "ANG ". O processo termina quando
 a entrada padrão fecha (o app fechou).
+
+Os pacotes não são dissecados: o socket de captura do scapy (libpcap/Npcap) entrega os bytes crus e eles
+vão direto para o pcap, com buffer (descarregado a cada ~100 ms ou 64 KB). Dissecar cada pacote no scapy
+e gravar com flush por pacote custava ~370 µs por pacote; cru, ~2 µs.
 """
 
 import argparse
 import datetime
 import json
 import os
+import struct
 import sys
 import threading
 import time
 
-from scapy.all import AsyncSniffer, PcapWriter
+# Import enxuto: só a captura do scapy (não scapy.all, que carrega todas as camadas)
 from scapy.arch.windows import get_windows_if_list
+from scapy.config import conf
 
 ALBION_PORTS = (5055, 5056, 5058)
 # Igual ao StatisticsAnalysisTool: portas do Photon + qualquer fragmento IP
@@ -40,6 +47,70 @@ SILENCE_SECONDS = 20
 BPF_FILTER = "(udp and ({})) or (udp and {}) or ({}) or (ip[6:2] & 0x3fff != 0)".format(
     " or ".join(f"port {p}" for p in ALBION_PORTS), EXITLAG, EXITLAG6
 )
+
+# O pcap que sai: o mesmo cabeçalho do PcapWriter do scapy (microssegundos, snaplen 65535, Ethernet).
+LINKTYPE_ETHERNET = 1
+PCAP_HEADER = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, LINKTYPE_ETHERNET)
+FLUSH_SECONDS = 0.1
+FLUSH_BYTES = 64 * 1024
+
+
+class PcapOut:
+    """Escreve registros pcap num arquivo binário, com buffer: um flush a cada ~100 ms ou 64 KB."""
+
+    def __init__(self, out):
+        self.out = out
+        self.buf = bytearray(PCAP_HEADER)
+        self.flushed = time.monotonic()
+        self.lock = threading.Lock()
+        self.flush()
+
+    def write(self, ts, data):
+        sec = int(ts)
+        usec = int(round((ts - sec) * 1e6))
+        if usec >= 1000000:
+            sec, usec = sec + 1, usec - 1000000
+        with self.lock:
+            self.buf += struct.pack("<IIII", sec, usec, len(data), len(data))
+            self.buf += data
+            if len(self.buf) >= FLUSH_BYTES:
+                self._flush()
+
+    def tick(self):
+        """Chamado no laço da captura (a cada pacote ou a cada 100 ms sem pacote)."""
+        if self.buf and time.monotonic() - self.flushed >= FLUSH_SECONDS:
+            self.flush()
+
+    def flush(self):
+        with self.lock:
+            self._flush()
+
+    def _flush(self):
+        if self.buf:
+            self.out.write(self.buf)
+            self.buf = bytearray()
+        self.out.flush()
+        self.flushed = time.monotonic()
+
+
+def frames_live(iface, keep_going):
+    """Bytes crus de cada pacote da placa (BPF aplicado no driver), sem dissecar: (ts, bytes).
+    Entrega (None, None) a cada ~100 ms sem pacote, para o laço poder checar silêncio e descarregar."""
+    sock = conf.L2listen(iface=iface, filter=BPF_FILTER)
+    try:
+        while keep_going():
+            _, data, ts = sock.recv_raw()
+            yield (ts, data) if data is not None else (None, None)
+    finally:
+        sock.close()
+
+
+def frames_file(path):
+    """Os pacotes de um pcap gravado (teste offline do mesmo caminho de saída)."""
+    from scapy.utils import RawPcapReader
+
+    for data, meta in RawPcapReader(path):
+        yield meta.sec + meta.usec / 1e6, data
 
 
 def interfaces():
@@ -56,25 +127,26 @@ def detect_interface(candidates, seconds=8, quiet=False):
     if not quiet:
         print(f"Procurando tráfego do Albion por {seconds}s em {len(candidates)} interfaces (deixe o jogo aberto)...")
     counts = {}
-    sniffers = []
-    for name, _, _ in candidates:
-        counts[name] = 0
+    deadline = time.monotonic() + seconds
 
-        def bump(_pkt, n=name):
-            counts[n] += 1
-
-        s = AsyncSniffer(iface=name, filter=BPF_FILTER, prn=bump, store=False)
+    def count(name):
         try:
-            s.start()
-            sniffers.append(s)
+            for _, data in frames_live(name, lambda: time.monotonic() < deadline):
+                if data is not None:
+                    counts[name] += 1
         except Exception as error:  # interface sem suporte
             print(f"  ignorando {name}: {error}", file=sys.stderr)
-    time.sleep(seconds)
-    for s in sniffers:
-        try:
-            s.stop()
-        except Exception:
-            pass
+
+    threads = []
+    for name, _, _ in candidates:
+        counts[name] = 0
+        t = threading.Thread(target=count, args=(name,), daemon=True)
+        t.start()
+        threads.append(t)
+    for t in threads:
+        t.join(seconds + 2)
+    if not counts:
+        return None
     best = max(counts, key=counts.get)
     return best if counts[best] > 0 else None
 
@@ -122,17 +194,16 @@ def status(event, **fields):
 
 def run_stdout(args, candidates):
     """Modo do app: espera o jogo aparecer, grava em pcap contínuo na saída padrão."""
+    out = PcapOut(sys.stdout.buffer)
+    if args.from_file:
+        status("capturing", iface=os.path.basename(args.from_file))
+        for ts, data in frames_file(args.from_file):
+            out.write(ts, data)
+        out.flush()
+        return
+
     # O app fecha a entrada padrão ao sair: encerra junto, sem deixar processo órfão.
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
-    writer = PcapWriter(sys.stdout.buffer, append=False, sync=True, linktype=1)
-    lock = threading.Lock()
-    last = [time.time()]
-
-    def save(pkt):
-        with lock:
-            writer.write(pkt)
-            last[0] = time.time()
-
     while True:
         iface = args.iface
         since = time.time()
@@ -144,18 +215,20 @@ def run_stdout(args, candidates):
                 time.sleep(search_pause(time.time() - since))
                 candidates = interfaces()
         status("capturing", iface=iface)
-        last[0] = time.time()
-        sniffer = AsyncSniffer(iface=iface, filter=BPF_FILTER, prn=save, store=False)
-        sniffer.start()
+        last = time.time()
         # O jogo manda pacotes o tempo todo enquanto está conectado. Silêncio longo: o jogo fechou, a
         # placa caiu ou o tráfego mudou de caminho (VPN ligada, Wi-Fi trocado). Volta a procurar em
         # todas as placas. Com --iface fixo, fica nela.
-        while args.iface or time.time() - last[0] < SILENCE_SECONDS:
-            time.sleep(2)
         try:
-            sniffer.stop()
-        except Exception:
-            pass
+            for ts, data in frames_live(iface, lambda: args.iface or time.time() - last < SILENCE_SECONDS):
+                if data is not None:
+                    out.write(ts, data)
+                    last = time.time()
+                out.tick()
+        except OSError as error:  # a placa sumiu (adaptador desligado, VPN desconectada)
+            status("searching", error=str(error))
+            time.sleep(SEARCH_PAUSE)
+        out.flush()
         candidates = interfaces()
 
 
@@ -166,8 +239,12 @@ def main():
     parser.add_argument("--out", help="arquivo de saída (.pcap)")
     parser.add_argument("--name", help="seu nick no jogo (vai no nome do arquivo, para juntar as gravações da guild)")
     parser.add_argument("--stdout", action="store_true", help="modo do app: pcap contínuo na saída padrão")
+    parser.add_argument("--from-file", help="com --stdout: lê os pacotes de um pcap em vez da placa (teste)")
     args = parser.parse_args()
 
+    if args.stdout and args.from_file:
+        run_stdout(args, [])
+        return
     try:
         candidates = interfaces()
     except Exception as error:  # Npcap ausente ou sem permissão
@@ -194,17 +271,23 @@ def main():
     os.makedirs("captures", exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     who = "".join(c for c in (args.name or "") if c.isalnum() or c in "-_")
-    out = args.out or os.path.join("captures", f"luta-{who + '-' if who else ''}{stamp}.pcap")
-    writer = PcapWriter(out, append=False, sync=True, linktype=1)
+    out_path = args.out or os.path.join("captures", f"luta-{who + '-' if who else ''}{stamp}.pcap")
     stats = {"packets": 0}
+    stop = threading.Event()
 
-    def save(pkt):
-        writer.write(pkt)
-        stats["packets"] += 1
+    def record():
+        with open(out_path, "wb") as f:
+            out = PcapOut(f)
+            for ts, data in frames_live(iface, lambda: not stop.is_set()):
+                if data is not None:
+                    out.write(ts, data)
+                    stats["packets"] += 1
+                out.tick()
+            out.flush()
 
-    sniffer = AsyncSniffer(iface=iface, filter=BPF_FILTER, prn=save, store=False)
-    sniffer.start()
-    print(f"Gravando {iface} -> {out}  (Ctrl+C para parar)")
+    worker = threading.Thread(target=record, daemon=True)
+    worker.start()
+    print(f"Gravando {iface} -> {out_path}  (Ctrl+C para parar)")
     print("Dica: comece a gravar ANTES de entrar no mapa da luta, para capturar quem é quem.")
     try:
         idle = 0
@@ -219,11 +302,11 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        sniffer.stop()
-        writer.close()
-    print(f"\nSalvo: {out} ({stats['packets']} pacotes)")
-    print(f"Confira com:  pnpm ang validate {out}")
-    print(f"Analise com:  pnpm ang analyze {out} <gravações dos outros jogadores...>")
+        stop.set()
+        worker.join(2)
+    print(f"\nSalvo: {out_path} ({stats['packets']} pacotes)")
+    print(f"Confira com:  pnpm ang validate {out_path}")
+    print(f"Analise com:  pnpm ang analyze {out_path} <gravações dos outros jogadores...>")
 
 
 if __name__ == "__main__":
