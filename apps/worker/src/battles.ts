@@ -469,3 +469,20 @@ export async function purgeRecordings(db: SupabaseClient, batch = 100): Promise<
   if (markError) throw new Error(markError.message)
   return rows.length
 }
+
+/**
+ * Removes the files of the recordings bucket that no recording row points at (uploaded without one, or
+ * left behind by a purge), an hour after their last write (recording_orphan_files): the purge above walks
+ * the rows, so such files stayed for good. How many went.
+ */
+export async function purgeOrphanFiles(db: SupabaseClient, batch = 100): Promise<number> {
+  const { data, error } = await db.rpc('recording_orphan_files', { p_limit: batch })
+  if (error) throw new Error(error.message)
+  const paths = ((data ?? []) as { name: string }[])
+    .map((r) => r.name)
+    .filter((p) => p.split('/').every((s) => s !== '' && s !== '.' && s !== '..'))
+  if (!paths.length) return 0
+  const { error: removeError } = await db.storage.from('recordings').remove(paths)
+  if (removeError) throw new Error(removeError.message)
+  return paths.length
+}

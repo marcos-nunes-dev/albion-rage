@@ -7,7 +7,7 @@ import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
-import { fillBattleLines, purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
+import { fillBattleLines, purgeOrphanFiles, purgeRecordings, refreshAfterDeletes, unlistOrphans } from './battles'
 import { loadComps } from './comps'
 import { verifyBattles } from './killboard'
 import { heartbeat, pruneOpsRuns, record, snapshot } from './ops'
@@ -102,6 +102,11 @@ async function main() {
         if (purged) {
           console.log(`${purged} gravação(ões) com mais de 7 dias removida(s) do armazenamento`)
           await record(db, { kind: 'purge', ok: true, detail: { files: purged } })
+        }
+        const orphanFiles = await purgeOrphanFiles(db)
+        if (orphanFiles) {
+          console.log(`${orphanFiles} arquivo(s) sem gravação removido(s) do armazenamento`)
+          await record(db, { kind: 'purge', ok: true, detail: { orphan_files: orphanFiles } })
         }
         const refreshed = await refreshAfterDeletes(db)
         if (refreshed) console.log(`${refreshed} batalha(s) atualizada(s) após exclusões`)
