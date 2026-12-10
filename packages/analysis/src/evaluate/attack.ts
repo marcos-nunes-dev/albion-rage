@@ -586,7 +586,8 @@ export function gradeTiming(
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
-  const landed = results.filter((r) => r.effectT != null)
+  // a freeze in our drop is an error of its own, not a group of the drop's order
+  const landed = results.filter((r) => r.effectT != null && r.role !== FREEZE_ROLE)
   // the CC that held the enemies so far: a later CC landing inside one of these chained it
   const holding: { r: AttackResult; until: number; displace: boolean }[] = []
   const anchors = landed.filter((r) => r.role.id === a.anchorRole).sort((x, y) => (x.effectT as number) - (y.effectT as number))

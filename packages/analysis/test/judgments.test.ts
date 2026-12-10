@@ -538,6 +538,13 @@ describe("the Great Arcane's Time Freeze", () => {
       'usou TIME_FREEZE no nosso drop: 1 inimigo ficou invulnerável ao drop',
     )
     expect(a.anchor).toBe(DROP + 300)
+    // nor a group of the drop's order: a burst landing 1.1 s after it is on time
+    const bomb = player('Player20', true, 'burst', [-1, -1, 3], 'B')
+    const later = judge(world([tank, pierce, freezer, bomb], { casts: [hitOn(7)] }), [
+      ...opening(),
+      action(bomb, DROP + 1300, DROP + 1500, 'FIRE_METEOR'),
+    ])
+    expect(statusOf(later, 'Player20')).toBe('ok')
   })
 
   it('on enemies the drop never touched (their divers): not judged in our drop', () => {
