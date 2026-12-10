@@ -46,6 +46,7 @@ const CURATED: Record<string, WeaponRole> = {
   MAIN_ARCANESTAFF_UNDEAD: 'Tanque / engage', // Witchwork (black hole)
   MAIN_SPEAR_LANCE_AVALON: 'Tanque / engage', // Daybreaker
   '2H_IRONGAUNTLETS_HELL': 'Tanque / engage', // Black Hands
+  '2H_SHAPESHIFTER_KEEPER': 'Tanque / engage', // Earthrune (the Golem opens the drop)
   // support: shields, cleanses, resets, debuffs on the enemy
   MAIN_ARCANESTAFF: 'Suporte',
   '2H_ARCANESTAFF': 'Suporte', // Great Arcane
@@ -60,7 +61,6 @@ const CURATED: Record<string, WeaponRole> = {
   '2H_ARCANESTAFF_HELL': 'Suporte', // Occult
   MAIN_CURSEDSTAFF_AVALON: 'Suporte', // Shadowcaller
   '2H_SHAPESHIFTER_AVALON': 'Suporte', // Lightcaller
-  '2H_SHAPESHIFTER_KEEPER': 'Suporte', // Earthrune
   MAIN_CURSEDSTAFF_UNDEAD: 'Suporte', // Lifecurse
   // damage that reads like support but is not
   '2H_ARCANE_RINGPAIR_AVALON': 'Dano', // Evensong

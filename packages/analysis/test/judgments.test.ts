@@ -46,6 +46,8 @@ const SPELLS: Record<number, [string, number, string]> = {
   17: ['BURNINGARROWS', 20, 'buff'],
   18: ['HELL_ARROW', 25, ''],
   19: ['HELL_ARROW_DAMAGE', 0, ''],
+  20: ['TIME_FREEZE', 25, ''],
+  21: ['CLEANSE_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -281,10 +283,25 @@ describe('nobody is blamed for a drop they could not be in', () => {
   it('a support weapon cleansing allies in the drop is doing its job', () => {
     const arcane = player('Player4', true, 'cc', [-1, 14, 15], '2H_ARCANESTAFF')
     const ally = player('Player5', true, null)
-    const w = world([tank, pierce, arcane, ally], { casts: [hitCast(arcane, ally, DROP + 400, 14)] })
+    const other = player('Player12', true, null)
+    const w = world([tank, pierce, arcane, ally, other], {
+      casts: [hitCast(arcane, ally, DROP + 400, 14), hitCast(arcane, other, DROP + 400, 14)],
+    })
     const a = judge(w, opening())
     expect(statusOf(a, 'Player4')).toBe('support')
-    expect(a.results.find((r) => r.player.name === 'Player4')?.issues[0]).toMatch(/^fez suporte no drop: .+ em 1 aliado$/)
+    expect(a.results.find((r) => r.player.name === 'Player4')?.issues[0]).toMatch(/^fez suporte no drop: .+ em 2 aliados$/)
+  })
+
+  it('one ally shielded is no support job, unless the cleanse took something off them', () => {
+    // 2026-12-10: an Earthrune read "fez suporte" in 14 drops for a buff on one ally
+    const arcane = player('Player4', true, 'cc', [-1, 14, 15], '2H_ARCANESTAFF')
+    const ally = player('Player5', true, null)
+    const one = world([tank, pierce, arcane, ally], { casts: [hitCast(arcane, ally, DROP + 400, 14)] })
+    expect(statusOf(judge(one, opening()), 'Player4')).toBeUndefined()
+    const served = world([tank, pierce, arcane, ally], {
+      casts: [hitCast(arcane, ally, DROP + 400, 14), hitCast(arcane, ally, DROP + 420, 21)],
+    })
+    expect(statusOf(judge(served, opening()), 'Player4')).toBe('support')
   })
 
   it('a support weapon is never "did not use" its E in a drop (judged only when it used it)', () => {
@@ -386,6 +403,26 @@ describe('when the drop starts', () => {
     const a = judge(world([tank, ...group]), actions)
     expect(a.earlyOpen).toBeUndefined()
     expect(a.anchor).toBe(DROP + 350)
+  })
+})
+
+describe("the Great Arcane's Time Freeze", () => {
+  // 2026-12-10: a Great Arcane's freeze read as the drop's CC (and its anchor), when it shields the enemies from it
+  const freezer = player('Player13', true, null, [-1, -1, 20], '2H_ARCANESTAFF')
+  const hitOn = (target: number) => ({ ...hitCast(freezer, enemy, DROP + 400, 20), targetObject: target }) as Cast
+
+  it('on the enemies our drop hit: an error of the drop ("used it and erred"), never its CC', () => {
+    const a = judge(world([tank, pierce, freezer], { casts: [hitOn(7)] }), opening())
+    expect(statusOf(a, 'Player13')).toBe('missed')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.issues[0]).toBe(
+      'usou TIME_FREEZE no nosso drop: 1 inimigo ficou invulnerável ao drop',
+    )
+    expect(a.anchor).toBe(DROP + 300)
+  })
+
+  it('on enemies the drop never touched (their divers): not judged in our drop', () => {
+    const a = judge(world([tank, pierce, freezer], { casts: [hitOn(8)] }), opening())
+    expect(statusOf(a, 'Player13')).toBeUndefined()
   })
 })
 

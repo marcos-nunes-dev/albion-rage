@@ -3,7 +3,7 @@
 
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
-import { isCleanse, isPurge } from '../cleanse'
+import { cleansedSomething, isCleanse, isPurge } from '../cleanse'
 import { type AttackRole, type Comp, SLOTS } from '../comp'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
@@ -67,6 +67,25 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
   for (const fighter of present) {
     // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
     const p = armedAt(fighter, burst.start, comp, gd)
+    // a Great Arcane's Time Freeze on the enemies in our drop: they turned invulnerable to it (an error, whatever the role)
+    const froze = frozeInDrop(p, burst, world)
+    if (froze) {
+      const n = froze.enemies
+      results.push({
+        ...emptyResult(
+          p,
+          FREEZE_ROLE,
+          'missed',
+          `usou ${gd.spellLabel(froze.spell)} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`,
+          null,
+        ),
+        castT: froze.t,
+        effectT: froze.t,
+        spell: froze.spell,
+        targets: n,
+      })
+      continue
+    }
     const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
     const action = firstAction.get(p.name)
@@ -111,8 +130,9 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
       // the CC job done with another skill: a Q or W that held enemies in the drop (a Heavy Mace's root)
       const otherCc = role.id === compIn.attack.anchorRole ? ccInDrop(p, burst, world, gd) : null
       if (otherCc) {
+        const what = `CC com ${gd.spellLabel(otherCc.spell)} no drop`
         results.push({
-          ...emptyResult(p, role, 'ok', `CC com ${gd.spellLabel(otherCc.spell)} no drop (não a E)`, null),
+          ...emptyResult(p, role, 'ok', otherCc.slot === SLOTS.E ? what : `${what} (não a E)`, null),
           castT: otherCc.t,
           spell: otherCc.spell,
         })
@@ -271,7 +291,7 @@ const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
  * A CC in an area the player landed on an enemy in the drop with a skill of their weapon (a Heavy Mace's W
  * root, a Q's silence), named by that skill. Not the helmet's or the cape's: the CC job is the weapon's.
  */
-function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number } | null {
+function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number; slot: number } | null {
   const from = burst.start - EARLY_CAST_MS
   const to = burst.end
   const enemy = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly
@@ -279,34 +299,76 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
     if (!gd.spellEffects(name).cc.length) return null
     const root = loadoutRoot(gd, p, name)
     const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
-    return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? root : null
+    return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? { spell: root, slot } : null
   }
   for (const c of between(world.casts, from, to)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
-    const spell = enemy(c.targetEntity) ? weaponCc(c.spellInfo.name) : null
-    if (spell) return { spell, t: c.t }
+    const cc = enemy(c.targetEntity) ? weaponCc(c.spellInfo.name) : null
+    if (cc) return { ...cc, t: c.t }
   }
   for (const h of between(world.hits, from, to)) {
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || !enemy(h.targetEntity)) continue
-    const spell = weaponCc(h.spellInfo.name)
-    if (spell) return { spell, t: h.t }
+    const cc = weaponCc(h.spellInfo.name)
+    if (cc) return { ...cc, t: h.t }
   }
   return null
 }
 
 /**
- * Support work in the drop: a cleanse, shield or buff the player put on other allies (CastHits of a skill the
- * data marks as helping allies, or a cleanse). Heals alone are not it (every staff heals a little).
+ * Skills that make the enemies they hold invulnerable: the Great Arcane's Time Freeze is for freezing their
+ * engage (a defense); on the enemies of our drop it shields them from it.
+ */
+const FREEZES_ENEMIES = ['TIME_FREEZE']
+
+/** The row of whoever froze the enemies in our drop (an error: no comp role asks for it). */
+const FREEZE_ROLE: AttackRole = {
+  id: 'auto:freeze',
+  label: 'Congelar Tempo',
+  color: '#9a7fd5',
+  match: { weapons: [], items: [], spells: [] },
+  drop: { slots: ['E'], spells: [], any: false },
+  order: 99,
+}
+
+/**
+ * A freeze (FREEZES_ENEMIES) the player landed on enemies our drop hit: its first landing and how many of them it
+ * held. One on enemies the drop never touched (their divers, in a trade) is the defense it is meant for.
+ */
+function frozeInDrop(p: Player, burst: Burst, world: World): { spell: string; t: number; enemies: number } | null {
+  const ours = new Set<number>()
+  for (const x of burst.actions) if (x.player.name !== p.name) for (const id of x.targets) ours.add(id)
+  let first: { spell: string; t: number } | null = null
+  const held = new Set<string>()
+  for (const c of between(world.casts, burst.start - EARLY_CAST_MS, burst.end)) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
+    if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || c.targetObject == null || !ours.has(c.targetObject)) continue
+    const spell = FREEZES_ENEMIES.find((f) => inFamily(c.spellInfo?.name ?? '', f))
+    if (!spell) continue
+    first ??= { spell, t: c.t }
+    held.add(c.targetEntity.player.name)
+  }
+  return first ? { ...first, enemies: held.size } : null
+}
+
+/** Allies a support skill must reach in the drop to count as the job (one shield on one ally is no drop's support). */
+const SUPPORT_MIN_ALLIES = 2
+
+/**
+ * Support work in the drop: a cleanse, shield or buff the player put on SUPPORT_MIN_ALLIES or more other allies
+ * (CastHits of a skill the data marks as helping allies, or a cleanse), or a cleanse that took something off an
+ * ally (the game's CLEANSE_EFFECT: cleansedSomething). Heals alone are not it (every staff heals a little).
  */
 function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number; allies: number } | null {
   const from = burst.start - EARLY_CAST_MS
   const to = burst.end
   const by = new Map<string, { t: number; allies: Set<string> }>()
+  let cleansed = false
   for (const c of between(world.casts, from, to)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
     const ally = c.targetEntity?.kind === 'player' && c.targetEntity.player.friendly ? c.targetEntity.player : null
     if (!ally || ally.name === p.name) continue
     const name = c.spellInfo.name
+    if (cleansedSomething(name)) cleansed = true
     if (!isCleanse(name) && !gd.spellEffects(name).helpsAllies) continue
     const spell = loadoutRoot(gd, p, name)
     const entry = by.get(spell) ?? { t: c.t, allies: new Set<string>() }
@@ -314,7 +376,8 @@ function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { s
     by.set(spell, entry)
   }
   const best = [...by].sort((x, y) => y[1].allies.size - x[1].allies.size)[0]
-  return best ? { spell: best[0], t: best[1].t, allies: best[1].allies.size } : null
+  if (!best || (best[1].allies.size < SUPPORT_MIN_ALLIES && !cleansed)) return null
+  return { spell: best[0], t: best[1].t, allies: best[1].allies.size }
 }
 
 /** No recorder this close to where a skill landed: its hits there may never have reached a recorder. */
