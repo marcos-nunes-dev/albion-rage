@@ -135,7 +135,12 @@ export function cachedHtmlResponse(
   /** origin: the site's address, for a page shown in a sandboxed frame; cors: a tab such a page fetches. */
   options: { origin?: string; cors?: boolean } = {},
 ): Response {
-  return new Response(new Uint8Array(gunzipSync(gz)), {
+  return htmlResponse(new Uint8Array(gunzipSync(gz)) as Uint8Array<ArrayBuffer>, options)
+}
+
+/** A report's HTML (or a part of it) with the headers that keep it isolated (cachedHtmlResponse's options). */
+export function htmlResponse(html: string | Uint8Array<ArrayBuffer>, options: { origin?: string; cors?: boolean } = {}): Response {
+  return new Response(html, {
     headers: {
       ...HTML_HEADERS,
       'Content-Security-Policy': csp(true, options.origin),

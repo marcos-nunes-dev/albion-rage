@@ -7,7 +7,7 @@ import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
 import { type BattleRow, fmtDuration, fmtNumber } from './battles'
 import { getLang } from './i18n'
-import { AREAS, type Area, areaPath, battlePath, versusOf } from './links'
+import { AREAS, type Area, type AreaSlug, areaPath, battlePath, versusOf } from './links'
 import { originFrom } from './origin'
 import { type BattleSide, sideQuery } from './sides'
 
@@ -21,7 +21,8 @@ export function versus(b: BattleRow, lang: Lang = 'pt'): string {
   return versusOf(b.summary.guilds) ?? t(lang, 'Batalha')
 }
 
-const AREA_LINE: Record<keyof typeof AREAS, string> = {
+/** A tab's line in its link's preview (every tab of the report's REPORT_TABS has one: typed by its address). */
+const AREA_LINE: Record<AreaSlug, string> = {
   brawl: 'Brawl: dano contra a cura deles, foco e presença de cada lado.',
   drops: 'Os drops e as defesas, um a um: quem acertou, quem atrasou, o que caiu.',
   jogadores: 'Cada jogador da luta: dano, cura, abates, mortes e a luta de cada um.',

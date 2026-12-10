@@ -1,0 +1,68 @@
+// The page script recounts a stretch of the fight from the per-slice series and the falls (client/overview,
+// client/brawl): the same functions, run in the page as it ships, counting the whole fight as a stretch must
+// give the numbers the analysis recorded for it (totals.ts).
+
+import { type BattleReport, type BattleSummary, dropsOf, scoreOf } from '@ang/analysis'
+import { renderReport } from '@ang/report'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { SCALED, type ScaledStyle } from '../src/sim/zvz-scaled'
+import { ECHARTS_STUB, loadPage } from './dom'
+import { readSide, scaledSegments } from './scaled'
+
+/** The script's own functions, reached from outside its scope (added at its end, for this test only). */
+const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn']
+
+type Fn = (...args: unknown[]) => unknown
+
+describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of a stretch (%s)", (style) => {
+  let report: BattleReport
+  let b: BattleSummary
+  let fns: Record<string, Fn>
+  let battle: { players: { name: string; friendly: boolean; metrics: Record<string, number> }[]; durationSeconds: number }
+  beforeAll(async () => {
+    report = readSide(scaledSegments({ perSide: 30, style }), [SCALED.ours])
+    b = report.battles[0] as BattleSummary
+    const html = renderReport(report, [], { echartsSource: ECHARTS_STUB, panelsUrl: '/painel' }).replace(
+      /\}\)\(\);\s*<\/script>\s*<\/body>/,
+      `window.__ang = { ${EXPOSED.join(', ')}, data };\n})();</script></body>`,
+    )
+    const page = await loadPage(html, report)
+    expect(page.errors).toEqual([])
+    const ang = (page.dom.window as unknown as { __ang: Record<string, unknown> }).__ang
+    fns = ang as Record<string, Fn>
+    battle = (ang.data as { battles: (typeof battle)[] }).battles[0] as typeof battle
+  }, 120_000)
+
+  // the whole fight as a stretch: from before its start to past its end
+  const whole = () => [-1, (b.durationSeconds ?? 0) + 60]
+
+  it('counts the score of the whole fight as the analysis recorded it', () => {
+    const players = (fns.playersIn as Fn)(battle, whole())
+    const s = (fns.score as Fn)(battle, whole(), players) as { kills: number; deaths: number }
+    expect({ kills: s.kills, deaths: s.deaths }).toEqual({ kills: scoreOf(b).kills, deaths: scoreOf(b).deaths })
+  })
+
+  // (a brawl reads no one by the drops: the page grades none in a stretch, while the whole fight shows the
+  // analysis' tally; left as it is, see the front's notes)
+  it.runIf(style === 'count')('counts the drops of the whole fight as the analysis graded them', () => {
+    const t = (fns.dropTally as Fn)(battle, whole()) as { drops: number; graded: number; good: number }
+    const d = dropsOf(b)
+    expect({ drops: t.drops, graded: t.graded, good: t.good }).toEqual({ drops: d.drops, graded: d.graded, good: d.good })
+  })
+
+  it("sums each player's slices of the whole fight to their damage and healing (to the rounding of each slice)", () => {
+    const slices = new Set<number>()
+    const sl = (b.series?.sliceSeconds ?? 5) as number
+    for (let i = -1; i * sl <= (b.durationSeconds ?? 0) + 60; i++) slices.add(i)
+    for (const p of battle.players) {
+      const { m } = (fns.metricsIn as Fn)(battle, p.name, slices) as { m: Record<string, number> }
+      // each slice holds its numbers rounded: the sum may be off by a little, never more
+      const near = (a: number, x: number) => Math.abs(a - x) <= Math.max(2, x * 0.005)
+      expect(
+        near(m.damageToPlayers ?? 0, p.metrics.damageToPlayers ?? 0),
+        `${p.name} ${m.damageToPlayers} ${p.metrics.damageToPlayers}`,
+      ).toBe(true)
+      expect(near(m.healing ?? 0, p.metrics.healing ?? 0), `${p.name} ${m.healing} ${p.metrics.healing}`).toBe(true)
+    }
+  })
+})

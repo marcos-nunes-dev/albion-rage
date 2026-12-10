@@ -35,7 +35,7 @@ const C = {
 }
 
 /** The areas drawn from the report itself (the others only need the battle's summary). */
-const FROM_REPORT = new Set<AreaSlug | 'player'>(['player', 'jogadores', 'comps', 'brawl', 'eventos', 'drops'])
+const FROM_REPORT = (area: AreaSlug | 'player' | null) => area != null && area !== 'configuracao'
 
 /**
  * What the preview draws of a fight's report (one side's reading, when several sides recorded), kept by
@@ -120,7 +120,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!b) return new Response(t('Batalha não encontrada.'), { status: 404 })
   // several sides recorded: the picture says whose reading it shows ("ours" in it is that side)
   const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))
-  const read = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao')) ? await summaryOf(id, side?.key ?? null, b) : null
+  const read = FROM_REPORT(playerName ? 'player' : tab) ? await summaryOf(id, side?.key ?? null, b) : null
   const og = read?.og ?? null
   const row = b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }
   const s = row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as PublicBattleSummary)

@@ -45,7 +45,11 @@ export async function battleReport(id: string, lado?: string | null, row?: Battl
   const side = pickSide(sides, lado)
   const key = `${id}|${side?.key ?? ''}|${data.report_at}`
   const kept = recent.get(key)
-  if (kept && Date.now() - kept.at < RECENT_MS) return kept.report
+  if (kept && Date.now() - kept.at < RECENT_MS) {
+    // read again while kept: kept longer (a reader opening the drops tab's cards one by one)
+    kept.at = Date.now()
+    return kept.report
+  }
   const entry = { at: Date.now(), report: readBattleReport(id, sides, side, data) }
   recent.set(key, entry)
   for (const [k, v] of recent) if (recent.size > RECENT_MAX || Date.now() - v.at >= RECENT_MS) recent.delete(k)
@@ -58,8 +62,9 @@ export async function battleReport(id: string, lado?: string | null, row?: Battl
 }
 
 /**
- * The last reports read, parsed, for a short while: a report's page asks for its panels (each fight's
- * phases and events) right after the page, and each of those downloaded and parsed the whole file again.
+ * The last reports read, parsed, for a short while after their last read: a report's page asks for its panels
+ * (each fight's tabs, then its cards and players' pages as they open), and each of those downloaded and parsed
+ * the whole file again.
  * A few only: a big fight's report is tens of MB once parsed. Includes reads in progress.
  */
 const recent = new Map<string, { at: number; report: Promise<StoredBattleReport | null> }>()
@@ -98,7 +103,11 @@ async function readBattleReport(
 export function sessionReportFile(id: string, version: string): Promise<BattleReport | null> {
   const key = `${id}|${version}`
   const kept = recentSessions.get(key)
-  if (kept && Date.now() - kept.at < RECENT_MS) return kept.report
+  if (kept && Date.now() - kept.at < RECENT_MS) {
+    // read again while kept: kept longer (a reader opening the drops tab's cards one by one)
+    kept.at = Date.now()
+    return kept.report
+  }
   const entry = { at: Date.now(), report: readReportFile<BattleReport>(serviceClient(), 'sessions', id) }
   recentSessions.set(key, entry)
   for (const [k, v] of recentSessions) if (recentSessions.size > RECENT_SESSIONS || Date.now() - v.at >= RECENT_MS) recentSessions.delete(k)

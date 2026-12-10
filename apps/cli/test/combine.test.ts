@@ -6,6 +6,7 @@ import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { renderReport } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { analyzeFiles } from '../src/commands/analyze'
+import { echartsSource } from '../src/echarts'
 import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
 
 // Several fights read as one (combine.ts), on the synthetic fight read twice: everything doubles, the
@@ -138,6 +139,8 @@ describe('several fights read as one', () => {
         { id: 'a', report },
         { id: 'b', report: structuredClone(report) },
       ]) as BattleReport,
+      [],
+      { echartsSource: echartsSource() },
     )
     expect(html).toContain('2 lutas')
   })

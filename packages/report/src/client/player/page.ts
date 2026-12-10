@@ -39,6 +39,7 @@ export const PLAYER_PAGE_JS = String.raw`
     pbPage.addEventListener('click', (e) => {
       if (!e.target.closest) return;
       if (e.target.closest('[data-pb-back]')) return closeBreakdown();
+      if (e.target.closest('[data-pb-retry]') && pbWaiting) return pbWait(pbWaiting.battle, pbWaiting.name, pbWaiting.how);
       const nav = e.target.closest('[data-pb-go]');
       if (nav && pbState) return step(Number(nav.dataset.pbGo));
       // a moment picked anywhere on the page: the sections that can show it do
@@ -62,11 +63,62 @@ export const PLAYER_PAGE_JS = String.raw`
     });
   }
 
+  // On the site the battle page has only what its tabs read of each player's page (html/payload.ts
+  // breakdownsOf, lazy): the rest is fetched as the page opens, once per player.
+  const pbLoads = new Map();
+  function pbLoad(battle, name) {
+    const key = battle.id + '|' + name;
+    let load = pbLoads.get(key);
+    if (!load) {
+      load = fetch(panelUrl(battle.id, 'player', '&j=' + encodeURIComponent(name)))
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+        .then((html) => {
+          const tpl = document.createElement('template');
+          tpl.innerHTML = html;
+          const json = tpl.content.querySelector('script[data-breakdown]');
+          if (!json) throw new Error('sem a página do jogador');
+          const b = battle.breakdowns[name];
+          Object.assign(b, JSON.parse(json.textContent));
+          delete b.lazy;
+        })
+        .catch((error) => { pbLoads.delete(key); throw error; });
+      pbLoads.set(key, load);
+    }
+    return load;
+  }
+  // the page while its player's numbers come: the way back, and a line (or why they did not come, and again)
+  let pbWaiting = null;
+  function pbWait(battle, name, how) {
+    if (!pbPage) pbInit();
+    if (!pbOpen()) {
+      pbScroll = window.scrollY;
+      pbTitle = document.title;
+      hideTip();
+    }
+    pbUnmount();
+    const wait = pbWaiting = { battle, name, how };
+    const back = '<div class="pb-top"><button type="button" class="pb-back" data-pb-back title="' + L('Voltar para a batalha (Esc)') + '">← ' + L('Voltar para a batalha') + '</button></div>';
+    pbPage.innerHTML = back + '<p class="dim lazy-loading">' + L('Carregando…') + '</p>';
+    pbPage.hidden = false;
+    document.body.classList.add('pb-on');
+    window.scrollTo(0, 0);
+    pbLoad(battle, name).then(() => {
+      // still the page asked for (not closed, nor another player's since)
+      if (pbWaiting === wait && pbOpen()) openBreakdown(battle, name, how);
+    }, (error) => {
+      console.error('página do jogador sob demanda', error);
+      if (pbWaiting !== wait || !pbOpen()) return;
+      pbPage.innerHTML = back + '<p class="dim">' + L('Não foi possível carregar a página do jogador. ') + '<button type="button" class="chip-btn" data-pb-retry>' + L('Tentar de novo') + '</button></p>';
+    });
+  }
+
   /** how: 'push' (a click: the browser's back returns to the battle), 'pop' (the browser's own move), else the address is replaced. */
   function openBreakdown(battle, name, how) {
     const b = battle.breakdowns && battle.breakdowns[name];
     const p = battle.players.find((x) => x.name === name);
     if (!b || !p) return;
+    if (b.lazy && data.panelsUrl) return pbWait(battle, name, how);
+    pbWaiting = null;
     if (!pbPage) pbInit();
     pbUnmount();
     const allies = alliesOf(battle);
@@ -99,6 +151,7 @@ export const PLAYER_PAGE_JS = String.raw`
   function hideBreakdown() {
     pbUnmount();
     pbState = null;
+    pbWaiting = null;
     hideTip();
     pbPage.hidden = true;
     pbPage.innerHTML = '';

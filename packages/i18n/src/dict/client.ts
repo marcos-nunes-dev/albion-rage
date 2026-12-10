@@ -717,6 +717,8 @@ export const CLIENT: Record<string, string> = {
   'só as fases seguem o trecho (relatório antigo: números da luta inteira)':
     'only the phases follow the stretch (old report: whole-fight numbers)',
   'Não foi possível carregar esta aba. ': 'Could not load this tab. ',
+  'Não foi possível carregar esta fase. ': 'Could not load this phase. ',
+  'Não foi possível carregar a página do jogador. ': "Could not load the player's page. ",
   'Tentar de novo': 'Try again',
   'Pedido copiado: cole na sua IA': 'Prompt copied: paste it into your AI',
   // (found by the second coverage pass)
