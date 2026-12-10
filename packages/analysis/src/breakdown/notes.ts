@@ -1,6 +1,6 @@
 // A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
 
-import { SEEN_BARELY, SEEN_WELL, type Span, total } from '../presence'
+import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
@@ -23,8 +23,13 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   const notes: BreakdownNote[] = []
   const tones: NonNullable<PlayerBreakdown['tones']> = {}
   b.tones = tones
-  const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
-    notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
+  const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']): BreakdownNote => {
+    const note: BreakdownNote = { tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) }
+    notes.push(note)
+    return note
+  }
+  // what is judged inside the time the player was seen: still a fault for a player seen in only part of the fight
+  const judgedInSight = new Set<BreakdownNote>()
   const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? spellLabel(s.spell) : '?'})`
   // a weapon skill that is a defense (a Guard Rune on W): its key and name
   const slotWord = (key: string) => {
@@ -48,12 +53,14 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     const share = d.good / d.graded
     const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
     tones.drops = tone === 'info' ? null : tone
-    add(
+    // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused)
+    const note = add(
       tone,
       `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
       undefined,
       'drop',
     )
+    judgedInSight.add(note)
   }
   // the role's job in enemy engages
   const he = b.healedEngages
@@ -155,10 +162,12 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
         x.t,
       )
     else
-      add(
-        'bad',
-        `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
-        x.t,
+      judgedInSight.add(
+        add(
+          'bad',
+          `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
+          x.t,
+        ),
       )
   }
   for (const x of b.lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
@@ -278,13 +287,22 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     })
   // seen only from the moment they came: said so, not "far from the recorders"
   const seen = Math.round(b.seenShare * 100)
+  // partly seen (Marcos, 2026-12-10): only what is judged inside the time seen stays a fault (the graded drops, a
+  // death with a defensive ready); the rest (healing and support in engages, kills, time away, rhythm) leans on
+  // the time nobody saw, so it is said, never held against them
+  const partial = b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_PARTIAL
+  if (partial) {
+    for (const note of notes) if ((note.tone === 'warn' || note.tone === 'bad') && !judgedInSight.has(note)) note.tone = 'info'
+    for (const key of Object.keys(tones) as (keyof typeof tones)[]) if (key !== 'drops') tones[key] = null
+  }
+  const onlyInSight = partial ? '; só drops e mortes com defensiva pronta contam como erro' : ''
   if (b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_WELL)
     notes.unshift({
       tone: 'info',
       text:
         b.arrived != null
-          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então dano, cura e acertos contam só dali em diante.`
-          : `Visto em ${seen}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real.`,
+          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então dano, cura e acertos contam só dali em diante${onlyInSight}.`
+          : `Visto em ${seen}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real${onlyInSight}.`,
     })
   // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
   // fight read "hit 0 of the 24 kills", 2026-12-04)

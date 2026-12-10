@@ -117,6 +117,41 @@ describe('a death', () => {
   })
 })
 
+// Marcos, 2026-12-10: seen in 40–70% of the fight, only what is judged inside the time seen stays a fault
+describe('a player seen in part of the fight', () => {
+  it('keeps the graded drops and a death with a defensive ready as faults; the rest is said, not held against them', () => {
+    const half = (extra: Partial<PlayerBreakdown>) =>
+      bd({
+        role: 'Cura',
+        seenShare: 0.55,
+        healedEngages: { of: 6, healed: 1, average: 900 },
+        away: [[200, 260]],
+        drops: { graded: 4, good: 1, late: 3, early: 0, notUsed: 0, missed: 0, excused: 0 },
+        dead: [[140, 300]],
+        deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }],
+        ...extra,
+      })
+    const all = { Half1: half({}), Whole1: half({ seenShare: 0.95 }), other: bd() }
+    finishBreakdowns(all, peers())
+    const h = all.Half1
+    // judged in sight: still faults
+    expect(texts(h, 'warn').some((x) => x.startsWith('Drops: certo em 1 de 4'))).toBe(true)
+    expect(texts(h, 'bad').some((x) => x.includes('caiu de 70% de vida em 8 s'))).toBe(true)
+    expect(h.tones?.drops).toBe('warn')
+    // leaning on the time unseen: information
+    expect(texts(h, 'info').some((x) => x.startsWith('Engages inimigos que pegaram'))).toBe(true)
+    expect(texts(h, 'info').some((x) => x.includes('longe da ação'))).toBe(true)
+    expect(texts(h, 'warn').filter((x) => !x.startsWith('Drops:'))).toEqual([])
+    expect(h.tones?.away ?? null).toBeNull()
+    expect(h.notes[0]?.text).toBe(
+      'Visto em 55% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real; só drops e mortes com defensiva pronta contam como erro.',
+    )
+    // the same player seen well: all of it is a fault
+    expect(texts(all.Whole1, 'warn').some((x) => x.startsWith('Engages inimigos que pegaram'))).toBe(true)
+    expect(all.Whole1.tones?.away).toBe('warn')
+  })
+})
+
 describe('the drop skill', () => {
   it('is not blamed for its rhythm with a count (held for the call): only in a brawl', () => {
     const e = slot({ key: 'E', held: true, perMin: 0.5 })
@@ -147,7 +182,7 @@ describe('what a caller asks', () => {
       'Chegou aos 1:50: visto só a partir dali (28% da luta), então os números dele são parciais e nada aqui conta como erro.',
     )
     expect(all.partly.notes[0]?.text).toBe(
-      'Chegou aos 1:05: visto só a partir dali (60% da luta), então dano, cura e acertos contam só dali em diante.',
+      'Chegou aos 1:05: visto só a partir dali (60% da luta), então dano, cura e acertos contam só dali em diante; só drops e mortes com defensiva pronta contam como erro.',
     )
     expect(all.far.notes[0]?.text).toContain('(longe de quem gravava)')
     expect(texts(all.barely).some((x) => x.includes('longe de quem gravava'))).toBe(false)
