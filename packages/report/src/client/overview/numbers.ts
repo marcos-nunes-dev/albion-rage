@@ -16,7 +16,7 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
   // the share of the healing that went on full health (analysis util.ts overhealShare), null with no healing
   const overhealShare = (healing, overheal) => ((healing || 0) + (overheal || 0) > 0 ? (overheal || 0) / ((healing || 0) + (overheal || 0)) : null);
   // a drop accuracy's tone: the player's notes' thresholds (analysis breakdown.ts DROPS_GOOD / DROPS_WARN)
-  const toneOf = (score) => (score == null ? 'neutral' : score >= (data.dropsGood || 0.7) ? 'good' : score >= (data.dropsWarn || 0.5) ? 'warn' : 'bad');
+  const toneOf = (score) => (score == null ? 'neutral' : score >= data.dropsGood ? 'good' : score >= data.dropsWarn ? 'warn' : 'bad');
   const ringHtml = (score) => score == null
     ? '<span class="ring ring-sm tone-neutral" style="--p:0"><span>—</span></span>'
     : '<span class="ring ring-sm tone-' + toneOf(score) + '" style="--p:' + Math.round(score * 100) + '"><span>' + Math.round(score * 100) + '<small>%</small></span></span>';
@@ -77,9 +77,9 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
   // or was controlled, killed, died or went down
   const foughtIn = (m) => (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0) + (m.overhealing || 0) + (m.ccTotalSeconds || 0) + (m.ccReceivedSeconds || 0) + (m.kills || 0) + (m.deaths || 0) + (m.knockdowns || 0) + (m.knockedDown || 0) > 0;
   // a group of the other side this big is a real part of it (analysis report.ts REAL_GROUP)
-  const REAL_GROUP = data.realGroup || 5;
+  const REAL_GROUP = data.realGroup;
   // this many allies with their hits out of view: our damage is undercounted (analysis breakdown.ts UNDERCOUNT_ALLIES)
-  const UNDERCOUNT_ALLIES = data.undercountAllies || 3;
+  const UNDERCOUNT_ALLIES = data.undercountAllies;
   const phasesIn = (battle, range) => battle.phases.filter((p) => inRange(range, p.startSec, p.endSec));
   const fallsIn = (battle, range) => battle.falls.filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1]));
   const sum = (list, key) => list.reduce((n, p) => n + (p.m[key] || 0), 0);
@@ -100,8 +100,8 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
   // or the reader's own setup of who played without a count, is counted the same way here.
   // how much of the fight a player has to be seen in (analysis presence.ts SEEN_*): barely (nothing counts against
   // them), partly (numbers not toned good or bad), well (nothing to say)
-  const SEEN = data.seen || { barely: 0.4, partial: 0.7, well: 0.9 };
-  const NOT_GRADED = new Set(data.notGraded || ['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm']);
+  const SEEN = data.seen;
+  const NOT_GRADED = new Set(data.notGraded);
   // who is left out of a drop's accuracy: the statuses the analysis does not grade (evaluate NOT_GRADED), by their
   // labels (the anchor is graded as a use; "não precisou" is a defense's)
   const excusedLabels = () => [...NOT_GRADED].filter((k) => k !== 'anchor' && k !== 'calm' && data.status[k])
@@ -152,7 +152,9 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     const goodLine = dt.graded ? L('{n} de {of} certos', { n: dt.good, of: dt.graded }) : L('nenhum drop avaliável');
     const missedLine = missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '';
     const excused = L('Não entram na conta: {list}.', { list: excusedLabels() });
-    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
+    // the players' table says the same of each one (players.ts coverage): alive, the whole fight, a light copy not
+    const COVERAGE_TIP = L('Média, entre os aliados, da parte da luta em que o jogador estava vivo e algum gravador o via. Quem grava a luta inteira conta 100%; quem mandou só a cópia light conta só quando outro gravador o via. O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.');
+    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(COVERAGE_TIP) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
     // the pressure as the Brawl tab reads it (its windows, the healing on the enemies we hit), for our whole
     // side or, narrowed to our guild, for it
     const pr = pressureIn(battle, range, ours.length === battle.players.filter((p) => p.friendly).length ? null : new Set(ours.map((p) => p.name)));
@@ -166,7 +168,7 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     return ('<div class="kpi"><span class="kpi-label">' + L('Acerto nos drops')) + tip(L('Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele.') + ' ' + excused + ' ' + L('É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.')) + '</span><div class="kpi-row">' + ringHtml(accuracy)
       + '<span class="kpi-sub">' + goodLine + missedLine + groupLine + outsideLine + '</span></div></div>'
       + ('<div class="kpi"><span class="kpi-label">' + L('Fases')) + tip(L('Cada momento em que um lado dropou no outro, achado por uma rajada de dano de vários jogadores juntos (e pelos sinais da sessão, quando há). Ataque: nosso drop. Contra-drop: nosso drop respondendo ao deles. Troca: os dois no mesmo instante. Defesa: eles dropam em nós.')) + '</span><b>' + phases.length + '</b><span class="kpi-sub kinds-line">' + kinds + '</span></div>'
-      + ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
+      + coverageKpi;
   }
 
   function sides(battle, range) {

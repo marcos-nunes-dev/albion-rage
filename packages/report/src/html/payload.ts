@@ -9,6 +9,7 @@ import {
   dropsOf,
   ENGAGE_NEEDS_HEAL,
   GUILDS_SHOWN,
+  LOW_HP,
   MIN_ACTIVE_S,
   NAME_SHARE,
   NEAR_MS,
@@ -24,6 +25,7 @@ import {
   scoreOf,
   sideNamesOf,
   UNDERCOUNT_ALLIES,
+  UNSEEN_WEAPON,
   WEAPON_ROLES,
 } from '@ang/analysis'
 import { LOCALE, TIME_ZONE as ZONES } from '@ang/i18n'
@@ -374,6 +376,10 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     tabSlugs: Object.fromEntries(REPORT_TABS.map((t) => [t.id, t.slug])),
     // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch
     nameShare: NAME_SHARE,
+    // health below this share is low (analysis util.ts): the Brawl tab's near kills
+    lowHp: LOW_HP,
+    // a weapon nobody saw (analysis weapon-roles.ts): out of every average and duel
+    unseenWeapon: UNSEEN_WEAPON,
     realGroup: REAL_GROUP,
     undercountAllies: UNDERCOUNT_ALLIES,
     dropsGood: DROPS_GOOD,

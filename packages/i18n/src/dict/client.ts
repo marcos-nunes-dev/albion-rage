@@ -151,8 +151,8 @@ export const CLIENT: Record<string, string> = {
   // overview KPIs and the us × them table
   ' sem função de drop (cura, suporte; não contados)': ' with no drop role (healers, supports; not counted)',
   Cobertura: 'Coverage',
-  'Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
-    'Average, across allies, of the share of the fight in which some recorder saw the player (whoever records counts 100%). What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.',
+  'Média, entre os aliados, da parte da luta em que o jogador estava vivo e algum gravador o via. Quem grava a luta inteira conta 100%; quem mandou só a cópia light conta só quando outro gravador o via. O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
+    "The allies' average of the part of the fight a player was alive and some recorder saw them. Whoever records the whole fight counts 100%; whoever sent only the light copy counts only when another recorder saw them. What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.",
   'Dano × cura deles': 'Damage × their healing',
   'Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.':
     'In the fight windows (both sides trading damage): our damage on the enemies divided by the healing those same enemies received. Below 1×, their healing erased our damage: in a brawl it is the first number to look at. Their healing is only what the recorders saw, so the real one is higher.',
@@ -515,8 +515,8 @@ export const CLIENT: Record<string, string> = {
     'The enemies who took the most damage from the group, the healing they got from their side in the same period (only the missing health) and whether they fell.',
   'Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.':
     'Their healers (by weapon): how much they healed and how much damage they took from the group. Pressuring the healers is what opens room for kills.',
-  'Inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.':
-    'Enemies the group took below 30% health who came back (healed above 60%) or died. The ones healed back are where only a bit more damage on the same target was missing.',
+  'Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.':
+    'Enemies the group took below {low} health who came back (healed above 60%) or died. The ones healed back are where only a bit more damage on the same target was missing.',
   'Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.':
     'Per player of the group: of the fighting stretches in which they were alive and in view, in how many they hit someone; the damage per minute of those stretches; how many targets it spread over and how much of the damage went into cloth.',
   Silêncio: 'Silence',
@@ -582,14 +582,14 @@ export const CLIENT: Record<string, string> = {
   ' somando dano e cura): um pick ou uma troca rápida, sem luta de verdade entre os grupos.':
     ' adding damage and healing): a pick or a quick exchange, no real fight between the groups.',
   'Quem do nosso lado bateu nele, e quanto. ': 'Who on our side hit them, and how much. ',
-  'Chegou abaixo de 30% e foi curado de volta ': 'Dropped below 30% and was healed back ',
+  'Chegou abaixo de {low} e foi curado de volta ': 'Dropped below {low} and was healed back ',
   'Quem bateu': 'Who hit',
   ' · cura recebida ': ' · healing received ',
   curador: 'healer',
   'quase-abate': 'near kill',
   'quase-abates': 'near kills',
   'Alvos ao mesmo tempo': 'Targets at once',
-  'inimigos dividindo o dano, por trecho de 5 s': 'enemies splitting the damage, per 5 s stretch',
+  'inimigos dividindo o dano, por trecho de {s} s': 'enemies splitting the damage, per {s} s stretch',
   'No alvo principal': 'On the main target',
   'do dano de cada trecho no inimigo mais batido': 'of each stretch’s damage on the most-hit enemy',
   'Dano por armadura': 'Damage by armor',
@@ -614,27 +614,27 @@ export const CLIENT: Record<string, string> = {
   'Quase-abates': 'Near kills',
   'inimigo levado': 'enemy taken',
   'inimigos levados': 'enemies taken',
-  ' abaixo de 30% · ': ' below 30% · ',
+  ' abaixo de {low} · ': ' below {low} · ',
   ' morreram · ': ' died · ',
   ' curados de volta': ' healed back',
   Quando: 'When',
   'Menor vida': 'Lowest health',
   'Quem bateu (10 s antes)': 'Who hit (10 s before)',
-  'Nenhum inimigo levado abaixo de 30% neste trecho.': 'No enemy taken below 30% in this stretch.',
+  'Nenhum inimigo levado abaixo de {low} neste trecho.': 'No enemy taken below {low} in this stretch.',
   'Onde foi o dano dele nos inimigos, e quanto em cada um.': 'Where their damage on the enemies went, and how much on each.',
   Alvos: 'Targets',
   '% em pano · ': '% on cloth · ',
   'Ver onde foi o dano de ': 'See where the damage went for ',
-  'Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.':
-    'Of the 5 s fighting stretches in which they were alive and in view, in how many they damaged someone.',
+  'Dos trechos de {s} s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.':
+    'Of the {s} s fighting stretches in which they were alive and in view, in how many they damaged someone.',
   Batendo: 'Hitting',
   'Dano por minuto nos trechos de luta em que estava à vista.': 'Damage per minute in the fighting stretches in which they were in view.',
   'Dano/min': 'Damage/min',
   'Inimigos diferentes em que deu dano.': 'Different enemies they damaged.',
   'Parte do dano dele que foi em inimigos de pano.': 'Share of their damage that went into cloth enemies.',
   'Em pano': 'On cloth',
-  'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.':
-    "Time alive and in view during the fight but more than 12 s from any action of their own (the whole fight). Yellow: 20 s or more and 15% of the time in the fight, as on the player's page.",
+  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.':
+    "Time alive and in view during the fight but more than {near} s from any action of their own (the whole fight). Yellow: 20 s or more and 15% of the time in the fight, as on the player's page.",
   Afastado: 'Away',
 
   // setup tab (mixed fights)
