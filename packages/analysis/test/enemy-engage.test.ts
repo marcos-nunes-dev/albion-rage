@@ -425,3 +425,73 @@ describe('spell display names', () => {
     expect(named.spellLabel('POTION_MAXHP_P5')).toBe('POTION_MAXHP_P5')
   })
 })
+
+describe('a far defender who came later in the engage (arrivedLate)', () => {
+  it('is "far", and the issue says when they arrived and used the skill', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const far = { ...player('far', true, 6), defenseRoles: [role] } as P
+    // a long engage (its stragglers 3.5 s later, with a2 falling, are the same drop): past 14 s, its effects
+    // to ~20 s; the defender 40 m away uses the skill at 19 s, 9 s after it opened
+    const w = world({
+      enemies,
+      allies: [a1, a2, far],
+      casts: [...drop(10_000), ...drop(13_500), [far, 19_000, 6]],
+      deaths: [
+        [a1, 11_000],
+        [a2, 14_000],
+      ],
+    })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('far', [{ t: 10_000, position: [40, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = ev?.defense?.results.find((x) => x.player.name === 'far')
+    expect(r?.status).toBe('far')
+    expect(r?.issues[0]).toMatch(
+      /^estava a 40 m do engage \(alcance ~\d+ m\): não tinha como ajudar · chegou e usou DIVINE_JUMP aos \+9\.0s$/,
+    )
+  })
+})
+
+describe('who stopped the engage with CC (engageStoppers)', () => {
+  // BLACKHOLE (spell 2) holds whoever it hits
+  const ccData = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: SPELLS,
+    items: {},
+    weaponSpells: {},
+    spellEffects: { BLACKHOLE: { t: 'ground', cc: [['stun', 2]] } } as never,
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  })
+  // the engage hits a1 at 10.5 s; `stop`: a hit of ours on an enemy
+  const stoppersOf = (stop: [P, P, number, number]) => {
+    const hits = [[e1, a1, 10_500, 1] as [P, P, number, number], stop].sort((x, y) => x[2] - y[2])
+    const w = world({ enemies, allies, casts: drop(10_000), hits })
+    const [ev] = evaluateEngagement(findEngagements(w, ccData, comp)[0] as never, w, ccData, comp)
+    return ev?.defense?.stoppers.did.map((d) => [d.player.name, d.spell, d.enemies])
+  }
+
+  it('a CC of ours on the enemies opening it, while it opened, is a stop', () => {
+    expect(stoppersOf([a1, e1, 10_200, 2])).toEqual([['a1', 'BLACKHOLE', ['e1']]])
+  })
+
+  it('not on an enemy who did not open it, nor seconds after it opened, nor a skill that holds no one', () => {
+    const e5 = enemies[4] as P
+    expect(stoppersOf([a1, e5, 10_200, 2])).toEqual([])
+    expect(stoppersOf([a1, e1, 14_500, 2])).toEqual([])
+    expect(stoppersOf([a1, e1, 10_200, 4])).toEqual([])
+  })
+})
