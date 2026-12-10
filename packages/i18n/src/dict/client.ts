@@ -302,6 +302,9 @@ export const CLIENT: Record<string, string> = {
     'Enemy engages that hit 3 or more allies while they were in the fight, and in how many they helped (shield, cleanse, heal, buff) some ally who was hit.',
   ' s/min · nominal': ' s/min · nominal',
   nominal: 'nominal',
+  'O que ele pegou do chão na batalha. Gravado a partir do app 0.9.8, por quem estava perto dele.':
+    'What they picked up from the ground in the battle. Recorded from app 0.9.8 on, by whoever was near them.',
+  'Nada visto: nenhum gravador que registra o loot estava perto dele.': 'Nothing seen: no recorder that keeps the loot was near them.',
   'Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).':
     'Seconds of control they applied to enemies during actual fighting, by the skills’ nominal duration (before resistance and cleanses).',
   Presença: 'Presence',

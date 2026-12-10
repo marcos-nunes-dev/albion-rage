@@ -188,9 +188,12 @@ export interface PlayerBreakdown {
   mountChanges?: { at: number; mounted: boolean }[]
   /**
    * What the player took from the ground in the battle (seconds): items and silver from bodies and mobs. Absent when
-   * the battle has no loot at all (recorded by apps before 0.9.8, which did not keep it) and in older reports.
+   * no recorder that keeps the loot (apps 0.9.8 on, a whole recording) saw the player: unknown, not "nothing",
+   * and in older reports.
    */
   loot?: { at: number; from: string; item: string | null; quantity: number; silver: boolean }[]
+  /** Some recorder kept the loot, but none of those saw this player: their loot is unknown. Absent otherwise. */
+  lootUnseen?: true
   /** Under crowd control from the other side (nominal durations). */
   controlled: Span[]
   slots: SlotBreakdown[]
@@ -857,6 +860,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const dropOutput = dropDamage.length
     ? { drops: dropDamage.length, damage: Math.round(avg(dropDamage)), targets: Math.round(avg(dropTargets) * 10) / 10, peer: null }
     : null
+  // the player's loot is known when a recorder that keeps it (it saw some loot in the battle) saw the player:
+  // recorded them, or saw a hit they dealt or took. null: no recorder kept the loot (apps before 0.9.8)
+  const lootRecorders = new Set((world.loots ?? []).filter((l) => l.t >= start && l.t <= end).flatMap((l) => l.seenBy ?? []))
+  const lootKnown = !lootRecorders.size
+    ? null
+    : (p.recorder != null && lootRecorders.has(p.recorder)) || myHits.some((h) => h.seenBy.some((r) => lootRecorders.has(r)))
   // enemy deaths while this player fought, and the ones they had a hand in
   const kills = { took: 0, of: 0 }
   for (const m of world.marks) {
@@ -883,9 +892,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     mountChanges: (world.mounts.get(p.name) ?? [])
       .filter((m, i, list) => m.t > start && m.t <= end && (i === 0 || list[i - 1]?.mounted !== m.mounted))
       .map((m) => ({ at: sec(m.t), mounted: m.mounted })),
-    // no loot at all in the battle: recorded by apps that did not keep it (before 0.9.8), so unknown, not none
-    loot: world.loots?.some((l) => l.t >= start && l.t <= end)
-      ? world.loots
+    // known only when a recorder that keeps the loot saw the player: else unknown, not none
+    ...(lootKnown === false ? { lootUnseen: true as const } : {}),
+    loot: lootKnown
+      ? (world.loots ?? [])
           .filter((l) => l.looter === p.name && l.t >= start && l.t <= end)
           .map((l) => ({
             at: sec(l.t),

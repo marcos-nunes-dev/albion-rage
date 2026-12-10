@@ -140,6 +140,8 @@ export interface Loot {
   item: number
   quantity: number
   silver: boolean
+  /** Recorders that saw it (merge.ts): the ones whose app keeps the loot (0.9.8 on, a whole recording). */
+  seenBy?: number[]
 }
 
 /**
@@ -351,7 +353,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         break
       }
       case 'loot':
-        loots.push({ t: e.t, looter: e.looter, from: e.from, item: e.item, quantity: e.quantity, silver: e.silver })
+        loots.push({ t: e.t, looter: e.looter, from: e.from, item: e.item, quantity: e.quantity, silver: e.silver, seenBy: e.seenBy })
         break
       case 'leave':
         // "Left MY view" for one recorder; another may still see it. A reused id always arrives

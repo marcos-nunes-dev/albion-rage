@@ -63,6 +63,9 @@ export const PLAYER_LOOT_JS = String.raw`
     id: 'loot',
     render(ctx) {
       // before app 0.9.8 nothing was recorded: no section rather than a misleading "took nothing"
+      // a recorder kept the loot but none saw this player: unknown, not "nothing"
+      if (!ctx.b.loot && ctx.b.lootUnseen) return pbSection('loot', L('Loot'), L('O que ele pegou do chão na batalha. Gravado a partir do app 0.9.8, por quem estava perto dele.'),
+        '<p class="dim small">' + L('Nada visto: nenhum gravador que registra o loot estava perto dele.') + '</p>');
       if (!ctx.b.loot) return '';
       const groups = pbLootGroups(ctx);
       const items = groups.reduce((n, g) => n + g.items.reduce((m, x) => m + x.quantity, 0), 0);
