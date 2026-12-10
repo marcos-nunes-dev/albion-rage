@@ -24,7 +24,10 @@ export class LiveTracker {
   lastPacketAt: number | null = null
   lastCombatAt: number | null = null
   private readonly players = new Map<number, Identity>()
-  private recent: number[] = []
+  /** The last WINDOW messages (1 = failed validation), in a ring, and how many of them failed. */
+  private readonly recent = new Uint8Array(WINDOW)
+  private seen = 0
+  private failed = 0
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -33,8 +36,12 @@ export class LiveTracker {
   }
 
   onMessage(m: DecodedMessage): void {
-    this.recent.push(m.invalid > 0 ? 1 : 0)
-    if (this.recent.length > WINDOW) this.recent = this.recent.slice(-WINDOW)
+    // a ring: the rate was a slice of the last 500 copied on every message
+    const slot = this.seen % WINDOW
+    const bad = m.invalid > 0 ? 1 : 0
+    this.failed += bad - (this.recent[slot] as number)
+    this.recent[slot] = bad
+    this.seen++
     const now = this.now()
     for (const e of m.events) {
       switch (e.type) {
@@ -66,8 +73,9 @@ export class LiveTracker {
   }
 
   anomalyRate(): number {
-    if (this.recent.length < 100) return 0
-    return this.recent.reduce((a, b) => a + b, 0) / this.recent.length
+    const n = Math.min(this.seen, WINDOW)
+    if (n < 100) return 0
+    return this.failed / n
   }
 
   status(o: { captureError: boolean; gameRunning: boolean }): LocalStatus {
