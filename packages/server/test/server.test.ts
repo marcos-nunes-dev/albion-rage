@@ -92,6 +92,53 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     await expect(send(users.caller, { from: to, to: from })).rejects.toThrow(/janela/)
   })
 
+  it('what a client writes has a size: names, callers, recording rows, the comp config is not kept', async () => {
+    await expect(
+      openPastSession(users.caller.db, {
+        character: 'x'.repeat(65),
+        guild: '',
+        comp: 'c',
+        compConfig: null,
+        dropSlot: null,
+        dropKey: null,
+        from,
+        to,
+      }),
+    ).rejects.toThrow(/inválidos/)
+    const { id } = await openPastSession(users.caller.db, {
+      character: `Caller${run}`,
+      guild: 'SLICED',
+      comp: 'ZvZ genérica',
+      compConfig: { name: 'ZvZ genérica', big: 'x'.repeat(1000) },
+      dropSlot: 'E',
+      dropKey: null,
+      from,
+      to,
+    })
+    expect((await admin.from('sessions').select('comp_config, created_at').eq('id', id).single()).data).toEqual({
+      comp_config: null,
+      created_at: expect.any(String),
+    })
+    const many = Array.from({ length: 400 }, (_, i) => ({ name: `Player${i}${'x'.repeat(30)}`, dropSlot: 'E' as const, dropKey: null }))
+    await expect(updateRoles(users.caller.db, id, { callers: many })).rejects.toThrow(/grandes demais/)
+    const meta = { pad: 'x'.repeat(5000) }
+    await expect(
+      uploadRecording(users.caller.db, {
+        userId: users.caller.id,
+        character: 'X',
+        guild: 'SLICED',
+        sessionId: id,
+        fileName: 'big-meta.ndjson.gz',
+        bytes: new TextEncoder().encode('x'),
+        server: 'srv',
+        cluster: '0309',
+        start: from + 60_000,
+        end: to - 60_000,
+        meta,
+      }),
+    ).rejects.toBeInstanceOf(ServerError)
+  })
+
   it('who called is set by whoever sent the fight, nobody else', async () => {
     const { id } = await send()
     await updateRoles(users.caller.db, id, { callers: [{ name: `Caller${run}`, dropSlot: 'E', dropKey: null }] })
