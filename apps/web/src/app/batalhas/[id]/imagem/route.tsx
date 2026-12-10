@@ -3,7 +3,7 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import type { BattleReport, PlayerReport, PublicBattleSummary } from '@ang/analysis'
+import type { PublicBattleSummary } from '@ang/analysis'
 import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -12,8 +12,9 @@ import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { AREAS, type AreaSlug, versusOf } from '../../../../lib/links'
 import { ogFonts } from '../../../../lib/og-fonts'
+import { type OgDeath, type OgPlayer, type OgSummary, ogSummary } from '../../../../lib/og-summary'
 import { pickSide, sidesOf } from '../../../../lib/sides'
-import { battleReport } from '../../../../lib/stored-reports'
+import { type BattleReportRow, battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
@@ -32,38 +33,64 @@ const C = {
   blue: '#3ea6ff',
 }
 
-type Fall = {
-  offsetMs: number
-  type: 'death' | 'knockdown'
-  ours: boolean
-  victim: string
-  victimGuild: string
-  by: string | null
-  byGuild: string
-}
-type Phase = {
-  kind: 'attack' | 'defense' | 'counter' | 'trade'
-  attack: { good: number; graded: number; followUp: { kills: number } } | null
-}
-
 /** The areas drawn from the report itself (the others only need the battle's summary). */
 const FROM_REPORT = new Set<AreaSlug | 'player'>(['player', 'jogadores', 'comps', 'brawl', 'eventos', 'drops'])
 
 /**
- * The fight's report (one side's reading, when several sides recorded), parsed, kept by battle,
- * version and side: a link pasted in a chat is previewed many times.
+ * What the preview draws of a fight's report (one side's reading, when several sides recorded), kept by
+ * battle, version and side: a link pasted in a chat is previewed many times. Only that small summary is
+ * kept (lib/og-summary.ts), never the parsed report (tens of MB each). A side's reading not there yet (the
+ * default side's stood in) is not kept.
  */
-const fights = new Map<string, Promise<BattleReport['battles'][number] | null>>()
-function fightOf(id: string, version: string, lado: string | null): Promise<BattleReport['battles'][number] | null> {
-  const key = `${id}|${version}|${lado ?? ''}`
-  let fight = fights.get(key)
-  if (!fight) {
-    fight = battleReport(id, lado).then((r) => r?.report.battles[0] ?? null)
-    fight.catch(() => fights.delete(key))
-    if (fights.size > 20) fights.delete(fights.keys().next().value as string)
-    fights.set(key, fight)
+const SUMMARIES_MAX = 50
+const summaries = new Map<string, Promise<{ og: OgSummary; fallback: boolean } | null>>()
+function summaryOf(id: string, lado: string | null, row: BattleReportRow): Promise<{ og: OgSummary; fallback: boolean } | null> {
+  const key = `${id}|${row.report_at}|${lado ?? ''}`
+  const kept = summaries.get(key)
+  if (kept) {
+    summaries.delete(key)
+    summaries.set(key, kept)
+    return kept
   }
-  return fight
+  const job = battleReport(id, lado, row).then((r) => {
+    const fight = r?.report.battles[0]
+    if (!fight || r.fallback) drop()
+    return fight ? { og: ogSummary(fight), fallback: r.fallback } : null
+  })
+  const drop = () => {
+    if (summaries.get(key) === job) summaries.delete(key)
+  }
+  job.catch(drop)
+  summaries.set(key, job)
+  for (const k of summaries.keys()) if (summaries.size > SUMMARIES_MAX) summaries.delete(k)
+  return job
+}
+
+/**
+ * The pictures drawn, by everything they show (battle, report version, killboard seal, area, side, player,
+ * language): a link shared in a guild's Discord is previewed by every client that shows it, and each
+ * drew the same picture again. The least recently used go past IMAGES_BYTES.
+ */
+const IMAGES_BYTES = 40 * 1024 * 1024
+const images = new Map<string, Buffer>()
+let imageBytes = 0
+function keepImage(key: string, png: Buffer): void {
+  const before = images.get(key)
+  if (before) imageBytes -= before.length
+  images.delete(key)
+  images.set(key, png)
+  imageBytes += png.length
+  for (const [k, v] of images) {
+    if (imageBytes <= IMAGES_BYTES) break
+    images.delete(k)
+    imageBytes -= v.length
+  }
+}
+
+// previews are fetched once per link and version (?v=): cache them
+const IMAGE_HEADERS = {
+  'Content-Type': 'image/png',
+  'Cache-Control': 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400',
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -80,41 +107,51 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const tab = asked && asked in AREAS ? (asked as AreaSlug) : null
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
   const b = must(
-    await publicClient().from('battles').select('cluster, start_at, summary, verified_at, report_at, sides').eq('id', id).maybeSingle(),
+    await publicClient()
+      .from('battles')
+      .select('cluster, start_at, summary, verified_at, report_at, report_stored, sides')
+      .eq('id', id)
+      .maybeSingle(),
     'Não foi possível ler a batalha',
   )
   if (!b) return new Response(t('Batalha não encontrada.'), { status: 404 })
   // several sides recorded: the picture says whose reading it shows ("ours" in it is that side)
   const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))
-  const fight = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao'))
-    ? await fightOf(id, String(b.report_at), side?.key ?? null)
-    : null
-  const row = {
-    ...(b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }),
-    players: fight?.players as PlayerReport[] | undefined,
-    falls: fight?.falls as Fall[] | undefined,
-    engagements: fight?.engagements as unknown as { phases: Phase[] }[] | undefined,
-  }
+  const read = FROM_REPORT.has(playerName ? 'player' : (tab ?? 'configuracao')) ? await summaryOf(id, side?.key ?? null, b) : null
+  const og = read?.og ?? null
+  const row = b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }
   const s = row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as PublicBattleSummary)
-  const players = row.players ?? []
+  const players = og?.players ?? []
   const player = playerName ? players.find((p) => p.name.toLowerCase() === playerName.toLowerCase()) : undefined
+
+  // drawn before (same battle version, seal, area, side, player, language): the same picture
+  const key = [id, b.report_at, row.verified_at ? 1 : 0, tab ?? '', side?.key ?? '', player?.name ?? '', og ? 1 : 0, lang].join('|')
+  const drawn = images.get(key)
+  if (drawn) {
+    images.delete(key)
+    images.set(key, drawn)
+    return new Response(new Uint8Array(drawn), { headers: IMAGE_HEADERS })
+  }
 
   let label: string | null = tab ? t(AREAS[tab].label) : null
   let body: ReactNode
+  // another side's reading standing in, or a player's weapon icon that did not come in time: drawn, not kept
+  let complete = !read?.fallback
   if (player) {
     label = t('Jogador')
-    body = <PlayerCard p={player} icon={await weaponIcon(player.weaponId)} t={t} lang={lang} />
+    const icon = await weaponIcon(player.weaponId)
+    complete &&= !player.weaponId || !!icon
+    body = <PlayerCard p={player} icon={icon} t={t} lang={lang} />
   } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
-  else if (tab === 'eventos' && row.falls?.length) body = <Falls falls={row.falls} t={t} />
-  else if (tab === 'drops' && row.engagements)
-    body = <Drops phases={row.engagements.flatMap((e) => e.phases)} side={sideOfPlayers(players)} t={t} />
+  else if (tab === 'eventos' && og?.falls?.any) body = <Falls falls={og.falls} t={t} />
+  else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} />
   else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} />
 
   const title = versusOf(s.guilds) ?? t('Batalha')
   const facts = [
-    side && fight ? t('Visão de {side}', { side: side.label }) : null,
+    side && og ? t('Visão de {side}', { side: side.label }) : null,
     zoneLabel(row.cluster, lang),
     fmtDate(row.start_at, lang),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
@@ -122,7 +159,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     t('{n} abates', { n: s.kills }),
   ].filter(Boolean)
 
-  return new ImageResponse(
+  const picture = new ImageResponse(
     <div
       style={{
         width: '100%',
@@ -192,10 +229,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       width: 1200,
       height: 630,
       fonts: await fonts,
-      // previews are fetched once per link and version (?v=): cache them
-      headers: { 'Cache-Control': 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400' },
     },
   )
+  const png = Buffer.from(await picture.arrayBuffer())
+  if (complete) keepImage(key, png)
+  return new Response(new Uint8Array(png), { headers: IMAGE_HEADERS })
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
@@ -273,7 +311,7 @@ function Guilds({ s, t }: { s: PublicBattleSummary; t: T }) {
   )
 }
 
-function TopPlayers({ players, t, lang }: { players: PlayerReport[]; t: T; lang: Lang }) {
+function TopPlayers({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) {
   const top = [...players].sort((a, b) => b.metrics.damageToPlayers - a.metrics.damageToPlayers).slice(0, 6)
   return (
     <Table
@@ -321,7 +359,7 @@ function weaponIcon(weaponId: string | null | undefined): Promise<string | null>
 /** Icons already fetched, by weapon (the same weapons show up in preview after preview). */
 const icons = new Map<string, Promise<string | null>>()
 
-function PlayerCard({ p, icon, t, lang }: { p: PlayerReport; icon: string | null; t: T; lang: Lang }) {
+function PlayerCard({ p, icon, t, lang }: { p: OgPlayer; icon: string | null; t: T; lang: Lang }) {
   const m = p.metrics
   const tiles: [string, string, string][] = [
     [t('Dano causado'), short(m.damageToPlayers, lang), C.gold],
@@ -365,13 +403,9 @@ function PlayerCard({ p, icon, t, lang }: { p: PlayerReport; icon: string | null
   )
 }
 
-function Falls({ falls, t }: { falls: Fall[]; t: T }) {
-  const deaths = falls.filter((f) => f.type === 'death')
-  const ourDeaths = deaths.filter((f) => f.ours).length
-  const ourKills = deaths.length - ourDeaths
-  const recent = deaths.slice(0, 5)
-  // "ours" is the side that recorded: named, since whoever opens the link may be on the other one
-  const side = mostCommon(deaths.map((f) => (f.ours ? f.victimGuild : f.byGuild)))
+function Falls({ falls, t }: { falls: NonNullable<OgSummary['falls']>; t: T }) {
+  const { ourKills, ourDeaths, side } = falls
+  const recent: OgDeath[] = falls.first
   return (
     <div style={{ display: 'flex', width: '100%', gap: 36 }}>
       <div style={{ display: 'flex', flexDirection: 'column', width: 250, gap: 14, justifyContent: 'center' }}>
@@ -409,29 +443,15 @@ function Big({ label, value, color }: { label: string; value: ReactNode; color: 
   )
 }
 
-/** The most frequent non-empty value. */
-function mostCommon(values: string[]): string | null {
-  const n = new Map<string, number>()
-  for (const v of values) if (v) n.set(v, (n.get(v) ?? 0) + 1)
-  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-}
-
-/** The guild of the side that recorded (its friendly players' most common guild). */
-const sideOfPlayers = (players: PlayerReport[]) => mostCommon(players.filter((p) => p.friendly).map((p) => p.guild))
-
-function Drops({ phases, side, t }: { phases: Phase[]; side: string | null; t: T }) {
-  const attacks = phases.filter((p) => p.kind === 'attack' && p.attack)
-  const good = attacks.reduce((n, p) => n + (p.attack?.good ?? 0), 0)
-  const graded = attacks.reduce((n, p) => n + (p.attack?.graded ?? 0), 0)
-  const kills = attacks.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0)
-  const count = (kind: Phase['kind']) => phases.filter((p) => p.kind === kind).length
+function Drops({ drops, t }: { drops: NonNullable<OgSummary['drops']>; t: T }) {
+  const { side, attacks, good, graded, kills } = drops
   const tiles: [string, ReactNode, string][] = [
-    [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), attacks.length, C.text],
+    [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), attacks, C.text],
     [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold],
     [t('Abates até 5 s depois'), kills, C.good],
-    [t('Defesas'), count('defense'), C.blue],
-    [t('Contra-drops'), count('counter'), C.text],
-    [t('Trocas'), count('trade'), C.text],
+    [t('Defesas'), drops.defenses, C.blue],
+    [t('Contra-drops'), drops.counters, C.text],
+    [t('Trocas'), drops.trades, C.text],
   ]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', justifyContent: 'center' }}>
@@ -447,7 +467,7 @@ function Drops({ phases, side, t }: { phases: Phase[]; side: string | null; t: T
 }
 
 /** Per guild (the biggest four): how many of each weapon role. */
-function Comps({ players, t }: { players: PlayerReport[]; t: T }) {
+function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
   const roles = ['Tanque / engage', 'Suporte', 'Cura', 'Dano'] as const
   const guilds = new Map<string, Record<string, number>>()
   for (const p of players) {
@@ -470,7 +490,7 @@ function Comps({ players, t }: { players: PlayerReport[]; t: T }) {
 }
 
 /** Per guild (the biggest five): damage dealt, healing, damage taken. */
-function Brawl({ players, t, lang }: { players: PlayerReport[]; t: T; lang: Lang }) {
+function Brawl({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) {
   const guilds = new Map<string, { n: number; dmg: number; heal: number; taken: number }>()
   for (const p of players) {
     const key = p.guild || t('(sem guilda)')
