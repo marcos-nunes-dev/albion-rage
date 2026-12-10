@@ -2,6 +2,7 @@
 // of every session that recorded the fight. One definition for the writer (worker) and the reader (site).
 
 import type { BattleSummary } from './report'
+import { scoreOf } from './totals'
 
 /**
  * A fight is listed only when both sides really fought: at least this many players on EACH side dealt
@@ -57,6 +58,6 @@ export function fightersOf(b: BattleSummary): { ours: number; theirs: number } {
  */
 export function isRealBattle(b: BattleSummary): boolean {
   const { ours, theirs } = fightersOf(b)
-  const deaths = b.players.reduce((n, p) => n + p.metrics.deaths, 0)
-  return ours >= MIN_FIGHTERS_PER_SIDE && theirs >= MIN_FIGHTERS_PER_SIDE && deaths >= MIN_DEATHS
+  // the deaths the list and the header count (totals.ts battleScore allDeaths), not a sum of its own
+  return ours >= MIN_FIGHTERS_PER_SIDE && theirs >= MIN_FIGHTERS_PER_SIDE && scoreOf(b).allDeaths >= MIN_DEATHS
 }

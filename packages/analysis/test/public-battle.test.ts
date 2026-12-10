@@ -32,4 +32,15 @@ describe('real battles', () => {
     ])
     expect(isRealBattle(skirmish)).toBe(false)
   })
+
+  // one count of deaths: the score's (scoreOf allDeaths), recorded with the report
+  it("reads the deaths from the fight's score", () => {
+    const players = [
+      ...Array.from({ length: 5 }, () => player(true, 900, 900)),
+      ...Array.from({ length: 5 }, () => player(false, 900, 900)),
+    ]
+    const scored = { players, score: { kills: 2, deaths: 1, allDeaths: 3, byGuild: [] } } as unknown as BattleSummary
+    expect(isRealBattle(scored)).toBe(true)
+    expect(isRealBattle({ ...scored, score: { kills: 1, deaths: 0, allDeaths: 1, byGuild: [] } } as BattleSummary)).toBe(false)
+  })
 })
