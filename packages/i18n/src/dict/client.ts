@@ -785,10 +785,10 @@ export const CLIENT: Record<string, string> = {
   'Daqui para baixo, cada aba mostra a luta por um ângulo diferente. Vamos passar por elas.':
     'From here down, each tab shows the fight from a different angle. Let us go through them.',
   'Visão geral: nós contra eles': 'Overview: us against them',
-  'Os dois lados lado a lado: abates, dano, cura, CC, poções, purges e quantos tanques, suportes, curadores e DPS cada um tinha. A barra de cada linha mostra quem ficou com a maior parte.':
-    'Both sides side by side: kills, damage, healing, CC, potions, purges and how many tanks, supports, healers and DPS each had. Each row bar shows who had the bigger share.',
-  'Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
-    'Everything here is what the recorders saw: the more people recording, the more complete.',
+  '<b>Quem estava na luta</b>, por aliança e guilda, com um filtro para comparar só contra uma delas. Depois os dois lados lado a lado: abates, dano, cura, CC, poções e os purges e cleanses <b>efetivos</b> (só os que tiraram algo), com quem fez cada um. A barra de cada linha mostra quem ficou com a maior parte.':
+    '<b>Who was in the fight</b>, by alliance and guild, with a filter to compare against just one of them. Then both sides side by side: kills, damage, healing, CC, potions and the <b>effective</b> purges and cleanses (only the ones that took something off), with who made each. Each row bar shows who had the bigger share.',
+  '<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto em combate. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
+    '<b>Role × role</b>: each of our roles against the same one of theirs (tanks, supports, healers, DPS), per minute in combat. Everything here is what the recorders saw: the more people recording, the more complete.',
   'Brawl: a briga sem contagem': 'Brawl: the fight without a count',
   '<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.':
     '<b>Damage × their healing</b>: our damage divided by their healing. Above 1×, the damage won; below, their healing erased our damage.',
@@ -800,16 +800,16 @@ export const CLIENT: Record<string, string> = {
     '<b>Presence</b>: who spent the fight hitting someone and who stood still.',
   'Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.':
     'Every time one side jumped on the other becomes a card. <b>Attack</b>: our drop. <b>Defense</b>: their drop on us. <b>Counter-drop</b>: our drop answering theirs. <b>Trade</b>: both at once.',
-  'Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado) e quantos caíram logo depois. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
-    'Click a card to open it. On our drop: who used the skill, who did not and why (on cooldown, far, knocked down) and how many fell right after. On a defense: who got caught, who defended and who died.',
+  'Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado, morto, montado chegando) e quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
+    "Click a card to open it. On our drop: who used the skill, who did not and why (on cooldown, far, knocked down, dead, still riding in) and how many fell right after. When a CC opened alone before the bulk, the card says who opened and how long before: everyone's timing counts from the bulk. On a defense: who got caught, who defended and who died.",
   'As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.':
     'The colors: <span class="t-good">teal</span> is good, <span class="t-warn">yellow</span> is a warning, <span class="t-bad">red</span> is a mistake or a death and grey counts against no one.',
   'Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.':
     'Every ally and every enemy in a table: damage, healing, damage taken, CC, kills, deaths, potions. Click a column title to sort.',
-  'O ícone ao lado do nome abre <b>a luta daquele jogador</b>: uma linha do tempo com cada skill que ele usou e o que dá para melhorar. Cobertura em amarelo quer dizer que ele foi pouco visto: os números dele estão incompletos.':
-    'The icon next to the name opens <b>that player’s fight</b>: a timeline with every skill they used and what to improve. Yellow coverage means they were barely seen: their numbers are incomplete.',
-  'As armas que cada lado levou, por guilda. Passe o mouse numa arma para ver quem usou. Bom para entender a comp deles e comparar com a nossa.':
-    'The weapons each side brought, by guild. Hover a weapon to see who used it. Good for reading their comp and comparing it with ours.',
+  'O ícone ao lado do nome abre <b>a página do jogador</b>: os números dele, uma linha do tempo com cada skill que usou, o loot e o que dá para melhorar. A <b>bolsinha</b> ao lado do nome mostra quem pegou itens do chão (apagada: morreu depois). Cobertura em amarelo e sublinhada quer dizer que ele foi pouco visto: os números dele estão incompletos.':
+    "The icon next to the name opens <b>the player's page</b>: their numbers, a timeline with every skill they used, their loot and what to improve. The <b>little bag</b> next to the name shows who picked items up from the ground (faded: died afterwards). Yellow, underlined coverage means they were barely seen: their numbers are incomplete.",
+  'A comp de cada lado, por guilda: as armas por função (clique numa função para ver só ela), quantos jogadores para cada curador e a build de cada um (equipamento, skills, poção, comida) com as trocas de equipamento no mapa. Filtre por jogador ou guilda no topo.':
+    "Each side's comp, by guild: the weapons by role (click a role to see only it), how many players per healer and everyone's build (gear, skills, potion, food) with the gear swaps in the map. Filter by player or guild at the top.",
   'Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes.':
     'Every death of ours and every enemy we took down, in order, with what happened in the 15 s before: who hit, what CC landed and who tried to help. Use the filters to see only our deaths.',
   'Só aparece em luta mista. Diga quem jogou na contagem e quem jogou no brawl: cada um passa a ser analisado do jeito certo.':

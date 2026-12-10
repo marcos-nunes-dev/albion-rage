@@ -3331,7 +3331,8 @@ ${PLAYER_JS}
   // A corner card asks whether it is the reader's first time; yes walks through the page with the rest
   // darkened around each part. Either answer is kept: the card never comes back (the ? in the header
   // replays the tour).
-  const TOUR_KEY = 'ang-tour';
+  // a new key when the tour changes a lot: it is offered again to who saw the old one
+  const TOUR_KEY = 'ang-tour-2';
   const tourSeen = () => { try { return localStorage.getItem(TOUR_KEY); } catch { return 'blocked'; } };
   const tourMark = (v) => { try { localStorage.setItem(TOUR_KEY, v); } catch {} };
   function tourSteps() {
@@ -3370,8 +3371,8 @@ ${PLAYER_JS}
       { el: one('.tabs'), tab: true, title: L('As abas'), before: () => openTab('overview'),
         body: L('Daqui para baixo, cada aba mostra a luta por um ângulo diferente. Vamos passar por elas.') },
       tab('overview', L('Visão geral: nós contra eles'),
-        L('Os dois lados lado a lado: abates, dano, cura, CC, poções, purges e quantos tanques, suportes, curadores e DPS cada um tinha. A barra de cada linha mostra quem ficou com a maior parte.') + '<br><br>'
-        + L('Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.')),
+        L('<b>Quem estava na luta</b>, por aliança e guilda, com um filtro para comparar só contra uma delas. Depois os dois lados lado a lado: abates, dano, cura, CC, poções e os purges e cleanses <b>efetivos</b> (só os que tiraram algo), com quem fez cada um. A barra de cada linha mostra quem ficou com a maior parte.') + '<br><br>'
+        + L('<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto em combate. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.')),
       mode !== 'count' ? tab('brawl', L('Brawl: a briga sem contagem'),
         '<ul><li>' + L('<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.') + '</li>'
         + '<li>' + L('<b>Foco</b>: se o grupo bateu no mesmo alvo. Dano junto num alvo mata; dano espalhado é curado de volta.') + '</li>'
@@ -3382,13 +3383,13 @@ ${PLAYER_JS}
         + L('As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.'))
       : tab('phases', L('Drops e defesas'),
         L('Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.') + '<br><br>'
-        + L('Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado) e quantos caíram logo depois. Na defesa: quem foi pego, quem se defendeu e quem morreu.') + '<br><br>'
+        + L('Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado, morto, montado chegando) e quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.') + '<br><br>'
         + L('As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.')),
       tab('players', L('Jogadores'),
         L('Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.') + '<br><br>'
-        + L('O ícone ao lado do nome abre <b>a luta daquele jogador</b>: uma linha do tempo com cada skill que ele usou e o que dá para melhorar. Cobertura em amarelo quer dizer que ele foi pouco visto: os números dele estão incompletos.')),
+        + L('O ícone ao lado do nome abre <b>a página do jogador</b>: os números dele, uma linha do tempo com cada skill que usou, o loot e o que dá para melhorar. A <b>bolsinha</b> ao lado do nome mostra quem pegou itens do chão (apagada: morreu depois). Cobertura em amarelo e sublinhada quer dizer que ele foi pouco visto: os números dele estão incompletos.')),
       tab('comps', 'Comps',
-        L('As armas que cada lado levou, por guilda. Passe o mouse numa arma para ver quem usou. Bom para entender a comp deles e comparar com a nossa.')),
+        L('A comp de cada lado, por guilda: as armas por função (clique numa função para ver só ela), quantos jogadores para cada curador e a build de cada um (equipamento, skills, poção, comida) com as trocas de equipamento no mapa. Filtre por jogador ou guilda no topo.')),
       tab('events', L('Eventos'),
         L('Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes.')),
       mode === 'mixed' ? tab('config', L('Configuração'),
@@ -3396,7 +3397,8 @@ ${PLAYER_JS}
       { el: () => document.querySelector('.tour-help'), title: L('Pronto!'), before: () => openTab('overview'),
         body: L('Na dúvida, passe o mouse em qualquer <b>i</b>, ou pergunte à IA. Para ver este tour de novo, clique aqui.') },
     ];
-    return steps.filter((s) => s && (!s.el || (s.el() && !s.el().hidden)));
+    // only what is on screen: hidden itself or inside something hidden, nothing to light
+    return steps.filter((s) => s && (!s.el || (s.el() && !s.el().hidden && s.el().getClientRects().length > 0)));
   }
   let tour = null;
   // what the sticky bars cover at the top: the header, and the battle's slim bar once scrolled past
@@ -3476,6 +3478,8 @@ ${PLAYER_JS}
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function tourOpen() {
+    // the tour shows the battle: a player's page open over it goes first (its parts would light empty spots)
+    if (pbOpen()) hideBreakdown();
     const steps = tourSteps();
     if (!steps.length) return;
     if (tour) tourClose();
