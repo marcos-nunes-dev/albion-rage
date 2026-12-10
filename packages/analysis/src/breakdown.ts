@@ -34,7 +34,7 @@ import {
   subtract,
   total,
 } from './presence'
-import { effectiveHeal, inFamily, isHealthPotion } from './util'
+import { effectiveHeal, inFamily, isHealthPotion, overhealShare } from './util'
 import { type PlayerRole, playerRole, ROLE_PLURAL, UNSEEN_WEAPON } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
 
@@ -157,6 +157,9 @@ export interface BreakdownAverage {
   idleShare: Record<string, number>
 }
 
+/** A number's tone: good, worth a look, or neither. */
+export type Tone = 'good' | 'warn' | null
+
 /** One fact about the player: something to work on, something done well, or context. */
 export interface BreakdownNote {
   tone: 'good' | 'warn' | 'bad' | 'info'
@@ -275,6 +278,18 @@ export interface PlayerBreakdown {
   earlyDeath?: { at: number; order: number } | null
   /** Below 30% health with the potion ready and no potion right after. */
   lowHealth: { t: number; pct: number }[]
+  /**
+   * Healers: allies of ours who died while this player's heals were landing on full health (overheal in
+   * the OVERHEAL_FALL_MS before). Absent in older reports.
+   */
+  overhealFalls?: number
+  /** Healers: the overheal share of the others with the same weapon (median), when any fought. */
+  overhealPeer?: number | null
+  /**
+   * The tone of each judged number, the one the notes give (finishBreakdowns): the player's page tones its
+   * tiles with it, so a number never reads good on the tile and bad in the notes. Absent in older reports.
+   */
+  tones?: { drops?: Tone; overheal?: Tone; kills?: Tone; away?: Tone }
   /** Drops and enemy engages while the player was alive and in sight, and how many had no action of theirs. */
   quietPhases: { quiet: number; of: number }
   /** Output per minute ranked among the same role in this fight (damage, healing or CC). */
@@ -388,6 +403,8 @@ export function finishBreakdowns(all: Record<string, PlayerBreakdown>, peers: Br
     if (b.dropOutput) b.dropOutput.peer = null
     delete b.kills.peer
     b.earlyDeath = null
+    b.overhealPeer = null
+    b.tones = {}
     for (const s of b.slots) s.peers = null
   }
   earlyDeaths(all)
@@ -611,6 +628,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     targetsOf.set(x, set)
   }
   const hitVictims = new Map<string, number[]>()
+  // when this player's heals landed on full health (a healer's allies falling meanwhile)
+  const overhealTimes: number[] = []
   // the player's health share after each hit or heal on them: how fast each death came
   const health: { t: number; share: number }[] = []
   const lowHealth: { t: number; pct: number }[] = []
@@ -674,6 +693,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       const effective = effectiveHeal(h)
       totals.healing += effective
       totals.overheal += h.change - effective
+      if (h.change - effective > 0) overhealTimes.push(h.t)
       if (target === p) totals.selfHealing += effective
       const r = row(h.t)
       ;(r[2] as number) += effective
@@ -869,6 +889,17 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const lootKnown = !lootRecorders.size
     ? null
     : (p.recorder != null && lootRecorders.has(p.recorder)) || myHits.some((h) => h.seenBy.some((r) => lootRecorders.has(r)))
+  // a healer: allies of ours who died while this player's healing was landing on full health
+  let overhealFalls: number | undefined
+  if (role === 'Cura') {
+    overhealFalls = 0
+    for (const m of world.marks) {
+      if (m.type !== 'death' || m.t < start || m.t > end) continue
+      const victim = asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null
+      if (!victim || victim === p || victim.friendly !== p.friendly) continue
+      if (overhealTimes.some((x) => x >= m.t - OVERHEAL_FALL_MS && x <= m.t)) overhealFalls++
+    }
+  }
   // enemy deaths while this player fought, and the ones they had a hand in
   const kills = { took: 0, of: 0 }
   for (const m of world.marks) {
@@ -950,6 +981,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     average: null,
     deaths,
     lowHealth,
+    ...(overhealFalls == null ? {} : { overhealFalls }),
     quietPhases,
     rank: null,
     notes: [],
@@ -1078,6 +1110,13 @@ function compare(weapon: (name: string) => string | null, all: Record<string, Pl
         .filter((v): v is number => v != null)
       if (rates.length) s.peers = { n: rates.length, median: medianOf(rates), best: Math.max(...rates) }
     }
+    // a healer's overheal against the others with the same weapon (a channeled heal overheals by design)
+    if (b.role === 'Cura') {
+      const shares = same
+        .filter((x) => x.totals.healing + x.totals.overheal > 0)
+        .map((x) => overhealShare(x.totals.healing, x.totals.overheal))
+      b.overhealPeer = shares.length ? Math.round(medianOf(shares) * 100) / 100 : null
+    }
     const metric = b.role === 'Cura' ? 'healing' : b.role === 'Dano' ? 'damage' : 'cc'
     const value = (x: PlayerBreakdown) =>
       (metric === 'healing' ? x.totals.healing : metric === 'damage' ? x.totals.damage : x.totals.ccS) / Math.max(1, x.activeS / 60)
@@ -1163,6 +1202,8 @@ const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
 function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
   const notes: BreakdownNote[] = []
+  const tones: NonNullable<PlayerBreakdown['tones']> = {}
+  b.tones = tones
   const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
     notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
   const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? spellLabel(s.spell) : '?'})`
@@ -1186,8 +1227,10 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       .filter(Boolean)
       .join(', ')
     const share = d.good / d.graded
+    const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
+    tones.drops = tone === 'info' ? null : tone
     add(
-      share >= 0.7 ? 'good' : share >= 0.5 ? 'info' : 'warn',
+      tone,
       `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
       undefined,
       'drop',
@@ -1255,11 +1298,12 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
             : share < peer * 0.5
               ? 'warn'
               : 'info'
-          : share >= 0.4
+          : share >= KILLS_GOOD
             ? 'good'
-            : share < 0.15
+            : share < KILLS_WARN
               ? 'warn'
               : 'info'
+    tones.kills = tone === 'info' ? null : tone
     add(
       tone,
       `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
@@ -1329,7 +1373,8 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   }
   // presence: alive and in sight but away from the action, or mounted in the middle of it
   const awayS = Math.round(total(b.away))
-  if (awayS >= AWAY_NOTE_S && awayS >= (b.activeS + awayS) * AWAY_NOTE_SHARE)
+  if (awayS >= AWAY_NOTE_S && awayS >= (b.activeS + awayS) * AWAY_NOTE_SHARE) tones.away = 'warn'
+  if (tones.away)
     add('warn', `Ficou ${awayS} s longe da ação durante a luta (vivo e à vista, sem usar skill, bater, curar ou apanhar).`, b.away[0]?.[0])
   const mountedS = Math.round(total(b.mounted))
   if (mountedS >= MOUNTED_NOTE_S)
@@ -1357,11 +1402,27 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
     const self = t.selfHealing / Math.max(1, t.healing)
     if (t.healing > 0 && self >= SELF_HEAL_SHARE)
       add('info', `${Math.round(self * 100)}% da cura efetiva dele foi nele mesmo (apanhou muito, sobrou menos para o grupo).`)
-    const over = t.overheal / Math.max(1, t.healing + t.overheal)
-    // half the healing on full bars is ordinary in a ZvZ (heals over time, area heals): only far past it is a fault
-    if (over >= 0.7) add('warn', `${Math.round(over * 100)}% da cura foi overheal: muita cura caiu em quem já estava cheio.`)
-    else if (over >= 0.5)
-      add('info', `${Math.round(over * 100)}% da cura foi overheal (comum com cura contínua e em área numa luta grande).`)
+    const over = overhealShare(t.healing, t.overheal)
+    // half the healing on full bars is ordinary in a ZvZ (heals over time, area heals): only far past it, past
+    // the others with the same weapon (a channeled heal overheals by design), and with allies falling while
+    // it went on full health, is a fault
+    const pct = Math.round(over * 100)
+    const peer = b.overhealPeer
+    const peerText = peer != null ? `; com a mesma arma: ${Math.round(peer * 100)}%` : ''
+    const falls = b.overhealFalls ?? 0
+    if (over >= OVERHEAL_HIGH) {
+      // nobody else with the weapon to compare with: a channeled or area heal overheals by design, so context
+      if (peer == null) add('info', `${pct}% da cura foi overheal (comum com cura contínua e em área numa luta grande).`)
+      else if (falls && over >= peer + OVERHEAL_PEER_GAP) {
+        tones.overheal = 'warn'
+        add(
+          'warn',
+          `${pct}% da cura foi overheal e ${falls} aliado${falls > 1 ? 's' : ''} morre${falls > 1 ? 'ram' : 'u'} enquanto ela caía em quem já estava cheio${peerText}.`,
+        )
+      } else if (over < peer + OVERHEAL_PEER_GAP)
+        add('info', `${pct}% da cura foi overheal, como os outros com a mesma arma (${Math.round(peer * 100)}%).`)
+      else add('info', `${pct}% da cura foi overheal, sem aliado morrendo enquanto ela sobrava${peerText}.`)
+    } else if (over >= OVERHEAL_NOTE) add('info', `${pct}% da cura foi overheal (comum com cura contínua e em área numa luta grande).`)
   }
   const q = b.quietPhases
   if (q.quiet >= 3 && q.quiet / Math.max(1, q.of) >= 0.25)
@@ -1403,6 +1464,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   // fight read "hit 0 of the 24 kills", 2026-12-04)
   if (b.seenShare != null && b.seenShare < SEEN_BARELY) {
     for (const note of notes) if (note.tone === 'warn' || note.tone === 'bad') note.tone = 'info'
+    for (const k of Object.keys(tones) as (keyof typeof tones)[]) tones[k] = null
     notes.unshift({
       tone: 'info',
       text: `Visto em só ${Math.round(b.seenShare * 100)}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
@@ -1411,9 +1473,24 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
   return notes
 }
 
-/** Away from the action this long, and this share of the fight, is worth a word. */
+/**
+ * Away from the action this long, and this share of the fight, is worth a word: the note, the player's
+ * page and the Brawl tab's presence table read the same rule (PlayerBreakdown.tones.away).
+ */
 const AWAY_NOTE_S = 20
 const AWAY_NOTE_SHARE = 0.15
+/** Drops right: from this share good, under the other worth a look (the note and the page's tile). */
+const DROPS_GOOD = 0.7
+const DROPS_WARN = 0.5
+/** Kill participation of a damage dealer when too few of the same role fought to take their median. */
+const KILLS_GOOD = 0.4
+const KILLS_WARN = 0.15
+/** A healer's overheal: said from OVERHEAL_NOTE; a fault only from OVERHEAL_HIGH, above the same weapon by OVERHEAL_PEER_GAP, with allies falling meanwhile. */
+const OVERHEAL_NOTE = 0.5
+const OVERHEAL_HIGH = 0.7
+const OVERHEAL_PEER_GAP = 0.1
+/** An ally falling this soon after one of the healer's heals landed on full health. */
+const OVERHEAL_FALL_MS = 5000
 /** Mounted this long while fighting. */
 const MOUNTED_NOTE_S = 15
 /** A backline player this many times the same role's CC or damage taken stood exposed. */

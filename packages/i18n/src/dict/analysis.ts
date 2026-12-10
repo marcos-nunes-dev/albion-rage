@@ -413,6 +413,20 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     '$1% of the healing was overheal: a lot of it landed on players already at full health.',
   ],
   [
+    /^(\d+)% da cura foi overheal e (\d+) aliados? morre(?:u|ram) enquanto ela caía em quem já estava cheio(?:; com a mesma arma: (\d+)%)?\.$/,
+    (m) =>
+      `${m[1]}% of the healing was overheal and ${n(m[2] as string, 'ally', 'allies')} died while it landed on players already at full health${m[3] ? `; with the same weapon: ${m[3]}%` : ''}.`,
+  ],
+  [
+    /^(\d+)% da cura foi overheal, como os outros com a mesma arma \((\d+)%\)\.$/,
+    '$1% of the healing was overheal, like the others with the same weapon ($2%).',
+  ],
+  [
+    /^(\d+)% da cura foi overheal, sem aliado morrendo enquanto ela sobrava(?:; com a mesma arma: (\d+)%)?\.$/,
+    (m) =>
+      `${m[1]}% of the healing was overheal, with no ally dying while it was spilling over${m[2] ? `; with the same weapon: ${m[2]}%` : ''}.`,
+  ],
+  [
     /^(\d+)% da cura foi overheal \(comum com cura contínua e em área numa luta grande\)\.$/,
     '$1% of the healing was overheal (common with heals over time and area heals in a big fight).',
   ],

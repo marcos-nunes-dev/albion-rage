@@ -81,6 +81,9 @@ export const middle = (points: Vec2[]): Vec2 => [median(points.map((p) => p[0]))
  */
 export const isHealthPotion = (spell: string | null | undefined): boolean => !!spell && /^POTION_(HEAL|MAXHP)(_|$)/.test(spell)
 
+/** The share of the healing that went on full health: overheal / (effective + overheal), 0 with no healing. */
+export const overhealShare = (healing: number, overheal: number): number => (healing + overheal > 0 ? overheal / (healing + overheal) : 0)
+
 /** Healing that filled missing health (worked out once, in buildWorld); the rest of h.change is overheal. */
 export const effectiveHeal = (h: Hit): number => h.healed
 

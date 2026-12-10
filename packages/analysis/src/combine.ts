@@ -498,6 +498,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   for (const k of Object.keys(b.totals) as (keyof PlayerBreakdown['totals'])[]) b.totals[k] += x.totals[k] ?? 0
   b.totals.ccS = round1(b.totals.ccS)
   b.drops = addCounts(b.drops, x.drops)
+  if (x.overhealFalls != null) b.overhealFalls = (b.overhealFalls ?? 0) + x.overhealFalls
   b.engages = addCounts(b.engages, x.engages) as PlayerBreakdown['engages']
   b.stops = addCounts(b.stops, x.stops)
   b.setup = addCounts(b.setup, x.setup)

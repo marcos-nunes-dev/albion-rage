@@ -53,7 +53,8 @@ export const PLAYER_CONTEXT_JS = String.raw`
       const where = Math.abs(gap) < 0.05 ? L('= na média da ') : gap > 0 ? L('▲ acima da ') : L('▼ abaixo da ');
       return '<span class="pb-cmp ' + tone + '"' + title + '>' + where + scopeWord + ' (' + fmt(avg) + ')</span>';
     };
-    const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
+    // seen in little of the fight: the tiles are not toned either (what is missing is unknown)
+    const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone && !partial ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
       + (sub ? '<small>' + sub + '</small>' : '') + (vs || '') + '</div>';
     // under a minute of fighting (analysis breakdown.ts MIN_ACTIVE_S) a rate per minute says little: none
     const brief = b.activeS < MIN_ACTIVE_S;

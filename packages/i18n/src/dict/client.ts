@@ -319,8 +319,8 @@ export const CLIENT: Record<string, string> = {
   'Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.':
     'Damage on enemy players during actual fighting; per minute, divided only by the time they were in the fight.',
   'Cura efetiva': 'Effective healing',
-  'Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (40%+ fica amarelo).':
-    'Only the missing health, during actual fighting. Overheal: healing that landed on someone already at full health (40%+ turns yellow).',
+  'Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
+    'Only the missing health, during actual fighting. Overheal: healing that landed on someone already at full health (yellow past 70%, above those with the same weapon, with allies dying while it spilled over).',
   'Engages com cura': 'Engages healed',
   'Engages inimigos que acertaram 3 ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.':
     'Enemy engages that hit 3 or more allies while they were in the fight, and in how many they healed some ally who was hit right after.',
@@ -334,8 +334,8 @@ export const CLIENT: Record<string, string> = {
   'sob CC': 'under CC',
   'Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.':
     'Time under enemy control (stun, silence, root…) during the fight. That time does not count as an idle skill.',
-  'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 15 s.':
-    'Time alive and in view during the fight but more than 12 s from any action of their own (no skill, hit, being hit or heal). Shown from 15 s.',
+  'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 20 s e 15% do tempo na luta.':
+    'Time alive and in view during the fight but more than 12 s from any action of their own (no skill, hit, being hit or heal). Shown from 20 s and 15% of the time in the fight.',
   'Comparado com a média ': 'Compared with the average ',
   'da guild ': 'of the guild ',
   'dos ': 'of the ',
@@ -619,8 +619,8 @@ export const CLIENT: Record<string, string> = {
   'Inimigos diferentes em que deu dano.': 'Different enemies they damaged.',
   'Parte do dano dele que foi em inimigos de pano.': 'Share of their damage that went into cloth enemies.',
   'Em pano': 'On cloth',
-  'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 1 min ou mais.':
-    'Time alive and in view during the fight but more than 12 s from any action of their own (the whole fight). Yellow: 1 min or more.',
+  'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.':
+    "Time alive and in view during the fight but more than 12 s from any action of their own (the whole fight). Yellow: 20 s or more and 15% of the time in the fight, as on the player's page.",
   Afastado: 'Away',
 
   // setup tab (mixed fights)

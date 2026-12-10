@@ -168,6 +168,38 @@ describe('what a caller asks', () => {
   })
 })
 
+describe("a healer's overheal", () => {
+  const healer = (overheal: number, extra: Partial<PlayerBreakdown> = {}) =>
+    bd({ role: 'Cura', totals: { ...bd().totals, damage: 0, healing: 25_000, overheal }, ...extra })
+  // a channeled heal on the Q overheals by design (Kielzze, 75% with a Wild Staff); 0 deaths of ours: nothing
+  // to blame (Trizfei, 71%) (2026-12-10 audit)
+  it('is a fault only past the same weapon and with allies dying while it spilled over', () => {
+    const all = {
+      calm: healer(75_000, { overhealFalls: 0 }),
+      fell: healer(75_000, { overhealFalls: 2 }),
+      a: healer(20_000),
+      b: healer(25_000),
+      alone: healer(75_000, { overhealFalls: 6 }),
+    }
+    finishBreakdowns(all, peers({ calm: 'Sagrado', fell: 'Sagrado', a: 'Sagrado', b: 'Sagrado', alone: 'Selvagem' }))
+    expect(texts(all.calm, 'warn')).toEqual([])
+    expect(texts(all.calm, 'info').some((x) => x.includes('75% da cura foi overheal, sem aliado morrendo'))).toBe(true)
+    expect(all.calm.tones?.overheal).toBeUndefined()
+    expect(texts(all.fell, 'warn').some((x) => x.includes('2 aliados morreram'))).toBe(true)
+    expect(all.fell.tones?.overheal).toBe('warn')
+    // nobody else with the weapon: context, whatever happened around
+    expect(texts(all.alone, 'warn')).toEqual([])
+  })
+
+  it('like the others with the same weapon is context', () => {
+    const all = { me: healer(75_000, { overhealFalls: 3 }), a: healer(70_000), b: healer(80_000) }
+    finishBreakdowns(all, peers({ me: 'Selvagem', a: 'Selvagem', b: 'Selvagem' }))
+    expect(all.me.overhealPeer).toBe(0.75)
+    expect(texts(all.me, 'warn')).toEqual([])
+    expect(texts(all.me, 'info').some((x) => x.includes('como os outros com a mesma arma'))).toBe(true)
+  })
+})
+
 describe('a weapon nobody saw', () => {
   // the user's decision (2026-12-10): no role guessed, out of every average, ranking and comparison
   it('is in no average, no ranking and no comparison, its own or the others', () => {
