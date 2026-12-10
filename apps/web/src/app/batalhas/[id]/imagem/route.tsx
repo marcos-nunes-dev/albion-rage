@@ -3,7 +3,7 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import type { BattleReport, PlayerReport, PublicBattleSummary } from '@ang/analysis'
+import { type BattleReport, type DropTally, dropAccuracy, dropsOf, type PlayerReport, type PublicBattleSummary } from '@ang/analysis'
 import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -42,7 +42,7 @@ type Fall = {
 }
 type Phase = {
   kind: 'attack' | 'defense' | 'counter' | 'trade'
-  attack: { good: number; graded: number; followUp: { kills: number } } | null
+  attack: { followUp: { kills: number } } | null
 }
 
 /** The areas drawn from the report itself (the others only need the battle's summary). */
@@ -106,8 +106,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     body = <PlayerCard p={player} icon={await weaponIcon(player.weaponId)} t={t} lang={lang} />
   } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
   else if (tab === 'eventos' && row.falls?.length) body = <Falls falls={row.falls} t={t} />
-  else if (tab === 'drops' && row.engagements)
-    body = <Drops phases={row.engagements.flatMap((e) => e.phases)} side={sideOfPlayers(players)} t={t} />
+  else if (tab === 'drops' && fight && row.engagements)
+    body = <Drops phases={row.engagements.flatMap((e) => e.phases)} drops={dropsOf(fight)} side={sideOfPlayers(players)} t={t} />
   else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} />
@@ -419,15 +419,14 @@ function mostCommon(values: string[]): string | null {
 /** The guild of the side that recorded (its friendly players' most common guild). */
 const sideOfPlayers = (players: PlayerReport[]) => mostCommon(players.filter((p) => p.friendly).map((p) => p.guild))
 
-function Drops({ phases, side, t }: { phases: Phase[]; side: string | null; t: T }) {
-  const attacks = phases.filter((p) => p.kind === 'attack' && p.attack)
-  const good = attacks.reduce((n, p) => n + (p.attack?.good ?? 0), 0)
-  const graded = attacks.reduce((n, p) => n + (p.attack?.graded ?? 0), 0)
-  const kills = attacks.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0)
+/** Our drops: as many and as accurate as the report's (analysis totals.ts), the drops tab's and the /ia's. */
+function Drops({ phases, drops, side, t }: { phases: Phase[]; drops: DropTally; side: string | null; t: T }) {
+  const accuracy = dropAccuracy(drops)
+  const kills = phases.reduce((n, p) => n + (p.attack?.followUp.kills ?? 0), 0)
   const count = (kind: Phase['kind']) => phases.filter((p) => p.kind === kind).length
   const tiles: [string, ReactNode, string][] = [
-    [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), attacks.length, C.text],
-    [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold],
+    [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), drops.drops, C.text],
+    [t('Acerto nos drops'), accuracy == null ? '—' : `${Math.round(accuracy * 100)}%`, C.gold],
     [t('Abates até 5 s depois'), kills, C.good],
     [t('Defesas'), count('defense'), C.blue],
     [t('Contra-drops'), count('counter'), C.text],

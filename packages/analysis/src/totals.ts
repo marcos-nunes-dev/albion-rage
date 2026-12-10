@@ -4,6 +4,7 @@
 // saved before its field existed (the frozen ones), from what that report already had: a reader does
 // `b.score ?? battleScore(b)` through the `*Of` helpers and never computes it its own way.
 
+import { tally } from './evaluate'
 import type { BattleSummary } from './report'
 
 /** A player without a guild, in every per-guild count. */
@@ -70,3 +71,44 @@ export function battleScore(b: Pick<BattleSummary, 'falls' | 'players'>): Battle
 
 /** The fight's score: as recorded, or from the report's falls (a report from before it was recorded). */
 export const scoreOf = (b: Pick<BattleSummary, 'falls' | 'players' | 'score'>): BattleScore => b.score ?? battleScore(b)
+
+/** Our drops and how they went: the drop accuracy every surface shows (evaluate.ts tally). */
+export interface DropTally {
+  /** Our drops: every phase where we dropped (an attack, a counter-drop or a trade). */
+  drops: number
+  /** The ones judged: our call's group's (a drop of another group of our side, another caller, judges nobody). */
+  judged: number
+  /** Over the judged drops' players: right (on time, on the point), graded, and not counted (cooldown, far…). */
+  good: number
+  graded: number
+  excused: number
+}
+
+/**
+ * The drop accuracy: each judged drop's grade (tally) summed. In a mixed fight whoever played without a count
+ * (styles.ts: brawl) is out of the drops, as on the page; the page script does the same for a stretch or a
+ * reader's own setup of who played which way.
+ */
+export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): DropTally {
+  const out: DropTally = { drops: 0, judged: 0, good: 0, graded: 0, excused: 0 }
+  const brawler = (name: string) => b.style?.detected === 'mixed' && b.style.players[name]?.style === 'brawl'
+  for (const e of b.engagements)
+    for (const p of e.phases) {
+      const a = p.attack
+      if (!a) continue
+      out.drops++
+      if (a.otherGroup) continue
+      out.judged++
+      const t = tally(a.players.filter((x) => !brawler(x.name)))
+      out.good += t.good
+      out.graded += t.graded
+      out.excused += t.excused
+    }
+  return out
+}
+
+/** The drops' accuracy: as recorded, or the same from the report's phases (a report from before it was recorded). */
+export const dropsOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'drops'>): DropTally => b.drops ?? battleDrops(b)
+
+/** good / graded, null when nothing was graded. */
+export const dropAccuracy = (d: Pick<DropTally, 'good' | 'graded'>): number | null => (d.graded ? d.good / d.graded : null)

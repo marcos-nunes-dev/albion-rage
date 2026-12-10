@@ -20,7 +20,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
-import type { PhaseEvaluation } from './evaluate'
+import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { effectiveHeal, inFamily } from './util'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { type Cast, covered, dropSpells, type Entity, type Hit, isDropSpell, type Mark, type Player, type World } from './world'
@@ -202,7 +202,17 @@ export interface PlayerBreakdown {
     deaths: number
   }
   /** The comp's verdicts on the drops this player took part in (null: not a drop executor). */
-  drops: { graded: number; good: number; late: number; early: number; notUsed: number; missed: number; excused: number } | null
+  drops: {
+    graded: number
+    good: number
+    late: number
+    early: number
+    notUsed: number
+    missed: number
+    /** On time but away from the drop's point or facing off it (evaluate.ts outlier / wrongDirection). Absent in older reports. */
+    off?: number
+    excused: number
+  } | null
   /** Enemy engages that hit this player, and in how many they used something to survive. */
   engages: { hit: number; reacted: number; died: number }
   /** Healers: enemy engages that caught several allies, in how many the player healed, and how much on average. */
@@ -769,16 +779,20 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         else setup.cc++
       }
     }
-    if (r) {
-      drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, excused: 0 }
-      if (['cooldown', 'maybeCooldown', 'far', 'down', 'uncovered'].includes(r.status)) drops.excused++
-      else {
+    // the drop's own grade (evaluate.ts tally), one player at a time: the same right and wrong as the fight's
+    // accuracy; the anchor (whose landing set the drop's point) is neither graded nor excused
+    if (r && !ev.attack?.otherGroup) {
+      drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, off: 0, excused: 0 }
+      const one = tally([r])
+      drops.excused += one.excused
+      if (one.graded) {
         drops.graded++
-        if (r.status === 'ok' || r.status === 'anchor') drops.good++
+        if (one.good) drops.good++
         else if (r.status === 'late') drops.late++
         else if (r.status === 'early') drops.early++
         else if (r.status === 'notUsed') drops.notUsed++
         else if (r.status === 'missed') drops.missed++
+        else if (!NOT_GRADED.has(r.status)) drops.off = (drops.off ?? 0) + 1
       }
     }
     const d = ev.defense
@@ -1188,6 +1202,7 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
       d.late && `${d.late} atrasado${d.late > 1 ? 's' : ''}`,
       d.early && `${d.early} adiantado${d.early > 1 ? 's' : ''}`,
       d.missed && `${d.missed} sem acertar ninguém`,
+      d.off && `${d.off} longe do ponto do drop`,
       d.notUsed && `${d.notUsed} sem usar com a skill pronta e no alcance`,
     ]
       .filter(Boolean)

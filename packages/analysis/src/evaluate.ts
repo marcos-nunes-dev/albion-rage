@@ -38,8 +38,8 @@ export type AttackStatus =
 /** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
 export type DefenseStatus = 'ok' | 'late' | 'early' | 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'uncovered' | 'far' | 'calm'
 
-/** Statuses that are not the player's fault: excluded from the score. */
-const NOT_GRADED = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm'])
+/** Statuses that are not the player's fault: excluded from the score (tally; the page script gets the list). */
+export const NOT_GRADED: ReadonlySet<string> = new Set(['anchor', 'uncovered', 'down', 'cooldown', 'maybeCooldown', 'far', 'calm'])
 
 export interface AttackResult {
   player: Player

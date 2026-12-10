@@ -25,7 +25,7 @@ import { type Engagement, findEngagements, type PhaseKind } from './phases'
 import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
-import { type BattleScore, battleScore } from './totals'
+import { type BattleScore, battleDrops, battleScore, type DropTally } from './totals'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
@@ -33,7 +33,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.65'
+export const ANALYSIS_VERSION = '2026-12-10.66'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -118,6 +118,8 @@ export interface BattleSummary {
   }[]
   /** The score (totals.ts battleScore, from `falls`): read it with scoreOf. Absent in older reports. */
   score?: BattleScore
+  /** Our drops and their accuracy (totals.ts battleDrops): read it with dropsOf. Absent in older reports. */
+  drops?: DropTally
   /**
    * The players' numbers per time slice (the damage timeline's), so a report can show any stretch of
    * the fight. Absent in older reports.
@@ -662,6 +664,16 @@ function summarize(
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
   const falls = fallsOf(world, at)
+  const phaseReports = engagements.map((e, i) => ({
+    // numbered within the fight (a fight cut from a longer stay starts at its own first)
+    index: i,
+    start: at(e.start),
+    end: at(e.end),
+    durationSeconds: Math.round((e.end - e.start) / 1000),
+    opponents: e.opponents,
+    phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
+  }))
+  const style = fightStyles(world, gd, evaluated.flat())
   return {
     key,
     server: battle.server,
@@ -688,7 +700,8 @@ function summarize(
     sides: sidesOf(world, metrics),
     breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat()),
     fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
-    style: fightStyles(world, gd, evaluated.flat()),
+    style,
+    drops: battleDrops({ engagements: phaseReports, style }),
     // the call group's players in this fight (a fight cut from a longer stay may miss some)
     dropGroup: group
       ? {
@@ -700,15 +713,7 @@ function summarize(
       : null,
     series: seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
     players,
-    engagements: engagements.map((e, i) => ({
-      // numbered within the fight (a fight cut from a longer stay starts at its own first)
-      index: i,
-      start: at(e.start),
-      end: at(e.end),
-      durationSeconds: Math.round((e.end - e.start) / 1000),
-      opponents: e.opponents,
-      phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
-    })),
+    engagements: phaseReports,
   }
 }
 

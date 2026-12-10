@@ -11,7 +11,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const d = b.drops, he = b.healedEngages, st = b.stops, r = b.rank;
       const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', L('Drops certos'), d.excused ? d.excused + L(' não contam (recarga, longe…)') : L('só os avaliáveis'),
         d.good / d.graded < 0.5 ? 'warn' : d.good / d.graded >= 0.7 ? 'good' : null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1),
-        L('Drops nossos em que ele usou a skill de drop no tempo e acertou alguém. Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.')) : null;
+        L('Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral). Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.')) : null;
       const rankTile = r ? tile(r.place + ('º<span>' + L(' de ')) + r.of + '</span>', (r.metric === 'healing' ? L('Cura') : r.metric === 'damage' ? L('Dano') : 'CC') + L(' por minuto'), (r.weapon ? L('com a mesma arma') : L('na mesma função')), r.place <= Math.ceil(r.of / 3) ? 'good' : null, null,
         L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou 1 min ou mais, para comparar tempos parecidos.')) : null;
       const out = b.dropOutput, su = b.setup, se = b.supportedEngages, kl = b.kills, fr = b.frontRank;

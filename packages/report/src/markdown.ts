@@ -8,7 +8,7 @@
 // document is written at the fullest detail that fits; past it, the drops' and deaths' detail goes first
 // (the per-fight documents keep it), the totals, the players' table and every phase stay.
 
-import { type BattleReport, type BattleSummary, type FightPart, NO_GUILD, type PlayerReport, scoreOf, tally } from '@ang/analysis'
+import { type BattleReport, type BattleSummary, dropsOf, type FightPart, NO_GUILD, type PlayerReport, scoreOf, tally } from '@ang/analysis'
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
 import { englishItem, englishSpells, type ReportNames } from './html'
@@ -378,6 +378,19 @@ function renderFight(
         damage: k(sum(theirs, (p) => p.metrics.damageToPlayers)),
         healing: k(sum(theirs, (p) => p.metrics.healing)),
       }),
+      (() => {
+        // the drops' accuracy, as the page's ring and the link's picture show it (analysis totals.ts)
+        const d = dropsOf(b)
+        return d.graded
+          ? L('- Acerto nos drops: {p}% ({good} de {graded} certos, em {n} drops nossos julgados de {all})', {
+              p: Math.round((d.good / d.graded) * 100),
+              good: d.good,
+              graded: d.graded,
+              n: d.judged,
+              all: d.drops,
+            })
+          : ''
+      })(),
       b.sides
         ? L('- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f}', {
             a: n(b.sides.ours.cc),

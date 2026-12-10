@@ -154,6 +154,13 @@ export const CLIENT: Record<string, string> = {
     'Their drops on us (and the trades, when both sides drop together). In a brawl, they are what the Defenses tab grades: who got caught and how they reacted.',
   'na aba Defesas': 'in the Defenses tab',
   'Skills de drop usadas': 'Drop skills used',
+  'Acerto nos drops': 'Drop accuracy',
+  '{n} de {of} certos': '{n} of {of} right',
+  'nenhum drop avaliável': 'no drop to grade',
+  'Só de quem jogava com contagem (aba Configuração): em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo (na hora e no ponto do drop).':
+    'Only those who played on a count (Setup tab): in each of our drops, of the players with a drop role who could drop, how many dropped right (on time and on the drop point).',
+  'Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.':
+    "In each of our drops, of the players with a drop role who could drop, how many dropped right: on time, on the drop point and facing it. Whoever was on cooldown, far, knocked down or out of the recorders' view is not counted. It is the same accuracy as the Drops tab, the AI document and the link's picture.",
   'Só de quem jogava com contagem (aba Configuração): dos jogadores com função de drop que podiam dropar em cada drop nosso, quantos usaram.':
     'Only for those who played on a count (Setup tab): of the players with a drop role who could drop in each of our drops, how many did.',
   ' usaram': ' used it',
@@ -259,8 +266,8 @@ export const CLIENT: Record<string, string> = {
   'Drops certos': 'Good drops',
   ' não contam (recarga, longe…)': ' do not count (cooldown, far…)',
   'só os avaliáveis': 'only the gradable ones',
-  'Drops nossos em que ele usou a skill de drop no tempo e acertou alguém. Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.':
-    'Our drops in which they used the drop skill on time and hit someone. Drops where it was not possible are left out: skill on cooldown, too far, knocked down or out of the recorders’ view.',
+  'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral). Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.':
+    'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring). Drops where it was not possible are left out: skill on cooldown, too far, knocked down or out of the recorders’ view.',
   ' por minuto': ' per minute',
   'na mesma função': 'in the same role',
   'Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou 1 min ou mais, para comparar tempos parecidos.':

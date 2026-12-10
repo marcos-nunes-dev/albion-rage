@@ -134,6 +134,8 @@ const dropMisses = (list: string): string =>
       if (m) return `${m[1]} early`
       m = /^(\d+) sem acertar ninguém$/.exec(x)
       if (m) return `${m[1]} hitting no one`
+      m = /^(\d+) longe do ponto do drop$/.exec(x)
+      if (m) return `${m[1]} away from the drop's point`
       m = /^(\d+) sem usar com a skill pronta e no alcance$/.exec(x)
       if (m) return `${m[1]} not used with the skill ready and in reach`
       return x

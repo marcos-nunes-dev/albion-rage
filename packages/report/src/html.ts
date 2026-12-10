@@ -10,6 +10,8 @@ import {
   boostLabel,
   boostSummary,
   type DefenseReport,
+  dropsOf,
+  NOT_GRADED,
   type Perspective,
   type PhaseReport,
   type PlayerReport,
@@ -176,6 +178,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
       // the whole fight's score (analysis totals.ts); a stretch or one group of theirs is counted from the falls
       score: scoreOf(b),
+      // the drops' accuracy (analysis totals.ts), the overview's ring for the whole fight
+      drops: dropsOf(b),
       // who recorded is never published (a list of the tool's users): how many, and our recorders' guilds
       recorderCount: b.recorders.length,
       recorderGuilds: b.recorders.flatMap((r) => {
@@ -239,6 +243,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   // ...and the status labels and tones (labels.ts), so the charts say what the tables say
   Object.assign(data, {
     weaponRoles: WEAPON_ROLES,
+    // the statuses a drop's grade leaves out (evaluate.ts tally)
+    notGraded: [...NOT_GRADED],
     status: Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, { ...v, label: L(v.label) }])),
     defenseLabels: Object.fromEntries(Object.entries(DEFENSE_LABELS).map(([k, v]) => [k, L(v)])),
     effectLabels: Object.fromEntries(Object.entries(EFFECT_LABELS).map(([k, v]) => [k, L(v)])),
@@ -494,7 +500,7 @@ const lazyPlaceholder = () => `    <p class="dim lazy-loading">${L('Carregandoâ€
 function phasesPanel(b: BattleSummary, bi: number): string {
   const phases = phasesOf(b)
   const players = new Map(b.players.map((p) => [p.name, p]))
-  const drops = phases.filter((p) => p.attack).length
+  const { drops } = dropsOf(b)
   const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
   return `    <div class="phase-filters" role="group" aria-label="${L('Filtrar fases')}">
       <button type="button" class="chip-btn" aria-pressed="true" data-kinds="">${L('Todas')} <span>${phases.length}</span></button>
@@ -603,6 +609,9 @@ function lightPhase(p: PhaseData) {
         name: r.name,
         castMs: r.castMs,
         status: r.status,
+        // the drop's grade (tally): right is on time and on the drop's point
+        ...(r.outlier ? { outlier: true } : {}),
+        ...(r.wrongDirection ? { wrongDirection: true } : {}),
         distance: r.distance ?? null,
         reach: r.reach ? { total: r.reach.total } : null,
       })),

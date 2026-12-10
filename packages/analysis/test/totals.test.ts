@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BattleSummary, PlayerReport } from '../src/report'
-import { battleScore, scoreOf } from '../src/totals'
+import { battleDrops, battleScore, dropAccuracy, dropsOf, scoreOf } from '../src/totals'
 
 type Fall = NonNullable<BattleSummary['falls']>[number]
 const fall = (
@@ -59,5 +59,41 @@ describe("the fight's score", () => {
     const recorded = { kills: 9, deaths: 9, allDeaths: 9, byGuild: [] }
     expect(scoreOf({ falls, players, score: recorded })).toBe(recorded)
     expect(scoreOf({ falls, players })).toEqual(battleScore({ falls, players }))
+  })
+})
+
+describe("the fight's drop accuracy", () => {
+  type Row = { name: string; status: string; outlier?: boolean; wrongDirection?: boolean }
+  const phase = (players: Row[], otherGroup = false) => ({
+    attack: { players: players.map((p) => ({ outlier: false, wrongDirection: false, ...p })), ...(otherGroup ? { otherGroup } : {}) },
+  })
+  const engagements = [
+    {
+      phases: [
+        // right, late, on time but off the point, on cooldown (not counted), the anchor (neither)
+        phase([
+          { name: 'Player1', status: 'ok' },
+          { name: 'Player2', status: 'late' },
+          { name: 'Player3', status: 'ok', outlier: true },
+          { name: 'Player4', status: 'cooldown' },
+          { name: 'Player5', status: 'anchor' },
+        ]),
+        // another group's drop: counted as ours, judged in none
+        phase([{ name: 'Player1', status: 'notUsed' }], true),
+        { attack: null },
+      ],
+    },
+  ] as unknown as BattleSummary['engagements']
+
+  it('sums each judged drop grade (tally): right on time and on the point, out of the graded', () => {
+    const d = battleDrops({ engagements })
+    expect(d).toEqual({ drops: 2, judged: 1, good: 1, graded: 3, excused: 1 })
+    expect(dropAccuracy(d)).toBeCloseTo(1 / 3)
+  })
+
+  it('leaves out who brawled in a mixed fight', () => {
+    const style = { detected: 'mixed', players: { Player2: { style: 'brawl' } } } as unknown as BattleSummary['style']
+    expect(battleDrops({ engagements, style })).toMatchObject({ good: 1, graded: 2 })
+    expect(dropsOf({ engagements, style })).toEqual(battleDrops({ engagements, style }))
   })
 })

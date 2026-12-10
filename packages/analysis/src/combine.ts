@@ -14,7 +14,7 @@ import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
-import { battleScore } from './totals'
+import { battleDrops, battleScore } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -272,6 +272,7 @@ export class FightCombiner {
     })
     const clusters = new Set(this.parts.map((p) => p.cluster))
     const only = clusters.size === 1 ? this.parts[0] : null
+    const style = this.style.finish()
     const summary: BattleSummary = {
       key: `multi|${this.parts.map((p) => p.id).join(',')}`,
       server: this.server,
@@ -295,7 +296,8 @@ export class FightCombiner {
       singles: this.singles,
       breakdowns,
       fight: this.fight,
-      style: this.style.finish(),
+      style,
+      drops: battleDrops({ engagements: this.engagements, style }),
       dropGroup: this.dropGroup ? { guilds: [...this.dropGroup.guilds].sort(), players: this.dropGroup.players } : null,
       series: this.series.finish(total),
       sides: this.sides,
