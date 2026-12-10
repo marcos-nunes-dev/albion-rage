@@ -91,7 +91,32 @@ async function readBattleReport(
   return report ? ofDefault(report) : null
 }
 
-/** A session's report file, for a reader the database already let in (open session, or unlocked). */
-export async function sessionReportFile(id: string): Promise<BattleReport | null> {
-  return readReportFile<BattleReport>(serviceClient(), 'sessions', id)
+/**
+ * A session's report file, for a reader the database already let in (open session, or unlocked). By its
+ * version (the row's): kept parsed a short while, as a battle's, for the tabs its page fetches next.
+ */
+export function sessionReportFile(id: string, version: string): Promise<BattleReport | null> {
+  const key = `${id}|${version}`
+  const kept = recentSessions.get(key)
+  if (kept && Date.now() - kept.at < RECENT_MS) return kept.report
+  const entry = { at: Date.now(), report: readReportFile<BattleReport>(serviceClient(), 'sessions', id) }
+  recentSessions.set(key, entry)
+  for (const [k, v] of recentSessions) if (recentSessions.size > RECENT_SESSIONS || Date.now() - v.at >= RECENT_MS) recentSessions.delete(k)
+  const drop = () => {
+    if (recentSessions.get(key) === entry) recentSessions.delete(key)
+  }
+  entry.report.then((r) => r ?? drop(), drop)
+  return entry.report
+}
+const recentSessions = new Map<string, { at: number; report: Promise<BattleReport | null> }>()
+const RECENT_SESSIONS = 2
+
+/** A session's report row as the site checks it (service key: only after the reader was let in). */
+export async function sessionReportRow(
+  id: string,
+): Promise<{ report_stored: boolean | null; generated_at: string | null; analysis_version: string | null; error: string | null } | null> {
+  return must(
+    await serviceClient().from('reports').select('report_stored, generated_at, analysis_version, error').eq('session_id', id).maybeSingle(),
+    'Não foi possível ler o relatório da sessão',
+  )
 }

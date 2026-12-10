@@ -1,10 +1,15 @@
-// A session's own report (the private view of a protected session, behind its password).
+// A sent fight's own report (the page of a session of an older app that crossed several fights, and the
+// private view of a protected session, behind its password). Shown in a sandboxed frame. Kept rendered
+// and compressed by the report's version, like a battle's: a session's report is tens of MB rendered
+// whole, so an open session's page fetches its two heaviest tabs when opened (./aba). A protected one
+// keeps everything inline: its frame can't send the password cookie to fetch them.
 
-import type { BattleReport } from '@ang/analysis'
 import { translator } from '@ang/i18n'
 import { reportLang } from '../../../../lib/i18n'
-import { reportResponse, textResponse } from '../../../../lib/report-response'
-import { sessionReport } from '../../../../lib/supabase'
+import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
+import { siteOrigin } from '../../../../lib/share'
+import { sessionAccess } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
 
@@ -12,8 +17,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params
   const lang = await reportLang(request)
   const t = translator(lang)
-  const state = await sessionReport(id)
-  if (!state?.report)
-    return state?.locked ? textResponse(t('Relatório protegido por senha.'), 403) : textResponse(t('Relatório não encontrado.'), 404)
-  return reportResponse(state.report as BattleReport, [], undefined, undefined, lang)
+  const wait = rateLimited(request, 'report')
+  if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  // who may see it first: the cache is only reached by a reader the database let in
+  const access = await sessionAccess(id)
+  if (access.state === 'locked') return textResponse(t('Relatório protegido por senha.'), 403)
+  if (access.state !== 'open') return textResponse(t('Relatório não encontrado.'), 404)
+  const site = !access.protected
+  const page = await cachedHtml(`session|${lang}|${id}|${access.version}|${site ? 'site' : 'inline'}`, async () => {
+    const report = await access.load()
+    return report
+      ? reportHtml(report, [], undefined, undefined, site ? { panelsUrl: `/sessoes/${id}/relatorio/aba` } : undefined, lang)
+      : null
+  })
+  return page ? cachedHtmlResponse(page, { origin: await siteOrigin() }) : textResponse(t('Relatório não encontrado.'), 404)
 }
