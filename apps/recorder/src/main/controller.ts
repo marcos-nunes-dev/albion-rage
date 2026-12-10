@@ -6,7 +6,15 @@ import { basename } from 'node:path'
 import { AUTO_COMP, type Comp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { openPastSession, ServerError, updateRoles } from '@ang/server'
-import type { AppSettings, AppState, CaptureInfo, HelperState, PastFight, SendPastFightRequest } from '../shared/api'
+import {
+  type AppSettings,
+  type AppState,
+  type CaptureInfo,
+  FIGHT_OVER_MS,
+  type HelperState,
+  type PastFight,
+  type SendPastFightRequest,
+} from '../shared/api'
 import { CaptureHelper, isGameRunning } from './capture'
 import type { AppOps } from './ops'
 import { type FoundFight, readSegmentFile, scanPastFights } from './past-fights'
@@ -56,8 +64,6 @@ const CLEAN_EVERY_MS = 6 * 60 * 60_000
  * a crash or a power cut loses minutes, not the day. Never during a fight: it waits for a quiet minute.
  */
 const AUTOSAVE_MS = 5 * 60_000
-/** A hit between players this recent: a fight is on (no save, no search of the recordings). */
-export const COMBAT_QUIET_MS = 60_000
 /** Exit waits this long at most for the last upload. */
 const EXIT_UPLOAD_TIMEOUT_MS = 15_000
 const STORE_CHECKUP_SEEN = 'checkup.seen'
@@ -319,7 +325,7 @@ export class AppController {
 
   private inCombat(now = Date.now()): boolean {
     const combat = this.recorder.live.lastCombatAt
-    return combat != null && now - combat < COMBAT_QUIET_MS
+    return combat != null && now - combat < FIGHT_OVER_MS
   }
 
   private canUpload(): boolean {

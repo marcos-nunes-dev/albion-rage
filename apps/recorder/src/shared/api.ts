@@ -6,6 +6,12 @@ import type { UpdateState } from '@ang/server'
 import type { LocalStatus } from '@ang/session'
 import type { CheckupProbe } from './checkup'
 
+/**
+ * A fight is on while a hit between players is this recent: the app saves nothing and searches no
+ * recordings until it is over (and the list then shows it by itself).
+ */
+export const FIGHT_OVER_MS = 60_000
+
 export interface AppSettings {
   /** Recordings older than this many days are cleaned (retention.ts); 0 = never. */
   keepDays: number

@@ -1,5 +1,5 @@
-// Electron entry: one window (hides to the tray: closing it keeps recording), IPC for the window,
-// and the AppController doing the work.
+// Electron entry: one window (closing it keeps recording in the tray, which opens a new one), IPC for
+// the window, and the AppController doing the work.
 
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -155,7 +155,6 @@ let tray: Tray | null = null
 let buildTray = (): void => {}
 /** Whether the tray icon shows the update badge now. */
 let trayShowsUpdate = false
-let quitting = false
 
 app.whenReady().then(async () => {
   // login tokens sealed by the OS keychain (DPAPI on Windows) when it is available
@@ -254,13 +253,9 @@ app.whenReady().then(async () => {
       }
     })
     void window.loadFile(join(here, 'renderer', 'index.html'))
-    window.on('close', (e) => {
-      // Closing the window keeps recording in the tray; quit from the tray menu.
-      if (!quitting) {
-        e.preventDefault()
-        window?.hide()
-      }
-    })
+    // Closing the window closes it for real (its renderer's memory and timers go); the app keeps recording
+    // in the tray and the tray opens a new window. A hidden window kept its renderer alive, fed the
+    // state every 5 s, for hours nobody looked at it.
     window.on('closed', () => {
       window = null
       controller.setWindowVisible(false)
@@ -372,7 +367,6 @@ app.whenReady().then(async () => {
   // Save the recording before leaving (tray "Sair", system shutdown…).
   let stopping = false
   app.on('before-quit', (e) => {
-    quitting = true
     // The updater already saved everything and is quitting to run the installer.
     if (stopping || installing) return
     stopping = true

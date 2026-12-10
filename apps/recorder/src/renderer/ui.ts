@@ -4,7 +4,7 @@
 
 import type { SlotName } from '@ang/analysis'
 import morphdom from 'morphdom'
-import type { AppState, RecorderApi } from '../shared/api'
+import { type AppState, FIGHT_OVER_MS, type RecorderApi } from '../shared/api'
 import { setLang, t } from '../shared/i18n'
 import { ACTIONS, type ActionKit, loadUsage, scanFights } from './actions'
 import { alarm } from './lib/alarm'
@@ -12,9 +12,6 @@ import { errorText } from './lib/html'
 import { type Ctx, initialUi } from './state'
 import { homePage } from './views/home'
 import { shell } from './views/shell'
-
-/** A fight is over (and listed by itself) this long after its last hit between players. */
-const FIGHT_OVER_MS = 60_000
 
 export function mount(root: HTMLElement, api: RecorderApi): void {
   let state: AppState | null = null
@@ -73,21 +70,25 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   }
 
   /**
-   * The fights list keeps itself current: searched once when the app opens (a failed search is not
+   * The fights list keeps itself current: searched once when the window opens (a failed search is not
    * retried on every state: "Procurar de novo" does it), again once a fight is over (its last hit a
    * minute old), and when something really went up (the fights it sent show as sent; a retry that failed
-   * offline every minute changes nothing).
+   * offline every minute changes nothing). Never during a fight: the window opened mid-fight searches
+   * once it is over. The window closed (the tray) searches nothing: it is gone.
    */
   let searched = false
   let uploadedAt: number | null = null
   const keepFightsCurrent = (s: AppState) => {
     const f = ui.fights
     const combat = s.capture.lastCombatAt
-    const fightOver = combat != null && combat !== f.combatSeen && Date.now() - combat > FIGHT_OVER_MS
+    const inFight = combat != null && Date.now() - combat <= FIGHT_OVER_MS
+    const fightOver = combat != null && combat !== f.combatSeen && !inFight
     const uploaded = s.uploads.lastUploadAt != null && s.uploads.lastUploadAt !== uploadedAt
     uploadedAt = s.uploads.lastUploadAt
     if (!searched) {
+      if (inFight) return
       searched = true
+      if (combat != null) f.combatSeen = combat
       scanFights(kit)
     } else if (fightOver || uploaded) {
       if (fightOver) f.combatSeen = combat
