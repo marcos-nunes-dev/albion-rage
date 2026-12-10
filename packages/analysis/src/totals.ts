@@ -112,3 +112,64 @@ export const dropsOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'drops'
 
 /** good / graded, null when nothing was graded. */
 export const dropAccuracy = (d: Pick<DropTally, 'good' | 'graded'>): number | null => (d.graded ? d.good / d.graded : null)
+
+/** Our damage on them against their healing that undid it: "Dano × cura deles". */
+export interface Pressure {
+  /** Our damage on their players inside the fight windows. */
+  dealt: number
+  /** The effective healing the enemies we hit got back, in the same window. */
+  healedBack: number
+}
+
+/**
+ * The pressure, window by window of fighting (BattleSummary.fight): our damage on them (style.brawl.hits)
+ * against the healing that the enemies hit in that window got back in it (style.brawl.healed). A healer on
+ * another flank healing someone we never touched does not undo our damage. `members`: only these of ours
+ * (a group of the Brawl tab); `range`: only this stretch (seconds from the start). The page script's
+ * brawlOf counts its windows exactly this way (a stretch, a group); null without the brawl data.
+ */
+export function brawlPressure(
+  b: Pick<BattleSummary, 'style' | 'fight'>,
+  members: ReadonlySet<string> | null = null,
+  range: [number, number] | null = null,
+): Pressure | null {
+  const B = b.style?.brawl
+  if (!B) return null
+  const sl = B.sliceSeconds
+  const inRange = (from: number, to: number) => !range || (to >= range[0] && from <= range[1])
+  const inR = (s: number) => inRange(s * sl, s * sl + sl)
+  const mine = new Set<number>()
+  B.allies.forEach((n, i) => {
+    if (!members || members.has(n)) mine.add(i)
+  })
+  // per slice: our damage (on each target, and the small hits summed on nobody), and the healing per target
+  const bySlice = new Map<number, { damage: number; targets: Set<number> }>()
+  for (const [s, a, t, d] of B.hits as [number, number, number, number][]) {
+    if (!mine.has(a) || !inR(s)) continue
+    const x = bySlice.get(s) ?? { damage: 0, targets: new Set<number>() }
+    x.damage += d
+    if (t >= 0) x.targets.add(t)
+    bySlice.set(s, x)
+  }
+  let dealt = 0
+  let healedBack = 0
+  for (const [from, to] of b.fight ?? []) {
+    if (!inRange(from, to)) continue
+    const first = Math.floor(from / sl)
+    const inW = (s: number) => s >= first && s * sl < to && inR(s)
+    const hit = new Set<number>()
+    for (let s = first; s * sl < to; s++) {
+      if (!inR(s)) continue
+      const x = bySlice.get(s)
+      if (!x) continue
+      dealt += x.damage
+      for (const t of x.targets) hit.add(t)
+    }
+    for (const [s, t, heal] of B.healed as [number, number, number][]) if (inW(s) && hit.has(t)) healedBack += heal
+  }
+  return { dealt, healedBack }
+}
+
+/** The whole fight's pressure (our whole side): as recorded, or the same from the brawl data of an older report. */
+export const pressureOf = (b: Pick<BattleSummary, 'style' | 'fight' | 'pressure'>): Pressure | null =>
+  b.pressure !== undefined ? b.pressure : brawlPressure(b)

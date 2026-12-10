@@ -1107,16 +1107,11 @@ export const CLIENT_JS = String.raw`
     const goodLine = dt.graded ? L('{n} de {of} certos', { n: dt.good, of: dt.graded }) : L('nenhum drop avaliável');
     const missedLine = missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '';
     const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(L('Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.')) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
-    const dealt = sum(ours, 'damageToPlayers');
-    // every enemy's healing in the stretch (a healer nobody hit is not in the stretch's player list)
-    let healedBack = 0;
-    for (const p of battle.players) {
-      if (p.friendly) continue;
-      if (!range || !battle.series) { healedBack += p.metrics.healing || 0; continue; }
-      const sl = battle.series.sliceSeconds;
-      for (const r of battle.series.players[p.name] || []) if (inRange(range, r[0] * sl, r[0] * sl + sl)) healedBack += r[2] || 0;
-    }
-    const pressureKpi = ('<div class="kpi"><span class="kpi-label">' + L('Dano × cura deles')) + tip(L('Nosso dano nos inimigos dividido pela cura de todo o lado deles, no trecho mostrado. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.')) + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + L(' de dano · ') + short(healedBack) + (L(' de cura deles') + '</span></div>');
+    // the pressure as the Brawl tab reads it (its windows, the healing on the enemies we hit), for our whole
+    // side or, narrowed to our guild, for it
+    const pr = pressureIn(battle, range, ours.length === battle.players.filter((p) => p.friendly).length ? null : new Set(ours.map((p) => p.name)));
+    const dealt = pr ? pr.dealt : 0, healedBack = pr ? pr.healedBack : 0;
+    const pressureKpi = ('<div class="kpi"><span class="kpi-label">' + L('Dano × cura deles')) + tip(L('Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. É o mesmo número da aba Brawl. A cura deles é só a vista pelos gravadores, então a real é maior.')) + '</span><b class="' + (healedBack && dealt / healedBack >= 1 ? 't-good' : 't-warn') + '">' + (healedBack ? (dealt / healedBack).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' : '—') + '</b><span class="kpi-sub">' + short(dealt) + L(' de dano · ') + short(healedBack) + (L(' de cura deles') + '</span></div>');
     if (mode === 'brawl') {
       const engages = phases.filter((p) => p.kind === 'defense' || p.kind === 'trade').length;
       return pressureKpi + ('<div class="kpi"><span class="kpi-label">' + L('Engages deles')) + tip(L('Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.')) + '</span><b>' + engages + ('</b><span class="kpi-sub">' + L('na aba Defesas') + '</span></div>') + coverageKpi;
@@ -2259,6 +2254,14 @@ ${PLAYER_JS}
     const near = B.near.filter((n) => inRange(range, n[1], n[1]) && n.slice(4).some((a) => allyIdx.has(a)));
     return { B, target, healed, total, armor, focus, windows, near, ally, allyIdx, healerHeal, pairs, byAlly };
   }
+  // "Dano × cura deles" (analysis totals.ts brawlPressure): the Brawl windows of these of ours (null: our whole
+  // side) summed; the whole fight's is the analysis' own number
+  function pressureIn(battle, range, members) {
+    if (!battle.style || !battle.style.brawl) return null;
+    if (!range && !members && battle.pressure !== undefined) return battle.pressure;
+    const x = brawlOf(battle, range, members || new Set(battle.players.filter((p) => p.friendly).map((p) => p.name)));
+    return { dealt: x.windows.reduce((n, w) => n + w.dmg, 0), healedBack: x.windows.reduce((n, w) => n + w.heal, 0) };
+  }
   // how much of the fight a player spent hitting someone (slices they were seen in while the sides fought)
   function presenceOf(battle, range, name) {
     const S = battle.series;
@@ -2279,7 +2282,7 @@ ${PLAYER_JS}
     return seen ? { share: hit / seen, perMin: dmg / ((seen * sl) / 60), seen } : null;
   }
   const BRAWL_TIPS = {
-    pressure: L('Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), por isso o total pode ser menor que o do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.'),
+    pressure: L('Janela a janela de luta: o dano do grupo nos inimigos contra a cura que esses mesmos inimigos receberam (o que os curadores deles devolveram do dano do grupo). Só conta o que caiu dentro das janelas de luta (os dois lados trocando dano), como o número do topo da página. Abaixo de 1×, a cura apagou o dano. "Cura vista": inimigos fora da visão dos gravadores curam sem aparecer, então a cura real é maior.'),
     focus: L('Em cada trecho de 5 s com 3k+ de dano do grupo: em quantos inimigos o dano se dividiu e quanto foi no alvo mais batido. Num brawl, mata quem empilha dano num alvo mais rápido do que a cura chega; dano espalhado por muitos alvos é curado de volta. Golpes pequenos (menos de 300 num trecho, num alvo) ficam de fora.'),
     armor: L('Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.'),
     targets: L('Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.'),
@@ -2452,6 +2455,7 @@ ${PLAYER_JS}
     const x = brawlOf(battle, range, members), B = x.B;
     const pctTxt = (v) => Math.round(v * 100) + '%';
     const times = (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×';
+    // the group's pressure: the same windows the overview's "Dano × cura deles" sums (pressureIn)
     const totalHeal = x.windows.reduce((n, w) => n + w.heal, 0), totalDmg = x.windows.reduce((n, w) => n + w.dmg, 0);
     const ratio = totalHeal ? totalDmg / totalHeal : null;
     const head = titled ? '<h3 class="brawl-group">' + h(name) + ' <span class="dim">' + plural(members.size, L('jogador'), L('jogadores')) + '</span></h3>' : '';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BattleSummary, PlayerReport } from '../src/report'
-import { battleDrops, battleScore, dropAccuracy, dropsOf, scoreOf } from '../src/totals'
+import { battleDrops, battleScore, brawlPressure, dropAccuracy, dropsOf, pressureOf, scoreOf } from '../src/totals'
 
 type Fall = NonNullable<BattleSummary['falls']>[number]
 const fall = (
@@ -95,5 +95,48 @@ describe("the fight's drop accuracy", () => {
     const style = { detected: 'mixed', players: { Player2: { style: 'brawl' } } } as unknown as BattleSummary['style']
     expect(battleDrops({ engagements, style })).toMatchObject({ good: 1, graded: 2 })
     expect(dropsOf({ engagements, style })).toEqual(battleDrops({ engagements, style }))
+  })
+})
+
+describe('the pressure: our damage against their healing', () => {
+  // two fight windows of 10 s (5 s slices); ally 0 = Player1, ally 1 = Player2; target 0 = Player3, 1 = Player4
+  const style = {
+    brawl: {
+      sliceSeconds: 5,
+      allies: ['Player1', 'Player2'],
+      hits: [
+        [0, 0, 0, 1000],
+        [1, 1, -1, 200],
+        [4, 1, 1, 500],
+        // outside every window: not counted
+        [8, 0, 0, 9000],
+      ],
+      healed: [
+        // Player3 healed in the window we hit them
+        [1, 0, 400],
+        // Player4 healed in the first window, but we hit them only in the second
+        [0, 1, 700],
+        [4, 1, 100],
+      ],
+    },
+  } as unknown as BattleSummary['style']
+  const fight: [number, number][] = [
+    [0, 10],
+    [20, 30],
+  ]
+
+  it('counts, window by window, the healing only on the enemies we hit in it', () => {
+    expect(brawlPressure({ style, fight })).toEqual({ dealt: 1700, healedBack: 500 })
+  })
+
+  it('narrows to a group of ours and to a stretch', () => {
+    expect(brawlPressure({ style, fight }, new Set(['Player2']))).toEqual({ dealt: 700, healedBack: 100 })
+    expect(brawlPressure({ style, fight }, null, [20, 30])).toEqual({ dealt: 500, healedBack: 100 })
+  })
+
+  it('reads the recorded number, else the same from the brawl data; none without it', () => {
+    expect(pressureOf({ style, fight, pressure: { dealt: 1, healedBack: 2 } })).toEqual({ dealt: 1, healedBack: 2 })
+    expect(pressureOf({ style, fight })).toEqual(brawlPressure({ style, fight }))
+    expect(pressureOf({ fight })).toBeNull()
   })
 })

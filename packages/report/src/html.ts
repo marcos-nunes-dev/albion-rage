@@ -15,6 +15,7 @@ import {
   type Perspective,
   type PhaseReport,
   type PlayerReport,
+  pressureOf,
   type SingleFall,
   scoreOf,
   syncedSubgroup,
@@ -180,6 +181,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
       score: scoreOf(b),
       // the drops' accuracy (analysis totals.ts), the overview's ring for the whole fight
       drops: dropsOf(b),
+      // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
+      pressure: pressureOf(b),
       // who recorded is never published (a list of the tool's users): how many, and our recorders' guilds
       recorderCount: b.recorders.length,
       recorderGuilds: b.recorders.flatMap((r) => {

@@ -98,6 +98,8 @@ export const REPORT: Record<string, string> = {
     '- Drops: {good} good of {graded} judged ({late} late, {early} early, {notUsed} did not use, {missed} missed; {excused} not at fault)',
   '- Duração: {t} (min:s)': '- Length: {t} (min:s)',
   '- Mortes na luta: {n} (dos dois lados, terceiros incluídos)': '- Deaths in the fight: {n} (both sides, third parties included)',
+  '- Dano × cura deles: {r}× ({dealt} do nosso dano contra {heal} de cura nos inimigos que acertamos, nas janelas de luta)':
+    '- Damage × their healing: {r}× ({dealt} of our damage against {heal} of healing on the enemies we hit, in the fight windows)',
   '- Acerto nos drops: {p}% ({good} de {graded} certos, em {n} drops nossos julgados de {all})':
     '- Drop accuracy: {p}% ({good} of {graded} right, in {n} of our {all} drops judged)',
   '- Eles: {players} jogadores, {kills} abates (em nós), {deaths} mortes (por nós), {damage} de dano, {healing} de cura':

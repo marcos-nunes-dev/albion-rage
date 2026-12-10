@@ -14,7 +14,7 @@ import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
-import { battleDrops, battleScore } from './totals'
+import { battleDrops, battleScore, brawlPressure } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -298,6 +298,7 @@ export class FightCombiner {
       fight: this.fight,
       style,
       drops: battleDrops({ engagements: this.engagements, style }),
+      pressure: brawlPressure({ style, fight: this.fight }),
       dropGroup: this.dropGroup ? { guilds: [...this.dropGroup.guilds].sort(), players: this.dropGroup.players } : null,
       series: this.series.finish(total),
       sides: this.sides,

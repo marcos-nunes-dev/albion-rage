@@ -25,7 +25,7 @@ import { type Engagement, findEngagements, type PhaseKind } from './phases'
 import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
-import { type BattleScore, battleDrops, battleScore, type DropTally } from './totals'
+import { type BattleScore, battleDrops, battleScore, brawlPressure, type DropTally, type Pressure } from './totals'
 import { type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
@@ -33,7 +33,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.66'
+export const ANALYSIS_VERSION = '2026-12-10.67'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -120,6 +120,8 @@ export interface BattleSummary {
   score?: BattleScore
   /** Our drops and their accuracy (totals.ts battleDrops): read it with dropsOf. Absent in older reports. */
   drops?: DropTally
+  /** Our damage against their healing on the enemies we hit, in the fight windows (totals.ts brawlPressure): read it with pressureOf. Absent in older reports. */
+  pressure?: Pressure | null
   /**
    * The players' numbers per time slice (the damage timeline's), so a report can show any stretch of
    * the fight. Absent in older reports.
@@ -674,6 +676,10 @@ function summarize(
     phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
   }))
   const style = fightStyles(world, gd, evaluated.flat())
+  const fightSecs = fightWindows(world).map(([a, b]): [number, number] => [
+    Math.round((a - battle.start) / 100) / 10,
+    Math.round((b - battle.start) / 100) / 10,
+  ])
   return {
     key,
     server: battle.server,
@@ -699,9 +705,10 @@ function summarize(
     ),
     sides: sidesOf(world, metrics),
     breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat()),
-    fight: fightWindows(world).map(([a, b]) => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
+    fight: fightSecs,
     style,
     drops: battleDrops({ engagements: phaseReports, style }),
+    pressure: brawlPressure({ style, fight: fightSecs }),
     // the call group's players in this fight (a fight cut from a longer stay may miss some)
     dropGroup: group
       ? {

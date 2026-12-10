@@ -8,7 +8,17 @@
 // document is written at the fullest detail that fits; past it, the drops' and deaths' detail goes first
 // (the per-fight documents keep it), the totals, the players' table and every phase stay.
 
-import { type BattleReport, type BattleSummary, dropsOf, type FightPart, NO_GUILD, type PlayerReport, scoreOf, tally } from '@ang/analysis'
+import {
+  type BattleReport,
+  type BattleSummary,
+  dropsOf,
+  type FightPart,
+  NO_GUILD,
+  type PlayerReport,
+  pressureOf,
+  scoreOf,
+  tally,
+} from '@ang/analysis'
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
 import { englishItem, englishSpells, type ReportNames } from './html'
@@ -388,6 +398,17 @@ function renderFight(
               graded: d.graded,
               n: d.judged,
               all: d.drops,
+            })
+          : ''
+      })(),
+      (() => {
+        // "Dano × cura deles" as the page's overview and Brawl tab read it (analysis totals.ts)
+        const pr = pressureOf(b)
+        return pr?.healedBack
+          ? L('- Dano × cura deles: {r}× ({dealt} do nosso dano contra {heal} de cura nos inimigos que acertamos, nas janelas de luta)', {
+              r: (pr.dealt / pr.healedBack).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }),
+              dealt: k(pr.dealt),
+              heal: k(pr.healedBack),
             })
           : ''
       })(),
