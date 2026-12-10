@@ -48,7 +48,7 @@ export const TOUR_JS = String.raw`
         body: L('Daqui para baixo, cada aba mostra a luta por um ângulo diferente. Vamos passar por elas.') },
       tab('overview', L('Visão geral: nós contra eles'),
         L('<b>Quem estava na luta</b>, por aliança e guilda, com um filtro para comparar só contra uma delas. Depois os dois lados lado a lado: abates, dano, cura, CC, poções e os purges e cleanses <b>efetivos</b> (só os que tiraram algo), com quem fez cada um. A barra de cada linha mostra quem ficou com a maior parte.') + '<br><br>'
-        + L('<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto em combate. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.')),
+        + L('<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto na luta. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.')),
       mode !== 'count' ? tab('brawl', L('Brawl: a briga sem contagem'),
         '<ul><li>' + L('<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.') + '</li>'
         + '<li>' + L('<b>Foco</b>: se o grupo bateu no mesmo alvo. Dano junto num alvo mata; dano espalhado é curado de volta.') + '</li>'

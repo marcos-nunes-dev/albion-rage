@@ -48,7 +48,7 @@ export function fightWindows(world: World): Span[] {
  * When our side was under heavy pressure: the seconds whose last-3-seconds damage taken was in the
  * upper half of the fight's. Healing skills are only "idle" here.
  */
-export function pressureOf(world: World, fight: Span[]): Span[] {
+export function pressureSpans(world: World, fight: Span[]): Span[] {
   const { start } = world.battle
   const taken = new Map<number, number>()
   for (const h of world.hits) {

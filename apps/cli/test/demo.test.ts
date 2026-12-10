@@ -268,10 +268,10 @@ describe('the report for an AI', () => {
     const seen = renderReportMarkdown(report)
     const seenBlock = seen.slice(seen.indexOf(`#### ${name} — `))
     // on the numbers' line, only what tells something: seen in less than most of the fight, loot, cleanses
-    expect(seenBlock).toMatch(/^- Ativo .* · Visto em 60% da luta · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
+    expect(seenBlock).toMatch(/^- Na luta .* · Visto em 60% da luta · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
     pb.seenShare = 1
     expect(renderReportMarkdown(report).slice(md.indexOf(`#### ${name} — `))).not.toMatch(/Visto em 100%/)
-    expect(block).toMatch(/^- Ativo .* · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
+    expect(block).toMatch(/^- Na luta .* · Loot: 4 itens de 2 corpos · 2 cleanses efetivos$/m)
     expect(md).toContain('cleanses efetivos: nós 2')
     // loot nobody that keeps it saw: not said (unknown is not "nothing")
     delete pb.loot

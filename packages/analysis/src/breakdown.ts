@@ -26,7 +26,7 @@ import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
 import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
-import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureOf } from './breakdown/spans'
+import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
@@ -83,7 +83,7 @@ export function playerBreakdowns(
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
   if (!fight.length) return out
-  const context = { fight, pressure: pressureOf(world, fight), evaluated, coverageMs, metrics }
+  const context = { fight, pressure: pressureSpans(world, fight), evaluated, coverageMs, metrics }
   for (const p of world.players.values()) {
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)

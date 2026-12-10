@@ -795,8 +795,8 @@ export const CLIENT: Record<string, string> = {
   'Visão geral: nós contra eles': 'Overview: us against them',
   '<b>Quem estava na luta</b>, por aliança e guilda, com um filtro para comparar só contra uma delas. Depois os dois lados lado a lado: abates, dano, cura, CC, poções e os purges e cleanses <b>efetivos</b> (só os que tiraram algo), com quem fez cada um. A barra de cada linha mostra quem ficou com a maior parte.':
     '<b>Who was in the fight</b>, by alliance and guild, with a filter to compare against just one of them. Then both sides side by side: kills, damage, healing, CC, potions and the <b>effective</b> purges and cleanses (only the ones that took something off), with who made each. Each row bar shows who had the bigger share.',
-  '<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto em combate. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
-    '<b>Role × role</b>: each of our roles against the same one of theirs (tanks, supports, healers, DPS), per minute in combat. Everything here is what the recorders saw: the more people recording, the more complete.',
+  '<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto na luta. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
+    '<b>Role × role</b>: each of our roles against the same one of theirs (tanks, supports, healers, DPS), per minute in the fight. Everything here is what the recorders saw: the more people recording, the more complete.',
   'Brawl: a briga sem contagem': 'Brawl: the fight without a count',
   '<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.':
     '<b>Damage × their healing</b>: our damage divided by their healing. Above 1×, the damage won; below, their healing erased our damage.',
@@ -841,15 +841,15 @@ export const CLIENT: Record<string, string> = {
   'Sim, me mostre': 'Yes, show me',
   // role against role (overview)
   'Função × função': 'Role × role',
-  'Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
-    "Each of our roles against the same role on their side, by weapon: per minute in combat (alive, in view and near their own action: the player's page \"In the fight\"), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
+  'Cada função nossa contra a mesma função deles, pela arma: por minuto na luta (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
+    "Each of our roles against the same role on their side, by weapon: per minute in the fight (alive, in view and near their own action: the player's page \"In the fight\"), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
   'Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.':
     'Share of the healing that landed on players already full. Normally high in a big fight with area heals: context, not a score.',
   'Mortes por curador': 'Deaths per healer',
   'Média de mortes por jogador da função.': 'Average deaths per player of the role.',
   'Mortes por tanque': 'Deaths per tank',
-  'Dano por min em combate': 'Damage per min in combat',
-  'Dano em jogadores do outro lado por minuto em combate.': "Damage to the other side's players per minute in combat.",
+  'Dano por min na luta': 'Damage per min in the fight',
+  'Dano em jogadores do outro lado por minuto na luta.': "Damage to the other side's players per minute in the fight.",
   'Mortes por suporte': 'Deaths per support',
   'Mortes por DPS': 'Deaths per DPS',
   Curadores: 'Healers',
@@ -890,32 +890,32 @@ export const CLIENT: Record<string, string> = {
   'A cura dos curadores dividida pelo dano que o próprio lado tomou do outro lado, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
     "The healers' healing divided by the damage their own side took from the other side, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
   'Dano que o lado tomou por min': 'Damage the side took per min',
-  'O dano que o lado tomou do outro lado, por jogador e por minuto em combate: o trabalho que os curadores tiveram.':
-    'The damage the side took from the other side, per player and per minute in combat: the work the healers had.',
+  'O dano que o lado tomou do outro lado, por jogador e por minuto na luta: o trabalho que os curadores tiveram.':
+    'The damage the side took from the other side, per player and per minute in the fight: the work the healers had.',
   'Carga por tanque': 'Load per tank',
   'Participação nos abates': 'Share of the kills',
   'Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.':
     "The DPS' kills divided by the other side's deaths: how much of the side's kills were theirs. Per player, it would fall the more DPS the team had.",
   'vantagem: {side} (+{p} pts)': 'edge: {side} (+{p} pts)',
   'Dano nos curadores por min': 'Damage on the healers per min',
-  'Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.':
-    'Damage each healer took from the other side per minute in combat. High: the enemy dived them and the front did not protect them.',
+  'Dano que cada curador tomou do outro lado por minuto na luta. Alto: o inimigo mergulhou neles e a frente não protegeu.':
+    'Damage each healer took from the other side per minute in the fight. High: the enemy dived them and the front did not protect them.',
   'Controle por tanque': 'Control per tank',
-  'Quanto do tempo de combate do inimigo cada tanque manteve sob CC (os segundos de CC divididos pelo tempo em combate do outro lado). Não cresce com o tamanho da zerg inimiga, como o CC por minuto. Numa luta com contagem é o trabalho do tanque: abrir o engage prendendo.':
-    "How much of the enemy's time in combat each tank kept under CC (the CC seconds divided by the other side's time in combat). It does not grow with the size of the enemy zerg, as CC per minute does. In a fight on a count it is the tank's job: opening the engage by locking enemies down.",
+  'Quanto do tempo na luta do inimigo cada tanque manteve sob CC (os segundos de CC divididos pelo tempo na luta do outro lado). Não cresce com o tamanho da zerg inimiga, como o CC por minuto. Numa luta com contagem é o trabalho do tanque: abrir o engage prendendo.':
+    "How much of the enemy's time in the fight each tank kept under CC (the CC seconds divided by the other side's time in the fight). It does not grow with the size of the enemy zerg, as CC per minute does. In a fight on a count it is the tank's job: opening the engage by locking enemies down.",
   'Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Num brawl é o trabalho do tanque. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.':
     "How much of the other side's damage each tank took compared with an average player of their own side: 2× = twice as much. A front that holds: the damage lands on the tanks, not on the backline. In a brawl it is the tank's job. It does not depend on the size of the zergs, how many tanks each side brought or how hard the enemy hits.",
   'Controle por suporte': 'Control per support',
-  'Quanto do tempo de combate do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.':
-    "How much of the enemy's time in combat each support kept under CC. Shield, cleanse and purge supports (Arcane, Oathkeepers) control little: their help shows in the Defenses and in the purge and cleanse lines.",
+  'Quanto do tempo na luta do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.':
+    "How much of the enemy's time in the fight each support kept under CC. Shield, cleanse and purge supports (Arcane, Oathkeepers) control little: their help shows in the Defenses and in the purge and cleanse lines.",
   'Debuffs por min': 'Debuffs per min',
-  'Reduções de resistência aplicadas no outro lado por minuto em combate (o trabalho das curses e dos debuffers).':
-    'Resistance reductions put on the other side per minute in combat (the work of curses and debuffers).',
+  'Reduções de resistência aplicadas no outro lado por minuto na luta (o trabalho das curses e dos debuffers).':
+    'Resistance reductions put on the other side per minute in the fight (the work of curses and debuffers).',
   'Purges do lado': "Side's purges",
   'Limpezas do lado': "Side's cleanses",
   '{side} na frente em:': '{side} ahead in:',
   'Parelho:': 'Even:',
-  'tempo em combate': 'time in combat',
+  'tempo na luta': 'time in the fight',
   'média {v}': 'average {v}',
   'Ver os jogadores nesta métrica': 'See the players on this line',
   'Todos da função, quem mais morreu primeiro.': 'Everyone in the role, who died the most first.',
@@ -923,8 +923,8 @@ export const CLIENT: Record<string, string> = {
   'Todos da função, do maior para o menor.': 'Everyone in the role, highest first.',
   'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.':
     "Everyone in the role, best first. Green: the best 3. Yellow: under 70% of their own side's average per player.",
-  'Em cinza, no fim: menos de {s} s em combate (a taxa diz pouco).': 'Greyed, at the end: under {s} s in combat (the rate says little).',
-  'em combate': 'in combat',
+  'Em cinza, no fim: menos de {s} s na luta (a taxa diz pouco).': 'Greyed, at the end: under {s} s in the fight (the rate says little).',
+  'na luta': 'in the fight',
   'morreu 1 vez no trecho': 'died once in the stretch',
   'morreu {n} vezes no trecho': 'died {n} times in the stretch',
   'sem dados para comparar': 'no data to compare',
