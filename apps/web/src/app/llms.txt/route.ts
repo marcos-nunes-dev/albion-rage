@@ -4,6 +4,7 @@
 import { listBattles } from '../../lib/battles'
 import { i18n, langVary } from '../../lib/i18n'
 import { battlePath, versusOf } from '../../lib/links'
+import { MULTI_MAX } from '../../lib/multi'
 import { siteOrigin } from '../../lib/share'
 
 export const dynamic = 'force-dynamic'
@@ -20,7 +21,11 @@ export async function GET(request: Request) {
 
 > ${t('Relatórios de lutas (ZvZ) do Albion Online, feitos a partir das gravações dos próprios jogadores: quem estava, dano, cura, CC, abates e mortes de cada um, cada drop e defesa com o que cada jogador fez, cada morte com o que aconteceu antes.')}
 
-${t('Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url} (o mesmo endereço da batalha no site, com {suffix} no fim). Ele explica como ler cada número. "Nós" é o lado que gravou a luta.', { url: `\`${origin}/batalhas/<id>/ia\``, suffix: '`/ia`' })}
+${t('Cada batalha tem o relatório completo em Markdown, feito para IAs, em {url} (o mesmo endereço da batalha no site, com {suffix} no fim). Ele explica como ler cada número.', { url: `\`${origin}/batalhas/<id>/ia\``, suffix: '`/ia`' })}
+
+${t('"Nós" é o lado cuja leitura o relatório mostra. Quando os dois lados gravaram, cada um tem a sua, escolhida com {lado} no endereço; sem ele, a do lado com mais gente gravando.', { lado: '`?lado=<lado>`' })}
+
+${t('Várias lutas lidas juntas, do mesmo lado, num documento só: {url}, com até {n} ids separados por vírgula; {lado} ou {guilda} escolhe o lado.', { url: `\`${origin}/batalhas/multi/ia?ids=<id>,<id>\``, n: MULTI_MAX, lado: '`&lado=<lado>`', guilda: '`&guilda=<guilda>`' })}
 
 ## ${t('Batalhas recentes')}
 
