@@ -41,6 +41,12 @@ export interface ControllerOptions {
 const HEARTBEAT_MS = 5000
 /** Game packets this recent: the game is surely open, no need to list the processes. */
 const GAME_PACKETS_MS = 10_000
+/**
+ * Without game packets, the process list (tasklist) tells "game closed" from "game open but unseen":
+ * only while the window shows it, this often. In the tray the app starts no process at all: a hidden
+ * tasklist every 5 s was ~17 thousand processes a day with the game closed.
+ */
+const GAME_CHECK_MS = 15_000
 /** What failed to go up (offline, server down) is tried again this often. */
 const RETRY_UPLOAD_MS = 60_000
 /** Old recordings are cleaned at start and this often (retention.ts). */
@@ -64,6 +70,9 @@ export class AppController {
   private iface: string | null = null
   private helperError: string | null = null
   private gameRunning = false
+  private gameCheckedAt = 0
+  /** The window is open and not minimized: what only it shows (game closed or unseen) is worked out. */
+  private windowVisible = false
   private serverError: string | null = null
   private signingIn = false
   private lastUploadRunAt = 0
@@ -213,6 +222,17 @@ export class AppController {
     this.emit()
   }
 
+  /** The window opened, closed or was minimized: what only it shows is worked out while it shows. */
+  setWindowVisible(visible: boolean): void {
+    if (visible === this.windowVisible) return
+    this.windowVisible = visible
+    if (visible) {
+      // the status it opens on is current: the game is checked right away
+      this.gameCheckedAt = 0
+      void this.tick()
+    }
+  }
+
   /** The checkup no longer opens by itself (it was seen once). */
   setCheckupSeen(): void {
     this.o.settings.store.set(STORE_CHECKUP_SEEN, '1')
@@ -315,7 +335,12 @@ export class AppController {
     try {
       // packets coming in: the game is open (no process list every 5 s)
       const packetAt = this.recorder.live.lastPacketAt
-      this.gameRunning = packetAt != null && Date.now() - packetAt < GAME_PACKETS_MS ? true : await isGameRunning()
+      const now = Date.now()
+      if (packetAt != null && now - packetAt < GAME_PACKETS_MS) this.gameRunning = true
+      else if (this.windowVisible && now - this.gameCheckedAt >= GAME_CHECK_MS) {
+        this.gameCheckedAt = now
+        this.gameRunning = await isGameRunning()
+      }
       // the map being recorded, now and then, outside fights
       if (this.recorder.packets && Date.now() - this.lastSaveAt >= AUTOSAVE_MS && !this.inCombat())
         void this.saveNow().catch((e) => console.error('salvar', e))

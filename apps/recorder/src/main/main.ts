@@ -263,7 +263,15 @@ app.whenReady().then(async () => {
     })
     window.on('closed', () => {
       window = null
+      controller.setWindowVisible(false)
     })
+    // what only the window shows (game closed or unseen: a process list) is worked out while it shows
+    const visible = () => controller.setWindowVisible(!!window && window.isVisible() && !window.isMinimized())
+    window.on('show', visible)
+    window.on('hide', visible)
+    window.on('minimize', visible)
+    window.on('restore', visible)
+    controller.setWindowVisible(true)
   }
 
   tray = new Tray(icon)
