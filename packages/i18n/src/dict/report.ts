@@ -134,6 +134,7 @@ export const REPORT: Record<string, string> = {
   '- Nós: {guilds} — {players} jogadores, {kills} abates, {deaths} mortes, {damage} de dano, {healing} de cura':
     '- We: {guilds} — {players} players, {kills} kills, {deaths} deaths, {damage} damage, {healing} healing',
   '- {place}º de {of} da mesma função em {metric} por minuto': '- #{place} of {of} in the same role in {metric} per minute',
+  '- {place}º de {of} com a mesma arma em {metric} por minuto': '- #{place} of {of} with the same weapon in {metric} per minute',
   '0 = início do engage': '0 = start of the engage',
   '0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.':
     '0 = start of the engage. One line per ally hit, in the order they were hit. Name in red = died.',

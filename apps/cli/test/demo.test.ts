@@ -189,6 +189,18 @@ describe('the report for an AI', () => {
     expect(md).not.toContain('- Contexto: Sem o app')
   })
 
+  it('says whom a player is ranked against: the same weapon, else the same role', () => {
+    const report = structuredClone(result.report)
+    const [first, second] = Object.values((report.battles[0] as BattleSummary).breakdowns ?? {})
+    if (!first || !second) throw new Error('two of ours with their fight')
+    first.rank = { metric: 'damage', perMin: 1000, place: 1, of: 3, weapon: true }
+    second.rank = { metric: 'healing', perMin: 500, place: 2, of: 4 }
+    const md = renderReportMarkdown(report)
+    expect(md).toContain('- 1º de 3 com a mesma arma em dano por minuto')
+    expect(md).toContain('- 2º de 4 da mesma função em cura por minuto')
+    expect(renderReportMarkdown(report, { lang: 'en' })).toContain('- #1 of 3 with the same weapon in damage per minute')
+  })
+
   it('fits its budget: less detail first, every phase kept, then the end cut and said', () => {
     const full = renderReportMarkdown(result.report)
     expect(full).not.toContain('INCOMPLETO')

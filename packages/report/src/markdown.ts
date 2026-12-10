@@ -670,14 +670,19 @@ function renderFight(
           },
         ),
       ]
-      if (pb.rank)
+      if (pb.rank) {
+        // against the same weapon when enough carried it, else the same role (breakdown.ts), as the page says
+        const vars = {
+          place: pb.rank.place,
+          of: pb.rank.of,
+          metric: L(pb.rank.metric === 'damage' ? 'dano' : pb.rank.metric === 'healing' ? 'cura' : 'CC'),
+        }
         lines.push(
-          L('- {place}º de {of} da mesma função em {metric} por minuto', {
-            place: pb.rank.place,
-            of: pb.rank.of,
-            metric: L(pb.rank.metric === 'damage' ? 'dano' : pb.rank.metric === 'healing' ? 'cura' : 'CC'),
-          }),
+          pb.rank.weapon
+            ? L('- {place}º de {of} com a mesma arma em {metric} por minuto', vars)
+            : L('- {place}º de {of} da mesma função em {metric} por minuto', vars),
         )
+      }
       if (pb.drops?.graded)
         lines.push(
           L(
