@@ -19,7 +19,8 @@ export const reportPath = (kind: ReportKind, id: string) => `${kind}/${id}.json.
 export async function saveReportFile(db: SupabaseClient, kind: ReportKind, id: string, report: unknown): Promise<number> {
   const bytes = await gzipAsync(Buffer.from(JSON.stringify(report), 'utf8'))
   const { error } = await db.storage.from(BUCKET).upload(reportPath(kind, id), bytes, { contentType: 'application/gzip', upsert: true })
-  if (error) throw new Error(`relatório no armazenamento: ${error.message}`)
+  // an upload that failed is tried again on the next pass (apps/worker/src/errors.ts)
+  if (error) throw new Error(`falha ao gravar o relatório no armazenamento: ${error.message}`)
   return bytes.length
 }
 
