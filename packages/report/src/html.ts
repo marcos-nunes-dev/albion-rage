@@ -1056,7 +1056,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
       return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono" data-ms="${e.effectMs ?? e.castMs}">${signed((e.effectMs ?? e.castMs) - ref)}</td>
         <td>${whoCell(e.name, null, players, 18)}${boost}</td><td>${skillCell(e.name, e.spell, players, 18)}</td>
-        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : e.job ? esc(e.job) : L('fora da comp')}</td>
+        <td class="dim">${e.roleLabel ? esc(e.roleLabel) : e.job ? esc(e.job) : L('sem função de drop')}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? `<span class="dim">${L('errou')}</span>` : e.enemies || '—'}</td><td class="num">${dmg(e.damage)}</td>
         <td class="num">${distFrom(e.at ?? e.aim ?? null, a.reference)}</td></tr>`
     })
@@ -1083,7 +1083,7 @@ function attackTables(a: AttackReport, players: Map<string, PlayerReport>): stri
       (
         x,
       ) => `<tr${rowAttrs(x.name)}><td class="num mono" data-ms="${x.castMs}">${signed(x.castMs - ref)}</td><td>${whoCell(x.name, null, players, 18)}</td><td>${skillCell(x.name, x.spell, players, 18)}</td>
-        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('fora da comp')}</td></tr>`,
+        <td>${esc(effectLabel(x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('sem função de drop')}</td></tr>`,
     )
     .join('')
   return `<div class="attack-tables">

@@ -474,7 +474,7 @@ export const REPORT: Record<string, string> = {
     'phases: attack, counter-drop, trade, defense (color = how it went); click to open',
   'fez setup:': 'did setup:',
   'foi derrubado': 'was knocked down',
-  'fora da comp': 'outside the comp',
+  'sem função de drop': 'no drop role',
   'fora de drop': 'outside drops',
   'gasta antes': 'burned before',
   inimigo: 'enemy',

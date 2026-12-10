@@ -394,7 +394,7 @@ export const CLIENT_JS = String.raw`
     for (const e of uses) {
       const at = landedAt(e) - ref;
       const hit = e.effectMs != null || e.enemies > 0;
-      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : e.job ? ' · ' + h(e.job) : L(' · fora da comp')),
+      const lines = ['#' + order.get(e) + ' · ' + fmtMs(at) + (e.roleLabel ? ' · ' + h(e.roleLabel) : e.job ? ' · ' + h(e.job) : L(' · sem função de drop')),
         hit ? L('acertou ') + (e.victims && e.victims.length ? e.victims.map(h).join(', ') : e.enemies + (e.enemies > 1 ? L(' inimigos') : L(' inimigo'))) + (e.damage ? ' · ' + e.damage.toLocaleString(LOCALE) + L(' de dano') : '')
           : ('<span style="opacity:.75">' + L('nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') + '</span>')];
       if (e.effectMs != null && e.castMs < e.effectMs - 60) {
@@ -1863,7 +1863,10 @@ export const CLIENT_JS = String.raw`
         + barCell(m.damageFromOpponents || 0, max(ours, 'damageFromOpponents'), 'b-taken')
         + numCell(m.ccTotalSeconds, dec1(m.ccTotalSeconds)) + numCell(m.ccReceivedSeconds || 0, dec1((m.ccReceivedSeconds || 0)))
         + numCell(m.pierceApplications) + numCell(m.pushesCaused) + numCell(m.kills) + numCell(m.deaths) + numCell(m.potions) + numCell(m.foods)
-        + '<td class="num ' + (m.coverage < SEEN.partial ? 't-warn' : '') + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>';
+        // barely seen: said in words too (underlined, with why), never by the color alone
+        + (m.coverage < SEEN.partial
+          ? '<td class="num t-warn has-tip" data-tip="' + h(L('Pouco visto: os números dele estão incompletos.')) + '" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>'
+          : '<td class="num" data-v="' + m.coverage + '">' + pctOf(m.coverage) + '</td></tr>');
     }).join('');
     const takers = takenFromIn(battle, range);
     const theirRows = theirs.map((p) => {
@@ -2009,7 +2012,7 @@ ${PLAYER_JS}
     const bar = '<div class="comp-filter">'
       + '<label class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg><input type="search" data-comp-q value="' + h(compFilter.q) + '" placeholder="' + L('Filtrar jogador') + '" aria-label="' + L('Filtrar jogador') + '" autocomplete="off" spellcheck="false"></label>'
       + '<select data-comp-g aria-label="' + L('Filtrar guilda') + '"><option value="">' + L('Todas as guildas') + '</option>' + options(L('Nosso lado'), guildsOf(ours, 'o')) + options(L('Outro lado'), guildsOf(theirs, 't')) + '</select>'
-      + '<span class="comp-filter-count dim" aria-live="polite"></span></div>';
+      + '<span class="comp-filter-count dim" aria-live="polite"></span>' + tip(L('A função de cada um vem da arma: o que ela costuma fazer numa ZvZ (tanque, suporte, cura, dano); sem o equipamento visto, a arma sai da E que ele usou, e sem nenhum dos dois fica "arma não vista", fora das contas. Build não vista: o jogador passou longe dos gravadores. "1 cura : N": quantos jogadores para cada curador da guilda. Trocas: equipamento trocado no mapa, antes, durante ou depois da luta.')) + '</div>';
     // a fight analyzed before the builds were kept: only each player's weapon is known
     const old = !players.some((p) => p.build);
     const note = old ? '<p class="comp-old">' + L('Luta analisada antes das builds completas: aqui só aparece a arma de cada jogador.') + '</p>' : '';
