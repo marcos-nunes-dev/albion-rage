@@ -404,8 +404,11 @@ function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameD
         })
         continue
       }
-      // a support weapon that cleansed or shielded allies in the drop was doing its job
-      const helped = weaponRole(p.equipment[0]?.base) === 'Suporte' ? supportInDrop(p, burst, world, gd) : null
+      // a support weapon (weapon-roles) is not asked for its E in the drop: judged when it used it (its
+      // timing, its aim), never "did not use". Cleansing or shielding allies in it shows as their work.
+      const support = weaponRole(p.equipment[0]?.base) === 'Suporte'
+      const helped = support ? supportInDrop(p, burst, world, gd) : null
+      if (support && !helped) continue
       if (helped) {
         const n = helped.allies
         results.push({

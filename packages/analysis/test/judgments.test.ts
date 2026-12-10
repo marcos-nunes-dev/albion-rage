@@ -263,6 +263,12 @@ describe('nobody is blamed for a drop they could not be in', () => {
     const rider = player('Player3', true, 'burst', [-1, -1, 3], 'B')
     const w = world([tank, pierce, rider], { mounts: new Map([['Player3', [{ t: 1000, mounted: true }]]]) })
     expect(statusOf(judge(w, opening()), 'Player3')).toBe('mounted')
+    // a skill cast since mounting: off the mount (a dismount no recorder saw), judged
+    const w2 = world([tank, pierce, rider], {
+      mounts: new Map([['Player3', [{ t: 1000, mounted: true }]]]),
+      spellsByPlayer: new Map([['Player3', [spellCast(rider, 15_000, 4)]]]),
+    })
+    expect(statusOf(judge(w2, opening()), 'Player3')).not.toBe('mounted')
   })
 
   it('a support weapon cleansing allies in the drop is doing its job', () => {
@@ -272,6 +278,11 @@ describe('nobody is blamed for a drop they could not be in', () => {
     const a = judge(w, opening())
     expect(statusOf(a, 'Player4')).toBe('support')
     expect(a.results.find((r) => r.player.name === 'Player4')?.issues[0]).toMatch(/^fez suporte no drop: .+ em 1 aliado$/)
+  })
+
+  it('a support weapon is never "did not use" its E in a drop (judged only when it used it)', () => {
+    const arcane = player('Player11', true, 'cc', [-1, 14, 15], '2H_ARCANESTAFF')
+    expect(statusOf(judge(world([tank, pierce, arcane]), opening()), 'Player11')).toBeUndefined()
   })
 
   it('the CC job done with the W (a Heavy Mace root in the drop) counts', () => {
@@ -286,12 +297,10 @@ describe('nobody is blamed for a drop they could not be in', () => {
     const shaped = parseComp({
       attack: {
         anchorRole: 'cc',
-        roles: [
-          { id: 'cc', label: 'CC', order: 1, match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'], spells: ['SHAPESHIFT'] } },
-        ],
+        roles: [{ id: 'cc', label: 'CC', order: 1, match: { weapons: ['X'] }, drop: { slots: ['E'], spells: ['SHAPESHIFT'] } }],
       },
     })
-    const p = { ...player('Player7', true, null, [-1, -1, 15], '2H_ARCANESTAFF'), attackRole: shaped.attack.roles[0] ?? null }
+    const p = { ...player('Player7', true, null, [-1, -1, 15]), attackRole: shaped.attack.roles[0] ?? null }
     const burst = {
       side: 'ours',
       start: DROP,
