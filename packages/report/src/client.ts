@@ -1041,8 +1041,8 @@ export const CLIENT_JS = String.raw`
       let seen = 0;
       for (const slice of s.seen[p.name] || []) if (slice >= first && slice <= last) seen++;
       m.coverage = seenIn(battle, p.name, slices);
-      // ours: anyone there; theirs: only who fought us in the stretch (dealt or took damage, CC, kills)
-      const fought = m.damageToPlayers + m.damageFromOpponents + m.ccTotalSeconds + m.kills > 0
+      // ours: anyone there; theirs: only who fought us in the stretch (analysis report.ts inFight)
+      const fought = foughtIn(m)
         || battle.falls.some((f) => f.sec >= range[0] && f.sec <= range[1] && (f.victim === p.name || f.by === p.name));
       if (p.friendly ? active || seen : fought) out.push(Object.assign({}, p, { m }));
     }
@@ -1064,6 +1064,11 @@ export const CLIENT_JS = String.raw`
     }
     return alive ? Math.round(visible / alive * 100) / 100 : 1;
   }
+  // took part in the fight (analysis report.ts inFight): hurt or was hurt by the other side, healed, controlled
+  // or was controlled, killed, died or went down
+  const foughtIn = (m) => (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0) + (m.overhealing || 0) + (m.ccTotalSeconds || 0) + (m.ccReceivedSeconds || 0) + (m.kills || 0) + (m.deaths || 0) + (m.knockdowns || 0) + (m.knockedDown || 0) > 0;
+  // a group of the other side this big is a real part of it (analysis report.ts REAL_GROUP)
+  const REAL_GROUP = data.realGroup || 5;
   const phasesIn = (battle, range) => battle.phases.filter((p) => inRange(range, p.startSec, p.endSec));
   const fallsIn = (battle, range) => battle.falls.filter((f) => !range || (f.sec >= range[0] && f.sec <= range[1]));
   const sum = (list, key) => list.reduce((n, p) => n + (p.m[key] || 0), 0);
@@ -1270,7 +1275,7 @@ export const CLIENT_JS = String.raw`
       const m = p.m;
       const secs = combatSeconds(battle, range, p.name);
       // passed by: nothing exchanged with the other side
-      if (!(m.damageToPlayers + m.healing + m.damageFromOpponents + m.ccTotalSeconds > 0) || !secs) continue;
+      if (!foughtIn(m) || !secs) continue;
       // their hits never reached the recordings (a big fight): their damage is not known
       const blind = battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen;
       if (blind) out.unseen++;
@@ -1282,7 +1287,7 @@ export const CLIENT_JS = String.raw`
   function duelTotals(battle, range, list) {
     const out = { damageFromOpponents: 0, damageTaken: 0, deaths: 0, secs: 0, n: 0 };
     for (const p of list) {
-      if (p.m.damageToPlayers + p.m.healing + p.m.damageFromOpponents + p.m.ccTotalSeconds > 0) out.n++;
+      if (foughtIn(p.m)) out.n++;
       out.damageFromOpponents += p.m.damageFromOpponents || 0;
       out.damageTaken += p.m.damageTaken || 0;
       out.deaths += p.m.deaths || 0;
@@ -1460,8 +1465,8 @@ export const CLIENT_JS = String.raw`
       g.main = [...g.guilds].sort((a, b) => b[1] - a[1])[0][0];
       g.name = label(g.alliance || g.main);
       for (const e of battle.engagements || []) if (e.opponents.some((o) => g.guilds.has(o || NO_GUILD))) g.windows.push([e.startSec, e.endSec]);
-      // a real opponent: in an engagement with us, and a group (5 or more) or someone killed or died
-      g.fought = !g.friendly && g.windows.length > 0 && (g.players >= 5 || g.fell > 0);
+      // a real opponent: in an engagement with us, and a real group or someone killed or died
+      g.fought = !g.friendly && g.windows.length > 0 && (g.players >= REAL_GROUP || g.fell > 0);
     }
     return [...groups.values()].sort((a, b) => b.players - a.players);
   }
@@ -1642,9 +1647,9 @@ export const CLIENT_JS = String.raw`
       return Object.assign({ guildLines: guilds }, g, guilds.reduce(add, zero()));
     }).filter((g) => g.players);
     const ours = lines.filter((g) => g.friendly);
-    // of theirs, who we fought or a real group (5 or more); the handful passing by, in one line
-    const theirs = lines.filter((g) => !g.friendly && (g.fought || g.players >= 5));
-    const passing = lines.filter((g) => !g.friendly && !g.fought && g.players < 5);
+    // of theirs, who we fought or a real group; the handful passing by, in one line
+    const theirs = lines.filter((g) => !g.friendly && (g.fought || g.players >= REAL_GROUP));
+    const passing = lines.filter((g) => !g.friendly && !g.fought && g.players < REAL_GROUP);
     // two groups only (us and them, one guild or alliance each): Nós × Eles says it all
     if (ours.length + theirs.length < 3 && lines.every((g) => g.guildLines.length < 2)) return '';
     const kd = (x) => '<span class="kd"><b class="t-good">' + x.kills + '</b> / <b class="t-bad">' + x.deaths + '</b></span>';

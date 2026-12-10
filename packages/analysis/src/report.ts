@@ -45,7 +45,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.86'
+export const ANALYSIS_VERSION = '2026-12-10.87'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -194,6 +194,8 @@ export interface PlayerReport {
   attackRole: string | null
   defenseRole: string | null
   metrics: PlayerMetrics
+  /** Took part in the fight (inFight); false: stayed for their guild, idle. Absent in older reports. */
+  fought?: boolean
 }
 
 /** The equipment slots, in the game's order. */
@@ -636,18 +638,22 @@ const FIGHTING_GUILD = 2
  * Someone who took part in the fight: hurt or was hurt by the other side, healed, controlled or was
  * controlled, killed, died or went down. Idle players stay when their guild fought (summarize); the rest
  * only passed by (a lone ganker on a mount, a gatherer, a scout) and leave the report, its counts and comps.
+ * One rule for every "who fought" (PlayerReport.fought; the page script counts a stretch the same way).
  */
-function inFight(m: PlayerMetrics | undefined): boolean {
+export function inFight(m: Partial<PlayerMetrics> | undefined): boolean {
   return (
     m != null &&
-    (m.damageToPlayers > 0 ||
-      m.damageFromOpponents > 0 ||
-      m.healing + m.overhealing > 0 ||
-      m.ccTotalSeconds > 0 ||
-      m.ccReceivedSeconds > 0 ||
-      m.kills + m.deaths + m.knockdowns + m.knockedDown > 0)
+    ((m.damageToPlayers ?? 0) > 0 ||
+      (m.damageFromOpponents ?? 0) > 0 ||
+      (m.healing ?? 0) + (m.overhealing ?? 0) > 0 ||
+      (m.ccTotalSeconds ?? 0) > 0 ||
+      (m.ccReceivedSeconds ?? 0) > 0 ||
+      (m.kills ?? 0) + (m.deaths ?? 0) + (m.knockdowns ?? 0) + (m.knockedDown ?? 0) > 0)
   )
 }
+
+/** A group of the other side with this many players is a real part of it, even if it fought little. */
+export const REAL_GROUP = 5
 
 function summarize(
   world: World,
@@ -1005,6 +1011,7 @@ function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameDat
     // every defense they hold (a tank's Guard Rune besides its armor): one player can do several jobs
     defenseRole: p.defenseRoles.map((r) => r.label).join(' + ') || null,
     metrics: metrics as PlayerMetrics,
+    fought: inFight(metrics),
   }
 }
 

@@ -23,6 +23,7 @@ import {
   type PhaseReport,
   type PlayerReport,
   pressureOf,
+  REAL_GROUP,
   ROLE_PLURAL,
   recordersOf,
   SEEN_BARELY,
@@ -265,6 +266,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     weaponRoles: WEAPON_ROLES,
     // a side's name and its groups (analysis side-names.ts): the page script redraws them per stretch
     nameShare: NAME_SHARE,
+    realGroup: REAL_GROUP,
     guildsShown: GUILDS_SHOWN,
     // each role's players (the role duel's headers)
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
