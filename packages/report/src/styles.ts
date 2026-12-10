@@ -653,7 +653,8 @@ body.pb-on main>:not(.pb-page){display:none!important}
 @keyframes pb-flash{0%{box-shadow:0 0 0 2px var(--warn)}100%{box-shadow:0 0 0 2px transparent}}
 .pb-chart{width:100%}
 .pb-tip{margin:6px 2px 0;font-size:12px}
-.pb-page .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden}
+/* the page scrolls past its tables: no height of their own, and the wheel goes on to the page */
+.pb-page .table-scroll{max-height:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior:auto}
 .pb-table{margin-top:10px}
 /* loot: one row per body, the items it gave */
 .pb-loot{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
