@@ -11,6 +11,7 @@ import {
   boostSummary,
   type DefenseReport,
   dropsOf,
+  fightSpanOf,
   MIN_ACTIVE_S,
   NOT_GRADED,
   type Perspective,
@@ -724,34 +725,20 @@ function team(list: PlayerReport[], label: string, cls: string): string {
   </div>`
 }
 
-/**
- * When the fighting was: its first engagement to its last. The recordings may hold a long quiet stay in
- * the map before it (one began 20 min before its fight, 2026-12-04): the header said 33 min for 10.
- */
-function fightSpan(b: BattleSummary): { start: string; end: string; seconds: number } {
-  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
-  if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
-  const start = Math.min(...times)
-  const end = Math.max(...times)
-  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
-}
-
 /** Where and when: the map's name, the day, the clock and the length of the fighting. */
 function whereWhen(b: BattleSummary): { zone: string; when: string; seconds: number } {
-  // several fights read as one: how many, the first one's start to the last one's end, their fighting summed
+  // the fighting (analysis totals.ts): several fights read as one, the first one's start to the last one's end,
+  // their fighting summed
+  const span = fightSpanOf(b)
   const parts = b.parts ?? []
-  const first = parts[0]
-  const last = parts.at(-1)
-  if (parts.length > 1 && first && last) {
+  if (parts.length > 1) {
     const zones = [...new Set(parts.map((p) => p.clusterName ?? p.cluster ?? '?'))]
-    const seconds = parts.reduce((n, p) => n + p.seconds, 0)
     return {
       zone: `${L('{n} lutas', { n: parts.length })} · ${esc(zones.length === 1 ? (zones[0] as string) : L('{n} mapas', { n: zones.length }))}`,
-      when: `${date(first.start)} · ${clock(first.start)}–${date(last.end) === date(first.start) ? '' : `${date(last.end)} `}${clock(last.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(seconds)}`,
-      seconds,
+      when: `${date(span.start)} · ${clock(span.start)}–${date(span.end) === date(span.start) ? '' : `${date(span.end)} `}${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,
+      seconds: span.seconds,
     }
   }
-  const span = fightSpan(b)
   return {
     zone: b.clusterName ? esc(b.clusterName) : L('Mapa {c}', { c: esc(b.cluster ?? '?') }),
     when: `${date(span.start)} · ${clock(span.start)}–${clock(span.end)}${lang === 'en' ? ' UTC' : ''} · ${duration(span.seconds)}`,

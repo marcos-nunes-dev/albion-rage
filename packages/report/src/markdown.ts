@@ -13,6 +13,7 @@ import {
   type BattleSummary,
   dropsOf,
   type FightPart,
+  fightSpanOf,
   NO_GUILD,
   type PlayerReport,
   pressureOf,
@@ -369,9 +370,8 @@ function renderFight(
     )
   out.push(
     [
-      L(parts ? '- Duração somada: {t} (min:s)' : '- Duração: {t} (min:s)', {
-        t: clock(parts ? parts.reduce((s, p) => s + p.seconds, 0) : b.durationSeconds),
-      }),
+      // the fighting's length (analysis totals.ts), the header's and the list's, not the stay in the map
+      L(parts ? '- Duração somada: {t} (min:s)' : '- Duração: {t} (min:s)', { t: clock(fightSpanOf(b).seconds) }),
       L('- Mortes na luta: {n} (dos dois lados, terceiros incluídos)', { n: score.allDeaths }),
       L('- Nós: {guilds} — {players} jogadores, {kills} abates, {deaths} mortes, {damage} de dano, {healing} de cura', {
         guilds: ourGuilds.join(', '),

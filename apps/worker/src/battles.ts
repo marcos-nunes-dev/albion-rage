@@ -8,6 +8,7 @@ import {
   type BattleReport,
   type BattleScore,
   battleKey,
+  fightSpanOf,
   type GuildLine,
   isRealBattle,
   NO_GUILD,
@@ -141,9 +142,9 @@ export function fillMaps(
  * linking by the stay put a fight of 00:48 into the battle of 00:34 (2026-12-04).
  */
 export function fightRange(b: BattleReport['battles'][number]): { start: string; end: string } {
-  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
-  if (!times.length) return { start: b.start, end: b.end }
-  return { start: new Date(Math.min(...times)).toISOString(), end: new Date(Math.max(...times)).toISOString() }
+  // the report's own span (analysis totals.ts), the header's and the /ia's
+  const { start, end } = fightSpanOf(b)
+  return { start, end }
 }
 
 /** What the worker needs of a session's fight: who was there, who died, how long, how many phases. */
@@ -173,11 +174,12 @@ export interface FightLine {
 
 /** The fight line, stored with the session's link (same fields as the database's battle_fight_line). */
 export function fightLine(b: BattleReport['battles'][number]): FightLine {
-  const range = fightRange(b)
+  const span = fightSpanOf(b)
   return {
-    ...range,
+    start: span.start,
+    end: span.end,
     // the fighting's length (the list's "how long"), not the recorders' stay in the map
-    durationSeconds: Math.max(1, Math.round((Date.parse(range.end) - Date.parse(range.start)) / 1000)),
+    durationSeconds: span.seconds,
     phases: b.engagements.reduce((n, e) => n + e.phases.length, 0),
     players: b.players.map((p) => ({
       name: p.name,

@@ -14,7 +14,7 @@ import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
-import { battleDrops, battleScore, brawlPressure } from './totals'
+import { battleDrops, battleFightSpan, battleScore, brawlPressure } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -307,6 +307,7 @@ export class FightCombiner {
       parts: this.parts,
       minimaps: this.minimaps,
     }
+    summary.fightSpan = battleFightSpan(summary)
     return { ...meta, battles: [summary], spellNames: this.spellNames, itemNames: this.itemNames }
   }
 }

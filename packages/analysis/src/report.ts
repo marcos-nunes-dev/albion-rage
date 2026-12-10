@@ -26,7 +26,16 @@ import { sendsWhole } from './presence'
 import type { Reach } from './reach'
 import { type SingleFall, singleFalls } from './singles'
 import { fightStyles, type StyleReport } from './styles'
-import { type BattleScore, battleDrops, battleScore, brawlPressure, type DropTally, type Pressure } from './totals'
+import {
+  type BattleScore,
+  battleDrops,
+  battleFightSpan,
+  battleScore,
+  brawlPressure,
+  type DropTally,
+  type FightSpan,
+  type Pressure,
+} from './totals'
 import { type PlayerRole, playerRole, UNSEEN_WEAPON, type WeaponRole, weaponRole } from './weapon-roles'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
@@ -34,7 +43,7 @@ import { buildWorld, type Player, sliceWorld, type World } from './world'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.76'
+export const ANALYSIS_VERSION = '2026-12-10.77'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -82,9 +91,12 @@ export interface BattleSummary {
   clusterName?: string | null
   /** The zone's top-down image, drawn under the maps (absent in older reports, null when none). */
   minimap?: Minimap | null
+  /** The recordings' stay in the map (the report's timeline): the fight's own span is `fightSpan`. */
   start: string
   end: string
   durationSeconds: number
+  /** The fighting, first engagement to last (totals.ts battleFightSpan): read it with fightSpanOf. Absent in older reports. */
+  fightSpan?: FightSpan
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
   startT: number
   endT: number
@@ -735,6 +747,12 @@ function summarize(
     },
     players,
     engagements: phaseReports,
+    fightSpan: battleFightSpan({
+      engagements: phaseReports,
+      start: at(battle.start),
+      end: at(battle.end),
+      durationSeconds: Math.round((battle.end - battle.start) / 1000),
+    }),
   }
 }
 

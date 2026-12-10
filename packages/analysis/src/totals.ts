@@ -182,3 +182,33 @@ export function recordersOf(b: Pick<BattleSummary, 'recorders' | 'players'>): nu
   const theirs = new Set(b.players.filter((p) => !p.friendly).map((p) => p.name))
   return b.recorders.filter((r) => !r.light && r.segments > 0 && !theirs.has(r.name)).length
 }
+
+/** When the fighting was and how long: the header's, the list's and the /ia's "duração". */
+export interface FightSpan {
+  start: string
+  end: string
+  seconds: number
+}
+
+/**
+ * The fighting: its first engagement to its last (deaths are inside them), not the recordings' whole stay
+ * in the map (a recording may begin 20 min before its fight: the header said 33 min for 10, 2026-12-04).
+ * Several fights read as one: the first's start to the last's end, their fighting summed. A stay with no
+ * engagement: the stay.
+ */
+export function battleFightSpan(b: Pick<BattleSummary, 'engagements' | 'start' | 'end' | 'durationSeconds' | 'parts'>): FightSpan {
+  const parts = b.parts ?? []
+  const first = parts[0]
+  const last = parts.at(-1)
+  if (parts.length > 1 && first && last) return { start: first.start, end: last.end, seconds: parts.reduce((n, p) => n + p.seconds, 0) }
+  const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
+  if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
+  const start = Math.min(...times)
+  const end = Math.max(...times)
+  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
+}
+
+/** The fighting's span: as recorded, or the same from the report's engagements (a report from before it was recorded). */
+export const fightSpanOf = (
+  b: Pick<BattleSummary, 'engagements' | 'start' | 'end' | 'durationSeconds' | 'parts' | 'fightSpan'>,
+): FightSpan => b.fightSpan ?? battleFightSpan(b)

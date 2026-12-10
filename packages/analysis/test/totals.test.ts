@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { BattleSummary, PlayerReport } from '../src/report'
-import { battleDrops, battleScore, brawlPressure, dropAccuracy, dropsOf, pressureOf, scoreOf } from '../src/totals'
+import {
+  battleDrops,
+  battleFightSpan,
+  battleScore,
+  brawlPressure,
+  dropAccuracy,
+  dropsOf,
+  fightSpanOf,
+  pressureOf,
+  scoreOf,
+} from '../src/totals'
 
 type Fall = NonNullable<BattleSummary['falls']>[number]
 const fall = (
@@ -138,5 +148,36 @@ describe('the pressure: our damage against their healing', () => {
     expect(pressureOf({ style, fight, pressure: { dealt: 1, healedBack: 2 } })).toEqual({ dealt: 1, healedBack: 2 })
     expect(pressureOf({ style, fight })).toEqual(brawlPressure({ style, fight }))
     expect(pressureOf({ fight })).toBeNull()
+  })
+})
+
+describe("the fight's span", () => {
+  const stay = { start: '2026-12-04T00:25:50.000Z', end: '2026-12-04T00:49:46.000Z', durationSeconds: 1436 }
+  const engagement = (start: string, end: string) => ({ start, end }) as BattleSummary['engagements'][number]
+
+  it('is the fighting, not the stay in the map (a recording began 20 min before its fight)', () => {
+    const engagements = [
+      engagement('2026-12-04T00:48:21.000Z', '2026-12-04T00:48:50.000Z'),
+      engagement('2026-12-04T00:49:00.000Z', '2026-12-04T00:49:46.000Z'),
+    ]
+    expect(battleFightSpan({ ...stay, engagements })).toEqual({
+      start: '2026-12-04T00:48:21.000Z',
+      end: '2026-12-04T00:49:46.000Z',
+      seconds: 85,
+    })
+    expect(battleFightSpan({ ...stay, engagements: [] })).toEqual({ start: stay.start, end: stay.end, seconds: 1436 })
+    expect(fightSpanOf({ ...stay, engagements, fightSpan: { start: 'a', end: 'b', seconds: 1 } }).seconds).toBe(1)
+  })
+
+  it('several fights read as one: the first start to the last end, their fighting summed', () => {
+    const parts = [
+      { start: '2026-12-04T00:10:00.000Z', end: '2026-12-04T00:12:00.000Z', seconds: 120 },
+      { start: '2026-12-04T01:00:00.000Z', end: '2026-12-04T01:05:00.000Z', seconds: 300 },
+    ] as BattleSummary['parts']
+    expect(battleFightSpan({ ...stay, engagements: [], parts })).toEqual({
+      start: '2026-12-04T00:10:00.000Z',
+      end: '2026-12-04T01:05:00.000Z',
+      seconds: 420,
+    })
   })
 })
