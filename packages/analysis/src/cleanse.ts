@@ -14,8 +14,11 @@ const DAMAGE_CLEANSES = [
   'EMERGENCY_SHIELD', // Elmo de Guardião
   'HOLY_ULTIMATE', // Cajado Corrompido (also applies CLEANSE)
 ]
-/** The game's purges (buffs, shields, movement buffs removed from enemies). */
-const PURGE_ROOTS = ['PURGE', 'PURGE_BUFFS', 'PURGE_DAMAGESHIELD', 'PURGE_MOVEMENTBUFFS', 'HOLY_DISPEL']
+/**
+ * The game's purges (buffs, shields, movement buffs removed from enemies). Not Sanctify (HOLY_DISPEL): it removes
+ * the enemy's ground areas and heals allies, it takes no buff off anyone.
+ */
+const PURGE_ROOTS = ['PURGE', 'PURGE_BUFFS', 'PURGE_DAMAGESHIELD', 'PURGE_MOVEMENTBUFFS']
 
 /** A skill that cleanses (allies, or its user: Purification, the cleanse potions). inFamily keeps the answers. */
 export function isCleanse(spell: string): boolean {
@@ -24,10 +27,19 @@ export function isCleanse(spell: string): boolean {
   )
 }
 
-/** A skill that purges the enemy (Holy Dispel, Purge helmet, Purifying Smoke, Shriek of the Battle Mace…). */
+/** A skill that purges the enemy (Arcane Orb, Purge helmet, Purifying Smoke, Shriek of the Battle Mace…). */
 export function isPurge(spell: string): boolean {
-  return /DISPEL|PURGE/.test(spell) || PURGE_ROOTS.some((root) => inFamily(root, spell))
+  return /PURGE/.test(spell) || PURGE_ROOTS.some((root) => inFamily(root, spell))
 }
+
+/**
+ * The game puts its cleanse's and purges' work on someone only when there was something to take off: CLEANSE
+ * applies CLEANSE_EFFECT if the ally has crowd control or a debuff on, PURGE applies PURGE_EFFECT (and
+ * PURGE_BUFFS its _EFFECT…) if the enemy has a buff, a shield, a heal or a movement buff on. Each of these hits
+ * is one effective cleanse or purge: one that served.
+ */
+export const cleansedSomething = (spell: string): boolean => spell === 'CLEANSE_EFFECT'
+export const purgedSomething = (spell: string): boolean => /^PURGE(_[A-Z]+)*_EFFECT$/.test(spell)
 
 /**
  * The casts that are a use of their own: a skill's follow-ups (IRONBREAKER_EFFECT after IRONBREAKER,

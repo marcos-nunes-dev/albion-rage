@@ -6,7 +6,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'
-import { isCleanse, isPurge, ownUses } from './cleanse'
+import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
 import type { PhaseEvaluation } from './evaluate'
 import { effectiveHeal, inFamily } from './util'
 import { weaponRole } from './weapon-roles'
@@ -68,6 +68,11 @@ export interface BrawlData {
   defensives: number[][]
   /** [slice, side (0 ours, 1 theirs), ally or foe, what (0 purge, 1 cleanse), uses]. */
   cleans: number[][]
+  /**
+   * [slice, side, ally or foe, what (0 purge, 1 cleanse), players it served on]: the effective ones, where the
+   * game took something off (an ally's CC or debuff, an enemy's buff or shield). Absent in older reports.
+   */
+  cleansDone?: number[][]
 }
 
 const SLICE_MS = 5000
@@ -490,6 +495,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const byFoeCells = new Map<string, number[]>()
   const defCells = new Map<string, number[]>()
   const cleanCells = new Map<string, number[]>()
+  const doneCells = new Map<string, number[]>()
   const foes: string[] = []
   const foeOf = (name: string) => {
     let i = foes.indexOf(name)
@@ -526,7 +532,14 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     if (!caster) continue
     if (c.kind === 'hit') {
       const target = player(c.targetEntity)
-      if (!target || target.friendly === caster.friendly) continue
+      if (!target) continue
+      // the cleanses and purges that served: the game put their work on someone who had something to take off
+      const name = c.spellInfo.name
+      const side = caster.friendly ? 0 : 1
+      const who = caster.friendly ? allyOf(caster.name) : foeOf(caster.name)
+      if (cleansedSomething(name) && target.friendly === caster.friendly) count(doneCells, [slice(c.t), side, who, 1])
+      if (purgedSomething(name) && target.friendly !== caster.friendly) count(doneCells, [slice(c.t), side, who, 0])
+      if (target.friendly === caster.friendly) continue
       for (const [kind, sec] of gd.spellEffects(c.spellInfo.name).cc) {
         if (caster.friendly) ccCells(dealtCells, slice(c.t), allyOf(caster.name), kindOf(kind), sec)
         else {
@@ -571,6 +584,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       ccByFoe: tenths(byFoeCells),
       defensives: [...defCells.values()],
       cleans: [...cleanCells.values()],
+      cleansDone: [...doneCells.values()],
     },
   }
 }

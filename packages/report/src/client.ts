@@ -1102,6 +1102,12 @@ export const CLIENT_JS = String.raw`
   function sides(battle, range) {
     // known per side, not per guild: against one group of the other side, not known
     if (battle.sidesUnknown) return null;
+    // the effective ones (they took something off) when the report has them, as the side-by-side panel shows
+    const done = cleansDone(battle, range);
+    if (done) return {
+      ours: { purges: sum1(done.purge.ours), cleanses: sum1(done.cleanse.ours) },
+      theirs: { purges: sum1(done.purge.theirs), cleanses: sum1(done.cleanse.theirs) },
+    };
     const out = { ours: { purges: 0, cleanses: 0 }, theirs: { purges: 0, cleanses: 0 } };
     if (!range || !battle.series) return battle.sides ? battle.sides : null;
     const s = battle.series;
@@ -1168,8 +1174,8 @@ export const CLIENT_JS = String.raw`
       rows: [
         CONTROL(L('Controle por suporte'), L('Quanto do tempo de combate do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.')),
         { kind: 'rate', key: 'pierceApplications', label: L('Debuffs por min'), tip: L('Reduções de resistência aplicadas no outro lado por minuto em combate (o trabalho das curses e dos debuffers).'), better: 'none', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) },
-        { kind: 'side', key: 'purges', label: L('Purges do lado'), tip: L('Buffs tirados do outro lado pelo lado inteiro (suportes e quem mais purgou), no trecho.'), better: 'none', fmt: (v) => num(v) },
-        { kind: 'side', key: 'cleanses', label: L('Limpezas do lado'), tip: L('Efeitos negativos tirados dos próprios aliados pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho.'), better: 'none', fmt: (v) => num(v) },
+        { kind: 'side', key: 'purges', label: L('Purges do lado'), tip: L('Inimigos que perderam um buff, escudo ou velocidade para o lado inteiro (suportes e quem mais purgou), no trecho: só os purges que tiraram algo.'), better: 'none', fmt: (v) => num(v) },
+        { kind: 'side', key: 'cleanses', label: L('Limpezas do lado'), tip: L('Aliados que tiveram CC ou debuff tirado pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho: só as limpezas que tiraram algo.'), better: 'none', fmt: (v) => num(v) },
         DEATHS(L('Mortes por suporte')),
       ],
     };
@@ -1642,6 +1648,23 @@ export const CLIENT_JS = String.raw`
     }
   }
 
+  function sum1(m) { return [...m.values()].reduce((n, v) => n + v, 0); }
+  /** Effective purges and cleanses per player and side, in the range (null: a report from before they were kept). */
+  function cleansDone(battle, range) {
+    const B = battle.style && battle.style.brawl;
+    if (!B || !B.cleansDone) return null;
+    const sl = B.sliceSeconds;
+    const out = { purge: { ours: new Map(), theirs: new Map() }, cleanse: { ours: new Map(), theirs: new Map() } };
+    for (const r of B.cleansDone) {
+      if (!inRange(range, r[0] * sl, r[0] * sl + sl)) continue;
+      const name = r[1] === 0 ? (B.allies || [])[r[2]] : (B.foes || [])[r[2]];
+      if (!name) continue;
+      const m = out[r[3] === 0 ? 'purge' : 'cleanse'][r[1] === 0 ? 'ours' : 'theirs'];
+      m.set(name, (m.get(name) || 0) + r[4]);
+    }
+    return out;
+  }
+
   function versusView(battle, range, players) {
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const { kills, deaths } = score(battle, range, players);
@@ -1654,8 +1677,19 @@ export const CLIENT_JS = String.raw`
       [L('CC aplicado'), L('segundos de controle nas skills (nominal)'), sum(ours, 'ccTotalSeconds'), sum(theirs, 'ccTotalSeconds'), 'more', (v) => Math.round(v) + ' s'],
       [L('Poções'), L('poções bebidas na luta, vistas pelos gravadores'), sum(ours, 'potions'), sum(theirs, 'potions'), 'more', num],
     ];
-    if (sd) rows.push(
-      ['Purges', L('buffs tirados do outro lado (Dispel Sagrado…)'), sd.ours.purges, sd.theirs.purges, 'more', num],
+    // purges and cleanses that served (the game took something off), and who did them on each side
+    const done = cleansDone(battle, range);
+    if (done) {
+      const card = (title, desc, what) => cardBtn(richCard(title, desc,
+        cardList(battle, US, 'ours', done[what].ours, num, 8) + cardList(battle, THEM, 'theirs', done[what].theirs, num, 8)), L('Ver quem fez'));
+      rows.push(
+        ['Purges', L('purges que tiraram algo de fato (buff, escudo, cura ou velocidade) de um inimigo; cada inimigo purgado conta um'), sum1(done.purge.ours), sum1(done.purge.theirs), 'more', num,
+          card(L('Purges efetivos'), L('Inimigos que perderam um buff, escudo ou velocidade por cada jogador. Purge que não achou nada para tirar não conta.'), 'purge')],
+        ['Cleanses', L('limpezas que tiraram algo de fato (CC ou debuff) de um aliado; cada aliado limpo conta um'), sum1(done.cleanse.ours), sum1(done.cleanse.theirs), 'more', num,
+          card(L('Limpezas efetivas'), L('Aliados (ou ele mesmo) que tiveram CC ou debuff tirado por cada jogador. Limpeza usada sem nada para tirar não conta.'), 'cleanse')],
+      );
+    } else if (sd) rows.push(
+      ['Purges', L('buffs tirados do outro lado'), sd.ours.purges, sd.theirs.purges, 'more', num],
       ['Cleanses', L('efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados'), sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
     // allies whose hits were out of the recorders' view (a big fight, few recording): our damage is undercounted,
@@ -1669,7 +1703,7 @@ export const CLIENT_JS = String.raw`
       const bars = r[2] + r[3] === 0
         ? '<span class="vb vb-zero"></span>'
         : '<span class="vb vb-ours" style="--w:' + (r[2] / total * 100).toFixed(1) + '%"></span><span class="vb vb-theirs" style="--w:' + (r[3] / total * 100).toFixed(1) + '%"></span>';
-      return '<tr class="win-' + win + '"><th scope="row"' + (r[1] ? ' title="' + h(r[1]) + '"' : '') + '>' + h(r[0]) + '</th>'
+      return '<tr class="win-' + win + '"><th scope="row"' + (r[1] ? ' title="' + h(r[1]) + '"' : '') + '>' + h(r[0]) + (r[6] || '') + '</th>'
         + '<td class="num v-ours">' + r[5](r[2]) + '</td>'
         + '<td class="vs-bar">' + bars + '</td>'
         + '<td class="num v-theirs">' + r[5](r[3]) + '</td></tr>';
@@ -2604,7 +2638,8 @@ export const CLIENT_JS = String.raw`
       if (r[1] === 0) { if (allyIdx.has(r[2])) add(defensives.ours, allyIdx.get(r[2]), r[3]); }
       else add(defensives.theirs, foe(r[2]), r[3]);
     }
-    for (const r of B.cleans || []) {
+    // the effective ones (they took something off) when the report has them, else every use
+    for (const r of B.cleansDone || B.cleans || []) {
       if (!inR(r[0])) continue;
       const target = r[3] === 0 ? purges : cleanses;
       if (r[1] === 0) { if (allyIdx.has(r[2])) add(target.ours, allyIdx.get(r[2]), r[4]); }
@@ -2644,8 +2679,8 @@ export const CLIENT_JS = String.raw`
       .concat(kinds.map((k) => { const name = B.ccTypes[k]; return ccRow(CC_LABEL[name] || name, CC_TIP[name] || '', c.cc.get(k), true); }))
       .concat([
         [L('Defensivas usadas'), L('Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.'), sumOf(c.defensives.ours), sumOf(c.defensives.theirs), 'none', num, false, c.defensives.ours, c.defensives.theirs],
-        ['Purges', L('Buffs tirados do outro lado (as defensivas deles desligadas na hora).'), sumOf(c.purges.ours), sumOf(c.purges.theirs), 'more', num, false, c.purges.ours, c.purges.theirs],
-        ['Cleanses', L('CC e debuffs tirados dos próprios aliados.'), sumOf(c.cleanses.ours), sumOf(c.cleanses.theirs), 'more', num, false, c.cleanses.ours, c.cleanses.theirs],
+        ['Purges', L('Inimigos que perderam um buff, escudo ou velocidade: só os purges que tiraram algo (as defensivas deles desligadas na hora).'), sumOf(c.purges.ours), sumOf(c.purges.theirs), 'more', num, false, c.purges.ours, c.purges.theirs],
+        ['Cleanses', L('Aliados que tiveram CC ou debuff tirado: só as limpezas que tiraram algo.'), sumOf(c.cleanses.ours), sumOf(c.cleanses.theirs), 'more', num, false, c.cleanses.ours, c.cleanses.theirs],
         [L('Poções'), L('Poções bebidas.'), sumOf(c.potions.ours), sumOf(c.potions.theirs), 'none', num, false, c.potions.ours, c.potions.theirs],
         ['Pierce', L('Acertos com skills que tiram resistência: o dano entra mais no alvo.'), sumOf(c.pierce.ours), sumOf(c.pierce.theirs), 'more', num, false, c.pierce.ours, c.pierce.theirs],
       ])

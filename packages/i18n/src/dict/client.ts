@@ -175,7 +175,25 @@ export const CLIENT: Record<string, string> = {
   'segundos de controle nas skills (nominal)': 'seconds of control from skills (nominal)',
   Poções: 'Potions',
   'poções bebidas na luta, vistas pelos gravadores': 'potions drunk in the fight, seen by the recorders',
-  'buffs tirados do outro lado (Dispel Sagrado…)': 'buffs stripped from the other side (Holy Dispel…)',
+  'purges que tiraram algo de fato (buff, escudo, cura ou velocidade) de um inimigo; cada inimigo purgado conta um':
+    'purges that actually took something off an enemy (a buff, shield, heal or speed); each enemy purged counts one',
+  'Purges efetivos': 'Effective purges',
+  'Inimigos que perderam um buff, escudo ou velocidade: só os purges que tiraram algo (as defensivas deles desligadas na hora).':
+    'Enemies who lost a buff, shield or speed: only the purges that took something off (their defensives switched off on the spot).',
+  'Aliados que tiveram CC ou debuff tirado: só as limpezas que tiraram algo.':
+    'Allies who had CC or a debuff taken off: only the cleanses that took something off.',
+  'Inimigos que perderam um buff, escudo ou velocidade para o lado inteiro (suportes e quem mais purgou), no trecho: só os purges que tiraram algo.':
+    'Enemies who lost a buff, shield or speed to the whole side (supports and whoever else purged), in the stretch: only the purges that took something off.',
+  'Aliados que tiveram CC ou debuff tirado pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho: só as limpezas que tiraram algo.':
+    'Allies who had CC or a debuff taken off by the whole side (supports, healers and whoever else cleansed), in the stretch: only the cleanses that took something off.',
+  'Inimigos que perderam um buff, escudo ou velocidade por cada jogador. Purge que não achou nada para tirar não conta.':
+    'Enemies who lost a buff, shield or speed to each player. A purge that found nothing to take off does not count.',
+  'limpezas que tiraram algo de fato (CC ou debuff) de um aliado; cada aliado limpo conta um':
+    'cleanses that actually took something off an ally (CC or a debuff); each ally cleansed counts one',
+  'Limpezas efetivas': 'Effective cleanses',
+  'Aliados (ou ele mesmo) que tiveram CC ou debuff tirado por cada jogador. Limpeza usada sem nada para tirar não conta.':
+    'Allies (or themselves) who had CC or a debuff taken off by each player. A cleanse used with nothing to take off does not count.',
+  'buffs tirados do outro lado': 'buffs taken off the other side',
   'efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados':
     'negative effects (CC, slow, debuffs) removed from one’s own allies',
   'Os dois lados lado a lado, contando só o que os gravadores viram. O lado de quem gravou costuma ser mais visto que o outro: a diferença de cobertura pesa a favor de quem tem mais gente gravando. Com um trecho escolhido no gráfico da luta, só o trecho.':
@@ -453,9 +471,6 @@ export const CLIENT: Record<string, string> = {
   'Defensivas usadas': 'Defensives used',
   'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.':
     'Armor and helmet skills used (shields, immunities, reflects, self cleanses). More of their defensives = more burst absorbed.',
-  'Buffs tirados do outro lado (as defensivas deles desligadas na hora).':
-    'Buffs stripped from the other side (their defensives switched off on the spot).',
-  'CC e debuffs tirados dos próprios aliados.': 'CC and debuffs removed from one’s own allies.',
   'Poções bebidas.': 'Potions drunk.',
   'Acertos com skills que tiram resistência: o dano entra mais no alvo.':
     'Hits with skills that strip resistance: damage goes deeper into the target.',
@@ -831,11 +846,7 @@ export const CLIENT: Record<string, string> = {
   'Reduções de resistência aplicadas no outro lado por minuto em combate (o trabalho das curses e dos debuffers).':
     'Resistance reductions put on the other side per minute in combat (the work of curses and debuffers).',
   'Purges do lado': "Side's purges",
-  'Buffs tirados do outro lado pelo lado inteiro (suportes e quem mais purgou), no trecho.':
-    'Buffs removed from the other side by the whole side (supports and anyone else who purged), in the stretch.',
   'Limpezas do lado': "Side's cleanses",
-  'Efeitos negativos tirados dos próprios aliados pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho.':
-    'Negative effects removed from their own allies by the whole side (supports, healers and anyone else who cleansed), in the stretch.',
   '{side} na frente em:': '{side} ahead in:',
   'Parelho:': 'Even:',
   'tempo em combate': 'time in combat',
