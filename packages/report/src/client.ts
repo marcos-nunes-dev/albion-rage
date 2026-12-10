@@ -1013,7 +1013,8 @@ export const CLIENT_JS = String.raw`
   const pctOf = (v) => Math.round(v * 100) + '%';
   // the share of the healing that went on full health (analysis util.ts overhealShare), null with no healing
   const overhealShare = (healing, overheal) => ((healing || 0) + (overheal || 0) > 0 ? (overheal || 0) / ((healing || 0) + (overheal || 0)) : null);
-  const toneOf = (score) => (score == null ? 'neutral' : score >= 0.8 ? 'good' : score >= 0.5 ? 'warn' : 'bad');
+  // a drop accuracy's tone: the player's notes' thresholds (analysis breakdown.ts DROPS_GOOD / DROPS_WARN)
+  const toneOf = (score) => (score == null ? 'neutral' : score >= (data.dropsGood || 0.7) ? 'good' : score >= (data.dropsWarn || 0.5) ? 'warn' : 'bad');
   const ringHtml = (score) => score == null
     ? '<span class="ring ring-sm tone-neutral" style="--p:0"><span>—</span></span>'
     : '<span class="ring ring-sm tone-' + toneOf(score) + '" style="--p:' + Math.round(score * 100) + '"><span>' + Math.round(score * 100) + '<small>%</small></span></span>';
@@ -1245,7 +1246,7 @@ export const CLIENT_JS = String.raw`
     return {
       rows: [
         { kind: 'rate', key: 'damageToPlayers', label: L('Dano por min em combate'), tip: L('Dano em jogadores do outro lado por minuto em combate.'), better: 'more' },
-        { kind: 'killShare', key: 'kills', label: L('Participação nos abates'), unit: L('% dos abates'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
+        { kind: 'killShare', key: 'kills', label: L('Parte dos golpes finais'), unit: L('% das mortes deles'), tip: L('Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.'), better: 'more', fmt: pctOf },
         DEATHS(L('Mortes por DPS')),
       ],
     };

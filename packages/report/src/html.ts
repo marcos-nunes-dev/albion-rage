@@ -12,6 +12,8 @@ import {
   boostSummary,
   coverageOf,
   type DefenseReport,
+  DROPS_GOOD,
+  DROPS_WARN,
   dropsOf,
   ENGAGE_NEEDS_HEAL,
   fightSpanOf,
@@ -271,6 +273,8 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
     nameShare: NAME_SHARE,
     realGroup: REAL_GROUP,
     undercountAllies: UNDERCOUNT_ALLIES,
+    dropsGood: DROPS_GOOD,
+    dropsWarn: DROPS_WARN,
     guildsShown: GUILDS_SHOWN,
     // each role's players (the role duel's headers)
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),

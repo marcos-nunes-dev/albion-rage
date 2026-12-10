@@ -39,7 +39,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
         L('Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.', { n: ENGAGE_NEEDS })) : null;
       const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (ctx.brief ? L('nominal') : (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal')), null,
         cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
-        L('Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).'));
+        L('Segundos de controle que ele aplicou nos inimigos na batalha, pela duração nominal das skills (antes de resistência e cleanses).'));
       const pres = brawl && battle.style ? presenceOf(battle, null, p.name) : null;
       const mine = brawl && battle.style ? brawlOf(battle, null, new Set([p.name])).ally.get(p.name) : null;
       // a big fight seen by few recorders: much of everyone's hitting is out of view, so against the side's median
@@ -52,18 +52,18 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const clothTile = mine && mine.damage ? tile(Math.round(mine.cloth / mine.damage * 100) + '<span>%</span>', L('Dano em pano'), L('em ') + plural(mine.targets.size, L('alvo'), L('alvos')), null, null,
         L('Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.')) : null;
       const tiles = brawl
-        ? (ptRole(b.role) === 'Cura' || ptRole(b.role) === 'Suporte' ? null : [ptRole(b.role) === 'Dano' ? tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), L('Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.')) : stopTile, presenceTile, clothTile, killTile].filter(Boolean))
+        ? (ptRole(b.role) === 'Cura' || ptRole(b.role) === 'Suporte' ? null : [ptRole(b.role) === 'Dano' ? tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), L('Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.')) : stopTile, presenceTile, clothTile, killTile].filter(Boolean))
         : null;
       const countTiles = (ptRole(b.role) === 'Cura'
         ? [tile(short(t.healing), L('Cura efetiva'), perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), T ? T.overheal || null : overPct >= 40 ? 'warn' : null,
             cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1),
-            L('Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).')),
+            L('Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).')),
           he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', L('Engages com cura'), L('que pegaram {n}+ aliados', { n: ENGAGE_NEEDS }), he.healed / he.of >= 0.8 ? 'good' : 'warn',
             cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1),
             L('Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.', { n: ENGAGE_NEEDS })) : null, rankTile]
         : ptRole(b.role) === 'Dano'
           ? [tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1),
-            L('Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.')), dropsTile, outTile, killTile]
+            L('Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.')), dropsTile, outTile, killTile]
           : ptRole(b.role) === 'Suporte'
             ? [supportTile, dropsTile, setupTile || ccTile, stopTile]
             : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);

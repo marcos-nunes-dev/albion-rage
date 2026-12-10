@@ -1530,9 +1530,9 @@ function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weap
  */
 const AWAY_NOTE_S = 20
 const AWAY_NOTE_SHARE = 0.15
-/** Drops right: from this share good, under the other worth a look (the note and the page's tile). */
-const DROPS_GOOD = 0.7
-const DROPS_WARN = 0.5
+/** Drops right: from this share good, under the other worth a look (the note, the page's tile and the overview's ring). */
+export const DROPS_GOOD = 0.7
+export const DROPS_WARN = 0.5
 /** Kill participation of a damage dealer when too few of the same role fought to take their median. */
 const KILLS_GOOD = 0.4
 const KILLS_WARN = 0.15

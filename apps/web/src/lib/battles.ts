@@ -2,6 +2,7 @@
 
 import { type GuildLine, MIN_LISTED_KILLS, type PublicBattleSummary } from '@ang/analysis'
 import { type Lang, LOCALE, TIME_ZONE, t } from '@ang/i18n'
+import { duration } from '@ang/i18n/web'
 import { cache } from 'react'
 import { must } from './db'
 import { battleRefId } from './links'
@@ -218,10 +219,8 @@ export const fmtDate = (iso: string, lang: Lang = 'pt') =>
     timeZone: TIME_ZONE[lang],
   }) + (lang === 'en' ? ' UTC' : '')
 
-export const fmtDuration = (seconds: number) => {
-  const s = Math.max(0, Math.round(seconds))
-  return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
-}
+/** "12m03s", as the report writes it (@ang/i18n/web duration). */
+export const fmtDuration = duration
 
 export const fmtNumber = (n: number | null | undefined, lang: Lang = 'pt') => (n ? n.toLocaleString(LOCALE[lang]) : '—')
 

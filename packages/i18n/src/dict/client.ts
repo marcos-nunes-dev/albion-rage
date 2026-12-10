@@ -305,8 +305,8 @@ export const CLIENT: Record<string, string> = {
   'O que ele pegou do chão na batalha. Gravado a partir do app 0.9.8, por quem estava perto dele.':
     'What they picked up from the ground in the battle. Recorded from app 0.9.8 on, by whoever was near them.',
   'Nada visto: nenhum gravador que registra o loot estava perto dele.': 'Nothing seen: no recorder that keeps the loot was near them.',
-  'Segundos de controle que ele aplicou nos inimigos durante a luta efetiva, pela duração nominal das skills (antes de resistência e cleanses).':
-    'Seconds of control they applied to enemies during actual fighting, by the skills’ nominal duration (before resistance and cleanses).',
+  'Segundos de controle que ele aplicou nos inimigos na batalha, pela duração nominal das skills (antes de resistência e cleanses).':
+    'Seconds of control they applied to enemies in the battle, by the skills’ nominal duration (before resistance and cleanses).',
   Presença: 'Presence',
   'dos trechos de luta batendo em alguém': 'of fighting stretches hitting someone',
   'Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.':
@@ -316,11 +316,11 @@ export const CLIENT: Record<string, string> = {
   alvos: 'targets',
   'Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.':
     'Share of their damage that went into cloth enemies (healers, mages), who fall faster than leather and plate ones. And how many different enemies they spread it over.',
-  'Dano em jogadores inimigos durante a luta efetiva; por minuto, dividido só pelo tempo em que ele estava na luta.':
-    'Damage on enemy players during actual fighting; per minute, divided only by the time they were in the fight.',
+  'Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.':
+    'Damage on enemy players in the battle; per minute, divided only by the time they were in the fight.',
   'Cura efetiva': 'Effective healing',
-  'Só a vida que faltava, durante a luta efetiva. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
-    'Only the missing health, during actual fighting. Overheal: healing that landed on someone already at full health (yellow past 70%, above those with the same weapon, with allies dying while it spilled over).',
+  'Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
+    'Only the missing health, in the battle. Overheal: healing that landed on someone already at full health (yellow past 70%, above those with the same weapon, with allies dying while it spilled over).',
   'Engages com cura': 'Engages healed',
   'Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.':
     'Enemy engages that hit {n} or more allies while they were in the fight, and in how many they healed some ally who was hit right after.',
@@ -877,6 +877,8 @@ export const CLIENT: Record<string, string> = {
   '% da cura': '% of healing',
   '% do combate deles': '% of their combat',
   '% dos abates': '% of kills',
+  'Parte dos golpes finais': 'Share of the killing blows',
+  '% das mortes deles': '% of their deaths',
   'A cura dos curadores dividida pelo dano que o próprio lado tomou do outro lado, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
     "The healers' healing divided by the damage their own side took from the other side, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
   'Dano que o lado tomou por min': 'Damage the side took per min',
