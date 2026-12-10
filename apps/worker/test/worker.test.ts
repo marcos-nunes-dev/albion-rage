@@ -13,7 +13,7 @@ import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { buildSimFightCaptures, SIM_CALLER } from '../../cli/src/sim/zvz-fight'
 import { runOnce, storedSessionReport } from '../src/analyze'
-import { rebuildBattles } from '../src/battle-report'
+import { rebuildBattles, sessionTag } from '../src/battle-report'
 import { refreshAfterDeletes } from '../src/battles'
 import { loadComps } from '../src/comps'
 
@@ -222,6 +222,6 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     const { data: three } = await db.from('battles').select('sides').eq('id', battleId).single()
     const merged3 = three?.sides as { key: string; sessions: string[] }[]
     expect(merged3.map((x) => x.key).sort()).toEqual(['rivais', 'sliced'])
-    expect(merged3.find((x) => x.key === 'sliced')?.sessions).toContain(b)
+    expect(merged3.find((x) => x.key === 'sliced')?.sessions).toContain(sessionTag(b))
   }, 120_000)
 })

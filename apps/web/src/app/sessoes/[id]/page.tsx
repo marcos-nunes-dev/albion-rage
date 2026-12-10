@@ -7,11 +7,22 @@ import { fmtDate } from '../../../lib/battles'
 import { must } from '../../../lib/db'
 import { i18n } from '../../../lib/i18n'
 import { battlePath, isUuid } from '../../../lib/links'
-import { sideOfSession, sideQuery, sidesOf } from '../../../lib/sides'
-import { publicClient, sessionPublic } from '../../../lib/supabase'
+import { pickSide, sideQuery, sidesOf } from '../../../lib/sides'
+import { publicClient, sessionPublic, sessionReportRowPublic } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
 
 export const dynamic = 'force-dynamic'
+
+/** A battle the session is linked to (session_battles), with the side it recorded for. */
+interface SessionBattle {
+  battle_index: number
+  id: string
+  cluster: string | null
+  start_at: string
+  summary: { players?: number; guilds?: { name: string }[] } | null
+  sides: unknown
+  side_key: string | null
+}
 
 /**
  * A sent fight's own page (the app's "Ver relatório"). Its public battle ready: go to it. Still being
@@ -33,36 +44,19 @@ export default async function Sessao({
   // when it was sent, never who sent it (session_public)
   const s = await sessionPublic(id)
   if (!s) notFound()
-  const db = publicClient()
-  const links = must(
-    await db
-      .from('battle_sessions')
-      .select('battle_index, battles(id, cluster, start_at, summary, sides)')
-      .eq('session_id', id)
-      .order('battle_index'),
-    'Não foi possível ler as batalhas da sessão',
-  )
-  const battles = (links ?? []).flatMap((l) => {
-    const b = l.battles as unknown as {
-      id: string
-      cluster: string | null
-      start_at: string
-      summary: { players?: number; guilds?: { name: string }[] }
-      sides: unknown
-    } | null
-    if (!b) return []
-    // several sides recorded: the session's own side's reading
+  // by the session's id only (session_battles, session_report_row): the public lists no sessions
+  const links = must(await publicClient().rpc('session_battles', { p_id: id }), 'Não foi possível ler as batalhas da sessão') as
+    | SessionBattle[]
+    | null
+  const battles = (links ?? []).map((b) => {
+    // several sides recorded: the session's own side's reading (side_key; none: the default side)
     const sides = sidesOf(b.sides)
-    return [{ ...b, href: `${battlePath(b.id, b.summary.guilds ?? [])}${sideQuery(sides, sideOfSession(sides, id))}` }]
+    const summary = b.summary ?? {}
+    return { ...b, summary, href: `${battlePath(b.id, summary.guilds ?? [])}${sideQuery(sides, pickSide(sides, b.side_key))}` }
   })
   if (battles.length === 1 && !erro && !gerenciar) redirect(battles[0]?.href ?? '/batalhas')
   // no battle yet: the worker has not analyzed the fight (it reloads), or it was not a real fight
-  const analysis = battles.length
-    ? null
-    : must(
-        await db.from('reports').select('generated_at, error').eq('session_id', id).maybeSingle(),
-        'Não foi possível ler a análise da sessão',
-      )
+  const analysis = battles.length ? null : await sessionReportRowPublic(id)
   const analyzing = !battles.length && !analysis?.generated_at && !analysis?.error
 
   return (

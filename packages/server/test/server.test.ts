@@ -201,7 +201,12 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
   it('sent fights are public, without signing in; the comp config and the code are not', async () => {
     const { id } = await send()
     await admin.from('reports').upsert({ session_id: id, report: { ok: 1 }, generated_at: new Date().toISOString() })
-    expect((await anon.from('reports').select('report').eq('session_id', id).single()).data?.report).toEqual({ ok: 1 })
+    // read by its id only: the reports table and the session ids are not listable
+    expect((await anon.rpc('session_report_json', { p_id: id })).data).toEqual({ ok: 1 })
+    expect((await anon.rpc('session_report_row', { p_id: id }).single()).data).toMatchObject({ generated_at: expect.any(String) })
+    expect((await anon.from('reports').select('session_id')).error).not.toBeNull()
+    expect((await anon.from('battle_sessions').select('session_id')).error).not.toBeNull()
+    expect((await anon.from('sessions').select('id')).error).not.toBeNull()
     expect((await anon.from('sessions').select('comp_config').eq('id', id)).error).not.toBeNull()
     // who sent it is never readable: the site reads the session through session_public
     expect((await anon.from('sessions').select('opener_character').eq('id', id)).error).not.toBeNull()
@@ -241,7 +246,8 @@ describe.skipIf(!reachable)('server (local Supabase)', () => {
     expect((await users.member.db.rpc('join_session', { p_code: code, p_character: 'M', p_password: 'guilda123' })).data).toBe(id)
 
     await admin.from('reports').upsert({ session_id: id, report: { ok: true }, generated_at: new Date().toISOString() })
-    expect((await anon.from('reports').select('report').eq('session_id', id)).data).toEqual([])
+    expect((await anon.rpc('session_report_json', { p_id: id })).data).toBeNull()
+    expect((await anon.rpc('session_report_row', { p_id: id })).data).toEqual([])
     expect(await unlock(id, 'errada')).toMatchObject({ ok: false })
     expect(await unlock(id, 'guilda123')).toMatchObject({ ok: true, report: { ok: true }, can_delete: false })
     expect(await unlock(id, 'caller456')).toMatchObject({ ok: true, can_delete: true })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickSide, sideFileId, sideOfPlayer, sideOfSession, sideQuery, sidesOf } from '../src/lib/sides'
+import { pickSide, sideFileId, sideOfPlayer, sideQuery, sidesOf } from '../src/lib/sides'
 
 const sides = sidesOf([
   { key: 'cure', label: 'CURE', accounts: 3, sessions: ['s1', 's2'], players: ['Ana', 'Beto'] },
@@ -21,11 +21,11 @@ describe('whose reading a link opens', () => {
     expect(sideQuery([], null)).toBe('')
   })
 
-  it('a player opens on their side, a session on the side it recorded', () => {
+  it('a player opens on their side, a session on the side it recorded (its key, from the database)', () => {
     expect(sideOfPlayer(sides, 'caio')?.key).toBe('timba')
     expect(sideOfPlayer(sides, 'Enemy')).toBeNull()
-    expect(sideOfSession(sides, 's4')?.key).toBe('sem-guilda')
-    expect(sideOfSession(sides, 'protected')).toBeNull()
+    expect(sideQuery(sides, pickSide(sides, 'sem-guilda'))).toBe('?lado=sem-guilda')
+    expect(sideQuery(sides, pickSide(sides, null))).toBe('')
   })
 
   it('the default side has the plain link and the battle’s own file', () => {
