@@ -10,7 +10,7 @@ import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, 
 import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadSegments, sessionComp, storedSessionReport } from './analyze'
+import { loadSegments, storedSessionReport } from './analyze'
 import { battleFights, type FightLine, fightLine, fightRange, refreshSummary } from './battles'
 import { compFor } from './comps'
 import { isTransient } from './errors'
@@ -24,6 +24,7 @@ interface LinkedSession {
   callers: CallerSetup[]
   defenseCallers: DefenseCallerSetup[]
   openedAt: string
+  callerSeenAt: string | null
   recordings: number
   fight: FightLine | null
 }
@@ -157,7 +158,7 @@ export async function buildBattleReport(
     const { data: links, error } = await db
       .from('battle_sessions')
       .select(
-        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, opened_at, protected, deleted_at, reports(recordings))',
+        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, opened_at, caller_seen_at, protected, deleted_at, reports(recordings))',
       )
       .eq('battle_id', battleId)
     if (error) throw new Error(error.message)
@@ -171,6 +172,7 @@ export async function buildBattleReport(
         callers: CallerSetup[] | null
         defense_callers: DefenseCallerSetup[] | null
         opened_at: string
+        caller_seen_at: string | null
         protected: boolean
         deleted_at: string | null
         reports: { recordings: number } | null
@@ -185,6 +187,7 @@ export async function buildBattleReport(
           callers: s.callers ?? [],
           defenseCallers: s.defense_callers ?? [],
           openedAt: s.opened_at,
+          callerSeenAt: s.caller_seen_at,
           recordings: s.reports?.recordings ?? 0,
           fight: fights.get(s.id) ?? null,
         },
@@ -308,7 +311,12 @@ export async function buildBattleReport(
       // The comp of this side's biggest session; its guilds/alliances become "ours" for the whole fight
       // (the other sides' recorders are in the same data and must stay enemies).
       const main = [...group.items].sort((a, b) => b.recordings - a.recordings)[0] as LinkedSession
-      const base = compFor(comps, main.comp, sessionComp(main.compConfig))
+      const base = compFor(comps, {
+        comp: main.comp,
+        comp_config: main.compConfig,
+        opened_at: main.openedAt,
+        caller_seen_at: main.callerSeenAt,
+      })
       if (!base) throw new Error('nenhuma comp configurada')
       const keys = [...group.side]
       const comp: Comp = {

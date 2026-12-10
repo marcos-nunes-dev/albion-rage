@@ -10,15 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { lightSegment, parseSegment, type RecordingSegment } from '@ang/albion'
-import {
-  ANALYSIS_VERSION,
-  analyzeBattles,
-  type BattleReport,
-  type CallerSetup,
-  type Comp,
-  type DefenseCallerSetup,
-  parseComp,
-} from '@ang/analysis'
+import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -32,6 +24,8 @@ export interface SessionRow {
   id: string
   comp: string
   comp_config: unknown | null
+  opened_at: string
+  caller_seen_at: string | null
   callers: CallerSetup[]
   defense_callers: DefenseCallerSetup[]
   /** Last change of callers/defense callers (database clock). */
@@ -61,12 +55,12 @@ export async function analyzeSession(
   try {
     const { data: session, error } = await db
       .from('sessions')
-      .select('id, comp, comp_config, callers, defense_callers, roles_at')
+      .select('id, comp, comp_config, opened_at, caller_seen_at, callers, defense_callers, roles_at')
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
-    // The caller's own comp travels with the session; the bundled ones are the fallback.
-    const comp = compFor(comps, session.comp, sessionComp(session.comp_config))
+    // the automatic comp (a session made before comps left the app: its own, compFor)
+    const comp = compFor(comps, session)
     if (!comp) throw new Error('nenhuma comp configurada')
     const rows = await recordingRows(db, [sessionId])
     const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
@@ -592,15 +586,6 @@ export function fillServers(segments: RecordingSegment[]): void {
 
 /** Parts of the same map this close in time are the same visit (the recorder never left). */
 const SAME_MAP_GAP_MS = 60 * 60_000
-
-export function sessionComp(value: unknown): Comp | null {
-  if (!value) return null
-  try {
-    return parseComp(value)
-  } catch {
-    return null
-  }
-}
 
 /**
  * (Re)analyzes every session whose report is stale, one claimed at a time (claim_session_analysis):
