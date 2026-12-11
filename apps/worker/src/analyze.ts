@@ -88,9 +88,8 @@ export async function analyzeSession(
       const part = analyzeBattles(segments, gd, comp, {
         callers: session.callers ?? [],
         defenseCallers: session.defense_callers ?? [],
-        // each recorder is the account that uploaded it; the session's own page: its side's recorder counts
+        // each recorder is its character under the account that uploaded it (merge.ts)
         accountOf: segmentAccounts(segments, sources),
-        ownSideCorroborates: true,
       }).report
       base ??= part
       battles.push(...part.battles)

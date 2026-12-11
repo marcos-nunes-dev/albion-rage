@@ -43,7 +43,7 @@ function beforeCleansDone(r: BattleReport): void {
     drop(b.series, 'takenFrom', 'active')
     for (const x of Object.values(b.breakdowns ?? {})) {
       drop(x, 'tones', 'mountChanges', 'loot', 'lootUnseen', 'overhealFalls', 'earlyDeath', 'hitsUnseen')
-      for (const d of x.deaths) drop(d, 'controlled', 'fallS', 'uncorroborated')
+      for (const d of x.deaths) drop(d, 'controlled', 'fallS')
       if (x.drops) drop(x.drops, 'off')
     }
   }

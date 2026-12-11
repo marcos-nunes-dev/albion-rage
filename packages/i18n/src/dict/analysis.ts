@@ -154,15 +154,6 @@ const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'C
 const ONLY_IN_SIGHT = '; only drops and deaths with a defensive ready count as mistakes'
 
 export const ANALYSIS_PATTERNS: Rule[] = [
-  // --- a death only the other side's single recording told (breakdown.ts notesOf)
-  [
-    /^Morreu aos (\d+:\d\d); só uma gravação do outro lado viu a queda, então ela não conta como erro\.$/,
-    'Died at $1; only one recording from the other side saw it, so it does not count as a mistake.',
-  ],
-  [
-    /^Morreu aos (\d+:\d\d); só uma conta gravou a queda, então ela não conta como erro\.$/,
-    'Died at $1; only one account recorded it, so it does not count as a mistake.',
-  ],
   // --- a player barely seen (breakdown.ts notesOf)
   [
     /^Visto em só (\d+)% da luta \(longe de quem gravava\): os números dele são parciais, então nada aqui conta como erro\.$/,

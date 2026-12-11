@@ -395,13 +395,8 @@ export interface AnalyzeOptions {
   defenseCallers?: DefenseCallerSetup[]
   /** The other side's callers, when they recorded the same fight: their drop calls mark the engages we defend. */
   enemyCallers?: CallerSetup[]
-  /** The account that uploaded each segment (the server's record): each recorder is its account (merge.ts). */
+  /** The account that uploaded each segment (the server's record): with the character, the recorder (merge.ts). */
   accountOf?: AccountOf
-  /**
-   * What one recorder of the player's own side alone saw can be a fault (presence.ts corroboration): true only for
-   * the page of one's own session; a battle's public report passes false. Absent: true (a local reading).
-   */
-  ownSideCorroborates?: boolean
 }
 
 export interface BattleSeries {

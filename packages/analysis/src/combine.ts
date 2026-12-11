@@ -287,8 +287,6 @@ export class FightCombiner {
       players.filter((p) => p.friendly).map((p) => p.name),
     )
     finishBreakdowns(breakdowns, {
-      // several battles' public reports: two accounts back a fault, never one recorder of the player's side
-      ownSideCorroborates: false,
       playersInFight: players.length,
       weaponOf: (name) => weaponKind(byName.get(name)?.weaponId ?? null),
       weaponLabel: (name) => byName.get(name)?.weapon?.replace(/ \d\.\d$/, '') ?? null,

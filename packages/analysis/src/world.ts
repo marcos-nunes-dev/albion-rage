@@ -87,8 +87,6 @@ export interface Mark {
   victimName: string
   by: Entity | null
   byName: string
-  /** Recorders that saw it (merge.ts): a fall told by one side's recording only is not corroborated. */
-  seenBy?: number[]
 }
 
 /** Something that sped up a player's cooldowns: a reset (Q/W/E…) or a short cooldown-rate buff. */
@@ -483,7 +481,6 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
             victim,
             victimName: e.victimName,
             ...killerOf(victim, resolve(e.killer), e.killerName, e.victimName),
-            seenBy: e.seenBy,
           })
         }
         break

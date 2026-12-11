@@ -49,7 +49,7 @@ export { GEAR_SLOTS } from './report/types'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.112'
+export const ANALYSIS_VERSION = '2026-12-10.120'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -94,7 +94,6 @@ export function fightGroups(engagements: Engagement[], world: World, splitMs: nu
 
 export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp, options: AnalyzeOptions = {}): BattleAnalysis {
   const battles = mergeSegments(segments, options.accountOf)
-  if (options.ownSideCorroborates === false) for (const b of battles) b.ownSideCorroborates = false
   const callers = options.callers ?? []
   const worlds: World[] = []
   const evaluations: PhaseEvaluation[][][] = []
