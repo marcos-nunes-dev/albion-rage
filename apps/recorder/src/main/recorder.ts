@@ -53,7 +53,7 @@ export interface RecorderOptions {
  */
 export const MAP_PIECE = { ms: 30 * 60_000, events: 150_000 }
 /** A broken journal (disk full, drive removed) is tried again this much later. */
-const JOURNAL_RETRY_MS = 10 * 60_000
+export const JOURNAL_RETRY_MS = 10 * 60_000
 /**
  * Finished maps not on disk yet (a write failing: disk full, a folder the antivirus guards, a file it
  * holds) wait in memory and are tried again on every save; past this many events waiting, all of them

@@ -113,8 +113,9 @@ export function settingsScreen({ s, ui }: Ctx): string {
         )}
         ${when(s.capture.journalError, () =>
           hint(
-            t('A captura bruta parou de gravar ({error}): o app tenta de novo a cada 10 minutos. As lutas continuam gravadas.', {
+            t('A captura bruta parou de gravar ({error}): o app tenta de novo a cada {minutes} minutos. As lutas continuam gravadas.', {
               error: `<span class="mono">${esc(s.capture.journalError)}</span>`,
+              minutes: s.capture.journalRetryMinutes,
             }),
             'warn',
           ),

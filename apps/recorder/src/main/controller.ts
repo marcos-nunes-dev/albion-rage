@@ -30,7 +30,7 @@ import {
   scanPastFights,
   setDigest,
 } from './past-fights'
-import { LIVE_KEY, Recorder, writeSessionParts } from './recorder'
+import { JOURNAL_RETRY_MS, LIVE_KEY, Recorder, writeSessionParts } from './recorder'
 import { cleanRecordings, clearRecordings, pendingParts, RAW_FILE, recordingsUsage, storageUsage } from './retention'
 import type { ServerLink } from './server'
 import { type SettingsFile, validMaxBytes, validRawDays } from './settings'
@@ -581,6 +581,7 @@ export class AppController {
       clusterName: live.cluster ? this.o.gd.clusterName(live.cluster) : null,
       savedSegments: this.recorder.savedSegments,
       journalError: this.recorder.journalError,
+      journalRetryMinutes: JOURNAL_RETRY_MS / 60_000,
       lastCombatAt: live.lastCombatAt,
     }
   }

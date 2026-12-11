@@ -351,8 +351,8 @@ export const RECORDER: Record<string, string> = {
   'Reinicie o PC. Se continuar, reinstale o Npcap.': 'Restart the PC. If it persists, reinstall Npcap.',
   'Essa pasta fica dentro do OneDrive: ele sobe cada gravação para a nuvem e pode travar o arquivo enquanto o app grava. Troque para uma pasta fora do OneDrive.':
     'This folder is inside OneDrive: it uploads every recording to the cloud and may lock the file while the app writes it. Pick a folder outside OneDrive.',
-  'A captura bruta parou de gravar ({error}): o app tenta de novo a cada 10 minutos. As lutas continuam gravadas.':
-    'The raw capture stopped writing ({error}): the app tries again every 10 minutes. Fights are still recorded.',
+  'A captura bruta parou de gravar ({error}): o app tenta de novo a cada {minutes} minutos. As lutas continuam gravadas.':
+    'The raw capture stopped writing ({error}): the app tries again every {minutes} minutes. Fights are still recorded.',
   'O app abriu com o jogo já rodando e ainda não sabe qual é o seu personagem. Troque de mapa (passe por um portal, entre numa casa ou ilha) ou relogue o personagem.':
     "The app opened with the game already running and doesn't know your character yet. Change map (go through a portal, enter a house or island) or log your character in again.",
   'O app abriu com você já dentro do mapa: está gravando, mas não sabe em qual mapa está. Troque de mapa uma vez (passe por um portal, entre numa casa ou ilha) para o relatório mostrar o mapa.':
