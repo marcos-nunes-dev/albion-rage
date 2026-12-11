@@ -104,12 +104,13 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     cluster: null,
     clusterName: null,
     savedSegments: 3,
+    journalError: null,
     lastCombatAt: null,
   },
   settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true, rawDays: 1, maxBytes: 3e9 },
   checkupSeen: true,
   loginNoticeSeen: false,
-  storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone' },
+  storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone', oneDrive: true },
   lang: 'en',
   ...o,
 })
@@ -267,7 +268,7 @@ describe('the windows in English', () => {
       tools: [],
       vpnAdapters: [],
       ...o,
-      npcap: { installed: true, running: true, adminOnly: false, version: '1.84', ...npcap },
+      npcap: { installed: true, running: true, ...npcap },
     })
     const cases: [CheckupProbe, AppState][] = [
       [probe(), base()],
@@ -276,7 +277,7 @@ describe('the windows in English', () => {
         base({ capture: { ...base().capture, status: 'noCapture', helper: 'error', error: 'Npcap não encontrado.' } }),
       ],
       [
-        probe({ gameRunning: false }, { adminOnly: true }),
+        probe({ gameRunning: false }, { running: false }),
         base({ capture: { ...base().capture, status: 'noCapture', helper: 'searching' } }),
       ],
       [probe({}, { running: false }), base({ account: null })],

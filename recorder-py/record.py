@@ -119,13 +119,35 @@ def frames_file(path):
         yield meta.sec + meta.usec / 1e6, data
 
 
+# Descrições das placas ligadas (com algum endereço), da última listagem: o Diagnóstico do app procura
+# VPNs nelas. Antes o app rodava cinco `reg query` escondidos para saber o mesmo.
+ADAPTERS_UP = []
+
+
 def interfaces():
+    global ADAPTERS_UP
     out = []
+    up = []
     for i in get_windows_if_list():
-        ips = [a for a in i.get("ips", []) if "." in a and not a.startswith(("127.", "169.254."))]
+        every = [a for a in i.get("ips", []) if not a.startswith(("127.", "169.254.", "fe80", "::1"))]
+        if every:
+            up.append(i.get("description") or i["name"])
+        ips = [a for a in every if "." in a]
         if ips:
             out.append((i["name"], i["description"], ips))
+    ADAPTERS_UP = up
     return out
+
+
+_adapters_sent = None
+
+
+def report_adapters():
+    """Modo do app: as placas ligadas, uma linha quando mudam."""
+    global _adapters_sent
+    if ADAPTERS_UP != _adapters_sent:
+        _adapters_sent = list(ADAPTERS_UP)
+        status("adapters", list=_adapters_sent)
 
 
 def detect_interface(candidates, seconds=8, quiet=False):
@@ -211,6 +233,7 @@ def run_stdout(args, candidates):
     # O app fecha a entrada padrão ao sair: encerra junto, sem deixar processo órfão.
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
     while True:
+        report_adapters()
         iface = args.iface
         since = time.time()
         while not iface:
@@ -220,6 +243,7 @@ def run_stdout(args, candidates):
                 status("noTraffic")
                 time.sleep(search_pause(time.time() - since))
                 candidates = interfaces()
+                report_adapters()
         status("capturing", iface=iface)
         last = time.time()
         # O jogo manda pacotes o tempo todo enquanto está conectado. Silêncio longo: o jogo fechou, a

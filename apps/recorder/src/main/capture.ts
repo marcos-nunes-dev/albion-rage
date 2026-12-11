@@ -1,7 +1,8 @@
 // Runs the capture helper (pcap stream on stdout, status lines on stderr) and restarts it if it dies:
 // after 5 s, then twice as long each time it dies again without capturing, up to 5 min. Without Npcap
-// (exit code 2) it waits for the checkup to see Npcap installed (retry), or tries again every 10 min.
-// Helper resolution: ANG_CAPTURE_CMD (dev override) > bundled bin/ang-capture/ang-capture.exe (installer,
+// (exit code 2) it waits for the checkup to see Npcap installed (retry), or looks every 10 min for
+// Npcap's library on disk and only then starts the helper again (it started it 144 times a day).
+// Helper resolution: ANG_CAPTURE_CMD (development builds only) > bundled bin/ang-capture/ang-capture.exe (installer,
 // built from recorder-py with build-helper.ps1: a folder, not a one-file exe, see there) > `python recorder-py/record.py --stdout` (development).
 
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
@@ -14,6 +15,12 @@ export interface HelperEvents {
   onState(state: HelperState, detail: { iface?: string; error?: string }): void
 }
 
+/** Npcap's library where its installer puts it (no sc, no registry: a file on disk). */
+export function npcapInstalled(env: Record<string, string | undefined> = process.env): boolean {
+  if (process.platform !== 'win32') return false
+  return existsSync(join(env.SystemRoot ?? env.windir ?? 'C:\\Windows', 'System32', 'Npcap', 'wpcap.dll'))
+}
+
 const RESTART_MS = 5000
 const RESTART_MAX_MS = 5 * 60_000
 /** Without Npcap, the helper is tried again this rarely (the checkup retries at once when it sees Npcap). */
@@ -21,8 +28,12 @@ const NPCAP_RECHECK_MS = 10 * 60_000
 /** The helper's exit code when Npcap is missing or not allowed (record.py). */
 export const NO_NPCAP_EXIT = 2
 
-export function helperCommand(resourcesDir: string, repoRoot: string): { command: string; args: string[] } {
-  const override = process.env.ANG_CAPTURE_CMD
+/**
+ * The capture helper to run. ANG_CAPTURE_CMD is read only by a development build (`dev`): in the installed
+ * app an environment variable must never choose which program runs with capture rights.
+ */
+export function helperCommand(resourcesDir: string, repoRoot: string, dev = false): { command: string; args: string[] } {
+  const override = dev ? process.env.ANG_CAPTURE_CMD : undefined
   if (override) {
     const [command = '', ...args] = override.split(' ')
     return { command, args }
@@ -40,11 +51,20 @@ export class CaptureHelper {
   private failures = 0
   /** Stopped for want of Npcap: started again only by retry(). */
   private waitingNpcap = false
+  /** The network adapters that are up, by description, as the helper last listed them (the checkup's VPN step). */
+  adapters: string[] = []
 
   constructor(
     private readonly cmd: { command: string; args: string[] },
     private readonly events: HelperEvents,
+    /** Npcap's library is on disk (npcapInstalled; a test passes its own). */
+    private readonly npcapPresent: () => boolean = npcapInstalled,
   ) {}
+
+  /** The helper gave up for want of a usable Npcap (missing, stopped, or for administrators only). */
+  get npcapUnusable(): boolean {
+    return this.waitingNpcap
+  }
 
   start(): void {
     this.stopped = false
@@ -74,13 +94,18 @@ export class CaptureHelper {
       if (code === NO_NPCAP_EXIT) {
         this.waitingNpcap = true
         this.fail('Npcap não encontrado ou sem permissão.')
-        this.timer = setTimeout(() => this.retry(), NPCAP_RECHECK_MS)
+        this.recheckLater()
         return
       }
       this.events.onState('error', { error: `A captura parou (código ${code}). Reiniciando…` })
       this.timer = setTimeout(() => this.start(), Math.min(RESTART_MS * 2 ** this.failures, RESTART_MAX_MS))
       this.failures++
     })
+  }
+
+  /** Every NPCAP_RECHECK_MS: the helper starts again only once Npcap's library is on disk. */
+  private recheckLater(): void {
+    this.timer = setTimeout(() => (this.npcapPresent() ? this.retry() : this.recheckLater()), NPCAP_RECHECK_MS)
   }
 
   /** Starts the helper again if it stopped for want of Npcap (the checkup found Npcap installed). */
@@ -105,7 +130,11 @@ export class CaptureHelper {
   private onLine(line: string): void {
     if (!line.startsWith('ANG ')) return
     try {
-      const status = JSON.parse(line.slice(4)) as { event: string; iface?: string; error?: string }
+      const status = JSON.parse(line.slice(4)) as { event: string; iface?: string; error?: string; list?: unknown }
+      if (status.event === 'adapters') {
+        this.adapters = Array.isArray(status.list) ? status.list.filter((x): x is string => typeof x === 'string').slice(0, 64) : []
+        return
+      }
       if (status.event === 'searching' || status.event === 'noTraffic') this.events.onState('searching', {})
       else if (status.event === 'capturing') {
         this.failures = 0

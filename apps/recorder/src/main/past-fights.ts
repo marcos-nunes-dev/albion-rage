@@ -5,8 +5,14 @@
 //
 // The same rule as the site's (public-battle.ts: 4+ fighters on EACH side, 2+ deaths): a gank, a lone
 // death in the open world or a mist duel is not listed. The server still decides what becomes public.
+//
+// A search never holds the app: each file's digest (digest.ts) is read once, streamed (in a worker thread
+// in the app), and kept by size and date, in memory and on disk (the next start reads no recording
+// again); the map being recorded comes from the recorder's memory, never saved nor read for a search.
 
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
@@ -14,7 +20,10 @@ import { parseSegment, type RecordingSegment } from '@ang/albion'
 import { MIN_DEATHS, MIN_FIGHTERS_PER_SIDE } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { PastFight } from '../shared/api'
-import { type PendingUpload, readPending } from './uploads'
+import { allied, DigestBuilder, type Player, type Point, readDigests, type SegmentDigest } from './digest'
+import { type PendingUpload, readPending, writeAtomic } from './uploads'
+
+export type { SegmentDigest } from './digest'
 
 const gunzipAsync = promisify(gunzip)
 
@@ -32,71 +41,11 @@ export interface FoundFight extends PastFight {
   deaths: number
 }
 
-type Player = { name: string; guild: string; alliance: string }
-
-/** A hit between two players of sides that are not allied, or a player's death. */
-interface Point {
-  t: number
-  /** The pair's last hit in the same second (a hit point stands for all of them). */
-  until?: number
-  names: string[]
-  hit?: true
-  death?: { victim: string; killer: string; victimGuild: string; killerGuild: string }
-}
-
-/**
- * What finding fights needs of one segment, small enough to keep per file between scans (a scan reads
- * only the files that changed: the map being recorded). Who each object is comes from the segment
- * itself: object ids are given per map instance.
- */
-export interface SegmentDigest {
-  start: number
-  end: number
-  cluster: string | null
-  recorder: string | null
-  /** Each player seen (join, character): the last of the segment per name. */
-  players: Player[]
-  /** In time order; one point per pair of players and second for the hits (`until`: its last). */
-  points: Point[]
-}
-
+/** A whole segment's digest (digest.ts). */
 export function digest(seg: RecordingSegment): SegmentDigest {
-  const byId = new Map<number, Player>()
-  const players = new Map<string, Player>()
-  const points: Point[] = []
-  /** Each pair's point for the second of its last hit. */
-  const lastHit = new Map<string, Point>()
-  for (const e of seg.events) {
-    if (e.type === 'join' || e.type === 'character') {
-      const p = { name: e.name, guild: e.guild, alliance: e.alliance }
-      byId.set(e.objectId, p)
-      players.delete(e.name)
-      players.set(e.name, p)
-    } else if (e.type === 'health' && e.change < 0) {
-      const a = byId.get(e.causer)
-      const b = byId.get(e.target)
-      if (!a || !b || a.name === b.name || allied(a, b)) continue
-      const pair = `${a.name}\n${b.name}`
-      const same = lastHit.get(pair)
-      if (same && Math.floor(same.t / 1000) === Math.floor(e.ts / 1000)) {
-        same.until = e.ts
-        continue
-      }
-      const point: Point = { t: e.ts, names: [a.name, b.name], hit: true }
-      lastHit.set(pair, point)
-      points.push(point)
-    } else if (e.type === 'death' && e.victimName) {
-      const names = [e.victimName, ...(e.killerName ? [e.killerName] : [])]
-      points.push({
-        t: e.ts,
-        names,
-        death: { victim: e.victimName, killer: e.killerName, victimGuild: e.victimGuild, killerGuild: e.killerGuild },
-      })
-    }
-  }
-  points.sort((a, b) => a.t - b.t)
-  const m = seg.meta
-  return { start: m.start, end: m.end, cluster: m.cluster, recorder: m.recorder?.name ?? null, players: [...players.values()], points }
+  const b = new DigestBuilder()
+  for (const e of seg.events) b.add(e)
+  return b.result(seg.meta)
 }
 
 /** The fights in one run's segments (in time order). */
@@ -128,7 +77,21 @@ export function fightsIn(
   const ours = (p: Player | undefined) => !!p && !!me && (p.name === me.name || allied(p, me))
 
   // a fight never crosses maps: a zone change starts a new group even when the fighting goes on
-  const segOf = (t: number) => segments.find((s) => t >= s.start && t <= s.end) ?? segments[0]
+  const indexOf = (t: number) =>
+    Math.max(
+      0,
+      segments.findIndex((s) => t >= s.start && t <= s.end),
+    )
+  const segOf = (t: number) => segments[indexOf(t)]
+  // a map recorded in pieces (digest.piece) is one map: its first piece's start, its last piece's end
+  const mapStart = (i: number) => {
+    while (i > 0 && segments[i]?.piece) i--
+    return segments[i]?.start ?? 0
+  }
+  const mapEnd = (i: number) => {
+    while (segments[i + 1]?.piece) i++
+    return segments[i]?.end ?? Number.POSITIVE_INFINITY
+  }
   const groups: { points: Point[]; last: number }[] = []
   for (const p of points) {
     const g = groups.at(-1)
@@ -148,10 +111,11 @@ export function fightsIn(
     const theirs = fighters.size - mine
     const sidesOk = me ? mine >= MIN_FIGHTERS_PER_SIDE && theirs >= MIN_FIGHTERS_PER_SIDE : fighters.size >= 2 * MIN_FIGHTERS_PER_SIDE
     if (!sidesOk || deaths.length < MIN_DEATHS) continue
-    // the margin stays inside the fight's own map (its segment)
-    const seg = segOf((g[0] as Point).t)
-    const from = Math.max(seg?.start ?? 0, (g[0] as Point).t - MARGIN_MS)
-    const to = Math.min(seg?.end ?? Number.POSITIVE_INFINITY, last + MARGIN_MS)
+    // the margins stay inside the fight's own map (all its pieces)
+    const first = (g[0] as Point).t
+    const seg = segOf(first)
+    const from = Math.max(mapStart(indexOf(first)), first - MARGIN_MS)
+    const to = Math.min(mapEnd(indexOf(last)), last + MARGIN_MS)
     const players = [...names]
       .map((name) => {
         const p = byName.get(name)
@@ -188,59 +152,142 @@ export function fightsIn(
   return out
 }
 
-/** Same alliance (when both have one) or same guild (when both have one): never hurt each other. */
-function allied(a: Player, b: Player): boolean {
-  if (a.alliance && b.alliance) return a.alliance === b.alliance
-  return !!a.guild && a.guild === b.guild
-}
-
 /** A run's whole segments: `<who>-<stamp>.<n>-<cluster>.ndjson.gz`, never the session parts. */
 const RUN_FILE = /^(.+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.(\d+)-[\w-]+\.ndjson\.gz$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** A file's digest the scan need not read: the recorder's own (its maps, the one being recorded unsaved). */
+export interface KnownDigest {
+  /** Its version: the file's size and date once written, the events so far for the map being recorded. */
+  key: string
+  digest: SegmentDigest
+}
+
+export interface ScanOptions {
+  /** Digests the recorder has, by file (the map being recorded may have no file yet). */
+  known?: Map<string, KnownDigest>
+  /** Reads files' digests (a worker thread in the app); default: here, one file at a time. */
+  read?: (files: string[]) => Promise<(SegmentDigest | null)[]>
+}
+
+/** A file's version: its size and date (null: gone). */
+const statKey = (file: string): string | null => {
+  try {
+    const st = statSync(file)
+    return `${st.size}:${st.mtimeMs}`
+  } catch {
+    return null
+  }
+}
+
+export { statKey as fileVersion }
 
 /**
  * The fights in this PC's recordings of the last PAST_DAYS days, newest first. A file is read once
  * (`cache` keeps its digest by size and date): a later scan reads only what changed.
  */
-export async function scanPastFights(baseDir: string, gd: GameData, cache = SCAN_CACHE, now = Date.now()): Promise<FoundFight[]> {
-  if (!existsSync(baseDir)) return []
-  const out: FoundFight[] = []
-  const seen = new Set<string>()
-  for (const day of readdirSync(baseDir).sort().reverse()) {
-    const folder = join(baseDir, day)
-    if (!statSync(folder).isDirectory() || Date.parse(day) < now - (PAST_DAYS + 1) * 86_400_000) continue
-    const runs = new Map<string, string[]>()
-    for (const f of readdirSync(folder)) {
+export async function scanPastFights(
+  baseDir: string,
+  gd: GameData,
+  cache = SCAN_CACHE,
+  now = Date.now(),
+  o: ScanOptions = {},
+): Promise<FoundFight[]> {
+  const known = o.known ?? new Map<string, KnownDigest>()
+  // the day folders, and the folder of a map not written yet
+  const folders = new Set<string>()
+  if (existsSync(baseDir)) for (const day of readdirSync(baseDir)) if (DAY.test(day)) folders.add(join(baseDir, day))
+  for (const file of known.keys()) folders.add(join(file, '..'))
+  type Run = { folder: string; run: string; files: string[]; keys: (string | null)[] }
+  const runs: Run[] = []
+  const parts = new Map<string, PendingUpload[]>()
+  for (const folder of [...folders].sort().reverse()) {
+    const day = folder.slice(-10)
+    if (!DAY.test(day) || Date.parse(day) < now - (PAST_DAYS + 1) * 86_400_000) continue
+    const names = new Set(existsSync(folder) && statSync(folder).isDirectory() ? readdirSync(folder) : [])
+    for (const file of known.keys()) if (join(file, '..') === folder) names.add(file.slice(folder.length + 1))
+    const byRun = new Map<string, string[]>()
+    for (const f of names) {
       const m = RUN_FILE.exec(f)
       if (!m || f.includes('.sessao-')) continue
-      runs.set(m[1] as string, [...(runs.get(m[1] as string) ?? []), f])
+      byRun.set(m[1] as string, [...(byRun.get(m[1] as string) ?? []), f])
     }
     // the parts queued from this folder (any run): sent, waiting for their upload, or refused
-    const parts = readdirSync(folder)
-      .filter((f) => f.endsWith('.upload.json'))
-      .map((f) => readPending(join(folder, f.slice(0, -'.upload.json'.length))))
-      .filter((p) => p != null)
-    for (const [run, names] of runs) {
-      const ordered = names.sort((a, b) => Number(RUN_FILE.exec(a)?.[2]) - Number(RUN_FILE.exec(b)?.[2]))
-      const files = ordered.map((n) => join(folder, n))
-      for (const f of files) seen.add(f)
-      seen.add(folder + run)
-      const fights = await fightsOfRun(folder + run, files, gd, cache)
-      const starts = new Set(fights.map((f) => f.from))
-      const ofRun = parts.filter((p) => p.fileName.startsWith(run))
-      for (const f of fights) {
-        if (f.to < now - PAST_DAYS * 86_400_000) continue
-        out.push({ ...f, folder, ...fightState(ofRun.filter((p) => partOf(p, f, starts))), clusterName: gd.clusterName(f.cluster) })
-      }
+    parts.set(
+      folder,
+      [...names]
+        .filter((f) => f.endsWith('.upload.json'))
+        .map((f) => readPending(join(folder, f.slice(0, -'.upload.json'.length))))
+        .filter((p) => p != null),
+    )
+    for (const [run, list] of byRun) {
+      const files = list.sort((a, b) => Number(RUN_FILE.exec(a)?.[2]) - Number(RUN_FILE.exec(b)?.[2])).map((n) => join(folder, n))
+      runs.push({ folder, run, files, keys: files.map((f) => known.get(f)?.key ?? statKey(f)) })
+    }
+  }
+
+  // every file not known yet, read in one go (off the app's thread when `read` says so)
+  for (const [file, k] of known) setDigest(cache, file, k.key, k.digest)
+  const missing: { file: string; key: string }[] = []
+  for (const r of runs)
+    r.files.forEach((file, i) => {
+      const key = r.keys[i]
+      if (key != null && cache.files.get(file)?.key !== key) missing.push({ file, key })
+    })
+  if (missing.length) {
+    const digests = await (o.read ?? readDigests)(missing.map((m) => m.file))
+    for (const [i, m] of missing.entries()) setDigest(cache, m.file, m.key, digests[i] ?? null)
+  }
+
+  const out: FoundFight[] = []
+  const seen = new Set<string>()
+  for (const { folder, run, files, keys } of runs) {
+    for (const f of files) seen.add(f)
+    const id = folder + run
+    seen.add(id)
+    const runKey = keys.join('|')
+    let fights = cache.runs.get(id)?.key === runKey ? cache.runs.get(id)?.fights : undefined
+    if (!fights) {
+      // an unreadable file (the opening, a day long outside any map) is left out of both lists, or every
+      // fight after it pointed at the file before its own and sent nothing (2026-12-05)
+      const read = files.filter((f, i) => keys[i] != null && cache.files.get(f)?.digest)
+      fights = read.length
+        ? fightsIn(
+            read.map((f) => cache.files.get(f)?.digest as SegmentDigest),
+            read,
+          )
+        : []
+      cache.runs.set(id, { key: runKey, fights })
+    }
+    const starts = new Set(fights.map((f) => f.from))
+    const ofRun = (parts.get(folder) ?? []).filter((p) => p.fileName.startsWith(run))
+    for (const f of fights) {
+      if (f.to < now - PAST_DAYS * 86_400_000) continue
+      out.push({ ...f, folder, ...fightState(ofRun.filter((p) => partOf(p, f, starts))), clusterName: gd.clusterName(f.cluster) })
     }
   }
   // files gone from the disk (cleaned, cleared) or past the days looked at leave the cache
-  for (const file of cache.files.keys()) if (!seen.has(file)) cache.files.delete(file)
+  for (const file of cache.files.keys())
+    if (!seen.has(file)) {
+      cache.files.delete(file)
+      cache.gone.add(file)
+    }
   for (const run of cache.runs.keys()) if (!seen.has(run)) cache.runs.delete(run)
   return out.sort((a, b) => b.from - a.from)
 }
 
-/** The window start a part was cut for (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`). */
-const PART_WINDOW = /\.sessao-[0-9a-f]{8}-(\d+)\.p\d+\.ndjson\.gz$/
+export function setDigest(cache: ScanCache, file: string, key: string, digest: SegmentDigest | null): void {
+  if (cache.files.get(file)?.key === key) return
+  cache.files.set(file, { key, digest })
+  cache.gone.delete(file)
+  cache.fresh.add(file)
+}
+
+/**
+ * The window start a part was cut for (writeSessionParts: `<base>.sessao-<id8>-<from>.p<k>.ndjson.gz`).
+ * A fight's start may be fractional (its margin cut from an estimated time: `…-1796697953277.778.p0`).
+ */
+const PART_WINDOW = /\.sessao-[0-9a-f]{8}-(\d+(?:\.\d+)?)\.p\d+\.ndjson\.gz$/
 
 /**
  * Whether a queued part belongs to a fight: a fight sent from the app is cut from its own window (the
@@ -269,53 +316,66 @@ export function fightState(parts: PendingUpload[]): Pick<PastFight, 'state' | 's
 }
 
 /**
- * Each recording's digest, by file, with its size and date: only a file that changed (the map being
- * recorded) is read again, never the whole run (the cache had whole runs, read again whole whenever their
- * last map grew: 3 s of CPU per scan on a day of play). And each run's fights, while none of its files
- * changed.
+ * Each recording's digest, by file, with its version (size and date, or the recorder's own): only a file
+ * that changed is read again. And each run's fights, while none of its files changed. `fresh` and `gone`:
+ * what the disk copy (saveScanCache) has yet to learn.
  */
 export interface ScanCache {
   files: Map<string, { key: string; digest: SegmentDigest | null }>
   runs: Map<string, { key: string; fights: ReturnType<typeof fightsIn> }>
+  fresh: Set<string>
+  gone: Set<string>
 }
 
-export const newScanCache = (): ScanCache => ({ files: new Map(), runs: new Map() })
+export const newScanCache = (): ScanCache => ({ files: new Map(), runs: new Map(), fresh: new Set(), gone: new Set() })
 
 const SCAN_CACHE = newScanCache()
 
-async function fightsOfRun(run: string, files: string[], gd: GameData, cache: ScanCache): Promise<ReturnType<typeof fightsIn>> {
-  const keys = files.map((file) => {
-    try {
-      const st = statSync(file)
-      return `${st.size}:${st.mtimeMs}`
-    } catch {
-      return null
-    }
-  })
-  const runKey = keys.join('|')
-  const known = cache.runs.get(run)
-  if (known?.key === runKey) return known.fights
-  const digests: SegmentDigest[] = []
-  const read: string[] = []
-  for (const [i, file] of files.entries()) {
-    const key = keys[i]
-    if (key == null) continue
-    let hit = cache.files.get(file)
-    if (hit?.key !== key) {
-      // one file at a time: the scan's memory is one recording's, not the run's
-      const segment = await readSegmentFile(file, gd)
-      hit = { key, digest: segment ? digest(segment) : null }
-      cache.files.set(file, hit)
-    }
-    // an unreadable file (the opening, a day long outside any map) is left out of both lists, or every
-    // fight after it pointed at the file before its own and sent nothing (2026-12-05)
-    if (!hit.digest) continue
-    digests.push(hit.digest)
-    read.push(file)
+/** The disk copy's format: a new one starts empty (every file read once again). */
+const CACHE_VERSION = 1
+/** One small file per recording (its digest): a new recording never rewrites the others. */
+const cacheEntry = (dir: string, file: string) => join(dir, `${createHash('sha1').update(file).digest('hex').slice(0, 20)}.json`)
+
+/** The digests kept on disk (the app's data folder) into `cache`; files of the recordings only. */
+export async function loadScanCache(dir: string, cache: ScanCache): Promise<void> {
+  let names: string[]
+  try {
+    names = (await readdir(dir)).filter((n) => n.endsWith('.json'))
+  } catch {
+    return
   }
-  const fights = digests.length ? fightsIn(digests, read) : []
-  cache.runs.set(run, { key: runKey, fights })
-  return fights
+  for (const name of names) {
+    try {
+      const e = JSON.parse(await readFile(join(dir, name), 'utf8')) as {
+        v: number
+        file: string
+        key: string
+        digest: SegmentDigest | null
+      }
+      if (e.v !== CACHE_VERSION || typeof e.file !== 'string' || typeof e.key !== 'string') throw new Error('old')
+      if (!cache.files.has(e.file)) cache.files.set(e.file, { key: e.key, digest: e.digest })
+    } catch {
+      await unlink(join(dir, name)).catch(() => {})
+    }
+  }
+}
+
+/** Writes what the cache learned since the last call (new digests, files gone); the map being recorded never. */
+export async function saveScanCache(dir: string, cache: ScanCache, isLive: (key: string) => boolean): Promise<void> {
+  if (!cache.fresh.size && !cache.gone.size) return
+  await mkdir(dir, { recursive: true })
+  for (const file of cache.fresh) {
+    const e = cache.files.get(file)
+    if (!e || isLive(e.key)) continue
+    try {
+      writeAtomic(cacheEntry(dir, file), JSON.stringify({ v: CACHE_VERSION, file, key: e.key, digest: e.digest }))
+    } catch {
+      // the cache is only a shortcut: read again next time
+    }
+  }
+  for (const file of cache.gone) await unlink(cacheEntry(dir, file)).catch(() => {})
+  cache.fresh.clear()
+  cache.gone.clear()
 }
 
 /** One whole segment file of this PC, or null when it cannot be read. */

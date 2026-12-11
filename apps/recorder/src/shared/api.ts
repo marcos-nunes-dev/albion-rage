@@ -15,7 +15,7 @@ export const FIGHT_OVER_MS = 60_000
 export interface AppSettings {
   /** Recordings older than this many days are cleaned (retention.ts); 0 = never. */
   keepDays: number
-  /** Where the recordings go; null = Documents\Albion Rage. Takes effect on the next start. */
+  /** Where the recordings go; null = the default (%LOCALAPPDATA%\Albion Rage\gravacoes, Documents\Albion Rage for older installs). Takes effect on the next start. */
   recordingsDir: string | null
   /** The app's language; null = the system's (Portuguese for a Portuguese Windows, else English). */
   lang: 'pt' | 'en' | null
@@ -49,6 +49,8 @@ export interface CaptureInfo {
   /** The zone's name ("Frostseep Crevasse"), when the game data knows it. */
   clusterName: string | null
   savedSegments: number
+  /** Why the capture journal is not being written (disk full, drive gone: tried again every 10 min), null when fine. */
+  journalError: string | null
   /** Last hit between players seen (ms), null before any. */
   lastCombatAt: number | null
 }
@@ -69,7 +71,13 @@ export interface AppState {
   /** The "opens with Windows" notice was dismissed (shown once, on the first runs). */
   loginNoticeSeen: boolean
   /** The recordings folder in use, and the default one (settings.recordingsDir applies on the next start). */
-  storage: { dir: string; defaultDir: string; unavailable: string | null }
+  storage: {
+    dir: string
+    defaultDir: string
+    unavailable: string | null
+    /** The folder chosen (or in use) is inside OneDrive: Configs warns. */
+    oneDrive: boolean
+  }
   /** The language the app speaks: the setting, else the system's. */
   lang: 'pt' | 'en'
 }

@@ -11,13 +11,15 @@ import { fetchVersion } from '@ang/server'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import type { SendPastFightRequest } from '../shared/api'
 import { setLang, sizeText, t } from '../shared/i18n'
-import { helperCommand } from './capture'
+import { helperCommand, npcapInstalled } from './capture'
 import { installNpcap, probe } from './checkup'
 import { loadAutoComp } from './comps'
 import { AppController } from './controller'
+import { readDigests } from './digest'
 import { AppOps } from './ops'
+import { readInWorker } from './scan-worker'
 import { ServerLink } from './server'
-import { SettingsFile } from './settings'
+import { inOneDrive, SettingsFile } from './settings'
 import { type Installer, Updates, updaterCacheDir } from './updates'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -25,10 +27,14 @@ const repoRoot = join(here, '..', '..', '..')
 const resources = app.isPackaged ? process.resourcesPath : join(here, '..', 'resources')
 const APP_VERSION = app.getVersion()
 
+/** The game data: the installer's; ANG_GAME_DATA and the repo's only in a development build. */
 function gameDataDir(): string {
-  const candidates = [process.env.ANG_GAME_DATA, join(resources, 'game-data'), join(repoRoot, 'packages', 'game-data', 'generated')].filter(
-    (d): d is string => !!d,
-  )
+  const dev = !app.isPackaged
+  const candidates = [
+    dev ? process.env.ANG_GAME_DATA : undefined,
+    join(resources, 'game-data'),
+    dev ? join(repoRoot, 'packages', 'game-data', 'generated') : undefined,
+  ].filter((d): d is string => !!d)
   return candidates.find((d) => existsSync(join(d, 'meta.json'))) ?? MINI_FIXTURE_DIR
 }
 
@@ -195,7 +201,6 @@ app.whenReady().then(async () => {
   const link = server ? new ServerLink({ ...server, store: settings.store, openExternal: (url) => openSafe(url) }) : null
   // the app's own state to the server: its start and its failures (ops.ts)
   const ops = new AppOps(() => link?.db ?? null, APP_VERSION)
-  ops.started(gd.version)
   process.on('uncaughtException', (error) => ops.failed('crash', error))
   process.on('unhandledRejection', (error) => ops.failed('crash', error, { rejection: true }))
   let controller: AppController
@@ -203,6 +208,8 @@ app.whenReady().then(async () => {
   const startNow = () => {
     if (started) return
     started = true
+    // the network waits for the start too (45 s after a login to Windows): the start row, the login
+    ops.started(gd.version)
     controller.start()
   }
   let installing = false
@@ -223,8 +230,13 @@ app.whenReady().then(async () => {
       if (trayShowsUpdate !== (updates.info.state.kind !== 'current')) buildTray()
     },
   })
-  // the player's folder (Configs) when it is still writable (a removed USB drive falls back)
-  const defaultRecordingsDir = join(app.getPath('documents'), BRAND.name)
+  // The default folder: %LOCALAPPDATA%\Albion Rage\gravacoes for a new install (Documents is often synced
+  // by OneDrive, which uploads every recording, and watched by anti-ransomware tools); a player who already
+  // records in Documents\Albion Rage stays there (nothing is moved). The player's folder (Configs) when
+  // it is still writable (a removed USB drive falls back).
+  const legacyDir = join(app.getPath('documents'), BRAND.name)
+  const defaultRecordingsDir =
+    process.env.LOCALAPPDATA && !existsSync(legacyDir) ? join(process.env.LOCALAPPDATA, BRAND.name, 'gravacoes') : legacyDir
   const chosenDir = settings.settings.recordingsDir
   const devDir = !app.isPackaged ? process.env.ANG_RECORDINGS_DIR : undefined
   const chosenOk = !!chosenDir && writableDir(chosenDir)
@@ -235,7 +247,7 @@ app.whenReady().then(async () => {
     recordingsDir,
     defaultRecordingsDir,
     unavailableDir: !devDir && chosenDir && !chosenOk ? chosenDir : null,
-    helper: helperCommand(resources, repoRoot),
+    helper: helperCommand(resources, repoRoot, !app.isPackaged),
     appVersion: APP_VERSION,
     comp,
     link,
@@ -245,6 +257,10 @@ app.whenReady().then(async () => {
     // getLocale() would say en-US on a pt-PT Windows
     systemLang: langOfLocale(app.getPreferredSystemLanguages()[0] ?? app.getLocale()),
     updaterCacheDir: app.isPackaged && process.platform === 'win32' ? updaterCacheDir(process.env.LOCALAPPDATA, resources) : null,
+    scanCacheDir: join(app.getPath('userData'), 'fights-cache'),
+    // the recordings not digested yet are read in a worker thread; if it cannot start, here
+    readDigests: (files) => readInWorker(join(here, 'scan-worker.mjs'), files).catch(() => readDigests(files)),
+    oneDrive: (dir) => inOneDrive(dir, process.env),
   })
   applyOpenAtLogin(settings.settings.openAtLogin)
   // the main process speaks the app's language too (tray, dialogs, errors shown in the window)
@@ -300,6 +316,11 @@ app.whenReady().then(async () => {
     window.on('hide', visible)
     window.on('minimize', visible)
     window.on('restore', visible)
+    // back on screen: the state it missed, once
+    const resend = () => window?.webContents.send('state', controller.state())
+    window.on('show', resend)
+    window.on('restore', resend)
+    window.on('session-end', () => controller.saveAll())
     controller.setWindowVisible(true)
   }
 
@@ -339,10 +360,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('signOut', () => controller.signOut())
   ipcMain.handle('installUpdate', () => controller.installUpdate())
   ipcMain.handle('checkup', async () => {
-    const p = await probe()
-    // Npcap installed since the capture gave up on it: it starts now, no restart of the app
-    if (p.npcap.installed && p.npcap.running) controller.retryCapture()
-    return p
+    const helper = controller.helperView()
+    // Npcap installed since the capture gave up on it: it starts now, no restart of the app (the probe
+    // says "installed, not usable" until the helper tries it)
+    if (helper.npcapUnusable && npcapInstalled()) controller.retryCapture()
+    return probe(helper)
   })
   ipcMain.handle('installNpcap', () => installNpcap({ openExternal: (url) => openSafe(url) }))
   ipcMain.handle('setCheckupSeen', () => controller.setCheckupSeen())
@@ -404,9 +426,19 @@ app.whenReady().then(async () => {
     app.relaunch()
     app.quit()
   })
-  controller.onState((state) => window?.webContents.send('state', state))
+  // the window gets the state only while it is on screen: minimized or hidden it renders nothing
+  // (it got one every 5 s, for hours), and once when it comes back
+  const onScreen = () => !!window && window.isVisible() && !window.isMinimized()
+  controller.onState((state) => {
+    if (onScreen()) window?.webContents.send('state', state)
+  })
 
-  // Save the recording before leaving (tray "Sair", system shutdown…).
+  // Windows ending the session (shut down, restart, log off): the window, when open, is told; and macOS
+  // and Linux tell powerMonitor. In the tray Windows tells nothing: the saves when a fight ends and when
+  // the game goes quiet (controller.ts) are what keep the last fight then.
+  powerMonitor.on('shutdown', () => controller.saveAll())
+
+  // Save the recording before leaving (tray "Sair", the updater; a Windows shutdown never gets here).
   let stopping = false
   app.on('before-quit', (e) => {
     // The updater already saved everything and is quitting to run the installer.

@@ -45,6 +45,12 @@ export interface SegmentMeta {
   cluster: string | null
   start: number
   end: number
+  /**
+   * A piece of a long map (SegmentBuilderOptions.piece) after its first: where its own events begin. The
+   * events before are the state carried from the piece before (who each object is, the map, the recorder),
+   * with their own times, so the analysis merges the pieces of a map like it merges overlapping recordings.
+   */
+  pieceStart?: number
   clock: ClockEstimate
   stats: SegmentStats
 }
@@ -78,6 +84,12 @@ interface Draft {
   events: AlbionEvent[]
   raw: RawMessage[]
   anomalies: Record<string, number>
+  /** Events carried from the piece before (the first `context` of `events`), 0 for a map's first piece. */
+  context: number
+  /** The time of its first own event (null until one). */
+  openedAt: number | null
+  /** A later piece of a map: where its own events begin (SegmentMeta.pieceStart). */
+  pieceStart: number | null
 }
 
 export interface SegmentBuilderOptions {
@@ -87,6 +99,60 @@ export interface SegmentBuilderOptions {
    * pcap) holds every byte anyway.
    */
   keepRaw?: boolean
+  /**
+   * Closes a long map in pieces, the next one carrying the state the map had (stateContext): the map
+   * being recorded never grows without end (hours of ZvZ, a day AFK in a city), every piece is written
+   * once closed, and a file never spans more than a recording may (MAX_SEGMENT_MS). Off by default.
+   */
+  piece?: { ms: number; events: number }
+  /** Every event that goes into the map being recorded, the state a new piece starts with included. */
+  onEvent?(event: AlbionEvent): void
+  /**
+   * The map being recorded ended; `kept`: it had events (drain hands it out). `pieceStart`: the next is a
+   * later piece of the same map, its own events starting then (null: a new map).
+   */
+  onMapEnd?(kept: boolean, pieceStart: number | null): void
+}
+
+/** Events that set state the rest of a map relies on (who an object is, what it wears…). */
+export const STATE_TYPES: ReadonlySet<string> = new Set(['join', 'cluster', 'gameServer', 'party', 'character', 'equipment', 'mounted'])
+
+/**
+ * The latest state from the events before `before` (in time order): the recorder's own join, the map, and
+ * who each object still in view is, its gear and mount. A stretch cut from inside a map (a piece, a sent
+ * fight's part) starts with it, so the analysis can name the players and find the recorder itself.
+ */
+export function stateContext(events: AlbionEvent[], before = Number.POSITIVE_INFINITY): AlbionEvent[] {
+  const general = new Map<string, AlbionEvent>()
+  const byObject = new Map<number, Map<string, AlbionEvent>>()
+  for (const e of events) {
+    if (e.ts >= before) continue
+    const objectId = (e as { objectId?: number }).objectId
+    if (e.type === 'leave' && objectId != null) {
+      byObject.delete(objectId)
+      continue
+    }
+    if (!STATE_TYPES.has(e.type)) continue
+    if (e.type === 'join' || objectId == null) general.set(e.type, e)
+    else {
+      const own = byObject.get(objectId) ?? new Map<string, AlbionEvent>()
+      own.set(e.type, e)
+      byObject.set(objectId, own)
+    }
+  }
+  const out = [...general.values()]
+  for (const own of byObject.values()) out.push(...own.values())
+  return out.sort((a, b) => a.ts - b.ts)
+}
+
+/** State carried into a piece is never older than this before the piece: a piece's file stays a recording's length. */
+const CONTEXT_MAX_AGE_MS = 5 * 3600_000
+
+/** An event moved to `floor` when it is older (its tick with it): a camp of hours carries its join forward. */
+function notBefore(e: AlbionEvent, floor: number): AlbionEvent {
+  if (e.ts >= floor) return e
+  const shift = floor - e.ts
+  return { ...e, ts: floor, ...(e.tick != null ? { tick: Math.round(e.tick + shift) } : {}) }
 }
 
 /**
@@ -108,9 +174,10 @@ export class SegmentBuilder {
   constructor(
     private readonly gd: GameData,
     private readonly appVersion: string,
-    options: SegmentBuilderOptions = {},
+    private readonly options: SegmentBuilderOptions = {},
   ) {
     this.keepRaw = options.keepRaw ?? true
+    if (options.piece && options.piece.ms > MAX_SEGMENT_MS - CONTEXT_MAX_AGE_MS) throw new Error('piece too long for its carried state')
   }
 
   add(message: DecodedMessage): void {
@@ -140,7 +207,7 @@ export class SegmentBuilder {
 
   /** Events of the map being recorded so far (a save skips a map that did not grow). */
   get currentEvents(): number {
-    return this.current.events.length
+    return this.current.events.length - this.current.context
   }
 
   private route(event: AlbionEvent): void {
@@ -165,14 +232,42 @@ export class SegmentBuilder {
       this.lastTick = event.tick
     }
     if (!keepPresence(this.lastPresence, event)) return
+    const piece = this.options.piece
+    const c = this.current
+    if (piece && c.openedAt != null && (event.ts - c.openedAt >= piece.ms || c.events.length - c.context >= piece.events))
+      this.nextPiece(event.ts)
+    this.push(event)
+  }
+
+  private push(event: AlbionEvent): void {
     this.current.events.push(event)
+    this.current.openedAt ??= event.ts
+    this.options.onEvent?.(event)
+  }
+
+  /** Ends the map being recorded, kept when it has events of its own. */
+  private endCurrent(pieceStart: number | null): void {
+    const kept = this.current.events.length > this.current.context
+    if (kept) this.done.push(this.current)
+    this.options.onMapEnd?.(kept, pieceStart)
   }
 
   private startNew(cluster: string | null): void {
-    if (this.current.events.length) this.done.push(this.current)
+    this.endCurrent(null)
     this.current = emptyDraft(this.server, cluster, this.recorder)
     this.lastTick = null
     this.lastPresence.clear()
+  }
+
+  /** Closes the piece being recorded; the next starts with the state the map has (same map: same clock). */
+  private nextPiece(at: number): void {
+    const old = this.current
+    const context = stateContext(old.events).map((e) => notBefore(e, at - CONTEXT_MAX_AGE_MS))
+    this.endCurrent(at)
+    this.current = { ...emptyDraft(old.server, old.cluster, old.recorder), pieceStart: at }
+    for (const e of context) this.push(e)
+    this.current.context = context.length
+    this.current.openedAt = null
   }
 
   /**
@@ -191,7 +286,7 @@ export class SegmentBuilder {
    * capture's counters. The current map stays open: the app calls this again on every save.
    */
   finish(counters: CaptureCounters): RecordingSegment[] {
-    const drafts = [...this.done, this.current].filter((d) => d.events.length > 0)
+    const drafts = [...this.done, this.current].filter((d) => d.events.length > d.context)
     return drafts.map((draft, i) => this.build(draft, i === drafts.length - 1 ? counters : null))
   }
 
@@ -212,6 +307,7 @@ export class SegmentBuilder {
         cluster: draft.cluster,
         start: (events[0] as AlbionEvent).ts,
         end: (events.at(-1) as AlbionEvent).ts,
+        ...(draft.pieceStart != null ? { pieceStart: draft.pieceStart } : {}),
         clock,
         stats: {
           messages: draft.messages,
@@ -231,7 +327,7 @@ export class SegmentBuilder {
 }
 
 function emptyDraft(server: string | null, cluster: string | null, recorder: Draft['recorder'] = null): Draft {
-  return { server, cluster, recorder, messages: 0, events: [], raw: [], anomalies: {} }
+  return { server, cluster, recorder, messages: 0, events: [], raw: [], anomalies: {}, context: 0, openedAt: null, pieceStart: null }
 }
 
 export function serializeSegment(segment: RecordingSegment): string {
@@ -313,7 +409,7 @@ export function lightSegment(segment: RecordingSegment): RecordingSegment {
 }
 
 /** A segment covers minutes of play: hours in one file is not a recording. */
-const MAX_SEGMENT_MS = 6 * 3600_000
+export const MAX_SEGMENT_MS = 6 * 3600_000
 /** A recording with this many invalid events (and this share of them) was edited: refused whole. */
 const IMPLAUSIBLE_MIN = 50
 const IMPLAUSIBLE_SHARE = 0.05
@@ -322,15 +418,20 @@ const IMPLAUSIBLE_SHARE = 0.05
  * Reads (and re-validates) a saved segment. Its `raw` keeps only the messages of the re-decoded types
  * (REDECODED); the events are what the analysis reads.
  */
-export function parseSegment(text: string, gd: GameData): ParsedSegment {
-  const lines = text.split('\n').filter((l) => l.trim() !== '')
-  const head = fromJson<{ meta?: SegmentMeta }>(lines[0] ?? '{}')
-  const meta = head.meta
+/** A segment file's first line, checked: format, version and a possible time span (throws otherwise). */
+export function segmentMeta(line: string): SegmentMeta {
+  const meta = fromJson<{ meta?: SegmentMeta }>(line || '{}').meta
   if (meta?.format !== SEGMENT_FORMAT) throw new Error('não é um segmento ang-segment')
   if (meta.version !== SEGMENT_VERSION) throw new Error(`versão de segmento não suportada: ${meta.version}`)
   // the app writes its events in time order between meta.start and meta.end: anything else was edited by hand
   if (!Number.isFinite(meta.start) || !Number.isFinite(meta.end) || meta.end < meta.start || meta.end - meta.start > MAX_SEGMENT_MS)
     throw new Error('segmento com horário impossível')
+  return meta
+}
+
+export function parseSegment(text: string, gd: GameData): ParsedSegment {
+  const lines = text.split('\n').filter((l) => l.trim() !== '')
+  const meta = segmentMeta(lines[0] ?? '')
 
   const events: AlbionEvent[] = []
   const raw: RawMessage[] = []

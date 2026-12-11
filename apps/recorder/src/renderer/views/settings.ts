@@ -66,6 +66,14 @@ export function settingsScreen({ s, ui }: Ctx): string {
             'warn',
           ),
         )}
+        ${when(s.storage.oneDrive, () =>
+          hint(
+            t(
+              'Essa pasta fica dentro do OneDrive: ele sobe cada gravação para a nuvem e pode travar o arquivo enquanto o app grava. Troque para uma pasta fora do OneDrive.',
+            ),
+            'warn',
+          ),
+        )}
         ${when(restart, () => `${hint(t('A nova pasta ({dir}) passa a valer quando o app reiniciar. As gravações antigas continuam na pasta atual.', { dir: `<span class="mono">${esc(chosen)}</span>` }), 'warn')}<div class="actions">${button({ act: 'relaunch', label: t('Reiniciar agora'), icon: 'refresh', variant: 'primary', small: true })}</div>`)}
         <div class="actions">
           ${button({ act: 'folder', label: t('Abrir pasta'), icon: 'folder', small: true })}
@@ -102,6 +110,14 @@ export function settingsScreen({ s, ui }: Ctx): string {
                 'A captura bruta (<span class="mono">captura-*.pcap.gz</span>) é o tráfego inteiro do jogo, só para investigar um problema: é a maior parte do espaço. As lutas não dependem dela.',
               )
             : t('Sem captura bruta: as lutas continuam gravadas e enviadas normalmente.'),
+        )}
+        ${when(s.capture.journalError, () =>
+          hint(
+            t('A captura bruta parou de gravar ({error}): o app tenta de novo a cada 10 minutos. As lutas continuam gravadas.', {
+              error: `<span class="mono">${esc(s.capture.journalError)}</span>`,
+            }),
+            'warn',
+          ),
         )}
         ${hint(
           max

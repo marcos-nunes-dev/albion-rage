@@ -63,6 +63,16 @@ if (preview) {
     // CommonJS dependencies inside an ESM bundle still call require().
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   })
+  // the fights search's reader, run in a worker thread (main/scan-worker.ts)
+  await build({
+    entryPoints: [join(root, 'src/main/scan-worker.ts')],
+    outfile: join(out, 'scan-worker.mjs'),
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node22',
+    banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  })
   await build({
     entryPoints: [join(root, 'src/preload.ts')],
     outfile: join(out, 'preload.cjs'),

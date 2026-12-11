@@ -25,7 +25,7 @@ let npcapInstalled = !['nonpcap', 'nonpcap-closed'].includes(ck)
 const checkupProbe = (): CheckupProbe => ({
   at: Date.now(),
   windows: true,
-  npcap: { installed: npcapInstalled, running: npcapInstalled, adminOnly: ck === 'adminonly', version: npcapInstalled ? '1.84' : null },
+  npcap: { installed: npcapInstalled, running: npcapInstalled && ck !== 'adminonly' },
   gameRunning: !['closed', 'nonpcap-closed'].includes(ck),
   tools: ck === 'exitlag' ? [{ name: 'ExitLag', kind: 'exitlag' }] : ck === 'noping' ? [{ name: 'NoPing', kind: 'booster' }] : [],
   vpnAdapters: ck === 'vpn' ? ['NordLynx Tunnel'] : [],
@@ -115,12 +115,21 @@ const state = (): AppState => ({
     cluster: params.get('map') === 'none' ? null : '0309',
     clusterName: params.get('map') === 'none' ? null : 'Widemoor Shore',
     savedSegments: 3,
+    journalError: params.get('journal') === 'broken' ? 'ENOSPC: no space left on device, write' : null,
     lastCombatAt: null,
   },
   settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, rawDays, maxBytes },
   checkupSeen: view !== 'first',
   loginNoticeSeen: view !== 'login',
-  storage: { dir: 'C:\\Users\\voce\\Documents\\Albion Rage', defaultDir: 'C:\\Users\\voce\\Documents\\Albion Rage', unavailable: null },
+  storage: {
+    dir:
+      params.get('dir') === 'onedrive'
+        ? 'C:\\Users\\voce\\OneDrive\\Documentos\\Albion Rage'
+        : 'C:\\Users\\voce\\AppData\\Local\\Albion Rage\\gravacoes',
+    defaultDir: 'C:\\Users\\voce\\AppData\\Local\\Albion Rage\\gravacoes',
+    unavailable: null,
+    oneDrive: params.get('dir') === 'onedrive',
+  },
   lang: previewLang ?? 'pt',
 })
 const emit = () => {

@@ -1,32 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { parseScQuery, parseTasklist, regValue, upAdapterDescriptions } from '../src/main/checkup'
+import { parseTasklist } from '../src/main/checkup'
 import type { AppState } from '../src/shared/api'
 import { type CheckupProbe, checkupSteps, checkupVerdict, toolsIn } from '../src/shared/checkup'
 
-// `sc query npcap` as a Portuguese Windows prints it (the state's number and word stay the same)
-const SC_RUNNING = `NOME_DO_SERVIÇO: npcap
-    TIPO                       : 1  KERNEL_DRIVER
-    ESTADO                     : 4  RUNNING
-                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)
-    CÓDIGO_DE_SAÍDA_DO_WIN32   : 0  (0x0)`
-const SC_STOPPED = SC_RUNNING.replace('4  RUNNING', '1  STOPPED')
-const SC_MISSING = `[SC] EnumQueryServicesStatus:OpenService FALHA 1060:
-
-O serviço especificado não existe como serviço instalado.`
-
 describe('reading Windows', () => {
-  it('the Npcap service: running, stopped, missing', () => {
-    expect(parseScQuery(SC_RUNNING)).toEqual({ installed: true, running: true })
-    expect(parseScQuery(SC_STOPPED)).toEqual({ installed: true, running: false })
-    expect(parseScQuery(SC_MISSING)).toEqual({ installed: false, running: false })
-    expect(parseScQuery('')).toEqual({ installed: false, running: false })
-  })
-
-  it('registry values and the process list, with the tools that move the game traffic', () => {
-    const reg = '\r\nHKEY_LOCAL_MACHINE\\...\\Parameters\r\n    AdminOnly    REG_DWORD    0x1\r\n'
-    expect(regValue(reg, 'AdminOnly')).toBe('0x1')
-    expect(regValue('    DisplayVersion    REG_SZ    1.84\r\n', 'DisplayVersion')).toBe('1.84')
-    expect(regValue('ERRO: chave não encontrada', 'AdminOnly')).toBeNull()
+  it('the process list, with the tools that move the game traffic', () => {
     const tasks =
       '"System","4","Services","0","148 K"\r\n"ExitLag.exe","18920","Console","1","90.000 K"\r\n"NoPing.exe","1","Console","1","1 K"\r\n"Albion-Online.exe","40108","Console","1","2.000.000 K"\r\n'
     expect(parseTasklist(tasks)).toEqual(['System', 'ExitLag.exe', 'NoPing.exe', 'Albion-Online.exe'])
@@ -37,20 +15,6 @@ describe('reading Windows', () => {
     // ExitLag's service alone is not ExitLag running
     expect(toolsIn(['ExitLagPmService.exe'])).toEqual([])
   })
-
-  it('the adapters that are up, by description, from the registry and the up connection names', () => {
-    const cls = 'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}'
-    const net = 'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}'
-    const descs = `\r\n${cls}\\0001\r\n    DriverDesc    REG_SZ    Realtek PCIe GbE Family Controller\r\n\r\n${cls}\\0007\r\n    DriverDesc    REG_SZ    Wintun Userspace Tunnel\r\n\r\n${cls}\\0009\r\n    DriverDesc    REG_SZ    Intel(R) Wi-Fi 6 AX200 160MHz\r\n`
-    const ids = `\r\n${cls}\\0001\r\n    NetCfgInstanceId    REG_SZ    {9FA08F28-42C9-4F35-A380-BB5E0E028BA5}\r\n\r\n${cls}\\0007\r\n    NetCfgInstanceId    REG_SZ    {aaaa0000-0000-0000-0000-000000000001}\r\n\r\n${cls}\\0009\r\n    NetCfgInstanceId    REG_SZ    {177FFFFA-2A23-42C7-BBB0-E36A1EFC54AA}\r\n`
-    // the names as reg prints them in a Portuguese console (cp850): "Conexão" comes out as "Conex\xc6o"
-    const names = `\r\n${net}\\{9FA08F28-42C9-4F35-A380-BB5E0E028BA5}\\Connection\r\n    Name    REG_SZ    Ethernet\r\n\r\n${net}\\{AAAA0000-0000-0000-0000-000000000001}\\Connection\r\n    Name    REG_SZ    Conex\xc6o VPN\r\n\r\n${net}\\{177FFFFA-2A23-42C7-BBB0-E36A1EFC54AA}\\Connection\r\n    Name    REG_SZ    Wi-Fi\r\n\r\n${net}\\{BBBB0000-0000-0000-0000-000000000002}\\Connection\r\n    Name    REG_SZ    NordLynx\r\n`
-    expect(upAdapterDescriptions({ descs, ids, names, up: ['Wi-Fi', 'Conexão VPN', 'NordLynx', 'Loopback Pseudo-Interface 1'] })).toEqual([
-      'Wintun Userspace Tunnel',
-      'Intel(R) Wi-Fi 6 AX200 160MHz',
-      'NordLynx',
-    ])
-  })
 })
 
 const probe = (o: Partial<Omit<CheckupProbe, 'npcap'>> & { npcap?: Partial<CheckupProbe['npcap']> } = {}): CheckupProbe => ({
@@ -60,7 +24,7 @@ const probe = (o: Partial<Omit<CheckupProbe, 'npcap'>> & { npcap?: Partial<Check
   tools: [],
   vpnAdapters: [],
   ...o,
-  npcap: { installed: true, running: true, adminOnly: false, version: '1.84', ...o.npcap },
+  npcap: { installed: true, running: true, ...o.npcap },
 })
 
 const state = (
@@ -100,7 +64,7 @@ describe('checkup steps', () => {
   })
 
   it('Npcap missing with the game open: one problem, the install waits for the game to close', () => {
-    const p = probe({ npcap: { installed: false, running: false, version: null } })
+    const p = probe({ npcap: { installed: false, running: false } })
     const s = state({ capture: { status: 'noCapture', helper: 'error', error: 'Npcap não encontrado.', character: null } })
     const npcap = step(p, s, 'npcap')
     expect(npcap?.status).toBe('bad')
@@ -118,17 +82,17 @@ describe('checkup steps', () => {
     })
   })
 
-  it('Npcap for administrators only, or stopped: reinstall', () => {
+  it('Npcap installed but not usable (stopped, or for administrators only): reinstall', () => {
     const s = state({ capture: { status: 'noCapture', helper: 'error', character: null } })
-    const admin = step(probe({ gameRunning: false, npcap: { adminOnly: true } }), s, 'npcap')
-    expect(admin?.status).toBe('bad')
-    expect(admin?.detail.join(' ')).toMatch(/desmarque "Restrict Npcap/)
-    expect(admin?.action?.label).toBe('Reinstalar o Npcap')
-    expect(step(probe({ gameRunning: false, npcap: { running: false } }), s, 'npcap')?.summary).toBe('O Npcap está instalado, mas parado.')
+    const unusable = step(probe({ gameRunning: false, npcap: { running: false } }), s, 'npcap')
+    expect(unusable?.status).toBe('bad')
+    expect(unusable?.summary).toBe('O Npcap está instalado, mas o app não consegue usar.')
+    expect(unusable?.detail.join(' ')).toMatch(/desmarque "Restrict Npcap/)
+    expect(unusable?.action?.label).toBe('Reinstalar o Npcap')
   })
 
   it('a capture that listens proves Npcap works, whatever the probe read', () => {
-    expect(step(probe({ npcap: { installed: false, running: false, version: null } }), state(), 'npcap')?.status).toBe('ok')
+    expect(step(probe({ npcap: { installed: false, running: false } }), state(), 'npcap')?.status).toBe('ok')
   })
 
   it('ExitLag works (with how to use it); NoPing does not; a VPN is a warning', () => {

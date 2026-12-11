@@ -11,12 +11,10 @@ export interface CheckupProbe {
   /** The capture only works on Windows (Npcap). */
   windows: boolean
   npcap: {
+    /** Its library is on disk (System32\Npcap\wpcap.dll). */
     installed: boolean
-    /** The driver service is running. */
+    /** The capture could open it: false when it is stopped or restricted to administrators. */
     running: boolean
-    /** Installed with "Restrict Npcap driver's access to Administrators only": the app cannot capture. */
-    adminOnly: boolean
-    version: string | null
   }
   gameRunning: boolean
   /** Ping boosters and VPN programs open (KNOWN_TOOLS). */
@@ -92,7 +90,7 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
   const exitlag = p.tools.some((t) => t.kind === 'exitlag')
   // a capture that is listening proves Npcap works, whatever the probe read (a registry it could not read…)
   const capturing = cap.helper === 'capturing'
-  const npcapOk = capturing || (p.npcap.installed && p.npcap.running && !p.npcap.adminOnly)
+  const npcapOk = capturing || (p.npcap.installed && p.npcap.running)
   const steps: CheckStep[] = []
 
   // 1. Npcap: the driver that lets the app see the game's traffic
@@ -115,7 +113,7 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
       id: 'npcap',
       title: 'Npcap',
       status: 'ok',
-      summary: p.npcap.version ? t('Npcap {version} instalado e ativo.', { version: p.npcap.version }) : t('Npcap instalado e ativo.'),
+      summary: t('Npcap instalado e ativo.'),
       detail: [],
     })
   } else if (!p.npcap.installed) {
@@ -136,25 +134,18 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
       ],
       action: install(t('Instalar o Npcap')),
     })
-  } else if (p.npcap.adminOnly) {
+  } else {
+    // installed, but the capture cannot open it: stopped, or restricted to administrators
     steps.push({
       id: 'npcap',
       title: 'Npcap',
       status: 'bad',
-      summary: t('O Npcap foi instalado só para administradores: o app não consegue usar.'),
+      summary: t('O Npcap está instalado, mas o app não consegue usar.'),
       detail: [
+        t('Reinicie o PC. Se continuar, reinstale o Npcap.'),
         ...closeGame,
         t('Reinstale o Npcap e, na tela de opções, desmarque "Restrict Npcap driver\'s access to Administrators only".'),
       ],
-      action: install(t('Reinstalar o Npcap')),
-    })
-  } else {
-    steps.push({
-      id: 'npcap',
-      title: 'Npcap',
-      status: 'bad',
-      summary: t('O Npcap está instalado, mas parado.'),
-      detail: [t('Reinicie o PC. Se continuar parado, reinstale o Npcap.'), ...closeGame],
       action: install(t('Reinstalar o Npcap')),
     })
   }

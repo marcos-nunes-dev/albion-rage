@@ -148,8 +148,16 @@ export class Uploader {
         try {
           // the server's call, once per file: the first recorders of a fight send it whole, the others
           // what only they have (the whole file stays here); unknown (offline, old server): whole
-          const mode = p.mode ?? (this.modeOf ? await this.modeOf(p).catch(() => 'full' as const) : 'full')
-          if (!p.mode) writePending(file, { ...(readPending(file) ?? p), mode })
+          // only the server's own answer is kept for the file: a guess made offline is not, or a recorder
+          // that should have sent light would send every later version whole
+          let mode: 'full' | 'light' = p.mode ?? 'full'
+          if (!p.mode && this.modeOf) {
+            const answer = await this.modeOf(p).catch(() => null)
+            if (answer) {
+              mode = answer
+              writePending(file, { ...(readPending(file) ?? p), mode })
+            }
+          }
           const bytes = readFileSync(file)
           await this.send({
             character: p.character,
