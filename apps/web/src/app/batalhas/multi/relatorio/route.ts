@@ -3,6 +3,7 @@
 
 import { translator } from '@ang/i18n'
 import { zoneLabel } from '../../../../components/visual'
+import { appRelease } from '../../../../lib/app-release'
 import { fmtTime } from '../../../../lib/battles'
 import { reportLang } from '../../../../lib/i18n'
 import { multiPath, multiPrefer } from '../../../../lib/multi'
@@ -10,6 +11,7 @@ import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../..
 import { clientIp, rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
+import { siteFooter } from '../../../../lib/site-footer'
 
 export const runtime = 'nodejs'
 
@@ -26,6 +28,8 @@ export async function GET(request: Request) {
   const prefer = multiSide(battles, multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda')))
   // the fights as a document for an AI (the "Perguntar à IA" menu), at the site's public address
   const ai = `${await siteOrigin()}${multiPath(ids, '/ia', prefer)}${lang === 'en' ? '&lang=en' : ''}`
+  // the site's footer under it, as on every page (its app version: part of the page's key)
+  const footer = siteFooter(lang, (await appRelease())?.latest ?? null)
   let page: Buffer | null
   try {
     page = await render()
@@ -40,7 +44,7 @@ export async function GET(request: Request) {
   return page ? cachedHtmlResponse(page) : textResponse(t('O relatório destas lutas ainda está sendo preparado.'), 404)
 
   function render() {
-    return cachedHtml(`multi|${lang}|${multiKey(battles, prefer)}|${ai}`, async () => {
+    return cachedHtml(`multi|${lang}|${multiKey(battles, prefer)}|${ai}|${footer.version ?? ''}`, async () => {
       const multi = await multiReport(battles, prefer, clientIp(request.headers))
       if (!multi) return null
       // which side every fight is read from, and the fights left out (by map and time)
@@ -70,7 +74,7 @@ export async function GET(request: Request) {
         ],
         undefined,
         { ai },
-        { panelsUrl: multiPath(ids, '/relatorio/aba', prefer), notice: notice || undefined },
+        { panelsUrl: multiPath(ids, '/relatorio/aba', prefer), notice: notice || undefined, footer },
         lang,
       )
     })

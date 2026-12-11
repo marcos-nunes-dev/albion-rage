@@ -12,6 +12,8 @@ export {
   type ReportSource,
   renderReport,
   renderReportPanel,
+  type SiteFooter,
+  type SiteFooterItem,
 } from './html/page'
 export { attackStatusOf, STATUS, statusOf } from './labels'
 export { inline, type MarkdownOptions, renderReportMarkdown } from './markdown'

@@ -62,6 +62,19 @@ export const SHARE_JS = String.raw`
     const done = () => { btn.textContent = L('Pedido copiado: cole na sua IA'); setTimeout(() => { btn.textContent = btn.dataset.label; }, 2200); };
     if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.aiCopy).then(done, () => {});
   });
+  // the site footer's name to copy (the author's Discord)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-copy-text]');
+    if (!btn) return;
+    const hint = btn.querySelector('small');
+    hint.dataset.label = hint.dataset.label || hint.textContent;
+    const done = () => {
+      hint.textContent = btn.dataset.copyDone;
+      btn.classList.add('copied');
+      setTimeout(() => { hint.textContent = hint.dataset.label; btn.classList.remove('copied'); }, 1600);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.copyText).then(done, () => {});
+  });
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-share-copy]');
     if (!btn) return;

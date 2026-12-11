@@ -3,6 +3,7 @@
 
 import { ANALYSIS_VERSION, type GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
+import { appRelease } from '../../../../lib/app-release'
 import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
@@ -11,6 +12,7 @@ import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
 import { siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
+import { siteFooter } from '../../../../lib/site-footer'
 import { staleNotice } from '../../../../lib/stale'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -62,8 +64,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   // an older analysis, or a failed rebuild: said above the report
   const notice = staleNotice(data, ANALYSIS_VERSION, t) ?? undefined
+  // the site's footer under it, as on every page (its app version: part of the page's key)
+  const footer = siteFooter(lang, (await appRelease())?.latest ?? null)
   const page = await cachedHtml(
-    `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}|${notice ?? ''}`,
+    `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}|${notice ?? ''}|${footer.version ?? ''}`,
     async () => {
       const read = await battleReport(id, side?.key, data)
       return read
@@ -74,7 +78,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
               [{ href: '/batalhas', label: t('Batalhas') }],
               seal,
               share,
-              { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice },
+              { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice, footer },
               lang,
             ),
           )
