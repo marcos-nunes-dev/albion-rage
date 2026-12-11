@@ -187,7 +187,10 @@ export function evaluateAttack(
   const ahead =
     bulk || a.anchorMode !== 'start' || !anchorTimes.length || firstAnchor == null
       ? null
-      : bulkBeforeCc({ ...burst, actions: ours }, a.anchorRole, firstAnchor)
+      : bulkBeforeCc({ ...burst, actions: ours }, a.anchorRole, firstAnchor, (x) => {
+          const at = areaOf(x)
+          return at != null && point != null && distance(at, point) <= PACK_METERS
+        })
   const anchor = bulk?.t ?? ahead?.t ?? firstAnchor
   const anchorMissing = !anchorTimes.length
 
@@ -453,6 +456,7 @@ export function evaluateAttack(
     (r) => ccHoldOf(r, world, gd),
     setUp,
     elsewhere,
+    (r) => ahead?.members.has(r.player.name) ?? false,
   )
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, { ...burst, end: Math.max(burst.end, ...burst.actions.map(landedBy)) }, world)
@@ -558,18 +562,33 @@ export interface ThawUse {
 const BULK_LABEL = 'grosso do drop'
 
 /**
- * The bulk of a drop that landed before its first CC (`first`): BULK_MIN or more of the comp's other skills within
- * BULK_WINDOW_MS, all of them before the CC landed. Null when the CC opened it or came inside its bulk.
+ * The bulk of a drop that went in before its first CC (`first`): BULK_MIN or more of the comp's other skills within
+ * BULK_WINDOW_MS, all of them before the CC landed. A skill that hit nobody counts too when it was cast at the drop's
+ * point (`atPoint`), from its cast: the bulk went in there, whether the enemies were held for it or not (2026-12-10: six
+ * skills cast at the point in 1,1 s, the CCs 5,5 s later 21 m away; only one of the six hit, it read "adiantado 4,80 s"
+ * and the CCs "Âncora" with no note). Null when the CC opened it or came inside its bulk.
  */
-function bulkBeforeCc(burst: Burst, anchorRole: string, first: number): { t: number; size: number } | null {
-  const hits = burst.actions
-    .filter((x) => x.player.attackRole && x.player.attackRole.id !== anchorRole && x.effectT != null && x.effectT < first)
-    .map((x) => x.effectT as number)
+function bulkBeforeCc(
+  burst: Burst,
+  anchorRole: string,
+  first: number,
+  atPoint: (x: MajorAction) => boolean,
+): { t: number; size: number; members: Set<string> } | null {
+  const uses = burst.actions.filter(
+    (x) => x.player.attackRole && x.player.attackRole.id !== anchorRole && (x.effectT != null || atPoint(x)),
+  )
+  const hits = uses
+    .map((x) => x.effectT ?? x.castT)
+    .filter((t) => t < first)
     .sort((x, y) => x - y)
   for (let i = 0, j = 0; i < hits.length; i++) {
     while (j < hits.length && (hits[j] as number) - (hits[i] as number) <= BULK_WINDOW_MS) j++
     // the earliest group of BULK_MIN: the drop opened there
-    if (j - i >= BULK_MIN && first - (hits[i] as number) > BULK_WINDOW_MS) return { t: hits[i] as number, size: j - i }
+    const t = hits[i] as number
+    if (j - i < BULK_MIN || first - t <= BULK_WINDOW_MS) continue
+    // who went in with it: cast by its end, landing (or cast, when it hit nobody) from its start
+    const members = new Set(uses.filter((x) => x.castT <= t + BULK_WINDOW_MS && (x.effectT ?? x.castT) >= t).map((x) => x.player.name))
+    return { t, size: j - i, members }
   }
   return null
 }
@@ -938,6 +957,11 @@ export function gradeTiming(
   setUp: ReadonlyMap<string, ThawUse> = new Map(),
   /** A CC's enemies outside the drop and the drop's, when it fell on another pack (packOf); else null. */
   elsewhere: (r: AttackResult) => OffPack | null = () => null,
+  /**
+   * Who went in with the drop's bulk when it opened before the CCs (bulkBeforeCc): a use of theirs landing later (a
+   * second one, or one whose hit came seconds after the cast) is no late one: they dropped on time.
+   */
+  withBulk: (r: AttackResult) => boolean = () => false,
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -1004,7 +1028,11 @@ export function gradeTiming(
     if (anchor != null) {
       const offset = t - anchor
       const [from, to] = roleWindow(r.role, comp)
-      if (offset > to) {
+      if (offset > to && withBulk(r)) {
+        // 2026-12-10: two Phoenixes cast with the bulk 5 s before the CCs hit nobody, the next ones landed with the CCs
+        // and read "atrasado 5,1 s"
+        r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(offset)} depois`)
+      } else if (offset > to) {
         r.status = 'late'
         r.issues.push(
           ownWindow(r.role, comp) || a.anchorMode === 'start'

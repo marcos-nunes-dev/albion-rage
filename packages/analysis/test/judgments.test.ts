@@ -802,6 +802,38 @@ describe("our drop's time", () => {
     expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toMatch(/depois do grosso do drop$/)
   })
 
+  // 2026-12-10: six skills cast at the point in 1,1 s, the CCs 5,5 s later 21 m away: only one of the six hit, it read
+  // "adiantado 4,80 s", the others "errou" and the CCs "Âncora" with no note
+  it('the bulk counts the skills cast at the point, hitting or not: the CC is the late one', () => {
+    const [b1, b2, b3, b4, b5] = [1, 2, 3, 4, 5].map((i) => player(`Player6${i}`, true, 'burst', [-1, -1, 3], 'B')) as [
+      Player,
+      Player,
+      Player,
+      Player,
+      Player,
+    ]
+    const a = judge(world([tank, pierce, b1, b2, b3, b4, b5]), [
+      action(pierce, DROP + 200, DROP + 700, 'CURSEULTIMATE', [1, 0]),
+      action(b1, DROP, null, 'FIRE_METEOR', [0, 1]),
+      action(b2, DROP + 500, null, 'FIRE_METEOR', [2, 0]),
+      action(b3, DROP + 900, null, 'FIRE_METEOR', [0, 2]),
+      // cast with the bulk, missed; a second one landed with the CC
+      action(b4, DROP + 1000, null, 'FIRE_METEOR', [1, 1]),
+      action(b4, DROP + 5200, DROP + 5600, 'FIRE_METEOR', [20, 0]),
+      // cast far from the point, missed: no part of the bulk
+      action(b5, DROP + 800, null, 'FIRE_METEOR', [40, 0]),
+      action(tank, DROP + 5000, DROP + 5500, 'GROUNDBREAKER2', [21, 0]),
+    ])
+    expect(a.anchor).toBe(DROP)
+    expect(statusOf(a, 'Pierce1')).toBe('ok')
+    expect(statusOf(a, 'Tank1')).toBe('late')
+    expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toBe('CC / puxão fora de sincronia: 5.50s depois do grosso do drop')
+    for (const b of [b1, b2, b3]) expect(statusOf(a, b.name)).toBe('missed')
+    // went in with the bulk: its later hit is no late drop
+    expect(statusOf(a, 'Player64')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player64')?.issues).toEqual(['soltou com o grosso do drop e acertou 5.60s depois'])
+  })
+
   /** A hit of p's skill on target at t (the damage that names who a skill hit). */
   const hurt = (p: Player, target: Player, t: number, spell: number) =>
     ({

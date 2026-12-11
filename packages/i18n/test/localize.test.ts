@@ -19,6 +19,10 @@ describe("the analysis' sentences in English", () => {
     )
   })
 
+  it('a skill cast with the bulk of the drop that hit later', () => {
+    expect(en('soltou com o grosso do drop e acertou 5.13s depois')).toBe('went in with the bulk of the drop and hit 5.13s later')
+  })
+
   it('a sentence built from parts, each part on its own (skill and role names included)', () => {
     expect(
       en(
