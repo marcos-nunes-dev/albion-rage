@@ -1,5 +1,6 @@
 // A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
 
+import { fightClock as clock } from '../clock'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
@@ -10,7 +11,6 @@ import { type BreakdownNote, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakd
 const BURST_FALL_S = 3
 
 const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('pt-BR'))
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const rate = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 const SLOT_WORD: Record<string, string> = { R: 'peito', D: 'cabeça', F: 'bota', '1': 'poção' }
 /** A role's players in a sentence ("a média dos curadores"): weapon-roles.ts ROLE_PLURAL. */
