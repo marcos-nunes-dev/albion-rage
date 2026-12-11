@@ -928,6 +928,31 @@ describe('who was at the drop', () => {
     )
   })
 
+  // 2026-12-10: a Searing Flame on a diver whom only a setup stun of someone in the drop had hit read "acertou X, alvo
+  // do drop: estava perto"
+  it('a target of the drop is one its skills hit, never one only a setup skill or an auto attack touched', () => {
+    const diver = player('Foe5', false, null)
+    const flame = player('Player55', true, 'burst', [-1, -1, 3], 'B')
+    const hurt = (p: Player, target: Player, t: number, spell: number) =>
+      ({
+        t,
+        change: -100,
+        origin: 'spell',
+        spellInfo: gd.spell(spell),
+        causerEntity: { kind: 'player', player: p },
+        targetEntity: { kind: 'player', player: target },
+      }) as unknown as World['hits'][number]
+    const w = world([tank, flame, diver], {
+      // the tank's drop skill on Foe1, its setup stun (another skill) on the diver; the flame on the diver
+      hits: [hurt(tank, enemy, DROP + 300, 1), hurt(tank, diver, DROP + 400, 13), hurt(flame, diver, DROP + 800, 4)],
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player55')).toBe('unplaced')
+    // on the drop's own target: close, proven
+    const on = world([tank, flame, diver], { hits: [hurt(tank, enemy, DROP + 300, 1), hurt(flame, enemy, DROP + 800, 4)] })
+    expect(statusOf(judge(on, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])]), 'Player55')).toBe('notUsed')
+  })
+
   // 2026-12-10: a freeze opened the drop 1,8 s before its bulk; a Frost Lance on 3 of its targets inside the bulk
   // (2,3 s after the freeze) read "posição não vista"
   it("counted from the drop's bulk, not only its first skill: a direct hit inside the bulk proves it", () => {

@@ -119,6 +119,8 @@ export function evaluateAttack(
   const useOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT) ?? null
   const areaOf = (x: MajorAction) => useOf(x)?.at ?? null
   const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
+  // the drop's targets: the enemies its skills hit (never one only a setup CC or an auto attack hit)
+  const dropTargets = new Set(burst.actions.filter(beforeCut).flatMap((x) => [...(victims.get(x) ?? [])]))
   // the enemies the drop's skills hit, but those of `xs` (before their engage cut it)
   const hitByOthers = (...xs: MajorAction[]) =>
     new Set(burst.actions.filter((y) => !xs.includes(y) && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
@@ -398,7 +400,7 @@ export function evaluateAttack(
         continue
       }
       // nobody saw where they were, but they were hitting an enemy of the drop in it: close, proven
-      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, opened, world) : null
+      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, opened, world, dropTargets) : null
       const where =
         away != null
           ? `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
@@ -708,8 +710,6 @@ function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { s
   return { spell: best[0], t: best[1].t, allies: best[1].allies.size }
 }
 
-/** Hits this long around the drop tell who was in it. */
-const IN_DROP_HIT_MS = 1000
 /** Proof of being at the drop: a hit of theirs from this long before it opened (or before its bulk)… */
 const NEAR_BEFORE_MS = 1000
 /** …to this long after its bulk (later, they may have walked in after it). */
@@ -735,27 +735,23 @@ export function bulkSpan(actions: readonly MajorAction[]): { from: number; to: n
 }
 
 /**
- * An enemy the drop's skills hit that `p` hit too, directly, while the drop landed (NEAR_BEFORE_MS before it opened
- * to NEAR_AFTER_MS after its bulk): they were at the drop, whatever no recorder saw of their position (2026-12-10: a
- * curse on the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one
- * curse tick 5,5 s in read "estava perto"), nor a hit seconds after the bulk (they may have arrived after it: 8,8 s
- * in). The bulk, not only the first skill: a freeze opening a drop 2 s before its bulk closed the window before a
- * Frost Lance hit 3 of its targets in it (2026-12-10). Null when nothing proves it.
+ * An enemy the drop's skills hit (`targets`: never one only a setup CC or an auto attack of someone in the drop hit,
+ * like a diver in our blob) that `p` hit too, directly, while the drop landed (NEAR_BEFORE_MS before it opened to
+ * NEAR_AFTER_MS after its bulk): they were at the drop, whatever no recorder saw of their position (2026-12-10: a curse
+ * on the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one curse tick
+ * 5,5 s in read "estava perto"), nor a hit seconds after the bulk (they may have arrived after it: 8,8 s in), nor a hit
+ * on an enemy only a setup skill touched (2026-12-10: a Searing Flame on a diver only a setup stun had hit read "acertou
+ * X, alvo do drop"). The bulk, not only the first skill: a freeze opening a drop 2 s before its bulk closed the window
+ * before a Frost Lance hit 3 of its targets in it (2026-12-10). Null when nothing proves it.
  */
-function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World): string | null {
-  const droppers = new Set(burst.actions.map((x) => x.player.name))
-  const victims = new Set<string>()
-  for (const h of between(world.hits, burst.start - IN_DROP_HIT_MS, burst.end + IN_DROP_HIT_MS))
-    if (h.change < 0 && h.causerEntity?.kind === 'player' && droppers.has(h.causerEntity.player.name))
-      if (h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly !== h.causerEntity.player.friendly)
-        victims.add(h.targetEntity.player.name)
+function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World, targets: ReadonlySet<string>): string | null {
   // the drop's own bulk: what landed before their engage opened (burst.end, when it cut the drop)
   const bulk = bulkSpan(burst.actions.filter((x) => (x.effectT ?? x.castT) <= burst.end))
   const from = Math.min(opened, bulk?.from ?? opened) - NEAR_BEFORE_MS
   const to = Math.max(opened, bulk?.to ?? opened) + NEAR_AFTER_MS
   for (const h of between(world.hits, from, to)) {
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0 || REMOTE_HITS.has(h.origin)) continue
-    if (h.targetEntity?.kind === 'player' && victims.has(h.targetEntity.player.name)) return h.targetEntity.player.name
+    if (h.targetEntity?.kind === 'player' && targets.has(h.targetEntity.player.name)) return h.targetEntity.player.name
   }
   return null
 }
