@@ -33,17 +33,17 @@ const FIGS = [
   {
     fig: FIG_RECORD,
     title: 'Grave',
-    text: 'Cada jogador deixa o app aberto. Ele lê o tráfego do jogo em silêncio, sem tocar no Albion.',
+    text: 'Deixe o app aberto e jogue. Ele só lê o tráfego do jogo, como os damage meters, sem tocar no Albion.',
   },
   {
     fig: FIG_JOIN,
     title: 'Junte',
-    text: 'Cada um envia a luta pelo app. Dez gravadores na mesma luta viram um relatório só, e mais completo: o que ninguém viu aparece como "sem dado".',
+    text: 'Cada um envia a luta com um clique. Dez gravadores na mesma luta viram um relatório só, mais completo a cada um.',
   },
   {
     fig: FIG_ANALYZE,
     title: 'Analise',
-    text: 'Cada drop, cada defesa e cada morte em ordem, segundo a segundo, sobre o mapa do jogo.',
+    text: 'Cada drop, defesa e morte em ordem, segundo a segundo, sobre o mapa do jogo. Em minutos, não numa noite de VOD.',
   },
 ]
 
@@ -58,9 +58,9 @@ export default async function Home() {
         <HeroBackdrop cluster={backdrop} />
         <section className="wrap hero">
           <h1 className="blur-in">
-            {t('A análise de ZvZ')}
+            {t('A ZvZ inteira,')}
             <br />
-            <span>{t('feita pela sua guilda')}</span>
+            <span>{t('sem abrir um VOD.')}</span>
           </h1>
           <div className="hero-row blur-in d1">
             <p className="lead">{t(HOME_LINE)}</p>
@@ -126,14 +126,14 @@ export default async function Home() {
         <div className="wrap recorders-head reveal">
           <span className="fig-label">{t('Gravadores')}</span>
           <h2>
-            {t('Cada um grava o que vê.')}
+            {t('Um gravador vê a parte dele.')}
             <br />
-            <span>{t('Juntos, a luta inteira.')}</span>
+            <span>{t('A guilda vê a luta toda.')}</span>
           </h2>
           <p>
-            {t('O app de quem joga lê o que o jogo mostra para ele: quem está em volta, cada skill, cada dano, cada morte.')}{' '}
+            {t('O app lê o que o jogo já mostra para quem joga: quem está em volta, cada skill, cada dano, cada morte.')}{' '}
             {t('O site junta as gravações de todos no relatório da batalha, sem contar nada em dobro.')}{' '}
-            <b>{t('Quanto mais gente gravando, mais da batalha aparece.')}</b>
+            <b>{t('Cada gravador a mais tira um pedaço da luta do escuro.')}</b>
           </p>
         </div>
         <RecordersNet
@@ -151,10 +151,10 @@ export default async function Home() {
 
       <section className="wrap statement reveal">
         <p>
-          {t('Um relatório por luta.')}{' '}
+          {t('Chega de “acho que alguém atrasou”.')}{' '}
           <span>
             {t(
-              'Todas as gravações da guilda juntas num lugar só, sem contar nada em dobro, para o caller ver o que funcionou e o que precisa mudar no próximo drop.',
+              'O relatório diz quem foi, por quantos segundos e onde a skill caiu no mapa. Nenhum killboard e nenhum damage meter mostram isso.',
             )}
           </span>
         </p>
@@ -170,9 +170,9 @@ export default async function Home() {
 
       <section className="wrap more reveal" id="mais">
         <h2>
-          {t('Para a noite inteira.')}
+          {t('Vai além do drop.')}
           <br />
-          <span>{t('Do brawl ao relatório que a IA lê.')}</span>
+          <span>{t('Da brawl à pergunta para a IA.')}</span>
         </h2>
         <div className="bento">
           {HOME_MORE.map(([title, text], i) => (
@@ -203,7 +203,7 @@ export default async function Home() {
         <h2>
           {t('Grave a próxima luta.')}
           <br />
-          <span>{t('Disponível hoje.')}</span>
+          <span>{t('O review sai sozinho.')}</span>
         </h2>
         <div className="actions">
           <Link className="btn btn-light" href="/baixar">

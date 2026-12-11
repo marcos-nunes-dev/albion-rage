@@ -1,10 +1,6 @@
 // Portuguese → English: web texts (see ../index.ts).
 
 export const WEB: Record<string, string> = {
-  'A análise de ZvZ': 'ZvZ analysis',
-  'feita pela sua guilda': 'made by your guild',
-  'O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.':
-    'Albion Rage merges the recordings of everyone in the fight into a single report. Every drop, every defense, every death.',
   Novo: 'New',
   'Batalhas recentes': 'Recent battles',
   'Guilda, aliança ou jogador': 'Guild, alliance or player',
@@ -14,16 +10,9 @@ export const WEB: Record<string, string> = {
   'Nenhuma batalha ainda': 'No battles yet',
   'Elas aparecem aqui quando alguém grava uma luta com o app. Só entram lutas de verdade, conferidas no killboard oficial do Albion.':
     "They show up here when someone records a fight with the app. Only real fights make it in, checked against Albion's official killboard.",
-  'Um relatório por luta.': 'One report per fight.',
-  'Todas as gravações da guilda juntas num lugar só, sem contar nada em dobro, para o caller ver o que funcionou e o que precisa mudar no próximo drop.':
-    "All of the guild's recordings together in one place, nothing counted twice, so the caller sees what worked and what needs to change on the next drop.",
   Grave: 'Record',
-  'Cada jogador deixa o app aberto. Ele lê o tráfego do jogo em silêncio, sem tocar no Albion.':
-    "Each player leaves the app open. It quietly reads the game's network traffic without touching Albion.",
   Junte: 'Join',
   Analise: 'Analyze',
-  'Cada drop, cada defesa e cada morte em ordem, segundo a segundo, sobre o mapa do jogo.':
-    "Every drop, every defense and every death in order, second by second, on the game's map.",
   Drops: 'Drops',
   'A ordem em que cada skill caiu, quem acertou quantos e quem podia dropar e não dropou.':
     "The order each skill landed in, who hit how many, and who could have dropped but didn't.",
@@ -37,7 +26,6 @@ export const WEB: Record<string, string> = {
   'Miras e áreas sobre o mapa real da zona, girado como a câmera do jogo.':
     "Aims and areas on the zone's real map, rotated like the game's camera.",
   'Grave a próxima luta.': 'Record your next fight.',
-  'Disponível hoje.': 'Available today.',
   'Baixar para Windows': 'Download for Windows',
   'Ver batalhas': 'See battles',
   'Ritmo da luta': 'Fight rhythm',
@@ -105,13 +93,8 @@ export const WEB: Record<string, string> = {
   'Arma do jogador buscado': 'Weapon of the searched player',
   // more recorders, more of the fight (components/recorders-net.tsx)
   Gravadores: 'Recorders',
-  'Cada um grava o que vê.': 'Each one records what they see.',
-  'Juntos, a luta inteira.': 'Together, the whole fight.',
-  'O app de quem joga lê o que o jogo mostra para ele: quem está em volta, cada skill, cada dano, cada morte.':
-    "Each player's app reads what the game shows them: who is around, every skill, every hit, every death.",
   'O site junta as gravações de todos no relatório da batalha, sem contar nada em dobro.':
     "The site merges everyone's recordings into the battle's report, counting nothing twice.",
-  'Quanto mais gente gravando, mais da batalha aparece.': 'The more people recording, the more of the battle shows.',
   '1 gravador · {p}% da luta vista': '1 recorder · {p}% of the fight seen',
   '{n} gravadores · {p}% da luta vista': '{n} recorders · {p}% of the fight seen',
   nossos: 'ours',
@@ -122,21 +105,13 @@ export const WEB: Record<string, string> = {
   'Purificação em {n} aliados': 'Cleanse on {n} allies',
   'Stun de {n} s em 3 de nós': '{n} s stun on 3 of us',
   // the home's sections (lib/site-copy.ts HOME_SECTIONS, HOME_MORE)
-  'Para a noite inteira.': 'For the whole night.',
-  'Do brawl ao relatório que a IA lê.': 'From the brawl to the report your AI reads.',
   'O drop entrou?': 'Did the drop land?',
-  'Cada skill na ordem em que caiu, a partir da primeira, e onde caiu no mapa.':
-    'Every skill in the order it landed, from the first one, and where it landed on the map.',
   'Na hora, atrasado ou fora do ponto': 'On time, late or off the spot',
   'Cada skill do drop contada a partir da primeira, jogador por jogador.':
     'Every skill of the drop timed from the first one, player by player.',
   'Quantos caíram depois': 'How many went down after',
-  'Os inimigos abatidos nos 5 s depois do drop.': 'The enemies killed in the 5 s after the drop.',
   'Quem não conta, e por quê': "Who doesn't count, and why",
   'Em recarga, fora da visão, sem função de drop: dito, não cobrado.': 'On cooldown, out of sight, no drop job: said, not blamed.',
-  'Quando eles entraram, quem respondeu?': 'When they engaged, who answered?',
-  'O engage deles aliado a aliado: quem foi pego, quem usou a defensiva e quando.':
-    'Their engage ally by ally: who got caught, who used their defensive, and when.',
   'Quem foi pego': 'Who got caught',
   'Cada golpe do engage em cada aliado, na ordem em que caiu.': 'Every hit of the engage on every ally, in the order it landed.',
   'Quem reagiu a tempo': 'Who reacted in time',
@@ -147,8 +122,6 @@ export const WEB: Record<string, string> = {
     'Purge, cleanse and healing: who was in range, when their position was seen.',
   'A luta inteira': 'The whole fight',
   'Quem levou a luta?': 'Who took the fight?',
-  'O ritmo da luta a cada 5 s e quem estava nela, aliança por aliança.':
-    "The fight's rhythm every 5 s and who was in it, alliance by alliance.",
   'Abates, dano, cura e CC de cada lado, e o nosso contra cada um deles.':
     'Kills, damage, healing and CC on each side, and ours against each of theirs.',
   'Um trecho da luta': 'A stretch of the fight',
@@ -157,19 +130,10 @@ export const WEB: Record<string, string> = {
   'Cada função nossa contra a mesma função deles, por minuto na luta.':
     'Each of our jobs against the same job of theirs, per minute in the fight.',
   'A página de cada jogador': "Each player's page",
-  'Como foi cada um?': 'How did each one do?',
-  'Uma página por jogador: os números dele contra a guilda e contra quem jogou a mesma função.':
-    "A page per player: their numbers against the guild's and against those who played the same job.",
   'Pontos fortes e de atenção': 'Strengths and points to watch',
-  'O que ele fez acima da média e o que pesou, em frases curtas.': 'What they did above average and what weighed, in short sentences.',
   'Cada skill na linha do tempo': 'Every skill on the timeline',
   'Quando usou cada skill, em cada drop e em cada engage.': 'When they used each skill, in every drop and every engage.',
   'Um link para mandar': 'A link to send',
-  'Cada jogador tem o seu endereço: mande no privado.': 'Each player has their own address: send it in a DM.',
-  'Sem contagem também': 'No count too',
-  'Na luta sem drop contado: o nosso dano contra a cura deles, o foco e a presença de cada um.':
-    "In a fight with no counted drop: our damage against their healing, the focus and each one's presence.",
-  'Escolha até {n} lutas da noite e leia um relatório só.': "Pick up to {n} of the night's fights and read a single report.",
   'Um relatório por lado': 'One report per side',
   'Os dois lados gravaram? Cada um lê a luta do seu ponto de vista.':
     'Both sides recorded? Each reads the fight from its own point of view.',
@@ -177,8 +141,50 @@ export const WEB: Record<string, string> = {
   'Cada luta é conferida no killboard oficial do Albion; a que não bateu aparece como não confirmada.':
     "Every fight is checked against Albion's official killboard; one that did not match shows as not confirmed.",
   'Sem dado não é erro': 'No data is no mistake',
-  'O que nenhum gravador viu aparece como sem dado e não pesa contra ninguém.':
-    'What no recorder saw shows as no data and counts against no one.',
+  // the home's copy (app/page.tsx, lib/site-copy.ts)
+  'A ZvZ inteira,': 'The whole ZvZ,',
+  'sem abrir um VOD.': 'without opening a VOD.',
+  'A guilda grava jogando. O Albion Rage junta tudo num relatório só: quem entrou no drop, quem atrasou, quem segurou o engage. Pronto em minutos, sem uma noite de VOD.':
+    'Your guild records while it plays. Albion Rage puts it all in one report: who made the drop, who was late, who held the engage. Ready in minutes, not a night of VODs.',
+  'Um gravador vê a parte dele.': 'One recorder sees their part.',
+  'A guilda vê a luta toda.': 'The guild sees the whole fight.',
+  'O app lê o que o jogo já mostra para quem joga: quem está em volta, cada skill, cada dano, cada morte.':
+    'The app reads what the game already shows whoever plays: who is around, every skill, every hit, every death.',
+  'Cada gravador a mais tira um pedaço da luta do escuro.': 'Every extra recorder pulls another piece of the fight out of the dark.',
+  'Chega de “acho que alguém atrasou”.': 'No more “I think someone was late”.',
+  'O relatório diz quem foi, por quantos segundos e onde a skill caiu no mapa. Nenhum killboard e nenhum damage meter mostram isso.':
+    'The report says who, by how many seconds and where the skill landed on the map. No killboard and no damage meter shows that.',
+  'Vai além do drop.': 'Beyond the drop.',
+  'Da brawl à pergunta para a IA.': 'From the brawl to asking the AI.',
+  'Deixe o app aberto e jogue. Ele só lê o tráfego do jogo, como os damage meters, sem tocar no Albion.':
+    "Leave the app open and play. It only reads the game's traffic, like damage meters do, without touching Albion.",
+  'Cada um envia a luta com um clique. Dez gravadores na mesma luta viram um relatório só, mais completo a cada um.':
+    'Each one sends the fight with one click. Ten recorders in the same fight become one report, more complete with each one.',
+  'Cada drop, defesa e morte em ordem, segundo a segundo, sobre o mapa do jogo. Em minutos, não numa noite de VOD.':
+    "Every drop, defense and death in order, second by second, on the game's map. In minutes, not a night of VODs.",
+  'O review sai sozinho.': 'The review writes itself.',
+  'Cada skill na ordem em que caiu e onde caiu no mapa. O atraso que custou a luta aparece com nome e segundos.':
+    'Every skill in the order it landed and where it landed on the map. The delay that cost the fight shows with a name and the seconds.',
+  'Os abates nos 5 s depois do drop: matou ou só fez barulho?': 'The kills in the 5 s after the drop: did it kill or just make noise?',
+  'Eles entraram. Quem segurou?': 'They engaged. Who held?',
+  'O engage deles aliado a aliado: quem foi pego, quem soltou a defensiva e em quanto tempo.':
+    'Their engage ally by ally: who got caught, who used their defensive and how fast.',
+  'O ritmo a cada 5 s e cada aliança dos dois lados: dá para ver o minuto em que a luta virou.':
+    'The rhythm every 5 s and every alliance on both sides: you can see the minute the fight turned.',
+  'E você, jogou bem?': 'And you, did you play well?',
+  'Uma página só sua: seus números contra a guilda e contra quem jogou a mesma função. Você sabe o que melhorar antes da próxima luta.':
+    'A page of your own: your numbers against the guild and against those on the same job. You know what to fix before the next fight.',
+  'O que você fez acima da média e o que pesou, em frases curtas.': 'What you did above average and what weighed, in short sentences.',
+  'Cada jogador tem o seu link: o feedback vai no privado, não no canal da guilda.':
+    "Each player has their own link: feedback goes in a DM, not in the guild's channel.",
+  'Brawl também': 'Brawls too',
+  'Sem drop contado? O nosso dano contra a cura deles, quem foi focado e quem estava de fato na luta.':
+    'No counted drop? Our damage against their healing, who got focused and who was really in the fight.',
+  'Junte até {n} lutas da noite e leia como uma só.': "Put up to {n} of the night's fights together and read them as one.",
+  'Mande a luta para o ChatGPT ou o Claude e pergunte. A resposta vem com os números, não com achismo.':
+    'Send the fight to ChatGPT or Claude and ask. The answer comes with the numbers, not guesses.',
+  'O que nenhum gravador viu aparece como sem dado. Ninguém leva culpa por falta de gravação.':
+    'What no recorder saw shows as no data. Nobody takes the blame for a missing recording.',
   // the home's live pieces of a report (components/home-demo.tsx)
   'Onde cada skill caiu sobre o mapa real da zona': "Where each skill landed on the zone's real map",
   'Passe o mouse num jogador: a skill dele acende no mapa.': 'Hover a player: their skill lights up on the map.',
@@ -452,8 +458,6 @@ export const WEB: Record<string, string> = {
   'Várias lutas juntas': 'Several fights together',
   'Escolha as lutas da noite e leia um relatório só.': "Pick the night's fights and read one report.",
   'Pergunte à IA': 'Ask an AI',
-  'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.':
-    'The whole fight in one file for ChatGPT or Claude to answer with the numbers.',
   'Aliança por aliança': 'Alliance by alliance',
   'Quem estava na luta, guilda por guilda: abates, dano, cura e CC. E o nosso lado contra cada aliança ou guilda, separado.':
     'Who was in the fight, guild by guild: kills, damage, healing and CC. And our side against each alliance or guild, on its own.',
@@ -500,8 +504,6 @@ export const WEB: Record<string, string> = {
     'No. The app keeps the last 7 days on your PC: the fight stays in Recorded fights until you send it.',
   'No seu PC, 7 dias por padrão (dá para mudar em Configs). No servidor, 7 dias: nesse prazo uma análise nova refaz o relatório. O relatório fica no site para sempre.':
     'On your PC, 7 days by default (change it in Settings). On the server, 7 days: within that time a new analysis redoes the report. The report stays on the site for good.',
-  'Cada um envia a luta pelo app. Dez gravadores na mesma luta viram um relatório só, e mais completo: o que ninguém viu aparece como "sem dado".':
-    'Everyone sends the fight from the app. Ten recorders in one fight become one report, and a fuller one: what nobody saw shows as "no data".',
   'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para enviar as lutas.':
     'The app never asks for or touches your Albion account. Sign-in is through Discord, only to send fights.',
   'As regras de acesso estão no banco e no código: cada um só envia as próprias gravações, e os relatórios antigos com senha ficam fora do site público.':

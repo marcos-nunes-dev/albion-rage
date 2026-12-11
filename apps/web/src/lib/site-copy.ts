@@ -22,10 +22,10 @@ export const HOME_SECTIONS: HomeSection[] = [
     n: '1.0',
     label: 'Drops',
     title: 'O drop entrou?',
-    lead: 'Cada skill na ordem em que caiu, a partir da primeira, e onde caiu no mapa.',
+    lead: 'Cada skill na ordem em que caiu e onde caiu no mapa. O atraso que custou a luta aparece com nome e segundos.',
     points: [
       ['Na hora, atrasado ou fora do ponto', 'Cada skill do drop contada a partir da primeira, jogador por jogador.'],
-      ['Quantos caíram depois', 'Os inimigos abatidos nos 5 s depois do drop.'],
+      ['Quantos caíram depois', 'Os abates nos 5 s depois do drop: matou ou só fez barulho?'],
       ['Quem não conta, e por quê', 'Em recarga, fora da visão, sem função de drop: dito, não cobrado.'],
     ],
   },
@@ -33,8 +33,8 @@ export const HOME_SECTIONS: HomeSection[] = [
     id: 'defesas',
     n: '2.0',
     label: 'Defesas',
-    title: 'Quando eles entraram, quem respondeu?',
-    lead: 'O engage deles aliado a aliado: quem foi pego, quem usou a defensiva e quando.',
+    title: 'Eles entraram. Quem segurou?',
+    lead: 'O engage deles aliado a aliado: quem foi pego, quem soltou a defensiva e em quanto tempo.',
     points: [
       ['Quem foi pego', 'Cada golpe do engage em cada aliado, na ordem em que caiu.'],
       ['Quem reagiu a tempo', 'A defensiva de cada um contada a partir do engage: no tempo ou atrasada.'],
@@ -46,7 +46,7 @@ export const HOME_SECTIONS: HomeSection[] = [
     n: '3.0',
     label: 'A luta inteira',
     title: 'Quem levou a luta?',
-    lead: 'O ritmo da luta a cada 5 s e quem estava nela, aliança por aliança.',
+    lead: 'O ritmo a cada 5 s e cada aliança dos dois lados: dá para ver o minuto em que a luta virou.',
     points: [
       ['Aliança por aliança', 'Abates, dano, cura e CC de cada lado, e o nosso contra cada um deles.'],
       ['Um trecho da luta', 'Escolha um trecho no gráfico: o resto da página passa a contar só ele.'],
@@ -57,24 +57,24 @@ export const HOME_SECTIONS: HomeSection[] = [
     id: 'jogador',
     n: '4.0',
     label: 'A página de cada jogador',
-    title: 'Como foi cada um?',
-    lead: 'Uma página por jogador: os números dele contra a guilda e contra quem jogou a mesma função.',
+    title: 'E você, jogou bem?',
+    lead: 'Uma página só sua: seus números contra a guilda e contra quem jogou a mesma função. Você sabe o que melhorar antes da próxima luta.',
     points: [
-      ['Pontos fortes e de atenção', 'O que ele fez acima da média e o que pesou, em frases curtas.'],
+      ['Pontos fortes e de atenção', 'O que você fez acima da média e o que pesou, em frases curtas.'],
       ['Cada skill na linha do tempo', 'Quando usou cada skill, em cada drop e em cada engage.'],
-      ['Um link para mandar', 'Cada jogador tem o seu endereço: mande no privado.'],
+      ['Um link para mandar', 'Cada jogador tem o seu link: o feedback vai no privado, não no canal da guilda.'],
     ],
   },
 ]
 
 /** The rest of what the site does, in a grid under the sections (the first one holds the brawl's live piece). */
 export const HOME_MORE: [string, string][] = [
-  ['Sem contagem também', 'Na luta sem drop contado: o nosso dano contra a cura deles, o foco e a presença de cada um.'],
-  ['Várias lutas juntas', 'Escolha até {n} lutas da noite e leia um relatório só.'],
-  ['Perguntar à IA', 'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.'],
+  ['Brawl também', 'Sem drop contado? O nosso dano contra a cura deles, quem foi focado e quem estava de fato na luta.'],
+  ['Várias lutas juntas', 'Junte até {n} lutas da noite e leia como uma só.'],
+  ['Perguntar à IA', 'Mande a luta para o ChatGPT ou o Claude e pergunte. A resposta vem com os números, não com achismo.'],
   ['Um relatório por lado', 'Os dois lados gravaram? Cada um lê a luta do seu ponto de vista.'],
   ['Conferidas no killboard', 'Cada luta é conferida no killboard oficial do Albion; a que não bateu aparece como não confirmada.'],
-  ['Sem dado não é erro', 'O que nenhum gravador viu aparece como sem dado e não pesa contra ninguém.'],
+  ['Sem dado não é erro', 'O que nenhum gravador viu aparece como sem dado. Ninguém leva culpa por falta de gravação.'],
 ]
 
 /** What the app does (the download page), the first ones on its link preview. */

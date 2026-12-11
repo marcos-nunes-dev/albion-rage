@@ -78,7 +78,7 @@ export async function GET(request: Request) {
       const drawn = keptImage(key)
       if (drawn) return pngResponse(drawn)
       label = null
-      title = `${t('A análise de ZvZ')} ${t('feita pela sua guilda')}`
+      title = `${t('A ZvZ inteira,')} ${t('sem abrir um VOD.')}`
       facts = [t(HOME_LINE)]
       body = <Tiles items={HOME_SECTIONS.slice(0, 4).map((s): [string, string] => [s.title, s.lead])} t={t} />
     }

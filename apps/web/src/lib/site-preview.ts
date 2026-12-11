@@ -23,7 +23,8 @@ export interface SiteData {
 const PATH: Record<SitePage, string> = { inicio: '/', baixar: '/baixar', batalhas: '/batalhas' }
 
 /** The home's and the download page's own lines (their pages show the same). */
-export const HOME_LINE = 'O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.'
+export const HOME_LINE =
+  'A guilda grava jogando. O Albion Rage junta tudo num relatório só: quem entrou no drop, quem atrasou, quem segurou o engage. Pronto em minutos, sem uma noite de VOD.'
 export const DOWNLOAD_LINE =
   'Instale, entre com o Discord e deixe aberto enquanto joga. O app grava sozinho; você envia cada luta com um clique.'
 
@@ -55,7 +56,7 @@ export function sitePreview(page: SitePage, data: SiteData, lang: Lang, origin: 
       title: t('Batalhas'),
       description: `${data.total != null ? `${battlesCount(data.total, lang)} ` : ''}${t('conferidas no killboard oficial do Albion')}.`,
     }
-  return { ...base, title: `${BRAND.name}: ${t('A análise de ZvZ')} ${t('feita pela sua guilda')}`, description: t(HOME_LINE) }
+  return { ...base, title: `${BRAND.name}: ${t('A ZvZ inteira,')} ${t('sem abrir um VOD.')}`, description: t(HOME_LINE) }
 }
 
 /** What a page's preview needs, read from what the pages already keep (a minute): never fails a page. */
