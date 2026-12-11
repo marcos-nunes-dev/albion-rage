@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkComp, parseComp } from '../src'
+import { checkComp, ENGAGE_SPELLS, parseComp } from '../src'
 
 const root = join(import.meta.dirname, '..', '..', '..')
 const compsDir = join(root, 'configs', 'comps')
@@ -92,6 +92,23 @@ describe('the automatic comp (zvz-generica)', () => {
   it('grades a drop with no CC that the Perma closes as a kite', () => {
     expect(generic.attack.kiteAnchor).toBe('perma')
     expect(generic.attack.roles.some((r) => r.id === 'perma')).toBe(true)
+  })
+
+  // the caller's review of 2026-12-10: what each of these weapons does in a drop
+  const attackRoleOf = (weapon: string) => generic.attack.roles.find((r) => r.match.weapons.includes(weapon))?.id ?? null
+  it("the Great Arcane's Time Freeze is a defense (it makes its targets invulnerable), never our drop's CC nor an engage", () => {
+    expect(attackRoleOf('2H_ARCANESTAFF')).toBeNull()
+    expect(generic.defense.roles.find((r) => r.match.weapons.includes('2H_ARCANESTAFF'))?.id).toBe('timefreeze')
+    expect(ENGAGE_SPELLS).not.toContain('TIME_FREEZE')
+  })
+  it("the Kingmaker's short knockback is a burst, not a CC opening the drop", () => {
+    expect(attackRoleOf('2H_CLAYMORE_AVALON')).toBe('burst')
+    expect(ENGAGE_SPELLS).not.toContain('MAJESTIC_SMASH')
+  })
+  it('the Earthrune is a tank (its Golem opens the drop): no support excuse', async () => {
+    const { weaponRole } = await import('../src/weapon-roles')
+    expect(attackRoleOf('2H_SHAPESHIFTER_KEEPER')).toBe('cc')
+    expect(weaponRole('2H_SHAPESHIFTER_KEEPER')).toBe('Tanque / engage')
   })
 })
 

@@ -1,8 +1,8 @@
 {
   "_doc": [
-    "ZvZ genérica: a única comp do app (desde 2026-12-04 ninguém monta comp). Toda arma do jogo tem uma função de ataque, menos cura e suporte sem E de drop (não são julgados no drop) + os principais itens defensivos. Suportes cujo E entra no drop (Cajado Arcano e Grande Arcano, Runaterra, Chamador das Sombras, Lifecurse, Íncubo, Pingente de Gelo) fazem função dupla: quando usam o E no drop ele conta (tempo, mira, âncora), mas nunca são cobrados por não usar; quem limpou ou protegeu aliados no drop aparece como suporte.",
+    "ZvZ genérica: a única comp do app (desde 2026-12-04 ninguém monta comp). Toda arma do jogo tem uma função de ataque, menos cura e suporte sem E de drop (não são julgados no drop) + os principais itens defensivos. Suportes cujo E entra no drop (Cajado Arcano, Chamador das Sombras, Lifecurse, Íncubo, Pingente de Gelo) fazem função dupla: quando usam o E no drop ele conta (tempo, mira, âncora), mas nunca são cobrados por não usar; quem limpou ou protegeu aliados no drop aparece como suporte.",
     "Pierce = E que reduz resistência (Damnation -18%, Chamador das Sombras -30%, Talhadora até -20%, Espírito-caçador -12%, Monarca -18%, Besta -15%) ou vida máxima (Quebra-reinos -15%, Íncubo -20%, Martelo Tumular -10%), ou que purga/bloqueia escudo (Lifecurse). Valores do spells.xml.",
-    "CC = stun/puxão/silêncio/derrubada/empurrão na E. Burst = AoE melee/mágico. Ranged = arcos/bestas/cajados de drop à distância. Dano = o resto que bate (E de alvo único ou de mobilidade). Perma = o Prisma.",
+    "CC = stun/puxão/silêncio/derrubada/empurrão na E (Runaterra é tanque: o Golem abre o drop). Grande Arcano (Congelar Tempo) não é CC de ataque: deixa o alvo invulnerável, então é defesa (congela o engage deles) e usado no nosso drop é erro. Cria-reis é Burst (o empurrão é curto). Burst = AoE melee/mágico. Ranged = arcos/bestas/cajados de drop à distância. Dano = o resto que bate (E de alvo único ou de mobilidade). Perma = o Prisma.",
     "Âncora: o primeiro acerto de CC abre o drop (clap). Drop sem nenhum CC que a Perma fecha (caiu depois de todas as outras funções) é kite: julgado contra a Perma (kiteAnchor), tudo antes dela.",
     "Cada jogador cai em UMA função de ataque (a primeira que casar) e em TODAS as funções de defesa que casarem: um jogador faz função dupla quando a build pede (tanque de Maça Pétrea = CC no E + Runa Guarda no W; Judicante + Elmo de Guardião = duas defesas). A defesa casa pela arma, por um item vestido ou por uma habilidade escolhida (match.spells, no loadout ou vista sendo usada). O nome exibido junta todas (CC + Runa Guarda).",
     "Limpezas (cleanse) = o que tira CC e debuffs dos aliados, lido dos dados do jogo (quem aplica a CLEANSE do jogo, ou tira efeitos de dano de aliados): W dos cajados arcanos (Purificação Motivadora), W dos cajados de natureza (Cura Purificadora), capuz de Purificação (limpa aliados em 4 m), Elmo Avaloniano, Elmo de Guardião (efeitos de dano), Locus, Cajado Corrompido, poções. As limpezas escolhidas como habilidade são funções de defesa cobradas só quando o engage prendeu aliados com CC, de 0 a 3,5 s depois dele.",
@@ -14,7 +14,7 @@
   "attack": {
     "anchorRole": "cc",
     "deadlineBeforeAnchorMs": 400,
-    "orderToleranceMs": 200,
+    "orderToleranceMs": 650,
     "roles": [
       {
         "id": "pierce",
@@ -55,7 +55,6 @@
             "2H_MACE_MORGANA",
             "MAIN_HAMMER",
             "MAIN_ARCANESTAFF_UNDEAD",
-            "2H_ARCANESTAFF",
             "MAIN_ARCANESTAFF",
             "2H_GLAIVE",
             "2H_DUALSICKLE_UNDEAD",
@@ -67,7 +66,6 @@
             "2H_FLAIL",
             "2H_QUARTERSTAFF_AVALON",
             "MAIN_SPEAR_LANCE_AVALON",
-            "2H_CLAYMORE_AVALON",
             "MAIN_ROCKMACE_KEEPER",
             "2H_DEMONICSTAFF",
             "2H_TWINSCYTHE_HELL",
@@ -129,7 +127,8 @@
             "2H_DUALSWORD",
             "2H_DAGGERPAIR_CRYSTAL",
             "2H_DOUBLEBLADEDSTAFF_CRYSTAL",
-            "2H_SHAPESHIFTER_HELL"
+            "2H_SHAPESHIFTER_HELL",
+            "2H_CLAYMORE_AVALON"
           ]
         },
         "drop": {
@@ -390,6 +389,19 @@
         },
         "windowMs": [0, 3000],
         "activeMs": 1000
+      },
+      {
+        "id": "timefreeze",
+        "label": "Congelar Tempo (Grande Arcano)",
+        "color": "#9a7fd5",
+        "match": {
+          "weapons": ["2H_ARCANESTAFF"]
+        },
+        "drop": {
+          "slots": ["E"]
+        },
+        "windowMs": [-500, 1500],
+        "activeMs": 2500
       },
       {
         "id": "fallen",

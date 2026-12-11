@@ -74,6 +74,8 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
       graded: attack.graded,
       excused: attack.excused,
       ...(attack.otherGroup ? { otherGroup: true } : {}),
+      ...(attack.burst ? { burst: true } : {}),
+      ...(attack.synced ? { synced: attack.synced } : {}),
       enemyDefenses: attack.enemyDefenses.map((d) => ({ ...d, offsetMs: Math.round(d.offsetMs) })),
       followUp: {
         knockdowns: attack.followUp.knockdowns,

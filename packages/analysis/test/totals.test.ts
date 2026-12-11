@@ -101,6 +101,15 @@ describe("the fight's drop accuracy", () => {
     expect(dropAccuracy(d)).toBeCloseTo(1 / 3)
   })
 
+  it('a burst that was no drop judges nobody; a brawl fight judges no drop', () => {
+    const withBurst = [
+      { phases: [...(engagements[0]?.phases ?? []), { attack: { burst: true, players: [{ name: 'Player1', status: 'notUsed' }] } }] },
+    ] as unknown as BattleSummary['engagements']
+    expect(battleDrops({ engagements: withBurst })).toEqual({ drops: 3, judged: 1, good: 1, graded: 3, excused: 1 })
+    const brawl = { detected: 'brawl', players: {} } as unknown as BattleSummary['style']
+    expect(battleDrops({ engagements, style: brawl })).toMatchObject({ judged: 1, graded: 0 })
+  })
+
   it('leaves out who brawled in a mixed fight', () => {
     const style = { detected: 'mixed', players: { Player2: { style: 'brawl' } } } as unknown as BattleSummary['style']
     expect(battleDrops({ engagements, style })).toMatchObject({ good: 1, graded: 2 })

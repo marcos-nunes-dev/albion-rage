@@ -40,7 +40,7 @@ export function phasesPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = f
     }
     <p class="filter-empty" data-range-empty hidden>${L('Nenhuma fase neste trecho.')}</p>
     <div class="phases">
-      ${phases.map((p, pi) => renderPhase(c, p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000, lazyBodies)).join('\n')}
+      ${phases.map((p, pi) => renderPhase(c, p, `b${bi}p${pi}`, pi + 1, players, (p.t - b.startT) / 1000, lazyBodies, b.style?.detected === 'brawl')).join('\n')}
     </div>`
 }
 
@@ -59,6 +59,7 @@ function renderPhase(
   players: Map<string, PlayerReport>,
   startSec: number,
   lazyBody: boolean,
+  brawl: boolean,
 ): string {
   const { L, clock } = c
   const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
@@ -93,18 +94,20 @@ function renderPhase(
     <span class="ring-spacer"></span>
     <span class="chev" aria-hidden="true"></span>
   </summary>
-  ${lazyBody ? `<div class="phase-body" data-lazy-body><p class="dim lazy-loading">${L('Carregando…')}</p></div>` : `<div class="phase-body">${phaseBody(c, p, id, players)}</div>`}
+  ${lazyBody ? `<div class="phase-body" data-lazy-body><p class="dim lazy-loading">${L('Carregando…')}</p></div>` : `<div class="phase-body">${phaseBody(c, p, id, players, brawl)}</div>`}
 </details>`
 }
 
 /** What a phase's card shows when opened: our drop, their engage. */
-function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, PlayerReport>): string {
+/** `brawl`: the fight was read without a count (no drop group to show). */
+function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, PlayerReport>, brawl = false): string {
   const { L } = c
   return `
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Nosso drop')}</h3>` : ''}
     ${p.attack?.otherGroup ? `<p class="hint">${L('Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.')}</p>` : ''}
+    ${p.attack?.burst ? `<p class="hint">${L('Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.')}</p>` : ''}
     ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(c, p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
-    ${p.attack ? renderAttack(c, p.attack, id, players) : ''}
+    ${p.attack ? renderAttack(c, p.attack, id, players, brawl) : ''}
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Engage inimigo')}</h3>` : ''}
     ${p.defense ? renderDefense(c, p.defense, id, players) : ''}
   `
@@ -119,5 +122,5 @@ export function phasePiece(c: Ctx, b: BattleSummary, bi: number, pi: number): st
   if (!p) return null
   const id = `b${bi}p${pi}`
   const players = new Map(b.players.map((x) => [x.name, x]))
-  return `<div data-phase-body="${id}">${phaseBody(c, p, id, players)}<script type="application/json" data-phase-data>${json({ [id]: heavyPhase(c, b, bi, pi) })}</script></div>`
+  return `<div data-phase-body="${id}">${phaseBody(c, p, id, players, b.style?.detected === 'brawl')}<script type="application/json" data-phase-data>${json({ [id]: heavyPhase(c, b, bi, pi) })}</script></div>`
 }

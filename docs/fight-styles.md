@@ -122,6 +122,31 @@ Small and medium fights keep the burst rule above (it was calibrated there and r
 The selector shows the reason, for example: "10 of our 25 drops with 4+ players together (average of 4.0 per
 burst); drops together take up 18% of the fight time and hold 25% of our damage".
 
+## Which bursts are judged as drops
+
+The same reading that sets the style (`styles.ts readDrops`) decides which of our bursts are judged
+(`evaluate.ts judgeDrops`, since 2026-12-10.100):
+
+- **judged**: a burst confirmed by a call of ours, or a synced drop (the rules above) of our call's group: 2+ of
+  the group among who dropped together, or a CC of the group in it. The drop records who dropped together
+  (the page's "Grupo junto" reads it);
+- **another group's drop**: a synced drop where our call's group was not (another guild, another caller):
+  shown, nobody judged;
+- **burst with no drop**: any other burst (not synced, no call), and every burst of a fight too small to read
+  (weak): its damage shows, nobody is judged, it does not count in the accuracy.
+
+The drop's anchor (and its bulk) is always a CC of the judged group, never another guild's tank. The fight's
+drop accuracy leaves out whoever is read without a count, in a brawl fight too.
+
+Inside a judged drop:
+- **order between groups** is read by the effect and by the cast (a skill cast first whose hit lands later is no
+  inversion), with 650 ms of tolerance; an inversion blames one side only: the group that landed after, unless
+  the fight's own timing shows the other group ran early more than the first ran late;
+- **a CC landing while an earlier CC still holds the enemies** (its longest CC, from the game data) is chained,
+  not out of sync; two displacements (pull, knockback) must still land together;
+- **did not use it, but no recorder saw where they were**: its own status ("Não usou (posição não vista)"),
+  said, not graded; a weapon no recorder saw is never judged.
+
 ## Reading details
 
 - **Tabs**: in uncounted the order is Overview, Brawl, Defenses; the phases tab is renamed

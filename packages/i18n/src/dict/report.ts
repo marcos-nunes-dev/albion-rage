@@ -257,6 +257,8 @@ export const REPORT: Record<string, string> = {
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':
     'Drop by another group on our side (another guild, another caller): shown here, but nobody is judged on it.',
+  'Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.':
+    'Burst with no drop: it did not land together and had no call. Its damage shows; nobody is judged on it.',
   'Drops e defesas': 'Drops and defenses',
   Efeito: 'Effect',
   Eles: 'Them',

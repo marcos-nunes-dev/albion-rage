@@ -41,6 +41,7 @@ const OWN: Record<string, string> = {
   'Guardiões do Juramento (escudo)': 'Oathkeepers (shield)',
   'Cajado Corrompido (invulnerável)': 'Fallen Staff (invulnerable)',
   'Runa Guarda': 'Guard Rune',
+  'Congelar Tempo (Grande Arcano)': 'Time Freeze (Great Arcane)',
   'Cajado Sagrado Elevado (explosão)': 'Great Holy Staff (explosion)',
   'Raízes Farpadas': 'Barbed Roots',
   'Purificação Motivadora (limpeza)': 'Motivating Cleanse (cleanse)',
@@ -217,6 +218,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `landed before ${tr(m[1] as string)} because ${tr(m[2] as string)} was late (not your fault)`,
   ],
   [/^(.+) fora de sincronia: ([\d.]+m?s) depois do primeiro$/, (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after the first`],
+  [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
+  [
+    /^(.+) adiantou ~([\d.]+m?s) em relação ao normal desta luta: caiu antes do grupo (.+)$/,
+    (m, tr) => `${tr(m[1] as string)} was ~${m[2]} early compared to this fight's usual: landed before the ${tr(m[3] as string)} group`,
+  ],
   [
     /^caiu ([\d.]+m?s) depois da âncora \((.+); janela até ([\d.]+m?s)\)$/,
     (m, tr) => `landed ${m[1]} after the anchor (${tr(m[2] as string)}; window up to ${m[3]})`,
@@ -242,6 +248,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^mirou a ([\d.]+) m do ponto do drop$/, 'aimed $1 m from the drop point'],
   [/^estava morto \(morreu (\d+)s antes\)$/, 'was dead (died $1s before)'],
   [/^CC com (.+) no drop \(não a E\)$/, (m, tr) => `CC with ${tr(m[1] as string)} in the drop (not the E)`],
+  [/^CC com (.+) no drop$/, (m, tr) => `CC with ${tr(m[1] as string)} in the drop`],
+  [
+    /^usou (.+) no nosso drop: (\d+) (?:inimigo ficou invulnerável|inimigos ficaram invulneráveis) ao drop$/,
+    (m, tr) => `used ${tr(m[1] as string)} in our drop: ${n(m[2] as string, 'enemy', 'enemies')} made invulnerable to it`,
+  ],
   [
     /^fez suporte no drop: (.+) em (\d+) aliados?$/,
     (m, tr) => `supported the drop: ${tr(m[1] as string)} on ${n(m[2] as string, 'ally', 'allies')}`,

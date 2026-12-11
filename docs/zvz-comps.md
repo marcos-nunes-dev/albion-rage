@@ -167,7 +167,13 @@ All of them are in `zvz-generica.json`.
 
 ### 3.8 Generic ZvZ — `configs/comps/zvz-generica.json`
 
-Maps every pierce, CC/pull, burst and ranged weapon listed above, plus 13 defensive reactions. It's for analyzing without knowing the comp, or for the enemy.
+Maps every pierce, CC/pull, burst and ranged weapon listed above, plus the defensive reactions. It's for analyzing without knowing the comp, or for the enemy.
+
+Caller review of 2026-12-10:
+- **Great Arcane** (Time Freeze) is not our drop's CC nor its anchor: it makes the targets invulnerable. It is a defense role (`timefreeze`, freezing their engage), and a freeze on the enemies our drop hit is an error row of that drop.
+- **Kingmaker** (0.25 m knockback) is a burst, not a CC; neither it nor Time Freeze weighs as an engage skill.
+- **Earthrune** is a tank (`cc`): its Golem opens the drop. "Fez suporte" needs 2+ allies helped or a cleanse that took something off.
+- `orderToleranceMs` is 650 (order read by effect and by cast).
 
 ---
 

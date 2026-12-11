@@ -89,7 +89,7 @@ describe('attack evaluation', () => {
 
   it('second drop: not used, late after and before the anchor, out of order, reflect', () => {
     const a = attack(1)
-    expect(player(a, 'Reinolino')?.status).toBe('notUsed')
+    expect(player(a, 'Reinolino')?.status).toBe('unplaced') // did not use it; no recorder saw where (not graded)
     // last E ~35 s before (25 s recast): the skill was ready
     expect(player(a, 'Reinolino')?.cooldown?.state).toBe('ready')
     expect(player(a, 'Socador')?.status).toBe('late')

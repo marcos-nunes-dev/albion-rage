@@ -78,7 +78,9 @@ const defenseRole = role.extend({
 /**
  * E skills that OPEN a ZvZ fight (pulls, stuns, black holes, knock-ups): in a burst each caster of
  * one weighs as two players. Damage bombs (Fire Staff, Permafrost, Realmbreaker…) are part of a
- * drop too, but do not open it: no extra weight. Matched by name prefix.
+ * drop too, but do not open it: no extra weight. Matched by name prefix. Not the Great Arcane's Time Freeze
+ * (it makes its targets invulnerable: a defense against their engage, an error in our drop) nor the
+ * Kingmaker's smash (a 0.25 m knockback: a damage skill).
  */
 export const ENGAGE_SPELLS = [
   'SPINNING_SMASH', // 2H_HAMMER_AVALON (Hand of Justice: pull)
@@ -94,10 +96,8 @@ export const ENGAGE_SPELLS = [
   'MACE_CRYSTAL_FRAGMENT_STORM', // MAIN_MACE_CRYSTAL (Dreadstorm Monarch)
   'SOULSHAKER', // 2H_QUARTERSTAFF_AVALON (Grailseeker)
   'BLACKHOLE', // MAIN_ARCANESTAFF_UNDEAD (Witchwork)
-  'TIME_FREEZE', // 2H_ARCANESTAFF (Great Arcane)
   'LANCE_CHARGE', // MAIN_SPEAR_LANCE_AVALON (Daybreaker)
   'PUNCHCOMBO', // 2H_IRONGAUNTLETS_HELL (Black Hands)
-  'MAJESTIC_SMASH', // 2H_CLAYMORE_AVALON (Kingmaker)
 ]
 
 /**

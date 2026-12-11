@@ -188,10 +188,23 @@ export function readStyle(share: number, timeShare: number): 'count' | 'brawl' |
   return null
 }
 
-export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluation[]): StyleReport {
-  const start = world.battle.start
-  const slice = (t: number) => Math.floor((t - start) / SLICE_MS)
-  const player = (e: unknown) => ((e as { kind?: string } | null)?.kind === 'player' ? (e as { player: Player }).player : null)
+const asPlayer = (e: unknown) => ((e as { kind?: string } | null)?.kind === 'player' ? (e as { player: Player }).player : null)
+
+/** A cast of the drop's opener (the comp's anchor role, a tank) this long before a group lands with it still counts as together. */
+const OPEN_LEAD_MS = 4000
+
+/** Our drops as the analysis reads them: which bursts were synced drops, and who dropped together in each. */
+export type DropReading = ReturnType<typeof readDrops>
+
+/**
+ * Which of our bursts were drops (synced: several of our burst players together, tight, or on a call; in a
+ * big fight, the group read on a count landing together) and who was in each. The one source for the
+ * fight's style (fightStyles) and for which drops are judged (evaluate.ts judgeDrops).
+ * `anchorRole`: the comp's role that opens drops: a tank opening up to OPEN_LEAD_MS before the group lands
+ * dropped with it, in a big fight's rhythm.
+ */
+export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation[], anchorRole: string | null = null) {
+  const player = asPlayer
 
   // ---- our damage on enemy players: per player, and per slice × ally × target
   const fight = fightWindows(world)
@@ -230,15 +243,16 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const weaponOf = (p: Player) => p.equipment[0]?.base ?? ''
   // A big fight: every drop-skill cast of our damage dealers while fighting, where it was aimed (else where
   // the caster stood), and how many of ours landed with it against how many land in that spot around it
-  type ECast = { name: string; weapon: string; t: number; at: [number, number] }
+  type ECast = { name: string; weapon: string; t: number; at: [number, number]; opener: boolean }
   const bigCasts: ECast[] = []
   if (big)
     for (const p of dealers) {
       const skills = eOf(p.name)
+      const opener = anchorRole != null && p.attackRole?.id === anchorRole
       for (const c of world.spellsByPlayer.get(p.name) ?? []) {
         if ((c.seq != null && c.seq <= 0) || !inFight(c.t) || !skills.some((e) => inFamily(c.spellInfo?.name ?? '', e))) continue
         const at = (c.target ?? positionAt(world, p.name, c.t)) as [number, number] | null
-        if (at) bigCasts.push({ name: p.name, weapon: weaponOf(p), t: c.t, at })
+        if (at) bigCasts.push({ name: p.name, weapon: weaponOf(p), t: c.t, at, opener })
       }
     }
   bigCasts.sort((x, y) => x.t - y.t)
@@ -253,14 +267,17 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       const v = bigCasts[j] as ECast
       if (v.t > u.t + CONTROL_MS) break
       if (v.name === u.name || Math.hypot(v.at[0] - u.at[0], v.at[1] - u.at[1]) > SUBGROUP_M) continue
-      if (Math.abs(v.t - u.t) <= SUBGROUP_MS) together++
+      // a tank opens the drop: the group landing in the seconds after its cast dropped with it
+      // (2026-12-10: a tank opening ~3 s ahead of a synced group read "sem contagem" in a mixed zerg)
+      if (Math.abs(v.t - u.t) <= SUBGROUP_MS || (u.opener && v.t > u.t && v.t - u.t <= OPEN_LEAD_MS)) together++
       else around++
     }
     const r = rhythm.get(u.name) ?? { uses: 0, together: 0, around: 0 }
     r.uses++
     r.together += together
-    // the seconds around, scaled to the length of "together"
-    r.around += (around * SUBGROUP_MS) / (CONTROL_MS - SUBGROUP_MS)
+    // the seconds around, scaled to the length of "together" (an opener's window reaches further after it)
+    const span = u.opener ? SUBGROUP_MS + OPEN_LEAD_MS : 2 * SUBGROUP_MS
+    r.around += (around * span) / (2 * CONTROL_MS - span)
     rhythm.set(u.name, r)
   }
   /** E landing with others this many times more than the spot's rhythm explains (smoothed for few casts). */
@@ -289,10 +306,13 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const countByName = new Map(dealers.map((p) => [p.name, big && bigStyle(p) === 'count']))
   const onCount = (name: string) => countByName.get(name) === true
   const usersPerDrop: number[] = []
-  const synced: { from: number; to: number; users: Set<string> }[] = []
+  const synced: { ev: PhaseEvaluation; from: number; to: number; users: Set<string> }[] = []
   for (const ev of attacks) {
     const a = ev.attack as NonNullable<PhaseEvaluation['attack']>
-    const users = new Set(a.sequence.filter((u) => u.player.friendly).map((u) => u.player.name))
+    // the drop players who used their drop skill: a healer's jump or a support's corridor in the same seconds is
+    // no one dropping (2026-12-10: a trade of 3 E read as a synced drop of 6 with two Hallowfalls and two Arcanes)
+    const drops = (p: Player) => roleOf(p) !== 'Cura' && (p.attackRole != null || roleOf(p) !== 'Suporte')
+    const users = new Set(a.sequence.filter((u) => u.player.friendly && drops(u.player)).map((u) => u.player.name))
     usersPerDrop.push(users.size)
     const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }
@@ -302,7 +322,7 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
       // ranged drops cover a spread zerg (21-24 m on a real perma comp), and that many of one side firing the
       // drop skill inside one burst by chance is rare (one in ~50 windows below a big fight's size)
       const crowd = users.size >= need * CROWD_FACTOR
-      if ((users.size >= need && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ...span, users })
+      if ((users.size >= need && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
       continue
     }
     // A big fight: the whole zerg never lands in one spot, and with dozens firing all the time a crowd in one
@@ -312,8 +332,59 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
     for (const c of bigCasts)
       if (c.t >= span.from && c.t <= burst.end + DROP_BEFORE_MS && onCount(c.name) && !firsts.has(c.name)) firsts.set(c.name, c)
     const group = syncedSubgroup([...firsts.values()])
-    if (group.size >= SUBGROUP_MIN || (ev.phase.call && group.size >= MIN_SYNCED)) synced.push({ ...span, users: group })
+    if (group.size >= SUBGROUP_MIN || (ev.phase.call && group.size >= MIN_SYNCED)) synced.push({ ev, ...span, users: group })
   }
+  const total = dealers.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
+  return {
+    synced,
+    /** Too little to tell (few damage dealers, little damage seen): no drop is judged on the style alone. */
+    weak: dealers.length < MIN_DEALERS || total < MIN_DAMAGE,
+    total,
+    damageOf,
+    ourHits,
+    dealers,
+    allies,
+    attacks,
+    need,
+    big,
+    usersPerDrop,
+    weaponStyle,
+    bigStyle,
+    eOf,
+    roleOf,
+    fight,
+    inFight,
+  }
+}
+
+export function fightStyles(
+  world: World,
+  gd: GameData,
+  evaluated: PhaseEvaluation[],
+  reading: DropReading = readDrops(world, gd, evaluated),
+): StyleReport {
+  const start = world.battle.start
+  const slice = (t: number) => Math.floor((t - start) / SLICE_MS)
+  const player = asPlayer
+  const {
+    synced,
+    weak,
+    total,
+    damageOf,
+    ourHits,
+    dealers,
+    allies,
+    attacks,
+    need,
+    big,
+    usersPerDrop,
+    weaponStyle,
+    bigStyle,
+    eOf,
+    roleOf,
+    fight,
+    inFight,
+  } = reading
   const inDrop = (t: number) => synced.some((d) => t >= d.from && t <= d.to)
   // A drop's damage by its cause, not only its seconds: the drop skill (E) a player cast inside a synced drop
   // keeps hurting after it (a perma's prism, a Rotcaller's or a Longbow's area, burns and bleeds): those hits
@@ -353,12 +424,10 @@ export function fightStyles(world: World, gd: GameData, evaluated: PhaseEvaluati
   const timeShare = fightMs ? Math.min(1, dropMs / fightMs) : 0
 
   // ---- the fight first, by the whole side's damage: does it pile into the synced drops beyond the time they take?
-  const total = dealers.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
   const dropTotal = (list: Player[]) => list.reduce((n, p) => n + (dropDamage.get(p.name) ?? 0), 0)
   const damageTotal = (list: Player[]) => list.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
   const dropShare = total ? dropTotal(dealers) / total : 0
   const reads = (share: number) => readStyle(share, timeShare)
-  const weak = dealers.length < MIN_DEALERS || total < MIN_DAMAGE
   // A big fight can be both: a guild dropping on a count next to a guild brawling. Each guild that really
   // fought (enough dealers, enough damage, a real share of the side's) is read on its own, with the same
   // rules as the fight (a count needs 2+ synced drops of its own); two guilds reading opposite ways make the

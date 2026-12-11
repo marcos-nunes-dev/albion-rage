@@ -16,7 +16,9 @@ import {
   covered,
   type Engagement,
   evaluateEngagement,
+  isDropSpell,
   isOwnDropCast,
+  judgeDrops,
   type MajorAction,
   MOB_KILLER,
   mergeSegments,
@@ -46,6 +48,13 @@ const SPELLS: Record<number, [string, number, string]> = {
   17: ['BURNINGARROWS', 20, 'buff'],
   18: ['HELL_ARROW', 25, ''],
   19: ['HELL_ARROW_DAMAGE', 0, ''],
+  20: ['TIME_FREEZE', 25, ''],
+  21: ['CLEANSE_EFFECT', 0, ''],
+  22: ['SHAPESHIFT_HUMAN', 0, ''],
+  23: ['SHAPESHIFT_ROCK_ELEMENTAL', 25, ''],
+  24: ['SPAWN_BUFFIMMUNITY_ONDEATH', 0, ''],
+  25: ['HIDEOUT_EXIT_ON_RESPAWN', 0, ''],
+  26: ['SHAPESHIFT_WEREWOLF_TO_HUMAN', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -217,7 +226,19 @@ describe('nobody is blamed for a drop they could not be in', () => {
     const a = judge(w, opening())
     expect(statusOf(a, 'Player1')).toBe('dead')
     expect(a.results.find((r) => r.player.name === 'Player1')?.issues[0]).toBe('estava morto (morreu 15s antes)')
-    expect(statusOf(a, 'Player2')).toBe('notUsed')
+    expect(statusOf(a, 'Player2')).toBe('unplaced') // judged again (no position seen: not graded)
+  })
+
+  it('the respawn\'s own casts are no "back in the fight"', () => {
+    // 2026-12-10: SPAWN_BUFFIMMUNITY_ONDEATH and HIDEOUT_EXIT_ON_RESPAWN (seq 0) right after a respawn read as back
+    const dead = player('Player14', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, dead], {
+      marks: [{ t: 5000, type: 'death', victim: { kind: 'player', player: dead }, victimName: dead.name, by: null, byName: 'Foe1' }],
+      spellsByPlayer: new Map([
+        ['Player14', [spellCast(dead, 19_500, 25, 0), spellCast(dead, 19_500, 24, 0), spellCast(dead, 19_600, 24)]],
+      ]),
+    } as Partial<World>)
+    expect(statusOf(judge(w, opening()), 'Player14')).toBe('dead')
   })
 
   it('a recorder sees itself only while recording', () => {
@@ -278,13 +299,58 @@ describe('nobody is blamed for a drop they could not be in', () => {
     expect(statusOf(judge(w2, opening()), 'Player3')).not.toBe('mounted')
   })
 
+  it('did not use it, but nobody saw where they were: "unplaced", out of the grade; in reach: "did not use"', () => {
+    // 2026-12-10: 34 of 54 "Não usou" in a fight were players whose position no recorder saw
+    const rec = { ...player('Rec4', true, null), recorder: 0 }
+    const unseen = player('Player16', true, 'burst', [-1, -1, 3], 'B')
+    const near = player('Player17', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, rec, unseen, near], {
+      positions: new Map([
+        ['Rec4', [{ t: DROP, position: [0, 0] }]],
+        ['Player17', [{ t: DROP, position: [3, 0] }]],
+      ]),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player16')).toBe('unplaced')
+    expect(statusOf(a, 'Player17')).toBe('notUsed')
+    expect(a.graded).toBe(1)
+  })
+
+  it("a weapon no recorder saw is never judged in a drop (the user's decision)", () => {
+    const blind = { ...player('Player18', true, null), equipment: [] }
+    expect(statusOf(judge(world([tank, pierce, blind]), opening()), 'Player18')).toBeUndefined()
+  })
+
+  it('mounted long ago and out of every view since: "not seen", never "riding in"', () => {
+    // 2026-12-10: "Montado (chegando na luta)" in four drops for a player no recorder saw
+    // seen around the fight (12 s), not at the drop (20 s)
+    const rider = { ...player('Player15', true, 'burst', [-1, -1, 3], 'B'), seen: [0, 1000, 12_000] }
+    const w = world([tank, pierce, rider], { mounts: new Map([['Player15', [{ t: 1000, mounted: true }]]]) })
+    expect(statusOf(judge(w, opening()), 'Player15')).toBe('uncovered')
+  })
+
   it('a support weapon cleansing allies in the drop is doing its job', () => {
     const arcane = player('Player4', true, 'cc', [-1, 14, 15], '2H_ARCANESTAFF')
     const ally = player('Player5', true, null)
-    const w = world([tank, pierce, arcane, ally], { casts: [hitCast(arcane, ally, DROP + 400, 14)] })
+    const other = player('Player12', true, null)
+    const w = world([tank, pierce, arcane, ally, other], {
+      casts: [hitCast(arcane, ally, DROP + 400, 14), hitCast(arcane, other, DROP + 400, 14)],
+    })
     const a = judge(w, opening())
     expect(statusOf(a, 'Player4')).toBe('support')
-    expect(a.results.find((r) => r.player.name === 'Player4')?.issues[0]).toMatch(/^fez suporte no drop: .+ em 1 aliado$/)
+    expect(a.results.find((r) => r.player.name === 'Player4')?.issues[0]).toMatch(/^fez suporte no drop: .+ em 2 aliados$/)
+  })
+
+  it('one ally shielded is no support job, unless the cleanse took something off them', () => {
+    // 2026-12-10: an Earthrune read "fez suporte" in 14 drops for a buff on one ally
+    const arcane = player('Player4', true, 'cc', [-1, 14, 15], '2H_ARCANESTAFF')
+    const ally = player('Player5', true, null)
+    const one = world([tank, pierce, arcane, ally], { casts: [hitCast(arcane, ally, DROP + 400, 14)] })
+    expect(statusOf(judge(one, opening()), 'Player4')).toBeUndefined()
+    const served = world([tank, pierce, arcane, ally], {
+      casts: [hitCast(arcane, ally, DROP + 400, 14), hitCast(arcane, ally, DROP + 420, 21)],
+    })
+    expect(statusOf(judge(served, opening()), 'Player4')).toBe('support')
   })
 
   it('a support weapon is never "did not use" its E in a drop (judged only when it used it)', () => {
@@ -335,7 +401,16 @@ describe('what is a use of the E', () => {
     expect(isOwnDropCast(gd.spell(5), drop, gd)).toBe(false)
     expect(isOwnDropCast(gd.spell(6), drop, gd)).toBe(true)
     expect(isOwnDropCast(gd.spell(7), drop, gd)).toBe(true)
-    expect(statusOf(judge(w, opening()), 'Player8')).toBe('notUsed')
+    expect(statusOf(judge(w, opening()), 'Player8')).toBe('unplaced') // did not use it (no position seen: not graded)
+  })
+
+  it('the free return to human form is no use of a transform E (the comp names SHAPESHIFT)', () => {
+    const drop = { indices: new Set<number>(), prefixes: ['SHAPESHIFT', 'ROCK_ELEMENTAL_SPLITTING_EARTH'], names: [], any: false }
+    expect(isOwnDropCast(gd.spell(22), drop, gd)).toBe(false)
+    expect(isOwnDropCast(gd.spell(26), drop, gd)).toBe(false)
+    expect(isDropSpell(gd.spell(22), drop)).toBe(false)
+    expect(isOwnDropCast(gd.spell(23), drop, gd)).toBe(true)
+    expect(isDropSpell(gd.spell(23), drop)).toBe(true)
   })
 
   it("the bow's W (Burning Arrows) is not its E, though the game's tree links them", () => {
@@ -386,6 +461,95 @@ describe('when the drop starts', () => {
     const a = judge(world([tank, ...group]), actions)
     expect(a.earlyOpen).toBeUndefined()
     expect(a.anchor).toBe(DROP + 350)
+  })
+})
+
+describe('only drops are judged (judgeDrops)', () => {
+  // 2026-12-10: 3 E over 7 s with no anchor, or CCs spread over 10 s, judged as drops: 8-11 "Não usou" each
+  const evaluate = (call: boolean, actions = opening()) => {
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call, wave: 1 }],
+    } as unknown as Engagement
+    const idle = player('Player19', true, 'burst', [-1, -1, 3], 'B')
+    return evaluateEngagement(engagement, world([tank, pierce, idle]), gd, comp)
+  }
+
+  it('a burst that was no synced drop (and no call): nobody judged, its damage stays', () => {
+    const evs = evaluate(false)
+    judgeDrops(evs, new Map(), null, false, 'cc')
+    expect(evs[0]?.attack).toMatchObject({ burst: true, results: [], graded: 0 })
+    expect(evs[0]?.attack?.sequence.length).toBe(2)
+  })
+
+  it('a synced drop is judged and keeps who dropped together; a call is judged even unsynced', () => {
+    const evs = evaluate(false)
+    judgeDrops(evs, new Map([[evs[0] as never, new Set(['Tank1', 'Pierce1'])]]), null, false, 'cc')
+    expect(evs[0]?.attack?.burst).toBeUndefined()
+    expect(evs[0]?.attack?.synced).toEqual(['Pierce1', 'Tank1'])
+    expect(evs[0]?.attack?.results.length).toBeGreaterThan(0)
+    const called = evaluate(true)
+    judgeDrops(called, new Map(), null, false, 'cc')
+    expect(called[0]?.attack?.burst).toBeUndefined()
+  })
+
+  it('a fight too small to read judges no burst on the style alone', () => {
+    const evs = evaluate(false)
+    judgeDrops(evs, new Map([[evs[0] as never, new Set(['Tank1', 'Pierce1'])]]), null, true, 'cc')
+    expect(evs[0]?.attack?.burst).toBe(true)
+  })
+
+  it("another guild's synced drop is not our group's: 2 of the group in it, or a CC of the group", () => {
+    const evs = evaluate(false)
+    const users = new Map([[evs[0] as never, new Set(['Tank1', 'Pierce1'])]])
+    judgeDrops(evs, users, new Set(['Pierce1', 'Player19']), false, 'cc')
+    expect(evs[0]?.attack?.otherGroup).toBe(true)
+    const withCc = evaluate(false)
+    judgeDrops(withCc, new Map([[withCc[0] as never, new Set(['Tank1', 'Pierce1'])]]), new Set(['Tank1']), false, 'cc')
+    expect(withCc[0]?.attack?.otherGroup).toBeUndefined()
+  })
+
+  it("the drop's anchor is a CC of the judged group, never another guild's", () => {
+    // 2026-12-10: another guild's tank opened "our" drop and our players read early/late against it
+    const theirTank = { ...player('Tank2', true, 'cc', [-1, -1, 1], '2H_HAMMER'), guild: 'OTHER' }
+    const actions = [action(theirTank, DROP, DROP + 100, 'GROUNDBREAKER2'), ...opening()]
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const [ev] = evaluateEngagement(engagement, world([tank, pierce, theirTank]), gd, comp, new Set(['Tank1', 'Pierce1']))
+    expect(ev?.attack?.anchor).toBe(DROP + 300)
+  })
+})
+
+describe("the Great Arcane's Time Freeze", () => {
+  // 2026-12-10: a Great Arcane's freeze read as the drop's CC (and its anchor), when it shields the enemies from it
+  const freezer = player('Player13', true, null, [-1, -1, 20], '2H_ARCANESTAFF')
+  const hitOn = (target: number) => ({ ...hitCast(freezer, enemy, DROP + 400, 20), targetObject: target }) as Cast
+
+  it('on the enemies our drop hit: an error of the drop ("used it and erred"), never its CC', () => {
+    const a = judge(world([tank, pierce, freezer], { casts: [hitOn(7)] }), opening())
+    expect(statusOf(a, 'Player13')).toBe('missed')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.issues[0]).toBe(
+      'usou TIME_FREEZE no nosso drop: 1 inimigo ficou invulnerável ao drop',
+    )
+    expect(a.anchor).toBe(DROP + 300)
+    // nor a group of the drop's order: a burst landing 1.1 s after it is on time
+    const bomb = player('Player20', true, 'burst', [-1, -1, 3], 'B')
+    const later = judge(world([tank, pierce, freezer, bomb], { casts: [hitOn(7)] }), [
+      ...opening(),
+      action(bomb, DROP + 1300, DROP + 1500, 'FIRE_METEOR'),
+    ])
+    expect(statusOf(later, 'Player20')).toBe('ok')
+  })
+
+  it('on enemies the drop never touched (their divers): not judged in our drop', () => {
+    const a = judge(world([tank, pierce, freezer], { casts: [hitOn(8)] }), opening())
+    expect(statusOf(a, 'Player13')).toBeUndefined()
   })
 })
 

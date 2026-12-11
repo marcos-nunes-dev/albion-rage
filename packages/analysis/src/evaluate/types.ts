@@ -12,6 +12,7 @@ import type { Player } from '../world'
 /**
  * dead: died and not back yet. mounted: still riding in. support: a support weapon that was cleansing or
  * shielding allies in the drop instead. unseenHit: used, aimed where no recorder could see the hits.
+ * unplaced: did not use it, ready, but nobody saw where they were (in reach or not): not graded.
  */
 export type AttackStatus =
   | 'ok'
@@ -19,6 +20,7 @@ export type AttackStatus =
   | 'early'
   | 'missed'
   | 'notUsed'
+  | 'unplaced'
   | 'cooldown'
   | 'maybeCooldown'
   | 'down'
@@ -53,6 +55,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'mounted',
   'support',
   'unseenHit',
+  'unplaced',
   'cooldown',
   'maybeCooldown',
   'far',
@@ -83,8 +86,13 @@ export interface AttackResult {
   cooldown: CooldownInfo | null
   /** Cooldown resets / rate buffs since the previous use of the drop skill (Assassin Hood, Royal Jacket…). */
   boosts: CooldownInfo['boosts']
-  /** Set when the only fault is landing before the previous group (its role id): that group may be the late one. */
+  /**
+   * Landed ahead of the previous group (its role id), by effect and by cast: not marked here, the battle pass
+   * (blameLateGroups) blames this player only when their group ran early against its own usual timing.
+   */
   behind: string | null
+  /** Late only for landing after the next group (its role id): taken back when that group was the one that ran early. */
+  orderLate?: string | null
   /** Players who did not drop: how far from the drop they were when it started, and how far they could have come. */
   distance: number | null
   reach: Reach | null
@@ -98,8 +106,15 @@ export interface AttackEvaluation {
   results: AttackResult[]
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null
-  /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluateEngagement). */
+  /** Another of our groups' drop (not the call's group, no call of ours): nobody judged (evaluate.ts judgeDrops). */
   otherGroup?: boolean
+  /**
+   * A burst of ours that was no drop: not synced (styles.ts readDrops) nor confirmed by a call, or a fight too
+   * small to read. Its damage shows, nobody is judged in it (judgeDrops).
+   */
+  burst?: boolean
+  /** A synced drop: who dropped together in it (the drop's group, the "Grupo junto" of the page). */
+  synced?: string[]
   /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */
   good: number
   graded: number

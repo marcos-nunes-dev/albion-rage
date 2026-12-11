@@ -215,6 +215,10 @@ export interface AttackReport {
   excused: number
   /** Another of our groups' drop (not our call's group, no call of ours): nobody is judged in it. */
   otherGroup?: boolean
+  /** A burst that was no drop (not synced, no call): its damage shows, nobody is judged. Absent in older reports. */
+  burst?: boolean
+  /** A synced drop's group: who dropped together in it. Absent in older reports (and in bursts). */
+  synced?: string[]
   /** Enemy defensive skills around the drop: burned before it (bait worked) or up as it landed. */
   enemyDefenses: { name: string; guild: string; label: string; spell: string; offsetMs: number; timing: 'burned' | 'active' }[]
   /** Enemies knocked down / killed within 5 s of the drop landing. */

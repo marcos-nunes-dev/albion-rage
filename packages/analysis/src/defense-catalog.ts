@@ -42,6 +42,8 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   role('hallowfall', 'Hallowfall', { weapons: ['MAIN_HOLYSTAFF_AVALON'] }, 'E', 1000),
   role('fallen', 'Fallen', { weapons: ['2H_HOLYSTAFF_HELL'] }, 'E', 2000),
   role('holyexplosion', 'Great Holy Staff', { weapons: ['2H_HOLYSTAFF'] }, 'E', 2500),
+  // the Great Arcane freezes the divers of an engage (they turn invulnerable, and so does nobody else)
+  role('timefreeze', 'Time Freeze', { weapons: ['2H_ARCANESTAFF'] }, 'E', 2500),
   role('guardrune', 'Guard Rune', { spells: ['GUARDRUNE'] }, 'skill', 5000),
   role('barbedroots', 'Barbed Roots', { spells: ['ENT_CHANNEL_TREE'] }, 'skill', 3000),
   // cleanses picked as a skill: the arcane staffs' W, the nature staffs' W, the cowls' Purification

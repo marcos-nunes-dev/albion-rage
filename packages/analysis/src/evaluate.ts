@@ -12,7 +12,7 @@
 
 import type { GameData } from '@ang/game-data'
 import type { Comp } from './comp'
-import { evaluateAttack } from './evaluate/attack'
+import { evaluateAttack, tally } from './evaluate/attack'
 import { evaluateDefense } from './evaluate/defense'
 import type { PhaseEvaluation } from './evaluate/types'
 import type { Burst, Engagement } from './phases'
@@ -72,6 +72,42 @@ export function evaluateEngagement(
       ? evaluateDefense(phase.theirs, present, onCall, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
       : null,
   }))
+}
+
+/**
+ * Which of our bursts are judged as drops, once the fight is read (styles.ts readDrops): one confirmed by a call
+ * of ours, or a synced drop of our call's group (2+ of the group in the group that dropped together, or a CC
+ * of the group in it). A synced drop of another group of our side judges nobody (otherGroup); a burst that was
+ * no drop, or any burst of a fight too small to read (`weak`), shows its damage and judges nobody (burst).
+ * The judged ones keep who dropped together (`synced`).
+ */
+export function judgeDrops(
+  evaluated: PhaseEvaluation[],
+  synced: ReadonlyMap<PhaseEvaluation, ReadonlySet<string>>,
+  group: Set<string> | null,
+  weak: boolean,
+  anchorRole: string,
+): void {
+  for (const ev of evaluated) {
+    const a = ev.attack
+    if (!a || !ev.phase.ours) continue
+    const users = synced.get(ev)
+    if (users) a.synced = [...users].sort()
+    if (a.otherGroup || ev.phase.call) continue
+    const strip = (flag: 'burst' | 'otherGroup') => {
+      ev.attack = { ...a, results: [], ...tally([]), [flag]: true }
+    }
+    if (weak || !users) {
+      strip('burst')
+      continue
+    }
+    if (!group) continue
+    const ofGroup = [...users].filter((n) => group.has(n)).length >= GROUP_IN_DROP
+    const groupCc = ev.phase.ours.actions.some(
+      (x) => x.effectT != null && group.has(x.player.name) && x.player.attackRole?.id === anchorRole,
+    )
+    if (!ofGroup && !groupCc) strip('otherGroup')
+  }
 }
 
 /**

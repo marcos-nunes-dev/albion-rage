@@ -9,7 +9,7 @@ import type { GameData } from '@ang/game-data'
 import { fightWindows, inFightOf, playerBreakdowns } from './breakdown'
 import { findCalls, matchCalls } from './calls'
 import type { Comp } from './comp'
-import { blameLateGroups, dropGroup, evaluateEngagement, type PhaseEvaluation } from './evaluate'
+import { blameLateGroups, dropGroup, evaluateEngagement, judgeDrops, type PhaseEvaluation } from './evaluate'
 import { mergeSegments } from './merge'
 import { computeMetrics } from './metrics'
 import { type Engagement, findEngagements } from './phases'
@@ -19,7 +19,7 @@ import { damageTimeline, fallsOf, seriesOf, sidesOf, TIMELINE_BUCKET_SECONDS } f
 import type { AnalyzeOptions, BattleAnalysis, BattleSummary } from './report/types'
 import { battleSideNames } from './side-names'
 import { singleFalls } from './singles'
-import { fightStyles } from './styles'
+import { fightStyles, readDrops } from './styles'
 import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure } from './totals'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
@@ -49,7 +49,7 @@ export { GEAR_SLOTS } from './report/types'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.96'
+export const ANALYSIS_VERSION = '2026-12-10.100'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -120,10 +120,6 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
       callers.map((c) => c.name),
     )
     const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp, group))
-    blameLateGroups(
-      evaluated.flat().flatMap((ev) => (ev.attack ? [ev.attack] : [])),
-      comp,
-    )
     // A "wave" without any reset is just the next drop.
     for (const ev of evaluated.flat()) {
       if (ev.phase.wave && ev.phase.wave > 1 && !ev.attack?.results.some((r) => r.boosts.length > 0)) ev.phase.wave = 1
@@ -253,6 +249,15 @@ function summarize(
     .map((p) => playerReport(p, metrics.get(p.name), gd, battle))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
+  // which bursts were drops (the same reading as the fight's style), and only those judged; then the
+  // fight's own timing settles who broke the order
+  const reading = readDrops(world, gd, evaluated.flat(), comp.attack.anchorRole)
+  judgeDrops(evaluated.flat(), new Map(reading.synced.map((d) => [d.ev, d.users])), group, reading.weak, comp.attack.anchorRole)
+  blameLateGroups(
+    evaluated.flat().flatMap((ev) => (ev.attack && !ev.attack.burst && !ev.attack.otherGroup ? [ev.attack] : [])),
+    comp,
+  )
+
   const falls = fallsOf(world, at)
   const phaseReports = engagements.map((e, i) => ({
     // numbered within the fight (a fight cut from a longer stay starts at its own first)
@@ -263,7 +268,7 @@ function summarize(
     opponents: e.opponents,
     phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
   }))
-  const style = fightStyles(world, gd, evaluated.flat())
+  const style = fightStyles(world, gd, evaluated.flat(), reading)
   const fightSecs = windows.map(([a, b]): [number, number] => [
     Math.round((a - battle.start) / 100) / 10,
     Math.round((b - battle.start) / 100) / 10,

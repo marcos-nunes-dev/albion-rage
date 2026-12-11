@@ -39,14 +39,19 @@ export function earlyOpenLine(c: Ctx, o: NonNullable<AttackReport['earlyOpen']>,
 /** A drop of this many of ours mixes the whole zerg: the group that landed together tells the count. */
 const BIG_DROP_USERS = 12
 
-/** The group that landed together inside a big drop (same spot, same second), and its weapons. */
-function groupFact(c: Ctx, uses: NonNullable<AttackReport['sequence']>, players: Map<string, PlayerReport>): string {
+/**
+ * The group that landed together inside a big drop (same spot, same second), and its weapons: as the analysis
+ * recorded it (styles.ts readDrops); a report from before that, worked out the same way here. None in a burst
+ * that was no drop, nor in a fight read without a count.
+ */
+function groupFact(c: Ctx, a: AttackReport, players: Map<string, PlayerReport>, brawl: boolean): string {
   const { L } = c
+  const uses = a.sequence ?? []
+  if (brawl || a.burst || new Set(uses.map((u) => u.name)).size < BIG_DROP_USERS) return ''
   const firsts = new Map<string, { name: string; at: [number, number]; t: number }>()
   for (const u of uses)
     if (u.at && u.effectMs != null && !firsts.has(u.name)) firsts.set(u.name, { name: u.name, at: u.at as [number, number], t: u.effectMs })
-  if (new Set(uses.map((u) => u.name)).size < BIG_DROP_USERS) return ''
-  const group = syncedSubgroup([...firsts.values()])
+  const group = a.synced ? new Set(a.synced) : syncedSubgroup([...firsts.values()])
   const weapons = new Map<string, number>()
   for (const n of group) {
     const w = (players.get(n)?.weapon ?? '').replace(/ \d\.\d$/, '')
@@ -68,7 +73,7 @@ function groupFact(c: Ctx, uses: NonNullable<AttackReport['sequence']>, players:
   )
 }
 
-export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<string, PlayerReport>): string {
+export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<string, PlayerReport>, brawl = false): string {
   const { L } = c
   const fu = a.followUp
   const uses = a.sequence ?? []
@@ -78,7 +83,7 @@ export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<s
   return `<div class="phase-summary">
     ${fact(L('Inimigos atingidos'), String(a.enemiesHit), '', false, L('Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.'))}
     ${fact(L('Dano'), dmg(c, a.damage), a.spread80 != null ? L('80% das miras em {m} m', { m: a.spread80.toFixed(1) }) : '', false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.'))}
-    ${groupFact(c, uses, players)}
+    ${groupFact(c, a, players, brawl)}
     ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(c, fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
     ${enemyDefenseFact(c, a)}
   </div>
@@ -142,6 +147,7 @@ function dropVerdict(c: Ctx, r: AttackRow): { label: string; tone: Tone; order: 
     return r.distance != null && r.reach != null && r.distance <= r.reach.total
       ? { label: L('Dava para dropar'), tone: 'bad', order: 0 }
       : { label: L('Não usou (posição não vista)'), tone: 'warn', order: 1 }
+  if (r.status === 'unplaced') return { label: L('Não usou (posição não vista)'), tone: 'warn', order: 1 }
   if (r.status === 'far') return { label: L('Longe demais'), tone: 'neutral', order: 2 }
   if (r.status === 'cooldown' || r.status === 'maybeCooldown') return { label: L(statusOf(r.status).label), tone: 'neutral', order: 3 }
   return { label: L(statusOf(r.status).label), tone: 'neutral', order: 4 }

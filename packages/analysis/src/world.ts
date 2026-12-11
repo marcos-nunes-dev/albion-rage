@@ -785,8 +785,14 @@ export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): D
   return { indices, prefixes, names, any: role.drop.any }
 }
 
+/**
+ * The free return to human form (Terminar Transformação, after a transform or from the werewolf/marmot): it ends
+ * a transform, it is no use of the drop skill, though its name starts with the comp's SHAPESHIFT.
+ */
+const BACK_TO_HUMAN = /^SHAPESHIFT_(?:[A-Z_]+_)?HUMAN(?:_[A-Z_]+)?$/
+
 export function isDropSpell(spell: Spell, drop: DropSpells): boolean {
-  if (spell.index <= 0) return false
+  if (spell.index <= 0 || BACK_TO_HUMAN.test(spell.name)) return false
   if (drop.any || drop.indices.has(spell.index)) return true
   const name = spell.name
   for (const prefix of drop.prefixes) if (inFamily(name, prefix)) return true
@@ -802,7 +808,7 @@ export function isDropSpell(spell: Spell, drop: DropSpells): boolean {
  * those were judged as the E (isDropSpell follows the tree for the E's damage, which is right for hits).
  */
 export function isOwnDropCast(spell: Spell, drop: DropSpells, gd: Pick<GameData, 'spellParents'>): boolean {
-  if (spell.index <= 0) return false
+  if (spell.index <= 0 || BACK_TO_HUMAN.test(spell.name)) return false
   if (drop.any || drop.indices.has(spell.index)) return true
   const name = spell.name
   if (drop.names.some((n) => namedAfter(name, n))) return true
@@ -836,14 +842,27 @@ export function parentCasts(casts: Cast[]): Map<Cast, Cast> {
 export const BACK_AFTER_DEATH_MS = 5000
 
 /**
+ * Casts the game makes for a player on death and respawn (SPAWN_BUFFIMMUNITY_ONDEATH, HIDEOUT_EXIT_ON_RESPAWN,
+ * the spawn invulnerability): no sign they are back in the fight, nor part of a combo (evaluate/attack.ts).
+ */
+export const RESPAWN_CAST = /^(HIDEOUT|SPAWN_)/
+
+/**
  * When a player who died at `deathT` was back in the fight: their character seen again (respawned, or into a
- * recorder's view with a new object) or a skill of theirs. Null: never seen back.
+ * recorder's view with a new object) or a skill of theirs (not the respawn's own casts, nor a cast's repeat:
+ * seq 0). Null: never seen back.
  */
 export function backAfterDeath(world: World, p: Player, deathT: number): number | null {
   const appeared = world.appearances?.get(p.name) ?? []
   const again = appeared[lowerBound(appeared, deathT + 1, (x) => x)] ?? null
   const casts = world.spellsByPlayer.get(p.name) ?? []
-  const cast = casts[firstAt(casts, deathT + BACK_AFTER_DEATH_MS)]?.t ?? null
+  let cast: number | null = null
+  for (let i = firstAt(casts, deathT + BACK_AFTER_DEATH_MS); i < casts.length; i++) {
+    const c = casts[i] as Cast
+    if (c.seq === 0 || RESPAWN_CAST.test(c.spellInfo?.name ?? '')) continue
+    cast = c.t
+    break
+  }
   return again == null ? cast : cast == null ? again : Math.min(again, cast)
 }
 
