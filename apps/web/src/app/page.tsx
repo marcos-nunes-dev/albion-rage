@@ -174,7 +174,7 @@ export default async function Home() {
         <h2>
           {t('Vai além do drop.')}
           <br />
-          <span>{t('Da brawl à pergunta para a IA.')}</span>
+          <span>{t('Do perma ao brawl, ou só pergunte à IA quem foi o melhor.')}</span>
         </h2>
         <div className="bento">
           {HOME_MORE.map(([title, text], i) => (

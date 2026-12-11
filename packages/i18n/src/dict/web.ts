@@ -155,7 +155,7 @@ export const WEB: Record<string, string> = {
   'O relatório diz quem foi, por quantos segundos e onde a skill caiu no mapa. Nenhum killboard e nenhum damage meter mostram isso.':
     'The report says who, by how many seconds and where the skill landed on the map. No killboard and no damage meter shows that.',
   'Vai além do drop.': 'Beyond the drop.',
-  'Da brawl à pergunta para a IA.': 'From the brawl to asking the AI.',
+  'Do perma ao brawl, ou só pergunte à IA quem foi o melhor.': 'From perma to brawl, or just ask the AI who played best.',
   'Deixe o app aberto e jogue. Ele só lê o tráfego do jogo, como os damage meters, sem tocar no Albion.':
     "Leave the app open and play. It only reads the game's traffic, like damage meters do, without touching Albion.",
   'Cada um envia a luta com um clique. Dez gravadores na mesma luta viram um relatório só, mais completo a cada um.':
