@@ -435,7 +435,7 @@ export class AppController {
     this.pastFightsById.clear()
     for (const f of found) this.pastFightsById.set(f.id, f)
     // the window gets what it shows: no paths of this PC
-    return found.map(({ files, folder, deaths, ...shown }) => shown)
+    return found.map(({ files, folder, ...shown }) => shown)
   }
 
   /**

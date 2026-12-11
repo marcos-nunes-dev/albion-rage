@@ -121,8 +121,7 @@ const fight = (id: string, state: PastFight['state'], o: Partial<PastFight> = {}
   to: NOW - 600_000,
   cluster: '0309',
   clusterName: null,
-  ourKills: 3,
-  ourDeaths: 2,
+  deaths: 5,
   guilds: [
     { name: 'GUILD', players: 10, ours: true },
     { name: '(sem guilda)', players: 2, ours: false },
