@@ -654,7 +654,8 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
 
 /**
  * A freeze cast (the last one before it landed at `t`) inside the window its defensive role gives on one of their
- * engages: that engage's defense, judged there (a cast is worth one engage), never again in our drop.
+ * engages, or landing in it (as the defense times it: defense.ts): that engage's defense, judged there (a cast is worth
+ * one engage), never again in our drop.
  */
 function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], world: World, gd: GameData): boolean {
   const freezes = (name: string) => FREEZES_ENEMIES.some((f) => inFamily(name, f))
@@ -662,7 +663,7 @@ function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], wo
   const role = p.defenseRoles.find((r) => dropSpells(p, r, gd).prefixes.some(freezes))
   if (!cast || !role) return false
   const [from, to] = role.windowMs
-  return enemyStarts.some((s) => cast.t >= s + from && cast.t <= s + to)
+  return enemyStarts.some((s) => (cast.t >= s + from && cast.t <= s + to) || (t >= s + from && t <= s + to))
 }
 
 /** The freeze cast of `p` that landed at `t`: their last one before it. */

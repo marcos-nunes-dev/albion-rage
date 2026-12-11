@@ -1260,6 +1260,48 @@ describe('a player with several defensive jobs', () => {
   })
 })
 
+describe('when a defense reacted', () => {
+  // 2026-12-10: a Time Freeze cast 2,66 s before the engage, its effect on the divers 2,14 s before (window from
+  // -2,5 s), read "reagiu 2,66 s antes do engage": early
+  it('by when its effect landed, when its cast was just before the window', () => {
+    const { defense } = parseComp({
+      attack: { anchorRole: 'cc', roles: [] },
+      defense: {
+        roles: [{ id: 'freeze', label: 'Freeze', match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'] }, windowMs: [-2500, 1500] }],
+      },
+    })
+    const freezer: Player = { ...player('Player58', true, null, [-1, -1, 20], '2H_ARCANESTAFF'), defenseRoles: defense.roles }
+    const start = DROP
+    const theirs = { side: 'theirs', start, end: start + 4000, actions: [] } as unknown as Burst
+    const engagement = {
+      start,
+      end: start + 4000,
+      phases: [{ kind: 'defense', start, end: start + 4000, ours: null, theirs, call: null, wave: 1 }],
+    } as unknown as Engagement
+    const hurt = {
+      t: start + 100,
+      change: -800,
+      spellInfo: gd.spell(4),
+      causerEntity: { kind: 'player', player: enemy },
+      targetEntity: { kind: 'player', player: freezer },
+    } as unknown as World['hits'][number]
+    const judged = (effectAt: number) => {
+      const w = world([freezer], {
+        hits: [hurt],
+        casts: [hitCast(freezer, enemy, effectAt, 20)],
+        positions: new Map([['Player58', [{ t: start, position: [0, 0] }]]]),
+        spellsByPlayer: new Map([['Player58', [spellCast(freezer, start - 2660, 20)]]]),
+      })
+      return evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((r) => r.role.id === 'freeze')
+    }
+    const onTime = judged(start - 2140)
+    expect(onTime?.status).toBe('ok')
+    expect(onTime?.offsetMs).toBe(-2140)
+    // its effect before the window too: early, from its cast
+    expect(judged(start - 2600)?.status).toBe('early')
+  })
+})
+
 describe('a weapon swapped mid-fight', () => {
   it("the old weapon's defense is not asked after the swap", () => {
     const p: Player = {

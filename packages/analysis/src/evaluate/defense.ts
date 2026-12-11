@@ -13,7 +13,7 @@ import { dropReach } from '../reach'
 import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
-import { armedAt, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
+import { armedAt, type Cast, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
 import { deadIssue, fmtMs, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
@@ -120,7 +120,11 @@ export function evaluateDefense(
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
         (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
       )
-      const inWindow = candidates.find((c) => c.t >= anchor + from && c.t <= anchor + to)
+      // on time when its cast or its effect fell in the window: a skill cast just before it whose effect landed in it
+      // (a freeze's ground lands half a second after the cast) reacted on time (2026-12-10: a Time Freeze cast 2,66 s
+      // before the engage, its effect 2,14 s before, read "reagiu 2,66 s antes", early)
+      const within = (t: number | null) => t != null && t >= anchor + from && t <= anchor + to
+      const inWindow = candidates.find((c) => within(c.t)) ?? candidates.find((c) => within(effectOf(world, p.name, c)))
       const cast = inWindow ?? candidates[0]
       // a freeze out of this engage's window that our drop shows (whatever came of it): judged in the drop, never a
       // second time here as a late or early reaction. Only that: one the drop does not show is this engage's (2026-12-10:
@@ -192,7 +196,8 @@ export function evaluateDefense(
         })
         continue
       }
-      const offset = cast.t - anchor
+      const landed = effectOf(world, p.name, cast)
+      const offset = (within(cast.t) || !within(landed) ? cast.t : (landed as number)) - anchor
       // cast before the window but still on when the engage landed, covering a good part of it (a Guard
       // Rune or a Demon Armor up on the way in): it held the engage, not early
       const stillOn = offset < from && offset + role.activeMs >= STILL_ON_MS
@@ -265,6 +270,24 @@ export function evaluateDefense(
 
 /** What a defensive job not used on an engage says first, when its player did not react with any other job either. */
 const NO_REACTION = 'não reagiu ao engage inimigo · '
+
+/** A skill's effect landing this long after its cast is that cast's (a freeze's ground, a thrown shield). */
+const EFFECT_MS = 1500
+
+/** When a defensive cast's effect first landed (a CastHit of its skill from its caster, on anyone); null when not seen. */
+function effectOf(world: World, name: string, c: Cast): number | null {
+  const spell = c.spellInfo?.name
+  if (!spell) return null
+  const hit = between(world.casts, c.t, c.t + EFFECT_MS).find(
+    (h) =>
+      h.kind === 'hit' &&
+      h.spellInfo != null &&
+      h.casterEntity?.kind === 'player' &&
+      h.casterEntity.player.name === name &&
+      inFamily(h.spellInfo.name, spell),
+  )
+  return hit?.t ?? null
+}
 
 /** A reaction out of the role's window, said as the offset from the engage and the window. */
 export const reactionIssue = (offset: number, role: DefenseRole): string =>
