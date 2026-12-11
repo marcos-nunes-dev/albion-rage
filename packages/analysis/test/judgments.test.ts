@@ -738,28 +738,63 @@ describe('who downed someone', () => {
 })
 
 describe('a long-recast defensive held for the engage that matters', () => {
+  const arcane = player('PlayerF', true, null)
+  const freeze = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
+  const row = (status: string, castT: number | null) => ({
+    player: arcane,
+    role: freeze,
+    status,
+    castT,
+    offsetMs: null as number | null,
+    spell: null,
+    issues: ['não reagiu'],
+    cooldown: { recastMs: 72_000 },
+  })
+  /** An engage from enemyStart to end, with the damage it did and whether one of ours fell in it. */
+  const defense = (enemyStart: number, damageTaken: number, r: ReturnType<typeof row>, end = enemyStart + 5000, fell = false) =>
+    ({
+      phase: { theirs: { start: enemyStart, end } },
+      attack: null,
+      defense: { enemyStart, damageTaken, results: [r], survival: fell ? [{ fall: { t: enemyStart + 1000 } }] : [] },
+    }) as unknown as PhaseEvaluation
+  const result = (ev: PhaseEvaluation) => ev.defense?.results[0]
+
   // 2026-12-10: "did not use" the 72 s Time Freeze on two pokes, then used on the engage of 23 that followed
   it('not used on a small engage and used on a bigger one before it was back: held, not a fault', () => {
-    const arcane = player('PlayerF', true, null)
-    const freeze = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
-    const row = (status: string, castT: number | null) => ({
-      player: arcane,
-      role: freeze,
-      status,
-      castT,
-      offsetMs: null,
-      spell: null,
-      issues: ['não reagiu'],
-      cooldown: { recastMs: 72_000 },
-    })
-    const defense = (enemyStart: number, damageTaken: number, r: ReturnType<typeof row>) =>
-      ({ phase: {}, attack: null, defense: { enemyStart, damageTaken, results: [r] } }) as unknown as PhaseEvaluation
     const small = defense(0, 2_000, row('notUsed', null))
     heldForBigger([small, defense(20_000, 30_000, row('ok', 20_500))])
-    expect(small.defense?.results[0]?.status).toBe('calm')
+    expect(result(small)?.status).toBe('calm')
     // the next one was no bigger: still not used
     const poke = defense(0, 2_000, row('notUsed', null))
     heldForBigger([poke, defense(20_000, 1_000, row('ok', 20_500))])
-    expect(poke.defense?.results[0]?.status).toBe('notUsed')
+    expect(result(poke)?.status).toBe('notUsed')
+  })
+
+  // 2026-12-10: "held" on an engage of 7,5k for one of 8,1k; and on an engage where one of ours died
+  it('held only on an engage much smaller than the other, where none of ours fell', () => {
+    const close = defense(0, 7_500, row('notUsed', null))
+    heldForBigger([close, defense(20_000, 8_100, row('ok', 20_500))])
+    expect(result(close)?.status).toBe('notUsed')
+    const deadly = defense(0, 2_000, row('notUsed', null), 5000, true)
+    heldForBigger([deadly, defense(20_000, 30_000, row('ok', 20_500))])
+    expect(result(deadly)?.status).toBe('notUsed')
+  })
+
+  // 2026-12-10: a freeze 8,2 s into an engage of 12,2 s read "held for a bigger one" there and "early 3,98 s" on
+  // the next one, 12 s later
+  it('used while the engage was still on: late there, and never counted again on the next one', () => {
+    const first = defense(0, 38_000, row('notUsed', null), 12_200)
+    const next = defense(12_180, 41_000, { ...row('early', 8_200), offsetMs: -3_980 })
+    heldForBigger([first, next])
+    expect(result(first)).toMatchObject({ status: 'late', castT: 8_200, offsetMs: 8_200 })
+    expect(result(first)?.issues[0]).toBe('reagiu 8.20s depois do engage (janela -1500…1000ms)')
+    expect(result(next)).toMatchObject({ status: 'cooldown', castT: null })
+    expect(result(next)?.issues[0]).toBe('usou 3.98s antes, ainda no engage anterior')
+    // on time for the next one (back to back): the next one's, never late here
+    const busy = defense(0, 38_000, row('notUsed', null), 12_200)
+    const onTime = defense(12_180, 41_000, { ...row('ok', 12_080), offsetMs: -100 })
+    heldForBigger([busy, onTime])
+    expect(result(busy)?.status).toBe('notUsed')
+    expect(result(onTime)?.status).toBe('ok')
   })
 })

@@ -373,6 +373,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'Used $1 skills, but almost none of their hits reached the recorders: the targets were far from them (the game only sends hits to who is near). Their damage is left out of the ranking and the kills.',
   ],
   [/^segurou para um engage maior: usou (\d+) s depois$/, 'held it for a bigger engage: used it $1 s later'],
+  [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
   [
     /^engage fraco: ninguém caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',
