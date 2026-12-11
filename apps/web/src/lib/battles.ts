@@ -217,10 +217,13 @@ export const battle = cache(async function battle(id: string): Promise<{
  * player's name in a link's preview must be one, never just what the address says. Once per request.
  */
 export const knownPlayer = cache(async function knownPlayer(id: string, name: string): Promise<boolean> {
-  const { data } = await publicClient().from('battles').select('weapons').eq('id', id).maybeSingle()
-  const weapons = (data as { weapons?: unknown } | null)?.weapons
-  return !!weapons && typeof weapons === 'object' && Object.hasOwn(weapons, name.trim().toLowerCase())
+  const key = name.trim().toLowerCase()
+  // a game name is letters and digits: anything else is no player, and never reaches the query
+  if (!PLAYER_NAME.test(key)) return false
+  const { data } = await publicClient().from('battles').select(`hit:weapons->>${key}`).eq('id', id).maybeSingle()
+  return (data as { hit?: unknown } | null)?.hit != null
 })
+const PLAYER_NAME = /^[a-z0-9]{1,24}$/
 
 /** "28/11, 21:32" (Brazil time); English: "11/28, 12:32 AM UTC" (the game's server time). */
 export const fmtDate = (iso: string, lang: Lang = 'pt') =>

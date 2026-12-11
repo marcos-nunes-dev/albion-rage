@@ -2,7 +2,7 @@
 // download page (the app, its version, what it does) and the battles' list (the latest fights confirmed by
 // the killboard). Kept by what it shows: an address's extras never draw it again.
 
-import { type Lang, parseLang, translator } from '@ang/i18n'
+import { type Lang, LOCALE, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { zoneLabel } from '../../components/visual'
@@ -65,8 +65,8 @@ export async function GET(request: Request) {
                 <span style={{ display: 'flex' }}>{clip(battleTitle(b, lang), 28)}</span>
                 <span style={{ display: 'flex', fontSize: 19, color: C.text3 }}>{clip(zoneLabel(b.cluster, lang), 24)}</span>
               </span>,
-              b.summary.players,
-              b.summary.kills,
+              b.summary.players.toLocaleString(LOCALE[lang]),
+              b.summary.kills.toLocaleString(LOCALE[lang]),
             ],
             colors: [undefined, C.blue, C.bad],
           }))}
@@ -74,8 +74,7 @@ export async function GET(request: Request) {
         />
       )
     } else {
-      const total = await listedTotal()
-      key = `site|inicio|${lang}|${total}`
+      key = `site|inicio|${lang}`
       const drawn = keptImage(key)
       if (drawn) return pngResponse(drawn)
       label = null

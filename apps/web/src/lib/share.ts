@@ -11,7 +11,7 @@ import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
 import { type BattleRow, fmtDate, fmtDay, fmtDuration, fmtNumber, fmtTime, knownPlayer } from './battles'
 import { getLang } from './i18n'
-import { AREAS, type Area, type AreaSlug, areaPath, battlePath, versusOf } from './links'
+import { AREAS, type Area, type AreaSlug, areaPath, battlePath, isProtected, versusOf } from './links'
 import { multiPath, multiTotals } from './multi'
 import { originFrom } from './origin'
 import { isPreviewBot } from './preview-bots'
@@ -23,16 +23,16 @@ export async function siteOrigin(): Promise<string> {
 }
 
 /** "STEELBOUND × FINAL ASCENT" (each side's name, links.ts versusOf), or a neutral name. */
-export function versus(b: Pick<BattleRow, 'summary'>, lang: Lang = 'pt'): string {
+/** What a battle's title reads: its guilds and its sides' names. */
+type TitleLine = { summary: Pick<BattleRow['summary'], 'guilds' | 'sideNames'> }
+
+export function versus(b: TitleLine, lang: Lang = 'pt'): string {
   const named = versusOf(b.summary.guilds, b.summary.sideNames)
   return named ? named.replaceAll(NO_GUILD, guildLabel(NO_GUILD, lang)) : t(lang, 'Batalha')
 }
 
-/** A battle whose every recording is password-protected: no guild or player is shown anywhere (its line has none). */
-export const isProtected = (b: Pick<BattleRow, 'summary'>) => b.summary.guilds.length === 0
-
 /** A battle's title in its previews: its sides, or that it is protected. */
-export const battleTitle = (b: Pick<BattleRow, 'summary'>, lang: Lang) => (isProtected(b) ? t(lang, 'Batalha protegida') : versus(b, lang))
+export const battleTitle = (b: TitleLine, lang: Lang) => (isProtected(b.summary.guilds) ? t(lang, 'Batalha protegida') : versus(b, lang))
 
 /** A count as the site writes it, zero included ("0 mortes", not "—"). */
 const count = (n: number, lang: Lang) => (n || 0).toLocaleString(LOCALE[lang])
@@ -76,7 +76,7 @@ export function battlePreview(b: BattleRow, area: Area, side: BattleSide | null,
     ? `${tr('A luta de {player} em {fight}: números, skills, o que trabalhar e o loot.', { player: area.player, fight })} ${facts}`
     : area.tab
       ? `${tr(AREA_LINE[area.tab])} ${facts}`
-      : isProtected(b)
+      : isProtected(s.guilds)
         ? facts
         : `${s.guilds
             .slice(0, 4)

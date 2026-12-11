@@ -1,4 +1,3 @@
-import { LOCALE } from '@ang/i18n'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PickBar, PickToggle } from '../../components/multi-pick'
@@ -6,7 +5,7 @@ import { LISTED_TIP, LISTED_VARS, Tip } from '../../components/tip'
 import { BattleDays, BattleHeader, BattleItem } from '../../components/visual'
 import { type BattleSort, listBattles } from '../../lib/battles'
 import { i18n } from '../../lib/i18n'
-import { siteMetadata } from '../../lib/site-preview'
+import { battlesCount, siteMetadata } from '../../lib/site-preview'
 
 export const dynamic = 'force-dynamic'
 /**
@@ -57,7 +56,7 @@ export default async function Batalhas({ searchParams }: { searchParams: Promise
       <header className="list-head">
         <h1>{t('Batalhas')}</h1>
         <p className="muted">
-          {total.toLocaleString(LOCALE[lang])} {total === 1 ? t('batalha') : t('batalhas')}
+          {battlesCount(total, lang)}
           {q ? t(' com "{q}"', { q }) : ''}
           {min ? t(' de {n}+ jogadores', { n: min }) : ''} · {t('conferidas no killboard oficial do Albion')}
           <Tip text={t(LISTED_TIP, LISTED_VARS)} below />

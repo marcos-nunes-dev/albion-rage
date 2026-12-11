@@ -6,7 +6,7 @@
 import 'server-only'
 import { type Lang, parseLang } from '@ang/i18n'
 import { battle, resolveBattleId } from './battles'
-import { AREAS, type Area, type AreaSlug, isUuid } from './links'
+import { type Area, isAreaSlug, isUuid } from './links'
 import { multiPrefer } from './multi'
 import { multiBattles, multiSide } from './multi-report'
 import { battlePreview, multiPreview, previewArea, previewResponse, siteOrigin } from './share'
@@ -25,7 +25,7 @@ export async function battleBotPreview(request: Request, ref: string): Promise<R
   const b = found.battle
   const aba = url.searchParams.get('aba')
   const player = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
-  const asked: Area = player ? { tab: 'jogadores', player } : { tab: aba && aba in AREAS ? (aba as AreaSlug) : null, player: null }
+  const asked: Area = player ? { tab: 'jogadores', player } : { tab: isAreaSlug(aba) ? aba : null, player: null }
   const [area, origin] = await Promise.all([previewArea(b.id, asked), siteOrigin()])
   const side = sideForLink(b.sides ?? [], url.searchParams.get('lado'), area.player)
   return previewResponse(battlePreview(b, area, side, linkLang(url), origin))

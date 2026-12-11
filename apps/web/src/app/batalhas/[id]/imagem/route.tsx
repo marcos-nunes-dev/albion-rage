@@ -9,12 +9,12 @@ import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
 import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
-import { AREAS, type AreaSlug } from '../../../../lib/links'
+import { AREAS, type AreaSlug, isAreaSlug, isProtected } from '../../../../lib/links'
 import { C, clip, keepImage, keptImage, OG_SIZE, OgFrame, pngResponse, Table } from '../../../../lib/og-card'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { type OgDeath, type OgPlayer, type OgSummary, ogSummary } from '../../../../lib/og-summary'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
-import { battleFacts, battleTitle, isProtected } from '../../../../lib/share'
+import { battleFacts, battleTitle } from '../../../../lib/share'
 import { pickSide, sidesOf } from '../../../../lib/sides'
 import { type BattleReportRow, battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -67,7 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const id = await resolveBattleId((await params).id)
   if (!id) return new Response(t('Batalha não encontrada.'), { status: 404 })
   const asked = url.searchParams.get('aba')
-  const tab = asked && asked in AREAS ? (asked as AreaSlug) : null
+  const tab = isAreaSlug(asked) ? asked : null
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
   const b = must(
     await publicClient()
@@ -114,7 +114,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} lang={lang} />
   // every recording password-protected: no guild or player anywhere (its line has none), as on its page
-  if (isProtected({ summary: s })) {
+  if (isProtected(s.guilds)) {
     label = tab ? t(AREAS[tab].label) : null
     body = <Protected t={t} />
   }

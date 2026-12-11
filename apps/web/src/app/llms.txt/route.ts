@@ -4,19 +4,19 @@
 import { inline } from '@ang/report'
 import { listBattles } from '../../lib/battles'
 import { i18n, langVary } from '../../lib/i18n'
-import { battlePath, versusOf } from '../../lib/links'
+import { battlePath } from '../../lib/links'
 import { MULTI_MAX } from '../../lib/multi'
-import { siteOrigin } from '../../lib/share'
+import { battleTitle, siteOrigin } from '../../lib/share'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request) {
   const origin = await siteOrigin()
-  const { t } = await i18n()
+  const { lang, t } = await i18n()
   const { battles } = await listBattles({ size: 30 })
   const lines = battles.map((b) => {
     // guild names come from the game: one line, no Markdown of their own (a "]" or a newline would end the link)
-    const names = inline(versusOf(b.summary.guilds, b.summary.sideNames)) || t('Batalha')
+    const names = inline(battleTitle(b, lang))
     return `- [${names}, ${b.startAt.slice(0, 16).replace('T', ' ')} UTC, ${t('{n} jogadores', { n: b.summary.players })}](${origin}${battlePath(b.id, b.summary.guilds)}/ia)`
   })
   const text = `# Albion Rage

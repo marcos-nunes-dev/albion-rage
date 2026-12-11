@@ -8,7 +8,7 @@ import { hue } from '../../../../components/ui'
 import { ZoneMap, zoneLabel } from '../../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
 import { i18n } from '../../../../lib/i18n'
-import { AREAS, type Area, battlePath, parseArea, versusSides } from '../../../../lib/links'
+import { AREAS, type Area, battlePath, isProtected, parseArea, versusSides } from '../../../../lib/links'
 import { battleMetadata, previewArea, previewLang } from '../../../../lib/share'
 import { type BattleSide, sideForLink, sideQuery } from '../../../../lib/sides'
 import { OpenReport } from '../open-report'
@@ -70,7 +70,7 @@ export default async function Batalha({ params, searchParams }: { params: Params
   const id = b.id
   // each side's name as its report says it (versusOf, as the title, the picture and the AI document); a
   // protected battle shows no guild
-  const versus = b.summary.guilds.length ? versusSides(b.summary.guilds, b.summary.sideNames) : { names: [], more: 0 }
+  const versus = isProtected(b.summary.guilds) ? { names: [], more: 0 } : versusSides(b.summary.guilds, b.summary.sideNames)
   const [first, second] = versus.names
   const failed = !report.ready && report.error
 

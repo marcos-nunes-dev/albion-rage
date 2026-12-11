@@ -96,11 +96,17 @@ function decode(segment: string): string {
   }
 }
 
+/** A tab's slug the report has (its own keys only: "toString" is no tab). */
+export const isAreaSlug = (slug: string | null | undefined): slug is AreaSlug => !!slug && Object.hasOwn(AREAS, slug)
+
+/** A battle whose every recording is password-protected: its line has no guild (nor player) to show, anywhere. */
+export const isProtected = (guilds: readonly unknown[]) => guilds.length === 0
+
 /** The area an address's segments point at; null when they point at nothing the report has. */
 export function parseArea(segments: string[] | undefined): Area | null {
   const [first, second, ...rest] = (segments ?? []).map(decode)
   if (!first) return { tab: null, player: null }
-  if (!(first in AREAS) || rest.length) return null
+  if (!isAreaSlug(first) || rest.length) return null
   if (second == null) return { tab: first as AreaSlug, player: null }
   if (first !== 'jogadores' || !second.trim()) return null
   return { tab: 'jogadores', player: second.trim().slice(0, 40) }

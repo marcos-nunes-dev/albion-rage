@@ -7,11 +7,11 @@ import { appRelease } from '../../../../lib/app-release'
 import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
-import { battlePath, versusOf } from '../../../../lib/links'
+import { battlePath, isProtected } from '../../../../lib/links'
 import { battleBotPreview } from '../../../../lib/preview-routes'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
-import { isPreviewBot, siteOrigin } from '../../../../lib/share'
+import { battleTitle, isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { siteFooter } from '../../../../lib/site-footer'
 import { staleNotice } from '../../../../lib/stale'
@@ -64,7 +64,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     base: battlePath(id, guilds),
     // the battle as a document for an AI (the "Perguntar a uma IA" menu), at the site's public address
     ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia${lado}${lang === 'en' ? `${lado ? '&' : '?'}lang=en` : ''}`,
-    title: guilds.length ? versusOf(guilds, summary?.sideNames) + (side ? t(' · visão de {side}', { side: side.label }) : '') : undefined,
+    title: isProtected(guilds)
+      ? undefined
+      : battleTitle({ summary: { guilds, sideNames: summary?.sideNames } }, lang) +
+        (side ? t(' · visão de {side}', { side: side.label }) : ''),
   }
   // an older analysis, or a failed rebuild: said above the report
   const notice = staleNotice(data, ANALYSIS_VERSION, t) ?? undefined

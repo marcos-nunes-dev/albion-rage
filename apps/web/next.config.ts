@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+// Next's own list is not a public export: check this path when Next is updated (the build fails if it moves)
 import { HTML_LIMITED_BOT_UA_RE } from 'next/dist/shared/lib/router/utils/html-bots'
 import { PREVIEW_BOTS } from './src/lib/preview-bots'
 

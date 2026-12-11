@@ -37,7 +37,7 @@ export function sitePreview(page: SitePage, data: SiteData, lang: Lang, origin: 
   const image = new URL(`${origin}/imagem`)
   image.searchParams.set('pagina', page)
   // what the picture shows changed: a new address, so chat apps fetch it again
-  const v = page === 'baixar' ? data.version : data.total != null ? String(data.total) : null
+  const v = page === 'baixar' ? data.version : page === 'batalhas' && data.total != null ? String(data.total) : null
   if (v) image.searchParams.set('v', v)
   if (lang === 'en') image.searchParams.set('lang', 'en')
   const url = `${origin}${PATH[page]}${lang === 'en' ? '?lang=en' : ''}`
@@ -60,7 +60,7 @@ export function sitePreview(page: SitePage, data: SiteData, lang: Lang, origin: 
 /** What a page's preview needs, read from what the pages already keep (a minute): never fails a page. */
 export async function siteData(page: SitePage): Promise<SiteData> {
   const [total, release] = await Promise.all([
-    page === 'baixar' ? null : listedTotal().catch(() => null),
+    page === 'batalhas' ? listedTotal().catch(() => null) : null,
     page === 'baixar' ? appRelease() : null,
   ])
   return { total, version: release?.latest ?? null }
@@ -81,10 +81,15 @@ export async function siteMetadata(page: SitePage, asked?: string | string[]): P
 export function sessionPreview(id: string, lang: Lang, origin: string): SharePreview {
   const t = translator(lang)
   const home = sitePreview('inicio', { total: null, version: null }, lang, origin)
-  return { ...home, title: t('Luta enviada'), description: t(HOME_LINE), url: `${origin}/sessoes/${id}` }
+  return {
+    ...home,
+    title: t('Luta enviada'),
+    description: t(HOME_LINE),
+    url: `${origin}/sessoes/${id}${lang === 'en' ? '?lang=en' : ''}`,
+  }
 }
 
-export async function sessionMetadata(id: string): Promise<Metadata> {
-  const [origin, lang] = await Promise.all([siteOrigin(), previewLang()])
+export async function sessionMetadata(id: string, asked?: string | string[]): Promise<Metadata> {
+  const [origin, lang] = await Promise.all([siteOrigin(), previewLang(asked)])
   return { ...previewMetadata(sessionPreview(id, lang, origin)), robots: { index: false } }
 }
