@@ -11,14 +11,14 @@
 // types.ts (the statuses and shapes).
 
 import type { GameData } from '@ang/game-data'
-import type { Comp } from './comp'
-import { evaluateAttack, tally } from './evaluate/attack'
+import type { Comp, DefenseRole } from './comp'
+import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
 import { evaluateDefense, reactionIssue } from './evaluate/defense'
 import type { PhaseEvaluation } from './evaluate/types'
 import type { Burst, Engagement } from './phases'
 import { anyBetween } from './util'
-import type { Player, World } from './world'
+import { dropSpells, isDropSpell, type Player, type World } from './world'
 
 export { blameLateGroups, gradeTiming, kiteDrop, tally } from './evaluate/attack'
 export { fmtMs } from './evaluate/common'
@@ -67,18 +67,42 @@ export function evaluateEngagement(
   const enemyStarts = theirs.map((b) => b.start)
   // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
   const nextEnemy = (ours: Burst) => theirs.find((b) => b.start > ours.start) ?? null
-  const evaluated: PhaseEvaluation[] = engagement.phases.map((phase) => ({
-    phase,
-    attack: phase.ours
+  const attacks = engagement.phases.map((phase) =>
+    phase.ours
       ? phase.call || ofGroup(phase.ours)
         ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours), enemyStarts)
         : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts), otherGroup: true }
       : null,
+  )
+  // a freeze cast is shown once: the drop that shows it keeps it, the engages leave it
+  const inOurDrop = new Set(
+    attacks.flatMap((a) =>
+      (a?.results ?? []).flatMap((r) => (r.role.id === FREEZE_ROLE_ID && r.castT != null ? [`${r.player.name}|${r.castT}`] : [])),
+    ),
+  )
+  const evaluated: PhaseEvaluation[] = engagement.phases.map((phase, i) => ({
+    phase,
+    attack: attacks[i] ?? null,
     defense: phase.theirs
-      ? evaluateDefense(phase.theirs, present, onCall, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
+      ? evaluateDefense(
+          phase.theirs,
+          present,
+          onCall,
+          world,
+          gd,
+          comp,
+          enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null,
+          inOurDrop,
+        )
       : null,
   }))
-  heldForBigger(evaluated)
+  // the first use of a defensive's skill after a moment, and whether our drop showed it: what "held it" says
+  const nextUse = (p: Player, role: DefenseRole, after: number) => {
+    const drop = dropSpells(p, role, gd)
+    const t = (world.spellsByPlayer.get(p.name) ?? []).find((c) => c.t > after && c.spellInfo != null && isDropSpell(c.spellInfo, drop))?.t
+    return t == null ? null : { t, inOurDrop: inOurDrop.has(`${p.name}|${t}`) }
+  }
+  heldForBigger(evaluated, nextUse)
   return evaluated
 }
 
@@ -97,8 +121,14 @@ const HELD_SHARE = 0.5
  * - used after it ended (or on time for the next one), on an engage it was small next to (none of ours fell and it
  *   took under HELD_SHARE of the other's damage): held for it, which was right;
  * - otherwise it stays "did not use" (2026-12-10: "held" on 7,5k for an engage of 8,1k).
+ * "Used it N s later" is its next use, its first cast after the engage (`nextUse`), wherever it was: our drop says so
+ * (2026-12-10: "held for a bigger engage: used it 39 s later" for a freeze used 9 s later in our drop; the 39 s were
+ * the engage where it was used again).
  */
-export function heldForBigger(evaluated: PhaseEvaluation[]): void {
+export function heldForBigger(
+  evaluated: PhaseEvaluation[],
+  nextUse: (p: Player, role: DefenseRole, after: number) => { t: number; inOurDrop: boolean } | null = () => null,
+): void {
   const defenses = evaluated.flatMap((ev) => (ev.defense ? [{ d: ev.defense, end: ev.phase.theirs?.end ?? ev.defense.enemyStart }] : []))
   defenses.forEach(({ d, end }, i) => {
     for (const r of d.results) {
@@ -126,8 +156,13 @@ export function heldForBigger(evaluated: PhaseEvaluation[]): void {
             issues: [`usou ${fmtMs(later.enemyStart - t)} antes, ainda no engage anterior`],
           })
         } else if (!d.survival.some((s) => s.fall) && d.damageTaken < later.damageTaken * HELD_SHARE) {
+          // used again before that engage (in our drop): its next use is that one
+          const next = nextUse(r.player, r.role, d.enemyStart)
+          const use = next && next.t > end && next.t < t ? next : { t, inOurDrop: false }
           r.status = 'calm'
-          r.issues = [`segurou para um engage maior: usou ${Math.round((t - d.enemyStart) / 1000)} s depois`]
+          r.issues = [
+            `segurou para ${use.inOurDrop ? 'o nosso drop' : 'um engage maior'}: usou ${Math.round((use.t - d.enemyStart) / 1000)} s depois`,
+          ]
         }
         break
       }

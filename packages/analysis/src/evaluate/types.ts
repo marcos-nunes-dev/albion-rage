@@ -12,7 +12,9 @@ import type { Player } from '../world'
 /**
  * dead: died and not back yet. mounted: still riding in. support: a support weapon that was cleansing or
  * shielding allies in the drop instead. unseenHit: used, aimed where no recorder could see the hits.
- * unplaced: did not use it, ready, but nobody saw where they were (in reach or not): not graded.
+ * unplaced: did not use it, ready, but nobody saw where they were (in reach or not): not graded. otherPack: a CC of
+ * the drop's role that landed seconds late on enemies the drop never hit (another pack): shown apart, not graded.
+ * froze: a Time Freeze on enemies in our drop that nothing of the group landed on, frozen or as they thawed.
  */
 export type AttackStatus =
   | 'ok'
@@ -32,6 +34,8 @@ export type AttackStatus =
   | 'far'
   | 'peel'
   | 'pick'
+  | 'otherPack'
+  | 'froze'
   | 'anchor'
 /** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
 export type DefenseStatus =
@@ -64,6 +68,8 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'calm',
   'peel',
   'pick',
+  'otherPack',
+  'froze',
 ])
 
 /**
