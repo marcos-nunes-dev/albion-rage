@@ -378,7 +378,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .role-chips{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:68px;overflow-y:auto;overscroll-behavior:contain}
 .role-chips li{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .role-chips b{font-variant-numeric:tabular-nums}.role-chips li{max-width:100%}.role-chips .role-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:620px){.deaths-panel .death-sources{margin-left:0}.role-chips{max-height:96px}.role-chips li{white-space:normal;border-radius:10px}}
+@media (max-width:620px){.role-chips{max-height:96px}.role-chips li{white-space:normal;border-radius:10px}}
 .def-part{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin:22px 0 10px;display:flex;align-items:center;gap:10px}
 .def-part::after{content:'';flex:1;height:1px;background:var(--grid)}
 .sequence tr.outside td{opacity:.6}
@@ -396,6 +396,7 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .deaths-panel .deaths{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px;padding:0;font-size:13px}
 .deaths-panel .deaths>li{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .deaths-panel .death-sources{margin:6px 0 0 32px}
+@media (max-width:620px){.deaths-panel .death-sources{margin-left:0}}
 .enemy-totals{margin-top:auto;padding-top:12px;border-top:1px solid var(--grid);display:flex;flex-direction:column;gap:8px}
 .enemy-totals ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:64px;overflow-y:auto;overscroll-behavior:contain}
 .enemy-totals li{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:999px;font-size:13px;white-space:nowrap;max-width:100%}
