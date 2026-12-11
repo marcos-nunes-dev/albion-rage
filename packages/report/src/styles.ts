@@ -375,13 +375,16 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .grid-table.compact td{padding:6px 10px}
 .grid-table.sequence td{padding:2px 8px;font-size:13px;white-space:nowrap}.grid-table.sequence th{padding-top:4px;padding-bottom:4px}
 .survival{margin-top:18px}
-.enemy-attack{margin-top:6px}
-.enemy-attack>summary{cursor:pointer;list-style:none;font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-2);padding:10px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.enemy-attack>summary::-webkit-details-marker{display:none}
-.enemy-attack>summary::before{content:'▸';color:var(--text-3);transition:transform .12s}
-.enemy-attack[open]>summary::before{transform:rotate(90deg)}
+.role-chips{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:68px;overflow-y:auto;overscroll-behavior:contain}
+.role-chips li{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.role-chips b{font-variant-numeric:tabular-nums}.role-chips li{max-width:100%}.role-chips .role-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:620px){.role-chips{max-height:96px}.role-chips li{white-space:normal;border-radius:10px}}
+.def-part{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin:22px 0 10px;display:flex;align-items:center;gap:10px}
+.def-part::after{content:'';flex:1;height:1px;background:var(--grid)}
 .sequence tr.outside td{opacity:.6}
 .enemy-attack-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+.enemy-attack-grid+.enemy-attack-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin-top:14px}.enemy-attack-grid.single{grid-template-columns:minmax(0,1fr)}
+.table-scroll.short{max-height:300px}
 .attack-tables{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px}
 .phase-part{font:600 12px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin:4px 0 12px;display:flex;align-items:center;gap:10px}
 .phase-part::after{content:'';flex:1;height:1px;background:var(--grid)}
@@ -701,7 +704,7 @@ h1{font-weight:600;letter-spacing:-.03em}
 h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .legend{text-transform:none;letter-spacing:normal;font-weight:500;font-size:11.5px}
 .brand,.team-label,.kpi-label,.tab,th,.versus-table thead th,.grid-table th,.kind-tag,.ps-label,.label,
-.panel-inset figcaption,.enemy-attack>summary,.phase-part,.conf,.finder-count{text-transform:none;letter-spacing:normal}
+.panel-inset figcaption,.def-part,.phase-part,.conf,.finder-count{text-transform:none;letter-spacing:normal}
 .brand{font-size:15px;font-weight:600;letter-spacing:-.01em}
 
 .team-label,.kpi-label,.ps-label,.label,th,.versus-table thead th,.grid-table th{font-weight:500;font-size:12px;color:var(--text-3)}

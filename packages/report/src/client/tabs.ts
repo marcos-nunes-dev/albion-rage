@@ -145,7 +145,7 @@ export const TABS_JS = String.raw`
     }
     // Charts inside collapsed phases are drawn when opened.
     // (a lazy drops tab's card brings its body as it opens: loadBody)
-    for (const d of root.querySelectorAll('details.phase, details.enemy-attack')) d.addEventListener('toggle', () => { if (d.open) { loadBody(d); scheduleRender(); } });
+    for (const d of root.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) { loadBody(d); scheduleRender(); } });
   }
   bindPanels(document);
 
