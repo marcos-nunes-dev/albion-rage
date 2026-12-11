@@ -20,7 +20,7 @@ import { parseSegment, type RecordingSegment } from '@ang/albion'
 import { MIN_DEATHS, MIN_FIGHTERS_PER_SIDE } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import type { PastFight } from '../shared/api'
-import { allied, DigestBuilder, type Player, type Point, readDigests, type SegmentDigest } from './digest'
+import { allied, DigestBuilder, type DigestRead, type Player, type Point, readDigests, type SegmentDigest, UNREAD } from './digest'
 import { type PendingUpload, readPending, writeAtomic } from './uploads'
 
 export type { SegmentDigest } from './digest'
@@ -164,7 +164,7 @@ export interface ScanOptions {
   /** Digests the recorder has, by file (the map being recorded may have no file yet). */
   known?: Map<string, KnownDigest>
   /** Reads files' digests (a worker thread in the app); default: here, one file at a time. */
-  read?: (files: string[]) => Promise<(SegmentDigest | null)[]>
+  read?: (files: string[]) => Promise<DigestRead[]>
 }
 
 /** A file's version: its size and date (null: gone). */
@@ -233,7 +233,12 @@ export async function scanPastFights(
     })
   if (missing.length) {
     const digests = await (o.read ?? readDigests)(missing.map((m) => m.file))
-    for (const [i, m] of missing.entries()) setDigest(cache, m.file, m.key, digests[i] ?? null)
+    // a file that could not be read now (locked, gone) is not kept: kept as null, its fights were gone
+    // from the list for good (the cache is on disk)
+    for (const [i, m] of missing.entries()) {
+      const d = digests[i]
+      if (d !== UNREAD && d !== undefined) setDigest(cache, m.file, m.key, d)
+    }
   }
 
   const out: FoundFight[] = []
@@ -242,8 +247,10 @@ export async function scanPastFights(
     for (const f of files) seen.add(f)
     const id = folder + run
     seen.add(id)
-    const runKey = keys.join('|')
-    let fights = cache.runs.get(id)?.key === runKey ? cache.runs.get(id)?.fights : undefined
+    // a file not read yet (UNREAD this time): the run's fights are not kept, or that file's never came
+    const complete = files.every((f, i) => keys[i] == null || cache.files.get(f)?.key === keys[i])
+    const runKey = complete ? keys.join('|') : null
+    let fights = runKey != null && cache.runs.get(id)?.key === runKey ? cache.runs.get(id)?.fights : undefined
     if (!fights) {
       // an unreadable file (the opening, a day long outside any map) is left out of both lists, or every
       // fight after it pointed at the file before its own and sent nothing (2026-12-05)
@@ -254,7 +261,8 @@ export async function scanPastFights(
             read,
           )
         : []
-      cache.runs.set(id, { key: runKey, fights })
+      if (runKey != null) cache.runs.set(id, { key: runKey, fights })
+      else cache.runs.delete(id)
     }
     const starts = new Set(fights.map((f) => f.from))
     const ofRun = (parts.get(folder) ?? []).filter((p) => p.fileName.startsWith(run))

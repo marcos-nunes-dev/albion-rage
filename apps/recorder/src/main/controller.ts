@@ -18,7 +18,7 @@ import {
   type StorageUsage,
 } from '../shared/api'
 import { CaptureHelper, isGameRunning } from './capture'
-import type { SegmentDigest } from './digest'
+import type { DigestRead } from './digest'
 import type { AppOps } from './ops'
 import {
   type FoundFight,
@@ -61,7 +61,7 @@ export interface ControllerOptions {
   /** Where the fights list keeps its digests between runs (the app's data folder); null = memory only. */
   scanCacheDir?: string | null
   /** Reads recordings' digests for the fights list (a worker thread in the app); default: in this thread. */
-  readDigests?: (files: string[]) => Promise<(SegmentDigest | null)[]>
+  readDigests?: (files: string[]) => Promise<DigestRead[]>
   /** Whether a folder is inside OneDrive (Configs warns). */
   oneDrive?: (dir: string) => boolean
 }
