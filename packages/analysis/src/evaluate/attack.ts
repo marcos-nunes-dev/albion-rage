@@ -100,17 +100,52 @@ export function evaluateAttack(
   // no anchor of ours (2026-12-10: another guild's CC opened "our" drop and our brawlers read late/not used)
   const judgedNames = new Set(present.map((p) => p.name))
   const ours = present.length ? burst.actions.filter((x) => judgedNames.has(x.player.name)) : burst.actions
-  const anchorTimes = ours.filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null).map((x) => x.effectT as number)
+  const anchorCcs = ours
+    .filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null)
+    .sort((x, y) => (x.effectT as number) - (y.effectT as number))
+  const anchorTimes = anchorCcs.map((x) => x.effectT as number)
   // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit,
   // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
   // drop would make the whole drop "late")
   const firstHit = (xs: MajorAction[]) => Math.min(...xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
   const byComp = firstHit(ours.filter((x) => x.player.attackRole))
   const opener = Number.isFinite(byComp) ? byComp : firstHit(ours)
-  const firstAnchor = anchorTimes.length ? Math.min(...anchorTimes) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
+  const firstCc = anchorTimes.length ? (anchorTimes[0] as number) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
+  const bulkOf = (first: number | null) =>
+    (comp.attack as KiteAttack).kiteDrop || first == null ? null : dropBulk({ ...burst, actions: ours }, a.anchorRole, first)
+  // the drop's point (where its skills' areas concentrate), each skill's area and the enemies each use hit
+  const sequence = dropSequence(burst, world, gd)
+  const point = dropPoint(sequence, cut)
+  const areaOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT)?.at ?? null
+  const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
+  /**
+   * A use on another pack than the drop's: its area farther than PACK_METERS from the drop's point and no more than
+   * half of its enemies hit by the rest of the drop (before their engage cut it). Those enemies outside the drop;
+   * null when it was on the drop's pack, or when its area or its enemies were not seen.
+   */
+  const offPack = (x: MajorAction): string[] | null => {
+    const at = areaOf(x)
+    const own = [...(victims.get(x) ?? [])]
+    if (!at || !point || !own.length || distance(at, point) <= PACK_METERS) return null
+    const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
+    const away = own.filter((v) => !hit.has(v))
+    return (own.length - away.length) * 2 > own.length ? null : away
+  }
+  // the first CC on another pack than the drop's opens nothing of it: the first one on the pack does (packOpener)
+  const onPack = bulkOf(firstCc)
+    ? null
+    : packOpener(
+        anchorCcs,
+        (x) => {
+          const at = areaOf(x)
+          return at && point ? distance(at, point) : null
+        },
+        (x) => ccHoldOf(x, world, gd),
+        (bulkSpan(burst.actions.filter(beforeCut))?.from ?? Number.POSITIVE_INFINITY) + a.anchorSyncMs,
+      )
+  const firstAnchor = onPack ?? firstCc
   // a CC landed alone well before the bulk of the drop (the tank opening early): the drop is timed from its bulk
-  const bulk =
-    (comp.attack as KiteAttack).kiteDrop || firstAnchor == null ? null : dropBulk({ ...burst, actions: ours }, a.anchorRole, firstAnchor)
+  const bulk = bulkOf(firstAnchor)
   // the bulk of the drop landed before its first CC (3+ skills, the CC seconds after): the drop counts from the
   // bulk and the CC is the late one, never the bulk early (2026-12-10: four "adiantado 2,5 s" for a CC at 3,6 s)
   const ahead =
@@ -344,20 +379,11 @@ export function evaluateAttack(
   // the players themselves (armedAt gave a copy to whoever swapped weapons): everything later compares them
   for (const r of results) r.player = world.players.get(r.player.name) ?? r.player
 
-  // a late CC that caught another pack, no late part of this drop: its area landed away from the drop's point and most
-  // of its enemies were none the rest of the drop hit (before their engage cut it) (2026-12-10: a slam 7,9 s in, 18 m
-  // off the point, on 4 enemies of whom 1 was the drop's). Near the point, or on the drop's enemies: late.
-  const sequence = dropSequence(burst, world, gd)
-  const point = dropPoint(sequence, cut)
-  const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
+  // a late CC that caught another pack (offPack) is no late part of this drop (2026-12-10: a slam 7,9 s in, 18 m off
+  // the point, on 4 enemies of whom 1 was the drop's). Near the point, or mostly on the drop's enemies: late.
   const elsewhere = (r: AttackResult): string[] | null => {
     const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
-    const at = sequence.find((y) => y.player === x?.player && y.castT === x?.castT)?.at
-    const own = x ? [...(victims.get(x) ?? [])] : []
-    if (!x || !own.length || !at || !point || distance(at, point) <= comp.spatial.outlierMeters) return null
-    const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
-    const away = own.filter((v) => !hit.has(v))
-    return away.length * 2 > own.length ? away : null
+    return x ? offPack(x) : null
   }
   gradeTiming(
     results,
@@ -404,6 +430,32 @@ const BULK_WINDOW_MS = 2000
 const EARLY_OPEN_MS = 2000
 /** Landed skills of the comp in the bulk for it to set the drop's time. */
 const BULK_MIN = 3
+
+/**
+ * The CC that opened the pack the drop fell on, when the first CC of the drop's role (`ccs`, in landing order) landed
+ * away from it: the first one's area farther than PACK_METERS from the drop's point (`away`, null when not seen), and
+ * the first one within it landing as the drop's bulk began (by `by`) and not while the far one still held (then the
+ * two are one chain, the far one opening it). Null when the first CC is the drop's (2026-12-10: a curse on 2 enemies
+ * some 20 m off the point, 1,1 s before the Orb that opened the bulk on 5 of the pack, made the Orb "fora de sincronia"
+ * and the Black Hole chained into it late).
+ */
+function packOpener(
+  ccs: readonly MajorAction[],
+  away: (x: MajorAction) => number | null,
+  hold: (x: MajorAction) => CcHold | null,
+  by: number,
+): number | null {
+  const first = ccs[0]
+  if (!first || (away(first) ?? 0) <= PACK_METERS) return null
+  const near = ccs.find((x) => {
+    const d = away(x)
+    return d != null && d <= PACK_METERS
+  })
+  if (!near || (near.effectT as number) > by) return null
+  const held = hold(first)
+  if (held && (near.effectT as number) <= (first.effectT as number) + held.ms) return null
+  return near.effectT as number
+}
 
 /**
  * The drop's bulk when its first CC (`first`) landed alone, EARLY_OPEN_MS or more before it: when the most
@@ -643,6 +695,9 @@ function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: Worl
     r.issues = [`mirou a ${Math.round(Math.min(...near))} m do gravador mais perto: acerto fora da visão, não dá para saber se acertou`]
   }
 }
+
+/** A use whose area landed farther than this from the drop's point may have fallen on another pack (offPack). */
+const PACK_METERS = 10
 
 /** Hitting at least this share of the anchor's targets = same pack. */
 const SAME_PACK = 0.5
@@ -935,7 +990,7 @@ export interface CcHold {
 const DISPLACE = new Set(['pull', 'knockback', 'knockup', 'forcedmovement'])
 
 /** The CC a player's drop skill put on enemies around when it landed (its CastHits, the skill's family). */
-function ccHoldOf(r: AttackResult, world: World, gd: GameData): CcHold | null {
+function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: World, gd: GameData): CcHold | null {
   if (r.effectT == null || !r.spell) return null
   let ms = 0
   let displace = false

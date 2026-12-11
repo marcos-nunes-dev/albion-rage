@@ -916,6 +916,43 @@ describe('a late CC on another pack', () => {
     // the same CC near the drop's point: a late part of the drop, whoever it hit
     const near = judge(w, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [3, 0])])
     expect(statusOf(near, 'Player34')).toBe('late')
+    // late in the drop only when most of its enemies were the drop's: half is no majority
+    const half = world([tank, pierce, other, late, foe2], {
+      casts: [...(w.casts.filter((c) => c.targetEntity?.kind !== 'player' || c.targetEntity.player !== foe3) as Cast[])],
+    })
+    expect(statusOf(judge(half, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [18, 0])]), 'Player34')).toBe(
+      'otherPack',
+    )
+  })
+})
+
+describe("the drop's anchor", () => {
+  // 2026-12-10: a curse on 2 enemies some 20 m off the drop's point, 1,1 s before the Orb that opened the bulk on 5
+  // of the pack: the Orb read "fora de sincronia 1,14 s" and the Black Hole inside it "1,95 s" (before: "encadeou")
+  it('the first CC on the pack the drop fell on, never a CC landing away from it first', () => {
+    const [curse, orb, hole] = ['Player36', 'Player37', 'Player38'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    const bombs = ['Player39', 'Player40', 'Player41', 'Player42'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B'))
+    const landing = [1600, 1700, 2400, 2500]
+    const bulk = bombs.map((b, i) => action(b, DROP + 1300 + i * 100, DROP + (landing[i] as number), 'FIRE_METEOR', [i % 2, 1]))
+    const actions = [
+      action(curse, DROP, DROP + 300, 'FIRE_METEOR', [25, 0]),
+      action(orb, DROP + 1000, DROP + 1400, 'GROUNDBREAKER2', [0, 0]),
+      action(hole, DROP + 1800, DROP + 2200, 'GROUNDBREAKER2', [1, 1]),
+      ...bulk,
+    ]
+    const w = world([curse, orb, hole, ...bombs])
+    const a = judge(w, actions)
+    expect(a.anchor).toBe(DROP + 1400)
+    expect(statusOf(a, 'Player37')).toBe('anchor')
+    expect(a.results.find((r) => r.player.name === 'Player38')?.issues[0]).toBe('encadeou o CC: caiu enquanto o de Player37 ainda segurava')
+    for (const b of bombs) expect(statusOf(a, b.name)).toBe('ok')
+    // the CC on the pack landed after the bulk began: the far one stays the anchor
+    const later = [actions[0] as MajorAction, ...bulk, action(orb, DROP + 2600, DROP + 3000, 'GROUNDBREAKER2', [0, 0])]
+    expect(judge(w, later).anchor).toBe(DROP + 300)
   })
 })
 
