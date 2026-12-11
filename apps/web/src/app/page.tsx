@@ -1,4 +1,5 @@
 import { LOCALE } from '@ang/i18n'
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { HeroBackdrop } from '../components/hero-bg'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
@@ -9,12 +10,19 @@ import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
 import { i18n } from '../lib/i18n'
+import { REPORT } from '../lib/site-copy'
+import { HOME_LINE, siteMetadata } from '../lib/site-preview'
 import { hasMinimap } from '../lib/zones'
 
 // a large open-world zone for the backdrop when no recent battle has a map
 const BACKDROP_ZONE = '4347'
 
 export const dynamic = 'force-dynamic'
+
+/** The home's link preview (lib/site-preview.ts): the brand, its line, the battles listed. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ lang?: string }> }): Promise<Metadata> {
+  return siteMetadata('inicio', (await searchParams).lang)
+}
 
 const FIGS = [
   {
@@ -34,19 +42,6 @@ const FIGS = [
   },
 ]
 
-const REPORT: [string, string][] = [
-  ['Drops', 'A ordem em que cada skill caiu, quem acertou quantos e quem podia dropar e não dropou.'],
-  ['Defesas', 'O engage inimigo aliado a aliado: quem foi atingido, quem reagiu e quem estopou.'],
-  ['Eventos', 'Cada morte e abate fora de drop, com quem deu o dano, a sequência e a ajuda recebida.'],
-  ['Mapa', 'Miras e áreas sobre o mapa real da zona, girado como a câmera do jogo.'],
-  ['Visão geral', 'Quem estava na luta, aliança por aliança e guilda por guilda, e cada função nossa contra a mesma função deles.'],
-  ['Brawl', 'Luta sem contagem: nosso dano contra a cura deles, foco, curadores deles e quem ficou sem lutar.'],
-  ['A luta de cada jogador', 'Uma página por jogador: o que trabalhar, pontos fortes, cada skill na linha do tempo e o loot que pegou.'],
-  ['Comps', 'A build de cada jogador, guilda por guilda, com as trocas de equipamento na luta.'],
-  ['Várias lutas juntas', 'Escolha as lutas da noite e leia um relatório só.'],
-  ['Pergunte à IA', 'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.'],
-]
-
 export default async function Home() {
   const { lang, t } = await i18n()
   const [{ battles, total }, stats] = await Promise.all([listBattles({ size: 8 }), siteStats()])
@@ -63,9 +58,7 @@ export default async function Home() {
             {t('feita pela sua guilda')}
           </h1>
           <div className="hero-row blur-in d1">
-            <p className="lead">
-              {t('O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.')}
-            </p>
+            <p className="lead">{t(HOME_LINE)}</p>
             <Link className="hero-new" href="#relatorio">
               <b>{t('Novo')}</b> {t('A página de cada jogador →')}
             </Link>

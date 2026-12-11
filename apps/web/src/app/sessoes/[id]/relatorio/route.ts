@@ -6,9 +6,10 @@
 
 import { translator } from '@ang/i18n'
 import { reportLang } from '../../../../lib/i18n'
+import { sessionBotPreview } from '../../../../lib/preview-routes'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
-import { siteOrigin } from '../../../../lib/share'
+import { isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { sessionAccess } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
@@ -17,8 +18,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params
   const lang = await reportLang(request)
   const t = translator(lang)
-  const wait = rateLimited(request, 'report')
+  // a chat app's crawler: the link's preview alone, on the previews' budget (lib/preview-routes.ts)
+  const bot = isPreviewBot(request.headers.get('user-agent'))
+  const wait = rateLimited(request, bot ? 'image' : 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  if (bot) return sessionBotPreview(request, id)
   // who may see it first: the cache is only reached by a reader the database let in
   const access = await sessionAccess(id)
   if (access.state === 'locked') return textResponse(t('Relatório protegido por senha.'), 403)

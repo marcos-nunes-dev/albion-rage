@@ -149,7 +149,7 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
  * How many battles are listed, unfiltered: the home and the list's first pages asked the database to count
  * every listed battle on each visit. Shared for 30 s (a battle listed meanwhile shows up in the count late).
  */
-const listedTotal = shared(30_000, async () => {
+export const listedTotal = shared(30_000, async () => {
   const { count, error } = await publicClient()
     .from('battles')
     .select('id', { count: 'exact', head: true })
@@ -210,6 +210,16 @@ export const battle = cache(async function battle(id: string): Promise<{
     report: { ready: !!b.has_report || !!b.report_stored, error: (b.report_error as string | null) ?? null },
     listed: !!b.listed && summaryOf(b.summary).kills >= MIN_LISTED_KILLS,
   }
+})
+
+/**
+ * Whether a name is one of the battle's players (its weapons' keys: every player's name, lowercased): a
+ * player's name in a link's preview must be one, never just what the address says. Once per request.
+ */
+export const knownPlayer = cache(async function knownPlayer(id: string, name: string): Promise<boolean> {
+  const { data } = await publicClient().from('battles').select('weapons').eq('id', id).maybeSingle()
+  const weapons = (data as { weapons?: unknown } | null)?.weapons
+  return !!weapons && typeof weapons === 'object' && Object.hasOwn(weapons, name.trim().toLowerCase())
 })
 
 /** "28/11, 21:32" (Brazil time); English: "11/28, 12:32 AM UTC" (the game's server time). */

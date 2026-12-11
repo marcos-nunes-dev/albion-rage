@@ -6,11 +6,17 @@ import { LISTED_TIP, LISTED_VARS, Tip } from '../../components/tip'
 import { BattleDays, BattleHeader, BattleItem } from '../../components/visual'
 import { type BattleSort, listBattles } from '../../lib/battles'
 import { i18n } from '../../lib/i18n'
+import { siteMetadata } from '../../lib/site-preview'
 
 export const dynamic = 'force-dynamic'
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await i18n()
-  return { title: t('Batalhas') }
+/**
+ * The list's link preview (lib/site-preview.ts): the whole list, never a search's text (a preview must not say
+ * what a link's author typed); a search or a later page is not indexed.
+ */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params & { lang?: string }> }): Promise<Metadata> {
+  const { q, p, lang } = await searchParams
+  const meta = await siteMetadata('batalhas', lang)
+  return q || p ? { ...meta, robots: { index: false } } : meta
 }
 
 const PAGE = 30

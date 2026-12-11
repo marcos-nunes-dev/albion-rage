@@ -8,9 +8,10 @@ import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
 import { battlePath, versusOf } from '../../../../lib/links'
+import { battleBotPreview } from '../../../../lib/preview-routes'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
-import { siteOrigin } from '../../../../lib/share'
+import { isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { siteFooter } from '../../../../lib/site-footer'
 import { staleNotice } from '../../../../lib/stale'
@@ -22,8 +23,11 @@ export const runtime = 'nodejs'
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const lang = await reportLang(request)
   const t = translator(lang)
-  const wait = rateLimited(request, 'report')
+  // a chat app's crawler: the link's preview alone, on the previews' budget (lib/preview-routes.ts)
+  const bot = isPreviewBot(request.headers.get('user-agent'))
+  const wait = rateLimited(request, bot ? 'image' : 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  if (bot) return battleBotPreview(request, (await params).id)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   // what the page depends on, without the report itself: a rendered page of this version is reused

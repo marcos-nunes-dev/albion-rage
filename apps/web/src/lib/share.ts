@@ -3,15 +3,18 @@
 // added up (batalhas/multi/imagem). One shape (SharePreview) for the page's metadata and for the bare page
 // the report's address answers a crawler with.
 
-import { guildLabel, type Lang, t, translator } from '@ang/i18n'
+import { NO_GUILD } from '@ang/analysis'
+import { BRAND } from '@ang/brand'
+import { guildLabel, type Lang, LOCALE, parseLang, t, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
-import { type BattleRow, fmtDate, fmtDay, fmtDuration, fmtNumber, fmtTime } from './battles'
+import { type BattleRow, fmtDate, fmtDay, fmtDuration, fmtNumber, fmtTime, knownPlayer } from './battles'
 import { getLang } from './i18n'
 import { AREAS, type Area, type AreaSlug, areaPath, battlePath, versusOf } from './links'
 import { multiPath, multiTotals } from './multi'
 import { originFrom } from './origin'
+import { isPreviewBot } from './preview-bots'
 import { type BattleSide, sideQuery } from './sides'
 
 export async function siteOrigin(): Promise<string> {
@@ -20,8 +23,31 @@ export async function siteOrigin(): Promise<string> {
 }
 
 /** "STEELBOUND × FINAL ASCENT" (each side's name, links.ts versusOf), or a neutral name. */
-export function versus(b: BattleRow, lang: Lang = 'pt'): string {
-  return versusOf(b.summary.guilds, b.summary.sideNames) ?? t(lang, 'Batalha')
+export function versus(b: Pick<BattleRow, 'summary'>, lang: Lang = 'pt'): string {
+  const named = versusOf(b.summary.guilds, b.summary.sideNames)
+  return named ? named.replaceAll(NO_GUILD, guildLabel(NO_GUILD, lang)) : t(lang, 'Batalha')
+}
+
+/** A battle whose every recording is password-protected: no guild or player is shown anywhere (its line has none). */
+export const isProtected = (b: Pick<BattleRow, 'summary'>) => b.summary.guilds.length === 0
+
+/** A battle's title in its previews: its sides, or that it is protected. */
+export const battleTitle = (b: Pick<BattleRow, 'summary'>, lang: Lang) => (isProtected(b) ? t(lang, 'Batalha protegida') : versus(b, lang))
+
+/** A count as the site writes it, zero included ("0 mortes", not "—"). */
+const count = (n: number, lang: Lang) => (n || 0).toLocaleString(LOCALE[lang])
+
+/** A battle's facts in its previews (the page's metadata, the crawler's page, the picture): where, when, how long, how many. */
+export function battleFacts(b: Pick<BattleRow, 'cluster' | 'startAt' | 'summary'>, lang: Lang): string[] {
+  const tr = translator(lang)
+  const s = b.summary
+  return [
+    zoneLabel(b.cluster, lang),
+    fmtDate(b.startAt, lang),
+    s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
+    tr('{n} jogadores', { n: count(s.players, lang) }),
+    tr('{n} mortes na luta', { n: count(s.kills, lang) }),
+  ].filter((f): f is string => !!f)
 }
 
 /** A tab's line in its link's preview (every tab of the report's REPORT_TABS has one: typed by its address). */
@@ -34,30 +60,28 @@ const AREA_LINE: Record<AreaSlug, string> = {
   configuracao: 'Como a luta foi lida: o estilo de cada guilda e de cada jogador.',
 }
 
-/** `side`: the side whose reading the link opens, when several sides recorded (named in the preview). */
-export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide | null = null): Promise<Metadata> {
-  const [origin, lang] = await Promise.all([siteOrigin(), getLang()])
+/**
+ * A battle's preview, for the part of it the link points at. `area.player` must be one of the battle's own
+ * players (knownPlayer): a name typed in the address never reaches a preview. `side`: the side whose reading
+ * the link opens, when several sides recorded (named in the preview and its picture alike).
+ */
+export function battlePreview(b: BattleRow, area: Area, side: BattleSide | null, lang: Lang, origin: string): SharePreview {
   const tr = translator(lang)
   const s = b.summary
   const sides = b.sides ?? []
-  const fight = `${versus(b, lang)}${side ? tr(' · visão de {side}', { side: side.label }) : ''}`
+  const fight = `${battleTitle(b, lang)}${side ? tr(' · visão de {side}', { side: side.label }) : ''}`
   const title = area.player ? `${area.player} · ${fight}` : area.tab ? `${tr(AREAS[area.tab].label)} · ${fight}` : fight
-  const facts = [
-    zoneLabel(b.cluster, lang),
-    tr('{n} jogadores', { n: fmtNumber(s.players, lang) }),
-    tr('{n} mortes na luta', { n: fmtNumber(s.kills, lang) }),
-    s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const facts = `${battleFacts(b, lang).join(' · ')}.`
   const description = area.player
-    ? `${tr('A luta de {player} em {fight}: números, skills, o que trabalhar e o loot.', { player: area.player, fight })} ${facts}.`
+    ? `${tr('A luta de {player} em {fight}: números, skills, o que trabalhar e o loot.', { player: area.player, fight })} ${facts}`
     : area.tab
-      ? `${tr(AREA_LINE[area.tab])} ${facts}.`
-      : `${s.guilds
-          .slice(0, 4)
-          .map((g) => g.name)
-          .join(', ')}. ${facts}.`
+      ? `${tr(AREA_LINE[area.tab])} ${facts}`
+      : isProtected(b)
+        ? facts
+        : `${s.guilds
+            .slice(0, 4)
+            .map((g) => guildLabel(g.name, lang))
+            .join(', ')}. ${facts}`
   const path = `${battlePath(b.id, s.guilds)}${areaPath(area)}${sideQuery(sides, side)}`
   const image = new URL(`${origin}${battlePath(b.id, s.guilds)}/imagem`)
   if (area.tab) image.searchParams.set('aba', area.tab)
@@ -66,7 +90,25 @@ export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide 
   if (b.version) image.searchParams.set('v', b.version)
   // crawlers send no cookie: the preview's language goes in its address
   if (lang === 'en') image.searchParams.set('lang', 'en')
-  return previewMetadata({ title, description, url: `${origin}${path}`, image: image.toString(), lang })
+  return {
+    title,
+    description,
+    url: `${origin}${path}${lang === 'en' ? `${path.includes('?') ? '&' : '?'}lang=en` : ''}`,
+    image: image.toString(),
+    lang,
+  }
+}
+
+/** The part of a battle a preview shows: a player's only when they fought in it (knownPlayer), else the players' tab. */
+export async function previewArea(id: string, area: Area): Promise<Area> {
+  if (!area.player) return area
+  return (await knownPlayer(id, area.player)) ? area : { tab: 'jogadores', player: null }
+}
+
+/** A battle page's metadata (its preview, in the link's language: previewLang). */
+export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide | null = null, lang?: Lang): Promise<Metadata> {
+  const [origin, reader] = await Promise.all([siteOrigin(), lang ?? getLang()])
+  return previewMetadata(battlePreview(b, area, side, reader, origin))
 }
 
 /** What a shared link shows: its title, its line, its address and its picture (1200 × 630). */
@@ -86,7 +128,7 @@ export function previewMetadata(p: SharePreview): Metadata {
     alternates: { canonical: p.url },
     openGraph: {
       type: 'website',
-      siteName: 'Albion Rage',
+      siteName: BRAND.name,
       url: p.url,
       title: p.title,
       description: p.description,
@@ -156,12 +198,13 @@ function versionsHash(battles: BattleRow[]): string {
 }
 
 /** Several battles' page metadata: one battle is that battle's own. */
-export async function multiMetadata(battles: BattleRow[], side: string | null): Promise<Metadata> {
-  const [origin, lang] = await Promise.all([siteOrigin(), getLang()])
+export async function multiMetadata(battles: BattleRow[], side: string | null, asked?: string | string[]): Promise<Metadata> {
+  const [origin, lang] = await Promise.all([siteOrigin(), previewLang(asked)])
   const t = translator(lang)
   const [only] = battles
   // one battle: its own preview (its default side's: a several-battles side is a guild, a battle's a side)
-  if (battles.length === 1 && only) return { ...(await battleMetadata(only, { tab: null, player: null })), robots: { index: false } }
+  if (battles.length === 1 && only)
+    return { ...(await battleMetadata(only, { tab: null, player: null }, null, lang)), robots: { index: false } }
   const preview = multiPreview(battles, side, lang, origin)
   return preview
     ? { ...previewMetadata(preview), robots: { index: false } }
@@ -170,13 +213,27 @@ export async function multiMetadata(battles: BattleRow[], side: string | null): 
 
 /**
  * A crawler fetching a link preview (Discord, WhatsApp, X…): answered with the preview alone, never with the
- * page behind it (the several-battles report is built from up to 20 reports, on the server's shared budget).
+ * page behind it (a report, an AI document: megabytes built on the server's shared budget).
  */
-export const isPreviewBot = (userAgent: string | null) =>
-  !!userAgent &&
-  /discordbot|twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|slackbot|linkedinbot|skypeuripreview|redditbot|embedly|pinterestbot|vkshare|iframely/i.test(
-    userAgent,
-  )
+export { isPreviewBot }
+
+/** The language of a link's preview: the link's own (?lang=), else the reader's; a crawler has none: Portuguese. */
+export async function previewLang(asked?: string | string[] | null): Promise<Lang> {
+  const named = parseLang(Array.isArray(asked) ? asked[0] : asked)
+  if (named) return named
+  return isPreviewBot((await headers()).get('user-agent')) ? 'pt' : getLang()
+}
+
+/** A crawler's answer from a route that answers readers with something else (never kept for them). */
+export const previewResponse = (p: SharePreview) =>
+  new Response(previewHtml(p), {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      Vary: 'User-Agent',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
 
 const attr = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;')
@@ -185,7 +242,7 @@ const attr = (text: string) =>
 export function previewHtml(p: SharePreview): string {
   const og: [string, string][] = [
     ['og:type', 'website'],
-    ['og:site_name', 'Albion Rage'],
+    ['og:site_name', BRAND.name],
     ['og:url', p.url],
     ['og:title', p.title],
     ['og:description', p.description],
@@ -202,7 +259,7 @@ export function previewHtml(p: SharePreview): string {
 <html lang="${p.lang === 'en' ? 'en' : 'pt-BR'}">
 <head>
 <meta charset="utf-8">
-<title>${attr(p.title)} · Albion Rage</title>
+<title>${attr(p.title)} · ${BRAND.name}</title>
 <meta name="description" content="${attr(p.description)}">
 <meta name="robots" content="noindex">
 <link rel="canonical" href="${attr(p.url)}">

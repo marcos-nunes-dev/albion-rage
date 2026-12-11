@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Reload } from '../../../components/reload'
@@ -8,10 +9,17 @@ import { must } from '../../../lib/db'
 import { i18n } from '../../../lib/i18n'
 import { battlePath, isUuid } from '../../../lib/links'
 import { pickSide, sideQuery, sidesOf } from '../../../lib/sides'
+import { sessionMetadata } from '../../../lib/site-preview'
 import { publicClient, sessionPublic, sessionReportRowPublic } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
 
 export const dynamic = 'force-dynamic'
+
+/** Its link preview: nothing of the session (lib/site-preview.ts sessionPreview); one battle: that battle's, by the redirect. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params
+  return sessionMetadata(isUuid(id) ? id : '')
+}
 
 /** A battle the session is linked to (session_battles), with the side it recorded for. */
 interface SessionBattle {

@@ -11,15 +11,16 @@ import { OpenReport } from '../[id]/open-report'
 
 export const dynamic = 'force-dynamic'
 
-type Search = Promise<{ ids?: string | string[]; lado?: string | string[]; guilda?: string | string[] }>
+type Search = Promise<{ ids?: string | string[]; lado?: string | string[]; guilda?: string | string[]; lang?: string | string[] }>
 
 /** The link's preview (lib/share.ts): the battles that count, as the page shows them. */
 export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
-  const { ids, lado, guilda } = await searchParams
+  const { ids, lado, guilda, lang } = await searchParams
   const battles = await multiBattles(ids)
   return multiMetadata(
     battles.map((b) => b.row),
     multiSide(battles, multiPrefer(lado ?? guilda)),
+    lang,
   )
 }
 

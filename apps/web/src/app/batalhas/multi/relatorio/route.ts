@@ -8,9 +8,10 @@ import { fmtTime } from '../../../../lib/battles'
 import { reportLang } from '../../../../lib/i18n'
 import { multiPath, multiPrefer } from '../../../../lib/multi'
 import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../../../../lib/multi-report'
+import { multiBotPreview } from '../../../../lib/preview-routes'
 import { clientIp, rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, reportHtml, textResponse } from '../../../../lib/report-response'
-import { isPreviewBot, multiPreview, previewHtml, siteOrigin } from '../../../../lib/share'
+import { isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { siteFooter } from '../../../../lib/site-footer'
 
 export const runtime = 'nodejs'
@@ -22,32 +23,14 @@ export async function GET(request: Request) {
   const bot = isPreviewBot(request.headers.get('user-agent'))
   const wait = rateLimited(request, bot ? 'image' : 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  // never the report, nor its "busy" or "not ready" answers
+  if (bot) return multiBotPreview(request)
   const url = new URL(request.url)
   const battles = await multiBattles(url.searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)
   const ids = battles.map((b) => b.row.id)
   // the side asked for (?lado= or ?guilda=), carried to every address of the report
   const prefer = multiSide(battles, multiPrefer(url.searchParams.get('lado') ?? url.searchParams.get('guilda')))
-  // this address is the one shared (the report keeps it): a link preview's crawler gets the preview alone,
-  // never a report built from up to 20 (and never the "busy" or "not ready" answers)
-  if (bot) {
-    const preview = multiPreview(
-      battles.map((b) => b.row),
-      prefer,
-      lang,
-      await siteOrigin(),
-    )
-    if (preview)
-      return new Response(previewHtml(preview), {
-        // the same address answers readers with the report: never kept for anyone else
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'private, no-store',
-          Vary: 'User-Agent',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      })
-  }
   // the fights as a document for an AI (the "Perguntar à IA" menu), at the site's public address
   const ai = `${await siteOrigin()}${multiPath(ids, '/ia', prefer)}${lang === 'en' ? '&lang=en' : ''}`
   // the site's footer under it, as on every page (its app version: part of the page's key)

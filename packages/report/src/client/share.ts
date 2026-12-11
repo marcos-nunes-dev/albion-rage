@@ -88,7 +88,10 @@ export const SHARE_JS = String.raw`
       btn.classList.add('copied');
       setTimeout(() => { label.textContent = label.dataset.label; btn.title = btn.dataset.title; btn.classList.remove('copied'); }, 1800);
     };
-    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, () => {});
+    // read in English: the link says so (a chat app's preview has no cookie to know it)
+    const link = new URL(location.href);
+    if (document.documentElement.lang === 'en' && !link.searchParams.has('lang')) link.searchParams.set('lang', 'en');
+    if (navigator.clipboard) navigator.clipboard.writeText(link.toString()).then(done, () => {});
   });
 
 `

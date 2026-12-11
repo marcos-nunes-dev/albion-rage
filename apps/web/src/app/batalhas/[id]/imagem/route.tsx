@@ -3,18 +3,18 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import { fightClock, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
+import { fightClock, NO_GUILD, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
 import { guildLabel, type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
-import { zoneLabel } from '../../../../components/visual'
-import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
+import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
-import { AREAS, type AreaSlug, versusOf } from '../../../../lib/links'
+import { AREAS, type AreaSlug } from '../../../../lib/links'
 import { C, clip, keepImage, keptImage, OG_SIZE, OgFrame, pngResponse, Table } from '../../../../lib/og-card'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { type OgDeath, type OgPlayer, type OgSummary, ogSummary } from '../../../../lib/og-summary'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { battleFacts, battleTitle, isProtected } from '../../../../lib/share'
 import { pickSide, sidesOf } from '../../../../lib/sides'
 import { type BattleReportRow, battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -110,18 +110,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
   else if (tab === 'eventos' && og?.falls?.any) body = <Falls falls={og.falls} t={t} />
   else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} lang={lang} />
-  else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
+  else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} lang={lang} />
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} lang={lang} />
+  // every recording password-protected: no guild or player anywhere (its line has none), as on its page
+  if (isProtected({ summary: s })) {
+    label = tab ? t(AREAS[tab].label) : null
+    body = <Protected t={t} />
+  }
 
-  const title = versusOf(s.guilds, s.sideNames) ?? t('Batalha')
+  // the title and the facts of its link's preview (share.ts), the side's reading named as there
+  const title = battleTitle({ summary: s }, lang)
   const facts = [
-    side && og ? t('Visão de {side}', { side: side.label }) : null,
-    zoneLabel(row.cluster, lang),
-    fmtDate(row.start_at, lang),
-    s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
-    t('{n} jogadores', { n: s.players }),
-    t('{n} mortes na luta', { n: s.kills }),
+    side ? t('Visão de {side}', { side: side.label }) : null,
+    ...battleFacts({ cluster: row.cluster, startAt: row.start_at, summary: s }, lang),
   ].filter((f): f is string => !!f)
 
   const picture = new ImageResponse(
@@ -180,7 +182,7 @@ function TopPlayers({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lan
         cells: [
           <span key="n" style={{ display: 'flex', gap: 12, alignItems: 'baseline' }}>
             <span style={{ display: 'flex' }}>{clip(p.name, 18)}</span>
-            <span style={{ display: 'flex', fontSize: 19, color: C.text3 }}>{clip(p.guild, 18)}</span>
+            <span style={{ display: 'flex', fontSize: 19, color: C.text3 }}>{clip(guildLabel(p.guild || NO_GUILD, lang), 18)}</span>
           </span>,
           short(p.metrics.damageToPlayers, lang),
           short(p.metrics.healing, lang),
@@ -337,13 +339,14 @@ function Drops({ drops, t, lang }: { drops: NonNullable<OgSummary['drops']>; t: 
 }
 
 /** Per guild (the biggest four): how many of each weapon role. */
-function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
+function Comps({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) {
   const guilds = new Map<string, Record<string, number>>()
   for (const p of players) {
-    const g = guilds.get(p.guild || t('(sem guilda)')) ?? {}
+    const name = guildLabel(p.guild || NO_GUILD, lang)
+    const g = guilds.get(name) ?? {}
     g[p.weaponRole ?? 'Dano'] = (g[p.weaponRole ?? 'Dano'] ?? 0) + 1
     g.total = (g.total ?? 0) + 1
-    guilds.set(p.guild || t('(sem guilda)'), g)
+    guilds.set(name, g)
   }
   const top = [...guilds].sort((a, b) => (b[1].total ?? 0) - (a[1].total ?? 0)).slice(0, 5)
   return (
@@ -363,7 +366,7 @@ function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
 function Brawl({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) {
   const guilds = new Map<string, { n: number; dmg: number; heal: number; taken: number }>()
   for (const p of players) {
-    const key = p.guild || t('(sem guilda)')
+    const key = guildLabel(p.guild || NO_GUILD, lang)
     const g = guilds.get(key) ?? { n: 0, dmg: 0, heal: 0, taken: 0 }
     g.n++
     g.dmg += p.metrics.damageToPlayers
@@ -381,5 +384,14 @@ function Brawl({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) 
         colors: [undefined, C.gold, C.good, C.bad],
       }))}
     />
+  )
+}
+
+/** A protected battle: what its page says too, no table of guilds it has none of. */
+function Protected({ t }: { t: T }) {
+  return (
+    <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center', fontSize: 30, color: C.text2 }}>
+      {t('Sessões protegidas por senha')}
+    </div>
   )
 }
