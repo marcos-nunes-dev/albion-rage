@@ -267,7 +267,7 @@ export function evaluateAttack(
         continue
       }
       // nobody saw where they were, but they were hitting an enemy of the drop in it: close, proven
-      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, world) : null
+      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, opened, world) : null
       const where =
         away != null
           ? `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
@@ -418,18 +418,26 @@ function openedEarly(
 /** The weapon's skills: a CC tank's Q, W and E. */
 const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
 
+/** A transform weapon's form skills (the Golem's W pull): the weapon's own, whatever the loadout shows. */
+const FORM_SKILL = 'SHAPE_'
+const TRANSFORM = 'SHAPESHIFT'
+
 /**
  * A CC in an area the player landed on an enemy in the drop with a skill of their weapon (a Heavy Mace's W
- * root, a Q's silence), named by that skill. Not the helmet's or the cape's: the CC job is the weapon's.
+ * root, a Q's silence), named by that skill. Not the helmet's or the cape's: the CC job is the weapon's. A
+ * transform's form skills with CC are the weapon's too (2026-12-10: a Golem's W pull on 3 enemies of the drop read
+ * "não usou a Transformação").
  */
 function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number; slot: number } | null {
   const from = burst.start - EARLY_CAST_MS
   const to = burst.end
   const enemy = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly
+  const transforms = WEAPON_SLOTS.some((s) => (p.loadout[s] ?? 0) > 0 && gd.spell(p.loadout[s] as number).name.startsWith(TRANSFORM))
   const weaponCc = (name: string) => {
     if (!gd.spellEffects(name).cc.length) return null
     const root = loadoutRoot(gd, p, name)
     const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
+    if (transforms && root.startsWith(FORM_SKILL)) return { spell: root, slot }
     return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? { spell: root, slot } : null
   }
   for (const c of between(world.casts, from, to)) {
@@ -487,22 +495,29 @@ function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { s
 
 /** Hits this long around the drop tell who was in it. */
 const IN_DROP_HIT_MS = 1000
+/** Proof of being at the drop: a hit of theirs from this long before it opened… */
+const NEAR_BEFORE_MS = 1000
+/** …to this long after (later, they may have walked in after it). */
+const NEAR_AFTER_MS = 1500
+/** Hits that prove nothing about where their author stood: a damage over time ticking on, a reflect. */
+const REMOTE_HITS = new Set(['dot', 'reflect'])
 
 /**
- * An enemy the drop's skills hit that `p` hit too while the drop went on (any skill, auto attacks too): they were
- * at the drop, whatever no recorder saw of their position (2026-12-10: a curse on the drop's targets, read
- * "posição não vista"). Null when they hit none of them.
+ * An enemy the drop's skills hit that `p` hit too, directly, as the drop opened (NEAR_BEFORE_MS before it to
+ * NEAR_AFTER_MS after): they were at the drop, whatever no recorder saw of their position (2026-12-10: a curse on
+ * the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one curse tick
+ * 5,5 s in read "estava perto"), nor a hit seconds later (they may have arrived after it: 8,8 s in). Null when
+ * nothing proves it.
  */
-function hitDropEnemy(p: Player, burst: Burst, world: World): string | null {
+function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World): string | null {
   const droppers = new Set(burst.actions.map((x) => x.player.name))
   const victims = new Set<string>()
-  const window = between(world.hits, burst.start - IN_DROP_HIT_MS, burst.end + IN_DROP_HIT_MS)
-  for (const h of window)
+  for (const h of between(world.hits, burst.start - IN_DROP_HIT_MS, burst.end + IN_DROP_HIT_MS))
     if (h.change < 0 && h.causerEntity?.kind === 'player' && droppers.has(h.causerEntity.player.name))
       if (h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly !== h.causerEntity.player.friendly)
         victims.add(h.targetEntity.player.name)
-  for (const h of window) {
-    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0) continue
+  for (const h of between(world.hits, opened - NEAR_BEFORE_MS, opened + NEAR_AFTER_MS)) {
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0 || REMOTE_HITS.has(h.origin)) continue
     if (h.targetEntity?.kind === 'player' && victims.has(h.targetEntity.player.name)) return h.targetEntity.player.name
   }
   return null

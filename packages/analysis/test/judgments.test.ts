@@ -57,6 +57,8 @@ const SPELLS: Record<number, [string, number, string]> = {
   24: ['SPAWN_BUFFIMMUNITY_ONDEATH', 0, ''],
   25: ['HIDEOUT_EXIT_ON_RESPAWN', 0, ''],
   26: ['SHAPESHIFT_WEREWOLF_TO_HUMAN', 0, ''],
+  27: ['SHAPE_W_AREA_PULL', 10, ''],
+  28: ['SHAPE_W_AREA_PULL_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -73,12 +75,14 @@ const gd = createGameData({
       ],
     },
     CLEANSESPEED2: { t: 'ground', a: true },
+    SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
   },
   itemSpells: {},
   spellTree: {
     // the stack every sword's Q (and its E's end) leaves: not the E
     HEROIC_STACK: ['HEROICSTRIKE2_EFFECT', 'MAJESTIC_SMASH_END', 'BLADE_AREA_END'],
     CHARGE_ROOT_EFFECT: ['CHARGE_ROOT'],
+    SHAPE_W_AREA_PULL_EFFECT: ['SHAPE_W_AREA_PULL'],
     MACE_CRYSTAL_FRAGMENT_STORM_MULTI1: ['MACE_CRYSTAL_FRAGMENT_STORM'],
     MACE_CRYSTAL_FRAGMENT_STORM_MULTI2: ['MACE_CRYSTAL_FRAGMENT_STORM_MULTI1'],
     // the bow's W sets off its E's damage in the game's tree: still another skill
@@ -661,6 +665,54 @@ describe("our drop's time", () => {
     expect(row('Bomb5')?.status).toBe('late')
     expect(row('Pierce1')?.status).toBe('ok')
     expect(ev?.attack?.graded).toBe(2)
+  })
+})
+
+describe('who was at the drop', () => {
+  const hit = (p: Player, t: number, origin: string, spell = 4) =>
+    ({
+      t,
+      change: -100,
+      origin,
+      spellInfo: gd.spell(spell),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'player', player: enemy },
+    }) as unknown as World['hits'][number]
+
+  // 2026-12-10: one curse tick 5,5 s in, a direct hit 8,8 s in, read "acertou X, alvo do drop: estava perto"
+  it('proved only by a direct hit on a drop target as it opened, never a DoT tick nor a hit seconds later', () => {
+    const rec = { ...player('Rec5', true, null), recorder: 0 }
+    const [dot, later, close] = ['Player24', 'Player25', 'Player26'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    const w = world([tank, rec, dot, later, close], {
+      positions: new Map([['Rec5', [{ t: DROP, position: [0, 0] }]]]),
+      hits: [
+        hit(tank, DROP + 300, 'spell', 1),
+        hit(close, DROP + 800, 'melee'),
+        hit(dot, DROP + 1000, 'dot'),
+        hit(later, DROP + 5000, 'spell'),
+      ],
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player24')).toBe('unplaced')
+    expect(statusOf(a, 'Player25')).toBe('unplaced')
+    expect(statusOf(a, 'Player26')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player26')?.issues[0]).toMatch(
+      /acertou Foe1, alvo do drop, durante o drop: estava perto$/,
+    )
+  })
+
+  // 2026-12-10: a Golem's W pull on 3 enemies as the drop opened read "não usou a Transformação · estava perto"
+  it('a transform\'s form skill with CC is the CC job done, never "did not use"', () => {
+    const golem = player('Player27', true, 'cc', [-1, 27, 23], 'G')
+    const a = judge(world([tank, golem], { casts: [hitCast(golem, enemy, DROP + 250, 28)] }), [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
+    ])
+    expect(statusOf(a, 'Player27')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player27')?.issues[0]).toBe('CC com SHAPE_W_AREA_PULL no drop (não a E)')
   })
 })
 
