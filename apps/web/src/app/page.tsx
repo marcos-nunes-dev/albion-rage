@@ -176,7 +176,7 @@ export default async function Home() {
         </h2>
         <div className="bento">
           {HOME_MORE.map(([title, text], i) => (
-            <div key={title} className={`bento-card${i === 0 ? ' bento-wide' : ''}`}>
+            <div key={title} className={`bento-card${i === 0 ? ' bento-wide' : i === 2 ? ' bento-accent' : ''}`}>
               <span className="fig-label">0{i + 1}</span>
               <h3>{t(title)}</h3>
               <p>{t(text, { n: MULTI_MAX })}</p>
