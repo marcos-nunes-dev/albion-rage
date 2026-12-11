@@ -280,8 +280,8 @@ export const CLIENT: Record<string, string> = {
   'Drops certos': 'Good drops',
   ' não contam (recarga, longe…)': ' do not count (cooldown, far…)',
   'só os avaliáveis': 'only the gradable ones',
-  'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral). Não entram os drops em que não dava: skill em recarga, longe demais, derrubado ou fora da visão dos gravadores.':
-    'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring). Drops where it was not possible are left out: skill on cooldown, too far, knocked down or out of the recorders’ view.',
+  'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).':
+    'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring).',
   ' por minuto': ' per minute',
   'na mesma função': 'in the same role',
   'Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou {s} s ou mais, para comparar tempos parecidos.':
@@ -517,8 +517,8 @@ export const CLIENT: Record<string, string> = {
     'The enemies who took the most damage from the group, the healing they got from their side in the same period (only the missing health) and whether they fell.',
   'Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.':
     'Their healers (by weapon): how much they healed and how much damage they took from the group. Pressuring the healers is what opens room for kills.',
-  'Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.':
-    'Enemies the group took below {low} health who came back (healed above 60%) or died. The ones healed back are where only a bit more damage on the same target was missing.',
+  'Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de {back}) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.':
+    'Enemies the group took below {low} health who came back (healed above {back}) or died. The ones healed back are where only a bit more damage on the same target was missing.',
   'Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.':
     'Per player of the group: of the fighting stretches in which they were alive and in view, in how many they hit someone; the damage per minute of those stretches; how many targets it spread over and how much of the damage went into cloth.',
   Silêncio: 'Silence',
@@ -635,8 +635,8 @@ export const CLIENT: Record<string, string> = {
   'Inimigos diferentes em que deu dano.': 'Different enemies they damaged.',
   'Parte do dano dele que foi em inimigos de pano.': 'Share of their damage that went into cloth enemies.',
   'Em pano': 'On cloth',
-  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.':
-    "Time alive and in view during the fight but more than {near} s from any action of their own (the whole fight). Yellow: 20 s or more and 15% of the time in the fight, as on the player's page.",
+  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: {s} s ou mais e {p} do tempo na luta, como na página do jogador.':
+    "Time alive and in view during the fight but more than {near} s from any action of their own (the whole fight). Yellow: {s} s or more and {p} of the time in the fight, as on the player's page.",
   Afastado: 'Away',
 
   // setup tab (mixed fights)

@@ -250,6 +250,11 @@ export const RECORDER: Record<string, string> = {
   'Entre com o Discord para enviar.': 'Sign in with Discord to send.',
   'mapa {id}': 'map {id}',
   'mapa desconhecido': 'unknown map',
+  'Todas as mortes que este PC viu na luta, dos dois lados. O placar sai no relatório.':
+    'Every death this PC saw in the fight, both sides. The score is in the report.',
+  'O trecho que sobe: a luta com uma folga antes e depois. A duração da luta sai no relatório.':
+    'The stretch that is sent: the fight with a margin before and after. The fight’s length is in the report.',
+  'envio de {length}': '{length} sent',
   Enviada: 'Sent',
   Enviar: 'Send',
   'Quem chamou os drops': 'Who called the drops',
@@ -315,7 +320,6 @@ export const RECORDER: Record<string, string> = {
     'No fights in the last 7 days. A fight shows up here by itself when it ends (4+ players on each side and 2+ deaths).',
   Quando: 'When',
   Guildas: 'Guilds',
-  Abates: 'Kills',
   Mortes: 'Deaths',
   Situação: 'Status',
   'Neste PC · últimos 7 dias': 'On this PC · last 7 days',

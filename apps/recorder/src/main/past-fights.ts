@@ -34,11 +34,10 @@ const MARGIN_MS = 20_000
 /** How far back recordings are looked at (the server accepts fights up to 7 days old). */
 export const PAST_DAYS = 7
 
-/** A fight as this PC knows it: its files and folder (to send it), and all its deaths. */
+/** A fight as this PC knows it: its files and folder (to send it). */
 export interface FoundFight extends PastFight {
   files: string[]
   folder: string
-  deaths: number
 }
 
 /** A whole segment's digest (digest.ts). */
@@ -140,8 +139,6 @@ export function fightsIn(
       cluster: seg?.cluster ?? null,
       recorder,
       deaths: deaths.length,
-      ourDeaths: deaths.filter((d) => ours(byName.get(d.death?.victim ?? ''))).length,
-      ourKills: deaths.filter((d) => !ours(byName.get(d.death?.victim ?? '')) && ours(byName.get(d.death?.killer ?? ''))).length,
       players,
       guilds: [...guildCount]
         .map(([name, c]) => ({ name, ...c }))

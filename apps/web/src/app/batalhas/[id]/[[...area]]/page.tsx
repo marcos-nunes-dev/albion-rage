@@ -8,7 +8,7 @@ import { hue } from '../../../../components/ui'
 import { ZoneMap, zoneLabel } from '../../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
 import { i18n } from '../../../../lib/i18n'
-import { AREAS, type Area, battlePath, parseArea } from '../../../../lib/links'
+import { AREAS, type Area, battlePath, parseArea, versusSides } from '../../../../lib/links'
 import { battleMetadata } from '../../../../lib/share'
 import { type BattleSide, pickSide, sideOfPlayer, sideQuery } from '../../../../lib/sides'
 import { OpenReport } from '../open-report'
@@ -67,7 +67,10 @@ export default async function Batalha({ params, searchParams }: { params: Params
   // an address inside the battle that the report does not have: the battle itself
   if (!area) redirect(battlePath(b.id, b.summary.guilds))
   const id = b.id
-  const [first, second] = b.summary.guilds
+  // each side's name as its report says it (versusOf, as the title, the picture and the AI document); a
+  // protected battle shows no guild
+  const versus = b.summary.guilds.length ? versusSides(b.summary.guilds, b.summary.sideNames) : { names: [], more: 0 }
+  const [first, second] = versus.names
   const failed = !report.ready && report.error
 
   const label = zoneLabel(b.cluster, lang)
@@ -96,14 +99,14 @@ export default async function Batalha({ params, searchParams }: { params: Params
           </p>
           {first ? (
             <h1 className="versus">
-              <span style={{ ['--h' as string]: hue(first.name) } as CSSProperties}>{guildLabel(first.name, lang)}</span>
+              <span style={{ ['--h' as string]: hue(first) } as CSSProperties}>{guildLabel(first, lang)}</span>
               {second ? (
                 <>
                   <i>{t('vs')}</i>
-                  <span style={{ ['--h' as string]: hue(second.name) } as CSSProperties}>{guildLabel(second.name, lang)}</span>
+                  <span style={{ ['--h' as string]: hue(second) } as CSSProperties}>{guildLabel(second, lang)}</span>
                 </>
               ) : null}
-              {b.summary.guilds.length > 2 ? <small>+{b.summary.guilds.length - 2}</small> : null}
+              {versus.more ? <small>+{versus.more}</small> : null}
             </h1>
           ) : (
             <h1>{t('Batalha protegida')}</h1>

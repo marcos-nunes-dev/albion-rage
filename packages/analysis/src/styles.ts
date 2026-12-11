@@ -115,8 +115,11 @@ const MIN_DEALERS = 3
 /** A guild decides its own style (in a mixed fight) only with this share of the side's damage. */
 const MIN_GROUP_SHARE = 0.15
 const MIN_DAMAGE = 20_000
-/** Near kill: under this health share, with our damage on the target in the WHO_MS before. */
-const RECOVERED_HP = 0.6
+/**
+ * Near kill (under LOW_HP, with our damage on the target in the WHO_MS before) healed back: back above this
+ * health share. The Brawl tab's near kills say it (payload recoveredHp).
+ */
+export const RECOVERED_HP = 0.6
 const WHO_MS = 10_000
 /** A low ends as saved after this long above LOW_HP (healed partly, out of the fight); a death counts within DEATH_MS of the lowest point. */
 const LOW_MS = 15_000

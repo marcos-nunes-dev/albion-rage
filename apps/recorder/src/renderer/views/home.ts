@@ -129,7 +129,7 @@ function fightsCard(c: Ctx): string {
     : !list.length
       ? `<p class="fights-empty">${t('Nenhuma luta nos últimos 7 dias. Uma luta aparece aqui sozinha quando acaba (4+ jogadores de cada lado e 2+ mortes).')}</p>`
       : `<div class="table-wrap"><table class="table fights">
-          <thead><tr><th>${t('Quando')}</th><th>${t('Mapa')}</th><th>${t('Guildas')}</th><th class="num">${t('Abates')}</th><th class="num">${t('Mortes')}</th><th>${t('Situação')}</th><th></th></tr></thead>
+          <thead><tr><th>${t('Quando')}</th><th>${t('Mapa')}</th><th>${t('Guildas')}</th><th class="num" title="${t('Todas as mortes que este PC viu na luta, dos dois lados. O placar sai no relatório.')}">${t('Mortes')}</th><th>${t('Situação')}</th><th></th></tr></thead>
           <tbody>${list.map((x) => fightRow(c, x)).join('')}</tbody>
         </table></div>`
   const head = `<header class="card-head">
@@ -190,11 +190,10 @@ function fightRow(c: Ctx, f: PastFight): string {
             disabled: !c.s.account,
           })
   const row = `<tr class="${open ? 'open' : ''}">
-      <td><b>${day(f.from)} · ${clock(f.from)}</b><div class="sub">${length(f.to - f.from)}</div></td>
+      <td><b>${day(f.from)} · ${clock(f.from)}</b><div class="sub" title="${t('O trecho que sobe: a luta com uma folga antes e depois. A duração da luta sai no relatório.')}">${t('envio de {length}', { length: length(f.to - f.from) })}</div></td>
       <td>${esc(where)}</td>
       <td class="guilds"><span class="ours">${side(ours)}</span><span class="vs">×</span><span>${side(theirs)}</span></td>
-      <td class="num">${f.ourKills}</td>
-      <td class="num">${f.ourDeaths}</td>
+      <td class="num">${f.deaths}</td>
       <td>${pill(t(label), tone, f.state === 'queued')}</td>
       <td class="act">${action}</td>
     </tr>`
@@ -203,7 +202,7 @@ function fightRow(c: Ctx, f: PastFight): string {
   const ourPlayers = f.players.filter((x) => x.ours)
   const others = f.players.filter((x) => !x.ours)
   const opt = (name: string) => `<option value="${esc(name)}" ${name === d.caller ? 'selected' : ''}>${esc(name)}</option>`
-  return `${row}<tr class="send-row"><td colspan="7">
+  return `${row}<tr class="send-row"><td colspan="6">
       <form class="send-panel" autocomplete="off">
         <div class="send-intro">
           <b>${icon('upload', 16)}${t('Enviar esta luta')}</b>

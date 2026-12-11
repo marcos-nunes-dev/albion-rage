@@ -271,8 +271,8 @@ const GLOSSARY = [
   '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.',
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
-  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada sem drop**: dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Não usou (posição não vista), Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
@@ -587,8 +587,9 @@ function renderFight(
       const judged = brawlFight ? [] : a.players.filter((pl) => fightLens(b, pl.name) === 'count')
       const t = judged.length < a.players.length ? tally(judged) : a
       if (a.otherGroup) lines.push(L('- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.'))
+      if (a.burst) lines.push(L('- Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.'))
       lines.push(
-        brawlFight
+        brawlFight || a.otherGroup || a.burst
           ? L('- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', {
               hit: a.enemiesHit,
               damage: k(a.damage),

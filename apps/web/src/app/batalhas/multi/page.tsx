@@ -1,6 +1,7 @@
 import { addedFightSeconds } from '@ang/analysis'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { STAT_TIPS, Tip } from '../../../components/tip'
 import { BattleHeader, BattleItem, ZoneMap } from '../../../components/visual'
 import { fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { i18n } from '../../../lib/i18n'
@@ -79,7 +80,10 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
               <dd>{battles.length}</dd>
             </div>
             <div>
-              <dt>{t('Mortes na luta')}</dt>
+              <dt>
+                {t('Mortes na luta')}
+                <Tip text={t(STAT_TIPS.deaths)} />
+              </dt>
               <dd className="hot">{fmtNumber(kills, lang)}</dd>
             </div>
             <div>

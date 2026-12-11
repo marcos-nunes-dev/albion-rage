@@ -21,4 +21,34 @@ describe("a side's name", () => {
     expect(sideNameOf(alliancesOf(theirs))).toEqual(['Guild5', 'Guild6'])
     expect(battleSideNames({ players: theirs })).toEqual({ ours: [], theirs: ['Guild5', 'Guild6'] })
   })
+
+  // guilds without an alliance compete by how much they fought, as the alliances do: two or three players
+  // with an alliance passing by never name a side whose fighters have none
+  it('a side without alliances is named by its guilds, not by an alliance passing by', () => {
+    const side = [
+      ...Array.from({ length: 12 }, () => p('Fighters', '', true, 20_000)),
+      ...Array.from({ length: 6 }, () => p('Friends', '', true, 10_000)),
+      p('Passer', 'PASSING', true, 300),
+      p('Passer', 'PASSING', true, 200),
+      p('Passer', 'PASSING', true, 100),
+    ]
+    expect(sideNameOf(alliancesOf(side))).toEqual(['Fighters', 'Friends'])
+  })
+
+  it('an alliance and a guild without one that both fought name the side together, the one most in it first', () => {
+    const side = [
+      ...Array.from({ length: 10 }, () => p('Guild1', 'ALLY1', true, 10_000)),
+      ...Array.from({ length: 8 }, () => p('Solo', '', true, 15_000)),
+      p('Tiny', '', true, 100),
+    ]
+    expect(sideNameOf(alliancesOf(side))).toEqual(['Solo', 'ALLY1'])
+  })
+
+  it('players without a guild never name a side beside the ones that have one', () => {
+    const side = [
+      ...Array.from({ length: 5 }, () => p('', '', true, 9000)),
+      ...Array.from({ length: 5 }, () => p('Guild1', 'ALLY1', true, 10_000)),
+    ]
+    expect(sideNameOf(alliancesOf(side))).toEqual(['ALLY1'])
+  })
 })

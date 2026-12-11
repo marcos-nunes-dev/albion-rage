@@ -94,8 +94,11 @@ export interface PastFight {
   /** The zone's name, when the game data knows it. */
   clusterName: string | null
   recorder: string | null
-  ourDeaths: number
-  ourKills: number
+  /**
+   * Every player death this PC saw in the window, both sides. The app runs no analysis: who is on which side
+   * and the score are the report's (the analysis' own ally rule), so the preview says only the total.
+   */
+  deaths: number
   players: { name: string; guild: string; ours: boolean }[]
   guilds: { name: string; players: number; ours: boolean }[]
   state: FightState

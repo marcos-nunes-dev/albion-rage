@@ -113,7 +113,7 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     for (const p of phasesIn(battle, range)) {
       if (!p.attack) continue;
       out.drops++;
-      if (p.attack.otherGroup) continue;
+      if (p.attack.otherGroup || p.attack.burst) continue;
       out.judged++;
       for (const r of p.attack.players) {
         if (lensOf(battle, r.name) === 'brawl') continue;

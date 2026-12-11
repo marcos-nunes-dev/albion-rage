@@ -25,6 +25,7 @@ import {
   type PhaseReport,
   pressureOf,
   REAL_GROUP,
+  RECOVERED_HP,
   ROLE_PLURAL,
   recordersOf,
   SEEN_BARELY,
@@ -154,13 +155,14 @@ export function breakdownOf(b: BattleSummary, name: string): Omit<Breakdown, 'so
 }
 
 /** What the battle's own tabs read of each player's page (the players' table, presence, Brawl); the rest comes when the page opens. */
-const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen'] as const
+const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen', 'presence', 'activeS'] as const
 
 /**
  * Each of our players' page as the battle page needs it: in full (the CLI's file), or, when the pages are
  * fetched as they open (renderReportPanel 'player'), only what the battle's tabs read: spans dead, unseen and
- * away, the page's tones, hits out of view, and what they looted (the bag by the name). `lazy` marks the rest
- * as not here yet. A big fight's pages were 0.8 MB of the battle page.
+ * away, the page's tones, hits out of view, the presence and fighting time the Brawl tab reads, and what they
+ * looted (the bag by the name). `lazy` marks the rest as not here yet. A big fight's pages were 0.8 MB of the
+ * battle page.
  */
 function breakdownsOf(b: BattleSummary, lazy: boolean) {
   if (!b.breakdowns) return null
@@ -387,6 +389,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     nameShare: NAME_SHARE,
     // health below this share is low (analysis util.ts): the Brawl tab's near kills
     lowHp: LOW_HP,
+    // a near kill healed back above this share (analysis styles.ts)
+    recoveredHp: RECOVERED_HP,
     // a weapon nobody saw (analysis weapon-roles.ts): out of every average and duel
     unseenWeapon: UNSEEN_WEAPON,
     realGroup: REAL_GROUP,

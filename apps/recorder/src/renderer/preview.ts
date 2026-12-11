@@ -55,8 +55,7 @@ const fight = (n: number, hoursAgo: number, patch: Partial<PastFight>): PastFigh
     cluster: '0317',
     clusterName: 'Battlebrae Plain',
     recorder: me,
-    ourDeaths: 2,
-    ourKills: 11,
+    deaths: 13,
     players: [
       { name: me, guild: 'SLICED', ours: true },
       { name: 'Arpoador', guild: 'SLICED', ours: true },
@@ -79,7 +78,7 @@ let fights: PastFight[] =
     : [
         fight(1, 0.3, {}),
         fight(2, 2, { state: 'queued', session: '00000000-0000-0000-0000-000000000002', clusterName: 'Willowshade Pools' }),
-        fight(3, 26, { state: 'sent', session: '00000000-0000-0000-0000-000000000003', ourKills: 19, ourDeaths: 2 }),
+        fight(3, 26, { state: 'sent', session: '00000000-0000-0000-0000-000000000003', deaths: 21 }),
         fight(4, 50, { state: 'failed', session: '00000000-0000-0000-0000-000000000004', clusterName: null, cluster: '4201' }),
       ]
 

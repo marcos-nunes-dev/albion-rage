@@ -47,7 +47,7 @@ describe('fights found in a recording', () => {
     expect(found?.from).toBe(3580 * S)
     expect(found?.to).toBe(3645 * S)
     expect(found?.cluster).toBe('0317')
-    expect([found?.deaths, found?.ourKills, found?.ourDeaths]).toEqual([2, 1, 1])
+    expect(found?.deaths).toBe(2)
     expect(found?.players.filter((p) => p.ours).map((p) => p.name)).toEqual(['Ally1', 'Ally2', 'Friend', 'Rec'])
   })
 

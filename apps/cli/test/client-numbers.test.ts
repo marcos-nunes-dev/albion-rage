@@ -19,7 +19,7 @@ import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
 
 /** The script's own functions, reached from outside its scope (added at its end, for this test only). */
-const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf']
+const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf', 'presenceOf']
 
 type Fn = (...args: unknown[]) => unknown
 
@@ -54,9 +54,28 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
   // (a brawl reads no one by the drops: the page grades none in a stretch, while the whole fight shows the
   // analysis' tally; left as it is, see the front's notes)
   it.runIf(style === 'count')('counts the drops of the whole fight as the analysis graded them', () => {
-    const t = (fns.dropTally as Fn)(battle, whole()) as { drops: number; graded: number; good: number }
+    const t = (fns.dropTally as Fn)(battle, whole()) as { drops: number; judged: number; graded: number; good: number }
     const d = dropsOf(b)
-    expect({ drops: t.drops, graded: t.graded, good: t.good }).toEqual({ drops: d.drops, graded: d.graded, good: d.good })
+    expect({ drops: t.drops, judged: t.judged, graded: t.graded, good: t.good }).toEqual({
+      drops: d.drops,
+      judged: d.judged,
+      graded: d.graded,
+      good: d.good,
+    })
+  })
+
+  // a burst that was no drop (attack.burst) judges nobody: in a stretch as in the analysis (totals.ts battleDrops)
+  it.runIf(style === 'count')('leaves a burst that was no drop out of the judged, in a stretch too', () => {
+    type Phase = { attack?: { burst?: boolean; otherGroup?: boolean; players: { status: string }[] } }
+    const data = structuredClone(battle) as unknown as { phases: Phase[] }
+    const phase = data.phases.find((p) => p.attack && !p.attack.otherGroup && p.attack.players.some((r) => r.status === 'ok'))
+    expect(phase).toBeDefined()
+    const before = (fns.dropTally as Fn)(data, whole()) as { drops: number; judged: number; graded: number }
+    if (phase?.attack) phase.attack.burst = true
+    const after = (fns.dropTally as Fn)(data, whole()) as { drops: number; judged: number; graded: number }
+    expect(after.drops).toBe(before.drops)
+    expect(after.judged).toBe(before.judged - 1)
+    expect(after.graded).toBeLessThan(before.graded)
   })
 
   // a stretch's side names are recounted in the page with the analysis' rule (side-names.ts): the whole fight
@@ -74,6 +93,32 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
     const ours = sideNameOf(alliancesOf(side as unknown as Parameters<typeof alliancesOf>[0]))
     expect(ours).toEqual(['BIG', 'MID'])
     expect((fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(side))).toEqual(ours)
+    // fighters without an alliance, a few with one passing by: the fighters' guilds name the side, in both
+    const solo = [
+      ...Array.from({ length: 12 }, (_, i) => ({ name: `S${i}`, alliance: '', guild: 'SOLO', metrics: m(5000) })),
+      ...Array.from({ length: 3 }, (_, i) => ({ name: `P${i}`, alliance: 'PASSING', guild: 'G4', metrics: m(50) })),
+    ]
+    const named = sideNameOf(alliancesOf(solo as unknown as Parameters<typeof alliancesOf>[0]))
+    expect(named).toEqual(['SOLO'])
+    expect((fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(solo))).toEqual(named)
+  })
+
+  // "Presença": the Brawl tab reads the analysis' share for the whole fight and recounts a stretch the same
+  // way (presence-share.ts): the whole fight recounted as a stretch gives the recorded share
+  it("recounts each player's presence as the analysis recorded it (presence-share.ts)", () => {
+    let compared = 0
+    for (const p of battle.players.filter((x) => x.friendly)) {
+      const recorded = b.breakdowns?.[p.name]?.presence
+      const pr = (fns.presenceOf as Fn)(battle, whole(), p.name) as { share: number } | null
+      if (!recorded) {
+        expect(pr, p.name).toBeNull()
+        continue
+      }
+      expect(Math.abs((pr?.share ?? -1) - recorded.share), p.name).toBeLessThanOrEqual(0.0005)
+      expect(((fns.presenceOf as Fn)(battle, null, p.name) as { share: number }).share).toBe(recorded.share)
+      compared++
+    }
+    expect(compared).toBeGreaterThan(0)
   })
 
   it("sums each player's slices of the whole fight to their damage and healing (to the rounding of each slice)", () => {
@@ -107,7 +152,7 @@ describe("a brawl's pressure on the overview and on the Brawl tab", () => {
     await page.settle()
     const hint = page.doc.querySelector('#b0-brawl .brawl .hint b')
     const pr = pressureOf(b)
-    expect(pr && pr.healedBack).toBeGreaterThan(0)
+    expect(pr?.healedBack).toBeGreaterThan(0)
     const ratio = ((pr?.dealt ?? 0) / (pr?.healedBack ?? 1)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
     expect(kpi?.querySelector('b')?.textContent).toBe(`${ratio}×`)
     expect(hint?.textContent).toBe(`${ratio}×`)

@@ -4,20 +4,6 @@
 
 export const BRAWL_NUMBERS_JS = String.raw`
   /** How a player is read in the mode shown: by the drops ('count') or by the brawl numbers ('brawl'). */
-  // the median presence of our damage dealers in a big fight (60+ of ours), the bar a player is read against; null otherwise
-  const presenceMedians = new WeakMap();
-  function presenceMedian(battle) {
-    if (presenceMedians.has(battle)) return presenceMedians.get(battle);
-    const ours = battle.players.filter((p) => p.friendly);
-    let med = null;
-    if (ours.length >= 60) {
-      const shares = ours.filter((p) => !fixedRole(battle, p.name)).map((p) => presenceOf(battle, null, p.name)).filter(Boolean).map((x) => x.share).sort((a, b) => a - b);
-      if (shares.length >= 10) med = shares[Math.floor(shares.length / 2)];
-    }
-    presenceMedians.set(battle, med);
-    return med;
-  }
-
   function lensOf(battle, name) {
     const mode = modeOf(battle);
     if (mode !== 'mixed') return mode;
@@ -120,7 +106,9 @@ export const BRAWL_NUMBERS_JS = String.raw`
     const x = brawlOf(battle, range, members || new Set(battle.players.filter((p) => p.friendly).map((p) => p.name)));
     return { dealt: x.windows.reduce((n, w) => n + w.dmg, 0), healedBack: x.windows.reduce((n, w) => n + w.heal, 0) };
   }
-  // how much of the fight a player spent hitting someone (slices they were seen in while the sides fought)
+  // how much of the fight a player spent hitting someone (slices they were seen in while the sides fought): the
+  // whole fight's share is the analysis' own (breakdown.presence, presence-share.ts presenceShare); a stretch is
+  // recounted here the same way (the median of a big fight is the player's page's, recorded with it)
   function presenceOf(battle, range, name) {
     const S = battle.series;
     if (!S) return null;
@@ -137,6 +125,8 @@ export const BRAWL_NUMBERS_JS = String.raw`
       const r = rows.get(s);
       if (r && r[1] > 0) { hit++; dmg += r[1]; }
     }
-    return seen ? { share: hit / seen, perMin: dmg / ((seen * sl) / 60), seen } : null;
+    if (!seen) return null;
+    const recorded = !range && bd && bd.presence ? bd.presence.share : null;
+    return { share: recorded != null ? recorded : hit / seen, perMin: dmg / ((seen * sl) / 60), seen };
   }
 `
