@@ -63,9 +63,10 @@ export function evaluateEngagement(
   // group is not judged on it, unless a call of ours confirms it or the group took part
   const ofGroup = (burst: Burst) =>
     !dropGroup || new Set(burst.actions.filter((a) => dropGroup.has(a.player.name)).map((a) => a.player.name)).size >= GROUP_IN_DROP
-  const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
-  // their engage that opened while our drop was still going: our drop ends there (evaluateAttack)
-  const nextEnemy = (ours: Burst) => enemyStarts.find((t) => t > ours.start) ?? null
+  const theirs = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs] : []))
+  const enemyStarts = theirs.map((b) => b.start)
+  // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
+  const nextEnemy = (ours: Burst) => theirs.find((b) => b.start > ours.start) ?? null
   const evaluated: PhaseEvaluation[] = engagement.phases.map((phase) => ({
     phase,
     attack: phase.ours
@@ -93,8 +94,8 @@ const HELD_SHARE = 0.5
  * - used while this engage was still on (after its window): late on this one, and never counted again on the next
  *   one (a cast is worth one engage: 2026-12-10, a freeze 8,2 s into an engage of 18 read "held" here and
  *   "early 4 s" on the next);
- * - used after it ended (or on time for the next one), on an engage it was small next to (none of ours fell and it took under HELD_SHARE of the
- *   other's damage): held for it, which was right;
+ * - used after it ended (or on time for the next one), on an engage it was small next to (none of ours fell and it
+ *   took under HELD_SHARE of the other's damage): held for it, which was right;
  * - otherwise it stays "did not use" (2026-12-10: "held" on 7,5k for an engage of 8,1k).
  */
 export function heldForBigger(evaluated: PhaseEvaluation[]): void {

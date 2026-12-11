@@ -607,12 +607,42 @@ describe("our drop's time", () => {
     expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toMatch(/depois do grosso do drop$/)
   })
 
-  // 2026-12-10: the peel CCs of a 12 s burst, landing on their engage that opened 5,7 s in, read "Usou (atrasado)"
-  it('a long burst of ours ends where their next engage opened: what landed after it is theirs', () => {
-    const late = bomb(4)
-    const actions = [...opening(), action(late, DROP + 5500, DROP + 6200, 'FIRE_METEOR')]
+  /** A hit of p's skill on target at t (the damage that names who a skill hit). */
+  const hurt = (p: Player, target: Player, t: number, spell: number) =>
+    ({
+      t,
+      change: -300,
+      spellInfo: gd.spell(spell),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'player', player: target },
+    }) as unknown as World['hits'][number]
+
+  // 2026-12-10: the peel CCs of a 12 s burst, landing on their engage that opened 5,7 s in, read "Usou (atrasado)";
+  // and a slam 3,8 s in on 4 enemies, none of them their divers, was left out of the drop with no line at all
+  it('a long burst of ours that runs into their engage: who hit their divers peeled it (shown apart), the others are late', () => {
+    const peeler = bomb(4)
+    const late = bomb(5)
+    const diver = player('Foe2', false, null)
+    const actions = [
+      ...opening(),
+      action(peeler, DROP + 5500, DROP + 6200, 'FIRE_METEOR'),
+      action(late, DROP + 5600, DROP + 6400, 'FIRE_METEOR'),
+    ]
     const burst = { side: 'ours', start: DROP, end: DROP + 12_000, actions } as unknown as Burst
-    const theirs = { side: 'theirs', start: DROP + 5700, end: DROP + 12_000, actions: [] } as unknown as Burst
+    const theirs = {
+      side: 'theirs',
+      start: DROP + 5700,
+      end: DROP + 12_000,
+      // Foe1 dived too, but our drop had hit them: hitting them is still the drop's
+      actions: [diver, enemy].map((p) => ({
+        player: p,
+        side: 'theirs',
+        castT: DROP + 5700,
+        effectT: DROP + 5800,
+        spell: 'X',
+        targets: new Set(),
+      })),
+    } as unknown as Burst
     const engagement = {
       start: DROP,
       end: DROP + 12_000,
@@ -621,9 +651,16 @@ describe("our drop's time", () => {
         { kind: 'defense', start: DROP + 5700, end: DROP + 12_000, ours: null, theirs, call: null, wave: 1 },
       ],
     } as unknown as Engagement
-    const [ev] = evaluateEngagement(engagement, world([tank, pierce, late]), gd, comp)
-    expect(ev?.attack?.results.find((r) => r.player.name === 'Bomb4')).toBeUndefined()
-    expect(ev?.attack?.results.find((r) => r.player.name === 'Pierce1')?.status).toBe('ok')
+    const w = world([tank, pierce, peeler, late, diver], {
+      hits: [hurt(pierce, enemy, DROP + 500, 2), hurt(peeler, diver, DROP + 6200, 3), hurt(late, enemy, DROP + 6400, 3)],
+    })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp)
+    const row = (name: string) => ev?.attack?.results.find((r) => r.player.name === name)
+    expect(row('Bomb4')?.status).toBe('peel')
+    expect(row('Bomb4')?.issues[0]).toBe('usou FIRE_METEOR 500ms depois do engage deles abrir, em 1 inimigo que entrou (Foe2)')
+    expect(row('Bomb5')?.status).toBe('late')
+    expect(row('Pierce1')?.status).toBe('ok')
+    expect(ev?.attack?.graded).toBe(2)
   })
 })
 

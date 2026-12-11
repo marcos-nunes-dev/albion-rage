@@ -43,9 +43,11 @@ import {
 const DROP_OWN_MS = 2500
 
 /**
- * `theirNext`: when their next engage opened. A long burst of ours that runs into it ends there: what our
- * players cast from then on (a CC peeling their divers) belongs to their engage, never a late part of our drop
- * (2026-12-10: four peel CCs of a 12 s burst read "Usou (atrasado)").
+ * `theirNext`: their next engage. A long burst of ours that runs into it: a skill of ours that landed once it was
+ * on and hit enemies who used a skill in it and were no targets of the drop (a CC peeling their divers) belongs to
+ * their engage, never a late part of our drop (2026-12-10: four peel CCs of a 12 s burst read "Usou (atrasado)"). Shown apart ('peel'), never
+ * hidden. One that hit only the drop's targets is still our drop, late (2026-12-10: a slam 3,8 s in on 4 enemies,
+ * none of them their divers, was left out of the drop).
  */
 export function evaluateAttack(
   whole: Burst,
@@ -53,14 +55,29 @@ export function evaluateAttack(
   world: World,
   gd: GameData,
   compIn: Comp,
-  theirNext: number | null = null,
+  theirNext: Burst | null = null,
 ): AttackEvaluation {
-  const cut = theirNext != null && theirNext >= whole.start + DROP_OWN_MS && theirNext < whole.end ? theirNext : null
-  // what landed once their engage was on (a CC on their divers) is theirs, whenever it was cast
+  const cut = theirNext != null && theirNext.start >= whole.start + DROP_OWN_MS && theirNext.start < whole.end ? theirNext.start : null
   const landedBy = (x: MajorAction) => x.effectT ?? x.castT
-  const burst: Burst = cut == null ? whole : { ...whole, end: cut, actions: whole.actions.filter((x) => landedBy(x) < cut) }
-  // who used their drop skill only once their engage was on: judged there, not in our drop
-  const afterCut = new Set(cut == null ? [] : whole.actions.filter((x) => landedBy(x) >= cut).map((x) => x.player.name))
+  const beforeCut = (x: MajorAction) => cut == null || landedBy(x) < cut
+  // who used a skill in their engage and was no target of our drop (its skills' victims, as the drop's sequence
+  // shows them): hitting them once it was on is peeling it. A drop target that also dived is still the drop's
+  // (2026-12-10: a slam 8,1 s in on 5 targets of the drop)
+  const peeled = new Map<MajorAction, string[]>()
+  if (cut != null) {
+    // a late use's own hits: up to the player's next use (two slams 3 s apart are two uses)
+    const next = (x: MajorAction) =>
+      Math.min(x.castT + SEQUENCE_HIT_MS, ...whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT))
+    const targets = new Set(whole.actions.filter(beforeCut).flatMap((x) => [...victimsOf(x, world).victims]))
+    const divers = new Set(theirNext?.actions.map((x) => x.player.name).filter((n) => !targets.has(n)))
+    for (const x of whole.actions) {
+      if (beforeCut(x)) continue
+      const on = [...victimsOf(x, world, next(x)).victims].filter((v) => divers.has(v))
+      if (on.length) peeled.set(x, on)
+    }
+  }
+  // the drop ends where their engage opened; its own skills landing after that stay in it, late
+  const burst: Burst = cut == null ? whole : { ...whole, end: cut, actions: whole.actions.filter((x) => !peeled.has(x)) }
   // a kite drop (see kiteAnchor) is graded against the role that closed it
   const comp: Comp = kiteDrop(burst, compIn)
     ? {
@@ -102,7 +119,7 @@ export function evaluateAttack(
   const anchorMissing = !anchorTimes.length
 
   // where the drop was aimed: the ground points of our skills in it
-  const dropPoints = burst.actions.flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
+  const dropPoints = burst.actions.filter(beforeCut).flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
   // the drop opens with its first skill landing (its first cast when nothing landed)
   const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
   const opened = landed.length ? Math.min(...landed) : burst.start
@@ -146,7 +163,23 @@ export function evaluateAttack(
     const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
     const action = firstAction.get(p.name)
-    if (!action && afterCut.has(p.name)) continue
+    // used it only on their engage's divers: shown apart, out of the grade (their engage, not our drop)
+    const peel = action ? null : [...peeled].find(([x]) => x.player.name === p.name)
+    if (peel) {
+      const [x, on] = peel
+      const n = on.length
+      results.push({
+        ...emptyResult(
+          p,
+          role,
+          'peel',
+          `usou ${gd.spellLabel(x.spell)} ${fmtMs(landedBy(x) - (cut as number))} depois do engage deles abrir, em ${n} ${n === 1 ? 'inimigo que entrou' : 'inimigos que entraram'} (${on.join(', ')})`,
+          null,
+        ),
+        spell: x.spell,
+      })
+      continue
+    }
     if (!action) {
       // used it with no hit seen (a transform, hits out of view) or after the drop was over: not absent
       // (nor far: they came). Measured from the drop's first skill, never from a comp's anchor.
@@ -287,9 +320,10 @@ export function evaluateAttack(
     setUp,
   )
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
-  addDamage(results, burst, world)
+  addDamage(results, { ...burst, end: Math.max(burst.end, ...burst.actions.map(landedBy)) }, world)
   const sequence = dropSequence(burst, world, gd)
-  const spatial = addSpatial(results, burst, world, gd, comp, sequence)
+  // the drop's center from the drop itself: a late CC landing on their engage does not move it
+  const spatial = addSpatial(results, burst, world, gd, comp, sequence, cut)
   hitsOutOfView(results, sequence, world)
 
   const fu = followUp(burst, world)
@@ -811,19 +845,34 @@ function addDamage(results: AttackResult[], burst: Burst, world: World): void {
   }
 }
 
-function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: GameData, comp: Comp, sequence: DropUse[]) {
+function addSpatial(
+  results: AttackResult[],
+  burst: Burst,
+  world: World,
+  gd: GameData,
+  comp: Comp,
+  sequence: DropUse[],
+  until: number | null = null,
+) {
   const s = comp.spatial
   // The drop's center: where our skills' areas concentrate (the geometric median of each area's
   // middle, players outside the comp too: one far-off skill does not drag it). Not a "should": a fact.
-  const areas = sequence.flatMap((x) => (x.at ? [x.at] : []))
+  // Only what landed before `until` (their engage opening).
+  const areas = sequence.flatMap((x) => (x.at && (until == null || (x.effectT ?? x.castT) < until) ? [x.at] : []))
   const reference = areas.length ? geometricMedian(areas) : null
   const areaOf = new Map<string, Vec2>()
   for (const x of sequence) if (x.at && !areaOf.has(x.player.name)) areaOf.set(x.player.name, x.at)
 
   const actions = new Map(burst.actions.map((x) => [x.player.name, x]))
+  // the drop itself (before `until`): the pack its skills hit
+  const drop = burst.actions.filter((x) => until == null || (x.effectT ?? x.castT) < until)
 
   for (const r of results) {
-    const action = actions.get(r.player.name)
+    // a use after `until` (a late CC on their engage) is compared by itself, never another use of theirs
+    const action =
+      until != null && r.castT != null
+        ? burst.actions.find((x) => x.player.name === r.player.name && x.castT === r.castT)
+        : actions.get(r.player.name)
     const at = areaOf.get(r.player.name)
     if (reference && r.aim && at) {
       const target = reference
@@ -840,7 +889,7 @@ function addSpatial(results: AttackResult[], burst: Burst, world: World, gd: Gam
       }
     }
     if (action?.targets.size) {
-      const others = new Set(burst.actions.filter((x) => x.player !== r.player).flatMap((x) => [...x.targets]))
+      const others = new Set(drop.filter((x) => x.player !== r.player).flatMap((x) => [...x.targets]))
       if (others.size) {
         const shared = [...action.targets].filter((t) => others.has(t)).length
         r.targetOverlap = shared / action.targets.size
@@ -959,26 +1008,31 @@ function dropCombos(burst: Burst, world: World, sequence: DropUse[]): Map<string
 const SEQUENCE_HIT_MS = 4000
 
 /** Our big skills in the drop, in the order they landed, with the damage each did. */
+/** The enemies a use of a skill hit (its damage, or its landed effects with no damage: a stun, a pull) and its damage. */
+function victimsOf(x: MajorAction, world: World, until = x.castT + SEQUENCE_HIT_MS): { damage: number; victims: Set<string> } {
+  let damage = 0
+  const victims = new Set<string>()
+  const enemy = (e: World['hits'][number]['targetEntity']) =>
+    e?.kind === 'player' && e.player.friendly !== x.player.friendly ? e.player : null
+  for (const h of between(world.hits, x.castT - 50, until)) {
+    if (h.change >= 0 || h.causerEntity?.kind !== 'player' || h.causerEntity.player !== x.player || !h.spellInfo) continue
+    const target = enemy(h.targetEntity)
+    if (!target || !inFamily(h.spellInfo.name, x.spell)) continue
+    damage -= h.change
+    victims.add(target.name)
+  }
+  for (const c of between(world.casts, x.castT - 50, until)) {
+    if (c.kind !== 'hit' || c.casterEntity?.kind !== 'player' || c.casterEntity.player !== x.player || !c.spellInfo) continue
+    const target = enemy(c.targetEntity)
+    if (target && inFamily(c.spellInfo.name, x.spell)) victims.add(target.name)
+  }
+  return { damage, victims }
+}
+
 function dropSequence(burst: Burst, world: World, gd: GameData): DropUse[] {
   return burst.actions
     .map((x) => {
-      let damage = 0
-      const victims = new Set<string>()
-      const enemy = (e: World['hits'][number]['targetEntity']) =>
-        e?.kind === 'player' && e.player.friendly !== x.player.friendly ? e.player : null
-      for (const h of between(world.hits, x.castT - 50, x.castT + SEQUENCE_HIT_MS)) {
-        if (h.change >= 0 || h.causerEntity?.kind !== 'player' || h.causerEntity.player !== x.player || !h.spellInfo) continue
-        const target = enemy(h.targetEntity)
-        if (!target || !inFamily(h.spellInfo.name, x.spell)) continue
-        damage -= h.change
-        victims.add(target.name)
-      }
-      // landed effects with no damage (a stun, a pull) name their targets too
-      for (const c of between(world.casts, x.castT - 50, x.castT + SEQUENCE_HIT_MS)) {
-        if (c.kind !== 'hit' || c.casterEntity?.kind !== 'player' || c.casterEntity.player !== x.player || !c.spellInfo) continue
-        const target = enemy(c.targetEntity)
-        if (target && inFamily(c.spellInfo.name, x.spell)) victims.add(target.name)
-      }
+      const { damage, victims } = victimsOf(x, world)
       const enemies = Math.max(x.targets.size, victims.size)
       return {
         player: x.player,

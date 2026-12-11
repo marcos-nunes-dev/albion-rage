@@ -229,6 +229,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
   [
+    /^usou (.+) ([\d.]+m?s) depois do engage deles abrir, em (\d+) (?:inimigo que entrou|inimigos que entraram) \((.+)\)$/,
+    (m, tr) =>
+      `used ${tr(m[1] as string)} ${m[2]} after their engage opened, on ${n(m[3] as string, 'enemy who came in', 'enemies who came in')} (${m[4]})`,
+  ],
+  [
     /^(.+) adiantou ~([\d.]+m?s) em relação ao normal desta luta: caiu antes do grupo (.+)$/,
     (m, tr) => `${tr(m[1] as string)} was ~${m[2]} early compared to this fight's usual: landed before the ${tr(m[3] as string)} group`,
   ],
