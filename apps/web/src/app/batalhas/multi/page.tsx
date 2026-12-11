@@ -1,22 +1,26 @@
-import { addedFightSeconds } from '@ang/analysis'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { STAT_TIPS, Tip } from '../../../components/tip'
 import { BattleHeader, BattleItem, ZoneMap } from '../../../components/visual'
 import { fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { i18n } from '../../../lib/i18n'
-import { MULTI_MAX, multiPath, multiPrefer, multiRefs } from '../../../lib/multi'
+import { MULTI_MAX, multiPath, multiPrefer, multiTotals } from '../../../lib/multi'
 import { multiBattles, multiSide } from '../../../lib/multi-report'
+import { multiMetadata } from '../../../lib/share'
 import { OpenReport } from '../[id]/open-report'
 
 export const dynamic = 'force-dynamic'
 
 type Search = Promise<{ ids?: string | string[]; lado?: string | string[]; guilda?: string | string[] }>
 
+/** The link's preview (lib/share.ts): the battles that count, as the page shows them. */
 export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
-  const { t } = await i18n()
-  const n = multiRefs((await searchParams).ids).length
-  return { title: t('Relatório de {n} lutas', { n }), robots: { index: false } }
+  const { ids, lado, guilda } = await searchParams
+  const battles = await multiBattles(ids)
+  return multiMetadata(
+    battles.map((b) => b.row),
+    multiSide(battles, multiPrefer(lado ?? guilda)),
+  )
 }
 
 /**
@@ -55,9 +59,8 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
   )
   const first = battles[0]?.row
   const last = battles.at(-1)?.row
-  const kills = battles.reduce((n, b) => n + b.row.summary.kills, 0)
-  // each fight's fighting span added, as the combined report's own length (analysis totals.ts)
-  const seconds = addedFightSeconds(battles.map((b) => b.row.summary.durationSeconds))
+  // the fights' deaths and fighting spans added (multiTotals: their link's preview shows the same)
+  const { kills, seconds } = multiTotals(battles.map((b) => b.row))
   const ready = battles.some((b) => b.ready)
   return (
     <main className="wrap page">

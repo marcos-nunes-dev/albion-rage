@@ -1,13 +1,16 @@
-// What a battle's link shows when shared (Discord, WhatsApp, X…): a title, a line, and a picture of the
-// part of the fight the link points at (imagem/route.tsx draws it).
+// What a link shows when shared (Discord, WhatsApp, X…): a title, a line, and a picture. A battle's: the
+// part of the fight the link points at (batalhas/[id]/imagem draws it); several battles': their fights
+// added up (batalhas/multi/imagem). One shape (SharePreview) for the page's metadata and for the bare page
+// the report's address answers a crawler with.
 
-import { type Lang, t, translator } from '@ang/i18n'
+import { guildLabel, type Lang, t, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
-import { type BattleRow, fmtDuration, fmtNumber } from './battles'
+import { type BattleRow, fmtDate, fmtDuration, fmtNumber, fmtTime } from './battles'
 import { getLang } from './i18n'
 import { AREAS, type Area, type AreaSlug, areaPath, battlePath, versusOf } from './links'
+import { multiPath, multiTotals } from './multi'
 import { originFrom } from './origin'
 import { type BattleSide, sideQuery } from './sides'
 
@@ -63,20 +66,149 @@ export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide 
   if (b.version) image.searchParams.set('v', b.version)
   // crawlers send no cookie: the preview's language goes in its address
   if (lang === 'en') image.searchParams.set('lang', 'en')
-  const images = [{ url: image.toString(), width: 1200, height: 630, alt: title }]
+  return previewMetadata({ title, description, url: `${origin}${path}`, image: image.toString(), lang })
+}
+
+/** What a shared link shows: its title, its line, its address and its picture (1200 × 630). */
+export interface SharePreview {
+  title: string
+  description: string
+  url: string
+  image: string | null
+  lang: Lang
+}
+
+export function previewMetadata(p: SharePreview): Metadata {
+  const images = p.image ? [{ url: p.image, width: 1200, height: 630, alt: p.title }] : []
   return {
-    title,
-    description,
-    alternates: { canonical: `${origin}${path}` },
+    title: p.title,
+    description: p.description,
+    alternates: { canonical: p.url },
     openGraph: {
       type: 'website',
       siteName: 'Albion Rage',
-      url: `${origin}${path}`,
-      title,
-      description,
+      url: p.url,
+      title: p.title,
+      description: p.description,
       images,
-      locale: lang === 'en' ? 'en_US' : 'pt_BR',
+      locale: p.lang === 'en' ? 'en_US' : 'pt_BR',
     },
-    twitter: { card: 'summary_large_image', title, description, images: images.map((i) => i.url) },
+    twitter: {
+      card: p.image ? 'summary_large_image' : 'summary',
+      title: p.title,
+      description: p.description,
+      images: images.map((i) => i.url),
+    },
   }
+}
+
+/**
+ * Several battles' preview (their lines only: no report is read, a crawler must never build one). Their
+ * numbers are multiTotals', as on their page; `side`: a side these battles know (multiSide), named as they
+ * spell it, never as the address does. null without a battle.
+ */
+export function multiPreview(battles: BattleRow[], side: string | null, lang: Lang, origin: string): SharePreview | null {
+  if (!battles.length) return null
+  const t = translator(lang)
+  const ids = battles.map((b) => b.id)
+  const m = multiTotals(battles, side)
+  const names = m.main.slice(0, 4).map((g) => guildLabel(g.name, lang))
+  const title = m.side
+    ? t('{n} lutas juntas, do lado de {guild}', { n: m.count, guild: m.side })
+    : `${t('{n} lutas juntas', { n: m.count })}${names.length ? `: ${names.slice(0, 3).join(', ')}` : ''}`
+  const description = `${names.length ? `${names.join(', ')}. ` : ''}${multiFacts(m, lang).join(' · ')}.`
+  const image = new URL(`${origin}${multiPath(ids, '/imagem', side)}`)
+  // the battles' versions: a fight analyzed again (or a report ready) is a new picture for the chat apps
+  image.searchParams.set('v', versionsHash(battles))
+  if (lang === 'en') image.searchParams.set('lang', 'en')
+  return { title, description, url: `${origin}${multiPath(ids, '', side)}`, image: image.toString(), lang }
+}
+
+/**
+ * The line of several battles' facts (their preview and their picture): when (one evening: a span of hours),
+ * where (up to three maps named), the deaths in them and the time spent fighting.
+ */
+export function multiFacts(m: ReturnType<typeof multiTotals>, lang: Lang): string[] {
+  const t = translator(lang)
+  const day = (iso: string) => fmtDate(iso, lang).split(', ')[0]
+  const when =
+    m.first && m.last && m.last !== m.first
+      ? `${fmtDate(m.first, lang)} → ${day(m.first) === day(m.last) ? fmtTime(m.last, lang) : fmtDate(m.last, lang)}`
+      : m.first
+        ? fmtDate(m.first, lang)
+        : null
+  // up to three maps named; more: two, then how many others (always two or more)
+  const named = m.clusters.length > 3 ? 2 : 3
+  const maps = m.clusters.slice(0, named).map((c) => zoneLabel(c, lang))
+  if (m.clusters.length > named) maps.push(t('+{n} mapas', { n: m.clusters.length - named }))
+  return [
+    when,
+    maps.join(', ') || null,
+    t('{n} mortes nas lutas', { n: fmtNumber(m.kills, lang) }),
+    m.seconds ? t('{time} de luta', { time: fmtDuration(m.seconds) }) : null,
+  ].filter((f): f is string => !!f)
+}
+
+/** A short hash of the battles' versions (each changes when its numbers or report do). */
+function versionsHash(battles: BattleRow[]): string {
+  let h = 0
+  for (const c of battles.map((b) => `${b.id}@${b.version ?? ''}`).join(',')) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0
+  return (h >>> 0).toString(36)
+}
+
+/** Several battles' page metadata: one battle is that battle's own. */
+export async function multiMetadata(battles: BattleRow[], side: string | null): Promise<Metadata> {
+  const [origin, lang] = await Promise.all([siteOrigin(), getLang()])
+  const t = translator(lang)
+  const [only] = battles
+  if (battles.length === 1 && only) return { ...(await battleMetadata(only, { tab: null, player: null })), robots: { index: false } }
+  const preview = multiPreview(battles, side, lang, origin)
+  return preview
+    ? { ...previewMetadata(preview), robots: { index: false } }
+    : { title: t('Relatório de várias lutas'), robots: { index: false } }
+}
+
+/**
+ * A crawler fetching a link preview (Discord, WhatsApp, X…): answered with the preview alone, never with the
+ * page behind it (the several-battles report is built from up to 20 reports, on the server's shared budget).
+ */
+export const isPreviewBot = (userAgent: string | null) =>
+  !!userAgent &&
+  /discordbot|twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|slackbot|linkedinbot|skypeuripreview|redditbot|embedly|pinterest|vkshare|iframely/i.test(
+    userAgent,
+  )
+
+const attr = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;')
+
+/** The bare page a crawler gets: the preview's tags and nothing else. */
+export function previewHtml(p: SharePreview): string {
+  const og: [string, string][] = [
+    ['og:type', 'website'],
+    ['og:site_name', 'Albion Rage'],
+    ['og:url', p.url],
+    ['og:title', p.title],
+    ['og:description', p.description],
+    ['og:locale', p.lang === 'en' ? 'en_US' : 'pt_BR'],
+  ]
+  if (p.image) og.push(['og:image', p.image], ['og:image:width', '1200'], ['og:image:height', '630'], ['og:image:alt', p.title])
+  const twitter: [string, string][] = [
+    ['twitter:card', p.image ? 'summary_large_image' : 'summary'],
+    ['twitter:title', p.title],
+    ['twitter:description', p.description],
+  ]
+  if (p.image) twitter.push(['twitter:image', p.image])
+  return `<!doctype html>
+<html lang="${p.lang === 'en' ? 'en' : 'pt-BR'}">
+<head>
+<meta charset="utf-8">
+<title>${attr(p.title)} · Albion Rage</title>
+<meta name="description" content="${attr(p.description)}">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="${attr(p.url)}">
+${og.map(([k, v]) => `<meta property="${k}" content="${attr(v)}">`).join('\n')}
+${twitter.map(([k, v]) => `<meta name="${k}" content="${attr(v)}">`).join('\n')}
+</head>
+<body><a href="${attr(p.url)}">${attr(p.title)}</a></body>
+</html>`
 }
