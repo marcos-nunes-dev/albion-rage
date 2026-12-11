@@ -383,7 +383,11 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .def-part::after{content:'';flex:1;height:1px;background:var(--grid)}
 .sequence tr.outside td{opacity:.6}
 .enemy-attack-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
-.enemy-attack-grid+.enemy-attack-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin-top:14px}.enemy-attack-grid.single{grid-template-columns:minmax(0,1fr)}
+.deaths-panel{margin-top:14px}.deaths-panel .deaths{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));column-gap:24px;font-size:13px}
+.enemy-totals{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.enemy-totals ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:64px;overflow-y:auto;overscroll-behavior:contain}
+.enemy-totals li{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:999px;font-size:13px;white-space:nowrap;max-width:100%}
+.enemy-totals .num{font-variant-numeric:tabular-nums;color:var(--text-2)}
 .table-scroll.short{max-height:300px}
 .attack-tables{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px}
 .phase-part{font:600 12px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2);margin:4px 0 12px;display:flex;align-items:center;gap:10px}

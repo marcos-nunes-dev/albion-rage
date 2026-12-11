@@ -372,7 +372,6 @@ export const REPORT: Record<string, string> = {
   'Quem ajudou a defender': 'Who helped defend',
   'Quem atacou': 'Who attacked',
   'Quem caiu': 'Who fell',
-  'Quem causou o dano': 'Who dealt the damage',
   'Quem deu dano': 'Who dealt damage',
   'Quem não dropou': "Who didn't drop",
   'Re-drop: {n}ª onda logo depois da anterior': 'Re-drop: wave {n}, right after the previous one',
@@ -383,6 +382,9 @@ export const REPORT: Record<string, string> = {
   'Inimigos cujo dano em aliados chegou aos gravadores, e quantas skills inimigas caíram no engage (ataques básicos de fora).':
     'Enemies whose damage on allies reached the recorders, and how many enemy skills landed in the engage (basic attacks left out).',
   'O ataque deles': 'Their attack',
+  'Total por inimigo': 'Total per enemy',
+  'todo o dano de cada inimigo em aliados no engage, ataques básicos incluídos, visto pelos gravadores':
+    "each enemy's whole damage on allies in the engage, basic attacks included, as the recorders saw it",
   'Nossa reação': 'Our response',
   Reação: 'Reaction',
   'Relatório da luta': 'Fight report',
@@ -395,7 +397,6 @@ export const REPORT: Record<string, string> = {
   'Seções do relatório': 'Report sections',
   'Skills em aliados': 'Skills on allies',
   'Skills inimigas (ordem)': 'Enemy skills (order)',
-  'Skills principais': 'Main skills',
   Sobreviveu: 'Survived',
   'Sobrevivência no engage': 'Survival in the engage',
   Suporte: 'Support',
@@ -463,7 +464,6 @@ export const REPORT: Record<string, string> = {
   'dados do jogo {v}': 'game data {v}',
   dano: 'damage',
   'dano causado (para cima) e recebido (para baixo), a cada poucos segundos': 'damage dealt (up) and taken (down), every few seconds',
-  'dano em aliados visto pelos gravadores': 'damage on allies seen by the recorders',
   'dano recebido nos 6s antes da morte': 'damage taken in the 6 s before the death',
   'de {name}': 'from {name}',
   'defesa inimiga ativa quando o drop caiu': 'enemy defense up when the drop landed',

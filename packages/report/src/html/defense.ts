@@ -195,13 +195,11 @@ function enemyAttackSection(c: Ctx, d: DefenseReport, id: string, players: Map<s
         <td class="num">${dmg(c, e.damage)}</td><td class="num">${e.allies || '—'}</td></tr>`,
     )
     .join('')
-  const byEnemy = a.byEnemy
-    .slice(0, 12)
+  // the same damage the order lists skill by skill, summed per enemy (with basic attacks), and their kills
+  const totals = a.byEnemy
     .map(
-      (
-        e,
-      ) => `<tr><td>${whoCell(c, e.name, null, players, 18)}</td><td class="num">${dmg(c, e.damage)}</td><td class="num">${e.kills || '—'}</td>
-        <td><span class="skills-inline">${e.spells.map((s) => `${skillCell(c, e.name, s.spell, players, 18)} <span class="dim">${dmg(c, s.damage)}</span>`).join('')}</span></td></tr>`,
+      (e) =>
+        `<li>${whoCell(c, e.name, null, players, 18)}<span class="num">${dmg(c, e.damage)}</span>${e.kills ? `<span class="t-bad">${count(c, e.kills, 'abate', 'abates')}</span>` : ''}</li>`,
     )
     .join('')
   const deaths = a.deaths
@@ -217,12 +215,13 @@ function enemyAttackSection(c: Ctx, d: DefenseReport, id: string, players: Map<s
     )
     .join('')
   const unseen = a.sequence.filter((e) => !e.damage).length
-  // always shown (it used to sit closed under 'Ataque inimigo'): the order and the map, then who dealt it and what killed
+  // always shown (it used to sit closed under 'Ataque inimigo'): the order and the map, the total per enemy under the order, then what killed
   return `<div class="enemy-attack-grid">
     <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')}${tip(L('0 = início do engage') + (unseen ? L(' · dano — = nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') : '') + L(' · ataques básicos ficam de fora'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Inimigo')}</th><th>Skill</th><th class="num">${L('Dano')}</th><th class="num">${L('Aliados')}</th></tr></thead>
-        <tbody>${sequence}</tbody></table></div></figure>
+        <tbody>${sequence}</tbody></table></div>
+      ${totals ? `<div class="enemy-totals"><span class="ps-label">${L('Total por inimigo')}${tip(L('todo o dano de cada inimigo em aliados no engage, ataques básicos incluídos, visto pelos gravadores'))}</span><ul>${totals}</ul></div>` : ''}</figure>
     <figure class="panel-inset"><figcaption>${L('Onde aconteceu')} ${playerPick(c, id, [...a.sequence.flatMap((e) => e.victims ?? []), ...a.deaths.map((x) => x.name)])} ${legend(
       c,
       [
@@ -244,21 +243,7 @@ function enemyAttackSection(c: Ctx, d: DefenseReport, id: string, players: Map<s
     )}</figcaption>
       <div class="chart chart-enemy-map" data-chart="enemyMap" data-phase="${id}" role="img" aria-label="${L('Mapa do ataque inimigo')}"></div></figure>
   </div>
-  ${
-    byEnemy || deaths
-      ? `<div class="enemy-attack-grid${byEnemy && deaths ? '' : ' single'}">
-    ${
-      byEnemy
-        ? `<figure class="panel-inset"><figcaption>${L('Quem causou o dano')} <span class="hint">${L('dano em aliados visto pelos gravadores')}</span></figcaption>
-      <div class="table-scroll short"><table class="grid-table compact sequence">
-        <thead><tr><th>${L('Inimigo')}</th><th class="num">${L('Dano')}</th><th class="num">${L('Abates')}</th><th>${L('Skills principais')}</th></tr></thead>
-        <tbody>${byEnemy}</tbody></table></div></figure>`
-        : ''
-    }
-    ${deaths ? `<figure class="panel-inset"><figcaption>${L('O que matou cada aliado')} <span class="hint">${L('dano recebido nos 6s antes da morte')}</span></figcaption><div class="table-scroll short"><ul class="deaths">${deaths}</ul></div></figure>` : ''}
-  </div>`
-      : ''
-  }`
+  ${deaths ? `<figure class="panel-inset deaths-panel"><figcaption>${L('O que matou cada aliado')} <span class="hint">${L('dano recebido nos 6s antes da morte')}</span></figcaption><div class="table-scroll short"><ul class="deaths">${deaths}</ul></div></figure>` : ''}`
 }
 
 const SURVIVAL_COLUMNS: { kind: string; label: string }[] = [
