@@ -151,9 +151,11 @@ async function build(battles: { row: BattleRow; ready: boolean }[], prefer?: str
   const ready = battles.filter((b) => b.ready)
   // whose reading: each battle's players and guilds from its default report, each side's players from the
   // list. Only that is kept from each report (20 whole reports held at once were hundreds of MB): the reports
-  // are read again below, the last few still in battleReport's short cache.
+  // are read again below, oldest first (the combiner's order). This pass goes newest first so the reports
+  // it leaves in battleReport's short cache (its last RECENT_MAX) are the oldest, the ones read next: in
+  // the same order both times, every read of the second pass missed (each evicting the next one it needed).
   const readings: BattleReadings[] = []
-  for (const { row } of ready) {
+  for (const { row } of [...ready].reverse()) {
     const read = await battleReport(row.id)
     const fight = read?.report.battles[0]
     if (!read || !fight) continue
@@ -168,6 +170,8 @@ async function build(battles: { row: BattleRow; ready: boolean }[], prefer?: str
           : [{ side: null, friends: fight.players.filter((p) => p.friendly).map((p) => p.name) }],
     })
   }
+  // back in time order: whose reading is chosen as before
+  readings.reverse()
   const choice = chooseReadings(readings, prefer)
   const combiner = new FightCombiner()
   const used: string[] = []

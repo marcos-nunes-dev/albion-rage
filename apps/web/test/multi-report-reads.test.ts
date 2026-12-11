@@ -73,13 +73,45 @@ describe('several battles read together', () => {
       'visitor',
     )
     expect(built?.guild).toBe('Guild1')
-    expect(reads).toEqual(['b1|', 'b2|', 'b3|', 'b1|', 'b2|guild1', 'b3|guild1'])
+    // the first pass newest first (what it leaves in the cache is what the second reads first)
+    expect(reads).toEqual(['b3|', 'b2|', 'b1|', 'b1|', 'b2|guild1', 'b3|guild1'])
     expect(combined).toEqual([
       { id: 'b1', side: 'only' },
       { id: 'b2', side: 'guild1' },
       { id: 'b3', side: 'guild1' },
     ])
     expect(built?.sides).toEqual({ b1: null, b2: 'guild1', b3: 'guild1' })
+  })
+})
+
+// stored-reports' cache: the last RECENT_MAX reads kept (insertion order; a hit does not move an entry)
+function downloads(keys: string[], max = 4): number {
+  const kept: string[] = []
+  let n = 0
+  for (const k of keys) {
+    if (kept.includes(k)) continue
+    n++
+    kept.push(k)
+    if (kept.length > max) kept.shift()
+  }
+  return n
+}
+
+describe('several battles read together, through the short report cache', () => {
+  it('the second pass finds the last reports of the first in the cache, instead of missing every one', async () => {
+    reads.length = 0
+    const ids = Array.from({ length: 8 }, (_, i) => `c${i}`)
+    for (const id of ids) readings[id] = { only: reading(ours) }
+    await multiReport(
+      ids.map((id) => row(id, [])),
+      null,
+      'visitor-2',
+    )
+    // each battle read twice (16 reads): 8 downloads, then 4 served by the cache; in the same order both
+    // times all 16 were downloads
+    expect(reads).toHaveLength(16)
+    expect(downloads(reads)).toBe(12)
+    expect(downloads([...reads.slice(0, 8)].reverse().concat(reads.slice(8)))).toBe(16)
   })
 })
 

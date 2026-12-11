@@ -49,7 +49,7 @@ describe('several battles read together: builds', () => {
     // another set while one is built: busy
     await expect(multiReport([row('b3')], null, 'v2')).rejects.toBeInstanceOf(MultiBusy)
     expect(await finish(first, 2)).toBeNull()
-    expect(reads).toEqual(['b1|', 'b2|'])
+    expect(reads).toEqual(['b2|', 'b1|'])
 
     // one visitor: their own budget (3 at once), whatever the server has left
     await finish(multiReport([row('c1')], null, 'v1'), 1)
