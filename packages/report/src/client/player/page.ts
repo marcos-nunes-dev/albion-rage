@@ -173,14 +173,6 @@ export const PLAYER_PAGE_JS = String.raw`
     openBreakdown(c.battle, next.name, 'replace');
   }
 
-  // the most present guild of a side
-  const pbTopGuild = (list) => {
-    const n = new Map();
-    for (const x of list) if (x.guild) n.set(x.guild, (n.get(x.guild) || 0) + 1);
-    const top = [...n].sort((x, y) => y[1] - x[1])[0];
-    return top ? top[0] : '';
-  };
-
   /** The page's top: the way back and the allies' arrows, whose numbers these are and from which battle. */
   function pbHeader(ctx) {
     const { battle, p, b, allies, index } = ctx;
@@ -191,8 +183,9 @@ export const PLAYER_PAGE_JS = String.raw`
     const meta = document.querySelector('section.battle[data-battle="' + battle.id + '"] .fh-meta');
     const zone = meta && meta.querySelector('b') ? meta.querySelector('b').textContent : '';
     const when = meta && meta.querySelector('span') ? meta.querySelector('span').textContent : '';
-    const ours = pbTopGuild(battle.players.filter((x) => x.friendly)), theirs = pbTopGuild(battle.players.filter((x) => !x.friendly));
-    const matchup = ours || theirs ? '<b>' + h(ours || L('Nós')) + '</b> <span class="dim">' + L('vs') + '</span> <b>' + h(theirs || L('Eles')) + '</b>' : '';
+    // the sides as the battle's header names them (analysis side-names.ts, overview matchup sideName)
+    const ours = battle.players.filter((x) => x.friendly), theirs = battle.players.filter((x) => !x.friendly);
+    const matchup = ours.length || theirs.length ? '<b>' + sideName(battle, null, ours, true) + '</b> <span class="dim">' + L('vs') + '</span> <b>' + sideName(battle, null, theirs, false) + '</b>' : '';
     const fightLine = [matchup, zone ? h(zone) : '', when ? h(when) : ''].filter(Boolean).join('<span class="pb-sep">·</span>');
     return '<div class="pb-top"><button type="button" class="pb-back" data-pb-back title="' + L('Voltar para a batalha (Esc)') + '">← ' + L('Voltar para a batalha') + '</button>'
       + '<div class="pb-head-actions">' + nav + (shareBase ? ('<button type="button" class="pb-share" data-share-copy title="' + L('Copia o link direto para a luta deste jogador') + '">' + L('Copiar link') + '</button>') : '') + '</div></div>'

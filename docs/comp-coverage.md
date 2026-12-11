@@ -5,7 +5,7 @@ For each style: how it plays, how it defends, what the app detects and how confi
 > **Update (expert caller review, `caller-review.md`):**
 > - the report now opens with a **fight summary** (did the drop convert?), **what to practice** and the audit of the **calls**;
 > - when a middle group is late, the blame goes to **that group**, not to whoever landed at the usual time;
-> - enemy defenses use **their own catalog** (Demon, Judicator, Knight, Hallowfall, Locus…), not our comp;
+> - enemy defenses use **their own catalog** (Demon, Judicator, Knight, Hallowfall, Locus, Time Freeze…), not our comp;
 > - "2nd wave" only with a reset (Assassin Hood/Royal); "off the spot" only if the player also missed the anchor's clump.
 
 ## How the app sees a fight (summary)
@@ -19,7 +19,10 @@ For each style: how it plays, how it defends, what the app detects and how confi
    - both bursts together = **trade**;
    - only theirs = **defense**.
    - Our bursts in sequence (up to `waveGapSeconds`, 12 s) become **waves** (2nd wave = re-drop after a reset).
-3. **Drop evaluation:** each player in the comp's roles who was in the fight gets a status: on time, late, out of order, used and missed, didn't use, on cooldown, knocked down, or no coverage.
+3. **Drop evaluation:** each player in the comp's roles who was in the fight gets a status: on time, late, early, off the point, used and missed, didn't use, didn't use (position not seen), on cooldown, knocked down, dead, mounted (riding in), supporting, hit not seen, out of sight or out of range. Only the first six count against the drop's accuracy; the rest are not the player's fault.
+   - A burst of ours that was no synced drop and had no call is a **burst with no drop**: its damage shows, nobody is judged in it.
+   - A CC landing while an earlier one still held the enemies **chained** it: not late.
+   - A Great Arcane's Time Freeze on the drop's enemies is an error only when our drop skills landed on them while frozen; skills landing as they thaw were set up by it (timed from the thaw).
    - Timing is measured against the **anchor**:
      - it **closes** the drop (kite): everyone else lands before;
      - it **opens** the drop (clap/brawl): everyone else lands right after.
@@ -151,4 +154,4 @@ With recorders **on both sides**, the battles merge into one and the report is c
 - defense windows (the model's numbers are first guesses);
 - `followWindowMs` for clap and brawl;
 - the Golem spell;
-- how long an enemy defense stays active (currently 4 s for all of them; the Demon lasts 6 s and the Hallowfall invulnerability lasts 1 s).
+- how long each enemy defense stays active (the catalog has one per defense: the Demon 6 s, the Hallowfall invulnerability 1 s, the Time Freeze 2.5 s).
