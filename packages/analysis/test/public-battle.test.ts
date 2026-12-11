@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fightersOf, isRealBattle } from '../src/public-battle'
-import type { BattleSummary } from '../src/report'
+import { fightersOf, isRealBattle, publicReading } from '../src/public-battle'
+import type { BattleReport, BattleSummary } from '../src/report'
 
 const player = (friendly: boolean, dealt: number, taken: number, deaths = 0) =>
   ({ name: Math.random().toString(36), friendly, metrics: { damageToPlayers: dealt, damageFromOpponents: taken, deaths } }) as never
@@ -31,5 +31,48 @@ describe('real battles', () => {
       ...Array.from({ length: 6 }, () => player(false, 900, 900)),
     ])
     expect(isRealBattle(skirmish)).toBe(false)
+  })
+
+  // one count of deaths: the score's (scoreOf allDeaths), recorded with the report
+  it("reads the deaths from the fight's score", () => {
+    const players = [
+      ...Array.from({ length: 5 }, () => player(true, 900, 900)),
+      ...Array.from({ length: 5 }, () => player(false, 900, 900)),
+    ]
+    const scored = { players, score: { kills: 2, deaths: 1, allDeaths: 3, byGuild: [] } } as unknown as BattleSummary
+    expect(isRealBattle(scored)).toBe(true)
+    expect(isRealBattle({ ...scored, score: { kills: 1, deaths: 0, allDeaths: 1, byGuild: [] } } as BattleSummary)).toBe(false)
+  })
+})
+
+// R-01: a session's own reading copied as the battle's public report loses the faults only its side's lone recorder backed
+describe("a session's reading made public", () => {
+  it("drops the faults one recorder of the player's own side alone saw", () => {
+    const b = {
+      players: [],
+      breakdowns: {
+        Mate: {
+          role: 'Dano',
+          slots: [],
+          totals: { casts: 0, healing: 0, overheal: 0, selfHealing: 0, taken: 0, damage: 0 },
+          kills: { took: 0, of: 0 },
+          engages: { hit: 0, reacted: 0, died: 0 },
+          deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8, ownSideOnly: true }],
+          lowHealth: [],
+          away: [],
+          mounted: [],
+          controlled: [],
+          quietPhases: { quiet: 0, of: 0 },
+          activeS: 300,
+          seenShare: 1,
+          source: 'app',
+          notes: [{ tone: 'bad', text: 'x' }],
+        },
+      },
+    }
+    const report = publicReading({ battles: [b] } as unknown as BattleReport)
+    const notes = report.battles[0]?.breakdowns?.Mate?.notes ?? []
+    expect(notes.some((n) => n.tone === 'bad')).toBe(false)
+    expect(notes.some((n) => n.text.includes('só uma conta gravou a queda'))).toBe(true)
   })
 })

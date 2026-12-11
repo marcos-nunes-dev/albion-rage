@@ -49,7 +49,7 @@ export { GEAR_SLOTS } from './report/types'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-10.100'
+export const ANALYSIS_VERSION = '2026-12-10.111'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -93,7 +93,8 @@ export function fightGroups(engagements: Engagement[], world: World, splitMs: nu
 }
 
 export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp: Comp, options: AnalyzeOptions = {}): BattleAnalysis {
-  const battles = mergeSegments(segments)
+  const battles = mergeSegments(segments, options.accountOf)
+  if (options.ownSideCorroborates === false) for (const b of battles) b.ownSideCorroborates = false
   const callers = options.callers ?? []
   const worlds: World[] = []
   const evaluations: PhaseEvaluation[][][] = []
@@ -273,6 +274,7 @@ function summarize(
     Math.round((a - battle.start) / 100) / 10,
     Math.round((b - battle.start) / 100) / 10,
   ])
+  const series = seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000)
   return {
     key,
     server: battle.server,
@@ -299,7 +301,12 @@ function summarize(
       at,
     ),
     sides: sidesOf(world, metrics),
-    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat(), metrics),
+    breakdowns: playerBreakdowns(world, gd, comp.detection.coverageWindowSeconds * 1000, evaluated.flat(), metrics, {
+      series,
+      fight: fightSecs,
+      style,
+      ours: players.filter((p) => p.friendly).map((p) => p.name),
+    }),
     fight: fightSecs,
     style,
     drops: battleDrops({ engagements: phaseReports, style }),
@@ -314,7 +321,7 @@ function summarize(
         }
       : null,
     series: {
-      ...seriesOf(world, gd, TIMELINE_BUCKET_SECONDS * 1000),
+      ...series,
       active: Object.fromEntries(
         players.map((p) => {
           const player = world.players.get(p.name) as Player

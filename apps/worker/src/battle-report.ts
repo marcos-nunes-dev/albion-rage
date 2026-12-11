@@ -8,11 +8,19 @@
 // fight the most accounts recorded (corroboration.ts).
 
 import { createHash } from 'node:crypto'
-import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
+import {
+  ANALYSIS_VERSION,
+  analyzeBattles,
+  type BattleReport,
+  type CallerSetup,
+  type Comp,
+  type DefenseCallerSetup,
+  publicReading,
+} from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { loadSegments, storedSessionReport } from './analyze'
+import { loadSegments, segmentAccounts, storedSessionReport } from './analyze'
 import { battleFights, type FightLine, fightLine, fightRange, refreshSummary } from './battles'
 import { compFor } from './comps'
 import { corroborated } from './corroboration'
@@ -249,7 +257,8 @@ export async function buildBattleReport(
       // the session analyzed again after this battle was linked: its fights may be in another order,
       // so the copy takes the fight only when it is this battle's (its map, inside its span)
       if (!own?.report || !fight || (!anyVersion && own.analysis_version !== ANALYSIS_VERSION) || !sameFight(fight, battle)) return false
-      await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
+      // a session's reading made public: its side's lone recorder no longer backs a fault (R-01)
+      await saveReportFile(db, 'battles', battleId, publicReading({ ...own.report, battles: [fight] }))
       await markSaved(db, battleId, [], startedAt)
       // the list's line from the copied fight, kept with the battle (as a built one keeps its own)
       await refreshSummary(db, battleId, fightLine(fight))
@@ -319,6 +328,7 @@ export async function buildBattleReport(
     // files are in it stays out of the report (its files may be another visit to the map, or no fight at all)
     const main = corroborated(loaded.segments, loaded.sources, battle)
     const segments = main.segments
+    const accountOf = segmentAccounts(loaded.segments, loaded.sources)
     const inFight = open.filter((s) => main.sessions.has(s.id))
     outcome.excluded = open.length - inFight.length
     if (!inFight.length) throw new Error('nenhuma gravação legível')
@@ -351,6 +361,9 @@ export async function buildBattleReport(
         callers: byName(group.items.map((s) => s.callers)),
         defenseCallers: byName(group.items.map((s) => s.defenseCallers)),
         enemyCallers: byName(others.map((s) => s.callers)),
+        // public: a fault needs two accounts, never one file's say about its own side (R-01)
+        accountOf,
+        ownSideCorroborates: false,
       })
       // Keep the fight of this battle (the recordings may cover other maps or moments too).
       const fight = report.battles

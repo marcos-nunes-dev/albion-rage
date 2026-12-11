@@ -1,10 +1,10 @@
 // A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
 
-import { SEEN_BARELY, SEEN_WELL, type Span, total } from '../presence'
+import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
-import { type BreakdownNote, ENGAGE_NEEDS_HEAL, type PlayerBreakdown, type SlotBreakdown } from './types'
+import { type BreakdownNote, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
 
 /** A fall from high health to dead in this long (a drop landing on them) left no time to react. */
 const BURST_FALL_S = 3
@@ -19,12 +19,35 @@ const roleGroup = (role: PlayerRole) =>
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
-export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
+export function notesOf(
+  b: PlayerBreakdown,
+  spellLabel: (spell: string) => string,
+  weapon: string | null,
+  /** A recorder of the player's own side alone backs a fault (BreakdownPeers.ownSideCorroborates). */
+  ownSide = true,
+): BreakdownNote[] {
   const notes: BreakdownNote[] = []
-  const tones: NonNullable<PlayerBreakdown['tones']> = {}
+  // every tone written, null when not judged: the page tones only from here (a report without `rank` is older)
+  const tones: NonNullable<PlayerBreakdown['tones']> = {
+    drops: null,
+    overheal: null,
+    kills: null,
+    away: null,
+    rank: null,
+    output: null,
+    healedEngages: null,
+    supportedEngages: null,
+    stops: null,
+    presence: null,
+  }
   b.tones = tones
-  const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']) =>
-    notes.push({ tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) })
+  const add = (tone: BreakdownNote['tone'], text: string, at?: number, topic?: BreakdownNote['topic']): BreakdownNote => {
+    const note: BreakdownNote = { tone, text, ...(at == null ? {} : { at }), ...(topic ? { topic } : {}) }
+    notes.push(note)
+    return note
+  }
+  // what is judged inside the time the player was seen: still a fault for a player seen in only part of the fight
+  const judgedInSight = new Set<BreakdownNote>()
   const name = (s: SlotBreakdown) => `${s.key} (${s.spell ? spellLabel(s.spell) : '?'})`
   // a weapon skill that is a defense (a Guard Rune on W): its key and name
   const slotWord = (key: string) => {
@@ -48,22 +71,28 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     const share = d.good / d.graded
     const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
     tones.drops = tone === 'info' ? null : tone
-    add(
+    // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused)
+    const note = add(
       tone,
       `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
       undefined,
       'drop',
     )
+    judgedInSight.add(note)
   }
   // the role's job in enemy engages
   const he = b.healedEngages
-  if (he?.of)
+  if (he?.of) {
+    tones.healedEngages = he.healed / he.of >= HEALED_GOOD ? 'good' : 'warn'
     add(
-      he.healed / he.of >= 0.8 ? 'good' : 'warn',
+      tones.healedEngages,
       `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: curou em ${he.healed} de ${he.of}${he.healed ? ` (média ${k(he.average)} por engage)` : ''}.`,
     )
+  }
   const st = b.stops
+  // judged only for the front line (the page shows the tile for anyone, toned only here)
   if (st && (st.did || st.could) && (b.role === 'Tanque / engage' || b.role === 'Suporte')) {
+    tones.stops = st.could > st.did ? 'warn' : st.did ? 'good' : null
     if (st.did) add('good', `Parou ${st.did} engage${st.did > 1 ? 's' : ''} inimigo${st.did > 1 ? 's' : ''} com CC.`)
     if (st.could)
       add(
@@ -73,10 +102,12 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   }
   // the role's job in our drops and kills
   const out = b.dropOutput
-  if (out && out.drops >= 2) {
+  if (out && out.drops >= DROP_OUTPUT_MIN) {
     const dps = b.role === 'Dano'
     const mine = dps ? out.damage : out.targets
-    const tone = out.peer == null || out.peer <= 0 ? 'info' : mine >= out.peer * 1.2 ? 'good' : mine < out.peer * 0.4 ? 'warn' : 'info'
+    const tone =
+      out.peer == null || out.peer <= 0 ? 'info' : mine >= out.peer * OUTPUT_GOOD ? 'good' : mine < out.peer * OUTPUT_WARN ? 'warn' : 'info'
+    tones.output = tone === 'info' ? null : tone
     add(
       tone,
       dps
@@ -87,7 +118,7 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     )
   }
   const su = b.setup
-  if (su && su.drops >= 2 && b.role !== 'Cura')
+  if (su && su.drops >= SETUP_MIN && b.role !== 'Cura')
     add(
       'good',
       `Preparou ${su.drops} drop${su.drops > 1 ? 's' : ''} com ${[su.cc && `${su.cc} CC`, su.purges && `${su.purges} purge${su.purges > 1 ? 's' : ''}`].filter(Boolean).join(' e ')} nos inimigos em volta.`,
@@ -95,28 +126,26 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
       'drop',
     )
   const se = b.supportedEngages
-  if (se?.of)
+  if (se?.of) {
+    tones.supportedEngages = se.helped / se.of >= SUPPORTED_GOOD ? 'good' : 'warn'
     add(
-      se.helped / se.of >= 0.7 ? 'good' : 'warn',
+      tones.supportedEngages,
       `Engages inimigos que pegaram ${ENGAGE_NEEDS_HEAL}+ aliados: ajudou (escudo, limpeza, buff ou cura) em ${se.helped} de ${se.of}${se.allies ? ` (até ${rate(se.allies)} aliados por vez, em média)` : ''}.`,
     )
+  }
   if (b.hitsUnseen)
     add(
       'info',
       `Usou ${t.casts} skills, mas quase nenhum acerto dele chegou a quem gravou: os alvos estavam longe da gravação (o jogo só manda os acertos para quem está perto). O dano dele não entra no ranking nem nos abates.`,
     )
-  if (b.kills.of >= 3 && b.role !== 'Cura' && !b.hitsUnseen) {
+  if (b.kills.of >= KILLS_MIN && b.role !== 'Cura' && !b.hitsUnseen) {
     const share = b.kills.took / b.kills.of
     const peer = b.kills.peer
     const tone =
       b.role !== 'Dano'
         ? 'info'
         : peer != null
-          ? share >= peer * 1.5 && share > 0
-            ? 'good'
-            : share < peer * 0.5
-              ? 'warn'
-              : 'info'
+          ? (peerTone(share, peer) ?? 'info')
           : share >= KILLS_GOOD
             ? 'good'
             : share < KILLS_WARN
@@ -125,7 +154,7 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     tones.kills = tone === 'info' ? null : tone
     add(
       tone,
-      `Acertou a vítima nos 10 s antes de ${b.kills.took} dos ${b.kills.of} abates inimigos enquanto lutava${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
+      `Participou de ${b.kills.took} dos ${b.kills.of} abates nossos enquanto lutava (acertou a vítima nos ${KILL_ASSIST_S} s antes ou deu o golpe final)${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
     )
   }
   const fr = b.frontRank
@@ -147,6 +176,8 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
     else if (x.uncorroborated)
       add('info', `Morreu aos ${clock(x.t)}; só uma gravação do outro lado viu a queda, então ela não conta como erro.`, x.t)
+    else if (x.ownSideOnly && !ownSide)
+      add('info', `Morreu aos ${clock(x.t)}; só uma conta gravou a queda, então ela não conta como erro.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
       add(
@@ -155,15 +186,19 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
         x.t,
       )
     else
-      add(
-        'bad',
-        `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
-        x.t,
+      judgedInSight.add(
+        add(
+          'bad',
+          `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
+          x.t,
+        ),
       )
   }
-  for (const x of b.lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
-  if (b.lowHealth.length > 2)
-    add('warn', `E mais ${b.lowHealth.length - 2} vez${b.lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
+  // only one recorder of their own side saw it: held against them only on their own session's page
+  const lowHealth = b.lowHealth.filter((x) => ownSide || !x.ownSideOnly)
+  for (const x of lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
+  if (lowHealth.length > 2)
+    add('warn', `E mais ${lowHealth.length - 2} vez${lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
   if (b.engages.hit >= 3)
     b.engages.reacted / b.engages.hit < 0.5
       ? add('warn', `Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)
@@ -195,6 +230,11 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   // presence: alive and in sight but away from the action, or mounted in the middle of it
   const awayS = Math.round(total(b.away))
   if (awayS >= AWAY_NOTE_S && awayS >= (b.activeS + awayS) * AWAY_NOTE_SHARE) tones.away = 'warn'
+  // hitting someone through the fight (a brawl's damage dealer): against our median in a big fight, else fixed bars
+  const pr = b.presence
+  if (pr)
+    tones.presence =
+      pr.median != null ? peerTone(pr.share, pr.median) : pr.share >= PRESENCE_GOOD ? 'good' : pr.share < PRESENCE_WARN ? 'warn' : null
   if (tones.away)
     add('warn', `Ficou ${awayS} s longe da ação durante a luta (vivo e à vista, sem usar skill, bater, curar ou apanhar).`, b.away[0]?.[0])
   const mountedS = Math.round(total(b.mounted))
@@ -252,13 +292,15 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
       `Sem nenhuma skill ou acerto em ${q.quiet} de ${q.of} drops e engages em que estava vivo e à vista: pode estar reposicionando, mas vale conferir.`,
     )
   const r = b.rank
-  if (r)
+  if (r) {
+    tones.rank = r.place <= Math.ceil(r.of / RANK_GOOD_PART) ? 'good' : null
     add(
-      r.place <= Math.ceil(r.of / 3) ? 'good' : 'info',
+      tones.rank ?? 'info',
       r.weapon
         ? `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} com ${weapon ?? 'a mesma arma'}.`
         : `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${roleGroup(b.role)}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
     )
+  }
   // what was used, for reference
   const potion = b.slots.find((s) => s.key === '1')
   const boots = b.slots.find((s) => s.key === 'F')
@@ -278,13 +320,22 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     })
   // seen only from the moment they came: said so, not "far from the recorders"
   const seen = Math.round(b.seenShare * 100)
+  // partly seen (Marcos, 2026-12-10): only what is judged inside the time seen stays a fault (the graded drops, a
+  // death with a defensive ready); the rest (healing and support in engages, kills, time away, rhythm) leans on
+  // the time nobody saw, so it is said, never held against them
+  const partial = b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_PARTIAL
+  if (partial) {
+    for (const note of notes) if ((note.tone === 'warn' || note.tone === 'bad') && !judgedInSight.has(note)) note.tone = 'info'
+    for (const key of Object.keys(tones) as (keyof typeof tones)[]) if (key !== 'drops') tones[key] = null
+  }
+  const onlyInSight = partial ? '; só drops e mortes com defensiva pronta contam como erro' : ''
   if (b.seenShare >= SEEN_BARELY && b.seenShare < SEEN_WELL)
     notes.unshift({
       tone: 'info',
       text:
         b.arrived != null
-          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então dano, cura e acertos contam só dali em diante.`
-          : `Visto em ${seen}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real.`,
+          ? `Chegou aos ${clock(b.arrived)}: visto só a partir dali (${seen}% da luta), então dano, cura e acertos contam só dali em diante${onlyInSight}.`
+          : `Visto em ${seen}% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real${onlyInSight}.`,
     })
   // barely seen: what is missing is unknown, so nothing is held against them (a player seen in 24% of the
   // fight read "hit 0 of the 24 kills", 2026-12-04)
@@ -306,8 +357,8 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
  * Away from the action this long, and this share of the fight, is worth a word: the note, the player's
  * page and the Brawl tab's presence table read the same rule (PlayerBreakdown.tones.away).
  */
-const AWAY_NOTE_S = 20
-const AWAY_NOTE_SHARE = 0.15
+export const AWAY_NOTE_S = 20
+export const AWAY_NOTE_SHARE = 0.15
 /** Drops right: from this share good, under the other worth a look (the note, the page's tile and the overview's ring). */
 export const DROPS_GOOD = 0.7
 export const DROPS_WARN = 0.5
@@ -316,7 +367,7 @@ const KILLS_GOOD = 0.4
 const KILLS_WARN = 0.15
 /** A healer's overheal: said from OVERHEAL_NOTE; a fault only from OVERHEAL_HIGH, above the same weapon by OVERHEAL_PEER_GAP, with allies falling meanwhile. */
 const OVERHEAL_NOTE = 0.5
-const OVERHEAL_HIGH = 0.7
+export const OVERHEAL_HIGH = 0.7
 const OVERHEAL_PEER_GAP = 0.1
 /** Mounted this long while fighting. */
 const MOUNTED_NOTE_S = 15
@@ -325,3 +376,23 @@ const EXPOSED_FACTOR = 1.6
 const EXPOSED_MIN_CC_S = 10
 /** A healer's own share of their healing from which it is said. */
 const SELF_HEAL_SHARE = 0.4
+/** Shown and judged from this many: kills while fighting, drops the drop skill went out in, drops set up. */
+export const KILLS_MIN = 3
+export const DROP_OUTPUT_MIN = 2
+export const SETUP_MIN = 2
+/** Big enemy engages healed (healers) / helped (supports): good from this share, worth a look under it. */
+export const HEALED_GOOD = 0.8
+export const SUPPORTED_GOOD = 0.7
+/** Output per drop against the same role's median: good from this many times it, worth a look under the other. */
+const OUTPUT_GOOD = 1.2
+const OUTPUT_WARN = 0.4
+/** A share (kills, presence) against the same role's median: good from 1.5×, worth a look under half. */
+const PEER_GOOD = 1.5
+const PEER_WARN = 0.5
+const peerTone = (share: number, peer: number): Tone =>
+  share >= peer * PEER_GOOD && share > 0 ? 'good' : share < peer * PEER_WARN ? 'warn' : null
+/** Presence with no median to read it against (a fight under 60 of ours): good from this share, worth a look under the other. */
+const PRESENCE_GOOD = 0.6
+const PRESENCE_WARN = 0.35
+/** Ranked in the top third (1 / this) of the same role or weapon: good. */
+const RANK_GOOD_PART = 3

@@ -9,13 +9,13 @@
 // each fight sits, so a page can tell a moment's real time.
 
 import type { Minimap } from '@ang/game-data'
-import { finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
+import { addPresence, finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from './breakdown'
 import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import { battleSideNames } from './side-names'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
-import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure } from './totals'
+import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure, fightSpanOf } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -138,6 +138,7 @@ export class FightCombiner {
       end: real(place.from + place.length),
       offsetS: place.at,
       seconds: place.length,
+      fightSeconds: fightSpanOf(b).seconds,
     })
     this.at = place.at + place.length + GAP_S
 
@@ -204,9 +205,10 @@ export class FightCombiner {
     }
 
     for (const p of b.players) this.addPlayer(p, place)
+    const firstFight = this.parts.length === 1
     for (const [name, x] of Object.entries(b.breakdowns ?? {})) {
       const kept = this.breakdowns.get(name)
-      this.breakdowns.set(name, mergeBreakdown(kept, x, place))
+      this.breakdowns.set(name, mergeBreakdown(kept, x, place, firstFight))
     }
     if (b.series) this.series.add(b.series, place)
     if (b.style) this.style.add(b.style, place)
@@ -221,18 +223,29 @@ export class FightCombiner {
   private addPlayer(p: PlayerReport, place: Place) {
     const swaps = (p.swaps ?? []).map((w) => ({ ...w, offsetMs: Math.round(place.clamp(w.offsetMs / 1000) * 1000) }))
     const kept = this.players.get(p.name)
+    // "visto" weighed by the time alive in each fight's fighting (older reports: the stretch's length)
+    const weight = p.metrics.aliveSeconds ?? place.length
     if (!kept) {
       this.players.set(p.name, {
         report: { ...p, swaps, metrics: structuredClone(p.metrics) },
-        coverage: p.metrics.coverage * place.length,
-        weight: place.length,
+        coverage: p.metrics.coverage * weight,
+        weight,
       })
       return
     }
     const r = kept.report
+    // the time behind "visto" only when every fight has it (a sum of some would read as all of it)
+    const timed = r.metrics.aliveSeconds != null && p.metrics.aliveSeconds != null
     addMetrics(r.metrics, p.metrics)
-    kept.coverage += p.metrics.coverage * place.length
-    kept.weight += place.length
+    if (timed) {
+      r.metrics.aliveSeconds = round1(r.metrics.aliveSeconds ?? 0)
+      r.metrics.seenSeconds = round1(r.metrics.seenSeconds ?? 0)
+    } else {
+      delete r.metrics.aliveSeconds
+      delete r.metrics.seenSeconds
+    }
+    kept.coverage += p.metrics.coverage * weight
+    kept.weight += weight
     // who they were in the latest fight: guild, side, weapon and build
     Object.assign(r, {
       guild: p.guild,
@@ -259,13 +272,23 @@ export class FightCombiner {
     const total = last.offsetS + last.seconds
     const players = [...this.players.values()]
       .map(({ report, coverage, weight }) => {
-        report.metrics.coverage = weight ? Math.round((coverage / weight) * 100) / 100 : 0
+        report.metrics.coverage = weight ? Math.round((coverage / weight) * 100) / 100 : 1
         return report
       })
       .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
     const byName = new Map(players.map((p) => [p.name, p]))
     const breakdowns = Object.fromEntries([...this.breakdowns].map(([name, m]) => [name, finishMerged(m)]))
+    const style = this.style.finish()
+    const series = this.series.finish(total)
+    // "Presença" over the fights together, from the combined series (the same reading as one fight's)
+    addPresence(
+      breakdowns,
+      { series, fight: this.fight, style },
+      players.filter((p) => p.friendly).map((p) => p.name),
+    )
     finishBreakdowns(breakdowns, {
+      // several battles' public reports: two accounts back a fault, never one recorder of the player's side
+      ownSideCorroborates: false,
       playersInFight: players.length,
       weaponOf: (name) => weaponKind(byName.get(name)?.weaponId ?? null),
       weaponLabel: (name) => byName.get(name)?.weapon?.replace(/ \d\.\d$/, '') ?? null,
@@ -273,7 +296,6 @@ export class FightCombiner {
     })
     const clusters = new Set(this.parts.map((p) => p.cluster))
     const only = clusters.size === 1 ? this.parts[0] : null
-    const style = this.style.finish()
     const summary: BattleSummary = {
       key: `multi|${this.parts.map((p) => p.id).join(',')}`,
       server: this.server,
@@ -301,7 +323,7 @@ export class FightCombiner {
       drops: battleDrops({ engagements: this.engagements, style }),
       pressure: brawlPressure({ style, fight: this.fight }),
       dropGroup: this.dropGroup ? { guilds: [...this.dropGroup.guilds].sort(), players: this.dropGroup.players } : null,
-      series: this.series.finish(total),
+      series,
       sides: this.sides,
       players,
       engagements: this.engagements,
@@ -376,6 +398,8 @@ interface Merged {
   b: PlayerBreakdown
   slots: Map<string, SlotBreakdown & { rate: number }>
   seen: number
+  /** The weight of `seen`: alive time in each fight (aliveS), else the time in combat. */
+  weight: number
   aaRate: number
   healed: number
   dropDamage: number
@@ -385,7 +409,7 @@ interface Merged {
 
 const slotKey = (s: SlotBreakdown) => `${s.key}|${s.spell ?? ''}`
 
-function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Place): Merged {
+function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Place, firstFight: boolean): Merged {
   const series = x.series.flatMap((r) => {
     const i = place.slice(r[0] as number, x.sliceSeconds)
     return i == null ? [] : [[i, ...r.slice(1)]]
@@ -404,9 +428,16 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     peers: null,
     rate: s.perMin * x.activeS,
   })
+  // "visto" weighed by the time alive in each fight (older reports: the time in combat)
+  const weight = x.aliveS ?? x.activeS
   if (!kept) {
+    const { arrived, ...rest } = x
+    // came late: only in the first fight of the selection (on the combined timeline); in a later one the time
+    // before it is the earlier fights', not "not there yet"
+    const at = firstFight && arrived != null ? place.sec(arrived) : null
     const b: PlayerBreakdown = {
-      ...x,
+      ...rest,
+      ...(at != null ? { arrived: Math.round(at) } : {}),
       active: place.spans(x.active),
       dead: place.spans(x.dead),
       unseen: place.spans(x.unseen),
@@ -442,7 +473,8 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     return {
       b,
       slots: new Map(x.slots.map((s) => [slotKey(s), slot(s)])),
-      seen: x.seenShare * x.activeS,
+      seen: x.seenShare * weight,
+      weight,
       aaRate: (x.autoAttack.perMin ?? 0) * x.activeS,
       healed: (x.healedEngages?.average ?? 0) * (x.healedEngages?.healed ?? 0),
       dropDamage: (x.dropOutput?.damage ?? 0) * (x.dropOutput?.drops ?? 0),
@@ -463,7 +495,17 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   b.mounted.push(...place.spans(x.mounted))
   b.controlled.push(...place.spans(x.controlled))
   b.activeS += x.activeS
-  m.seen += x.seenShare * x.activeS
+  m.seen += x.seenShare * weight
+  m.weight += weight
+  // seen in another fight from its start (or late again): "came late" no longer tells the unseen time
+  delete b.arrived
+  if (b.aliveS != null && b.seenS != null && x.aliveS != null && x.seenS != null) {
+    b.aliveS = round1(b.aliveS + x.aliveS)
+    b.seenS = round1(b.seenS + x.seenS)
+  } else {
+    delete b.aliveS
+    delete b.seenS
+  }
   for (const s of x.slots) {
     const k = slotKey(s)
     const a = m.slots.get(k)
@@ -555,8 +597,7 @@ function addCounts<T extends Record<string, number>>(a: T | null, x: T | null): 
 /** The averages of a player's merged breakdown, from their weights. */
 function finishMerged(m: Merged): PlayerBreakdown {
   const b = m.b
-  const activeOr1 = Math.max(1, b.activeS)
-  b.seenShare = Math.round((m.seen / activeOr1) * 100) / 100
+  b.seenShare = m.weight > 0 ? Math.round((m.seen / m.weight) * 100) / 100 : 1
   b.slots = [...m.slots.values()]
     .map(({ rate, ...s }) => ({ ...s, perMin: b.activeS ? Math.round((rate / b.activeS) * 10) / 10 : s.perMin }))
     .sort((x, y) => KEY_ORDER.indexOf(x.key) - KEY_ORDER.indexOf(y.key))

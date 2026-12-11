@@ -46,6 +46,11 @@ export interface BattleRecorder {
   objectId: number | null
   segments: number
   /**
+   * The account that uploaded its segments (the server's record, never the file's own say), when known: the
+   * recorder's identity for corroboration (presence.ts). Absent: a local reading (the CLI) or older data.
+   */
+  account?: string
+  /**
    * Every segment of it was a light copy (@ang/albion lightSegment: its own moves, skills and the falls,
    * nothing about the others): it does not see itself, nor anyone, the whole fight. Absent: whole.
    */
@@ -68,7 +73,15 @@ export interface Battle {
   /** Recorder-only events (own moves and key presses), by recorder index. */
   own: Map<number, MergedEvent[]>
   stats: { inputEvents: number; mergedEvents: number; corroborated: number }
+  /**
+   * A recorder of the player's own side corroborates what it alone saw (presence.ts corroboration): only on the
+   * page of one's own session. A battle's public report needs two accounts (false). Absent: true.
+   */
+  ownSideCorroborates?: boolean
 }
+
+/** The account that uploaded a segment (the server's record), when known. */
+export type AccountOf = (segment: RecordingSegment) => string | null | undefined
 
 /** A recorder's cast request is answered by its CastSpell within this window (capture clock). */
 const SELF_CAST_BEFORE_MS = 200
@@ -77,8 +90,8 @@ const SELF_CAST_MIN_MATCHES = 3
 
 const OWN_TYPES = new Set<AlbionEvent['type']>(['selfMove', 'selfCast', 'cooldown', 'join', 'cluster', 'gameServer', 'signal'])
 
-export function mergeSegments(segments: RecordingSegment[]): Battle[] {
-  return segmentInstances(segments).map(mergeInstance)
+export function mergeSegments(segments: RecordingSegment[], accountOf: AccountOf = () => null): Battle[] {
+  return segmentInstances(segments).map((instance) => mergeInstance(instance, accountOf))
 }
 
 /** The segments of each map instance, as mergeSegments groups them (one list per battle, same order). */
@@ -190,13 +203,29 @@ function selfObjectId(events: AlbionEvent[]): number | null {
   return best[0]
 }
 
-function mergeInstance(segments: RecordingSegment[]): Battle {
+/** The one recorder every segment without a recorder name (and no known account) goes to. */
+const UNNAMED_RECORDER = 'gravador sem nome'
+
+function mergeInstance(segments: RecordingSegment[], accountOf: AccountOf): Battle {
   const recorders: BattleRecorder[] = []
+  // A recorder is its account when the server knows it (a file says what it wants about its recorder: one
+  // account naming itself twice, or not at all, is still one recorder); else its name, as a local reading has
+  // it. Segments without a name and no account are one recorder, never a new one each.
   const recorderIndex = (s: RecordingSegment): number => {
-    const name = s.meta.recorder?.name ?? `gravador ${recorders.length + 1}`
-    let i = recorders.findIndex((r) => r.name === name)
+    const account = accountOf(s) ?? undefined
+    const name = s.meta.recorder?.name ?? null
+    let i =
+      account != null
+        ? recorders.findIndex((r) => r.account === account)
+        : recorders.findIndex((r) => r.account == null && r.name === (name ?? UNNAMED_RECORDER))
     if (i < 0) {
-      recorders.push({ name, guid: s.meta.recorder?.guid ?? null, objectId: null, segments: 0 })
+      recorders.push({
+        name: name ?? (account != null ? `gravador ${recorders.length + 1}` : UNNAMED_RECORDER),
+        guid: s.meta.recorder?.guid ?? null,
+        objectId: null,
+        segments: 0,
+        ...(account != null ? { account } : {}),
+      })
       i = recorders.length - 1
     }
     const recorder = recorders[i] as BattleRecorder

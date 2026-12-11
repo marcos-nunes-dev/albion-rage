@@ -5,9 +5,9 @@ import { deadSpans, intersect, merge, type Span, sightSpans, subtract } from '..
 import type { Cast, Entity, Hit, Player, World } from '../world'
 
 /** Fighting: a second with at least this many hits between the two sides (one stray hit is a poke). */
-const FIGHT_HITS = 3
+export const FIGHT_HITS = 3
 /** Pauses up to this long stay in the window. */
-const FIGHT_GAP_MS = 6000
+export const FIGHT_GAP_MS = 6000
 /** A window needs this many fighting seconds, and is padded by this much on each side. */
 const FIGHT_MIN_SECONDS = 4
 const FIGHT_PAD_MS = 2000
@@ -48,7 +48,7 @@ export function fightWindows(world: World): Span[] {
  * When our side was under heavy pressure: the seconds whose last-3-seconds damage taken was in the
  * upper half of the fight's. Healing skills are only "idle" here.
  */
-export function pressureOf(world: World, fight: Span[]): Span[] {
+export function pressureSpans(world: World, fight: Span[]): Span[] {
   const { start } = world.battle
   const taken = new Map<number, number>()
   for (const h of world.hits) {

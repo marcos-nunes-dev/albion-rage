@@ -253,13 +253,20 @@ export function battleFightSpan(b: Pick<BattleSummary, 'engagements' | 'start' |
   const parts = b.parts ?? []
   const first = parts[0]
   const last = parts.at(-1)
-  if (parts.length > 1 && first && last) return { start: first.start, end: last.end, seconds: parts.reduce((n, p) => n + p.seconds, 0) }
+  if (parts.length > 1 && first && last)
+    return { start: first.start, end: last.end, seconds: addedFightSeconds(parts.map((p) => p.fightSeconds ?? p.seconds)) }
   const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
   if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
   const start = Math.min(...times)
   const end = Math.max(...times)
   return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
 }
+
+/**
+ * Several fights' length: their fighting spans added (never the stretches kept around them, nor the gaps): the
+ * combined report's and the site's "several fights" page alike.
+ */
+export const addedFightSeconds = (seconds: readonly number[]): number => seconds.reduce((n, s) => n + s, 0)
 
 /** The fighting's span: as recorded, or the same from the report's engagements (a report from before it was recorded). */
 export const fightSpanOf = (

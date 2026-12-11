@@ -133,23 +133,46 @@ export function covered(world: World, p: Player, t: number, windowMs: number): b
  * rounded to the hundredth (1 when they were never alive in it: nothing to see).
  */
 export function seenShare(world: World, p: Player, within: Span[], coverageMs: number, dead: Span[] = deadSpans(world, p)): number {
-  const alive = subtract(within, dead)
-  const aliveMs = total(alive)
-  if (aliveMs <= 0) return 1
-  return Math.round((total(intersect(alive, sightSpans(world, p, alive, coverageMs))) / aliveMs) * 100) / 100
+  return shareOf(seenTime(world, p, within, coverageMs, dead))
 }
 
 /**
- * An event about a player that can be held against them: seen by a recorder of their own side, or by two
- * different recordings. One recording of the other side alone could be anyone's (an open-source app: an
- * upload is not proof), so what it alone says is a fact at most, never a fault (SEC-10).
+ * The time behind "visto" (seconds, to the tenth): alive in `within`, and of it seen. Several fights read as one
+ * weigh each fight's "visto" by its alive time (combine.ts), the one weight for the table and the player's page.
  */
-export function corroborated(world: World, p: Player, seenBy: readonly number[] | undefined): boolean {
-  if (!seenBy?.length) return true
-  if (new Set(seenBy).size >= 2) return true
-  return seenBy.some((r) => {
-    const name = world.battle.recorders[r]?.name
+export function seenTime(
+  world: World,
+  p: Player,
+  within: Span[],
+  coverageMs: number,
+  dead: Span[] = deadSpans(world, p),
+): { aliveS: number; seenS: number } {
+  const alive = subtract(within, dead)
+  const tenth = (ms: number) => Math.round(ms / 100) / 10
+  return { aliveS: tenth(total(alive)), seenS: tenth(total(intersect(alive, sightSpans(world, p, alive, coverageMs)))) }
+}
+
+/** "Visto" from its time, to the hundredth: 1 when never alive in it (nothing to see). */
+export const shareOf = ({ aliveS, seenS }: { aliveS: number; seenS: number }): number =>
+  aliveS <= 0 ? 1 : Math.round((seenS / aliveS) * 100) / 100
+
+/**
+ * How far an event about a player can be held against them (SEC-10, R-01):
+ *  - 'yes': seen by two different recorders: two accounts when the server knows them (merge.ts), else two
+ *    recorder names (a local reading);
+ *  - 'ownSide': seen by one recorder only, of the player's own side. A file says what it wants about its own
+ *    recorder (an open-source app: an upload is not proof), so this holds only on the page of one's own session
+ *    (Battle.ownSideCorroborates), never on a battle's public report;
+ *  - 'no': one recording of the other side alone: a fact at most, never a fault.
+ */
+export function corroboration(world: World, p: Player, seenBy: readonly number[] | undefined): 'yes' | 'ownSide' | 'no' {
+  if (!seenBy?.length) return 'yes'
+  const recorders = world.battle.recorders
+  if (new Set(seenBy.map((r) => recorders[r]?.account ?? `#${r}`)).size >= 2) return 'yes'
+  const ownSide = seenBy.some((r) => {
+    const name = recorders[r]?.name
     const recorder = name ? world.players.get(name) : undefined
     return recorder != null && recorder.friendly === p.friendly
   })
+  return ownSide ? 'ownSide' : 'no'
 }

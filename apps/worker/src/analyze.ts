@@ -80,7 +80,7 @@ export async function analyzeSession(
       outcome.recordings += groups.filter((g) => !g.changed).reduce((n, g) => n + g.rows.length, 0)
     }
     for (const { rows: group } of groups.filter((g) => g.changed)) {
-      const { segments, rejected, badFiles } = await readRows(db, gd, group)
+      const { segments, sources, rejected, badFiles } = await readRows(db, gd, group)
       outcome.rejected += rejected
       outcome.badFiles += badFiles
       outcome.recordings += segments.length
@@ -88,6 +88,9 @@ export async function analyzeSession(
       const part = analyzeBattles(segments, gd, comp, {
         callers: session.callers ?? [],
         defenseCallers: session.defense_callers ?? [],
+        // each recorder is the account that uploaded it; the session's own page: its side's recorder counts
+        accountOf: segmentAccounts(segments, sources),
+        ownSideCorroborates: true,
       }).report
       base ??= part
       battles.push(...part.battles)
@@ -416,6 +419,15 @@ export function fightGroups(rows: RecordingRow[]): RecordingRow[][] {
 
 /** Parts of one map this far apart in time (between any of its recorders) are still one fight. */
 const FIGHT_GAP_MS = 10 * 60_000
+
+/**
+ * The account that uploaded each segment (its row's user_id, the server's record): the analysis' recorder
+ * identity (merge.ts), never what the file says about its recorder. `sources[i]` is `segments[i]`'s row.
+ */
+export function segmentAccounts(segments: RecordingSegment[], sources: { user_id: string }[]): (s: RecordingSegment) => string | null {
+  const account = new Map(segments.map((s, i) => [s, sources[i]?.user_id ?? null]))
+  return (s) => account.get(s) ?? null
+}
 
 /** Downloads and reads these rows' files within the FULL_EVENTS budget (see below). */
 export async function readRows(db: SupabaseClient, gd: GameData, rows: RecordingRow[]): Promise<ReadSegments> {

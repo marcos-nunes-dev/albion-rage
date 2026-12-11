@@ -2,7 +2,7 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
-import { type Span, seenShare } from './presence'
+import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot } from './util'
 import type { Cast, Entity, Player, World } from './world'
 
@@ -68,6 +68,9 @@ export interface PlayerMetrics {
   mountedSeconds: number
   /** "Visto": share of the fighting in which this player was alive and some recorder saw them (presence.ts seenShare). */
   coverage: number
+  /** Its time (presence.ts seenTime): alive in the fighting, and of it seen, in seconds. Absent in older reports. */
+  aliveSeconds?: number
+  seenSeconds?: number
 }
 
 /**
@@ -107,7 +110,13 @@ export function computeMetrics(
   }
 
   const within: Span[] = fight?.length ? fight : [[world.battle.start, world.battle.end]]
-  for (const p of world.players.values()) get(p).coverage = seenShare(world, p, within, coverageWindowMs)
+  for (const p of world.players.values()) {
+    const m = get(p)
+    const time = seenTime(world, p, within, coverageWindowMs)
+    m.coverage = shareOf(time)
+    m.aliveSeconds = time.aliveS
+    m.seenSeconds = time.seenS
+  }
   return out
 }
 

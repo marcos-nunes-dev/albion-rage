@@ -24,21 +24,33 @@
 import type { GameData } from '@ang/game-data'
 import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
+import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
-import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureOf } from './breakdown/spans'
-import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, type PlayerBreakdown } from './breakdown/types'
+import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
+import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
-import { corroborated, covered, intersect, merge, type Span, seenShare, sightSpans, subtract, total } from './presence'
+import { corroboration, covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
 
-export { DROPS_GOOD, DROPS_WARN } from './breakdown/notes'
+export {
+  AWAY_NOTE_S,
+  AWAY_NOTE_SHARE,
+  DROP_OUTPUT_MIN,
+  DROPS_GOOD,
+  DROPS_WARN,
+  KILLS_MIN,
+  notesOf,
+  OVERHEAL_HIGH,
+  SETUP_MIN,
+} from './breakdown/notes'
 export { MIN_ACTIVE_S, markHitsUnseen, UNDERCOUNT_ALLIES } from './breakdown/peers'
-export { fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
+export { addPresence, presenceShare } from './breakdown/presence-share'
+export { FIGHT_GAP_MS, FIGHT_HITS, fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
 export type { BreakdownAverage, BreakdownNote, BreakdownPeers, PlayerBreakdown, SlotBreakdown, Tone } from './breakdown/types'
-export { ENGAGE_NEEDS_HEAL } from './breakdown/types'
+export { ENGAGE_NEEDS_HEAL, KILL_ASSIST_S } from './breakdown/types'
 
 /** A skill ready and unused for less than this is positioning, waiting for targets, reaction time. */
 const IDLE_GAP_MS = 8000
@@ -46,8 +58,9 @@ const IDLE_GAP_MS = 8000
 const CONTACT_MS = 3000
 /** After going low, a potion this soon counts as taken. */
 const POTION_REACTION_MS = 5000
-/** A kill counts for a player who hit the victim this shortly before it fell. */
-const ASSIST_MS = 10_000
+const ASSIST_MS = KILL_ASSIST_S * 1000
+/** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
+const KILLING_BLOW_MS = 1000
 /** Health at or above this share is "high": a death from there in a second or two is a burst. */
 const HIGH_HP = 0.7
 /** How far back a death looks for the player's last high health. */
@@ -65,16 +78,20 @@ export function playerBreakdowns(
   coverageMs: number,
   evaluated: PhaseEvaluation[] = [],
   metrics: Map<string, PlayerMetrics> | null = null,
+  /** The report's series, fight (seconds) and style, and our players in it: each one's "Presença" (presence-share.ts). */
+  brawl: Parameters<typeof addPresence>[1] & { ours: string[] } = { ours: [] },
 ): Record<string, PlayerBreakdown> {
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
   if (!fight.length) return out
-  const context = { fight, pressure: pressureOf(world, fight), evaluated, coverageMs, metrics }
+  const context = { fight, pressure: pressureSpans(world, fight), evaluated, coverageMs, metrics }
   for (const p of world.players.values()) {
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
   }
+  addPresence(out, brawl, brawl.ours)
   finishBreakdowns(out, {
+    ownSideCorroborates: world.battle.ownSideCorroborates !== false,
     playersInFight: world.players.size,
     wholeRecorders: world.battle.recorders.filter((r) => r.segments > 0 && !r.light).length,
     weaponOf: (name) => world.players.get(name)?.equipment[0]?.base ?? null,
@@ -109,7 +126,8 @@ export function finishBreakdowns(all: Record<string, PlayerBreakdown>, peers: Br
   markHitsUnseen(all, peers.playersInFight, peers.wholeRecorders ?? 1)
   compare(peers.weaponOf, all)
   averages(all)
-  for (const [name, b] of Object.entries(all)) b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name))
+  for (const [name, b] of Object.entries(all))
+    b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name), peers.ownSideCorroborates !== false)
 }
 
 interface Context {
@@ -175,6 +193,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const unseenAfter = firstSeen == null ? 0 : total(intersect(unseen, [[firstSeen, end]]))
   const arrived =
     firstSeen != null && total(unseen) - unseenAfter > 0 && unseenAfter < UNSEEN_GAP_MS ? Math.round((firstSeen - start) / 1000) : null
+  const seen = seenTime(world, p, ctx.fight, ctx.coverageMs, dead)
   const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
   const activeMs = total(active)
   const minutes = Math.max(1 / 60, activeMs / 60_000)
@@ -276,12 +295,16 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         h.newHealth / max < LOW_HP &&
         !inside(potionBusy, h.t) &&
         !inside(controlled, h.t) &&
-        corroborated(world, p, h.seenBy)
+        corroboration(world, p, h.seenBy) !== 'no'
       ) {
         const drank = potions.uses.some((u) => u * 1000 + start >= h.t && u * 1000 + start <= h.t + POTION_REACTION_MS)
         const last = lowHealth[lowHealth.length - 1]
         if (!drank && (!last || h.t - (last.t * 1000 + start) > 20_000))
-          lowHealth.push({ t: sec(h.t), pct: Math.round((h.newHealth / max) * 100) })
+          lowHealth.push({
+            t: sec(h.t),
+            pct: Math.round((h.newHealth / max) * 100),
+            ...(corroboration(world, p, h.seenBy) === 'ownSide' ? { ownSideOnly: true as const } : {}),
+          })
       }
     }
     if (causer !== p) continue
@@ -394,8 +417,11 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         ? total(intersect(controlled, [[high.t, t]])) >= (t - high.t) * DEATH_CC_SHARE
         : controlled.some((c) => c[1] > t - DEATH_CC_MS && c[0] < t),
       fallS: high ? Math.round((t - high.t) / 100) / 10 : null,
-      // told only by one recording of the other side: a fact, never a fault (presence.ts corroborated)
-      ...(corroborated(world, p, deathMarks.find((m) => m.t === t)?.seenBy) ? {} : { uncorroborated: true as const }),
+      // told only by one recording of the other side: a fact, never a fault; only by one of their own side: a fault
+      // only on the page of one's own session (presence.ts corroboration)
+      ...{ yes: {}, ownSide: { ownSideOnly: true as const }, no: { uncorroborated: true as const } }[
+        corroboration(world, p, deathMarks.find((m) => m.t === t)?.seenBy)
+      ],
     }
   })
 
@@ -466,7 +492,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         if (s.actions.length) engages.reacted++
         if (s.died) engages.died++
       }
-      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+      // judged only on the engages the player was alive AND seen in (an unseen one may have had their heal)
+      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(visible, d.enemyStart)) {
         healedEngages ??= { of: 0, healed: 0, average: 0 }
         healedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -475,7 +502,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
           healed.push(help.healing)
         }
       }
-      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(alive, d.enemyStart)) {
+      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(visible, d.enemyStart)) {
         supportedEngages ??= { of: 0, helped: 0, allies: 0 }
         supportedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -523,15 +550,20 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       if (overhealTimes.some((x) => x >= m.t - OVERHEAL_FALL_MS && x <= m.t)) overhealFalls++
     }
   }
-  // enemy deaths while this player fought, and the ones they had a hand in
+  // our kills while this player fought (alive and seen), and the ones they had a hand in: a hit on the victim in
+  // the ASSIST_MS before its death, or the killing blow (it lands a tick after the death event), or being the killer
   const kills = { took: 0, of: 0 }
   for (const m of world.marks) {
     if (m.type !== 'death') continue
     const victim = asPlayer(m.victim) ?? world.players.get(m.victimName) ?? null
+    if (!victim || victim.friendly === p.friendly) continue
+    // only our side's kills: an enemy falling to a third party or a mob was nobody's of ours to take part in
+    const killer = asPlayer(m.by) ?? world.players.get(m.byName) ?? null
+    if (!killer || killer.friendly !== p.friendly) continue
     // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
-    if (!victim || victim.friendly === p.friendly || !(inside(alive, m.t) || inside(alive, m.t - 1))) continue
+    if (!(inside(visible, m.t) || inside(visible, m.t - 1))) continue
     kills.of++
-    if ((hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t)) kills.took++
+    if (killer === p || (hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t + KILLING_BLOW_MS)) kills.took++
   }
 
   return {
@@ -542,7 +574,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     activeS: Math.round(activeMs / 1000),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= UNSEEN_GAP_MS).map(span),
-    seenShare: seenShare(world, p, ctx.fight, ctx.coverageMs, dead),
+    seenShare: shareOf(seen),
+    aliveS: seen.aliveS,
+    seenS: seen.seenS,
     ...(arrived != null ? { arrived } : {}),
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),

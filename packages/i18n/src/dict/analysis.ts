@@ -150,12 +150,18 @@ const dropMisses = (list: string): string =>
 
 const ROLE_GROUP: Record<string, string> = { curadores: 'healers', DPS: 'DPS', tanques: 'tanks', suportes: 'supports' }
 const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'CC' }
+/** A player seen in part of the fight: only what was judged in sight is a mistake (breakdown/notes.ts). */
+const ONLY_IN_SIGHT = '; only drops and deaths with a defensive ready count as mistakes'
 
 export const ANALYSIS_PATTERNS: Rule[] = [
   // --- a death only the other side's single recording told (breakdown.ts notesOf)
   [
     /^Morreu aos (\d+:\d\d); só uma gravação do outro lado viu a queda, então ela não conta como erro\.$/,
     'Died at $1; only one recording from the other side saw it, so it does not count as a mistake.',
+  ],
+  [
+    /^Morreu aos (\d+:\d\d); só uma conta gravou a queda, então ela não conta como erro\.$/,
+    'Died at $1; only one account recorded it, so it does not count as a mistake.',
   ],
   // --- a player barely seen (breakdown.ts notesOf)
   [
@@ -168,8 +174,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'Arrived at $1: seen only from then on ($2% of the fight), so their numbers are partial and nothing here counts as a mistake.',
   ],
   [
-    /^Chegou aos (\d+:\d\d): visto só a partir dali \((\d+)% da luta\), então dano, cura e acertos contam só dali em diante\.$/,
-    'Arrived at $1: seen only from then on ($2% of the fight), so damage, healing and hits count only from then on.',
+    /^Chegou aos (\d+:\d\d): visto só a partir dali \((\d+)% da luta\), então dano, cura e acertos contam só dali em diante(; só drops e mortes com defensiva pronta contam como erro)?\.$/,
+    (m) =>
+      `Arrived at ${m[1]}: seen only from then on (${m[2]}% of the fight), so damage, healing and hits count only from then on${m[3] ? ONLY_IN_SIGHT : ''}.`,
   ],
   // --- cooldowns (cooldown.ts describeCooldown)
   [/^skill em recarga: usou há (\d+)s, volta em (\d+)s$/, 'skill on cooldown: used $1s ago, back in $2s'],
@@ -359,9 +366,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',
   ],
   [
-    /^Acertou a vítima nos 10 s antes de (\d+) dos (\d+) abates inimigos enquanto lutava(?:; mediana dos (curadores|DPS|tanques|suportes): (\d+%))?\.$/,
+    /^Participou de (\d+) dos (\d+) abates nossos enquanto lutava \(acertou a vítima nos (\d+) s antes ou deu o golpe final\)(?:; mediana dos (curadores|DPS|tanques|suportes): (\d+%))?\.$/,
     (m) =>
-      `Hit the victim in the 10 s before ${m[1]} of the ${m[2]} enemy kills while fighting${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${m[4]}` : ''}.`,
+      `Took part in ${m[1]} of our ${m[2]} kills while fighting (hit the victim in the ${m[3]} s before or dealt the killing blow)${m[4] ? `; ${ROLE_GROUP[m[4]]} median: ${m[5]}` : ''}.`,
   ],
   [
     /^Dano recebido por minuto: (\d+)º de (\d+) tanques \(quem mais segurou a frente\)\.$/,
@@ -415,8 +422,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'In the fight for only $1 s: too little time for the numbers to say much, and no comparison with the others.',
   ],
   [
-    /^Visto em (\d+)% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real\.$/,
-    'Seen in $1% of the fight: what they did far from the recorders does not show, so damage, healing and hits may be below the real ones.',
+    /^Visto em (\d+)% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real(; só drops e mortes com defensiva pronta contam como erro)?\.$/,
+    (m) =>
+      `Seen in ${m[1]}% of the fight: what they did far from the recorders does not show, so damage, healing and hits may be below the real ones${m[2] ? ONLY_IN_SIGHT : ''}.`,
   ],
   [
     /^Morreu aos (\d+:\d+) com (.+) (?:prontos?|disponíve(?:l|is))\.$/,

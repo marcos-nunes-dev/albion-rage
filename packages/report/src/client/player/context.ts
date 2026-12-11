@@ -26,10 +26,15 @@ export const PLAYER_CONTEXT_JS = String.raw`
   const alliesOf = (battle) => battle.players.filter((x) => x.friendly && battle.breakdowns && battle.breakdowns[x.name]);
 
   /** Fighting time a player needs for rates per minute and comparisons (breakdown.ts MIN_ACTIVE_S). */
-  const MIN_ACTIVE_S = data.minActiveS || 60;
+  const MIN_ACTIVE_S = data.minActiveS;
   /** An enemy engage that hits this many of ours needs healing and support; near the action: this close (breakdown.ts). */
-  const ENGAGE_NEEDS = data.engageNeedsHeal || 3;
-  const NEAR_S = data.nearS || 12;
+  const ENGAGE_NEEDS = data.engageNeedsHeal;
+  const NEAR_S = data.nearS;
+  /** The rules the page's texts state (analysis breakdown/notes.ts and spans.ts), interpolated, never written in. */
+  const PB_RULES = { killAssistS: data.killAssistS, killsMin: data.killsMin, dropOutputMin: data.dropOutputMin, setupMin: data.setupMin,
+    overhealHigh: data.overhealHigh, awayNoteS: data.awayNoteS, awayNoteShare: data.awayNoteShare, fightHits: data.fightHits, fightGapS: data.fightGapS };
+  /** A place in a ranking ("2º" / "#2"). */
+  const pbPlace = (place, of) => L('{p}º', { p: place }) + '<span>' + L(' de ') + of + '</span>';
   /** Seen in less of the fight than this, a player's numbers are partial: compared, never toned good or bad (presence.ts SEEN_PARTIAL). */
   const PB_PARTIAL = SEEN.partial;
 
@@ -56,8 +61,10 @@ export const PLAYER_CONTEXT_JS = String.raw`
       const where = Math.abs(gap) < 0.05 ? L('= na média da ') : gap > 0 ? L('▲ acima da ') : L('▼ abaixo da ');
       return '<span class="pb-cmp ' + tone + '"' + title + '>' + where + scopeWord + ' (' + fmt(avg) + ')</span>';
     };
-    // seen in little of the fight: the tiles are not toned either (what is missing is unknown)
-    const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone && !partial ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
+    // each tile's tone is the analysis' own (breakdown tones: a player seen in part of the fight has only what was
+    // judged in sight toned); a report from before every tone was written (no tones.rank) tones nothing for them
+    const legacyTones = !(b.tones && 'rank' in b.tones);
+    const tile = (value, label, sub, tone, vs, info) => '<div class="pb-tile' + (tone && !(legacyTones && partial) ? ' t-' + tone : '') + '"><span class="pb-tile-label">' + label + (info ? tip(info) : '') + '</span><b>' + value + '</b>'
       + (sub ? '<small>' + sub + '</small>' : '') + (vs || '') + '</div>';
     // under a minute of fighting (analysis breakdown.ts MIN_ACTIVE_S) a rate per minute says little: none
     const brief = b.activeS < MIN_ACTIVE_S;

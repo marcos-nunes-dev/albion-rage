@@ -127,8 +127,8 @@ export const REPORT: Record<string, string> = {
   '(sem guilda)': '(no guild)',
   '+{d} da própria cura': '+{d} from own healing',
   ', por {name} ({guild})': ', by {name} ({guild})',
-  '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes':
-    '- Active {t} · {damage} damage · {healing} healing · {taken} taken · {cc} s of CC · {casts} skills · {potions} potions · {deaths} deaths',
+  '- Na luta {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes':
+    '- In the fight {t} · {damage} damage · {healing} healing · {taken} taken · {cc} s of CC · {casts} skills · {potions} potions · {deaths} deaths',
   '- Defesas deles: {list}': '- Their defenses: {list}',
   '- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.':
     '- Drop by another group on our side (another guild, another caller): nobody is judged on it.',

@@ -698,7 +698,7 @@ function renderFight(
       const lines = [
         `#### ${inline(name)} — ${L(pb.role)}${pb.source === 'estimate' ? L(' (estimado)') : ''}`,
         L(
-          '- Ativo {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes',
+          '- Na luta {t} · {damage} de dano · {healing} de cura · {taken} recebido · {cc} s de CC · {casts} skills · {potions} poções · {deaths} mortes',
           {
             t: clock(pb.activeS),
             damage: k(t.damage),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type BreakdownPeers, finishBreakdowns, type PlayerBreakdown, type SlotBreakdown } from '../src'
+import { addPresence, type BreakdownPeers, finishBreakdowns, type PlayerBreakdown, presenceShare, type SlotBreakdown } from '../src'
 
 // a player's breakdown with only what the notes read; each test sets what it is about
 function bd(extra: Partial<PlayerBreakdown> = {}): PlayerBreakdown {
@@ -104,6 +104,30 @@ describe('a death', () => {
     expect(texts(all.me, 'info').some((x) => x.includes('só uma gravação do outro lado'))).toBe(true)
   })
 
+  // R-01: what one recorder of the player's own side alone saw is a fault only on their own session's page
+  it("is a fault on a battle's public report only when two accounts saw it", () => {
+    const fell = () => ({
+      me: bd({
+        dead: [[140, 300]],
+        deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8, ownSideOnly: true as const }],
+        lowHealth: [{ t: 100, pct: 20, ownSideOnly: true as const }],
+      }),
+      both: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }], lowHealth: [{ t: 100, pct: 20 }] }),
+    })
+    const session = fell()
+    finishBreakdowns(session, peers())
+    expect(texts(session.me, 'bad')).toHaveLength(1)
+    expect(texts(session.me, 'warn').some((x) => x.includes('poção pronta'))).toBe(true)
+    const pub = fell()
+    finishBreakdowns(pub, { ...peers(), ownSideCorroborates: false })
+    expect(texts(pub.me, 'bad')).toEqual([])
+    expect(texts(pub.me, 'warn').some((x) => x.includes('poção pronta'))).toBe(false)
+    expect(texts(pub.me, 'info').some((x) => x.includes('só uma conta gravou a queda'))).toBe(true)
+    // seen by two accounts: a fault everywhere
+    expect(texts(pub.both, 'bad')).toHaveLength(1)
+    expect(texts(pub.both, 'warn').some((x) => x.includes('poção pronta'))).toBe(true)
+  })
+
   it('among the first of ours, early in the fight, is a positioning question', () => {
     const all = {
       first: bd({ dead: [[20, 300]], deaths: [{ t: 20, ready: [] }] }),
@@ -114,6 +138,41 @@ describe('a death', () => {
     expect(all.first.earlyDeath).toEqual({ at: 20, order: 1 })
     expect(texts(all.first, 'warn').some((x) => x.includes('primeiro dos nossos'))).toBe(true)
     expect(all.late.earlyDeath).toBeNull()
+  })
+})
+
+// Marcos, 2026-12-10: seen in 40–70% of the fight, only what is judged inside the time seen stays a fault
+describe('a player seen in part of the fight', () => {
+  it('keeps the graded drops and a death with a defensive ready as faults; the rest is said, not held against them', () => {
+    const half = (extra: Partial<PlayerBreakdown>) =>
+      bd({
+        role: 'Cura',
+        seenShare: 0.55,
+        healedEngages: { of: 6, healed: 1, average: 900 },
+        away: [[200, 260]],
+        drops: { graded: 4, good: 1, late: 3, early: 0, notUsed: 0, missed: 0, excused: 0 },
+        dead: [[140, 300]],
+        deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }],
+        ...extra,
+      })
+    const all = { Half1: half({}), Whole1: half({ seenShare: 0.95 }), other: bd() }
+    finishBreakdowns(all, peers())
+    const h = all.Half1
+    // judged in sight: still faults
+    expect(texts(h, 'warn').some((x) => x.startsWith('Drops: certo em 1 de 4'))).toBe(true)
+    expect(texts(h, 'bad').some((x) => x.includes('caiu de 70% de vida em 8 s'))).toBe(true)
+    expect(h.tones?.drops).toBe('warn')
+    // leaning on the time unseen: information
+    expect(texts(h, 'info').some((x) => x.startsWith('Engages inimigos que pegaram'))).toBe(true)
+    expect(texts(h, 'info').some((x) => x.includes('longe da ação'))).toBe(true)
+    expect(texts(h, 'warn').filter((x) => !x.startsWith('Drops:'))).toEqual([])
+    expect(h.tones?.away ?? null).toBeNull()
+    expect(h.notes[0]?.text).toBe(
+      'Visto em 55% da luta: o que fez longe de quem gravava não aparece, então dano, cura e acertos podem estar abaixo do real; só drops e mortes com defensiva pronta contam como erro.',
+    )
+    // the same player seen well: all of it is a fault
+    expect(texts(all.Whole1, 'warn').some((x) => x.startsWith('Engages inimigos que pegaram'))).toBe(true)
+    expect(all.Whole1.tones?.away).toBe('warn')
   })
 })
 
@@ -147,7 +206,7 @@ describe('what a caller asks', () => {
       'Chegou aos 1:50: visto só a partir dali (28% da luta), então os números dele são parciais e nada aqui conta como erro.',
     )
     expect(all.partly.notes[0]?.text).toBe(
-      'Chegou aos 1:05: visto só a partir dali (60% da luta), então dano, cura e acertos contam só dali em diante.',
+      'Chegou aos 1:05: visto só a partir dali (60% da luta), então dano, cura e acertos contam só dali em diante; só drops e mortes com defensiva pronta contam como erro.',
     )
     expect(all.far.notes[0]?.text).toContain('(longe de quem gravava)')
     expect(texts(all.barely).some((x) => x.includes('longe de quem gravava'))).toBe(false)
@@ -209,7 +268,7 @@ describe("a healer's overheal", () => {
     finishBreakdowns(all, peers({ calm: 'Sagrado', fell: 'Sagrado', a: 'Sagrado', b: 'Sagrado', alone: 'Selvagem' }))
     expect(texts(all.calm, 'warn')).toEqual([])
     expect(texts(all.calm, 'info').some((x) => x.includes('75% da cura foi overheal, sem aliado morrendo'))).toBe(true)
-    expect(all.calm.tones?.overheal).toBeUndefined()
+    expect(all.calm.tones?.overheal).toBeNull()
     expect(texts(all.fell, 'warn').some((x) => x.includes('2 aliados morreram'))).toBe(true)
     expect(all.fell.tones?.overheal).toBe('warn')
     // nobody else with the weapon: context, whatever happened around
@@ -266,5 +325,61 @@ describe("the guild's average", () => {
     finishBreakdowns(all, peers())
     expect(all.a.average?.players).toBe(2)
     expect(all.a.average?.damagePerMin).toBe(6000)
+  })
+})
+
+// the page's tiles read these tones and nothing else (no cut of their own in the page's script)
+describe("the page's tones", () => {
+  it('are written for every judged number, the stop only for the front line', () => {
+    const all = {
+      healer: bd({ role: 'Cura', healedEngages: { of: 5, healed: 4, average: 100 } }),
+      support: bd({ role: 'Suporte', supportedEngages: { of: 4, helped: 1, allies: 2 }, stops: { did: 1, could: 2 } }),
+      dps: bd({ stops: { did: 0, could: 3 } }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.healer.tones?.healedEngages).toBe('good')
+    expect(all.support.tones?.supportedEngages).toBe('warn')
+    expect(all.support.tones?.stops).toBe('warn')
+    // a damage dealer's stops are shown, never judged
+    expect(all.dps.tones?.stops).toBeNull()
+    // every key there, null when not judged: the page tells a report from before them by `rank`
+    expect(all.dps.tones && 'rank' in all.dps.tones).toBe(true)
+  })
+
+  it('reads presence against our median in a big fight, against fixed bars otherwise', () => {
+    const all = {
+      low: bd({ presence: { share: 0.2, median: 0.5 } }),
+      high: bd({ presence: { share: 0.8, median: 0.5 } }),
+      small: bd({ presence: { share: 0.3, median: null } }),
+      fine: bd({ presence: { share: 0.62, median: null } }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.low.tones?.presence).toBe('warn')
+    expect(all.high.tones?.presence).toBe('good')
+    expect(all.small.tones?.presence).toBe('warn')
+    expect(all.fine.tones?.presence).toBe('good')
+  })
+})
+
+describe('presence', () => {
+  // 5 s slices; the fight 0–40 s; seen in slices 0..7, hit in 0..3, dead from 20 s on (slices 4..7 do not count)
+  const series = {
+    sliceSeconds: 5,
+    seen: { A: [0, 1, 2, 3, 4, 5, 6, 7], B: [0, 1, 2, 3] },
+    players: { A: [0, 1, 2, 3].map((s) => [s, 100]), B: [[0, 100]] },
+  }
+  it('is the share of the slices seen alive in which the player hit an enemy', () => {
+    expect(presenceShare(series, [[0, 40]], 'A', { dead: [[20, 40]], unseen: [] })).toBe(1)
+    expect(presenceShare(series, [[0, 40]], 'A', { dead: [], unseen: [] })).toBe(0.5)
+    expect(presenceShare(series, [[0, 40]], 'B', undefined)).toBe(0.25)
+  })
+  it('is written on the breakdowns, with no median in a small fight', () => {
+    const all = { A: bd({ dead: [[20, 40]] }), B: bd() }
+    addPresence(all, { series, fight: [[0, 40]], style: { players: {} } as never }, ['A', 'B'])
+    expect(all.A.presence).toEqual({ share: 1, median: null })
+    expect(all.B.presence).toEqual({ share: 0.25, median: null })
+    // no brawl reading: nothing
+    addPresence(all, { series, fight: [[0, 40]], style: null }, ['A', 'B'])
+    expect(all.A.presence).toBeUndefined()
   })
 })

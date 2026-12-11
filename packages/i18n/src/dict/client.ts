@@ -277,16 +277,16 @@ export const CLIENT: Record<string, string> = {
     'Rank among allies in the same role, by pace per minute of actual fighting. Only those who fought {s} s or more count, to compare similar times.',
   'Dano por drop': 'Damage per drop',
   ' inimigos/drop': ' enemies/drop',
-  'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.':
-    'Average damage of their drop skill in the drops where they used it. Shown from 2 drops.',
+  'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.':
+    'Average damage of their drop skill in the drops where they used it. Shown from {n} drops.',
   'Inimigos por drop': 'Enemies per drop',
   'pegos pela skill de drop': 'caught by the drop skill',
-  'Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de 2 drops.':
-    'Average enemies caught by their drop skill in the drops where they used it. Shown from 2 drops.',
+  'Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.':
+    'Average enemies caught by their drop skill in the drops where they used it. Shown from {n} drops.',
   'Abates com participação': 'Kill participation',
-  'acertou a vítima nos 10 s antes': 'hit the victim in the 10 s before',
-  'Dos inimigos que morreram enquanto ele estava na luta, em quantos ele deu dano nos 10 s antes da morte. Não precisa ser o golpe final. Mostrado a partir de 3 abates.':
-    'Of the enemies who died while they were in the fight, how many they damaged in the 10 s before the death. It need not be the final blow. Shown from 3 kills.',
+  'acertou a vítima nos {s} s antes ou deu o golpe final': 'hit the victim in the {s} s before or dealt the killing blow',
+  'Dos abates nossos enquanto ele estava na luta (vivo e à vista), em quantos ele participou: deu dano na vítima nos {s} s antes da morte, deu o golpe final ou matou. Mostrado a partir de {n} abates.':
+    'Of our kills while they were in the fight (alive and in view), how many they took part in: damaged the victim in the {s} s before the death, dealt the killing blow or killed. Shown from {n} kills.',
   'Engages parados': 'Engages stopped',
   ' com CC pronto sem usar': ' with CC ready and unused',
   'com CC': 'with CC',
@@ -297,8 +297,8 @@ export const CLIENT: Record<string, string> = {
   'Posição entre os tanques pelo dano recebido por minuto de luta efetiva: quem segura a frente apanha mais. Só entra quem lutou {s} s ou mais.':
     'Rank among tanks by damage taken per minute of actual fighting: whoever holds the front takes more. Only those who fought {s} s or more count.',
   'Drops preparados': 'Drops set up',
-  'Drops em que ele pôs CC ou tirou buffs dos inimigos de 3 s antes até 2 s depois do drop, com skills que não são a de drop. Mostrado a partir de 2.':
-    'Drops in which they put CC on the enemies or stripped their buffs from 3 s before to 2 s after the drop, with skills other than the drop skill. Shown from 2.',
+  'Drops em que ele pôs CC ou tirou buffs dos inimigos em volta, logo antes ou logo depois do drop, com skills que não são a de drop. Mostrado a partir de {n}.':
+    'Drops in which they put CC on the enemies around or stripped their buffs, right before or right after the drop, with skills other than the drop skill. Shown from {n}.',
   'Engages com suporte': 'Engages supported',
   'que pegaram {n}+ aliados': 'that caught {n}+ allies',
   'Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.':
@@ -312,8 +312,8 @@ export const CLIENT: Record<string, string> = {
     'Seconds of control they applied to enemies in the battle, by the skills’ nominal duration (before resistance and cleanses).',
   Presença: 'Presence',
   'dos trechos de luta batendo em alguém': 'of fighting stretches hitting someone',
-  'Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.':
-    'Of the 5 s fighting stretches in which they were alive and in view, in how many they damaged some enemy. In a brawl, DPS must be hitting almost all the time.',
+  'Dos trechos de {s} s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.':
+    'Of the {s} s fighting stretches in which they were alive and in view, in how many they damaged some enemy. In a brawl, DPS must be hitting almost all the time.',
   'Dano em pano': 'Damage on cloth',
   alvo: 'target',
   alvos: 'targets',
@@ -322,14 +322,14 @@ export const CLIENT: Record<string, string> = {
   'Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.':
     'Damage on enemy players in the battle; per minute, divided only by the time they were in the fight.',
   'Cura efetiva': 'Effective healing',
-  'Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de 70%, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
-    'Only the missing health, in the battle. Overheal: healing that landed on someone already at full health (yellow past 70%, above those with the same weapon, with allies dying while it spilled over).',
+  'Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de {p}, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
+    'Only the missing health, in the battle. Overheal: healing that landed on someone already at full health (yellow past {p}, above those with the same weapon, with allies dying while it spilled over).',
   'Engages com cura': 'Engages healed',
   'Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.':
     'Enemy engages that hit {n} or more allies while they were in the fight, and in how many they healed some ally who was hit right after.',
   'Na luta': 'In the fight',
-  'Só o tempo de luta efetiva: segundos com 3+ acertos entre os dois lados (pausas de até 6 s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação ({near} s). Todos os números desta janela usam só esse tempo.':
-    'Only actual fighting time: seconds with 3+ hits between the two sides (pauses of up to 6 s still count), while they were alive, in a recorder’s view and near their own action ({near} s). Every number in this window uses only that time.',
+  'Só o tempo de luta efetiva: segundos com {hits}+ acertos entre os dois lados (pausas de até {gap} s seguem valendo), enquanto ele estava vivo, à vista de um gravador e perto da própria ação ({near} s). Todos os números desta janela usam só esse tempo.':
+    'Only actual fighting time: seconds with {hits}+ hits between the two sides (pauses of up to {gap} s still count), while they were alive, in a recorder’s view and near their own action ({near} s). Every number in this window uses only that time.',
   'Dano recebido do outro lado por minuto de luta efetiva (mobs não contam; o reflexo das armaduras deles conta).':
     "Damage taken from the other side per minute of actual fighting (mobs not counted; their armors' reflect counts).",
   'Poções bebidas na luta.': 'Potions drunk in the fight.',
@@ -337,8 +337,10 @@ export const CLIENT: Record<string, string> = {
   'sob CC': 'under CC',
   'Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.':
     'Time under enemy control (stun, silence, root…) during the fight. That time does not count as an idle skill.',
-  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de 20 s e 15% do tempo na luta.':
-    'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from 20 s and 15% of the time in the fight.',
+  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
+    'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
+  '{p}º': '#{p}',
+  'números parciais': 'partial numbers',
   'Comparado com a média ': 'Compared with the average ',
   'da guild ': 'of the guild ',
   'dos ': 'of the ',
@@ -793,8 +795,8 @@ export const CLIENT: Record<string, string> = {
   'Visão geral: nós contra eles': 'Overview: us against them',
   '<b>Quem estava na luta</b>, por aliança e guilda, com um filtro para comparar só contra uma delas. Depois os dois lados lado a lado: abates, dano, cura, CC, poções e os purges e cleanses <b>efetivos</b> (só os que tiraram algo), com quem fez cada um. A barra de cada linha mostra quem ficou com a maior parte.':
     '<b>Who was in the fight</b>, by alliance and guild, with a filter to compare against just one of them. Then both sides side by side: kills, damage, healing, CC, potions and the <b>effective</b> purges and cleanses (only the ones that took something off), with who made each. Each row bar shows who had the bigger share.',
-  '<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto em combate. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
-    '<b>Role × role</b>: each of our roles against the same one of theirs (tanks, supports, healers, DPS), per minute in combat. Everything here is what the recorders saw: the more people recording, the more complete.',
+  '<b>Função × função</b>: cada função nossa contra a mesma deles (tanques, suportes, curadores, DPS), por minuto na luta. Tudo aqui é o que os gravadores viram: quanto mais gente gravando, mais completo.':
+    '<b>Role × role</b>: each of our roles against the same one of theirs (tanks, supports, healers, DPS), per minute in the fight. Everything here is what the recorders saw: the more people recording, the more complete.',
   'Brawl: a briga sem contagem': 'Brawl: the fight without a count',
   '<b>Dano × cura deles</b>: o nosso dano dividido pela cura deles. Acima de 1×, o dano venceu; abaixo, a cura deles apagou o nosso dano.':
     '<b>Damage × their healing</b>: our damage divided by their healing. Above 1×, the damage won; below, their healing erased our damage.',
@@ -839,15 +841,15 @@ export const CLIENT: Record<string, string> = {
   'Sim, me mostre': 'Yes, show me',
   // role against role (overview)
   'Função × função': 'Role × role',
-  'Cada função nossa contra a mesma função deles, pela arma: por minuto em combate (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
-    "Each of our roles against the same role on their side, by weapon: per minute in combat (alive, in view and near their own action: the player's page \"In the fight\"), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
+  'Cada função nossa contra a mesma função deles, pela arma: por minuto na luta (vivo, à vista e perto da própria ação: o mesmo "Na luta" da página do jogador), igual para os dois lados, porque o lado de quem grava é visto a luta toda e o outro quase só lutando. A média da função soma os jogadores: quem passou pela luta sem trocar nada com o outro lado, ou com a arma não vista, fica de fora. Com um trecho escolhido no gráfico, só o trecho.':
+    "Each of our roles against the same role on their side, by weapon: per minute in the fight (alive, in view and near their own action: the player's page \"In the fight\"), the same for both sides, because the recorders' side is seen the whole fight and the other mostly while fighting. A role's average pools its players: who passed by without exchanging anything with the other side, or whose weapon was not seen, is left out. With a stretch picked on the chart, only the stretch.",
   'Parte da cura que caiu em quem já estava cheio. Normal ficar alto numa luta grande com cura em área: é contexto, não placar.':
     'Share of the healing that landed on players already full. Normally high in a big fight with area heals: context, not a score.',
   'Mortes por curador': 'Deaths per healer',
   'Média de mortes por jogador da função.': 'Average deaths per player of the role.',
   'Mortes por tanque': 'Deaths per tank',
-  'Dano por min em combate': 'Damage per min in combat',
-  'Dano em jogadores do outro lado por minuto em combate.': "Damage to the other side's players per minute in combat.",
+  'Dano por min na luta': 'Damage per min in the fight',
+  'Dano em jogadores do outro lado por minuto na luta.': "Damage to the other side's players per minute in the fight.",
   'Mortes por suporte': 'Deaths per support',
   'Mortes por DPS': 'Deaths per DPS',
   Curadores: 'Healers',
@@ -888,32 +890,32 @@ export const CLIENT: Record<string, string> = {
   'A cura dos curadores dividida pelo dano que o próprio lado tomou do outro lado, no mesmo período. Um curador só cura o que o time toma: um lado que tomou pouco dano cura pouco. Esta é a medida justa entre os lados: quanto do dano recebido eles devolveram.':
     "The healers' healing divided by the damage their own side took from the other side, in the same stretch. A healer only heals what the team takes: a side that took little damage heals little. This is the fair measure between sides: how much of the damage taken they gave back.",
   'Dano que o lado tomou por min': 'Damage the side took per min',
-  'O dano que o lado tomou do outro lado, por jogador e por minuto em combate: o trabalho que os curadores tiveram.':
-    'The damage the side took from the other side, per player and per minute in combat: the work the healers had.',
+  'O dano que o lado tomou do outro lado, por jogador e por minuto na luta: o trabalho que os curadores tiveram.':
+    'The damage the side took from the other side, per player and per minute in the fight: the work the healers had.',
   'Carga por tanque': 'Load per tank',
   'Participação nos abates': 'Share of the kills',
   'Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.':
     "The DPS' kills divided by the other side's deaths: how much of the side's kills were theirs. Per player, it would fall the more DPS the team had.",
   'vantagem: {side} (+{p} pts)': 'edge: {side} (+{p} pts)',
   'Dano nos curadores por min': 'Damage on the healers per min',
-  'Dano que cada curador tomou do outro lado por minuto em combate. Alto: o inimigo mergulhou neles e a frente não protegeu.':
-    'Damage each healer took from the other side per minute in combat. High: the enemy dived them and the front did not protect them.',
+  'Dano que cada curador tomou do outro lado por minuto na luta. Alto: o inimigo mergulhou neles e a frente não protegeu.':
+    'Damage each healer took from the other side per minute in the fight. High: the enemy dived them and the front did not protect them.',
   'Controle por tanque': 'Control per tank',
-  'Quanto do tempo de combate do inimigo cada tanque manteve sob CC (os segundos de CC divididos pelo tempo em combate do outro lado). Não cresce com o tamanho da zerg inimiga, como o CC por minuto. Numa luta com contagem é o trabalho do tanque: abrir o engage prendendo.':
-    "How much of the enemy's time in combat each tank kept under CC (the CC seconds divided by the other side's time in combat). It does not grow with the size of the enemy zerg, as CC per minute does. In a fight on a count it is the tank's job: opening the engage by locking enemies down.",
+  'Quanto do tempo na luta do inimigo cada tanque manteve sob CC (os segundos de CC divididos pelo tempo na luta do outro lado). Não cresce com o tamanho da zerg inimiga, como o CC por minuto. Numa luta com contagem é o trabalho do tanque: abrir o engage prendendo.':
+    "How much of the enemy's time in the fight each tank kept under CC (the CC seconds divided by the other side's time in the fight). It does not grow with the size of the enemy zerg, as CC per minute does. In a fight on a count it is the tank's job: opening the engage by locking enemies down.",
   'Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Num brawl é o trabalho do tanque. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.':
     "How much of the other side's damage each tank took compared with an average player of their own side: 2× = twice as much. A front that holds: the damage lands on the tanks, not on the backline. In a brawl it is the tank's job. It does not depend on the size of the zergs, how many tanks each side brought or how hard the enemy hits.",
   'Controle por suporte': 'Control per support',
-  'Quanto do tempo de combate do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.':
-    "How much of the enemy's time in combat each support kept under CC. Shield, cleanse and purge supports (Arcane, Oathkeepers) control little: their help shows in the Defenses and in the purge and cleanse lines.",
+  'Quanto do tempo na luta do inimigo cada suporte manteve sob CC. Suportes de escudo, limpeza e purge (Arcano, Juramentados) controlam pouco: a ajuda deles aparece nas Defesas e nas linhas de purge e limpeza.':
+    "How much of the enemy's time in the fight each support kept under CC. Shield, cleanse and purge supports (Arcane, Oathkeepers) control little: their help shows in the Defenses and in the purge and cleanse lines.",
   'Debuffs por min': 'Debuffs per min',
-  'Reduções de resistência aplicadas no outro lado por minuto em combate (o trabalho das curses e dos debuffers).':
-    'Resistance reductions put on the other side per minute in combat (the work of curses and debuffers).',
+  'Reduções de resistência aplicadas no outro lado por minuto na luta (o trabalho das curses e dos debuffers).':
+    'Resistance reductions put on the other side per minute in the fight (the work of curses and debuffers).',
   'Purges do lado': "Side's purges",
   'Limpezas do lado': "Side's cleanses",
   '{side} na frente em:': '{side} ahead in:',
   'Parelho:': 'Even:',
-  'tempo em combate': 'time in combat',
+  'tempo na luta': 'time in the fight',
   'média {v}': 'average {v}',
   'Ver os jogadores nesta métrica': 'See the players on this line',
   'Todos da função, quem mais morreu primeiro.': 'Everyone in the role, who died the most first.',
@@ -921,8 +923,8 @@ export const CLIENT: Record<string, string> = {
   'Todos da função, do maior para o menor.': 'Everyone in the role, highest first.',
   'Todos da função, do melhor para o pior. Verde: os 3 melhores. Amarelo: menos de 70% da média por jogador do próprio lado.':
     "Everyone in the role, best first. Green: the best 3. Yellow: under 70% of their own side's average per player.",
-  'Em cinza, no fim: menos de {s} s em combate (a taxa diz pouco).': 'Greyed, at the end: under {s} s in combat (the rate says little).',
-  'em combate': 'in combat',
+  'Em cinza, no fim: menos de {s} s na luta (a taxa diz pouco).': 'Greyed, at the end: under {s} s in the fight (the rate says little).',
+  'na luta': 'in the fight',
   'morreu 1 vez no trecho': 'died once in the stretch',
   'morreu {n} vezes no trecho': 'died {n} times in the stretch',
   'sem dados para comparar': 'no data to compare',

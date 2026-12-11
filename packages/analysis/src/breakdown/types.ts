@@ -5,6 +5,8 @@ import type { PlayerRole } from '../weapon-roles'
 
 /** An enemy engage that hits at least this many of ours needs healing. */
 export const ENGAGE_NEEDS_HEAL = 3
+/** A kill counts for a player who hit the victim this shortly before it fell (or dealt the killing blow). */
+export const KILL_ASSIST_S = 10
 
 export interface SlotBreakdown {
   /** Q W E R D F 1 2, or C for the cape's passive. */
@@ -97,6 +99,9 @@ export interface PlayerBreakdown {
   unseen: Span[]
   /** The part of the fight (alive) in which a recorder saw the player: 1 for a recorder. */
   seenShare: number
+  /** Its time (presence.ts seenTime): alive in the fight, and of it seen, in seconds. Absent in older reports. */
+  aliveS?: number
+  seenS?: number
   /**
    * When a recorder first saw the player in the fight (seconds), only when all of their unseen time was
    * before it: they came late (or out of every recorder's sight until then), not far from the recorders
@@ -170,7 +175,8 @@ export interface PlayerBreakdown {
   /** Supports: enemy engages that caught several allies, in how many the player helped them (shield, cleanse, buff, heal). */
   supportedEngages: { of: number; helped: number; allies: number } | null
   /**
-   * Enemy deaths while this player fought, and in how many they had hit the victim in the last 10 s; `peer`:
+   * Our side's kills while this player fought (alive and seen), and in how many they took part: hit the victim
+   * in the KILL_ASSIST_S before (or the killing blow just after the death event), or killed it; `peer`:
    * the median share of the same role, when 10+ of them fought (a big fight: a fixed bar does not scale).
    */
   kills: { took: number; of: number; peer?: number }
@@ -192,11 +198,20 @@ export interface PlayerBreakdown {
    * before (nothing could be pressed), and how fast they fell: seconds from the last time at 70%+ health (a burst
    * of a second or two leaves no time to react). Absent fields: older reports.
    */
-  deaths: { t: number; ready: string[]; controlled?: boolean; fallS?: number | null; uncorroborated?: true }[]
+  deaths: {
+    t: number
+    ready: string[]
+    controlled?: boolean
+    fallS?: number | null
+    /** Told only by one recording of the other side: a fact, never a fault. */
+    uncorroborated?: true
+    /** Told only by one recorder of the player's own side: a fault only on the page of one's own session. */
+    ownSideOnly?: true
+  }[]
   /** Among the first of ours to die, early in the fight (finishBreakdowns): its order and when. */
   earlyDeath?: { at: number; order: number } | null
   /** Below 30% health with the potion ready and no potion right after. */
-  lowHealth: { t: number; pct: number }[]
+  lowHealth: { t: number; pct: number; ownSideOnly?: true }[]
   /**
    * Healers: allies of ours who died while this player's heals were landing on full health (overheal in
    * the OVERHEAL_FALL_MS before). Absent in older reports.
@@ -208,7 +223,25 @@ export interface PlayerBreakdown {
    * The tone of each judged number, the one the notes give (finishBreakdowns): the player's page tones its
    * tiles with it, so a number never reads good on the tile and bad in the notes. Absent in older reports.
    */
-  tones?: { drops?: Tone; overheal?: Tone; kills?: Tone; away?: Tone }
+  tones?: {
+    drops?: Tone
+    overheal?: Tone
+    kills?: Tone
+    away?: Tone
+    /** Older reports (before 2026-12-10.110) have only the four above: the page then tones nothing else. */
+    rank?: Tone
+    output?: Tone
+    healedEngages?: Tone
+    supportedEngages?: Tone
+    stops?: Tone
+    presence?: Tone
+  }
+  /**
+   * "Presença" (breakdown/presence-share.ts): the share of the fight's slices the player was seen in (alive) in
+   * which they hit an enemy player, and our damage dealers' median in a big fight (null: none to read against).
+   * Absent without a brawl reading and in older reports.
+   */
+  presence?: { share: number; median: number | null }
   /** Drops and enemy engages while the player was alive and in sight, and how many had no action of theirs. */
   quietPhases: { quiet: number; of: number }
   /** Output per minute ranked among the same role in this fight (damage, healing or CC). */
@@ -228,4 +261,10 @@ export interface BreakdownPeers {
   /** The weapon's name as the notes say it ("Bastão Sagrado"), without its tier. */
   weaponLabel: (name: string) => string | null
   spellLabel: (spell: string) => string
+  /**
+   * What one recorder of the player's own side alone saw is a fault (presence.ts corroboration 'ownSide'): only
+   * on the page of one's own session. A battle's public report and several fights read together: false.
+   * Absent: true (a local reading).
+   */
+  ownSideCorroborates?: boolean
 }
