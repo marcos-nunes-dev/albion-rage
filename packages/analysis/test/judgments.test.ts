@@ -571,11 +571,12 @@ describe("the Great Arcane's Time Freeze", () => {
     expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toMatch(/^caiu no fim do .+ de Player13/)
   })
 
+  // 500 in all was a couple of auto attacks: now 500 a frozen head, 1500 at least (2026-12-10)
   it('a defense when the frozen were hitting us: not part of the drop', () => {
     const hurt = (t: number) =>
       ({
         t,
-        change: -300,
+        change: -800,
         spellInfo: gd.spell(4),
         causerEntity: { kind: 'player', player: enemy },
         targetEntity: { kind: 'player', player: tank },
@@ -585,6 +586,90 @@ describe("the Great Arcane's Time Freeze", () => {
       hits: [hurt(DROP - 1500), hurt(DROP - 1000)],
     })
     expect(statusOf(judge(w, opening()), 'Player13')).toBeUndefined()
+  })
+
+  it('a couple of hits from the frozen is no engage of theirs: still judged in the drop', () => {
+    const poke = (t: number) =>
+      ({
+        t,
+        change: -300,
+        spellInfo: gd.spell(4),
+        causerEntity: { kind: 'player', player: enemy },
+        targetEntity: { kind: 'player', player: tank },
+      }) as unknown as World['hits'][number]
+    const w = world([tank, pierce, freezer], {
+      casts: [hitOn(7), onFrozen(pierce, DROP + 1200, 2)],
+      hits: [poke(DROP - 1500), poke(DROP - 1000)],
+    })
+    expect(statusOf(judge(w, opening()), 'Player13')).toBe('missed')
+  })
+
+  // 2026-12-10: the freeze's CastHit landed on 6; 3 of them got no freeze effect and kept taking our damage, yet our
+  // skills on them read "landed on the frozen"; and a hit with damage on a frozen one is no waste either
+  it('frozen is who got its effect; a waste is a hit that did nothing on them, never one that did damage', () => {
+    const resisted = player('Foe3', false, null)
+    const gain = (target: Player, t: number) => ({ t, target, spell: gd.spell(20) })
+    const dmg = (p: Player, target: Player, t: number, change: number) =>
+      ({
+        t,
+        change,
+        spellInfo: gd.spell(2),
+        causerEntity: { kind: 'player', player: p },
+        targetEntity: { kind: 'player', player: target },
+      }) as unknown as World['hits'][number]
+    const casts = [hitOn(7), { ...hitCast(freezer, resisted, DROP + 400, 20), targetObject: 9 } as Cast]
+    // on the one who resisted (no effect), even the CastHit: no waste
+    const onResisted = world([tank, pierce, freezer, resisted], {
+      casts: [...casts, hitCast(pierce, resisted, DROP + 1200, 2)],
+      hits: [dmg(pierce, resisted, DROP + 1200, -400)],
+      gains: [gain(enemy, DROP + 400)],
+    })
+    expect(statusOf(judge(onResisted, opening()), 'Player13')).toBeUndefined()
+    // on the frozen one with damage (not invulnerable then): no waste
+    const hurtFrozen = world([tank, pierce, freezer, resisted], {
+      hits: [dmg(pierce, enemy, DROP + 1200, -400)],
+      casts,
+      gains: [gain(enemy, DROP + 400)],
+    })
+    expect(statusOf(judge(hurtFrozen, opening()), 'Player13')).toBeUndefined()
+    // on the frozen one for nothing (change 0): wasted
+    const zero = world([tank, pierce, freezer, resisted], {
+      hits: [dmg(pierce, enemy, DROP + 1200, 0)],
+      casts,
+      gains: [gain(enemy, DROP + 400)],
+    })
+    const a = judge(zero, opening())
+    expect(statusOf(a, 'Player13')).toBe('missed')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.targets).toBe(1)
+  })
+
+  // a cast is worth one engage: a freeze in the window of their engage is its defense, judged there
+  it('cast in the window of their engage: its defense, never judged again in our drop', () => {
+    const { defense } = parseComp({
+      attack: { anchorRole: 'cc', roles: [] },
+      defense: {
+        roles: [{ id: 'tf', label: 'TF', match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'] }, windowMs: [-2500, 1500] }],
+      },
+    })
+    const arcane: Player = { ...freezer, defenseRoles: defense.roles }
+    const actions = opening()
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const theirs = { side: 'theirs', start: DROP + 1000, end: DROP + 6000, actions: [] } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [
+        { kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 },
+        { kind: 'defense', start: DROP + 1000, end: DROP + 6000, ours: null, theirs, call: null, wave: 1 },
+      ],
+    } as unknown as Engagement
+    const cast = { ...spellCast(arcane, DROP + 200, 20), casterEntity: { kind: 'player', player: arcane } } as Cast
+    const w = world([tank, pierce, arcane], {
+      casts: [hitOn(7), onFrozen(pierce, DROP + 1200, 2)],
+      spellsByPlayer: new Map([['Player13', [cast]]]),
+    })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp)
+    expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')).toBeUndefined()
   })
 
   it('on enemies the drop never touched (their divers): not judged in our drop', () => {

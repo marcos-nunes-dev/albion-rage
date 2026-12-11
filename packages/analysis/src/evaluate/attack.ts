@@ -25,7 +25,7 @@ import {
   type World,
 } from '../world'
 import { fmtMs, whyAbsent } from './common'
-import { defensiveFreeze, freezeUse } from './freeze'
+import { defensiveFreeze, FREEZES_ENEMIES, freezeUse } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
 import {
   type AttackEvaluation,
@@ -56,6 +56,8 @@ export function evaluateAttack(
   gd: GameData,
   compIn: Comp,
   theirNext: Burst | null = null,
+  /** When each of their engages of the fight opened: a freeze in one's window is its defense, not our drop's. */
+  enemyStarts: readonly number[] = [],
 ): AttackEvaluation {
   const cut = theirNext != null && theirNext.start >= whole.start + DROP_OWN_MS && theirNext.start < whole.end ? theirNext.start : null
   const landedBy = (x: MajorAction) => x.effectT ?? x.castT
@@ -137,7 +139,12 @@ export function evaluateAttack(
     // on them while frozen; the set-up of the drop when they landed as they thawed; a defense when the frozen
     // were hitting us (no part of the drop, nothing said here)
     const froze = freezeUse(world, gd, p, burst.start - EARLY_CAST_MS, burst.end, dropSkill)
-    if (froze && !defensiveFreeze(froze) && (froze.wasted.size || froze.setUp.size)) {
+    if (
+      froze &&
+      !defensiveFreeze(froze) &&
+      !inEngageWindow(p, froze.t, enemyStarts, world, gd) &&
+      (froze.wasted.size || froze.setUp.size)
+    ) {
       const n = froze.frozen.size
       const label = gd.spellLabel(froze.spell)
       const wasted = froze.wasted.size > 0
@@ -451,6 +458,19 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
     if (cc) return { ...cc, t: h.t }
   }
   return null
+}
+
+/**
+ * A freeze cast (the last one before it landed at `t`) inside the window its defensive role gives on one of their
+ * engages: that engage's defense, judged there (a cast is worth one engage), never again in our drop.
+ */
+function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], world: World, gd: GameData): boolean {
+  const freezes = (name: string) => FREEZES_ENEMIES.some((f) => inFamily(name, f))
+  const cast = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.t <= t && c.spellInfo != null && freezes(c.spellInfo.name)).at(-1)
+  const role = p.defenseRoles.find((r) => dropSpells(p, r, gd).prefixes.some(freezes))
+  if (!cast || !role) return false
+  const [from, to] = role.windowMs
+  return enemyStarts.some((s) => cast.t >= s + from && cast.t <= s + to)
 }
 
 /** The row of whoever froze the enemies of our drop (no comp role asks for it); labeled by the skill itself. */

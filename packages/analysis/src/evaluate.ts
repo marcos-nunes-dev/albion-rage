@@ -71,8 +71,8 @@ export function evaluateEngagement(
     phase,
     attack: phase.ours
       ? phase.call || ofGroup(phase.ours)
-        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours))
-        : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours)), otherGroup: true }
+        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours), enemyStarts)
+        : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts), otherGroup: true }
       : null,
     defense: phase.theirs
       ? evaluateDefense(phase.theirs, present, onCall, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
