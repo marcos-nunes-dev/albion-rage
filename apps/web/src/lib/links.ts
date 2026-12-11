@@ -26,10 +26,25 @@ export function versusOf(
   guilds: readonly { name: string }[] | null | undefined,
   sideNames?: { ours?: readonly string[]; theirs?: readonly string[] } | null,
 ): string | null {
-  const sides = [sideNames?.ours?.[0], sideNames?.theirs?.[0]].filter((x): x is string => !!x)
-  if (sides.length) return sides.join(' × ')
-  const names = (guilds ?? []).slice(0, 2).map((g) => g.name)
+  const { names } = versusSides(guilds, sideNames)
   return names.length ? names.join(' × ') : null
+}
+
+/**
+ * The two names versusOf joins, apart (the battle page's heading draws each in its colour), and how many more
+ * the sides have beyond them (the other alliances of each side; on a line from before it, the other guilds).
+ */
+export function versusSides(
+  guilds: readonly { name: string }[] | null | undefined,
+  sideNames?: { ours?: readonly string[]; theirs?: readonly string[] } | null,
+): { names: string[]; more: number } {
+  const sides = [sideNames?.ours?.[0], sideNames?.theirs?.[0]].filter((x): x is string => !!x)
+  if (sides.length) {
+    const all = (sideNames?.ours?.length ?? 0) + (sideNames?.theirs?.length ?? 0)
+    return { names: sides, more: Math.max(0, all - sides.length) }
+  }
+  const list = guilds ?? []
+  return { names: list.slice(0, 2).map((g) => g.name), more: Math.max(0, list.length - 2) }
 }
 
 /** A database id (sessions, battles): anything else never reaches a query nor a cookie's name. */
