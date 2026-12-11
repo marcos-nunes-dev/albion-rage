@@ -45,12 +45,12 @@ export const HOME_SECTIONS: HomeSection[] = [
     id: 'luta',
     n: '3.0',
     label: 'A luta inteira',
-    title: 'Ganhamos a troca?',
+    title: 'Quem levou a luta?',
     lead: 'O ritmo da luta a cada 5 s e quem estava nela, aliança por aliança.',
     points: [
       ['Aliança por aliança', 'Abates, dano, cura e CC de cada lado, e o nosso contra cada um deles.'],
       ['Um trecho da luta', 'Escolha um trecho no gráfico: o resto da página passa a contar só ele.'],
-      ['Função contra função', 'Cada função nossa contra a mesma função deles, por minuto em combate.'],
+      ['Função × função', 'Cada função nossa contra a mesma função deles, por minuto na luta.'],
     ],
   },
   {
@@ -69,11 +69,11 @@ export const HOME_SECTIONS: HomeSection[] = [
 
 /** The rest of what the site does, in a grid under the sections (the first one holds the brawl's live piece). */
 export const HOME_MORE: [string, string][] = [
-  ['Sem contagem também', 'Na luta sem drop contado: o nosso dano contra a cura deles, o foco e quem ficou parado.'],
+  ['Sem contagem também', 'Na luta sem drop contado: o nosso dano contra a cura deles, o foco e a presença de cada um.'],
   ['Várias lutas juntas', 'Escolha até {n} lutas da noite e leia um relatório só.'],
   ['Perguntar à IA', 'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.'],
   ['Um relatório por lado', 'Os dois lados gravaram? Cada um lê a luta do seu ponto de vista.'],
-  ['Conferidas no killboard', 'Só entram lutas de verdade, conferidas no killboard oficial do Albion.'],
+  ['Conferidas no killboard', 'Cada luta é conferida no killboard oficial do Albion; a que não bateu aparece como não confirmada.'],
   ['Sem dado não é erro', 'O que nenhum gravador viu aparece como sem dado e não pesa contra ninguém.'],
 ]
 

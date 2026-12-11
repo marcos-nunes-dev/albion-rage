@@ -106,15 +106,13 @@ export function DropDemo({ t, lang }: Ctx) {
     <InView className="rx rx-drop">
       <Linked scope="rx-drop" count={skills.length} />
       <PhaseLine kind="attack" label={t('Ataque')} at={DROP.at}>
-        <span className="rx-seal">{t('Confirmado')}</span>
+        {DROP.confirmed ? <span className="rx-seal">{t('Confirmado')}</span> : null}
         <span>{t('acertamos {n}', { n: DROP.hit })}</span>
-        <span className="t-good">· {t('{n} abates', { n: DROP.kills })}</span>
       </PhaseLine>
       <div className="rx-tiles">
         <Tile label={t('Inimigos atingidos')} value={String(DROP.hit)} />
         <Tile label={t('Dano')} value={DROP.damage.toLocaleString(LOCALE[lang])} />
-        <Tile label={t('Em 5 s')} value={t('{n} abates', { n: DROP.kills })} tone="good" />
-        <Tile label={t('Acerto')} value={`${DROP.good}/${DROP.graded}`} sub={t('no tempo, dos que contam')} />
+        <Tile label={t('Em 5 s')} value={t('{n} abates', { n: DROP.kills })} tone={DROP.kills ? 'good' : undefined} />
       </div>
       <div className="rx-split">
         <div className="rx-panel">
@@ -161,8 +159,9 @@ export function DropDemo({ t, lang }: Ctx) {
             })}
           >
             <svg viewBox="0 0 100 100" aria-label={t('Onde cada skill caiu sobre o mapa real da zona')}>
-              {DROP.enemies.map(([ex, ey]) => (
-                <circle key={`${ex}-${ey}`} className="rx-enemy" cx={ex} cy={ey} r={1.6} />
+              {DROP.enemies.map(([ex, ey], i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the drop's enemies, fixed (two can share a spot)
+                <circle key={i} className="rx-enemy" cx={ex} cy={ey} r={1.6} />
               ))}
               {skills.map((s, i) =>
                 s.aim ? (
@@ -194,7 +193,7 @@ export function DefenseDemo({ t, lang }: Ctx) {
     <InView className="rx rx-def">
       <Linked scope="rx-def" count={allies.length} />
       <PhaseLine kind="defense" label={t('Defesa')} at={DEFENSE.at}>
-        <span>{t('{n} inimigos acertaram {m} aliados', { n: DEFENSE.enemySkills.length, m: DEFENSE.hitAllies })}</span>
+        <span>{t('{n} inimigos acertaram {m} aliados', { n: DEFENSE.enemies, m: DEFENSE.hitAllies })}</span>
         <span className="rx-dim">· {DEFENSE.enemyGuild}</span>
       </PhaseLine>
       <div className="rx-split rx-split-def">
@@ -241,25 +240,27 @@ export function DefenseDemo({ t, lang }: Ctx) {
           <h4>{t('Reagiram (função defensiva)')}</h4>
           <div className="rx-react">
             {DEFENSE.groups.map((g) => (
-              <div key={g.label} className="rx-react-head">
-                <b>◆ {localizeText(lang, g.label)}</b>
-                <span className={g.ok ? 't-good' : 't-bad'}>{t('{n} de {m}', { n: g.together, m: g.required })}</span>
+              <div key={g.label} className="rx-react-group">
+                <div className="rx-react-head">
+                  <b>◆ {localizeText(lang, g.label)}</b>
+                  <span className={g.onTime >= g.expected ? 't-good' : 't-bad'}>{t('{n} de {m}', { n: g.onTime, m: g.expected })}</span>
+                </div>
+                {g.players.map((r) => {
+                  const status = statusOf(r.status)
+                  return (
+                    <div key={`${r.name}-${r.spell}`} className="rx-react-row">
+                      <Icon kind="spell" id={r.spell} size={18} />
+                      <span className="rx-react-who">
+                        <b>{r.name}</b>
+                        <small>{spellName(r.spell, lang)}</small>
+                      </span>
+                      <span className="rx-ms">{r.ms != null ? signed(r.ms, lang) : ''}</span>
+                      <span className={`rx-chip tone-${TONE[status.tone] ?? 'muted'}`}>{t(status.label)}</span>
+                    </div>
+                  )
+                })}
               </div>
             ))}
-            {DEFENSE.reactions.map((r) => {
-              const status = statusOf(r.status)
-              return (
-                <div key={`${r.name}-${r.spell}`} className="rx-react-row">
-                  <Icon kind="spell" id={r.spell} size={22} />
-                  <span className="rx-react-who">
-                    <b>{r.name}</b>
-                    <small>{spellName(r.spell, lang)}</small>
-                  </span>
-                  <span className="rx-ms">{signed(r.ms, lang)}</span>
-                  <span className={`rx-chip tone-${TONE[status.tone] ?? 'muted'}`}>{t(status.label)}</span>
-                </div>
-              )
-            })}
           </div>
           <div className="rx-tiles rx-tiles-2">
             <Tile label={t('Dano recebido')} value={DEFENSE.taken.toLocaleString(LOCALE[lang])} />
@@ -381,27 +382,12 @@ export function VersusDemo({ t, lang }: Ctx) {
 export function PlayerDemo({ t, lang }: Ctx) {
   const n = (v: number) => v.toLocaleString(LOCALE[lang])
   const kNum = (v: number) => `${(v / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 })}k`
+  // the notes the analysis wrote for them, by tone, as the player's page splits them
+  const notes = (tones: string[]) => PLAYER.notes.filter((x) => tones.includes(x.tone)).map((x) => localizeText(lang, x.text))
   const tabs: [string, string, string[]][] = [
-    [
-      'atencao',
-      t('Pontos de atenção'),
-      PLAYER.late
-        ? [t('Em {n} dos {m} drops a skill saiu depois do grupo.', { n: PLAYER.late, m: PLAYER.graded })]
-        : [t('Nada pesou contra ele nesta luta.')],
-    ],
-    [
-      'fortes',
-      t('Pontos fortes'),
-      [
-        t('Nos {n} drops em que soltou a skill: média de {dmg} de dano e {e} inimigos acertados por drop.', {
-          n: PLAYER.drops,
-          dmg: n(PLAYER.perDrop),
-          e: PLAYER.targets.toLocaleString(LOCALE[lang]),
-        }),
-        t('Dano por minuto na luta: {r}º de {n} da mesma função.', { r: PLAYER.rank, n: PLAYER.sameRole }),
-      ],
-    ],
-    ['contexto', t('Contexto'), [t('Comparado com a média da guilda nesta batalha, e com quem jogou a mesma função.')]],
+    ['atencao', t('Pontos de atenção'), notes(['warn', 'bad'])],
+    ['fortes', t('Pontos fortes'), notes(['good'])],
+    ['contexto', t('Contexto'), notes(['info'])],
   ]
   return (
     <InView className="rx rx-player">
@@ -506,13 +492,21 @@ export function MoreDemo({ i, t }: { i: number; t: T }) {
         <b>{t('{n} lutas juntas', { n: MULTI_FIGHTS.length })}</b>
       </InView>
     )
-  if (i === 2)
+  if (i === 2) {
+    // the answer the report's data gives: who was late, who used it and missed, how many do not count
+    const named = (st: string) => DROP.skills.filter((s) => s.status === st).map((s) => s.name)
+    const late = named('late')
+    const unused = named('notUsed')
     return (
       <div className="rx rx-mini rx-ai">
         <p className="q">{t('Quem atrasou no drop das {at}?', { at: DROP.at.slice(0, 5) })}</p>
-        <p className="a">{t('Um atrasou, um usou e errou; quatro estavam em recarga e não contam.')}</p>
+        <p className="a">
+          {t('{names} atrasaram.', { names: late.join(t(' e ')) })}{' '}
+          {unused.length ? t('{names} não usou, com a skill pronta.', { names: unused.join(t(' e ')) }) : null}
+        </p>
       </div>
     )
+  }
   if (i === 3)
     return (
       <div className="rx rx-mini rx-sides">
@@ -534,7 +528,7 @@ export function MoreDemo({ i, t }: { i: number; t: T }) {
       <div className="rx rx-mini rx-nodata">
         <b>{NO_DATA_PLAYER.name}</b>
         <span className="rx-chip tone-muted">{t(statusOf(NO_DATA_PLAYER.status).label)}</span>
-        <small>{t('fora de vista antes do drop: não dá para saber se a skill estava pronta, e não conta contra ele')}</small>
+        <small>{t('sem dado neste drop (fora da visão de quem gravava): não conta contra ele')}</small>
       </div>
     )
   return null

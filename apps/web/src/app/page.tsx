@@ -6,14 +6,18 @@ import { BrawlDemo, DefenseDemo, DropDemo, MoreDemo, PlayerDemo, RhythmDemo, Ver
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
 import { PickBar, PickToggle } from '../components/multi-pick'
 import { OpenSource } from '../components/open-source'
+import { RecordersNet } from '../components/recorders-net'
 import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
+import { DEFENSE, DROP } from '../lib/home-demo'
 import { i18n } from '../lib/i18n'
 import { MULTI_MAX } from '../lib/multi'
+import { netCoverage } from '../lib/recorders-net'
 import { HOME_MORE, HOME_SECTIONS, type HomeSection } from '../lib/site-copy'
 import { HOME_LINE, siteMetadata } from '../lib/site-preview'
 import { hasMinimap } from '../lib/zones'
+import './home.css'
 
 // a large open-world zone for the backdrop when no recent battle has a map
 const BACKDROP_ZONE = '4347'
@@ -56,7 +60,7 @@ export default async function Home() {
           <h1 className="blur-in">
             {t('A análise de ZvZ')}
             <br />
-            {t('feita pela sua guilda')}
+            <span>{t('feita pela sua guilda')}</span>
           </h1>
           <div className="hero-row blur-in d1">
             <p className="lead">{t(HOME_LINE)}</p>
@@ -116,6 +120,33 @@ export default async function Home() {
           )}
         </div>
         <PickBar lang={lang} />
+      </section>
+
+      <section className="recorders" id="gravadores">
+        <div className="wrap recorders-head reveal">
+          <span className="fig-label">{t('Gravadores')}</span>
+          <h2>
+            {t('Cada um grava o que vê.')}
+            <br />
+            <span>{t('Juntos, a luta inteira.')}</span>
+          </h2>
+          <p>
+            {t('O app de quem joga lê o que o jogo mostra para ele: quem está em volta, cada skill, cada dano, cada morte.')}{' '}
+            {t('O site junta as gravações de todos no relatório da batalha, sem contar nada em dobro.')}{' '}
+            <b>{t('Quanto mais gente gravando, mais da batalha aparece.')}</b>
+          </p>
+        </div>
+        <RecordersNet
+          you={t('você, gravando')}
+          intro={NET_INTRO.map(([name, weaponId, said, n]) => ({ name, weaponId, said: t(said, { n }) }))}
+          weapons={[...new Set([...DROP.skills.map((s) => s.weaponId), ...DEFENSE.allies.map((a) => a.weaponId)])].filter(Boolean)}
+          counter={netCoverage().map((c) =>
+            c.recorders === 1
+              ? t('1 gravador · {p}% da luta vista', { p: c.share })
+              : t('{n} gravadores · {p}% da luta vista', { n: c.recorders, p: c.share }),
+          )}
+          legend={[t('nossos'), t('deles'), t('ninguém viu: sem dado')]}
+        />
       </section>
 
       <section className="wrap statement reveal">
@@ -225,3 +256,10 @@ function Feature({ section, t, children }: { section: HomeSection; t: T; childre
     </section>
   )
 }
+
+/** The recorders' picture's first three players: a name, a real weapon, what the app read from them. */
+const NET_INTRO: [string, string, string, number][] = [
+  ['Corvo', 'T8_2H_ICECRYSTAL_UNDEAD@1', 'Prisma em {n} inimigos', 5],
+  ['Brasa', 'T8_MAIN_HOLYSTAFF@2', 'Purificação em {n} aliados', 4],
+  ['Nevasca', 'T8_2H_HAMMER_UNDEAD@1', 'Stun de {n} s em 3 de nós', 2],
+]

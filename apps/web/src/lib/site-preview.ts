@@ -24,7 +24,8 @@ const PATH: Record<SitePage, string> = { inicio: '/', baixar: '/baixar', batalha
 
 /** The home's and the download page's own lines (their pages show the same). */
 export const HOME_LINE = 'O Albion Rage junta as gravações de quem estava na luta num relatório só. Cada drop, cada defesa, cada morte.'
-export const DOWNLOAD_LINE = 'Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.'
+export const DOWNLOAD_LINE =
+  'Instale, entre com o Discord e deixe aberto enquanto joga. O app grava sozinho; você envia cada luta com um clique.'
 
 /** The listed battles' count as the list writes it ("1.234 batalhas"). */
 export function battlesCount(total: number, lang: Lang): string {
