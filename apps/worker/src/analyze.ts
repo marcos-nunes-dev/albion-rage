@@ -5,7 +5,7 @@
 // every open session of the fight together.
 
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -41,6 +41,10 @@ export interface AnalyzeOutcome {
   badFiles: number
   /** Public battles this session's fights were linked to. */
   publicBattles: number
+  /** Garbage files removed from storage while reading (purgeRejectedFiles). */
+  purgedRejected: number
+  /** Why removing them failed (best effort: the analysis goes on). */
+  purgeError: string | null
   error: string | null
 }
 
@@ -50,7 +54,17 @@ export async function analyzeSession(
   comps: Map<string, Comp>,
   sessionId: string,
 ): Promise<AnalyzeOutcome> {
-  const outcome: AnalyzeOutcome = { sessionId, recordings: 0, battles: 0, rejected: 0, badFiles: 0, publicBattles: 0, error: null }
+  const outcome: AnalyzeOutcome = {
+    sessionId,
+    recordings: 0,
+    battles: 0,
+    rejected: 0,
+    badFiles: 0,
+    publicBattles: 0,
+    purgedRejected: 0,
+    purgeError: null,
+    error: null,
+  }
   // claimed (and counted) by claim_session_analysis: a session that crashes the worker is not retried forever
   try {
     const { data: session, error } = await db
@@ -80,9 +94,11 @@ export async function analyzeSession(
       outcome.recordings += groups.filter((g) => !g.changed).reduce((n, g) => n + g.rows.length, 0)
     }
     for (const { rows: group } of groups.filter((g) => g.changed)) {
-      const { segments, sources, rejected, badFiles } = await readRows(db, gd, group)
+      const { segments, sources, rejected, badFiles, purgedRejected, purgeError } = await readRows(db, gd, group)
       outcome.rejected += rejected
       outcome.badFiles += badFiles
+      outcome.purgedRejected += purgedRejected
+      outcome.purgeError ??= purgeError
       outcome.recordings += segments.length
       if (!segments.length) continue
       const part = analyzeBattles(segments, gd, comp, {
@@ -218,12 +234,15 @@ let indexed: Promise<void> | null = null
  */
 export function indexCache(dir = CACHE_DIR): Promise<void> {
   indexed ??= (async () => {
-    let names: string[]
+    let all: string[]
     try {
-      names = (await readdir(dir)).filter((n) => /^[0-9a-f]{40}$/.test(n))
+      all = await readdir(dir)
     } catch {
       return // no directory yet
     }
+    // a write cut short by a restart left only its temp file: never a cached file, removed
+    await Promise.all(all.filter((n) => n.endsWith(TEMP)).map((n) => unlink(join(dir, n)).catch(() => {})))
+    const names = all.filter((n) => /^[0-9a-f]{40}$/.test(n))
     const files = (
       await Promise.all(
         names.map(async (name) => {
@@ -275,19 +294,36 @@ async function fromCache(key: string): Promise<Buffer | null> {
     return null
   }
 }
+/** A cached file being written: renamed to its name once whole (a restart midway leaves only this). */
+const TEMP = '.tmp'
+
 async function remember(key: string, bytes: Buffer): Promise<void> {
   await indexCache()
   const name = cacheName(key)
   if (cached.has(name)) return
+  const temp = join(CACHE_DIR, `${name}.${process.pid}.${Math.random().toString(36).slice(2)}${TEMP}`)
   try {
     await mkdir(CACHE_DIR, { recursive: true })
-    await writeFile(join(CACHE_DIR, name), bytes)
+    // written under a temp name and renamed: a restart midway never leaves a cut file under the final name
+    await writeFile(temp, bytes)
+    await rename(temp, join(CACHE_DIR, name))
   } catch {
+    await unlink(temp).catch(() => {})
     return // no disk room: the file is simply downloaded again next time
   }
   cached.set(name, bytes.length)
   cachedBytes += bytes.length
   await trimCache()
+}
+
+/** A cached file that read as garbage leaves the cache (the storage's copy is the one judged). */
+async function forget(key: string): Promise<void> {
+  const name = cacheName(key)
+  const size = cached.get(name)
+  if (size == null) return
+  cached.delete(name)
+  cachedBytes -= size
+  await unlink(join(CACHE_DIR, name)).catch(() => {})
 }
 
 /** A storage error that will not go away by retrying (the file is gone or refused). */
@@ -297,13 +333,30 @@ function permanent(error: { message?: string; status?: number; statusCode?: stri
   return /not.?found|does not exist|invalid/i.test(error?.message ?? '')
 }
 
+/**
+ * A row's file read: from the cache, else downloaded. A cached copy that does not read is never the
+ * verdict (a cut or damaged copy on the worker's disk would get the storage's file removed as garbage):
+ * it leaves the cache and the file is downloaded again; only the downloaded bytes are judged. Null = gone.
+ */
+async function readRowFile(db: SupabaseClient, row: RecordingRow, gd: GameData): Promise<ReturnType<typeof readSegmentFile> | null> {
+  const got = await download(db, row.storage_path, row.uploaded_at)
+  if (!got) return null
+  const file = readSegmentFile(got.bytes, gd)
+  if (file.read || !got.cached) return file
+  await forget(cacheKey(row.storage_path, row.uploaded_at))
+  const fresh = await download(db, row.storage_path, row.uploaded_at)
+  return fresh ? readSegmentFile(fresh.bytes, gd) : null
+}
+
+const cacheKey = (path: string, uploadedAt: string) => `${path}|${uploadedAt}`
+
 /** One file: from the cache, else downloaded (network errors retried with backoff); null = gone for good. */
-async function download(db: SupabaseClient, path: string, uploadedAt: string): Promise<Buffer | null> {
-  const key = `${path}|${uploadedAt}`
+async function download(db: SupabaseClient, path: string, uploadedAt: string): Promise<{ bytes: Buffer; cached: boolean } | null> {
+  const key = cacheKey(path, uploadedAt)
   const hit = await fromCache(key)
   if (hit) {
     io.cacheHits++
-    return hit
+    return { bytes: hit, cached: true }
   }
   for (let attempt = 0; ; attempt++) {
     const { data: blob, error } = await db.storage.from('recordings').download(path)
@@ -312,7 +365,7 @@ async function download(db: SupabaseClient, path: string, uploadedAt: string): P
       io.downloads++
       io.downloadedBytes += bytes.length
       await remember(key, bytes)
-      return bytes
+      return { bytes, cached: false }
     }
     if (permanent(error as never)) return null
     if (attempt >= 2) throw new Error(`download ${path}: ${error?.message}`)
@@ -339,6 +392,9 @@ export interface ReadSegments {
   sources: RecordingRow[]
   rejected: number
   badFiles: number
+  /** Garbage files removed from storage (purgeRejectedFiles), and why that failed. */
+  purgedRejected: number
+  purgeError: string | null
   lastUploadAt: string | null
 }
 
@@ -438,8 +494,7 @@ export async function readRows(db: SupabaseClient, gd: GameData, rows: Recording
   let budgetLeft = FULL_EVENTS
   const read = await mapLimit(rows, DOWNLOADS_AT_ONCE, async (row) => {
     // a row points only into its own session/user folder (the database checks it too)
-    const bytes = !row.purged_at && inOwnFolder(row) ? await download(db, row.storage_path, row.uploaded_at) : null
-    const file = bytes ? readSegmentFile(bytes, gd) : null
+    const file = !row.purged_at && inOwnFolder(row) ? await readRowFile(db, row, gd) : null
     const parsed = file?.read ?? null
     // garbage (never a recording, whatever the worker): its file goes at once (below)
     if (!parsed) return { row, segment: null, refused: !!file?.garbage, rejected: 0, units: new Set<string>(), events: 0, cost: 0 }
@@ -463,11 +518,14 @@ export async function readRows(db: SupabaseClient, gd: GameData, rows: Recording
   // a garbage file never goes into a report: it is removed now, not kept 7 days against the storage
   // budget (best effort: the analysis goes on without it either way)
   const refused = read.filter((r) => r.refused).map((r) => r.row)
+  let purgedRejected = 0
+  let purgeError: string | null = null
   if (refused.length) {
     try {
-      await purgeRejectedFiles(db, refused)
+      purgedRejected = await purgeRejectedFiles(db, refused)
     } catch (error) {
-      console.warn(`arquivos recusados não removidos: ${(error as Error).message}`)
+      purgeError = (error as Error).message
+      console.warn(`arquivos recusados não removidos: ${purgeError}`)
     }
   }
   if (budgetLeft < 0) {
@@ -478,8 +536,7 @@ export async function readRows(db: SupabaseClient, gd: GameData, rows: Recording
       FULL_EVENTS,
     ).map((c) => c.r)
     for (const r of chosen) {
-      const bytes = await download(db, r.row.storage_path, r.row.uploaded_at)
-      const parsed = bytes ? readSegment(bytes, gd) : null
+      const parsed = (await readRowFile(db, r.row, gd))?.read
       if (parsed) r.segment = parsed.segment
     }
   }
@@ -503,7 +560,7 @@ export async function readRows(db: SupabaseClient, gd: GameData, rows: Recording
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   fillServers(segments)
-  return { segments, sources, rejected, badFiles, lastUploadAt }
+  return { segments, sources, rejected, badFiles, purgedRejected, purgeError, lastUploadAt }
 }
 
 /**
@@ -786,6 +843,8 @@ export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<strin
             linked: o.publicBattles,
             rejected: o.rejected,
             bad_files: o.badFiles,
+            purged_rejected: o.purgedRejected || undefined,
+            purge_error: o.purgeError ?? undefined,
           },
         }),
       ),

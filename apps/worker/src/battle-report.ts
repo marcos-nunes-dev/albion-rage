@@ -55,6 +55,9 @@ export interface BattleOutcome {
   copied: boolean
   /** Open sessions left out: none of their files is in the fight the most accounts recorded. */
   excluded: number
+  /** Garbage files removed from storage while reading (purgeRejectedFiles), and why that failed. */
+  purgedRejected: number
+  purgeError: string | null
   error: string | null
 }
 
@@ -159,7 +162,18 @@ export async function buildBattleReport(
   comps: Map<string, Comp>,
   battleId: string,
 ): Promise<BattleOutcome> {
-  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, excluded: 0, error: null }
+  const outcome: BattleOutcome = {
+    battleId,
+    sessions: 0,
+    recordings: 0,
+    side: [],
+    sides: 0,
+    copied: false,
+    excluded: 0,
+    purgedRejected: 0,
+    purgeError: null,
+    error: null,
+  }
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
   let mainFight: BattleReport['battles'][number] | null = null
   // When the report was made, for claim_battle_rebuild (a session's generated_at > report_at takes the
@@ -310,6 +324,8 @@ export async function buildBattleReport(
           }
         : undefined,
     )
+    outcome.purgedRejected = loaded.purgedRejected
+    outcome.purgeError = loaded.purgeError
     if (!loaded.segments.length) {
       // the recordings are gone (purged after 7 days) and the battle is rebuilt anyway: a session linked
       // to it was deleted after its report (claim_battle_rebuild). The old file has that session's data,
@@ -507,6 +523,8 @@ export async function rebuildBattles(
             sides: b.sides,
             copied: b.copied,
             excluded: b.excluded,
+            purged_rejected: b.purgedRejected || undefined,
+            purge_error: b.purgeError ?? undefined,
           },
         }),
       ),
