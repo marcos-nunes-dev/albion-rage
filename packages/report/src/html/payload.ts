@@ -25,6 +25,7 @@ import {
   type PhaseReport,
   pressureOf,
   REAL_GROUP,
+  RECOVERED_HP,
   ROLE_PLURAL,
   recordersOf,
   SEEN_BARELY,
@@ -387,6 +388,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     nameShare: NAME_SHARE,
     // health below this share is low (analysis util.ts): the Brawl tab's near kills
     lowHp: LOW_HP,
+    // a near kill healed back above this share (analysis styles.ts)
+    recoveredHp: RECOVERED_HP,
     // a weapon nobody saw (analysis weapon-roles.ts): out of every average and duel
     unseenWeapon: UNSEEN_WEAPON,
     realGroup: REAL_GROUP,
