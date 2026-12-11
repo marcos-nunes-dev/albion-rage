@@ -110,21 +110,48 @@ export function sameSide(players: { name: string }[], friends: Set<string>): boo
 }
 
 /** The friendly players of a side's sessions, once each. */
-function friendlyOf(items: LinkedSession[]): Tagged[] {
+function friendlyOf(items: { fight: FightLine | null }[]): Tagged[] {
   return [...new Map(items.flatMap((s) => s.fight?.players.filter((p) => p.friendly) ?? []).map((p) => [p.name, p])).values()]
 }
 
+/** How many of a side's names its title joins, and with what ("CURE + TIMBA"). */
+export const SIDE_TITLE_NAMES = 2
+export const SIDE_TITLE_SEPARATOR = ' + '
+
 /**
- * A side's name: the report header's (analysis side-names.ts sideNameOf: the alliances that fought, a third
- * party passing by left out, else the biggest group's guilds), its first two ("CURE + TIMBA"). "Sem guilda"
- * when nobody has one.
+ * A side's title (?lado=, the OG "Visão de", the page title and the /ia) from its names as the report
+ * names the side (analysis side-names.ts sideNameOf, its words most in the fight first). "Sem guilda" when
+ * nobody has one.
+ * TODO(one truth): the site's heading (web links.ts versusSides) shows the first name and "+N" joined by
+ * " × "; this separator and count belong next to sideNameOf in packages/analysis, read by both.
+ */
+export function sideTitle(names: readonly string[], n = SIDE_TITLE_NAMES): string {
+  const words = names.filter((w) => w && w !== NO_GUILD)
+  return words.length ? words.slice(0, n).join(SIDE_TITLE_SEPARATOR) : 'Sem guilda'
+}
+
+/**
+ * A side's title from its players (analysis sideNameOf: the alliances that fought, a third party passing by
+ * left out, else the biggest group's guilds). Their metrics weigh who fought: without them every alliance
+ * of the side is named.
  */
 export function sideLabel(players: Tagged[]): string {
   const alliances = alliancesOf(
     players.map((p) => ({ alliance: p.alliance, guild: p.guild, metrics: (p.metrics ?? {}) as PlayerReport['metrics'] })),
   )
-  const words = sideNameOf(alliances).filter((w) => w && w !== NO_GUILD)
-  return words.length ? words.slice(0, 2).join(' + ') : 'Sem guilda'
+  return sideTitle(sideNameOf(alliances))
+}
+
+/**
+ * A group's title: a merged side, from its own reading's players (with their metrics); else as its
+ * sessions' reports named their side (FightLine.sideNames.ours, measured: the header's names), the
+ * biggest session's first (the one whose comp reads the side); a line from before sideNames, from its
+ * players (no metrics there: every alliance of the side).
+ */
+export function groupLabel(group: { items: { recordings: number; fight: FightLine | null }[]; players?: Tagged[] }): string {
+  if (group.players) return sideLabel(group.players)
+  const named = [...group.items].sort((a, b) => b.recordings - a.recordings).find((s) => s.fight?.sideNames?.ours.length)
+  return named?.fight?.sideNames ? sideTitle(named.fight.sideNames.ours) : sideLabel(friendlyOf(group.items))
 }
 
 /** Two sides never share a name (two sides without guild: "Sem guilda" and "Sem guilda (2)"). */
@@ -398,7 +425,7 @@ export async function buildBattleReport(
     for (let settled = false; !settled; ) {
       settled = true
       // names and link keys first: every side's report lists all of them
-      const labels = uniqueLabels(groups.map((g) => sideLabel(g.players ?? friendlyOf(g.items))))
+      const labels = uniqueLabels(groups.map(groupLabel))
       const taken = new Set<string>()
       sides = groups.map((g, i) => ({
         key: sideKey(labels[i] as string, taken),
