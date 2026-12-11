@@ -13,7 +13,8 @@
 import type { GameData } from '@ang/game-data'
 import type { Comp } from './comp'
 import { evaluateAttack, tally } from './evaluate/attack'
-import { evaluateDefense } from './evaluate/defense'
+import { fmtMs } from './evaluate/common'
+import { evaluateDefense, reactionIssue } from './evaluate/defense'
 import type { PhaseEvaluation } from './evaluate/types'
 import type { Burst, Engagement } from './phases'
 import { anyBetween } from './util'
@@ -62,15 +63,16 @@ export function evaluateEngagement(
   // group is not judged on it, unless a call of ours confirms it or the group took part
   const ofGroup = (burst: Burst) =>
     !dropGroup || new Set(burst.actions.filter((a) => dropGroup.has(a.player.name)).map((a) => a.player.name)).size >= GROUP_IN_DROP
-  const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
-  // their engage that opened while our drop was still going: our drop ends there (evaluateAttack)
-  const nextEnemy = (ours: Burst) => enemyStarts.find((t) => t > ours.start) ?? null
+  const theirs = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs] : []))
+  const enemyStarts = theirs.map((b) => b.start)
+  // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
+  const nextEnemy = (ours: Burst) => theirs.find((b) => b.start > ours.start) ?? null
   const evaluated: PhaseEvaluation[] = engagement.phases.map((phase) => ({
     phase,
     attack: phase.ours
       ? phase.call || ofGroup(phase.ours)
-        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours))
-        : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours)), otherGroup: true }
+        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours), enemyStarts)
+        : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts), otherGroup: true }
       : null,
     defense: phase.theirs
       ? evaluateDefense(phase.theirs, present, onCall, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
@@ -83,24 +85,49 @@ export function evaluateEngagement(
 /** A defensive this long to come back is worth holding for the engage that matters. */
 const HOLD_RECAST_MS = 45_000
 
+/** An engage held through took under this share of the damage of the one the defensive was kept for: small next to it. */
+const HELD_SHARE = 0.5
+
 /**
- * A long-recast defensive (a Time Freeze's 72 s) not used on an engage and used on a bigger one of the same
- * fight before it would have been back: held for it, which was right (2026-12-10: "did not use" on two pokes,
- * then the freeze on the engage of 23 that followed).
+ * A long-recast defensive (a Time Freeze's 72 s) not used on an engage and used later, before it would have been
+ * back (2026-12-10: "did not use" on two pokes, then the freeze on the engage of 23 that followed):
+ * - used while this engage was still on (after its window): late on this one, and never counted again on the next
+ *   one (a cast is worth one engage: 2026-12-10, a freeze 8,2 s into an engage of 18 read "held" here and
+ *   "early 4 s" on the next);
+ * - used after it ended (or on time for the next one), on an engage it was small next to (none of ours fell and it
+ *   took under HELD_SHARE of the other's damage): held for it, which was right;
+ * - otherwise it stays "did not use" (2026-12-10: "held" on 7,5k for an engage of 8,1k).
  */
 export function heldForBigger(evaluated: PhaseEvaluation[]): void {
-  const defenses = evaluated.flatMap((ev) => (ev.defense ? [ev.defense] : []))
-  defenses.forEach((d, i) => {
+  const defenses = evaluated.flatMap((ev) => (ev.defense ? [{ d: ev.defense, end: ev.phase.theirs?.end ?? ev.defense.enemyStart }] : []))
+  defenses.forEach(({ d, end }, i) => {
     for (const r of d.results) {
       const recast = r.cooldown?.recastMs
       if (r.status !== 'notUsed' || recast == null || recast < HOLD_RECAST_MS) continue
-      for (const later of defenses.slice(i + 1)) {
+      for (const { d: later } of defenses.slice(i + 1)) {
         if (later.enemyStart - d.enemyStart >= recast) break
         const used = later.results.find((x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT != null)
         if (!used) continue
-        if (later.damageTaken > d.damageTaken) {
+        const t = used.castT as number
+        // inside this engage but on time for the next one (two engages back to back): the next one's
+        if (t <= end && used.status !== 'ok') {
+          Object.assign(r, {
+            status: 'late',
+            castT: t,
+            offsetMs: t - d.enemyStart,
+            spell: used.spell,
+            issues: [reactionIssue(t - d.enemyStart, r.role)],
+          })
+          Object.assign(used, {
+            status: 'cooldown',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [`usou ${fmtMs(later.enemyStart - t)} antes, ainda no engage anterior`],
+          })
+        } else if (!d.survival.some((s) => s.fall) && d.damageTaken < later.damageTaken * HELD_SHARE) {
           r.status = 'calm'
-          r.issues = [`segurou para um engage maior: usou ${Math.round(((used.castT as number) - d.enemyStart) / 1000)} s depois`]
+          r.issues = [`segurou para um engage maior: usou ${Math.round((t - d.enemyStart) / 1000)} s depois`]
         }
         break
       }

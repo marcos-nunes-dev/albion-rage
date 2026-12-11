@@ -57,6 +57,8 @@ const SPELLS: Record<number, [string, number, string]> = {
   24: ['SPAWN_BUFFIMMUNITY_ONDEATH', 0, ''],
   25: ['HIDEOUT_EXIT_ON_RESPAWN', 0, ''],
   26: ['SHAPESHIFT_WEREWOLF_TO_HUMAN', 0, ''],
+  27: ['SHAPE_W_AREA_PULL', 10, ''],
+  28: ['SHAPE_W_AREA_PULL_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -73,12 +75,14 @@ const gd = createGameData({
       ],
     },
     CLEANSESPEED2: { t: 'ground', a: true },
+    SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
   },
   itemSpells: {},
   spellTree: {
     // the stack every sword's Q (and its E's end) leaves: not the E
     HEROIC_STACK: ['HEROICSTRIKE2_EFFECT', 'MAJESTIC_SMASH_END', 'BLADE_AREA_END'],
     CHARGE_ROOT_EFFECT: ['CHARGE_ROOT'],
+    SHAPE_W_AREA_PULL_EFFECT: ['SHAPE_W_AREA_PULL'],
     MACE_CRYSTAL_FRAGMENT_STORM_MULTI1: ['MACE_CRYSTAL_FRAGMENT_STORM'],
     MACE_CRYSTAL_FRAGMENT_STORM_MULTI2: ['MACE_CRYSTAL_FRAGMENT_STORM_MULTI1'],
     // the bow's W sets off its E's damage in the game's tree: still another skill
@@ -555,23 +559,61 @@ describe("the Great Arcane's Time Freeze", () => {
   })
 
   // 2026-12-10: a Meteor 300 ms after the thaw read "atrasado 7,7 s" and the freeze "Usou e errou"
-  it('the set-up of the drop when our skills landed as they thawed: on time, timed from the thaw', () => {
+  it('the set-up of the drop when the bulk of our skills landed as they thawed: on time, timed from the thaw', () => {
+    const [b1, b2] = ['Player20', 'Player28'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B')) as [Player, Player]
+    const thaw = DROP + 400 + 2500
+    const a = judge(
+      world([tank, pierce, freezer, b1, b2], { casts: [hitOn(7), onFrozen(b1, thaw + 300, 3), onFrozen(b2, thaw + 400, 3)] }),
+      [...opening(), action(b1, thaw - 500, thaw + 300, 'FIRE_METEOR'), action(b2, thaw - 400, thaw + 400, 'FIRE_METEOR')],
+    )
+    expect(statusOf(a, 'Player13')).toBe('ok')
+    expect(statusOf(a, 'Player20')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toMatch(/^caiu no fim do .+ de Player13: o drop conta dali$/)
+  })
+
+  // 2026-12-10: 2 Meteors on 1 enemy frozen 5 s after the drop opened (the drop landed at 0-2 s) made it 4/8 read 7/11
+  it('a few skills at the thaw, the bulk of the drop landed before: a pick apart, out of the drop and its grade', () => {
     const bomb = player('Player20', true, 'burst', [-1, -1, 3], 'B')
     const thaw = DROP + 400 + 2500
     const a = judge(world([tank, pierce, freezer, bomb], { casts: [hitOn(7), onFrozen(bomb, thaw + 300, 3)] }), [
       ...opening(),
       action(bomb, thaw - 500, thaw + 300, 'FIRE_METEOR'),
     ])
-    expect(statusOf(a, 'Player13')).toBe('ok')
-    expect(statusOf(a, 'Player20')).toBe('ok')
-    expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toMatch(/^caiu no fim do .+ de Player13/)
+    expect(statusOf(a, 'Player13')).toBe('pick')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.issues[0]).toBe(
+      'TIME_FREEZE em 1 inimigo, 100ms depois do drop abrir: pick à parte, fora do drop',
+    )
+    expect(statusOf(a, 'Player20')).toBe('pick')
+    expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toBe(
+      'caiu no fim do TIME_FREEZE de Player13: pick à parte, fora do drop',
+    )
+    // only the tank and the pierce are graded
+    expect(a.graded).toBe(1)
   })
 
+  // 2026-12-10: the whole drop landed while 5 were frozen, on others; one hit of another guild at the thaw read
+  // "preparou o drop"
+  it("another guild's hit at the thaw prepares nothing of our drop", () => {
+    const other = { ...player('Player29', true, 'burst', [-1, -1, 3], 'B'), guild: 'ALLY' }
+    const thaw = DROP + 400 + 2500
+    const actions = [...opening(), action(other, thaw - 500, thaw + 300, 'FIRE_METEOR')]
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const w = world([tank, pierce, freezer, other], { casts: [hitOn(7), onFrozen(other, thaw + 300, 3)] })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp, new Set(['Tank1', 'Pierce1', 'Player13']))
+    expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')).toBeUndefined()
+  })
+
+  // 500 in all was a couple of auto attacks: now 500 a frozen head, 1500 at least (2026-12-10)
   it('a defense when the frozen were hitting us: not part of the drop', () => {
     const hurt = (t: number) =>
       ({
         t,
-        change: -300,
+        change: -800,
         spellInfo: gd.spell(4),
         causerEntity: { kind: 'player', player: enemy },
         targetEntity: { kind: 'player', player: tank },
@@ -581,6 +623,90 @@ describe("the Great Arcane's Time Freeze", () => {
       hits: [hurt(DROP - 1500), hurt(DROP - 1000)],
     })
     expect(statusOf(judge(w, opening()), 'Player13')).toBeUndefined()
+  })
+
+  it('a couple of hits from the frozen is no engage of theirs: still judged in the drop', () => {
+    const poke = (t: number) =>
+      ({
+        t,
+        change: -300,
+        spellInfo: gd.spell(4),
+        causerEntity: { kind: 'player', player: enemy },
+        targetEntity: { kind: 'player', player: tank },
+      }) as unknown as World['hits'][number]
+    const w = world([tank, pierce, freezer], {
+      casts: [hitOn(7), onFrozen(pierce, DROP + 1200, 2)],
+      hits: [poke(DROP - 1500), poke(DROP - 1000)],
+    })
+    expect(statusOf(judge(w, opening()), 'Player13')).toBe('missed')
+  })
+
+  // 2026-12-10: the freeze's CastHit landed on 6; 3 of them got no freeze effect and kept taking our damage, yet our
+  // skills on them read "landed on the frozen"; and a hit with damage on a frozen one is no waste either
+  it('frozen is who got its effect; a waste is a hit that did nothing on them, never one that did damage', () => {
+    const resisted = player('Foe3', false, null)
+    const gain = (target: Player, t: number) => ({ t, target, spell: gd.spell(20) })
+    const dmg = (p: Player, target: Player, t: number, change: number) =>
+      ({
+        t,
+        change,
+        spellInfo: gd.spell(2),
+        causerEntity: { kind: 'player', player: p },
+        targetEntity: { kind: 'player', player: target },
+      }) as unknown as World['hits'][number]
+    const casts = [hitOn(7), { ...hitCast(freezer, resisted, DROP + 400, 20), targetObject: 9 } as Cast]
+    // on the one who resisted (no effect), even the CastHit: no waste
+    const onResisted = world([tank, pierce, freezer, resisted], {
+      casts: [...casts, hitCast(pierce, resisted, DROP + 1200, 2)],
+      hits: [dmg(pierce, resisted, DROP + 1200, -400)],
+      gains: [gain(enemy, DROP + 400)],
+    })
+    expect(statusOf(judge(onResisted, opening()), 'Player13')).toBeUndefined()
+    // on the frozen one with damage (not invulnerable then): no waste
+    const hurtFrozen = world([tank, pierce, freezer, resisted], {
+      hits: [dmg(pierce, enemy, DROP + 1200, -400)],
+      casts,
+      gains: [gain(enemy, DROP + 400)],
+    })
+    expect(statusOf(judge(hurtFrozen, opening()), 'Player13')).toBeUndefined()
+    // on the frozen one for nothing (change 0): wasted
+    const zero = world([tank, pierce, freezer, resisted], {
+      hits: [dmg(pierce, enemy, DROP + 1200, 0)],
+      casts,
+      gains: [gain(enemy, DROP + 400)],
+    })
+    const a = judge(zero, opening())
+    expect(statusOf(a, 'Player13')).toBe('missed')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.targets).toBe(1)
+  })
+
+  // a cast is worth one engage: a freeze in the window of their engage is its defense, judged there
+  it('cast in the window of their engage: its defense, never judged again in our drop', () => {
+    const { defense } = parseComp({
+      attack: { anchorRole: 'cc', roles: [] },
+      defense: {
+        roles: [{ id: 'tf', label: 'TF', match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'] }, windowMs: [-2500, 1500] }],
+      },
+    })
+    const arcane: Player = { ...freezer, defenseRoles: defense.roles }
+    const actions = opening()
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const theirs = { side: 'theirs', start: DROP + 1000, end: DROP + 6000, actions: [] } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [
+        { kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 },
+        { kind: 'defense', start: DROP + 1000, end: DROP + 6000, ours: null, theirs, call: null, wave: 1 },
+      ],
+    } as unknown as Engagement
+    const cast = { ...spellCast(arcane, DROP + 200, 20), casterEntity: { kind: 'player', player: arcane } } as Cast
+    const w = world([tank, pierce, arcane], {
+      casts: [hitOn(7), onFrozen(pierce, DROP + 1200, 2)],
+      spellsByPlayer: new Map([['Player13', [cast]]]),
+    })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp)
+    expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')).toBeUndefined()
   })
 
   it('on enemies the drop never touched (their divers): not judged in our drop', () => {
@@ -607,12 +733,42 @@ describe("our drop's time", () => {
     expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toMatch(/depois do grosso do drop$/)
   })
 
-  // 2026-12-10: the peel CCs of a 12 s burst, landing on their engage that opened 5,7 s in, read "Usou (atrasado)"
-  it('a long burst of ours ends where their next engage opened: what landed after it is theirs', () => {
-    const late = bomb(4)
-    const actions = [...opening(), action(late, DROP + 5500, DROP + 6200, 'FIRE_METEOR')]
+  /** A hit of p's skill on target at t (the damage that names who a skill hit). */
+  const hurt = (p: Player, target: Player, t: number, spell: number) =>
+    ({
+      t,
+      change: -300,
+      spellInfo: gd.spell(spell),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'player', player: target },
+    }) as unknown as World['hits'][number]
+
+  // 2026-12-10: the peel CCs of a 12 s burst, landing on their engage that opened 5,7 s in, read "Usou (atrasado)";
+  // and a slam 3,8 s in on 4 enemies, none of them their divers, was left out of the drop with no line at all
+  it('a long burst of ours that runs into their engage: who hit their divers peeled it (shown apart), the others are late', () => {
+    const peeler = bomb(4)
+    const late = bomb(5)
+    const diver = player('Foe2', false, null)
+    const actions = [
+      ...opening(),
+      action(peeler, DROP + 5500, DROP + 6200, 'FIRE_METEOR'),
+      action(late, DROP + 5600, DROP + 6400, 'FIRE_METEOR'),
+    ]
     const burst = { side: 'ours', start: DROP, end: DROP + 12_000, actions } as unknown as Burst
-    const theirs = { side: 'theirs', start: DROP + 5700, end: DROP + 12_000, actions: [] } as unknown as Burst
+    const theirs = {
+      side: 'theirs',
+      start: DROP + 5700,
+      end: DROP + 12_000,
+      // Foe1 dived too, but our drop had hit them: hitting them is still the drop's
+      actions: [diver, enemy].map((p) => ({
+        player: p,
+        side: 'theirs',
+        castT: DROP + 5700,
+        effectT: DROP + 5800,
+        spell: 'X',
+        targets: new Set(),
+      })),
+    } as unknown as Burst
     const engagement = {
       start: DROP,
       end: DROP + 12_000,
@@ -621,9 +777,87 @@ describe("our drop's time", () => {
         { kind: 'defense', start: DROP + 5700, end: DROP + 12_000, ours: null, theirs, call: null, wave: 1 },
       ],
     } as unknown as Engagement
-    const [ev] = evaluateEngagement(engagement, world([tank, pierce, late]), gd, comp)
-    expect(ev?.attack?.results.find((r) => r.player.name === 'Bomb4')).toBeUndefined()
-    expect(ev?.attack?.results.find((r) => r.player.name === 'Pierce1')?.status).toBe('ok')
+    const w = world([tank, pierce, peeler, late, diver], {
+      hits: [hurt(pierce, enemy, DROP + 500, 2), hurt(peeler, diver, DROP + 6200, 3), hurt(late, enemy, DROP + 6400, 3)],
+    })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp)
+    const row = (name: string) => ev?.attack?.results.find((r) => r.player.name === name)
+    expect(row('Bomb4')?.status).toBe('peel')
+    expect(row('Bomb4')?.issues[0]).toBe('usou FIRE_METEOR 500ms depois do engage deles abrir, em 1 inimigo que entrou (Foe2)')
+    expect(row('Bomb5')?.status).toBe('late')
+    expect(row('Pierce1')?.status).toBe('ok')
+    expect(ev?.attack?.graded).toBe(2)
+  })
+})
+
+describe('who was at the drop', () => {
+  const hit = (p: Player, t: number, origin: string, spell = 4) =>
+    ({
+      t,
+      change: -100,
+      origin,
+      spellInfo: gd.spell(spell),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'player', player: enemy },
+    }) as unknown as World['hits'][number]
+
+  // 2026-12-10: one curse tick 5,5 s in, a direct hit 8,8 s in, read "acertou X, alvo do drop: estava perto"
+  it('proved only by a direct hit on a drop target as it opened, never a DoT tick nor a hit seconds later', () => {
+    const rec = { ...player('Rec5', true, null), recorder: 0 }
+    const [dot, later, close] = ['Player24', 'Player25', 'Player26'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    const w = world([tank, rec, dot, later, close], {
+      positions: new Map([['Rec5', [{ t: DROP, position: [0, 0] }]]]),
+      hits: [
+        hit(tank, DROP + 300, 'spell', 1),
+        hit(close, DROP + 800, 'melee'),
+        hit(dot, DROP + 1000, 'dot'),
+        hit(later, DROP + 5000, 'spell'),
+      ],
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player24')).toBe('unplaced')
+    expect(statusOf(a, 'Player25')).toBe('unplaced')
+    expect(statusOf(a, 'Player26')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player26')?.issues[0]).toMatch(
+      /acertou Foe1, alvo do drop, durante o drop: estava perto$/,
+    )
+  })
+
+  // 2026-12-10: a Golem's W pull on 3 enemies as the drop opened read "não usou a Transformação · estava perto"
+  it('a transform\'s form skill with CC is the CC job done, never "did not use"', () => {
+    const golem = player('Player27', true, 'cc', [-1, 27, 23], 'G')
+    const a = judge(world([tank, golem], { casts: [hitCast(golem, enemy, DROP + 250, 28)] }), [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
+    ])
+    expect(statusOf(a, 'Player27')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player27')?.issues[0]).toBe('CC com SHAPE_W_AREA_PULL no drop (não a E)')
+  })
+})
+
+describe('chained CC', () => {
+  // 2026-12-10: a CC 3,2 s late ("atrasado"), then a slam at 5,7 s inside it read "encadeou o CC"
+  it('only into a CC on time: a CC landing inside a late one is late too', () => {
+    const [t2, t3, t4] = ['Player21', 'Player22', 'Player23'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    // the stun holds 2 s: Player21 lands inside the anchor's (chained, on time), Player22 after it (late),
+    // Player23 inside Player22's
+    const a = judge(world([tank, t2, t3, t4]), [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
+      action(t2, DROP + 1500, DROP + 1800, 'GROUNDBREAKER2'),
+      action(t3, DROP + 3900, DROP + 4200, 'GROUNDBREAKER2'),
+      action(t4, DROP + 5200, DROP + 5500, 'GROUNDBREAKER2'),
+    ])
+    expect(statusOf(a, 'Player21')).toBe('anchor')
+    expect(statusOf(a, 'Player22')).toBe('late')
+    expect(statusOf(a, 'Player23')).toBe('late')
+    expect(a.results.find((r) => r.player.name === 'Player23')?.issues.join()).not.toMatch(/encadeou/)
   })
 })
 
@@ -715,28 +949,63 @@ describe('who downed someone', () => {
 })
 
 describe('a long-recast defensive held for the engage that matters', () => {
+  const arcane = player('PlayerF', true, null)
+  const freeze = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
+  const row = (status: string, castT: number | null) => ({
+    player: arcane,
+    role: freeze,
+    status,
+    castT,
+    offsetMs: null as number | null,
+    spell: null,
+    issues: ['não reagiu'],
+    cooldown: { recastMs: 72_000 },
+  })
+  /** An engage from enemyStart to end, with the damage it did and whether one of ours fell in it. */
+  const defense = (enemyStart: number, damageTaken: number, r: ReturnType<typeof row>, end = enemyStart + 5000, fell = false) =>
+    ({
+      phase: { theirs: { start: enemyStart, end } },
+      attack: null,
+      defense: { enemyStart, damageTaken, results: [r], survival: fell ? [{ fall: { t: enemyStart + 1000 } }] : [] },
+    }) as unknown as PhaseEvaluation
+  const result = (ev: PhaseEvaluation) => ev.defense?.results[0]
+
   // 2026-12-10: "did not use" the 72 s Time Freeze on two pokes, then used on the engage of 23 that followed
   it('not used on a small engage and used on a bigger one before it was back: held, not a fault', () => {
-    const arcane = player('PlayerF', true, null)
-    const freeze = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
-    const row = (status: string, castT: number | null) => ({
-      player: arcane,
-      role: freeze,
-      status,
-      castT,
-      offsetMs: null,
-      spell: null,
-      issues: ['não reagiu'],
-      cooldown: { recastMs: 72_000 },
-    })
-    const defense = (enemyStart: number, damageTaken: number, r: ReturnType<typeof row>) =>
-      ({ phase: {}, attack: null, defense: { enemyStart, damageTaken, results: [r] } }) as unknown as PhaseEvaluation
     const small = defense(0, 2_000, row('notUsed', null))
     heldForBigger([small, defense(20_000, 30_000, row('ok', 20_500))])
-    expect(small.defense?.results[0]?.status).toBe('calm')
+    expect(result(small)?.status).toBe('calm')
     // the next one was no bigger: still not used
     const poke = defense(0, 2_000, row('notUsed', null))
     heldForBigger([poke, defense(20_000, 1_000, row('ok', 20_500))])
-    expect(poke.defense?.results[0]?.status).toBe('notUsed')
+    expect(result(poke)?.status).toBe('notUsed')
+  })
+
+  // 2026-12-10: "held" on an engage of 7,5k for one of 8,1k; and on an engage where one of ours died
+  it('held only on an engage much smaller than the other, where none of ours fell', () => {
+    const close = defense(0, 7_500, row('notUsed', null))
+    heldForBigger([close, defense(20_000, 8_100, row('ok', 20_500))])
+    expect(result(close)?.status).toBe('notUsed')
+    const deadly = defense(0, 2_000, row('notUsed', null), 5000, true)
+    heldForBigger([deadly, defense(20_000, 30_000, row('ok', 20_500))])
+    expect(result(deadly)?.status).toBe('notUsed')
+  })
+
+  // 2026-12-10: a freeze 8,2 s into an engage of 12,2 s read "held for a bigger one" there and "early 3,98 s" on
+  // the next one, 12 s later
+  it('used while the engage was still on: late there, and never counted again on the next one', () => {
+    const first = defense(0, 38_000, row('notUsed', null), 12_200)
+    const next = defense(12_180, 41_000, { ...row('early', 8_200), offsetMs: -3_980 })
+    heldForBigger([first, next])
+    expect(result(first)).toMatchObject({ status: 'late', castT: 8_200, offsetMs: 8_200 })
+    expect(result(first)?.issues[0]).toBe('reagiu 8.20s depois do engage (janela -1500…1000ms)')
+    expect(result(next)).toMatchObject({ status: 'cooldown', castT: null })
+    expect(result(next)?.issues[0]).toBe('usou 3.98s antes, ainda no engage anterior')
+    // on time for the next one (back to back): the next one's, never late here
+    const busy = defense(0, 38_000, row('notUsed', null), 12_200)
+    const onTime = defense(12_180, 41_000, { ...row('ok', 12_080), offsetMs: -100 })
+    heldForBigger([busy, onTime])
+    expect(result(busy)?.status).toBe('notUsed')
+    expect(result(onTime)?.status).toBe('ok')
   })
 })

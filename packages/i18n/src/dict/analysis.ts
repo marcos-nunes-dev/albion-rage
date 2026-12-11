@@ -229,6 +229,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
   [
+    /^usou (.+) ([\d.]+m?s) depois do engage deles abrir, em (\d+) (?:inimigo que entrou|inimigos que entraram) \((.+)\)$/,
+    (m, tr) =>
+      `used ${tr(m[1] as string)} ${m[2]} after their engage opened, on ${n(m[3] as string, 'enemy who came in', 'enemies who came in')} (${m[4]})`,
+  ],
+  [
     /^(.+) adiantou ~([\d.]+m?s) em relação ao normal desta luta: caiu antes do grupo (.+)$/,
     (m, tr) => `${tr(m[1] as string)} was ~${m[2]} early compared to this fight's usual: landed before the ${tr(m[3] as string)} group`,
   ],
@@ -263,12 +268,21 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `used ${tr(m[1] as string)} in our drop: ${n(m[2] as string, 'enemy', 'enemies')} made invulnerable to it`,
   ],
   [
+    /^(.+) em (\d+) inimigos?, ([\d.]+m?s) (antes|depois) do drop abrir: pick à parte, fora do drop$/,
+    (m, tr) =>
+      `${tr(m[1] as string)} on ${n(m[2] as string, 'enemy', 'enemies')}, ${m[3]} ${beforeAfter(m[4] as string)} the drop opened: a separate pick, out of the drop`,
+  ],
+  [
     /^(.+) preparou o drop: (\d+) inimigos? congelados? e o drop caiu no fim$/,
     (m, tr) => `${tr(m[1] as string)} set the drop up: ${n(m[2] as string, 'enemy', 'enemies')} frozen and the drop landed as it ended`,
   ],
   [
     /^caiu no fim do (.+) de (.+): o drop conta dali$/,
     (m, tr) => `landed as ${m[2]}'s ${tr(m[1] as string)} ended: the drop counts from there`,
+  ],
+  [
+    /^caiu no fim do (.+) de (.+): pick à parte, fora do drop$/,
+    (m, tr) => `landed as ${m[2]}'s ${tr(m[1] as string)} ended: a separate pick, out of the drop`,
   ],
   [
     /^fez suporte no drop: (.+) em (\d+) aliados?$/,
@@ -373,6 +387,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'Used $1 skills, but almost none of their hits reached the recorders: the targets were far from them (the game only sends hits to who is near). Their damage is left out of the ranking and the kills.',
   ],
   [/^segurou para um engage maior: usou (\d+) s depois$/, 'held it for a bigger engage: used it $1 s later'],
+  [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
   [
     /^engage fraco: ninguém caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',

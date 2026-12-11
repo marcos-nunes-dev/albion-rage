@@ -195,8 +195,7 @@ export function evaluateDefense(
       // Rune or a Demon Armor up on the way in): it held the engage, not early
       const stillOn = offset < from && offset + role.activeMs >= STILL_ON_MS
       const status: DefenseStatus = offset < from && !stillOn ? 'early' : offset > to ? 'late' : 'ok'
-      const issues =
-        status === 'ok' ? [] : [`reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${from}…${to}ms)`]
+      const issues = status === 'ok' ? [] : [reactionIssue(offset, role)]
       results.push({
         player: fighter,
         role,
@@ -255,6 +254,10 @@ export function evaluateDefense(
     attack,
   }
 }
+
+/** A reaction out of the role's window, said as the offset from the engage and the window. */
+export const reactionIssue = (offset: number, role: DefenseRole): string =>
+  `reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${role.windowMs[0]}…${role.windowMs[1]}ms)`
 
 /** E skills of our players: what a freeze can set up or waste (freeze.ts), seen from an engage. */
 const E_SLOT: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], any: false } }
