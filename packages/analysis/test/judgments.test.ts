@@ -59,6 +59,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   26: ['SHAPESHIFT_WEREWOLF_TO_HUMAN', 0, ''],
   27: ['SHAPE_W_AREA_PULL', 10, ''],
   28: ['SHAPE_W_AREA_PULL_EFFECT', 0, ''],
+  29: ['CURSE_CONE', 20, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -76,6 +77,7 @@ const gd = createGameData({
     },
     CLEANSESPEED2: { t: 'ground', a: true },
     SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
+    CURSE_CONE: { t: 'direction', cc: [['fear', 0.6]] },
   },
   itemSpells: {},
   spellTree: {
@@ -995,9 +997,9 @@ describe('a late CC on another pack', () => {
 })
 
 describe("the drop's anchor", () => {
-  // 2026-12-10: a curse on 2 enemies some 20 m off the drop's point, 1,1 s before the Orb that opened the bulk on 5
-  // of the pack: the Orb read "fora de sincronia 1,14 s" and the Black Hole inside it "1,95 s" (before: "encadeou")
-  it('the first CC on the pack the drop fell on, never a CC landing away from it first', () => {
+  // a CC on 2 enemies of another pack (20 m off the point, nobody else of the drop hit them), 1,1 s before the Orb that
+  // opened the bulk on the pack: the Orb opens the drop and the Black Hole inside it chained it
+  it('the first CC on the pack the drop fell on, never a CC landing on another pack first', () => {
     const [curse, orb, hole] = ['Player36', 'Player37', 'Player38'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
       Player,
       Player,
@@ -1012,7 +1014,12 @@ describe("the drop's anchor", () => {
       action(hole, DROP + 1800, DROP + 2200, 'GROUNDBREAKER2', [1, 1]),
       ...bulk,
     ]
-    const w = world([curse, orb, hole, ...bombs])
+    const [foe2, foe3] = ['Foe2', 'Foe3'].map((n) => player(n, false, null)) as [Player, Player]
+    // the curse hit 2 enemies the rest of the drop never touched; the pack's CCs and bombs hit Foe1
+    const onPack = [orb, hole, ...bombs].map((p) => hitCast(p, enemy, DROP + 1400, p === orb || p === hole ? 1 : 3))
+    const w = world([curse, orb, hole, ...bombs, foe2, foe3], {
+      casts: [hitCast(curse, foe2, DROP + 300, 3), hitCast(curse, foe3, DROP + 300, 3), ...onPack],
+    })
     const a = judge(w, actions)
     expect(a.anchor).toBe(DROP + 1400)
     expect(statusOf(a, 'Player37')).toBe('anchor')
@@ -1021,6 +1028,44 @@ describe("the drop's anchor", () => {
     // the CC on the pack landed after the bulk began: the far one stays the anchor
     const later = [actions[0] as MajorAction, ...bulk, action(orb, DROP + 2600, DROP + 3000, 'GROUNDBREAKER2', [0, 0])]
     expect(judge(w, later).anchor).toBe(DROP + 300)
+  })
+
+  // 2026-12-10: a curse cone (cast in a direction, its area's middle 21,6 m off the point) on the drop's central target
+  // and one more, 1,14 s before the Orb: the Orb became the anchor and its "fora de sincronia 1,14 s" was lost, a Black
+  // Hole 1,95 s in read "encadeou" and the drop 5/6 instead of 4/8
+  it("one rule for the pack: a CC on the drop's targets opens the drop, wherever its area's middle was", () => {
+    const [cone, orb, hole] = ['Player43', 'Player44', 'Player45'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    const foe2 = player('Foe2', false, null)
+    // the bulk opens with the Orb (8 landings from it, 6 from the cone)
+    const bombs = ['Player46', 'Player47', 'Player48', 'Player49', 'Player50', 'Player51'].map((n) =>
+      player(n, true, 'burst', [-1, -1, 3], 'B'),
+    )
+    const actions = [
+      action(cone, DROP, DROP + 300, 'CURSE_CONE', [22, 0]),
+      action(orb, DROP + 1000, DROP + 1440, 'GROUNDBREAKER2', [0, 0]),
+      action(hole, DROP + 1800, DROP + 2250, 'GROUNDBREAKER2', [1, 1]),
+      ...bombs.map((b, i) => action(b, DROP + 1300 + i * 100, DROP + 1600 + i * 300, 'FIRE_METEOR', [i % 2, 1])),
+    ]
+    const w = world([cone, orb, hole, ...bombs, foe2], {
+      casts: [
+        hitCast(cone, enemy, DROP + 300, 29),
+        hitCast(cone, foe2, DROP + 600, 29),
+        ...[orb, hole].map((p) => hitCast(p, enemy, DROP + 1440, 1)),
+        ...bombs.map((b) => hitCast(b, enemy, DROP + 1600, 3)),
+        // an Arrow Rain of the drop on the cone's other enemy too
+        hitCast(bombs[0] as Player, foe2, DROP + 1700, 3),
+      ],
+    })
+    const a = judge(w, actions)
+    expect(a.anchor).toBe(DROP + 300)
+    expect(statusOf(a, 'Player43')).toBe('anchor')
+    expect(statusOf(a, 'Player44')).toBe('late')
+    expect(a.results.find((r) => r.player.name === 'Player44')?.issues[0]).toBe('CC / puxão fora de sincronia: 1.14s depois do primeiro')
+    expect(statusOf(a, 'Player45')).toBe('late')
   })
 })
 

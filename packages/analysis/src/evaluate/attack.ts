@@ -119,27 +119,33 @@ export function evaluateAttack(
   const areaOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT)?.at ?? null
   const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
   /**
-   * A use on another pack than the drop's: its area farther than PACK_METERS from the drop's point and no more than
-   * half of its enemies hit by the rest of the drop (before their engage cut it). Those enemies outside the drop;
-   * null when it was on the drop's pack, or when its area or its enemies were not seen.
+   * The pack a use fell on, one rule for every question (a late CC apart, the CC that opened the drop): on the drop's
+   * when its area landed within PACK_METERS of the drop's point, else when more than half of its enemies were hit by
+   * the rest of the drop (before their engage cut it). Never the area alone: a skill cast in a direction (a cone, a
+   * line) reaches far from its area's middle (2026-12-10: a curse cone whose middle was 21,6 m off the point hit the
+   * drop's central target, and read as another pack). Null when neither told it (its area or its enemies not seen).
    */
-  const offPack = (x: MajorAction): string[] | null => {
+  const packOf = (x: MajorAction): { on: boolean; away: string[] } | null => {
     const at = areaOf(x)
     const own = [...(victims.get(x) ?? [])]
-    if (!at || !point || !own.length || distance(at, point) <= PACK_METERS) return null
+    if (!at || !point) return null
+    if (distance(at, point) <= PACK_METERS) return { on: true, away: [] }
+    if (!own.length) return null
     const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
     const away = own.filter((v) => !hit.has(v))
-    return (own.length - away.length) * 2 > own.length ? null : away
+    return { on: (own.length - away.length) * 2 > own.length, away }
+  }
+  /** A use on another pack than the drop's (packOf): its enemies outside the drop; null when on it or not seen. */
+  const offPack = (x: MajorAction): string[] | null => {
+    const pack = packOf(x)
+    return pack && !pack.on ? pack.away : null
   }
   // the first CC on another pack than the drop's opens nothing of it: the first one on the pack does (packOpener)
   const onPack = bulkOf(firstCc)
     ? null
     : packOpener(
         anchorCcs,
-        (x) => {
-          const at = areaOf(x)
-          return at && point ? distance(at, point) : null
-        },
+        (x) => packOf(x)?.on ?? null,
         (x) => ccHoldOf(x, world, gd),
         (bulkSpan(burst.actions.filter(beforeCut))?.from ?? Number.POSITIVE_INFINITY) + a.anchorSyncMs,
       )
@@ -457,24 +463,21 @@ const BULK_MIN = 3
 
 /**
  * The CC that opened the pack the drop fell on, when the first CC of the drop's role (`ccs`, in landing order) landed
- * away from it: the first one's area farther than PACK_METERS from the drop's point (`away`, null when not seen), and
- * the first one within it landing as the drop's bulk began (by `by`) and not while the far one still held (then the
- * two are one chain, the far one opening it). Null when the first CC is the drop's (2026-12-10: a curse on 2 enemies
- * some 20 m off the point, 1,1 s before the Orb that opened the bulk on 5 of the pack, made the Orb "fora de sincronia"
- * and the Black Hole chained into it late).
+ * on another pack (`onPack` false: the drop's own pack rule, packOf; null when not seen), and the first one on it
+ * landing as the drop's bulk began (by `by`) and not while the other one still held (then the two are one chain, the
+ * first opening it). Null when the first CC is the drop's. Judged by its enemies, never its area alone (2026-12-10:
+ * the area of a curse cone 21,6 m off the point made the Orb 1,14 s after it the anchor, while the cone had hit the
+ * drop's central target: the Orb's "fora de sincronia" was lost and a Black Hole 1,95 s in read "encadeou").
  */
 function packOpener(
   ccs: readonly MajorAction[],
-  away: (x: MajorAction) => number | null,
+  onPack: (x: MajorAction) => boolean | null,
   hold: (x: MajorAction) => CcHold | null,
   by: number,
 ): number | null {
   const first = ccs[0]
-  if (!first || (away(first) ?? 0) <= PACK_METERS) return null
-  const near = ccs.find((x) => {
-    const d = away(x)
-    return d != null && d <= PACK_METERS
-  })
+  if (!first || onPack(first) !== false) return null
+  const near = ccs.find((x) => onPack(x) === true)
   if (!near || (near.effectT as number) > by) return null
   const held = hold(first)
   if (held && (near.effectT as number) <= (first.effectT as number) + held.ms) return null
