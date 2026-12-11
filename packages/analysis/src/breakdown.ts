@@ -27,7 +27,7 @@ import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peer
 import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
-import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
+import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
@@ -60,8 +60,6 @@ const POTION_REACTION_MS = 5000
 const ASSIST_MS = KILL_ASSIST_S * 1000
 /** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
 const KILLING_BLOW_MS = 1000
-/** Health at or above this share is "high": a death from there in a second or two is a burst. */
-const HIGH_HP = 0.7
 /** How far back a death looks for the player's last high health. */
 const FALL_LOOKBACK_MS = 20_000
 /** Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could be pressed. */

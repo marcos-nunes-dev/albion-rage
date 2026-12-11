@@ -60,7 +60,7 @@ describe('a burst of ours that was no drop (attack.burst)', () => {
     expect(md).toContain('"encadeou o CC"')
     const en = renderReportMarkdown(report, { lang: 'en' })
     expect(en).toContain('- Burst with no drop: it did not land together and had no call.')
-    expect(en).toContain('Did not use (position unseen)')
+    expect(en).toContain('Did not use (position not seen)')
     expect(en).toContain('"chained the CC"')
   })
 })

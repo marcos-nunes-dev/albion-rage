@@ -75,8 +75,8 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Não usou (posição não vista), Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.':
-    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; Did not use (position unseen), On cooldown, Knocked down, Dead, Mounted (riding in), Supported, Hit not seen, Out of view and Out of reach are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, chained onto it; not late.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.':
+    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, chained onto it; not late.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.':
     "- **Drop accuracy**: how many of those who should release the skill released it right (on time, on the point and in the drop's direction), among those who could. In a fight without a count (brawl) drops are not judged.",
   'Usou (atrasado)': 'Used (late)',
@@ -84,6 +84,10 @@ export const REPORT: Record<string, string> = {
   'Usou (fora do ponto)': 'Used (off the point)',
   'Luta sem contagem (brawl): como na página, os nossos drops aparecem só com o que fizeram, sem acerto e sem "Não usou" de cada um; as defesas são julgadas.':
     'Fight without a count (brawl): as on the page, our drops show only what they did, with no accuracy and no "Did not use" for each player; the defenses are judged.',
+  '- Nossa rajada: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
+    '- Our burst: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
+  '- Drop do outro grupo: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
+    "- The other group's drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s",
   '- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois':
     '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
   '{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.':
@@ -226,6 +230,7 @@ export const REPORT: Record<string, string> = {
   Confirmado: 'Confirmed',
   Contexto: 'Context',
   'Contra-drop': 'Counter-drop',
+  'Rajada nossa': 'Our burst',
   'Contra-drop: nosso drop logo depois de um drop deles, respondendo.':
     'Counter-drop: our drop right after a drop of theirs, answering it.',
   'Contra-drops': 'Counter-drops',
@@ -243,7 +248,6 @@ export const REPORT: Record<string, string> = {
     'Damage the engage dealt to our players, from its start until a few seconds after. Below 1,000 the phase shows as "no impact".',
   'Dano recebido': 'Damage taken',
   'Dano recebido (do outro lado)': 'Damage taken (from the other side)',
-  'Dava para dropar': 'Could have dropped',
   Defesa: 'Defense',
   'Defesa: eles dropam em nós.': 'Defense: they drop on us.',
   'Defesa: {s}': 'Defense: {s}',
@@ -316,7 +320,6 @@ export const REPORT: Record<string, string> = {
   Lado: 'Side',
   'Lados que gravaram a luta': 'Sides that recorded the fight',
   Legenda: 'Legend',
-  'Longe demais': 'Too far',
   Luta: 'Fight',
   'Luta {n}: ': 'Fight {n}: ',
   Mapa: 'Map',
@@ -346,7 +349,10 @@ export const REPORT: Record<string, string> = {
   'Nosso drop': 'Our drop',
   'Nossos drops': 'Our drops',
   'Não usou': 'Did not use',
-  'Não usou (posição não vista)': 'Did not use (position unseen)',
+  'Não usou (posição não vista)': 'Did not use (position not seen)',
+  'Não usou (distância não medida)': 'Did not use (distance not measured)',
+  perto: 'close',
+  'acertou {name}, alvo do drop, durante o drop': 'hit {name}, a target of the drop, during it',
   Nós: 'Us',
   'O drop, skill a skill': 'The drop, skill by skill',
   'O engage inimigo, aliado a aliado': 'The enemy engage, ally by ally',

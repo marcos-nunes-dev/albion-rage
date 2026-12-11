@@ -96,6 +96,8 @@ export interface AttackResult {
   /** Players who did not drop: how far from the drop they were when it started, and how far they could have come. */
   distance: number | null
   reach: Reach | null
+  /** Did not drop, position unseen, but hit this enemy of the drop during it: close, proven ("Não usou"). */
+  near?: string
 }
 
 export interface AttackEvaluation {

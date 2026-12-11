@@ -7,6 +7,8 @@ import type { PlayerRole } from '../weapon-roles'
 export const ENGAGE_NEEDS_HEAL = 3
 /** A kill counts for a player who hit the victim this shortly before it fell (or dealt the killing blow). */
 export const KILL_ASSIST_S = 10
+/** Health at or above this share is "high": a death from there in a second or two is a burst (the notes say it). */
+export const HIGH_HP = 0.7
 
 export interface SlotBreakdown {
   /** Q W E R D F 1 2, or C for the cape's passive. */

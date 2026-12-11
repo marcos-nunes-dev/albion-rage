@@ -39,6 +39,7 @@ import {
   UNDERCOUNT_ALLIES,
   UNSEEN_WEAPON,
   WEAPON_ROLES,
+  WHO_MS,
 } from '@ang/analysis'
 import { LOCALE, TIME_ZONE as ZONES } from '@ang/i18n'
 import {
@@ -393,6 +394,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     lowHp: LOW_HP,
     // a near kill healed back above this share (analysis styles.ts)
     recoveredHp: RECOVERED_HP,
+    // who hit a near kill: our damage on it this long before its low (analysis styles.ts)
+    whoS: WHO_MS / 1000,
     focusSliceMin: FOCUS_SLICE_MIN,
     minCell: MIN_CELL,
     // a weapon nobody saw (analysis weapon-roles.ts): out of every average and duel

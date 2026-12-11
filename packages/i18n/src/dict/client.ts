@@ -278,7 +278,7 @@ export const CLIENT: Record<string, string> = {
   '▲ acima da ': '▲ above the ',
   '▼ abaixo da ': '▼ below the ',
   'Drops certos': 'Good drops',
-  ' não contam (recarga, longe…)': ' do not count (cooldown, far…)',
+  'outros {n} não contam': '{n} others do not count',
   'só os avaliáveis': 'only the gradable ones',
   'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).':
     'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring).',
@@ -621,7 +621,7 @@ export const CLIENT: Record<string, string> = {
   ' curados de volta': ' healed back',
   Quando: 'When',
   'Menor vida': 'Lowest health',
-  'Quem bateu (10 s antes)': 'Who hit (10 s before)',
+  'Quem bateu ({s} s antes)': 'Who hit ({s} s before)',
   'Nenhum inimigo levado abaixo de {low} neste trecho.': 'No enemy taken below {low} in this stretch.',
   'Onde foi o dano dele nos inimigos, e quanto em cada um.': 'Where their damage on the enemies went, and how much on each.',
   Alvos: 'Targets',

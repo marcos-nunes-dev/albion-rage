@@ -325,9 +325,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
 
   // --- player notes (breakdown.ts notesOf)
   [
-    /^Drops: certo em (\d+) de (\d+)(?: \((.+?)\))?(?:; outros (\d+) não contam \(recarga, longe, derrubado ou fora de vista\))?\.$/,
+    // older reports name a few of the situations that do not count; newer ones leave the list to the page
+    /^Drops: certo em (\d+) de (\d+)(?: \((.+?)\))?(?:; outros (\d+) não contam( \(recarga, longe, derrubado ou fora de vista\))?)?\.$/,
     (m) =>
-      `Drops: right in ${m[1]} of ${m[2]}${m[3] ? ` (${dropMisses(m[3])})` : ''}${m[4] ? `; ${m[4] === '1' ? "1 other doesn't count" : `${m[4]} others don't count`} (cooldown, far, knocked down or out of view)` : ''}.`,
+      `Drops: right in ${m[1]} of ${m[2]}${m[3] ? ` (${dropMisses(m[3])})` : ''}${m[4] ? `; ${m[4] === '1' ? "1 other doesn't count" : `${m[4]} others don't count`}${m[5] ? ' (cooldown, far, knocked down or out of view)' : ''}` : ''}.`,
   ],
   [
     /^Engages inimigos que pegaram (\d+)\+ aliados: curou em (\d+) de (\d+)(?: \(média ([\d.,k]+) por engage\))?\.$/,
@@ -389,14 +390,14 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `Died at ${m[1]} under CC: ${(m[2] as string).split(', ').map(tr).join(', ')} ready, but no way to use it.`,
   ],
   [
-    /^Morreu aos (\d+:\d+) numa rajada \(de 70% de vida a morto em ([\d,]+) s\): (.+) disponíve(?:l|is), sem tempo de reagir\.$/,
+    /^Morreu aos (\d+:\d+) numa rajada \(de (\d+)% de vida a morto em ([\d,]+) s\): (.+) disponíve(?:l|is), sem tempo de reagir\.$/,
     (m, tr) =>
-      `Died at ${m[1]} in a burst (from 70% health to dead in ${num(m[2] as string)} s): ${(m[3] as string).split(', ').map(tr).join(', ')} ready, no time to react.`,
+      `Died at ${m[1]} in a burst (from ${m[2]}% health to dead in ${num(m[3] as string)} s): ${(m[4] as string).split(', ').map(tr).join(', ')} ready, no time to react.`,
   ],
   [
-    /^Morreu aos (\d+:\d+) com (.+) disponíve(?:l|is) \(caiu de 70% de vida em ([\d,]+) s\)\.$/,
+    /^Morreu aos (\d+:\d+) com (.+) disponíve(?:l|is) \(caiu de (\d+)% de vida em ([\d,]+) s\)\.$/,
     (m, tr) =>
-      `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready (fell from 70% health in ${num(m[3] as string)} s).`,
+      `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready (fell from ${m[3]}% health in ${num(m[4] as string)} s).`,
   ],
   [
     /^Ficou (\d+) s longe da ação durante a luta \(vivo e à vista, sem usar skill, bater, curar ou apanhar\)\.$/,

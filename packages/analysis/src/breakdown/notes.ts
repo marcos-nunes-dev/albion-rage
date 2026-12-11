@@ -5,7 +5,7 @@ import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../prese
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
-import { type BreakdownNote, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
+import { type BreakdownNote, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
 
 /** A fall from high health to dead in this long (a drop landing on them) left no time to react. */
 const BURST_FALL_S = 3
@@ -65,10 +65,11 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     const share = d.good / d.graded
     const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
     tones.drops = tone === 'info' ? null : tone
-    // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused)
+    // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused); which
+    // situations do not count is the page's and the /ia's list (NOT_GRADED + the statuses' labels), never a copy here
     const note = add(
       tone,
-      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
+      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam` : ''}.`,
       undefined,
       'drop',
     )
@@ -172,14 +173,14 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     else if (burst)
       add(
         'info',
-        `Morreu aos ${clock(x.t)} numa rajada (de 70% de vida a morto em ${rate(x.fallS ?? 0)} s): ${ready} ${avail}, sem tempo de reagir.`,
+        `Morreu aos ${clock(x.t)} numa rajada (de ${Math.round(HIGH_HP * 100)}% de vida a morto em ${rate(x.fallS ?? 0)} s): ${ready} ${avail}, sem tempo de reagir.`,
         x.t,
       )
     else
       judgedInSight.add(
         add(
           'bad',
-          `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
+          `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de ${Math.round(HIGH_HP * 100)}% de vida em ${rate(x.fallS)} s)` : ''}.`,
           x.t,
         ),
       )
@@ -208,7 +209,9 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   }
   for (const s of b.slots) {
     const peers = s.peers
-    if (!peers || s.perMin >= peers.median * 0.6 || peers.median < 0.5) continue
+    // never asked above what its own recast allows (a 72 s freeze: ~0.83/min), whatever the others' resets gave them
+    const most = s.recastS ? 60 / s.recastS : Number.POSITIVE_INFINITY
+    if (!peers || s.perMin >= Math.min(peers.median, most) * 0.6 || peers.median < 0.5) continue
     add(
       'warn',
       `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,

@@ -165,6 +165,14 @@ describe('the drop skill', () => {
     const rhythm = all.me.notes.find((n) => n.text.includes('usos/min'))
     expect(rhythm?.topic).toBe('brawl')
   })
+
+  // 2026-12-10: a 72 s Time Freeze at 0.8/min "behind" another's 1.7/min: its own recast allows ~0.83/min
+  it('is never asked above what its own recast allows', () => {
+    const e = (perMin: number) => slot({ key: 'E', spell: 'TIME_FREEZE', recastS: 72, perMin })
+    const all = { me: bd({ slots: [e(0.8)] }), other1: bd({ slots: [e(1.7)] }), other2: bd({ slots: [e(1.7)] }) }
+    finishBreakdowns(all, peers({ me: 'X', other1: 'X', other2: 'X' }))
+    expect(all.me.notes.some((n) => n.text.includes('usos/min'))).toBe(false)
+  })
 })
 
 describe('what a caller asks', () => {

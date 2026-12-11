@@ -127,11 +127,12 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
 
   function kpisView(battle, range, players) {
     const phases = phasesIn(battle, range);
-    // of the comp's players who could drop (skill ready, within reach), how many did not: a fact beside the accuracy
+    // of the comp's players who could drop (skill ready, within reach), how many did not: a fact beside the accuracy.
+    // The analysis decided it ('notUsed'); the page never measures the distance again
     let missedChance = 0;
     for (const p of phases) if (p.attack) for (const r of p.attack.players) {
       if (lensOf(battle, r.name) === 'brawl') continue;
-      if (r.castMs == null && r.status === 'notUsed' && r.distance != null && r.reach && r.distance <= r.reach.total) missedChance++;
+      if (r.castMs == null && r.status === 'notUsed') missedChance++;
     }
     const dt = dropTally(battle, range);
     const kinds = ['attack', 'counter', 'trade', 'defense'].map((k) => [k, phases.filter((p) => p.kind === k).length]).filter((x) => x[1] > 0)

@@ -242,7 +242,11 @@ export function evaluateAttack(
             : unknownDistance('drop', dropPoints)
       // nobody saw where they were: maybe in reach, maybe not. Said, never counted against them
       const final: AttackStatus = status === 'notUsed' && away == null && !near ? 'unplaced' : status
-      results.push({ ...emptyResult(p, role, final, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown), ...placed })
+      results.push({
+        ...emptyResult(p, role, final, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown),
+        ...placed,
+        ...(near ? { near } : {}),
+      })
       continue
     }
     results.push({

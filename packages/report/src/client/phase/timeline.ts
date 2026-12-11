@@ -67,7 +67,7 @@ export const PHASE_TIMELINE_JS = String.raw`
     const firstHit = hits.length ? Math.min(...hits) - ref : 0;
     for (const d of a.enemyDefenses || []) points.push({ lane: L('Inimigos'), x: firstHit + d.offsetMs, kind: 'enemy', symbol: 'roundRect', size: 11,
       color: d.timing === 'burned' ? t.good : t.bad,
-      tip: card(phase.gear, d.name, d.spell, [h(d.label) + ' · ' + fmtMs(firstHit + d.offsetMs) + ' · ' + (d.timing === 'burned' ? L('queimada antes do drop') : L('ativa quando o drop caiu'))], d.guild) });
+      tip: card(phase.gear, d.name, d.spell, [fmtMs(firstHit + d.offsetMs) + ' · ' + (d.timing === 'burned' ? L('queimada antes do drop') : L('ativa quando o drop caiu'))], d.guild) });
     for (const f of (a.followUp && a.followUp.falls) || []) points.push({ lane: L('Inimigos'), x: f.offsetMs - ref, kind: 'fall', color: f.type === 'death' ? t.good : t.warn,
       tip: '<b>' + h(f.name) + '</b> · ' + (f.type === 'death' ? L('morreu') : L('derrubado')) + ' ' + fmtMs(f.offsetMs - ref) + (f.by ? L(' · por ') + h(f.by) : '') });
     // the icons widen the axis like any point

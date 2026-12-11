@@ -110,6 +110,7 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
         issues: r.issues,
         // to 0.1 m: rounded apart, 16.6 m away and 17.4 m of reach would both read "17 m"
         distance: r.distance == null ? null : Math.round(r.distance * 10) / 10,
+        ...(r.near ? { near: r.near } : {}),
         reach: r.reach && {
           ...r.reach,
           total: Math.round(r.reach.total * 10) / 10,

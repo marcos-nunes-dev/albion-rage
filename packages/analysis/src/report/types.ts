@@ -260,6 +260,8 @@ export interface AttackReport {
     /** Did not drop: meters from the drop when it started, and how far they could have come (absent in older reports). */
     distance?: number | null
     reach?: Reach | null
+    /** Did not drop, position unseen, but hit this enemy of the drop during it: close, proven (absent in older reports). */
+    near?: string
   }[]
   /** CC and purges our players put on enemies around the drop (not the drop skills), ms from the phase start (absent in older reports). */
   setup?: { name: string; spell: string; castMs: number; effect: string; enemies: string[]; role: string | null; job?: string | null }[]
