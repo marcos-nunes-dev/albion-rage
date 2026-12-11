@@ -206,6 +206,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^estava a ([\d.]+) m do drop \(alcance ≈ ([\d.]+) m: (.+)\): não dava para chegar$/,
     (m, tr) => `was ${m[1]} m from the drop (reach ≈ ${m[2]} m: ${reach(m[3] as string, tr)}): couldn't make it`,
   ],
+  [/^acertou (.+), alvo do drop, durante o drop: estava perto$/, 'hit $1, a target of the drop, during it: was close'],
   [/^estava a ([\d.]+) m do drop, dava para chegar \(alcance ≈ ([\d.]+) m\)$/, 'was $1 m from the drop, within reach (reach ≈ $2 m)'],
   [
     /^(.+) atrasou ~([\d.]+m?s) em relação ao normal desta luta$/,
@@ -216,6 +217,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `landed before ${tr(m[1] as string)} because ${tr(m[2] as string)} was late (not your fault)`,
   ],
   [/^(.+) fora de sincronia: ([\d.]+m?s) depois do primeiro$/, (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after the first`],
+  [
+    /^(.+) fora de sincronia: ([\d.]+m?s) depois do grosso do drop$/,
+    (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after the bulk of the drop`,
+  ],
   [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
   [
     /^(.+) adiantou ~([\d.]+m?s) em relação ao normal desta luta: caiu antes do grupo (.+)$/,
@@ -250,6 +255,14 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [
     /^usou (.+) no nosso drop: (\d+) (?:inimigo ficou invulnerável|inimigos ficaram invulneráveis) ao drop$/,
     (m, tr) => `used ${tr(m[1] as string)} in our drop: ${n(m[2] as string, 'enemy', 'enemies')} made invulnerable to it`,
+  ],
+  [
+    /^(.+) preparou o drop: (\d+) inimigos? congelados? e o drop caiu no fim$/,
+    (m, tr) => `${tr(m[1] as string)} set the drop up: ${n(m[2] as string, 'enemy', 'enemies')} frozen and the drop landed as it ended`,
+  ],
+  [
+    /^caiu no fim do (.+) de (.+): o drop conta dali$/,
+    (m, tr) => `landed as ${m[2]}'s ${tr(m[1] as string)} ended: the drop counts from there`,
   ],
   [
     /^fez suporte no drop: (.+) em (\d+) aliados?$/,
@@ -352,6 +365,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^Usou (\d+) skills, mas quase nenhum acerto dele chegou a quem gravou: os alvos estavam longe da gravação \(o jogo só manda os acertos para quem está perto\)\. O dano dele não entra no ranking nem nos abates\.$/,
     'Used $1 skills, but almost none of their hits reached the recorders: the targets were far from them (the game only sends hits to who is near). Their damage is left out of the ranking and the kills.',
   ],
+  [/^segurou para um engage maior: usou (\d+) s depois$/, 'held it for a bigger engage: used it $1 s later'],
   [
     /^engage fraco: ninguém caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',

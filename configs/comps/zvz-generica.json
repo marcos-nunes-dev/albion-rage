@@ -400,7 +400,7 @@
         "drop": {
           "slots": ["E"]
         },
-        "windowMs": [-500, 1500],
+        "windowMs": [-2500, 1500],
         "activeMs": 2500
       },
       {

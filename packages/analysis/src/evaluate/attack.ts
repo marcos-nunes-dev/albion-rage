@@ -25,6 +25,7 @@ import {
   type World,
 } from '../world'
 import { fmtMs, whyAbsent } from './common'
+import { defensiveFreeze, freezeUse } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
 import {
   type AttackEvaluation,
@@ -37,7 +38,28 @@ import {
   NOT_GRADED,
 } from './types'
 
-export function evaluateAttack(burst: Burst, present: Player[], world: World, gd: GameData, compIn: Comp): AttackEvaluation {
+/** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop. */
+const DROP_OWN_MS = 2500
+
+/**
+ * `theirNext`: when their next engage opened. A long burst of ours that runs into it ends there: what our
+ * players cast from then on (a CC peeling their divers) belongs to their engage, never a late part of our drop
+ * (2026-12-10: four peel CCs of a 12 s burst read "Usou (atrasado)").
+ */
+export function evaluateAttack(
+  whole: Burst,
+  present: Player[],
+  world: World,
+  gd: GameData,
+  compIn: Comp,
+  theirNext: number | null = null,
+): AttackEvaluation {
+  const cut = theirNext != null && theirNext >= whole.start + DROP_OWN_MS && theirNext < whole.end ? theirNext : null
+  // what landed once their engage was on (a CC on their divers) is theirs, whenever it was cast
+  const landedBy = (x: MajorAction) => x.effectT ?? x.castT
+  const burst: Burst = cut == null ? whole : { ...whole, end: cut, actions: whole.actions.filter((x) => landedBy(x) < cut) }
+  // who used their drop skill only once their engage was on: judged there, not in our drop
+  const afterCut = new Set(cut == null ? [] : whole.actions.filter((x) => landedBy(x) >= cut).map((x) => x.player.name))
   // a kite drop (see kiteAnchor) is graded against the role that closed it
   const comp: Comp = kiteDrop(burst, compIn)
     ? {
@@ -69,7 +91,13 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
   // a CC landed alone well before the bulk of the drop (the tank opening early): the drop is timed from its bulk
   const bulk =
     (comp.attack as KiteAttack).kiteDrop || firstAnchor == null ? null : dropBulk({ ...burst, actions: ours }, a.anchorRole, firstAnchor)
-  const anchor = bulk?.t ?? firstAnchor
+  // the bulk of the drop landed before its first CC (3+ skills, the CC seconds after): the drop counts from the
+  // bulk and the CC is the late one, never the bulk early (2026-12-10: four "adiantado 2,5 s" for a CC at 3,6 s)
+  const ahead =
+    bulk || a.anchorMode !== 'start' || !anchorTimes.length || firstAnchor == null
+      ? null
+      : bulkBeforeCc({ ...burst, actions: ours }, a.anchorRole, firstAnchor)
+  const anchor = bulk?.t ?? ahead?.t ?? firstAnchor
   const anchorMissing = !anchorTimes.length
 
   // where the drop was aimed: the ground points of our skills in it
@@ -78,19 +106,33 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
   const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
   const opened = landed.length ? Math.min(...landed) : burst.start
   const results: AttackResult[] = []
+  // our drop skills, by player: what a freeze wasted or set up (freeze.ts)
+  const dropSkillsOf = new Map<string, string[]>()
+  for (const x of burst.actions) dropSkillsOf.set(x.player.name, [...(dropSkillsOf.get(x.player.name) ?? []), x.spell])
+  const dropSkill = (who: Player, spell: string) => (dropSkillsOf.get(who.name) ?? []).some((s) => inFamily(spell, s))
+  // who landed on enemies a freeze held, as they thawed: timed from the thaw (the freeze set the drop up)
+  const setUp = new Map<string, string>()
   for (const fighter of present) {
     // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
     const p = armedAt(fighter, burst.start, comp, gd)
-    // a Great Arcane's Time Freeze on the enemies in our drop: they turned invulnerable to it (an error, whatever the role)
-    const froze = frozeInDrop(p, burst, world)
-    if (froze) {
-      const n = froze.enemies
+    // a Great Arcane's Time Freeze on enemies of our drop (freeze.ts): an error only when our drop skills landed
+    // on them while frozen; the set-up of the drop when they landed as they thawed; a defense when the frozen
+    // were hitting us (no part of the drop, nothing said here)
+    const froze = freezeUse(world, gd, p, burst.start - EARLY_CAST_MS, burst.end, dropSkill)
+    if (froze && !defensiveFreeze(froze) && (froze.wasted.size || froze.setUp.size)) {
+      const n = froze.frozen.size
+      const label = gd.spellLabel(froze.spell)
+      const wasted = froze.wasted.size > 0
+      for (const name of froze.setUp.keys())
+        if (!froze.wasted.has(name)) setUp.set(name, `caiu no fim do ${label} de ${p.name}: o drop conta dali`)
       results.push({
         ...emptyResult(
           p,
-          FREEZE_ROLE,
-          'missed',
-          `usou ${gd.spellLabel(froze.spell)} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`,
+          { ...FREEZE_ROLE, label },
+          wasted ? 'missed' : 'ok',
+          wasted
+            ? `usou ${label} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`
+            : `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`,
           null,
         ),
         castT: froze.t,
@@ -103,6 +145,7 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
     const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
     const action = firstAction.get(p.name)
+    if (!action && afterCut.has(p.name)) continue
     if (!action) {
       // used it with no hit seen (a transform, hits out of view) or after the drop was over: not absent
       // (nor far: they came). Measured from the drop's first skill, never from a comp's anchor.
@@ -117,6 +160,8 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
           c.spellInfo != null &&
           isOwnDropCast(c.spellInfo, drop, gd),
       )
+      // used once their engage was on: theirs to judge
+      if (lateCast && cut != null && lateCast.t >= cut) continue
       if (lateCast?.spellInfo) {
         const offset = lateCast.t - opened
         const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop`
@@ -187,12 +232,16 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
         })
         continue
       }
+      // nobody saw where they were, but they were hitting an enemy of the drop in it: close, proven
+      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, world) : null
       const where =
-        away == null
-          ? unknownDistance('drop', dropPoints)
-          : `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
+        away != null
+          ? `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
+          : near
+            ? `acertou ${near}, alvo do drop, durante o drop: estava perto`
+            : unknownDistance('drop', dropPoints)
       // nobody saw where they were: maybe in reach, maybe not. Said, never counted against them
-      const final: AttackStatus = status === 'notUsed' && away == null ? 'unplaced' : status
+      const final: AttackStatus = status === 'notUsed' && away == null && !near ? 'unplaced' : status
       results.push({ ...emptyResult(p, role, final, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown), ...placed })
       continue
     }
@@ -224,8 +273,13 @@ export function evaluateAttack(burst: Burst, present: Player[], world: World, gd
   // the players themselves (armedAt gave a copy to whoever swapped weapons): everything later compares them
   for (const r of results) r.player = world.players.get(r.player.name) ?? r.player
 
-  gradeTiming(results, anchor, comp, bulk ? 'grosso do drop' : anchorMissing ? 'primeira skill do drop' : null, (r) =>
-    ccHoldOf(r, world, gd),
+  gradeTiming(
+    results,
+    anchor,
+    comp,
+    bulk || ahead ? BULK_LABEL : anchorMissing ? 'primeira skill do drop' : null,
+    (r) => ccHoldOf(r, world, gd),
+    setUp,
   )
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, burst, world)
@@ -288,6 +342,26 @@ function dropBulk(burst: Burst, anchorRole: string, first: number): { t: number;
   return { t: bulk.find((x) => x.cc)?.t ?? start, size: best.size }
 }
 
+/** The drop's bulk as the drop's time (gradeTiming's anchor label). */
+const BULK_LABEL = 'grosso do drop'
+
+/**
+ * The bulk of a drop that landed before its first CC (`first`): BULK_MIN or more of the comp's other skills within
+ * BULK_WINDOW_MS, all of them before the CC landed. Null when the CC opened it or came inside its bulk.
+ */
+function bulkBeforeCc(burst: Burst, anchorRole: string, first: number): { t: number; size: number } | null {
+  const hits = burst.actions
+    .filter((x) => x.player.attackRole && x.player.attackRole.id !== anchorRole && x.effectT != null && x.effectT < first)
+    .map((x) => x.effectT as number)
+    .sort((x, y) => x - y)
+  for (let i = 0, j = 0; i < hits.length; i++) {
+    while (j < hits.length && (hits[j] as number) - (hits[i] as number) <= BULK_WINDOW_MS) j++
+    // the earliest group of BULK_MIN: the drop opened there
+    if (j - i >= BULK_MIN && first - (hits[i] as number) > BULK_WINDOW_MS) return { t: hits[i] as number, size: j - i }
+  }
+  return null
+}
+
 /** Who opened the drop alone before its bulk: their row says so (and nobody else is late for it). */
 function openedEarly(
   results: AttackResult[],
@@ -332,40 +406,14 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
   return null
 }
 
-/**
- * Skills that make the enemies they hold invulnerable: the Great Arcane's Time Freeze is for freezing their
- * engage (a defense); on the enemies of our drop it shields them from it.
- */
-const FREEZES_ENEMIES = ['TIME_FREEZE']
-
-/** The row of whoever froze the enemies in our drop (an error: no comp role asks for it). */
+/** The row of whoever froze the enemies of our drop (no comp role asks for it); labeled by the skill itself. */
 const FREEZE_ROLE: AttackRole = {
   id: 'auto:freeze',
-  label: 'Congelar Tempo',
+  label: '',
   color: '#9a7fd5',
   match: { weapons: [], items: [], spells: [] },
   drop: { slots: ['E'], spells: [], any: false },
   order: 99,
-}
-
-/**
- * A freeze (FREEZES_ENEMIES) the player landed on enemies our drop hit: its first landing and how many of them it
- * held. One on enemies the drop never touched (their divers, in a trade) is the defense it is meant for.
- */
-function frozeInDrop(p: Player, burst: Burst, world: World): { spell: string; t: number; enemies: number } | null {
-  const ours = new Set<number>()
-  for (const x of burst.actions) if (x.player.name !== p.name) for (const id of x.targets) ours.add(id)
-  let first: { spell: string; t: number } | null = null
-  const held = new Set<string>()
-  for (const c of between(world.casts, burst.start - EARLY_CAST_MS, burst.end)) {
-    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
-    if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || c.targetObject == null || !ours.has(c.targetObject)) continue
-    const spell = FREEZES_ENEMIES.find((f) => inFamily(c.spellInfo?.name ?? '', f))
-    if (!spell) continue
-    first ??= { spell, t: c.t }
-    held.add(c.targetEntity.player.name)
-  }
-  return first ? { ...first, enemies: held.size } : null
 }
 
 /** Allies a support skill must reach in the drop to count as the job (one shield on one ally is no drop's support). */
@@ -396,6 +444,29 @@ function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { s
   const best = [...by].sort((x, y) => y[1].allies.size - x[1].allies.size)[0]
   if (!best || (best[1].allies.size < SUPPORT_MIN_ALLIES && !cleansed)) return null
   return { spell: best[0], t: best[1].t, allies: best[1].allies.size }
+}
+
+/** Hits this long around the drop tell who was in it. */
+const IN_DROP_HIT_MS = 1000
+
+/**
+ * An enemy the drop's skills hit that `p` hit too while the drop went on (any skill, auto attacks too): they were
+ * at the drop, whatever no recorder saw of their position (2026-12-10: a curse on the drop's targets, read
+ * "posição não vista"). Null when they hit none of them.
+ */
+function hitDropEnemy(p: Player, burst: Burst, world: World): string | null {
+  const droppers = new Set(burst.actions.map((x) => x.player.name))
+  const victims = new Set<string>()
+  const window = between(world.hits, burst.start - IN_DROP_HIT_MS, burst.end + IN_DROP_HIT_MS)
+  for (const h of window)
+    if (h.change < 0 && h.causerEntity?.kind === 'player' && droppers.has(h.causerEntity.player.name))
+      if (h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly !== h.causerEntity.player.friendly)
+        victims.add(h.targetEntity.player.name)
+  for (const h of window) {
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0) continue
+    if (h.targetEntity?.kind === 'player' && victims.has(h.targetEntity.player.name)) return h.targetEntity.player.name
+  }
+  return null
 }
 
 /** No recorder this close to where a skill landed: its hits there may never have reached a recorder. */
@@ -583,11 +654,19 @@ export function gradeTiming(
   comp: Comp,
   labelOverride: string | null,
   hold: (r: AttackResult) => CcHold | null = () => null,
+  /** Players whose skill landed as a freeze thawed (freeze.ts): timed from the thaw, with what to say. */
+  setUp: ReadonlyMap<string, string> = new Map(),
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
-  // a freeze in our drop is an error of its own, not a group of the drop's order
-  const landed = results.filter((r) => r.effectT != null && r.role !== FREEZE_ROLE)
+  // a freeze in our drop is a part of its own, not a group of the drop's order; who landed as it thawed was on
+  // the freeze's time, not the drop's order (2026-12-10: a Meteor 300 ms after the thaw read "atrasado 7,7 s")
+  for (const r of results)
+    if (r.effectT != null && r.role.id !== FREEZE_ROLE.id && setUp.has(r.player.name)) {
+      r.status = 'ok'
+      r.issues.push(setUp.get(r.player.name) as string)
+    }
+  const landed = results.filter((r) => r.effectT != null && r.role.id !== FREEZE_ROLE.id && !setUp.has(r.player.name))
   // the CC that held the enemies so far: a later CC landing inside one of these chained it
   const holding: { r: AttackResult; until: number; displace: boolean }[] = []
   const anchors = landed.filter((r) => r.role.id === a.anchorRole).sort((x, y) => (x.effectT as number) - (y.effectT as number))
@@ -604,16 +683,22 @@ export function gradeTiming(
         r.status = 'late'
         // the anchor role's own name: the players out of sync with the first of them
         const label = a.roles.find((x) => x.id === a.anchorRole)?.label ?? a.anchorRole
-        r.issues.push(`${label} fora de sincronia: ${fmtMs(t - anchor)} depois do primeiro`)
+        r.issues.push(
+          `${label} fora de sincronia: ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
+        )
       }
     }
-    if (r.status === 'anchor' && own) holding.push({ r, until: t + own.ms, displace: own.displace })
+    // a late CC still held them: the next one landing inside it chained it
+    if (own) holding.push({ r, until: t + own.ms, displace: own.displace })
   }
   // order between groups: by the effect, and by the cast for skills that land later than cast (a Camlann's
   // pull, a Damnation): an inversion counts only when both say so. Only the side that broke its own timing is
   // blamed (blameLateGroups); here, the group that landed after the next one is (its job was to be first),
   // and the next group's players are only marked as ahead of it, for the battle pass.
   const castOf = (o: AttackResult) => o.castT ?? (o.effectT as number)
+  // the kite drop's closer (the Perma) outside a kite drop: a CC that holds them (its crystal stuns before it
+  // bursts), not the drop's last group (2026-12-10: "atrasado 778 ms" inside its stun, "adiantou 1 s" for it)
+  const holdRole = (comp.attack as KiteAttack).kiteDrop ? null : (a.kiteAnchor ?? null)
   for (const r of landed) {
     const t = r.effectT as number
     if (r.role.id === a.anchorRole) continue
@@ -647,8 +732,9 @@ export function gradeTiming(
       const previous = landed.filter((o) => o.role.order === previousOrder)
       const reference = median(previous.map((o) => o.effectT as number))
       const byCast = median(previous.map(castOf))
-      // ahead of the previous group: recorded, judged by the battle pass (blameLateGroups) only
-      if (t < reference - a.orderToleranceMs && castOf(r) < byCast - a.orderToleranceMs && r.status === 'ok')
+      // ahead of the previous group: recorded, judged by the battle pass (blameLateGroups) only. A holding CC
+      // (holdRole) landing ahead holds them for the rest: no fault
+      if (r.role.id !== holdRole && t < reference - a.orderToleranceMs && castOf(r) < byCast - a.orderToleranceMs && r.status === 'ok')
         r.behind = previous[0]?.role.id ?? null
     }
     // Nor after the next group has landed (e.g. pierce after the bomb: the bomb hit full armor).
@@ -658,9 +744,11 @@ export function gradeTiming(
     )
     if (Number.isFinite(nextOrder) && r.status !== 'early') {
       const next = landed.filter((o) => o.role.order === nextOrder)
+      // a holding CC's group: landing while it still held them is chaining into it, not late after it
+      const held = next[0]?.role.id === holdRole ? (hold(next[0] as AttackResult)?.ms ?? 0) : 0
       const reference = median(next.map((o) => o.effectT as number))
       const byCast = median(next.map(castOf))
-      if (t > reference + a.orderToleranceMs && castOf(r) > byCast + a.orderToleranceMs) {
+      if (t > reference + held + a.orderToleranceMs && castOf(r) > byCast + held + a.orderToleranceMs) {
         // only this fault: the battle pass may take it back when the next group was the one that ran early
         if (r.status === 'ok') r.orderLate = next[0]?.role.id ?? null
         r.status = 'late'
@@ -693,7 +781,10 @@ function ccHoldOf(r: AttackResult, world: World, gd: GameData): CcHold | null {
       if (DISPLACE.has(type)) displace = true
     }
   }
-  return any ? { ms, displace } : null
+  if (any) return { ms, displace }
+  // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data
+  const own = gd.spellEffects(r.spell).cc
+  return own.length ? { ms: Math.max(...own.map(([, s]) => s * 1000)), displace: own.some(([type]) => DISPLACE.has(type)) } : null
 }
 
 function addDamage(results: AttackResult[], burst: Burst, world: World): void {
