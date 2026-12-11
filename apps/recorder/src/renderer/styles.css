@@ -1373,3 +1373,33 @@ input[type="color"] {
     margin: 2px 0;
   }
 }
+
+/* What the recording works with: one faded line at the foot of the status */
+.works-with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+.works-with:hover {
+  opacity: 0.85;
+}
+.works-lead {
+  letter-spacing: 0.02em;
+}
+.works-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.brand-logo {
+  display: block;
+  flex: none;
+}

@@ -7,6 +7,7 @@ import { locale, message, t } from '../../shared/i18n'
 import { alert, button, hint, pill } from '../lib/components'
 import { clock, esc, when } from '../lib/html'
 import { icon } from '../lib/icons'
+import { type LogoName, logo } from '../lib/logos'
 import { CAPTURE_STATUS, type Ctx, slotOptions } from '../state'
 
 export function homePage(c: Ctx): string {
@@ -110,6 +111,7 @@ function statusHero({ s }: Ctx): string {
       ${when(cap.error && cap.status !== 'recording', () => hint(esc(message(cap.error)), 'bad'))}
       ${when(['noCapture', 'noTraffic', 'outdated'].includes(cap.status), () => `<div class="actions">${button({ act: 'checkup-open', label: t('Abrir diagnóstico'), icon: 'pulse', variant: 'primary' })}</div>`)}
       ${side}
+      ${worksWith()}
     </div>
   </section>`
 }
@@ -143,6 +145,28 @@ function fightsCard(c: Ctx): string {
     ${hint(t('A lista se atualiza sozinha quando uma luta acaba. Enviar sobe só aquela luta: o relatório fica pronto em alguns minutos e, se for uma luta de verdade, aparece no site.'))}
     ${when(!c.s.account && list?.length, () => hint(t('Entre com o Discord para enviar.'), 'warn'))}
   </section>`
+}
+
+/**
+ * What the recording works with, small and faded at the foot of the status (above the fights): the game's own launcher or Steam, ExitLag and
+ * Cloudflare WARP (the app reads the game through them, see main/checkup), Medal (clips, does not touch the network).
+ * NoPing is not here: it only runs the game from its own launcher, which BattlEye flags.
+ */
+function worksWith(): string {
+  const list: [LogoName, number, string | null, string][] = [
+    ['albion', 20, 'Launcher', t('Launcher oficial do Albion')],
+    ['steam', 12, 'Steam', t('Albion pela Steam')],
+    ['exitlag', 11, null, 'ExitLag'],
+    ['cloudflare', 13, 'WARP', 'Cloudflare WARP'],
+    ['medal', 8, 'Medal', 'Medal'],
+  ]
+  const items = list
+    .map(
+      ([name, h, label, title]) =>
+        `<span class="works-item" title="${esc(title)}">${logo(name, h)}${label ? `<span>${esc(label)}</span>` : ''}</span>`,
+    )
+    .join('')
+  return `<p class="works-with"><span class="works-lead">${t('Funciona com')}</span>${items}</p>`
 }
 
 const STATE: Record<PastFight['state'], [string, 'good' | 'info' | 'bad' | 'neutral']> = {
