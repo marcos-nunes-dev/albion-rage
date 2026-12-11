@@ -690,8 +690,10 @@ export function gradeTiming(
         )
       }
     }
-    // a late CC still held them: the next one landing inside it chained it
-    if (own) holding.push({ r, until: t + own.ms, displace: own.displace })
+    // a CC on time (the first, in sync, or chained into one on time) holding them: the next one landing inside it
+    // chained it. A late CC chains nothing: a CC landing in it is as late as it (2026-12-10: a slam 5,7 s in read
+    // "encadeou" on a CC itself "atrasado 3,2 s")
+    if (own && r.status === 'anchor') holding.push({ r, until: t + own.ms, displace: own.displace })
   }
   // order between groups: by the effect, and by the cast for skills that land later than cast (a Camlann's
   // pull, a Damnation): an inversion counts only when both say so. Only the side that broke its own timing is

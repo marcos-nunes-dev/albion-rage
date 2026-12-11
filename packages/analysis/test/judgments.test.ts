@@ -627,6 +627,29 @@ describe("our drop's time", () => {
   })
 })
 
+describe('chained CC', () => {
+  // 2026-12-10: a CC 3,2 s late ("atrasado"), then a slam at 5,7 s inside it read "encadeou o CC"
+  it('only into a CC on time: a CC landing inside a late one is late too', () => {
+    const [t2, t3, t4] = ['Player21', 'Player22', 'Player23'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    // the stun holds 2 s: Player21 lands inside the anchor's (chained, on time), Player22 after it (late),
+    // Player23 inside Player22's
+    const a = judge(world([tank, t2, t3, t4]), [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
+      action(t2, DROP + 1500, DROP + 1800, 'GROUNDBREAKER2'),
+      action(t3, DROP + 3900, DROP + 4200, 'GROUNDBREAKER2'),
+      action(t4, DROP + 5200, DROP + 5500, 'GROUNDBREAKER2'),
+    ])
+    expect(statusOf(a, 'Player21')).toBe('anchor')
+    expect(statusOf(a, 'Player22')).toBe('late')
+    expect(statusOf(a, 'Player23')).toBe('late')
+    expect(a.results.find((r) => r.player.name === 'Player23')?.issues.join()).not.toMatch(/encadeou/)
+  })
+})
+
 describe('a miss only where a recorder could see it', () => {
   it('aimed far from every recorder: the hit was not seen, not "used it and missed"', () => {
     const rec = { ...player('Rec2', true, null), recorder: 0 }
