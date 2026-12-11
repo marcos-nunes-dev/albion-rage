@@ -19,7 +19,7 @@ import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
 
 /** The script's own functions, reached from outside its scope (added at its end, for this test only). */
-const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf']
+const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf', 'presenceOf']
 
 type Fn = (...args: unknown[]) => unknown
 
@@ -101,6 +101,24 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
     const named = sideNameOf(alliancesOf(solo as unknown as Parameters<typeof alliancesOf>[0]))
     expect(named).toEqual(['SOLO'])
     expect((fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(solo))).toEqual(named)
+  })
+
+  // "Presença": the Brawl tab reads the analysis' share for the whole fight and recounts a stretch the same
+  // way (presence-share.ts): the whole fight recounted as a stretch gives the recorded share
+  it("recounts each player's presence as the analysis recorded it (presence-share.ts)", () => {
+    let compared = 0
+    for (const p of battle.players.filter((x) => x.friendly)) {
+      const recorded = b.breakdowns?.[p.name]?.presence
+      const pr = (fns.presenceOf as Fn)(battle, whole(), p.name) as { share: number } | null
+      if (!recorded) {
+        expect(pr, p.name).toBeNull()
+        continue
+      }
+      expect(Math.abs((pr?.share ?? -1) - recorded.share), p.name).toBeLessThanOrEqual(0.0005)
+      expect(((fns.presenceOf as Fn)(battle, null, p.name) as { share: number }).share).toBe(recorded.share)
+      compared++
+    }
+    expect(compared).toBeGreaterThan(0)
   })
 
   it("sums each player's slices of the whole fight to their damage and healing (to the rounding of each slice)", () => {
