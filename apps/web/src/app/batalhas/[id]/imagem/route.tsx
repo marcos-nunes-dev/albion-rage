@@ -3,36 +3,23 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import { fightClock, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
-import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
+import { fightClock, NO_GUILD, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
+import { guildLabel, type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
-import { zoneLabel } from '../../../../components/visual'
-import { fmtDate, fmtDuration, resolveBattleId } from '../../../../lib/battles'
+import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
-import { AREAS, type AreaSlug, versusOf } from '../../../../lib/links'
+import { AREAS, type AreaSlug, isAreaSlug, isProtected } from '../../../../lib/links'
+import { C, clip, keepImage, keptImage, OG_SIZE, OgFrame, pngResponse, Table } from '../../../../lib/og-card'
 import { ogFonts } from '../../../../lib/og-fonts'
 import { type OgDeath, type OgPlayer, type OgSummary, ogSummary } from '../../../../lib/og-summary'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
+import { battleFacts, battleTitle } from '../../../../lib/share'
 import { pickSide, sidesOf } from '../../../../lib/sides'
 import { type BattleReportRow, battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
 export const runtime = 'nodejs'
-
-const C = {
-  bg: '#0e1015',
-  surface: '#181b22',
-  line: '#2c3039',
-  text: '#f3f4f6',
-  text2: '#b0b3ba',
-  text3: '#7d818b',
-  primary: '#f5003d',
-  good: '#2ee6d6',
-  bad: '#ff5a3c',
-  gold: '#f6c46a',
-  blue: '#3ea6ff',
-}
 
 /** The areas drawn from the report itself (the others only need the battle's summary). */
 const FROM_REPORT = (area: AreaSlug | 'player' | null) => area != null && area !== 'configuracao'
@@ -67,33 +54,6 @@ function summaryOf(id: string, lado: string | null, row: BattleReportRow): Promi
   return job
 }
 
-/**
- * The pictures drawn, by everything they show (battle, report version, killboard seal, area, side, player,
- * language): a link shared in a guild's Discord is previewed by every client that shows it, and each
- * drew the same picture again. The least recently used go past IMAGES_BYTES.
- */
-const IMAGES_BYTES = 40 * 1024 * 1024
-const images = new Map<string, Buffer>()
-let imageBytes = 0
-function keepImage(key: string, png: Buffer): void {
-  const before = images.get(key)
-  if (before) imageBytes -= before.length
-  images.delete(key)
-  images.set(key, png)
-  imageBytes += png.length
-  for (const [k, v] of images) {
-    if (imageBytes <= IMAGES_BYTES) break
-    images.delete(k)
-    imageBytes -= v.length
-  }
-}
-
-// previews are fetched once per link and version (?v=): cache them
-const IMAGE_HEADERS = {
-  'Content-Type': 'image/png',
-  'Cache-Control': 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400',
-}
-
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   // the fonts load while the battle is read (the first preview of a server fetches them)
   const fonts = ogFonts()
@@ -107,7 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const id = await resolveBattleId((await params).id)
   if (!id) return new Response(t('Batalha não encontrada.'), { status: 404 })
   const asked = url.searchParams.get('aba')
-  const tab = asked && asked in AREAS ? (asked as AreaSlug) : null
+  const tab = isAreaSlug(asked) ? asked : null
   const playerName = url.searchParams.get('jogador')?.trim().slice(0, 40) || null
   const b = must(
     await publicClient()
@@ -135,12 +95,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   // drawn before (same battle version, seal, area, side, player, language): the same picture
   const key = [id, b.report_at, row.verified_at ? 1 : 0, tab ?? '', side?.key ?? '', player?.name ?? '', og ? 1 : 0, lang].join('|')
-  const drawn = images.get(key)
-  if (drawn) {
-    images.delete(key)
-    images.set(key, drawn)
-    return new Response(new Uint8Array(drawn), { headers: IMAGE_HEADERS })
-  }
+  const drawn = keptImage(`battle|${key}`)
+  if (drawn) return pngResponse(drawn)
 
   let label: string | null = tab ? t(AREAS[tab].label) : null
   let body: ReactNode
@@ -154,98 +110,42 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
   else if (tab === 'eventos' && og?.falls?.any) body = <Falls falls={og.falls} t={t} />
   else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} lang={lang} />
-  else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
+  else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} lang={lang} />
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
-  else body = <Guilds s={s} t={t} />
+  else body = <Guilds s={s} t={t} lang={lang} />
+  // every recording password-protected: no guild or player anywhere (its line has none), as on its page
+  if (isProtected(s.guilds)) {
+    label = tab ? t(AREAS[tab].label) : null
+    body = <Protected t={t} />
+  }
 
-  const title = versusOf(s.guilds, s.sideNames) ?? t('Batalha')
+  // the title and the facts of its link's preview (share.ts), the side's reading named as there
+  const title = battleTitle({ summary: s }, lang)
   const facts = [
-    side && og ? t('Visão de {side}', { side: side.label }) : null,
-    zoneLabel(row.cluster, lang),
-    fmtDate(row.start_at, lang),
-    s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
-    t('{n} jogadores', { n: s.players }),
-    t('{n} mortes na luta', { n: s.kills }),
-  ].filter(Boolean)
+    side ? t('Visão de {side}', { side: side.label }) : null,
+    ...battleFacts({ cluster: row.cluster, startAt: row.start_at, summary: s }, lang),
+  ].filter((f): f is string => !!f)
 
   const picture = new ImageResponse(
-    <div
-      style={{
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        background: C.bg,
-        color: C.text,
-        fontFamily: 'Inter',
-        padding: '44px 56px',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Logo />
-          <span style={{ fontFamily: 'Saira', fontWeight: 700, fontSize: 22, letterSpacing: 4, color: C.text2 }}>ALBION RAGE</span>
-          {label ? (
-            <span
-              style={{
-                display: 'flex',
-                marginLeft: 10,
-                padding: '5px 14px',
-                borderRadius: 999,
-                border: `2px solid ${C.primary}`,
-                color: C.text,
-                fontSize: 20,
-                fontWeight: 700,
-              }}
-            >
-              {label}
-            </span>
-          ) : null}
-        </div>
+    <OgFrame
+      label={label}
+      corner={
         <span style={{ display: 'flex', fontSize: 20, color: row.verified_at ? C.good : C.text3 }}>
           {row.verified_at ? t('✓ Confirmada no killboard') : t('Ainda não confirmada no killboard')}
         </span>
-      </div>
-      <div
-        style={{
-          display: 'flex',
-          marginTop: 26,
-          fontFamily: 'Saira',
-          fontWeight: 700,
-          fontSize: title.length > 34 ? 48 : 60,
-          lineHeight: 1.05,
-          maxWidth: 1088,
-        }}
-      >
-        {clip(title, 52)}
-      </div>
-      <div style={{ display: 'flex', marginTop: 10, fontSize: 24, color: C.text2 }}>{facts.join('  ·  ')}</div>
-      <div
-        style={{
-          display: 'flex',
-          flex: 1,
-          marginTop: 26,
-          padding: '22px 30px',
-          background: C.surface,
-          borderRadius: 18,
-          border: `1px solid ${C.line}`,
-        }}
-      >
-        {body}
-      </div>
-    </div>,
-    {
-      width: 1200,
-      height: 630,
-      fonts: await fonts,
-    },
+      }
+      title={title}
+      facts={facts}
+    >
+      {body}
+    </OgFrame>,
+    { ...OG_SIZE, fonts: await fonts },
   )
   const png = Buffer.from(await picture.arrayBuffer())
-  if (complete) keepImage(key, png)
-  return new Response(new Uint8Array(png), { headers: IMAGE_HEADERS })
+  if (complete) keepImage(`battle|${key}`, png)
+  return pngResponse(png)
 }
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 type T = ReturnType<typeof translator>
 /** "12,3k" (Portuguese) / "12.3k" (English). */
 const short = (n: number, lang: Lang = 'pt') =>
@@ -259,62 +159,13 @@ const short = (n: number, lang: Lang = 'pt') =>
 /** "3:07" from the fight's start (analysis clock.ts, the AI document's). */
 const clock = (ms: number) => fightClock(ms / 1000)
 
-function Logo() {
-  return (
-    <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill={C.primary} />
-      <path d="M19.8 6.5 9.2 19.2h6.1l-3.1 6.3 10.6-12.7h-6.1Z" fill={C.bg} />
-    </svg>
-  )
-}
-
-/** A table: the first column wide, the others numbers on the right. */
-function Table({ head, rows }: { head: string[]; rows: { key: string; cells: ReactNode[]; colors?: (string | undefined)[] }[] }) {
-  // the name column takes the room left; the number columns are fixed (never an undefined style value:
-  // the renderer fails on it)
-  const column = (i: number) => (i === 0 ? { flex: 1, minWidth: 0 } : { width: 150, justifyContent: 'flex-end' as const })
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-      <div style={{ display: 'flex', fontSize: 17, fontWeight: 700, letterSpacing: 1.5, color: C.text3, paddingBottom: 10 }}>
-        {head.map((h, i) => (
-          <span key={h} style={{ display: 'flex', ...column(i) }}>
-            {h.toUpperCase()}
-          </span>
-        ))}
-      </div>
-      {rows.map((r) => (
-        <div
-          key={r.key}
-          style={{ display: 'flex', alignItems: 'center', fontSize: 27, padding: '6px 0', borderTop: `1px solid ${C.line}` }}
-        >
-          {r.cells.map((c, i) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed columns
-              key={i}
-              style={{
-                display: 'flex',
-                ...column(i),
-                color: r.colors?.[i] ?? C.text,
-                fontWeight: i ? 700 : 500,
-                overflow: 'hidden',
-              }}
-            >
-              {typeof c === 'number' ? String(c) : c}
-            </span>
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Guilds({ s, t }: { s: PublicBattleSummary; t: T }) {
+function Guilds({ s, t, lang }: { s: PublicBattleSummary; t: T; lang: Lang }) {
   return (
     <Table
       head={[t('Guilda'), t('Jogadores'), t('Abates'), t('Mortes')]}
       rows={s.guilds.slice(0, 6).map((g) => ({
         key: g.name,
-        cells: [clip(g.name === '(sem guilda)' ? t('(sem guilda)') : g.name, 30), g.players, g.kills, g.deaths],
+        cells: [clip(guildLabel(g.name, lang), 30), g.players, g.kills, g.deaths],
         colors: [undefined, C.blue, C.good, C.bad],
       }))}
     />
@@ -331,7 +182,7 @@ function TopPlayers({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lan
         cells: [
           <span key="n" style={{ display: 'flex', gap: 12, alignItems: 'baseline' }}>
             <span style={{ display: 'flex' }}>{clip(p.name, 18)}</span>
-            <span style={{ display: 'flex', fontSize: 19, color: C.text3 }}>{clip(p.guild, 18)}</span>
+            <span style={{ display: 'flex', fontSize: 19, color: C.text3 }}>{clip(guildLabel(p.guild || NO_GUILD, lang), 18)}</span>
           </span>,
           short(p.metrics.damageToPlayers, lang),
           short(p.metrics.healing, lang),
@@ -488,13 +339,14 @@ function Drops({ drops, t, lang }: { drops: NonNullable<OgSummary['drops']>; t: 
 }
 
 /** Per guild (the biggest four): how many of each weapon role. */
-function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
+function Comps({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) {
   const guilds = new Map<string, Record<string, number>>()
   for (const p of players) {
-    const g = guilds.get(p.guild || t('(sem guilda)')) ?? {}
+    const name = guildLabel(p.guild || NO_GUILD, lang)
+    const g = guilds.get(name) ?? {}
     g[p.weaponRole ?? 'Dano'] = (g[p.weaponRole ?? 'Dano'] ?? 0) + 1
     g.total = (g.total ?? 0) + 1
-    guilds.set(p.guild || t('(sem guilda)'), g)
+    guilds.set(name, g)
   }
   const top = [...guilds].sort((a, b) => (b[1].total ?? 0) - (a[1].total ?? 0)).slice(0, 5)
   return (
@@ -514,7 +366,7 @@ function Comps({ players, t }: { players: OgPlayer[]; t: T }) {
 function Brawl({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) {
   const guilds = new Map<string, { n: number; dmg: number; heal: number; taken: number }>()
   for (const p of players) {
-    const key = p.guild || t('(sem guilda)')
+    const key = guildLabel(p.guild || NO_GUILD, lang)
     const g = guilds.get(key) ?? { n: 0, dmg: 0, heal: 0, taken: 0 }
     g.n++
     g.dmg += p.metrics.damageToPlayers
@@ -532,5 +384,14 @@ function Brawl({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) 
         colors: [undefined, C.gold, C.good, C.bad],
       }))}
     />
+  )
+}
+
+/** A protected battle: what its page says too, no table of guilds it has none of. */
+function Protected({ t }: { t: T }) {
+  return (
+    <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center', fontSize: 30, color: C.text2 }}>
+      {t('Sessões protegidas por senha')}
+    </div>
   )
 }

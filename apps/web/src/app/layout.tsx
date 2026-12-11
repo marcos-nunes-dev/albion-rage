@@ -1,5 +1,6 @@
 import { BRAND, TOKENS_CSS } from '@ang/brand'
-import { translator } from '@ang/i18n'
+import { type Lang, translator } from '@ang/i18n'
+import type { SiteFooter, SiteFooterItem } from '@ang/report'
 import type { Metadata } from 'next'
 import { Inter, JetBrains_Mono, Saira } from 'next/font/google'
 import Link from 'next/link'
@@ -9,6 +10,7 @@ import { GitHubIcon, REPO_URL } from '../components/open-source'
 import { Logo } from '../components/ui'
 import { appRelease } from '../lib/app-release'
 import { getLang, i18n } from '../lib/i18n'
+import { siteFooter } from '../lib/site-footer'
 import './globals.css'
 import { LangSwitch } from './lang-switch'
 import { THEME_SCRIPT, ThemeSwitch } from './theme-switch'
@@ -67,37 +69,53 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         </header>
         {children}
-        <footer className="foot">
-          <div className="foot-inner">
-            <div className="foot-brand">
-              <Logo size={18} />
-              {version ? <span className="mono">app v{version}</span> : null}
-              <p>{t('Não é afiliado à Sandbox Interactive.')}</p>
-            </div>
-            <div className="foot-col">
-              <span>{t('Produto')}</span>
-              <Link href="/batalhas">{t('Batalhas')}</Link>
-              <Link href="/#como-funciona">{t('Como funciona')}</Link>
-              <Link href="/baixar">{t('Download')}</Link>
-              <a href={REPO_URL} target="_blank" rel="noreferrer">
-                {t('Código aberto (GitHub)')}
-              </a>
-            </div>
-            <div className="foot-col">
-              <span>{t('Captura passiva')}</span>
-              <p>{t('O app só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion nem alterado nele.')}</p>
-            </div>
-            <div className="foot-col">
-              <span>{t('Contato')}</span>
-              <p>
-                {t('Feito por')} <b>Marcos &quot;Sabio&quot; Nunes</b>.
-              </p>
-              <p>{t('Bugs, ideias e dúvidas no Discord:')}</p>
-              <CopyText text="marcosnunes_" lang={lang} />
-            </div>
-          </div>
-        </footer>
+        <Footer footer={siteFooter(lang, version)} lang={lang} />
       </body>
     </html>
   )
+}
+
+/** The site's footer (lib/site-footer.ts: the report pages draw the same one). */
+function Footer({ footer, lang }: { footer: SiteFooter; lang: Lang }) {
+  return (
+    <footer className="foot">
+      <div className="foot-inner">
+        <div className="foot-brand">
+          <Logo size={18} />
+          {footer.version ? <span className="mono">app v{footer.version}</span> : null}
+          <p>{footer.note}</p>
+        </div>
+        {footer.columns.map((col) => (
+          <div key={col.title} className="foot-col">
+            <span>{col.title}</span>
+            {col.items.map((item, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
+              <FooterItem key={i} item={item} lang={lang} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </footer>
+  )
+}
+
+function FooterItem({ item, lang }: { item: SiteFooterItem; lang: Lang }) {
+  if (item.kind === 'link')
+    return item.external ? (
+      <a href={item.href} target="_blank" rel="noreferrer">
+        {item.label}
+      </a>
+    ) : (
+      <Link href={item.href}>{item.label}</Link>
+    )
+  if (item.kind === 'text')
+    return (
+      <p>
+        {item.parts.map((p, i) =>
+          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list
+          typeof p === 'string' ? p : <b key={i}>{p.b}</b>,
+        )}
+      </p>
+    )
+  return <CopyText text={item.text} lang={lang} />
 }

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Reload } from '../../../components/reload'
@@ -8,10 +9,24 @@ import { must } from '../../../lib/db'
 import { i18n } from '../../../lib/i18n'
 import { battlePath, isUuid } from '../../../lib/links'
 import { pickSide, sideQuery, sidesOf } from '../../../lib/sides'
+import { sessionMetadata } from '../../../lib/site-preview'
 import { publicClient, sessionPublic, sessionReportRowPublic } from '../../../lib/supabase'
 import { SessionReport } from '../../session-report'
 
 export const dynamic = 'force-dynamic'
+
+/** Its link preview: nothing of the session (lib/site-preview.ts sessionPreview); one battle: that battle's, by the redirect. */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ lang?: string }>
+}): Promise<Metadata> {
+  const { id } = await params
+  if (!isUuid(id)) notFound()
+  return sessionMetadata(id, (await searchParams).lang)
+}
 
 /** A battle the session is linked to (session_battles), with the side it recorded for. */
 interface SessionBattle {
@@ -34,10 +49,10 @@ export default async function Sessao({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ erro?: string; gerenciar?: string }>
+  searchParams: Promise<{ erro?: string; gerenciar?: string; lang?: string }>
 }) {
   const { id } = await params
-  const { erro, gerenciar } = await searchParams
+  const { erro, gerenciar, lang: linkLang } = await searchParams
   const { lang, t } = await i18n()
   // not a session's id: not found (the database would fail on it, read as an error)
   if (!isUuid(id)) notFound()
@@ -54,7 +69,9 @@ export default async function Sessao({
     const summary = b.summary ?? {}
     return { ...b, summary, href: `${battlePath(b.id, summary.guilds ?? [])}${sideQuery(sides, pickSide(sides, b.side_key))}` }
   })
-  if (battles.length === 1 && !erro && !gerenciar) redirect(battles[0]?.href ?? '/batalhas')
+  // the link's language goes on with it (a chat app's preview has no cookie to know it)
+  const en = (href: string) => (linkLang === 'en' ? `${href}${href.includes('?') ? '&' : '?'}lang=en` : href)
+  if (battles.length === 1 && !erro && !gerenciar) redirect(en(battles[0]?.href ?? '/batalhas'))
   // no battle yet: the worker has not analyzed the fight (it reloads), or it was not a real fight
   const analysis = battles.length ? null : await sessionReportRowPublic(id)
   const analyzing = !battles.length && !analysis?.generated_at && !analysis?.error

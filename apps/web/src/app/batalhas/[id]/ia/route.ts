@@ -9,10 +9,11 @@ import { renderReportMarkdown } from '@ang/report'
 import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { langVary, reportLang } from '../../../../lib/i18n'
-import { battlePath, slugify, versusOf } from '../../../../lib/links'
+import { battlePath, slugify } from '../../../../lib/links'
+import { battleBotPreview } from '../../../../lib/preview-routes'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, keepUnlessFallback, languageOptions, textResponse } from '../../../../lib/report-response'
-import { siteOrigin } from '../../../../lib/share'
+import { battleTitle, isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -22,8 +23,11 @@ export const runtime = 'nodejs'
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const lang = await reportLang(request)
   const t = translator(lang)
-  const wait = rateLimited(request, 'report')
+  // a chat app's crawler: the link's preview alone, on the previews' budget (lib/preview-routes.ts)
+  const bot = isPreviewBot(request.headers.get('user-agent'))
+  const wait = rateLimited(request, bot ? 'image' : 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  if (bot) return battleBotPreview(request, (await params).id)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   const data = must(
@@ -33,7 +37,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const summary = data.summary as { guilds?: GuildLine[]; sideNames?: { ours: string[]; theirs: string[] } } | null
   const guilds = (summary?.guilds ?? []) as GuildLine[]
-  const title = versusOf(guilds, summary?.sideNames) ?? t('Batalha')
+  const title = battleTitle({ summary: { guilds, sideNames: summary?.sideNames } }, lang)
   const url = new URL(request.url)
   const sides = sidesOf(data.sides)
   const side = pickSide(sides, url.searchParams.get('lado'))

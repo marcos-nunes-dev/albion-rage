@@ -1,22 +1,27 @@
-import { addedFightSeconds } from '@ang/analysis'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { STAT_TIPS, Tip } from '../../../components/tip'
 import { BattleHeader, BattleItem, ZoneMap } from '../../../components/visual'
 import { fmtDate, fmtDuration, fmtNumber } from '../../../lib/battles'
 import { i18n } from '../../../lib/i18n'
-import { MULTI_MAX, multiPath, multiPrefer, multiRefs } from '../../../lib/multi'
+import { MULTI_MAX, multiPath, multiPrefer, multiTotals } from '../../../lib/multi'
 import { multiBattles, multiSide } from '../../../lib/multi-report'
+import { multiMetadata } from '../../../lib/share'
 import { OpenReport } from '../[id]/open-report'
 
 export const dynamic = 'force-dynamic'
 
-type Search = Promise<{ ids?: string | string[]; lado?: string | string[]; guilda?: string | string[] }>
+type Search = Promise<{ ids?: string | string[]; lado?: string | string[]; guilda?: string | string[]; lang?: string | string[] }>
 
+/** The link's preview (lib/share.ts): the battles that count, as the page shows them. */
 export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
-  const { t } = await i18n()
-  const n = multiRefs((await searchParams).ids).length
-  return { title: t('Relatório de {n} lutas', { n }), robots: { index: false } }
+  const { ids, lado, guilda, lang } = await searchParams
+  const battles = await multiBattles(ids)
+  return multiMetadata(
+    battles.map((b) => b.row),
+    multiSide(battles, multiPrefer(lado ?? guilda)),
+    lang,
+  )
 }
 
 /**
@@ -53,42 +58,40 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
     '/relatorio',
     prefer,
   )
+  // the fights' numbers (multiTotals: their link's preview and picture show the same)
+  const m = multiTotals(battles.map((b) => b.row))
   const first = battles[0]?.row
-  const last = battles.at(-1)?.row
-  const kills = battles.reduce((n, b) => n + b.row.summary.kills, 0)
-  // each fight's fighting span added, as the combined report's own length (analysis totals.ts)
-  const seconds = addedFightSeconds(battles.map((b) => b.row.summary.durationSeconds))
   const ready = battles.some((b) => b.ready)
   return (
     <main className="wrap page">
       <nav className="crumbs" aria-label={t('Caminho')}>
         <Link href="/batalhas">{t('Batalhas')}</Link>
         <span>/</span>
-        <span>{t('Relatório de {n} lutas', { n: battles.length })}</span>
+        <span>{t('Relatório de {n} lutas', { n: m.count })}</span>
       </nav>
       <section className="window opening">
         <ZoneMap cluster={first?.cluster ?? null} size={132} />
         <div className="opening-info">
           <p className="muted small">
-            {first ? fmtDate(first.startAt, lang) : ''}
-            {last && first && last.id !== first.id ? ` → ${fmtDate(last.startAt, lang)}` : ''}
+            {m.first ? fmtDate(m.first, lang) : ''}
+            {m.last && m.last !== m.first ? ` → ${fmtDate(m.last, lang)}` : ''}
           </p>
-          <h1 className="versus">{t('{n} lutas juntas', { n: battles.length })}</h1>
+          <h1 className="versus">{t('{n} lutas juntas', { n: m.count })}</h1>
           <dl className="opening-stats">
             <div>
               <dt>{t('Lutas')}</dt>
-              <dd>{battles.length}</dd>
+              <dd>{m.count}</dd>
             </div>
             <div>
               <dt>
                 {t('Mortes na luta')}
                 <Tip text={t(STAT_TIPS.deaths)} />
               </dt>
-              <dd className="hot">{fmtNumber(kills, lang)}</dd>
+              <dd className="hot">{fmtNumber(m.kills, lang)}</dd>
             </div>
             <div>
               <dt>{t('Duração')}</dt>
-              <dd>{fmtDuration(seconds)}</dd>
+              <dd>{fmtDuration(m.seconds)}</dd>
             </div>
           </dl>
         </div>

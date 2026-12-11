@@ -3,12 +3,14 @@ import { Logo } from '../../components/ui'
 import { appRelease } from '../../lib/app-release'
 import { fmtDate } from '../../lib/battles'
 import { i18n } from '../../lib/i18n'
+import { FEATURES } from '../../lib/site-copy'
+import { DOWNLOAD_LINE, siteMetadata } from '../../lib/site-preview'
 import { Guide, SmartScreen } from './guide'
 
 export const dynamic = 'force-dynamic'
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await i18n()
-  return { title: t('Baixar o app') }
+/** The download page's link preview (lib/site-preview.ts): the app, its version, what it does. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ lang?: string }> }): Promise<Metadata> {
+  return siteMetadata('baixar', (await searchParams).lang)
 }
 
 const STEPS: [string, string][] = [
@@ -22,21 +24,6 @@ const STEPS: [string, string][] = [
     'Deixe aberto enquanto joga',
     'Ele grava o tempo todo e acha seu personagem e sua guilda sozinho. Abriu já no mapa? Ele avisa para trocar de mapa uma vez.',
   ],
-]
-
-const FEATURES: [string, string][] = [
-  ['Captura passiva', 'Só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion.'],
-  ['Grava sempre', 'Não tem sessão para abrir nem link para mandar: o app grava o tempo todo enquanto você joga.'],
-  ['Envio com um clique', 'Cada luta aparece na lista quando acaba. Clique em Enviar e o relatório sai no site em minutos.'],
-  [
-    'Últimos 7 dias',
-    'O app guarda as lutas dos últimos 7 dias no PC: dá para enviar depois. Caiu a internet? O envio espera e sobe depois.',
-  ],
-  ['Diagnóstico', 'Confere o Npcap, o jogo, ExitLag/VPN e a conta, e diz o que fazer em cada problema.'],
-  ['Aviso de mapa', 'Abriu o app já dentro do mapa da luta? Ele mostra e toca um aviso até você trocar de mapa.'],
-  ['Abre com o Windows', 'Liga junto com o PC, direto na bandeja e gravando. Dá para desligar em Configs.'],
-  ['Português e inglês', 'O app inteiro nos dois idiomas, com a troca no menu.'],
-  ['Atualiza sozinho', 'Versão nova? O ícone perto do relógio ganha um aviso, e o app se atualiza com um clique.'],
 ]
 
 const FAQ: [string, string][] = [
@@ -80,7 +67,7 @@ export default async function Baixar() {
           <span>{t('Entenda cada drop.')}</span>
         </h1>
         <div className="hero-row blur-in d1">
-          <p className="lead">{t('Instale, entre com o Discord e deixe aberto enquanto joga. O app grava e envia as lutas sozinho.')}</p>
+          <p className="lead">{t(DOWNLOAD_LINE)}</p>
           <a className="hero-new" href="#como-usar">
             <b>{t('Guia')}</b> {t('Como usar o app →')}
           </a>

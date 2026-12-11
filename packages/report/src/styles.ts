@@ -455,6 +455,14 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .callout p{margin:4px 0}.callout.good{--tone:var(--good)}.callout.warn{--tone:var(--warn)}
 .quiet{color:var(--text-3);font-size:13px}
 .foot{margin-top:40px;color:var(--text-3);font-size:12px;border-top:1px solid var(--grid);padding-top:14px}
+.site-foot{border-top:1px solid var(--grid)}
+.site-foot-inner{max-width:1200px;margin:0 auto;padding:56px clamp(16px,4vw,32px) 72px;display:grid;grid-template-columns:1.2fr repeat(3,minmax(0,1fr));gap:32px;font-size:13.5px}
+.site-foot-brand{display:flex;flex-direction:column;gap:14px;color:var(--text-3)}.site-foot-brand p{margin:0}
+.site-foot-col{display:flex;flex-direction:column;gap:10px}.site-foot-col span{color:var(--text);font-weight:510}
+.site-foot-col a,.site-foot-col p{margin:0;color:var(--text-3);text-decoration:none}.site-foot-col a:hover{color:var(--text)}.site-foot-col b{color:var(--text-2);font-weight:510}
+.copy-text{align-self:flex-start;display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:500 13px ui-monospace,"Cascadia Mono",Consolas,monospace;cursor:pointer}
+.copy-text small{font:400 11.5px var(--font-body);color:var(--text-3)}.copy-text.copied small{color:var(--good)}
+@media (max-width:1000px){.site-foot-inner{grid-template-columns:1fr 1fr}}
 .empty{padding:80px 0}.empty p{color:var(--text-2);max-width:640px}
 
 @media (prefers-reduced-motion:no-preference){

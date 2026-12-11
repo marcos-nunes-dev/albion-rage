@@ -72,7 +72,37 @@ export interface RenderOptionsBase {
   names?: ReportNames
   /** A line above the report (the site: a battle analyzed by an older version of the analysis), already in the reader's language. */
   notice?: string
+  /** The site's footer under the report, the same as every other page's (the site: lib/site-footer.ts), already in the reader's language. */
+  siteFooter?: SiteFooter
 }
+
+/** The site's footer: its brand column and its columns of links, texts and a name to copy. */
+export interface SiteFooter {
+  version: string | null
+  note: string
+  columns: { title: string; items: SiteFooterItem[] }[]
+}
+
+export type SiteFooterItem =
+  | { kind: 'link'; href: string; label: string; external?: boolean }
+  /** A paragraph; `{ b }` parts in bold. */
+  | { kind: 'text'; parts: (string | { b: string })[] }
+  /** A name to paste somewhere else (the author's Discord): click to copy. */
+  | { kind: 'copy'; text: string; title: string; hint: string; done: string }
+
+const siteFooterItem = (item: SiteFooterItem): string => {
+  if (item.kind === 'link')
+    return `<a href="${esc(item.href)}"${item.external ? ' target="_blank" rel="noreferrer"' : ''}>${esc(item.label)}</a>`
+  if (item.kind === 'text') return `<p>${item.parts.map((p) => (typeof p === 'string' ? esc(p) : `<b>${esc(p.b)}</b>`)).join('')}</p>`
+  return `<button type="button" class="copy-text" data-copy-text="${esc(item.text)}" data-copy-done="${esc(item.done)}" title="${esc(item.title)}">${esc(item.text)}<small>${esc(item.hint)}</small></button>`
+}
+
+const siteFooter = (f: SiteFooter): string => `<footer class="site-foot">
+  <div class="site-foot-inner">
+    <div class="site-foot-brand">${logoSvg(18)}${f.version ? `<span class="mono">app v${esc(f.version)}</span>` : ''}<p>${esc(f.note)}</p></div>
+    ${f.columns.map((col) => `<div class="site-foot-col"><span>${esc(col.title)}</span>${col.items.map(siteFooterItem).join('')}</div>`).join('')}
+  </div>
+</footer>`
 
 export function renderReport(original: BattleReport, sources: ReportSource[] = [], options: RenderOptions): string {
   if (options.echartsSource == null && !options.echartsUrl)
@@ -130,6 +160,7 @@ export function renderReport(original: BattleReport, sources: ReportSource[] = [
   ${sourcesNote(c, sources)}
   <footer class="foot" title="${L('dados do jogo {v}', { v: esc(report.gameDataVersion) })}">${L('CC é a duração nominal das skills (antes de diminishing returns e cleanses) · cobertura = parte da luta em que algum gravador via o jogador.')}</footer>
 </main>
+${options.siteFooter ? siteFooter(options.siteFooter) : ''}
 <script type="application/json" id="report-data">${json(data)}</script>
 ${options.echartsUrl ? `<script src="${esc(options.echartsUrl)}"></script>` : `<script>${options.echartsSource}</script>`}
 <script>${CLIENT_JS}</script>

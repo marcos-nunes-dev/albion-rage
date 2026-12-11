@@ -34,6 +34,11 @@ export function pickSide(sides: BattleSide[], lado: string | null | undefined): 
   return sides.find((s) => s.key === lado) ?? (sides[0] as BattleSide)
 }
 
+/** Whose reading a link opens: the side ?lado names, else a player's link's own side, else the default side. */
+export function sideForLink(sides: BattleSide[], lado: string | null | undefined, player: string | null | undefined): BattleSide | null {
+  return (!lado && player ? sideOfPlayer(sides, player) : null) ?? pickSide(sides, lado)
+}
+
 /** A player's own side (a player's link without ?lado opens on their side's reading). */
 export function sideOfPlayer(sides: BattleSide[], name: string): BattleSide | null {
   if (sides.length < 2) return null

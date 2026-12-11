@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { BattleReport } from '@ang/analysis'
 import type { Lang } from '@ang/i18n'
-import { type RenderOptions, renderReport } from '@ang/report'
+import { type RenderOptions, renderReport, type SiteFooter } from '@ang/report'
 import { englishNames } from './game-names'
 import { report, reportCache } from './ops'
 
@@ -39,15 +39,27 @@ export function reportHtml(
   links: { href: string; label: string }[] = [],
   seal?: RenderOptions['seal'],
   share?: RenderOptions['share'],
-  /** The site's pages: the chart library from its own file, the two heaviest tabs fetched when opened. */
-  site?: { panelsUrl: string; notice?: string },
+  /**
+   * The site's pages: the chart library from its own file, the two heaviest tabs fetched when opened, and
+   * the site's footer (a page of its own, outside the layout).
+   */
+  site?: { panelsUrl: string; notice?: string; footer?: SiteFooter },
   lang: Lang = 'pt',
 ): string {
   return renderReport(
     report,
     [],
     site
-      ? { echartsUrl: echartsUrl(), panelsUrl: site.panelsUrl, notice: site.notice, links, seal, share, ...languageOptions(lang) }
+      ? {
+          echartsUrl: echartsUrl(),
+          panelsUrl: site.panelsUrl,
+          notice: site.notice,
+          siteFooter: site.footer,
+          links,
+          seal,
+          share,
+          ...languageOptions(lang),
+        }
       : { echartsSource: echartsSource(), links, seal, share, ...languageOptions(lang) },
   )
 }

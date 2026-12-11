@@ -3,14 +3,17 @@
 
 import { ANALYSIS_VERSION, type GuildLine } from '@ang/analysis'
 import { translator } from '@ang/i18n'
+import { appRelease } from '../../../../lib/app-release'
 import { resolveBattleId } from '../../../../lib/battles'
 import { must } from '../../../../lib/db'
 import { reportLang } from '../../../../lib/i18n'
-import { battlePath, versusOf } from '../../../../lib/links'
+import { battlePath, isProtected } from '../../../../lib/links'
+import { battleBotPreview } from '../../../../lib/preview-routes'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
-import { siteOrigin } from '../../../../lib/share'
+import { battleTitle, isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
+import { siteFooter } from '../../../../lib/site-footer'
 import { staleNotice } from '../../../../lib/stale'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
@@ -20,8 +23,11 @@ export const runtime = 'nodejs'
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const lang = await reportLang(request)
   const t = translator(lang)
-  const wait = rateLimited(request, 'report')
+  // a chat app's crawler: the link's preview alone, on the previews' budget (lib/preview-routes.ts)
+  const bot = isPreviewBot(request.headers.get('user-agent'))
+  const wait = rateLimited(request, bot ? 'image' : 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  if (bot) return battleBotPreview(request, (await params).id)
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   // what the page depends on, without the report itself: a rendered page of this version is reused
@@ -58,12 +64,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     base: battlePath(id, guilds),
     // the battle as a document for an AI (the "Perguntar a uma IA" menu), at the site's public address
     ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia${lado}${lang === 'en' ? `${lado ? '&' : '?'}lang=en` : ''}`,
-    title: guilds.length ? versusOf(guilds, summary?.sideNames) + (side ? t(' · visão de {side}', { side: side.label }) : '') : undefined,
+    title: isProtected(guilds)
+      ? undefined
+      : battleTitle({ summary: { guilds, sideNames: summary?.sideNames } }, lang) +
+        (side ? t(' · visão de {side}', { side: side.label }) : ''),
   }
   // an older analysis, or a failed rebuild: said above the report
   const notice = staleNotice(data, ANALYSIS_VERSION, t) ?? undefined
+  // the site's footer under it, as on every page (its app version: part of the page's key)
+  const footer = siteFooter(lang, (await appRelease())?.latest ?? null)
   const page = await cachedHtml(
-    `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}|${notice ?? ''}`,
+    `battle|${lang}|${id}|${data.report_at}|${side?.key ?? ''}|${seal.text}|${share.base}|${share.ai}|${notice ?? ''}|${footer.version ?? ''}`,
     async () => {
       const read = await battleReport(id, side?.key, data)
       return read
@@ -74,7 +85,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
               [{ href: '/batalhas', label: t('Batalhas') }],
               seal,
               share,
-              { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice },
+              { panelsUrl: `/batalhas/${id}/relatorio/aba${lado}`, notice, footer },
               lang,
             ),
           )

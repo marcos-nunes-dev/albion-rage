@@ -2,6 +2,8 @@
 // battle goes in. Each battle's report is one side's ("ours"); added up, every battle must be read from
 // the same side, or one battle's drops would be the other's engages. Pure: the reading is in multi-report.ts.
 
+import { addedFightSeconds } from '@ang/analysis'
+
 /** At most this many battles in one report (each one's report is several MB to read). */
 export const MULTI_MAX = 20
 
@@ -138,4 +140,92 @@ function preferred(battles: BattleReadings[], ranked: [string, number][], prefer
       }
     }
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
+/** A battle as the totals of several need it: its line in the list (no report read). */
+export interface TotalsRow {
+  startAt: string
+  cluster: string | null
+  summary: {
+    kills: number
+    durationSeconds: number
+    guilds: { name: string; alliance?: string; players: number; kills: number; deaths: number }[]
+  }
+}
+
+/**
+ * A guild across the battles: in how many it fought, its kills and deaths added (events: they add up), its
+ * biggest group in one fight (players never add up: the same players fight every one of them), and whether
+ * it is on the side asked for.
+ */
+export interface MultiGuild {
+  name: string
+  fights: number
+  kills: number
+  deaths: number
+  maxPlayers: number
+  ours: boolean
+}
+
+/**
+ * Several battles' numbers from their lines: what the "several fights" page, its link's preview and its
+ * picture all show. Deaths are each fight's (both sides) added; the length is the fighting spans added
+ * (addedFightSeconds), not the evening's. Players are never added.
+ * `side` (multiSide): the guild asked for; ours are it and the guilds of its alliance in any of the fights.
+ * `guilds`: ours first, then by their weight in the fights (kills + deaths), the fights they were in breaking
+ * ties; `main`: ours and those with MAIN_GUILD_EVENTS kills + deaths, the others are only counted.
+ */
+export function multiTotals(rows: TotalsRow[], side?: string | null) {
+  const sorted = [...rows].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+  const named = side ? multiSideName(rows, side) : null
+  // the alliances the side's guild fought in (an alliance is a side; its guilds are ours)
+  const alliances = new Set<string>()
+  for (const r of sorted) for (const g of r.summary.guilds) if (g.name === named && g.alliance) alliances.add(g.alliance)
+  const byName = new Map<string, MultiGuild>()
+  for (const r of sorted)
+    for (const g of r.summary.guilds) {
+      const sum = byName.get(g.name) ?? { name: g.name, fights: 0, kills: 0, deaths: 0, maxPlayers: 0, ours: false }
+      sum.fights++
+      sum.kills += g.kills
+      sum.deaths += g.deaths
+      sum.maxPlayers = Math.max(sum.maxPlayers, g.players)
+      sum.ours ||= g.name === named || (!!g.alliance && alliances.has(g.alliance))
+      byName.set(g.name, sum)
+    }
+  const weight = (g: MultiGuild) => g.kills + g.deaths
+  const guilds = [...byName.values()].sort(
+    (a, b) =>
+      Number(b.ours) - Number(a.ours) ||
+      Number(b.name === named) - Number(a.name === named) ||
+      weight(b) - weight(a) ||
+      b.fights - a.fights,
+  )
+  const main = guilds.filter((g) => g.ours || weight(g) >= MAIN_GUILD_EVENTS)
+  const clusters: string[] = []
+  for (const r of sorted) if (r.cluster && !clusters.includes(r.cluster)) clusters.push(r.cluster)
+  return {
+    count: sorted.length,
+    kills: sorted.reduce((n, r) => n + r.summary.kills, 0),
+    seconds: addedFightSeconds(sorted.map((r) => r.summary.durationSeconds)),
+    first: sorted[0]?.startAt ?? null,
+    last: sorted.at(-1)?.startAt ?? null,
+    clusters,
+    guilds,
+    main: main.length ? main : guilds.slice(0, 1),
+    /** The guild asked for, as the battles spell it (null: none asked, or a side that is no guild). */
+    side: named,
+  }
+}
+
+/** A guild among the main ones of several fights has at least this many kills + deaths in them. */
+const MAIN_GUILD_EVENTS = 5
+
+/**
+ * The guild a (known: multiSide) preference names, as these battles spell it. Only a guild: a side's own key
+ * is read by the report (chooseReadings) from its players, which a battle's line does not have, so the
+ * preview names nothing rather than a name the report would not repeat. Never the address's own text.
+ */
+export function multiSideName(rows: Pick<TotalsRow, 'summary'>[], side: string): string | null {
+  for (const r of rows) for (const g of r.summary.guilds) if (multiSlug(g.name) === side) return g.name
+  return null
 }

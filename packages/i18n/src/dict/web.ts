@@ -111,6 +111,15 @@ export const WEB: Record<string, string> = {
   'Relatório de {n} lutas': 'Report of {n} fights',
   'Relatório de várias lutas': 'Report of several fights',
   '{n} lutas juntas': '{n} fights together',
+  // their link's preview (lib/share.ts multiPreview, batalhas/multi/imagem)
+  '{n} mortes nas lutas': '{n} deaths in the fights',
+  '{time} de luta': '{time} of fighting',
+  '+{n} mapas': '+{n} maps',
+  'Maior grupo': 'Max group',
+  // the site's own pages' previews (lib/site-preview.ts, app/imagem)
+  'última luta: {when}': 'latest fight: {when}',
+  'Página não encontrada': 'Page not found',
+  'Tente de novo em instantes.': 'Try again in a moment.',
   '{n} lutas juntas, do lado de {guild}': "{n} fights together, from {guild}'s side",
   'O servidor ainda está juntando as gravações destas lutas. Esta tela se atualiza sozinha.':
     "The server is still putting these fights' recordings together. This screen refreshes on its own.",

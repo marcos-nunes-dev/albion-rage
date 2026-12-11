@@ -9,9 +9,10 @@ import { langVary, reportLang } from '../../../../lib/i18n'
 import { battlePath } from '../../../../lib/links'
 import { multiPath, multiPrefer } from '../../../../lib/multi'
 import { MultiBusy, multiBattles, multiKey, multiReport, multiSide } from '../../../../lib/multi-report'
+import { multiBotPreview } from '../../../../lib/preview-routes'
 import { clientIp, rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, languageOptions, textResponse } from '../../../../lib/report-response'
-import { siteOrigin } from '../../../../lib/share'
+import { isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery } from '../../../../lib/sides'
 
 export const runtime = 'nodejs'
@@ -19,8 +20,11 @@ export const runtime = 'nodejs'
 export async function GET(request: Request) {
   const lang = await reportLang(request)
   const t = translator(lang)
-  const wait = rateLimited(request, 'report')
+  // a chat app's crawler: the link's preview alone, on the previews' budget (lib/preview-routes.ts)
+  const bot = isPreviewBot(request.headers.get('user-agent'))
+  const wait = rateLimited(request, bot ? 'image' : 'report')
   if (wait) return tooManyResponse(t('Muitos pedidos seguidos: tente de novo em {n} s.', { n: wait }), wait)
+  if (bot) return multiBotPreview(request)
   const url = new URL(request.url)
   const battles = await multiBattles(url.searchParams.get('ids') ?? '')
   if (!battles.length) return textResponse(t('Nenhuma batalha nesta seleção'), 404)

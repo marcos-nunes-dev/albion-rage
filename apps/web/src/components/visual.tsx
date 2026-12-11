@@ -4,7 +4,7 @@ import { guildLabel, type Lang, t } from '@ang/i18n'
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { type BattleRow, type BattleSort, dayLabel, fmtAgo, fmtDuration, fmtNumber, fmtTime } from '../lib/battles'
-import { battlePath } from '../lib/links'
+import { battlePath, isProtected } from '../lib/links'
 import { hasMinimap, zoneName } from '../lib/zones'
 import { PickDay, PickRow } from './multi-pick'
 import { STAT_TIPS, Tip } from './tip'
@@ -89,7 +89,7 @@ export function BattleItem({
           </small>
         </span>
         <span className="brow-guilds">
-          {guilds.length ? (
+          {!isProtected(guilds) ? (
             <>
               {guilds.slice(0, 2).map((g, i) => (
                 <span key={g.name} className="gchip">

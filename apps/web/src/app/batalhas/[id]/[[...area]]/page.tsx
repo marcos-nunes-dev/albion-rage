@@ -8,15 +8,15 @@ import { hue } from '../../../../components/ui'
 import { ZoneMap, zoneLabel } from '../../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
 import { i18n } from '../../../../lib/i18n'
-import { AREAS, type Area, battlePath, parseArea, versusSides } from '../../../../lib/links'
-import { battleMetadata } from '../../../../lib/share'
-import { type BattleSide, pickSide, sideOfPlayer, sideQuery } from '../../../../lib/sides'
+import { AREAS, type Area, battlePath, isProtected, parseArea, versusSides } from '../../../../lib/links'
+import { battleMetadata, previewArea, previewLang } from '../../../../lib/share'
+import { type BattleSide, sideForLink, sideQuery } from '../../../../lib/sides'
 import { OpenReport } from '../open-report'
 
 export const dynamic = 'force-dynamic'
 
 type Params = Promise<{ id: string; area?: string[] }>
-type Search = Promise<{ lado?: string | string[] }>
+type Search = Promise<{ lado?: string | string[]; lang?: string | string[] }>
 
 /**
  * The battle an address points at, where in it, and whose reading (several sides recorded): the side
@@ -30,8 +30,7 @@ async function load(params: Params, searchParams: Search) {
   if (!found) return null
   const area = parseArea(segments)
   const sides = found.battle.sides ?? []
-  const asked = typeof lado === 'string' ? lado : null
-  const side = (!asked && area?.player ? sideOfPlayer(sides, area.player) : null) ?? pickSide(sides, asked)
+  const side = sideForLink(sides, typeof lado === 'string' ? lado : null, area?.player)
   return { found, area, side }
 }
 
@@ -41,7 +40,9 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   if (!loaded) notFound()
   const b = loaded.found.battle
   if (!loaded.area) redirect(battlePath(b.id, b.summary.guilds))
-  return battleMetadata(b, loaded.area, loaded.side)
+  // a player's name reaches the preview only when they fought in it (else: the players' tab)
+  const area = await previewArea(b.id, loaded.area)
+  return battleMetadata(b, area, loaded.side, await previewLang((await searchParams).lang))
 }
 
 /** The report's address for an area: the tab and the player it opens on, and the side's reading. */
@@ -69,7 +70,7 @@ export default async function Batalha({ params, searchParams }: { params: Params
   const id = b.id
   // each side's name as its report says it (versusOf, as the title, the picture and the AI document); a
   // protected battle shows no guild
-  const versus = b.summary.guilds.length ? versusSides(b.summary.guilds, b.summary.sideNames) : { names: [], more: 0 }
+  const versus = isProtected(b.summary.guilds) ? { names: [], more: 0 } : versusSides(b.summary.guilds, b.summary.sideNames)
   const [first, second] = versus.names
   const failed = !report.ready && report.error
 

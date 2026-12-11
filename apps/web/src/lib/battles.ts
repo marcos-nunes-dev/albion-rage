@@ -149,7 +149,7 @@ export async function listBattles({ q = '', page: requested = 0, sort = 'recent'
  * How many battles are listed, unfiltered: the home and the list's first pages asked the database to count
  * every listed battle on each visit. Shared for 30 s (a battle listed meanwhile shows up in the count late).
  */
-const listedTotal = shared(30_000, async () => {
+export const listedTotal = shared(30_000, async () => {
   const { count, error } = await publicClient()
     .from('battles')
     .select('id', { count: 'exact', head: true })
@@ -212,6 +212,19 @@ export const battle = cache(async function battle(id: string): Promise<{
   }
 })
 
+/**
+ * Whether a name is one of the battle's players (its weapons' keys: every player's name, lowercased): a
+ * player's name in a link's preview must be one, never just what the address says. Once per request.
+ */
+export const knownPlayer = cache(async function knownPlayer(id: string, name: string): Promise<boolean> {
+  const key = name.trim().toLowerCase()
+  // a game name is letters and digits: anything else is no player, and never reaches the query
+  if (!PLAYER_NAME.test(key)) return false
+  const { data } = await publicClient().from('battles').select(`hit:weapons->>${key}`).eq('id', id).maybeSingle()
+  return (data as { hit?: unknown } | null)?.hit != null
+})
+const PLAYER_NAME = /^[a-z0-9]{1,24}$/
+
 /** "28/11, 21:32" (Brazil time); English: "11/28, 12:32 AM UTC" (the game's server time). */
 export const fmtDate = (iso: string, lang: Lang = 'pt') =>
   new Date(iso).toLocaleString(LOCALE[lang], {
@@ -221,6 +234,10 @@ export const fmtDate = (iso: string, lang: Lang = 'pt') =>
     minute: '2-digit',
     timeZone: TIME_ZONE[lang],
   }) + (lang === 'en' ? ' UTC' : '')
+
+/** The day of fmtDate ("28/11"), to tell whether two moments fall on the same one. */
+export const fmtDay = (iso: string, lang: Lang = 'pt') =>
+  new Date(iso).toLocaleDateString(LOCALE[lang], { day: '2-digit', month: '2-digit', timeZone: TIME_ZONE[lang] })
 
 /** "12m03s", as the report writes it (@ang/i18n/web duration). */
 export const fmtDuration = duration
