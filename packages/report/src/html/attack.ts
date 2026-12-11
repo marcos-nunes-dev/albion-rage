@@ -143,12 +143,14 @@ export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<s
 /** Why a player did not drop, as one verdict: could they have, or not (cooldown, too far, unseen…)? */
 function dropVerdict(c: Ctx, r: AttackRow): { label: string; tone: Tone; order: number } {
   const { L } = c
+  // the analysis decided (in reach, or hitting the drop's targets): the status' own label, never a second reading
+  // of the distance here. An older report's "did not use" with no distance keeps a label of its own.
   if (r.status === 'notUsed')
-    return r.distance != null && r.reach != null && r.distance <= r.reach.total
-      ? { label: L('Dava para dropar'), tone: 'bad', order: 0 }
-      : { label: L('Não usou (posição não vista)'), tone: 'warn', order: 1 }
-  if (r.status === 'unplaced') return { label: L('Não usou (posição não vista)'), tone: 'neutral', order: 1 }
-  if (r.status === 'far') return { label: L('Longe demais'), tone: 'neutral', order: 2 }
+    return r.distance == null && !r.near
+      ? { label: L('Não usou (distância não medida)'), tone: 'warn', order: 1 }
+      : { label: L(statusOf('notUsed').label), tone: statusOf('notUsed').tone, order: 0 }
+  if (r.status === 'unplaced') return { label: L(statusOf('unplaced').label), tone: statusOf('unplaced').tone, order: 1 }
+  if (r.status === 'far') return { label: L(statusOf('far').label), tone: statusOf('far').tone, order: 2 }
   if (r.status === 'cooldown' || r.status === 'maybeCooldown') return { label: L(statusOf(r.status).label), tone: 'neutral', order: 3 }
   return { label: L(statusOf(r.status).label), tone: 'neutral', order: 4 }
 }
@@ -205,7 +207,7 @@ function attackTables(c: Ctx, a: AttackReport, players: Map<string, PlayerReport
       const reach = r.reach ? `<span title="${esc(reachText(c, r.reach))}">≈ ${r.reach.total.toFixed(1)} m</span>` : '—'
       return `<tr${rowAttrs(r.name)}><td>${whoCell(c, r.name, null, players, 18)}</td><td class="dim">${esc(r.roleLabel)}</td>
         <td>${r.cooldown ? L(COOLDOWN_STATE[r.cooldown.state] ?? '?') : '—'}</td>
-        <td class="num">${r.distance == null ? `<span class="dim">${L('não vista')}</span>` : `${r.distance.toFixed(1)} m`}</td><td class="num">${reach}</td>
+        <td class="num">${r.distance != null ? `${r.distance.toFixed(1)} m` : r.near ? `<span class="dim" title="${esc(L('acertou {name}, alvo do drop, durante o drop', { name: r.near }))}">${L('perto')}</span>` : `<span class="dim">${L('não vista')}</span>`}</td><td class="num">${reach}</td>
         <td><span class="badge tone-${v.tone}" title="${esc(r.issues.join(' · '))}">${esc(v.label)}</span>${
           setupOf(r.name).length
             ? `<div class="sub">${L('fez setup:')} ${setupOf(r.name)
@@ -252,7 +254,7 @@ function enemyDefenseFact(c: Ctx, a: AttackReport): string {
   const { L, signed } = c
   const burned = a.enemyDefenses.filter((d) => d.timing === 'burned')
   const active = a.enemyDefenses.filter((d) => d.timing === 'active')
-  const list = (xs: AttackReport['enemyDefenses']) => xs.map((d) => `${d.label} · ${d.name} ${signed(d.offsetMs)}`).join('\n')
+  const list = (xs: AttackReport['enemyDefenses']) => xs.map((d) => `${L(d.label)} · ${d.name} ${signed(d.offsetMs)}`).join('\n')
   const info = L(
     'Defesas inimigas (escudos, imunidades, cleanses de área) em volta do nosso drop. Queimada antes: usada antes de o drop cair, ou seja, a isca funcionou. Ativa no drop: estava de pé quando o drop caiu e segurou parte dele.',
   )

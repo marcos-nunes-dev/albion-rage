@@ -7,6 +7,8 @@ import type { PlayerRole } from '../weapon-roles'
 export const ENGAGE_NEEDS_HEAL = 3
 /** A kill counts for a player who hit the victim this shortly before it fell (or dealt the killing blow). */
 export const KILL_ASSIST_S = 10
+/** Health at or above this share is "high": a death from there in a second or two is a burst (the notes say it). */
+export const HIGH_HP = 0.7
 
 export interface SlotBreakdown {
   /** Q W E R D F 1 2, or C for the cape's passive. */
@@ -144,6 +146,8 @@ export interface PlayerBreakdown {
     potions: number
     deaths: number
   }
+  /** Verdicts on this player (drops and defenses) with no data behind them (evaluate NO_DATA). Absent: none, or older reports. */
+  noData?: number
   /** The comp's verdicts on the drops this player took part in (null: not a drop executor). */
   drops: {
     graded: number
@@ -198,20 +202,11 @@ export interface PlayerBreakdown {
    * before (nothing could be pressed), and how fast they fell: seconds from the last time at 70%+ health (a burst
    * of a second or two leaves no time to react). Absent fields: older reports.
    */
-  deaths: {
-    t: number
-    ready: string[]
-    controlled?: boolean
-    fallS?: number | null
-    /** Told only by one recording of the other side: a fact, never a fault. */
-    uncorroborated?: true
-    /** Told only by one recorder of the player's own side: a fault only on the page of one's own session. */
-    ownSideOnly?: true
-  }[]
+  deaths: { t: number; ready: string[]; controlled?: boolean; fallS?: number | null }[]
   /** Among the first of ours to die, early in the fight (finishBreakdowns): its order and when. */
   earlyDeath?: { at: number; order: number } | null
   /** Below 30% health with the potion ready and no potion right after. */
-  lowHealth: { t: number; pct: number; ownSideOnly?: true }[]
+  lowHealth: { t: number; pct: number }[]
   /**
    * Healers: allies of ours who died while this player's heals were landing on full health (overheal in
    * the OVERHEAL_FALL_MS before). Absent in older reports.
@@ -261,10 +256,4 @@ export interface BreakdownPeers {
   /** The weapon's name as the notes say it ("Bastão Sagrado"), without its tier. */
   weaponLabel: (name: string) => string | null
   spellLabel: (spell: string) => string
-  /**
-   * What one recorder of the player's own side alone saw is a fault (presence.ts corroboration 'ownSide'): only
-   * on the page of one's own session. A battle's public report and several fights read together: false.
-   * Absent: true (a local reading).
-   */
-  ownSideCorroborates?: boolean
 }

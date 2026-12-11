@@ -1,11 +1,12 @@
 // A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
 
 import { fightClock as clock } from '../clock'
+import { VIEW_METERS } from '../evaluate/types'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
-import { type BreakdownNote, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
+import { type BreakdownNote, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
 
 /** A fall from high health to dead in this long (a drop landing on them) left no time to react. */
 const BURST_FALL_S = 3
@@ -19,13 +20,7 @@ const roleGroup = (role: PlayerRole) =>
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
-export function notesOf(
-  b: PlayerBreakdown,
-  spellLabel: (spell: string) => string,
-  weapon: string | null,
-  /** A recorder of the player's own side alone backs a fault (BreakdownPeers.ownSideCorroborates). */
-  ownSide = true,
-): BreakdownNote[] {
+export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
   const notes: BreakdownNote[] = []
   // every tone written, null when not judged: the page tones only from here (a report without `rank` is older)
   const tones: NonNullable<PlayerBreakdown['tones']> = {
@@ -71,10 +66,11 @@ export function notesOf(
     const share = d.good / d.graded
     const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
     tones.drops = tone === 'info' ? null : tone
-    // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused)
+    // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused); which
+    // situations do not count is the page's and the /ia's list (NOT_GRADED + the statuses' labels), never a copy here
     const note = add(
       tone,
-      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam (recarga, longe, derrubado ou fora de vista)` : ''}.`,
+      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam` : ''}.`,
       undefined,
       'drop',
     )
@@ -174,28 +170,24 @@ export function notesOf(
     const avail = x.ready.length > 1 ? 'disponíveis' : 'disponível'
     const burst = x.fallS != null && x.fallS <= BURST_FALL_S
     if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
-    else if (x.uncorroborated)
-      add('info', `Morreu aos ${clock(x.t)}; só uma gravação do outro lado viu a queda, então ela não conta como erro.`, x.t)
-    else if (x.ownSideOnly && !ownSide)
-      add('info', `Morreu aos ${clock(x.t)}; só uma conta gravou a queda, então ela não conta como erro.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
       add(
         'info',
-        `Morreu aos ${clock(x.t)} numa rajada (de 70% de vida a morto em ${rate(x.fallS ?? 0)} s): ${ready} ${avail}, sem tempo de reagir.`,
+        `Morreu aos ${clock(x.t)} numa rajada (de ${Math.round(HIGH_HP * 100)}% de vida a morto em ${rate(x.fallS ?? 0)} s): ${ready} ${avail}, sem tempo de reagir.`,
         x.t,
       )
     else
       judgedInSight.add(
         add(
           'bad',
-          `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de 70% de vida em ${rate(x.fallS)} s)` : ''}.`,
+          `Morreu aos ${clock(x.t)} com ${ready} ${avail}${x.fallS != null ? ` (caiu de ${Math.round(HIGH_HP * 100)}% de vida em ${rate(x.fallS)} s)` : ''}.`,
           x.t,
         ),
       )
   }
-  // only one recorder of their own side saw it: held against them only on their own session's page
-  const lowHealth = b.lowHealth.filter((x) => ownSide || !x.ownSideOnly)
+  // a fault whenever a recorder saw it, one or several (the user's decision, 2026-12-10: judge on the data)
+  const lowHealth = b.lowHealth
   for (const x of lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
   if (lowHealth.length > 2)
     add('warn', `E mais ${lowHealth.length - 2} vez${lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
@@ -218,7 +210,9 @@ export function notesOf(
   }
   for (const s of b.slots) {
     const peers = s.peers
-    if (!peers || s.perMin >= peers.median * 0.6 || peers.median < 0.5) continue
+    // never asked above what its own recast allows (a 72 s freeze: ~0.83/min), whatever the others' resets gave them
+    const most = s.recastS ? 60 / s.recastS : Number.POSITIVE_INFINITY
+    if (!peers || s.perMin >= Math.min(peers.median, most) * 0.6 || peers.median < 0.5) continue
     add(
       'warn',
       `${name(s)}: ${rate(s.perMin)} usos/min; ${peers.n === 1 ? 'o outro' : `os outros ${peers.n}`} com ${weapon ?? 'a mesma arma'}: ${rate(peers.median)}/min.`,
@@ -350,6 +344,13 @@ export function notesOf(
           : `Visto em só ${seen}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
     })
   }
+  // what had no data, in plain sight, and how to get it (the user's decision, 2026-12-10: more people recording)
+  const noData = b.noData ?? 0
+  if (noData || b.seenShare < SEEN_PARTIAL)
+    notes.push({
+      tone: 'info',
+      text: `${noData ? `Sem dado em ${noData} julgamento${noData > 1 ? 's' : ''} dele (fora da visão de quem gravava). ` : ''}Mais gente gravando completa o quadro: cada gravador vê ~${VIEW_METERS} m ao redor.`,
+    })
   return notes
 }
 

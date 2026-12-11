@@ -15,7 +15,7 @@ import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, Fight
 import { battleSideNames } from './side-names'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, StyleReport } from './styles'
-import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure, fightSpanOf } from './totals'
+import { battleCoverage, battleDrops, battleFightSpan, battleScore, battleUnseen, brawlPressure, fightSpanOf } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -287,8 +287,6 @@ export class FightCombiner {
       players.filter((p) => p.friendly).map((p) => p.name),
     )
     finishBreakdowns(breakdowns, {
-      // several battles' public reports: two accounts back a fault, never one recorder of the player's side
-      ownSideCorroborates: false,
       playersInFight: players.length,
       weaponOf: (name) => weaponKind(byName.get(name)?.weaponId ?? null),
       weaponLabel: (name) => byName.get(name)?.weapon?.replace(/ \d\.\d$/, '') ?? null,
@@ -332,6 +330,7 @@ export class FightCombiner {
     }
     summary.fightSpan = battleFightSpan(summary)
     summary.coverage = battleCoverage(summary)
+    summary.unseen = battleUnseen(summary)
     summary.sideNames = battleSideNames(summary)
     return { ...meta, battles: [summary], spellNames: this.spellNames, itemNames: this.itemNames }
   }
@@ -544,6 +543,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   for (const k of Object.keys(b.totals) as (keyof PlayerBreakdown['totals'])[]) b.totals[k] += x.totals[k] ?? 0
   b.totals.ccS = round1(b.totals.ccS)
   b.drops = addCounts(b.drops, x.drops)
+  if (x.noData) b.noData = (b.noData ?? 0) + x.noData
   if (x.overhealFalls != null) b.overhealFalls = (b.overhealFalls ?? 0) + x.overhealFalls
   b.engages = addCounts(b.engages, x.engages) as PlayerBreakdown['engages']
   b.stops = addCounts(b.stops, x.stops)

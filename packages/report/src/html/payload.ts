@@ -38,7 +38,9 @@ import {
   sideNamesOf,
   UNDERCOUNT_ALLIES,
   UNSEEN_WEAPON,
+  unseenOf,
   WEAPON_ROLES,
+  WHO_MS,
 } from '@ang/analysis'
 import { LOCALE, TIME_ZONE as ZONES } from '@ang/i18n'
 import {
@@ -315,6 +317,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
       drops: dropsOf(b),
       // each side's "visto" on average (analysis totals.ts), the overview's Cobertura
       coverage: coverageOf(b),
+      // our players and verdicts with no data (analysis totals.ts), beside the Cobertura with the nudge to record
+      unseen: unseenOf(b),
       // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
       pressure: pressureOf(b),
       // each side's name (analysis side-names.ts): the header's for the whole fight; a stretch is recounted
@@ -393,6 +397,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     lowHp: LOW_HP,
     // a near kill healed back above this share (analysis styles.ts)
     recoveredHp: RECOVERED_HP,
+    // who hit a near kill: our damage on it this long before its low (analysis styles.ts)
+    whoS: WHO_MS / 1000,
     focusSliceMin: FOCUS_SLICE_MIN,
     minCell: MIN_CELL,
     // a weapon nobody saw (analysis weapon-roles.ts): out of every average and duel

@@ -93,39 +93,16 @@ describe('a death', () => {
     expect(texts(all.me, 'info').some((x) => x.includes('caiu de 70% de vida em 8 s'))).toBe(true)
   })
 
-  // SEC-10: a fall only the other side's single recording told could be made up: a fact, never a fault
-  it('is never a fault when only one recording of the other side saw it', () => {
+  // the user's decision (2026-12-10): what a recorder saw is judged, however many recorded it
+  it('is a fault whenever a recorder saw it, with the low health and the potion ready too', () => {
     const all = {
-      me: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8, uncorroborated: true }] }),
+      me: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }], lowHealth: [{ t: 100, pct: 20 }] }),
       other: bd(),
     }
     finishBreakdowns(all, peers())
-    expect(texts(all.me, 'bad')).toEqual([])
-    expect(texts(all.me, 'info').some((x) => x.includes('só uma gravação do outro lado'))).toBe(true)
-  })
-
-  // R-01: what one recorder of the player's own side alone saw is a fault only on their own session's page
-  it("is a fault on a battle's public report only when two accounts saw it", () => {
-    const fell = () => ({
-      me: bd({
-        dead: [[140, 300]],
-        deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8, ownSideOnly: true as const }],
-        lowHealth: [{ t: 100, pct: 20, ownSideOnly: true as const }],
-      }),
-      both: bd({ dead: [[140, 300]], deaths: [{ t: 140, ready: ['R'], controlled: false, fallS: 8 }], lowHealth: [{ t: 100, pct: 20 }] }),
-    })
-    const session = fell()
-    finishBreakdowns(session, peers())
-    expect(texts(session.me, 'bad')).toHaveLength(1)
-    expect(texts(session.me, 'warn').some((x) => x.includes('poção pronta'))).toBe(true)
-    const pub = fell()
-    finishBreakdowns(pub, { ...peers(), ownSideCorroborates: false })
-    expect(texts(pub.me, 'bad')).toEqual([])
-    expect(texts(pub.me, 'warn').some((x) => x.includes('poção pronta'))).toBe(false)
-    expect(texts(pub.me, 'info').some((x) => x.includes('só uma conta gravou a queda'))).toBe(true)
-    // seen by two accounts: a fault everywhere
-    expect(texts(pub.both, 'bad')).toHaveLength(1)
-    expect(texts(pub.both, 'warn').some((x) => x.includes('poção pronta'))).toBe(true)
+    expect(texts(all.me, 'bad')).toHaveLength(1)
+    expect(texts(all.me, 'warn').some((x) => x.includes('poção pronta'))).toBe(true)
+    expect(all.me.notes.some((n) => /só uma (conta|gravação)/.test(n.text))).toBe(false)
   })
 
   it('among the first of ours, early in the fight, is a positioning question', () => {
@@ -187,6 +164,25 @@ describe('the drop skill', () => {
     finishBreakdowns(all, peers({ me: 'X', other1: 'X', other2: 'X' }))
     const rhythm = all.me.notes.find((n) => n.text.includes('usos/min'))
     expect(rhythm?.topic).toBe('brawl')
+  })
+
+  // 2026-12-10: a 72 s Time Freeze at 0.8/min "behind" another's 1.7/min: its own recast allows ~0.83/min
+  it('is never asked above what its own recast allows', () => {
+    const e = (perMin: number) => slot({ key: 'E', spell: 'TIME_FREEZE', recastS: 72, perMin })
+    const all = { me: bd({ slots: [e(0.8)] }), other1: bd({ slots: [e(1.7)] }), other2: bd({ slots: [e(1.7)] }) }
+    finishBreakdowns(all, peers({ me: 'X', other1: 'X', other2: 'X' }))
+    expect(all.me.notes.some((n) => n.text.includes('usos/min'))).toBe(false)
+  })
+})
+
+describe('what had no data', () => {
+  it('is said with the nudge to record, never hidden', () => {
+    const all = { me: bd({ noData: 2 }), seen: bd() }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'info')).toContain(
+      'Sem dado em 2 julgamentos dele (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~40 m ao redor.',
+    )
+    expect(all.seen.notes.some((n) => n.text.includes('Mais gente gravando'))).toBe(false)
   })
 })
 

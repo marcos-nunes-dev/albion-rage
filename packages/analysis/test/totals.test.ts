@@ -10,6 +10,7 @@ import {
   fightSpanOf,
   pressureOf,
   scoreOf,
+  unseenOf,
 } from '../src/totals'
 
 type Fall = NonNullable<BattleSummary['falls']>[number]
@@ -188,5 +189,27 @@ describe("the fight's span", () => {
       end: '2026-12-04T01:05:00.000Z',
       seconds: 420,
     })
+  })
+})
+
+// the user's decision (2026-12-10): "not seen" shown, never hidden, to get more people recording
+describe('what had no data on our side', () => {
+  const pl = (name: string, friendly: boolean, coverage: number) => ({ name, friendly, metrics: { coverage } }) as unknown as PlayerReport
+  const row = (name: string, status: string) => ({ name, status })
+  const b = {
+    players: [pl('A', true, 1), pl('B', true, 0.5), pl('C', true, 0.9), pl('X', false, 0.2)],
+    style: null,
+    engagements: [
+      {
+        phases: [
+          { attack: { players: [row('A', 'ok'), row('B', 'uncovered'), row('C', 'unplaced')] }, defense: null },
+          { attack: { burst: true, players: [row('B', 'uncovered')] }, defense: { players: [row('C', 'unseenHit'), row('A', 'late')] } },
+          { attack: { players: [row('A', 'notUsed')] }, defense: null },
+        ],
+      },
+    ],
+  } as unknown as BattleSummary
+  it('counts our players barely seen, the verdicts with no data and the judged drops with one', () => {
+    expect(unseenOf(b)).toEqual({ players: 1, of: 3, verdicts: 3, drops: 1, viewM: 40 })
   })
 })

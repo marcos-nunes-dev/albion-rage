@@ -13,7 +13,7 @@ import type { Reach } from '../reach'
 import type { REPORT_FORMAT, REPORT_VERSION } from '../report'
 import type { SingleFall } from '../singles'
 import type { StyleReport } from '../styles'
-import type { BattleScore, DropTally, FightSpan, Pressure } from '../totals'
+import type { BattleScore, DropTally, FightSpan, Pressure, Unseen } from '../totals'
 import type { PlayerRole } from '../weapon-roles'
 import type { World } from '../world'
 
@@ -68,6 +68,8 @@ export interface BattleSummary {
   fightSpan?: FightSpan
   /** Each side's "visto" on average (totals.ts battleCoverage): read it with coverageOf. Absent in older reports. */
   coverage?: { ours: number; theirs: number }
+  /** Our side's players and verdicts with no data (totals.ts battleUnseen): read it with unseenOf. Absent in older reports. */
+  unseen?: Unseen
   /** Each side's name, its alliances that fought (side-names.ts): read it with sideNamesOf. Absent in older reports. */
   sideNames?: { ours: string[]; theirs: string[] }
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */
@@ -260,6 +262,8 @@ export interface AttackReport {
     /** Did not drop: meters from the drop when it started, and how far they could have come (absent in older reports). */
     distance?: number | null
     reach?: Reach | null
+    /** Did not drop, position unseen, but hit this enemy of the drop during it: close, proven (absent in older reports). */
+    near?: string
   }[]
   /** CC and purges our players put on enemies around the drop (not the drop skills), ms from the phase start (absent in older reports). */
   setup?: { name: string; spell: string; castMs: number; effect: string; enemies: string[]; role: string | null; job?: string | null }[]
@@ -395,13 +399,8 @@ export interface AnalyzeOptions {
   defenseCallers?: DefenseCallerSetup[]
   /** The other side's callers, when they recorded the same fight: their drop calls mark the engages we defend. */
   enemyCallers?: CallerSetup[]
-  /** The account that uploaded each segment (the server's record): each recorder is its account (merge.ts). */
+  /** The account that uploaded each segment (the server's record): with the character, the recorder (merge.ts). */
   accountOf?: AccountOf
-  /**
-   * What one recorder of the player's own side alone saw can be a fault (presence.ts corroboration): true only for
-   * the page of one's own session; a battle's public report passes false. Absent: true (a local reading).
-   */
-  ownSideCorroborates?: boolean
 }
 
 export interface BattleSeries {

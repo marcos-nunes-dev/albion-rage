@@ -46,8 +46,8 @@ export interface BattleRecorder {
   objectId: number | null
   segments: number
   /**
-   * The account that uploaded its segments (the server's record, never the file's own say), when known: the
-   * recorder's identity for corroboration (presence.ts). Absent: a local reading (the CLI) or older data.
+   * The account that uploaded its segments (the server's record, never the file's own say), when known: with
+   * the character's name, the recorder's identity. Absent: a local reading (the CLI) or older data.
    */
   account?: string
   /**
@@ -73,11 +73,6 @@ export interface Battle {
   /** Recorder-only events (own moves and key presses), by recorder index. */
   own: Map<number, MergedEvent[]>
   stats: { inputEvents: number; mergedEvents: number; corroborated: number }
-  /**
-   * A recorder of the player's own side corroborates what it alone saw (presence.ts corroboration): only on the
-   * page of one's own session. A battle's public report needs two accounts (false). Absent: true.
-   */
-  ownSideCorroborates?: boolean
 }
 
 /** The account that uploaded a segment (the server's record), when known. */
@@ -208,16 +203,16 @@ const UNNAMED_RECORDER = 'gravador sem nome'
 
 function mergeInstance(segments: RecordingSegment[], accountOf: AccountOf): Battle {
   const recorders: BattleRecorder[] = []
-  // A recorder is its account when the server knows it (a file says what it wants about its recorder: one
-  // account naming itself twice, or not at all, is still one recorder); else its name, as a local reading has
-  // it. Segments without a name and no account are one recorder, never a new one each.
+  // A recorder is the character recording (its name) under the account that uploaded it, when the server knows
+  // it: two characters of one account are two recorders (each sees its own part of the fight), one character
+  // sent by two accounts too. A local reading (no accounts) goes by the name. Segments without a name are one
+  // recorder per account, never a new one each.
+  const byKey = new Map<string, number>()
   const recorderIndex = (s: RecordingSegment): number => {
     const account = accountOf(s) ?? undefined
     const name = s.meta.recorder?.name ?? null
-    let i =
-      account != null
-        ? recorders.findIndex((r) => r.account === account)
-        : recorders.findIndex((r) => r.account == null && r.name === (name ?? UNNAMED_RECORDER))
+    const key = JSON.stringify([account ?? null, name])
+    let i = byKey.get(key) ?? -1
     if (i < 0) {
       recorders.push({
         name: name ?? (account != null ? `gravador ${recorders.length + 1}` : UNNAMED_RECORDER),
@@ -227,6 +222,7 @@ function mergeInstance(segments: RecordingSegment[], accountOf: AccountOf): Batt
         ...(account != null ? { account } : {}),
       })
       i = recorders.length - 1
+      byKey.set(key, i)
     }
     const recorder = recorders[i] as BattleRecorder
     recorder.objectId ??= selfObjectId(s.events)

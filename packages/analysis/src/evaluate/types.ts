@@ -62,6 +62,16 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'calm',
 ])
 
+/**
+ * Verdicts with no data behind them: the player out of every recorder's view, their position or their hit not
+ * seen. Never judged; counted and shown (the user's decision, 2026-12-10: "not seen" in plain sight, to get
+ * more people recording).
+ */
+export const NO_DATA: ReadonlySet<string> = new Set(['uncovered', 'unplaced', 'unseenHit'])
+
+/** About how far around a recorder the game sends what happens: what one recorder sees. */
+export const VIEW_METERS = 40
+
 export interface AttackResult {
   player: Player
   role: AttackRole
@@ -96,6 +106,8 @@ export interface AttackResult {
   /** Players who did not drop: how far from the drop they were when it started, and how far they could have come. */
   distance: number | null
   reach: Reach | null
+  /** Did not drop, position unseen, but hit this enemy of the drop during it: close, proven ("Não usou"). */
+  near?: string
 }
 
 export interface AttackEvaluation {

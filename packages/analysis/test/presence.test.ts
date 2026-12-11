@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildWorld,
   computeMetrics,
-  corroboration,
   deadSpans,
   fightWindows,
   isLightSegment,
@@ -132,59 +131,44 @@ describe("a player's loot", () => {
   })
 })
 
-describe('what can be held against a player (SEC-10, R-01)', () => {
-  // two recorders, one of each side: Ours (index 0) and Theirs (index 1), no accounts (a local reading)
-  const players = new Map([
-    ['Ours', { name: 'Ours', friendly: true }],
-    ['Theirs', { name: 'Theirs', friendly: false }],
-    ['Mate', { name: 'Mate', friendly: true }],
-  ])
-  const world = { battle: { recorders: [{ name: 'Ours' }, { name: 'Theirs' }] }, players } as never
-  const mate = players.get('Mate') as never
-
-  it('locally: two recorder names corroborate, one of their side only for their own page, the other side alone never', () => {
-    expect(corroboration(world, mate, [0, 1])).toBe('yes')
-    expect(corroboration(world, mate, [0])).toBe('ownSide')
-    expect(corroboration(world, mate, [1])).toBe('no')
-  })
-
+describe('who recorded a fall, and what it is held against', () => {
   // Mate (ours) dies to Foe at 30 s; each case is who recorded the fall and under which account
   const fall = (name: string | null, objectId: number) => {
     const s = segment(name ?? 'x', objectId, [
       char(1, 'Mate', 'OURS'),
       char(2, 'Foe', 'THEIRS'),
       char(objectId, name ?? `Anon${objectId}`, name === 'Foe2' ? 'THEIRS' : 'OURS'),
+      // trading blows from 10 s until the fall
+      ...Array.from({ length: 76 }, (_, i) => [health(10_000 + i * 250, 2, 1, -40), health(10_100 + i * 250, 1, 2, -30)]).flat(),
       { ...death(30_000, 1, 'Mate', 2, 'Foe'), victimGuild: 'OURS', killerGuild: 'THEIRS' } as AlbionEvent,
     ])
     if (name == null) s.meta.recorder = null as never
     return s
   }
-  const deathOf = (segments: RecordingSegment[], accounts: (string | null)[]) => {
+  const merged = (segments: RecordingSegment[], accounts: (string | null)[]) => {
     const byAccount = new Map(segments.map((s, i) => [s, accounts[i]]))
-    const battle = mergeSegments(segments, (s) => byAccount.get(s))[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>
-    const w = buildWorld(battle, gd, comp)
-    const mark = w.marks.find((m) => m.type === 'death' && m.victimName === 'Mate')
-    return { battle, verdict: corroboration(w, w.players.get('Mate') as never, mark?.seenBy) }
+    return mergeSegments(segments, (s) => byAccount.get(s))[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>
   }
 
-  it('one account under two names is one recorder: never two recordings', () => {
-    const { battle, verdict } = deathOf([fall('Rec1', 5), fall('Rec2', 6)], ['acc-1', 'acc-1'])
-    expect(battle.recorders).toHaveLength(1)
-    expect(verdict).not.toBe('yes')
+  it('a recorder is the character under its account: two characters of one account are two recorders', () => {
+    expect(merged([fall('Rec1', 5), fall('Rec2', 6)], ['acc-1', 'acc-1']).recorders).toHaveLength(2)
+    expect(merged([fall('Rec1', 5), fall('Rec1', 5)], ['acc-1', 'acc-1']).recorders).toHaveLength(1)
+    expect(merged([fall('Rec1', 5), fall('Rec1', 5)], ['acc-1', 'acc-2']).recorders).toHaveLength(2)
   })
 
-  it('segments without a recorder name are one recorder, not one each', () => {
-    expect(deathOf([fall(null, 5), fall(null, 6)], [null, null]).battle.recorders).toHaveLength(1)
-    expect(deathOf([fall(null, 5), fall(null, 6)], ['acc-1', 'acc-1']).battle.recorders).toHaveLength(1)
-    expect(deathOf([fall(null, 5), fall(null, 6)], [null, null]).verdict).not.toBe('yes')
+  it('segments without a recorder name are one recorder per account, not one each', () => {
+    expect(merged([fall(null, 5), fall(null, 6)], [null, null]).recorders).toHaveLength(1)
+    expect(merged([fall(null, 5), fall(null, 6)], ['acc-1', 'acc-1']).recorders).toHaveLength(1)
   })
 
-  it("a file naming itself one of the victim's side is that side only for its own session", () => {
-    // an account of the other side's that says it recorded as one of ours
-    expect(deathOf([fall('Rec1', 5)], ['acc-enemy']).verdict).toBe('ownSide')
-  })
-
-  it('two accounts corroborate', () => {
-    expect(deathOf([fall('Rec1', 5), fall('Foe2', 6)], ['acc-1', 'acc-2']).verdict).toBe('yes')
+  // the user's decision (2026-12-10): one recorder that saw it is enough; never a count of recorders or accounts
+  it("a fall one recorder saw is the player's, whichever side recorded it", () => {
+    for (const recorder of [fall('Rec1', 5), fall('Foe2', 6)]) {
+      const battle = merged([recorder], ['acc-1'])
+      const all = playerBreakdowns(buildWorld(battle, gd, comp), gd, 3000)
+      expect(all.Mate?.deaths).toHaveLength(1)
+      // nothing on it to excuse it as told by too few recorders
+      expect(Object.keys(all.Mate?.deaths[0] ?? {}).sort()).toEqual(['controlled', 'fallS', 'ready', 't'])
+    }
   })
 })

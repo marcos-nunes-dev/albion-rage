@@ -42,6 +42,8 @@ code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .ai-menu-body a,.ai-menu-body button{all:unset;cursor:pointer;padding:7px 10px;border-radius:6px;font:500 13px var(--font-body);color:var(--text)}
 .ai-menu-body a:hover,.ai-menu-body button:hover,.ai-menu-body a:focus-visible,.ai-menu-body button:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .ai-menu-body p{margin:6px 10px 4px;padding-top:8px;border-top:1px solid var(--line);font:400 12px/1.45 var(--font-body);color:var(--text-3)}
+/* a phone: the menu never leaves the screen (264 px from the button's right edge went 46 px past a 360 px screen) */
+@media (max-width:600px){.ai-menu-body{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:calc(100vw - 16px);margin-top:6px}}
 .pb-share{font:600 11px var(--font-display);letter-spacing:.08em;text-transform:uppercase;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text-2);cursor:pointer;white-space:nowrap}
 .pb-share:hover{color:var(--text);border-color:var(--text-3)}
 .search .ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}

@@ -201,7 +201,7 @@ export const BRAWL_VIEW_JS = String.raw`
         + '<td><span class="who-chips">' + chipsOf(battle, n.slice(4).map((a) => B.allies[a] || '?')) + '</span></td></tr>';
     }).join('');
     const nearPanel = ('<div class="panel"><div class="panel-head"><h2>' + L('Quase-abates')) + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, L('inimigo levado'), L('inimigos levados')) + L(' abaixo de {low} · ', { low: Math.round(data.lowHp * 100) + '%' }) + died + L(' morreram · ') + (x.near.length - died) + (L(' curados de volta') + '</p></div>')
-      + (nearRows ? ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Quando') + '</th><th>' + L('Inimigo') + '</th><th class="num">' + L('Menor vida') + '</th><th>' + L('Resultado') + '</th><th>' + L('Quem bateu (10 s antes)') + '</th></tr></thead><tbody>') + nearRows + '</tbody></table></div>' : ('<p class="dim">' + L('Nenhum inimigo levado abaixo de {low} neste trecho.', { low: Math.round(data.lowHp * 100) + '%' }) + '</p>')) + '</div>';
+      + (nearRows ? ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Quando') + '</th><th>' + L('Inimigo') + '</th><th class="num">' + L('Menor vida') + '</th><th>' + L('Resultado') + '</th><th>' + L('Quem bateu ({s} s antes)', { s: data.whoS }) + '</th></tr></thead><tbody>') + nearRows + '</tbody></table></div>' : ('<p class="dim">' + L('Nenhum inimigo levado abaixo de {low} neste trecho.', { low: Math.round(data.lowHp * 100) + '%' }) + '</p>')) + '</div>';
     // presence is the damage dealers': healers and supports are in the group's numbers, not in this list
     const people = battle.players.filter((p) => members.has(p.name) && !fixedRole(battle, p.name)).map((p) => {
       const pr = presenceOf(battle, range, p.name), a = x.ally.get(p.name), bd = battle.breakdowns && battle.breakdowns[p.name];
@@ -209,14 +209,16 @@ export const BRAWL_VIEW_JS = String.raw`
       // their hits were out of the recorders' view (breakdown.hitsUnseen): not judged here, listed last
       // away: the player's page rule (analysis breakdown/notes.ts tones.away); older reports without tones, the same rule
       const awayWarn = bd && bd.tones ? bd.tones.away === 'warn' : away != null && away >= data.awayNoteS && away >= ((bd.activeS || 0) + away) * data.awayNoteShare;
-      return { p, pr, a, away, awayWarn, unseen: !!(bd && bd.hitsUnseen) };
+      // the whole fight: the player's page tone (analysis breakdown/notes.ts tones.presence); a stretch has none
+      const prTone = !range && bd && bd.tones ? bd.tones.presence : null;
+      return { p, pr, a, away, awayWarn, prTone, unseen: !!(bd && bd.hitsUnseen) };
     }).sort((u, v) => (u.unseen - v.unseen) || ((v.a && v.a.damage) || 0) - ((u.a && u.a.damage) || 0));
     const presRows = people.map((o) => '<tr><td><span class="with-card">' + who(o.p, 20) + cardBtn(richCard(o.p.name, L('Onde foi o dano dele nos inimigos, e quanto em cada um.'),
         cardList(battle, L('Alvos'), 'theirs', x.byAlly.get(o.p.name) || new Map(), short, 8),
         o.a && o.a.damage ? Math.round(o.a.cloth / o.a.damage * 100) + L('% em pano · ') + plural(o.a.targets.size, L('alvo'), L('alvos')) : ''), L('Ver onde foi o dano de ') + o.p.name) + '</span></td>'
       + (o.unseen
         ? '<td class="num dim has-tip" data-v="-1" colspan="2" data-tip="' + L('Usou skills de dano, mas quase nenhum acerto dele chegou à gravação: os alvos estavam longe dela. Não dá para julgar a presença dele.') + '">' + L('acertos fora da visão') + '</td>'
-        : (o.pr ? '<td class="num barcell" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
+        : (o.pr ? '<td class="num barcell' + (o.prTone ? ' t-' + o.prTone : '') + '" data-v="' + o.pr.share + '"><span class="bar b-dealt" style="--w:' + (o.pr.share * 100).toFixed(1) + '%"></span><span class="bar-val">' + pctTxt(o.pr.share) + '</span></td>' : '<td class="num dim">—</td>')
           + '<td class="num">' + (o.pr ? short(o.pr.perMin) + '/min' : '—') + '</td>')
       + '<td class="num">' + (o.a ? o.a.targets.size : '—') + '</td>'
       + '<td class="num">' + (o.a && o.a.damage ? pctTxt(o.a.cloth / o.a.damage) : '—') + '</td>'

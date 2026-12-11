@@ -1,6 +1,6 @@
 // What the report calls each status and phase kind, for the page (html.ts), its script (client.ts)
 // and the CLI: one place, so the three never disagree.
-import type { AttackStatus, DefenseStatus } from '@ang/analysis'
+import { type AttackStatus, type DefenseStatus, NOT_GRADED } from '@ang/analysis'
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'accent'
 
@@ -29,6 +29,17 @@ export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone:
 }
 
 export const ERROR_SEVERITY = 2
+
+/**
+ * The situations left out of a drop's accuracy, by their labels: the statuses the analysis does not grade
+ * (evaluate NOT_GRADED; the anchor is graded as a use, "não precisou" is a defense's). The page's script has the
+ * same list from the payload (client overview excusedLabels).
+ */
+export const excusedLabels = (L: (key: string) => string): string =>
+  [...NOT_GRADED]
+    .filter((k) => k !== 'anchor' && k !== 'calm' && k in STATUS)
+    .map((k) => L(STATUS[k as AttackStatus].label))
+    .join(', ')
 
 export const statusOf = (status: string) => STATUS[status as AttackStatus] ?? { label: status, tone: 'neutral' as Tone, severity: 0 }
 

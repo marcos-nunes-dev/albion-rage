@@ -37,11 +37,13 @@ export type {
   SurvivalEntry,
   SurvivalKind,
 } from './evaluate/types'
-export { NOT_GRADED } from './evaluate/types'
+export { NO_DATA, NOT_GRADED, VIEW_METERS } from './evaluate/types'
 export { areaCenter } from './util'
 
 /** Players of the call's group in a burst for it to be the group's drop. */
 const GROUP_IN_DROP = 2
+/** Enemies the group's opening CC must catch for a burst of another group to be the group's drop. */
+const GROUP_CC_ENEMIES = 3
 
 /**
  * `dropGroup`: the players our calls are for (dropGroup below); the drops and the reactions to enemy
@@ -61,24 +63,57 @@ export function evaluateEngagement(
   const ofGroup = (burst: Burst) =>
     !dropGroup || new Set(burst.actions.filter((a) => dropGroup.has(a.player.name)).map((a) => a.player.name)).size >= GROUP_IN_DROP
   const enemyStarts = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs.start] : []))
-  return engagement.phases.map((phase) => ({
+  // their engage that opened while our drop was still going: our drop ends there (evaluateAttack)
+  const nextEnemy = (ours: Burst) => enemyStarts.find((t) => t > ours.start) ?? null
+  const evaluated: PhaseEvaluation[] = engagement.phases.map((phase) => ({
     phase,
     attack: phase.ours
       ? phase.call || ofGroup(phase.ours)
-        ? evaluateAttack(phase.ours, onCall, world, gd, comp)
-        : { ...evaluateAttack(phase.ours, [], world, gd, comp), otherGroup: true }
+        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours))
+        : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours)), otherGroup: true }
       : null,
     defense: phase.theirs
       ? evaluateDefense(phase.theirs, present, onCall, world, gd, comp, enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null)
       : null,
   }))
+  heldForBigger(evaluated)
+  return evaluated
+}
+
+/** A defensive this long to come back is worth holding for the engage that matters. */
+const HOLD_RECAST_MS = 45_000
+
+/**
+ * A long-recast defensive (a Time Freeze's 72 s) not used on an engage and used on a bigger one of the same
+ * fight before it would have been back: held for it, which was right (2026-12-10: "did not use" on two pokes,
+ * then the freeze on the engage of 23 that followed).
+ */
+export function heldForBigger(evaluated: PhaseEvaluation[]): void {
+  const defenses = evaluated.flatMap((ev) => (ev.defense ? [ev.defense] : []))
+  defenses.forEach((d, i) => {
+    for (const r of d.results) {
+      const recast = r.cooldown?.recastMs
+      if (r.status !== 'notUsed' || recast == null || recast < HOLD_RECAST_MS) continue
+      for (const later of defenses.slice(i + 1)) {
+        if (later.enemyStart - d.enemyStart >= recast) break
+        const used = later.results.find((x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT != null)
+        if (!used) continue
+        if (later.damageTaken > d.damageTaken) {
+          r.status = 'calm'
+          r.issues = [`segurou para um engage maior: usou ${Math.round(((used.castT as number) - d.enemyStart) / 1000)} s depois`]
+        }
+        break
+      }
+    }
+  })
 }
 
 /**
  * Which of our bursts are judged as drops, once the fight is read (styles.ts readDrops): one confirmed by a call
- * of ours, or a synced drop of our call's group (2+ of the group in the group that dropped together, or a CC
- * of the group in it). A synced drop of another group of our side judges nobody (otherGroup); a burst that was
- * no drop, or any burst of a fight too small to read (`weak`), shows its damage and judges nobody (burst).
+ * of ours, or a synced drop of our call's group (2+ of the group in the group that dropped together, or the
+ * group's CC opening it on GROUP_CC_ENEMIES or more). A synced drop of another group of our side judges nobody
+ * (otherGroup); a burst that was no drop, or any burst of a fight too small to read (`weak`), shows its damage and
+ * judges nobody (burst).
  * The judged ones keep who dropped together (`synced`).
  */
 export function judgeDrops(
@@ -103,9 +138,12 @@ export function judgeDrops(
     }
     if (!group) continue
     const ofGroup = [...users].filter((n) => group.has(n)).length >= GROUP_IN_DROP
-    const groupCc = ev.phase.ours.actions.some(
-      (x) => x.effectT != null && group.has(x.player.name) && x.player.attackRole?.id === anchorRole,
-    )
+    // a CC of the group that opened the drop (its first CC) and caught a pack: one loose CC of ours on one enemy
+    // never makes another guild's drop ours (2026-12-10: a slam on 1 enemy for 64 damage, two "Não usou")
+    const opener = ev.phase.ours.actions
+      .filter((x) => x.effectT != null && x.player.attackRole?.id === anchorRole)
+      .sort((x, y) => (x.effectT as number) - (y.effectT as number))[0]
+    const groupCc = opener != null && group.has(opener.player.name) && opener.targets.size >= GROUP_CC_ENEMIES
     if (!ofGroup && !groupCc) strip('otherGroup')
   }
 }

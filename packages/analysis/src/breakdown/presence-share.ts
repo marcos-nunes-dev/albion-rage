@@ -12,8 +12,8 @@ import type { PlayerBreakdown } from './types'
 export const PRESENCE_MEDIAN_PLAYERS = 60
 const PRESENCE_MEDIAN_SHARES = 10
 
-/** The fight's slices (seconds), per slice length. */
-function fightSlices(fight: Span[], sl: number): Set<number> {
+/** The fight's slices (seconds), per slice length: worked out once per fight, read for every player. */
+export function fightSlices(fight: Span[], sl: number): Set<number> {
   const out = new Set<number>()
   for (const w of fight) for (let s = Math.floor(w[0] / sl); s * sl < w[1]; s++) out.add(s)
   return out
@@ -28,9 +28,9 @@ export function presenceShare(
   fight: Span[],
   name: string,
   b: Pick<PlayerBreakdown, 'dead' | 'unseen'> | undefined,
+  fs: Set<number> = fightSlices(fight, series.sliceSeconds),
 ): number | null {
   const sl = series.sliceSeconds
-  const fs = fightSlices(fight, sl)
   const rows = new Map((series.players[name] ?? []).map((r) => [r[0] as number, r]))
   // dead or out of sight (the breakdown's spans): those slices do not count
   const off = b ? [...b.dead, ...b.unseen] : []
@@ -62,8 +62,9 @@ export function addPresence(
     return st === 'heal' || st === 'support'
   }
   const shares = new Map<string, number>()
+  const fs = fightSlices(fight, series.sliceSeconds)
   for (const name of ours) {
-    const share = presenceShare(series, fight, name, all[name])
+    const share = presenceShare(series, fight, name, all[name], fs)
     if (share != null) shares.set(name, share)
   }
   let median: number | null = null

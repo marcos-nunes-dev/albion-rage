@@ -27,10 +27,10 @@ import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peer
 import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
-import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
-import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
+import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
+import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
-import { corroboration, covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
+import { covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
@@ -42,7 +42,6 @@ export {
   DROPS_GOOD,
   DROPS_WARN,
   KILLS_MIN,
-  notesOf,
   OVERHEAL_HIGH,
   SETUP_MIN,
 } from './breakdown/notes'
@@ -61,8 +60,6 @@ const POTION_REACTION_MS = 5000
 const ASSIST_MS = KILL_ASSIST_S * 1000
 /** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
 const KILLING_BLOW_MS = 1000
-/** Health at or above this share is "high": a death from there in a second or two is a burst. */
-const HIGH_HP = 0.7
 /** How far back a death looks for the player's last high health. */
 const FALL_LOOKBACK_MS = 20_000
 /** Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could be pressed. */
@@ -91,7 +88,6 @@ export function playerBreakdowns(
   }
   addPresence(out, brawl, brawl.ours)
   finishBreakdowns(out, {
-    ownSideCorroborates: world.battle.ownSideCorroborates !== false,
     playersInFight: world.players.size,
     wholeRecorders: world.battle.recorders.filter((r) => r.segments > 0 && !r.light).length,
     weaponOf: (name) => world.players.get(name)?.equipment[0]?.base ?? null,
@@ -126,8 +122,7 @@ export function finishBreakdowns(all: Record<string, PlayerBreakdown>, peers: Br
   markHitsUnseen(all, peers.playersInFight, peers.wholeRecorders ?? 1)
   compare(peers.weaponOf, all)
   averages(all)
-  for (const [name, b] of Object.entries(all))
-    b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name), peers.ownSideCorroborates !== false)
+  for (const [name, b] of Object.entries(all)) b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name))
 }
 
 interface Context {
@@ -294,17 +289,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         h.newHealth > 0 &&
         h.newHealth / max < LOW_HP &&
         !inside(potionBusy, h.t) &&
-        !inside(controlled, h.t) &&
-        corroboration(world, p, h.seenBy) !== 'no'
+        !inside(controlled, h.t)
       ) {
         const drank = potions.uses.some((u) => u * 1000 + start >= h.t && u * 1000 + start <= h.t + POTION_REACTION_MS)
         const last = lowHealth[lowHealth.length - 1]
         if (!drank && (!last || h.t - (last.t * 1000 + start) > 20_000))
-          lowHealth.push({
-            t: sec(h.t),
-            pct: Math.round((h.newHealth / max) * 100),
-            ...(corroboration(world, p, h.seenBy) === 'ownSide' ? { ownSideOnly: true as const } : {}),
-          })
+          lowHealth.push({ t: sec(h.t), pct: Math.round((h.newHealth / max) * 100) })
       }
     }
     if (causer !== p) continue
@@ -402,9 +392,6 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       .map(({ key }) => key),
   ]
   health.sort((a, b) => a.t - b.t)
-  const deathMarks = world.marks.filter(
-    (m) => m.type === 'death' && (m.victim?.kind === 'player' ? m.victim.player === p : m.victimName === p.name),
-  )
   const deaths = dead.map(([t]) => {
     // the last moment at 70%+ health in the 20 s before: from there to the death is how fast it came
     const high = health.findLast((x) => x.t < t && x.t >= t - FALL_LOOKBACK_MS && x.share >= HIGH_HP)
@@ -417,11 +404,6 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         ? total(intersect(controlled, [[high.t, t]])) >= (t - high.t) * DEATH_CC_SHARE
         : controlled.some((c) => c[1] > t - DEATH_CC_MS && c[0] < t),
       fallS: high ? Math.round((t - high.t) / 100) / 10 : null,
-      // told only by one recording of the other side: a fact, never a fault; only by one of their own side: a fault
-      // only on the page of one's own session (presence.ts corroboration)
-      ...{ yes: {}, ownSide: { ownSideOnly: true as const }, no: { uncorroborated: true as const } }[
-        corroboration(world, p, deathMarks.find((m) => m.t === t)?.seenBy)
-      ],
     }
   })
 
@@ -453,8 +435,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         const target = asPlayer(h.targetEntity)
         return !!target && target !== p && target.friendly === p.friendly
       }))
+  // verdicts on them with no data (NO_DATA): never judged, shown with how many (the user's decision, 2026-12-10)
+  let noData = 0
   for (const ev of ctx.evaluated) {
     const r = ev.attack?.results.find((x) => x.player === p)
+    if (r && !ev.attack?.otherGroup && NO_DATA.has(r.status)) noData++
+    noData += ev.defense?.results.filter((x) => x.player === p && NO_DATA.has(x.status)).length ?? 0
     if (r && r.castT != null && ['ok', 'late', 'early', 'missed', 'anchor'].includes(r.status)) {
       dropDamage.push(r.damage)
       dropTargets.push(r.targets)
@@ -620,6 +606,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     sliceSeconds: SLICE_MS / 1000,
     totals: totalsOf(totals, ctx.metrics?.get(p.name)),
     drops,
+    ...(noData ? { noData } : {}),
     engages,
     healedEngages,
     stops,

@@ -19,17 +19,20 @@ import {
   fightLens,
   fightSpanOf,
   NO_GUILD,
+  noDataIn,
   type PlayerReport,
   pressureOf,
   recordersOf,
+  SEEN_PARTIAL,
   SEEN_WELL,
   scoreOf,
   tally,
+  unseenOf,
 } from '@ang/analysis'
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
 import { englishItem, englishSpells, type ReportNames } from './html'
-import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, KIND } from './labels'
+import { attackStatusOf, defenseStatusOf, ERROR_SEVERITY, excusedLabels, KIND } from './labels'
 
 export interface MarkdownOptions {
   /** The battle's address on the site (the source an AI can cite). */
@@ -235,7 +238,7 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
       .join('\n'),
   )
   if (level > 0 || cut) out.push(partialNote(level, cut, several, options))
-  out.push(GLOSSARY.map((line) => L(line)).join('\n'))
+  out.push(GLOSSARY.map((line) => L(line, { excused: excusedLabels(L) })).join('\n'))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
@@ -272,7 +275,7 @@ const GLOSSARY = [
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada sem drop**: dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Não usou (posição não vista), Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
@@ -485,6 +488,16 @@ function renderFight(
           })
         : '',
       L('- Gravadores: {n}', { n: recordersOf(b) }),
+      (() => {
+        // what had no data on our side (analysis totals.ts): shown, with the nudge to record
+        const u = unseenOf(b)
+        return u.players || u.verdicts
+          ? L(
+              '- Sem dado: {players} de {of} dos nossos pouco vistos (menos de {seen}% da luta), {verdicts} julgamentos e {drops} drops com alguém fora da visão. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.',
+              { players: u.players, of: u.of, seen: Math.round(SEEN_PARTIAL * 100), verdicts: u.verdicts, drops: u.drops, m: u.viewM },
+            )
+          : ''
+      })(),
     ]
       .filter(Boolean)
       .join('\n'),
@@ -575,7 +588,8 @@ function renderFight(
     const lines = [
       L(parts ? '#### Fase {n} — {kind}, {t} ({s} s, {how})' : '#### Fase {n} — {kind} aos {t} ({s} s, {how})', {
         n: i + 1,
-        kind: L(KIND[p.kind]?.label ?? p.kind),
+        // our burst that was no drop is no "Ataque"/"Contra-drop": said as what it was
+        kind: p.attack?.burst && p.kind !== 'trade' && p.kind !== 'defense' ? L('Rajada nossa') : L(KIND[p.kind]?.label ?? p.kind),
         t: parts ? atIso(p.at) : clock((p.t - b.startT) / 1000),
         s: (p.durationMs / 1000).toFixed(1),
         how: L(p.confidence === 'confirmed' ? 'confirmado' : 'automático'),
@@ -587,29 +601,41 @@ function renderFight(
       const judged = brawlFight ? [] : a.players.filter((pl) => fightLens(b, pl.name) === 'count')
       const t = judged.length < a.players.length ? tally(judged) : a
       if (a.otherGroup) lines.push(L('- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.'))
-      if (a.burst) lines.push(L('- Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.'))
+      // a brawl has no drops to tell a burst from: the line would say the obvious on every phase
+      if (a.burst && !brawlFight) lines.push(L('- Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.'))
+      const output = {
+        hit: a.enemiesHit,
+        damage: k(a.damage),
+        kills: a.followUp.kills,
+        downs: a.followUp.knockdowns,
+      }
       lines.push(
-        brawlFight || a.otherGroup || a.burst
-          ? L('- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', {
-              hit: a.enemiesHit,
-              damage: k(a.damage),
-              kills: a.followUp.kills,
-              downs: a.followUp.knockdowns,
-            })
-          : L(
-              '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
-              {
-                good: t.good,
-                graded: t.graded,
-                excused: t.excused ? L(' ({n} sem culpa: recarga, derrubados, fora de alcance)', { n: t.excused }) : '',
-                hit: a.enemiesHit,
-                damage: k(a.damage),
-                kills: a.followUp.kills,
-                downs: a.followUp.knockdowns,
-                brawl: judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
-              },
-            ),
+        a.burst
+          ? L('- Nossa rajada: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', output)
+          : a.otherGroup
+            ? L(
+                '- Drop do outro grupo: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois',
+                output,
+              )
+            : brawlFight
+              ? L('- Nosso drop: {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois', output)
+              : L(
+                  '- Nosso drop: acerto {good} de {graded}{excused} · {hit} inimigos atingidos · {damage} de dano · {kills} abates e {downs} derrubadas até 5 s depois{brawl}',
+                  {
+                    good: t.good,
+                    graded: t.graded,
+                    excused: t.excused ? L(' ({n} sem culpa: recarga, derrubados, fora de alcance)', { n: t.excused }) : '',
+                    hit: a.enemiesHit,
+                    damage: k(a.damage),
+                    kills: a.followUp.kills,
+                    downs: a.followUp.knockdowns,
+                    brawl:
+                      judged.length < a.players.length ? L(' · {n} do brawl fora da conta', { n: a.players.length - judged.length }) : '',
+                  },
+                ),
       )
+      const noData = a.otherGroup || a.burst || brawlFight ? 0 : noDataIn(a.players)
+      if (noData) lines.push(L('- {n} dos nossos sem dado neste drop (fora da visão de quem gravava).', { n: noData }))
       if (a.earlyOpen)
         lines.push(
           `- ${L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', { tank: inline(a.earlyOpen.name), spell: spell(a.earlyOpen.spell), s: (a.earlyOpen.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }) })}`,

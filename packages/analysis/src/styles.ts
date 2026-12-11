@@ -122,7 +122,7 @@ const MIN_DAMAGE = 20_000
  * health share. The Brawl tab's near kills say it (payload recoveredHp).
  */
 export const RECOVERED_HP = 0.6
-const WHO_MS = 10_000
+export const WHO_MS = 10_000
 /** A low ends as saved after this long above LOW_HP (healed partly, out of the fight); a death counts within DEATH_MS of the lowest point. */
 const LOW_MS = 15_000
 const DEATH_MS = 15_000
