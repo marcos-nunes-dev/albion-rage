@@ -10,6 +10,29 @@ describe("the analysis' sentences in English", () => {
     )
   })
 
+  it("a CC on another pack, with the drop's enemies it hit too", () => {
+    expect(en('caiu 4.57s depois do primeiro CC, em 1 inimigo fora do drop (Player1) e 1 do drop (Player2)')).toBe(
+      'landed 4.57s after the first CC, on 1 enemy outside the drop (Player1) and 1 of the drop (Player2)',
+    )
+    expect(en('caiu 6.05s depois do grosso do drop, em 2 inimigos fora do drop (Player1, Player3)')).toBe(
+      'landed 6.05s after the bulk of the drop, on 2 enemies outside the drop (Player1, Player3)',
+    )
+  })
+
+  it('did not use the drop skill, with the W that missed and the proof of being close', () => {
+    expect(
+      en(
+        'não usou a skill de drop (Cataclismo) · usou Perfurador de Armadura 0.0s antes da primeira skill do drop: não acertou nenhum inimigo · acertou Player1, alvo do drop, durante o drop: estava perto',
+      ),
+    ).toBe(
+      "didn't use the drop skill (Cataclysm) · used Armor Piercer 0.0s before the drop's first skill: hit no enemy · hit Player1, a target of the drop, during it: was close",
+    )
+  })
+
+  it('a skill cast with the bulk of the drop that hit later', () => {
+    expect(en('soltou com o grosso do drop e acertou 5.13s depois')).toBe('went in with the bulk of the drop and hit 5.13s later')
+  })
+
   it('a sentence built from parts, each part on its own (skill and role names included)', () => {
     expect(
       en(

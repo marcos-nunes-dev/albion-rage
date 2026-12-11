@@ -59,6 +59,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   26: ['SHAPESHIFT_WEREWOLF_TO_HUMAN', 0, ''],
   27: ['SHAPE_W_AREA_PULL', 10, ''],
   28: ['SHAPE_W_AREA_PULL_EFFECT', 0, ''],
+  29: ['CURSE_CONE', 20, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -76,6 +77,7 @@ const gd = createGameData({
     },
     CLEANSESPEED2: { t: 'ground', a: true },
     SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
+    CURSE_CONE: { t: 'direction', cc: [['fear', 0.6]] },
   },
   itemSpells: {},
   spellTree: {
@@ -800,6 +802,38 @@ describe("our drop's time", () => {
     expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toMatch(/depois do grosso do drop$/)
   })
 
+  // 2026-12-10: six skills cast at the point in 1,1 s, the CCs 5,5 s later 21 m away: only one of the six hit, it read
+  // "adiantado 4,80 s", the others "errou" and the CCs "Âncora" with no note
+  it('the bulk counts the skills cast at the point, hitting or not: the CC is the late one', () => {
+    const [b1, b2, b3, b4, b5] = [1, 2, 3, 4, 5].map((i) => player(`Player6${i}`, true, 'burst', [-1, -1, 3], 'B')) as [
+      Player,
+      Player,
+      Player,
+      Player,
+      Player,
+    ]
+    const a = judge(world([tank, pierce, b1, b2, b3, b4, b5]), [
+      action(pierce, DROP + 200, DROP + 700, 'CURSEULTIMATE', [1, 0]),
+      action(b1, DROP, null, 'FIRE_METEOR', [0, 1]),
+      action(b2, DROP + 500, null, 'FIRE_METEOR', [2, 0]),
+      action(b3, DROP + 900, null, 'FIRE_METEOR', [0, 2]),
+      // cast with the bulk, missed; a second one landed with the CC
+      action(b4, DROP + 1000, null, 'FIRE_METEOR', [1, 1]),
+      action(b4, DROP + 5200, DROP + 5600, 'FIRE_METEOR', [20, 0]),
+      // cast far from the point, missed: no part of the bulk
+      action(b5, DROP + 800, null, 'FIRE_METEOR', [40, 0]),
+      action(tank, DROP + 5000, DROP + 5500, 'GROUNDBREAKER2', [21, 0]),
+    ])
+    expect(a.anchor).toBe(DROP)
+    expect(statusOf(a, 'Pierce1')).toBe('ok')
+    expect(statusOf(a, 'Tank1')).toBe('late')
+    expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toBe('CC / puxão fora de sincronia: 5.50s depois do grosso do drop')
+    for (const b of [b1, b2, b3]) expect(statusOf(a, b.name)).toBe('missed')
+    // went in with the bulk: its later hit is no late drop
+    expect(statusOf(a, 'Player64')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player64')?.issues).toEqual(['soltou com o grosso do drop e acertou 5.60s depois'])
+  })
+
   /** A hit of p's skill on target at t (the damage that names who a skill hit). */
   const hurt = (p: Player, target: Player, t: number, spell: number) =>
     ({
@@ -894,6 +928,50 @@ describe('who was at the drop', () => {
     )
   })
 
+  // 2026-12-10: a Searing Flame on a diver whom only a setup stun of someone in the drop had hit read "acertou X, alvo
+  // do drop: estava perto"
+  it('a target of the drop is one its skills hit, never one only a setup skill or an auto attack touched', () => {
+    const diver = player('Foe5', false, null)
+    const flame = player('Player55', true, 'burst', [-1, -1, 3], 'B')
+    const hurt = (p: Player, target: Player, t: number, spell: number) =>
+      ({
+        t,
+        change: -100,
+        origin: 'spell',
+        spellInfo: gd.spell(spell),
+        causerEntity: { kind: 'player', player: p },
+        targetEntity: { kind: 'player', player: target },
+      }) as unknown as World['hits'][number]
+    const w = world([tank, flame, diver], {
+      // the tank's drop skill on Foe1, its setup stun (another skill) on the diver; the flame on the diver
+      hits: [hurt(tank, enemy, DROP + 300, 1), hurt(tank, diver, DROP + 400, 13), hurt(flame, diver, DROP + 800, 4)],
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player55')).toBe('unplaced')
+    // on the drop's own target: close, proven
+    const on = world([tank, flame, diver], { hits: [hurt(tank, enemy, DROP + 300, 1), hurt(flame, enemy, DROP + 800, 4)] })
+    expect(statusOf(judge(on, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])]), 'Player55')).toBe('notUsed')
+  })
+
+  // 2026-12-10: an Armor Piercer thrown at the point as the drop opened, on no one: "não usou · estava perto" said
+  // nothing of it (the caller hears "I threw the pierce")
+  it('did not use the drop skill: the W thrown in the drop that hit no one is said', () => {
+    const rec = { ...player('Rec7', true, null), recorder: 0 }
+    const thrower = player('Player57', true, 'burst', [-1, 16, 3], 'B')
+    const w = world([tank, rec, thrower], {
+      positions: new Map([['Rec7', [{ t: DROP, position: [0, 0] }]]]),
+      // the W, aimed at the point, hit no one; a Q on the drop's target proves they were there; the W did damage once
+      casts: [{ ...spellCast(thrower, DROP + 200, 16), target: [3, 0] } as Cast],
+      hits: [hit(thrower, DROP - 30_000, 'spell', 16), hit(tank, DROP + 300, 'spell', 1), hit(thrower, DROP + 800, 'melee', 13)],
+      spellsByPlayer: new Map([['Player57', [{ ...spellCast(thrower, DROP + 200, 16), target: [3, 0] } as Cast]]]),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player57')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player57')?.issues[0]).toMatch(
+      / · usou MULTISHOT2 0\.1s antes da primeira skill do drop: não acertou nenhum inimigo · acertou Foe1, alvo do drop, durante o drop: estava perto$/,
+    )
+  })
+
   // 2026-12-10: a freeze opened the drop 1,8 s before its bulk; a Frost Lance on 3 of its targets inside the bulk
   // (2,3 s after the freeze) read "posição não vista"
   it("counted from the drop's bulk, not only its first skill: a direct hit inside the bulk proves it", () => {
@@ -975,8 +1053,9 @@ describe('a late CC on another pack', () => {
     ]
     const a = judge(w, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [18, 0])])
     expect(statusOf(a, 'Player34')).toBe('otherPack')
+    // the drop's enemies it hit are named too
     expect(a.results.find((r) => r.player.name === 'Player34')?.issues).toEqual([
-      'caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3)',
+      'caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3) e 1 do drop (Foe1)',
     ])
     expect(statusOf(a, 'Player35')).toBe('late')
     // graded: the pierce and the late one (the one on another pack is out of it)
@@ -992,12 +1071,67 @@ describe('a late CC on another pack', () => {
       'otherPack',
     )
   })
+
+  // 2026-12-10: an Orb shown apart as another pack's still read "direção 163° fora do ponto do drop"
+  it('a CC on another pack carries no direction note: it was aimed at that pack', () => {
+    const [foe2, foe3] = ['Foe2', 'Foe3'].map((n) => player(n, false, null)) as [Player, Player]
+    const orb = player('Player54', true, 'cc', [-1, -1, 1], '2H_HAMMER')
+    const w = world([tank, pierce, orb, foe2, foe3], {
+      casts: [
+        hitCast(tank, enemy, DROP + 300, 1),
+        hitCast(pierce, enemy, DROP + 500, 2),
+        ...[foe2, foe3].map((f) => hitCast(orb, f, DROP + 5300, 29)),
+      ],
+      // cast from 25 m east of the point, away from it
+      positions: new Map([['Player54', [{ t: DROP + 5000, position: [25, 0] }]]]),
+    })
+    const a = judge(w, [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]),
+      action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [1, 0]),
+      action(orb, DROP + 5000, DROP + 5300, 'CURSE_CONE', [35, 0]),
+    ])
+    const row = a.results.find((r) => r.player.name === 'Player54')
+    expect(row?.status).toBe('otherPack')
+    expect(row?.wrongDirection).toBe(false)
+    expect(row?.issues).toEqual(['caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3)'])
+  })
+
+  // 2026-12-10: an Avalanche 4,6 s in, 27 m from the drop's first point, on 1 enemy of the drop and 1 more, read "outro
+  // pack" (naming only the other one) while a Leap of the drop at the same place and moment read "atrasado"
+  it("half of its enemies the drop's: late when the drop was there at that moment, another pack when it was not", () => {
+    const [foe2, foe4] = ['Foe2', 'Foe4'].map((n) => player(n, false, null)) as [Player, Player]
+    const [cone, leap] = ['Player52', 'Player53'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [Player, Player]
+    const w = world([tank, pierce, cone, leap, foe2, foe4], {
+      casts: [
+        hitCast(tank, enemy, DROP + 300, 1),
+        hitCast(pierce, enemy, DROP + 500, 2),
+        hitCast(pierce, foe4, DROP + 500, 2),
+        // the cone on 1 enemy of the drop and 1 more; the leap, a second after it, on the drop's enemies where it then was
+        hitCast(cone, enemy, DROP + 4600, 29),
+        hitCast(cone, foe2, DROP + 4700, 29),
+        hitCast(leap, foe4, DROP + 5600, 1),
+      ],
+    })
+    const drop = [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]), action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [1, 0])]
+    // a cone cast at 26 m whose middle (the aim, no caster position here) is 26 m off the point
+    const coneUse = action(cone, DROP + 4400, DROP + 4600, 'CURSE_CONE', [26, 0])
+    const leapUse = action(leap, DROP + 5300, DROP + 5600, 'GROUNDBREAKER2', [27, 2])
+    const a = judge(w, [...drop, coneUse, leapUse])
+    expect(statusOf(a, 'Player52')).toBe('late')
+    expect(statusOf(a, 'Player53')).toBe('late')
+    // nothing of the drop there at that moment: another pack, the drop's enemy named
+    const alone = judge(w, [...drop, coneUse])
+    expect(statusOf(alone, 'Player52')).toBe('otherPack')
+    expect(alone.results.find((r) => r.player.name === 'Player52')?.issues[0]).toBe(
+      'caiu 4.30s depois do primeiro CC, em 1 inimigo fora do drop (Foe2) e 1 do drop (Foe1)',
+    )
+  })
 })
 
 describe("the drop's anchor", () => {
-  // 2026-12-10: a curse on 2 enemies some 20 m off the drop's point, 1,1 s before the Orb that opened the bulk on 5
-  // of the pack: the Orb read "fora de sincronia 1,14 s" and the Black Hole inside it "1,95 s" (before: "encadeou")
-  it('the first CC on the pack the drop fell on, never a CC landing away from it first', () => {
+  // a CC on 2 enemies of another pack (20 m off the point, nobody else of the drop hit them), 1,1 s before the Orb that
+  // opened the bulk on the pack: the Orb opens the drop and the Black Hole inside it chained it
+  it('the first CC on the pack the drop fell on, never a CC landing on another pack first', () => {
     const [curse, orb, hole] = ['Player36', 'Player37', 'Player38'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
       Player,
       Player,
@@ -1012,7 +1146,12 @@ describe("the drop's anchor", () => {
       action(hole, DROP + 1800, DROP + 2200, 'GROUNDBREAKER2', [1, 1]),
       ...bulk,
     ]
-    const w = world([curse, orb, hole, ...bombs])
+    const [foe2, foe3] = ['Foe2', 'Foe3'].map((n) => player(n, false, null)) as [Player, Player]
+    // the curse hit 2 enemies the rest of the drop never touched; the pack's CCs and bombs hit Foe1
+    const onPack = [orb, hole, ...bombs].map((p) => hitCast(p, enemy, DROP + 1400, p === orb || p === hole ? 1 : 3))
+    const w = world([curse, orb, hole, ...bombs, foe2, foe3], {
+      casts: [hitCast(curse, foe2, DROP + 300, 3), hitCast(curse, foe3, DROP + 300, 3), ...onPack],
+    })
     const a = judge(w, actions)
     expect(a.anchor).toBe(DROP + 1400)
     expect(statusOf(a, 'Player37')).toBe('anchor')
@@ -1021,6 +1160,44 @@ describe("the drop's anchor", () => {
     // the CC on the pack landed after the bulk began: the far one stays the anchor
     const later = [actions[0] as MajorAction, ...bulk, action(orb, DROP + 2600, DROP + 3000, 'GROUNDBREAKER2', [0, 0])]
     expect(judge(w, later).anchor).toBe(DROP + 300)
+  })
+
+  // 2026-12-10: a curse cone (cast in a direction, its area's middle 21,6 m off the point) on the drop's central target
+  // and one more, 1,14 s before the Orb: the Orb became the anchor and its "fora de sincronia 1,14 s" was lost, a Black
+  // Hole 1,95 s in read "encadeou" and the drop 5/6 instead of 4/8
+  it("one rule for the pack: a CC on the drop's targets opens the drop, wherever its area's middle was", () => {
+    const [cone, orb, hole] = ['Player43', 'Player44', 'Player45'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    const foe2 = player('Foe2', false, null)
+    // the bulk opens with the Orb (8 landings from it, 6 from the cone)
+    const bombs = ['Player46', 'Player47', 'Player48', 'Player49', 'Player50', 'Player51'].map((n) =>
+      player(n, true, 'burst', [-1, -1, 3], 'B'),
+    )
+    const actions = [
+      action(cone, DROP, DROP + 300, 'CURSE_CONE', [22, 0]),
+      action(orb, DROP + 1000, DROP + 1440, 'GROUNDBREAKER2', [0, 0]),
+      action(hole, DROP + 1800, DROP + 2250, 'GROUNDBREAKER2', [1, 1]),
+      ...bombs.map((b, i) => action(b, DROP + 1300 + i * 100, DROP + 1600 + i * 300, 'FIRE_METEOR', [i % 2, 1])),
+    ]
+    const w = world([cone, orb, hole, ...bombs, foe2], {
+      casts: [
+        hitCast(cone, enemy, DROP + 300, 29),
+        hitCast(cone, foe2, DROP + 600, 29),
+        ...[orb, hole].map((p) => hitCast(p, enemy, DROP + 1440, 1)),
+        ...bombs.map((b) => hitCast(b, enemy, DROP + 1600, 3)),
+        // an Arrow Rain of the drop on the cone's other enemy too
+        hitCast(bombs[0] as Player, foe2, DROP + 1700, 3),
+      ],
+    })
+    const a = judge(w, actions)
+    expect(a.anchor).toBe(DROP + 300)
+    expect(statusOf(a, 'Player43')).toBe('anchor')
+    expect(statusOf(a, 'Player44')).toBe('late')
+    expect(a.results.find((r) => r.player.name === 'Player44')?.issues[0]).toBe('CC / puxão fora de sincronia: 1.14s depois do primeiro')
+    expect(statusOf(a, 'Player45')).toBe('late')
   })
 })
 
@@ -1080,6 +1257,48 @@ describe('a player with several defensive jobs', () => {
     expect(other?.issues[0]).toMatch(/^não usou /)
     // reacted with nothing: it says so
     expect(notUsed(reacted([]))?.issues[0]).toMatch(/^não reagiu ao engage inimigo · não usou /)
+  })
+})
+
+describe('when a defense reacted', () => {
+  // 2026-12-10: a Time Freeze cast 2,66 s before the engage, its effect on the divers 2,14 s before (window from
+  // -2,5 s), read "reagiu 2,66 s antes do engage": early
+  it('by when its effect landed, when its cast was just before the window', () => {
+    const { defense } = parseComp({
+      attack: { anchorRole: 'cc', roles: [] },
+      defense: {
+        roles: [{ id: 'freeze', label: 'Freeze', match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'] }, windowMs: [-2500, 1500] }],
+      },
+    })
+    const freezer: Player = { ...player('Player58', true, null, [-1, -1, 20], '2H_ARCANESTAFF'), defenseRoles: defense.roles }
+    const start = DROP
+    const theirs = { side: 'theirs', start, end: start + 4000, actions: [] } as unknown as Burst
+    const engagement = {
+      start,
+      end: start + 4000,
+      phases: [{ kind: 'defense', start, end: start + 4000, ours: null, theirs, call: null, wave: 1 }],
+    } as unknown as Engagement
+    const hurt = {
+      t: start + 100,
+      change: -800,
+      spellInfo: gd.spell(4),
+      causerEntity: { kind: 'player', player: enemy },
+      targetEntity: { kind: 'player', player: freezer },
+    } as unknown as World['hits'][number]
+    const judged = (effectAt: number) => {
+      const w = world([freezer], {
+        hits: [hurt],
+        casts: [hitCast(freezer, enemy, effectAt, 20)],
+        positions: new Map([['Player58', [{ t: start, position: [0, 0] }]]]),
+        spellsByPlayer: new Map([['Player58', [spellCast(freezer, start - 2660, 20)]]]),
+      })
+      return evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((r) => r.role.id === 'freeze')
+    }
+    const onTime = judged(start - 2140)
+    expect(onTime?.status).toBe('ok')
+    expect(onTime?.offsetMs).toBe(-2140)
+    // its effect before the window too: early, from its cast
+    expect(judged(start - 2600)?.status).toBe('early')
   })
 })
 

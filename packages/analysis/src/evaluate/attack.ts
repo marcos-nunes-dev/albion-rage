@@ -26,7 +26,7 @@ import {
 } from '../world'
 import { fmtMs, whyAbsent } from './common'
 import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
-import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
+import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, segmentDistance, unknownDistance } from './geometry'
 import {
   type AttackEvaluation,
   type AttackResult,
@@ -116,30 +116,68 @@ export function evaluateAttack(
   // the drop's point (where its skills' areas concentrate), each skill's area and the enemies each use hit
   const sequence = dropSequence(burst, world, gd)
   const point = dropPoint(sequence, cut)
-  const areaOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT)?.at ?? null
+  const useOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT) ?? null
+  const areaOf = (x: MajorAction) => useOf(x)?.at ?? null
   const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
+  // the drop's targets: the enemies its skills hit (never one only a setup CC or an auto attack hit)
+  const dropTargets = new Set(burst.actions.filter(beforeCut).flatMap((x) => [...(victims.get(x) ?? [])]))
+  // the enemies the drop's skills hit, but those of `xs` (before their engage cut it)
+  const hitByOthers = (...xs: MajorAction[]) =>
+    new Set(burst.actions.filter((y) => !xs.includes(y) && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
   /**
-   * A use on another pack than the drop's: its area farther than PACK_METERS from the drop's point and no more than
-   * half of its enemies hit by the rest of the drop (before their engage cut it). Those enemies outside the drop;
-   * null when it was on the drop's pack, or when its area or its enemies were not seen.
+   * Where the drop was when `x` landed: the middle of the areas of the drop's other uses that landed within PACK_NOW_MS
+   * of it on the drop's enemies (most of theirs hit by the rest of the drop; a pick elsewhere at that moment is no part
+   * of it). The pack moves: seconds in, the drop's first point may be 20 m behind it. Null when no such use.
    */
-  const offPack = (x: MajorAction): string[] | null => {
+  const pointAt = (x: MajorAction): Vec2 | null => {
+    const t = landedBy(x)
+    const near = burst.actions.flatMap((y) => {
+      if (y === x || Math.abs(landedBy(y) - t) > PACK_NOW_MS) return []
+      const at = areaOf(y)
+      const own = [...(victims.get(y) ?? [])]
+      const hit = hitByOthers(x, y)
+      return at && own.filter((v) => hit.has(v)).length * 2 > own.length ? [at] : []
+    })
+    return near.length ? geometricMedian(near) : null
+  }
+  /**
+   * The pack a use fell on, one rule for every question (a late CC apart, the CC that opened the drop): on the drop's
+   * when its area landed within PACK_METERS of the drop's point, else when more than half of its enemies were hit by the
+   * rest of the drop's skills (before their engage cut it). Half of them: the drop's when its area reached where the
+   * drop was at that moment (pointAt; a cone or a line along its whole length, from the caster), else another pack.
+   * Never the area's middle alone: a skill cast in a direction reaches far from it (2026-12-10: a curse cone whose middle
+   * was 21,6 m off the point hit the drop's central target, and read as another pack; an Avalanche 4,6 s in, 27 m from
+   * the drop's first point where the drop then was, on 1 enemy of the drop and 1 more read "outro pack" while a Leap at
+   * the same place and moment read late). Its enemies outside the drop (`away`) and the drop's (`ofDrop`); null when
+   * neither told it (its area or its enemies not seen).
+   */
+  const packOf = (x: MajorAction): { on: boolean; away: string[]; ofDrop: string[] } | null => {
     const at = areaOf(x)
     const own = [...(victims.get(x) ?? [])]
-    if (!at || !point || !own.length || distance(at, point) <= PACK_METERS) return null
-    const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
+    if (!at || !point) return null
+    if (distance(at, point) <= PACK_METERS) return { on: true, away: [], ofDrop: [] }
+    if (!own.length) return null
+    const hit = hitByOthers(x)
+    const ofDrop = own.filter((v) => hit.has(v))
     const away = own.filter((v) => !hit.has(v))
-    return (own.length - away.length) * 2 > own.length ? null : away
+    if (ofDrop.length * 2 !== own.length) return { on: ofDrop.length * 2 > own.length, away, ofDrop }
+    const here = pointAt(x)
+    const use = useOf(x)
+    const from = use && gd.spellEffects(x.spell).targeting === 'direction' ? use.from : null
+    const reach = here == null ? null : from ? segmentDistance(here, from, [2 * at[0] - from[0], 2 * at[1] - from[1]]) : distance(at, here)
+    return { on: reach != null && reach <= PACK_METERS, away, ofDrop }
+  }
+  /** A use on another pack than the drop's (packOf): its enemies outside the drop and the drop's; null when on it or not seen. */
+  const offPack = (x: MajorAction): OffPack | null => {
+    const pack = packOf(x)
+    return pack && !pack.on ? { away: pack.away, ofDrop: pack.ofDrop } : null
   }
   // the first CC on another pack than the drop's opens nothing of it: the first one on the pack does (packOpener)
   const onPack = bulkOf(firstCc)
     ? null
     : packOpener(
         anchorCcs,
-        (x) => {
-          const at = areaOf(x)
-          return at && point ? distance(at, point) : null
-        },
+        (x) => packOf(x)?.on ?? null,
         (x) => ccHoldOf(x, world, gd),
         (bulkSpan(burst.actions.filter(beforeCut))?.from ?? Number.POSITIVE_INFINITY) + a.anchorSyncMs,
       )
@@ -151,7 +189,10 @@ export function evaluateAttack(
   const ahead =
     bulk || a.anchorMode !== 'start' || !anchorTimes.length || firstAnchor == null
       ? null
-      : bulkBeforeCc({ ...burst, actions: ours }, a.anchorRole, firstAnchor)
+      : bulkBeforeCc({ ...burst, actions: ours }, a.anchorRole, firstAnchor, (x) => {
+          const at = areaOf(x)
+          return at != null && point != null && distance(at, point) <= PACK_METERS
+        })
   const anchor = bulk?.t ?? ahead?.t ?? firstAnchor
   const anchorMissing = !anchorTimes.length
 
@@ -359,7 +400,7 @@ export function evaluateAttack(
         continue
       }
       // nobody saw where they were, but they were hitting an enemy of the drop in it: close, proven
-      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, opened, world) : null
+      const near = away == null && status === 'notUsed' ? hitDropEnemy(p, burst, opened, world, dropTargets) : null
       const where =
         away != null
           ? `estava a ${away.toFixed(1)} m do drop, dava para chegar (alcance ≈ ${limit.toFixed(1)} m)`
@@ -368,8 +409,12 @@ export function evaluateAttack(
             : unknownDistance('drop', dropPoints)
       // nobody saw where they were: maybe in reach, maybe not. Said, never counted against them
       const final: AttackStatus = status === 'notUsed' && away == null && !near ? 'unplaced' : status
+      // their W thrown in the drop that hit nobody: said, so the row is not read as doing nothing (2026-12-10: an
+      // Armor Piercer at the point as the drop opened, on no one, missing from "não usou · estava perto")
+      const wMiss = status === 'notUsed' ? missedW(p, burst, opened, world, gd) : null
+      const tried = wMiss ? ` · ${wMiss}` : ''
       results.push({
-        ...emptyResult(p, role, final, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown),
+        ...emptyResult(p, role, final, status === 'notUsed' ? `${issue}${tried} · ${where}` : issue, cooldown),
         ...placed,
         ...(near ? { near } : {}),
       })
@@ -405,7 +450,7 @@ export function evaluateAttack(
 
   // a late CC that caught another pack (offPack) is no late part of this drop (2026-12-10: a slam 7,9 s in, 18 m off
   // the point, on 4 enemies of whom 1 was the drop's). Near the point, or mostly on the drop's enemies: late.
-  const elsewhere = (r: AttackResult): string[] | null => {
+  const elsewhere = (r: AttackResult): OffPack | null => {
     const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
     return x ? offPack(x) : null
   }
@@ -417,6 +462,7 @@ export function evaluateAttack(
     (r) => ccHoldOf(r, world, gd),
     setUp,
     elsewhere,
+    (r) => ahead?.members.has(r.player.name) ?? false,
   )
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, { ...burst, end: Math.max(burst.end, ...burst.actions.map(landedBy)) }, world)
@@ -457,24 +503,21 @@ const BULK_MIN = 3
 
 /**
  * The CC that opened the pack the drop fell on, when the first CC of the drop's role (`ccs`, in landing order) landed
- * away from it: the first one's area farther than PACK_METERS from the drop's point (`away`, null when not seen), and
- * the first one within it landing as the drop's bulk began (by `by`) and not while the far one still held (then the
- * two are one chain, the far one opening it). Null when the first CC is the drop's (2026-12-10: a curse on 2 enemies
- * some 20 m off the point, 1,1 s before the Orb that opened the bulk on 5 of the pack, made the Orb "fora de sincronia"
- * and the Black Hole chained into it late).
+ * on another pack (`onPack` false: the drop's own pack rule, packOf; null when not seen), and the first one on it
+ * landing as the drop's bulk began (by `by`) and not while the other one still held (then the two are one chain, the
+ * first opening it). Null when the first CC is the drop's. Judged by its enemies, never its area alone (2026-12-10:
+ * the area of a curse cone 21,6 m off the point made the Orb 1,14 s after it the anchor, while the cone had hit the
+ * drop's central target: the Orb's "fora de sincronia" was lost and a Black Hole 1,95 s in read "encadeou").
  */
 function packOpener(
   ccs: readonly MajorAction[],
-  away: (x: MajorAction) => number | null,
+  onPack: (x: MajorAction) => boolean | null,
   hold: (x: MajorAction) => CcHold | null,
   by: number,
 ): number | null {
   const first = ccs[0]
-  if (!first || (away(first) ?? 0) <= PACK_METERS) return null
-  const near = ccs.find((x) => {
-    const d = away(x)
-    return d != null && d <= PACK_METERS
-  })
+  if (!first || onPack(first) !== false) return null
+  const near = ccs.find((x) => onPack(x) === true)
   if (!near || (near.effectT as number) > by) return null
   const held = hold(first)
   if (held && (near.effectT as number) <= (first.effectT as number) + held.ms) return null
@@ -525,18 +568,33 @@ export interface ThawUse {
 const BULK_LABEL = 'grosso do drop'
 
 /**
- * The bulk of a drop that landed before its first CC (`first`): BULK_MIN or more of the comp's other skills within
- * BULK_WINDOW_MS, all of them before the CC landed. Null when the CC opened it or came inside its bulk.
+ * The bulk of a drop that went in before its first CC (`first`): BULK_MIN or more of the comp's other skills within
+ * BULK_WINDOW_MS, all of them before the CC landed. A skill that hit nobody counts too when it was cast at the drop's
+ * point (`atPoint`), from its cast: the bulk went in there, whether the enemies were held for it or not (2026-12-10: six
+ * skills cast at the point in 1,1 s, the CCs 5,5 s later 21 m away; only one of the six hit, it read "adiantado 4,80 s"
+ * and the CCs "Âncora" with no note). Null when the CC opened it or came inside its bulk.
  */
-function bulkBeforeCc(burst: Burst, anchorRole: string, first: number): { t: number; size: number } | null {
-  const hits = burst.actions
-    .filter((x) => x.player.attackRole && x.player.attackRole.id !== anchorRole && x.effectT != null && x.effectT < first)
-    .map((x) => x.effectT as number)
+function bulkBeforeCc(
+  burst: Burst,
+  anchorRole: string,
+  first: number,
+  atPoint: (x: MajorAction) => boolean,
+): { t: number; size: number; members: Set<string> } | null {
+  const uses = burst.actions.filter(
+    (x) => x.player.attackRole && x.player.attackRole.id !== anchorRole && (x.effectT != null || atPoint(x)),
+  )
+  const hits = uses
+    .map((x) => x.effectT ?? x.castT)
+    .filter((t) => t < first)
     .sort((x, y) => x - y)
   for (let i = 0, j = 0; i < hits.length; i++) {
     while (j < hits.length && (hits[j] as number) - (hits[i] as number) <= BULK_WINDOW_MS) j++
     // the earliest group of BULK_MIN: the drop opened there
-    if (j - i >= BULK_MIN && first - (hits[i] as number) > BULK_WINDOW_MS) return { t: hits[i] as number, size: j - i }
+    const t = hits[i] as number
+    if (j - i < BULK_MIN || first - t <= BULK_WINDOW_MS) continue
+    // who went in with it: cast by its end, landing (or cast, when it hit nobody) from its start
+    const members = new Set(uses.filter((x) => x.castT <= t + BULK_WINDOW_MS && (x.effectT ?? x.castT) >= t).map((x) => x.player.name))
+    return { t, size: j - i, members }
   }
   return null
 }
@@ -596,7 +654,8 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
 
 /**
  * A freeze cast (the last one before it landed at `t`) inside the window its defensive role gives on one of their
- * engages: that engage's defense, judged there (a cast is worth one engage), never again in our drop.
+ * engages, or landing in it (as the defense times it: defense.ts): that engage's defense, judged there (a cast is worth
+ * one engage), never again in our drop.
  */
 function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], world: World, gd: GameData): boolean {
   const freezes = (name: string) => FREEZES_ENEMIES.some((f) => inFamily(name, f))
@@ -604,7 +663,7 @@ function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], wo
   const role = p.defenseRoles.find((r) => dropSpells(p, r, gd).prefixes.some(freezes))
   if (!cast || !role) return false
   const [from, to] = role.windowMs
-  return enemyStarts.some((s) => cast.t >= s + from && cast.t <= s + to)
+  return enemyStarts.some((s) => (cast.t >= s + from && cast.t <= s + to) || (t >= s + from && t <= s + to))
 }
 
 /** The freeze cast of `p` that landed at `t`: their last one before it. */
@@ -656,8 +715,6 @@ function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { s
   return { spell: best[0], t: best[1].t, allies: best[1].allies.size }
 }
 
-/** Hits this long around the drop tell who was in it. */
-const IN_DROP_HIT_MS = 1000
 /** Proof of being at the drop: a hit of theirs from this long before it opened (or before its bulk)… */
 const NEAR_BEFORE_MS = 1000
 /** …to this long after its bulk (later, they may have walked in after it). */
@@ -683,27 +740,52 @@ export function bulkSpan(actions: readonly MajorAction[]): { from: number; to: n
 }
 
 /**
- * An enemy the drop's skills hit that `p` hit too, directly, while the drop landed (NEAR_BEFORE_MS before it opened
- * to NEAR_AFTER_MS after its bulk): they were at the drop, whatever no recorder saw of their position (2026-12-10: a
- * curse on the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one
- * curse tick 5,5 s in read "estava perto"), nor a hit seconds after the bulk (they may have arrived after it: 8,8 s
- * in). The bulk, not only the first skill: a freeze opening a drop 2 s before its bulk closed the window before a
- * Frost Lance hit 3 of its targets in it (2026-12-10). Null when nothing proves it.
+ * An enemy the drop's skills hit (`targets`: never one only a setup CC or an auto attack of someone in the drop hit,
+ * like a diver in our blob) that `p` hit too, directly, while the drop landed (NEAR_BEFORE_MS before it opened to
+ * NEAR_AFTER_MS after its bulk): they were at the drop, whatever no recorder saw of their position (2026-12-10: a curse
+ * on the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one curse tick
+ * 5,5 s in read "estava perto"), nor a hit seconds after the bulk (they may have arrived after it: 8,8 s in), nor a hit
+ * on an enemy only a setup skill touched (2026-12-10: a Searing Flame on a diver only a setup stun had hit read "acertou
+ * X, alvo do drop"). The bulk, not only the first skill: a freeze opening a drop 2 s before its bulk closed the window
+ * before a Frost Lance hit 3 of its targets in it (2026-12-10). Null when nothing proves it.
  */
-function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World): string | null {
-  const droppers = new Set(burst.actions.map((x) => x.player.name))
-  const victims = new Set<string>()
-  for (const h of between(world.hits, burst.start - IN_DROP_HIT_MS, burst.end + IN_DROP_HIT_MS))
-    if (h.change < 0 && h.causerEntity?.kind === 'player' && droppers.has(h.causerEntity.player.name))
-      if (h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly !== h.causerEntity.player.friendly)
-        victims.add(h.targetEntity.player.name)
+function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World, targets: ReadonlySet<string>): string | null {
   // the drop's own bulk: what landed before their engage opened (burst.end, when it cut the drop)
   const bulk = bulkSpan(burst.actions.filter((x) => (x.effectT ?? x.castT) <= burst.end))
   const from = Math.min(opened, bulk?.from ?? opened) - NEAR_BEFORE_MS
   const to = Math.max(opened, bulk?.to ?? opened) + NEAR_AFTER_MS
   for (const h of between(world.hits, from, to)) {
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0 || REMOTE_HITS.has(h.origin)) continue
-    if (h.targetEntity?.kind === 'player' && victims.has(h.targetEntity.player.name)) return h.targetEntity.player.name
+    if (h.targetEntity?.kind === 'player' && targets.has(h.targetEntity.player.name)) return h.targetEntity.player.name
+  }
+  return null
+}
+
+/**
+ * The W of `p` used while the drop landed (the window hitDropEnemy reads) that hit no enemy, where a recorder could see
+ * it (VIEW_METERS from its aim), as the line says it: "usou X 0.7s depois da primeira skill do drop: não acertou nenhum
+ * inimigo". Only a skill that does damage (a buff hits no one by design). Null when there was none.
+ */
+function missedW(p: Player, burst: Burst, opened: number, world: World, gd: GameData): string | null {
+  const id = p.loadout[SLOTS.W] ?? 0
+  if (id <= 0) return null
+  const w = gd.spell(id).name
+  const bulk = bulkSpan(burst.actions.filter((x) => (x.effectT ?? x.castT) <= burst.end))
+  const from = Math.min(opened, bulk?.from ?? opened) - NEAR_BEFORE_MS
+  const to = Math.max(opened, bulk?.to ?? opened) + NEAR_AFTER_MS
+  const recorders = [...world.players.values()].filter((x) => x.recorder != null)
+  const seen = (t: number, aim: Vec2) =>
+    recorders.some((r) => {
+      const pos = positionAt(world, r.name, t)
+      return pos != null && distance(pos, aim) <= VIEW_METERS
+    })
+  for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+    if (c.t < from || c.t > to || c.kind !== 'spell' || (c.seq != null && c.seq <= 0) || !c.spellInfo || !c.target) continue
+    if (loadoutRoot(gd, p, c.spellInfo.name) !== w || !damages(world, w) || !seen(c.t, c.target)) continue
+    const use = { player: p, castT: c.t, spell: w } as MajorAction
+    if (victimsOf(use, world).victims.size) continue
+    const offset = c.t - opened
+    return `usou ${gd.spellLabel(w)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop: não acertou nenhum inimigo`
   }
   return null
 }
@@ -733,6 +815,13 @@ function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: Worl
 
 /** A use whose area landed farther than this from the drop's point may have fallen on another pack (offPack). */
 const PACK_METERS = 10
+/** Where the drop was at a moment: its uses landing this close to it (pointAt). */
+const PACK_NOW_MS = 2000
+/** A CC on another pack: its enemies outside the drop, and those of the drop it hit too (half of them at most). */
+export interface OffPack {
+  away: string[]
+  ofDrop: string[]
+}
 
 /** Hitting at least this share of the anchor's targets = same pack. */
 const SAME_PACK = 0.5
@@ -896,8 +985,13 @@ export function gradeTiming(
   hold: (r: AttackResult) => CcHold | null = () => null,
   /** Players whose skill landed as a freeze thawed (freeze.ts): the set-up's or a pick's, with what to say. */
   setUp: ReadonlyMap<string, ThawUse> = new Map(),
-  /** A CC's enemies outside the drop, when the drop had hit no more than half of them (another pack); else null. */
-  elsewhere: (r: AttackResult) => string[] | null = () => null,
+  /** A CC's enemies outside the drop and the drop's, when it fell on another pack (packOf); else null. */
+  elsewhere: (r: AttackResult) => OffPack | null = () => null,
+  /**
+   * Who went in with the drop's bulk when it opened before the CCs (bulkBeforeCc): a use of theirs landing later (a
+   * second one, or one whose hit came seconds after the cast) is no late one: they dropped on time.
+   */
+  withBulk: (r: AttackResult) => boolean = () => false,
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -929,11 +1023,12 @@ export function gradeTiming(
       const away = chained ? null : elsewhere(r)
       if (chained) r.issues.push(`encadeou o CC: caiu enquanto o de ${chained.r.player.name} ainda segurava`)
       else if (away) {
-        // seconds late on another pack: shown apart, out of the drop's grade
+        // seconds late on another pack: shown apart, out of the drop's grade, with the drop's enemies it hit too
         r.status = 'otherPack'
-        const n = away.length
+        const n = away.away.length
+        const m = away.ofDrop.length
         r.issues.push(
-          `caiu ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro CC'}, em ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${away.join(', ')})`,
+          `caiu ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro CC'}, em ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${away.away.join(', ')})${m ? ` e ${m} do drop (${away.ofDrop.join(', ')})` : ''}`,
         )
       } else {
         r.status = 'late'
@@ -963,7 +1058,11 @@ export function gradeTiming(
     if (anchor != null) {
       const offset = t - anchor
       const [from, to] = roleWindow(r.role, comp)
-      if (offset > to) {
+      if (offset > to && withBulk(r)) {
+        // 2026-12-10: two Phoenixes cast with the bulk 5 s before the CCs hit nobody, the next ones landed with the CCs
+        // and read "atrasado 5,1 s"
+        r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(offset)} depois`)
+      } else if (offset > to) {
         r.status = 'late'
         r.issues.push(
           ownWindow(r.role, comp) || a.anchorMode === 'start'
@@ -1107,10 +1206,12 @@ function addSpatial(
       r.distanceToReference = distance(at, target)
       r.outlier = r.distanceToReference > s.outlierMeters
 
-      // Direction only makes sense for directional skills, and needs the caster's own position (app installed).
+      // Direction only makes sense for directional skills, and needs the caster's own position (app installed). A CC
+      // on another pack was aimed at that pack, not the drop's point: no direction note (2026-12-10: "direção 163° fora
+      // do ponto do drop" on an Orb shown apart as another pack's)
       const targeting = r.spell ? gd.spellEffects(r.spell).targeting : 'other'
       const from = r.castT != null ? positionAt(world, r.player.name, r.castT) : null
-      if (targeting === 'direction' && from && distance(from, target) > 1) {
+      if (targeting === 'direction' && from && distance(from, target) > 1 && r.status !== 'otherPack') {
         r.directionErrorDeg = angle(from, r.aim, target)
         r.wrongDirection = r.directionErrorDeg > s.directionToleranceDegrees
         if (r.wrongDirection) r.issues.push(`direção ${Math.round(r.directionErrorDeg)}° fora do ponto do drop`)

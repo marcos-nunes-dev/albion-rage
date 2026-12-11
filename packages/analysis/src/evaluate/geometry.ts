@@ -20,6 +20,15 @@ export function distance(a: Vec2, b: Vec2): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1])
 }
 
+/** Distance from `p` to the segment from `a` to `b`. */
+export function segmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const len2 = dx * dx + dy * dy
+  const k = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0
+  return distance(p, [a[0] + dx * k, a[1] + dy * k])
+}
+
 /** Angle (degrees) at `from` between the directions to `a` and to `b`. */
 export function angle(from: Vec2, a: Vec2, b: Vec2): number {
   const a1 = Math.atan2(a[1] - from[1], a[0] - from[0])
