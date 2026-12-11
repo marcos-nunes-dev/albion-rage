@@ -37,7 +37,10 @@ export type AttackStatus =
   | 'otherPack'
   | 'froze'
   | 'anchor'
-/** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
+/**
+ * calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). unplaced: seen
+ * acting, but no event placed them near the engage, which caught few of the group: in reach or not is unknown.
+ */
 export type DefenseStatus =
   | 'ok'
   | 'late'
@@ -49,6 +52,7 @@ export type DefenseStatus =
   | 'dead'
   | 'mounted'
   | 'uncovered'
+  | 'unplaced'
   | 'far'
   | 'calm'
 
@@ -73,8 +77,10 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Verdicts with no data behind them: the player out of every recorder's view, their position or their hit not
- * seen. Never judged; counted and shown (the user's decision, 2026-12-10: "not seen" in plain sight, to get
+ * Verdicts with no data behind them: the player out of every recorder's view (uncovered), or seen but their
+ * position (unplaced) or their hit (unseenHit) not. The game sends only the recorder's own position; another
+ * player's comes from an event that places them (a skill aimed at them, a push), so a player seen the whole fight
+ * (coverage 100%) can still have no position at a drop. Never judged; counted and shown (the user's decision, 2026-12-10: "not seen" in plain sight, to get
  * more people recording).
  */
 export const NO_DATA: ReadonlySet<string> = new Set(['uncovered', 'unplaced', 'unseenHit'])

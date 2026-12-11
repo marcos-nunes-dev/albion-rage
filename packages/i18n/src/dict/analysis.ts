@@ -156,9 +156,9 @@ const ONLY_IN_SIGHT = '; only drops and deaths with a defensive ready count as m
 export const ANALYSIS_PATTERNS: Rule[] = [
   // --- verdicts with no data, and the nudge to record (breakdown.ts notesOf)
   [
-    /^(?:Sem dado em (\d+) julgamentos? dele \(fora da visão de quem gravava\)\. )?Mais gente gravando completa o quadro: cada gravador vê ~(\d+) m ao redor\.$/,
+    /^(?:Sem dado em (\d+) julgamentos? dele: não deu para ver onde ele estava \(ou se o golpe acertou\), então não conta como erro\. )?Mais gente gravando completa o quadro: o jogo só manda a posição de quem grava, e cada gravador vê ~(\d+) m ao redor\.$/,
     (m) =>
-      `${m[1] ? `No data on ${m[1] === '1' ? '1 verdict' : `${m[1]} verdicts`} of theirs (out of the recorders' view). ` : ''}More people recording completes the picture: each recorder sees ~${m[2]} m around.`,
+      `${m[1] ? `No data on ${m[1] === '1' ? '1 verdict' : `${m[1]} verdicts`} of theirs: we could not see where they were (or whether their hit landed), so it never counts as a mistake. ` : ''}More people recording completes the picture: the game only sends the recorder’s own position, and each recorder sees ~${m[2]} m around.`,
   ],
   // --- a player barely seen (breakdown.ts notesOf)
   [

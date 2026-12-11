@@ -154,12 +154,25 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     const missedLine = missedChance ? '<br>' + missedChance + L(' podiam e não usaram') : '';
     const excused = L('Não entram na conta: {list}.', { list: excusedLabels() });
     // the players' table says the same of each one (players.ts coverage): alive, the whole fight, a light copy not
-    const COVERAGE_TIP = L('Média, entre os aliados, da parte da luta em que o jogador estava vivo e algum gravador o via. Quem grava a luta inteira conta 100%; quem mandou só a cópia light conta só quando outro gravador o via. O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.');
+    const COVERAGE_TIP = [
+      L('Quanto da luta vimos dos nossos: em média, a parte do tempo vivo em que algum gravador recebia o que cada aliado fazia.'),
+      L('100% = vimos todos os nossos a luta inteira: dá para afirmar quem estava e o que cada um fez (dano, cura, skills, CC, quedas e mortes). Só um acerto num alvo longe de todos os gravadores pode escapar.'),
+      L('Cobertura não é posição: o jogo só manda a posição de quem grava. Por isso pode haver julgamento sem dado mesmo com 100%.'),
+      L('Abaixo de 100%, o que o jogador fez longe dos gravadores não aparece. Quem mandou só a cópia light conta só quando outro gravador o via. Mais gente gravando = mais cobertura.'),
+    ].join('\n\n');
     // what had no data on our side (analysis totals.ts unseenOf), the whole fight: shown, with the nudge to record
     const un = !range && battle.unseen;
+    // what each part means, said in the "i": a verdict with no data is mostly a position the game never sent
+    const UNSEEN_TIP = un ? [
+      un.verdicts ? L('Julgamento sem dado: drop ou defesa em que não dá para dizer se o jogador errou, porque faltou saber onde ele estava, se o golpe acertou, ou nenhum gravador o via. Não conta como erro.') : '',
+      un.verdicts ? L('Por que falta posição com cobertura alta: o jogo não manda em tempo real a posição dos outros jogadores, só a de quem grava. A dos outros só aparece num evento que mostra onde ele estava: uma skill mirada nele (cura, ataque) ou um empurrão. Sem isso perto do drop, não dá para saber se estava no alcance.') : '',
+      un.verdicts ? L('Um julgamento por função: quem tem duas defesas conta duas vezes.') : '',
+      un.players ? L('Pouco vistos: aliados que os gravadores viram em menos de {p} da luta.', { p: pctOf(SEEN.partial) }) : '',
+      L('Mais gente gravando diminui isso: quem grava tem a própria posição sempre.'),
+    ].filter(Boolean).join('\n\n') : '';
     const unseenLine = un && (un.players || un.verdicts)
       ? '<br><span class="t-warn">' + [un.players ? L('{n} de {of} dos nossos pouco vistos', { n: un.players, of: un.of }) : '', un.verdicts ? (un.verdicts === 1 ? L('1 julgamento sem dado') : L('{n} julgamentos sem dado', { n: un.verdicts })) : ''].filter(Boolean).join(' · ')
-        + '</span>' + tip(L('Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', { m: un.viewM }))
+        + '</span>' + tip(UNSEEN_TIP)
       : '';
     const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(COVERAGE_TIP) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + unseenLine + '</span></div>';
     // the pressure as the Brawl tab reads it (its windows, the healing on the enemies we hit), for our whole

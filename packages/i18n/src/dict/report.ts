@@ -92,8 +92,8 @@ export const REPORT: Record<string, string> = {
     '- Our drop: {hit} enemies hit · {damage} damage · {kills} kills and {downs} knockdowns within 5 s',
   '{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.':
     "{tank} opened with {spell} {s} s before the bulk of the drop: everyone's timing counts from the bulk.",
-  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.':
-    '- **Coverage / seen**: share of the fight in which the player was alive and some recorder saw them (dead does not count as unseen); numbers of players seen little are partial.',
+  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador recebia o que ele fazia (morto não conta como não visto). 100% = o que ele fez (dano, cura, skills, CC, mortes) está completo; não diz onde ele estava. Números de quem foi pouco visto são parciais.':
+    '- **Coverage / seen**: share of the fight in which the player was alive and some recorder received what they did (dead does not count as unseen). 100% = what they did (damage, healing, skills, CC, deaths) is complete; it does not say where they were. Numbers of players seen little are partial.',
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).':
     "- **Roles**: each player's job in the drop and in the defenses, by weapon, items and skills; a player may have more than one (CC + Guard Rune). With no drop role: the weapon's job (Healer, Support).",
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.':
@@ -115,8 +115,8 @@ export const REPORT: Record<string, string> = {
     "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.':
     '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone. **Our burst** (a burst with no drop): damage of ours that did not land together and had no call; its damage shows, nobody is judged on it.',
-  '- **Sem dado**: Fora da visão, Não usou (posição não vista) e Acerto não visto: ninguém que gravava via o jogador ou o acerto. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Cada gravador vê ~40 m ao redor: mais gente gravando completa o quadro.':
-    '- **No data**: Out of view, Did not use (position not seen) and Hit not seen: no recorder saw the player or the hit. Never a mistake; shown counted ("N of ours with no data in this drop", "No data" for the fight and in the player’s notes). Each recorder sees ~40 m around: more people recording completes the picture.',
+  '- **Sem dado**: Não usou (posição não vista), Acerto não visto e Fora da visão (nenhum gravador via o jogador). O jogo só manda a posição de quem grava; a dos outros só aparece quando uma skill é mirada neles ou eles são empurrados. Por isso um jogador visto a luta toda (cobertura 100%) pode estar sem posição num drop, e sem posição não dá para saber se estava no alcance. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Mais gente gravando completa o quadro.':
+    '- **No data**: Did not use (position not seen), Hit not seen and Out of view (no recorder saw the player). The game only sends the recorder’s own position; another player’s shows up only when a skill is aimed at them or they are pushed. So a player seen the whole fight (100% coverage) can have no position at a drop, and without it we cannot tell whether they were in reach. Never a mistake; shown counted ("N of ours with no data in this drop", "No data" for the fight and in the player’s notes). More people recording completes the picture.',
   e: 'and',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).':
     "- **Fight style**: with a count (synced drops, judged one by one), without a count (brawl: judged by the pressure, the damage × their healing) or mixed (part of our side on a count, part brawling; in a big fight each weapon is read by its group's E rhythm, and each player is judged by their own lens).",
@@ -233,17 +233,17 @@ export const REPORT: Record<string, string> = {
   Contexto: 'Context',
   'Contra-drop': 'Counter-drop',
   'Rajada nossa': 'Our burst',
-  '{n} dos nossos sem dado neste drop (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
-    "{n} of ours with no data in this drop (out of the recorders' view). More people recording completes the picture: each recorder sees ~{m} m around.",
-  '- {n} dos nossos sem dado neste drop (fora da visão de quem gravava).':
-    "- {n} of ours with no data in this drop (out of the recorders' view).",
-  '- Sem dado: {parts}. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
-    '- No data: {parts}. More people recording completes the picture: each recorder sees ~{m} m around.',
+  '{n} dos nossos sem dado neste drop (posição ou acerto não vistos na hora): fora do julgamento. O jogo só manda a posição de quem grava: mais gente gravando completa o quadro.':
+    '{n} of ours with no data in this drop (position or hit not seen at the moment): left out of the verdict. The game only sends the recorder’s own position: more people recording completes the picture.',
+  '- {n} dos nossos sem dado neste drop (posição, acerto ou jogador não vistos: não julgados).':
+    '- {n} of ours with no data in this drop (position, hit or player not seen: not judged).',
+  '- Sem dado: {parts}. Quase sempre é a posição: o jogo só manda a de quem grava. Não conta como erro; mais gente gravando completa o quadro (cada gravador vê ~{m} m ao redor).':
+    '- No data: {parts}. Almost always it is the position: the game only sends the recorder’s own. Never a mistake; more people recording completes the picture (each recorder sees ~{m} m around).',
   '{n} de {of} dos nossos pouco vistos (menos de {seen}% da luta)': '{n} of {of} of ours barely seen (under {seen}% of the fight)',
   '1 julgamento': '1 verdict',
   '{n} julgamentos': '{n} verdicts',
-  '1 drop com alguém fora da visão': '1 drop with someone out of view',
-  '{n} drops com alguém fora da visão': '{n} drops with someone out of view',
+  '1 drop com alguém sem dado': '1 drop with someone with no data',
+  '{n} drops com alguém sem dado': '{n} drops with someone with no data',
   'Contra-drop: nosso drop logo depois de um drop deles, respondendo.':
     'Counter-drop: our drop right after a drop of theirs, answering it.',
   'Contra-drops': 'Counter-drops',

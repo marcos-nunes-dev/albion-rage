@@ -1,6 +1,6 @@
 // The drops and defenses tab: one card per phase (renderAttack / renderDefense inside).
 
-import { type BattleSummary, dropsOf, noDataIn, type PhaseReport, type PlayerReport, VIEW_METERS } from '@ang/analysis'
+import { type BattleSummary, dropsOf, noDataIn, type PhaseReport, type PlayerReport } from '@ang/analysis'
 import { esc, json } from '../format'
 import { KIND } from '../labels'
 import { earlyOpenLine, renderAttack } from './attack'
@@ -103,7 +103,7 @@ function noDataLine(c: Ctx, p: PhaseReport, brawl: boolean): string {
   const a = p.attack
   const n = a && !a.burst && !a.otherGroup && !brawl ? noDataIn(a.players) : 0
   if (!n) return ''
-  return `<p class="hint t-warn">${c.L('{n} dos nossos sem dado neste drop (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', { n, m: VIEW_METERS })}</p>`
+  return `<p class="hint t-warn">${c.L('{n} dos nossos sem dado neste drop (posição ou acerto não vistos na hora): fora do julgamento. O jogo só manda a posição de quem grava: mais gente gravando completa o quadro.', { n })}</p>`
 }
 
 /** What a phase's card shows when opened: our drop, their engage. */

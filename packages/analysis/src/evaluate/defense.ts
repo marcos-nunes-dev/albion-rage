@@ -149,11 +149,12 @@ export function evaluateDefense(
           })
           continue
         }
+        // seen acting, but no event placed them (the game hides others' positions): the attack's "unplaced"
         if (away == null && local && !struck.has(p.name)) {
           results.push({
             player: fighter,
             role,
-            status: 'uncovered',
+            status: 'unplaced',
             castT: null,
             offsetMs: null,
             spell: null,

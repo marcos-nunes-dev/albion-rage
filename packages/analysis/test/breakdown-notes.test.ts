@@ -180,7 +180,7 @@ describe('what had no data', () => {
     const all = { me: bd({ noData: 2 }), seen: bd() }
     finishBreakdowns(all, peers())
     expect(texts(all.me, 'info')).toContain(
-      'Sem dado em 2 julgamentos dele (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~40 m ao redor.',
+      'Sem dado em 2 julgamentos dele: não deu para ver onde ele estava (ou se o golpe acertou), então não conta como erro. Mais gente gravando completa o quadro: o jogo só manda a posição de quem grava, e cada gravador vê ~40 m ao redor.',
     )
     expect(all.seen.notes.some((n) => n.text.includes('Mais gente gravando'))).toBe(false)
   })

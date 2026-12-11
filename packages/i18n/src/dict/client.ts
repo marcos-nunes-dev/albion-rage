@@ -151,8 +151,14 @@ export const CLIENT: Record<string, string> = {
   // overview KPIs and the us × them table
   ' sem função de drop (cura, suporte; não contados)': ' with no drop role (healers, supports; not counted)',
   Cobertura: 'Coverage',
-  'Média, entre os aliados, da parte da luta em que o jogador estava vivo e algum gravador o via. Quem grava a luta inteira conta 100%; quem mandou só a cópia light conta só quando outro gravador o via. O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
-    "The allies' average of the part of the fight a player was alive and some recorder saw them. Whoever records the whole fight counts 100%; whoever sent only the light copy counts only when another recorder saw them. What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.",
+  'Quanto da luta vimos dos nossos: em média, a parte do tempo vivo em que algum gravador recebia o que cada aliado fazia.':
+    'How much of the fight we saw of ours: on average, the share of time alive in which some recorder received what each ally did.',
+  '100% = vimos todos os nossos a luta inteira: dá para afirmar quem estava e o que cada um fez (dano, cura, skills, CC, quedas e mortes). Só um acerto num alvo longe de todos os gravadores pode escapar.':
+    '100% = we saw all of ours the whole fight: we can tell who was there and what each one did (damage, healing, skills, CC, knockdowns and deaths). Only a hit on a target far from every recorder can slip by.',
+  'Cobertura não é posição: o jogo só manda a posição de quem grava. Por isso pode haver julgamento sem dado mesmo com 100%.':
+    'Coverage is not position: the game only sends the position of whoever records. That is why there can be verdicts with no data even at 100%.',
+  'Abaixo de 100%, o que o jogador fez longe dos gravadores não aparece. Quem mandou só a cópia light conta só quando outro gravador o via. Mais gente gravando = mais cobertura.':
+    'Below 100%, what a player did far from the recorders does not show. Whoever sent only the light copy counts only when another recorder saw them. More people recording = more coverage.',
   'Dano × cura deles': 'Damage × their healing',
   'Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.':
     'In the fight windows (both sides trading damage): our damage on the enemies divided by the healing those same enemies received. Below 1×, their healing erased our damage: in a brawl it is the first number to look at. Their healing is only what the recorders saw, so the real one is higher.',
@@ -242,8 +248,8 @@ export const CLIENT: Record<string, string> = {
     'Enemies who died with them as the killer, per the game. Knocking down without finishing does not count.',
   'Vezes que morreu (não só derrubado).': 'Times they died (not just knocked down).',
   'Poções bebidas na luta, vistas pelos gravadores.': 'Potions drunk in the fight, seen by the recorders.',
-  'Parte da luta em que o jogador estava vivo e algum gravador o via (quem grava a luta inteira: 100%). Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.':
-    'Share of the fight in which the player was alive and some recorder saw them (whoever records the whole fight: 100%). Below {p} it turns yellow: what they did out of view does not show in the numbers, and their comparisons are not judged.',
+  'Parte da luta em que o jogador estava vivo e algum gravador recebia o que ele fazia (quem grava a luta inteira: 100%). Diz o que ele fez, não onde estava. Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.':
+    'Share of the fight in which the player was alive and some recorder received what they did (whoever records the whole fight: 100%). It says what they did, not where they were. Below {p} it turns yellow: what they did out of view does not show in the numbers, and their comparisons are not judged.',
   'Guilda do jogador no jogo.': 'The player’s guild in the game.',
   Jogador: 'Player',
   Função: 'Role',
@@ -283,8 +289,15 @@ export const CLIENT: Record<string, string> = {
   '{n} de {of} dos nossos pouco vistos': '{n} of {of} of ours barely seen',
   '{n} julgamentos sem dado': '{n} verdicts with no data',
   '1 julgamento sem dado': '1 verdict with no data',
-  'Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
-    'More people recording completes the picture: each recorder sees ~{m} m around.',
+  'Julgamento sem dado: drop ou defesa em que não dá para dizer se o jogador errou, porque faltou saber onde ele estava, se o golpe acertou, ou nenhum gravador o via. Não conta como erro.':
+    'Verdict with no data: a drop or defense where we cannot tell whether the player got it wrong, because we did not know where they were, whether the hit landed, or no recorder saw them. It never counts as a mistake.',
+  'Por que falta posição com cobertura alta: o jogo não manda em tempo real a posição dos outros jogadores, só a de quem grava. A dos outros só aparece num evento que mostra onde ele estava: uma skill mirada nele (cura, ataque) ou um empurrão. Sem isso perto do drop, não dá para saber se estava no alcance.':
+    'Why position is missing with high coverage: the game does not send other players’ positions in real time, only the recorder’s own. Another player’s shows up only in an event that shows where they were: a skill aimed at them (a heal, an attack) or a push. Without one near the drop, we cannot tell whether they were in reach.',
+  'Um julgamento por função: quem tem duas defesas conta duas vezes.': 'One verdict per role: a player with two defenses counts twice.',
+  'Pouco vistos: aliados que os gravadores viram em menos de {p} da luta.':
+    'Barely seen: allies the recorders saw in less than {p} of the fight.',
+  'Mais gente gravando diminui isso: quem grava tem a própria posição sempre.':
+    'More people recording shrinks this: whoever records always has their own position.',
   'só os avaliáveis': 'only the gradable ones',
   'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).':
     'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring).',

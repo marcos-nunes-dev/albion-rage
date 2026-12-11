@@ -349,7 +349,7 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   if (noData || b.seenShare < SEEN_PARTIAL)
     notes.push({
       tone: 'info',
-      text: `${noData ? `Sem dado em ${noData} julgamento${noData > 1 ? 's' : ''} dele (fora da visão de quem gravava). ` : ''}Mais gente gravando completa o quadro: cada gravador vê ~${VIEW_METERS} m ao redor.`,
+      text: `${noData ? `Sem dado em ${noData} julgamento${noData > 1 ? 's' : ''} dele: não deu para ver onde ele estava (ou se o golpe acertou), então não conta como erro. ` : ''}Mais gente gravando completa o quadro: o jogo só manda a posição de quem grava, e cada gravador vê ~${VIEW_METERS} m ao redor.`,
     })
   return notes
 }

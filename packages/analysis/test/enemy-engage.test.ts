@@ -366,7 +366,7 @@ describe('defenders far from the engage', () => {
       const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
       return ev?.defense?.results.find((r) => r.player.name === 'unseen')?.status
     }
-    expect(statusOf(group.slice(0, 1))).toBe('uncovered') // 1 of 5: one flank
+    expect(statusOf(group.slice(0, 1))).toBe('unplaced') // 1 of 5: one flank, seen but not placed
     expect(statusOf(group.slice(0, 3))).toBe('notUsed') // 3 of 5: the group was caught
   })
 

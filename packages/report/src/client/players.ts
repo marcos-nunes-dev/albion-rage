@@ -98,7 +98,7 @@ export const PLAYERS_TABLE_JS = String.raw`
       kills: L('Inimigos que morreram com ele como matador, segundo o jogo. Derrubar sem finalizar não conta.'),
       deaths: L('Vezes que morreu (não só derrubado).'),
       potions: L('Poções bebidas na luta, vistas pelos gravadores.'),
-      coverage: L('Parte da luta em que o jogador estava vivo e algum gravador o via (quem grava a luta inteira: 100%). Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.', { p: pctOf(SEEN.partial) }),
+      coverage: L('Parte da luta em que o jogador estava vivo e algum gravador recebia o que ele fazia (quem grava a luta inteira: 100%). Diz o que ele fez, não onde estava. Abaixo de {p} fica amarelo: o que ele fez fora da vista não aparece nos números, e as comparações dele não são julgadas.', { p: pctOf(SEEN.partial) }),
       guild: L('Guilda do jogador no jogo.'),
     };
     return ('<div class="panel players"><div class="panel-head"><h2>' + L('Aliados ') + '<span class="dim">') + ours.length + ('</span></h2></div>')

@@ -273,11 +273,11 @@ const GLOSSARY = [
   '- **Nós / eles**: nós = as guildas do lado que gravou; eles = o resto.',
   '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.',
   '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.',
-  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.',
+  '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador recebia o que ele fazia (morto não conta como não visto). 100% = o que ele fez (dano, cura, skills, CC, mortes) está completo; não diz onde ele estava. Números de quem foi pouco visto são parciais.',
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.',
-  '- **Sem dado**: Fora da visão, Não usou (posição não vista) e Acerto não visto: ninguém que gravava via o jogador ou o acerto. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Cada gravador vê ~40 m ao redor: mais gente gravando completa o quadro.',
+  '- **Sem dado**: Não usou (posição não vista), Acerto não visto e Fora da visão (nenhum gravador via o jogador). O jogo só manda a posição de quem grava; a dos outros só aparece quando uma skill é mirada neles ou eles são empurrados. Por isso um jogador visto a luta toda (cobertura 100%) pode estar sem posição num drop, e sem posição não dá para saber se estava no alcance. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Mais gente gravando completa o quadro.',
   '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).',
@@ -504,13 +504,16 @@ function renderFight(
               })
             : '',
           u.verdicts ? (u.verdicts === 1 ? L('1 julgamento') : L('{n} julgamentos', { n: u.verdicts })) : '',
-          u.drops ? (u.drops === 1 ? L('1 drop com alguém fora da visão') : L('{n} drops com alguém fora da visão', { n: u.drops })) : '',
+          u.drops ? (u.drops === 1 ? L('1 drop com alguém sem dado') : L('{n} drops com alguém sem dado', { n: u.drops })) : '',
         ].filter(Boolean)
         return parts.length
-          ? L('- Sem dado: {parts}. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', {
-              parts: parts.join(', '),
-              m: u.viewM,
-            })
+          ? L(
+              '- Sem dado: {parts}. Quase sempre é a posição: o jogo só manda a de quem grava. Não conta como erro; mais gente gravando completa o quadro (cada gravador vê ~{m} m ao redor).',
+              {
+                parts: parts.join(', '),
+                m: u.viewM,
+              },
+            )
           : ''
       })(),
     ]
@@ -650,7 +653,8 @@ function renderFight(
                 ),
       )
       const noData = a.otherGroup || a.burst || brawlFight ? 0 : noDataIn(a.players)
-      if (noData) lines.push(L('- {n} dos nossos sem dado neste drop (fora da visão de quem gravava).', { n: noData }))
+      if (noData)
+        lines.push(L('- {n} dos nossos sem dado neste drop (posição, acerto ou jogador não vistos: não julgados).', { n: noData }))
       if (a.earlyOpen)
         lines.push(
           `- ${L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', { tank: inline(a.earlyOpen.name), spell: spell(a.earlyOpen.spell), s: (a.earlyOpen.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }) })}`,
