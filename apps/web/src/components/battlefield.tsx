@@ -61,6 +61,9 @@ interface Unit {
   stunned: number
   dash: number
   /** Where they last clicked to walk, when they click again, and how late they read the call. */
+  /** Their pace and heading, eased: they speed up, turn and slow down instead of snapping. */
+  vx: number
+  vy: number
   gx: number
   gy: number
   click: number
@@ -133,6 +136,8 @@ function spawn(team: 0 | 1, i: number, t: number, walkIn: boolean): Unit {
     dead: null,
     stunned: 0,
     dash: 0,
+    vx: 0,
+    vy: 0,
     gx: 0,
     gy: 0,
     click: t + rand(0, 1.2),
@@ -192,7 +197,13 @@ function step(units: Unit[], fx: Fx[], t: number, dt: number, prevC: number) {
   }
 
   for (const u of units) {
-    if (u.dead !== null || t < u.stunned) continue
+    if (u.dead !== null) continue
+    if (t < u.stunned) {
+      // caught: they stop where they are
+      u.vx = 0
+      u.vy = 0
+      continue
+    }
     let speed = u.speed
     if (t < u.dash) {
       ;[u.gx, u.gy] = enemyCenter(u.team, t)
@@ -202,25 +213,26 @@ function step(units: Unit[], fx: Fx[], t: number, dt: number, prevC: number) {
       // quite on it), and sometimes stand still a moment (casting, looking at the map) before the next click
       const [sx, sy] = spot(u, t - u.lag)
       const a = rand(0, Math.PI * 2)
-      const r = rand(0, 30)
-      if (Math.random() < 0.18) {
+      const r = rand(0, 20)
+      if (Math.random() < 0.12) {
         u.gx = u.x
         u.gy = u.y
       } else {
         u.gx = sx + Math.cos(a) * r
         u.gy = sy + Math.sin(a) * r
       }
-      u.click = t + rand(0.35, 1.5)
+      u.click = t + rand(0.6, 1.9)
     }
-    // click to move: straight at the same pace, and stop there
+    // click to move: toward the click at their pace, easing into the turn and slowing as they arrive
     const dx = u.gx - u.x
     const dy = u.gy - u.y
     const d = Math.hypot(dx, dy)
-    if (d > 1.5) {
-      const s = Math.min(d, speed * dt)
-      u.x += (dx / d) * s
-      u.y += (dy / d) * s
-    }
+    const want = d > 0.5 ? Math.min(speed, d * 3) / d : 0
+    const ease = 1 - Math.exp(-dt * (t < u.dash ? 14 : 5))
+    u.vx += (dx * want - u.vx) * ease
+    u.vy += (dy * want - u.vy) * ease
+    u.x += u.vx * dt
+    u.y += u.vy * dt
   }
 
   // areas go off: the CC holds who it caught, the drop takes some of them
