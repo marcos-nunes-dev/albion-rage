@@ -1,6 +1,6 @@
 {
   "name": "@ang/recorder",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Albion Rage – análise de lutas do Albion Online",
   "private": true,
   "type": "module",
