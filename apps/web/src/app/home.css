@@ -1436,3 +1436,152 @@
     overflow-x: auto;
   }
 }
+
+/* --- micro-interactions: quiet answers to the pointer (components/spotlight.tsx sets --mx/--my) ------- */
+
+/* a soft light under the pointer on the cards and windows, and their edge brightening a little */
+.bento-card,
+.rx-panel {
+  position: relative;
+}
+.bento-card,
+.window,
+.rx-panel {
+  transition:
+    border-color 260ms var(--ease),
+    background-color 260ms var(--ease);
+}
+:is(.bento-card, .feature-demo, #batalhas .window, .oss-term, .rx-panel)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.045), transparent 60%);
+  opacity: 0;
+  transition: opacity 320ms var(--ease);
+}
+.rx-panel::after {
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.04), transparent 60%);
+}
+.bento-accent::after {
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.16), transparent 60%);
+}
+@media (hover: hover) {
+  :is(.bento-card, .feature-demo, #batalhas .window, .oss-term, .rx-panel):hover::after {
+    opacity: 1;
+  }
+  .bento-card:not(.bento-accent):hover,
+  .feature-demo:hover,
+  .oss-term:hover {
+    border-color: rgb(255 255 255 / 0.14);
+  }
+  :root[data-theme="light"] :is(.bento-card:not(.bento-accent), .feature-demo, .oss-term):hover {
+    border-color: rgb(0 0 0 / 0.16);
+  }
+  .rx-panel:hover {
+    border-color: var(--line);
+  }
+  .bento-card:hover .fig-label {
+    color: var(--text-2);
+  }
+  .bento-accent:hover .fig-label {
+    color: #fff;
+  }
+
+  /* buttons rise a hair and give back when pressed */
+  .btn {
+    transition:
+      background var(--t-fast),
+      border-color var(--t-fast),
+      opacity var(--t-fast),
+      transform 200ms var(--ease);
+  }
+  .btn:hover {
+    transform: translateY(-1px);
+  }
+  .btn:active {
+    transform: translateY(0) scale(0.98);
+  }
+
+  /* the points under each section and the steps: the hovered one comes forward, its divider lights */
+  .feature-points > div,
+  .fig {
+    transition: border-color 260ms var(--ease);
+  }
+  .feature-points p,
+  .fig p {
+    transition: color 260ms var(--ease);
+  }
+  .feature-points > div:hover,
+  .fig:hover {
+    border-left-color: rgb(255 84 112 / 0.55);
+  }
+  .feature-points > div:hover p,
+  .fig:hover p {
+    color: var(--text-2);
+  }
+
+  /* how it works: the drawing lifts and its lines brighten */
+  .fig .iso {
+    transition: transform 400ms var(--ease);
+  }
+  .fig .iso path {
+    transition: stroke 300ms var(--ease);
+  }
+  .fig:hover .iso {
+    transform: translateY(-4px);
+  }
+  .fig:hover .iso g:not(.ghost):not(.hot) > path {
+    stroke: rgb(255 255 255 / 0.62);
+  }
+
+  /* open source: the check answers */
+  .oss-checks svg {
+    transition: transform 240ms var(--ease);
+  }
+  .oss-checks li:hover svg {
+    transform: scale(1.18);
+  }
+  .oss-checks span {
+    transition: color 240ms var(--ease);
+  }
+  .oss-checks li:hover span {
+    color: var(--text-2);
+  }
+
+  /* the small cards' pieces */
+  .rx-multi span {
+    transition:
+      background 200ms var(--ease),
+      color 200ms var(--ease),
+      transform 200ms var(--ease);
+  }
+  .rx-multi span:hover {
+    background: var(--surface-3);
+    color: var(--text-1);
+    transform: translateX(3px);
+  }
+  .rx-tile {
+    transition: background 200ms var(--ease);
+  }
+  .rx-tile:hover {
+    background: var(--surface-2);
+  }
+  .rx-ai p {
+    transition: transform 240ms var(--ease);
+  }
+  .bento-card:hover .rx-ai .q {
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:hover,
+  .btn:active,
+  .fig:hover .iso,
+  .oss-checks li:hover svg,
+  .rx-multi span:hover,
+  .bento-card:hover .rx-ai .q {
+    transform: none;
+  }
+}

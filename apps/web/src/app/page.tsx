@@ -7,6 +7,7 @@ import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
 import { PickBar, PickToggle } from '../components/multi-pick'
 import { OpenSource } from '../components/open-source'
 import { RecordersNet } from '../components/recorders-net'
+import { Spotlight } from '../components/spotlight'
 import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
@@ -54,6 +55,7 @@ export default async function Home() {
 
   return (
     <main>
+      <Spotlight />
       <div className="hero-stage">
         <HeroBackdrop cluster={backdrop} />
         <section className="wrap hero">
