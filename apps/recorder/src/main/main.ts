@@ -39,14 +39,15 @@ function gameDataDir(): string {
 }
 
 /**
- * The app's server (Supabase project shared by every guild): from the environment in development,
- * from resources/server.json in the installer. The anon key is public by design; access is
- * enforced by the server's policies, never by the client.
+ * The app's server (Supabase project shared by every guild): from the environment in development only,
+ * from resources/server.json in the installer (an installed app never takes its server, where the login
+ * and the recordings go, from a variable someone else set on the PC). The anon key is public by design;
+ * access is enforced by the server's policies, never by the client.
  */
 function serverConfig(): { url: string; anonKey: string } | null {
-  if (process.env.ANG_SUPABASE_URL && process.env.ANG_SUPABASE_ANON_KEY) {
-    return { url: process.env.ANG_SUPABASE_URL, anonKey: process.env.ANG_SUPABASE_ANON_KEY }
-  }
+  const url = !app.isPackaged ? process.env.ANG_SUPABASE_URL : undefined
+  const anonKey = !app.isPackaged ? process.env.ANG_SUPABASE_ANON_KEY : undefined
+  if (url && anonKey) return { url, anonKey }
   try {
     const file = JSON.parse(readFileSync(join(resources, 'server.json'), 'utf8'))
     return file.url && file.anonKey ? { url: file.url, anonKey: file.anonKey } : null
@@ -123,9 +124,13 @@ function compsDir(): string | null {
   return [join(resources, 'comps'), join(repoRoot, 'configs', 'comps')].find(existsSync) ?? null
 }
 
-/** Public site (reports of the fights sent). From the environment in development, from server.json in the installer. */
+/**
+ * Public site (reports of the fights sent). From the environment in development only, from
+ * server.json in the installer (the links an installed app opens never come from a variable).
+ */
 function siteUrl(): string {
-  if (process.env.ANG_SITE_URL) return process.env.ANG_SITE_URL
+  const dev = !app.isPackaged ? process.env.ANG_SITE_URL : undefined
+  if (dev) return dev
   try {
     const file = JSON.parse(readFileSync(join(resources, 'server.json'), 'utf8'))
     if (file.site) return String(file.site)
