@@ -177,6 +177,19 @@ export function evaluateAttack(
     froze.setUp.has(who) && groupLanded.some((x) => x.name === who) && !froze.wasted.has(who)
   const ofTheDrop = (froze: FreezeUse) =>
     froze.wasted.size > 0 || [...froze.setUp.keys()].some((who) => thawedBy(froze, who)) || froze.t - opened <= DROP_OWN_MS
+  // the drop's bulk (before their engage cut it), and whether `who`'s use landing at t (on a freeze's thaw) was part of
+  // it: landed by its end, mostly on enemies the rest of the drop hit (a freeze aside)
+  const dropBulkSpan = bulkSpan(burst.actions.filter(beforeCut))
+  const inBulk = (who: string, t: number) => {
+    const x = burst.actions.find(
+      (y) => y.player.name === who && y.effectT != null && y.effectT <= t + THAW_USE_SLACK_MS && t - y.effectT <= BULK_WINDOW_MS,
+    )
+    if (!x || !dropBulkSpan || (x.effectT as number) > dropBulkSpan.to + THAW_USE_SLACK_MS) return false
+    const own = [...(victims.get(x) ?? [])]
+    const isFreeze = (y: MajorAction) => FREEZES_ENEMIES.some((f) => inFamily(y.spell, f))
+    const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y) && !isFreeze(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
+    return own.filter((v) => hit.has(v)).length * 2 > own.length
+  }
   for (const fighter of present) {
     // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
     const p = armedAt(fighter, burst.start, comp, gd)
@@ -200,9 +213,15 @@ export function evaluateAttack(
       const atThaw = drop.filter((x) => x.t >= froze.thaw - THAW_SLACK_MS && x.t <= froze.end + BULK_WINDOW_MS).length
       const prepared = atThaw >= THAW_BULK_MIN && atThaw * 2 >= drop.length
       const thawed = [...froze.setUp].filter(([name]) => drop.some((x) => x.name === name) && !froze.wasted.has(name))
+      // a use at the thaw that landed by the end of the drop's bulk, mostly on the drop's enemies, is the drop's own:
+      // on time (with the bulk, and on the thaw), never a pick apart (2026-12-10: a Meteor on 4 of the Cataclysm's
+      // targets inside the bulk read "Pick à parte")
+      const ofBulk = prepared ? [] : thawed.filter(([name, t]) => inBulk(name, t))
+      const picks = thawed.filter((x) => !ofBulk.includes(x))
       const away = froze.t - opened
       const when = `${fmtMs(Math.abs(away))} ${away < 0 ? 'antes' : 'depois'} do drop abrir`
-      for (const [name, t] of thawed)
+      for (const [name, t] of ofBulk) setUp.set(name, { t, status: 'ok', issue: `caiu no fim do ${label} de ${p.name}, no grosso do drop` })
+      for (const [name, t] of picks)
         setUp.set(name, {
           t,
           status: prepared ? 'ok' : 'pick',
@@ -218,9 +237,11 @@ export function evaluateAttack(
           ]
         : !thawed.length
           ? ['froze', `${label} em ${enemies}, ${when}: ninguém do grupo caiu neles no degelo`]
-          : prepared
-            ? ['ok', `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`]
-            : ['pick', `${label} em ${enemies}, ${when}: pick à parte, fora do drop`]
+          : !picks.length
+            ? ['froze', `${label} em ${enemies}, ${when}: o grosso do drop caiu neles no degelo`]
+            : prepared
+              ? ['ok', `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`]
+              : ['pick', `${label} em ${enemies}, ${when}: pick à parte, fora do drop`]
       results.push({
         ...emptyResult(p, { ...FREEZE_ROLE, label }, status, issue, null),
         // its cast (the defense knows it by it) and when it landed

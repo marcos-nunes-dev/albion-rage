@@ -592,6 +592,36 @@ describe("the Great Arcane's Time Freeze", () => {
     expect(a.graded).toBe(1)
   })
 
+  // 2026-12-10: a Meteor at the thaw on 4 of the Cataclysm's targets, inside the drop's bulk, read "Pick à parte"
+  it("a use at the thaw inside the drop's bulk, on the drop's enemies, is the drop's: on time, never a pick", () => {
+    // the pierce hit Foe1 as the drop opened, then Foe1 was frozen; the bulk fell on Foe2, the Meteor on both at the thaw
+    const thaw = DROP + 600 + 2500
+    const foe2 = player('Foe2', false, null)
+    const [b1, b2, b3] = ['Player44', 'Player45', 'Player46'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B')) as [
+      Player,
+      Player,
+      Player,
+    ]
+    const meteor = player('Player47', true, 'burst', [-1, -1, 3], 'B')
+    const bulk = [b1, b2, b3].map((b, i) => action(b, thaw - 1200 + i * 200, thaw - 700 + i * 200, 'FIRE_METEOR'))
+    const w = world([tank, pierce, freezer, b1, b2, b3, meteor, foe2], {
+      casts: [
+        hitCast(pierce, enemy, DROP + 500, 2),
+        { ...hitCast(freezer, enemy, DROP + 600, 20), targetObject: 7 } as Cast,
+        ...bulk.map((x) => hitCast(x.player, foe2, x.effectT as number, 3)),
+        onFrozen(meteor, thaw + 100, 3),
+        hitCast(meteor, foe2, thaw + 100, 3),
+      ],
+    })
+    const a = judge(w, [...opening(), ...bulk, action(meteor, thaw - 900, thaw + 100, 'FIRE_METEOR')])
+    expect(statusOf(a, 'Player47')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player47')?.issues[0]).toBe('caiu no fim do TIME_FREEZE de Player13, no grosso do drop')
+    expect(statusOf(a, 'Player13')).toBe('froze')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.issues[0]).toBe(
+      'TIME_FREEZE em 1 inimigo, 300ms depois do drop abrir: o grosso do drop caiu neles no degelo',
+    )
+  })
+
   // 2026-12-10: the whole drop landed while 5 were frozen, on others; one hit of another guild at the thaw read
   // "preparou o drop"
   it("another guild's hit at the thaw prepares nothing of our drop", () => {
