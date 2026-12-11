@@ -43,6 +43,28 @@ describe('a brawl', () => {
   })
 })
 
+describe('a burst of ours that was no drop (attack.burst)', () => {
+  it('the AI document says so and judges nobody in it, as the page does', () => {
+    const report = readSide(scaledSegments({ perSide: 20, style: 'count' }), [SCALED.ours])
+    const b = fightOf(report)
+    const phase = b.engagements.flatMap((e) => e.phases).find((p) => p.attack && !p.attack.otherGroup)
+    const a = phase?.attack
+    expect(a).toBeDefined()
+    if (!a) return
+    // as judgeDrops strips one: no rows, nothing graded
+    Object.assign(a, { burst: true, results: [], players: [], good: 0, graded: 0, excused: 0 })
+    const md = renderReportMarkdown(report)
+    expect(md).toContain('- Rajada sem drop: não caiu junto nem teve call.')
+    expect(md).not.toContain('acerto 0 de 0')
+    expect(md).toContain('Não usou (posição não vista)')
+    expect(md).toContain('"encadeou o CC"')
+    const en = renderReportMarkdown(report, { lang: 'en' })
+    expect(en).toContain('- Burst with no drop: it did not land together and had no call.')
+    expect(en).toContain('Did not use (position unseen)')
+    expect(en).toContain('"chained the CC"')
+  })
+})
+
 describe('a big fight (25+ damage dealers of ours)', () => {
   // dozens of brawlers on their own cooldowns put 8+ of ours in every burst and tight groups of 6-12 by
   // chance: the count is read from each weapon's E landing together beyond the spot's rhythm
