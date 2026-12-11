@@ -66,10 +66,10 @@ export function evaluateAttack(
   // shows them): hitting them once it was on is peeling it. A drop target that also dived is still the drop's
   // (2026-12-10: a slam 8,1 s in on 5 targets of the drop)
   const peeled = new Map<MajorAction, string[]>()
+  // a use's own hits: up to the player's next use (two slams 3 s apart are two uses)
+  const next = (x: MajorAction) =>
+    Math.min(x.castT + SEQUENCE_HIT_MS, ...whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT))
   if (cut != null) {
-    // a late use's own hits: up to the player's next use (two slams 3 s apart are two uses)
-    const next = (x: MajorAction) =>
-      Math.min(x.castT + SEQUENCE_HIT_MS, ...whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT))
     const targets = new Set(whole.actions.filter(beforeCut).flatMap((x) => [...victimsOf(x, world).victims]))
     const divers = new Set(theirNext?.actions.map((x) => x.player.name).filter((n) => !targets.has(n)))
     for (const x of whole.actions) {
@@ -344,6 +344,21 @@ export function evaluateAttack(
   // the players themselves (armedAt gave a copy to whoever swapped weapons): everything later compares them
   for (const r of results) r.player = world.players.get(r.player.name) ?? r.player
 
+  // a late CC that caught another pack, no late part of this drop: its area landed away from the drop's point and most
+  // of its enemies were none the rest of the drop hit (before their engage cut it) (2026-12-10: a slam 7,9 s in, 18 m
+  // off the point, on 4 enemies of whom 1 was the drop's). Near the point, or on the drop's enemies: late.
+  const sequence = dropSequence(burst, world, gd)
+  const point = dropPoint(sequence, cut)
+  const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
+  const elsewhere = (r: AttackResult): string[] | null => {
+    const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
+    const at = sequence.find((y) => y.player === x?.player && y.castT === x?.castT)?.at
+    const own = x ? [...(victims.get(x) ?? [])] : []
+    if (!x || !own.length || !at || !point || distance(at, point) <= comp.spatial.outlierMeters) return null
+    const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
+    const away = own.filter((v) => !hit.has(v))
+    return away.length * 2 > own.length ? away : null
+  }
   gradeTiming(
     results,
     anchor,
@@ -351,10 +366,10 @@ export function evaluateAttack(
     bulk || ahead ? BULK_LABEL : anchorMissing ? 'primeira skill do drop' : null,
     (r) => ccHoldOf(r, world, gd),
     setUp,
+    elsewhere,
   )
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, { ...burst, end: Math.max(burst.end, ...burst.actions.map(landedBy)) }, world)
-  const sequence = dropSequence(burst, world, gd)
   // the drop's center from the drop itself: a late CC landing on their engage does not move it
   const spatial = addSpatial(results, burst, world, gd, comp, sequence, cut)
   hitsOutOfView(results, sequence, world)
@@ -791,6 +806,8 @@ export function gradeTiming(
   hold: (r: AttackResult) => CcHold | null = () => null,
   /** Players whose skill landed as a freeze thawed (freeze.ts): the set-up's or a pick's, with what to say. */
   setUp: ReadonlyMap<string, ThawUse> = new Map(),
+  /** A CC's enemies outside the drop, when the drop had hit no more than half of them (another pack); else null. */
+  elsewhere: (r: AttackResult) => string[] | null = () => null,
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -819,8 +836,16 @@ export function gradeTiming(
       // landed while an earlier CC still held them: chained, not out of sync. Two displacements (pull,
       // knockback) must land together: the second moves a clump the first already moved.
       const chained = holding.find((h) => t <= h.until && !(h.displace && own?.displace))
+      const away = chained ? null : elsewhere(r)
       if (chained) r.issues.push(`encadeou o CC: caiu enquanto o de ${chained.r.player.name} ainda segurava`)
-      else {
+      else if (away) {
+        // seconds late on another pack: shown apart, out of the drop's grade
+        r.status = 'otherPack'
+        const n = away.length
+        r.issues.push(
+          `caiu ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro CC'}, em ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${away.join(', ')})`,
+        )
+      } else {
         r.status = 'late'
         // the anchor role's own name: the players out of sync with the first of them
         const label = a.roles.find((x) => x.id === a.anchorRole)?.label ?? a.anchorRole
@@ -950,6 +975,15 @@ function addDamage(results: AttackResult[], burst: Burst, world: World): void {
   }
 }
 
+/**
+ * The drop's point: where our skills' areas concentrate (the geometric median of each area's middle, players outside
+ * the comp too: one far-off skill does not drag it), from what landed before `until` (their engage opening).
+ */
+function dropPoint(sequence: DropUse[], until: number | null): Vec2 | null {
+  const areas = sequence.flatMap((x) => (x.at && (until == null || (x.effectT ?? x.castT) < until) ? [x.at] : []))
+  return areas.length ? geometricMedian(areas) : null
+}
+
 function addSpatial(
   results: AttackResult[],
   burst: Burst,
@@ -963,8 +997,7 @@ function addSpatial(
   // The drop's center: where our skills' areas concentrate (the geometric median of each area's
   // middle, players outside the comp too: one far-off skill does not drag it). Not a "should": a fact.
   // Only what landed before `until` (their engage opening).
-  const areas = sequence.flatMap((x) => (x.at && (until == null || (x.effectT ?? x.castT) < until) ? [x.at] : []))
-  const reference = areas.length ? geometricMedian(areas) : null
+  const reference = dropPoint(sequence, until)
   const areaOf = new Map<string, Vec2>()
   for (const x of sequence) if (x.at && !areaOf.has(x.player.name)) areaOf.set(x.player.name, x.at)
 
@@ -1005,6 +1038,8 @@ function addSpatial(
   // Far from the point but hitting the same pack is not a miss (the pack moved, or the aim point is the edge).
   for (const r of results) {
     if (r.outlier && r.targetOverlap != null && r.targetOverlap >= SAME_PACK) r.outlier = false
+    // a CC on another pack is apart from the drop: being away from its point is what it says, no aim note
+    if (r.status === 'otherPack') r.outlier = false
     if (r.outlier) r.issues.push(`mirou a ${(r.distanceToReference as number).toFixed(1)} m do ponto do drop`)
   }
 

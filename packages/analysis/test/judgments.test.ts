@@ -884,6 +884,41 @@ describe('chained CC', () => {
   })
 })
 
+describe('a late CC on another pack', () => {
+  // 2026-12-10: a slam 7,9 s in, 18 m off the point, on 4 enemies of whom 1 was the drop's read "fora de sincronia
+  // 7,53 s"; another 8,8 s in on 1 enemy nobody else hit read "atrasado 8,52 s"
+  it('apart from the drop when it landed away from its point on enemies the drop never hit; else late', () => {
+    const [foe2, foe3] = ['Foe2', 'Foe3'].map((n) => player(n, false, null)) as [Player, Player]
+    const [other, late] = ['Player34', 'Player35'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [Player, Player]
+    const w = world([tank, pierce, other, late, foe2, foe3], {
+      casts: [
+        hitCast(tank, enemy, DROP + 300, 1),
+        hitCast(pierce, enemy, DROP + 500, 2),
+        hitCast(other, foe2, DROP + 5300, 1),
+        hitCast(other, foe3, DROP + 5300, 1),
+        hitCast(other, enemy, DROP + 5300, 1),
+        hitCast(late, enemy, DROP + 5600, 1),
+      ],
+    })
+    const drop = [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]),
+      action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [1, 0]),
+      action(late, DROP + 5300, DROP + 5600, 'GROUNDBREAKER2', [2, 0]),
+    ]
+    const a = judge(w, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [18, 0])])
+    expect(statusOf(a, 'Player34')).toBe('otherPack')
+    expect(a.results.find((r) => r.player.name === 'Player34')?.issues).toEqual([
+      'caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3)',
+    ])
+    expect(statusOf(a, 'Player35')).toBe('late')
+    // graded: the pierce and the late one (the one on another pack is out of it)
+    expect(a.graded).toBe(2)
+    // the same CC near the drop's point: a late part of the drop, whoever it hit
+    const near = judge(w, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [3, 0])])
+    expect(statusOf(near, 'Player34')).toBe('late')
+  })
+})
+
 describe('a miss only where a recorder could see it', () => {
   it('aimed far from every recorder: the hit was not seen, not "used it and missed"', () => {
     const rec = { ...player('Rec2', true, null), recorder: 0 }

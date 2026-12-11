@@ -229,6 +229,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
   [
+    /^caiu ([\d.]+m?s) depois do (primeiro CC|grosso do drop), em (\d+) inimigos? fora do drop \((.+)\)$/,
+    (m) =>
+      `landed ${m[1]} after ${m[2] === 'primeiro CC' ? 'the first CC' : 'the bulk of the drop'}, on ${n(m[3] as string, 'enemy', 'enemies')} outside the drop (${m[4]})`,
+  ],
+  [
     /^usou (.+) ([\d.]+m?s) depois do engage deles abrir, em (\d+) (?:inimigo que entrou|inimigos que entraram) \((.+)\)$/,
     (m, tr) =>
       `used ${tr(m[1] as string)} ${m[2]} after their engage opened, on ${n(m[3] as string, 'enemy who came in', 'enemies who came in')} (${m[4]})`,
