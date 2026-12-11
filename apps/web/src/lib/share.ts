@@ -7,7 +7,7 @@ import { guildLabel, type Lang, t, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { zoneLabel } from '../components/visual'
-import { type BattleRow, fmtDate, fmtDuration, fmtNumber, fmtTime } from './battles'
+import { type BattleRow, fmtDate, fmtDay, fmtDuration, fmtNumber, fmtTime } from './battles'
 import { getLang } from './i18n'
 import { AREAS, type Area, type AreaSlug, areaPath, battlePath, versusOf } from './links'
 import { multiPath, multiTotals } from './multi'
@@ -114,7 +114,7 @@ export function multiPreview(battles: BattleRow[], side: string | null, lang: La
   const m = multiTotals(battles, side)
   const names = m.main.slice(0, 4).map((g) => guildLabel(g.name, lang))
   const title = m.side
-    ? t('{n} lutas juntas, do lado de {guild}', { n: m.count, guild: m.side })
+    ? t('{n} lutas juntas, do lado de {guild}', { n: m.count, guild: guildLabel(m.side, lang) })
     : `${t('{n} lutas juntas', { n: m.count })}${names.length ? `: ${names.slice(0, 3).join(', ')}` : ''}`
   const description = `${names.length ? `${names.join(', ')}. ` : ''}${multiFacts(m, lang).join(' · ')}.`
   const image = new URL(`${origin}${multiPath(ids, '/imagem', side)}`)
@@ -130,10 +130,9 @@ export function multiPreview(battles: BattleRow[], side: string | null, lang: La
  */
 export function multiFacts(m: ReturnType<typeof multiTotals>, lang: Lang): string[] {
   const t = translator(lang)
-  const day = (iso: string) => fmtDate(iso, lang).split(', ')[0]
   const when =
     m.first && m.last && m.last !== m.first
-      ? `${fmtDate(m.first, lang)} → ${day(m.first) === day(m.last) ? fmtTime(m.last, lang) : fmtDate(m.last, lang)}`
+      ? `${fmtDate(m.first, lang)} → ${fmtDay(m.first, lang) === fmtDay(m.last, lang) ? fmtTime(m.last, lang) : fmtDate(m.last, lang)}`
       : m.first
         ? fmtDate(m.first, lang)
         : null
@@ -161,6 +160,7 @@ export async function multiMetadata(battles: BattleRow[], side: string | null): 
   const [origin, lang] = await Promise.all([siteOrigin(), getLang()])
   const t = translator(lang)
   const [only] = battles
+  // one battle: its own preview (its default side's: a several-battles side is a guild, a battle's a side)
   if (battles.length === 1 && only) return { ...(await battleMetadata(only, { tab: null, player: null })), robots: { index: false } }
   const preview = multiPreview(battles, side, lang, origin)
   return preview
@@ -174,7 +174,7 @@ export async function multiMetadata(battles: BattleRow[], side: string | null): 
  */
 export const isPreviewBot = (userAgent: string | null) =>
   !!userAgent &&
-  /discordbot|twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|slackbot|linkedinbot|skypeuripreview|redditbot|embedly|pinterest|vkshare|iframely/i.test(
+  /discordbot|twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|slackbot|linkedinbot|skypeuripreview|redditbot|embedly|pinterestbot|vkshare|iframely/i.test(
     userAgent,
   )
 

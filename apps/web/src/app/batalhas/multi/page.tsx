@@ -57,41 +57,40 @@ export default async function Multi({ searchParams }: { searchParams: Search }) 
     '/relatorio',
     prefer,
   )
+  // the fights' numbers (multiTotals: their link's preview and picture show the same)
+  const m = multiTotals(battles.map((b) => b.row))
   const first = battles[0]?.row
-  const last = battles.at(-1)?.row
-  // the fights' deaths and fighting spans added (multiTotals: their link's preview shows the same)
-  const { kills, seconds } = multiTotals(battles.map((b) => b.row))
   const ready = battles.some((b) => b.ready)
   return (
     <main className="wrap page">
       <nav className="crumbs" aria-label={t('Caminho')}>
         <Link href="/batalhas">{t('Batalhas')}</Link>
         <span>/</span>
-        <span>{t('Relatório de {n} lutas', { n: battles.length })}</span>
+        <span>{t('Relatório de {n} lutas', { n: m.count })}</span>
       </nav>
       <section className="window opening">
         <ZoneMap cluster={first?.cluster ?? null} size={132} />
         <div className="opening-info">
           <p className="muted small">
-            {first ? fmtDate(first.startAt, lang) : ''}
-            {last && first && last.id !== first.id ? ` → ${fmtDate(last.startAt, lang)}` : ''}
+            {m.first ? fmtDate(m.first, lang) : ''}
+            {m.last && m.last !== m.first ? ` → ${fmtDate(m.last, lang)}` : ''}
           </p>
-          <h1 className="versus">{t('{n} lutas juntas', { n: battles.length })}</h1>
+          <h1 className="versus">{t('{n} lutas juntas', { n: m.count })}</h1>
           <dl className="opening-stats">
             <div>
               <dt>{t('Lutas')}</dt>
-              <dd>{battles.length}</dd>
+              <dd>{m.count}</dd>
             </div>
             <div>
               <dt>
                 {t('Mortes na luta')}
                 <Tip text={t(STAT_TIPS.deaths)} />
               </dt>
-              <dd className="hot">{fmtNumber(kills, lang)}</dd>
+              <dd className="hot">{fmtNumber(m.kills, lang)}</dd>
             </div>
             <div>
               <dt>{t('Duração')}</dt>
-              <dd>{fmtDuration(seconds)}</dd>
+              <dd>{fmtDuration(m.seconds)}</dd>
             </div>
           </dl>
         </div>

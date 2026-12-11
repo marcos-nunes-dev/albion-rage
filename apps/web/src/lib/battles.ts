@@ -222,6 +222,10 @@ export const fmtDate = (iso: string, lang: Lang = 'pt') =>
     timeZone: TIME_ZONE[lang],
   }) + (lang === 'en' ? ' UTC' : '')
 
+/** The day of fmtDate ("28/11"), to tell whether two moments fall on the same one. */
+export const fmtDay = (iso: string, lang: Lang = 'pt') =>
+  new Date(iso).toLocaleDateString(LOCALE[lang], { day: '2-digit', month: '2-digit', timeZone: TIME_ZONE[lang] })
+
 /** "12m03s", as the report writes it (@ang/i18n/web duration). */
 export const fmtDuration = duration
 

@@ -7,7 +7,7 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers() }))
 // the map's name (a component file: JSX the test runner does not read)
 vi.mock('../src/components/visual', () => ({ zoneLabel: (cluster: string | null) => `Mapa ${cluster}` }))
 
-const g = (name: string, players: number, kills: number, deaths: number) => ({ name, players, kills, deaths, alliance: null })
+const g = (name: string, players: number, kills: number, deaths: number, alliance = '') => ({ name, players, kills, deaths, alliance })
 const row = (id: string, startAt: string, cluster: string, guilds: ReturnType<typeof g>[], kills = 10, durationSeconds = 120): BattleRow =>
   ({
     id,
@@ -19,14 +19,15 @@ const row = (id: string, startAt: string, cluster: string, guilds: ReturnType<ty
     summary: { guilds, players: guilds.reduce((n, x) => n + x.players, 0), kills, durationSeconds, phases: 0 },
   }) as unknown as BattleRow
 
+// OURS and FRIENDS share an alliance; THEM is the zerg against them; GANK only passed by
 const night = [
-  row('b2', '2026-12-09T23:10:00Z', '1234', [g('OURS', 30, 8, 2), g('THEM', 28, 2, 8)], 10, 200),
-  row('b1', '2026-12-09T22:10:00Z', '1234', [g('OURS', 32, 5, 3), g('THEM', 30, 3, 5), g('GANK', 3, 1, 0)], 9, 100),
-  row('b3', '2026-12-09T23:40:00Z', '5678', [g('OURS', 25, 1, 6), g('THIRD', 20, 6, 1)], 7, 60),
+  row('b2', '2026-12-09T23:10:00Z', '1234', [g('OURS', 30, 8, 2, 'AL'), g('THEM', 28, 2, 8, 'EN')], 10, 200),
+  row('b1', '2026-12-09T22:10:00Z', '1234', [g('OURS', 32, 5, 3, 'AL'), g('THEM', 30, 3, 5, 'EN'), g('GANK', 3, 1, 0)], 9, 100),
+  row('b3', '2026-12-09T23:40:00Z', '5678', [g('OURS', 25, 1, 6, 'AL'), g('FRIENDS', 20, 6, 1, 'AL'), g('GANK', 4, 0, 1)], 7, 60),
 ]
 
 describe('several battles: their numbers (one source for the page, the preview and the picture)', () => {
-  it('adds deaths and fighting spans, never players, from the oldest fight', () => {
+  it('adds deaths, kills and fighting spans; players only as the biggest group in one fight', () => {
     const m = multiTotals(night)
     expect(m.count).toBe(3)
     expect(m.kills).toBe(26)
@@ -35,26 +36,34 @@ describe('several battles: their numbers (one source for the page, the preview a
     expect(m.last).toBe('2026-12-09T23:40:00Z')
     expect(m.clusters).toEqual(['1234', '5678'])
     expect(m).not.toHaveProperty('players')
-    const ours = m.guilds.find((x) => x.name === 'OURS')
-    expect(ours).toEqual({ name: 'OURS', fights: 3, kills: 14, deaths: 11 })
+    expect(m.guilds.find((x) => x.name === 'OURS')).toEqual({ name: 'OURS', fights: 3, kills: 14, deaths: 11, maxPlayers: 32, ours: false })
   })
 
-  it('guilds by the fights they were in; one that only passed by is counted, not shown', () => {
+  it('by their weight in the fights, not by how many they passed by; a gank is counted, not shown', () => {
     const m = multiTotals(night)
-    expect(m.guilds.map((x) => x.name)).toEqual(['OURS', 'THEM', 'THIRD', 'GANK'])
-    // THIRD: one fight but 7 kills + deaths; GANK: one fight, one kill
-    expect(m.main.map((x) => x.name)).toEqual(['OURS', 'THEM', 'THIRD'])
+    expect(m.guilds.map((x) => x.name)).toEqual(['OURS', 'THEM', 'FRIENDS', 'GANK'])
+    // GANK: two fights, but 2 kills + deaths in them
+    expect(m.main.map((x) => x.name)).toEqual(['OURS', 'THEM', 'FRIENDS'])
   })
 
-  it('the side asked for comes first, named as the battles spell it', () => {
-    const m = multiTotals(night, 'them')
-    expect(m.side).toBe('THEM')
-    expect(m.guilds[0]?.name).toBe('THEM')
+  it('the guild asked for and its alliance are ours, first', () => {
+    const them = multiTotals(night, 'them')
+    expect(them.side).toBe('THEM')
+    expect(them.guilds.filter((x) => x.ours).map((x) => x.name)).toEqual(['THEM'])
+    expect(multiTotals(night, 'ours').guilds.map((x) => [x.name, x.ours])).toEqual([
+      ['OURS', true],
+      ['FRIENDS', true],
+      ['THEM', false],
+      ['GANK', false],
+    ])
   })
 
-  it('never names what the address typed: an unknown side is no side', () => {
+  it('never names what the address typed, nor a side the report would name otherwise', () => {
     expect(multiSideName(night, 'usa-cheat-ban')).toBeNull()
     expect(multiTotals(night, 'usa-cheat-ban').side).toBeNull()
+    // a side's own key (not a guild): the report reads its guild from its players, a battle's line cannot
+    const sided = [{ ...night[0], sides: [{ key: 'al-side', label: 'OURS + FRIENDS' }] } as BattleRow]
+    expect(multiSideName(sided, 'al-side')).toBeNull()
   })
 })
 
@@ -63,7 +72,7 @@ describe("several battles' link preview", async () => {
 
   it('title, line, address and a picture that changes with the battles', () => {
     const p = multiPreview(night, null, 'pt', 'https://albionrage.com')
-    expect(p?.title).toBe('3 lutas juntas: OURS, THEM, THIRD')
+    expect(p?.title).toBe('3 lutas juntas: OURS, THEM, FRIENDS')
     expect(p?.description).toContain('26 mortes nas lutas')
     expect(p?.description).toContain('6m00s de luta')
     expect(p?.description).not.toMatch(/jogadores/)
@@ -93,17 +102,12 @@ describe("several battles' link preview", async () => {
 
   it("a crawler's page escapes the guilds' names", () => {
     const evil = [row('c1', '2026-12-09T22:10:00Z', '1234', [g('"><script>alert(1)</script>', 5, 9, 9), g('B', 5, 1, 1)])]
-    const html = previewHtml(
-      multiPreview([...evil, ...night], null, 'pt', 'https://albionrage.com') ?? {
-        title: '',
-        description: '',
-        url: '',
-        image: null,
-        lang: 'pt',
-      },
-    )
+    const preview = multiPreview([...evil, ...night], null, 'pt', 'https://albionrage.com')
+    expect(preview).not.toBeNull()
+    const html = previewHtml(preview as NonNullable<typeof preview>)
     expect(html).not.toContain('<script>alert')
     expect(html).toContain('&quot;&gt;&lt;script&gt;')
+    expect(html).toContain('<meta name="robots" content="noindex">')
     expect(html).toMatch(/<meta property="og:image" content="https:\/\/albionrage\.com\/batalhas\/multi\/imagem\?/)
   })
 
@@ -112,6 +116,8 @@ describe("several battles' link preview", async () => {
     expect(isPreviewBot('WhatsApp/2.23.20.0')).toBe(true)
     expect(isPreviewBot('TelegramBot (like TwitterBot)')).toBe(true)
     expect(isPreviewBot('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36')).toBe(false)
+    // the Pinterest app's own browser is a reader
+    expect(isPreviewBot('Mozilla/5.0 (iPhone) Mobile/15E148 [Pinterest/iOS]')).toBe(false)
     expect(isPreviewBot(null)).toBe(false)
   })
 })

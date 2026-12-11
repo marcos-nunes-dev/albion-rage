@@ -40,28 +40,34 @@ export async function GET(request: Request) {
   )
   const shown = m.main.slice(0, ROWS)
   const more = m.guilds.length - shown.length
-  const title = shown
-    .slice(0, 3)
-    .map((g) => guildLabel(g.name, lang))
-    .join(' · ')
+  const label = (name: string) => guildLabel(name, lang)
+  // a side asked for: ours against the guild that weighed most against it; else the guilds that weighed most
+  const them = shown.find((g) => !g.ours)
+  const title = m.side
+    ? `${label(m.side)}${them ? ` × ${label(them.name)}` : ''}`
+    : shown
+        .slice(0, 3)
+        .map((g) => label(g.name))
+        .join(' · ')
   const picture = new ImageResponse(
     <OgFrame
       label={t('{n} lutas juntas', { n: m.count })}
       corner={
         m.side ? (
-          <span style={{ display: 'flex', fontSize: 20, color: C.text2 }}>{t('Visão de {side}', { side: clip(m.side, 24) })}</span>
+          <span style={{ display: 'flex', fontSize: 20, color: C.text2 }}>{t('Visão de {side}', { side: clip(label(m.side), 24) })}</span>
         ) : null
       }
       title={title || t('{n} lutas juntas', { n: m.count })}
       facts={multiFacts(m, lang)}
     >
       <Table
-        head={[t('Guilda'), t('Lutas'), t('Abates'), t('Mortes')]}
+        head={[t('Guilda'), t('Maior grupo'), t('Lutas'), t('Abates'), t('Mortes')]}
         rows={shown.map((g) => ({
           key: g.name,
-          // "3/5": a guild in fewer fights is not read as one that held all of them
-          cells: [clip(guildLabel(g.name, lang), 30), `${g.fights}/${m.count}`, g.kills, g.deaths],
-          colors: [g.name === m.side ? C.gold : undefined, C.blue, C.good, C.bad],
+          // its biggest group in one fight (players never add up across fights); "3/5": a guild in fewer
+          // fights is not read as one that held all of them; ours (the side asked for, its alliance) in gold
+          cells: [clip(label(g.name), 24), g.maxPlayers, `${g.fights}/${m.count}`, g.kills, g.deaths],
+          colors: [g.ours ? C.gold : undefined, C.text2, C.blue, C.good, C.bad],
         }))}
         foot={more > 0 ? t('+{n} guildas', { n: more }) : null}
       />

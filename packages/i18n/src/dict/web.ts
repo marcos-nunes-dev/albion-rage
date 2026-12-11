@@ -115,6 +115,7 @@ export const WEB: Record<string, string> = {
   '{n} mortes nas lutas': '{n} deaths in the fights',
   '{time} de luta': '{time} of fighting',
   '+{n} mapas': '+{n} maps',
+  'Maior grupo': 'Max group',
   '{n} lutas juntas, do lado de {guild}': "{n} fights together, from {guild}'s side",
   'O servidor ainda está juntando as gravações destas lutas. Esta tela se atualiza sozinha.':
     "The server is still putting these fights' recordings together. This screen refreshes on its own.",

@@ -37,7 +37,16 @@ export async function GET(request: Request) {
       lang,
       await siteOrigin(),
     )
-    if (preview) return new Response(previewHtml(preview), { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    if (preview)
+      return new Response(previewHtml(preview), {
+        // the same address answers readers with the report: never kept for anyone else
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'private, no-store',
+          Vary: 'User-Agent',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      })
   }
   // the fights as a document for an AI (the "Perguntar à IA" menu), at the site's public address
   const ai = `${await siteOrigin()}${multiPath(ids, '/ia', prefer)}${lang === 'en' ? '&lang=en' : ''}`
