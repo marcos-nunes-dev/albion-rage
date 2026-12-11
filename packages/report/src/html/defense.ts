@@ -78,75 +78,119 @@ const ENEMY_MAP_LAYERS: Layer[] = [
 /** Defense statuses that expected a reaction (the others: cooldown, out of reach, down, unseen, no danger). */
 const EXPECTED = new Set(['ok', 'late', 'early', 'notUsed'])
 
-/** The top of a defense: who came, what it cost, and how many of each defensive role reacted. */
+/** The top of a defense: who came, what it cost, how many of them landed damage. */
 function defenseSummary(c: Ctx, d: DefenseReport): string {
   const { L, num } = c
   const guilds = [...new Set(d.enemies.map((e) => e.guild).filter(Boolean))]
   const dead = d.survival.filter((x) => x.died).length
-  const roles = d.groups
-    .map((g) => {
-      // only who was expected to react counts: on cooldown, out of reach, down, unseen or no danger is not a miss
-      const mine = d.players.filter((p) => p.role === g.role)
-      const used = mine.filter((p) => p.offsetMs != null).length
-      const of = mine.filter((p) => p.offsetMs != null || EXPECTED.has(p.status)).length
-      const calm = mine.some((p) => p.status === 'calm')
-      return { label: g.label, used, of, calm, any: mine.length }
-    })
-    .filter((r) => r.any > 0)
-    .map((r) => {
-      if (!r.of)
-        return `<li><span class="ps-dot tone-neutral"></span>${esc(r.label)}<b class="dim">${r.calm ? L('não precisou') : L('ninguém em condição')}</b></li>`
-      const tone = r.used === r.of ? 'good' : r.used ? 'warn' : 'bad'
-      return `<li><span class="ps-dot tone-${tone}"></span>${esc(r.label)}<b>${L('{a} de {b}', { a: r.used, b: r.of })}</b></li>`
-    })
-    .join('')
+  const a = d.enemyAttack
   return `<div class="phase-summary">
     ${fact(L('Quem atacou'), guilds.length ? guilds.map(esc).join('<br>') : '?')}
     ${fact(L('Dano recebido'), num(d.damageTaken), '', false, L('Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".'))}
     ${fact(L('Aliados atingidos'), String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(c, dead, 'morto', 'mortos')}</span>` : L('ninguém morreu'), false, L('Aliados diferentes acertados pelas skills do engage.'))}
-    ${roles ? fact(L('Reagiram (função defensiva)'), `<ul class="ps-roles">${roles}</ul>`, '', true, L('Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.')) : ''}
+    ${a?.sequence.length ? fact(L('Inimigos com dano'), String(a.byEnemy.length), count(c, a.sequence.length, 'skill no engage', 'skills no engage'), false, L('Inimigos cujo dano em aliados chegou aos gravadores, e quantas skills inimigas caíram no engage (ataques básicos de fora).')) : ''}
   </div>`
 }
 
+type ReactionRow = { name: string; spell: string | null; offsetMs: number | null; tone: string; label: string; why: string }
+
+/** One player in a reaction card: who and with what, when, the verdict; why, small, under it. */
+function reactionRow(c: Ctx, r: ReactionRow): string {
+  const { signed, spellName } = c
+  return `<li class="rc-row"${rowAttrs(r.name)}><div class="rc-line"><span class="rc-who"><b>${esc(r.name)}</b>${r.spell ? `<span class="rc-spell">${esc(spellName(r.spell))}</span>` : ''}</span><span class="rc-time mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</span><span class="badge tone-${r.tone}">${r.label}</span></div>${r.why ? `<div class="rc-why">${r.why}</div>` : ''}</li>`
+}
+
+/** A card per defensive role: how many of those expected reacted in time, then each of them. */
+function reactionCard(c: Ctx, title: string, color: string | null, score: string, tone: string, rows: string): string {
+  return `<section class="rc-card"><header class="rc-head">${color ? `<span class="swatch" style="--c:${esc(safeColor(color))}"></span>` : ''}<span class="rc-title">${esc(title)}</span><span class="rc-score tone-${tone}">${score}</span></header><ul class="rc-list">${rows}</ul></section>`
+}
+
+/** Our reaction to the engage, role by role (the defensive roles, then who stopped the engage). */
+function reactions(c: Ctx, d: DefenseReport): string {
+  const { L } = c
+  // the roles in the comp's order; a role missing from it still gets its card
+  const order = [...d.groups.map((g) => g.role), ...d.players.map((p) => p.role)]
+  const roles = [...new Set(order)].filter((role) => d.players.some((p) => p.role === role))
+  const cards = roles.map((role) => {
+    const mine = d.players.filter((p) => p.role === role)
+    const label = d.groups.find((g) => g.role === role)?.label ?? mine[0]?.roleLabel ?? role
+    // only who was expected to react counts: on cooldown, out of reach, down, unseen or no danger is not a miss
+    const used = mine.filter((p) => p.offsetMs != null).length
+    const of = mine.filter((p) => p.offsetMs != null || EXPECTED.has(p.status)).length
+    const calm = mine.some((p) => p.status === 'calm')
+    const score = of ? L('{a} de {b}', { a: used, b: of }) : calm ? L('não precisou') : L('ninguém em condição')
+    const tone = !of ? 'neutral' : used === of ? 'good' : used ? 'warn' : 'bad'
+    const rows = bySeverity(mine, defenseSeverity)
+      .map((r) => {
+        const s = defenseStatusOf(r.status)
+        return reactionRow(c, {
+          name: r.name,
+          spell: r.spell,
+          offsetMs: r.offsetMs,
+          tone: s.tone,
+          label: L(s.label),
+          why: r.issues.map(esc).join(' · '),
+        })
+      })
+      .join('')
+    return reactionCard(c, label, mine[0]?.color ?? null, score, tone, rows)
+  })
+  // the front line against the engage: who put CC on the enemies opening it, and who could have (a CC
+  // skill ready, an engager within reach)
+  const did = d.stoppers?.did ?? []
+  const could = d.stoppers?.could ?? []
+  if (did.length || could.length)
+    cards.push(
+      reactionCard(
+        c,
+        L('Estopar o engage'),
+        null,
+        // what the rows say, no score: who stopped it, who could have
+        [did.length ? count(c, did.length, 'estopou', 'estoparam') : '', could.length ? count(c, could.length, 'podia', 'podiam') : '']
+          .filter(Boolean)
+          .join(' · '),
+        did.length ? 'good' : 'warn',
+        [
+          ...did.map((x) =>
+            reactionRow(c, {
+              name: x.name,
+              spell: x.spell,
+              offsetMs: x.offsetMs,
+              tone: 'good',
+              label: L('Estopou'),
+              why: L('CC em {x}', { x: x.enemies.map(esc).join(', ') }),
+            }),
+          ),
+          ...could.map((x) =>
+            reactionRow(c, {
+              name: x.name,
+              spell: x.spell,
+              offsetMs: null,
+              tone: 'warn',
+              label: L('Podia estopar'),
+              why: L('skill pronta, a {d} m de quem abriu o engage (alcance ≈ {r} m)', { d: x.distance.toFixed(1), r: x.reach.toFixed(1) }),
+            }),
+          ),
+        ].join(''),
+      ),
+    )
+  if (!cards.length) return `<p class="dim">${L('Nenhum jogador com função defensiva estava na luta.')}</p>`
+  return `<figure class="panel-inset"><figcaption>${L('Reagiram (função defensiva)')}${tip(L('Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.'))}</figcaption>
+  <div class="rc-grid">${cards.join('')}${filterEmpty(c)}</div></figure>`
+}
+
 export function renderDefense(c: Ctx, d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
-  const { L, signed, spellName } = c
+  const { L } = c
   const summary = defenseSummary(c, d)
-  const rows = bySeverity(d.players, defenseSeverity)
-    .map((r) => {
-      const s = defenseStatusOf(r.status)
-      return `<tr${rowAttrs(r.name)}><td><span class="swatch" style="--c:${esc(safeColor(r.color))}"></span><b>${esc(r.name)}</b><div class="sub">${esc(spellName(r.spell))}</div></td><td class="dim">${esc(r.roleLabel)}</td>
-        <td class="num mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</td><td><span class="badge tone-${s.tone}">${L(s.label)}</span>${r.issues.length ? `<div class="sub">${r.issues.map(esc).join(' · ')}</div>` : ''}</td></tr>`
-    })
-    .join('')
-  // the front line against the engage, in the same table: who put CC on the enemies opening it, and
-  // who could have (a CC skill ready, an engager within reach)
-  const stopRows = [
-    ...(d.stoppers?.did ?? []).map(
-      (
-        x,
-      ) => `<tr${rowAttrs(x.name)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">${L('Estopar o engage')}</td>
-        <td class="num mono">${signed(x.offsetMs)}</td><td><span class="badge tone-good">${L('Estopou')}</span><div class="sub">${L('CC em {x}', { x: x.enemies.map(esc).join(', ') })}</div></td></tr>`,
-    ),
-    ...(d.stoppers?.could ?? []).map(
-      (
-        x,
-      ) => `<tr${rowAttrs(x.name)}><td><b>${esc(x.name)}</b><div class="sub">${esc(spellName(x.spell))}</div></td><td class="dim">${L('Estopar o engage')}</td>
-        <td class="num mono">—</td><td><span class="badge tone-warn">${L('Podia estopar')}</span><div class="sub">${L('skill pronta, a {d} m de quem abriu o engage (alcance ≈ {r} m)', { d: x.distance.toFixed(1), r: x.reach.toFixed(1) })}</div></td></tr>`,
-    ),
-  ].join('')
-  const table =
-    rows || stopRows
-      ? `<div class="table-scroll"><table class="grid-table">
-    <thead><tr><th>${L('Jogador')}</th><th>${L('Reação')}</th><th class="num">${L('Momento')}</th><th>Status</th></tr></thead>
-    <tbody>${rows}${stopRows}</tbody>
-  </table>${filterEmpty(c)}</div>`
-      : `<p class="dim">${L('Nenhum jogador com função defensiva estava na luta.')}</p>`
-  return `${summary}
+  const table = reactions(c, d)
+  const attack = enemyAttackSection(c, d, id, players)
+  // the timeline first (both sides, numbered like the order table and the map), then their attack, then ours
+  return `<div class="def">${summary}
   ${defenseChart(c, d, id)}
+  ${attack ? `<h4 class="def-part">${L('O ataque deles')}</h4>${attack}<h4 class="def-part">${L('Nossa reação')}</h4>` : ''}
   ${table}
   ${survivalTable(c, d)}
-  ${helpTable(c, d, players)}
-  ${enemyAttackSection(c, d, id, players)}`
+  ${helpTable(c, d, players)}</div>`
 }
 
 /** Who helped hold the engage: healing on the other allies and support skills put on them, when. */
@@ -184,13 +228,11 @@ function enemyAttackSection(c: Ctx, d: DefenseReport, id: string, players: Map<s
         <td class="num">${dmg(c, e.damage)}</td><td class="num">${e.allies || '—'}</td></tr>`,
     )
     .join('')
-  const byEnemy = a.byEnemy
-    .slice(0, 12)
+  // the same damage the order lists skill by skill, summed per enemy (with basic attacks), and their kills
+  const totals = a.byEnemy
     .map(
-      (
-        e,
-      ) => `<tr><td>${whoCell(c, e.name, null, players, 18)}</td><td class="num">${dmg(c, e.damage)}</td><td class="num">${e.kills || '—'}</td>
-        <td><span class="skills-inline">${e.spells.map((s) => `${skillCell(c, e.name, s.spell, players, 18)} <span class="dim">${dmg(c, s.damage)}</span>`).join('')}</span></td></tr>`,
+      (e) =>
+        `<li>${whoCell(c, e.name, null, players, 18)}<span class="num">${dmg(c, e.damage)}</span>${e.kills ? `<span class="t-bad">${count(c, e.kills, 'abate', 'abates')}</span>` : ''}</li>`,
     )
     .join('')
   const deaths = a.deaths
@@ -206,12 +248,13 @@ function enemyAttackSection(c: Ctx, d: DefenseReport, id: string, players: Map<s
     )
     .join('')
   const unseen = a.sequence.filter((e) => !e.damage).length
-  return `<details class="enemy-attack"><summary>${L('Ataque inimigo')} <span class="hint">${L('{s} skills em ordem · {e} inimigos causaram dano · {d} mortes', { s: a.sequence.length, e: a.byEnemy.length, d: a.deaths.length })}</span></summary>
-  <div class="enemy-attack-grid">
+  // always shown (it used to sit closed under 'Ataque inimigo'): the order and the map, the total per enemy under the order, then what killed
+  return `<div class="enemy-attack-grid">
     <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')}${tip(L('0 = início do engage') + (unseen ? L(' · dano — = nenhum acerto visto (errou, ou acertou fora da visão de quem gravava)') : '') + L(' · ataques básicos ficam de fora'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Inimigo')}</th><th>Skill</th><th class="num">${L('Dano')}</th><th class="num">${L('Aliados')}</th></tr></thead>
-        <tbody>${sequence}</tbody></table></div></figure>
+        <tbody>${sequence}</tbody></table></div>
+      ${totals ? `<div class="enemy-totals"><span class="ps-label">${L('Total por inimigo')}${tip(L('todo o dano de cada inimigo em aliados no engage, ataques básicos incluídos, visto pelos gravadores'))}</span><ul>${totals}</ul></div>` : ''}</figure>
     <figure class="panel-inset"><figcaption>${L('Onde aconteceu')} ${playerPick(c, id, [...a.sequence.flatMap((e) => e.victims ?? []), ...a.deaths.map((x) => x.name)])} ${legend(
       c,
       [
@@ -233,16 +276,7 @@ function enemyAttackSection(c: Ctx, d: DefenseReport, id: string, players: Map<s
     )}</figcaption>
       <div class="chart chart-enemy-map" data-chart="enemyMap" data-phase="${id}" role="img" aria-label="${L('Mapa do ataque inimigo')}"></div></figure>
   </div>
-  ${
-    byEnemy
-      ? `<figure class="panel-inset"><figcaption>${L('Quem causou o dano')} <span class="hint">${L('dano em aliados visto pelos gravadores')}</span></figcaption>
-    <div class="table-scroll"><table class="grid-table compact sequence">
-      <thead><tr><th>${L('Inimigo')}</th><th class="num">${L('Dano')}</th><th class="num">${L('Abates')}</th><th>${L('Skills principais')}</th></tr></thead>
-      <tbody>${byEnemy}</tbody></table></div></figure>`
-      : ''
-  }
-  ${deaths ? `<figure class="panel-inset"><figcaption>${L('O que matou cada aliado')} <span class="hint">${L('dano recebido nos 6s antes da morte')}</span></figcaption><ul class="deaths">${deaths}</ul></figure>` : ''}
-</details>`
+  ${deaths ? `<figure class="panel-inset deaths-panel"><figcaption>${L('O que matou cada aliado')} <span class="hint">${L('dano recebido nos 6s antes da morte')}</span></figcaption><div class="table-scroll short"><ul class="deaths">${deaths}</ul></div></figure>` : ''}`
 }
 
 const SURVIVAL_COLUMNS: { kind: string; label: string }[] = [

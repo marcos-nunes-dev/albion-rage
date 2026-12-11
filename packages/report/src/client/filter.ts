@@ -40,7 +40,7 @@ export const FILTER_JS = String.raw`
       row.classList.toggle('is-hidden', !show);
     }
     for (const empty of root.querySelectorAll('.filter-empty')) {
-      const rows = [...empty.parentElement.querySelectorAll('tr[data-player]')];
+      const rows = [...empty.parentElement.querySelectorAll('tr[data-player], li[data-player]')];
       empty.hidden = !rows.length || rows.some((r) => !r.classList.contains('is-hidden') && !r.classList.contains('pick-hidden'));
       if (!empty.hidden && !empty.dataset.rangeEmpty) empty.innerHTML = rows.some((r) => r.classList.contains('is-hidden')) ? noMatch() : L('Nenhum jogador neste filtro.');
     }
