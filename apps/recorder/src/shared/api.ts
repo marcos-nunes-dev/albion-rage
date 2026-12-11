@@ -49,8 +49,10 @@ export interface CaptureInfo {
   /** The zone's name ("Frostseep Crevasse"), when the game data knows it. */
   clusterName: string | null
   savedSegments: number
-  /** Why the capture journal is not being written (disk full, drive gone: tried again every 10 min), null when fine. */
+  /** Why the capture journal is not being written (disk full, drive gone), null when fine. */
   journalError: string | null
+  /** How often a broken journal is tried again, in minutes (recorder.ts JOURNAL_RETRY_MS). */
+  journalRetryMinutes: number
   /** Last hit between players seen (ms), null before any. */
   lastCombatAt: number | null
 }

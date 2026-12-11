@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { inOwnFolder, recordingPathOk } from '../src/storage-paths'
+import { inOwnFolder, RECORDING_PATH, recordingPathOk } from '../src/storage-paths'
 
 const S = '6f1c2a9e-1b2c-4d3e-8f4a-5b6c7d8e9f00'
 const U = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
@@ -42,5 +44,24 @@ describe('a recording row names only a file in its own folder', () => {
     expect(recordingPathOk(`S/U/f.gz`)).toBe(false)
     expect(recordingPathOk(`${S}/${U}/${'a'.repeat(255)}`)).toBe(true)
     expect(recordingPathOk(`${S}/${U}/${'a'.repeat(256)}`)).toBe(false)
+  })
+})
+
+describe("the database's rule is the worker's", () => {
+  // the newest migration that defines recording_path_ok is the one in force
+  const dir = join(__dirname, '../../../supabase/migrations')
+  const latest = readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((f) => readFileSync(join(dir, f), 'utf8'))
+    .filter((sql) => /create or replace function public\.recording_path_ok\(/i.test(sql))
+    .at(-1)
+  it('recording_path_ok matches RECORDING_PATH and refuses two dots in a row', () => {
+    expect(latest).toBeDefined()
+    const body = latest?.slice(latest.search(/function public\.recording_path_ok\(/i)) ?? ''
+    const pattern = /p ~ '([^']+)'/.exec(body)?.[1]
+    // the same pattern, the JS one with its slashes escaped
+    expect(pattern).toBe(RECORDING_PATH.source.replaceAll('\\/', '/'))
+    expect(body).toMatch(/strpos\(p, '\.\.'\) = 0/)
   })
 })

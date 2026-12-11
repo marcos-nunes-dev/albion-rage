@@ -16,10 +16,13 @@ import {
   sideNamesOf,
 } from '@ang/analysis'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { SCALED } from '../src/sim/zvz-scaled'
 import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
+
+// each test here renders whole pages and runs their script: seconds alone, more with every file running at once (the default 5 s failed)
+vi.setConfig({ testTimeout: 20_000 })
 
 type Loose = Record<string, unknown>
 const drop = (o: object | null | undefined, ...keys: string[]) => {

@@ -4,11 +4,14 @@ import { join } from 'node:path'
 import type { BattleReport } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { analyzeFiles } from '../src/commands/analyze'
 import { echartsSource } from '../src/echarts'
 import { buildSimFightCaptures, SIM_CALLER, SIM_COMP_FILE } from '../src/sim/zvz-fight'
 import { loadPage } from './dom'
+
+// each test here renders whole pages and runs their script: seconds alone, more with every file running at once (the default 5 s failed)
+vi.setConfig({ testTimeout: 20_000 })
 
 // The report in English (the site's language switch): the synthetic fight rendered with lang 'en'.
 let report: BattleReport

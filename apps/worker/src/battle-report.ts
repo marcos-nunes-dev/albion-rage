@@ -55,6 +55,9 @@ export interface BattleOutcome {
   copied: boolean
   /** Open sessions left out: none of their files is in the fight the most accounts recorded. */
   excluded: number
+  /** Garbage files removed from storage while reading (purgeRejectedFiles), and why that failed. */
+  purgedRejected: number
+  purgeError: string | null
   error: string | null
 }
 
@@ -107,21 +110,48 @@ export function sameSide(players: { name: string }[], friends: Set<string>): boo
 }
 
 /** The friendly players of a side's sessions, once each. */
-function friendlyOf(items: LinkedSession[]): Tagged[] {
+function friendlyOf(items: { fight: FightLine | null }[]): Tagged[] {
   return [...new Map(items.flatMap((s) => s.fight?.players.filter((p) => p.friendly) ?? []).map((p) => [p.name, p])).values()]
 }
 
+/** How many of a side's names its title joins, and with what ("CURE + TIMBA"). */
+export const SIDE_TITLE_NAMES = 2
+export const SIDE_TITLE_SEPARATOR = ' + '
+
 /**
- * A side's name: the report header's (analysis side-names.ts sideNameOf: the alliances that fought, a third
- * party passing by left out, else the biggest group's guilds), its first two ("CURE + TIMBA"). "Sem guilda"
- * when nobody has one.
+ * A side's title (?lado=, the OG "Visão de", the page title and the /ia) from its names as the report
+ * names the side (analysis side-names.ts sideNameOf, its words most in the fight first). "Sem guilda" when
+ * nobody has one.
+ * TODO(one truth): the site's heading (web links.ts versusSides) shows the first name and "+N" joined by
+ * " × "; this separator and count belong next to sideNameOf in packages/analysis, read by both.
+ */
+export function sideTitle(names: readonly string[], n = SIDE_TITLE_NAMES): string {
+  const words = names.filter((w) => w && w !== NO_GUILD)
+  return words.length ? words.slice(0, n).join(SIDE_TITLE_SEPARATOR) : 'Sem guilda'
+}
+
+/**
+ * A side's title from its players (analysis sideNameOf: the alliances that fought, a third party passing by
+ * left out, else the biggest group's guilds). Their metrics weigh who fought: without them every alliance
+ * of the side is named.
  */
 export function sideLabel(players: Tagged[]): string {
   const alliances = alliancesOf(
     players.map((p) => ({ alliance: p.alliance, guild: p.guild, metrics: (p.metrics ?? {}) as PlayerReport['metrics'] })),
   )
-  const words = sideNameOf(alliances).filter((w) => w && w !== NO_GUILD)
-  return words.length ? words.slice(0, 2).join(' + ') : 'Sem guilda'
+  return sideTitle(sideNameOf(alliances))
+}
+
+/**
+ * A group's title: a merged side, from its own reading's players (with their metrics); else as its
+ * sessions' reports named their side (FightLine.sideNames.ours, measured: the header's names), the
+ * biggest session's first (the one whose comp reads the side); a line from before sideNames, from its
+ * players (no metrics there: every alliance of the side).
+ */
+export function groupLabel(group: { items: { recordings: number; fight: FightLine | null }[]; players?: Tagged[] }): string {
+  if (group.players) return sideLabel(group.players)
+  const named = [...group.items].sort((a, b) => b.recordings - a.recordings).find((s) => s.fight?.sideNames?.ours.length)
+  return named?.fight?.sideNames ? sideTitle(named.fight.sideNames.ours) : sideLabel(friendlyOf(group.items))
 }
 
 /** Two sides never share a name (two sides without guild: "Sem guilda" and "Sem guilda (2)"). */
@@ -159,7 +189,18 @@ export async function buildBattleReport(
   comps: Map<string, Comp>,
   battleId: string,
 ): Promise<BattleOutcome> {
-  const outcome: BattleOutcome = { battleId, sessions: 0, recordings: 0, side: [], sides: 0, copied: false, excluded: 0, error: null }
+  const outcome: BattleOutcome = {
+    battleId,
+    sessions: 0,
+    recordings: 0,
+    side: [],
+    sides: 0,
+    copied: false,
+    excluded: 0,
+    purgedRejected: 0,
+    purgeError: null,
+    error: null,
+  }
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
   let mainFight: BattleReport['battles'][number] | null = null
   // When the report was made, for claim_battle_rebuild (a session's generated_at > report_at takes the
@@ -310,6 +351,8 @@ export async function buildBattleReport(
           }
         : undefined,
     )
+    outcome.purgedRejected = loaded.purgedRejected
+    outcome.purgeError = loaded.purgeError
     if (!loaded.segments.length) {
       // the recordings are gone (purged after 7 days) and the battle is rebuilt anyway: a session linked
       // to it was deleted after its report (claim_battle_rebuild). The old file has that session's data,
@@ -382,7 +425,7 @@ export async function buildBattleReport(
     for (let settled = false; !settled; ) {
       settled = true
       // names and link keys first: every side's report lists all of them
-      const labels = uniqueLabels(groups.map((g) => sideLabel(g.players ?? friendlyOf(g.items))))
+      const labels = uniqueLabels(groups.map(groupLabel))
       const taken = new Set<string>()
       sides = groups.map((g, i) => ({
         key: sideKey(labels[i] as string, taken),
@@ -507,6 +550,8 @@ export async function rebuildBattles(
             sides: b.sides,
             copied: b.copied,
             excluded: b.excluded,
+            purged_rejected: b.purgedRejected || undefined,
+            purge_error: b.purgeError ?? undefined,
           },
         }),
       ),

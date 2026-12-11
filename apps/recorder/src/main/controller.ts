@@ -18,7 +18,7 @@ import {
   type StorageUsage,
 } from '../shared/api'
 import { CaptureHelper, isGameRunning } from './capture'
-import type { SegmentDigest } from './digest'
+import type { DigestRead } from './digest'
 import type { AppOps } from './ops'
 import {
   type FoundFight,
@@ -30,7 +30,7 @@ import {
   scanPastFights,
   setDigest,
 } from './past-fights'
-import { LIVE_KEY, Recorder, writeSessionParts } from './recorder'
+import { JOURNAL_RETRY_MS, LIVE_KEY, Recorder, writeSessionParts } from './recorder'
 import { cleanRecordings, clearRecordings, pendingParts, RAW_FILE, recordingsUsage, storageUsage } from './retention'
 import type { ServerLink } from './server'
 import { type SettingsFile, validMaxBytes, validRawDays } from './settings'
@@ -61,7 +61,7 @@ export interface ControllerOptions {
   /** Where the fights list keeps its digests between runs (the app's data folder); null = memory only. */
   scanCacheDir?: string | null
   /** Reads recordings' digests for the fights list (a worker thread in the app); default: in this thread. */
-  readDigests?: (files: string[]) => Promise<(SegmentDigest | null)[]>
+  readDigests?: (files: string[]) => Promise<DigestRead[]>
   /** Whether a folder is inside OneDrive (Configs warns). */
   oneDrive?: (dir: string) => boolean
 }
@@ -581,6 +581,7 @@ export class AppController {
       clusterName: live.cluster ? this.o.gd.clusterName(live.cluster) : null,
       savedSegments: this.recorder.savedSegments,
       journalError: this.recorder.journalError,
+      journalRetryMinutes: JOURNAL_RETRY_MS / 60_000,
       lastCombatAt: live.lastCombatAt,
     }
   }

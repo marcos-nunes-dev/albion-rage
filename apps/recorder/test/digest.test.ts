@@ -2,15 +2,16 @@
 // read for a search) and a file's (streamed, only the lines needed) must give the same fights as reading
 // the whole segment did.
 
-import { mkdtempSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { describe, expect, it } from 'vitest'
 import { buildSimFightCaptures } from '../../cli/src/sim/zvz-fight'
-import { readDigest } from '../src/main/digest'
+import { type DigestRead, readDigest, readDigests, UNREAD } from '../src/main/digest'
 import { digest, fightsIn, loadScanCache, newScanCache, readSegmentFile, saveScanCache, scanPastFights } from '../src/main/past-fights'
 import { LIVE_KEY, Recorder } from '../src/main/recorder'
+import { readInWorker } from '../src/main/scan-worker'
 
 const gd = loadGameData(MINI_FIXTURE_DIR)
 const [caller] = buildSimFightCaptures(gd)
@@ -34,8 +35,8 @@ describe('the fights list without reading the map being recorded', () => {
     const whole = await Promise.all(files.map((f) => readSegmentFile(f, gd)))
     const fromFiles = whole.map((s) => (s ? digest(s) : null))
     const streamed = await Promise.all(files.map((f) => readDigest(f)))
-    const fights = (ds: (ReturnType<typeof digest> | null | undefined)[]) =>
-      fightsIn(ds.filter((d) => d != null)).map((f) => [f.from, f.to, f.deaths, f.players.length])
+    const fights = (ds: (DigestRead | undefined)[]) =>
+      fightsIn(ds.filter((d) => d != null && d !== UNREAD)).map((f) => [f.from, f.to, f.deaths, f.players.length])
     expect(fights(fromFiles).length).toBeGreaterThan(0)
     expect(fights(streamed)).toEqual(fights(fromFiles))
     expect(fights(files.map((f) => written.get(f)?.digest))).toEqual(fights(fromFiles))
@@ -72,5 +73,35 @@ describe('the fights list without reading the map being recorded', () => {
     const second = await scanPastFights(dir, gd, again, now, { read })
     expect(reads).toBe(before)
     expect(second.map((f) => f.id)).toEqual(first.map((f) => f.id))
+  })
+
+  it('tells a file that is not a segment from one it could not read now, and keeps only the first', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dig-'))
+    const rec = new Recorder(gd, dir, 'test', { rawCapture: false })
+    feed(rec)
+    const files = await rec.close()
+    const garbage = join(dir, 'lixo.ndjson.gz')
+    writeFileSync(garbage, 'not gzip at all')
+    // gone (as locked or forbidden would be): an error of the file system, not of the file
+    expect(await readDigest(join(dir, 'gone.ndjson.gz'))).toBe(UNREAD)
+    // a folder where a file was expected: the read fails with the call's error too, and the loop ends
+    expect(await readDigest(dir)).toBe(UNREAD)
+    expect(await readDigest(garbage)).toBeNull()
+    expect(await readDigests([garbage, files[0] as string])).toEqual([null, expect.objectContaining({ start: expect.any(Number) })])
+
+    // the scan: a file unread this time is not cached (its fights come back on the next scan)
+    let failing = true
+    const read = async (list: string[]) => (failing ? list.map((): DigestRead => UNREAD) : readDigests(list))
+    const cache = newScanCache()
+    expect(await scanPastFights(dir, gd, cache, now, { read })).toEqual([])
+    expect([...cache.files.keys()]).toEqual([])
+    failing = false
+    const later = await scanPastFights(dir, gd, cache, now, { read })
+    expect(later.length).toBeGreaterThan(0)
+  })
+
+  it('answers every file unread when the reading thread fails, never reading them here instead', async () => {
+    const files = ['a.ndjson.gz', 'b.ndjson.gz']
+    expect(await readInWorker(join(tmpdir(), 'no-such-scan-worker.mjs'), files)).toEqual([UNREAD, UNREAD])
   })
 })

@@ -105,6 +105,7 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     clusterName: null,
     savedSegments: 3,
     journalError: null,
+    journalRetryMinutes: 10,
     lastCombatAt: null,
   },
   settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true, rawDays: 1, maxBytes: 3e9 },

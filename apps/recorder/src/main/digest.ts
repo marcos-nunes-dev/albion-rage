@@ -5,6 +5,7 @@
 // No game data and no Electron here: it also runs in the scan's worker thread (scan-worker.ts).
 
 import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import { StringDecoder } from 'node:string_decoder'
 import { createGunzip } from 'node:zlib'
 import { type AlbionEvent, type SegmentMeta, segmentMeta } from '@ang/albion'
@@ -116,11 +117,22 @@ export class DigestBuilder {
 }
 
 /**
- * A segment file's digest, streamed: the meta line checked like a full read would (format, version, a
- * possible time span), then only the lines of the types a digest reads are parsed. Null when the file
- * cannot be read (it could not be sent either).
+ * A file that could not be read right now (gone, held by an antivirus or the indexer, no permission): not
+ * a verdict on the file, so it is never kept as one; the next scan tries it again.
  */
-export async function readDigest(file: string): Promise<SegmentDigest | null> {
+export const UNREAD = 'unread'
+/** A file's digest as read: the digest, null (not a segment: never sendable) or UNREAD (try again). */
+export type DigestRead = SegmentDigest | null | typeof UNREAD
+
+/** An error of the file system (it carries the call that failed), not of the file's content. */
+const ioError = (error: unknown): boolean => typeof (error as { syscall?: unknown } | null)?.syscall === 'string'
+
+/**
+ * A segment file's digest, streamed: the meta line checked like a full read would (format, version, a
+ * possible time span), then only the lines of the types a digest reads are parsed. Null when the file is
+ * not a segment (it could not be sent either); UNREAD when reading it failed (tried again later).
+ */
+export async function readDigest(file: string): Promise<DigestRead> {
   try {
     let meta: SegmentMeta | null = null
     const b = new DigestBuilder()
@@ -138,26 +150,30 @@ export async function readDigest(file: string): Promise<SegmentDigest | null> {
     }
     const decoder = new StringDecoder('utf8')
     let rest = ''
-    for await (const chunk of createReadStream(file).pipe(createGunzip())) {
-      const text = rest + decoder.write(chunk as Buffer)
-      let from = 0
-      for (let nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', from)) {
-        if (nl > from) line(text.slice(from, nl))
-        from = nl + 1
+    // pipeline: an error of the file (gone, locked) or of the gzip ends the read with it; piped by hand,
+    // the read stream's error was never seen, the loop never ended and the thread went down
+    await pipeline(createReadStream(file), createGunzip(), async (chunks: AsyncIterable<Buffer>) => {
+      for await (const chunk of chunks) {
+        const text = rest + decoder.write(chunk)
+        let from = 0
+        for (let nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', from)) {
+          if (nl > from) line(text.slice(from, nl))
+          from = nl + 1
+        }
+        rest = text.slice(from)
       }
-      rest = text.slice(from)
-    }
+    })
     rest += decoder.end()
     if (rest.trim()) line(rest)
     return meta ? b.result(meta) : null
-  } catch {
-    return null
+  } catch (error) {
+    return ioError(error) ? UNREAD : null
   }
 }
 
 /** Several files' digests, one at a time (the scan's memory is one file's lines, not the folder's). */
-export async function readDigests(files: string[]): Promise<(SegmentDigest | null)[]> {
-  const out: (SegmentDigest | null)[] = []
+export async function readDigests(files: string[]): Promise<DigestRead[]> {
+  const out: DigestRead[] = []
   for (const file of files) out.push(await readDigest(file))
   return out
 }

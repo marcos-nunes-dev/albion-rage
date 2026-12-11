@@ -1,6 +1,7 @@
 import { alliancesOf, sideNameOf } from '@ang/analysis'
 import { describe, expect, it } from 'vitest'
-import { groupBySide, sameSide, sessionTag, sideKey, sideLabel, uniqueLabels } from '../src/battle-report'
+import { groupBySide, groupLabel, sameSide, sessionTag, sideKey, sideLabel, sideTitle, uniqueLabels } from '../src/battle-report'
+import type { FightLine } from '../src/battles'
 
 describe('groupBySide', () => {
   it('joins sessions of the same alliance (even through a guild they share) and keeps the enemy apart', () => {
@@ -32,6 +33,33 @@ describe('side names and keys', () => {
     ]
     expect(sideLabel(side)).toBe('CURE')
     expect(sideLabel(side)).toBe(sideNameOf(alliancesOf(side as unknown as Parameters<typeof alliancesOf>[0])).join(' + '))
+  })
+  // the sessions' fight lines carry no metrics: read from their players alone, a third party that barely
+  // fought was named too ("CURE + TIMBA" in ?lado= and the titles, "CURE" in the header)
+  it("a side named from its sessions' lines is the header's name, without any metrics", () => {
+    const players = [...p('CURE', 'G1', 12), ...p('TIMBA', 'G2', 6)].map((x) => ({ ...x, friendly: true, kills: 0, deaths: 0 }))
+    const line = (ours: string[] | null): FightLine => ({
+      durationSeconds: 60,
+      phases: 1,
+      players,
+      deaths: [],
+      ...(ours ? { sideNames: { ours, theirs: ['RIVAIS'] } } : {}),
+    })
+    // the report measured TIMBA as a third party: its header says CURE
+    expect(groupLabel({ items: [{ recordings: 3, fight: line(['CURE']) }] })).toBe('CURE')
+    // the biggest session's names
+    expect(
+      groupLabel({
+        items: [
+          { recordings: 1, fight: line(['TIMBA', 'CURE']) },
+          { recordings: 5, fight: line(['CURE']) },
+        ],
+      }),
+    ).toBe('CURE')
+    // a line from before sideNames: from its players, every alliance
+    expect(groupLabel({ items: [{ recordings: 3, fight: line(null) }] })).toBe('CURE + TIMBA')
+    expect(sideTitle(['A', 'B', 'C'])).toBe('A + B')
+    expect(sideTitle(['(sem guilda)', ''])).toBe('Sem guilda')
   })
   it('two sides never share a name or a key', () => {
     expect(uniqueLabels(['Sem guilda', 'CURE', 'Sem guilda'])).toEqual(['Sem guilda', 'CURE', 'Sem guilda (2)'])

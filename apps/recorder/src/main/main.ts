@@ -15,7 +15,6 @@ import { helperCommand, npcapInstalled } from './capture'
 import { installNpcap, probe } from './checkup'
 import { loadAutoComp } from './comps'
 import { AppController } from './controller'
-import { readDigests } from './digest'
 import { AppOps } from './ops'
 import { readInWorker } from './scan-worker'
 import { ServerLink } from './server'
@@ -263,8 +262,9 @@ app.whenReady().then(async () => {
     systemLang: langOfLocale(app.getPreferredSystemLanguages()[0] ?? app.getLocale()),
     updaterCacheDir: app.isPackaged && process.platform === 'win32' ? updaterCacheDir(process.env.LOCALAPPDATA, resources) : null,
     scanCacheDir: join(app.getPath('userData'), 'fights-cache'),
-    // the recordings not digested yet are read in a worker thread; if it cannot start, here
-    readDigests: (files) => readInWorker(join(here, 'scan-worker.mjs'), files).catch(() => readDigests(files)),
+    // the recordings not digested yet are read in a worker thread; if it fails, they stay unread (tried
+    // again on the next scan), never read on this thread
+    readDigests: (files) => readInWorker(join(here, 'scan-worker.mjs'), files),
     oneDrive: (dir) => inOneDrive(dir, process.env),
   })
   applyOpenAtLogin(settings.settings.openAtLogin)

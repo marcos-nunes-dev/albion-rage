@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { parseSegment, recordPcap } from '@ang/albion'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { readAlbionUdp } from '@ang/protocol'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildSimFightCaptures } from '../../cli/src/sim/zvz-fight'
 import { Recorder } from '../src/main/recorder'
 
@@ -78,5 +78,35 @@ describe('the recorder', () => {
     const counts = journals.map((f) => [...readAlbionUdp(readFileSync(f))].length)
     expect(counts.every((n) => n > 0)).toBe(true)
     expect((counts[0] ?? 0) + (counts[1] ?? 0)).toBe([...readAlbionUdp(caller.pcap)].length)
+  })
+
+  it('keeps a bounded number of maps in memory while every write fails, and still tries the map being recorded', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rec-'))
+    const max = 2000
+    const rec = new Recorder(gd, dir, 'test', { rawCapture: false, piece: { ms: 30 * 60_000, events: 300 }, unwrittenMax: max })
+    // the disk full, or the folder guarded by the antivirus: no write ever lands
+    const tried: number[] = []
+    const write = vi.spyOn(rec as unknown as { writeSegment(n: number): Promise<void> }, 'writeSegment')
+    write.mockImplementation(async (n: number) => {
+      tried.push(n)
+      throw new Error('ENOSPC')
+    })
+    let peak = 0
+    for (let offset = 0, size = 4000; offset < caller.pcap.length; offset += size) {
+      rec.handleChunk(caller.pcap.subarray(offset, offset + size))
+      peak = Math.max(peak, rec.unwrittenEvents)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    // pieces of 300 events: past the limit by one piece at most before the oldest goes
+    expect(peak).toBeLessThanOrEqual(max + 300)
+    expect(rec.unwrittenEvents).toBeLessThanOrEqual(max)
+    tried.length = 0
+    await expect(rec.save()).rejects.toThrow('ENOSPC')
+    // the oldest map waiting failed, and the map being recorded was tried after it anyway
+    expect(tried.length).toBe(2)
+    expect(tried[1]).toBeGreaterThan(tried[0] as number)
+    // the first maps were dropped (more events were recorded than the limit holds)
+    expect(tried[0]).toBeGreaterThan(1)
+    write.mockRestore()
   })
 })

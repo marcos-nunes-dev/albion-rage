@@ -115,6 +115,7 @@ const state = (): AppState => ({
     clusterName: params.get('map') === 'none' ? null : 'Widemoor Shore',
     savedSegments: 3,
     journalError: params.get('journal') === 'broken' ? 'ENOSPC: no space left on device, write' : null,
+    journalRetryMinutes: 10,
     lastCombatAt: null,
   },
   settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, rawDays, maxBytes },

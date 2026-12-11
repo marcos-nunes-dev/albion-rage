@@ -40,6 +40,8 @@ export interface RecorderOptions {
   onWritten?(file: string, key: string, digest: SegmentDigest): void
   /** Long maps are closed in pieces this long or this big (default MAP_PIECE). */
   piece?: { ms: number; events: number }
+  /** Events of finished maps kept waiting for a write that failed (default UNWRITTEN_MAX_EVENTS). */
+  unwrittenMax?: number
   now?(): number
 }
 
@@ -51,13 +53,13 @@ export interface RecorderOptions {
  */
 export const MAP_PIECE = { ms: 30 * 60_000, events: 150_000 }
 /** A broken journal (disk full, drive removed) is tried again this much later. */
-const JOURNAL_RETRY_MS = 10 * 60_000
+export const JOURNAL_RETRY_MS = 10 * 60_000
 /**
- * Finished maps that failed to be written (disk full, a file held by an antivirus) wait in memory and are
- * tried again on every save; past this many events waiting, the oldest goes (the app must not grow
- * without end while the disk is full).
+ * Finished maps not on disk yet (a write failing: disk full, a folder the antivirus guards, a file it
+ * holds) wait in memory and are tried again on every save; past this many events waiting, all of them
+ * counted, the oldest goes (the app must not grow without end while every write fails).
  */
-const UNWRITTEN_MAX_EVENTS = 600_000
+export const UNWRITTEN_MAX_EVENTS = 600_000
 
 interface Journal {
   path: string
@@ -85,8 +87,8 @@ export class Recorder {
   private readonly segments = new Map<number, { file: string; state: string }>()
   /** Maps finished and handed to the writer: numbers 1..numbered. The map being recorded is numbered + 1. */
   private numbered = 0
-  /** Finished maps whose write failed, tried again on the next save (in order). */
-  private unwritten: { n: number; segment: RecordingSegment; digest: SegmentDigest; failed?: true }[] = []
+  /** Finished maps not on disk yet (queued, or their write failed: tried again on the next save), in order. */
+  private unwritten: { n: number; segment: RecordingSegment; digest: SegmentDigest }[] = []
   /** The map being recorded's digest, event by event (the fights list never saves nor reads it). */
   private liveDigest = new DigestBuilder()
   /** Digests of the maps finished and not drained yet, in order. */
@@ -149,9 +151,22 @@ export class Recorder {
     // unchanged since its last save: not built, compressed nor written again
     const current = events && this.segments.get(n)?.state.split('|')[1] !== String(events) ? this.capture.finish().at(-1) : undefined
     const digest = this.liveDigest
-    return finished
-      .then(() => this.queue(async () => (current ? await this.writeSegment(n, current, digest) : undefined)))
-      .then(() => this.files())
+    // the map being recorded is tried even when an older one failed to be written: one bad map never
+    // keeps the rest of the run off the disk; the older map's error is still the save's
+    const older = finished.then(
+      () => null,
+      (error: unknown) => ({ error }),
+    )
+    return older.then(async (failed) => {
+      await this.queue(async () => (current ? await this.writeSegment(n, current, digest) : undefined))
+      if (failed) throw failed.error
+      return this.files()
+    })
+  }
+
+  /** Events of the finished maps waiting in memory to be written. */
+  get unwrittenEvents(): number {
+    return this.unwritten.reduce((sum, u) => sum + u.segment.events.length, 0)
   }
 
   /**
@@ -242,31 +257,28 @@ export class Recorder {
 
   /**
    * The maps finished since the last call, numbered and queued for writing (held only until written), after
-   * the ones whose write failed before: a map is never let go of before it is on disk.
+   * the ones whose write failed before: a map is let go of once on disk, or dropped past unwrittenMax.
    */
   private writeFinished(): Promise<void> {
     const segments = this.capture.drain()
     const digests = this.endedDigests.splice(0, segments.length)
     for (const [i, segment] of segments.entries())
       this.unwritten.push({ n: ++this.numbered, segment, digest: (digests[i] ?? new DigestBuilder()).result(segment.meta) })
-    // the disk full for long: the oldest map that failed goes rather than the app's memory growing for ever
-    let failed = this.unwritten.reduce((sum, u) => sum + (u.failed ? u.segment.events.length : 0), 0)
-    while (failed > UNWRITTEN_MAX_EVENTS && this.unwritten[0]?.failed) {
+    // every write failing for long (disk full, a guarded folder): the oldest map goes rather than the
+    // app's memory growing for ever; every map waiting counts, whether its write was tried yet or not
+    const max = this.o.unwrittenMax ?? UNWRITTEN_MAX_EVENTS
+    let waiting = this.unwrittenEvents
+    while (waiting > max && this.unwritten.length) {
       const dropped = this.unwritten.shift()
-      failed -= dropped?.segment.events.length ?? 0
+      waiting -= dropped?.segment.events.length ?? 0
       console.error('mapa descartado sem gravar', dropped?.n)
     }
     if (!this.unwritten.length) return this.queue(async () => undefined)
     return this.queue(async () => {
       while (this.unwritten.length) {
         const next = this.unwritten[0] as (typeof this.unwritten)[number]
-        try {
-          await this.writeSegment(next.n, next.segment, next.digest)
-        } catch (error) {
-          // kept, in order, for the next save to try again
-          next.failed = true
-          throw error
-        }
+        // a failure leaves it first in line, in order, for the next save to try again
+        await this.writeSegment(next.n, next.segment, next.digest)
         if (this.unwritten[0] === next) this.unwritten.shift()
       }
     })

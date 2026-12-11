@@ -8,8 +8,8 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 
 | service | kind | when | `detail` |
 |---|---|---|---|
-| worker | `session_analysis` | each session analysis | `recordings`, `battles`, `linked`, `rejected`, `bad_files`, `downloads`, `downloadedBytes`, `cacheHits`, `files`, `lightened`, `events`, `overBudget`, `rss_mb`, `error` |
-| worker | `battle_rebuild` | each consolidated report | `sessions`, `recordings`, `copied` (copied the fight from the single session), read counters, `rss_mb`, `error` |
+| worker | `session_analysis` | each session analysis | `recordings`, `battles`, `linked`, `rejected`, `bad_files`, `purged_rejected` (garbage files removed from storage while reading, when any), `purge_error` (why removing them failed; the analysis goes on), `downloads`, `downloadedBytes`, `cacheHits`, `files`, `lightened`, `events`, `overBudget`, `rss_mb`, `error` |
+| worker | `battle_rebuild` | each consolidated report | `sessions`, `recordings`, `copied` (copied the fight from the single session), `excluded`, `purged_rejected`, `purge_error` (as in `session_analysis`), read counters, `rss_mb`, `error` |
 | worker | `killboard` | each check against the official killboard | `verified`, `relevant`, `confirmed`, `checked`, `fame`, `final`; `ok=false` = game API down |
 | worker | `housekeeping` | a pass of the housekeeping (once a minute) that did something or failed | counts: `unlisted` (battles off the list; `detail.unlisted` lists up to 50 ids), `purged` (files older than 7 days removed), `orphan_files` (files without a recording row removed), `refreshed`, `pruned`, `closed`; `ok=false` + `error` (`step: message`) when a step failed. Rows before 2026-12-10 used `purge` (`files`) |
 | worker | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu` (average vCPUs used), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |

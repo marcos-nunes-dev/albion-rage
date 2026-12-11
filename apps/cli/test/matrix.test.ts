@@ -5,10 +5,13 @@
 import type { BattleReport, BattleSummary } from '@ang/analysis'
 import { MIN_ACTIVE_S, SEEN_PARTIAL, UNSEEN_WEAPON } from '@ang/analysis'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { echartsSource } from '../src/echarts'
 import { SCALED } from '../src/sim/zvz-scaled'
 import { expectFairToTheUnseen, expectOneScore, readSide, scaledSegments } from './scaled'
+
+// each test here builds and reads fights of up to 100 a side: seconds alone, more with every file running at once (the default 5 s failed)
+vi.setConfig({ testTimeout: 20_000 })
 
 /** Every surface renders: the page as the site sends it, what it fetches later (tabs, a card, a player), and the AI document. */
 function expectRenders(report: BattleReport): void {
