@@ -73,7 +73,24 @@ export interface Unkept {
   keep: false
 }
 
-export async function cachedHtml(key: string, render: () => Promise<string | Unkept | null>): Promise<Buffer | null> {
+/**
+ * What a render is, for its ops row: the key's first part (report, ia, panel, multi…) and what it is about (a
+ * battle's or a session's id; several battles' ids, cut short). Keys are `<type>|<lang>|<id>|…`.
+ */
+export function renderRef(key: string): { type: string; ref: string | null; lang: string | null } {
+  const [type = '', lang = null, ref = null] = key.split('|')
+  return { type, lang, ref: ref ? ref.slice(0, 120) : null }
+}
+
+/**
+ * `log: false`: a piece of a page (a card's body), not a row of its own: the caller reports the pieces it
+ * rendered together (report-panels.ts panelHtml).
+ */
+export async function cachedHtml(
+  key: string,
+  render: () => Promise<string | Unkept | null>,
+  options: { log?: boolean } = {},
+): Promise<Buffer | null> {
   const hit = htmlCache.get(key)
   if (hit != null) {
     htmlCache.delete(key)
@@ -83,19 +100,22 @@ export async function cachedHtml(key: string, render: () => Promise<string | Unk
   }
   const running = rendering.get(key)
   if (running) return running
-  const job = renderAndKeep(key, render).finally(() => rendering.delete(key))
+  const job = renderAndKeep(key, render, options.log !== false).finally(() => rendering.delete(key))
   rendering.set(key, job)
   return job
 }
 
-async function renderAndKeep(key: string, render: () => Promise<string | Unkept | null>): Promise<Buffer | null> {
+async function renderAndKeep(key: string, render: () => Promise<string | Unkept | null>, log: boolean): Promise<Buffer | null> {
   const started = performance.now()
   const out = await render()
   if (out == null) return null
   const html = typeof out === 'string' ? out : out.html
   const gz = gzipSync(html)
   reportCache.renders++
-  void report('report_render', true, key.split('|')[1] ?? null, { bytes: html.length, gzip_bytes: gz.length }, performance.now() - started)
+  if (log) {
+    const { type, ref, lang } = renderRef(key)
+    void report('report_render', true, ref, { type, lang, bytes: html.length, gzip_bytes: gz.length }, performance.now() - started)
+  }
   if (typeof out !== 'string') return gz
   htmlCache.set(key, gz)
   htmlBytes += gz.length

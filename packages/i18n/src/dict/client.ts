@@ -26,6 +26,8 @@ export const CLIENT: Record<string, string> = {
   'perdemos a troca': 'we lost the trade',
   'Abates: inimigos que morreram (não só derrubados) pelas mãos do nosso lado. Mortes: aliados que morreram. Só o que os gravadores viram; com um trecho escolhido no gráfico, só o trecho. A troca compara os dois.':
     'Kills: enemies who died (not just knocked down) at our side’s hands. Deaths: allies who died. Only what the recorders saw; with a stretch picked on the chart, only that stretch. The trade compares the two.',
+  'Mortes por terceiros não entram: por isso pode ser menor que as mortes na luta.':
+    'Third-party deaths are not counted: that is why it can be lower than the deaths in the fight.',
   ': o lado deste ponto de vista (mais de um lado gravou a luta)':
     ': the side of this point of view (more than one side recorded the fight)',
   'Nós: o lado de quem gravou (a aliança, ou a guilda, da maioria dos gravadores)':
@@ -109,6 +111,9 @@ export const CLIENT: Record<string, string> = {
   ' m (alcance ≈ ': ' m (reach ≈ ',
   ': fora do alcance': ': out of reach',
   'podia ter ajudado antes': 'could have helped earlier',
+  'podia ajudar desde {t}': 'could help from {t}',
+  'chegou {t} depois': 'came {t} later',
+  ajudou: 'helped',
   Poção: 'Potion',
   Comida: 'Food',
   ' do engage': ' of the engage',
@@ -146,11 +151,14 @@ export const CLIENT: Record<string, string> = {
   // overview KPIs and the us × them table
   ' sem função de drop (cura, suporte; não contados)': ' with no drop role (healers, supports; not counted)',
   Cobertura: 'Coverage',
-  'Média, entre os aliados, da parte da luta em que algum gravador via o jogador (quem grava conta 100%). O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
-    'Average, across allies, of the share of the fight in which some recorder saw the player (whoever records counts 100%). What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.',
+  'Média, entre os aliados, da parte da luta em que o jogador estava vivo e algum gravador o via. Quem grava a luta inteira conta 100%; quem mandou só a cópia light conta só quando outro gravador o via. O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.':
+    "The allies' average of the part of the fight a player was alive and some recorder saw them. Whoever records the whole fight counts 100%; whoever sent only the light copy counts only when another recorder saw them. What a player did far from every recorder does not show: with low coverage their numbers are incomplete. More people recording = more coverage.",
   'Dano × cura deles': 'Damage × their healing',
-  'Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. É o mesmo número da aba Brawl. A cura deles é só a vista pelos gravadores, então a real é maior.':
-    'In the fight windows (both sides trading damage): our damage on the enemies divided by the healing those same enemies received. Below 1×, their healing erased our damage: in a brawl it is the first number to look at. It is the same number as the Brawl tab. Their healing is only what the recorders saw, so the real one is higher.',
+  'Nas janelas de luta (os dois lados trocando dano): o nosso dano nos inimigos dividido pela cura que esses mesmos inimigos receberam. Abaixo de 1×, a cura deles apagou o nosso dano: num brawl, é o primeiro número a olhar. A cura deles é só a vista pelos gravadores, então a real é maior.':
+    'In the fight windows (both sides trading damage): our damage on the enemies divided by the healing those same enemies received. Below 1×, their healing erased our damage: in a brawl it is the first number to look at. Their healing is only what the recorders saw, so the real one is higher.',
+  'A aba Brawl mostra o mesmo número para cada grupo que jogou sem contagem.':
+    'The Brawl tab shows the same number for each group that played without a count.',
+  'É o mesmo número da aba Brawl.': 'It is the same number as the Brawl tab.',
   ' de dano · ': ' damage · ',
   ' de cura deles': ' of their healing',
   'Os drops deles em nós (e as trocas, quando os dois lados dropam juntos). Num brawl, são o que a aba Defesas julga: quem foi pego e como reagiu.':
@@ -162,8 +170,11 @@ export const CLIENT: Record<string, string> = {
   'nenhum drop avaliável': 'no drop to grade',
   'Só de quem jogava com contagem (aba Configuração): em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo (na hora e no ponto do drop).':
     'Only those who played on a count (Setup tab): in each of our drops, of the players with a drop role who could drop, how many dropped right (on time and on the drop point).',
-  'Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele. Quem estava em recarga, longe, derrubado ou fora da visão dos gravadores não entra na conta. É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.':
-    "In each of our drops, of the players with a drop role who could drop, how many dropped right: on time, on the drop point and facing it. Whoever was on cooldown, far, knocked down or out of the recorders' view is not counted. It is the same accuracy as the Drops tab, the AI document and the link's picture.",
+  'Em cada drop nosso, dos jogadores com função de drop que podiam dropar, quantos droparam certo: na hora, no ponto do drop e na direção dele.':
+    'In each of our drops, of the players with a drop role who could drop, how many dropped right: on time, on the drop point and facing it.',
+  'Não entram na conta: {list}.': 'Left out of the count: {list}.',
+  'É o mesmo acerto da aba Drops, do documento para IA e da imagem do link.':
+    "It is the same accuracy as the Drops tab, the AI document and the link's picture.",
   'Só de quem jogava com contagem (aba Configuração): dos jogadores com função de drop que podiam dropar em cada drop nosso, quantos usaram.':
     'Only for those who played on a count (Setup tab): of the players with a drop role who could drop in each of our drops, how many did.',
   ' usaram': ' used it',
@@ -506,8 +517,8 @@ export const CLIENT: Record<string, string> = {
     'The enemies who took the most damage from the group, the healing they got from their side in the same period (only the missing health) and whether they fell.',
   'Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.':
     'Their healers (by weapon): how much they healed and how much damage they took from the group. Pressuring the healers is what opens room for kills.',
-  'Inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.':
-    'Enemies the group took below 30% health who came back (healed above 60%) or died. The ones healed back are where only a bit more damage on the same target was missing.',
+  'Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.':
+    'Enemies the group took below {low} health who came back (healed above 60%) or died. The ones healed back are where only a bit more damage on the same target was missing.',
   'Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.':
     'Per player of the group: of the fighting stretches in which they were alive and in view, in how many they hit someone; the damage per minute of those stretches; how many targets it spread over and how much of the damage went into cloth.',
   Silêncio: 'Silence',
@@ -524,10 +535,10 @@ export const CLIENT: Record<string, string> = {
   'Deslocado à força (outros movimentos forçados).': 'Forcibly moved (other forced movements).',
   'Ver quem fez': 'See who did it',
   'CC total': 'Total CC',
-  'Segundos de controle (pela duração nominal das skills que acertaram) que ':
-    'Seconds of control (by the nominal duration of the skills that hit) that ',
-  ' pôs neles, contra o que eles puseram em ': ' put on them, against what they put on ',
-  '. Quem fica preso não bate nem cura.': '. Whoever is held neither hits nor heals.',
+  'Segundos de controle (pela duração nominal das skills que acertaram) que nós pusemos neles, contra o que eles puseram em nós. Quem fica preso não bate nem cura.':
+    'Seconds of control (by the nominal duration of the skills that hit) we put on them, against what they put on us. Whoever is held neither hits nor heals.',
+  'Segundos de controle (pela duração nominal das skills que acertaram) que o grupo pôs neles, contra o que eles puseram no grupo. Quem fica preso não bate nem cura.':
+    'Seconds of control (by the nominal duration of the skills that hit) the group put on them, against what they put on the group. Whoever is held neither hits nor heals.',
   'Defensivas usadas': 'Defensives used',
   'Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.':
     'Armor and helmet skills used (shields, immunities, reflects, self cleanses). More of their defensives = more burst absorbed.',
@@ -573,14 +584,14 @@ export const CLIENT: Record<string, string> = {
   ' somando dano e cura): um pick ou uma troca rápida, sem luta de verdade entre os grupos.':
     ' adding damage and healing): a pick or a quick exchange, no real fight between the groups.',
   'Quem do nosso lado bateu nele, e quanto. ': 'Who on our side hit them, and how much. ',
-  'Chegou abaixo de 30% e foi curado de volta ': 'Dropped below 30% and was healed back ',
+  'Chegou abaixo de {low} e foi curado de volta ': 'Dropped below {low} and was healed back ',
   'Quem bateu': 'Who hit',
   ' · cura recebida ': ' · healing received ',
   curador: 'healer',
   'quase-abate': 'near kill',
   'quase-abates': 'near kills',
   'Alvos ao mesmo tempo': 'Targets at once',
-  'inimigos dividindo o dano, por trecho de 5 s': 'enemies splitting the damage, per 5 s stretch',
+  'inimigos dividindo o dano, por trecho de {s} s': 'enemies splitting the damage, per {s} s stretch',
   'No alvo principal': 'On the main target',
   'do dano de cada trecho no inimigo mais batido': 'of each stretch’s damage on the most-hit enemy',
   'Dano por armadura': 'Damage by armor',
@@ -605,27 +616,27 @@ export const CLIENT: Record<string, string> = {
   'Quase-abates': 'Near kills',
   'inimigo levado': 'enemy taken',
   'inimigos levados': 'enemies taken',
-  ' abaixo de 30% · ': ' below 30% · ',
+  ' abaixo de {low} · ': ' below {low} · ',
   ' morreram · ': ' died · ',
   ' curados de volta': ' healed back',
   Quando: 'When',
   'Menor vida': 'Lowest health',
   'Quem bateu (10 s antes)': 'Who hit (10 s before)',
-  'Nenhum inimigo levado abaixo de 30% neste trecho.': 'No enemy taken below 30% in this stretch.',
+  'Nenhum inimigo levado abaixo de {low} neste trecho.': 'No enemy taken below {low} in this stretch.',
   'Onde foi o dano dele nos inimigos, e quanto em cada um.': 'Where their damage on the enemies went, and how much on each.',
   Alvos: 'Targets',
   '% em pano · ': '% on cloth · ',
   'Ver onde foi o dano de ': 'See where the damage went for ',
-  'Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.':
-    'Of the 5 s fighting stretches in which they were alive and in view, in how many they damaged someone.',
+  'Dos trechos de {s} s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.':
+    'Of the {s} s fighting stretches in which they were alive and in view, in how many they damaged someone.',
   Batendo: 'Hitting',
   'Dano por minuto nos trechos de luta em que estava à vista.': 'Damage per minute in the fighting stretches in which they were in view.',
   'Dano/min': 'Damage/min',
   'Inimigos diferentes em que deu dano.': 'Different enemies they damaged.',
   'Parte do dano dele que foi em inimigos de pano.': 'Share of their damage that went into cloth enemies.',
   'Em pano': 'On cloth',
-  'Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.':
-    "Time alive and in view during the fight but more than 12 s from any action of their own (the whole fight). Yellow: 20 s or more and 15% of the time in the fight, as on the player's page.",
+  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.':
+    "Time alive and in view during the fight but more than {near} s from any action of their own (the whole fight). Yellow: 20 s or more and 15% of the time in the fight, as on the player's page.",
   Afastado: 'Away',
 
   // setup tab (mixed fights)
@@ -670,7 +681,7 @@ export const CLIENT: Record<string, string> = {
   'Luta grande: a análise separou por arma, pelo grupo que soltou junto (mesmo ponto, mesmo segundo). Quem jogava diferente do grupo da própria arma só fica certo se você marcar.':
     'Big fight: the analysis split by weapon, by the group that landed together (same spot, same second). Whoever played differently from their weapon’s group is only right if you mark them.',
   '{n} de {of} drops do nosso grupo de call: os outros, de outros callers, não são julgados':
-    "{n} of {of} drops by our call group: the others, other callers', are not judged",
+    "{n} of {of} drops were our call group's; other callers' drops are not judged",
   '{n} aliados tiveram os acertos fora da visão da gravação: o nosso dano aparece menor do que foi. Os abates dizem melhor quem levou a melhor.':
     "{n} allies had their hits out of the recording's view: our damage shows lower than it was. The kills tell better who came out ahead.",
   contagem: 'count',
@@ -808,8 +819,8 @@ export const CLIENT: Record<string, string> = {
     '<b>Presence</b>: who spent the fight hitting someone and who stood still.',
   'Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.':
     'Every time one side jumped on the other becomes a card. <b>Attack</b>: our drop. <b>Defense</b>: their drop on us. <b>Counter-drop</b>: our drop answering theirs. <b>Trade</b>: both at once.',
-  'Clique num cartão para abrir. No nosso drop: quem usou a skill, quem não usou e por quê (em recarga, longe, derrubado, morto, montado chegando) e quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
-    "Click a card to open it. On our drop: who used the skill, who did not and why (on cooldown, far, knocked down, dead, still riding in) and how many fell right after. When a CC opened alone before the bulk, the card says who opened and how long before: everyone's timing counts from the bulk. On a defense: who got caught, who defended and who died.",
+  'Clique num cartão para abrir. No nosso drop: quem usou a skill <b>na hora</b>, <b>atrasado</b>, <b>adiantado</b> ou <b>fora do ponto</b> (os três contam contra o acerto), quem não usou ou errou, e quem não conta e por quê ({why}). E quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.':
+    "Click a card to open it. In our drop: who used the skill <b>on time</b>, <b>late</b>, <b>early</b> or <b>off the point</b> (those three count against the accuracy), who did not use it or missed, and who does not count and why ({why}). And how many fell right after. When a CC opened alone before the bulk, the card says who opened and how much earlier: everyone's timing counts from the bulk. In a defense: who got caught, who defended and who died.",
   'As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.':
     'The colors: <span class="t-good">teal</span> is good, <span class="t-warn">yellow</span> is a warning, <span class="t-bad">red</span> is a mistake or a death and grey counts against no one.',
   'Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.':

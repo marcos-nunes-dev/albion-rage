@@ -15,6 +15,7 @@ import {
   cleansDoneOf,
   dropsOf,
   type FightPart,
+  fightClock,
   fightLens,
   fightSpanOf,
   NO_GUILD,
@@ -59,7 +60,8 @@ const date = (iso: string) => dateOf(iso, lang)
 
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString(LOCALE[lang]))
 const k = (v: number) => (Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : n(v))
-const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, '0')}`
+/** "3:07" from the fight's start (analysis clock.ts, the notes' and the link picture's). */
+const clock = fightClock
 /**
  * A name from the game (player, guild, alliance, a side's label, a title made of them) inside a line: one line,
  * without the characters that make Markdown structure (#, >, [ ], `, |). The game and an open app send these
@@ -272,8 +274,8 @@ const GLOSSARY = [
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano.',
   '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; Em recarga, Derrubado, Morto, Montado (chegando), Fez suporte, Acerto não visto, Fora da visão e Fora do alcance não são culpa do jogador e não entram na conta.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
-  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um) ou sem contagem (brawl: pressão, foco, presença).',
-  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, a matriz do brawl (quem bateu em quem), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
+  '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).',
+  '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
 ]
 
 /** The gear named in a player's build, in the game's order (the weapon is in the players' table). */

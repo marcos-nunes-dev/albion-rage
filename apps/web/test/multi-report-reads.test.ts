@@ -30,7 +30,8 @@ vi.mock('@ang/analysis', () => ({
   },
 }))
 
-const { multiReport } = await import('../src/lib/multi-report')
+const { multiBattles, multiReport } = await import('../src/lib/multi-report')
+const battles = await import('../src/lib/battles')
 
 const ours = { name: 'Player1', guild: 'Guild1' }
 const theirs = { name: 'Player2', guild: 'Guild3' }
@@ -54,7 +55,10 @@ const row = (id: string, sides: ReturnType<typeof side>[]) => ({
 })
 
 describe('several battles read together', () => {
-  it("reads each battle's report once: the default reading serves when it is the side chosen, the side's own file otherwise", async () => {
+  // the first pass keeps only each battle's players (whose reading), never the reports (20 parsed reports at once
+  // were hundreds of MB); the second reads the chosen side's report (stored-reports' short cache serves the
+  // default one again: the same key as the side it names)
+  it("reads each battle's default report to choose the side, then the chosen side's report to combine", async () => {
     // b1: one side recorded; b2: both, Guild1 the default; b3: both, Guild3 the default
     readings.b1 = { only: reading(ours) }
     readings.b2 = { guild1: reading(ours), guild3: reading(theirs) }
@@ -69,12 +73,27 @@ describe('several battles read together', () => {
       'visitor',
     )
     expect(built?.guild).toBe('Guild1')
-    expect(reads).toEqual(['b1|', 'b2|', 'b3|', 'b3|guild1'])
+    expect(reads).toEqual(['b1|', 'b2|', 'b3|', 'b1|', 'b2|guild1', 'b3|guild1'])
     expect(combined).toEqual([
       { id: 'b1', side: 'only' },
       { id: 'b2', side: 'guild1' },
       { id: 'b3', side: 'guild1' },
     ])
     expect(built?.sides).toEqual({ b1: null, b2: 'guild1', b3: 'guild1' })
+  })
+})
+
+describe("an address's battles", () => {
+  it('are read once for the page and every card it fetches next (a short cache, not two queries per battle each time)', async () => {
+    const ids = ['aaaaaaa1-0000-0000-0000-000000000001', 'aaaaaaa2-0000-0000-0000-000000000002']
+    vi.mocked(battles.resolveBattleId).mockImplementation(async (ref: string) => ref)
+    vi.mocked(battles.battle).mockImplementation(
+      async (id: string) => ({ battle: { id, startAt: '2026-12-01T00:00:00Z' }, listed: true, report: { ready: true } }) as never,
+    )
+    const first = await multiBattles(ids.join(','))
+    const again = await multiBattles(ids.join(','))
+    expect(first.map((b) => b.row.id)).toEqual(ids)
+    expect(again).toBe(first)
+    expect(vi.mocked(battles.battle)).toHaveBeenCalledTimes(2)
   })
 })

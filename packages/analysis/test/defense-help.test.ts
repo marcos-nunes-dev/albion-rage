@@ -56,3 +56,57 @@ describe("an engage's help", () => {
     expect(Object.fromEntries(help.timeline)).toMatchSnapshot()
   })
 })
+
+describe("an engage's help from an ally's area (an effect with no CastHit)", () => {
+  // Healer casts Guard Rune at 19 s; Mate shows its effect at 19.5 s: Healer helped Mate. Mate2 casts its own at
+  // 20 s and shows the effect at 20.3 s: nobody helped Mate2. Foe casts the same skill at 21 s, Mate shows it
+  // again at 21.5 s: an enemy's cast is never a help (the effect's ally source then is Mate2's rune)
+  const gd2 = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: { 10: ['FIRE_BOLT', 2, ''], 13: ['GUARD_RUNE', 20, ''], 14: ['GUARD_RUNE_EFFECT', 0, ''] },
+    items: { 7: ['T8_MAIN_HOLYSTAFF', 'Holy Staff'] },
+    weaponSpells: {},
+    spellEffects: { GUARD_RUNE: { t: 'ally', a: true } } as never,
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  })
+  const ch = (objectId: number, name: string, guild: string) =>
+    ({ ...at(10), type: 'character', objectId, guid: null, name, guild, alliance: '', equipment: [7], loadout: [10, 13] }) as AlbionEvent
+  const effects = (tick: number, objectId: number, spells: number[]) => ({ ...at(tick), type: 'effects', objectId, spells }) as AlbionEvent
+  const events: AlbionEvent[] = [ch(1, 'Healer', 'OURS'), ch(2, 'Mate', 'OURS'), ch(3, 'Mate2', 'OURS'), ch(9, 'Foe', 'THEIRS')]
+  for (let t = 18_000; t <= 24_000; t += 500) events.push(health(t, 9, 2, -60, 10), health(t + 50, 9, 3, -40, 10))
+  events.push(cast(19_000, 1, 13, 1), effects(19_500, 2, [14]), effects(19_900, 2, []))
+  events.push(cast(20_000, 3, 13, 2), effects(20_300, 3, [14]))
+  events.push(cast(21_000, 9, 13, 3), effects(21_500, 2, [14]))
+  events.sort((a, b) => (a as { tick: number }).tick - (b as { tick: number }).tick)
+  const segment = {
+    meta: {
+      format: 'ang-segment',
+      version: 1,
+      recorder: { name: 'Healer', guid: null, objectId: 1 },
+      appVersion: 'test',
+      gameDataVersion: 'test',
+      server: 'srv',
+      cluster: '0309',
+      start: 0,
+      end: 60_000,
+      clock: { offset: 1000, samples: 1, jitter: 0 },
+      stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+    },
+    events,
+    raw: [],
+  } as RecordingSegment
+  const world = buildWorld(mergeSegments([segment])[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd2, comp)
+  const burst = { side: 'theirs', start: 18_000, end: 22_000, actions: [] } as unknown as Burst
+
+  it("credits the ally whose area gave it, never the ally's own nor an enemy's", () => {
+    const help = defenseHelp(burst, world, gd2, 24_000, new Map(), new Set(['Mate', 'Mate2']))
+    // at 21.5 s the latest ally's rune is Mate2's (no aim seen: the latest of the nearest), never Foe's
+    expect(help.timeline.get('Mate')?.map((e) => ({ name: e.name, spell: e.spell, t: e.t }))).toEqual([
+      { name: 'Healer', spell: 'GUARD_RUNE', t: 19_500 },
+      { name: 'Mate2', spell: 'GUARD_RUNE', t: 21_500 },
+    ])
+    expect(help.timeline.get('Mate2')).toBeUndefined()
+    expect(help.helpers.map((h) => h.player.name).sort()).toEqual(['Healer', 'Mate2'])
+  })
+})

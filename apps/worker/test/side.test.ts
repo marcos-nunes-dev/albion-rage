@@ -1,3 +1,4 @@
+import { alliancesOf, sideNameOf } from '@ang/analysis'
 import { describe, expect, it } from 'vitest'
 import { groupBySide, sameSide, sessionTag, sideKey, sideLabel, uniqueLabels } from '../src/battle-report'
 
@@ -21,6 +22,16 @@ describe('side names and keys', () => {
     expect(sideLabel([...p('CURE', 'G1', 12), ...p('TIMBA', 'G2', 6)])).toBe('CURE + TIMBA')
     expect(sideLabel(p('', '', 3))).toBe('Sem guilda')
     expect(sideLabel([])).toBe('Sem guilda')
+  })
+  // one rule with the report's header (analysis side-names.ts): an alliance that barely fought is a third party
+  it("is the report header's side name: a third party that barely fought stays out of it", () => {
+    const m = (damageToPlayers: number) => ({ damageToPlayers, damageFromOpponents: 0, healing: 0 })
+    const side = [
+      ...p('CURE', 'G1', 12).map((x) => ({ ...x, metrics: m(10_000) })),
+      ...p('TIMBA', 'G2', 6).map((x) => ({ ...x, metrics: m(100) })),
+    ]
+    expect(sideLabel(side)).toBe('CURE')
+    expect(sideLabel(side)).toBe(sideNameOf(alliancesOf(side as unknown as Parameters<typeof alliancesOf>[0])).join(' + '))
   })
   it('two sides never share a name or a key', () => {
     expect(uniqueLabels(['Sem guilda', 'CURE', 'Sem guilda'])).toEqual(['Sem guilda', 'CURE', 'Sem guilda (2)'])

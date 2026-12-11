@@ -31,8 +31,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     'Não foi possível ler a batalha',
   )
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
-  const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
-  const title = versusOf(guilds) ?? t('Batalha')
+  const summary = data.summary as { guilds?: GuildLine[]; sideNames?: { ours: string[]; theirs: string[] } } | null
+  const guilds = (summary?.guilds ?? []) as GuildLine[]
+  const title = versusOf(guilds, summary?.sideNames) ?? t('Batalha')
   const url = new URL(request.url)
   const sides = sidesOf(data.sides)
   const side = pickSide(sides, url.searchParams.get('lado'))

@@ -231,7 +231,8 @@ function ipv4(payload: Buffer, id: number, offset: number, moreFragments: boolea
   const h = Buffer.alloc(20)
   h[0] = 0x45
   h.writeUInt16BE(20 + payload.length, 2)
-  h.writeUInt16BE(id, 4)
+  // the IP id wraps as a real stack's does (a long capture sends more than 65535 datagrams)
+  h.writeUInt16BE(id & 0xffff, 4)
   h.writeUInt16BE((moreFragments ? 0x2000 : 0) | (offset / 8), 6)
   h[8] = 64
   h[9] = 17

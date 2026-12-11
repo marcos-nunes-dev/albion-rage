@@ -14,7 +14,14 @@ import {
   NO_GUILD,
   type PublicBattleSummary,
   scoreOf,
+  sideNamesOf,
 } from '@ang/analysis'
+
+/**
+ * The list's line of a battle, and each side's name as the battle's report names it (analysis side-names.ts:
+ * the title the site gives the battle, lib/links.ts versusOf). Absent in lines saved before it.
+ */
+export type ListedSummary = PublicBattleSummary & { sideNames?: { ours: string[]; theirs: string[] } }
 
 import { readReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -178,6 +185,8 @@ export interface FightLine {
    * and deaths. Absent in lines saved before it (and in the database's battle_fight_line): the players' counts.
    */
   score?: BattleScore
+  /** Each side's name (analysis sideNamesOf). Absent in lines saved before it. */
+  sideNames?: { ours: string[]; theirs: string[] }
 }
 
 /** The fight line, stored with the session's link: the only implementation (the database's battle_fight_line returns null since 2026-12-10). */
@@ -202,6 +211,7 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
       f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, at: f.at }] : [],
     ),
     score: scoreOf(b),
+    sideNames: sideNamesOf(b),
   }
 }
 
@@ -353,7 +363,7 @@ export async function fillAllBattleLines(db: SupabaseClient, max = 2000): Promis
 export function battleSummary(
   fights: { protected: boolean; fight: FightLine | null }[],
   merged?: FightLine,
-): { summary: PublicBattleSummary; players: Set<string>; weapons: Record<string, string> } {
+): { summary: ListedSummary; players: Set<string>; weapons: Record<string, string> } {
   const guilds = new Map<string, GuildLine>()
   // each guild's side, as the first session that saw it read it (for the title: one guild of each side)
   const ours = new Map<string, boolean>()
@@ -423,6 +433,8 @@ export function battleSummary(
       guilds: titleOrder([...guilds.values()], ours),
       sessions,
       protectedSessions,
+      // the battle's own reading names its sides (its report's header); none before it was built
+      ...(merged?.sideNames && sessions > protectedSessions ? { sideNames: merged.sideNames } : {}),
     },
     players,
     weapons,

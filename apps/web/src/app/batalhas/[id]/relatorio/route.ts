@@ -52,12 +52,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const side = pickSide(sides, new URL(request.url).searchParams.get('lado'))
   const lado = sideQuery(sides, side)
   // the address bar follows the reader on the battle's friendly paths (…/jogadores, …/jogadores/Nome)
-  const guilds = ((data.summary as { guilds?: GuildLine[] } | null)?.guilds ?? []) as GuildLine[]
+  const summary = data.summary as { guilds?: GuildLine[]; sideNames?: { ours: string[]; theirs: string[] } } | null
+  const guilds = (summary?.guilds ?? []) as GuildLine[]
   const share = {
     base: battlePath(id, guilds),
     // the battle as a document for an AI (the "Perguntar a uma IA" menu), at the site's public address
     ai: `${await siteOrigin()}${battlePath(id, guilds)}/ia${lado}${lang === 'en' ? `${lado ? '&' : '?'}lang=en` : ''}`,
-    title: guilds.length ? versusOf(guilds) + (side ? t(' · visão de {side}', { side: side.label }) : '') : undefined,
+    title: guilds.length ? versusOf(guilds, summary?.sideNames) + (side ? t(' · visão de {side}', { side: side.label }) : '') : undefined,
   }
   // an older analysis, or a failed rebuild: said above the report
   const notice = staleNotice(data, ANALYSIS_VERSION, t) ?? undefined

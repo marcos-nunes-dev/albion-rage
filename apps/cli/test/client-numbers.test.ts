@@ -2,7 +2,16 @@
 // client/brawl): the same functions, run in the page as it ships, counting the whole fight as a stretch must
 // give the numbers the analysis recorded for it (totals.ts).
 
-import { type BattleReport, type BattleSummary, dropsOf, scoreOf } from '@ang/analysis'
+import {
+  alliancesOf,
+  type BattleReport,
+  type BattleSummary,
+  battleSideNames,
+  dropsOf,
+  pressureOf,
+  scoreOf,
+  sideNameOf,
+} from '@ang/analysis'
 import { renderReport } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { SCALED, type ScaledStyle } from '../src/sim/zvz-scaled'
@@ -10,7 +19,7 @@ import { ECHARTS_STUB, loadPage } from './dom'
 import { readSide, scaledSegments } from './scaled'
 
 /** The script's own functions, reached from outside its scope (added at its end, for this test only). */
-const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn']
+const EXPOSED = ['score', 'dropTally', 'playersIn', 'metricsIn', 'alliancesOf', 'sideNameOf']
 
 type Fn = (...args: unknown[]) => unknown
 
@@ -50,6 +59,23 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
     expect({ drops: t.drops, graded: t.graded, good: t.good }).toEqual({ drops: d.drops, graded: d.graded, good: d.good })
   })
 
+  // a stretch's side names are recounted in the page with the analysis' rule (side-names.ts): the whole fight
+  // recounted gives the recorded names, and a third party that barely fought stays out the same way
+  it('names each side as the analysis does (side-names.ts), a third party out', () => {
+    const players = (fns.playersIn as Fn)(battle, whole()) as { friendly: boolean }[]
+    const names = (friendly: boolean) => (fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(players.filter((p) => p.friendly === friendly)))
+    expect({ ours: names(true), theirs: names(false) }).toEqual(battleSideNames(b))
+    const m = (d: number) => ({ damageToPlayers: d, damageFromOpponents: 0, healing: 0 })
+    const side = [
+      ...Array.from({ length: 10 }, (_, i) => ({ name: `A${i}`, alliance: 'BIG', guild: 'G1', metrics: m(5000) })),
+      ...Array.from({ length: 6 }, (_, i) => ({ name: `B${i}`, alliance: 'MID', guild: 'G2', metrics: m(2000) })),
+      ...Array.from({ length: 8 }, (_, i) => ({ name: `C${i}`, alliance: 'PASSING', guild: 'G3', metrics: m(50) })),
+    ]
+    const ours = sideNameOf(alliancesOf(side as unknown as Parameters<typeof alliancesOf>[0]))
+    expect(ours).toEqual(['BIG', 'MID'])
+    expect((fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(side))).toEqual(ours)
+  })
+
   it("sums each player's slices of the whole fight to their damage and healing (to the rounding of each slice)", () => {
     const slices = new Set<number>()
     const sl = (b.series?.sliceSeconds ?? 5) as number
@@ -65,4 +91,26 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
       expect(near(m.healing ?? 0, p.metrics.healing ?? 0), `${p.name} ${m.healing} ${p.metrics.healing}`).toBe(true)
     }
   })
+})
+
+// "Dano × cura deles": the overview's number and the Brawl tab's "Nosso lado" are one number (the same players:
+// our whole side, healers and supports too), the analysis' recorded pressure
+describe("a brawl's pressure on the overview and on the Brawl tab", () => {
+  it('is the same number, the one the analysis recorded', async () => {
+    const report = readSide(scaledSegments({ perSide: 30, style: 'brawl' }), [SCALED.ours])
+    const b = report.battles[0] as BattleSummary
+    const page = await loadPage(renderReport(report, [], { echartsSource: ECHARTS_STUB }))
+    const kpi = [...page.doc.querySelectorAll('.kpi')].find((k) => /Dano × cura deles/.test(k.textContent ?? ''))
+    const tab = page.doc.querySelector<HTMLElement>('.tab[aria-controls="b0-brawl"]') as HTMLElement
+    tab.hidden = false
+    tab.click()
+    await page.settle()
+    const hint = page.doc.querySelector('#b0-brawl .brawl .hint b')
+    const pr = pressureOf(b)
+    expect(pr && pr.healedBack).toBeGreaterThan(0)
+    const ratio = ((pr?.dealt ?? 0) / (pr?.healedBack ?? 1)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+    expect(kpi?.querySelector('b')?.textContent).toBe(`${ratio}×`)
+    expect(hint?.textContent).toBe(`${ratio}×`)
+    expect(page.errors).toEqual([])
+  }, 120_000)
 })

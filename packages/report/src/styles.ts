@@ -156,6 +156,7 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .tab:hover{color:var(--text)}.tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
 .tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .tab-count{margin-left:4px;color:var(--text-3);font-weight:500}
+.tab-short{display:none}
 .tab-panel[hidden]{display:none}
 .phase-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .chip-btn{all:unset;cursor:pointer;padding:6px 12px;border-radius:999px;background:var(--surface);color:var(--text-2);font-size:13px}
@@ -850,10 +851,13 @@ html{overflow-x:clip}
   .duel-unit{order:3;flex-basis:100%;margin:0}
   .duel-table .with-card{flex-wrap:wrap}
 }
-/* the tabs on a phone: every one in sight, its icon over a short name (the counts on the wide screen only) */
+/* the tabs on a phone: every one in sight, its icon over a short name (the counts on the wide screen only); none
+   narrower than its longest word (seven tabs in a mixed fight) */
 @media (max-width:600px){
   .tabs{gap:2px;padding:4px}
-  .tab{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:7px 1px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal}
+  .tab{flex:1 1 0;min-width:min-content;flex-direction:column;gap:3px;padding:7px 1px;font-size:10.5px;line-height:1.15;text-align:center;white-space:normal}
+  .tab-name{display:block}
+  .tab-long{display:none}.tab-short{display:block}
   .tab .hico{width:18px;height:18px}
   .tab-count{display:none}
 }

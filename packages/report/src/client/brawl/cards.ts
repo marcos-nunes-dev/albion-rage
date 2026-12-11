@@ -9,7 +9,7 @@ export const BRAWL_CARDS_JS = String.raw`
     armor: L('Onde foi o dano do grupo, pela armadura do peito do alvo. Pano (os curadores e os magos) cai rápido; placa (os tanques) aguenta e é curada com folga.'),
     targets: L('Os inimigos que mais levaram dano do grupo, a cura que receberam do lado deles no mesmo período (só a vida que faltava) e se caíram.'),
     healers: L('Os curadores deles (pela arma): quanto curaram e quanto dano levaram do grupo. Pressionar quem cura é o que abre espaço para os abates.'),
-    near: L('Inimigos que o grupo levou abaixo de 30% de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.'),
+    near: L('Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de 60%) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.', { low: Math.round(data.lowHp * 100) + '%' }),
     presence: L('Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.'),
   };
   const CC_LABEL = { stun: 'Stun', silence: L('Silêncio'), root: 'Root', knockback: L('Empurrão'), pull: L('Puxão'), forcedmovement: L('Deslocamento') };

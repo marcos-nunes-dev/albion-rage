@@ -27,7 +27,7 @@ describe("the report's tabs (one list: tabs.ts)", () => {
 
   it('every name has its English (or is the same word in English)', () => {
     const SAME = ['Brawl', 'Comps']
-    const names = REPORT_TABS.flatMap((t) => ('brawlLabel' in t ? [t.label, t.brawlLabel] : [t.label]))
+    const names = REPORT_TABS.flatMap((t) => [t.label, ...('brawlLabel' in t ? [t.brawlLabel] : []), ...('short' in t ? [t.short] : [])])
     expect(names.filter((n) => !SAME.includes(n) && EN[n] == null)).toEqual([])
   })
 })

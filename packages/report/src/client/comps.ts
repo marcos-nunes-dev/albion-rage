@@ -7,10 +7,10 @@ export const COMPS_JS = String.raw`
   // the role a weapon usually plays in a ZvZ comes with each player (analysis/weapon-roles.ts)
   // weapon roles are compared in Portuguese (the data may come translated) and shown through L
   // a weapon nobody saw has no role (analysis weapon-roles.ts UNSEEN_WEAPON): out of every average and duel
-  const UNSEEN_WEAPON = 'Arma não vista';
+  const UNSEEN_WEAPON = data.unseenWeapon;
   const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano', [L('Arma não vista')]: UNSEEN_WEAPON };
   const ptRole = (v) => ROLE_PT[v] || v;
-  const ROLES = (data.weaponRoles || ['Tanque / engage', 'Suporte', 'Cura', 'Dano']).map(ptRole);
+  const ROLES = data.weaponRoles.map(ptRole);
   const roleOf = (p) => (p.weaponId ? ptRole(p.weaponRole || 'Dano') : UNSEEN_WEAPON);
   // --- Comps: each guild in detail, every build seen (weapon to food, the skills picked) and the gear
   // changed in the map (before, during or after the fight)

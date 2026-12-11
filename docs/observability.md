@@ -16,7 +16,7 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 | worker | `snapshot` | every hour (took `ops_snapshots`) | `error` |
 | worker | `queue_error` | a whole queue failed | `ref` = queue, `error` |
 | web | `error` | error on the site's server | `ref` = path, `message`, `digest`, `route`, `type` |
-| web | `report_render` | report generated without cache | `ref` = battle, `bytes`; `duration_ms` |
+| web | `report_render` | a page or a panel request rendered without cache (a panel's cards together, one row per request) | `ref` = battle or session id (several battles: their ids, cut at 120 chars); `type` = `battle`, `ia`, `session`, `multi`, `multi-ia`, or `<panel key>:<panel>` (`panel:phases`, `panel:phase`, `session-panel:player`…); `lang`, `bytes`, `gzip_bytes` (pages), `pieces` (panels); `duration_ms`. Rows before 2026-12-10 had `ref` = the language and one row per card |
 | web | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu`, `report_hits`, `report_renders`, `report_cache_mb` |
 | app | `start` | the app opened | `os`, `os_release`, `arch`, `game_data`; `version` = app version, `user_id` (if logged in) |
 | app | `crash` | unhandled exception | `error`, `stack` |

@@ -78,6 +78,8 @@ export const WEB: Record<string, string> = {
     'Fights with {f} or more players fighting on each side and {k} or more deaths in the fight. The same fight recorded by several sessions becomes a single battle. Each one is checked against Albion\'s official killboard: recent ones show as "unconfirmed" until it lists the fight, which takes hours.',
   'Drops e engages achados na luta: nossos drops, contra-drops, trocas e defesas.':
     'Drops and engages found in the fight: our drops, counter-drops, trades and defenses.',
+  'Todas as mortes da luta, dos dois lados, terceiros incluídos. O placar do relatório conta só as nossas contra as deles.':
+    "Every death in the fight, both sides, third parties included. The report's score counts only ours against theirs.",
   'Relatório de ZvZ do seu grupo: drops, defesas, calls e execução da comp.':
     "Your group's ZvZ report: drops, defenses, calls and comp execution.",
   início: 'home',

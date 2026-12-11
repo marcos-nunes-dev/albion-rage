@@ -9,6 +9,8 @@ export interface ReportTab {
   slug: string
   /** Its name, in Portuguese (the key of its translation, @ang/i18n). */
   label: string
+  /** A shorter name for a phone, where every tab shares the screen's width (Portuguese, the key of its translation). */
+  short?: string
   /** Its name when the fight is read without a count (brawl): only their engages are left in it. */
   brawlLabel?: string
   /**
@@ -29,7 +31,7 @@ export const REPORT_TABS = [
   { id: 'players', slug: 'jogadores', label: 'Jogadores', lazy: false, counted: true },
   { id: 'comps', slug: 'comps', label: 'Comps', lazy: false },
   { id: 'events', slug: 'eventos', label: 'Eventos', lazy: true, counted: true },
-  { id: 'config', slug: 'configuracao', label: 'Configuração', lazy: false, modes: ['mixed'] },
+  { id: 'config', slug: 'configuracao', label: 'Configuração', short: 'Config.', lazy: false, modes: ['mixed'] },
 ] as const satisfies readonly ReportTab[]
 
 export type ReportTabId = (typeof REPORT_TABS)[number]['id']

@@ -16,9 +16,9 @@ export async function siteOrigin(): Promise<string> {
   return originFrom(h.get('x-forwarded-host'), h.get('host'), h.get('x-forwarded-proto'))
 }
 
-/** "STEELBOUND × FINAL ASCENT" (the two biggest guilds), or a neutral name. */
+/** "STEELBOUND × FINAL ASCENT" (each side's name, links.ts versusOf), or a neutral name. */
 export function versus(b: BattleRow, lang: Lang = 'pt'): string {
-  return versusOf(b.summary.guilds) ?? t(lang, 'Batalha')
+  return versusOf(b.summary.guilds, b.summary.sideNames) ?? t(lang, 'Batalha')
 }
 
 /** A tab's line in its link's preview (every tab of the report's REPORT_TABS has one: typed by its address). */
@@ -42,7 +42,7 @@ export async function battleMetadata(b: BattleRow, area: Area, side: BattleSide 
   const facts = [
     zoneLabel(b.cluster, lang),
     tr('{n} jogadores', { n: fmtNumber(s.players, lang) }),
-    tr('{n} abates', { n: fmtNumber(s.kills, lang) }),
+    tr('{n} mortes na luta', { n: fmtNumber(s.kills, lang) }),
     s.durationSeconds ? fmtDuration(s.durationSeconds) : null,
   ]
     .filter(Boolean)

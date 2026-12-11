@@ -57,14 +57,25 @@ function prune(buckets: Map<string, Bucket>, limit: Limit, now: number): void {
   }
 }
 
+/** An address as a proxy writes it (IPv4, or IPv6 in hex and colons); anything else is no address. */
+const isIp = (s: string | undefined): s is string =>
+  !!s && s.length <= 64 && (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(s) || (/^[0-9a-f:.]+$/i.test(s) && s.includes(':')))
+
 /**
- * The visitor's address. Behind Railway's proxy: X-Real-IP, else the last X-Forwarded-For entry (the one
- * the proxy added; the ones before it come from the request and can be anything).
+ * The visitor's address. Railway's edge writes X-Real-IP itself (a client's own copy is replaced, staff
+ * answers on station.railway.com, 2026): it comes first. Without it (another proxy, or none), the X-Forwarded-For
+ * entry the trusted proxies wrote: the one `trustedHops` from the right (ANG_TRUSTED_PROXIES, default 1), since
+ * the entries left of it come from the request and can be anything. A header that is no address counts as none.
  */
-export function clientIp(headers: Headers): string {
+export function clientIp(headers: Headers, trustedHops = Number(process.env.ANG_TRUSTED_PROXIES) || 1): string {
   const real = headers.get('x-real-ip')?.trim()
-  const ip = real || headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
-  return ip ? visitorOf(ip.slice(0, 64)) : 'unknown'
+  if (isIp(real)) return visitorOf(real)
+  const chain = (headers.get('x-forwarded-for') ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+  const ip = chain.length ? chain[Math.max(0, chain.length - Math.max(1, trustedHops))] : undefined
+  return isIp(ip) ? visitorOf(ip) : 'unknown'
 }
 
 /** An IPv6 address by its /64 (one connection holds the whole block, and could change address at will). */

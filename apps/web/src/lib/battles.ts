@@ -17,7 +17,8 @@ export interface BattleRow {
   cluster: string | null
   startAt: string
   endAt: string
-  summary: PublicBattleSummary
+  /** sideNames: each side's name (worker battles.ts ListedSummary), in lines saved since it. */
+  summary: PublicBattleSummary & { sideNames?: { ours: string[]; theirs: string[] } }
   /** The game's killboard confirmed it (it lags hours: recent battles show "not confirmed yet"). */
   confirmed: boolean
   /** Changes whenever the battle's numbers or report change (busts the link previews' caches). */
@@ -41,9 +42,11 @@ const PAGE = 40
 const MAX_PAGE = 250
 
 /** A battle is linked a moment before its summary is written: never trust the jsonb shape. */
-function summaryOf(raw: unknown): PublicBattleSummary {
-  const s = (raw ?? {}) as Partial<PublicBattleSummary>
+function summaryOf(raw: unknown): BattleRow['summary'] {
+  const s = (raw ?? {}) as Partial<BattleRow['summary']>
+  const names = s.sideNames
   return {
+    ...(names && Array.isArray(names.ours) && Array.isArray(names.theirs) ? { sideNames: { ours: names.ours, theirs: names.theirs } } : {}),
     players: s.players ?? 0,
     kills: s.kills ?? 0,
     durationSeconds: s.durationSeconds ?? 0,

@@ -39,7 +39,7 @@ export const RADAR_JS = String.raw`
       const hit = x.hitBy.length > 0;
       const lines = [h(x.guild || L('sem guilda')) + ' · ' + dec1(d) + L(' m do centro'),
         hit ? L('atingido por #') + x.hitBy.join(', #') : L('não foi atingido pelo drop')]
-        .concat(x.fell ? ['<span style="color:' + t.good + '">' + (x.fell === 'death' ? 'morreu' : L('derrubado')) + (L(' depois do drop') + '</span>')] : [])
+        .concat(x.fell ? ['<span style="color:' + t.good + '">' + (x.fell === 'death' ? L('morreu') : L('derrubado')) + (L(' depois do drop') + '</span>')] : [])
         .concat(x.approx ? [('<span style="opacity:.75">' + L('posição aproximada: onde caiu a skill que o acertou') + '</span>')] : []);
       return {
         value: [dx * k, dy * k], tip: '<b>' + h(x.name) + '</b><br>' + lines.join('<br>'),

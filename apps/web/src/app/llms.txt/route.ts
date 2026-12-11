@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const { battles } = await listBattles({ size: 30 })
   const lines = battles.map((b) => {
     // guild names come from the game: one line, no Markdown of their own (a "]" or a newline would end the link)
-    const names = inline(versusOf(b.summary.guilds)) || t('Batalha')
+    const names = inline(versusOf(b.summary.guilds, b.summary.sideNames)) || t('Batalha')
     return `- [${names}, ${b.startAt.slice(0, 16).replace('T', ' ')} UTC, ${t('{n} jogadores', { n: b.summary.players })}](${origin}${battlePath(b.id, b.summary.guilds)}/ia)`
   })
   const text = `# Albion Rage

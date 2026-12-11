@@ -53,12 +53,14 @@ export const BRAWL_VIEW_JS = String.raw`
     const secsTxt = (v) => (v ? v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s' : '0');
     const sumOf = (m) => [...m.values()].reduce((n, v) => n + v, 0);
     const merge = (maps) => { const out = new Map(); for (const m of maps) for (const e of m) out.set(e[0], (out.get(e[0]) || 0) + e[1]); return out; };
-    const us = titled ? L('o grupo') : L('nós');
     const kinds = [...c.cc.keys()].sort((a, b) => (sumOf(c.cc.get(b).ours) + sumOf(c.cc.get(b).onUs)) - (sumOf(c.cc.get(a).ours) + sumOf(c.cc.get(a).onUs)));
     const allCc = { ours: merge(kinds.map((k) => c.cc.get(k).ours)), theirs: merge(kinds.map((k) => c.cc.get(k).theirs)), onUs: merge(kinds.map((k) => c.cc.get(k).onUs)) };
     // a row: [label, what it counts, ours, theirs, which is better, format, a CC kind (indented), who of ours, who of theirs, who of ours took it]
     const ccRow = (label, desc, v, kind) => [label, desc, sumOf(v.ours), sumOf(v.onUs), 'more', secsTxt, kind, v.ours, v.theirs, v.onUs];
-    const rows = [ccRow(L('CC total'), L('Segundos de controle (pela duração nominal das skills que acertaram) que ') + us + L(' pôs neles, contra o que eles puseram em ') + us + L('. Quem fica preso não bate nem cura.'), allCc, false)]
+    const ccTotalTip = titled
+      ? L('Segundos de controle (pela duração nominal das skills que acertaram) que o grupo pôs neles, contra o que eles puseram no grupo. Quem fica preso não bate nem cura.')
+      : L('Segundos de controle (pela duração nominal das skills que acertaram) que nós pusemos neles, contra o que eles puseram em nós. Quem fica preso não bate nem cura.');
+    const rows = [ccRow(L('CC total'), ccTotalTip, allCc, false)]
       .concat(kinds.map((k) => { const name = B.ccTypes[k]; return ccRow(CC_LABEL[name] || name, CC_TIP[name] || '', c.cc.get(k), true); }))
       .concat([
         [L('Defensivas usadas'), L('Skills de armadura e de capacete usadas (escudos, imunidades, reflexos, cleanses próprios). Mais defensivas deles = mais burst absorvido.'), sumOf(c.defensives.ours), sumOf(c.defensives.theirs), 'none', num, false, c.defensives.ours, c.defensives.theirs],
@@ -103,9 +105,11 @@ export const BRAWL_VIEW_JS = String.raw`
     if (!battle.style) return ('<div class="panel"><p class="dim">' + L('Relatório antigo, sem a leitura de brawl. Ele é refeito sozinho em alguns minutos.') + '</p></div>');
     const mode = modeOf(battle);
     const groups = new Map();
+    // a mixed fight: the groups of ours read by the brawl (healers and supports are read by the count); else our
+    // whole side, healers and supports too: the same players as the overview's "Dano × cura deles" (pressureIn)
     for (const p of battle.players) {
-      if (!p.friendly || fixedRole(battle, p.name)) continue;
-      if (mode === 'mixed' && lensOf(battle, p.name) !== 'brawl') continue;
+      if (!p.friendly) continue;
+      if (mode === 'mixed' && (fixedRole(battle, p.name) || lensOf(battle, p.name) !== 'brawl')) continue;
       const g = mode === 'mixed' ? groupOf(battle, p) : L('Nosso lado');
       groups.set(g, (groups.get(g) || new Set()).add(p.name));
     }
@@ -151,7 +155,7 @@ export const BRAWL_VIEW_JS = String.raw`
     for (const n of x.near) { const v = nearOf.get(n[0]) || { saved: 0, died: 0 }; n[3] ? v.died++ : v.saved++; nearOf.set(n[0], v); }
     const top = [...x.target].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([t, d]) => {
       const tg = B.targets[t] || {}, nv = nearOf.get(t);
-      const card = cardBtn(richCard(tg.name || '?', L('Quem do nosso lado bateu nele, e quanto. ') + (tg.died ? L('Morreu.') : nv && nv.saved ? L('Chegou abaixo de 30% e foi curado de volta ') + plural(nv.saved, L('vez'), L('vezes')) + '.' : L('Sobreviveu.')),
+      const card = cardBtn(richCard(tg.name || '?', L('Quem do nosso lado bateu nele, e quanto. ') + (tg.died ? L('Morreu.') : nv && nv.saved ? L('Chegou abaixo de {low} e foi curado de volta ', { low: Math.round(data.lowHp * 100) + '%' }) + plural(nv.saved, L('vez'), L('vezes')) + '.' : L('Sobreviveu.')),
         cardList(battle, L('Quem bateu'), 'ours', x.pairs.get(t) || new Map(), short), ARMOR_DOT(tg.armor) + L(' · cura recebida ') + short(x.healed.get(t) || 0)));
       return '<tr><td><span class="with-card">' + personCell(battle, tg.name || '?', h(tg.guild || '') + (tg.healer ? (' · <span class="t-good">' + L('curador') + '</span>') : '')) + card + '</span></td>'
         + '<td>' + ARMOR_DOT(tg.armor) + '</td><td class="num">' + short(d) + ' <span class="dim">' + pctTxt(d / Math.max(1, x.total)) + '</span></td>'
@@ -162,7 +166,7 @@ export const BRAWL_VIEW_JS = String.raw`
     const hitters = x.ally && x.ally.size ? x.ally.size : members.size;
     const focus = '<div class="panel"><div class="panel-head"><h2>' + L('Foco') + tip(BRAWL_TIPS.focus) + '</h2></div>'
       + '<div class="brawl-kpis">'
-      + ('<div class="kpi"><span class="kpi-label">' + L('Alvos ao mesmo tempo') + '</span><b>') + (x.focus ? x.focus.targets.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : '—') + ('</b><span class="kpi-sub">' + L('inimigos dividindo o dano, por trecho de 5 s'))
+      + ('<div class="kpi"><span class="kpi-label">' + L('Alvos ao mesmo tempo') + '</span><b>') + (x.focus ? x.focus.targets.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) : '—') + ('</b><span class="kpi-sub">' + L('inimigos dividindo o dano, por trecho de {s} s', { s: B.sliceSeconds }))
         // the number means little without the group's size: 9 targets for 56 is a focus, for 10 a spread
         + (x.focus && x.focus.targets
           ? '<br>' + (hitters / x.focus.targets < 1.5
@@ -196,9 +200,10 @@ export const BRAWL_VIEW_JS = String.raw`
         + '<td>' + (n[3] ? '<span class="t-good">' + L('morreu') + '</span>' : ('<span class="t-warn">' + L('curado de volta') + '</span>')) + '</td>'
         + '<td><span class="who-chips">' + chipsOf(battle, n.slice(4).map((a) => B.allies[a] || '?')) + '</span></td></tr>';
     }).join('');
-    const nearPanel = ('<div class="panel"><div class="panel-head"><h2>' + L('Quase-abates')) + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, L('inimigo levado'), L('inimigos levados')) + L(' abaixo de 30% · ') + died + L(' morreram · ') + (x.near.length - died) + (L(' curados de volta') + '</p></div>')
-      + (nearRows ? ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Quando') + '</th><th>' + L('Inimigo') + '</th><th class="num">' + L('Menor vida') + '</th><th>' + L('Resultado') + '</th><th>' + L('Quem bateu (10 s antes)') + '</th></tr></thead><tbody>') + nearRows + '</tbody></table></div>' : ('<p class="dim">' + L('Nenhum inimigo levado abaixo de 30% neste trecho.') + '</p>')) + '</div>';
-    const people = battle.players.filter((p) => members.has(p.name)).map((p) => {
+    const nearPanel = ('<div class="panel"><div class="panel-head"><h2>' + L('Quase-abates')) + tip(BRAWL_TIPS.near) + '</h2><p class="hint">' + plural(x.near.length, L('inimigo levado'), L('inimigos levados')) + L(' abaixo de {low} · ', { low: Math.round(data.lowHp * 100) + '%' }) + died + L(' morreram · ') + (x.near.length - died) + (L(' curados de volta') + '</p></div>')
+      + (nearRows ? ('<div class="table-scroll"><table class="grid-table compact"><thead><tr><th>' + L('Quando') + '</th><th>' + L('Inimigo') + '</th><th class="num">' + L('Menor vida') + '</th><th>' + L('Resultado') + '</th><th>' + L('Quem bateu (10 s antes)') + '</th></tr></thead><tbody>') + nearRows + '</tbody></table></div>' : ('<p class="dim">' + L('Nenhum inimigo levado abaixo de {low} neste trecho.', { low: Math.round(data.lowHp * 100) + '%' }) + '</p>')) + '</div>';
+    // presence is the damage dealers': healers and supports are in the group's numbers, not in this list
+    const people = battle.players.filter((p) => members.has(p.name) && !fixedRole(battle, p.name)).map((p) => {
       const pr = presenceOf(battle, range, p.name), a = x.ally.get(p.name), bd = battle.breakdowns && battle.breakdowns[p.name];
       const away = bd ? (bd.away || []).reduce((n, s) => n + s[1] - s[0], 0) : null;
       // their hits were out of the recorders' view (breakdown.hitsUnseen): not judged here, listed last
@@ -217,7 +222,7 @@ export const BRAWL_VIEW_JS = String.raw`
       + '<td class="num">' + (o.a && o.a.damage ? pctTxt(o.a.cloth / o.a.damage) : '—') + '</td>'
       + '<td class="num' + (o.awayWarn ? ' t-warn' : '') + '">' + (o.away == null ? '—' : Math.round(o.away) + ' s') + '</td></tr>').join('');
     const presence = ('<div class="panel"><div class="panel-head"><h2>' + L('Presença')) + tip(BRAWL_TIPS.presence) + '</h2></div>'
-      + ('<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>' + L('Jogador') + '</th><th class="num has-tip" data-tip="' + L('Dos trechos de 5 s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.') + '">' + L('Batendo') + '</th><th class="num has-tip" data-tip="' + L('Dano por minuto nos trechos de luta em que estava à vista.') + '">' + L('Dano/min') + '</th><th class="num has-tip" data-tip="' + L('Inimigos diferentes em que deu dano.') + '">' + L('Alvos') + '</th><th class="num has-tip" data-tip="' + L('Parte do dano dele que foi em inimigos de pano.') + '">' + L('Em pano') + '</th><th class="num has-tip" data-tip="' + L('Tempo vivo e à vista durante a luta, mas a mais de 12 s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.') + '">' + L('Afastado') + '</th></tr></thead><tbody>')
+      + ('<div class="table-scroll"><table class="grid-table compact sticky-first"><thead><tr><th>' + L('Jogador') + '</th><th class="num has-tip" data-tip="' + L('Dos trechos de {s} s de luta em que ele estava vivo e à vista, em quantos deu dano em alguém.', { s: battle.series ? battle.series.sliceSeconds : B.sliceSeconds }) + '">' + L('Batendo') + '</th><th class="num has-tip" data-tip="' + L('Dano por minuto nos trechos de luta em que estava à vista.') + '">' + L('Dano/min') + '</th><th class="num has-tip" data-tip="' + L('Inimigos diferentes em que deu dano.') + '">' + L('Alvos') + '</th><th class="num has-tip" data-tip="' + L('Parte do dano dele que foi em inimigos de pano.') + '">' + L('Em pano') + '</th><th class="num has-tip" data-tip="' + L('Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: 20 s ou mais e 15% do tempo na luta, como na página do jogador.', { near: data.nearS }) + '">' + L('Afastado') + '</th></tr></thead><tbody>')
       + presRows + '</tbody></table></div></div>';
     const control = B.ccTypes ? controlPanel(battle, range, x, members, titled) : '';
     return '<section class="brawl">' + head + pressure + control + focus + healersPanel + nearPanel + presence + '</section>';

@@ -3,7 +3,7 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import { type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
+import { fightClock, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
 import { type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -122,8 +122,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const side = pickSide(sidesOf(b.sides), url.searchParams.get('lado'))
   const read = FROM_REPORT(playerName ? 'player' : tab) ? await summaryOf(id, side?.key ?? null, b) : null
   const og = read?.og ?? null
-  const row = b as { cluster: string | null; start_at: string; summary: PublicBattleSummary | null; verified_at: string | null }
-  const s = row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as PublicBattleSummary)
+  const row = b as {
+    cluster: string | null
+    start_at: string
+    summary: (PublicBattleSummary & { sideNames?: { ours: string[]; theirs: string[] } }) | null
+    verified_at: string | null
+  }
+  const s =
+    row.summary ?? ({ guilds: [], players: 0, kills: 0, durationSeconds: 0, phases: 0 } as unknown as NonNullable<typeof row.summary>)
   const players = og?.players ?? []
   const player = playerName ? players.find((p) => p.name.toLowerCase() === playerName.toLowerCase()) : undefined
 
@@ -147,12 +153,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     body = <PlayerCard p={player} icon={icon} t={t} lang={lang} />
   } else if (tab === 'jogadores' && players.length) body = <TopPlayers players={players} t={t} lang={lang} />
   else if (tab === 'eventos' && og?.falls?.any) body = <Falls falls={og.falls} t={t} />
-  else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} />
+  else if (tab === 'drops' && og?.drops) body = <Drops drops={og.drops} t={t} lang={lang} />
   else if (tab === 'comps' && players.length) body = <Comps players={players} t={t} />
   else if (tab === 'brawl' && players.length) body = <Brawl players={players} t={t} lang={lang} />
   else body = <Guilds s={s} t={t} />
 
-  const title = versusOf(s.guilds) ?? t('Batalha')
+  const title = versusOf(s.guilds, s.sideNames) ?? t('Batalha')
   const facts = [
     side && og ? t('Visão de {side}', { side: side.label }) : null,
     zoneLabel(row.cluster, lang),
@@ -250,7 +256,8 @@ const short = (n: number, lang: Lang = 'pt') =>
       : n >= 1000
         ? `${(n / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')}k`
         : String(Math.round(n))
-const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`
+/** "3:07" from the fight's start (analysis clock.ts, the AI document's). */
+const clock = (ms: number) => fightClock(ms / 1000)
 
 function Logo() {
   return (
@@ -446,11 +453,22 @@ function Big({ label, value, color }: { label: string; value: ReactNode; color: 
   )
 }
 
-function Drops({ drops, t }: { drops: NonNullable<OgSummary['drops']>; t: T }) {
-  const { side, attacks, good, graded, kills } = drops
+function Drops({ drops, t, lang }: { drops: NonNullable<OgSummary['drops']>; t: T; lang: Lang }) {
+  const { side, attacks, good, graded, kills, brawl } = drops
+  // a brawl grades no drop: its number is the pressure, as on the page (analysis totals.ts pressureOf)
+  const lead: [string, ReactNode, string] =
+    brawl !== undefined
+      ? [
+          t('Dano × cura deles'),
+          brawl?.healedBack
+            ? `${(brawl.dealt / brawl.healedBack).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 1 })}×`
+            : '—',
+          brawl?.healedBack && brawl.dealt >= brawl.healedBack ? C.good : C.gold,
+        ]
+      : [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold]
   const tiles: [string, ReactNode, string][] = [
     [side ? `${t('Drops')} · ${clip(side, 16)}` : t('Drops'), attacks, C.text],
-    [t('Acerto nos drops'), graded ? `${Math.round((good / graded) * 100)}%` : '—', C.gold],
+    lead,
     [t('Abates até 5 s depois'), kills, C.good],
     [t('Defesas'), drops.defenses, C.blue],
     [t('Contra-drops'), drops.counters, C.text],

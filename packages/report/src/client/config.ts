@@ -67,7 +67,8 @@ export const CONFIG_JS = String.raw`
     const counted = named('count'), unread = named(null);
     // a big fight's weapon groups: the brawl ones are most of the zerg, a handful named is enough
     const allBrawl = named('brawl');
-    const brawled = byWeapon && allBrawl.length > 4 ? allBrawl.slice(0, 4).concat([L('mais {n} armas', { n: allBrawl.length - 4 })]) : allBrawl;
+    // cut only when it saves two names or more: "and 1 more weapon" takes the room of the name itself
+    const brawled = byWeapon && allBrawl.length > 5 ? allBrawl.slice(0, 4).concat([L('mais {n} armas', { n: allBrawl.length - 4 })]) : allBrawl;
     const changed = Object.keys(s.players).length;
     if (s.checked) {
       return ('<div class="mx-slim"><span class="mx-icon" aria-hidden="true">!</span><span><b>' + L('Luta mista') + '</b>' + L(' · configuração conferida')) + (changed ? ' (' + plural(changed, L('jogador ajustado'), L('jogadores ajustados')) + ')' : '') + '</span>'

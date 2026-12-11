@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { areaPath, battlePath, battleRefId, parseArea, slugify } from '../src/lib/links'
+import { areaPath, battlePath, battleRefId, parseArea, slugify, versusOf } from '../src/lib/links'
+
+describe("a battle's title", () => {
+  it("names each side as its report does (analysis sideNamesOf, kept on the list's line)", () => {
+    const guilds = [{ name: 'BIG' }, { name: 'OTHER' }]
+    expect(versusOf(guilds, { ours: ['ALLY', 'X'], theirs: ['FOES'] })).toBe('ALLY × FOES')
+    // a line saved before the side names: the two guilds the list puts first
+    expect(versusOf(guilds)).toBe('BIG × OTHER')
+    expect(versusOf([], null)).toBeNull()
+  })
+})
 
 const ID = 'f0a2fef7-f718-4114-8b1b-f05c2cd05689'
 

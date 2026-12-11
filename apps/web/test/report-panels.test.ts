@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-vi.mock('../src/lib/ops', () => ({ report: async () => {}, reportCache: { hits: 0, renders: 0, bytes: 0 } }))
+const rows: { kind: string; ref: string | null; detail: Record<string, unknown> }[] = []
+vi.mock('../src/lib/ops', () => ({
+  report: async (kind: string, _ok: boolean, ref: string | null, detail: Record<string, unknown>) => {
+    rows.push({ kind, ref, detail })
+  },
+  reportCache: { hits: 0, renders: 0, bytes: 0 },
+}))
 
 const { MAX_CARDS, panelAsk, panelHtml } = await import('../src/lib/report-panels')
 
@@ -32,5 +38,16 @@ describe("a report page's panels (lib/report-panels.ts)", () => {
     expect(asked).toEqual([2, 5, 7])
     // a drop's card of the same index is another piece
     expect(await panelHtml(ask('b=0&aba=phase&f=2') as NonNullable<ReturnType<typeof ask>>, 'k|events-test', render)).toBeNull()
+  })
+})
+
+describe('what the panels report to ops', () => {
+  it('one row per request with the pieces rendered now, about the battle (not the language)', async () => {
+    rows.length = 0
+    const render = async () => '<p>x</p>'
+    await panelHtml({ which: 'phase', bi: 0, cards: [1, 2, 3], player: null }, 'panel|en|battle-1|v1||0', render)
+    // the same cards again: from the cache, nothing rendered, no row
+    await panelHtml({ which: 'phase', bi: 0, cards: [1, 2, 3], player: null }, 'panel|en|battle-1|v1||0', render)
+    expect(rows).toEqual([{ kind: 'report_render', ref: 'battle-1', detail: { type: 'panel:phase', lang: 'en', pieces: 3, bytes: 24 } }])
   })
 })

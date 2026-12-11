@@ -9,7 +9,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
   // and "per minute seen" would favor one side. A role's rate pools its players (sum / summed combat
   // time): a player who hit once in one slice does not pull it.
   // the same minimum as the player's page (analysis breakdown.ts MIN_ACTIVE_S)
-  const DUEL_MIN_ACTIVE_S = data.minActiveS || 60;
+  const DUEL_MIN_ACTIVE_S = data.minActiveS;
   // Cards built when opened, not with the page: a big fight's lines (every player of each role, both
   // sides) held over 1 MB of cards, built again at every stretch picked on the chart.
   const lazyTips = new Map();
@@ -72,7 +72,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
     };
   }
   // each role's players, as every surface names them (analysis weapon-roles.ts ROLE_PLURAL)
-  const DUEL_ROLE_NAME = data.rolePlural || { 'Cura': L('Curadores'), 'Tanque / engage': L('Tanques'), 'Suporte': L('Suportes'), 'Dano': 'DPS' };
+  const DUEL_ROLE_NAME = data.rolePlural;
   // each player's seconds in combat in the stretch: "na luta" as the analysis reads it (breakdown.ts inFightOf,
   // series.active: alive, seen, near their own action), the player's page "Na luta"; older reports, the slices
   // in which they dealt, took from the other side, healed or controlled
