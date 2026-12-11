@@ -31,6 +31,7 @@ export type AttackStatus =
   | 'uncovered'
   | 'far'
   | 'peel'
+  | 'pick'
   | 'anchor'
 /** calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). */
 export type DefenseStatus =
@@ -62,6 +63,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'far',
   'calm',
   'peel',
+  'pick',
 ])
 
 /**

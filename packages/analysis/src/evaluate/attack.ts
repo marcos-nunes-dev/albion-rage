@@ -25,7 +25,7 @@ import {
   type World,
 } from '../world'
 import { fmtMs, whyAbsent } from './common'
-import { defensiveFreeze, FREEZES_ENEMIES, freezeUse } from './freeze'
+import { defensiveFreeze, FREEZES_ENEMIES, freezeUse, THAW_SLACK_MS } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
 import {
   type AttackEvaluation,
@@ -130,8 +130,14 @@ export function evaluateAttack(
   const dropSkillsOf = new Map<string, string[]>()
   for (const x of burst.actions) dropSkillsOf.set(x.player.name, [...(dropSkillsOf.get(x.player.name) ?? []), x.spell])
   const dropSkill = (who: Player, spell: string) => (dropSkillsOf.get(who.name) ?? []).some((s) => inFamily(spell, s))
-  // who landed on enemies a freeze held, as they thawed: timed from the thaw (the freeze set the drop up)
-  const setUp = new Map<string, string>()
+  // who landed on enemies a freeze held, as they thawed: timed from the thaw when the freeze set the drop up, apart
+  // from the drop when it was a pick of its own
+  const setUp = new Map<string, ThawUse>()
+  // our call's group's players whose drop skill landed, and when it first did: where the drop's bulk fell
+  const firstLanded = new Map<string, number>()
+  for (const x of ours)
+    if (x.effectT != null) firstLanded.set(x.player.name, Math.min(firstLanded.get(x.player.name) ?? x.effectT, x.effectT))
+  const groupLanded = [...firstLanded].map(([name, t]) => ({ name, t }))
   for (const fighter of present) {
     // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
     const p = armedAt(fighter, burst.start, comp, gd)
@@ -148,24 +154,44 @@ export function evaluateAttack(
       const n = froze.frozen.size
       const label = gd.spellLabel(froze.spell)
       const wasted = froze.wasted.size > 0
-      for (const name of froze.setUp.keys())
-        if (!froze.wasted.has(name)) setUp.set(name, `caiu no fim do ${label} de ${p.name}: o drop conta dali`)
-      results.push({
-        ...emptyResult(
-          p,
-          { ...FREEZE_ROLE, label },
-          wasted ? 'missed' : 'ok',
-          wasted
-            ? `usou ${label} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`
-            : `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`,
-          null,
-        ),
-        castT: froze.t,
-        effectT: froze.t,
-        spell: froze.spell,
-        targets: n,
-      })
-      continue
+      // the set-up of the drop only when the bulk of the group's drop (half of its skills that landed, the freezer's
+      // aside, THAW_BULK_MIN at least) fell as they thawed; else the group's skills on the frozen at the thaw are a
+      // pick of its own, apart from the drop (2026-12-10: 2 Meteors on 1 enemy frozen 5 s after the drop opened made
+      // the drop 4/8 read 7/11; one hit of another guild at the thaw read "preparou o drop" for a freeze the whole
+      // drop had landed during)
+      const drop = groupLanded.filter((x) => x.name !== p.name)
+      const atThaw = drop.filter((x) => x.t >= froze.thaw - THAW_SLACK_MS && x.t <= froze.end + BULK_WINDOW_MS).length
+      const prepared = atThaw >= THAW_BULK_MIN && atThaw * 2 >= drop.length
+      const thawed = [...froze.setUp].filter(([name]) => drop.some((x) => x.name === name) && !froze.wasted.has(name))
+      // nothing of the group on the frozen, while or after: no part of the drop (their role judges them, if any)
+      if (wasted || thawed.length) {
+        const away = froze.t - opened
+        const when = `${fmtMs(Math.abs(away))} ${away < 0 ? 'antes' : 'depois'} do drop abrir`
+        for (const [name, t] of thawed)
+          setUp.set(name, {
+            t,
+            status: prepared ? 'ok' : 'pick',
+            issue: `caiu no fim do ${label} de ${p.name}: ${prepared ? 'o drop conta dali' : 'pick à parte, fora do drop'}`,
+          })
+        results.push({
+          ...emptyResult(
+            p,
+            { ...FREEZE_ROLE, label },
+            wasted ? 'missed' : prepared ? 'ok' : 'pick',
+            wasted
+              ? `usou ${label} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`
+              : prepared
+                ? `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`
+                : `${label} em ${n} ${n === 1 ? 'inimigo' : 'inimigos'}, ${when}: pick à parte, fora do drop`,
+            null,
+          ),
+          castT: froze.t,
+          effectT: froze.t,
+          spell: froze.spell,
+          targets: n,
+        })
+        continue
+      }
     }
     const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
@@ -354,6 +380,9 @@ export function evaluateAttack(
   }
 }
 
+/** A use landing this close before its first hit at the thaw is that use (its effect and its hit, a tick apart). */
+const THAW_USE_SLACK_MS = 300
+
 /** The bulk of a drop: the most of our skills landing within this long of each other. */
 const BULK_WINDOW_MS = 2000
 /** A first CC landing more than this before the bulk of the drop opened alone (the drop is timed from the bulk). */
@@ -386,6 +415,19 @@ function dropBulk(burst: Burst, anchorRole: string, first: number): { t: number;
   // the bulk is no better a start than the first CC
   if (hits.some((x) => x.t < start && !x.cc)) return null
   return { t: bulk.find((x) => x.cc)?.t ?? start, size: best.size }
+}
+
+/** Skills of the group landing as a freeze thawed (within BULK_WINDOW_MS) for it to have set the drop up, and half of the group's. */
+const THAW_BULK_MIN = 2
+
+/**
+ * A skill of ours that landed on enemies a freeze held as they thawed (freeze.ts setUp), from `t`: timed from the
+ * thaw when the freeze set the drop up ('ok'), or a pick of its own apart from the drop ('pick').
+ */
+export interface ThawUse {
+  t: number
+  status: 'ok' | 'pick'
+  issue: string
 }
 
 /** The drop's bulk as the drop's time (gradeTiming's anchor label). */
@@ -725,19 +767,25 @@ export function gradeTiming(
   comp: Comp,
   labelOverride: string | null,
   hold: (r: AttackResult) => CcHold | null = () => null,
-  /** Players whose skill landed as a freeze thawed (freeze.ts): timed from the thaw, with what to say. */
-  setUp: ReadonlyMap<string, string> = new Map(),
+  /** Players whose skill landed as a freeze thawed (freeze.ts): the set-up's or a pick's, with what to say. */
+  setUp: ReadonlyMap<string, ThawUse> = new Map(),
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
   // a freeze in our drop is a part of its own, not a group of the drop's order; who landed as it thawed was on
   // the freeze's time, not the drop's order (2026-12-10: a Meteor 300 ms after the thaw read "atrasado 7,7 s")
-  for (const r of results)
-    if (r.effectT != null && r.role.id !== FREEZE_ROLE.id && setUp.has(r.player.name)) {
-      r.status = 'ok'
-      r.issues.push(setUp.get(r.player.name) as string)
-    }
-  const landed = results.filter((r) => r.effectT != null && r.role.id !== FREEZE_ROLE.id && !setUp.has(r.player.name))
+  // (only a use that landed at the thaw: one in the drop before it is judged there)
+  const thawed = (r: AttackResult) => {
+    const use = r.role.id === FREEZE_ROLE.id || r.effectT == null ? undefined : setUp.get(r.player.name)
+    return use && (r.effectT as number) >= use.t - THAW_USE_SLACK_MS ? use : undefined
+  }
+  for (const r of results) {
+    const use = thawed(r)
+    if (!use) continue
+    r.status = use.status
+    r.issues.push(use.issue)
+  }
+  const landed = results.filter((r) => r.effectT != null && r.role.id !== FREEZE_ROLE.id && !thawed(r))
   // the CC that held the enemies so far: a later CC landing inside one of these chained it
   const holding: { r: AttackResult; until: number; displace: boolean }[] = []
   const anchors = landed.filter((r) => r.role.id === a.anchorRole).sort((x, y) => (x.effectT as number) - (y.effectT as number))

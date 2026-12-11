@@ -268,12 +268,21 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `used ${tr(m[1] as string)} in our drop: ${n(m[2] as string, 'enemy', 'enemies')} made invulnerable to it`,
   ],
   [
+    /^(.+) em (\d+) inimigos?, ([\d.]+m?s) (antes|depois) do drop abrir: pick à parte, fora do drop$/,
+    (m, tr) =>
+      `${tr(m[1] as string)} on ${n(m[2] as string, 'enemy', 'enemies')}, ${m[3]} ${beforeAfter(m[4] as string)} the drop opened: a separate pick, out of the drop`,
+  ],
+  [
     /^(.+) preparou o drop: (\d+) inimigos? congelados? e o drop caiu no fim$/,
     (m, tr) => `${tr(m[1] as string)} set the drop up: ${n(m[2] as string, 'enemy', 'enemies')} frozen and the drop landed as it ended`,
   ],
   [
     /^caiu no fim do (.+) de (.+): o drop conta dali$/,
     (m, tr) => `landed as ${m[2]}'s ${tr(m[1] as string)} ended: the drop counts from there`,
+  ],
+  [
+    /^caiu no fim do (.+) de (.+): pick à parte, fora do drop$/,
+    (m, tr) => `landed as ${m[2]}'s ${tr(m[1] as string)} ended: a separate pick, out of the drop`,
   ],
   [
     /^fez suporte no drop: (.+) em (\d+) aliados?$/,

@@ -14,7 +14,7 @@ export const FREEZES_ENEMIES = ['TIME_FREEZE']
 /** The freeze's stun when the game data does not tell it. */
 const FREEZE_MS = 2500
 /** A hit this close before the thaw is the thaw (tick jitter), not a hit on a frozen enemy. */
-const THAW_SLACK_MS = 150
+export const THAW_SLACK_MS = 150
 /** Our skills landing on the frozen up to this long after they thawed were timed to it: the drop's set-up. */
 export const FREEZE_SET_UP_MS = 1000
 /** The frozen were hitting us this long before the freeze… */
@@ -34,6 +34,8 @@ export interface FreezeUse {
   spell: string
   /** Its first landing on an enemy. */
   t: number
+  /** When the first of them thawed. */
+  thaw: number
   /** When the last of them thawed. */
   end: number
   /** The enemies it held and when. */
@@ -118,5 +120,5 @@ export function freezeUse(
     const on = player(h.targetEntity)
     if (h.change < 0 && by && on && frozen.has(by.name) && on.friendly === caster.friendly) theirDamage -= h.change
   }
-  return { spell, t, end, frozen, wasted, setUp, theirDamage }
+  return { spell, t, thaw: t + ms, end, frozen, wasted, setUp, theirDamage }
 }

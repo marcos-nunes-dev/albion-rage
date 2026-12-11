@@ -26,6 +26,7 @@ export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone:
   far: { label: 'Fora do alcance', tone: 'neutral', severity: 1 },
   calm: { label: 'Não precisou', tone: 'neutral', severity: 1 },
   peel: { label: 'Usou no engage deles', tone: 'neutral', severity: 1 },
+  pick: { label: 'Pick à parte', tone: 'neutral', severity: 1 },
   anchor: { label: 'Âncora', tone: 'accent', severity: 0 },
 }
 

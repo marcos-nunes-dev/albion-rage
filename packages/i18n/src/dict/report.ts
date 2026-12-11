@@ -275,6 +275,7 @@ export const REPORT: Record<string, string> = {
   'Fez suporte': 'Supported',
   'Acerto não visto': 'Hit not seen',
   'Usou no engage deles': 'Used on their engage',
+  'Pick à parte': 'Separate pick',
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

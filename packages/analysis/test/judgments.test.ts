@@ -559,16 +559,53 @@ describe("the Great Arcane's Time Freeze", () => {
   })
 
   // 2026-12-10: a Meteor 300 ms after the thaw read "atrasado 7,7 s" and the freeze "Usou e errou"
-  it('the set-up of the drop when our skills landed as they thawed: on time, timed from the thaw', () => {
+  it('the set-up of the drop when the bulk of our skills landed as they thawed: on time, timed from the thaw', () => {
+    const [b1, b2] = ['Player20', 'Player28'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B')) as [Player, Player]
+    const thaw = DROP + 400 + 2500
+    const a = judge(
+      world([tank, pierce, freezer, b1, b2], { casts: [hitOn(7), onFrozen(b1, thaw + 300, 3), onFrozen(b2, thaw + 400, 3)] }),
+      [...opening(), action(b1, thaw - 500, thaw + 300, 'FIRE_METEOR'), action(b2, thaw - 400, thaw + 400, 'FIRE_METEOR')],
+    )
+    expect(statusOf(a, 'Player13')).toBe('ok')
+    expect(statusOf(a, 'Player20')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toMatch(/^caiu no fim do .+ de Player13: o drop conta dali$/)
+  })
+
+  // 2026-12-10: 2 Meteors on 1 enemy frozen 5 s after the drop opened (the drop landed at 0-2 s) made it 4/8 read 7/11
+  it('a few skills at the thaw, the bulk of the drop landed before: a pick apart, out of the drop and its grade', () => {
     const bomb = player('Player20', true, 'burst', [-1, -1, 3], 'B')
     const thaw = DROP + 400 + 2500
     const a = judge(world([tank, pierce, freezer, bomb], { casts: [hitOn(7), onFrozen(bomb, thaw + 300, 3)] }), [
       ...opening(),
       action(bomb, thaw - 500, thaw + 300, 'FIRE_METEOR'),
     ])
-    expect(statusOf(a, 'Player13')).toBe('ok')
-    expect(statusOf(a, 'Player20')).toBe('ok')
-    expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toMatch(/^caiu no fim do .+ de Player13/)
+    expect(statusOf(a, 'Player13')).toBe('pick')
+    expect(a.results.find((r) => r.player.name === 'Player13')?.issues[0]).toBe(
+      'TIME_FREEZE em 1 inimigo, 100ms depois do drop abrir: pick à parte, fora do drop',
+    )
+    expect(statusOf(a, 'Player20')).toBe('pick')
+    expect(a.results.find((r) => r.player.name === 'Player20')?.issues[0]).toBe(
+      'caiu no fim do TIME_FREEZE de Player13: pick à parte, fora do drop',
+    )
+    // only the tank and the pierce are graded
+    expect(a.graded).toBe(1)
+  })
+
+  // 2026-12-10: the whole drop landed while 5 were frozen, on others; one hit of another guild at the thaw read
+  // "preparou o drop"
+  it("another guild's hit at the thaw prepares nothing of our drop", () => {
+    const other = { ...player('Player29', true, 'burst', [-1, -1, 3], 'B'), guild: 'ALLY' }
+    const thaw = DROP + 400 + 2500
+    const actions = [...opening(), action(other, thaw - 500, thaw + 300, 'FIRE_METEOR')]
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const w = world([tank, pierce, freezer, other], { casts: [hitOn(7), onFrozen(other, thaw + 300, 3)] })
+    const [ev] = evaluateEngagement(engagement, w, gd, comp, new Set(['Tank1', 'Pierce1', 'Player13']))
+    expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')).toBeUndefined()
   })
 
   // 500 in all was a couple of auto attacks: now 500 a frozen head, 1500 at least (2026-12-10)
