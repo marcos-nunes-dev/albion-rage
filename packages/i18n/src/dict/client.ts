@@ -279,8 +279,10 @@ export const CLIENT: Record<string, string> = {
   '▼ abaixo da ': '▼ below the ',
   'Drops certos': 'Good drops',
   'outros {n} não contam': '{n} others do not count',
+  'mais 1 não conta': '1 more does not count',
   '{n} de {of} dos nossos pouco vistos': '{n} of {of} of ours barely seen',
   '{n} julgamentos sem dado': '{n} verdicts with no data',
+  '1 julgamento sem dado': '1 verdict with no data',
   'Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
     'More people recording completes the picture: each recorder sees ~{m} m around.',
   'só os avaliáveis': 'only the gradable ones',

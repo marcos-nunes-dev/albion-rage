@@ -70,7 +70,7 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     // situations do not count is the page's and the /ia's list (NOT_GRADED + the statuses' labels), never a copy here
     const note = add(
       tone,
-      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? `; outros ${d.excused} não contam` : ''}.`,
+      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? (d.excused === 1 ? '; mais 1 não conta' : `; outros ${d.excused} não contam`) : ''}.`,
       undefined,
       'drop',
     )

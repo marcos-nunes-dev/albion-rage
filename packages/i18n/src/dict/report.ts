@@ -113,8 +113,11 @@ export const REPORT: Record<string, string> = {
     "- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills' nominal duration.",
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.':
     "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
-  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada sem drop**: dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.':
-    '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone. **Burst with no drop**: damage of ours that did not land together and had no call; its damage shows, nobody is judged on it.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.':
+    '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone. **Our burst** (a burst with no drop): damage of ours that did not land together and had no call; its damage shows, nobody is judged on it.',
+  '- **Sem dado**: Fora da visão, Não usou (posição não vista) e Acerto não visto: ninguém que gravava via o jogador ou o acerto. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Cada gravador vê ~40 m ao redor: mais gente gravando completa o quadro.':
+    '- **No data**: Out of view, Did not use (position not seen) and Hit not seen: no recorder saw the player or the hit. Never a mistake; shown counted ("N of ours with no data in this drop", "No data" for the fight and in the player’s notes). Each recorder sees ~40 m around: more people recording completes the picture.',
+  e: 'and',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).':
     "- **Fight style**: with a count (synced drops, judged one by one), without a count (brawl: judged by the pressure, the damage × their healing) or mixed (part of our side on a count, part brawling; in a big fight each weapon is read by its group's E rhythm, and each player is judged by their own lens).",
   '- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}':
@@ -235,8 +238,13 @@ export const REPORT: Record<string, string> = {
     "{n} of ours with no data in this drop (out of the recorders' view). More people recording completes the picture: each recorder sees ~{m} m around.",
   '- {n} dos nossos sem dado neste drop (fora da visão de quem gravava).':
     "- {n} of ours with no data in this drop (out of the recorders' view).",
-  '- Sem dado: {players} de {of} dos nossos pouco vistos (menos de {seen}% da luta), {verdicts} julgamentos e {drops} drops com alguém fora da visão. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
-    '- No data: {players} of {of} of ours barely seen (under {seen}% of the fight), {verdicts} verdicts and {drops} drops with someone out of view. More people recording completes the picture: each recorder sees ~{m} m around.',
+  '- Sem dado: {parts}. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
+    '- No data: {parts}. More people recording completes the picture: each recorder sees ~{m} m around.',
+  '{n} de {of} dos nossos pouco vistos (menos de {seen}% da luta)': '{n} of {of} of ours barely seen (under {seen}% of the fight)',
+  '1 julgamento': '1 verdict',
+  '{n} julgamentos': '{n} verdicts',
+  '1 drop com alguém fora da visão': '1 drop with someone out of view',
+  '{n} drops com alguém fora da visão': '{n} drops with someone out of view',
   'Contra-drop: nosso drop logo depois de um drop deles, respondendo.':
     'Counter-drop: our drop right after a drop of theirs, answering it.',
   'Contra-drops': 'Counter-drops',

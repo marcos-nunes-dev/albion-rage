@@ -215,7 +215,7 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .panel{background:var(--surface);border-radius:var(--radius);padding:20px 22px;margin-bottom:22px}
 .panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:12px}
 h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-.hint{margin:0;color:var(--text-3);font-size:13px;font-family:var(--font-body);font-weight:400;letter-spacing:0;text-transform:none}
+.hint{margin:0;color:var(--text-3);font-size:13px;font-family:var(--font-body);font-weight:400;letter-spacing:0;text-transform:none}.hint.t-warn{color:var(--warn)}
 
 
 .chart-rhythm{height:460px}

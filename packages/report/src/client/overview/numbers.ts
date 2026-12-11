@@ -158,7 +158,7 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     // what had no data on our side (analysis totals.ts unseenOf), the whole fight: shown, with the nudge to record
     const un = !range && battle.unseen;
     const unseenLine = un && (un.players || un.verdicts)
-      ? '<br><span class="t-warn">' + [un.players ? L('{n} de {of} dos nossos pouco vistos', { n: un.players, of: un.of }) : '', un.verdicts ? L('{n} julgamentos sem dado', { n: un.verdicts }) : ''].filter(Boolean).join(' · ')
+      ? '<br><span class="t-warn">' + [un.players ? L('{n} de {of} dos nossos pouco vistos', { n: un.players, of: un.of }) : '', un.verdicts ? (un.verdicts === 1 ? L('1 julgamento sem dado') : L('{n} julgamentos sem dado', { n: un.verdicts })) : ''].filter(Boolean).join(' · ')
         + '</span>' + tip(L('Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', { m: un.viewM }))
       : '';
     const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(COVERAGE_TIP) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + unseenLine + '</span></div>';

@@ -238,7 +238,9 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
       .join('\n'),
   )
   if (level > 0 || cut) out.push(partialNote(level, cut, several, options))
-  out.push(GLOSSARY.map((line) => L(line, { excused: excusedLabels(L) })).join('\n'))
+  // the page's list, its last item joined with 'e'/'and' in the document's prose
+  const excusedList = excusedLabels(L).replace(/, ([^,]+)$/, ` ${L('e')} $1`)
+  out.push(GLOSSARY.map((line) => L(line, { excused: excusedList })).join('\n'))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
@@ -274,7 +276,8 @@ const GLOSSARY = [
   '- **Cobertura / visto**: parte da luta em que o jogador estava vivo e algum gravador o via (morto não conta como não visto); números de quem foi pouco visto são parciais.',
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte).',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
-  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada sem drop**: dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.',
+  '- **Sem dado**: Fora da visão, Não usou (posição não vista) e Acerto não visto: ninguém que gravava via o jogador ou o acerto. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Cada gravador vê ~40 m ao redor: mais gente gravando completa o quadro.',
   '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente).',
@@ -491,11 +494,23 @@ function renderFight(
       (() => {
         // what had no data on our side (analysis totals.ts): shown, with the nudge to record
         const u = unseenOf(b)
-        return u.players || u.verdicts
-          ? L(
-              '- Sem dado: {players} de {of} dos nossos pouco vistos (menos de {seen}% da luta), {verdicts} julgamentos e {drops} drops com alguém fora da visão. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.',
-              { players: u.players, of: u.of, seen: Math.round(SEEN_PARTIAL * 100), verdicts: u.verdicts, drops: u.drops, m: u.viewM },
-            )
+        // only the parts that have something, each with its own plural
+        const parts = [
+          u.players
+            ? L('{n} de {of} dos nossos pouco vistos (menos de {seen}% da luta)', {
+                n: u.players,
+                of: u.of,
+                seen: Math.round(SEEN_PARTIAL * 100),
+              })
+            : '',
+          u.verdicts ? (u.verdicts === 1 ? L('1 julgamento') : L('{n} julgamentos', { n: u.verdicts })) : '',
+          u.drops ? (u.drops === 1 ? L('1 drop com alguém fora da visão') : L('{n} drops com alguém fora da visão', { n: u.drops })) : '',
+        ].filter(Boolean)
+        return parts.length
+          ? L('- Sem dado: {parts}. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', {
+              parts: parts.join(', '),
+              m: u.viewM,
+            })
           : ''
       })(),
     ]

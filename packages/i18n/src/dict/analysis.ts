@@ -332,9 +332,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   // --- player notes (breakdown.ts notesOf)
   [
     // older reports name a few of the situations that do not count; newer ones leave the list to the page
-    /^Drops: certo em (\d+) de (\d+)(?: \((.+?)\))?(?:; outros (\d+) não contam( \(recarga, longe, derrubado ou fora de vista\))?)?\.$/,
+    /^Drops: certo em (\d+) de (\d+)(?: \((.+?)\))?(?:; (?:outros (\d+) não contam|mais (1) não conta)( \(recarga, longe, derrubado ou fora de vista\))?)?\.$/,
     (m) =>
-      `Drops: right in ${m[1]} of ${m[2]}${m[3] ? ` (${dropMisses(m[3])})` : ''}${m[4] ? `; ${m[4] === '1' ? "1 other doesn't count" : `${m[4]} others don't count`}${m[5] ? ' (cooldown, far, knocked down or out of view)' : ''}` : ''}.`,
+      `Drops: right in ${m[1]} of ${m[2]}${m[3] ? ` (${dropMisses(m[3])})` : ''}${m[4] || m[5] ? `; ${m[5] ? "1 more doesn't count" : m[4] === '1' ? "1 other doesn't count" : `${m[4]} others don't count`}${m[6] ? ' (cooldown, far, knocked down or out of view)' : ''}` : ''}.`,
   ],
   [
     /^Engages inimigos que pegaram (\d+)\+ aliados: curou em (\d+) de (\d+)(?: \(média ([\d.,k]+) por engage\))?\.$/,

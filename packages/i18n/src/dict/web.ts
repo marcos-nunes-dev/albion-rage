@@ -397,8 +397,8 @@ export const WEB: Record<string, string> = {
     'No. The app keeps the last 7 days on your PC: the fight stays in Recorded fights until you send it.',
   'No seu PC, 7 dias por padrão (dá para mudar em Configs). No servidor, 7 dias: nesse prazo uma análise nova refaz o relatório. O relatório fica no site para sempre.':
     'On your PC, 7 days by default (change it in Settings). On the server, 7 days: within that time a new analysis redoes the report. The report stays on the site for good.',
-  'Cada um envia a luta pelo app. Dez gravadores na mesma luta viram um relatório só.':
-    'Everyone sends the fight from the app. Ten recorders in the same fight become one report.',
+  'Cada um envia a luta pelo app. Dez gravadores na mesma luta viram um relatório só, e mais completo: o que ninguém viu aparece como "sem dado".':
+    'Everyone sends the fight from the app. Ten recorders in one fight become one report, and a fuller one: what nobody saw shows as "no data".',
   'O app nunca pede nem toca na sua conta do Albion. O login é pelo Discord, só para enviar as lutas.':
     'The app never asks for or touches your Albion account. Sign-in is through Discord, only to send fights.',
   'As regras de acesso estão no banco e no código: cada um só envia as próprias gravações, e os relatórios antigos com senha ficam fora do site público.':

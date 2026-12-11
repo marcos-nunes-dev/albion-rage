@@ -32,7 +32,7 @@ const STEPS: Step[] = [
       src: '/guia/diagnostico.jpg',
       w: 1440,
       h: 1018,
-      alt: 'Diagnóstico do app: Npcap, captura, jogo, ExitLag/VPN, personagem, conta e servidor',
+      alt: 'Diagnóstico do app: Npcap, captura, jogo, ExitLag/NoPing/VPN e tráfego do jogo, tudo OK',
     },
     body: (
       <>
@@ -173,7 +173,7 @@ const STEPS_EN: Step[] = [
       src: '/guia/en/diagnostico.jpg',
       w: 1440,
       h: 1018,
-      alt: "The app's checkup: Npcap, capture, game, ExitLag/VPN, character, account and server",
+      alt: "The app's checkup: Npcap, capture, game, ExitLag/NoPing/VPN and game traffic, all OK",
     },
     body: (
       <>
