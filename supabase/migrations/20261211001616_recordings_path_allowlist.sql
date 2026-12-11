@@ -13,7 +13,7 @@ $$;
 grant execute on function public.recording_path_ok(text) to anon, authenticated, service_role;
 
 -- NOT VALID: new and changed rows are checked now; the existing ones are validated by
--- 20261211000900_validate_recording_limits.sql once no row breaks it.
+-- 20261211003100_validate_recording_limits.sql once no row breaks it.
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'recordings_path_allowlist' and conrelid = 'public.recordings'::regclass) then

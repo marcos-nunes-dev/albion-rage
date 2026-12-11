@@ -5,7 +5,7 @@
  * path as a URL, so anything else could name another folder with the service key. The database holds the
  * same rule (recording_path_ok, used by the recordings constraint and the storage policies).
  */
-const RECORDING_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$/
+export const RECORDING_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,254}$/
 
 export function recordingPathOk(path: string): boolean {
   return RECORDING_PATH.test(path) && !path.includes('..')
