@@ -56,9 +56,33 @@ BPF_FILTER = "(udp and ({})) or (udp and {}) or ({}) or (ip[9] = 17 and ip[6:2] 
 
 # O pcap que sai: o mesmo cabeçalho do PcapWriter do scapy (microssegundos, snaplen 65535, Ethernet).
 LINKTYPE_ETHERNET = 1
+# Placas sem Ethernet entregam o IP puro: o túnel do Cloudflare WARP (DLT_RAW, 12 no Npcap) e outras
+# placas de VPN. O stream é um pcap só, marcado Ethernet, e a placa pode mudar no meio da gravação: cada
+# pacote dessas placas ganha um cabeçalho Ethernet falso (MACs zerados, tipo pela versão do IP).
+RAW_IP_LINKTYPES = (12, 14, 101, 228, 229)
+LOOPBACK_LINKTYPES = (0, 108)
+ETHER_IPV4 = bytes(12) + b"\x08\x00"
+ETHER_IPV6 = bytes(12) + b"\x86\xdd"
 PCAP_HEADER = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, LINKTYPE_ETHERNET)
 FLUSH_SECONDS = 0.1
 FLUSH_BYTES = 64 * 1024
+
+
+def as_ethernet(linktype):
+    """Função que leva um pacote da placa ao formato Ethernet do pcap que sai, ou None se já é Ethernet."""
+    if linktype in RAW_IP_LINKTYPES:
+        skip = 0
+    elif linktype in LOOPBACK_LINKTYPES:  # loopback: 4 bytes de família antes do IP
+        skip = 4
+    else:
+        return None
+
+    def wrap(data):
+        if len(data) <= skip:
+            return data
+        return (ETHER_IPV6 if data[skip] >> 4 == 6 else ETHER_IPV4) + data[skip:]
+
+    return wrap
 
 
 class PcapOut:
@@ -104,9 +128,16 @@ def frames_live(iface, keep_going):
     Entrega (None, None) a cada ~100 ms sem pacote, para o laço poder checar silêncio e descarregar."""
     sock = conf.L2listen(iface=iface, filter=BPF_FILTER)
     try:
+        wrap = as_ethernet(sock.pcap_fd.datalink())
+    except Exception:  # sem o tipo de enlace: Ethernet, como antes
+        wrap = None
+    try:
         while keep_going():
             _, data, ts = sock.recv_raw()
-            yield (ts, data) if data is not None else (None, None)
+            if data is None:
+                yield None, None
+            else:
+                yield ts, wrap(data) if wrap else data
     finally:
         sock.close()
 
@@ -115,8 +146,10 @@ def frames_file(path):
     """Os pacotes de um pcap gravado (teste offline do mesmo caminho de saída)."""
     from scapy.utils import RawPcapReader
 
-    for data, meta in RawPcapReader(path):
-        yield meta.sec + meta.usec / 1e6, data
+    reader = RawPcapReader(path)
+    wrap = as_ethernet(reader.linktype)
+    for data, meta in reader:
+        yield meta.sec + meta.usec / 1e6, wrap(data) if wrap else data
 
 
 # Descrições das placas ligadas (com algum endereço), da última listagem: o Diagnóstico do app procura

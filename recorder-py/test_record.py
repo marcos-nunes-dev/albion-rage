@@ -89,6 +89,24 @@ class HelperOutput(unittest.TestCase):
             out.write(2.0, b"b" * 100)
         self.assertGreaterEqual(len(sink.getvalue()), record.FLUSH_BYTES)
 
+    def test_raw_ip_adapters_come_out_as_ethernet(self):
+        """Placa de túnel (Cloudflare WARP: IP puro, sem Ethernet): o stream segue Ethernet, IPv4 e IPv6."""
+        ips = [
+            IP(src="172.16.0.2", dst="85.234.70.71") / UDP(sport=50000, dport=5056) / Raw(b"\xf3" * 60),
+            IPv6(src="2606:4700::1", dst="2001:db8::1") / UDP(sport=50001, dport=5056) / Raw(b"\x00" * 40),
+        ]
+        for linktype, prefix in ((101, b""), (12, b""), (108, b"\x00\x00\x00\x02")):
+            f = tempfile.NamedTemporaryFile(suffix=".pcap", delete=False)
+            f.close()
+            w = PcapWriter(f.name, append=False, sync=True, linktype=linktype)
+            for p in ips:
+                w.write(prefix + bytes(p))
+            w.close()
+            frames = [data for data, _ in RawPcapReader(io.BytesIO(new_stream(f.name)))]
+            self.assertEqual([Ether(d)[UDP].dport for d in frames], [5056, 5056], linktype)
+            self.assertEqual([Ether(d).type for d in frames], [0x0800, 0x86DD], linktype)
+            self.assertEqual(frames[0][14:], bytes(ips[0]), linktype)
+
     @unittest.skipUnless(os.environ.get("RECORD_PCAP"), "RECORD_PCAP=<captura real> para conferir uma captura do app")
     def test_a_real_capture(self):
         path = os.environ["RECORD_PCAP"]
