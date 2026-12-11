@@ -4,9 +4,12 @@
 
 import { type BattleReport, type BattleSummary, battleSideNames, SEEN_BARELY, SEEN_PARTIAL, sideNamesOf } from '@ang/analysis'
 import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SCALED, type ScaledFightOptions } from '../src/sim/zvz-scaled'
 import { expectOneScore, readSide, scaledSegments } from './scaled'
+
+// each test here reads mixed fights and renders their pages: seconds alone, more with every file running at once (the default 5 s failed)
+vi.setConfig({ testTimeout: 20_000 })
 
 const fightOf = (r: BattleReport) => r.battles[0] as BattleSummary
 const read = (options: ScaledFightOptions, guilds: string[] = [SCALED.ours], alliances: string[] = []) =>

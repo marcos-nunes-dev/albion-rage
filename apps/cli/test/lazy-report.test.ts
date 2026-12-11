@@ -4,10 +4,13 @@
 
 import type { BattleReport } from '@ang/analysis'
 import { renderReport } from '@ang/report'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { SCALED, type ScaledStyle } from '../src/sim/zvz-scaled'
 import { ECHARTS_STUB, loadPage, type Page } from './dom'
 import { readSide, scaledSegments } from './scaled'
+
+// each test here renders whole pages and runs their script: seconds alone, more with every file running at once (the default 5 s failed)
+vi.setConfig({ testTimeout: 20_000 })
 
 /** Cards' bodies in one request at most (the page script's BODIES_PER_REQUEST, the site's MAX_CARDS). */
 const BODIES = 10
