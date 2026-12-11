@@ -24,7 +24,7 @@ Ideally have 6 to 15 players and, in the fight, at least **one attack drop and o
 1. Install [Npcap](https://npcap.com). Keep the default option; WinPcap mode is not needed.
 2. Install [Python 3](https://www.python.org/downloads/) and run: `pip install scapy`.
 3. Get the `recorder-py/record.py` file from this repository.
-4. **Turn off NoPing, WTFast or VPN** during the test. They route traffic through a tunnel and the recorder sees nothing. ExitLag works: the recorder reads the game inside its tunnel.
+4. **Turn off NoPing, WTFast or VPN** during the test. They route traffic through a tunnel and the recorder sees nothing. ExitLag and Cloudflare WARP work: the recorder reads the game inside their tunnel.
 
 ## 3. On the day
 

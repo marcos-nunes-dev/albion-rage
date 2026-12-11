@@ -1,6 +1,6 @@
 // The window without Electron: a simulated recording and fights list, for design work and screenshots.
 // ?view=home (default) | signin | update | required | checkup | first | settings | empty
-// ?ck=…: checkup cases (nonpcap, nonpcap-closed, adminonly, closed, noping, vpn, exitlag, nochar)
+// ?ck=…: checkup cases (nonpcap, nonpcap-closed, adminonly, closed, noping, vpn, exitlag, warp, nochar)
 // ?map=none: an app opened inside the map. ?lang=en: the app in English.
 
 import type { AppState, PastFight, RecorderApi } from '../shared/api'
@@ -27,7 +27,14 @@ const checkupProbe = (): CheckupProbe => ({
   windows: true,
   npcap: { installed: npcapInstalled, running: npcapInstalled && ck !== 'adminonly' },
   gameRunning: !['closed', 'nonpcap-closed'].includes(ck),
-  tools: ck === 'exitlag' ? [{ name: 'ExitLag', kind: 'exitlag' }] : ck === 'noping' ? [{ name: 'NoPing', kind: 'booster' }] : [],
+  tools:
+    ck === 'exitlag'
+      ? [{ name: 'ExitLag', kind: 'exitlag' }]
+      : ck === 'warp'
+        ? [{ name: 'Cloudflare WARP', kind: 'warp' }]
+        : ck === 'noping'
+          ? [{ name: 'NoPing', kind: 'booster' }]
+          : [],
   vpnAdapters: ck === 'vpn' ? ['NordLynx Tunnel'] : [],
 })
 const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' | 'character'> => {

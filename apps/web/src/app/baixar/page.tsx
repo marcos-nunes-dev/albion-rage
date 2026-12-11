@@ -33,7 +33,7 @@ const FAQ: [string, string][] = [
   ],
   [
     'Funciona com ExitLag, NoPing ou VPN?',
-    'O ExitLag funciona: o app lê o jogo dentro do túnel dele. NoPing, WTFast e VPNs ainda não: desligue durante a luta para gravar.',
+    'O ExitLag e o Cloudflare WARP funcionam: o app lê o jogo dentro do túnel deles. NoPing, WTFast e outras VPNs ainda não: desligue durante a luta para gravar.',
   ],
   [
     'O que é enviado para o servidor?',

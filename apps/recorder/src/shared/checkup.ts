@@ -25,8 +25,8 @@ export interface CheckupProbe {
 
 export interface Tool {
   name: string
-  /** exitlag: the app reads its tunnel; booster/vpn: not (yet). */
-  kind: 'exitlag' | 'booster' | 'vpn'
+  /** exitlag: the app reads its tunnel; warp: its adapter carries the game in the clear; booster/vpn: not (yet). */
+  kind: 'exitlag' | 'warp' | 'booster' | 'vpn'
 }
 
 /** Process names (lowercase) of the tools that change where the game's traffic goes. */
@@ -46,12 +46,13 @@ export const KNOWN_TOOLS: { match: RegExp; name: string; kind: Tool['kind'] }[] 
   { match: /^mullvad/, name: 'Mullvad', kind: 'vpn' },
   { match: /^openvpn/, name: 'OpenVPN', kind: 'vpn' },
   { match: /^wireguard/, name: 'WireGuard', kind: 'vpn' },
-  { match: /^warp-svc/, name: 'Cloudflare WARP', kind: 'vpn' },
+  { match: /^warp-svc/, name: 'Cloudflare WARP', kind: 'warp' },
 ]
 
-/** Adapter descriptions of VPNs (a VPN without its program open, or one not in KNOWN_TOOLS). */
+/** Adapter descriptions of VPNs (a VPN without its program open, or one not in KNOWN_TOOLS). Not Cloudflare WARP's
+ * ("Cloudflare WARP Interface Tunnel"): the app reads the game on it. */
 export const VPN_ADAPTER =
-  /TAP-Windows|Wintun|WireGuard|OpenVPN|NordLynx|ProtonVPN|Mullvad|Surfshark|ExpressVPN|Windscribe|Cloudflare WARP|TunnelBear|Hotspot Shield|Private Internet Access|CyberGhost/i
+  /TAP-Windows|Wintun|WireGuard|OpenVPN|NordLynx|ProtonVPN|Mullvad|Surfshark|ExpressVPN|Windscribe|TunnelBear|Hotspot Shield|Private Internet Access|CyberGhost/i
 
 export function toolsIn(processes: string[]): Tool[] {
   const out = new Map<string, Tool>()
@@ -86,8 +87,10 @@ export const BLIND_GRACE_MS = 25_000
 /** `blindForMs`: how long the game has been open without the app seeing it (window's clock). */
 export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: number } = {}): CheckStep[] {
   const cap = s.capture
-  const unsupported = p.tools.filter((t) => t.kind !== 'exitlag')
+  const unsupported = p.tools.filter((t) => t.kind === 'booster' || t.kind === 'vpn')
   const exitlag = p.tools.some((t) => t.kind === 'exitlag')
+  // warp-svc runs whenever WARP is installed, on or off: it works either way
+  const warp = p.tools.some((t) => t.kind === 'warp')
   // a capture that is listening proves Npcap works, whatever the probe read (a registry it could not read…)
   const capturing = cap.helper === 'capturing'
   const npcapOk = capturing || (p.npcap.installed && p.npcap.running)
@@ -214,7 +217,7 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
           : t('{names} estão abertos: o app ainda não lê o jogo por dentro deles.', { names }),
       detail: [
         t('Feche {names} durante as lutas (pela bandeja do Windows também) e abra o Albion de novo.', { names }),
-        t('O ExitLag funciona com o app: se precisa de um, use ele.'),
+        t('O ExitLag e o Cloudflare WARP funcionam com o app: se precisa de um, use um deles.'),
       ],
     })
   } else if (p.vpnAdapters.length) {
@@ -227,15 +230,20 @@ export function checkupSteps(p: CheckupProbe, s: AppState, o: { blindForMs?: num
         t('Se o jogo passa por ela, o app não vê a luta. Se o passo "Tráfego do jogo" falhar, desligue a VPN e abra o Albion de novo.'),
       ],
     })
-  } else if (exitlag) {
+  } else if (exitlag || warp) {
     steps.push({
       id: 'tools',
       title: t('ExitLag, NoPing e VPN'),
       status: 'ok',
-      summary: t('ExitLag aberto: funciona com o app.'),
+      summary: exitlag ? t('ExitLag aberto: funciona com o app.') : t('Cloudflare WARP: funciona com o app.'),
       detail: [
-        t('Ative a rota do Albion no ExitLag ANTES de abrir o jogo.'),
-        t('Se ligar o ExitLag com o jogo aberto, feche e abra o Albion de novo.'),
+        ...(exitlag
+          ? [
+              t('Ative a rota do Albion no ExitLag ANTES de abrir o jogo.'),
+              t('Se ligar o ExitLag com o jogo aberto, feche e abra o Albion de novo.'),
+            ]
+          : []),
+        ...(warp ? [t('Ligue o WARP antes de abrir o jogo.')] : []),
       ],
     })
   } else {

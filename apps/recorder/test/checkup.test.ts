@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseTasklist } from '../src/main/checkup'
 import type { AppState } from '../src/shared/api'
-import { type CheckupProbe, checkupSteps, checkupVerdict, toolsIn } from '../src/shared/checkup'
+import { type CheckupProbe, checkupSteps, checkupVerdict, toolsIn, VPN_ADAPTER } from '../src/shared/checkup'
 
 describe('reading Windows', () => {
   it('the process list, with the tools that move the game traffic', () => {
@@ -104,6 +104,25 @@ describe('checkup steps', () => {
     expect(step(noping, blind, 'tools')?.status).toBe('bad')
     expect(step(noping, blind, 'traffic')?.detail).toEqual(['Feche NoPing e abra o Albion de novo.'])
     expect(step(probe({ vpnAdapters: ['NordLynx Tunnel'] }), state(), 'tools')?.status).toBe('warn')
+  })
+
+  it('Cloudflare WARP works: its service is always running, on or off, and its adapter is not a VPN warning', () => {
+    expect(toolsIn(['warp-svc.exe'])).toEqual([{ name: 'Cloudflare WARP', kind: 'warp' }])
+    expect(VPN_ADAPTER.test('Cloudflare WARP Interface Tunnel')).toBe(false)
+    const warp = step(probe({ tools: [{ name: 'Cloudflare WARP', kind: 'warp' }] }), state(), 'tools')
+    expect(warp).toMatchObject({ status: 'ok', summary: 'Cloudflare WARP: funciona com o app.' })
+    const both = step(
+      probe({
+        tools: [
+          { name: 'ExitLag', kind: 'exitlag' },
+          { name: 'Cloudflare WARP', kind: 'warp' },
+        ],
+      }),
+      state(),
+      'tools',
+    )
+    expect(both?.status).toBe('ok')
+    expect(both?.detail).toHaveLength(3)
   })
 
   it('no alarm while the capture is still finding the game: a problem only after the grace time', () => {

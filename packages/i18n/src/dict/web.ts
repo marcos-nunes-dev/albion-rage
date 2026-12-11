@@ -385,8 +385,8 @@ export const WEB: Record<string, string> = {
   'O app não lê a memória do jogo, não injeta nada, não envia pacotes e não automatiza nada: ele só escuta o tráfego de rede, do mesmo jeito que os damage meters e as ferramentas de mercado da comunidade.':
     "The app doesn't read the game's memory, injects nothing, sends no packets and automates nothing: it only listens to the network traffic, the same way the community's damage meters and market tools do.",
   'Funciona com ExitLag, NoPing ou VPN?': 'Does it work with ExitLag, NoPing or a VPN?',
-  'O ExitLag funciona: o app lê o jogo dentro do túnel dele. NoPing, WTFast e VPNs ainda não: desligue durante a luta para gravar.':
-    "ExitLag works: the app reads the game inside its tunnel. NoPing, WTFast and VPNs don't yet: turn them off during the fight to record.",
+  'O ExitLag e o Cloudflare WARP funcionam: o app lê o jogo dentro do túnel deles. NoPing, WTFast e outras VPNs ainda não: desligue durante a luta para gravar.':
+    "ExitLag and Cloudflare WARP work: the app reads the game inside their tunnel. NoPing, WTFast and other VPNs don't yet: turn them off during the fight to record.",
   'O que é enviado para o servidor?': 'What is sent to the server?',
   'Preciso deixar aberto o tempo todo?': 'Do I need to keep it open all the time?',
   'Grave suas lutas.': 'Record your fights.',

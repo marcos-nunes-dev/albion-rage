@@ -51,8 +51,8 @@ export const RECORDER: Record<string, string> = {
   // --- capture status (top bar) ---
   Gravando: 'Recording',
   'Sem tráfego do jogo': 'No game traffic',
-  'O jogo está aberto, mas o app não vê os pacotes. Desligue NoPing, WTFast ou VPN (o ExitLag funciona).':
-    'The game is open, but the app cannot see its traffic. Turn off NoPing, WTFast or your VPN (ExitLag works).',
+  'O jogo está aberto, mas o app não vê os pacotes. Desligue NoPing, WTFast ou VPN (ExitLag e Cloudflare WARP funcionam).':
+    'The game is open, but the app cannot see its traffic. Turn off NoPing, WTFast or your VPN (ExitLag and Cloudflare WARP work).',
   'Jogo fechado': 'Game closed',
   'Abra o Albion: o app começa a gravar sozinho.': 'Open Albion: the app starts recording by itself.',
   'Captura parada': 'Capture stopped',
@@ -121,11 +121,14 @@ export const RECORDER: Record<string, string> = {
   '{names} estão abertos: o app ainda não lê o jogo por dentro deles.': '{names} are open: the app cannot read the game through them yet.',
   'Feche {names} durante as lutas (pela bandeja do Windows também) e abra o Albion de novo.':
     'Close {names} during fights (from the Windows tray too) and open Albion again.',
-  'O ExitLag funciona com o app: se precisa de um, use ele.': 'ExitLag works with the app: if you need one, use it.',
+  'O ExitLag e o Cloudflare WARP funcionam com o app: se precisa de um, use um deles.':
+    'ExitLag and Cloudflare WARP work with the app: if you need one, use one of them.',
   'Há uma VPN ligada ({name}).': 'A VPN is on ({name}).',
   'Se o jogo passa por ela, o app não vê a luta. Se o passo "Tráfego do jogo" falhar, desligue a VPN e abra o Albion de novo.':
     'If the game goes through it, the app cannot see the fight. If the "Game traffic" step fails, turn off the VPN and open Albion again.',
   'ExitLag aberto: funciona com o app.': 'ExitLag open: it works with the app.',
+  'Cloudflare WARP: funciona com o app.': 'Cloudflare WARP: it works with the app.',
+  'Ligue o WARP antes de abrir o jogo.': 'Turn WARP on before opening the game.',
   'Ative a rota do Albion no ExitLag ANTES de abrir o jogo.': 'Turn on the Albion route in ExitLag BEFORE opening the game.',
   'Se ligar o ExitLag com o jogo aberto, feche e abra o Albion de novo.':
     'If you turn ExitLag on with the game already open, close and reopen Albion.',

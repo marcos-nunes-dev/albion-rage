@@ -91,7 +91,7 @@ export const CAPTURE_STATUS: Record<string, { label: string; hint: string; tone:
   recording: { label: 'Gravando', hint: '', tone: 'good' },
   noTraffic: {
     label: 'Sem tráfego do jogo',
-    hint: 'O jogo está aberto, mas o app não vê os pacotes. Desligue NoPing, WTFast ou VPN (o ExitLag funciona).',
+    hint: 'O jogo está aberto, mas o app não vê os pacotes. Desligue NoPing, WTFast ou VPN (ExitLag e Cloudflare WARP funcionam).',
     tone: 'warn',
   },
   outOfGame: { label: 'Jogo fechado', hint: 'Abra o Albion: o app começa a gravar sozinho.', tone: 'warn' },
