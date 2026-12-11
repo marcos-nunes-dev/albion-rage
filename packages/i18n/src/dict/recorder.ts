@@ -128,8 +128,6 @@ export const RECORDER: Record<string, string> = {
     'If the game goes through it, the app cannot see the fight. If the "Game traffic" step fails, turn off the VPN and open Albion again.',
   'ExitLag aberto: funciona com o app.': 'ExitLag open: it works with the app.',
   'Funciona com': 'Works with',
-  'Launcher oficial do Albion': "Albion's official launcher",
-  'Albion pela Steam': 'Albion on Steam',
   'Cloudflare WARP: funciona com o app.': 'Cloudflare WARP: it works with the app.',
   'Ligue o WARP antes de abrir o jogo.': 'Turn WARP on before opening the game.',
   'Ative a rota do Albion no ExitLag ANTES de abrir o jogo.': 'Turn on the Albion route in ExitLag BEFORE opening the game.',

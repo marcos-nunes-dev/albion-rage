@@ -1,13 +1,12 @@
 // The app's one screen: on top, who is being recorded and where (the recording never stops); below,
 // the fights recorded on this PC, each one sent to the site with one click (no live sessions).
 
-import { logoSvg } from '@ang/brand'
+import { logoSvg, worksWithItems } from '@ang/brand'
 import type { PastFight } from '../../shared/api'
 import { locale, message, t } from '../../shared/i18n'
 import { alert, button, hint, pill } from '../lib/components'
 import { clock, esc, when } from '../lib/html'
 import { icon } from '../lib/icons'
-import { type LogoName, logo } from '../lib/logos'
 import { CAPTURE_STATUS, type Ctx, slotOptions } from '../state'
 
 export function homePage(c: Ctx): string {
@@ -147,26 +146,9 @@ function fightsCard(c: Ctx): string {
   </section>`
 }
 
-/**
- * What the recording works with, small and faded at the foot of the status (above the fights): the game's own launcher or Steam, ExitLag and
- * Cloudflare WARP (the app reads the game through them, see main/checkup), Medal (clips, does not touch the network).
- * NoPing is not here: it only runs the game from its own launcher, which BattlEye flags.
- */
+/** What the recording works with (@ang/brand works-with), small and faded at the foot of the status. */
 function worksWith(): string {
-  const list: [LogoName, number, string | null, string][] = [
-    ['albion', 20, 'Launcher', t('Launcher oficial do Albion')],
-    ['steam', 12, 'Steam', t('Albion pela Steam')],
-    ['exitlag', 11, null, 'ExitLag'],
-    ['cloudflare', 13, 'WARP', 'Cloudflare WARP'],
-    ['medal', 8, 'Medal', 'Medal'],
-  ]
-  const items = list
-    .map(
-      ([name, h, label, title]) =>
-        `<span class="works-item" title="${esc(title)}">${logo(name, h)}${label ? `<span>${esc(label)}</span>` : ''}</span>`,
-    )
-    .join('')
-  return `<p class="works-with"><span class="works-lead">${t('Funciona com')}</span>${items}</p>`
+  return `<p class="works-with"><span class="works-lead">${t('Funciona com')}</span>${worksWithItems()}</p>`
 }
 
 const STATE: Record<PastFight['state'], [string, 'good' | 'info' | 'bad' | 'neutral']> = {

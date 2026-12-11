@@ -1,11 +1,22 @@
 // Small presentational pieces shared by the site's pages.
 
-import { logoSvg } from '@ang/brand'
+import { logoSvg, worksWithItems } from '@ang/brand'
 import type { ReactNode } from 'react'
 
 export function Logo({ size = 24 }: { size?: number }) {
   // biome-ignore lint/security/noDangerouslySetInnerHtml: static brand SVG
   return <span className="logo" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: logoSvg(size) }} />
+}
+
+/** What the app records with (@ang/brand works-with): one small faded line of logos, `lead` = "Funciona com" translated. */
+export function WorksWith({ lead }: { lead: string }) {
+  return (
+    <p className="works-with">
+      <span className="works-lead">{lead}</span>
+      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static brand SVGs and names */}
+      <span className="works-items" dangerouslySetInnerHTML={{ __html: worksWithItems() }} />
+    </p>
+  )
 }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral' | 'primary'

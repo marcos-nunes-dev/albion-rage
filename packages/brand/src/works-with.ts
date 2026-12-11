@@ -1,5 +1,7 @@
-// Logos of what the app works with (home strip above the fights), one colour (currentColor), inlined so the
-// window works offline. From each brand's own site; Steam and Cloudflare from simple-icons (CC0).
+// What the recording works with, one source for the app (home, under the upload status) and the site (home and
+// /baixar): the logos, one colour (currentColor), inlined so the app works offline. From each brand's own site;
+// Steam and Cloudflare from simple-icons (CC0). NoPing is not here on purpose: it only routes the game when Albion
+// is opened from its own launcher, which BattlEye flags.
 
 const LOGOS = {
   albion: [
@@ -24,11 +26,27 @@ const LOGOS = {
   ],
 } as const
 
-export type LogoName = keyof typeof LOGOS
+export type PartnerLogo = keyof typeof LOGOS
 
 /** A logo at `height` px (width from its own proportions). */
-export function logo(name: LogoName, height: number): string {
+export function partnerLogo(name: PartnerLogo, height: number): string {
   const [box, paths] = LOGOS[name]
   const [, , w = 1, h = 1] = box.split(' ').map(Number)
-  return `<svg class="brand-logo" height="${height}" width="${Math.round((height * w) / h)}" viewBox="${box}" fill="currentColor" aria-hidden="true">${paths}</svg>`
+  return `<svg class="partner-logo" height="${height}" width="${Math.round((height * w) / h)}" viewBox="${box}" fill="currentColor" aria-hidden="true">${paths}</svg>`
+}
+
+/** In order: logo, its height in px at the 11px line, the name next to it (none when the logo is the name), the tooltip. */
+export const WORKS_WITH: readonly { logo: PartnerLogo; height: number; label: string | null; title: string }[] = [
+  { logo: 'albion', height: 20, label: 'Launcher', title: 'Albion Online' },
+  { logo: 'steam', height: 12, label: 'Steam', title: 'Steam' },
+  { logo: 'exitlag', height: 11, label: null, title: 'ExitLag' },
+  { logo: 'cloudflare', height: 13, label: 'WARP', title: 'Cloudflare WARP' },
+  { logo: 'medal', height: 8, label: 'Medal', title: 'Medal' },
+]
+
+/** The line's items as HTML (the label already the brand's own name: nothing to translate). */
+export function worksWithItems(): string {
+  return WORKS_WITH.map(
+    (w) => `<span class="works-item" title="${w.title}">${partnerLogo(w.logo, w.height)}${w.label ? `<span>${w.label}</span>` : ''}</span>`,
+  ).join('')
 }

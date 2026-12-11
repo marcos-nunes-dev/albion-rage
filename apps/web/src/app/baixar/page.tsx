@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Logo } from '../../components/ui'
+import { Logo, WorksWith } from '../../components/ui'
 import { appRelease } from '../../lib/app-release'
 import { fmtDate } from '../../lib/battles'
 import { i18n } from '../../lib/i18n'
@@ -99,6 +99,7 @@ export default async function Baixar() {
               {t('Npcap (necessário) ↗')}
             </a>
           </div>
+          <WorksWith lead={t('Funciona com')} />
           {v?.notes ? (
             <div className="dl-notes">
               <span className="mono">

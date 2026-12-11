@@ -9,6 +9,7 @@ import { OpenSource } from '../components/open-source'
 import { RecordersNet } from '../components/recorders-net'
 import { Spotlight } from '../components/spotlight'
 import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
+import { WorksWith } from '../components/ui'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
 import { DEFENSE, DROP } from '../lib/home-demo'
@@ -215,6 +216,7 @@ export default async function Home() {
             {t('Ver batalhas')}
           </Link>
         </div>
+        <WorksWith lead={t('Funciona com')} />
       </section>
     </main>
   )

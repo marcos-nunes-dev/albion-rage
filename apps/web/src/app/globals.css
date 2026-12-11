@@ -859,6 +859,38 @@ a.brow:hover .zmap img {
   justify-content: center;
 }
 
+/* what the app records with: one faded line of logos (home CTA, /baixar card) */
+.works-with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--text-3);
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+.works-with:hover {
+  opacity: 0.9;
+}
+.works-items {
+  display: contents;
+}
+.works-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.partner-logo {
+  display: block;
+  flex: none;
+}
+.cta .works-with {
+  justify-content: center;
+  margin-top: -12px;
+}
+
 /* --- download / invite --------------------------------------------------------------------------- */
 
 .dl {

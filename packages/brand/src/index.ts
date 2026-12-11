@@ -86,3 +86,5 @@ export function logoSvg(size = 24, title = BRAND.name): string {
   <path d="M19.8 6.5 9.2 19.2h6.1l-3.1 6.3 10.6-12.7h-6.1Z" fill="#0e1015"/>
 </svg>`
 }
+
+export { type PartnerLogo, partnerLogo, WORKS_WITH, worksWithItems } from './works-with'
