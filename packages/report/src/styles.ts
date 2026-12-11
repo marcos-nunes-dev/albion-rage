@@ -378,13 +378,25 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .role-chips{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:68px;overflow-y:auto;overscroll-behavior:contain}
 .role-chips li{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .role-chips b{font-variant-numeric:tabular-nums}.role-chips li{max-width:100%}.role-chips .role-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:620px){.role-chips{max-height:96px}.role-chips li{white-space:normal;border-radius:10px}}
+@media (max-width:620px){.deaths-panel .death-sources{margin-left:0}.role-chips{max-height:96px}.role-chips li{white-space:normal;border-radius:10px}}
 .def-part{font:600 12px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin:22px 0 10px;display:flex;align-items:center;gap:10px}
 .def-part::after{content:'';flex:1;height:1px;background:var(--grid)}
 .sequence tr.outside td{opacity:.6}
 .enemy-attack-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
-.deaths-panel{margin-top:14px}.deaths-panel .deaths{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));column-gap:24px;font-size:13px}
-.enemy-totals{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+/* the defense card (html/defense.ts): one rhythm, 14px between blocks, 28px before a part */
+.def{display:flex;flex-direction:column;gap:14px}
+.def>*{margin:0}
+.def>.def-part{margin-top:14px}
+.def .panel-inset{padding:14px 14px 10px}
+.def .panel-inset>figcaption{margin-bottom:10px}
+@media (min-width:861px){.def .enemy-attack-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+.def .enemy-attack-grid>.panel-inset{margin:0;display:flex;flex-direction:column}
+.def .enemy-attack-grid .chart-enemy-map{flex:1;max-height:560px}
+.def .enemy-attack-grid .table-scroll{margin-bottom:12px}
+.deaths-panel .deaths{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px;padding:0;font-size:13px}
+.deaths-panel .deaths>li{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.deaths-panel .death-sources{margin:6px 0 0 32px}
+.enemy-totals{margin-top:auto;padding-top:12px;border-top:1px solid var(--grid);display:flex;flex-direction:column;gap:8px}
 .enemy-totals ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;max-height:64px;overflow-y:auto;overscroll-behavior:contain}
 .enemy-totals li{display:inline-flex;align-items:center;gap:8px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:999px;font-size:13px;white-space:nowrap;max-width:100%}
 .enemy-totals .num{font-variant-numeric:tabular-nums;color:var(--text-2)}

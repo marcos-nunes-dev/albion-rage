@@ -145,19 +145,19 @@ export function renderDefense(c: Ctx, d: DefenseReport, id: string, players: Map
     rows || stopRows
       ? `<figure class="panel-inset"><figcaption>${L('Reagiram (função defensiva)')}${tip(L('Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.'))}</figcaption>
   ${defenseRoles(c, d)}
-  <div class="table-scroll"><table class="grid-table">
+  <div class="table-scroll"><table class="grid-table compact">
     <thead><tr><th>${L('Jogador')}</th><th>${L('Reação')}</th><th class="num">${L('Momento')}</th><th>Status</th></tr></thead>
     <tbody>${rows}${stopRows}</tbody>
   </table>${filterEmpty(c)}</div></figure>`
       : `<p class="dim">${L('Nenhum jogador com função defensiva estava na luta.')}</p>`
   const attack = enemyAttackSection(c, d, id, players)
   // the timeline first (both sides, numbered like the order table and the map), then their attack, then ours
-  return `${summary}
+  return `<div class="def">${summary}
   ${defenseChart(c, d, id)}
   ${attack ? `<h4 class="def-part">${L('O ataque deles')}</h4>${attack}<h4 class="def-part">${L('Nossa reação')}</h4>` : ''}
   ${table}
   ${survivalTable(c, d)}
-  ${helpTable(c, d, players)}`
+  ${helpTable(c, d, players)}</div>`
 }
 
 /** Who helped hold the engage: healing on the other allies and support skills put on them, when. */
