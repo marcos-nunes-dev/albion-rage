@@ -141,6 +141,15 @@ export const WEB: Record<string, string> = {
   'Cada luta é conferida no killboard oficial do Albion; a que não bateu aparece como não confirmada.':
     "Every fight is checked against Albion's official killboard; one that did not match shows as not confirmed.",
   'Sem dado não é erro': 'No data is no mistake',
+  // the site pages' link pictures (app/imagem, lib/og-banner.tsx)
+  'Quem entrou no drop, quem atrasou, quem segurou o engage.': 'Who made the drop, who was late, who held the engage.',
+  'lidas drop a drop.': 'read drop by drop.',
+  'Todas conferidas no killboard oficial do Albion. Abra qualquer uma e veja quem entrou no drop.':
+    "All checked against Albion's official killboard. Open any of them and see who made the drop.",
+  'Deixe aberto enquanto joga. Envie cada luta com um clique.': 'Leave it open while you play. Send each fight with one click.',
+  Gravando: 'Recording',
+  Enviar: 'Send',
+  Enviada: 'Sent',
   // the home's copy (app/page.tsx, lib/site-copy.ts)
   'A ZvZ inteira,': 'The whole ZvZ,',
   'sem abrir um VOD.': 'without opening a VOD.',

@@ -12,7 +12,7 @@ vi.mock('../src/lib/battles', async (actual) => ({
 }))
 
 const { battlePreview, previewArea, previewHtml } = await import('../src/lib/share')
-const { sessionPreview, sitePreview } = await import('../src/lib/site-preview')
+const { BANNER_LOOK, sessionPreview, sitePreview } = await import('../src/lib/site-preview')
 const origin = 'https://albionrage.com'
 
 const battle = (guilds: { name: string; players: number; kills: number; deaths: number }[], extra: Partial<BattleRow> = {}): BattleRow =>
@@ -88,7 +88,7 @@ describe("the site's own pages' previews", () => {
     expect(p.description).toBe('1.234 batalhas conferidas no killboard oficial do Albion.')
     expect(p.url).toBe(`${origin}/batalhas`)
     const image = new URL(p.image ?? '')
-    expect(`${image.pathname}?${image.searchParams}`).toBe('/imagem?pagina=batalhas&v=1234')
+    expect(`${image.pathname}?${image.searchParams}`).toBe('/imagem?pagina=batalhas&d=' + BANNER_LOOK + '&v=1234')
   })
 
   it("the download page: the app's version, in its picture's address too", () => {

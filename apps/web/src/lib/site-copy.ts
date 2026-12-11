@@ -1,11 +1,9 @@
-// The site's own copy that more than one place shows: the home's sections and the download page's list of
-// what the app does, also drawn on their link previews' pictures (app/imagem). Portuguese keys: each place
-// translates them with t().
+// The site's own copy: the home's sections and grid, and the download page's list of what the app does.
+// Portuguese keys: each place translates them with t().
 
 /**
  * The home's sections, one per question a caller asks after a fight (each with a live piece of the report,
- * components/home-demo.tsx): its number, its anchor, its question, its line and three points. The home's
- * link preview shows the first four.
+ * components/home-demo.tsx): its number, its anchor, its question, its line and three points.
  */
 export interface HomeSection {
   id: string
@@ -77,7 +75,7 @@ export const HOME_MORE: [string, string][] = [
   ['Sem dado não é erro', 'O que nenhum gravador viu aparece como sem dado. Ninguém leva culpa por falta de gravação.'],
 ]
 
-/** What the app does (the download page), the first ones on its link preview. */
+/** What the app does (the download page). */
 export const FEATURES: [string, string][] = [
   ['Captura passiva', 'Só lê o tráfego de rede do jogo, como os damage meters. Nada é enviado ao Albion.'],
   ['Grava sempre', 'Não tem sessão para abrir nem link para mandar: o app grava o tempo todo enquanto você joga.'],

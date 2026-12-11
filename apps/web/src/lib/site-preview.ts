@@ -9,6 +9,9 @@ import { appRelease } from './app-release'
 import { listedTotal } from './battles'
 import { previewLang, previewMetadata, type SharePreview, siteOrigin } from './share'
 
+/** The site pages' banners' look (lib/og-banner.tsx): in their address and in every kept picture's key. */
+export const BANNER_LOOK = 'b4'
+
 /** The pages with a picture of their own (app/imagem?pagina=). */
 export const SITE_PAGES = ['inicio', 'baixar', 'batalhas'] as const
 export type SitePage = (typeof SITE_PAGES)[number]
@@ -38,6 +41,8 @@ export function sitePreview(page: SitePage, data: SiteData, lang: Lang, origin: 
   const t = translator(lang)
   const image = new URL(`${origin}/imagem`)
   image.searchParams.set('pagina', page)
+  // the picture's look: a new one is a new address, so chat apps fetch it again
+  image.searchParams.set('d', BANNER_LOOK)
   // what the picture shows changed: a new address, so chat apps fetch it again
   const v = page === 'baixar' ? data.version : page === 'batalhas' && data.total != null ? String(data.total) : null
   if (v) image.searchParams.set('v', v)
