@@ -60,7 +60,7 @@ export const BRAWL_NUMBERS_JS = String.raw`
     const total = [...target.values()].reduce((n, v) => n + v, 0);
     const armor = { cloth: 0, leather: 0, plate: 0, other: 0 };
     for (const [t, d] of target) armor[(B.targets[t] || {}).armor || 'other'] += d;
-    const busy = [...slices.values()].filter((m) => [...m.values()].reduce((a, b) => a + b, 0) >= 3000);
+    const busy = [...slices.values()].filter((m) => [...m.values()].reduce((a, b) => a + b, 0) >= data.focusSliceMin);
     const focus = busy.length ? {
       targets: busy.reduce((n, m) => n + m.size, 0) / busy.length,
       top: busy.reduce((n, m) => { const v = [...m.values()]; return n + Math.max(...v) / v.reduce((a, b) => a + b, 0); }, 0) / busy.length,

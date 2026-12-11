@@ -79,7 +79,9 @@ export interface BrawlData {
 
 const SLICE_MS = 5000
 /** Hits below this, summed per slice, are pings (dots, splashes): left out of the compact table. */
-const MIN_CELL = 300
+export const MIN_CELL = 300
+/** The Brawl tab's focus reads only the 5 s slices where the group dealt at least this much (the rest is chasing). */
+export const FOCUS_SLICE_MIN = 3000
 /** A drop is synced when this share of the burst players (at least MIN_SYNCED, at most MAX_NEEDED) used their big skill in it… */
 const SYNC_SHARE = 0.4
 const MIN_SYNCED = 3

@@ -147,7 +147,7 @@ function dropVerdict(c: Ctx, r: AttackRow): { label: string; tone: Tone; order: 
     return r.distance != null && r.reach != null && r.distance <= r.reach.total
       ? { label: L('Dava para dropar'), tone: 'bad', order: 0 }
       : { label: L('Não usou (posição não vista)'), tone: 'warn', order: 1 }
-  if (r.status === 'unplaced') return { label: L('Não usou (posição não vista)'), tone: 'warn', order: 1 }
+  if (r.status === 'unplaced') return { label: L('Não usou (posição não vista)'), tone: 'neutral', order: 1 }
   if (r.status === 'far') return { label: L('Longe demais'), tone: 'neutral', order: 2 }
   if (r.status === 'cooldown' || r.status === 'maybeCooldown') return { label: L(statusOf(r.status).label), tone: 'neutral', order: 3 }
   return { label: L(statusOf(r.status).label), tone: 'neutral', order: 4 }
