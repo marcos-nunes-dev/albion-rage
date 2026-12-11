@@ -19,36 +19,51 @@ export interface AllianceGroup {
   alliance: string
   players: number
   weight: number
-  /** Its guilds, the biggest first. */
-  guilds: { name: string; players: number }[]
+  /** Its guilds, the biggest first, each with its own involvement. */
+  guilds: { name: string; players: number; weight: number }[]
 }
 
 /** One side's alliances, each with its guilds, the ones most in the fight first (guilds without an alliance last). */
 export function alliancesOf(list: readonly Pick<PlayerReport, 'alliance' | 'guild' | 'metrics'>[]): AllianceGroup[] {
-  const groups = new Map<string, { weight: number; guilds: Map<string, number> }>()
+  const groups = new Map<string, { weight: number; guilds: Map<string, { players: number; weight: number }> }>()
   for (const p of list) {
     const alliance = p.alliance || ''
     const guild = p.guild || NO_GUILD
-    const g = groups.get(alliance) ?? { weight: 0, guilds: new Map<string, number>() }
-    g.guilds.set(guild, (g.guilds.get(guild) ?? 0) + 1)
-    g.weight += involvement(p.metrics)
+    const g = groups.get(alliance) ?? { weight: 0, guilds: new Map<string, { players: number; weight: number }>() }
+    const w = involvement(p.metrics)
+    const gg = g.guilds.get(guild) ?? { players: 0, weight: 0 }
+    gg.players++
+    gg.weight += w
+    g.guilds.set(guild, gg)
+    g.weight += w
     groups.set(alliance, g)
   }
   return [...groups]
     .map(([alliance, g]) => ({
       alliance,
-      players: [...g.guilds.values()].reduce((a, b) => a + b, 0),
+      players: [...g.guilds.values()].reduce((a, b) => a + b.players, 0),
       weight: g.weight,
-      guilds: [...g.guilds].map(([name, players]) => ({ name, players })).sort((a, b) => b.players - a.players),
+      guilds: [...g.guilds].map(([name, x]) => ({ name, players: x.players, weight: x.weight })).sort((a, b) => b.players - a.players),
     }))
     .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players)
 }
 
-/** The alliances that fought (a third party passing by stays out), else the biggest group's guilds: a side's name. */
+/**
+ * A side's name: the alliances, and the guilds without one, that fought (each its own share of the side's
+ * fighting; a third party passing by stays out), the one most in it first. Players without a guild name a side
+ * only when nobody else could. Nothing measured (no metrics): its alliances, else the biggest group's guilds.
+ */
 export function sideNameOf(alliances: AllianceGroup[]): string[] {
   const total = alliances.reduce((n, a) => n + a.weight, 0)
-  const named = alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE))
-  return named.length ? named.map((a) => a.alliance) : (alliances[0]?.guilds ?? []).map((g) => g.name)
+  if (!total) {
+    const named = alliances.filter((a) => a.alliance)
+    return named.length ? named.map((a) => a.alliance) : (alliances[0]?.guilds ?? []).map((g) => g.name)
+  }
+  const units = alliances
+    .flatMap((a) => (a.alliance ? [{ name: a.alliance, players: a.players, weight: a.weight }] : a.guilds))
+    .sort((a, b) => b.weight - a.weight || b.players - a.players)
+  const guilded = units.filter((u) => u.name !== NO_GUILD)
+  return (guilded.length ? guilded : units).filter((u, i) => i === 0 || u.weight >= total * NAME_SHARE).map((u) => u.name)
 }
 
 /** Each side's name (its words, most in the fight first): the header's and the page title's. */

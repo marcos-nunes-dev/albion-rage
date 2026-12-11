@@ -5,27 +5,40 @@
 export const OVERVIEW_MATCHUP_JS = String.raw`
   // the matchup of the stretch: who was there, by alliance (same layout as the page's first draw)
   // the ones most in the fight first (damage dealt and taken against the other side, healing; html.ts alliancesOf)
+  // each guild: [name, players, involvement]
   function alliancesOf(list) {
     const groups = new Map(), weight = new Map();
     for (const p of list) {
       const guilds = groups.get(p.alliance || '') || new Map();
-      guilds.set(p.guild || L('(sem guilda)'), (guilds.get(p.guild || L('(sem guilda)')) || 0) + 1);
-      groups.set(p.alliance || '', guilds);
+      const name = p.guild || L('(sem guilda)');
       const m = p.m || p.metrics || {};
-      weight.set(p.alliance || '', (weight.get(p.alliance || '') || 0) + (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0));
+      const w = (m.damageToPlayers || 0) + (m.damageFromOpponents || 0) + (m.healing || 0);
+      const g = guilds.get(name) || [name, 0, 0];
+      g[1]++;
+      g[2] += w;
+      guilds.set(name, g);
+      groups.set(p.alliance || '', guilds);
+      weight.set(p.alliance || '', (weight.get(p.alliance || '') || 0) + w);
     }
-    return [...groups].map((g) => ({ alliance: g[0], players: [...g[1].values()].reduce((a, b) => a + b, 0), weight: weight.get(g[0]) || 0, guilds: [...g[1]].sort((a, b) => b[1] - a[1]) }))
+    return [...groups].map((g) => ({ alliance: g[0], players: [...g[1].values()].reduce((a, b) => a + b[1], 0), weight: weight.get(g[0]) || 0, guilds: [...g[1].values()].sort((a, b) => b[1] - a[1]) }))
       .sort((a, b) => Number(a.alliance === '') - Number(b.alliance === '') || b.weight - a.weight || b.players - a.players);
   }
   // an alliance with less than this share of its side's fighting is a third party: not in the side's name
   // (analysis side-names.ts: the same rule and constants as the header's first draw)
   const NAME_SHARE = data.nameShare;
   const GUILDS_SHOWN = data.guildsShown;
-  // a side's name (analysis side-names.ts sideNameOf): the alliances that fought, else the biggest group's guilds
+  // a side's name (analysis side-names.ts sideNameOf): the alliances and the guilds without one that fought,
+  // the one most in it first; players without a guild only when nobody else could; nothing measured, the alliances
   function sideNameOf(alliances) {
     const total = alliances.reduce((n, a) => n + a.weight, 0);
-    const named = alliances.filter((a) => a.alliance && (a === alliances[0] || !total || a.weight >= total * NAME_SHARE));
-    return named.length ? named.map((a) => a.alliance) : (alliances[0] ? alliances[0].guilds.map((g) => g[0]) : []);
+    if (!total) {
+      const named = alliances.filter((a) => a.alliance);
+      return named.length ? named.map((a) => a.alliance) : (alliances[0] ? alliances[0].guilds.map((g) => g[0]) : []);
+    }
+    const units = alliances.flatMap((a) => (a.alliance ? [{ name: a.alliance, players: a.players, weight: a.weight }] : a.guilds.map((g) => ({ name: g[0], players: g[1], weight: g[2] }))))
+      .sort((a, b) => b.weight - a.weight || b.players - a.players);
+    const guilded = units.filter((u) => u.name !== L('(sem guilda)'));
+    return (guilded.length ? guilded : units).filter((u, i) => i === 0 || u.weight >= total * NAME_SHARE).map((u) => u.name);
   }
   // a side's name in the stretch shown: the analysis' own for the whole fight (sideNamesOf), else recounted
   // the same way from the stretch's players

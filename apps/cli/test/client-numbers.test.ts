@@ -93,6 +93,14 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
     const ours = sideNameOf(alliancesOf(side as unknown as Parameters<typeof alliancesOf>[0]))
     expect(ours).toEqual(['BIG', 'MID'])
     expect((fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(side))).toEqual(ours)
+    // fighters without an alliance, a few with one passing by: the fighters' guilds name the side, in both
+    const solo = [
+      ...Array.from({ length: 12 }, (_, i) => ({ name: `S${i}`, alliance: '', guild: 'SOLO', metrics: m(5000) })),
+      ...Array.from({ length: 3 }, (_, i) => ({ name: `P${i}`, alliance: 'PASSING', guild: 'G4', metrics: m(50) })),
+    ]
+    const named = sideNameOf(alliancesOf(solo as unknown as Parameters<typeof alliancesOf>[0]))
+    expect(named).toEqual(['SOLO'])
+    expect((fns.sideNameOf as Fn)((fns.alliancesOf as Fn)(solo))).toEqual(named)
   })
 
   it("sums each player's slices of the whole fight to their damage and healing (to the rounding of each slice)", () => {
