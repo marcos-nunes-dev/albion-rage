@@ -185,7 +185,7 @@ export function evaluateDefense(
           spell: null,
           issues: [
             status === 'notUsed'
-              ? `${personal ? 'foi atingido e não se protegeu' : 'não reagiu ao engage inimigo'} · ${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+              ? `${personal ? 'foi atingido e não se protegeu · ' : NO_REACTION}${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,
@@ -210,6 +210,12 @@ export function evaluateDefense(
       })
     }
   }
+
+  // a player with several jobs who reacted with one of them did react to the engage: the job not used says only that
+  // (2026-12-10: "não reagiu ao engage inimigo" on a Judicator armor whose wearer froze the engage with the staff)
+  for (const r of results)
+    if (r.status === 'notUsed' && results.some((x) => x !== r && x.player === r.player && x.castT != null))
+      r.issues = r.issues.map((x) => (x.startsWith(NO_REACTION) ? x.slice(NO_REACTION.length) : x))
 
   const groups = comp.defense.roles.map((role) => {
     const times = results
@@ -256,6 +262,9 @@ export function evaluateDefense(
     attack,
   }
 }
+
+/** What a defensive job not used on an engage says first, when its player did not react with any other job either. */
+const NO_REACTION = 'não reagiu ao engage inimigo · '
 
 /** A reaction out of the role's window, said as the offset from the engage and the window. */
 export const reactionIssue = (offset: number, role: DefenseRole): string =>

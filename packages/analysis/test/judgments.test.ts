@@ -1040,6 +1040,48 @@ describe('a miss only where a recorder could see it', () => {
   })
 })
 
+describe('a player with several defensive jobs', () => {
+  // 2026-12-10: "não reagiu ao engage inimigo" on a Judicator armor whose wearer froze the same engage with the staff
+  it('reacted with one: the job not used never says "did not react to the engage"', () => {
+    const { defense } = parseComp({
+      attack: { anchorRole: 'cc', roles: [] },
+      defense: {
+        roles: [
+          { id: 'staff', label: 'Staff', match: { weapons: ['2H_DUALMACE_AVALON'] }, drop: { slots: ['E'] }, windowMs: [-1500, 1000] },
+          { id: 'armor', label: 'Armor', match: { weapons: ['2H_DUALMACE_AVALON'] }, drop: { slots: ['Q'] }, windowMs: [-1500, 1000] },
+        ],
+      },
+    })
+    const both: Player = { ...player('Player48', true, null, [20, -1, 14], '2H_DUALMACE_AVALON'), defenseRoles: defense.roles }
+    const start = DROP
+    const theirs = { side: 'theirs', start, end: start + 4000, actions: [] } as unknown as Burst
+    const engagement = {
+      start,
+      end: start + 4000,
+      phases: [{ kind: 'defense', start, end: start + 4000, ours: null, theirs, call: null, wave: 1 }],
+    } as unknown as Engagement
+    const hurt = {
+      t: start + 100,
+      change: -800,
+      spellInfo: gd.spell(4),
+      causerEntity: { kind: 'player', player: enemy },
+      targetEntity: { kind: 'player', player: both },
+    } as unknown as World['hits'][number]
+    const reacted = (casts: Cast[]) =>
+      world([both], {
+        hits: [hurt],
+        positions: new Map([['Player48', [{ t: start, position: [0, 0] }]]]),
+        spellsByPlayer: new Map([['Player48', casts]]),
+      })
+    const notUsed = (w: World) => evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((r) => r.role.id === 'armor')
+    const other = notUsed(reacted([spellCast(both, start + 200, 14)]))
+    expect(other?.status).toBe('notUsed')
+    expect(other?.issues[0]).toMatch(/^não usou /)
+    // reacted with nothing: it says so
+    expect(notUsed(reacted([]))?.issues[0]).toMatch(/^não reagiu ao engage inimigo · não usou /)
+  })
+})
+
 describe('a weapon swapped mid-fight', () => {
   it("the old weapon's defense is not asked after the swap", () => {
     const p: Player = {
