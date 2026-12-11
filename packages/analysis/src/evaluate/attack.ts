@@ -26,7 +26,7 @@ import {
 } from '../world'
 import { fmtMs, whyAbsent } from './common'
 import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
-import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
+import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, segmentDistance, unknownDistance } from './geometry'
 import {
   type AttackEvaluation,
   type AttackResult,
@@ -116,29 +116,59 @@ export function evaluateAttack(
   // the drop's point (where its skills' areas concentrate), each skill's area and the enemies each use hit
   const sequence = dropSequence(burst, world, gd)
   const point = dropPoint(sequence, cut)
-  const areaOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT)?.at ?? null
+  const useOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT) ?? null
+  const areaOf = (x: MajorAction) => useOf(x)?.at ?? null
   const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
+  // the enemies the drop's skills hit, but those of `xs` (before their engage cut it)
+  const hitByOthers = (...xs: MajorAction[]) =>
+    new Set(burst.actions.filter((y) => !xs.includes(y) && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
+  /**
+   * Where the drop was when `x` landed: the middle of the areas of the drop's other uses that landed within PACK_NOW_MS
+   * of it on the drop's enemies (most of theirs hit by the rest of the drop; a pick elsewhere at that moment is no part
+   * of it). The pack moves: seconds in, the drop's first point may be 20 m behind it. Null when no such use.
+   */
+  const pointAt = (x: MajorAction): Vec2 | null => {
+    const t = landedBy(x)
+    const near = burst.actions.flatMap((y) => {
+      if (y === x || Math.abs(landedBy(y) - t) > PACK_NOW_MS) return []
+      const at = areaOf(y)
+      const own = [...(victims.get(y) ?? [])]
+      const hit = hitByOthers(x, y)
+      return at && own.filter((v) => hit.has(v)).length * 2 > own.length ? [at] : []
+    })
+    return near.length ? geometricMedian(near) : null
+  }
   /**
    * The pack a use fell on, one rule for every question (a late CC apart, the CC that opened the drop): on the drop's
-   * when its area landed within PACK_METERS of the drop's point, else when more than half of its enemies were hit by
-   * the rest of the drop (before their engage cut it). Never the area alone: a skill cast in a direction (a cone, a
-   * line) reaches far from its area's middle (2026-12-10: a curse cone whose middle was 21,6 m off the point hit the
-   * drop's central target, and read as another pack). Null when neither told it (its area or its enemies not seen).
+   * when its area landed within PACK_METERS of the drop's point, else when more than half of its enemies were hit by the
+   * rest of the drop's skills (before their engage cut it). Half of them: the drop's when its area reached where the
+   * drop was at that moment (pointAt; a cone or a line along its whole length, from the caster), else another pack.
+   * Never the area's middle alone: a skill cast in a direction reaches far from it (2026-12-10: a curse cone whose middle
+   * was 21,6 m off the point hit the drop's central target, and read as another pack; an Avalanche 4,6 s in, 27 m from
+   * the drop's first point where the drop then was, on 1 enemy of the drop and 1 more read "outro pack" while a Leap at
+   * the same place and moment read late). Its enemies outside the drop (`away`) and the drop's (`ofDrop`); null when
+   * neither told it (its area or its enemies not seen).
    */
-  const packOf = (x: MajorAction): { on: boolean; away: string[] } | null => {
+  const packOf = (x: MajorAction): { on: boolean; away: string[]; ofDrop: string[] } | null => {
     const at = areaOf(x)
     const own = [...(victims.get(x) ?? [])]
     if (!at || !point) return null
-    if (distance(at, point) <= PACK_METERS) return { on: true, away: [] }
+    if (distance(at, point) <= PACK_METERS) return { on: true, away: [], ofDrop: [] }
     if (!own.length) return null
-    const hit = new Set(burst.actions.filter((y) => y !== x && beforeCut(y)).flatMap((y) => [...(victims.get(y) ?? [])]))
+    const hit = hitByOthers(x)
+    const ofDrop = own.filter((v) => hit.has(v))
     const away = own.filter((v) => !hit.has(v))
-    return { on: (own.length - away.length) * 2 > own.length, away }
+    if (ofDrop.length * 2 !== own.length) return { on: ofDrop.length * 2 > own.length, away, ofDrop }
+    const here = pointAt(x)
+    const use = useOf(x)
+    const from = use && gd.spellEffects(x.spell).targeting === 'direction' ? use.from : null
+    const reach = here == null ? null : from ? segmentDistance(here, from, [2 * at[0] - from[0], 2 * at[1] - from[1]]) : distance(at, here)
+    return { on: reach != null && reach <= PACK_METERS, away, ofDrop }
   }
-  /** A use on another pack than the drop's (packOf): its enemies outside the drop; null when on it or not seen. */
-  const offPack = (x: MajorAction): string[] | null => {
+  /** A use on another pack than the drop's (packOf): its enemies outside the drop and the drop's; null when on it or not seen. */
+  const offPack = (x: MajorAction): OffPack | null => {
     const pack = packOf(x)
-    return pack && !pack.on ? pack.away : null
+    return pack && !pack.on ? { away: pack.away, ofDrop: pack.ofDrop } : null
   }
   // the first CC on another pack than the drop's opens nothing of it: the first one on the pack does (packOpener)
   const onPack = bulkOf(firstCc)
@@ -411,7 +441,7 @@ export function evaluateAttack(
 
   // a late CC that caught another pack (offPack) is no late part of this drop (2026-12-10: a slam 7,9 s in, 18 m off
   // the point, on 4 enemies of whom 1 was the drop's). Near the point, or mostly on the drop's enemies: late.
-  const elsewhere = (r: AttackResult): string[] | null => {
+  const elsewhere = (r: AttackResult): OffPack | null => {
     const x = burst.actions.find((y) => y.player.name === r.player.name && y.castT === r.castT)
     return x ? offPack(x) : null
   }
@@ -736,6 +766,13 @@ function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: Worl
 
 /** A use whose area landed farther than this from the drop's point may have fallen on another pack (offPack). */
 const PACK_METERS = 10
+/** Where the drop was at a moment: its uses landing this close to it (pointAt). */
+const PACK_NOW_MS = 2000
+/** A CC on another pack: its enemies outside the drop, and those of the drop it hit too (half of them at most). */
+export interface OffPack {
+  away: string[]
+  ofDrop: string[]
+}
 
 /** Hitting at least this share of the anchor's targets = same pack. */
 const SAME_PACK = 0.5
@@ -899,8 +936,8 @@ export function gradeTiming(
   hold: (r: AttackResult) => CcHold | null = () => null,
   /** Players whose skill landed as a freeze thawed (freeze.ts): the set-up's or a pick's, with what to say. */
   setUp: ReadonlyMap<string, ThawUse> = new Map(),
-  /** A CC's enemies outside the drop, when the drop had hit no more than half of them (another pack); else null. */
-  elsewhere: (r: AttackResult) => string[] | null = () => null,
+  /** A CC's enemies outside the drop and the drop's, when it fell on another pack (packOf); else null. */
+  elsewhere: (r: AttackResult) => OffPack | null = () => null,
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -932,11 +969,12 @@ export function gradeTiming(
       const away = chained ? null : elsewhere(r)
       if (chained) r.issues.push(`encadeou o CC: caiu enquanto o de ${chained.r.player.name} ainda segurava`)
       else if (away) {
-        // seconds late on another pack: shown apart, out of the drop's grade
+        // seconds late on another pack: shown apart, out of the drop's grade, with the drop's enemies it hit too
         r.status = 'otherPack'
-        const n = away.length
+        const n = away.away.length
+        const m = away.ofDrop.length
         r.issues.push(
-          `caiu ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro CC'}, em ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${away.join(', ')})`,
+          `caiu ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro CC'}, em ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${away.away.join(', ')})${m ? ` e ${m} do drop (${away.ofDrop.join(', ')})` : ''}`,
         )
       } else {
         r.status = 'late'

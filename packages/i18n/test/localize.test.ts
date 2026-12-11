@@ -10,6 +10,15 @@ describe("the analysis' sentences in English", () => {
     )
   })
 
+  it("a CC on another pack, with the drop's enemies it hit too", () => {
+    expect(en('caiu 4.57s depois do primeiro CC, em 1 inimigo fora do drop (Player1) e 1 do drop (Player2)')).toBe(
+      'landed 4.57s after the first CC, on 1 enemy outside the drop (Player1) and 1 of the drop (Player2)',
+    )
+    expect(en('caiu 6.05s depois do grosso do drop, em 2 inimigos fora do drop (Player1, Player3)')).toBe(
+      'landed 6.05s after the bulk of the drop, on 2 enemies outside the drop (Player1, Player3)',
+    )
+  })
+
   it('a sentence built from parts, each part on its own (skill and role names included)', () => {
     expect(
       en(

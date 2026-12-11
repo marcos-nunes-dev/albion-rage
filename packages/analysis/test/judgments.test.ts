@@ -977,8 +977,9 @@ describe('a late CC on another pack', () => {
     ]
     const a = judge(w, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [18, 0])])
     expect(statusOf(a, 'Player34')).toBe('otherPack')
+    // the drop's enemies it hit are named too
     expect(a.results.find((r) => r.player.name === 'Player34')?.issues).toEqual([
-      'caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3)',
+      'caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3) e 1 do drop (Foe1)',
     ])
     expect(statusOf(a, 'Player35')).toBe('late')
     // graded: the pierce and the late one (the one on another pack is out of it)
@@ -992,6 +993,37 @@ describe('a late CC on another pack', () => {
     })
     expect(statusOf(judge(half, [...drop, action(other, DROP + 5000, DROP + 5300, 'GROUNDBREAKER2', [18, 0])]), 'Player34')).toBe(
       'otherPack',
+    )
+  })
+
+  // 2026-12-10: an Avalanche 4,6 s in, 27 m from the drop's first point, on 1 enemy of the drop and 1 more, read "outro
+  // pack" (naming only the other one) while a Leap of the drop at the same place and moment read "atrasado"
+  it("half of its enemies the drop's: late when the drop was there at that moment, another pack when it was not", () => {
+    const [foe2, foe4] = ['Foe2', 'Foe4'].map((n) => player(n, false, null)) as [Player, Player]
+    const [cone, leap] = ['Player52', 'Player53'].map((n) => player(n, true, 'cc', [-1, -1, 1], '2H_HAMMER')) as [Player, Player]
+    const w = world([tank, pierce, cone, leap, foe2, foe4], {
+      casts: [
+        hitCast(tank, enemy, DROP + 300, 1),
+        hitCast(pierce, enemy, DROP + 500, 2),
+        hitCast(pierce, foe4, DROP + 500, 2),
+        // the cone on 1 enemy of the drop and 1 more; the leap, a second after it, on the drop's enemies where it then was
+        hitCast(cone, enemy, DROP + 4600, 29),
+        hitCast(cone, foe2, DROP + 4700, 29),
+        hitCast(leap, foe4, DROP + 5600, 1),
+      ],
+    })
+    const drop = [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]), action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [1, 0])]
+    // a cone cast at 26 m whose middle (the aim, no caster position here) is 26 m off the point
+    const coneUse = action(cone, DROP + 4400, DROP + 4600, 'CURSE_CONE', [26, 0])
+    const leapUse = action(leap, DROP + 5300, DROP + 5600, 'GROUNDBREAKER2', [27, 2])
+    const a = judge(w, [...drop, coneUse, leapUse])
+    expect(statusOf(a, 'Player52')).toBe('late')
+    expect(statusOf(a, 'Player53')).toBe('late')
+    // nothing of the drop there at that moment: another pack, the drop's enemy named
+    const alone = judge(w, [...drop, coneUse])
+    expect(statusOf(alone, 'Player52')).toBe('otherPack')
+    expect(alone.results.find((r) => r.player.name === 'Player52')?.issues[0]).toBe(
+      'caiu 4.30s depois do primeiro CC, em 1 inimigo fora do drop (Foe2) e 1 do drop (Foe1)',
     )
   })
 })
