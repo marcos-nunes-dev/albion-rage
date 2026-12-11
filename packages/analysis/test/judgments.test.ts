@@ -553,9 +553,10 @@ describe("the Great Arcane's Time Freeze", () => {
       'usou TIME_FREEZE no nosso drop: 1 inimigo ficou invulnerável ao drop',
     )
     expect(a.anchor).toBe(DROP + 300)
-    // nothing of ours on them while frozen: no error (nothing was wasted)
+    // nothing of ours on them while frozen: no error (nothing was wasted), shown apart out of the grade
     const clean = judge(world([tank, pierce, freezer], { casts: [hitOn(7)] }), opening())
-    expect(statusOf(clean, 'Player13')).toBeUndefined()
+    expect(statusOf(clean, 'Player13')).toBe('froze')
+    expect(clean.graded).toBe(1)
   })
 
   // 2026-12-10: a Meteor 300 ms after the thaw read "atrasado 7,7 s" and the freeze "Usou e errou"
@@ -605,7 +606,7 @@ describe("the Great Arcane's Time Freeze", () => {
     } as unknown as Engagement
     const w = world([tank, pierce, freezer, other], { casts: [hitOn(7), onFrozen(other, thaw + 300, 3)] })
     const [ev] = evaluateEngagement(engagement, w, gd, comp, new Set(['Tank1', 'Pierce1', 'Player13']))
-    expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')).toBeUndefined()
+    expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')?.status).toBe('froze')
   })
 
   // 500 in all was a couple of auto attacks: now 500 a frozen head, 1500 at least (2026-12-10)
@@ -661,14 +662,14 @@ describe("the Great Arcane's Time Freeze", () => {
       hits: [dmg(pierce, resisted, DROP + 1200, -400)],
       gains: [gain(enemy, DROP + 400)],
     })
-    expect(statusOf(judge(onResisted, opening()), 'Player13')).toBeUndefined()
+    expect(statusOf(judge(onResisted, opening()), 'Player13')).toBe('froze')
     // on the frozen one with damage (not invulnerable then): no waste
     const hurtFrozen = world([tank, pierce, freezer, resisted], {
       hits: [dmg(pierce, enemy, DROP + 1200, -400)],
       casts,
       gains: [gain(enemy, DROP + 400)],
     })
-    expect(statusOf(judge(hurtFrozen, opening()), 'Player13')).toBeUndefined()
+    expect(statusOf(judge(hurtFrozen, opening()), 'Player13')).toBe('froze')
     // on the frozen one for nothing (change 0): wasted
     const zero = world([tank, pierce, freezer, resisted], {
       hits: [dmg(pierce, enemy, DROP + 1200, 0)],
@@ -709,9 +710,45 @@ describe("the Great Arcane's Time Freeze", () => {
     expect(ev?.attack?.results.find((r) => r.player.name === 'Player13')).toBeUndefined()
   })
 
-  it('on enemies the drop never touched (their divers): not judged in our drop', () => {
+  it('on enemies the drop never touched (their divers): shown apart, never judged in our drop', () => {
     const a = judge(world([tank, pierce, freezer], { casts: [hitOn(8)] }), opening())
-    expect(statusOf(a, 'Player13')).toBeUndefined()
+    expect(statusOf(a, 'Player13')).toBe('froze')
+    expect(a.graded).toBe(1)
+  })
+
+  // 2026-12-10: a freeze on 5 enemies 1,2 s into our drop, nothing of the group on them: not in the drop (nothing came
+  // of it) and not in the engage 6 s later (any E of anyone at the thaw made it "of our drop" there): shown nowhere
+  it('every freeze shows once: in our drop when it fell in its first seconds, whatever came of it; never in an engage too', () => {
+    const { defense } = parseComp({
+      attack: { anchorRole: 'cc', roles: [] },
+      defense: {
+        roles: [{ id: 'tf', label: 'TF', match: { weapons: ['2H_ARCANESTAFF'] }, drop: { slots: ['E'] }, windowMs: [-2500, 1500] }],
+      },
+    })
+    const arcane: Player = { ...freezer, defenseRoles: defense.roles }
+    const other = { ...player('Player43', true, 'burst', [-1, -1, 3], 'B'), guild: 'ALLY' }
+    const burst = { side: 'ours', start: DROP, end: DROP + 4000, actions: opening() } as unknown as Burst
+    const theirs = { side: 'theirs', start: DROP + 6500, end: DROP + 9000, actions: [] } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 9000,
+      phases: [
+        { kind: 'attack', start: DROP, end: DROP + 4000, ours: burst, theirs: null, call: true, wave: 1 },
+        { kind: 'defense', start: DROP + 6500, end: DROP + 9000, ours: null, theirs, call: null, wave: 1 },
+      ],
+    } as unknown as Engagement
+    const cast = { ...spellCast(arcane, DROP + 200, 20), casterEntity: { kind: 'player', player: arcane } } as Cast
+    // another guild's E on the frozen as they thawed: nothing of our group
+    const w = world([tank, pierce, arcane, other], {
+      casts: [{ ...hitOn(7), casterEntity: { kind: 'player', player: arcane } } as Cast, hitCast(other, enemy, DROP + 3000, 3)],
+      spellsByPlayer: new Map([['Player13', [cast]]]),
+    })
+    const [drop, engage] = evaluateEngagement(engagement, w, gd, comp, new Set(['Tank1', 'Pierce1', 'Player13']))
+    const row = drop?.attack?.results.find((r) => r.player.name === 'Player13')
+    expect(row?.status).toBe('froze')
+    expect(row?.castT).toBe(DROP + 200)
+    expect(row?.issues[0]).toBe('TIME_FREEZE em 1 inimigo, 100ms depois do drop abrir: ninguém do grupo caiu neles no degelo')
+    expect(engage?.defense?.results.find((r) => r.player.name === 'Player13' && r.role.id === 'tf')).toBeUndefined()
   })
 })
 
@@ -1074,6 +1111,15 @@ describe('a long-recast defensive held for the engage that matters', () => {
     const poke = defense(0, 2_000, row('notUsed', null))
     heldForBigger([poke, defense(20_000, 1_000, row('ok', 20_500))])
     expect(result(poke)?.status).toBe('notUsed')
+  })
+
+  // 2026-12-10: "segurou para um engage maior: usou 39 s depois" for a freeze used 9 s later in our drop (the 39 s were
+  // the engage where it was used again)
+  it('"used it N s later" is its next use, wherever it was: our drop says so', () => {
+    const small = defense(0, 2_000, row('notUsed', null))
+    heldForBigger([small, defense(20_000, 30_000, row('ok', 20_500))], () => ({ t: 9_000, inOurDrop: true }))
+    expect(result(small)?.status).toBe('calm')
+    expect(result(small)?.issues[0]).toBe('segurou para o nosso drop: usou 9 s depois')
   })
 
   // 2026-12-10: "held" on an engage of 7,5k for one of 8,1k; and on an engage where one of ours died

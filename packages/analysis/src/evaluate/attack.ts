@@ -25,7 +25,7 @@ import {
   type World,
 } from '../world'
 import { fmtMs, whyAbsent } from './common'
-import { defensiveFreeze, FREEZES_ENEMIES, freezeUse, THAW_SLACK_MS } from './freeze'
+import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, unknownDistance } from './geometry'
 import {
   type AttackEvaluation,
@@ -173,6 +173,10 @@ export function evaluateAttack(
   for (const x of ours)
     if (x.effectT != null) firstLanded.set(x.player.name, Math.min(firstLanded.get(x.player.name) ?? x.effectT, x.effectT))
   const groupLanded = [...firstLanded].map(([name, t]) => ({ name, t }))
+  const thawedBy = (froze: FreezeUse, who: string) =>
+    froze.setUp.has(who) && groupLanded.some((x) => x.name === who) && !froze.wasted.has(who)
+  const ofTheDrop = (froze: FreezeUse) =>
+    froze.wasted.size > 0 || [...froze.setUp.keys()].some((who) => thawedBy(froze, who)) || froze.t - opened <= DROP_OWN_MS
   for (const fighter of present) {
     // as armed at the drop: a weapon swapped mid-fight changes what they can be asked for
     const p = armedAt(fighter, burst.start, comp, gd)
@@ -180,12 +184,10 @@ export function evaluateAttack(
     // on them while frozen; the set-up of the drop when they landed as they thawed; a defense when the frozen
     // were hitting us (no part of the drop, nothing said here)
     const froze = freezeUse(world, gd, p, burst.start - EARLY_CAST_MS, burst.end, dropSkill)
-    if (
-      froze &&
-      !defensiveFreeze(froze) &&
-      !inEngageWindow(p, froze.t, enemyStarts, world, gd) &&
-      (froze.wasted.size || froze.setUp.size)
-    ) {
+    // a freeze of the drop is shown here, and only here (the defense leaves it: evaluate.ts): one the drop's skills landed
+    // on (frozen or as they thawed), or one in the drop's own first seconds whatever came of it. Later in a long burst
+    // with nothing of the group on the frozen it is no part of the drop (an engage may judge it)
+    if (froze && !defensiveFreeze(froze) && !inEngageWindow(p, froze.t, enemyStarts, world, gd) && ofTheDrop(froze)) {
       const n = froze.frozen.size
       const label = gd.spellLabel(froze.spell)
       const wasted = froze.wasted.size > 0
@@ -198,35 +200,36 @@ export function evaluateAttack(
       const atThaw = drop.filter((x) => x.t >= froze.thaw - THAW_SLACK_MS && x.t <= froze.end + BULK_WINDOW_MS).length
       const prepared = atThaw >= THAW_BULK_MIN && atThaw * 2 >= drop.length
       const thawed = [...froze.setUp].filter(([name]) => drop.some((x) => x.name === name) && !froze.wasted.has(name))
-      // nothing of the group on the frozen, while or after: no part of the drop (their role judges them, if any)
-      if (wasted || thawed.length) {
-        const away = froze.t - opened
-        const when = `${fmtMs(Math.abs(away))} ${away < 0 ? 'antes' : 'depois'} do drop abrir`
-        for (const [name, t] of thawed)
-          setUp.set(name, {
-            t,
-            status: prepared ? 'ok' : 'pick',
-            issue: `caiu no fim do ${label} de ${p.name}: ${prepared ? 'o drop conta dali' : 'pick à parte, fora do drop'}`,
-          })
-        results.push({
-          ...emptyResult(
-            p,
-            { ...FREEZE_ROLE, label },
-            wasted ? 'missed' : prepared ? 'ok' : 'pick',
-            wasted
-              ? `usou ${label} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`
-              : prepared
-                ? `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`
-                : `${label} em ${n} ${n === 1 ? 'inimigo' : 'inimigos'}, ${when}: pick à parte, fora do drop`,
-            null,
-          ),
-          castT: froze.t,
-          effectT: froze.t,
-          spell: froze.spell,
-          targets: n,
+      const away = froze.t - opened
+      const when = `${fmtMs(Math.abs(away))} ${away < 0 ? 'antes' : 'depois'} do drop abrir`
+      for (const [name, t] of thawed)
+        setUp.set(name, {
+          t,
+          status: prepared ? 'ok' : 'pick',
+          issue: `caiu no fim do ${label} de ${p.name}: ${prepared ? 'o drop conta dali' : 'pick à parte, fora do drop'}`,
         })
-        continue
-      }
+      const enemies = `${n} ${n === 1 ? 'inimigo' : 'inimigos'}`
+      // nothing of the group on the frozen, while or as they thawed: a line of its own, out of the grade (2026-12-10:
+      // a freeze on 5 in the middle of our drop showed nowhere, neither here nor in the defense)
+      const [status, issue]: [AttackStatus, string] = wasted
+        ? [
+            'missed',
+            `usou ${label} no nosso drop: ${n} ${n === 1 ? 'inimigo ficou invulnerável' : 'inimigos ficaram invulneráveis'} ao drop`,
+          ]
+        : !thawed.length
+          ? ['froze', `${label} em ${enemies}, ${when}: ninguém do grupo caiu neles no degelo`]
+          : prepared
+            ? ['ok', `${label} preparou o drop: ${n} ${n === 1 ? 'inimigo congelado' : 'inimigos congelados'} e o drop caiu no fim`]
+            : ['pick', `${label} em ${enemies}, ${when}: pick à parte, fora do drop`]
+      results.push({
+        ...emptyResult(p, { ...FREEZE_ROLE, label }, status, issue, null),
+        // its cast (the defense knows it by it) and when it landed
+        castT: freezeCast(p, froze.t, world)?.t ?? froze.t,
+        effectT: froze.t,
+        spell: froze.spell,
+        targets: n,
+      })
+      continue
     }
     const role = p.attackRole ?? autoAttackRole(p)
     if (!role) continue
@@ -575,16 +578,25 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
  */
 function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], world: World, gd: GameData): boolean {
   const freezes = (name: string) => FREEZES_ENEMIES.some((f) => inFamily(name, f))
-  const cast = (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.t <= t && c.spellInfo != null && freezes(c.spellInfo.name)).at(-1)
+  const cast = freezeCast(p, t, world)
   const role = p.defenseRoles.find((r) => dropSpells(p, r, gd).prefixes.some(freezes))
   if (!cast || !role) return false
   const [from, to] = role.windowMs
   return enemyStarts.some((s) => cast.t >= s + from && cast.t <= s + to)
 }
 
+/** The freeze cast of `p` that landed at `t`: their last one before it. */
+function freezeCast(p: Player, t: number, world: World): Cast | undefined {
+  const freezes = (name: string) => FREEZES_ENEMIES.some((f) => inFamily(name, f))
+  return (world.spellsByPlayer.get(p.name) ?? []).filter((c) => c.t <= t && c.spellInfo != null && freezes(c.spellInfo.name)).at(-1)
+}
+
+/** The role id of a freeze's row in our drop (FREEZE_ROLE). */
+export const FREEZE_ROLE_ID = 'auto:freeze'
+
 /** The row of whoever froze the enemies of our drop (no comp role asks for it); labeled by the skill itself. */
 const FREEZE_ROLE: AttackRole = {
-  id: 'auto:freeze',
+  id: FREEZE_ROLE_ID,
   label: '',
   color: '#9a7fd5',
   match: { weapons: [], items: [], spells: [] },
@@ -681,7 +693,8 @@ function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World): st
 function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: World): void {
   const recorders = [...world.players.values()].filter((p) => p.recorder != null)
   for (const r of results) {
-    if (r.status !== 'missed' || r.castT == null) continue
+    // a freeze's waste is seen on the frozen (freeze.ts), wherever it was aimed
+    if (r.status !== 'missed' || r.castT == null || r.role.id === FREEZE_ROLE.id) continue
     const use = sequence.find((x) => x.player.name === r.player.name && x.castT === r.castT)
     const at = use?.at ?? r.aim
     if (!at) continue

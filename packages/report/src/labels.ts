@@ -28,6 +28,7 @@ export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone:
   peel: { label: 'Usou no engage deles', tone: 'neutral', severity: 1 },
   pick: { label: 'Pick à parte', tone: 'neutral', severity: 1 },
   otherPack: { label: 'CC em outro grupo', tone: 'neutral', severity: 1 },
+  froze: { label: 'Congelou', tone: 'neutral', severity: 1 },
   anchor: { label: 'Âncora', tone: 'accent', severity: 0 },
 }
 

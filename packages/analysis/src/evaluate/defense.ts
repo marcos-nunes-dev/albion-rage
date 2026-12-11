@@ -15,7 +15,6 @@ import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 import { weaponRole } from '../weapon-roles'
 import { armedAt, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
 import { deadIssue, fmtMs, whyAbsent } from './common'
-import { defensiveFreeze, FREEZES_ENEMIES, freezeUse } from './freeze'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
@@ -58,6 +57,8 @@ export function evaluateDefense(
   gd: GameData,
   comp: Comp,
   nextEnemyStart: number | null,
+  /** Freeze casts our drops show (`name|t`, evaluate.ts): judged there, never here too. */
+  inOurDrop: ReadonlySet<string> = new Set(),
 ): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
@@ -121,9 +122,10 @@ export function evaluateDefense(
       )
       const inWindow = candidates.find((c) => c.t >= anchor + from && c.t <= anchor + to)
       const cast = inWindow ?? candidates[0]
-      // a freeze out of this engage's window that went to our drop (it set it up, or the drop landed on the
-      // frozen): judged in the drop, never a second time here as a late or early reaction
-      if (!inWindow && cast && ofOurDrop(world, gd, p, cast.t)) continue
+      // a freeze out of this engage's window that our drop shows (whatever came of it): judged in the drop, never a
+      // second time here as a late or early reaction. Only that: one the drop does not show is this engage's (2026-12-10:
+      // any E of anyone at the thaw made a freeze "of our drop" here, while the drop showed it only for our group's)
+      if (!inWindow && cast && inOurDrop.has(`${p.name}|${cast.t}`)) continue
       if (!cast) {
         // too far from where the engage landed: no one could ask them to react
         const away = distanceTo(where, trackAt(positions(world).get(p.name), anchor, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
@@ -258,29 +260,6 @@ export function evaluateDefense(
 /** A reaction out of the role's window, said as the offset from the engage and the window. */
 export const reactionIssue = (offset: number, role: DefenseRole): string =>
   `reagiu ${fmtMs(Math.abs(offset))} ${offset < 0 ? 'antes' : 'depois'} do engage (janela ${role.windowMs[0]}…${role.windowMs[1]}ms)`
-
-/** E skills of our players: what a freeze can set up or waste (freeze.ts), seen from an engage. */
-const E_SLOT: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], any: false } }
-
-/**
- * A freeze `p` cast at t that went to our drop: our players' E skills landed on the enemies it froze, as they
- * thawed or while frozen, and the frozen were not hitting us (then it stopped their engage: a defense).
- */
-function ofOurDrop(world: World, gd: GameData, p: Player, t: number): boolean {
-  const cast = (world.spellsByPlayer.get(p.name) ?? []).find((c) => c.t === t)
-  if (!cast?.spellInfo || !FREEZES_ENEMIES.some((f) => inFamily(cast.spellInfo?.name ?? '', f))) return false
-  const drops = new Map<string, ReturnType<typeof dropSpells>>()
-  const dropSkill = (who: Player, spell: string) => {
-    let drop = drops.get(who.name)
-    if (!drop) {
-      drop = dropSpells(who, E_SLOT, gd)
-      drops.set(who.name, drop)
-    }
-    return drop.prefixes.some((x) => inFamily(spell, x))
-  }
-  const use = freezeUse(world, gd, p, t - 100, t + 1500, dropSkill)
-  return use != null && !defensiveFreeze(use) && (use.setUp.size > 0 || use.wasted.size > 0)
-}
 
 /** A defense cast before its window still holds the engage when it stays on this long into it. */
 const STILL_ON_MS = 1500
