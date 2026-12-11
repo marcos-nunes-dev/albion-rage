@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { EN } from '@ang/i18n'
 import { describe, expect, it } from 'vitest'
 import { WEB } from '../../../packages/i18n/src/dict/web'
+import { BRAWL } from '../src/lib/home-demo'
+import { FEATURES, HOME_MORE, HOME_SECTIONS } from '../src/lib/site-copy'
 
 const src = join(import.meta.dirname, '..', 'src')
 const files = readdirSync(src, { recursive: true, encoding: 'utf8' })
@@ -38,5 +40,16 @@ describe("the site's English", () => {
   it('keeps every {placeholder} of the Portuguese', () => {
     const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
     expect(Object.entries(WEB).filter(([pt, en]) => names(pt).join() !== names(en).join())).toEqual([])
+  })
+
+  // texts kept in lists and given to t() by name (t(title)): the literal scan above does not see them
+  it('has every text of the lists the pages translate by name', () => {
+    const texts = [
+      ...HOME_SECTIONS.flatMap((s) => [s.label, s.title, s.lead, ...s.points.flat()]),
+      ...HOME_MORE.flat(),
+      ...FEATURES.flat(),
+      ...BRAWL.rows.map((r) => r.label),
+    ]
+    expect(texts.filter((k) => !Object.hasOwn(EN, k))).toEqual([])
   })
 })

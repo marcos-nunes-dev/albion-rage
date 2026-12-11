@@ -107,6 +107,97 @@ export const WEB: Record<string, string> = {
   'Mapa {id}': 'Map {id}',
   'Mapa desconhecido': 'Unknown map',
   'Arma do jogador buscado': 'Weapon of the searched player',
+  // the home's sections (lib/site-copy.ts HOME_SECTIONS, HOME_MORE)
+  'Para a noite inteira.': 'For the whole night.',
+  'Do brawl ao relatório que a IA lê.': 'From the brawl to the report your AI reads.',
+  'O drop entrou?': 'Did the drop land?',
+  'Cada skill na ordem em que caiu, a partir da primeira, e onde caiu no mapa.':
+    'Every skill in the order it landed, from the first one, and where it landed on the map.',
+  'Na hora, atrasado ou fora do ponto': 'On time, late or off the spot',
+  'Cada skill do drop contada a partir da primeira, jogador por jogador.':
+    'Every skill of the drop timed from the first one, player by player.',
+  'Quantos caíram depois': 'How many went down after',
+  'Os inimigos abatidos nos 5 s depois do drop.': 'The enemies killed in the 5 s after the drop.',
+  'Quem não conta, e por quê': "Who doesn't count, and why",
+  'Em recarga, fora da visão, sem função de drop: dito, não cobrado.': 'On cooldown, out of sight, no drop job: said, not blamed.',
+  'Quando eles entraram, quem respondeu?': 'When they engaged, who answered?',
+  'O engage deles aliado a aliado: quem foi pego, quem usou a defensiva e quando.':
+    'Their engage ally by ally: who got caught, who used their defensive, and when.',
+  'Quem foi pego': 'Who got caught',
+  'Cada golpe do engage em cada aliado, na ordem em que caiu.': 'Every hit of the engage on every ally, in the order it landed.',
+  'Quem reagiu a tempo': 'Who reacted in time',
+  'A defensiva de cada um contada a partir do engage: no tempo ou atrasada.':
+    "Each one's defensive timed from the engage: on time or late.",
+  'Quem podia ajudar': 'Who could help',
+  'Purge, cleanse e cura: quem estava ao alcance, quando a posição foi vista.':
+    'Purge, cleanse and healing: who was in range, when their position was seen.',
+  'A luta inteira': 'The whole fight',
+  'Ganhamos a troca?': 'Did we win the trade?',
+  'O ritmo da luta a cada 5 s e quem estava nela, aliança por aliança.':
+    "The fight's rhythm every 5 s and who was in it, alliance by alliance.",
+  'Abates, dano, cura e CC de cada lado, e o nosso contra cada um deles.':
+    'Kills, damage, healing and CC on each side, and ours against each of theirs.',
+  'Um trecho da luta': 'A stretch of the fight',
+  'Escolha um trecho no gráfico: o resto da página passa a contar só ele.':
+    'Pick a stretch on the chart: the rest of the page counts only that.',
+  'Função contra função': 'Job against job',
+  'Cada função nossa contra a mesma função deles, por minuto em combate.':
+    'Each of our jobs against the same job of theirs, per minute in combat.',
+  'A página de cada jogador': "Each player's page",
+  'Como foi cada um?': 'How did each one do?',
+  'Uma página por jogador: os números dele contra a guilda e contra quem jogou a mesma função.':
+    "A page per player: their numbers against the guild's and against those who played the same job.",
+  'Pontos fortes e de atenção': 'Strengths and points to watch',
+  'O que ele fez acima da média e o que pesou, em frases curtas.': 'What they did above average and what weighed, in short sentences.',
+  'Cada skill na linha do tempo': 'Every skill on the timeline',
+  'Quando usou cada skill, em cada drop e em cada engage.': 'When they used each skill, in every drop and every engage.',
+  'Um link para mandar': 'A link to send',
+  'Cada jogador tem o seu endereço: mande no privado.': 'Each player has their own address: send it in a DM.',
+  'Sem contagem também': 'No count too',
+  'Na luta sem drop contado: o nosso dano contra a cura deles, o foco e quem ficou parado.':
+    'In a fight with no counted drop: our damage against their healing, the focus and who stood still.',
+  'Escolha até {n} lutas da noite e leia um relatório só.': "Pick up to {n} of the night's fights and read a single report.",
+  'Um relatório por lado': 'One report per side',
+  'Os dois lados gravaram? Cada um lê a luta do seu ponto de vista.':
+    'Both sides recorded? Each reads the fight from its own point of view.',
+  'Conferidas no killboard': 'Checked on the killboard',
+  'Só entram lutas de verdade, conferidas no killboard oficial do Albion.':
+    "Only real fights, checked against Albion's official killboard.",
+  'Sem dado não é erro': 'No data is no mistake',
+  'O que nenhum gravador viu aparece como sem dado e não pesa contra ninguém.':
+    'What no recorder saw shows as no data and counts against no one.',
+  // the home's live pieces of a report (components/home-demo.tsx)
+  'Onde cada skill caiu sobre o mapa real da zona': "Where each skill landed on the zone's real map",
+  'Passe o mouse num jogador: a skill dele acende no mapa.': 'Hover a player: their skill lights up on the map.',
+  '{n} inimigos acertaram {m} aliados': '{n} enemies hit {m} allies',
+  '{n} de {m}': '{n} of {m}',
+  causado: 'dealt',
+  recebido: 'taken',
+  'dano causado': 'damage dealt',
+  'dano recebido': 'damage taken',
+  'Nos {n} drops em que soltou a skill: média de {dmg} de dano e {e} inimigos acertados por drop.':
+    'In the {n} drops they cast the skill: {dmg} damage and {e} enemies hit per drop on average.',
+  'Dano por minuto na luta: {r}º de {n} da mesma função.': 'Damage per minute in the fight: #{r} of {n} on the same job.',
+  'Comparado com a média da guilda nesta batalha, e com quem jogou a mesma função.':
+    "Compared with the guild's average in this battle, and with those who played the same job.",
+  '{n} inimigos/drop': '{n} enemies/drop',
+  Purges: 'Purges',
+  Cleanses: 'Cleanses',
+  Acerto: 'Accuracy',
+  'no tempo, dos que contam': 'on time, of those who count',
+  'Em {n} dos {m} drops a skill saiu depois do grupo.': 'In {n} of the {m} drops the skill went out after the group.',
+  'Nada pesou contra ele nesta luta.': 'Nothing weighed against them in this fight.',
+  'guilda: {x}': 'guild: {x}',
+  'Quem atrasou no drop das {at}?': 'Who was late in the {at} drop?',
+  'Um atrasou, um usou e errou; quatro estavam em recarga e não contam.':
+    'One was late, one cast and missed; four were on cooldown and do not count.',
+  'fora de vista antes do drop: não dá para saber se a skill estava pronta, e não conta contra ele':
+    'out of sight before the drop: no way to know if the skill was ready, and it does not count against them',
+  'na hora': 'on time',
+  atrasado: 'late',
+  adiantado: 'early',
+  'fora do ponto': 'off the spot',
+  'sem dado': 'no data',
   // battles read together (/batalhas/multi)
   'Relatório de {n} lutas': 'Report of {n} fights',
   'Relatório de várias lutas': 'Report of several fights',

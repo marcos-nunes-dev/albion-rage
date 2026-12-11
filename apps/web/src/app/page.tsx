@@ -1,16 +1,17 @@
-import { LOCALE } from '@ang/i18n'
+import { type Lang, LOCALE } from '@ang/i18n'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { HeroBackdrop } from '../components/hero-bg'
+import { BrawlDemo, DefenseDemo, DropDemo, MoreDemo, PlayerDemo, RhythmDemo, VersusDemo } from '../components/home-demo'
 import { FIG_ANALYZE, FIG_JOIN, FIG_RECORD, Iso } from '../components/iso'
 import { PickBar, PickToggle } from '../components/multi-pick'
 import { OpenSource } from '../components/open-source'
-import { Showcase } from '../components/showcase'
 import { LISTED_TIP, LISTED_VARS, Tip } from '../components/tip'
 import { BattleHeader, BattleItem } from '../components/visual'
 import { fmtAgo, listBattles, siteStats } from '../lib/battles'
 import { i18n } from '../lib/i18n'
-import { REPORT } from '../lib/site-copy'
+import { MULTI_MAX } from '../lib/multi'
+import { HOME_MORE, HOME_SECTIONS, type HomeSection } from '../lib/site-copy'
 import { HOME_LINE, siteMetadata } from '../lib/site-preview'
 import { hasMinimap } from '../lib/zones'
 
@@ -59,7 +60,7 @@ export default async function Home() {
           </h1>
           <div className="hero-row blur-in d1">
             <p className="lead">{t(HOME_LINE)}</p>
-            <Link className="hero-new" href="#relatorio">
+            <Link className="hero-new" href="#jogador">
               <b>{t('Novo')}</b> {t('A página de cada jogador →')}
             </Link>
           </div>
@@ -128,6 +129,32 @@ export default async function Home() {
         </p>
       </section>
 
+      <div id="relatorio">
+        {HOME_SECTIONS.map((section) => (
+          <Feature key={section.id} section={section} t={t}>
+            {DEMOS[section.id]?.({ t, lang })}
+          </Feature>
+        ))}
+      </div>
+
+      <section className="wrap more reveal" id="mais">
+        <h2>
+          {t('Para a noite inteira.')}
+          <br />
+          <span>{t('Do brawl ao relatório que a IA lê.')}</span>
+        </h2>
+        <div className="bento">
+          {HOME_MORE.map(([title, text], i) => (
+            <div key={title} className={`bento-card${i === 0 ? ' bento-wide' : ''}`}>
+              <span className="fig-label">0{i + 1}</span>
+              <h3>{t(title)}</h3>
+              <p>{t(text, { n: MULTI_MAX })}</p>
+              {i === 0 ? <BrawlDemo t={t} lang={lang} /> : <MoreDemo i={i} t={t} />}
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="wrap figs" id="como-funciona">
         {FIGS.map((f, i) => (
           <div key={f.title} className="fig reveal">
@@ -137,31 +164,6 @@ export default async function Home() {
             <p>{t(f.text)}</p>
           </div>
         ))}
-      </section>
-
-      <section className="wrap shots reveal" id="relatorio">
-        <h2>
-          {t('Veja cada drop.')}
-          <br />
-          <span>{t('Exatamente como no relatório.')}</span>
-        </h2>
-        <Showcase lang={lang} />
-      </section>
-
-      <section className="wrap split reveal">
-        <h2>
-          {t('O que tem')}
-          <br />
-          {t('no relatório')}
-        </h2>
-        <dl className="rows">
-          {REPORT.map(([title, d]) => (
-            <div key={title}>
-              <dt>{t(title)}</dt>
-              <dd>{t(d)}</dd>
-            </div>
-          ))}
-        </dl>
       </section>
 
       <OpenSource lang={lang} />
@@ -182,5 +184,44 @@ export default async function Home() {
         </div>
       </section>
     </main>
+  )
+}
+
+type T = Awaited<ReturnType<typeof i18n>>['t']
+
+/** Each section's live piece of the report (components/home-demo.tsx). */
+const DEMOS: Record<string, (c: { t: T; lang: Lang }) => React.ReactNode> = {
+  drops: (c) => <DropDemo {...c} />,
+  defesas: (c) => <DefenseDemo {...c} />,
+  luta: (c) => (
+    <div className="rx-stack">
+      <RhythmDemo {...c} />
+      <VersusDemo {...c} />
+    </div>
+  ),
+  jogador: (c) => <PlayerDemo {...c} />,
+}
+
+/** A section: its number and name, the question, its line, the live piece, and three points under it. */
+function Feature({ section, t, children }: { section: HomeSection; t: T; children: React.ReactNode }) {
+  return (
+    <section className="wrap feature" id={section.id}>
+      <div className="feature-head reveal">
+        <span className="fig-label">
+          {section.n} · {t(section.label)}
+        </span>
+        <h2>{t(section.title)}</h2>
+        <p>{t(section.lead)}</p>
+      </div>
+      <div className="feature-demo window reveal">{children}</div>
+      <div className="feature-points reveal">
+        {section.points.map(([title, text]) => (
+          <div key={title}>
+            <h3>{t(title)}</h3>
+            <p>{t(text)}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }

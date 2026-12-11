@@ -12,7 +12,7 @@ import { C, clip, keepImage, keptImage, OG_SIZE, OgFrame, pngResponse, Table } f
 import { ogFonts } from '../../lib/og-fonts'
 import { rateLimited, tooManyResponse } from '../../lib/rate-limit'
 import { battleTitle } from '../../lib/share'
-import { FEATURES, REPORT } from '../../lib/site-copy'
+import { FEATURES, HOME_SECTIONS } from '../../lib/site-copy'
 import { battlesCount, HOME_LINE, isSitePage } from '../../lib/site-preview'
 
 export const runtime = 'nodejs'
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
       label = null
       title = `${t('A análise de ZvZ')} ${t('feita pela sua guilda')}`
       facts = [t(HOME_LINE)]
-      body = <Tiles items={REPORT.slice(0, 4)} t={t} />
+      body = <Tiles items={HOME_SECTIONS.slice(0, 4).map((s): [string, string] => [s.title, s.lead])} t={t} />
     }
   } catch {
     // the database out: no picture (never one kept or cached with the error)

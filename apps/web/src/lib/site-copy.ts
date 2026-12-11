@@ -1,19 +1,80 @@
-// The site's own copy that more than one place shows: the home's list of what a report has and the download
-// page's list of what the app does, also drawn on their link previews' pictures (app/imagem). Portuguese keys:
-// each place translates them with t().
+// The site's own copy that more than one place shows: the home's sections and the download page's list of
+// what the app does, also drawn on their link previews' pictures (app/imagem). Portuguese keys: each place
+// translates them with t().
 
-/** What a report has ("O que tem no relatório", the home), the first ones on the home's link preview. */
-export const REPORT: [string, string][] = [
-  ['Drops', 'A ordem em que cada skill caiu, quem acertou quantos e quem podia dropar e não dropou.'],
-  ['Defesas', 'O engage inimigo aliado a aliado: quem foi atingido, quem reagiu e quem estopou.'],
-  ['Eventos', 'Cada morte e abate fora de drop, com quem deu o dano, a sequência e a ajuda recebida.'],
-  ['Mapa', 'Miras e áreas sobre o mapa real da zona, girado como a câmera do jogo.'],
-  ['Visão geral', 'Quem estava na luta, aliança por aliança e guilda por guilda, e cada função nossa contra a mesma função deles.'],
-  ['Brawl', 'Luta sem contagem: nosso dano contra a cura deles, foco, curadores deles e quem ficou sem lutar.'],
-  ['A luta de cada jogador', 'Uma página por jogador: o que trabalhar, pontos fortes, cada skill na linha do tempo e o loot que pegou.'],
-  ['Comps', 'A build de cada jogador, guilda por guilda, com as trocas de equipamento na luta.'],
-  ['Várias lutas juntas', 'Escolha as lutas da noite e leia um relatório só.'],
-  ['Pergunte à IA', 'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.'],
+/**
+ * The home's sections, one per question a caller asks after a fight (each with a live piece of the report,
+ * components/home-demo.tsx): its number, its anchor, its question, its line and three points. The home's
+ * link preview shows the first four.
+ */
+export interface HomeSection {
+  id: string
+  n: string
+  label: string
+  title: string
+  lead: string
+  points: [string, string][]
+}
+
+export const HOME_SECTIONS: HomeSection[] = [
+  {
+    id: 'drops',
+    n: '1.0',
+    label: 'Drops',
+    title: 'O drop entrou?',
+    lead: 'Cada skill na ordem em que caiu, a partir da primeira, e onde caiu no mapa.',
+    points: [
+      ['Na hora, atrasado ou fora do ponto', 'Cada skill do drop contada a partir da primeira, jogador por jogador.'],
+      ['Quantos caíram depois', 'Os inimigos abatidos nos 5 s depois do drop.'],
+      ['Quem não conta, e por quê', 'Em recarga, fora da visão, sem função de drop: dito, não cobrado.'],
+    ],
+  },
+  {
+    id: 'defesas',
+    n: '2.0',
+    label: 'Defesas',
+    title: 'Quando eles entraram, quem respondeu?',
+    lead: 'O engage deles aliado a aliado: quem foi pego, quem usou a defensiva e quando.',
+    points: [
+      ['Quem foi pego', 'Cada golpe do engage em cada aliado, na ordem em que caiu.'],
+      ['Quem reagiu a tempo', 'A defensiva de cada um contada a partir do engage: no tempo ou atrasada.'],
+      ['Quem podia ajudar', 'Purge, cleanse e cura: quem estava ao alcance, quando a posição foi vista.'],
+    ],
+  },
+  {
+    id: 'luta',
+    n: '3.0',
+    label: 'A luta inteira',
+    title: 'Ganhamos a troca?',
+    lead: 'O ritmo da luta a cada 5 s e quem estava nela, aliança por aliança.',
+    points: [
+      ['Aliança por aliança', 'Abates, dano, cura e CC de cada lado, e o nosso contra cada um deles.'],
+      ['Um trecho da luta', 'Escolha um trecho no gráfico: o resto da página passa a contar só ele.'],
+      ['Função contra função', 'Cada função nossa contra a mesma função deles, por minuto em combate.'],
+    ],
+  },
+  {
+    id: 'jogador',
+    n: '4.0',
+    label: 'A página de cada jogador',
+    title: 'Como foi cada um?',
+    lead: 'Uma página por jogador: os números dele contra a guilda e contra quem jogou a mesma função.',
+    points: [
+      ['Pontos fortes e de atenção', 'O que ele fez acima da média e o que pesou, em frases curtas.'],
+      ['Cada skill na linha do tempo', 'Quando usou cada skill, em cada drop e em cada engage.'],
+      ['Um link para mandar', 'Cada jogador tem o seu endereço: mande no privado.'],
+    ],
+  },
+]
+
+/** The rest of what the site does, in a grid under the sections (the first one holds the brawl's live piece). */
+export const HOME_MORE: [string, string][] = [
+  ['Sem contagem também', 'Na luta sem drop contado: o nosso dano contra a cura deles, o foco e quem ficou parado.'],
+  ['Várias lutas juntas', 'Escolha até {n} lutas da noite e leia um relatório só.'],
+  ['Perguntar à IA', 'A luta inteira num arquivo para o ChatGPT ou o Claude responderem com os números.'],
+  ['Um relatório por lado', 'Os dois lados gravaram? Cada um lê a luta do seu ponto de vista.'],
+  ['Conferidas no killboard', 'Só entram lutas de verdade, conferidas no killboard oficial do Albion.'],
+  ['Sem dado não é erro', 'O que nenhum gravador viu aparece como sem dado e não pesa contra ninguém.'],
 ]
 
 /** What the app does (the download page), the first ones on its link preview. */
