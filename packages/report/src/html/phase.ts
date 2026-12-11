@@ -1,6 +1,6 @@
 // The drops and defenses tab: one card per phase (renderAttack / renderDefense inside).
 
-import { type BattleSummary, dropsOf, type PhaseReport, type PlayerReport } from '@ang/analysis'
+import { type BattleSummary, dropsOf, noDataIn, type PhaseReport, type PlayerReport, VIEW_METERS } from '@ang/analysis'
 import { esc, json } from '../format'
 import { KIND } from '../labels'
 import { earlyOpenLine, renderAttack } from './attack'
@@ -98,6 +98,14 @@ function renderPhase(
 </details>`
 }
 
+/** A judged drop's players with no data (analysis totals.ts noDataIn), with the nudge to record more: never hidden. */
+function noDataLine(c: Ctx, p: PhaseReport, brawl: boolean): string {
+  const a = p.attack
+  const n = a && !a.burst && !a.otherGroup && !brawl ? noDataIn(a.players) : 0
+  if (!n) return ''
+  return `<p class="hint t-warn">${c.L('{n} dos nossos sem dado neste drop (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', { n, m: VIEW_METERS })}</p>`
+}
+
 /** What a phase's card shows when opened: our drop, their engage. */
 /** `brawl`: the fight was read without a count (no drop group to show). */
 function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, PlayerReport>, brawl = false): string {
@@ -107,6 +115,7 @@ function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, Play
     ${p.attack?.otherGroup ? `<p class="hint">${L('Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.')}</p>` : ''}
     ${p.attack?.burst ? `<p class="hint">${L('Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.')}</p>` : ''}
     ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(c, p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
+    ${noDataLine(c, p, brawl)}
     ${p.attack ? renderAttack(c, p.attack, id, players, brawl) : ''}
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Engage inimigo')}</h3>` : ''}
     ${p.defense ? renderDefense(c, p.defense, id, players) : ''}

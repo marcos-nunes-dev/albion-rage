@@ -36,6 +36,7 @@ import {
   type DropUse,
   type EnemyDefense,
   NOT_GRADED,
+  VIEW_METERS,
 } from './types'
 
 /** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop. */
@@ -472,9 +473,6 @@ function hitDropEnemy(p: Player, burst: Burst, world: World): string | null {
   }
   return null
 }
-
-/** No recorder this close to where a skill landed: its hits there may never have reached a recorder. */
-const VIEW_METERS = 40
 
 /**
  * "Used it and hit no one" only when some recorder could see where it landed: aimed farther than VIEW_METERS

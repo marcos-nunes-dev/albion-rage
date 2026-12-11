@@ -279,6 +279,10 @@ export const CLIENT: Record<string, string> = {
   '▼ abaixo da ': '▼ below the ',
   'Drops certos': 'Good drops',
   'outros {n} não contam': '{n} others do not count',
+  '{n} de {of} dos nossos pouco vistos': '{n} of {of} of ours barely seen',
+  '{n} julgamentos sem dado': '{n} verdicts with no data',
+  'Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
+    'More people recording completes the picture: each recorder sees ~{m} m around.',
   'só os avaliáveis': 'only the gradable ones',
   'Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).':
     'Our drops in which they used the drop skill on time, hit someone and landed on the drop point (the same accuracy as the overview ring).',

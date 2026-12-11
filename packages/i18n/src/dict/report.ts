@@ -231,6 +231,12 @@ export const REPORT: Record<string, string> = {
   Contexto: 'Context',
   'Contra-drop': 'Counter-drop',
   'Rajada nossa': 'Our burst',
+  '{n} dos nossos sem dado neste drop (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
+    "{n} of ours with no data in this drop (out of the recorders' view). More people recording completes the picture: each recorder sees ~{m} m around.",
+  '- {n} dos nossos sem dado neste drop (fora da visão de quem gravava).':
+    "- {n} of ours with no data in this drop (out of the recorders' view).",
+  '- Sem dado: {players} de {of} dos nossos pouco vistos (menos de {seen}% da luta), {verdicts} julgamentos e {drops} drops com alguém fora da visão. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.':
+    '- No data: {players} of {of} of ours barely seen (under {seen}% of the fight), {verdicts} verdicts and {drops} drops with someone out of view. More people recording completes the picture: each recorder sees ~{m} m around.',
   'Contra-drop: nosso drop logo depois de um drop deles, respondendo.':
     'Counter-drop: our drop right after a drop of theirs, answering it.',
   'Contra-drops': 'Counter-drops',

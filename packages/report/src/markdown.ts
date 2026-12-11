@@ -19,12 +19,15 @@ import {
   fightLens,
   fightSpanOf,
   NO_GUILD,
+  noDataIn,
   type PlayerReport,
   pressureOf,
   recordersOf,
+  SEEN_PARTIAL,
   SEEN_WELL,
   scoreOf,
   tally,
+  unseenOf,
 } from '@ang/analysis'
 import { type Lang, LOCALE, localize, t } from '@ang/i18n'
 import { clock as clockOf, date as dateOf } from './format'
@@ -485,6 +488,16 @@ function renderFight(
           })
         : '',
       L('- Gravadores: {n}', { n: recordersOf(b) }),
+      (() => {
+        // what had no data on our side (analysis totals.ts): shown, with the nudge to record
+        const u = unseenOf(b)
+        return u.players || u.verdicts
+          ? L(
+              '- Sem dado: {players} de {of} dos nossos pouco vistos (menos de {seen}% da luta), {verdicts} julgamentos e {drops} drops com alguém fora da visão. Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.',
+              { players: u.players, of: u.of, seen: Math.round(SEEN_PARTIAL * 100), verdicts: u.verdicts, drops: u.drops, m: u.viewM },
+            )
+          : ''
+      })(),
     ]
       .filter(Boolean)
       .join('\n'),
@@ -621,6 +634,8 @@ function renderFight(
                   },
                 ),
       )
+      const noData = a.otherGroup || a.burst || brawlFight ? 0 : noDataIn(a.players)
+      if (noData) lines.push(L('- {n} dos nossos sem dado neste drop (fora da visão de quem gravava).', { n: noData }))
       if (a.earlyOpen)
         lines.push(
           `- ${L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', { tank: inline(a.earlyOpen.name), spell: spell(a.earlyOpen.spell), s: (a.earlyOpen.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }) })}`,

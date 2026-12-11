@@ -155,7 +155,13 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
     const excused = L('Não entram na conta: {list}.', { list: excusedLabels() });
     // the players' table says the same of each one (players.ts coverage): alive, the whole fight, a light copy not
     const COVERAGE_TIP = L('Média, entre os aliados, da parte da luta em que o jogador estava vivo e algum gravador o via. Quem grava a luta inteira conta 100%; quem mandou só a cópia light conta só quando outro gravador o via. O que um jogador fez longe de todos os gravadores não aparece: com cobertura baixa, os números dele ficam incompletos. Mais gente gravando = mais cobertura.');
-    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(COVERAGE_TIP) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + '</span></div>';
+    // what had no data on our side (analysis totals.ts unseenOf), the whole fight: shown, with the nudge to record
+    const un = !range && battle.unseen;
+    const unseenLine = un && (un.players || un.verdicts)
+      ? '<br><span class="t-warn">' + [un.players ? L('{n} de {of} dos nossos pouco vistos', { n: un.players, of: un.of }) : '', un.verdicts ? L('{n} julgamentos sem dado', { n: un.verdicts }) : ''].filter(Boolean).join(' · ')
+        + '</span>' + tip(L('Mais gente gravando completa o quadro: cada gravador vê ~{m} m ao redor.', { m: un.viewM }))
+      : '';
+    const coverageKpi = ('<div class="kpi"><span class="kpi-label">' + L('Cobertura')) + tip(COVERAGE_TIP) + '</span><b>' + pctOf(coverage) + '</b><span class="kpi-sub">' + plural(battle.recorderCount, L('gravador'), L('gravadores')) + unseenLine + '</span></div>';
     // the pressure as the Brawl tab reads it (its windows, the healing on the enemies we hit), for our whole
     // side or, narrowed to our guild, for it
     const pr = pressureIn(battle, range, ours.length === battle.players.filter((p) => p.friendly).length ? null : new Set(ours.map((p) => p.name)));

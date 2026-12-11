@@ -1,6 +1,7 @@
 // A player's notes: plain facts, most useful first, each with its tone (the page's tiles read the same tones).
 
 import { fightClock as clock } from '../clock'
+import { VIEW_METERS } from '../evaluate/types'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
 import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
@@ -343,6 +344,13 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
           : `Visto em só ${seen}% da luta (longe de quem gravava): os números dele são parciais, então nada aqui conta como erro.`,
     })
   }
+  // what had no data, in plain sight, and how to get it (the user's decision, 2026-12-10: more people recording)
+  const noData = b.noData ?? 0
+  if (noData || b.seenShare < SEEN_PARTIAL)
+    notes.push({
+      tone: 'info',
+      text: `${noData ? `Sem dado em ${noData} julgamento${noData > 1 ? 's' : ''} dele (fora da visão de quem gravava). ` : ''}Mais gente gravando completa o quadro: cada gravador vê ~${VIEW_METERS} m ao redor.`,
+    })
   return notes
 }
 

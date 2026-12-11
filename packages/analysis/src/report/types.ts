@@ -13,7 +13,7 @@ import type { Reach } from '../reach'
 import type { REPORT_FORMAT, REPORT_VERSION } from '../report'
 import type { SingleFall } from '../singles'
 import type { StyleReport } from '../styles'
-import type { BattleScore, DropTally, FightSpan, Pressure } from '../totals'
+import type { BattleScore, DropTally, FightSpan, Pressure, Unseen } from '../totals'
 import type { PlayerRole } from '../weapon-roles'
 import type { World } from '../world'
 
@@ -68,6 +68,8 @@ export interface BattleSummary {
   fightSpan?: FightSpan
   /** Each side's "visto" on average (totals.ts battleCoverage): read it with coverageOf. Absent in older reports. */
   coverage?: { ours: number; theirs: number }
+  /** Our side's players and verdicts with no data (totals.ts battleUnseen): read it with unseenOf. Absent in older reports. */
+  unseen?: Unseen
   /** Each side's name, its alliances that fought (side-names.ts): read it with sideNamesOf. Absent in older reports. */
   sideNames?: { ours: string[]; theirs: string[] }
   /** Server ticks of the battle bounds (phase `t` values are on the same clock). */

@@ -175,6 +175,17 @@ describe('the drop skill', () => {
   })
 })
 
+describe('what had no data', () => {
+  it('is said with the nudge to record, never hidden', () => {
+    const all = { me: bd({ noData: 2 }), seen: bd() }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'info')).toContain(
+      'Sem dado em 2 julgamentos dele (fora da visão de quem gravava). Mais gente gravando completa o quadro: cada gravador vê ~40 m ao redor.',
+    )
+    expect(all.seen.notes.some((n) => n.text.includes('Mais gente gravando'))).toBe(false)
+  })
+})
+
 describe('what a caller asks', () => {
   it('says the numbers are partial when the player was only partly seen', () => {
     const all = { me: bd({ seenShare: 0.6 }), other: bd() }

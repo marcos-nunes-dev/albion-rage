@@ -146,6 +146,8 @@ export interface PlayerBreakdown {
     potions: number
     deaths: number
   }
+  /** Verdicts on this player (drops and defenses) with no data behind them (evaluate NO_DATA). Absent: none, or older reports. */
+  noData?: number
   /** The comp's verdicts on the drops this player took part in (null: not a drop executor). */
   drops: {
     graded: number

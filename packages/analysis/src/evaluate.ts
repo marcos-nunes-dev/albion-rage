@@ -37,7 +37,7 @@ export type {
   SurvivalEntry,
   SurvivalKind,
 } from './evaluate/types'
-export { NOT_GRADED } from './evaluate/types'
+export { NO_DATA, NOT_GRADED, VIEW_METERS } from './evaluate/types'
 export { areaCenter } from './util'
 
 /** Players of the call's group in a burst for it to be the group's drop. */

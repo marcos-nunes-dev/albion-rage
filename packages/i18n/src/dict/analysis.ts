@@ -154,6 +154,12 @@ const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'C
 const ONLY_IN_SIGHT = '; only drops and deaths with a defensive ready count as mistakes'
 
 export const ANALYSIS_PATTERNS: Rule[] = [
+  // --- verdicts with no data, and the nudge to record (breakdown.ts notesOf)
+  [
+    /^(?:Sem dado em (\d+) julgamentos? dele \(fora da visão de quem gravava\)\. )?Mais gente gravando completa o quadro: cada gravador vê ~(\d+) m ao redor\.$/,
+    (m) =>
+      `${m[1] ? `No data on ${m[1] === '1' ? '1 verdict' : `${m[1]} verdicts`} of theirs (out of the recorders' view). ` : ''}More people recording completes the picture: each recorder sees ~${m[2]} m around.`,
+  ],
   // --- a player barely seen (breakdown.ts notesOf)
   [
     /^Visto em só (\d+)% da luta \(longe de quem gravava\): os números dele são parciais, então nada aqui conta como erro\.$/,

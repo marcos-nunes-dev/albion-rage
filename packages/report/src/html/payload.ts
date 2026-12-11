@@ -38,6 +38,7 @@ import {
   sideNamesOf,
   UNDERCOUNT_ALLIES,
   UNSEEN_WEAPON,
+  unseenOf,
   WEAPON_ROLES,
   WHO_MS,
 } from '@ang/analysis'
@@ -316,6 +317,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
       drops: dropsOf(b),
       // each side's "visto" on average (analysis totals.ts), the overview's Cobertura
       coverage: coverageOf(b),
+      // our players and verdicts with no data (analysis totals.ts), beside the Cobertura with the nudge to record
+      unseen: unseenOf(b),
       // "Dano × cura deles" of the whole fight (analysis totals.ts), the overview's and the Brawl tab's
       pressure: pressureOf(b),
       // each side's name (analysis side-names.ts): the header's for the whole fight; a stretch is recounted

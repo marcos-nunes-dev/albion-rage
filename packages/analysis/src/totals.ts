@@ -4,7 +4,8 @@
 // saved before its field existed (the frozen ones), from what that report already had: a reader does
 // `b.score ?? battleScore(b)` through the `*Of` helpers and never computes it its own way.
 
-import { tally } from './evaluate'
+import { NO_DATA, tally, VIEW_METERS } from './evaluate'
+import { SEEN_PARTIAL } from './presence'
 import type { BattleSummary } from './report'
 
 /** A player without a guild, in every per-guild count. */
@@ -119,6 +120,51 @@ export function fightLens(b: Pick<BattleSummary, 'style'>, name: string): 'count
   if (st?.detected === 'brawl') return 'brawl'
   return st?.detected === 'mixed' && st.players[name]?.style === 'brawl' ? 'brawl' : 'count'
 }
+
+/** How much of the fight had no data on our side: shown with a nudge to get more people recording. */
+export interface Unseen {
+  /** Our players seen in less than SEEN_PARTIAL of the fight, of how many. */
+  players: number
+  of: number
+  /** Verdicts (drops and defenses) with no data (NO_DATA), and the judged drops with one or more. */
+  verdicts: number
+  drops: number
+  /** What one recorder sees around it (meters): the nudge says it. */
+  viewM: number
+}
+
+/** Rows of a phase with no data behind them (NO_DATA): "N dos nossos sem dado neste drop". */
+export const noDataIn = (rows: readonly { status: string }[]): number => rows.filter((r) => NO_DATA.has(r.status)).length
+
+/**
+ * Our players barely seen, and the verdicts and drops with no data, over the fight: every row of a judged drop (no
+ * burst nor another group's drop), as each drop's card counts it, and of the engages.
+ */
+export function battleUnseen(b: Pick<BattleSummary, 'engagements' | 'style' | 'players'>): Unseen {
+  const ours = b.players.filter((p) => p.friendly)
+  const out: Unseen = {
+    players: ours.filter((p) => (p.metrics.coverage ?? 1) < SEEN_PARTIAL).length,
+    of: ours.length,
+    verdicts: 0,
+    drops: 0,
+    viewM: VIEW_METERS,
+  }
+  for (const e of b.engagements)
+    for (const p of e.phases) {
+      const a = p.attack
+      // a fight without a count shows no drop verdicts (the page, the /ia): none counted either
+      if (a && !a.otherGroup && !a.burst && b.style?.detected !== 'brawl') {
+        const n = noDataIn(a.players)
+        out.verdicts += n
+        if (n) out.drops++
+      }
+      if (p.defense) out.verdicts += noDataIn(p.defense.players)
+    }
+  return out
+}
+
+/** The fight's "sem dado": as recorded, or the same from the report (a report from before it was recorded). */
+export const unseenOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'players' | 'unseen'>): Unseen => b.unseen ?? battleUnseen(b)
 
 /** The drops' accuracy: as recorded, or the same from the report's phases (a report from before it was recorded). */
 export const dropsOf = (b: Pick<BattleSummary, 'engagements' | 'style' | 'drops'>): DropTally => b.drops ?? battleDrops(b)

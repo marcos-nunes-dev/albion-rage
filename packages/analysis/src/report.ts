@@ -20,7 +20,7 @@ import type { AnalyzeOptions, BattleAnalysis, BattleSummary } from './report/typ
 import { battleSideNames } from './side-names'
 import { singleFalls } from './singles'
 import { fightStyles, readDrops } from './styles'
-import { battleCoverage, battleDrops, battleFightSpan, battleScore, brawlPressure } from './totals'
+import { battleCoverage, battleDrops, battleFightSpan, battleScore, battleUnseen, brawlPressure } from './totals'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
 export { inFight } from './report/players'
@@ -335,6 +335,7 @@ function summarize(
     players,
     engagements: phaseReports,
     coverage: battleCoverage({ players }),
+    unseen: battleUnseen({ players, engagements: phaseReports, style }),
     sideNames: battleSideNames({ players }),
     fightSpan: battleFightSpan({
       engagements: phaseReports,

@@ -28,7 +28,7 @@ import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
-import { NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
+import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
@@ -435,8 +435,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         const target = asPlayer(h.targetEntity)
         return !!target && target !== p && target.friendly === p.friendly
       }))
+  // verdicts on them with no data (NO_DATA): never judged, shown with how many (the user's decision, 2026-12-10)
+  let noData = 0
   for (const ev of ctx.evaluated) {
     const r = ev.attack?.results.find((x) => x.player === p)
+    if (r && !ev.attack?.otherGroup && NO_DATA.has(r.status)) noData++
+    noData += ev.defense?.results.filter((x) => x.player === p && NO_DATA.has(x.status)).length ?? 0
     if (r && r.castT != null && ['ok', 'late', 'early', 'missed', 'anchor'].includes(r.status)) {
       dropDamage.push(r.damage)
       dropTargets.push(r.targets)
@@ -602,6 +606,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     sliceSeconds: SLICE_MS / 1000,
     totals: totalsOf(totals, ctx.metrics?.get(p.name)),
     drops,
+    ...(noData ? { noData } : {}),
     engages,
     healedEngages,
     stops,
