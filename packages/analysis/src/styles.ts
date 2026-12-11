@@ -88,6 +88,14 @@ const MIN_SYNCED = 3
 const MAX_NEEDED = 4
 /** …and 80% of the skills landed this close together (or the session's call matched it). */
 const SYNC_SPREAD_M = 12
+/**
+ * …and the needed players fired it within this long of each other. A brawl team diving one target lands in
+ * the same spot too, but over the whole burst, each one as they arrive (2026-12-11: a 13-man brawl comp, E
+ * spread over 6-13 s per burst, read "com contagem"); a count lands its core in a second or two, the tanks
+ * opening a little ahead (perma comps: the perma group within ~1 s of each other, after the engage). By the
+ * cast's start, like the big fight's SUBGROUP_MS (there 2 s around one cast; here the whole core inside 2 s).
+ */
+const SYNC_WINDOW_MS = 2000
 /** This many times the needed players dropping together is synced whatever the spread (see where it is used). */
 const CROWD_FACTOR = 2
 /** Damage counted as part of a drop: from just before the burst to a little after it. */
@@ -171,6 +179,19 @@ export function syncedSubgroup(uses: { name: string; at: [number, number]; t: nu
     for (const v of uses)
       if (Math.hypot(v.at[0] - u.at[0], v.at[1] - u.at[1]) <= SUBGROUP_M && Math.abs(v.t - u.t) <= SUBGROUP_MS) near.add(v.name)
     if (near.size > best.size) best = near
+  }
+  return best
+}
+
+/** The most of these players whose first use falls within `ms` of each other. */
+export function togetherWithin(uses: { player: { name: string }; castT: number }[], ms: number): number {
+  const first = new Map<string, number>()
+  for (const u of uses) first.set(u.player.name, Math.min(u.castT, first.get(u.player.name) ?? u.castT))
+  const times = [...first.values()].sort((x, y) => x - y)
+  let best = 0
+  for (let i = 0, lo = 0; i < times.length; i++) {
+    while ((times[i] as number) - (times[lo] as number) > ms) lo++
+    best = Math.max(best, i - lo + 1)
   }
   return best
 }
@@ -317,7 +338,8 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     // the drop players who used their drop skill: a healer's jump or a support's corridor in the same seconds is
     // no one dropping (2026-12-10: a trade of 3 E read as a synced drop of 6 with two Hallowfalls and two Arcanes)
     const drops = (p: Player) => roleOf(p) !== 'Cura' && (p.attackRole != null || roleOf(p) !== 'Suporte')
-    const users = new Set(a.sequence.filter((u) => u.player.friendly && drops(u.player)).map((u) => u.player.name))
+    const ourUses = a.sequence.filter((u) => u.player.friendly && drops(u.player))
+    const users = new Set(ourUses.map((u) => u.player.name))
     usersPerDrop.push(users.size)
     const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }
@@ -327,7 +349,10 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
       // ranged drops cover a spread zerg (21-24 m on a real perma comp), and that many of one side firing the
       // drop skill inside one burst by chance is rare (one in ~50 windows below a big fight's size)
       const crowd = users.size >= need * CROWD_FACTOR
-      if ((users.size >= need && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
+      // the core in the same seconds, whatever the spot: the crowd rule counts the whole burst (a perma comp's
+      // drop is wide and its follow-ups land after the perma group), the time only asks for the needed few
+      const timed = togetherWithin(ourUses, SYNC_WINDOW_MS) >= need
+      if ((timed && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
       continue
     }
     // A big fight: the whole zerg never lands in one spot, and with dozens firing all the time a crowd in one

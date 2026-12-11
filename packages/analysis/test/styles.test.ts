@@ -87,8 +87,11 @@ function brawlEvents(ours: [number, string][], from: number, to: number, every =
 
 const styles = (w: World, evaluated: PhaseEvaluation[]) => fightStyles(w, gd, evaluated)
 
-/** A synced drop of ours over [start, end] used by these players (what the drop evaluation would give). */
-const drop = (w: World, start: number, end: number, names: string[]) =>
+/**
+ * A drop of ours over [start, end] used by these players (what the drop evaluation would give), all casting at
+ * its start unless `castMs` says when each one did (ms after the start).
+ */
+const drop = (w: World, start: number, end: number, names: string[], castMs: number[] = [], spread80 = 5) =>
   ({
     phase: {
       kind: 'attack',
@@ -99,7 +102,10 @@ const drop = (w: World, start: number, end: number, names: string[]) =>
       call: null,
       wave: 1,
     },
-    attack: { sequence: names.map((n) => ({ player: w.players.get(n) })), spread80: 5 },
+    attack: {
+      sequence: names.map((n, i) => ({ player: w.players.get(n), castT: w.battle.start + start + (castMs[i] ?? 0) })),
+      spread80,
+    },
     defense: null,
   }) as unknown as PhaseEvaluation
 
@@ -182,6 +188,27 @@ describe('fight styles', () => {
     const w = world(events)
     const s = readDrops(w, gd, [drop(w, 20_000, 21_500, ['A1', 'A2', 'A3', 'A4'])])
     expect(s.synced.length).toBe(0)
+  })
+
+  it('a brawl team diving one spot over the whole burst is no synced drop; the same players in two seconds are', () => {
+    // 2026-12-11: a 13-man brawl comp read "com contagem": tight in the spot, but the E over 6-13 s, each as they arrived
+    // 10 damage dealers (4 needed together), 6 of them in the burst
+    const ours: [number, string][] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((id) => [id, 'OURS'])
+    const w = world(brawlEvents(ours, 10_000, 90_000, 2000))
+    const names = ours.slice(0, 6).map(([id]) => `A${id}`)
+    const dive = readDrops(w, gd, [drop(w, 20_000, 30_000, names, [0, 1600, 2100, 3400, 5800, 9800])])
+    expect(dive.synced.length).toBe(0)
+    const count = readDrops(w, gd, [drop(w, 20_000, 30_000, names, [0, 400, 900, 1300, 5800, 9800])])
+    expect(count.synced.length).toBe(1)
+  })
+
+  it('a wide perma drop: the crowd counts the whole burst, the time only the core', () => {
+    // 2026-12-11: perma comp, 21 m wide, tanks opening, perma group landing within ~1 s, follow-ups after it
+    const ours: [number, string][] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((id) => [id, 'OURS'])
+    const w = world(brawlEvents(ours, 10_000, 90_000, 2000))
+    const names = ours.map(([id]) => `A${id}`)
+    const casts = [0, 300, 800, 1100, 1100, 4600, 5100, 5200, 5900, 7000, 7500]
+    expect(readDrops(w, gd, [drop(w, 20_000, 30_000, names, casts, 21.6)]).synced.length).toBe(1)
   })
 
   it('mixed: one guild drops on a count while the other brawls', () => {
