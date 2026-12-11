@@ -924,7 +924,8 @@ describe('who was at the drop', () => {
       action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
     ])
     expect(statusOf(a, 'Player27')).toBe('ok')
-    expect(a.results.find((r) => r.player.name === 'Player27')?.issues[0]).toBe('CC com SHAPE_W_AREA_PULL no drop (não a E)')
+    // the transformation is the E: never '(não a E)' (2026-12-10)
+    expect(a.results.find((r) => r.player.name === 'Player27')?.issues[0]).toBe('CC com SHAPE_W_AREA_PULL no drop')
   })
 })
 

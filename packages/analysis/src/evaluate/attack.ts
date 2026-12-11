@@ -572,12 +572,13 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
   const from = burst.start - EARLY_CAST_MS
   const to = burst.end
   const enemy = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly
-  const transforms = WEAPON_SLOTS.some((s) => (p.loadout[s] ?? 0) > 0 && gd.spell(p.loadout[s] as number).name.startsWith(TRANSFORM))
+  // the slot of a transform (its E): its form's skills are that slot's use (2026-12-10: a Golem's pull read "(não a E)")
+  const transform = WEAPON_SLOTS.find((s) => (p.loadout[s] ?? 0) > 0 && gd.spell(p.loadout[s] as number).name.startsWith(TRANSFORM))
   const weaponCc = (name: string) => {
     if (!gd.spellEffects(name).cc.length) return null
     const root = loadoutRoot(gd, p, name)
     const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
-    if (transforms && root.startsWith(FORM_SKILL)) return { spell: root, slot }
+    if (transform != null && root.startsWith(FORM_SKILL)) return { spell: root, slot: transform }
     return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? { spell: root, slot } : null
   }
   for (const c of between(world.casts, from, to)) {
