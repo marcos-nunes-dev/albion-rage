@@ -1148,10 +1148,12 @@ function addSpatial(
       r.distanceToReference = distance(at, target)
       r.outlier = r.distanceToReference > s.outlierMeters
 
-      // Direction only makes sense for directional skills, and needs the caster's own position (app installed).
+      // Direction only makes sense for directional skills, and needs the caster's own position (app installed). A CC
+      // on another pack was aimed at that pack, not the drop's point: no direction note (2026-12-10: "direção 163° fora
+      // do ponto do drop" on an Orb shown apart as another pack's)
       const targeting = r.spell ? gd.spellEffects(r.spell).targeting : 'other'
       const from = r.castT != null ? positionAt(world, r.player.name, r.castT) : null
-      if (targeting === 'direction' && from && distance(from, target) > 1) {
+      if (targeting === 'direction' && from && distance(from, target) > 1 && r.status !== 'otherPack') {
         r.directionErrorDeg = angle(from, r.aim, target)
         r.wrongDirection = r.directionErrorDeg > s.directionToleranceDegrees
         if (r.wrongDirection) r.issues.push(`direção ${Math.round(r.directionErrorDeg)}° fora do ponto do drop`)

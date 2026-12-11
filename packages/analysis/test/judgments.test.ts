@@ -996,6 +996,30 @@ describe('a late CC on another pack', () => {
     )
   })
 
+  // 2026-12-10: an Orb shown apart as another pack's still read "direção 163° fora do ponto do drop"
+  it('a CC on another pack carries no direction note: it was aimed at that pack', () => {
+    const [foe2, foe3] = ['Foe2', 'Foe3'].map((n) => player(n, false, null)) as [Player, Player]
+    const orb = player('Player54', true, 'cc', [-1, -1, 1], '2H_HAMMER')
+    const w = world([tank, pierce, orb, foe2, foe3], {
+      casts: [
+        hitCast(tank, enemy, DROP + 300, 1),
+        hitCast(pierce, enemy, DROP + 500, 2),
+        ...[foe2, foe3].map((f) => hitCast(orb, f, DROP + 5300, 29)),
+      ],
+      // cast from 25 m east of the point, away from it
+      positions: new Map([['Player54', [{ t: DROP + 5000, position: [25, 0] }]]]),
+    })
+    const a = judge(w, [
+      action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]),
+      action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [1, 0]),
+      action(orb, DROP + 5000, DROP + 5300, 'CURSE_CONE', [35, 0]),
+    ])
+    const row = a.results.find((r) => r.player.name === 'Player54')
+    expect(row?.status).toBe('otherPack')
+    expect(row?.wrongDirection).toBe(false)
+    expect(row?.issues).toEqual(['caiu 5.00s depois do primeiro CC, em 2 inimigos fora do drop (Foe2, Foe3)'])
+  })
+
   // 2026-12-10: an Avalanche 4,6 s in, 27 m from the drop's first point, on 1 enemy of the drop and 1 more, read "outro
   // pack" (naming only the other one) while a Leap of the drop at the same place and moment read "atrasado"
   it("half of its enemies the drop's: late when the drop was there at that moment, another pack when it was not", () => {
