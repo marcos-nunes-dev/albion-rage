@@ -557,19 +557,37 @@ function supportInDrop(p: Player, burst: Burst, world: World, gd: GameData): { s
 
 /** Hits this long around the drop tell who was in it. */
 const IN_DROP_HIT_MS = 1000
-/** Proof of being at the drop: a hit of theirs from this long before it opened… */
+/** Proof of being at the drop: a hit of theirs from this long before it opened (or before its bulk)… */
 const NEAR_BEFORE_MS = 1000
-/** …to this long after (later, they may have walked in after it). */
+/** …to this long after its bulk (later, they may have walked in after it). */
 const NEAR_AFTER_MS = 1500
 /** Hits that prove nothing about where their author stood: a damage over time ticking on, a reflect. */
 const REMOTE_HITS = new Set(['dot', 'reflect'])
 
 /**
- * An enemy the drop's skills hit that `p` hit too, directly, as the drop opened (NEAR_BEFORE_MS before it to
- * NEAR_AFTER_MS after): they were at the drop, whatever no recorder saw of their position (2026-12-10: a curse on
- * the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one curse tick
- * 5,5 s in read "estava perto"), nor a hit seconds later (they may have arrived after it: 8,8 s in). Null when
- * nothing proves it.
+ * The bulk of a drop as it landed: the most of its skills landing within BULK_WINDOW_MS of each other (a freeze
+ * aside: it holds enemies, it is no part of the damage), from its first landing to its last. Null when nothing landed.
+ */
+export function bulkSpan(actions: readonly MajorAction[]): { from: number; to: number } | null {
+  const ts = actions
+    .filter((x) => x.effectT != null && !FREEZES_ENEMIES.some((f) => inFamily(x.spell, f)))
+    .map((x) => x.effectT as number)
+    .sort((x, y) => x - y)
+  let best: { from: number; to: number; n: number } | null = null
+  for (let i = 0, j = 0; i < ts.length; i++) {
+    while (j < ts.length && (ts[j] as number) - (ts[i] as number) <= BULK_WINDOW_MS) j++
+    if (!best || j - i > best.n) best = { from: ts[i] as number, to: ts[j - 1] as number, n: j - i }
+  }
+  return best && { from: best.from, to: best.to }
+}
+
+/**
+ * An enemy the drop's skills hit that `p` hit too, directly, while the drop landed (NEAR_BEFORE_MS before it opened
+ * to NEAR_AFTER_MS after its bulk): they were at the drop, whatever no recorder saw of their position (2026-12-10: a
+ * curse on the drop's targets, read "posição não vista"). A DoT tick or a reflect proves nothing (2026-12-10: one
+ * curse tick 5,5 s in read "estava perto"), nor a hit seconds after the bulk (they may have arrived after it: 8,8 s
+ * in). The bulk, not only the first skill: a freeze opening a drop 2 s before its bulk closed the window before a
+ * Frost Lance hit 3 of its targets in it (2026-12-10). Null when nothing proves it.
  */
 function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World): string | null {
   const droppers = new Set(burst.actions.map((x) => x.player.name))
@@ -578,7 +596,11 @@ function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World): st
     if (h.change < 0 && h.causerEntity?.kind === 'player' && droppers.has(h.causerEntity.player.name))
       if (h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly !== h.causerEntity.player.friendly)
         victims.add(h.targetEntity.player.name)
-  for (const h of between(world.hits, opened - NEAR_BEFORE_MS, opened + NEAR_AFTER_MS)) {
+  // the drop's own bulk: what landed before their engage opened (burst.end, when it cut the drop)
+  const bulk = bulkSpan(burst.actions.filter((x) => (x.effectT ?? x.castT) <= burst.end))
+  const from = Math.min(opened, bulk?.from ?? opened) - NEAR_BEFORE_MS
+  const to = Math.max(opened, bulk?.to ?? opened) + NEAR_AFTER_MS
+  for (const h of between(world.hits, from, to)) {
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0 || REMOTE_HITS.has(h.origin)) continue
     if (h.targetEntity?.kind === 'player' && victims.has(h.targetEntity.player.name)) return h.targetEntity.player.name
   }

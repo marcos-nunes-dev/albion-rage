@@ -827,6 +827,29 @@ describe('who was at the drop', () => {
     )
   })
 
+  // 2026-12-10: a freeze opened the drop 1,8 s before its bulk; a Frost Lance on 3 of its targets inside the bulk
+  // (2,3 s after the freeze) read "posição não vista"
+  it("counted from the drop's bulk, not only its first skill: a direct hit inside the bulk proves it", () => {
+    const rec = { ...player('Rec6', true, null), recorder: 0 }
+    const freezer = player('Player30', true, null, [-1, -1, 20], '2H_ARCANESTAFF')
+    const [b1, b2] = ['Player31', 'Player32'].map((n) => player(n, true, 'burst', [-1, -1, 3], 'B')) as [Player, Player]
+    const lance = player('Player33', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, rec, freezer, b1, b2, lance], {
+      positions: new Map([['Rec6', [{ t: DROP, position: [0, 0] }]]]),
+      hits: [hit(tank, DROP + 2300, 'spell', 1), hit(lance, DROP + 2800, 'area'), hit(lance, DROP + 6500, 'spell')],
+    })
+    const a = judge(w, [
+      action(freezer, DROP, DROP + 500, 'TIME_FREEZE'),
+      action(tank, DROP + 2000, DROP + 2300, 'GROUNDBREAKER2', [5, 0]),
+      action(b1, DROP + 2200, DROP + 2700, 'FIRE_METEOR', [5, 0]),
+      action(b2, DROP + 2300, DROP + 3000, 'FIRE_METEOR', [5, 0]),
+    ])
+    expect(statusOf(a, 'Player33')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player33')?.issues[0]).toMatch(
+      /acertou Foe1, alvo do drop, durante o drop: estava perto$/,
+    )
+  })
+
   // 2026-12-10: a Golem's W pull on 3 enemies as the drop opened read "não usou a Transformação · estava perto"
   it('a transform\'s form skill with CC is the CC job done, never "did not use"', () => {
     const golem = player('Player27', true, 'cc', [-1, 27, 23], 'G')
