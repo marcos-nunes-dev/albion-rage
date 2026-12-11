@@ -409,8 +409,12 @@ export function evaluateAttack(
             : unknownDistance('drop', dropPoints)
       // nobody saw where they were: maybe in reach, maybe not. Said, never counted against them
       const final: AttackStatus = status === 'notUsed' && away == null && !near ? 'unplaced' : status
+      // their W thrown in the drop that hit nobody: said, so the row is not read as doing nothing (2026-12-10: an
+      // Armor Piercer at the point as the drop opened, on no one, missing from "não usou · estava perto")
+      const wMiss = status === 'notUsed' ? missedW(p, burst, opened, world, gd) : null
+      const tried = wMiss ? ` · ${wMiss}` : ''
       results.push({
-        ...emptyResult(p, role, final, status === 'notUsed' ? `${issue} · ${where}` : issue, cooldown),
+        ...emptyResult(p, role, final, status === 'notUsed' ? `${issue}${tried} · ${where}` : issue, cooldown),
         ...placed,
         ...(near ? { near } : {}),
       })
@@ -752,6 +756,35 @@ function hitDropEnemy(p: Player, burst: Burst, opened: number, world: World, tar
   for (const h of between(world.hits, from, to)) {
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || h.change >= 0 || REMOTE_HITS.has(h.origin)) continue
     if (h.targetEntity?.kind === 'player' && targets.has(h.targetEntity.player.name)) return h.targetEntity.player.name
+  }
+  return null
+}
+
+/**
+ * The W of `p` used while the drop landed (the window hitDropEnemy reads) that hit no enemy, where a recorder could see
+ * it (VIEW_METERS from its aim), as the line says it: "usou X 0.7s depois da primeira skill do drop: não acertou nenhum
+ * inimigo". Only a skill that does damage (a buff hits no one by design). Null when there was none.
+ */
+function missedW(p: Player, burst: Burst, opened: number, world: World, gd: GameData): string | null {
+  const id = p.loadout[SLOTS.W] ?? 0
+  if (id <= 0) return null
+  const w = gd.spell(id).name
+  const bulk = bulkSpan(burst.actions.filter((x) => (x.effectT ?? x.castT) <= burst.end))
+  const from = Math.min(opened, bulk?.from ?? opened) - NEAR_BEFORE_MS
+  const to = Math.max(opened, bulk?.to ?? opened) + NEAR_AFTER_MS
+  const recorders = [...world.players.values()].filter((x) => x.recorder != null)
+  const seen = (t: number, aim: Vec2) =>
+    recorders.some((r) => {
+      const pos = positionAt(world, r.name, t)
+      return pos != null && distance(pos, aim) <= VIEW_METERS
+    })
+  for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+    if (c.t < from || c.t > to || c.kind !== 'spell' || (c.seq != null && c.seq <= 0) || !c.spellInfo || !c.target) continue
+    if (loadoutRoot(gd, p, c.spellInfo.name) !== w || !damages(world, w) || !seen(c.t, c.target)) continue
+    const use = { player: p, castT: c.t, spell: w } as MajorAction
+    if (victimsOf(use, world).victims.size) continue
+    const offset = c.t - opened
+    return `usou ${gd.spellLabel(w)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop: não acertou nenhum inimigo`
   }
   return null
 }

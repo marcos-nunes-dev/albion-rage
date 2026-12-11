@@ -953,6 +953,25 @@ describe('who was at the drop', () => {
     expect(statusOf(judge(on, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])]), 'Player55')).toBe('notUsed')
   })
 
+  // 2026-12-10: an Armor Piercer thrown at the point as the drop opened, on no one: "não usou · estava perto" said
+  // nothing of it (the caller hears "I threw the pierce")
+  it('did not use the drop skill: the W thrown in the drop that hit no one is said', () => {
+    const rec = { ...player('Rec7', true, null), recorder: 0 }
+    const thrower = player('Player57', true, 'burst', [-1, 16, 3], 'B')
+    const w = world([tank, rec, thrower], {
+      positions: new Map([['Rec7', [{ t: DROP, position: [0, 0] }]]]),
+      // the W, aimed at the point, hit no one; a Q on the drop's target proves they were there; the W did damage once
+      casts: [{ ...spellCast(thrower, DROP + 200, 16), target: [3, 0] } as Cast],
+      hits: [hit(thrower, DROP - 30_000, 'spell', 16), hit(tank, DROP + 300, 'spell', 1), hit(thrower, DROP + 800, 'melee', 13)],
+      spellsByPlayer: new Map([['Player57', [{ ...spellCast(thrower, DROP + 200, 16), target: [3, 0] } as Cast]]]),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player57')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player57')?.issues[0]).toMatch(
+      / · usou MULTISHOT2 0\.1s antes da primeira skill do drop: não acertou nenhum inimigo · acertou Foe1, alvo do drop, durante o drop: estava perto$/,
+    )
+  })
+
   // 2026-12-10: a freeze opened the drop 1,8 s before its bulk; a Frost Lance on 3 of its targets inside the bulk
   // (2,3 s after the freeze) read "posição não vista"
   it("counted from the drop's bulk, not only its first skill: a direct hit inside the bulk proves it", () => {

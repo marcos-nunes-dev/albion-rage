@@ -19,6 +19,16 @@ describe("the analysis' sentences in English", () => {
     )
   })
 
+  it('did not use the drop skill, with the W that missed and the proof of being close', () => {
+    expect(
+      en(
+        'não usou a skill de drop (Cataclismo) · usou Perfurador de Armadura 0.0s antes da primeira skill do drop: não acertou nenhum inimigo · acertou Player1, alvo do drop, durante o drop: estava perto',
+      ),
+    ).toBe(
+      "didn't use the drop skill (Cataclysm) · used Armor Piercer 0.0s before the drop's first skill: hit no enemy · hit Player1, a target of the drop, during it: was close",
+    )
+  })
+
   it('a skill cast with the bulk of the drop that hit later', () => {
     expect(en('soltou com o grosso do drop e acertou 5.13s depois')).toBe('went in with the bulk of the drop and hit 5.13s later')
   })
