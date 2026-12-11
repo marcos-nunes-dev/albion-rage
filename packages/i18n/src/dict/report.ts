@@ -383,6 +383,10 @@ export const REPORT: Record<string, string> = {
     'Enemies whose damage on allies reached the recorders, and how many enemy skills landed in the engage (basic attacks left out).',
   'O ataque deles': 'Their attack',
   'Total por inimigo': 'Total per enemy',
+  estopou: 'stopped it',
+  estoparam: 'stopped it',
+  podia: 'could have',
+  podiam: 'could have',
   'todo o dano de cada inimigo em aliados no engage, ataques básicos incluídos, visto pelos gravadores':
     "each enemy's whole damage on allies in the engage, basic attacks included, as the recorders saw it",
   'Nossa reação': 'Our response',

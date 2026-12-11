@@ -110,7 +110,7 @@ export const PHASE_TIMELINE_JS = String.raw`
     // the phase's tables follow too: only that player's rows
     const card = document.getElementById(sel.dataset.laneFilter);
     const key = norm(sel.value);
-    if (card) for (const row of card.querySelectorAll('tr[data-player]')) row.classList.toggle('pick-hidden', !!key && row.dataset.player !== key);
+    if (card) for (const row of card.querySelectorAll('tr[data-player], li[data-player]')) row.classList.toggle('pick-hidden', !!key && row.dataset.player !== key);
     if (typeof applyFilter === 'function') applyFilter();
     else scheduleRender();
   });
