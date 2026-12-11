@@ -5,9 +5,10 @@
 // lie on the ground with them. It plays as a ZvZ goes: the zergs walk in as blobs and dance at range, then one side's
 // tanks dash in and open their CC, the zerg collapses and drops its areas together, who is caught falls,
 // the other side kites out, and the fallen walk back in from behind. The sides take turns engaging.
-// Pauses off screen; one still frame for reduced motion and on phones.
+// Pauses off screen; one still frame for reduced motion and on phones (lib/fight-canvas).
 
 import { useEffect, useRef } from 'react'
+import { drawToken, loadIcons, play, rand, smooth, walk } from '../lib/fight-canvas'
 
 /** The map's own size (its canvas units). */
 const SIZE = 920
@@ -20,7 +21,6 @@ const HOME = [
 const CYCLE = 17
 const DEAD_FOR = 2.8
 const BACK_AFTER = 3.2
-const ICON = 'https://render.albiononline.com/v1/item/'
 
 type Role = 'tank' | 'dps' | 'heal' | 'support'
 /** A ZvZ party's shape: who stands where, the weapons the zergs really bring. */
@@ -60,8 +60,7 @@ interface Unit {
   dead: number | null
   stunned: number
   dash: number
-  /** Where they last clicked to walk, when they click again, and how late they read the call. */
-  /** Their pace and heading, eased: they speed up, turn and slow down instead of snapping. */
+  /** Their pace and heading (eased), where they last clicked to walk, when they click again, how late they read the call. */
   vx: number
   vy: number
   gx: number
@@ -82,12 +81,6 @@ interface Fx {
   dur: number
   done?: boolean
 }
-
-const smooth = (a: number, b: number, v: number) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
-  return t * t * (3 - 2 * t)
-}
-const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
 /** This cycle's engaging side, and where in the cycle we are (0–1). */
 const phase = (t: number) => ({ c: (t % CYCLE) / CYCLE, engager: (Math.floor(t / CYCLE) % 2) as 0 | 1 })
@@ -224,15 +217,7 @@ function step(units: Unit[], fx: Fx[], t: number, dt: number, prevC: number) {
       u.click = t + rand(0.6, 1.9)
     }
     // click to move: toward the click at their pace, easing into the turn and slowing as they arrive
-    const dx = u.gx - u.x
-    const dy = u.gy - u.y
-    const d = Math.hypot(dx, dy)
-    const want = d > 0.5 ? Math.min(speed, d * 3) / d : 0
-    const ease = 1 - Math.exp(-dt * (t < u.dash ? 14 : 5))
-    u.vx += (dx * want - u.vx) * ease
-    u.vy += (dy * want - u.vy) * ease
-    u.x += u.vx * dt
-    u.y += u.vy * dt
+    walk(u, speed, dt, t < u.dash ? 14 : 5)
   }
 
   // areas go off: the CC holds who it caught, the drop takes some of them
@@ -303,27 +288,9 @@ function drawUnits(ctx: CanvasRenderingContext2D, units: Unit[], t: number, icon
     const fade = u.dead !== null ? 1 - Math.min(1, (t - u.dead) / DEAD_FOR) : Math.min(1, (t - u.born) / 0.8)
     if (fade <= 0) continue
     const s = u.dead !== null ? 22 : 26
-    const x = u.x - s / 2
-    const y = u.y - s / 2
     ctx.save()
     ctx.globalAlpha = fade
-    ctx.beginPath()
-    ctx.roundRect(x, y, s, s, 6)
-    ctx.fillStyle = 'rgb(12 13 15 / 0.92)'
-    ctx.fill()
-    const img = icons.get(u.weapon)
-    if (img?.complete && img.naturalWidth) {
-      ctx.save()
-      ctx.clip()
-      if (u.dead !== null) ctx.filter = 'grayscale(1) brightness(0.55)'
-      // the game's icons have a margin: drawn a little larger, cut by the square
-      const m = s * 0.18
-      ctx.drawImage(img, x - m, y - m, s + 2 * m, s + 2 * m)
-      ctx.restore()
-    }
-    ctx.lineWidth = 1.6
-    ctx.strokeStyle = u.dead !== null ? 'rgb(120 120 120 / 0.5)' : `rgb(${COLORS[u.team]} / 0.6)`
-    ctx.stroke()
+    drawToken(ctx, u.x, u.y, s, icons.get(u.weapon), COLORS[u.team], u.dead !== null)
     // held by a CC: a ring turning around them
     if (u.dead === null && t < u.stunned) {
       ctx.strokeStyle = 'rgb(255 214 102 / 0.85)'
@@ -344,13 +311,7 @@ export function Battlefield({ cluster }: { cluster: string | null }) {
     if (!canvas || !ctx) return
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0)
 
-    const icons = new Map<string, HTMLImageElement>()
-    for (const [, w] of COMP) {
-      const img = new Image()
-      img.decoding = 'async'
-      img.src = `${ICON}${w}.png?size=64`
-      icons.set(w, img)
-    }
+    const icons = loadIcons(COMP.map(([, w]) => w))
     const frame = (units: Unit[], fx: Fx[], t: number) => {
       drawGround(ctx, fx, t)
       drawUnits(ctx, units, t, icons)
@@ -361,51 +322,18 @@ export function Battlefield({ cluster }: { cluster: string | null }) {
     for (const team of [0, 1] as const)
       for (let i = 0; i < COMP.length + (team ? 0 : 2); i++) units.push({ ...spawn(team, i, 0, false), born: -1 })
 
-    // phones too: an endless animation under a 3D-turned, masked layer is what a phone's browser gave up
-    // on when the screen turned (the page crashed in landscape)
-    if (window.matchMedia('(prefers-reduced-motion: reduce), (max-width: 900px), (pointer: coarse)').matches) {
-      // one still frame mid-drop, drawn again as the icons come in
-      let prev = 0
-      for (let t = 0; t < CYCLE * 0.49; t += 1 / 30) {
-        step(units, fx, t, 1 / 30, prev)
-        prev = phase(t).c
-      }
-      const still = () => frame(units, fx, CYCLE * 0.49)
-      still()
-      for (const img of icons.values()) img.addEventListener('load', still, { once: true })
-      return
-    }
-
-    let raf = 0
-    let visible = true
-    let last = performance.now()
-    let t = 0
     let prev = 0
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
-      last = now
-      t += dt
-      step(units, fx, t, dt, prev)
-      prev = phase(t).c
-      frame(units, fx, t)
-      raf = requestAnimationFrame(tick)
-    }
-    const io = new IntersectionObserver(([entry]) => {
-      const on = !!entry?.isIntersecting
-      if (on === visible) return
-      visible = on
-      cancelAnimationFrame(raf)
-      if (on) {
-        last = performance.now()
-        raf = requestAnimationFrame(tick)
-      }
-    })
-    io.observe(canvas)
-    raf = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(raf)
-      io.disconnect()
-    }
+    return play(
+      canvas,
+      icons,
+      (t, dt) => {
+        step(units, fx, t, dt, prev)
+        prev = phase(t).c
+      },
+      (t) => frame(units, fx, t),
+      // the still frame: mid-drop
+      CYCLE * 0.49,
+    )
   }, [])
   return (
     <div className="hero-plane">

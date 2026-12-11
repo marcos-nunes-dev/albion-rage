@@ -8,6 +8,7 @@ import { attackStatusOf, englishItem, statusOf } from '@ang/report'
 import type { CSSProperties, ReactNode } from 'react'
 import { englishNames } from '../lib/game-names'
 import { BRAWL, DEFENSE, DEMO_GUILDS, DROP, MULTI_FIGHTS, NO_DATA_PLAYER, PLAYER, RHYTHM, SPELL_NAMES, VERSUS } from '../lib/home-demo'
+import { BrawlField } from './brawl-field'
 import { InView } from './in-view'
 
 type T = ReturnType<typeof translator>
@@ -450,6 +451,7 @@ export function PlayerDemo({ t, lang }: Ctx) {
 export function BrawlDemo({ t, lang }: Ctx) {
   return (
     <InView className="rx rx-brawl">
+      <BrawlField />
       <div className="rx-brawl-ratio">
         <span>{t('Dano × cura deles')}</span>
         <b>{`${BRAWL.ratio.toLocaleString(LOCALE[lang])}×`}</b>

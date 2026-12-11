@@ -82,6 +82,26 @@
   grid-column: span 2;
   grid-row: span 2;
 }
+/* the one card in the brand's red (asking the AI): white on red, its chat in translucent bubbles */
+.bento-accent {
+  border-color: transparent;
+  background: linear-gradient(160deg, var(--primary-hover), var(--primary) 55%, #c4002f);
+  color: #fff;
+}
+.bento-accent .fig-label {
+  color: rgb(255 255 255 / 0.7);
+}
+.bento-accent p {
+  color: rgb(255 255 255 / 0.82);
+}
+.bento-accent .rx-ai .q {
+  background: rgb(255 255 255 / 0.95);
+  color: #2a0710;
+}
+.bento-accent .rx-ai .a {
+  background: rgb(0 0 0 / 0.22);
+  color: #fff;
+}
 
 /* --- live pieces of a report (components/home-demo.tsx): the report's own look and colors ------------- */
 
@@ -844,8 +864,39 @@
 
 /* a brawl: our damage against their healing, and the control on each side */
 .rx-brawl {
-  margin-top: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding-top: 18px;
+}
+/* the melee played on a floor laid flat (components/brawl-field.tsx), filling the card above its numbers */
+.brawl-field {
+  position: relative;
+  flex: 1;
+  min-height: 190px;
+  margin: 0 -28px 18px;
+  overflow: hidden;
+  perspective: 900px;
+  mask-image: radial-gradient(ellipse 60% 75% at 50% 50%, #000 45%, transparent 85%);
+}
+.brawl-plane {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 720px;
+  height: 300px;
+  margin: -150px 0 0 -360px;
+  transform: rotateX(48deg) scale(1.2);
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+.brawl-plane canvas {
+  width: 100%;
+  height: 100%;
+}
+:root[data-theme="light"] .brawl-plane {
+  background-image: linear-gradient(rgb(0 0 0 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(0 0 0 / 0.06) 1px, transparent 1px);
 }
 .rx-brawl-ratio {
   display: flex;
@@ -882,6 +933,7 @@
   color: var(--text-2);
 }
 .rx-brawl-row > i {
+  display: block;
   height: 8px;
   border-radius: 4px;
   background: linear-gradient(
