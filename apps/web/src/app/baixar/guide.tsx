@@ -31,7 +31,7 @@ const STEPS: Step[] = [
     shot: {
       src: '/guia/diagnostico.jpg',
       w: 1440,
-      h: 1120,
+      h: 1018,
       alt: 'Diagnóstico do app: Npcap, captura, jogo, ExitLag/VPN, personagem, conta e servidor',
     },
     body: (
@@ -77,8 +77,8 @@ const STEPS: Step[] = [
       <>
         <p>
           Cada luta de verdade (4 ou mais jogadores de cada lado e 2 ou mais mortes) aparece sozinha em <b>Lutas gravadas</b> quando acaba.
-          Clique em <b>Enviar</b>, marque quem chamou os drops (só uma dica para a análise, nunca aparece no relatório) e <b>Enviar luta</b>
-          .
+          Em <b>Mortes</b>, todas as mortes que este PC viu, dos dois lados. O placar sai no relatório. Clique em <b>Enviar</b>, marque quem
+          chamou os drops (só uma dica para a análise, nunca aparece no relatório) e <b>Enviar luta</b>.
         </p>
         <p>
           Só essa luta sobe. Em <b>Situação</b>: <b>Enviando…</b>, depois <b>Enviada</b>, e <b>Ver relatório</b> abre a luta no site. O app
@@ -107,8 +107,8 @@ const STEPS: Step[] = [
     title: 'Configs',
     shot: {
       src: '/guia/configs.jpg',
-      w: 1440,
-      h: 1776,
+      w: 1536,
+      h: 1744,
       alt: 'Configurações: pasta das gravações, espaço em disco, iniciar com o Windows',
     },
     body: (
@@ -116,6 +116,9 @@ const STEPS: Step[] = [
         <p>
           Em <b>Configs</b>, no menu à esquerda, você escolhe a pasta das gravações e vê quanto espaço o app ocupa: as lutas, a captura
           bruta, o que espera envio e o download de atualização.
+        </p>
+        <p>
+          Se a pasta ficar dentro do OneDrive, o app avisa: o OneDrive pode travar o arquivo enquanto o app grava. Use uma pasta fora dele.
         </p>
         <p>
           Você decide por quanto tempo guardar as gravações (7 dias por padrão) e a captura bruta (1 dia; ela é só para investigar um
@@ -169,7 +172,7 @@ const STEPS_EN: Step[] = [
     shot: {
       src: '/guia/en/diagnostico.jpg',
       w: 1440,
-      h: 1120,
+      h: 1018,
       alt: "The app's checkup: Npcap, capture, game, ExitLag/VPN, character, account and server",
     },
     body: (
@@ -215,7 +218,8 @@ const STEPS_EN: Step[] = [
       <>
         <p>
           Every real fight (4 or more players on each side and 2 or more deaths) shows up by itself in <b>Recorded fights</b> when it ends.
-          Click <b>Send</b>, mark who called the drops (only a hint for the analysis, never shown in the report) and <b>Send fight</b>.
+          <b>Deaths</b> is every death this PC saw, both sides. The score is in the report. Click <b>Send</b>, mark who called the drops
+          (only a hint for the analysis, never shown in the report) and <b>Send fight</b>.
         </p>
         <p>
           Only that fight goes up. Under <b>Status</b>: <b>Sending…</b>, then <b>Sent</b>, and <b>View report</b> opens the fight on the
@@ -244,8 +248,8 @@ const STEPS_EN: Step[] = [
     title: 'Settings',
     shot: {
       src: '/guia/en/configs.jpg',
-      w: 1440,
-      h: 1700,
+      w: 1536,
+      h: 1706,
       alt: 'Settings: recordings folder, disk space, start with Windows',
     },
     body: (
@@ -253,6 +257,9 @@ const STEPS_EN: Step[] = [
         <p>
           In <b>Settings</b>, in the menu on the left, you pick the recordings folder and see how much space the app takes: the fights, the
           raw capture, what waits to upload and the update download.
+        </p>
+        <p>
+          If the folder is inside OneDrive, the app warns you: OneDrive can lock the file while the app writes it. Use a folder outside it.
         </p>
         <p>
           You decide how long to keep the recordings (7 days by default) and the raw capture (1 day; it is only for looking into a problem
