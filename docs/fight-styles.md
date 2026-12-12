@@ -57,7 +57,9 @@ of 4 players by chance, so counting drops is not enough. What separates the styl
   of them within 12 m) or twice the required players in the burst, or confirmed by the call of whoever called
   it (the call skill, marked when sending the fight). The time is what tells a brawl team diving one spot (the
   same 12 m, but each E as they arrive, over 6-13 s) from a count (the core lands in a second or two; a perma
-  comp's tanks open a little ahead and its follow-ups come after, so the 2 s only applies to the required few);
+  comp's tanks open a little ahead and its follow-ups come after, so the 2 s only applies to the required few).
+  The required few are damage players, not tanks (40% of the dealers that are no tank): a brawl comp's tanks
+  engage in the same second too (hammer, polehammer, heavy mace), then its dps arrive one by one;
 - **concentration**: the share of our damage that landed in drops together, compared with the share of fight time
   those drops take up.
 

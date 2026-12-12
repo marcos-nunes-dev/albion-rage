@@ -253,6 +253,11 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     (p) => (damageOf.get(p.name) ?? 0) > 0 && (roleOf(p) === 'Dano' || roleOf(p) === 'Tanque / engage' || p.attackRole),
   )
   const need = Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(dealers.length * SYNC_SHARE)))
+  /** The same share of our damage dealers that are no tank: the core of a small fight's drop (below). */
+  const coreNeed = Math.max(
+    MIN_SYNCED,
+    Math.min(MAX_NEEDED, Math.ceil(dealers.filter((p) => roleOf(p) !== 'Tanque / engage').length * SYNC_SHARE)),
+  )
   const big = dealers.length >= BIG_SIDE_DEALERS
   const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours)
   const eSkills = new Map<string, string[]>()
@@ -351,7 +356,14 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
       const crowd = users.size >= need * CROWD_FACTOR
       // the core in the same seconds, whatever the spot: the crowd rule counts the whole burst (a perma comp's
       // drop is wide and its follow-ups land after the perma group), the time only asks for the needed few
-      const timed = togetherWithin(ourUses, SYNC_WINDOW_MS) >= need
+      // and the core is the damage landing together, not the engage: a brawl comp's tanks open together too
+      // (hammer, polehammer, heavy mace in the same second), then the dps arrive one by one (2026-12-12: the
+      // same 13-man brawl comp, its tanks plus one dps inside 2 s, read "com contagem" again)
+      const timed =
+        togetherWithin(
+          ourUses.filter((u) => roleOf(u.player) !== 'Tanque / engage'),
+          SYNC_WINDOW_MS,
+        ) >= coreNeed
       if ((timed && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
       continue
     }

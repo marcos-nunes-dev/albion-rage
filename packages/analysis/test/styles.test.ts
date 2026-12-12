@@ -16,7 +16,12 @@ import {
 const gd = createGameData({
   codes: { events: {}, operations: {} },
   spells: { 10: ['FIRE_BOLT', 2, ''], 11: ['HEAL_WAVE', 10, ''] },
-  items: { 7: ['T8_MAIN_FIRESTAFF', 'Fire Staff'], 8: ['T8_MAIN_HOLYSTAFF', 'Holy Staff'], 9: ['T8_ARMOR_CLOTH_SET1', 'Scholar Robe'] },
+  items: {
+    6: ['T8_2H_POLEHAMMER', 'Polehammer'],
+    7: ['T8_MAIN_FIRESTAFF', 'Fire Staff'],
+    8: ['T8_MAIN_HOLYSTAFF', 'Holy Staff'],
+    9: ['T8_ARMOR_CLOTH_SET1', 'Scholar Robe'],
+  },
   weaponSpells: {},
   spellEffects: {} as never,
   itemSpells: {},
@@ -72,10 +77,10 @@ function world(events: AlbionEvent[], guilds = ['OURS']): World {
   return buildWorld(mergeSegments([segment])[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gd, comp)
 }
 
-/** Our players 1..n (guild by id), enemies 11..13; each of ours hits an enemy every `every` ms in [from, to). */
-function brawlEvents(ours: [number, string][], from: number, to: number, every = 250): AlbionEvent[] {
+/** Our players 1..n (guild by id, weapon item if given), enemies 11..13; each of ours hits an enemy every `every` ms in [from, to). */
+function brawlEvents(ours: [number, string, number?][], from: number, to: number, every = 250): AlbionEvent[] {
   const events: AlbionEvent[] = [
-    ...ours.map(([id, guild]) => char(id, `A${id}`, guild)),
+    ...ours.map(([id, guild, weapon]) => char(id, `A${id}`, guild, weapon)),
     char(11, 'E1', 'THEIRS'),
     char(12, 'E2', 'THEIRS'),
     char(13, 'E3', 'THEIRS'),
@@ -199,6 +204,18 @@ describe('fight styles', () => {
     const dive = readDrops(w, gd, [drop(w, 20_000, 30_000, names, [0, 1600, 2100, 3400, 5800, 9800])])
     expect(dive.synced.length).toBe(0)
     const count = readDrops(w, gd, [drop(w, 20_000, 30_000, names, [0, 400, 900, 1300, 5800, 9800])])
+    expect(count.synced.length).toBe(1)
+  })
+
+  it("a brawl comp's tanks opening together are no drop: the core is the damage landing together", () => {
+    // 2026-12-12: the same brawl comp, hammer, polehammer and heavy mace engaging in the same second, then the
+    // dps arriving one by one over 10 s, read "com contagem" again
+    const ours: [number, string, number?][] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((id) => [id, 'OURS', id <= 4 ? 6 : 7])
+    const w = world(brawlEvents(ours, 10_000, 90_000, 2000))
+    const names = ours.slice(0, 8).map(([id]) => `A${id}`)
+    const engage = readDrops(w, gd, [drop(w, 20_000, 30_000, names, [0, 200, 500, 900, 1500, 4000, 6500, 9000])])
+    expect(engage.synced.length).toBe(0)
+    const count = readDrops(w, gd, [drop(w, 20_000, 30_000, names, [0, 200, 500, 900, 1000, 1300, 1600, 6000])])
     expect(count.synced.length).toBe(1)
   })
 
