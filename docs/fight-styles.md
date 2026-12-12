@@ -49,41 +49,39 @@ get the brawl ones: presence, focus, damage on cloth. The drop skill (the E), wh
 
 ## How the style is inferred
 
-The analysis already finds our "drops" (bursts of big skills). In a long brawl it also finds bursts
-of 4 players by chance, so counting drops is not enough. What separates the styles is **where the damage lands**:
+Since 2026-12-12 the style is **one sum of clues**, in log-odds of "on a count" (`styleOdds` in
+`packages/analysis/src/styles.ts`). No clue decides alone and there is no "borderline" any more: a sum of 0 or
+more reads counted, below 0 uncounted; mixed when guilds read clearly opposite ways. The old if-ladder (2+ drops
+together, damage share and contrast cut-offs, "drops over 55% of the time = brawl", the bigger half in between)
+flipped 7 of 26 fights over two days of small fixes and got three counted fights wrong.
 
-- **drop together**: a burst of ours where several burst players fired the skill (40% of the fight's damage
-  players, at least 3 and at most 4 required) **within 2 s of each other**, with the areas concentrated (80%
-  of them within 12 m) or twice the required players in the burst, or confirmed by the call of whoever called
-  it (the dedicated call key, or a call skill that is not their E, marked when sending the fight: the caller's E
-  is their own damage or engage skill, cast whenever it is back in a brawl, so it never confirms a drop alone). The time is what tells a brawl team diving one spot (the
-  same 12 m, but each E as they arrive, over 6-13 s) from a count (the core lands in a second or two; a perma
-  comp's tanks open a little ahead and its follow-ups come after, so the 2 s only applies to the required few).
-  The required few are damage players, not tanks (40% of the dealers that are no tank): a brawl comp's tanks
-  engage in the same second too (hammer, polehammer, heavy mace), then its dps arrive one by one;
-- **concentration**: the share of our damage that landed in drops together, compared with the share of fight time
-  those drops take up.
+The clues, for our side (and for each guild that really fought: 3+ damage players, 20k damage, 15% of the side's):
 
-Counted, damage stacks in the drops: 60%+ of the damage, and at least 1.9 times the share of time. Uncounted,
-the share of damage in drops stays close to the share of time (below 1.8 times) or is small (under
-35%). Calibrated on real fights:
+| Clue | What it measures | Weight |
+|---|---|---|
+| **E rhythm** (`eRhythm`) | Around each E cast of our damage players that are no tank (casts from 5 s before the fighting to 5 s after), the E of the others **within 2 s** against those **2-10 s away**, scaled to the same length. A count lands together and leaves the seconds around empty; a brawl fires each E when it is back (about 1). Tanks stay out: a brawl comp's tanks engage in the same second too. Only the E cast itself, not the spells of its family (a Spirit Hunter's charges repeat it). | the strongest: 2.5 × log(rhythm / 3.2), at most ±4, counted from 8 E seen, in full from 15 |
+| **Concentration** | Contrast of the drops together (damage per second in them over outside; their damage includes what the E left on the ground) | log(contrast / 2.2), at most ±1.5; no drop together at all: −1 |
+| **Call by key** | Our bursts confirmed by the caller's dedicated key | +0.5 each, at most +1.5 |
+| **The sender's mark** (app, "Como foi o call?") | "Sem contagem (brawl)" or a caller picked on purpose; marks of one side that disagree cancel | brawl −2, caller +1; small and medium fights only (in a big fight a guild has parties of different styles) |
 
-| Fight | Comp | Drops together take up | Damage in them | Result |
-|---|---|---|---|---|
-| Frostseep Crevasse, 35 players | Kite | 42% of the time | 89% | counted |
-| Frostseep Crevasse, 64 players | Kite | 36% | 85% | counted |
-| Sandmount Strand, 107 players | brawl | 28% | 49% | uncounted |
-| Sandmount Ascent, 48 players | brawl | 18% | 25% | uncounted |
-| Skysand Ridge, 68 players | Demon (brawl 40) | 16% | 35% | uncounted, **borderline** |
-| synthetic drop fight (tests) | Kite | 29% | 93% | counted |
+Measured on the labelled small and medium fights of 2026-12-10/12 (two guilds: a brawl comp, a perma comp, a
+meteor comp): the rhythm was 0.6-1.4 in every brawl and 5.3-29 in every count; all 17 read right, and none is
+turned by a wrong mark (a clear fight keeps its style; an unclear rhythm is settled by the mark). The sample is
+small and comes from two guilds: the daily audit compares the rhythm with what senders mark to keep calibrating.
 
-**Mixed** is when groups played in opposite ways: each guild with 3+ damage players is read on its own, and
-two guilds read the opposite way make the fight mixed (players take their guild's style). A bomb
-squad inside the same guild cannot be separated automatically: the reader picks "Mixed" and marks it in Setup.
+A **drop together** (the bursts judged as drops, below) is still read burst by burst: several burst players
+(40% of the dealers that are no tank, at least 3, at most 4) firing the skill **within 2 s of each other**, with
+the areas concentrated (80% within 12 m) or twice the required players in the burst, or confirmed by a call (the
+dedicated key, or a call skill that is not the caller's E: their E is their own damage or engage skill, cast
+whenever it is back in a brawl). Reading the style and judging a drop are separate: the style picks the lens,
+the drop together decides who is judged.
 
-**Borderline** (between the two thresholds) is decided by the bigger half (half or more of the damage in drops: counted)
-and the selector warns "detected, borderline". **Too little to infer** (fewer than 3 damage players, or
-less than 20k damage seen): stays counted, which is the old behavior, without the "detected" badge.
+**Mixed** is when guilds read clearly opposite ways (each at least 1 in log-odds): players take their guild's
+style. A bomb squad inside the same guild cannot be separated automatically: the reader picks "Mixed" and marks
+it in Setup.
+
+**Too little to infer** (fewer than 3 damage players, or less than 20k damage seen): what the senders marked,
+else counted (the old behavior), and no drop is judged on the style alone.
 
 Healers and support (by weapon) are read as what they already are, in both styles.
 
@@ -107,8 +105,9 @@ So a big fight is read by the **rhythm of each player's E**, which scales with t
   group whose own rhythm is 1.5 times the line still reads counted (a Damnation staff dropping with the
   perma squad);
 - a **drop** is a tight group (4+, 10 m, 2 s) of the players read counted; the fight is counted, mixed or brawl
-  by the share of our damage done by counted players (mixed between 15% and 85%, borderline within 5 points
-  of either line).
+  by the share of our damage done by counted players (mixed between 15% and 85%). The share is over the damage
+  of the players read by a rhythm: one with too few E seen is not "brawl" but unknown, and takes their guild's
+  reading (judge on data, never on its absence). The sender's mark does not move a big fight's side.
 
 The control is taken in the same spot a few seconds apart, so a moving zerg weighs the same on both sides:
 the brawling players of the same blob stay low. Measured:
@@ -123,10 +122,13 @@ the brawling players of the same blob stay low. Measured:
 | real, 206 players (Bedrock, arcanes brawl) | 0.6-3.8 | 9.7 (perma) | mixed (49%) |
 | real, 213 and 237 players (bow squads of 13-18) | 1.6-3.2 | 5.0-13.5 | counted (91%, 89%) |
 
-Small and medium fights keep the burst rule above (it was calibrated there and reads them well).
+Small and medium fights read the side's E rhythm without the spot (above): in a party of up to 20 everyone
+fights in one place, and the spot only removed signal there.
 
-The selector shows the reason, for example: "10 of our 25 drops with 4+ players together (average of 4.0 per
-burst); drops together take up 18% of the fight time and hold 25% of our damage".
+The selector shows the reasons, for example: "ritmo da E: 9,1x mais E juntas do que em volta (31 E de quem não
+é tanque)", "3 de 10 drops nossos com 4+ jogadores juntos", "os drops juntos ocupam 32% do tempo de luta e
+concentram 49% do nosso dano", and "estilo informado no envio" when the sender's mark moved the reading (who
+marked is never shown).
 
 ## Which bursts are judged as drops
 

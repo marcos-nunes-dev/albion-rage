@@ -36,7 +36,7 @@ export const TOUR_JS = String.raw`
       { el: one('.matchup-band'), title: L('O resumo da luta'),
         body: L('Quem lutou contra quem, onde e quando, o placar de abates e os números que mais importam.') + '<br><br>' + L('Viu um <b>i</b> do lado de um número? Passe o mouse nele: ele explica como aquele número é contado. Vale para a página inteira.') },
       st ? { el: one('[data-mode-bar]'), title: L('Primeiro passo: confira o estilo da luta'),
-        body: L('Cada estilo de luta é analisado de um jeito. O relatório tenta adivinhar qual foi e marca a opção com <b>detectado</b>.') + ' ' + guess
+        body: L('Cada estilo de luta é analisado de um jeito. O relatório deduz qual foi pelo ritmo das skills (soltaram juntas ou cada um na sua hora), por onde caiu o nosso dano e pelo que foi marcado no envio, e marca a opção com <b>detectado</b>.') + ' ' + guess
           + '<ul><li>' + L('<b>Com contagem</b>: o caller conta e todo mundo solta as skills grandes juntas (o drop). O relatório olha cada drop nosso: quem usou, quem não usou e por quê.') + '</li>'
           + '<li>' + L('<b>Sem contagem</b> (brawl): sem drop combinado, cada um vai batendo. O relatório olha se o nosso dano venceu a cura deles, se o grupo bateu no mesmo alvo e quem ficou sem lutar.') + '</li>'
           + '<li>' + L('<b>Misto</b>: parte do grupo jogou na contagem e parte no brawl. Aparece a aba <b>Configuração</b> para dizer quem jogou em cada estilo.') + '</li></ul>'

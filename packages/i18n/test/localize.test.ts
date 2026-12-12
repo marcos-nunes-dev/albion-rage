@@ -75,7 +75,6 @@ describe("the analysis' sentences in English", () => {
       'E rhythm: 9.1x more E together than around (31 E of the non-tanks)',
     )
     expect(en('poucas E vistas para ler o ritmo (5)')).toBe('too few E seen to read the rhythm (5)')
-    expect(en('call pela tecla em 1 rajada')).toBe('call by key in 1 burst')
     expect(en('estilo informado no envio')).toBe('style given when the fight was sent')
   })
 

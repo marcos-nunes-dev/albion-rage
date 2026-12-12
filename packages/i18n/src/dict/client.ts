@@ -804,8 +804,8 @@ export const CLIENT: Record<string, string> = {
   'Viu um <b>i</b> do lado de um número? Passe o mouse nele: ele explica como aquele número é contado. Vale para a página inteira.':
     'See an <b>i</b> next to a number? Hover it: it explains how that number is counted. That goes for the whole page.',
   'Primeiro passo: confira o estilo da luta': 'First step: check the fight style',
-  'Cada estilo de luta é analisado de um jeito. O relatório tenta adivinhar qual foi e marca a opção com <b>detectado</b>.':
-    'Each fight style is analysed its own way. The report tries to guess which it was and marks that option <b>detected</b>.',
+  'Cada estilo de luta é analisado de um jeito. O relatório deduz qual foi pelo ritmo das skills (soltaram juntas ou cada um na sua hora), por onde caiu o nosso dano e pelo que foi marcado no envio, e marca a opção com <b>detectado</b>.':
+    "Each fight style is analysed its own way. The report works out which it was from the skills' rhythm (fired together or each on their own time), where our damage landed and what was marked when the fight was sent, and marks that option <b>detected</b>.",
   '<b>Com contagem</b>: o caller conta e todo mundo solta as skills grandes juntas (o drop). O relatório olha cada drop nosso: quem usou, quem não usou e por quê.':
     '<b>With a count</b>: the caller counts and everyone fires their big skills together (the drop). The report looks at each of our drops: who used it, who did not and why.',
   '<b>Sem contagem</b> (brawl): sem drop combinado, cada um vai batendo. O relatório olha se o nosso dano venceu a cura deles, se o grupo bateu no mesmo alvo e quem ficou sem lutar.':

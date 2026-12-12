@@ -345,7 +345,6 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^ritmo da E: ([\d,]+)x mais E juntas do que em volta \((\d+) E de quem não é tanque\)$/,
     (m) => `E rhythm: ${num(m[1] as string)}x more E together than around (${m[2]} E of the non-tanks)`,
   ],
-  [/^call pela tecla em (\d+) rajadas?$/, (m) => `call by key in ${n(m[1] as string, 'burst')}`],
   [
     /^(\d+) de (\d+) drops nossos com (\d+)\+ jogadores juntos(?: \(média de ([\d,]+) por rajada\))?$/,
     (m) => `${m[1]} of our ${m[2]} drops with ${m[3]}+ players together${m[4] ? ` (average ${num(m[4])} per burst)` : ''}`,

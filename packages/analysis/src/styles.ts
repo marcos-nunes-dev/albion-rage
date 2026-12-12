@@ -69,7 +69,7 @@ export interface StyleEvidence {
   /** Share of our damage in the synced drops, and of the fighting time those drops take. */
   dropShare: number
   timeShare: number
-  /** Synced drops and calls by the caller's key that confirmed one of our bursts. */
+  /** Synced drops, and calls by the caller's key that confirmed one of our bursts (0 in the published report). */
   synced: number
   keyCalls: number
   /** What the senders marked: one style, 'conflict' when they disagree, null when nobody marked. */
@@ -712,7 +712,6 @@ export function fightStyles(
             : `ritmo da E: ${dec(evidence.rhythm)}x mais E juntas do que em volta (${evidence.eCasts} E de quem não é tanque)`,
           `${synced.length} de ${attacks.length} drops nossos com ${coreNeed}+ jogadores juntos${attacks.length ? ` (média de ${mean.toFixed(1).replace('.', ',')} por rajada)` : ''}`,
           `os drops juntos ocupam ${pct(timeShare)} do tempo de luta e concentram ${pct(dropShare)} do nosso dano`,
-          ...(evidence.keyCalls ? [`call pela tecla em ${evidence.keyCalls} rajada${evidence.keyCalls === 1 ? '' : 's'}`] : []),
           ...(markMoved ? ['estilo informado no envio'] : []),
           ...(detected === 'mixed'
             ? [
@@ -950,8 +949,10 @@ export function fightStyles(
     players,
     guilds: Object.fromEntries(guildStyle),
     ...(bigDetected ? { groups: Object.fromEntries([...weaponStyle].map(([w, st]) => [groupName(w), st])) } : {}),
+    // the calls' count stays out of the published report: where a signal came from is never shown (roles are hints)
     evidence: {
       ...evidence,
+      keyCalls: 0,
       rhythm: evidence.rhythm == null ? null : Math.round(evidence.rhythm * 10) / 10,
       dropShare: Math.round(evidence.dropShare * 100) / 100,
       timeShare: Math.round(evidence.timeShare * 100) / 100,
