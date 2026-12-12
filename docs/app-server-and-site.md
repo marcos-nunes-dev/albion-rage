@@ -8,7 +8,7 @@ How the system works end to end, for any guild and any composition, and how to r
 2. **Sign in with Discord** once: the browser opens, comes back to the app and the account is saved.
 3. **Open the game.** The app reads the character, guild and alliance from the traffic, and **records all the time** (since 0.9.0 there is no live session: nobody opens, joins, sets a password or marks roles).
 4. **One screen:** at the top, who is being recorded, the map and whether the game traffic is arriving; below, **Recorded fights** from the last 7 days on this PC (4+ players on each side and 2+ deaths), which updates by itself when a fight ends.
-5. **Send the fight** with one click: mark who called the drops (only a hint for the analysis, never shown in the report) and the call skill. The app opens a session on the server for that fight's window (`open_past_session`) and uploads only its segments; the row shows **Sending…**, **Sent** (with **View report**) or **Rejected** (**Send again**).
+5. **Send the fight**: say how the call went ("Como foi o call?": no count (brawl), who counted (then the call skill, voice only by default), or don't know; nothing preselected, Send stays off until picked). It is a clue for the fight's style and a hint to find the drops; the report never says who marked. The app opens a session on the server for that fight's window with who counted and the mark in one call (`send_past_fight`) and uploads only its segments; the row shows **Sending…**, **Sent** (with **View report**) or **Rejected** (**Send again**).
    - Closing the window does not stop recording: the app stays in the tray.
    - The send queue is kept on disk: a send that failed for lack of internet is retried later.
 6. **Settings** (gear above Diagnostics): recordings folder, how long to keep them, clear everything.
@@ -45,7 +45,7 @@ The app and the site ship with the address and the **public key**. The server is
 | Table | What it is for |
 |---|---|
 | `profiles` | Discord account (name, avatar) |
-| `sessions` | one send (a fight's window, `past`): comp, who called; in old live sessions also sub-callers, defense callers, password?, deleted? |
+| `sessions` | one send (a fight's window, `past`): comp, who called, the sender's mark (`declared_style`: brawl / count / null); in old live sessions also sub-callers, defense callers, password?, deleted? |
 | `session_codes`, `session_members`, `session_presence` | live sessions only (up to 0.8.x): invite code, who joined, presence |
 | `session_secrets` | hashes (bcrypt) of old session passwords; never readable by the app or the site |
 | `recordings` + bucket `recordings` | uploaded segments, at `<sessão>/<usuário>/<arquivo>` |
@@ -53,7 +53,7 @@ The app and the site ship with the address and the **public key**. The server is
 | `battles`, `battle_sessions` | public battles and the sessions of each one |
 | `app_versions` + public bucket `releases` | published version, minimum required, installer and `latest.yml` |
 
-- **Sending a fight:** `open_past_session` opens the session for the fight's window (max. 6 h, up to 7 days back, never in the future), `update_session_roles` marks who called and the app uploads the segments of that window.
+- **Sending a fight:** `send_past_fight` opens the session for the fight's window (`open_past_session`'s checks: max. 6 h, up to 7 days back, never in the future, the daily quota), sets who counted and the sender's mark in one transaction, and the app uploads the segments of that window. Apps up to 0.11 still call `open_past_session` + `update_session_roles`.
 - **Security:**
   - only the sender uploads recordings to the send, and only to their own folder; the upload time is the server's (trigger);
   - a send's comp and callers are not public; the public sees only the summary;
