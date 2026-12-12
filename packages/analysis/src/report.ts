@@ -19,7 +19,7 @@ import { damageTimeline, fallsOf, seriesOf, sidesOf, TIMELINE_BUCKET_SECONDS } f
 import type { AnalyzeOptions, BattleAnalysis, BattleSummary } from './report/types'
 import { battleSideNames } from './side-names'
 import { singleFalls } from './singles'
-import { fightStyles, readDrops } from './styles'
+import { type DeclaredMark, fightStyles, readDrops } from './styles'
 import { battleCoverage, battleDrops, battleFightSpan, battleScore, battleUnseen, brawlPressure } from './totals'
 import { buildWorld, type Player, sliceWorld, type World } from './world'
 
@@ -49,7 +49,7 @@ export { GEAR_SLOTS } from './report/types'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-12.144'
+export const ANALYSIS_VERSION = '2026-12-12.145'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -130,7 +130,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     if (fights.length < 2) {
       worlds.push(world)
       evaluations.push(evaluated)
-      return [summarize(world, engagements, evaluated, gd, comp, key, group)]
+      return [summarize(world, engagements, evaluated, gd, comp, key, group, options.declared)]
     }
     return fights.map((indices, i) => {
       const first = engagements[indices[0] as number] as Engagement
@@ -146,7 +146,7 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
       const evals = indices.map((x) => evaluated[x] as PhaseEvaluation[])
       worlds.push(slice)
       evaluations.push(evals)
-      return summarize(slice, mine, evals, gd, comp, `${key}#${i + 1}`, group)
+      return summarize(slice, mine, evals, gd, comp, `${key}#${i + 1}`, group, options.declared)
     })
   })
   return {
@@ -221,6 +221,7 @@ function summarize(
   comp: Comp,
   key: string,
   group: Set<string> | null = null,
+  declared: DeclaredMark[] = [],
 ): BattleSummary {
   const { battle } = world
   const at = (t: number) => new Date(t + battle.clockOffset).toISOString()
@@ -268,7 +269,7 @@ function summarize(
     opponents: e.opponents,
     phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
   }))
-  const style = fightStyles(world, gd, evaluated.flat(), reading)
+  const style = fightStyles(world, gd, evaluated.flat(), reading, declared)
   const fightSecs = windows.map(([a, b]): [number, number] => [
     Math.round((a - battle.start) / 100) / 10,
     Math.round((b - battle.start) / 100) / 10,

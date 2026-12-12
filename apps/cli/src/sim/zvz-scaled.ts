@@ -383,8 +383,9 @@ export function buildScaledFightCaptures(
   // a brawler: their E every 14-22 s at their own time, anywhere on the other side's front
   const brawl = (a: Fighter, foes: Fighter[], side: Fighter[], drops: number[]) => {
     for (let t = 3000 + rand() * 8000; t < length - 2000; t += 14_000 + rand() * 8000) {
-      // a brawler next to a guild on a count goes on its own time, not in that guild's drops
-      if (drops.some((d) => Math.abs(d - t) < 5000)) t += 6000
+      // a brawler next to a guild on a count goes on its own time, not in that guild's drops (each one their own
+      // delay: a fixed one lined the brawlers up a few seconds after every drop, together)
+      if (drops.some((d) => Math.abs(d - t) < 5000)) t += 6000 + rand() * 8000
       const target = pick(foes, rand)
       const aim: [number, number] = [target.home[0] + (rand() - 0.5) * 30, target.home[1] + (rand() - 0.5) * 30]
       useE(a, t, a.healer ? pickMany(side, 3, rand) : pickMany(foes, 2 + Math.floor(rand() * 3), rand), aim, 250)

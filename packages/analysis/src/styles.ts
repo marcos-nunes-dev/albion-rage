@@ -11,11 +11,22 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
-import { effectiveHeal, inFamily, LOW_HP } from './util'
+import { effectiveHeal, inFamily, LOW_HP, namedAfter } from './util'
 import { weaponRole } from './weapon-roles'
 import { dropSpells, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
+/** How a group played, read or marked: on a count, or brawling. */
+export type Lens = 'count' | 'brawl'
+/**
+ * The sender's mark when sending the fight from the app ("Como foi o call?"): a clue for their guild, never a
+ * rule (people of one guild mark different things; the fight's own timing outweighs it when clear).
+ */
+export interface DeclaredMark {
+  style: Lens
+  /** The sender's guild ('' none), or null when unknown: then it speaks for our whole side. */
+  guild: string | null
+}
 /** How a player is read: by the drops (count), by the brawl numbers, or as a healer / support (both). */
 export type PlayerStyle = 'count' | 'brawl' | 'heal' | 'support'
 export type Armor = 'cloth' | 'leather' | 'plate'
@@ -24,7 +35,10 @@ export interface StyleReport {
   detected: FightStyle
   /** Too little to tell (few damage dealers, little damage seen): fell back to 'count', as before. */
   weak: boolean
-  /** In between the two styles: the bigger half decided (the reader is told to check). */
+  /**
+   * In between the two styles: the bigger half decided (the reader is told to check). Only older reports set
+   * it: since the evidence sum (2026-12-12) every fight is read as one of the three styles.
+   */
   close: boolean
   /** Why, in short facts for the reader (pt-BR). */
   reasons: string[]
@@ -41,7 +55,27 @@ export interface StyleReport {
    * cannot tell them apart, the weapon can.
    */
   groups?: Record<string, 'count' | 'brawl'>
+  /** The clues summed into the side's reading (styleOdds). Absent in older reports. */
+  evidence?: StyleEvidence
   brawl: BrawlData
+}
+
+/** The clues of one reading (our side or one guild) and their sum, in log-odds of "on a count". */
+export interface StyleEvidence {
+  /** E rhythm of our damage dealers that are no tank (eRhythm); null with no E seen. */
+  rhythm: number | null
+  /** Their E casts seen around the fighting: the rhythm's weight grows with them. */
+  eCasts: number
+  /** Share of our damage in the synced drops, and of the fighting time those drops take. */
+  dropShare: number
+  timeShare: number
+  /** Synced drops and calls by the caller's key that confirmed one of our bursts. */
+  synced: number
+  keyCalls: number
+  /** What the senders marked: one style, 'conflict' when they disagree, null when nobody marked. */
+  marks: Lens | 'conflict' | null
+  /** The sum: 0 and above reads on a count. */
+  odds: number
 }
 
 /** Our damage on each enemy and what saved them, per time slice, compact (the page sums it per group and stretch). */
@@ -105,22 +139,40 @@ const DROP_AFTER_MS = 3000
 /** A drop skill's hits this long after its cast still come from it (areas, channels, damage over time). */
 const E_LINGER_MS = 12_000
 /**
- * With a count, most of the damage lands in the synced drops, and the damage per second inside them is
- * far above the one outside ("contrast"). Calibrated on 9 labelled fights (2026-12): Kite comps 57-89% of
- * the damage in 25-44% of the time (contrast 2.6-11); brawls 22-32% in 21-25% (contrast 0.8-1.8). A Kite
- * that drops very often fills half the fight with drops: the old rule (damage share / time share >= 1.9)
- * could not reach its threshold there and read two Kite fights as brawls.
+ * The fight's style is a sum of clues in log-odds of "on a count" (styleOdds): no clue decides alone. Measured
+ * 2026-12-12 on 17 labelled small and medium fights (3-24 damage dealers, two guilds, a brawl, a perma and a
+ * meteor comp): the E rhythm of the dealers that are no tank (eRhythm, the big fight's "together against around"
+ * without the spot) was 0.6-1.4 in every brawl and 5.3-29 in every count. The old if-ladder (2+ synced drops,
+ * damage share and contrast thresholds, drops over 55% of the time = brawl) got 3 counts wrong and flipped 7 of
+ * 26 fights over two days of small fixes.
+ * The rhythm's middle, where it says nothing (between the brawl and count ranges).
  */
-const COUNT_SHARE_FIGHT = 0.55
-const COUNT_CONTRAST = 2.5
+const RHYTHM_MID = 3.2
+/** Log-odds per unit of log(rhythm), and the most the rhythm can say. */
+const RHYTHM_SLOPE = 2.5
+const RHYTHM_MAX = 4
+/** The rhythm counts nothing under this many E casts of non-tanks, in full from RHYTHM_FULL_CASTS (few casts are noise). */
+const RHYTHM_MIN_CASTS = 8
+const RHYTHM_FULL_CASTS = 15
+/** E casts this long around the fighting count too: a count's opening drop lands before the damage starts. */
+const RHYTHM_LEAD_MS = 5000
+/** The damage clue: the synced drops' contrast (damage per second in them over outside) against its middle. */
+const CONTRAST_MID = 2.2
+const DAMAGE_MAX = 1.5
+/** No synced drop at all leans brawl this much. */
+const NO_DROP_ODDS = -1
+/** Each burst confirmed by the caller's key leans count, up to a cap. */
+const KEY_CALL_ODDS = 0.5
+const KEY_CALL_MAX = 1.5
 /**
- * A brawl: little of the damage in drops, no contrast, or "drops" that fill most of the fight (hitting
- * all the time, not on a call: a brawl with 86% of the damage in bursts that took 60% of the time).
+ * The senders' marks, when they agree: brawl weighs more than a caller (a brawl guild also has a caller shouting
+ * "go"). Strong enough to settle an unclear rhythm, never a clear one (marked brawl with the E landing together
+ * 10x is a count). In a big fight a guild holds parties of different styles: there the mark does not move the side.
  */
-const BRAWL_SHARE_FIGHT = 0.35
-const BRAWL_CONTRAST = 2
-const COUNT_MAX_TIME = 0.5
-const BRAWL_MIN_TIME = 0.55
+const MARK_BRAWL_ODDS = -2
+const MARK_COUNT_ODDS = 1
+/** A guild makes the fight mixed only when its own reading is this clear against the other's. */
+const MIXED_ODDS = 1
 /** Too little to tell. */
 const MIN_DEALERS = 3
 /** A guild decides its own style (in a mixed fight) only with this share of the side's damage. */
@@ -203,16 +255,51 @@ const armorOf = (p: Player): Armor | null => {
 }
 
 /**
- * A side (or a guild) read from where its damage went: `share` of it inside the synced drops, which took
- * `timeShare` of the fighting time. Null: in between (the bigger half decides, flagged as close).
+ * E rhythm: around each E cast, the casts of the others within SUBGROUP_MS against those SUBGROUP_MS to CONTROL_MS
+ * away, scaled to the same length. A count lands together and leaves the seconds around it empty (high); a brawl
+ * fires each E when it is back (about 1). Casts: [player, time].
  */
-export function readStyle(share: number, timeShare: number): 'count' | 'brawl' | null {
+export function eRhythm(casts: [string, number][]): number | null {
+  if (!casts.length) return null
+  const list = [...casts].sort((x, y) => x[1] - y[1])
+  let together = 0
+  let around = 0
+  for (let i = 0, lo = 0; i < list.length; i++) {
+    const [who, t] = list[i] as [string, number]
+    while ((list[lo] as [string, number])[1] < t - CONTROL_MS) lo++
+    for (let j = lo; j < list.length; j++) {
+      const [other, u] = list[j] as [string, number]
+      if (u > t + CONTROL_MS) break
+      if (other === who) continue
+      if (Math.abs(u - t) <= SUBGROUP_MS) together++
+      else around++
+    }
+  }
+  return together / ((around * 2 * SUBGROUP_MS) / (2 * CONTROL_MS - 2 * SUBGROUP_MS) + 1)
+}
+
+/** The marks that speak for a reading: one style when they agree, 'conflict' when not, null when none. */
+export function markOf(marks: DeclaredMark[]): Lens | 'conflict' | null {
+  const styles = new Set(marks.map((m) => m.style))
+  return styles.size === 0 ? null : styles.size > 1 ? 'conflict' : ([...styles][0] as Lens)
+}
+
+/** The clues summed, in log-odds of "on a count" (see RHYTHM_MID and the constants after it). */
+export function styleOdds(e: Omit<StyleEvidence, 'odds'>, big = false): number {
+  const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
+  const weight = Math.max(0, Math.min(1, (e.eCasts - RHYTHM_MIN_CASTS) / (RHYTHM_FULL_CASTS - RHYTHM_MIN_CASTS)))
+  const rhythm = e.rhythm == null ? 0 : clamp(RHYTHM_SLOPE * Math.log((e.rhythm + 0.05) / RHYTHM_MID), RHYTHM_MAX) * weight
   // damage per second inside the synced drops over the one outside them
   const contrast =
-    timeShare <= 0 ? 0 : timeShare >= 1 || share >= 1 ? Number.POSITIVE_INFINITY : share / timeShare / ((1 - share) / (1 - timeShare))
-  if (share >= COUNT_SHARE_FIGHT && contrast >= COUNT_CONTRAST && timeShare <= COUNT_MAX_TIME) return 'count'
-  if (share < BRAWL_SHARE_FIGHT || contrast < BRAWL_CONTRAST || timeShare > BRAWL_MIN_TIME) return 'brawl'
-  return null
+    e.timeShare <= 0
+      ? 0
+      : e.timeShare >= 1 || e.dropShare >= 1
+        ? Number.POSITIVE_INFINITY
+        : e.dropShare / e.timeShare / ((1 - e.dropShare) / (1 - e.timeShare))
+  const damage = e.synced === 0 ? NO_DROP_ODDS : contrast <= 0 ? -DAMAGE_MAX : clamp(Math.log(contrast / CONTRAST_MID), DAMAGE_MAX)
+  const calls = Math.min(KEY_CALL_MAX, KEY_CALL_ODDS * e.keyCalls)
+  const mark = big ? 0 : e.marks === 'brawl' ? MARK_BRAWL_ODDS : e.marks === 'count' ? MARK_COUNT_ODDS : 0
+  return rhythm + damage + calls + mark
 }
 
 const asPlayer = (e: unknown) => ((e as { kind?: string } | null)?.kind === 'player' ? (e as { player: Player }).player : null)
@@ -330,6 +417,8 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     if (sync != null) weaponStyle.set(w, sync >= SYNC_RATIO ? 'count' : 'brawl')
   }
   const own = (p: Player) => ((rhythm.get(p.name)?.uses ?? 0) >= OWN_COUNT_USES ? (rhythmOf([p]) ?? 0) : 0)
+  /** A big fight's player read by a rhythm: their weapon group's, or their own with enough E seen. */
+  const readable = (p: Player) => weaponStyle.has(weaponOf(p)) || (rhythm.get(p.name)?.uses ?? 0) >= OWN_COUNT_USES
   const bigStyle = (p: Player): 'count' | 'brawl' => {
     const group = weaponStyle.get(weaponOf(p))
     if (group === 'count' || own(p) >= SYNC_RATIO * (group ? OWN_COUNT_FACTOR : 1)) return 'count'
@@ -390,10 +479,12 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     allies,
     attacks,
     need,
+    coreNeed,
     big,
     usersPerDrop,
     weaponStyle,
     bigStyle,
+    readable,
     eOf,
     roleOf,
     fight,
@@ -406,6 +497,7 @@ export function fightStyles(
   gd: GameData,
   evaluated: PhaseEvaluation[],
   reading: DropReading = readDrops(world, gd, evaluated),
+  declared: DeclaredMark[] = [],
 ): StyleReport {
   const start = world.battle.start
   const slice = (t: number) => Math.floor((t - start) / SLICE_MS)
@@ -419,11 +511,12 @@ export function fightStyles(
     dealers,
     allies,
     attacks,
-    need,
+    coreNeed,
     big,
     usersPerDrop,
     weaponStyle,
     bigStyle,
+    readable,
     eOf,
     roleOf,
     fight,
@@ -461,57 +554,106 @@ export function fightStyles(
     if (big && drops.some((i) => synced[i]?.users.has(x.ally))) ownDropDamage.set(x.ally, (ownDropDamage.get(x.ally) ?? 0) + x.damage)
   }
   // Share of the fighting time the synced drops take: a long brawl has bursts of 4 by chance too, so what
-  // tells a count is the damage piling into the drops beyond the time they take (readStyle).
+  // tells a count is the damage piling into the drops beyond the time they take (styleOdds).
   const fightMs = fight.reduce((n, [a, b]) => n + b - a, 0)
   let dropMs = 0
   for (const [a, b] of fight) for (let t = a; t < b; t += 250) if (inDrop(t)) dropMs += Math.min(250, b - t)
   const timeShare = fightMs ? Math.min(1, dropMs / fightMs) : 0
 
-  // ---- the fight first, by the whole side's damage: does it pile into the synced drops beyond the time they take?
+  // ---- the reading: a sum of clues for our side, and for each guild that really fought (styleOdds)
   const dropTotal = (list: Player[]) => list.reduce((n, p) => n + (dropDamage.get(p.name) ?? 0), 0)
   const damageTotal = (list: Player[]) => list.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
   const dropShare = total ? dropTotal(dealers) / total : 0
-  const reads = (share: number) => readStyle(share, timeShare)
-  // A big fight can be both: a guild dropping on a count next to a guild brawling. Each guild that really
-  // fought (enough dealers, enough damage, a real share of the side's) is read on its own, with the same
-  // rules as the fight (a count needs 2+ synced drops of its own); two guilds reading opposite ways make the
-  // fight mixed. A small guild that arrived late or barely fought does not decide anything.
+  // the E casts of the dealers that are no tank, while fighting (a brawl comp's tanks open together too)
+  const castsOf = (list: Player[]): [string, number][] =>
+    list
+      .filter((p) => roleOf(p) !== 'Tanque / engage')
+      .flatMap((p) =>
+        (world.spellsByPlayer.get(p.name) ?? [])
+          // the E cast itself, not the spells of its family (a Spirit Hunter's charges repeat it many times a drop)
+          .filter(
+            (c) => !(c.seq != null && c.seq <= 0) && nearFight(c.t) && eOf(p.name).some((e) => namedAfter(c.spellInfo?.name ?? '', e)),
+          )
+          .map((c): [string, number] => [p.name, c.t]),
+      )
+  const nearFight = (t: number) => fight.some(([a, b]) => t >= a - RHYTHM_LEAD_MS && t <= b + RHYTHM_LEAD_MS)
+  const keyCalled = attacks.filter((ev) => ev.phase.call?.source === 'key' && callConfirmsDrop(ev.phase.call))
+  const ourGuilds = new Set(dealers.map((p) => p.guild))
+  const evidenceOf = (list: Player[], marks: DeclaredMark[]): StyleEvidence => {
+    const names = new Set(list.map((p) => p.name))
+    const casts = castsOf(list)
+    const dmg = damageTotal(list)
+    const e = {
+      rhythm: eRhythm(casts),
+      eCasts: casts.length,
+      dropShare: dmg ? dropTotal(list) / dmg : 0,
+      timeShare,
+      synced: synced.filter((d) => [...d.users].some((n) => names.has(n))).length,
+      keyCalls: keyCalled.filter((ev) => (ev.phase.ours?.actions ?? []).some((x) => names.has(x.player.name))).length,
+      marks: markOf(marks),
+    }
+    return { ...e, odds: Math.round(styleOdds(e, big) * 100) / 100 }
+  }
+  // the marks of our side: a sender of a guild of our side speaks for it, one with no known guild for the side
+  const sideMarks = declared.filter((m) => m.guild == null || ourGuilds.has(m.guild))
+  const evidence = evidenceOf(dealers, sideMarks)
+  const lensOfOdds = (odds: number): Lens => (odds >= 0 ? 'count' : 'brawl')
+  // A guild that really fought (enough dealers, enough damage, a real share of the side's) is read on its own
+  // too: two guilds reading clearly opposite ways make the fight mixed. A small guild that arrived late or barely
+  // fought does not decide anything.
   const guilds = new Map<string, Player[]>()
   for (const p of dealers) guilds.set(p.guild, [...(guilds.get(p.guild) ?? []), p])
   const guildStyle = new Map<string, 'count' | 'brawl' | null>()
+  const guildOdds = new Map<string, number>()
   for (const [g, list] of guilds) {
     const dmg = damageTotal(list)
-    const names = new Set(list.map((p) => p.name))
-    const ownDrops = synced.filter((d) => [...d.users].some((n) => names.has(n))).length
     const counts = list.length >= MIN_DEALERS && dmg >= MIN_DAMAGE && total > 0 && dmg / total >= MIN_GROUP_SHARE
-    guildStyle.set(g, counts ? (ownDrops < 2 ? 'brawl' : reads(dropTotal(list) / dmg)) : null)
+    if (!counts) {
+      guildStyle.set(g, null)
+      continue
+    }
+    const odds =
+      guilds.size === 1
+        ? evidence.odds
+        : evidenceOf(
+            list,
+            declared.filter((m) => m.guild == null || m.guild === g),
+          ).odds
+    guildOdds.set(g, odds)
+    guildStyle.set(g, lensOfOdds(odds))
   }
-  const groupStyles = new Set([...guildStyle.values()].filter(Boolean))
-  // in between (a count used now and then, a brawl with some synced bursts): the bigger half decides, and the
-  // reader is told it was close. Mixed only when groups really played opposite ways.
-  const clear = synced.length < 2 ? 'brawl' : reads(dropShare)
-  const overall = clear ?? (dropShare >= 0.5 ? 'count' : 'brawl')
+  const clearGuilds = new Set([...guildOdds.values()].filter((o) => Math.abs(o) >= MIXED_ODDS).map(lensOfOdds))
+  const overall = lensOfOdds(evidence.odds)
   const groupName = (base: string) => gd.itemLabel({ index: 0, uniqueName: base, name: base, base })
   let bigDetected: FightStyle | null = null
   let countShare = 0
+  // a big fight: the share of the damage read by a rhythm (a weapon group's, or the player's own) that came from
+  // players on a count; a player with too few E seen to read is no brawl, just unknown (judge on data)
+  const read = big ? dealers.filter((p) => readable(p)) : []
+  const readDmg = damageTotal(read)
   if (big && !weak) {
-    const countDmg = dealers.filter((p) => bigStyle(p) === 'count').reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
-    countShare = total ? countDmg / total : 0
-    bigDetected = countShare >= MIN_GROUP_SHARE && countShare <= 1 - MIN_GROUP_SHARE ? 'mixed' : countShare > 0.5 ? 'count' : 'brawl'
+    const countDmg = read.filter((p) => bigStyle(p) === 'count').reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
+    countShare = readDmg ? countDmg / readDmg : 0
+    bigDetected = !readDmg
+      ? overall
+      : countShare >= MIN_GROUP_SHARE && countShare <= 1 - MIN_GROUP_SHARE
+        ? 'mixed'
+        : countShare > 0.5
+          ? 'count'
+          : 'brawl'
   }
-  const detected: FightStyle = weak ? 'count' : (bigDetected ?? (groupStyles.size > 1 ? 'mixed' : overall))
-  // a big fight is close when the dropping groups' share of the damage sits near the mixed line
-  const close =
-    !weak && (big ? Math.abs(countShare - MIN_GROUP_SHARE) < 0.05 || Math.abs(countShare - (1 - MIN_GROUP_SHARE)) < 0.05 : clear == null)
+  // too little seen to read: what the senders marked, else a count (and no drop judged on the style alone)
+  const weakMark: Lens = evidence.marks === 'brawl' ? 'brawl' : 'count'
+  const detected: FightStyle = weak ? weakMark : (bigDetected ?? (clearGuilds.size > 1 ? 'mixed' : overall))
+  const close = false
 
-  // ---- then each of ours: the fight's style; in a mixed fight, their guild's, else their own pattern
+  // ---- then each of ours: the fight's style; in a mixed fight, their guild's (their weapon group's in a big one)
   const players: StyleReport['players'] = {}
   for (const p of allies) {
     const dmg = damageOf.get(p.name) ?? 0
     const share = dmg ? ((big ? ownDropDamage : dropDamage).get(p.name) ?? 0) / dmg : 0
     const syncedUses = synced.filter((d) => d.users.has(p.name)).length
     const role = roleOf(p)
-    const own = syncedUses >= 2 ? (reads(share) ?? 'count') : 'brawl'
     const style: PlayerStyle =
       role === 'Cura'
         ? 'heal'
@@ -519,23 +661,33 @@ export function fightStyles(
           ? 'support'
           : bigDetected
             ? bigDetected === 'mixed'
-              ? bigStyle(p)
+              ? readable(p)
+                ? bigStyle(p)
+                : // too few E of theirs seen to read: their guild's reading
+                  (guildStyle.get(p.guild) ?? overall)
               : bigDetected
             : detected === 'mixed'
-              ? (guildStyle.get(p.guild) ?? own)
+              ? (guildStyle.get(p.guild) ?? overall)
               : detected
     players[p.name] = { style, inDrops: Math.round(share * 100) / 100, synced: syncedUses }
   }
 
   const mean = usersPerDrop.length ? usersPerDrop.reduce((a, b) => a + b, 0) / usersPerDrop.length : 0
   const pct = (v: number) => `${Math.round(v * 100)}%`
+  const dec = (v: number) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','))
+  // the marks are said, neutrally, only when they moved the reading (who marked is never shown)
+  const unmarked = styleOdds({ ...evidence, marks: null }, big)
+  const markMoved =
+    (evidence.marks === 'brawl' || evidence.marks === 'count') &&
+    (weak ? evidence.marks === 'brawl' : !big && lensOfOdds(unmarked) !== overall)
   const reasons = weak
     ? [
         dealers.length < MIN_DEALERS
           ? `só ${dealers.length} jogador${dealers.length === 1 ? '' : 'es'} de dano visto${dealers.length === 1 ? '' : 's'}: pouco para deduzir`
           : 'pouco dano visto para deduzir',
+        ...(markMoved ? ['estilo informado no envio'] : []),
       ]
-    : bigDetected
+    : bigDetected && readDmg
       ? [
           `${synced.length} de ${attacks.length} drops nossos com um grupo de ${SUBGROUP_MIN}+ soltando junto (mesmo ponto, mesmo segundo)`,
           bigDetected === 'mixed'
@@ -548,11 +700,15 @@ export function fightStyles(
             : bigDetected === 'count'
               ? `luta grande: ${pct(countShare)} do nosso dano veio de grupos dropando juntos`
               : `luta grande: só ${pct(countShare)} do nosso dano veio de grupos dropando juntos`,
-          ...(close ? ['no limite entre os dois estilos: confira e troque se precisar'] : []),
-        ].filter(Boolean)
+        ]
       : [
-          `${synced.length} de ${attacks.length} drops nossos com ${need}+ jogadores juntos${attacks.length ? ` (média de ${mean.toFixed(1).replace('.', ',')} por rajada)` : ''}`,
+          evidence.rhythm == null || evidence.eCasts < RHYTHM_MIN_CASTS
+            ? `poucas E vistas para ler o ritmo (${evidence.eCasts})`
+            : `ritmo da E: ${dec(evidence.rhythm)}x mais E juntas do que em volta (${evidence.eCasts} E de quem não é tanque)`,
+          `${synced.length} de ${attacks.length} drops nossos com ${coreNeed}+ jogadores juntos${attacks.length ? ` (média de ${mean.toFixed(1).replace('.', ',')} por rajada)` : ''}`,
           `os drops juntos ocupam ${pct(timeShare)} do tempo de luta e concentram ${pct(dropShare)} do nosso dano`,
+          ...(evidence.keyCalls ? [`call pela tecla em ${evidence.keyCalls} rajada${evidence.keyCalls === 1 ? '' : 's'}`] : []),
+          ...(markMoved ? ['estilo informado no envio'] : []),
           ...(detected === 'mixed'
             ? [
                 [...guildStyle]
@@ -561,8 +717,7 @@ export function fightStyles(
                   .join(' · '),
               ]
             : []),
-          ...(close ? ['no limite entre os dois estilos: confira e troque se precisar'] : []),
-        ].filter(Boolean)
+        ]
 
   // ---- the compact tables: who we hit, how much, what healed them, who almost fell
   const targetIndex = new Map<string, number>()
@@ -790,6 +945,12 @@ export function fightStyles(
     players,
     guilds: Object.fromEntries(guildStyle),
     ...(bigDetected ? { groups: Object.fromEntries([...weaponStyle].map(([w, st]) => [groupName(w), st])) } : {}),
+    evidence: {
+      ...evidence,
+      rhythm: evidence.rhythm == null ? null : Math.round(evidence.rhythm * 10) / 10,
+      dropShare: Math.round(evidence.dropShare * 100) / 100,
+      timeShare: Math.round(evidence.timeShare * 100) / 100,
+    },
     brawl: {
       sliceSeconds: SLICE_MS / 1000,
       allies: allyNames,

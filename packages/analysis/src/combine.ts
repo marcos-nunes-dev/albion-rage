@@ -14,7 +14,7 @@ import type { PlayerMetrics } from './metrics'
 import type { BattleReport, BattleSeries, BattleSummary, EngagementReport, FightPart, PlayerReport, SideStats } from './report'
 import { battleSideNames } from './side-names'
 import type { SingleFall } from './singles'
-import type { BrawlData, FightStyle, StyleReport } from './styles'
+import type { BrawlData, FightStyle, PlayerStyle, StyleReport } from './styles'
 import { battleCoverage, battleDrops, battleFightSpan, battleScore, battleUnseen, brawlPressure, fightSpanOf } from './totals'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
@@ -672,6 +672,10 @@ class SeriesMerge {
 
 class StyleMerge {
   private readonly detected = new Set<FightStyle>()
+  /** Fights too small to read fall back to a count: they say nothing about the night's style unless all are. */
+  private readonly weakDetected = new Set<FightStyle>()
+  /** Each player's style in every fight read, to keep the one they played most (not the last fight's). */
+  private readonly playerStyles = new Map<string, { read: PlayerStyle[]; weak: PlayerStyle[] }>()
   private weak = true
   private close = false
   private readonly reasons = new Set<string>()
@@ -703,7 +707,7 @@ class StyleMerge {
 
   add(s: StyleReport, place: Place) {
     this.any = true
-    this.detected.add(s.detected)
+    ;(s.weak ? this.weakDetected : this.detected).add(s.detected)
     this.weak &&= s.weak
     this.close ||= s.close
     for (const r of s.reasons) this.reasons.add(r)
@@ -711,6 +715,9 @@ class StyleMerge {
     this.syncedDrops += s.syncedDrops
     for (const [name, p] of Object.entries(s.players)) {
       const kept = this.players[name]
+      const styles = this.playerStyles.get(name) ?? { read: [], weak: [] }
+      ;(s.weak ? styles.weak : styles.read).push(p.style)
+      this.playerStyles.set(name, styles)
       this.players[name] = kept
         ? { style: p.style, inDrops: Math.round(((kept.inDrops + p.inDrops) / 2) * 100) / 100, synced: kept.synced + p.synced }
         : { ...p }
@@ -771,8 +778,17 @@ class StyleMerge {
 
   finish(): StyleReport | undefined {
     if (!this.any) return undefined
+    const read = this.detected.size ? this.detected : this.weakDetected
+    for (const [name, both] of this.playerStyles) {
+      const styles = both.read.length ? both.read : both.weak
+      const most = styles.reduce((best, st) =>
+        styles.filter((x) => x === st).length > styles.filter((x) => x === best).length ? st : best,
+      )
+      const p = this.players[name]
+      if (p) p.style = most
+    }
     return {
-      detected: this.detected.size === 1 ? ([...this.detected][0] as FightStyle) : 'mixed',
+      detected: read.size === 1 ? ([...read][0] as FightStyle) : 'mixed',
       weak: this.weak,
       close: this.close,
       reasons: [...this.reasons],

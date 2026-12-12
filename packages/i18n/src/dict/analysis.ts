@@ -89,6 +89,7 @@ const OWN: Record<string, string> = {
   'skill estava pronta': 'skill was ready',
   // fight style
   'pouco dano visto para deduzir': 'too little damage seen to tell',
+  'estilo informado no envio': 'style given when the fight was sent',
   'no limite entre os dois estilos: confira e troque se precisar': 'on the edge between the two styles: check it and switch if needed',
   // player notes
   'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.':
@@ -339,6 +340,12 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^só (\d+) jogador(?:es)? de dano vistos?: pouco para deduzir$/,
     (m) => `only ${n(m[1] as string, 'damage player')} seen: too little to tell`,
   ],
+  [/^poucas E vistas para ler o ritmo \((\d+)\)$/, 'too few E seen to read the rhythm ($1)'],
+  [
+    /^ritmo da E: ([\d,]+)x mais E juntas do que em volta \((\d+) E de quem não é tanque\)$/,
+    (m) => `E rhythm: ${num(m[1] as string)}x more E together than around (${m[2]} E of the non-tanks)`,
+  ],
+  [/^call pela tecla em (\d+) rajadas?$/, (m) => `call by key in ${n(m[1] as string, 'burst')}`],
   [
     /^(\d+) de (\d+) drops nossos com (\d+)\+ jogadores juntos(?: \(média de ([\d,]+) por rajada\))?$/,
     (m) => `${m[1]} of our ${m[2]} drops with ${m[3]}+ players together${m[4] ? ` (average ${num(m[4])} per burst)` : ''}`,

@@ -3,12 +3,15 @@ import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import {
   buildWorld,
+  eRhythm,
   fightStyles,
+  type Lens,
+  markOf,
   mergeSegments,
   type PhaseEvaluation,
   parseComp,
   readDrops,
-  readStyle,
+  styleOdds,
   syncedSubgroup,
   type World,
 } from '../src'
@@ -421,24 +424,100 @@ describe('fight styles', () => {
   })
 })
 
-describe('reading the style from where the damage went', () => {
-  // [damage share in the synced drops, time share they took, the comp the caller chose] on real fights (2026-12)
-  const fights: [string, number, number, 'count' | 'brawl'][] = [
-    ['Kite, dropping very often (read as brawl before)', 0.74, 0.44, 'count'],
-    ['Kite (read as brawl before)', 0.57, 0.34, 'count'],
-    ['Kite', 0.69, 0.25, 'count'],
-    ['Kite', 0.85, 0.36, 'count'],
-    ['Kite', 0.89, 0.42, 'count'],
-    ['Brawl / dive', 0.32, 0.21, 'brawl'],
-    ['Brawl / dive', 0.22, 0.25, 'brawl'],
-    ['Brawl / dive: bursts all the time, 60% of the fight', 0.86, 0.6, 'brawl'],
+describe('reading the style: the clues summed (styleOdds)', () => {
+  // [E rhythm of the non-tanks, their E casts, damage share in synced drops, time share, synced drops] of the
+  // labelled small and medium fights of 2026-12-10/12 (two guilds: a brawl comp, a perma comp, a meteor comp)
+  const fights: [number, number, number, number, number, 'count' | 'brawl'][] = [
+    [1.4, 43, 0.37, 0.15, 2, 'brawl'],
+    [1.4, 31, 0.36, 0.16, 1, 'brawl'],
+    [1.3, 40, 0.08, 0.04, 1, 'brawl'],
+    [0.9, 19, 0, 0, 0, 'brawl'],
+    [0.7, 25, 0, 0, 0, 'brawl'],
+    [0.6, 26, 0, 0, 0, 'brawl'],
+    [9.1, 31, 0.49, 0.32, 3, 'count'],
+    [5.3, 40, 0.79, 0.29, 3, 'count'],
+    [20, 18, 0.42, 0.29, 3, 'count'],
+    [8.4, 21, 0.95, 0.38, 3, 'count'],
+    [29.4, 60, 0.56, 0.28, 9, 'count'],
+    [11.4, 15, 0.93, 0.41, 3, 'count'],
+    [13.1, 15, 0.85, 0.19, 2, 'count'],
+    [18.1, 93, 0.8, 0.32, 15, 'count'],
+    // drops in 56% of the time: read as a brawl by the old "drops over 55% of the time" rule
+    [17.5, 65, 0.92, 0.56, 9, 'count'],
+    [24.7, 70, 0.91, 0.42, 9, 'count'],
+    [26.3, 45, 0.91, 0.33, 9, 'count'],
   ]
-  for (const [what, share, time, style] of fights)
-    it(`${what}: ${style}`, () => {
-      expect(readStyle(share, time)).toBe(style)
+  const ev = (
+    rhythm: number,
+    eCasts: number,
+    dropShare: number,
+    timeShare: number,
+    synced: number,
+    marks: Lens | 'conflict' | null = null,
+  ) => ({
+    rhythm,
+    eCasts,
+    dropShare,
+    timeShare,
+    synced,
+    keyCalls: 0,
+    marks,
+  })
+  for (const [rhythm, casts, share, time, synced, style] of fights)
+    it(`rhythm ${rhythm}, ${Math.round(share * 100)}% of the damage in drops: ${style}, whatever a sender marked`, () => {
+      const read = (marks: Lens | 'conflict' | null) => (styleOdds(ev(rhythm, casts, share, time, synced, marks)) >= 0 ? 'count' : 'brawl')
+      expect(read(null)).toBe(style)
+      // a clear fight is not turned by a wrong mark
+      expect(read(style === 'count' ? 'brawl' : 'count')).toBe(style)
+      expect(read('conflict')).toBe(style)
     })
-  it('in between: undecided (the bigger half decides, flagged close)', () => {
-    expect(readStyle(0.5, 0.25)).toBeNull()
+
+  it('an unclear rhythm: the mark settles it', () => {
+    const unclear = ev(3, 30, 0.4, 0.25, 2)
+    expect(styleOdds({ ...unclear, marks: 'brawl' })).toBeLessThan(0)
+    expect(styleOdds({ ...unclear, marks: 'count' })).toBeGreaterThan(0)
+  })
+
+  it('few E seen: the rhythm says nothing', () => {
+    expect(styleOdds(ev(30, 5, 0, 0, 0))).toBe(styleOdds(ev(0.5, 5, 0, 0, 0)))
+  })
+
+  it('a big fight: the mark weighs nothing on the side (its parties play different styles)', () => {
+    const e = ev(3, 300, 0.5, 0.3, 10)
+    expect(styleOdds({ ...e, marks: 'brawl' }, true)).toBe(styleOdds(e, true))
+  })
+
+  it('the E rhythm: together against around', () => {
+    // three players landing within a second, every 20 s: together, nothing around
+    const count = [0, 20_000, 40_000].flatMap(
+      (t) =>
+        [
+          ['A', t],
+          ['B', t + 300],
+          ['C', t + 800],
+        ] as [string, number][],
+    )
+    expect(eRhythm(count)).toBeGreaterThan(5)
+    // the same casts spread one every 3 s: around, not together
+    const brawl = count.map(([p], i): [string, number] => [p, i * 3000])
+    expect(eRhythm(brawl)).toBeLessThan(1)
+    expect(eRhythm([])).toBeNull()
+  })
+
+  it('the marks: one style, a conflict, or none', () => {
+    expect(markOf([])).toBeNull()
+    expect(
+      markOf([
+        { style: 'brawl', guild: 'G' },
+        { style: 'brawl', guild: null },
+      ]),
+    ).toBe('brawl')
+    expect(
+      markOf([
+        { style: 'brawl', guild: 'G' },
+        { style: 'count', guild: 'G' },
+      ]),
+    ).toBe('conflict')
   })
 })
 

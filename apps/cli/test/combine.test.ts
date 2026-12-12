@@ -132,6 +132,27 @@ describe('several fights read as one', () => {
     expect(cleansDoneOf(mixed)).toBeNull()
   })
 
+  it("a night's style: a fight too small to read does not vote, each player keeps the style they played most", () => {
+    const styled = (detected: 'count' | 'brawl', weak: boolean) => {
+      const copy = structuredClone(report)
+      const st = (copy.battles[0] as BattleSummary).style
+      if (!st) throw new Error('the synthetic fight has a style')
+      st.detected = detected
+      st.weak = weak
+      for (const p of Object.values(st.players)) if (p.style === 'count' || p.style === 'brawl') p.style = detected
+      return copy
+    }
+    const name = Object.entries(one.style?.players ?? {}).find(([, p]) => p.style === 'count' || p.style === 'brawl')?.[0] as string
+    const read = (...parts: BattleReport[]) =>
+      (combineFights(parts.map((r, i) => ({ id: String(i), report: r })))?.battles[0] as BattleSummary).style
+    // a weak fight falls back to a count: with a brawl read, the night is a brawl, not mixed
+    expect(read(styled('brawl', false), styled('count', true))?.detected).toBe('brawl')
+    // two brawls then a count: the player played brawl most, not the last fight's count
+    const night = read(styled('brawl', false), styled('brawl', false), styled('count', false))
+    expect(night?.detected).toBe('mixed')
+    expect(night?.players[name]?.style).toBe('brawl')
+  })
+
   // the length is the fights' fighting added (the list's own), never the stretches kept around them
   it("lasts the fights' fighting, as the list adds them up", () => {
     const span = fightSpanOf(one).seconds

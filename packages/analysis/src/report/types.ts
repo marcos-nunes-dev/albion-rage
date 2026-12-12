@@ -12,7 +12,7 @@ import type { PhaseKind } from '../phases'
 import type { Reach } from '../reach'
 import type { REPORT_FORMAT, REPORT_VERSION } from '../report'
 import type { SingleFall } from '../singles'
-import type { StyleReport } from '../styles'
+import type { DeclaredMark, StyleReport } from '../styles'
 import type { BattleScore, DropTally, FightSpan, Pressure, Unseen } from '../totals'
 import type { PlayerRole } from '../weapon-roles'
 import type { World } from '../world'
@@ -401,6 +401,8 @@ export interface AnalyzeOptions {
   enemyCallers?: CallerSetup[]
   /** The account that uploaded each segment (the server's record): with the character, the recorder (merge.ts). */
   accountOf?: AccountOf
+  /** What each sender of our side marked when sending the fight (a clue for the style, styles.ts). */
+  declared?: DeclaredMark[]
 }
 
 export interface BattleSeries {
