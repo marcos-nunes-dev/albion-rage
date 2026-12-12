@@ -1273,7 +1273,7 @@ input[type="color"] {
 }
 .send-panel {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(180px, 230px) minmax(110px, 140px) auto;
+  grid-template-columns: minmax(220px, 1fr) auto;
   align-items: end;
   gap: 16px 18px;
   padding: 16px 18px;
@@ -1305,20 +1305,39 @@ input[type="color"] {
   font-size: 12.5px;
   line-height: 1.45;
 }
-.send-actions {
+.send-fields {
   display: flex;
+  gap: 12px;
+  align-items: end;
+}
+.send-fields .field-call {
+  width: 340px;
+}
+.send-fields .field-slot {
+  width: 150px;
+}
+.send-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+.send-actions .send-hint {
+  margin-right: auto;
+  color: var(--text-3);
+  font-size: 12.5px;
 }
 @media (max-width: 1020px) {
   .send-panel {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
-  .send-intro,
-  .send-actions {
-    grid-column: 1 / -1;
+  .send-fields {
+    flex-wrap: wrap;
   }
-  .send-actions {
-    justify-content: flex-end;
+  .send-fields .field-call {
+    flex: 1 1 260px;
+    width: auto;
   }
 }
 

@@ -98,8 +98,13 @@ describe.skipIf(!reachable)('sending a recorded fight (local Supabase)', () => {
     expect(fight.guilds.some((g) => g.ours)).toBe(true)
 
     // sent: a session for its window, the caller marked, its parts uploaded
-    const { session } = await app.sendPastFight({ fightId: fight.id, callers: [SIM_CALLER.name], dropSlot: SIM_CALLER.dropSlot })
-    await expect(app.sendPastFight({ fightId: fight.id, callers: [], dropSlot: 'E' })).rejects.toThrow(/já foi enviada/)
+    const { session } = await app.sendPastFight({
+      fightId: fight.id,
+      call: 'count',
+      callers: [SIM_CALLER.name],
+      dropSlot: SIM_CALLER.dropSlot,
+    })
+    await expect(app.sendPastFight({ fightId: fight.id, call: 'brawl', callers: [], dropSlot: null })).rejects.toThrow(/já foi enviada/)
     await until(() => {
       const u = app.state().uploads
       return !u.uploading && u.pending === 0 && u.lastUploadAt != null
@@ -111,8 +116,13 @@ describe.skipIf(!reachable)('sending a recorded fight (local Supabase)', () => {
     expect(again[0]).toMatchObject({ id: fight.id, state: 'sent', session })
 
     // the server: the session with the automatic comp and the caller; the recording stored
-    const { data: row } = await admin.from('sessions').select('comp, comp_config, callers, past').eq('id', session).single()
-    expect(row).toMatchObject({ comp: 'ZvZ genérica', past: true, callers: [{ name: SIM_CALLER.name, dropSlot: SIM_CALLER.dropSlot }] })
+    const { data: row } = await admin.from('sessions').select('comp, comp_config, callers, past, declared_style').eq('id', session).single()
+    expect(row).toMatchObject({
+      comp: 'ZvZ genérica',
+      past: true,
+      callers: [{ name: SIM_CALLER.name, dropSlot: SIM_CALLER.dropSlot }],
+      declared_style: 'count',
+    })
     const { data: recs } = await admin.from('recordings').select('character').eq('session_id', session)
     expect(recs?.map((r) => r.character)).toEqual([caller.recorder])
 

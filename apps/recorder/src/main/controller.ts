@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import { AUTO_COMP, type Comp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
-import { openPastSession, ServerError, updateRoles } from '@ang/server'
+import { ServerError, sendPastFight } from '@ang/server'
 import {
   type AppSettings,
   type AppState,
@@ -459,17 +459,16 @@ export class AppController {
     if (!files.length) throw new Error('Os arquivos dessa luta não estão mais neste PC: procure as lutas de novo.')
     const character = fight.recorder ?? this.recorder.live.identity?.name ?? 'desconhecido'
     const guild = fight.players.find((p) => p.name === character)?.guild ?? ''
-    const { id } = await openPastSession(db, {
+    // who counted (a hint to find the drops) and the sender's mark (a clue for the style), in one call
+    const { id } = await sendPastFight(db, {
       character,
       guild,
       comp: AUTO_COMP,
-      compConfig: this.o.comp,
-      dropSlot: r.dropSlot,
-      dropKey: null,
       from: fight.from,
       to: fight.to,
+      callers: r.call === 'count' ? r.callers.map((name) => ({ name, dropSlot: r.dropSlot, dropKey: null })) : [],
+      declaredStyle: r.call === 'unknown' ? null : r.call,
     })
-    await updateRoles(db, id, { callers: r.callers.map((name) => ({ name, dropSlot: r.dropSlot, dropKey: null })) })
     const window = { id, from: fight.from, to: fight.to }
     for (const file of files) {
       const segment = await readSegmentFile(file, this.o.gd)

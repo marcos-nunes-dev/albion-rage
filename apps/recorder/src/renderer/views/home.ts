@@ -2,12 +2,20 @@
 // the fights recorded on this PC, each one sent to the site with one click (no live sessions).
 
 import { logoSvg, worksWithItems } from '@ang/brand'
-import type { PastFight } from '../../shared/api'
+import type { PastFight, SendCall } from '../../shared/api'
 import { locale, message, t } from '../../shared/i18n'
 import { alert, button, hint, pill } from '../lib/components'
 import { clock, esc, when } from '../lib/html'
 import { icon } from '../lib/icons'
-import { CAPTURE_STATUS, type Ctx, slotOptions } from '../state'
+import { CAPTURE_STATUS, type Ctx, callValue, slotOptions } from '../state'
+
+/** Under the choice, what it means in plain words (Portuguese keys, shown through t()). */
+const CALL_HINT: Record<SendCall | 'none', string> = {
+  none: 'Escolha como foi o call para enviar.',
+  brawl: 'Sem contagem: ninguém contava, cada um soltou a skill quando pôde.',
+  count: 'Com contagem: esse jogador contava e o time soltava junto.',
+  unknown: 'Tudo bem: o estilo sai só do que a luta mostra.',
+}
 
 export function homePage(c: Ctx): string {
   const { s } = c
@@ -206,23 +214,32 @@ function fightRow(c: Ctx, f: PastFight): string {
   if (!open) return row
   const d = ui.draft
   const ourPlayers = f.players.filter((x) => x.ours)
-  const others = f.players.filter((x) => !x.ours)
-  const opt = (name: string) => `<option value="${esc(name)}" ${name === d.caller ? 'selected' : ''}>${esc(name)}</option>`
+  // the select's values: a choice ('call:…') or one of ours who counted ('p:…'): a player's name never collides
+  const sel = (value: string) => (callValue(d) === value ? 'selected' : '')
+  const opt = (name: string) => `<option value="p:${esc(name)}" ${sel(`p:${name}`)}>${esc(name)}</option>`
   return `${row}<tr class="send-row"><td colspan="6">
       <form class="send-panel" autocomplete="off">
         <div class="send-intro">
           <b>${icon('upload', 16)}${t('Enviar esta luta')}</b>
-          <p>${t('Sobe só esta luta. Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.')}</p>
+          <p>${t('Sobe só esta luta. Como foi o call só ajuda a ler a luta: nunca aparece no relatório.')}</p>
         </div>
-        <label class="field"><span>${t('Quem chamou os drops')}</span><select name="fight-caller">
-          <option value="" ${d.caller ? '' : 'selected'}>${t('Ninguém marcado')}</option>
-          ${when(ourPlayers.length, () => `<optgroup label="${t('Nosso lado')}">${ourPlayers.map((x) => opt(x.name)).join('')}</optgroup>`)}
-          ${when(others.length, () => `<optgroup label="${t('Outros')}">${others.map((x) => opt(x.name)).join('')}</optgroup>`)}
+        <div class="send-fields">
+        <label class="field field-call"><span>${t('Como foi o call?')}</span><select name="fight-call">
+          <option value="" disabled ${sel('')}>${t('Escolha…')}</option>
+          <option value="call:brawl" ${sel('call:brawl')}>${t('Sem contagem (brawl)')}</option>
+          ${when(ourPlayers.length, () => `<optgroup label="${t('Com contagem: quem contava')}">${ourPlayers.map((x) => opt(x.name)).join('')}</optgroup>`)}
+          <option value="call:unknown" ${sel('call:unknown')}>${t('Não sei')}</option>
         </select></label>
-        <label class="field"><span>${t('Skill do call')}</span><select name="fight-slot">${slotOptions(d.dropSlot)}</select></label>
+        ${when(
+          d.call === 'count',
+          () =>
+            `<label class="field field-slot"><span>${t('Skill do call')}</span><select name="fight-slot">${slotOptions(d.dropSlot)}</select></label>`,
+        )}
+        </div>
         <div class="send-actions">
+          <span class="send-hint">${t(CALL_HINT[d.call ?? 'none'])}</span>
           ${button({ act: 'fight-cancel', label: t('Cancelar'), variant: 'subtle' })}
-          ${button({ act: 'fight-send', label: ui.sending ? t('Enviando…') : t('Enviar luta'), icon: 'upload', variant: 'primary', disabled: ui.sending })}
+          ${button({ act: 'fight-send', label: ui.sending ? t('Enviando…') : t('Enviar luta'), icon: 'upload', variant: 'primary', disabled: ui.sending || !d.call })}
         </div>
       </form>
     </td></tr>`

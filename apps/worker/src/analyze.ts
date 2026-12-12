@@ -10,7 +10,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { isPlayerName, lightSegment, parseSegment, type RecordingSegment, SEGMENT_FORMAT } from '@ang/albion'
-import { ANALYSIS_VERSION, analyzeBattles, type BattleReport, type CallerSetup, type Comp, type DefenseCallerSetup } from '@ang/analysis'
+import {
+  ANALYSIS_VERSION,
+  analyzeBattles,
+  type BattleReport,
+  type CallerSetup,
+  type Comp,
+  type DefenseCallerSetup,
+  declaredMark,
+} from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -30,6 +38,10 @@ export interface SessionRow {
   defense_callers: DefenseCallerSetup[]
   /** Last change of callers/defense callers (database clock). */
   roles_at: string | null
+  /** What the sender marked when sending the fight ('count' | 'brawl'; null: nothing, or an older app). */
+  declared_style?: string | null
+  /** The sender's guild. */
+  scope_name?: string | null
 }
 
 export interface AnalyzeOutcome {
@@ -69,7 +81,7 @@ export async function analyzeSession(
   try {
     const { data: session, error } = await db
       .from('sessions')
-      .select('id, comp, comp_config, opened_at, caller_seen_at, callers, defense_callers, roles_at')
+      .select('id, comp, comp_config, opened_at, caller_seen_at, callers, defense_callers, roles_at, declared_style, scope_name')
       .eq('id', sessionId)
       .single<SessionRow>()
     if (error || !session) throw new Error(error?.message ?? 'sessão não encontrada')
@@ -104,6 +116,7 @@ export async function analyzeSession(
       const part = analyzeBattles(segments, gd, comp, {
         callers: session.callers ?? [],
         defenseCallers: session.defense_callers ?? [],
+        declared: [declaredMark(session.declared_style, session.scope_name)].filter((m) => m != null),
         // each recorder is its character under the account that uploaded it (merge.ts)
         accountOf: segmentAccounts(segments, sources),
       }).report

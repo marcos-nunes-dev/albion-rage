@@ -63,7 +63,7 @@ export const RECORDER: Record<string, string> = {
     'The game changed and its data no longer matches. Update the app before recording.',
 
   // --- skill slots ---
-  Nenhuma: 'None',
+  'Só voz': 'Voice only',
   Armadura: 'Armor',
   Capacete: 'Helmet',
   Botas: 'Boots',
@@ -261,10 +261,15 @@ export const RECORDER: Record<string, string> = {
   'envio de {length}': '{length} sent',
   Enviada: 'Sent',
   Enviar: 'Send',
-  'Quem chamou os drops': 'Who called the drops',
-  'Ninguém marcado': 'Nobody marked',
-  'Nosso lado': 'Our side',
-  Outros: 'Others',
+  'Como foi o call?': 'How was the call?',
+  'Escolha…': 'Choose…',
+  'Sem contagem (brawl)': 'No count (brawl)',
+  'Sem contagem: ninguém contava, cada um soltou a skill quando pôde.': 'No count: nobody counted, everyone fired their skill when they could.',
+  'Com contagem: esse jogador contava e o time soltava junto.': 'With a count: this player counted and the team fired together.',
+  'Tudo bem: o estilo sai só do que a luta mostra.': 'Fine: the style comes only from what the fight shows.',
+  'Com contagem: quem contava': 'With a count: who counted',
+  'Não sei': "Don't know",
+  'Escolha como foi o call para enviar.': 'Choose how the call went to send.',
   'Skill do call': 'Call skill',
   'Enviando…': 'Sending…',
   'Enviar luta': 'Send fight',
@@ -308,6 +313,7 @@ export const RECORDER: Record<string, string> = {
   'Entre com o Discord para enviar as gravações.': 'Sign in with Discord to upload recordings.',
   'Entre com o Discord primeiro.': 'Sign in with Discord first.',
   'sessão não criada': 'session not created',
+  'Escolha como foi o call antes de enviar.': 'Choose how the call went before sending.',
   // --- the one screen (no live sessions, 2026-12-04) ---
   'A gravação em andamento fica. As lutas que você não enviou também somem.':
     'The recording in progress stays. The fights you did not send are gone too.',
@@ -334,8 +340,8 @@ export const RECORDER: Record<string, string> = {
   'Ver relatório': 'View report',
   'Enviar de novo': 'Send again',
   'Enviar esta luta': 'Send this fight',
-  'Sobe só esta luta. Quem chamou é só uma dica para achar os drops: nunca aparece no relatório.':
-    'Only this fight goes up. Who called is only a hint to find the drops: it never shows in the report.',
+  'Sobe só esta luta. Como foi o call só ajuda a ler a luta: nunca aparece no relatório.':
+    'Only this fight goes up. How the call went only helps read the fight: it never shows in the report.',
   Configurações: 'Settings',
   'Com menos de 7 dias, uma luta pode sumir antes de você enviar (o servidor aceita até 7 dias).':
     'With less than 7 days, a fight may be gone before you send it (the server takes fights up to 7 days old).',

@@ -64,6 +64,39 @@ export async function openPastSession(db: SupabaseClient, o: PastSessionInput): 
   return { id: row.session_id }
 }
 
+export interface SendPastFightInput {
+  character: string
+  guild: string
+  comp: string
+  /** The fight's window (ms). */
+  from: number
+  to: number
+  /** Who called the drops (a hint for the analysis); empty when nobody was picked. */
+  callers: AttackCaller[]
+  /** The sender's mark: 'brawl' (no count), 'count' (a caller picked on purpose) or null ("Não sei"). */
+  declaredStyle: 'count' | 'brawl' | null
+}
+
+/**
+ * Sends a recorded fight in one go: opens its session after the fact (open_past_session's checks), sets who
+ * called and what the sender marked. Apps from 0.12 on; older ones use openPastSession + updateRoles.
+ */
+export async function sendPastFight(db: SupabaseClient, o: SendPastFightInput): Promise<{ id: string }> {
+  const { data, error } = await db.rpc('send_past_fight', {
+    p_character: o.character,
+    p_guild: o.guild,
+    p_comp: o.comp,
+    p_from: new Date(o.from).toISOString(),
+    p_to: new Date(o.to).toISOString(),
+    p_callers: o.callers,
+    p_declared_style: o.declaredStyle,
+  })
+  if (error) fail(error)
+  const row = (data as { session_id: string }[])[0]
+  if (!row) fail(null, 'sessão não criada')
+  return { id: row.session_id }
+}
+
 /** Who called the drops of a session (its opener only; the server checks). A hint for the analysis. */
 export async function updateRoles(db: SupabaseClient, id: string, u: { callers: AttackCaller[] }): Promise<void> {
   const { error } = await db.rpc('update_session_roles', {

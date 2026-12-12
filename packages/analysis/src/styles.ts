@@ -278,6 +278,11 @@ export function eRhythm(casts: [string, number][]): number | null {
   return together / ((around * 2 * SUBGROUP_MS) / (2 * CONTROL_MS - 2 * SUBGROUP_MS) + 1)
 }
 
+/** A session's stored mark as a clue (allow-list: anything else is no mark). `guild` is the sender's ('' none). */
+export function declaredMark(style: unknown, guild: string | null | undefined): DeclaredMark | null {
+  return style === 'count' || style === 'brawl' ? { style, guild: guild ?? '' } : null
+}
+
 /** The marks that speak for a reading: one style when they agree, 'conflict' when not, null when none. */
 export function markOf(marks: DeclaredMark[]): Lens | 'conflict' | null {
   const styles = new Set(marks.map((m) => m.style))

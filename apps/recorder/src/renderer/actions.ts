@@ -211,9 +211,8 @@ export const ACTIONS: Record<string, Handler> = {
     const f = k.ui.fights
     const fight = f.fights?.find((x) => x.id === el.dataset.id)
     if (!fight) return
-    const me = fight.recorder ?? ''
-    // the recorder as the caller when they were on our side
-    f.draft = { caller: fight.players.some((x) => x.name === me && x.ours) ? me : '', dropSlot: 'E' }
+    // nothing picked: the sender says how the call went (Send stays off until then), no caller or skill preset
+    f.draft = { call: null, caller: '', dropSlot: null }
     f.open = fight.id
     k.render()
   },
@@ -224,15 +223,17 @@ export const ACTIONS: Record<string, Handler> = {
   'fight-send': (_el, _s, k) => {
     const f = k.ui.fights
     const id = f.open
-    if (!id || f.sending) return
+    const call = f.draft.call
+    if (!id || f.sending || !call) return
     f.sending = true
     k.render()
     void k
       .run(async () => {
         const { session } = await k.api.sendPastFight({
           fightId: id,
-          callers: f.draft.caller ? [f.draft.caller] : [],
-          dropSlot: f.draft.dropSlot,
+          call,
+          callers: call === 'count' && f.draft.caller ? [f.draft.caller] : [],
+          dropSlot: call === 'count' ? f.draft.dropSlot : null,
         })
         const fight = f.fights?.find((x) => x.id === id)
         if (fight) Object.assign(fight, { state: 'queued', session })

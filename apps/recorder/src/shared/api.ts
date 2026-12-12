@@ -108,12 +108,31 @@ export interface PastFight {
   session: string | null
 }
 
+/** How the sender says the call went ("Como foi o call?"): required to send. */
+export type SendCall = 'brawl' | 'count' | 'unknown'
+
 /** Sending a recorded fight: the server opens a session for its window, after the fact. */
 export interface SendPastFightRequest {
   fightId: string
-  /** Who called the drops (characters seen in the fight); empty = nobody marked. */
+  /** 'brawl': no count; 'count': `callers` counted; 'unknown': the sender does not know. */
+  call: SendCall
+  /** Who counted the drops (characters seen in the fight): only with 'count'. */
   callers: string[]
   dropSlot: SlotName | null
+}
+
+/** A request from the window, checked in main (the window is never trusted). */
+export function validSendRequest(r: unknown): r is SendPastFightRequest {
+  const x = r as Partial<SendPastFightRequest> | null
+  return (
+    typeof x?.fightId === 'string' &&
+    (x.call === 'brawl' || x.call === 'count' || x.call === 'unknown') &&
+    Array.isArray(x.callers) &&
+    x.callers.length <= 4 &&
+    x.callers.every((c) => typeof c === 'string' && c.length > 0 && c.length <= 64) &&
+    (x.call === 'count' ? x.callers.length > 0 : x.callers.length === 0) &&
+    (x.dropSlot === null || (typeof x.dropSlot === 'string' && ['Q', 'W', 'E', 'armor', 'head', 'shoes'].includes(x.dropSlot)))
+  )
 }
 
 export interface RecorderApi {

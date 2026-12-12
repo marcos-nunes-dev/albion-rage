@@ -15,7 +15,9 @@ import {
   type BattleReport,
   type CallerSetup,
   type Comp,
+  type DeclaredMark,
   type DefenseCallerSetup,
+  declaredMark,
   NO_GUILD,
   type PlayerReport,
   sideNameOf,
@@ -37,6 +39,8 @@ interface LinkedSession {
   compConfig: unknown
   callers: CallerSetup[]
   defenseCallers: DefenseCallerSetup[]
+  /** What the sender marked when sending (a style clue for their side). */
+  declared: DeclaredMark | null
   openedAt: string
   callerSeenAt: string | null
   recordings: number
@@ -219,7 +223,7 @@ export async function buildBattleReport(
     const { data: links, error } = await db
       .from('battle_sessions')
       .select(
-        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, opened_at, caller_seen_at, protected, deleted_at, reports(recordings))',
+        'battle_index, sessions!inner(id, comp, comp_config, callers, defense_callers, declared_style, scope_name, opened_at, caller_seen_at, protected, deleted_at, reports(recordings))',
       )
       .eq('battle_id', battleId)
     if (error) throw new Error(error.message)
@@ -232,6 +236,8 @@ export async function buildBattleReport(
         comp_config: unknown
         callers: CallerSetup[] | null
         defense_callers: DefenseCallerSetup[] | null
+        declared_style: string | null
+        scope_name: string | null
         opened_at: string
         caller_seen_at: string | null
         protected: boolean
@@ -247,6 +253,7 @@ export async function buildBattleReport(
           compConfig: s.comp_config,
           callers: s.callers ?? [],
           defenseCallers: s.defense_callers ?? [],
+          declared: declaredMark(s.declared_style, s.scope_name),
           openedAt: s.opened_at,
           callerSeenAt: s.caller_seen_at,
           recordings: s.reports?.recordings ?? 0,
@@ -404,6 +411,8 @@ export async function buildBattleReport(
         callers: byName(group.items.map((s) => s.callers)),
         defenseCallers: byName(group.items.map((s) => s.defenseCallers)),
         enemyCallers: byName(others.map((s) => s.callers)),
+        // what this side's senders marked: never the other sides' (a sender only speaks for their own side)
+        declared: group.items.flatMap((s) => (s.declared ? [s.declared] : [])),
         // each recorder is its character under the account that uploaded it (merge.ts)
         accountOf,
       })

@@ -9,7 +9,7 @@ import { setLang, t } from '../shared/i18n'
 import { ACTIONS, type ActionKit, loadUsage, scanFights } from './actions'
 import { alarm } from './lib/alarm'
 import { errorText } from './lib/html'
-import { type Ctx, initialUi } from './state'
+import { type Ctx, callOf, initialUi } from './state'
 import { homePage } from './views/home'
 import { shell } from './views/shell'
 
@@ -127,7 +127,11 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
 
   root.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement
-    if (el.name === 'fight-caller') ui.fights.draft.caller = el.value
+    if (el.name === 'fight-call') {
+      Object.assign(ui.fights.draft, callOf(el.value))
+      // the skill only matters with a caller: shown (and sent) then
+      render()
+    }
     if (el.name === 'fight-slot') ui.fights.draft.dropSlot = (el.value || null) as SlotName | null
     // not through run(): a local setting must not be dropped while a server call runs
     if (el.name === 'open-at-login')

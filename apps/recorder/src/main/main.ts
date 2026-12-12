@@ -9,7 +9,7 @@ import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { langOfLocale } from '@ang/i18n/recorder'
 import { fetchVersion } from '@ang/server'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, safeStorage, shell, Tray } from 'electron'
-import type { SendPastFightRequest } from '../shared/api'
+import { validSendRequest } from '../shared/api'
 import { setLang, sizeText, t } from '../shared/i18n'
 import { helperCommand, npcapInstalled } from './capture'
 import { installNpcap, probe } from './checkup'
@@ -355,7 +355,10 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('getState', () => controller.state())
   ipcMain.handle('pastFights', () => controller.pastFights())
-  ipcMain.handle('sendPastFight', (_e, request: SendPastFightRequest) => controller.sendPastFight(request))
+  ipcMain.handle('sendPastFight', (_e, request: unknown) => {
+    if (!validSendRequest(request)) throw new Error('Escolha como foi o call antes de enviar.')
+    return controller.sendPastFight(request)
+  })
   ipcMain.handle('openFolder', () => shell.openPath(controller.folder))
   // only a session id (a uuid) from the window: never a URL of its own
   ipcMain.handle('openReport', (_e, id: unknown) => {

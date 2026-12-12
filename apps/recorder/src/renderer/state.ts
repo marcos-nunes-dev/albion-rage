@@ -1,14 +1,17 @@
 // What the window keeps besides the main process' AppState: the fights list, the open screens, feedback.
 
 import type { SlotName } from '@ang/analysis'
-import type { AppState, PastFight, StorageUsage } from '../shared/api'
+import type { AppState, PastFight, SendCall, StorageUsage } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
 import { t } from '../shared/i18n'
 
-/** Sending a recorded fight: who called (a hint for the analysis, never shown) and the call's skill. */
+/** Sending a recorded fight: how the call went (a clue for the analysis, never shown) and the call's skill. */
 export interface SendDraft {
-  /** Who called the drops; '' = nobody marked. */
+  /** Nothing picked yet (Send stays off), brawl, unknown, or who counted (caller). */
+  call: SendCall | null
+  /** Who counted the drops, with call 'count'. */
   caller: string
+  /** The caller's call skill; none by default (the call by voice): their E is no call on its own. */
   dropSlot: SlotName | null
 }
 
@@ -56,7 +59,7 @@ export const initialUi = (): Ui => ({
     loading: false,
     fights: null,
     open: null,
-    draft: { caller: '', dropSlot: 'E' },
+    draft: { call: null, caller: '', dropSlot: null },
     sending: false,
     scannedAt: null,
     combatSeen: null,
@@ -73,7 +76,7 @@ export interface Ctx {
 }
 
 export const SLOT_OPTIONS: [SlotName | '', string][] = [
-  ['', 'Nenhuma'],
+  ['', 'Só voz'],
   ['Q', 'Q'],
   ['W', 'W'],
   ['E', 'E'],
@@ -81,6 +84,18 @@ export const SLOT_OPTIONS: [SlotName | '', string][] = [
   ['head', 'Capacete'],
   ['shoes', 'Botas'],
 ]
+
+/** The "Como foi o call?" select's value for a draft ('' nothing picked yet). */
+export function callValue(d: SendDraft): string {
+  return d.call === 'count' ? `p:${d.caller}` : d.call ? `call:${d.call}` : ''
+}
+
+/** A draft from the select's value. */
+export function callOf(value: string): Pick<SendDraft, 'call' | 'caller'> {
+  if (value.startsWith('p:')) return { call: 'count', caller: value.slice(2) }
+  if (value === 'call:brawl' || value === 'call:unknown') return { call: value.slice(5) as SendCall, caller: '' }
+  return { call: null, caller: '' }
+}
 
 export function slotOptions(selected: SlotName | null): string {
   return SLOT_OPTIONS.map(([v, l]) => `<option value="${v}" ${v === (selected ?? '') ? 'selected' : ''}>${t(l)}</option>`).join('')
