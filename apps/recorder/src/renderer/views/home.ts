@@ -221,7 +221,7 @@ function fightRow(c: Ctx, f: PastFight): string {
       <form class="send-panel" autocomplete="off">
         <div class="send-intro">
           <b>${icon('upload', 16)}${t('Enviar esta luta')}</b>
-          <p>${t('Sobe só esta luta. Como foi o call só ajuda a ler a luta: nunca aparece no relatório.')}</p>
+          <p>${t('Sobe só esta luta. Como foi o call só ajuda a ler a luta: o relatório nunca diz quem marcou.')}</p>
         </div>
         <div class="send-fields">
         <label class="field field-call"><span>${t('Como foi o call?')}</span><select name="fight-call">

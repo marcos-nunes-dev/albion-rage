@@ -268,6 +268,40 @@ describe('fight styles', () => {
     expect(s.reasons.join(' ')).toMatch(/BOMB: com contagem · FRONT: sem contagem|FRONT: sem contagem · BOMB: com contagem/)
   })
 
+  it("the sender's mark: settles a fight too small to read, never another guild's", () => {
+    // two of ours: too little to tell; without a mark a count (the old fallback), with "brawl" a brawl, said neutrally
+    const two: [number, string][] = [
+      [1, 'OURS'],
+      [2, 'OURS'],
+    ]
+    const small = world(brawlEvents(two, 10_000, 90_000, 2000))
+    expect(fightStyles(small, gd, []).detected).toBe('count')
+    const marked = fightStyles(small, gd, [], undefined, [{ style: 'brawl', guild: 'OURS' }])
+    expect(marked).toMatchObject({ detected: 'brawl', weak: true })
+    expect(marked.reasons).toContain('estilo informado no envio')
+    // a guild that is not on our side marks nothing for us
+    expect(fightStyles(small, gd, [], undefined, [{ style: 'brawl', guild: 'THEIRS' }]).detected).toBe('count')
+    // two senders of our side marking opposite ways cancel out
+    expect(
+      fightStyles(small, gd, [], undefined, [
+        { style: 'brawl', guild: 'OURS' },
+        { style: 'count', guild: null },
+      ]).evidence?.marks,
+    ).toBe('conflict')
+  })
+
+  it('the published sum leaves the calls out (where a signal came from is never shown)', () => {
+    const ours: [number, string][] = [1, 2, 3, 4].map((id) => [id, 'OURS'])
+    const w = world(brawlEvents(ours, 10_000, 90_000, 2000))
+    const names = ours.map(([id]) => `A${id}`)
+    const called = drop(w, 20_000, 21_500, names)
+    called.phase.call = { t: w.battle.start + 19_000, by: 'A1', source: 'key', kind: 'attack', confirms: true }
+    const e = fightStyles(w, gd, [called]).evidence
+    expect(e?.keyCalls).toBe(0)
+    // the same sum without the call's +0.5 (the published clues are rounded: close, not exact)
+    expect(Math.abs((e?.odds ?? 0) - styleOdds({ ...(e as NonNullable<typeof e>), keyCalls: 0 }))).toBeLessThan(0.2)
+  })
+
   it('a healer is read as a healer whatever the fight', () => {
     const events = [
       ...brawlEvents(

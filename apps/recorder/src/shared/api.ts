@@ -1,7 +1,7 @@
 // Contract between the app's main process and its window (exposed as `window.recorder` by preload).
 // The app records all the time; the player picks a recorded fight and sends it (no live sessions).
 
-import type { SlotName } from '@ang/analysis'
+import type { Lens, SlotName } from '@ang/analysis'
 import type { UpdateState } from '@ang/server'
 import type { LocalStatus } from '@ang/session'
 import type { CheckupProbe } from './checkup'
@@ -109,7 +109,10 @@ export interface PastFight {
 }
 
 /** How the sender says the call went ("Como foi o call?"): required to send. */
-export type SendCall = 'brawl' | 'count' | 'unknown'
+export type SendCall = Lens | 'unknown'
+
+/** The skills a caller can call with (the picker's list, checked in main too). */
+export const CALL_SLOTS: SlotName[] = ['Q', 'W', 'E', 'armor', 'head', 'shoes']
 
 /** Sending a recorded fight: the server opens a session for its window, after the fact. */
 export interface SendPastFightRequest {
@@ -131,7 +134,7 @@ export function validSendRequest(r: unknown): r is SendPastFightRequest {
     x.callers.length <= 4 &&
     x.callers.every((c) => typeof c === 'string' && c.length > 0 && c.length <= 64) &&
     (x.call === 'count' ? x.callers.length > 0 : x.callers.length === 0) &&
-    (x.dropSlot === null || (typeof x.dropSlot === 'string' && ['Q', 'W', 'E', 'armor', 'head', 'shoes'].includes(x.dropSlot)))
+    (x.dropSlot === null || (x.call === 'count' && CALL_SLOTS.includes(x.dropSlot as SlotName)))
   )
 }
 

@@ -144,7 +144,7 @@ describe('several fights read as one', () => {
     }
     const name = Object.entries(one.style?.players ?? {}).find(([, p]) => p.style === 'count' || p.style === 'brawl')?.[0] as string
     const read = (...parts: BattleReport[]) =>
-      (combineFights(parts.map((r, i) => ({ id: String(i), report: r })))?.battles[0] as BattleSummary).style
+      (combineFights(parts.map((r, i) => ({ id: String(i), report: r })))?.battles[0] as BattleSummary | undefined)?.style
     // a weak fight falls back to a count: with a brawl read, the night is a brawl, not mixed
     expect(read(styled('brawl', false), styled('count', true))?.detected).toBe('brawl')
     // two brawls then a count: the player played brawl most, not the last fight's count

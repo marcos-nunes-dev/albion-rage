@@ -78,7 +78,8 @@ const STEPS: Step[] = [
         <p>
           Cada luta de verdade (4 ou mais jogadores de cada lado e 2 ou mais mortes) aparece sozinha em <b>Lutas gravadas</b> quando acaba.
           Em <b>Mortes</b>, todas as mortes que este PC viu, dos dois lados. O placar sai no relatório. Clique em <b>Enviar</b>, diga como
-          foi o call (sem contagem, quem contava, ou não sei: só ajuda a ler a luta, nunca aparece no relatório) e <b>Enviar luta</b>.
+          foi o call (sem contagem, quem contava, ou não sei: só ajuda a ler a luta, o relatório nunca diz quem marcou) e <b>Enviar luta</b>
+          .
         </p>
         <p>
           Só essa luta sobe. Em <b>Situação</b>: <b>Enviando…</b>, depois <b>Enviada</b>, e <b>Ver relatório</b> abre a luta no site. O app
@@ -219,7 +220,7 @@ const STEPS_EN: Step[] = [
         <p>
           Every real fight (4 or more players on each side and 2 or more deaths) shows up by itself in <b>Recorded fights</b> when it ends.
           <b>Deaths</b> is every death this PC saw, both sides. The score is in the report. Click <b>Send</b>, say how the call went (no
-          count, who counted, or don't know: it only helps read the fight, never shown in the report) and <b>Send fight</b>.
+          count, who counted, or don't know: it only helps read the fight, the report never says who marked it) and <b>Send fight</b>.
         </p>
         <p>
           Only that fight goes up. Under <b>Status</b>: <b>Sending…</b>, then <b>Sent</b>, and <b>View report</b> opens the fight on the

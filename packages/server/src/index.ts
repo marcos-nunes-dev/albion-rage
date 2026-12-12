@@ -2,7 +2,7 @@
 // write is decided by the server's policies (supabase/migrations), never here.
 // Each fight a player sends from the app goes up in a session opened for its window; results are public.
 
-import type { SlotName } from '@ang/analysis'
+import type { Lens, SlotName } from '@ang/analysis'
 import { type AttackCaller, slug } from '@ang/session'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -20,6 +20,9 @@ function fail(error: { message: string; code?: string } | null, fallback = 'unkn
   if (error?.code === '28000') throw new ServerError('Entre com o Discord primeiro.', 'not_signed_in')
   if (error?.code === '42501' || /row-level security|not allowed|só o caller/i.test(message)) throw new ServerError(message, 'forbidden')
   if (/fetch failed|network|ECONNREFUSED/i.test(message)) throw new ServerError('Sem conexão com o servidor.', 'network')
+  // a server without the function this app calls (an app newer than the server, or a rollback)
+  if (error?.code === 'PGRST202' || error?.code === '42883')
+    throw new ServerError('O servidor ainda não aceita este envio: tente de novo mais tarde.', 'unknown')
   throw new ServerError(message, 'unknown')
 }
 
@@ -74,7 +77,7 @@ export interface SendPastFightInput {
   /** Who called the drops (a hint for the analysis); empty when nobody was picked. */
   callers: AttackCaller[]
   /** The sender's mark: 'brawl' (no count), 'count' (a caller picked on purpose) or null ("Não sei"). */
-  declaredStyle: 'count' | 'brawl' | null
+  declaredStyle: Lens | null
 }
 
 /**

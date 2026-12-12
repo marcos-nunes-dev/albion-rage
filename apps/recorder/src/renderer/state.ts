@@ -1,7 +1,7 @@
 // What the window keeps besides the main process' AppState: the fights list, the open screens, feedback.
 
 import type { SlotName } from '@ang/analysis'
-import type { AppState, PastFight, SendCall, StorageUsage } from '../shared/api'
+import { type AppState, CALL_SLOTS, type PastFight, type SendCall, type StorageUsage } from '../shared/api'
 import type { CheckupProbe } from '../shared/checkup'
 import { t } from '../shared/i18n'
 
@@ -75,14 +75,11 @@ export interface Ctx {
   ui: Ui
 }
 
+/** The call skill picker: none (voice only), then CALL_SLOTS by their names. */
+const SLOT_NAMES: Partial<Record<SlotName, string>> = { armor: 'Armadura', head: 'Capacete', shoes: 'Botas' }
 export const SLOT_OPTIONS: [SlotName | '', string][] = [
   ['', 'Só voz'],
-  ['Q', 'Q'],
-  ['W', 'W'],
-  ['E', 'E'],
-  ['armor', 'Armadura'],
-  ['head', 'Capacete'],
-  ['shoes', 'Botas'],
+  ...CALL_SLOTS.map((s): [SlotName, string] => [s, SLOT_NAMES[s] ?? s]),
 ]
 
 /** The "Como foi o call?" select's value for a draft ('' nothing picked yet). */

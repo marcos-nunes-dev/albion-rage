@@ -949,10 +949,11 @@ export function fightStyles(
     players,
     guilds: Object.fromEntries(guildStyle),
     ...(bigDetected ? { groups: Object.fromEntries([...weaponStyle].map(([w, st]) => [groupName(w), st])) } : {}),
-    // the calls' count stays out of the published report: where a signal came from is never shown (roles are hints)
+    // the calls stay out of the published report, in the sum too: where a signal came from is never shown (roles are hints)
     evidence: {
       ...evidence,
       keyCalls: 0,
+      odds: Math.round(styleOdds({ ...evidence, keyCalls: 0 }, big) * 100) / 100,
       rhythm: evidence.rhythm == null ? null : Math.round(evidence.rhythm * 10) / 10,
       dropShare: Math.round(evidence.dropShare * 100) / 100,
       timeShare: Math.round(evidence.timeShare * 100) / 100,

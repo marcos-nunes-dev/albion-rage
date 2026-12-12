@@ -315,6 +315,7 @@ export const RECORDER: Record<string, string> = {
   'Entre com o Discord primeiro.': 'Sign in with Discord first.',
   'sessão não criada': 'session not created',
   'Escolha como foi o call antes de enviar.': 'Choose how the call went before sending.',
+  'O servidor ainda não aceita este envio: tente de novo mais tarde.': 'The server does not take this upload yet: try again later.',
   // --- the one screen (no live sessions, 2026-12-04) ---
   'A gravação em andamento fica. As lutas que você não enviou também somem.':
     'The recording in progress stays. The fights you did not send are gone too.',
@@ -341,8 +342,8 @@ export const RECORDER: Record<string, string> = {
   'Ver relatório': 'View report',
   'Enviar de novo': 'Send again',
   'Enviar esta luta': 'Send this fight',
-  'Sobe só esta luta. Como foi o call só ajuda a ler a luta: nunca aparece no relatório.':
-    'Only this fight goes up. How the call went only helps read the fight: it never shows in the report.',
+  'Sobe só esta luta. Como foi o call só ajuda a ler a luta: o relatório nunca diz quem marcou.':
+    'Only this fight goes up. How the call went only helps read the fight: the report never says who marked it.',
   Configurações: 'Settings',
   'Com menos de 7 dias, uma luta pode sumir antes de você enviar (o servidor aceita até 7 dias).':
     'With less than 7 days, a fight may be gone before you send it (the server takes fights up to 7 days old).',

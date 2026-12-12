@@ -71,7 +71,8 @@ small and comes from two guilds: the daily audit compares the rhythm with what s
 
 A **drop together** (the bursts judged as drops, below) is still read burst by burst: several burst players
 (40% of the dealers that are no tank, at least 3, at most 4) firing the skill **within 2 s of each other**, with
-the areas concentrated (80% within 12 m) or twice the required players in the burst, or confirmed by a call (the
+the areas concentrated (80% within 12 m) or a crowd in the burst (twice 40% of all our damage players, tanks
+included, at most 8), or confirmed by a call (the
 dedicated key, or a call skill that is not the caller's E: their E is their own damage or engage skill, cast
 whenever it is back in a brawl). Reading the style and judging a drop are separate: the style picks the lens,
 the drop together decides who is judged.
