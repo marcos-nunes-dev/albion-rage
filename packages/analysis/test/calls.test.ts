@@ -1,6 +1,6 @@
 import type { GameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type Battle, findCalls, matchCalls, type World } from '../src'
+import { type Battle, callConfirmsDrop, findCalls, matchCalls, type World } from '../src'
 
 const battle = (own: Record<string, unknown>[]) =>
   ({ recorders: [{ name: 'Caller' }, { name: 'Outro' }], own: new Map([[0, own]]) }) as unknown as Battle
@@ -14,8 +14,8 @@ describe('findCalls', () => {
       { type: 'signal', t: 20_000, key: 'F9' }, // key only (e.g. silenced)
     ]
     expect(findCalls(battle(own), [{ name: 'Caller', dropSlot: 'W' }])).toEqual([
-      { t: 1000, by: 'Caller', source: 'slot', kind: 'attack' },
-      { t: 20_000, by: 'Caller', source: 'key', kind: 'attack' },
+      { t: 1000, by: 'Caller', source: 'slot', kind: 'attack', confirms: true },
+      { t: 20_000, by: 'Caller', source: 'key', kind: 'attack', confirms: true },
     ])
   })
 
@@ -26,8 +26,8 @@ describe('findCalls', () => {
       { type: 'signal', t: 9000, key: 'F9' }, // attack key, but this player is not an attack caller
     ]
     expect(findCalls(battle(own), [], [{ name: 'Caller', slot: 'armor', key: 'F2' }])).toEqual([
-      { t: 1000, by: 'Caller', source: 'slot', kind: 'defense' },
-      { t: 5000, by: 'Caller', source: 'key', kind: 'defense' },
+      { t: 1000, by: 'Caller', source: 'slot', kind: 'defense', confirms: true },
+      { t: 5000, by: 'Caller', source: 'key', kind: 'defense', confirms: true },
     ])
   })
 
@@ -52,20 +52,34 @@ describe('findCalls', () => {
     const gd = { spell: (i: number) => spell(i, i === 77 ? 'HAMMER_E' : 'HAMMER_Q'), weaponESpells: () => [] } as unknown as GameData
     const calls = findCalls(battle([]), [{ name: 'Martelo', dropSlot: 'E' }], [], [], { world, gd })
     expect(calls).toEqual([
-      { t: 1000, by: 'Martelo', source: 'seen', kind: 'attack' },
-      { t: 9000, by: 'Martelo', source: 'seen', kind: 'attack' },
+      { t: 1000, by: 'Martelo', source: 'seen', kind: 'attack', confirms: false },
+      { t: 9000, by: 'Martelo', source: 'seen', kind: 'attack', confirms: false },
     ])
     // the same player recording with the app: only their own key presses count
     expect(findCalls(battle([]), [{ name: 'Caller', dropSlot: 'E' }], [], [], { world, gd })).toEqual([])
+  })
+
+  it("the caller's E marks when they went in, not a count: it never confirms a drop on its own", () => {
+    // 2026-12-12: the app preset the sender as caller on E; every E of theirs with 3 of ours around was a synced drop
+    const own = [
+      { type: 'selfCast', t: 1000, slot: 2 },
+      { type: 'signal', t: 9000, key: 'F9' },
+    ]
+    const calls = findCalls(battle(own), [{ name: 'Caller', dropSlot: 'E' }])
+    expect(calls.map((c) => [c.source, callConfirmsDrop(c)])).toEqual([
+      ['slot', false],
+      ['key', true],
+    ])
+    expect(callConfirmsDrop(null)).toBe(false)
   })
 })
 
 describe('matchCalls', () => {
   it('gives each burst at most one call and leaves feints unmatched', () => {
     const calls = [
-      { t: 8_500, by: 'C', source: 'key' as const, kind: 'attack' as const },
-      { t: 9_200, by: 'C', source: 'key' as const, kind: 'attack' as const },
-      { t: 30_000, by: 'C', source: 'slot' as const, kind: 'attack' as const },
+      { t: 8_500, by: 'C', source: 'key' as const, kind: 'attack' as const, confirms: true },
+      { t: 9_200, by: 'C', source: 'key' as const, kind: 'attack' as const, confirms: true },
+      { t: 30_000, by: 'C', source: 'slot' as const, kind: 'attack' as const, confirms: true },
     ]
     const { byStart, unmatched } = matchCalls(calls, [10_000])
     expect(byStart.get(10_000)?.t).toBe(9_200) // closest to ~1 s before the burst

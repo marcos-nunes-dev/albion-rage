@@ -55,7 +55,8 @@ of 4 players by chance, so counting drops is not enough. What separates the styl
 - **drop together**: a burst of ours where several burst players fired the skill (40% of the fight's damage
   players, at least 3 and at most 4 required) **within 2 s of each other**, with the areas concentrated (80%
   of them within 12 m) or twice the required players in the burst, or confirmed by the call of whoever called
-  it (the call skill, marked when sending the fight). The time is what tells a brawl team diving one spot (the
+  it (the dedicated call key, or a call skill that is not their E, marked when sending the fight: the caller's E
+  is their own damage or engage skill, cast whenever it is back in a brawl, so it never confirms a drop alone). The time is what tells a brawl team diving one spot (the
   same 12 m, but each E as they arrive, over 6-13 s) from a count (the core lands in a second or two; a perma
   comp's tanks open a little ahead and its follow-ups come after, so the 2 s only applies to the required few).
   The required few are damage players, not tanks (40% of the dealers that are no tank): a brawl comp's tanks
@@ -132,7 +133,7 @@ burst); drops together take up 18% of the fight time and hold 25% of our damage"
 The same reading that sets the style (`styles.ts readDrops`) decides which of our bursts are judged
 (`evaluate.ts judgeDrops`, since 2026-12-10.100):
 
-- **judged**: a burst confirmed by a call of ours, or a synced drop (the rules above) of our call's group: 2+ of
+- **judged**: a burst confirmed by a call of ours (key, or a call skill other than the E), or a synced drop (the rules above) of our call's group: 2+ of
   the group among who dropped together, or a CC of the group in it. The drop records who dropped together
   (the page's "Grupo junto" reads it);
 - **another group's drop**: a synced drop where our call's group was not (another guild, another caller):

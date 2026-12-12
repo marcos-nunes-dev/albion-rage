@@ -6,6 +6,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { fightWindows } from './breakdown'
+import { callConfirmsDrop } from './calls'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
@@ -364,7 +365,7 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
           ourUses.filter((u) => roleOf(u.player) !== 'Tanque / engage'),
           SYNC_WINDOW_MS,
         ) >= coreNeed
-      if ((timed && (tight || crowd)) || (ev.phase.call && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
+      if ((timed && (tight || crowd)) || (callConfirmsDrop(ev.phase.call) && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
       continue
     }
     // A big fight: the whole zerg never lands in one spot, and with dozens firing all the time a crowd in one
@@ -374,7 +375,8 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     for (const c of bigCasts)
       if (c.t >= span.from && c.t <= burst.end + DROP_BEFORE_MS && onCount(c.name) && !firsts.has(c.name)) firsts.set(c.name, c)
     const group = syncedSubgroup([...firsts.values()])
-    if (group.size >= SUBGROUP_MIN || (ev.phase.call && group.size >= MIN_SYNCED)) synced.push({ ev, ...span, users: group })
+    if (group.size >= SUBGROUP_MIN || (callConfirmsDrop(ev.phase.call) && group.size >= MIN_SYNCED))
+      synced.push({ ev, ...span, users: group })
   }
   const total = dealers.reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
   return {

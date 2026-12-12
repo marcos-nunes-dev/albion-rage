@@ -474,12 +474,22 @@ describe('when the drop starts', () => {
 
 describe('only drops are judged (judgeDrops)', () => {
   // 2026-12-10: 3 E over 7 s with no anchor, or CCs spread over 10 s, judged as drops: 8-11 "Não usou" each
-  const evaluate = (call: boolean, actions = opening()) => {
+  const evaluate = (call: boolean | 'E', actions = opening()) => {
     const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions } as unknown as Burst
     const engagement = {
       start: DROP,
       end: DROP + 6000,
-      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call, wave: 1 }],
+      phases: [
+        {
+          kind: 'attack',
+          start: DROP,
+          end: DROP + 6000,
+          ours: burst,
+          theirs: null,
+          call: call ? { t: DROP - 1000, by: 'Tank1', source: 'slot', kind: 'attack', confirms: call !== 'E' } : null,
+          wave: 1,
+        },
+      ],
     } as unknown as Engagement
     const idle = player('Player19', true, 'burst', [-1, -1, 3], 'B')
     return evaluateEngagement(engagement, world([tank, pierce, idle]), gd, comp)
@@ -501,6 +511,10 @@ describe('only drops are judged (judgeDrops)', () => {
     const called = evaluate(true)
     judgeDrops(called, new Map(), null, false, 'cc')
     expect(called[0]?.attack?.burst).toBeUndefined()
+    // the caller's E is no call on its own: an unsynced burst with it judges nobody (2026-12-12)
+    const onE = evaluate('E')
+    judgeDrops(onE, new Map(), null, false, 'cc')
+    expect(onE[0]?.attack?.burst).toBe(true)
   })
 
   it('a fight too small to read judges no burst on the style alone', () => {

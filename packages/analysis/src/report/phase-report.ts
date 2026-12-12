@@ -3,6 +3,7 @@
 
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
+import { callConfirmsDrop } from '../calls'
 import type { EnemyAttack } from '../enemy-attack'
 import type { PhaseEvaluation } from '../evaluate'
 import { type PlayerRole, UNSEEN_WEAPON, weaponRole } from '../weapon-roles'
@@ -61,7 +62,7 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
   const rel = (t: number | null) => (t == null ? null : Math.round(t - phase.start))
   return {
     kind: phase.kind,
-    confidence: phase.call ? 'confirmed' : 'auto',
+    confidence: callConfirmsDrop(phase.call) ? 'confirmed' : 'auto',
     t: phase.start,
     at: at(phase.start),
     durationMs: Math.round(phase.end - phase.start),

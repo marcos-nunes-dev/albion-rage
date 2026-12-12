@@ -11,6 +11,7 @@
 // types.ts (the statuses and shapes).
 
 import type { GameData } from '@ang/game-data'
+import { callConfirmsDrop } from './calls'
 import type { Comp, DefenseRole } from './comp'
 import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
@@ -190,7 +191,7 @@ export function judgeDrops(
     if (!a || !ev.phase.ours) continue
     const users = synced.get(ev)
     if (users) a.synced = [...users].sort()
-    if (a.otherGroup || ev.phase.call) continue
+    if (a.otherGroup || callConfirmsDrop(ev.phase.call)) continue
     const strip = (flag: 'burst' | 'otherGroup') => {
       ev.attack = { ...a, results: [], ...tally([]), [flag]: true }
     }

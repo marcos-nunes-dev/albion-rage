@@ -44,7 +44,17 @@ export interface Call {
   by: string
   source: CallSource
   kind: CallKind
+  /**
+   * The call alone confirms a drop (callConfirmsDrop): the dedicated key, or a slot that is not the E. The
+   * caller's E is their own damage or engage skill, cast whenever it is back in a brawl: it marks when they
+   * went in, not a count (2026-12-12: the app preset the sender as caller on E, and every E of theirs with
+   * 3 of ours around read as a synced drop).
+   */
+  confirms: boolean
 }
+
+/** A call that confirms a drop on its own, without the drop's own timing test (styles.ts readDrops). */
+export const callConfirmsDrop = (call: Call | null | undefined): boolean => call?.confirms === true
 
 /** A call this close to the previous one (same caller) is the same call (double press, slot + key). */
 const SAME_CALL_MS = 1500
@@ -74,18 +84,19 @@ export function findCalls(
     const last: Record<CallKind, number> = { attack: Number.NEGATIVE_INFINITY, defense: Number.NEGATIVE_INFINITY }
     const own = [...(battle.own.get(i) ?? [])].sort((a, b) => a.t - b.t)
     for (const e of own) {
-      const found: { kind: CallKind; source: CallSource }[] = []
+      const found: { kind: CallKind; source: CallSource; confirms: boolean }[] = []
       if (e.type === 'signal') {
         const kind = e.kind ?? 'attack'
-        if ((kind === 'attack' ? attack : defense).has(r.name)) found.push({ kind, source: 'key' })
-        else if (kind === 'attack' && enemy.has(r.name)) found.push({ kind: 'defense', source: 'key' })
+        if ((kind === 'attack' ? attack : defense).has(r.name)) found.push({ kind, source: 'key', confirms: true })
+        else if (kind === 'attack' && enemy.has(r.name)) found.push({ kind: 'defense', source: 'key', confirms: true })
       } else if (e.type === 'selfCast') {
-        if (enemy.get(r.name) != null && enemy.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot' })
-        if (attack.get(r.name) != null && attack.get(r.name) === e.slot) found.push({ kind: 'attack', source: 'slot' })
-        if (defense.get(r.name) != null && defense.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot' })
+        const confirms = e.slot !== SLOTS.E
+        if (enemy.get(r.name) != null && enemy.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot', confirms })
+        if (attack.get(r.name) != null && attack.get(r.name) === e.slot) found.push({ kind: 'attack', source: 'slot', confirms })
+        if (defense.get(r.name) != null && defense.get(r.name) === e.slot) found.push({ kind: 'defense', source: 'slot', confirms })
       }
       for (const f of found) {
-        if (e.t - last[f.kind] > SAME_CALL_MS) calls.push({ t: e.t, by: r.name, source: f.source, kind: f.kind })
+        if (e.t - last[f.kind] > SAME_CALL_MS) calls.push({ t: e.t, by: r.name, ...f })
         last[f.kind] = e.t
       }
     }
@@ -119,7 +130,7 @@ function seenCalls(
       let last = Number.NEGATIVE_INFINITY
       for (const c of world.spellsByPlayer.get(name) ?? []) {
         if (!c.spellInfo || !isDropSpell(c.spellInfo, drop)) continue
-        if (c.t - last > SAME_CALL_MS) calls.push({ t: c.t, by: name, source: 'seen', kind })
+        if (c.t - last > SAME_CALL_MS) calls.push({ t: c.t, by: name, source: 'seen', kind, confirms: slot !== SLOTS.E })
         last = c.t
       }
     }
