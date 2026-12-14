@@ -73,6 +73,7 @@ const OWN: Record<string, string> = {
   'nenhuma poção': 'no potion',
   // drop and defense issues
   'usou a skill mas não acertou nenhum inimigo': 'used the skill but hit no enemy',
+  'usou a skill e acertou só mob (nenhum inimigo)': 'used the skill and hit only a mob (no enemy)',
   'posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto':
     "position not seen and the engage caught few of the group: can't tell if they were close",
   'foi atingido e não se protegeu': "was hit and didn't protect themselves",
@@ -201,16 +202,18 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `started ${tr(m[1] as string)} and the cast was cut${m[2] ? ` by ${tr(m[2] as string)}` : ''}`,
   ],
   [
-    /^usou (.+) ([\d.]+)s (antes|depois) da primeira skill do drop(, com o drop já acabado|: não acertou nenhum inimigo| \(skill sem dano: só o tempo conta\))?$/,
+    /^usou (.+) ([\d.]+)s (antes|depois) da primeira skill do drop(, com o drop já acabado|: não acertou nenhum inimigo|: acertou só mob| \(skill sem dano: só o tempo conta\))?$/,
     (m, tr) => {
       const tail = m[4] ?? ''
       const end = tail.startsWith(',')
         ? ', with the drop already over'
-        : tail.startsWith(':')
-          ? ': hit no enemy'
-          : tail
-            ? ' (skill with no damage: only the timing counts)'
-            : ''
+        : tail === ': acertou só mob'
+          ? ': hit only a mob'
+          : tail.startsWith(':')
+            ? ': hit no enemy'
+            : tail
+              ? ' (skill with no damage: only the timing counts)'
+              : ''
       return `used ${tr(m[1] as string)} ${m[2]}s ${beforeAfter(m[3] as string)} the drop's first skill${end}`
     },
   ],
@@ -550,6 +553,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   // "Na luta: poção 2× (3:10) · bota 3×." arrives split on " · " (localizeText): each piece on its own
   [/^Na luta: (.+?)(\.?)$/, (m, tr) => `In the fight: ${usedThing(m[1] as string, tr)}${m[2]}`],
+  [
+    /^Devolveu (.+) de dano refletido a quem bateu nele \(fora do dano causado\)\.$/,
+    'Reflected $1 damage back to those who hit them (not counted as damage dealt).',
+  ],
   [/^(poção \d+× \(.+\)|nenhuma poção|bota \d+×|capa \d+ ativaç(?:ão|ões))(\.?)$/, (m, tr) => `${usedThing(m[1] as string, tr)}${m[2]}`],
 ]
 

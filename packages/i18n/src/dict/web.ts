@@ -315,7 +315,8 @@ export const WEB: Record<string, string> = {
   'Não confirmada no killboard oficial': 'Not confirmed on the official killboard',
   'A luta não apareceu no killboard do Albion em um dia: ela saiu da lista de batalhas.':
     "The fight didn't show on Albion's killboard within a day: it was taken off the battle list.",
-  ' Fama oficial {fame} · {kills} abates.': ' Official fame {fame} · {kills} kills.',
+  ' No killboard (conta a hora toda no mapa, outras lutas também): fama {fame} · {kills} abates.':
+    ' On the killboard (it counts the whole hour on the map, other fights too): fame {fame} · {kills} kills.',
   'Abrindo o relatório': 'Opening the report',
   'Baixando as gravações': 'Downloading the recordings',
   'Juntando os pontos de vista': 'Merging the points of view',

@@ -493,6 +493,41 @@ describe('a far defender who came later in the engage (arrivedLate)', () => {
       /^estava a 40 m do engage \(alcance ~\d+ m\): não tinha como ajudar · chegou e usou DIVINE_JUMP aos \+9\.0s$/,
     )
   })
+
+  // 2026-12-13/14 audits: ~95 defenses cast 6-16 s into the engage read "não usou"
+  it('in reach and used 9 s in: late, never "did not use"', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    // watched the whole time: the skill was ready when the engage opened
+    const near = { ...player('near', true, 6), defenseRoles: [role], seen: Array.from({ length: 200 }, (_, i) => i * 500 - 60_000) } as P
+    const w = world({
+      enemies,
+      allies: [a1, a2, near],
+      casts: [...drop(10_000), ...drop(13_500), [near, 19_000, 6]],
+      deaths: [
+        [a1, 11_000],
+        [a2, 14_000],
+      ],
+    })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 10_000, position: [3, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = ev?.defense?.results.find((x) => x.player.name === 'near')
+    expect(r?.status).toBe('late')
+    expect(r?.issues[0]).toMatch(/^reagiu [\d.,]+ ?s depois do engage/)
+  })
 })
 
 describe('who stopped the engage with CC (engageStoppers)', () => {

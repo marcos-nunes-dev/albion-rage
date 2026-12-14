@@ -344,7 +344,10 @@ export function evaluateAttack(
           lateCast.t > burst.end
             ? ['late', `${when}, com o drop já acabado`]
             : damages(world, lateCast.spellInfo.name)
-              ? ['missed', `${when}: não acertou nenhum inimigo`]
+              ? [
+                  'missed',
+                  `${when}: ${onMobOnly(p, lateCast.spellInfo.name, lateCast.t, world) ? 'acertou só mob' : 'não acertou nenhum inimigo'}`,
+                ]
               : ['ok', `${when} (skill sem dano: só o tempo conta)`]
         results.push({
           ...emptyResult(p, role, status, issue, null),
@@ -457,7 +460,14 @@ export function evaluateAttack(
       targets: action.targets.size,
       damage: 0,
       reflected: 0,
-      issues: action.effectT == null ? ['usou a skill mas não acertou nenhum inimigo'] : [],
+      issues:
+        action.effectT == null
+          ? [
+              onMobOnly(p, action.spell, action.castT, world)
+                ? 'usou a skill e acertou só mob (nenhum inimigo)'
+                : 'usou a skill mas não acertou nenhum inimigo',
+            ]
+          : [],
       aim: action.cast?.target ?? null,
       distanceToReference: null,
       outlier: false,
@@ -690,6 +700,24 @@ const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
  * An Earthrune's W pull is at times the drop's setup (Marcos, 2026-12-10 and 2026-12-14): it is their part of the drop.
  */
 const SHAPESHIFTER_HUMAN_SKILL = 'SHAPE_'
+
+/** A use that hurt a mob within this long and no enemy player: the drop fell on a mob. */
+const MOB_HIT_MS = 3000
+
+/**
+ * The skill hurt a mob (a camp, a boss) and no enemy: said, so the caller reads where the drop fell, not a bad aim
+ * (2026-12-14 audit: a drop on a mob read seven "não acertou nenhum inimigo").
+ */
+function onMobOnly(p: Player, spell: string, t: number, world: World): boolean {
+  return between(world.hits, t, t + MOB_HIT_MS).some(
+    (h) =>
+      h.change < 0 &&
+      h.causerEntity?.kind === 'player' &&
+      h.causerEntity.player.name === p.name &&
+      h.targetEntity?.kind === 'mob' &&
+      inFamily(h.spellInfo.name, spell),
+  )
+}
 
 /** A shapeshifter whose human W (SHAPE_W_AREA_PULL) counts as their use of the drop (ccInDrop). */
 function formWIsDrop(p: Player, gd: GameData): boolean {

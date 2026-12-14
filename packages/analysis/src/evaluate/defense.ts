@@ -120,6 +120,11 @@ export function evaluateDefense(
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
         (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
       )
+      // used later in the same engage (before the next one's): late, never "não usou", when they were in reach
+      // (2026-12-13/14 audits: ~95 verdicts with the skill cast 6-16 s into the engage); a far one came later (far)
+      const lateUse = (world.spellsByPlayer.get(p.name) ?? []).find(
+        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t > anchor + to + 5000 && c.t <= until,
+      )
       // on time when its cast or its effect fell in the window: a skill cast just before it whose effect landed in it
       // (a freeze's ground lands half a second after the cast) reacted on time (2026-12-10: a Time Freeze cast 2,66 s
       // before the engage, its effect 2,14 s before, read "reagiu 2,66 s antes", early)
@@ -164,6 +169,22 @@ export function evaluateDefense(
           continue
         }
         const absent = whyAbsent(p, role, anchor, coverage, world, gd)
+        // used later in the engage with the skill ready when it opened, someone in danger: late (on cooldown then: the
+        // cooldown says it; a weak engage: holding it was right)
+        if (lateUse && absent.status === 'notUsed' && danger) {
+          const offset = lateUse.t - anchor
+          results.push({
+            player: fighter,
+            role,
+            status: 'late',
+            castT: lateUse.t,
+            offsetMs: offset,
+            spell: lateUse.spellInfo?.name ?? null,
+            issues: [reactionIssue(offset, role)],
+            cooldown: null,
+          })
+          continue
+        }
         const { cooldown, issue } = absent
         const status: DefenseStatus = absent.status === 'notUsed' && !danger ? 'calm' : absent.status
         if (status === 'calm') {

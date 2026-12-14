@@ -13,6 +13,8 @@ const BURST_FALL_S = 3
 
 const k = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : Math.round(n).toLocaleString('pt-BR'))
 const rate = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+/** Reflected damage worth a line (below it: a few hits on a Demon Armor). */
+const REFLECT_SAID = 1000
 const SLOT_WORD: Record<string, string> = { R: 'peito', D: 'cabeça', F: 'bota', '1': 'poção' }
 /** A role's players in a sentence ("a média dos curadores"): weapon-roles.ts ROLE_PLURAL. */
 const roleGroup = (role: PlayerRole) =>
@@ -305,6 +307,9 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     cape?.uses.length && `capa ${cape.uses.length} ativaç${cape.uses.length > 1 ? 'ões' : 'ão'}`,
   ].filter(Boolean)
   if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
+  // 2026-12-13/14 audits: a Demon Armor wearer with 0 damage and 3.9k reflected showed it nowhere
+  const reflected = b.totals.reflected ?? 0
+  if (reflected >= REFLECT_SAID) add('info', `Devolveu ${k(reflected)} de dano refletido a quem bateu nele (fora do dano causado).`)
   if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
   // little fighting time (came late, fell early): the numbers have little behind them, and no comparisons
   if (b.activeS < MIN_ACTIVE_S)

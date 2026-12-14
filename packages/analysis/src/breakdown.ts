@@ -142,7 +142,7 @@ interface Context {
  * (the same definitions, per slot) otherwise. Self-healing and casts are the breakdown's own.
  */
 function totalsOf(own: PlayerBreakdown['totals'], m: PlayerMetrics | undefined): PlayerBreakdown['totals'] {
-  const round = { ...own, selfHealing: Math.round(own.selfHealing) }
+  const round = { ...own, selfHealing: Math.round(own.selfHealing), reflected: Math.round(own.reflected ?? 0) }
   if (!m)
     return {
       ...round,
@@ -244,6 +244,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     casts: casts.length,
     potions: 0,
     deaths: dead.length,
+    reflected: 0,
   }
   const autoAttack = { hits: 0, damage: 0, activeHits: 0 }
   const other = { hits: 0, damage: 0, healing: 0 }
@@ -305,6 +306,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     if (causer !== p) continue
     const auto = h.spell <= 0 || h.spellInfo.name === 'AUTO_ATTACK'
     const s = auto ? null : slotOf(h.spellInfo.name)
+    // the damage the enemies took back from hitting them (a Demon Armor): said apart, never their damage dealt
+    if (h.change < 0 && target && target.friendly !== p.friendly && h.origin === 'reflect') totals.reflected += -h.change
     if (h.change < 0 && target && target.friendly !== p.friendly && h.origin !== 'reflect') {
       const times = hitVictims.get(target.name) ?? []
       times.push(h.t)

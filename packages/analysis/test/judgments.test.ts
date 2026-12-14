@@ -1056,6 +1056,24 @@ describe('a drop skill started and cut', () => {
   })
 })
 
+// 2026-12-14 audit: a drop that fell on a mob read seven "não acertou nenhum inimigo"
+describe('a drop on a mob', () => {
+  it('says it hit only a mob', () => {
+    const p = player('Player90', true, 'burst', [-1, -1, 3], 'B')
+    const onMob = {
+      t: DROP + 400,
+      change: -500,
+      spellInfo: gd.spell(3),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'mob', mobType: 1 },
+    }
+    const w = world([tank, p], { hits: [onMob] as never })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0]), action(p, DROP + 200, null, gd.spell(3).name)])
+    expect(statusOf(a, 'Player90')).toBe('missed')
+    expect(a.results.find((r) => r.player.name === 'Player90')?.issues[0]).toBe('usou a skill e acertou só mob (nenhum inimigo)')
+  })
+})
+
 describe('chained CC', () => {
   // 2026-12-10: a CC 3,2 s late ("atrasado"), then a slam at 5,7 s inside it read "encadeou o CC"
   it('only into a CC on time: a CC landing inside a late one is late too', () => {

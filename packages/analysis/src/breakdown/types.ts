@@ -145,6 +145,8 @@ export interface PlayerBreakdown {
     casts: number
     potions: number
     deaths: number
+    /** Damage the enemies took back from hitting them (a Demon Armor's reflect): never in `damage` (older reports: absent). */
+    reflected?: number
   }
   /** Verdicts on this player (drops and defenses) with no data behind them (evaluate NO_DATA). Absent: none, or older reports. */
   noData?: number

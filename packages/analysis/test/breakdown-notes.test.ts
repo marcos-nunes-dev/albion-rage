@@ -134,6 +134,16 @@ describe('a death', () => {
   })
 })
 
+// 2026-12-13/14 audits: a Demon Armor wearer with 0 damage and 3.9k reflected showed it nowhere
+describe('reflected damage', () => {
+  it('is said apart from the damage dealt', () => {
+    const all = { me: bd({ totals: { ...bd().totals, damage: 0, reflected: 3917 } }), other: bd() }
+    finishBreakdowns(all, peers())
+    expect(all.me.notes.some((n) => n.tone === 'info' && n.text.startsWith('Devolveu 3.917 de dano refletido'))).toBe(true)
+    expect(all.other.notes.some((n) => n.text.includes('refletido'))).toBe(false)
+  })
+})
+
 // Marcos, 2026-12-10: seen in 40–70% of the fight, only what is judged inside the time seen stays a fault
 describe('a player seen in part of the fight', () => {
   it('keeps the graded drops and a death with a defensive ready as faults; the rest is said, not held against them', () => {

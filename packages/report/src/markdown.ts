@@ -319,9 +319,13 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
     byName.set(p.name, [...(byName.get(p.name) ?? []), p])
     into.set(s, byName)
   }
+  // the groups that are nobody's error (recarga, morto, posição não vista…): the names alone, their jobs are in the
+  // players' table (a big fight's phases repeated every role label on every line)
+  const neutral = new Set<string>()
   for (const p of players) {
     const raw = label(p)
     add(raw.severity >= ERROR_SEVERITY ? errors : groups, L(raw.label), p)
+    if (raw.severity > 0 && raw.severity < ERROR_SEVERITY) neutral.add(L(raw.label))
   }
   const roles = (rows: T[]) => [...new Set(rows.map((r) => inline(r.roleLabel)).filter(Boolean))].join(' + ')
   const who = (rows: T[], withExtra: boolean) => {
@@ -332,7 +336,7 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
   }
   const ok = [...groups].map(([status, byName]) =>
     detail.okNames
-      ? `  - ${status}: ${[...byName.values()].map((rows) => who(rows, detail.okExtra)).join(', ')}`
+      ? `  - ${status}: ${[...byName.values()].map((rows) => (neutral.has(status) ? inline((rows[0] as T).name) : who(rows, detail.okExtra))).join(', ')}`
       : `${status} ${byName.size}`,
   )
   const errorLines = [...errors].flatMap(([status, byName]) =>
@@ -659,17 +663,21 @@ function renderFight(
         lines.push(
           `- ${L('{tank} abriu com {spell} {s} s antes do grosso do drop: o tempo de cada um conta a partir do grosso.', { tank: inline(a.earlyOpen.name), spell: spell(a.earlyOpen.spell), s: (a.earlyOpen.leadMs / 1000).toLocaleString(LOCALE[lang], { maximumFractionDigits: 1 }) })}`,
         )
-      if (a.enemyDefenses.length && detail.enemyDefenses)
-        lines.push(
-          L('- Defesas deles: {list}', {
-            list: a.enemyDefenses
-              .map(
-                (d) =>
-                  `${inline(d.name)} (${inline(d.guild)}) ${spell(d.spell)} ${L(d.timing === 'burned' ? 'gasta antes' : 'ativa no drop')}`,
-              )
-              .join('; '),
-          }),
-        )
+      if (a.enemyDefenses.length && detail.enemyDefenses) {
+        // by when and by skill, each name once: one line per player and guild was a big fight's largest part of the
+        // document (47k of its phases' 444k)
+        const group = (timing: string) => {
+          const by = new Map<string, string[]>()
+          for (const d of a.enemyDefenses.filter((x) => x.timing === timing)) by.set(d.spell, [...(by.get(d.spell) ?? []), inline(d.name)])
+          return [...by].map(([s, who]) => `${spell(s)} (${[...new Set(who)].join(', ')})`).join(', ')
+        }
+        const burned = group('burned')
+        const up = a.enemyDefenses.some((d) => d.timing !== 'burned')
+          ? [...new Set(a.enemyDefenses.filter((d) => d.timing !== 'burned').map((d) => d.timing))].map(group).join(', ')
+          : ''
+        const parts = [burned ? L('gastas antes: {list}', { list: burned }) : '', up ? L('ativas no drop: {list}', { list: up }) : '']
+        lines.push(L('- Defesas deles · {parts}', { parts: parts.filter(Boolean).join(' · ') }))
+      }
       lines.push(
         ...byStatus(
           judged,

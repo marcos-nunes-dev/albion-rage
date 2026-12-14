@@ -188,7 +188,12 @@ function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
       <span>
         {text}
         {ok && check.fame
-          ? t(' Fama oficial {fame} · {kills} abates.', { fame: fmtNumber(check.fame, lang), kills: fmtNumber(check.kills, lang) })
+          ? // the official battle counts its own way: the whole hour on the map, other fights too, only what it logged
+            // (2026-12-13/14 audits: "398 abates" beside our 132 deaths read as a wrong number)
+            t(' No killboard (conta a hora toda no mapa, outras lutas também): fama {fame} · {kills} abates.', {
+              fame: fmtNumber(check.fame, lang),
+              kills: fmtNumber(check.kills, lang),
+            })
           : ''}
       </span>
     </p>
