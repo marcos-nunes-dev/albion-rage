@@ -11,7 +11,7 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
-import { effectiveHeal, inFamily, LOW_HP, namedAfter } from './util'
+import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
 import { weaponRole } from './weapon-roles'
 import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
 
@@ -328,7 +328,9 @@ export type DropReading = ReturnType<typeof readDrops>
  * a drop (2026-12-14: 340 "E" of a glaive with 38 read its count group as brawl). One rule, small fight and big.
  */
 function isECast(c: Cast, skills: string[]): boolean {
-  return !(c.seq != null && c.seq <= 0) && skills.some((e) => namedAfter(c.spellInfo?.name ?? '', e))
+  const name = c.spellInfo?.name ?? ''
+  // a form's skill by its own name only: its hits arrive as casts named after it (AVALON_EAGLE_AIR_STRIKE_HIT)
+  return !(c.seq != null && c.seq <= 0) && skills.some((e) => (formOwner(e) ? name === e : namedAfter(name, e)))
 }
 
 export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation[], anchorRole: string | null = null) {
@@ -369,6 +371,10 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
       const p = world.players.get(name)
       const index = p?.loadout[SLOTS.E] ?? -1
       list = index > 0 ? [gd.spell(index).name] : gd.weaponESpells(p?.equipment[0]?.base)
+      // a transform's drop is its form's big skill (the eagle's Judgment, cast seconds after the transform): read by it
+      const e = list[0]
+      const form = e && gd.formSeconds?.(e) != null ? (p?.attackRole?.drop.spells ?? []).filter((x) => formOwner(x) === e) : []
+      if (form.length) list = form
       eSkills.set(name, list)
     }
     return list

@@ -113,6 +113,20 @@ describe('the automatic comp (zvz-generica)', () => {
     expect(generic.defense.roles.find((r) => r.match.weapons.includes('MAIN_ROCKMACE_KEEPER'))?.id).toBe('forceofnature')
     expect(ENGAGE_SPELLS).not.toContain('PRIMALSLAM')
   })
+  // Marcos, 2026-12-14: the eagle's dive is the fight's top AoE damage (a 262k Lightcaller judged as a support)
+  it("the Lightcaller is a burst damage dealer, its drop the eagle's Judgment", async () => {
+    const { weaponRole } = await import('../src/weapon-roles')
+    expect(weaponRole('2H_SHAPESHIFTER_AVALON')).toBe('Dano')
+    expect(attackRoleOf('2H_SHAPESHIFTER_AVALON')).toBe('burst')
+    expect(generic.attack.roles.find((r) => r.id === 'burst')?.drop.spells).toContain('AVALON_EAGLE_AIR_STRIKE')
+  })
+  // Marcos, 2026-12-14: the cobra's Serpent's Gaze stuns 3 s in a cone: a CC of the drop, not damage
+  it('the Stillgaze is a CC of the drop', async () => {
+    const { weaponRole } = await import('../src/weapon-roles')
+    expect(attackRoleOf('2H_SHAPESHIFTER_CRYSTAL')).toBe('cc')
+    expect(weaponRole('2H_SHAPESHIFTER_CRYSTAL')).not.toBe('Dano')
+    expect(generic.attack.roles.find((r) => r.id === 'cc')?.drop.spells).toContain('CRYSTAL_COBRA_PETRIFY')
+  })
   it('the Earthrune is a tank (its Golem opens the drop): no support excuse', async () => {
     const { weaponRole } = await import('../src/weapon-roles')
     expect(attackRoleOf('2H_SHAPESHIFTER_KEEPER')).toBe('cc')

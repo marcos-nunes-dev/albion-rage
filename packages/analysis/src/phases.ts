@@ -12,7 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
-import { inFamily } from './util'
+import { formOwner, inFamily } from './util'
 import {
   type Cast,
   CHILD_CAST_MS,
@@ -43,6 +43,12 @@ export interface MajorAction {
   targets: Set<number>
   /** A skill that typically opens a fight (comp.detection.engageSpells): weighs more in a burst. */
   engage: boolean
+  /**
+   * A shapeshifter's form skill (the eagle's Judgment, the imp's Hellfire Barrage) outside the role that opens the
+   * drop: it joins a drop it lands in, it neither opens nor stretches one. Their bombers dive on their own time
+   * too; as drop openers their free dives made the drops start on them (2026-12-14: the Perma read "atrasado").
+   */
+  follows?: boolean
 }
 
 export interface Burst {
@@ -220,6 +226,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     // Enemies have no role: their engage skills count even when their loadout was never seen.
     if (side === 'theirs') drop.prefixes.push(...engageSpells)
     const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => isDropSpell(e.spell, drop))
+    const follows = (spell: string) => side === 'ours' && p.attackRole?.id !== comp.attack.anchorRole && formOwner(spell) != null
     const used = new Set<Effect>()
 
     const casts = world.spellsByPlayer.get(p.name) ?? []
@@ -259,6 +266,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
         cast: c,
         targets: new Set(linked.map((e) => e.target)),
         engage: isEngage(root),
+        ...(follows(root) ? { follows: true } : {}),
       }
       actionOf.set(c, action)
       out.push(action)
@@ -290,6 +298,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
         cast: null,
         targets: new Set(group.map((e) => e.target)),
         engage: isEngage(spell),
+        ...(follows(spell) ? { follows: true } : {}),
       })
       group = []
     }
@@ -352,7 +361,7 @@ const OURS_UNSEEN_EXTRA = 2
 /** Two sides opening this close are a trade. Saved session comps carry the old 1 s default: a floor. */
 const TRADE_MIN_MS = 2500
 
-function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Burst[] {
+export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Burst[] {
   const d = comp.detection
   const window = d.burstWindowSeconds * 1000
   const theirs = actions[0]?.side === 'theirs'
@@ -360,6 +369,7 @@ function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Bu
   // under a follow-up spell), while the deaths of its victims always arrive.
   const groups: MajorAction[][] = []
   for (const a of actions) {
+    if (a.follows) continue
     const last = groups.at(-1)
     // Chained by gaps, but a burst never spans more than twice the window from its first cast:
     // a steady stream of skills over a long brawl must not become one endless "drop".
@@ -367,6 +377,7 @@ function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Bu
       last.push(a)
     else groups.push([a])
   }
+  const taken = new Set<MajorAction>()
   const found = groups
     .filter((g) => {
       const players = new Set(g.map((a) => a.player.name)).size
@@ -407,7 +418,15 @@ function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Bu
       const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
       // Misses inside the burst window belong to it too ("used and missed").
       const misses = actions.filter((a) => a.effectT == null && a.castT >= start - window && a.castT <= end)
-      return { side: g[0]?.side ?? 'ours', start, end, actions: [...new Set([...g, ...misses])].sort((a, b) => a.castT - b.castT) }
+      // a form skill cast in the drop's seconds joins it (judged there: on time, late, early), never shaping it
+      const joined = actions.filter((a) => a.follows && !taken.has(a) && a.castT >= start - window && a.castT <= end + window)
+      for (const a of joined) taken.add(a)
+      return {
+        side: g[0]?.side ?? 'ours',
+        start,
+        end,
+        actions: [...new Set([...g, ...misses, ...joined])].sort((a, b) => a.castT - b.castT),
+      }
     })
   // the drop's stragglers join it, ours as well as theirs
   return mergeFollowUps(found, d.enemyFollowUpSeconds * 1000, 2 * window + d.enemyFollowUpSeconds * 1000)

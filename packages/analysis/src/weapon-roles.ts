@@ -47,6 +47,7 @@ const CURATED: Record<string, WeaponRole> = {
   MAIN_SPEAR_LANCE_AVALON: 'Tanque / engage', // Daybreaker
   '2H_IRONGAUNTLETS_HELL': 'Tanque / engage', // Black Hands
   '2H_SHAPESHIFTER_KEEPER': 'Tanque / engage', // Earthrune (the Golem opens the drop)
+  '2H_SHAPESHIFTER_CRYSTAL': 'Tanque / engage', // Stillgaze: the cobra's gaze stuns 3 s in a cone (Marcos, 2026-12-14)
   // support: shields, cleanses, resets, debuffs on the enemy
   MAIN_ARCANESTAFF: 'Suporte',
   '2H_ARCANESTAFF': 'Suporte', // Great Arcane
@@ -60,9 +61,9 @@ const CURATED: Record<string, WeaponRole> = {
   '2H_ICEGAUNTLETS_HELL': 'Suporte', // Icicle Staff
   '2H_ARCANESTAFF_HELL': 'Suporte', // Occult
   MAIN_CURSEDSTAFF_AVALON: 'Suporte', // Shadowcaller
-  '2H_SHAPESHIFTER_AVALON': 'Suporte', // Lightcaller
   MAIN_CURSEDSTAFF_UNDEAD: 'Suporte', // Lifecurse
   // damage that reads like support but is not
+  '2H_SHAPESHIFTER_AVALON': 'Dano', // Lightcaller: the eagle's dive is an AoE burst (Marcos, 2026-12-14)
   '2H_ARCANE_RINGPAIR_AVALON': 'Dano', // Evensong
   MAIN_CURSEDSTAFF_CRYSTAL: 'Dano', // Rotcaller
 }

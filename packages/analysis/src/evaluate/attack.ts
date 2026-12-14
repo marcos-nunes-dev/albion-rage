@@ -100,7 +100,10 @@ export function evaluateAttack(
   // no anchor of ours (2026-12-10: another guild's CC opened "our" drop and our brawlers read late/not used)
   const judgedNames = new Set(present.map((p) => p.name))
   const ours = present.length ? burst.actions.filter((x) => judgedNames.has(x.player.name)) : burst.actions
-  const anchorCcs = ours
+  // the drop's time is set by those who open and carry it: a form skill that only joined it (MajorAction.follows) is
+  // judged against it, never moves it (2026-12-14: a Lightcaller's free dive in a drop made the Perma "atrasado")
+  const shapers = ours.filter((x) => !x.follows)
+  const anchorCcs = shapers
     .filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null)
     .sort((x, y) => (x.effectT as number) - (y.effectT as number))
   const anchorTimes = anchorCcs.map((x) => x.effectT as number)
@@ -108,11 +111,11 @@ export function evaluateAttack(
   // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
   // drop would make the whole drop "late")
   const firstHit = (xs: MajorAction[]) => Math.min(...xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
-  const byComp = firstHit(ours.filter((x) => x.player.attackRole))
-  const opener = Number.isFinite(byComp) ? byComp : firstHit(ours)
+  const byComp = firstHit(shapers.filter((x) => x.player.attackRole))
+  const opener = Number.isFinite(byComp) ? byComp : firstHit(shapers)
   const firstCc = anchorTimes.length ? (anchorTimes[0] as number) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
   const bulkOf = (first: number | null) =>
-    (comp.attack as KiteAttack).kiteDrop || first == null ? null : dropBulk({ ...burst, actions: ours }, a.anchorRole, first)
+    (comp.attack as KiteAttack).kiteDrop || first == null ? null : dropBulk({ ...burst, actions: shapers }, a.anchorRole, first)
   // the drop's point (where its skills' areas concentrate), each skill's area and the enemies each use hit
   const sequence = dropSequence(burst, world, gd)
   const point = dropPoint(sequence, cut)
@@ -189,7 +192,7 @@ export function evaluateAttack(
   const ahead =
     bulk || a.anchorMode !== 'start' || !anchorTimes.length || firstAnchor == null
       ? null
-      : bulkBeforeCc({ ...burst, actions: ours }, a.anchorRole, firstAnchor, (x) => {
+      : bulkBeforeCc({ ...burst, actions: shapers }, a.anchorRole, firstAnchor, (x) => {
           const at = areaOf(x)
           return at != null && point != null && distance(at, point) <= PACK_METERS
         })
@@ -727,11 +730,12 @@ const REMOTE_HITS = new Set(['dot', 'reflect'])
 
 /**
  * The bulk of a drop as it landed: the most of its skills landing within BULK_WINDOW_MS of each other (a freeze
- * aside: it holds enemies, it is no part of the damage), from its first landing to its last. Null when nothing landed.
+ * aside: it holds enemies, it is no part of the damage; a form skill that only joined it neither), from its first
+ * landing to its last. Null when nothing landed.
  */
 export function bulkSpan(actions: readonly MajorAction[]): { from: number; to: number } | null {
   const ts = actions
-    .filter((x) => x.effectT != null && !FREEZES_ENEMIES.some((f) => inFamily(x.spell, f)))
+    .filter((x) => x.effectT != null && !x.follows && !FREEZES_ENEMIES.some((f) => inFamily(x.spell, f)))
     .map((x) => x.effectT as number)
     .sort((x, y) => x - y)
   let best: { from: number; to: number; n: number } | null = null
