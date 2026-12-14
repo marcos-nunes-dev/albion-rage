@@ -11,9 +11,10 @@
 
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
-import type { Comp, Role } from './comp'
+import { type Comp, type Role, SLOTS } from './comp'
 import { formOwner, inFamily } from './util'
 import {
+  armedAt,
   bomberTransform,
   type Cast,
   CHILD_CAST_MS,
@@ -205,7 +206,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
   }
   for (const h of world.hits) {
     if (h.change >= 0 || h.causerEntity?.kind !== 'player' || !isOpponent(h.causerEntity.player, h.targetEntity)) continue
-    addEffect(h.causerEntity.player, { t: h.t, spell: h.spellInfo, seq: null, target: h.target })
+    addEffect(h.causerEntity.player, { t: h.t, spell: h.spellInfo, seq: null, target: h.target, damage: true })
   }
   for (const c of world.casts) {
     if (c.kind !== 'hit' || c.casterEntity?.kind !== 'player' || !c.spellInfo || !isOpponent(c.casterEntity.player, c.targetEntity))
@@ -223,11 +224,28 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
   for (const p of world.players.values()) {
     // Bursts are built from offensive big skills: the attack role's drop skill, otherwise the E.
     const drop = dropSpells(p, p.attackRole ?? DEFAULT_MAJOR, gd)
+    // a weapon swapped in the fight: each weapon's drop skill counts while it was in hand (2026-12-14 audit: an
+    // Arcane ↔ Glacial player's Avalanche that pushed an enemy read "não acertou nenhum inimigo": the bursts only knew
+    // the last weapon's E)
+    for (const g of p.gearLog) {
+      const view = armedAt(p, g.t, comp, gd)
+      if (view === p) continue
+      const other = dropSpells(view, view.attackRole ?? DEFAULT_MAJOR, gd)
+      for (const i of other.indices) drop.indices.add(i)
+      for (const x of other.prefixes) if (!drop.prefixes.includes(x)) drop.prefixes.push(x)
+      for (const x of other.names) if (!drop.names.includes(x)) drop.names.push(x)
+    }
     const side: Side = p.friendly ? 'ours' : 'theirs'
-    // Enemies have no role: their engage skills count even when their loadout was never seen.
-    if (side === 'theirs') drop.prefixes.push(...engageSpells)
+    // Enemies have no role: their engage skills count even when their loadout was never seen; a bomber's form skills
+    // (their eagle's Judgment) too, following their engage like ours (2026-12-14: never in their engage's sequence)
+    if (side === 'theirs') {
+      drop.prefixes.push(...engageSpells)
+      const e = (p.loadout[SLOTS.E] ?? 0) > 0 ? gd.spell(p.loadout[SLOTS.E] as number).name : null
+      const form = e ? gd.formSpells(e) : []
+      for (const x of form) if (!drop.prefixes.includes(x)) drop.prefixes.push(x)
+    }
     const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => isDropSpell(e.spell, drop))
-    const follows = (spell: string) => side === 'ours' && p.attackRole?.id !== comp.attack.anchorRole && formOwner(spell) != null
+    const follows = (spell: string) => formOwner(spell) != null && (side === 'theirs' || p.attackRole?.id !== comp.attack.anchorRole)
     const transformOnly = bomberTransform(p, drop, gd, comp.attack.anchorRole)
     const used = new Set<Effect>()
 
@@ -253,7 +271,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
       if (parent || recentUse) {
         // the follow-up's hits belong to the use that started it
         if (parentAction && linked.length) {
-          const first = Math.min(...linked.map((e) => e.t))
+          const first = landedAt(linked, parentAction.follows === true) as number
           parentAction.effectT = parentAction.effectT == null ? first : Math.min(parentAction.effectT, first)
           for (const e of linked) parentAction.targets.add(e.target)
         }
@@ -263,7 +281,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
         player: p,
         side,
         castT: c.t,
-        effectT: linked.length ? Math.min(...linked.map((e) => e.t)) : null,
+        effectT: landedAt(linked, follows(root)),
         spell: root,
         cast: c,
         targets: new Set(linked.map((e) => e.target)),
@@ -317,11 +335,23 @@ function isOpponent(p: Player, target: Hit['targetEntity']): boolean {
   return target?.kind === 'player' && target.player.friendly !== p.friendly
 }
 
+/**
+ * When a use landed: its first effect on an enemy. A form skill that follows the drop (the eagle's Judgment, cast in
+ * the air, falling ~1.2 s later) by its first damage when it did any: its CastHit marks the cast, not the landing.
+ */
+function landedAt(linked: Effect[], formSkill: boolean): number | null {
+  if (!linked.length) return null
+  const hurt = formSkill ? linked.filter((e) => e.damage) : []
+  return Math.min(...(hurt.length ? hurt : linked).map((e) => e.t))
+}
+
 interface Effect {
   t: number
   spell: Spell
   seq: number | null
   target: number
+  /** Damage dealt (a health event), not a CastHit: a bomber's dive "hits" the ground as it is cast, hurts later. */
+  damage?: boolean
 }
 
 const DEFAULT_MAJOR: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], any: false } }

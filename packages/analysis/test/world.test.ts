@@ -201,3 +201,46 @@ describe('everyone’s loot', () => {
     expect(w.loots).toEqual([{ t: 500, looter: 'Foe', from: 'Ally', item: 0, quantity: 18_039_645, silver: true, seenBy: [0] }])
   })
 })
+
+// 2026-12-13/14 audits: an Arcane's Mimic of a mace (a Guard Rune for one use) read "não usou Runa Guarda · estava pronta"
+describe('a skill copied by the Mimic', () => {
+  const spells = { 30: ['MIMIC', 15, ''], 31: ['GUARDRUNE', 30, ''] }
+  const g = createGameData({
+    codes: { events: {}, operations: {} },
+    spells,
+    items: {},
+    weaponSpells: {},
+    spellEffects: {},
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  } as never)
+  const runeComp = parseComp({
+    guilds: ['OURS'],
+    attack: { anchorRole: 'x', roles: [] },
+    defense: {
+      roles: [
+        {
+          id: 'guardrune',
+          label: 'Runa Guarda',
+          match: { spells: ['GUARDRUNE'] },
+          drop: { slots: [], spells: ['GUARDRUNE'] },
+          windowMs: [-2000, 1000],
+        },
+      ],
+    },
+  })
+  const char = (objectId: number, name: string, loadout: number[]) =>
+    ({ ...at(100), type: 'character', objectId, guid: null, name, guild: 'OURS', alliance: '', equipment: [], loadout }) as AlbionEvent
+  const cast = (tick: number, caster: number, spell: number) =>
+    ({ ...at(tick), type: 'cast', kind: 'spell', caster, spell, seq: tick, target: null, targetObject: null }) as AlbionEvent
+
+  it('is no job of theirs; a Guard Rune they bring is', () => {
+    const w = buildWorld(
+      battle([char(2, 'Arcane', [-1, 30]), char(3, 'Mace', [-1, 31]), cast(1000, 2, 30), cast(3000, 2, 31), cast(3500, 3, 31)]),
+      g,
+      runeComp,
+    )
+    expect(w.players.get('Arcane')?.defenseRoles.map((r) => r.id)).toEqual([])
+    expect(w.players.get('Mace')?.defenseRoles.map((r) => r.id)).toEqual(['guardrune'])
+  })
+})

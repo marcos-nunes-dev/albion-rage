@@ -11,7 +11,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
-import { formOwner } from './util'
+import { between, formOwner } from './util'
 import { type Cast, dropSpells, isOwnDropCast, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
@@ -108,7 +108,7 @@ export function cooldownAt(
     // Ready if we watched the player for the whole recast window and saw no use.
     const watched = recastMs > 0 && watchedThroughout(world, p, t - recastMs, t, coverageMs)
     return {
-      state: watched ? 'ready' : 'unknown',
+      state: !watched ? 'unknown' : source !== 'app' && unseenCast(world, p, t - recastMs, t) ? 'maybe' : 'ready',
       source,
       spell: null,
       lastUseAgoMs: null,
@@ -161,7 +161,8 @@ export function cooldownAt(
     used.push({ spell: b.spell, via: b.via, agoMs: t - b.t })
   }
 
-  const state: CooldownState = t >= latest ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
+  const ready = t >= latest && !(source !== 'app' && unseenCast(world, p, last.t + 1, t))
+  const state: CooldownState = ready ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
   return {
     state,
     source,
@@ -178,6 +179,24 @@ function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof d
   const index = SLOTS[resetSlot as SlotName]
   if (index == null) return false
   return slot >= 0 ? index === slot : role.drop.slots.includes(resetSlot as SlotName)
+}
+
+/**
+ * A cast of theirs nobody saw between from and to: a hit (or area) carries the sequence number of the cast it came
+ * from, and no cast with that number was seen. It may have been the drop skill, so "ready" is no longer known
+ * (2026-12-13 audit: 47 casts unseen, only a Deadly Shot's hits in sight, read "não usou · pronta há 453 s").
+ */
+function unseenCast(world: World, p: Player, from: number, to: number): boolean {
+  const seen = new Set((world.spellsByPlayer.get(p.name) ?? []).flatMap((c) => (c.seq != null && c.seq > 0 ? [c.seq] : [])))
+  return between(world.casts ?? [], from, to).some(
+    (c) =>
+      c.kind !== 'spell' &&
+      c.seq != null &&
+      c.seq > 0 &&
+      !seen.has(c.seq) &&
+      c.casterEntity?.kind === 'player' &&
+      c.casterEntity.player.name === p.name,
+  )
 }
 
 function watchedThroughout(world: World, p: Player, from: number, to: number, coverageMs: number): boolean {

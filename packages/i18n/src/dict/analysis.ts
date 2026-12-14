@@ -195,6 +195,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^acelerou com (.+)$/, (m, tr) => `sped up by ${boosts(m[1] as string, tr)}`],
 
   // --- drops (evaluate.ts)
+  [/^começou (.+); o fim do cast não foi visto$/, (m, tr) => `started ${tr(m[1] as string)}; the end of the cast was not seen`],
+  [
+    /^começou (.+) e o cast foi cortado(?: por (.+))?$/,
+    (m, tr) => `started ${tr(m[1] as string)} and the cast was cut${m[2] ? ` by ${tr(m[2] as string)}` : ''}`,
+  ],
   [
     /^usou (.+) ([\d.]+)s (antes|depois) da primeira skill do drop(, com o drop já acabado|: não acertou nenhum inimigo| \(skill sem dano: só o tempo conta\))?$/,
     (m, tr) => {

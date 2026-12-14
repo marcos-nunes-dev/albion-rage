@@ -36,6 +36,7 @@ export type AttackStatus =
   | 'pick'
   | 'otherPack'
   | 'froze'
+  | 'interrupted'
   | 'anchor'
 /**
  * calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). unplaced: seen
@@ -74,6 +75,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'pick',
   'otherPack',
   'froze',
+  'interrupted',
 ])
 
 /**

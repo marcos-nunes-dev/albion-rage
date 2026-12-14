@@ -133,3 +133,16 @@ describe("a transform E's cooldown", () => {
     }
   })
 })
+
+// 2026-12-13 audit: 47 casts unseen, only a Deadly Shot's hits in sight, read "não usou · pronta há 453 s"
+describe('a cast nobody saw', () => {
+  it('a hit from a cast never seen: the drop skill may have been it, "ready" is not known', () => {
+    const { player, world } = setup(false)
+    world.spellsByPlayer.set('Ana', [])
+    const hit = { t: 50_000, kind: 'hit', spell: 7, seq: 99, casterEntity: { kind: 'player', player } } as unknown as Cast
+    ;(world as unknown as { casts: Cast[] }).casts = [hit]
+    expect(cooldownAt(player, role, 60_000, world, gd, 3000).state).toBe('maybe')
+    ;(world as unknown as { casts: Cast[] }).casts = []
+    expect(cooldownAt(player, role, 60_000, world, gd, 3000).state).toBe('ready')
+  })
+})

@@ -160,6 +160,8 @@ export interface GameData {
   formOf(name: string): string | null
   /** Seconds a transforming skill's form lasts (SHAPESHIFT_AVALONIAN_EAGLE -> 20), null for any other spell. */
   formSeconds(name: string): number | null
+  /** A transforming skill's form spells (SHAPESHIFT_AVALONIAN_EAGLE -> AVALON_EAGLE_LASER, …), empty for any other. */
+  formSpells(name: string): string[]
   itemSpells(base: string | undefined): string[]
   /** Display name of a spell (PT-BR, or English); child spells (X_EFFECT…) take their parent's; else the unique name. */
   spellLabel(name: string, lang?: 'pt' | 'en'): string
@@ -244,6 +246,7 @@ export function createGameData(raw: RawGameData): GameData {
       return formOfSpell.get(name.split('#')[0] as string) ?? null
     },
     formSeconds: (name) => raw.forms?.[name.split('#')[0] as string]?.time ?? null,
+    formSpells: (name) => raw.forms?.[name.split('#')[0] as string]?.spells ?? [],
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
     minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),

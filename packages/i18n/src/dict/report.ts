@@ -277,6 +277,7 @@ export const REPORT: Record<string, string> = {
   'Pick à parte': 'Separate pick',
   'CC em outro grupo': 'CC on another group',
   Congelou: 'Froze',
+  'Cast cortado': 'Cast cut',
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

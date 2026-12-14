@@ -360,6 +360,20 @@ export function evaluateAttack(
         results.push(emptyResult(p, role, absent.status, absent.issue, absent.cooldown))
         continue
       }
+      // started the drop skill in the drop and the cast was cut (their CC, a knock-back, a cancel): they did go for it
+      const broken = cutCast(p, drop, burst, opened, world, gd)
+      if (broken) {
+        const by = broken.by ? ` por ${broken.by}` : ''
+        const issue = broken.unseen
+          ? `começou ${gd.spellLabel(broken.spell)}; o fim do cast não foi visto`
+          : `começou ${gd.spellLabel(broken.spell)} e o cast foi cortado${by}`
+        results.push({
+          ...emptyResult(p, role, 'interrupted', issue, null),
+          castT: broken.t,
+          spell: broken.spell,
+        })
+        continue
+      }
       // the CC job done with another skill: a Q or W that held enemies in the drop (a Heavy Mace's root)
       const otherCc = role.id === compIn.attack.anchorRole ? ccInDrop(p, burst, world, gd) : null
       if (otherCc) {
@@ -419,6 +433,12 @@ export function evaluateAttack(
       // their W thrown in the drop that hit nobody: said, so the row is not read as doing nothing (2026-12-10: an
       // Armor Piercer at the point as the drop opened, on no one, missing from "não usou · estava perto")
       const wMiss = status === 'notUsed' ? missedW(p, burst, opened, world, gd) : null
+      // a shapeshifter's human W is their part of the drop (the Earthrune's pull, its setup): thrown on no one, it
+      // was used and missed, not "não usou" (2026-12-14: a Golem's pull on nobody read "sem usar com a skill pronta")
+      if (wMiss && formWIsDrop(p, gd)) {
+        results.push({ ...emptyResult(p, role, 'missed', wMiss, cooldown), ...placed })
+        continue
+      }
       const tried = wMiss ? ` · ${wMiss}` : ''
       results.push({
         ...emptyResult(p, role, final, status === 'notUsed' ? `${issue}${tried} · ${where}` : issue, cooldown),
@@ -620,6 +640,48 @@ function openedEarly(
   return { player: opener.player, spell: opener.spell ?? '', leadMs }
 }
 
+/** A cast started this long before its end (the longest cast of a drop skill, ~2 s, and some slack) is over by then. */
+const CAST_DONE_MS = 3000
+
+/**
+ * The drop skill started in the drop (CastStart) with no cast of it after (cancelled, or cut by the enemy's CC or a
+ * knock-back): the player went for it (2026-12-13/14 audits: a Cataclysm cut by a Black Hole read "não usou · estava
+ * pronta", 13 verdicts in 6 fights). Named by what cut it when an enemy's CC landed on them meanwhile.
+ */
+function cutCast(
+  p: Player,
+  drop: ReturnType<typeof dropSpells>,
+  burst: Burst,
+  opened: number,
+  world: World,
+  gd: GameData,
+): { spell: string; t: number; by: string | null; unseen: boolean } | null {
+  const mine = (c: Cast) => c.casterEntity?.kind === 'player' && c.casterEntity.player.name === p.name
+  for (const c of between(world.casts, burst.start - EARLY_CAST_MS, opened + LATE_CAST_MS)) {
+    if (c.kind !== 'start' || !c.spellInfo || !mine(c) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+    const name = c.spellInfo.name
+    const done = between(world.casts, c.t, c.t + CAST_DONE_MS).some(
+      (x) => mine(x) && (x.kind === 'spell' || x.kind === 'finished') && x.spellInfo?.name === name,
+    )
+    if (done) continue
+    // nothing of theirs seen after it (they left the recorder's view): whether it went off is unknown
+    const seenAfter = between(world.casts, c.t + 1, c.t + CAST_DONE_MS).some((x) => mine(x))
+    if (!seenAfter) return { spell: name, t: c.t, by: null, unseen: true }
+    const cc = between(world.casts, c.t, c.t + CAST_DONE_MS).find(
+      (x) =>
+        x.kind === 'hit' &&
+        x.targetEntity?.kind === 'player' &&
+        x.targetEntity.player.name === p.name &&
+        x.casterEntity?.kind === 'player' &&
+        !x.casterEntity.player.friendly &&
+        x.spellInfo != null &&
+        gd.spellEffects(x.spellInfo.name).cc.length > 0,
+    )
+    return { spell: name, t: c.t, by: cc?.spellInfo ? gd.spellLabel(cc.spellInfo.name) : null, unseen: false }
+  }
+  return null
+}
+
 /** The weapon's skills: a CC tank's Q, W and E. */
 const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
 
@@ -628,6 +690,13 @@ const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
  * An Earthrune's W pull is at times the drop's setup (Marcos, 2026-12-10 and 2026-12-14): it is their part of the drop.
  */
 const SHAPESHIFTER_HUMAN_SKILL = 'SHAPE_'
+
+/** A shapeshifter whose human W (SHAPE_W_AREA_PULL) counts as their use of the drop (ccInDrop). */
+function formWIsDrop(p: Player, gd: GameData): boolean {
+  const e = p.loadout[SLOTS.E] ?? 0
+  const w = p.loadout[SLOTS.W] ?? 0
+  return e > 0 && w > 0 && gd.formSeconds(gd.spell(e).name) != null && gd.spell(w).name.startsWith(SHAPESHIFTER_HUMAN_SKILL)
+}
 
 /**
  * A CC in an area the player landed on an enemy in the drop with a skill of their weapon (a Heavy Mace's W

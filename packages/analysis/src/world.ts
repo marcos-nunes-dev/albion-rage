@@ -233,6 +233,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const gains: EffectGain[] = []
   /** Skills each player was seen casting (a loadout the game never sent still tells their skill jobs). */
   const castSkills = new Map<string, Set<string>>()
+  /** Each player's last Mimic (the arcane staffs' W): the skill it copies is theirs for MIMIC_MS. */
+  const mimicked = new Map<string, number>()
   const pushes: Push[] = []
   const marks: Mark[] = []
   const pendingGear = new Map<number, { t: number; equipment: number[]; loadout: number[] | null }>()
@@ -441,9 +443,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         casts.push({ ...e, casterEntity, targetEntity, spellInfo })
         touch(casterEntity, e.t)
         if (e.kind === 'spell' && spellInfo && casterEntity?.kind === 'player') {
-          const seen = castSkills.get(casterEntity.player.name) ?? new Set<string>()
-          seen.add(spellInfo.name)
-          castSkills.set(casterEntity.player.name, seen)
+          const who = casterEntity.player
+          if (spellInfo.name.startsWith(MIMIC)) mimicked.set(who.name, e.t)
+          // a skill copied by the Mimic (a Guard Rune for one use) is no skill they bring: never a job of theirs
+          // (2026-12-13/14 audits: an Arcane's Mimic of a mace read "não usou Runa Guarda · estava pronta")
+          const copied = e.t - (mimicked.get(who.name) ?? Number.NEGATIVE_INFINITY) <= MIMIC_MS && !who.loadout.includes(e.spell as number)
+          const seen = castSkills.get(who.name) ?? new Set<string>()
+          if (!copied) seen.add(spellInfo.name)
+          castSkills.set(who.name, seen)
           const effects = gd.spellEffects(spellInfo.name)
           const haste = effects.haste.filter(([, , who]) => who === 'self').map(([value, seconds]) => [value, seconds] as [number, number])
           if (effects.reset.length || haste.length) {
@@ -904,26 +911,47 @@ export function mountedAt(world: World, name: string, t: number): boolean {
   return true
 }
 
+/** The arcane staffs' W copies a skill of the enemy it hits (MIMIC_MACE…), usable once within this long. */
+const MIMIC = 'MIMIC'
+const MIMIC_MS = 20_000
+
+/** Equipment slots that give a job: main hand, off hand, helmet, armor, boots, cape. */
+const ROLE_GEAR = [0, 1, 2, 3, 4, 6]
+
 /**
- * The player as they were armed at t: a weapon swapped in the middle of the fight (Oathkeepers to an Occult
- * Staff) changes the job they can be asked for. The same player when the main hand at t is the one they
- * fought with (or unknown); else a copy with the gear (and loadout, when the game sent it) worn at t and the
- * comp's roles for it. Compare it by name, never by reference.
+ * The player as they were armed at t: a weapon or a piece of gear swapped in the middle of the fight (Oathkeepers
+ * to an Occult Staff, a Knight Armor to a Demon Armor) changes the job they can be asked for. The same player when
+ * what they wore at t is what they fought with (or unknown); else a copy with the gear (and loadout, when the game
+ * sent it) worn at t and the comp's roles for it. Compare it by name, never by reference.
  */
 export function armedAt(p: Player, t: number, comp: Comp, gd: GameData): Player {
   const log = p.gearLog
   if (!log.length) return p
   const gear = log[Math.max(0, firstAt(log, t + 1) - 1)] as Player['gearLog'][number]
   const weapon = gear.equipment[0] ?? 0
-  if (weapon <= 0 || gd.item(weapon)?.base === p.equipment[0]?.base) return p
+  // a dead player's gear arrives all zeros: what they fought with
+  if (weapon <= 0) return p
+  const sameWeapon = gd.item(weapon)?.base === p.equipment[0]?.base
+  // the gear that gives a job: the weapon and the armor, helmet, boots and cape (2026-12-14: a Knight Armor worn until
+  // 18:52 read eight "não usou Armadura Demoníaca", the armor put on after it)
+  const same = ROLE_GEAR.every((slot) => {
+    const at = gear.equipment[slot] ?? 0
+    return at <= 0 || gd.item(at)?.base === p.equipment[slot]?.base
+  })
+  const loadout = gear.loadout?.some((x) => x > 0) ? gear.loadout : null
+  const sameLoadout = !loadout || loadout.every((x, i) => x <= 0 || x === p.loadout[i])
+  if (same && sameLoadout) return p
   const view: Player = {
     ...p,
     equipment: gear.equipment.map((x) => (x > 0 ? gd.item(x) : null)),
-    loadout: gear.loadout?.some((x) => x > 0) ? gear.loadout : [],
+    // the loadout the game sent with the gear, else theirs when only the clothes changed
+    loadout: loadout ?? (sameWeapon ? p.loadout : []),
   }
   const skills = new Set(view.loadout.filter((x) => x > 0).map((x) => gd.spell(x).name))
-  view.attackRole = p.friendly ? matchRole(comp.attack.roles, view, skills) : null
-  view.defenseRoles = p.friendly ? comp.defense.roles.filter((r) => matches(r, view, skills)) : []
+  // only the clothes changed: the weapon's job stays, and so do the jobs from a skill they were seen using (Guard Rune)
+  const kept = (r: DefenseRole) => sameWeapon && r.match.spells.length > 0 && p.defenseRoles.includes(r)
+  view.attackRole = p.friendly ? (sameWeapon ? p.attackRole : matchRole(comp.attack.roles, view, skills)) : null
+  view.defenseRoles = p.friendly ? comp.defense.roles.filter((r) => matches(r, view, skills) || kept(r)) : []
   view.defenseRole = view.defenseRoles[0] ?? null
   return view
 }

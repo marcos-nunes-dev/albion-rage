@@ -429,6 +429,10 @@ function engageStoppers(
     const frontLine =
       weaponRole(p.equipment[0]?.base) === 'Tanque / engage' || (spell != null && ENGAGE_SPELLS.some((x) => inFamily(spell, x)))
     if (!spell || !frontLine || !cc(spell)) continue
+    // an E that is a defense of the comp (the Bedrock Mace's knock-back peel) is judged by that defense on each engage,
+    // never twice, nor asked to walk up to who opened it (2026-12-14: a peeler read "podia parar" 32 times)
+    const base = p.equipment[0]?.base
+    if (base && p.defenseRoles.some((r) => r.match.weapons.includes(base))) continue
     if (cooldownAt(p, E, burst.start, world, gd, coverage).state !== 'ready') continue
     // out of the fight (dead, riding in) or busy with another CC on them (a Q's root, a W's silence)
     if (deadAt(world, p, burst.start) != null || mountedAt(world, p.name, burst.start) || ccBy.has(p.name)) continue

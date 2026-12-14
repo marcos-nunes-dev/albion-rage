@@ -1023,6 +1023,39 @@ describe('who was at the drop', () => {
   })
 })
 
+// 2026-12-13/14 audits: a Cataclysm started in the drop and cut by a Black Hole read "não usou · estava pronta"
+describe('a drop skill started and cut', () => {
+  const started = (p: Player, t: number, spell: number) => ({ ...spellCast(p, t, spell), kind: 'start', seq: null }) as unknown as Cast
+  const near = (name: string) => new Map([[name, [{ t: DROP, position: [3, 0] as [number, number] }]]])
+
+  it('cut by their CC: they went for it, never "did not use"', () => {
+    const p = player('Player80', true, 'burst', [-1, -1, 3], 'B')
+    const hold = { ...hitCast(enemy, p, DROP + 600, 1), casterEntity: { kind: 'player', player: enemy } } as unknown as Cast
+    const w = world([tank, p], {
+      casts: [started(p, DROP + 200, 3), started(p, DROP + 250, 3), hold, hitCast(p, enemy, DROP + 900, 4)],
+      positions: near('Player80'),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player80')).toBe('interrupted')
+    expect(a.results.find((r) => r.player.name === 'Player80')?.issues[0]).toMatch(/^começou .+ e o cast foi cortado por /)
+  })
+
+  it('out of sight right after it: the end of the cast was not seen', () => {
+    const p = player('Player81', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, p], { casts: [started(p, DROP + 200, 3)], positions: near('Player81') })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player81')).toBe('interrupted')
+    expect(a.results.find((r) => r.player.name === 'Player81')?.issues[0]).toMatch(/o fim do cast não foi visto$/)
+  })
+
+  it('started and finished: a use, judged as one', () => {
+    const p = player('Player82', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, p], { casts: [started(p, DROP + 200, 3), spellCast(p, DROP + 1200, 3)], positions: near('Player82') })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player82')).not.toBe('interrupted')
+  })
+})
+
 describe('chained CC', () => {
   // 2026-12-10: a CC 3,2 s late ("atrasado"), then a slam at 5,7 s inside it read "encadeou o CC"
   it('only into a CC on time: a CC landing inside a late one is late too', () => {
