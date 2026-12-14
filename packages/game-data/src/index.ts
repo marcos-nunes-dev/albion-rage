@@ -60,6 +60,8 @@ export interface RawGameData {
   itemSpells: Record<string, string[]>
   /** Spell unique name -> the spells that set it off (optional: older data, fixtures). */
   spellTree?: Record<string, string[]>
+  /** Transforming skill (a shapeshifter's E) -> its form's length (s) and spells (optional: older data, fixtures). */
+  forms?: Record<string, { time: number; spells: string[] }>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -152,6 +154,10 @@ export interface GameData {
   spellEffects(name: string): SpellEffects
   /** The spells that set this one off (a skill's damage under another name: CURSEDOT_EFFECT ← CURSED_SPLAT_EFFECT). */
   spellParents(name: string): string[]
+  /** The transforming skill whose form this spell is (AVALON_EAGLE_AIR_STRIKE -> SHAPESHIFT_AVALONIAN_EAGLE), else null. */
+  formOf(name: string): string | null
+  /** Seconds a transforming skill's form lasts (SHAPESHIFT_AVALONIAN_EAGLE -> 20), null for any other spell. */
+  formSeconds(name: string): number | null
   itemSpells(base: string | undefined): string[]
   /** Display name of a spell (PT-BR, or English); child spells (X_EFFECT…) take their parent's; else the unique name. */
   spellLabel(name: string, lang?: 'pt' | 'en'): string
@@ -178,6 +184,7 @@ export function createGameData(raw: RawGameData): GameData {
   const items = raw.items as Record<string, RawItem | undefined>
 
   let spellIndexByName: Map<string, number> | null = null
+  let formOfSpell: Map<string, string> | null = null
   let itemIndexByName: Map<string, number> | null = null
   let weaponByE: Map<string, string> | null = null
 
@@ -228,6 +235,11 @@ export function createGameData(raw: RawGameData): GameData {
         : NO_EFFECTS
     },
     spellParents: (name) => raw.spellTree?.[name.split('#')[0] as string] ?? [],
+    formOf: (name) => {
+      formOfSpell ??= new Map(Object.entries(raw.forms ?? {}).flatMap(([e, f]) => f.spells.map((s): [string, string] => [s, e])))
+      return formOfSpell.get(name.split('#')[0] as string) ?? null
+    },
+    formSeconds: (name) => raw.forms?.[name.split('#')[0] as string]?.time ?? null,
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
     minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),

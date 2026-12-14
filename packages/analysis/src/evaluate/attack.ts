@@ -9,7 +9,7 @@ import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
 import { dropReach, type Reach } from '../reach'
-import { areaCenter, between, damages, inFamily, loadoutRoot } from '../util'
+import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
 import {
@@ -616,7 +616,7 @@ function openedEarly(
 /** The weapon's skills: a CC tank's Q, W and E. */
 const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
 
-/** A transform weapon's form skills (the Golem's W pull): the weapon's own, whatever the loadout shows. */
+/** A shapeshifter staff's family skills (the human W pull SHAPE_W_AREA_PULL): the transform's, whatever the loadout shows. */
 const FORM_SKILL = 'SHAPE_'
 const TRANSFORM = 'SHAPESHIFT'
 
@@ -637,6 +637,9 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
     const root = loadoutRoot(gd, p, name)
     const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
     if (transform != null && root.startsWith(FORM_SKILL)) return { spell: root, slot: transform }
+    // the form's own skills (the Golem's Boulder Crash stun): named by themselves, used from the transform's slot
+    const form = formOwner(name)
+    if (transform != null && form != null && form === gd.spell(p.loadout[transform] as number).name) return { spell: root, slot: transform }
     return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? { spell: root, slot } : null
   }
   for (const c of between(world.casts, from, to)) {

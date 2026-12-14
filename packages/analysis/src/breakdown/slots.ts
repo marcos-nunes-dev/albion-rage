@@ -4,7 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from '../comp'
 import { merge, type Span } from '../presence'
-import { inFamily } from '../util'
+import { formOwner, inFamily } from '../util'
 import type { Cast, Player, World } from '../world'
 import { inside } from './spans'
 import type { SlotBreakdown } from './types'
@@ -139,7 +139,9 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
   const slotOf = (spellName: string): SlotBreakdown | null => {
     for (const s of slots)
       if (s.key === 'C' ? capeSpells.some((c) => inFamily(spellName, c)) : s.spell && inFamily(spellName, s.spell)) return s
-    return null
+    // a form's spells are the slot of the transform that opened it (the Lightcaller's dive: its E)
+    const form = formOwner(spellName)
+    return (form && slots.find((s) => s.key !== 'C' && s.spell === form)) || null
   }
   return { loadout, slots, busyBySlot, slotOf }
 }

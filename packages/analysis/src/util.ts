@@ -13,15 +13,46 @@ const TREE_DEPTH = 4
 let parentsOf: ((spell: string) => string[]) | null = null
 /** By root, then by spell: no key string built per call (inFamily runs millions of times in a big fight). */
 const descends = new Map<string, Map<string, boolean>>()
+/** The game data's forms (formOf: a shapeshifter's E for each form spell), and the answers so far. */
+let formOfSpell: ((spell: string) => string | null) | null = null
+const formOwners = new Map<string, string | null>()
 
 /**
  * The game's tree for inFamily, from the game data in use (buildWorld sets it: one game data at a time).
  * Without it, only the names tell a skill's family.
  */
-export function useSpellTree(gd: Pick<GameData, 'spellParents'>): void {
-  if (parentsOf === gd.spellParents) return
+export function useSpellTree(gd: Pick<GameData, 'spellParents'> & Partial<Pick<GameData, 'formOf'>>): void {
+  if (parentsOf === gd.spellParents && formOfSpell === (gd.formOf ?? null)) return
   parentsOf = gd.spellParents
+  formOfSpell = gd.formOf ?? null
   descends.clear()
+  formOwners.clear()
+}
+
+/**
+ * The transforming skill (a shapeshifter's E) whose form a spell, or the spell that set it off, belongs to: the
+ * Lightcaller's AVALON_EAGLE_AIR_STRIKE_HIT -> SHAPESHIFT_AVALONIAN_EAGLE. Not inFamily: a form spell is no effect
+ * of the E (its own casts and recast), only the slot it is used from; null for any other spell.
+ */
+export function formOwner(spell: string): string | null {
+  if (!formOfSpell) return null
+  let known = formOwners.get(spell)
+  if (known === undefined) {
+    known = formUp(spell.split('#')[0] as string, TREE_DEPTH, new Set())
+    formOwners.set(spell, known)
+  }
+  return known
+}
+
+function formUp(spell: string, depth: number, seen: Set<string>): string | null {
+  const own = formOfSpell?.(spell) ?? null
+  if (own || depth === 0 || seen.has(spell) || !parentsOf) return own
+  seen.add(spell)
+  for (const parent of parentsOf(spell)) {
+    const found = formUp(parent, depth - 1, seen)
+    if (found) return found
+  }
+  return null
 }
 
 /**
@@ -163,7 +194,8 @@ function infix(spell: string, parent: string): boolean {
 const loadoutNames = new WeakMap<Player, string[]>()
 /**
  * The loadout skill a spell belongs to: a skill's damage, CC and effects arrive under child spells
- * (FLAMEPILLAR_EFFECT, CHARGE_ROOT_EFFECT, BLADE_AREA_EFFECT3…), named here by the skill the player used.
+ * (FLAMEPILLAR_EFFECT, CHARGE_ROOT_EFFECT, BLADE_AREA_EFFECT3…), named here by the skill the player used. A
+ * form's spells keep their own name (the eagle's Judgment is its own use); their slot is the transform's (formOwner).
  * One rule for every part of the report (five copies disagreed on the child named inside its parent's
  * name). The loadout's names are read once per player.
  */

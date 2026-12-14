@@ -1,5 +1,7 @@
+import type { GameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { areaCenter, between, inFamily, isHealthPotion, useSpellTree } from '../src/util'
+import { areaCenter, between, formOwner, inFamily, isHealthPotion, loadoutRoot, useSpellTree } from '../src/util'
+import type { Player } from '../src/world'
 
 describe('spell families', () => {
   it('children are named with _ or #', () => {
@@ -26,6 +28,32 @@ describe('spell families', () => {
       expect(inFamily('CURSEDOT_EFFECT', 'CURSEDOT')).toBe(true)
       expect(inFamily('CURSEDOT_EFFECT', 'ARMORPIERCER')).toBe(false)
       expect(inFamily('CURSE_SKELETON_BARF_FDHR', 'CURSE_SKELETON_BARF_DAMAGE_FDHR')).toBe(false)
+    } finally {
+      useSpellTree({ spellParents: () => [] })
+    }
+  })
+  it("a shapeshifter's form spells belong to its E, not to its family (the Lightcaller's dive)", () => {
+    const tree: Record<string, string[]> = {
+      AVALON_EAGLE_AIR_STRIKE_HIT: ['AVALON_EAGLE_AIR_STRIKE'],
+      AVALON_EAGLE_LASER_EFFECT: ['AVALON_EAGLE_LASER'],
+      AVALON_EAGLE_LASER_AOE_EFFECT: ['AVALON_EAGLE_LASER_EFFECT'],
+    }
+    const forms: Record<string, string> = {
+      AVALON_EAGLE_AIR_STRIKE: 'SHAPESHIFT_AVALONIAN_EAGLE',
+      AVALON_EAGLE_LASER: 'SHAPESHIFT_AVALONIAN_EAGLE',
+    }
+    useSpellTree({ spellParents: (name) => tree[name] ?? [], formOf: (name) => forms[name] ?? null })
+    try {
+      expect(formOwner('AVALON_EAGLE_AIR_STRIKE_HIT')).toBe('SHAPESHIFT_AVALONIAN_EAGLE')
+      expect(formOwner('AVALON_EAGLE_LASER_AOE_EFFECT')).toBe('SHAPESHIFT_AVALONIAN_EAGLE')
+      expect(formOwner('SHAPESHIFT_HUMAN')).toBeNull()
+      // no effect of the E: a comp's SHAPESHIFT drop does not take every laser as a new drop
+      expect(inFamily('AVALON_EAGLE_AIR_STRIKE_HIT', 'SHAPESHIFT')).toBe(false)
+      const names = ['SHAPE_Q_DAMAGE_AND_SHIELD', 'SHAPE_W_DAMAGE_AOE', 'SHAPESHIFT_AVALONIAN_EAGLE']
+      const gd = { spell: (i: number) => ({ name: names[i - 1] }) } as unknown as GameData
+      const p = { loadout: [1, 2, 3] } as unknown as Player
+      // named by itself (its own use), its slot is the E's (formOwner)
+      expect(loadoutRoot(gd, p, 'AVALON_EAGLE_AIR_STRIKE_HIT')).toBe('AVALON_EAGLE_AIR_STRIKE_HIT')
     } finally {
       useSpellTree({ spellParents: () => [] })
     }

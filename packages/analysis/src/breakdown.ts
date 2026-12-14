@@ -33,7 +33,7 @@ import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
-import { dropSpells, isDropSpell, type Player, type World } from './world'
+import { dropSpells, formSpans, isDropSpell, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,
@@ -367,14 +367,16 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure. The held
   // drop skill gets it too: never judged with a count, it is plain damage in a brawl (the page picks the lens)
   const role = playerRole(p.equipment[0]?.base)
+  // in a shapeshifter's form, the human skills cannot be used: not idle (the form's own spells are its E's)
+  const inForm = formSpans(allCasts, gd, dead)
   for (const s of slots) {
     if (s.situational) continue
     const heals = s.healing > s.damage
     // the job's own output: a healer's heals, a DPS's damage; tanks and supports are judged elsewhere
     if (!(role === 'Cura' && heals && s.healing > 0) && !(role === 'Dano' && !heals && s.damage > 0)) continue
     const busy = busyBySlot.get(s.key) ?? []
-    // mounted, no skill can be used: not idle
-    const usable = subtract(free, mounted)
+    // mounted, no skill can be used; in a form, no human weapon skill: not idle
+    const usable = subtract(subtract(free, mounted), ['Q', 'W', 'E'].includes(s.key) ? inForm : [])
     const window = heals ? intersect(usable, ctx.pressure) : intersect(usable, contact)
     const idle = subtract(window, busy).filter((x) => x[1] - x[0] >= IDLE_GAP_MS)
     s.idle = idle.map(span)

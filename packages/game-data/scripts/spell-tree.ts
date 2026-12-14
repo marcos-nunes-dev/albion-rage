@@ -44,3 +44,55 @@ export function buildSpellTree(xml: string): Record<string, string[]> {
   }
   return parents
 }
+
+/** A transforming skill (SHAPESHIFT_AVALONIAN_EAGLE): how long its form lasts and the form's own spells. */
+export interface RawForm {
+  /** Seconds the form lasts, unless the player turns back or dies first. */
+  time: number
+  /** The form's spells and passives (transformations.xml), not the way back (SHAPESHIFT_HUMAN ends every form). */
+  spells: string[]
+}
+
+/**
+ * A shapeshifter's E (<transformation type="AVALONIAN_EAGLE" time="20">) turns the player into a form whose own
+ * spells, listed in transformations.xml, do the damage: the Lightcaller's eagle hurts through AVALON_EAGLE_AIR_STRIKE
+ * and AVALON_EAGLE_LASER. Kept apart from the tree: a form spell is no effect of the E (it has its own recast and
+ * casts), only the E's slot is its.
+ */
+export function buildForms(spellsXml: string, transformationsXml: string): Record<string, RawForm> {
+  const byType: Record<string, string[]> = {}
+  let form: string[] | null = null
+  for (const tag of scanTags(transformationsXml)) {
+    if (tag.type === 'close') {
+      if (tag.name === 'transformation') form = null
+      continue
+    }
+    if (tag.name === 'transformation' && tag.attrs.uniquename) form = byType[tag.attrs.uniquename] = []
+    else if (form && (tag.name === 'spell' || tag.name === 'passivespell') && tag.attrs.uniquename) form.push(tag.attrs.uniquename)
+  }
+  const known = new Set<string>()
+  const endsForm = new Set<string>()
+  const transforms: [string, string, number][] = []
+  let depth = 0
+  let current: string | null = null
+  for (const tag of scanTags(spellsXml)) {
+    if (tag.type === 'close') {
+      if (depth === 2 && TOP_LEVEL.has(tag.name)) current = null
+      depth--
+      continue
+    }
+    depth++
+    if (depth === 2) {
+      current = TOP_LEVEL.has(tag.name) && tag.attrs.uniquename ? tag.attrs.uniquename : null
+      if (current) known.add(current)
+    } else if (current && tag.name === 'endtransformation') endsForm.add(current)
+    else if (current && tag.name === 'transformation' && tag.attrs.type)
+      transforms.push([current, tag.attrs.type, Number(tag.attrs.time ?? 0)])
+  }
+  const forms: Record<string, RawForm> = {}
+  for (const [spell, type, time] of transforms) {
+    const spells = (byType[type] ?? []).filter((s) => known.has(s) && !endsForm.has(s) && s !== spell)
+    if (spells.length) forms[spell] = { time, spells }
+  }
+  return forms
+}

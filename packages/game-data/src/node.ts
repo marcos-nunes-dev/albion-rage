@@ -36,6 +36,8 @@ const FILES = {
   itemSpells: 'item-spells.json',
   /** Spell → the spells that set it off (scripts/spell-tree.ts); older data dirs have none. */
   spellTree: 'spell-tree.json',
+  /** A shapeshifter's E → its form's spells and length (scripts/spell-tree.ts buildForms); older data dirs have none. */
+  forms: 'forms.json',
   meta: 'meta.json',
 } as const
 
@@ -56,6 +58,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     spellEffects: read(FILES.spellEffects),
     itemSpells: read(FILES.itemSpells),
     ...(existsSync(join(dir, FILES.spellTree)) ? { spellTree: read(FILES.spellTree) } : {}),
+    ...(existsSync(join(dir, FILES.forms)) ? { forms: read(FILES.forms) } : {}),
     meta: read(FILES.meta),
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),

@@ -63,6 +63,7 @@ Conventions:
 | Energy cost per skill | `EnergyUpdate`: p0 who, p2 change, p3 new energy, p6 spell | ✅ |
 | Auto-attack | `Attack`: p0 attacker, p1 tick, p2 target, p3 sequence | ✅ |
 | Definition of each spell (name, recast, category, CC, pierce, area) | `spells.xml` (index = order in the file) | ✅ (names matched 100%) |
+| A shapeshifter's form: its spells and length (the Lightcaller's E turns into the eagle, whose Piercing Light and Judgment do the damage) | `spells.xml` `<transformation type=… time=…>` + `transformations.xml` `<spells>`: the form's spells count as the E's slot | ✅ |
 
 ## 5. CC, forced movement and pierce
 
