@@ -116,6 +116,19 @@ describe('a death', () => {
     expect(texts(all.first, 'warn').some((x) => x.includes('primeiro dos nossos'))).toBe(true)
     expect(all.late.earlyDeath).toBeNull()
   })
+
+  // 2026-12-14: two healers killed by third parties before the fight, seen only in the kill feed
+  it('is no question for a death nobody saw in the fight (before it, out of sight)', () => {
+    const all = {
+      unseen: bd({ active: [[60, 300]], dead: [[10, 59]], deaths: [{ t: 10, ready: [] }] }),
+      first: bd({ active: [[50, 80]], dead: [[80, 300]], deaths: [{ t: 80, ready: [] }] }),
+      alive: bd({ active: [[50, 300]] }),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.unseen.earlyDeath).toBeNull()
+    expect(texts(all.unseen, 'warn').some((x) => x.includes('dos nossos a morrer'))).toBe(false)
+    expect(all.first.earlyDeath).toEqual({ at: 80, order: 1 })
+  })
 })
 
 // Marcos, 2026-12-10: seen in 40–70% of the fight, only what is judged inside the time seen stays a fault
