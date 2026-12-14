@@ -190,7 +190,10 @@ export function compare(weapon: (name: string) => string | null, all: Record<str
       .filter(([n, x]) => x.role === b.role && weapon(n) && weapon(n) === weapon(name) && !(metric === 'damage' && x.hitsUnseen))
       .map(([, x]) => value(x))
     const pool = sameWeapon.length >= 3 ? sameWeapon : role
-    if (pool.length >= 3 && !(metric === 'damage' && b.hitsUnseen))
+    // a rank of nothing says nothing: 0 per minute, or all the same (2026-12-14: three Rootbounds with no CC
+    // measured each read "1º de 3" in a good tone)
+    const tells = value(b) > 0 && new Set(pool.map((v) => Math.round(v * 10))).size > 1
+    if (pool.length >= 3 && tells && !(metric === 'damage' && b.hitsUnseen))
       b.rank = {
         metric,
         perMin: Math.round(value(b) * 10) / 10,

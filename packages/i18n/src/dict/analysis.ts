@@ -42,6 +42,7 @@ const OWN: Record<string, string> = {
   'Cajado Corrompido (invulnerável)': 'Fallen Staff (invulnerable)',
   'Runa Guarda': 'Guard Rune',
   'Congelar Tempo (Grande Arcano)': 'Time Freeze (Great Arcane)',
+  'Força da Natureza (afastar)': 'Force of Nature (peel)',
   'Cajado Sagrado Elevado (explosão)': 'Great Holy Staff (explosion)',
   'Raízes Farpadas': 'Barbed Roots',
   'Purificação Motivadora (limpeza)': 'Motivating Cleanse (cleanse)',

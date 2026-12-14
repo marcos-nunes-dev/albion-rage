@@ -80,7 +80,8 @@ const defenseRole = role.extend({
  * one weighs as two players. Damage bombs (Fire Staff, Permafrost, Realmbreaker…) are part of a
  * drop too, but do not open it: no extra weight. Matched by name prefix. Not the Great Arcane's Time Freeze
  * (it makes its targets invulnerable: a defense against their engage, an error in our drop) nor the
- * Kingmaker's smash (a 0.25 m knockback: a damage skill).
+ * Kingmaker's smash (a 0.25 m knockback: a damage skill), nor the Bedrock Mace's Force of Nature (an 18 m
+ * knockback away from the caster: a peel that throws the divers out, 2026-12-14).
  */
 export const ENGAGE_SPELLS = [
   'SPINNING_SMASH', // 2H_HAMMER_AVALON (Hand of Justice: pull)
@@ -90,7 +91,6 @@ export const ENGAGE_SPELLS = [
   'RAM_CHARGE', // 2H_RAM_KEEPER (Grovekeeper)
   'GIANTSTEPS', // 2H_DUALHAMMER_HELL (Forge Hammers)
   'CRYSTALWAVE', // 2H_HAMMER_CRYSTAL (Truebolt Hammer)
-  'PRIMALSLAM', // MAIN_ROCKMACE_KEEPER (Bedrock Mace)
   'VACUUMSLASH', // 2H_MACE_MORGANA (Camlann Mace)
   'ROOTFIELD', // 2H_FLAIL (Morning Star)
   'MACE_CRYSTAL_FRAGMENT_STORM', // MAIN_MACE_CRYSTAL (Dreadstorm Monarch)

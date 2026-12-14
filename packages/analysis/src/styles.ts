@@ -13,7 +13,7 @@ import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
 import { effectiveHeal, inFamily, LOW_HP, namedAfter } from './util'
 import { weaponRole } from './weapon-roles'
-import { dropSpells, type Player, positionAt, type World } from './world'
+import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a group played, read or marked: on a count, or brawling. */
@@ -322,6 +322,15 @@ export type DropReading = ReturnType<typeof readDrops>
  * `anchorRole`: the comp's role that opens drops: a tank opening up to OPEN_LEAD_MS before the group lands
  * dropped with it, in a big fight's rhythm.
  */
+/**
+ * A cast of the drop skill itself, for its rhythm: the E and the casts named after it, never a spell the game's tree
+ * hangs under it (inFamily): the Spirit Hunter's charges and the Shattered glaive's SPIRIT_CHARGE repeat many times
+ * a drop (2026-12-14: 340 "E" of a glaive with 38 read its count group as brawl). One rule, small fight and big.
+ */
+function isECast(c: Cast, skills: string[]): boolean {
+  return !(c.seq != null && c.seq <= 0) && skills.some((e) => namedAfter(c.spellInfo?.name ?? '', e))
+}
+
 export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation[], anchorRole: string | null = null) {
   const player = asPlayer
 
@@ -374,7 +383,7 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
       const skills = eOf(p.name)
       const opener = anchorRole != null && p.attackRole?.id === anchorRole
       for (const c of world.spellsByPlayer.get(p.name) ?? []) {
-        if ((c.seq != null && c.seq <= 0) || !inFight(c.t) || !skills.some((e) => inFamily(c.spellInfo?.name ?? '', e))) continue
+        if (!inFight(c.t) || !isECast(c, skills)) continue
         const at = (c.target ?? positionAt(world, p.name, c.t)) as [number, number] | null
         if (at) bigCasts.push({ name: p.name, weapon: weaponOf(p), t: c.t, at, opener })
       }
@@ -576,9 +585,7 @@ export function fightStyles(
       .flatMap((p) =>
         (world.spellsByPlayer.get(p.name) ?? [])
           // the E cast itself, not the spells of its family (a Spirit Hunter's charges repeat it many times a drop)
-          .filter(
-            (c) => !(c.seq != null && c.seq <= 0) && nearFight(c.t) && eOf(p.name).some((e) => namedAfter(c.spellInfo?.name ?? '', e)),
-          )
+          .filter((c) => nearFight(c.t) && isECast(c, eOf(p.name)))
           .map((c): [string, number] => [p.name, c.t]),
       )
   const nearFight = (t: number) => fight.some(([a, b]) => t >= a - RHYTHM_LEAD_MS && t <= b + RHYTHM_LEAD_MS)
@@ -633,8 +640,11 @@ export function fightStyles(
   let bigDetected: FightStyle | null = null
   let countShare = 0
   // a big fight: the share of the damage read by a rhythm (a weapon group's, or the player's own) that came from
-  // players on a count; a player with too few E seen to read is no brawl, just unknown (judge on data)
-  const read = big ? dealers.filter((p) => readable(p)) : []
+  // players on a count; a player with too few E seen to read is no brawl, just unknown (judge on data). Tanks and
+  // supports do not vote: their E opens, peels or answers by job, off the count (2026-12-14: a 7-mark count fight
+  // read "misto" from its Bedrock Maces, Hammers and Arcane Staffs), as the small fight's core leaves the tanks out
+  const votes = (p: Player) => roleOf(p) !== 'Tanque / engage' && roleOf(p) !== 'Suporte'
+  const read = big ? dealers.filter((p) => readable(p) && votes(p)) : []
   const readDmg = damageTotal(read)
   if (big && !weak) {
     const countDmg = read.filter((p) => bigStyle(p) === 'count').reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
@@ -698,7 +708,7 @@ export function fightStyles(
           bigDetected === 'mixed'
             ? `luta grande: ${
                 [...weaponStyle]
-                  .filter(([, st]) => st === 'count')
+                  .filter(([w, st]) => st === 'count' && read.some((p) => (p.equipment[0]?.base ?? '') === w))
                   .map(([w]) => groupName(w))
                   .join(', ') || 'jogadores soltos'
               } dropando juntos com contagem (${pct(countShare)} do nosso dano); o resto sem contagem`

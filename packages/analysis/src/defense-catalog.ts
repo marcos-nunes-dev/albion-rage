@@ -45,8 +45,11 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   // the Great Arcane freezes the divers of an engage (they turn invulnerable, and so does nobody else). Named as the
   // skill itself (gd.spellLabel), as our own freeze's row in a drop is: one name for it
   role('timefreeze', 'Congelar Tempo', { weapons: ['2H_ARCANESTAFF'] }, 'E', 2500),
+  // the Bedrock Mace's Force of Nature throws the divers 18 m away: a peel, never a drop opener (2026-12-14)
+  role('forceofnature', 'Force of Nature', { weapons: ['MAIN_ROCKMACE_KEEPER'] }, 'E', 2000),
   role('guardrune', 'Guard Rune', { spells: ['GUARDRUNE'] }, 'skill', 5000),
-  role('barbedroots', 'Barbed Roots', { spells: ['ENT_CHANNEL_TREE'] }, 'skill', 3000),
+  // a 3 s channel, then a 3 s shield with immunity to forced movement: it still answers a pull 2.6 s after it
+  role('barbedroots', 'Barbed Roots', { spells: ['ENT_CHANNEL_TREE'] }, 'skill', 6000),
   // cleanses picked as a skill: the arcane staffs' W, the nature staffs' W, the cowls' Purification
   role('cleanse_arcane', 'Motivating Cleanse', { spells: ['CLEANSESPEED2'] }, 'skill', 500, true),
   role('cleanse_nature', 'Cleansing Heal', { spells: ['CLEANSEHEAL'] }, 'skill', 500, true),

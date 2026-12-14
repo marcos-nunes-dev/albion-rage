@@ -11,6 +11,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
+import { formOwner } from './util'
 import { type Cast, dropSpells, isOwnDropCast, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
@@ -86,11 +87,20 @@ export function cooldownAt(
 ): CooldownInfo {
   const drop = dropSpells(p, role, gd)
   const casts = world.spellsByPlayer.get(p.name) ?? []
+  // a transform E: the drop needs the transform and the form's big skill, so it is ready when the later of the two
+  // is (the Golem's 25 s transform over its 15 s Tectonic Shift, the eagle's 30 s Judgment over its 15 s transform;
+  // 2026-12-14: "não usou … Batida Tectônica · recarga 12s" for a 25 s Golem)
+  const transform = [...drop.indices].map((i) => gd.spell(i).name).find((n) => gd.formSeconds?.(n) != null)
+  const readyAfter = (c: Cast) => c.t + stageRecast(gd, c.spellInfo as Spell).recast * 1000
   let last: Cast | null = null
+  let lastForm: Cast | null = null
   for (const c of casts) {
     if (c.t >= t - 50) break
-    if (c.spellInfo && c.spellInfo.recast > 0 && (c.seq == null || c.seq > 0) && isOwnDropCast(c.spellInfo, drop, gd)) last = c
+    if (!c.spellInfo || c.spellInfo.recast <= 0 || (c.seq != null && c.seq <= 0) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+    if (transform && formOwner(c.spellInfo.name) === transform) lastForm = c
+    else last = c
   }
+  if (lastForm && (!last || readyAfter(lastForm) > readyAfter(last))) last = lastForm
   const source = p.recorder != null ? 'app' : 'estimate'
 
   if (!last?.spellInfo) {

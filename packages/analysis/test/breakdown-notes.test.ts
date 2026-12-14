@@ -259,6 +259,14 @@ describe('what a caller asks', () => {
     expect(all.c.rank).toMatchObject({ place: 1, of: 4 })
     expect(all.c.rank?.weapon).toBeUndefined()
   })
+
+  // 2026-12-14: three Rootbounds with no CC measured each read "1º de 3" in a good tone
+  it('ranks nobody on nothing: 0 per minute, or all the same', () => {
+    const support = () => bd({ role: 'Suporte', totals: { ...bd().totals, ccS: 0 } })
+    const all = { a: support(), b: support(), c: support() }
+    finishBreakdowns(all, peers({ a: 'Enraizado', b: 'Enraizado', c: 'Enraizado' }))
+    expect([all.a.rank, all.b.rank, all.c.rank]).toEqual([null, null, null])
+  })
 })
 
 describe("a healer's overheal", () => {

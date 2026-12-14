@@ -1444,6 +1444,8 @@ function autoAttackRole(p: Player): AttackRole | null {
   if (!base) return null
   const kind = weaponRole(base)
   if (kind !== 'Dano' && kind !== 'Tanque / engage') return null
+  // a weapon whose E is a defense of the comp (the Bedrock Mace's knockback): judged on their engages, never our drop
+  if (p.defenseRoles.some((r) => r.match.weapons.includes(base))) return null
   return {
     id: `${AUTO_ROLE}${kind}`,
     label: `${kind} (fora da comp)`,

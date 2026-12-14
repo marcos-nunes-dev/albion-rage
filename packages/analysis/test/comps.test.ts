@@ -66,12 +66,14 @@ describe('enemy defense catalog', () => {
 describe('the automatic comp (zvz-generica)', () => {
   const generic = parseComp(JSON.parse(readFileSync(join(__dirname, '../../../configs/comps/zvz-generica.json'), 'utf8')))
   const mapped = new Set(generic.attack.roles.flatMap((r) => r.match.weapons))
+  // a weapon whose E answers their engage (the Bedrock Mace's knockback) has its defense role instead
+  const defends = new Set(generic.defense.roles.flatMap((r) => r.match.weapons))
   it('gives every engage weapon an attack role (nobody who opens fights is left out)', async () => {
     const { weaponRole } = await import('../src/weapon-roles')
     const src = readFileSync(join(__dirname, '../src/weapon-roles.ts'), 'utf8')
     const curated = [...src.matchAll(/^\s+'?([A-Z0-9_]+)'?: 'Tanque \/ engage'/gm)].map((m) => m[1] as string)
     expect(curated.length).toBeGreaterThan(10)
-    expect(curated.filter((w) => weaponRole(w) === 'Tanque / engage' && !mapped.has(w))).toEqual([])
+    expect(curated.filter((w) => weaponRole(w) === 'Tanque / engage' && !mapped.has(w) && !defends.has(w))).toEqual([])
   })
   it('gives every weapon of the game an attack role, except healers and supports (no drop)', async () => {
     const { weaponRole } = await import('../src/weapon-roles')
@@ -86,7 +88,7 @@ describe('the automatic comp (zvz-generica)', () => {
     // the weapons in play: every one with skills, and the shapeshifter staffs (their E is a transform)
     const weapons = Object.keys(names).filter((k) => /^(MAIN|2H)_/.test(k) && (spells[k] || k.startsWith('2H_SHAPESHIFTER_')))
     expect(weapons.length).toBeGreaterThan(130)
-    const loose = weapons.filter((w) => !mapped.has(w) && weaponRole(w) !== 'Cura' && weaponRole(w) !== 'Suporte')
+    const loose = weapons.filter((w) => !mapped.has(w) && !defends.has(w) && weaponRole(w) !== 'Cura' && weaponRole(w) !== 'Suporte')
     expect(loose).toEqual([])
   })
   it('grades a drop with no CC that the Perma closes as a kite', () => {
@@ -104,6 +106,12 @@ describe('the automatic comp (zvz-generica)', () => {
   it("the Kingmaker's short knockback is a burst, not a CC opening the drop", () => {
     expect(attackRoleOf('2H_CLAYMORE_AVALON')).toBe('burst')
     expect(ENGAGE_SPELLS).not.toContain('MAJESTIC_SMASH')
+  })
+  // Marcos, 2026-12-14: its Force of Nature throws the enemies 18 m away, out of our drop: a peel on their engage
+  it("the Bedrock Mace's knockback is a defense, never our drop's CC nor an engage", () => {
+    expect(attackRoleOf('MAIN_ROCKMACE_KEEPER')).toBeNull()
+    expect(generic.defense.roles.find((r) => r.match.weapons.includes('MAIN_ROCKMACE_KEEPER'))?.id).toBe('forceofnature')
+    expect(ENGAGE_SPELLS).not.toContain('PRIMALSLAM')
   })
   it('the Earthrune is a tank (its Golem opens the drop): no support excuse', async () => {
     const { weaponRole } = await import('../src/weapon-roles')
