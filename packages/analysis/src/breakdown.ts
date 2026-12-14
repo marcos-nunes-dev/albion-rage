@@ -57,6 +57,8 @@ const IDLE_GAP_MS = 8000
 const CONTACT_MS = 3000
 /** After going low, a potion this soon counts as taken. */
 const POTION_REACTION_MS = 5000
+/** Low health with a death this soon after it (ms) leaves no time to drink. */
+const LOW_HP_REACT_MS = 1500
 const ASSIST_MS = KILL_ASSIST_S * 1000
 /** The killing blow's hit arrives just after the death event (~0.1 s): hits up to this long after it count. */
 const KILLING_BLOW_MS = 1000
@@ -292,8 +294,11 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         !inside(controlled, h.t)
       ) {
         const drank = potions.uses.some((u) => u * 1000 + start >= h.t && u * 1000 + start <= h.t + POTION_REACTION_MS)
+        // dead before anyone could drink: the death's note says it (2026-12-14: "24% de vida com a poção pronta" 0,3 s
+        // before a burst death that read "sem tempo de reagir")
+        const diedAtOnce = dead.some(([d]) => d >= h.t && d - h.t <= LOW_HP_REACT_MS)
         const last = lowHealth[lowHealth.length - 1]
-        if (!drank && (!last || h.t - (last.t * 1000 + start) > 20_000))
+        if (!drank && !diedAtOnce && (!last || h.t - (last.t * 1000 + start) > 20_000))
           lowHealth.push({ t: sec(h.t), pct: Math.round((h.newHealth / max) * 100) })
       }
     }

@@ -14,6 +14,7 @@ import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot } from '
 import { weaponRole } from '../weapon-roles'
 import {
   armedAt,
+  bomberTransform,
   type Cast,
   dropSpells,
   isDropSpell,
@@ -319,13 +320,18 @@ export function evaluateAttack(
       // (nor far: they came). Measured from the drop's first skill, never from a comp's anchor.
       const drop = dropSpells(p, role, gd)
       // (also just before it opened: a transform or a buff the drop's hits did not pick up). Only the skill
-      // itself: a buff or stack other skills leave (Heroic Charge after a sword's Q) is no use of it.
+      // itself: a buff or stack other skills leave (Heroic Charge after a sword's Q) is no use of it, nor a bomber's
+      // transform when its drop is the form's skill (bomberTransform)
+      const transformOnly = bomberTransform(p, drop, gd, compIn.attack.anchorRole)
       const lateCast = (world.spellsByPlayer.get(p.name) ?? []).find(
         (c) =>
           c.t >= burst.start - EARLY_CAST_MS &&
           c.t <= opened + LATE_CAST_MS &&
           (c.seq == null || c.seq > 0) &&
           c.spellInfo != null &&
+          c.spellInfo.name !== transformOnly &&
+          // a bomber's form skill is judged in the drop it joined (bursts), never again in a neighbour's
+          !(transformOnly != null && formOwner(c.spellInfo.name) === transformOnly) &&
           isOwnDropCast(c.spellInfo, drop, gd),
       )
       // used once their engage was on: theirs to judge

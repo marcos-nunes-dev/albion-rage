@@ -7,7 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { firstAt, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
+import { firstAt, formOwner, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -765,6 +765,17 @@ export interface DropSpells {
    */
   names: string[]
   any: boolean
+}
+
+/**
+ * The transform of a bomber whose drop is its form's big skill (the role names it: the eagle's Judgment, the imp's
+ * Hellfire Barrage), outside the role that opens the drop: the transform alone, seconds ahead, is no use of the drop
+ * (2026-12-14: 3 of a Lightcaller's 5 "certo" were transforms "sem dano: só o tempo conta"). Null otherwise.
+ */
+export function bomberTransform(p: Player, drop: DropSpells, gd: GameData, anchorRole: string): string | null {
+  if (!p.friendly || p.attackRole?.id === anchorRole) return null
+  const e = (p.loadout[SLOTS.E] ?? 0) > 0 ? gd.spell(p.loadout[SLOTS.E] as number).name : null
+  return e && gd.formSeconds(e) != null && drop.prefixes.some((x) => formOwner(x) === e) ? e : null
 }
 
 /** Spell indices that count as this player's drop skill for a role. */

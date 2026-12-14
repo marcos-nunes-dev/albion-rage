@@ -654,13 +654,21 @@ export function fightStyles(
   const read = big ? dealers.filter((p) => readable(p) && votes(p)) : []
   const readDmg = damageTotal(read)
   if (big && !weak) {
-    const countDmg = read.filter((p) => bigStyle(p) === 'count').reduce((n, p) => n + (damageOf.get(p.name) ?? 0), 0)
+    const dmg = (p: Player) => damageOf.get(p.name) ?? 0
+    const onCount = read.filter((p) => bigStyle(p) === 'count')
+    const loose = read.filter((p) => bigStyle(p) !== 'count')
+    const countDmg = damageTotal(onCount)
     countShare = readDmg ? countDmg / readDmg : 0
+    // each side's share without its biggest player: one player is no part of the zerg (2026-12-14: a Lightcaller
+    // diving alone with 20% of our damage read a count fight "misto", and the banner blamed its Maces and Hammers)
+    const without = (list: Player[]) => (readDmg ? (damageTotal(list) - Math.max(0, ...list.map(dmg))) / readDmg : 0)
+    const countSide = without(onCount)
+    const brawlSide = without(loose)
     bigDetected = !readDmg
       ? overall
-      : countShare >= MIN_GROUP_SHARE && countShare <= 1 - MIN_GROUP_SHARE
+      : countSide >= MIN_GROUP_SHARE && brawlSide >= MIN_GROUP_SHARE
         ? 'mixed'
-        : countShare > 0.5
+        : countSide > brawlSide
           ? 'count'
           : 'brawl'
   }

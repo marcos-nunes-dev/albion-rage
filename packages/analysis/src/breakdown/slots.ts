@@ -23,6 +23,10 @@ const KEYS: [SlotName, string][] = [
 /** Defensive / escape slots checked at a death. */
 export const DEFENSIVE_KEYS = ['R', 'D', 'F', '1']
 const CAPE_SLOT = 6
+/** A Q or W cast this long before the held E (s, the breakdown's clock), this share of its uses, opens the drop's combo. */
+const COMBO_S = 4
+const COMBO_SHARE = 0.75
+const COMBO_MIN_USES = 5
 
 /** Cooldown stretches of one slot: from each use until the skill was ready again. */
 function cooldowns(p: Player, world: World, slot: number, uses: Cast[], recastMs: number): Span[] {
@@ -112,6 +116,15 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
       maxHit: 0,
     }
   })
+  // a Q or W that opens the drop's combo (cast right before the held E nearly every time: the Lightcaller's W, the
+  // Earthrune's pull) is held for the call with it (2026-12-14: a bomber's W "parada 56 s" in a count fight)
+  const e = slots.find((s) => s.held)
+  if (e)
+    for (const s of slots) {
+      if (s.key !== 'Q' && s.key !== 'W') continue
+      const opens = s.uses.filter((u) => e.uses.some((t) => t >= u && t - u <= COMBO_S)).length
+      if (s.uses.length >= COMBO_MIN_USES && opens >= s.uses.length * COMBO_SHARE) s.held = true
+    }
   const cape = p.equipment[CAPE_SLOT]
   const capeSpells = cape ? gd.itemSpells(cape.base) : []
   if (capeSpells.length) {

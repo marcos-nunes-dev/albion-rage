@@ -36,4 +36,14 @@ describe("a shapeshifter's form skill in our drops", () => {
     const alone = [act('Player4', 30_000, 'AVALON_EAGLE_AIR_STRIKE', true), act('Player5', 30_200, 'IMP_BEAM', true)]
     expect(bursts([...drop, ...alone], comp, none)).toHaveLength(1)
   })
+
+  // 2026-12-14: a Judgment cast as a drop opened went to the drop that had ended 2 s before
+  it('joins the nearest drop, one only', () => {
+    const next = [act('Player1', 15_200, 'FROST_ULTIMATE'), act('Player2', 15_500, 'BLACKHOLE'), act('Player3', 15_800, 'ARCANEORB2')]
+    const dive = act('Player4', 14_000, 'AVALON_EAGLE_AIR_STRIKE', true)
+    const found = bursts([...drop, dive, ...next], comp, none)
+    expect(found).toHaveLength(2)
+    expect(found[0]?.actions).not.toContain(dive)
+    expect(found[1]?.actions).toContain(dive)
+  })
 })

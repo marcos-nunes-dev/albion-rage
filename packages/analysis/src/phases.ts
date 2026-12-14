@@ -14,6 +14,7 @@ import { type Call, callNear } from './calls'
 import type { Comp, Role } from './comp'
 import { formOwner, inFamily } from './util'
 import {
+  bomberTransform,
   type Cast,
   CHILD_CAST_MS,
   dropSpells,
@@ -227,6 +228,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     if (side === 'theirs') drop.prefixes.push(...engageSpells)
     const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => isDropSpell(e.spell, drop))
     const follows = (spell: string) => side === 'ours' && p.attackRole?.id !== comp.attack.anchorRole && formOwner(spell) != null
+    const transformOnly = bomberTransform(p, drop, gd, comp.attack.anchorRole)
     const used = new Set<Effect>()
 
     const casts = world.spellsByPlayer.get(p.name) ?? []
@@ -234,7 +236,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
     const actionOf = new Map<Cast, MajorAction>()
     for (const c of casts) {
       // the skill itself (its stages and effects): not a W or a stack its tree links to it (Burning Arrows, Heroic Charge)
-      if (!c.spellInfo || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+      if (!c.spellInfo || !isOwnDropCast(c.spellInfo, drop, gd) || c.spellInfo.name === transformOnly) continue
       // the skill this cast belongs to: a child-named cast (COMBATSTAFF_SLASH_EFFECT) is its skill's
       const root = drop.prefixes.find((x) => inFamily(c.spellInfo?.name ?? '', x)) ?? c.spellInfo.name
       const linked = effects.filter(
@@ -377,7 +379,6 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
       last.push(a)
     else groups.push([a])
   }
-  const taken = new Set<MajorAction>()
   const found = groups
     .filter((g) => {
       const players = new Set(g.map((a) => a.player.name)).size
@@ -418,16 +419,19 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
       const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
       // Misses inside the burst window belong to it too ("used and missed").
       const misses = actions.filter((a) => !a.follows && a.effectT == null && a.castT >= start - window && a.castT <= end)
-      // a form skill cast in the drop's seconds joins it (judged there: on time, late, early), never shaping it
-      const joined = actions.filter((a) => a.follows && !taken.has(a) && a.castT >= start - window && a.castT <= end + window)
-      for (const a of joined) taken.add(a)
-      return {
-        side: g[0]?.side ?? 'ours',
-        start,
-        end,
-        actions: [...new Set([...g, ...misses, ...joined])].sort((a, b) => a.castT - b.castT),
-      }
+      return { side: g[0]?.side ?? 'ours', start, end, actions: [...new Set([...g, ...misses])] }
     })
+  // a form skill cast in a drop's seconds joins it (judged there: on time, late, early), never shaping it: the nearest
+  // drop to its cast, one only (2026-12-14: a Judgment cast as a drop opened went to the drop that had ended 2 s before
+  // and read "não acertou ninguém" in its own)
+  const gap = (b: { start: number; end: number }, t: number) => (t < b.start ? b.start - t : t > b.end ? t - b.end : 0)
+  for (const a of actions) {
+    if (!a.follows) continue
+    const near = found.filter((b) => a.castT >= b.start - window && a.castT <= b.end + window)
+    const best = near.reduce<(typeof found)[number] | null>((x, b) => (!x || gap(b, a.castT) < gap(x, a.castT) ? b : x), null)
+    best?.actions.push(a)
+  }
+  for (const b of found) b.actions.sort((x, y) => x.castT - y.castT)
   // the drop's stragglers join it, ours as well as theirs
   return mergeFollowUps(found, d.enemyFollowUpSeconds * 1000, 2 * window + d.enemyFollowUpSeconds * 1000)
 }
