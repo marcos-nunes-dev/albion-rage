@@ -201,9 +201,7 @@ export function evaluateAttack(
 
   // where the drop was aimed: the ground points of our skills in it
   const dropPoints = burst.actions.filter(beforeCut).flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
-  // the drop opens with its first skill landing (its first cast when nothing landed)
-  const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
-  const opened = landed.length ? Math.min(...landed) : burst.start
+  const opened = dropOpened(burst)
   const results: AttackResult[] = []
   // our drop skills, by player: what a freeze wasted or set up (freeze.ts)
   const dropSkillsOf = new Map<string, string[]>()
@@ -619,9 +617,11 @@ function openedEarly(
 /** The weapon's skills: a CC tank's Q, W and E. */
 const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
 
-/** A shapeshifter staff's family skills (the human W pull SHAPE_W_AREA_PULL): the transform's, whatever the loadout shows. */
-const FORM_SKILL = 'SHAPE_'
-const TRANSFORM = 'SHAPESHIFT'
+/**
+ * A shapeshifter staff's family skills (the human W pull SHAPE_W_AREA_PULL): the transform's, whatever the loadout shows.
+ * An Earthrune's W pull is at times the drop's setup (Marcos, 2026-12-10 and 2026-12-14): it is their part of the drop.
+ */
+const SHAPESHIFTER_HUMAN_SKILL = 'SHAPE_'
 
 /**
  * A CC in an area the player landed on an enemy in the drop with a skill of their weapon (a Heavy Mace's W
@@ -634,12 +634,12 @@ function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell:
   const to = burst.end
   const enemy = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly
   // the slot of a transform (its E): its form's skills are that slot's use (2026-12-10: a Golem's pull read "(não a E)")
-  const transform = WEAPON_SLOTS.find((s) => (p.loadout[s] ?? 0) > 0 && gd.spell(p.loadout[s] as number).name.startsWith(TRANSFORM))
+  const transform = WEAPON_SLOTS.find((s) => (p.loadout[s] ?? 0) > 0 && gd.formSeconds(gd.spell(p.loadout[s] as number).name) != null)
   const weaponCc = (name: string) => {
     if (!gd.spellEffects(name).cc.length) return null
     const root = loadoutRoot(gd, p, name)
     const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
-    if (transform != null && root.startsWith(FORM_SKILL)) return { spell: root, slot: transform }
+    if (transform != null && root.startsWith(SHAPESHIFTER_HUMAN_SKILL)) return { spell: root, slot: transform }
     // the form's own skills (the Golem's Boulder Crash stun): named by themselves, used from the transform's slot
     const form = formOwner(name)
     if (transform != null && form != null && form === gd.spell(p.loadout[transform] as number).name) return { spell: root, slot: transform }
@@ -1246,12 +1246,21 @@ function addSpatial(
   return { reference, spread80 }
 }
 
+/**
+ * When the drop opened: its first skill landing (its start when nothing landed). One for every question (the drop's
+ * own window, its follow-up, the enemy's defenses against it): never a form skill that only joined it (follows),
+ * a bomber's dive seconds ahead of the drop is no opening of it.
+ */
+function dropOpened(burst: Burst): number {
+  const landed = burst.actions.flatMap((x) => (x.effectT == null || x.follows ? [] : [x.effectT]))
+  return landed.length ? Math.min(...landed) : burst.start
+}
+
 /** The scoreboard a caller reads after a drop: who went down and who died right after it. */
 const FOLLOW_UP_MS = 5000
 
 function followUp(burst: Burst, world: World): AttackEvaluation['followUp'] {
-  const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
-  const t0 = landed.length ? Math.min(...landed) : burst.start
+  const t0 = dropOpened(burst)
   const enemy = (m: World['marks'][number]) => {
     if (m.victim?.kind === 'player') return !m.victim.player.friendly
     const p = world.players.get(m.victimName)
@@ -1279,8 +1288,7 @@ function followUp(burst: Burst, world: World): AttackEvaluation['followUp'] {
 }
 
 function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): EnemyDefense[] {
-  const landed = burst.actions.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
-  const t0 = landed.length ? Math.min(...landed) : burst.start
+  const t0 = dropOpened(burst)
   const from = t0 - comp.detection.baitWindowSeconds * 1000
   const out: EnemyDefense[] = []
   for (const p of world.players.values()) {

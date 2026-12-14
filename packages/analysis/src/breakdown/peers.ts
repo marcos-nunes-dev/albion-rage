@@ -16,8 +16,8 @@ const EARLY_SHARE = 0.25
  */
 export const MIN_ACTIVE_S = 60
 
-/** A death counts as in the fight when the player was in it (active, in sight) up to this close before it. */
-const DIED_IN_FIGHT_MS = 1000
+/** A death counts as in the fight when the player was in it (active, in sight) up to this close before it (s: the breakdown's clock). */
+const DIED_IN_FIGHT_S = 1
 
 /**
  * The first of ours to die, early in the fight: a caller's first question about positioning. Early = in the first
@@ -34,7 +34,7 @@ export function earlyDeaths(all: Record<string, PlayerBreakdown>): void {
   const to = Math.max(...ends)
   const firsts = list
     .flatMap((b) => {
-      const d = b.deaths.find((x) => b.active.some((a) => a[0] < x.t && a[1] >= x.t - DIED_IN_FIGHT_MS))
+      const d = b.deaths.find((x) => b.active.some((a) => a[0] < x.t && a[1] >= x.t - DIED_IN_FIGHT_S))
       return d ? [{ b, t: d.t }] : []
     })
     .sort((x, y) => x.t - y.t)

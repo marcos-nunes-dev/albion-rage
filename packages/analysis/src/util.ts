@@ -44,15 +44,22 @@ export function formOwner(spell: string): string | null {
   return known
 }
 
+/** The forms up the tree from a spell: one when every branch that reaches a form reaches the same one. */
 function formUp(spell: string, depth: number, seen: Set<string>): string | null {
-  const own = formOfSpell?.(spell) ?? null
-  if (own || depth === 0 || seen.has(spell) || !parentsOf) return own
-  seen.add(spell)
-  for (const parent of parentsOf(spell)) {
-    const found = formUp(parent, depth - 1, seen)
-    if (found) return found
+  const forms = new Set<string>()
+  const walk = (name: string, left: number) => {
+    const own = formOfSpell?.(name) ?? null
+    if (own) {
+      forms.add(own)
+      return
+    }
+    if (left === 0 || seen.has(name) || !parentsOf) return
+    seen.add(name)
+    for (const parent of parentsOf(name)) walk(parent, left - 1)
   }
-  return null
+  walk(spell, depth)
+  // a stack or immunity many skills set off (SHAPE_FEROCITY_STACK, in every form) belongs to none of them
+  return forms.size === 1 ? ([...forms][0] as string) : null
 }
 
 /**

@@ -75,6 +75,7 @@ export const EFFECT_LABELS: Record<string, string> = {
   stun: 'stun',
   root: 'root',
   silence: 'silêncio',
+  polymorph: 'polimorfo',
   knockback: 'empurrão',
   pull: 'puxão',
   forcedmovement: 'deslocamento',

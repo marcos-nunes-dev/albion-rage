@@ -7,7 +7,6 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { merge, type Span } from './presence'
 import { firstAt, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
@@ -788,23 +787,7 @@ export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): D
  * a transform, it is no use of the drop skill, though its name starts with the comp's SHAPESHIFT.
  */
 const BACK_TO_HUMAN = /^SHAPESHIFT_(?:[A-Z_]+_)?HUMAN(?:_[A-Z_]+)?$/
-
-/**
- * When a player was in a shapeshifter's form: from each transform until the way back, the form's end (its length
- * in the game data) or their death. Their human skills (Q, W, and the E that transformed) cannot be used there.
- */
-export function formSpans(casts: readonly Cast[], gd: Pick<GameData, 'formSeconds'>, dead: readonly Span[]): Span[] {
-  const out: Span[] = []
-  for (const c of casts) {
-    const seconds = c.kind === 'spell' && c.spellInfo ? gd.formSeconds(c.spellInfo.name) : null
-    if (!seconds) continue
-    let to = c.t + seconds * 1000
-    for (const back of casts) if (back.t > c.t && back.t < to && back.spellInfo && BACK_TO_HUMAN.test(back.spellInfo.name)) to = back.t
-    for (const d of dead) if (d[0] > c.t && d[0] < to) to = d[0]
-    out.push([c.t, to])
-  }
-  return merge(out)
-}
+export const isBackToHuman = (spell: string): boolean => BACK_TO_HUMAN.test(spell)
 
 export function isDropSpell(spell: Spell, drop: DropSpells): boolean {
   if (spell.index <= 0 || BACK_TO_HUMAN.test(spell.name)) return false

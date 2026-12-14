@@ -6,6 +6,7 @@
 //  - spells.xml  -> spell -> CC / pierce / targeting (spell-effects.json)
 //  - spells.xml  -> which spell sets off which (spell-tree.json)
 //  - spells.xml + transformations.xml -> a shapeshifter's E -> its form's spells and length (forms.json)
+//  - spells.xml  -> the Polymorph's critter CC, which spell-effects does not read (form-cc.json)
 //  - meta.json   -> version hash of the generated data (recorded in every segment)
 // Run again after every Albion patch: `pnpm run game-data -- --force`
 
@@ -17,7 +18,7 @@ import { baseItemName } from '../src/index'
 import { GAME_DATA_FILES, GENERATED_DIR } from '../src/node'
 import { scanTags } from '../src/xml-scan'
 import { buildSpellEffects } from './spell-effects'
-import { buildForms, buildSpellTree } from './spell-tree'
+import { buildFormCc, buildForms, buildSpellTree } from './spell-tree'
 
 const RAW = join(GENERATED_DIR, 'raw')
 const force = process.argv.includes('--force')
@@ -186,6 +187,8 @@ async function main(): Promise<void> {
   const spellTree = buildSpellTree(spellsXml as string)
   // a shapeshifter's E -> its form's spells (outside the version too)
   const forms = buildForms(spellsXml as string, transformationsXml as string)
+  // the Polymorph's critter CC (outside the version too)
+  const formCc = buildFormCc(spellsXml as string)
   // The version is the data the app decodes with (not the raw dumps): a patch that changes nothing we
   // read keeps the version, and the app, the server and every recorder agree on it.
   const hash = createHash('sha1')
@@ -200,6 +203,7 @@ async function main(): Promise<void> {
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spellEffects), JSON.stringify(spellEffects))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.spellTree), JSON.stringify(spellTree))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.forms), JSON.stringify(forms))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.formCc), JSON.stringify(formCc))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.meta), JSON.stringify(meta, null, 1))
 
   console.log(

@@ -71,6 +71,7 @@ Conventions:
 |---|---|---|
 | **Pull / knockback with position** | `ForcedMovement`: p0 who was moved, p3 tick of the **end** of the movement, p4 speed/duration, **p5 = [x0, y0, x1, y1]** (origin and destination), p7 spell, p9 caster | ✅ |
 | CC each spell applies | `spells.xml`: `<stun time=…>`, `<root>`, `<silence>`, `<knockback>`… (e.g. `FROST_ULTIMATE_EFFECT` = 1 s stun) | ✅ |
+| Polymorph (the shapeshifter staffs' W turns the enemy into a critter: no skill, no attack) | `spells.xml` `<transformation cceffect="true" target="enemy…" time=…>` on `SHAPE_W_POLYMORPH_EFFECT_TRANSFORMATION` → CC type `polymorph` (form-cc.json, outside the data version) | ✅ |
 | **Pierce** (resistance reduction) | `spells.xml`: `<buffovertime type="physicalarmor\|magicresistance" value="-0.18" time="6">` (e.g. `CURSEULTIMATE_EFFECT`) | ✅ |
 | Active buffs and debuffs on each entity | `ActiveSpellEffectsUpdate`: p0 entity, p1[] active spells, p2/p3 strength 🟡, p4[] start/end ticks 🟡 | ✅ (list) / 🟡 (timings) |
 | Knockdown (player downed) | `KnockedDown`: p0 downed player, p2/p3 who downed them (id/name) | 📘 |

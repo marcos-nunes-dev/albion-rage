@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Cast, formSpans } from '../src/world'
+import { formSpans } from '../src/presence'
+import type { Cast } from '../src/world'
 
 const cast = (t: number, name: string) => ({ t, kind: 'spell', spellInfo: { name } }) as unknown as Cast
 const gd = { formSeconds: (name: string) => (name === 'SHAPESHIFT_AVALONIAN_EAGLE' ? 20 : null) }

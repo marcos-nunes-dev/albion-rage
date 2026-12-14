@@ -316,13 +316,6 @@ const OPEN_LEAD_MS = 4000
 export type DropReading = ReturnType<typeof readDrops>
 
 /**
- * Which of our bursts were drops (synced: several of our burst players together, tight, or on a call; in a
- * big fight, the group read on a count landing together) and who was in each. The one source for the
- * fight's style (fightStyles) and for which drops are judged (evaluate.ts judgeDrops).
- * `anchorRole`: the comp's role that opens drops: a tank opening up to OPEN_LEAD_MS before the group lands
- * dropped with it, in a big fight's rhythm.
- */
-/**
  * A cast of the drop skill itself, for its rhythm: the E and the casts named after it, never a spell the game's tree
  * hangs under it (inFamily): the Spirit Hunter's charges and the Shattered glaive's SPIRIT_CHARGE repeat many times
  * a drop (2026-12-14: 340 "E" of a glaive with 38 read its count group as brawl). One rule, small fight and big.
@@ -333,6 +326,13 @@ function isECast(c: Cast, skills: string[]): boolean {
   return !(c.seq != null && c.seq <= 0) && skills.some((e) => (formOwner(e) ? name === e : namedAfter(name, e)))
 }
 
+/**
+ * Which of our bursts were drops (synced: several of our burst players together, tight, or on a call; in a
+ * big fight, the group read on a count landing together) and who was in each. The one source for the
+ * fight's style (fightStyles) and for which drops are judged (evaluate.ts judgeDrops).
+ * `anchorRole`: the comp's role that opens drops: a tank opening up to OPEN_LEAD_MS before the group lands
+ * dropped with it, in a big fight's rhythm.
+ */
 export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation[], anchorRole: string | null = null) {
   const player = asPlayer
 
@@ -373,7 +373,7 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
       list = index > 0 ? [gd.spell(index).name] : gd.weaponESpells(p?.equipment[0]?.base)
       // a transform's drop is its form's big skill (the eagle's Judgment, cast seconds after the transform): read by it
       const e = list[0]
-      const form = e && gd.formSeconds?.(e) != null ? (p?.attackRole?.drop.spells ?? []).filter((x) => formOwner(x) === e) : []
+      const form = e && gd.formSeconds(e) != null ? (p?.attackRole?.drop.spells ?? []).filter((x) => formOwner(x) === e) : []
       if (form.length) list = form
       eSkills.set(name, list)
     }
@@ -648,7 +648,8 @@ export function fightStyles(
   // a big fight: the share of the damage read by a rhythm (a weapon group's, or the player's own) that came from
   // players on a count; a player with too few E seen to read is no brawl, just unknown (judge on data). Tanks and
   // supports do not vote: their E opens, peels or answers by job, off the count (2026-12-14: a 7-mark count fight
-  // read "misto" from its Bedrock Maces, Hammers and Arcane Staffs), as the small fight's core leaves the tanks out
+  // read "misto" from its Bedrock Maces, Hammers and Arcane Staffs). The small fight's rhythm leaves the tanks out
+  // only: there a support's E in the drop (an Arcane's orb) is one of the few clues
   const votes = (p: Player) => roleOf(p) !== 'Tanque / engage' && roleOf(p) !== 'Suporte'
   const read = big ? dealers.filter((p) => readable(p) && votes(p)) : []
   const readDmg = damageTotal(read)

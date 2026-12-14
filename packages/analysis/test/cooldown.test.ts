@@ -1,6 +1,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { type Cast, type CooldownBoost, cooldownAt, describeCooldown, type Player, type World } from '../src'
+import { useSpellTree } from '../src/util'
 
 const E = 3460 // index of the E spell in this fake loadout
 const spell = (index: number): Spell => ({
@@ -9,7 +10,7 @@ const spell = (index: number): Spell => ({
   recast: index === E ? 30 : 0,
   category: '',
 })
-const gd = { spell, weaponESpells: () => [], spellIndex: () => -1, spellParents: () => [] } as unknown as GameData
+const gd = { spell, weaponESpells: () => [], spellIndex: () => -1, spellParents: () => [], formSeconds: () => null } as unknown as GameData
 const role = { drop: { slots: ['E' as const], spells: [], any: false } }
 
 function setup(recorder: boolean, updates: { t: number; slot: number; end: number }[] = [], boosts: CooldownBoost[] = []) {
@@ -89,5 +90,46 @@ describe('cooldownAt', () => {
     const { player, world } = setup(true, [{ t: 20_100, slot: 2, end: 29_000 }], [hood])
     expect(cooldownAt(player, role, 29_500, world, gd, 3000)).toMatchObject({ state: 'ready', source: 'app' })
     expect(cooldownAt(player, role, 28_000, world, gd, 3000)).toMatchObject({ state: 'cooldown', readyInMs: 1000 })
+  })
+})
+
+// 2026-12-14: "não usou … Batida Tectônica · recarga 12s" for a 25 s Golem; the eagle's 30 s Judgment over its 15 s transform
+describe("a transform E's cooldown", () => {
+  const GOLEM = 5000
+  const SHIFT = 5001
+  const named = (index: number): Spell =>
+    index === GOLEM
+      ? { index, name: 'SHAPESHIFT_ROCK_ELEMENTAL', recast: 25, category: '' }
+      : index === SHIFT
+        ? { index, name: 'ROCK_ELEMENTAL_SPLITTING_EARTH', recast: 15, category: '' }
+        : spell(index)
+  const formGd = {
+    spell: named,
+    weaponESpells: () => [],
+    spellIndex: () => -1,
+    spellParents: () => [],
+    formSeconds: (n: string) => (n === 'SHAPESHIFT_ROCK_ELEMENTAL' ? 18 : null),
+    formOf: (n: string) => (n === 'ROCK_ELEMENTAL_SPLITTING_EARTH' ? 'SHAPESHIFT_ROCK_ELEMENTAL' : null),
+  } as unknown as GameData
+  const golemRole = { drop: { slots: ['E' as const], spells: ['SHAPESHIFT', 'ROCK_ELEMENTAL_SPLITTING_EARTH'], any: false } }
+
+  it('is ready when the later of the transform and the form skill is', () => {
+    useSpellTree(formGd)
+    try {
+      const { player, world } = setup(false)
+      player.loadout = [-1, -1, GOLEM]
+      const casts = [
+        { t: 10_000, kind: 'spell', spell: GOLEM, seq: 3, spellInfo: named(GOLEM) },
+        { t: 12_000, kind: 'spell', spell: SHIFT, seq: 4, spellInfo: named(SHIFT) },
+      ] as unknown as Cast[]
+      world.spellsByPlayer.set('Ana', casts)
+      // the Tectonic Shift alone would be back at 27 s (15 s × 0.85 margin: 24.75 s); the Golem only at ~31-35 s
+      const at = cooldownAt(player, golemRole, 30_000, world, formGd, 3000)
+      expect(at.state).not.toBe('ready')
+      expect(at.spell).toBe('SHAPESHIFT_ROCK_ELEMENTAL')
+      expect(at.recastMs).toBe(25_000)
+    } finally {
+      useSpellTree({ spellParents: () => [] })
+    }
   })
 })

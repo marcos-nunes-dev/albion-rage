@@ -91,6 +91,8 @@ const gd = createGameData({
     BURNINGARROWS: ['MULTISHOT2_EFFECT', 'HELL_ARROW_DAMAGE'],
   },
   spellAreas: { CHARGE_ROOT: 6 },
+  // the Golem's form (transformations.xml): a transform is known by its form, not by its name
+  forms: { SHAPESHIFT_ROCK_ELEMENTAL: { time: 18, spells: ['ROCK_ELEMENTAL_STONE_THROW', 'ROCK_ELEMENTAL_SPLITTING_EARTH'] } },
   meta: { version: 'test' } as never,
 })
 

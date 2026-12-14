@@ -38,6 +38,8 @@ const FILES = {
   spellTree: 'spell-tree.json',
   /** A shapeshifter's E → its form's spells and length (scripts/spell-tree.ts buildForms); older data dirs have none. */
   forms: 'forms.json',
+  /** Spell → seconds of the Polymorph's critter CC (scripts/spell-tree.ts buildFormCc); older data dirs have none. */
+  formCc: 'form-cc.json',
   meta: 'meta.json',
 } as const
 
@@ -59,6 +61,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     itemSpells: read(FILES.itemSpells),
     ...(existsSync(join(dir, FILES.spellTree)) ? { spellTree: read(FILES.spellTree) } : {}),
     ...(existsSync(join(dir, FILES.forms)) ? { forms: read(FILES.forms) } : {}),
+    ...(existsSync(join(dir, FILES.formCc)) ? { formCc: read(FILES.formCc) } : {}),
     meta: read(FILES.meta),
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),

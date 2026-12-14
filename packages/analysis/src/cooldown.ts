@@ -90,7 +90,7 @@ export function cooldownAt(
   // a transform E: the drop needs the transform and the form's big skill, so it is ready when the later of the two
   // is (the Golem's 25 s transform over its 15 s Tectonic Shift, the eagle's 30 s Judgment over its 15 s transform;
   // 2026-12-14: "não usou … Batida Tectônica · recarga 12s" for a 25 s Golem)
-  const transform = [...drop.indices].map((i) => gd.spell(i).name).find((n) => gd.formSeconds?.(n) != null)
+  const transform = [...drop.indices].map((i) => gd.spell(i).name).find((n) => gd.formSeconds(n) != null)
   const readyAfter = (c: Cast) => c.t + stageRecast(gd, c.spellInfo as Spell).recast * 1000
   let last: Cast | null = null
   let lastForm: Cast | null = null
@@ -124,7 +124,9 @@ export function cooldownAt(
   // STAGE_WINDOW_MS later when the player let the next stage go)
   const stages = stageRecast(gd, last.spellInfo)
   const recastMs = stages.recast * 1000
-  const slot = p.loadout.indexOf(last.spell ?? -1)
+  // a form skill is used from the transform's slot (the server's recalculations and resets are that slot's)
+  const own = p.loadout.indexOf(last.spell ?? -1)
+  const slot = own < 0 && last === lastForm && transform ? p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === transform) : own
   let latest = last.t + recastMs + (stages.more ? STAGE_WINDOW_MS : 0)
   let earliest = source === 'app' && !stages.more ? latest : last.t + recastMs * (1 - MAX_COOLDOWN_REDUCTION)
   const used: CooldownInfo['boosts'] = []

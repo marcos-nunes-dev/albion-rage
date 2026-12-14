@@ -62,6 +62,8 @@ export interface RawGameData {
   spellTree?: Record<string, string[]>
   /** Transforming skill (a shapeshifter's E) -> its form's length (s) and spells (optional: older data, fixtures). */
   forms?: Record<string, { time: number; spells: string[] }>
+  /** Spell -> seconds of the Polymorph's critter CC, merged into spellEffects as 'polymorph' (optional: older data). */
+  formCc?: Record<string, number>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -230,9 +232,11 @@ export function createGameData(raw: RawGameData): GameData {
     },
     spellEffects: (name) => {
       const e = raw.spellEffects[name]
-      return e
+      const critter = raw.formCc?.[name]
+      const out = e
         ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [], helpsAllies: e.a === true }
         : NO_EFFECTS
+      return critter ? { ...out, cc: [...out.cc, ['polymorph', critter] as CcEffect] } : out
     },
     spellParents: (name) => raw.spellTree?.[name.split('#')[0] as string] ?? [],
     formOf: (name) => {

@@ -3,8 +3,9 @@
 // which the player was ALIVE and some recorder saw them. A dead player is not "unseen", and a recorder sees
 // itself whole only when it sent its whole recording (a light copy has none of the others' events about it).
 
+import type { GameData } from '@ang/game-data'
 import { lowerBound } from './util'
-import { backAfterDeath, type Player, type World } from './world'
+import { backAfterDeath, type Cast, isBackToHuman, type Player, type World } from './world'
 
 /** A stretch of time (ms on the battle clock, or seconds on a report's). */
 export type Span = [number, number]
@@ -155,3 +156,20 @@ export function seenTime(
 /** "Visto" from its time, to the hundredth: 1 when never alive in it (nothing to see). */
 export const shareOf = ({ aliveS, seenS }: { aliveS: number; seenS: number }): number =>
   aliveS <= 0 ? 1 : Math.round((seenS / aliveS) * 100) / 100
+
+/**
+ * When a player was in a shapeshifter's form: from each transform until the way back, the form's end (its length
+ * in the game data) or their death. Their human skills (Q, W, and the E that transformed) cannot be used there.
+ */
+export function formSpans(casts: readonly Cast[], gd: Pick<GameData, 'formSeconds'>, dead: readonly Span[]): Span[] {
+  const out: Span[] = []
+  for (const c of casts) {
+    const seconds = c.kind === 'spell' && c.spellInfo ? gd.formSeconds(c.spellInfo.name) : null
+    if (!seconds) continue
+    let to = c.t + seconds * 1000
+    for (const back of casts) if (back.t > c.t && back.t < to && back.spellInfo && isBackToHuman(back.spellInfo.name)) to = back.t
+    for (const d of dead) if (d[0] > c.t && d[0] < to) to = d[0]
+    out.push([c.t, to])
+  }
+  return merge(out)
+}

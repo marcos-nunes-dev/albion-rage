@@ -564,6 +564,7 @@ export const REPORT: Record<string, string> = {
   'por <b>{name}</b>': 'by <b>{name}</b>',
   pronta: 'ready',
   puxado: 'pulled',
+  deslocado: 'displaced',
   puxão: 'pull',
   'puxão ou empurrão num aliado': 'pull or knockback on an ally',
   'reação da função defensiva': "the defensive role's reaction",
@@ -574,6 +575,8 @@ export const REPORT: Record<string, string> = {
     'setup: CC or purge they put on enemies (colored, with the effect below)',
   silenciado: 'silenced',
   silêncio: 'silence',
+  polimorfo: 'polymorph',
+  'virou bicho': 'polymorphed',
   'skill de drop (E) de um jogador, maior, no momento em que caiu (nº = ordem no drop)':
     "a player's drop skill (E), bigger, when it landed (no. = order in the drop)",
   'skill inimiga (nº = ordem), no centro do círculo ou no começo do cone/linha (onde o inimigo estava); em volta, a área como o jogo desenha':

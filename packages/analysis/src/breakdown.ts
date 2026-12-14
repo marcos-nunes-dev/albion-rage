@@ -30,10 +30,10 @@ import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } fro
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
-import { covered, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
+import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
-import { dropSpells, formSpans, isDropSpell, type Player, type World } from './world'
+import { dropSpells, isDropSpell, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,

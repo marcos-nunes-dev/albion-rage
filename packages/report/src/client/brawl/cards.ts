@@ -12,10 +12,11 @@ export const BRAWL_CARDS_JS = String.raw`
     near: L('Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de {back}) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.', { low: Math.round(data.lowHp * 100) + '%', back: Math.round(data.recoveredHp * 100) + '%' }),
     presence: L('Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.'),
   };
-  const CC_LABEL = { stun: 'Stun', silence: L('Silêncio'), root: 'Root', knockback: L('Empurrão'), pull: L('Puxão'), forcedmovement: L('Deslocamento') };
+  const CC_LABEL = { stun: 'Stun', silence: L('Silêncio'), polymorph: L('Polimorfo'), root: 'Root', knockback: L('Empurrão'), pull: L('Puxão'), forcedmovement: L('Deslocamento') };
   const CC_TIP = {
     stun: L('Atordoado: não anda nem usa skill.'),
     silence: L('Silenciado: não usa skill (anda e bate normal). Num brawl, silêncio nos curadores deles corta a cura.'),
+    polymorph: L('Virou bicho (Polimorfo): não usa skill nem bate, só anda.'),
     root: L('Preso no lugar: usa skill, mas não anda.'),
     knockback: L('Empurrado para longe: tira o alvo da luta e do alcance dos aliados.'),
     pull: L('Puxado para perto: tira o alvo do grupo dele e o traz para o nosso.'),

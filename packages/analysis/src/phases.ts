@@ -417,7 +417,7 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
       const start = Math.min(...g.map((a) => a.castT))
       const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
       // Misses inside the burst window belong to it too ("used and missed").
-      const misses = actions.filter((a) => a.effectT == null && a.castT >= start - window && a.castT <= end)
+      const misses = actions.filter((a) => !a.follows && a.effectT == null && a.castT >= start - window && a.castT <= end)
       // a form skill cast in the drop's seconds joins it (judged there: on time, late, early), never shaping it
       const joined = actions.filter((a) => a.follows && !taken.has(a) && a.castT >= start - window && a.castT <= end + window)
       for (const a of joined) taken.add(a)

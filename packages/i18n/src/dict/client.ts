@@ -541,6 +541,8 @@ export const CLIENT: Record<string, string> = {
   'Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.':
     'Per player of the group: of the fighting stretches in which they were alive and in view, in how many they hit someone; the damage per minute of those stretches; how many targets it spread over and how much of the damage went into cloth.',
   Silêncio: 'Silence',
+  Polimorfo: 'Polymorph',
+  'Virou bicho (Polimorfo): não usa skill nem bate, só anda.': 'Turned into a critter (Polymorph): no skills, no attacks, it only walks.',
   Empurrão: 'Knockback',
   Puxão: 'Pull',
   'Atordoado: não anda nem usa skill.': 'Stunned: cannot move or use skills.',

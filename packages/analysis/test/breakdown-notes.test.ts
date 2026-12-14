@@ -121,11 +121,14 @@ describe('a death', () => {
   it('is no question for a death nobody saw in the fight (before it, out of sight)', () => {
     const all = {
       unseen: bd({ active: [[60, 300]], dead: [[10, 59]], deaths: [{ t: 10, ready: [] }] }),
+      // in the fight at first, then out of sight: a death 15 s later is no death in the fight either (clock in seconds)
+      gone: bd({ active: [[50, 55]], dead: [[70, 300]], deaths: [{ t: 70, ready: [] }] }),
       first: bd({ active: [[50, 80]], dead: [[80, 300]], deaths: [{ t: 80, ready: [] }] }),
       alive: bd({ active: [[50, 300]] }),
     }
     finishBreakdowns(all, peers())
     expect(all.unseen.earlyDeath).toBeNull()
+    expect(all.gone.earlyDeath).toBeNull()
     expect(texts(all.unseen, 'warn').some((x) => x.includes('dos nossos a morrer'))).toBe(false)
     expect(all.first.earlyDeath).toEqual({ at: 80, order: 1 })
   })

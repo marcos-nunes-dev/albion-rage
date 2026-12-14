@@ -96,3 +96,27 @@ export function buildForms(spellsXml: string, transformationsXml: string): Recor
   }
   return forms
 }
+
+/**
+ * Crowd control by turning the enemy into a critter (the shapeshifter staffs' W Polymorph: a rabbit, a toad for
+ * 2.5 s, no skill, no attack): <transformation cceffect="true" target="enemy…" time=…>, which spell-effects does not
+ * read. On that spell only: it arrives once per target turned, the area's pulses that set it off hit the immune too.
+ * Outside the data version, like the forms: the app does not read it. Spell → seconds.
+ */
+export function buildFormCc(spellsXml: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  let depth = 0
+  let current: string | null = null
+  for (const tag of scanTags(spellsXml)) {
+    if (tag.type === 'close') {
+      if (depth === 2 && TOP_LEVEL.has(tag.name)) current = null
+      depth--
+      continue
+    }
+    depth++
+    if (depth === 2) current = TOP_LEVEL.has(tag.name) && tag.attrs.uniquename ? tag.attrs.uniquename : null
+    else if (current && tag.name === 'transformation' && tag.attrs.cceffect === 'true' && tag.attrs.target?.startsWith('enemy'))
+      out[current] = Math.max(out[current] ?? 0, Number(tag.attrs.time ?? 0))
+  }
+  return out
+}
