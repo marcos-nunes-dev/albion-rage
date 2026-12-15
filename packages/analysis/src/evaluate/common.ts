@@ -81,9 +81,11 @@ export function fmtMs(ms: number): string {
 const CAST_DONE_MS = 3000
 
 /**
- * The drop skill (or a defense's skill: `drop` is the role's) started between `from` and `to` (CastStart) with no cast of it after (cancelled, or cut by the enemy's CC or a
- * knock-back): the player went for it (2026-12-13/14 audits: a Cataclysm cut by a Black Hole read "não usou · estava
- * pronta", 13 verdicts in 6 fights; 2026-12-15: a Guard Rune started on the engage and silenced read "não reagiu"). Named by what cut it when an enemy's CC landed on them meanwhile.
+ * The drop skill (or a defense's: `drop` is the role's) started between `from` and `to` (CastStart) with no cast of it
+ * after: cut by the enemy's CC or a knock-back, or cancelled (2026-12-13/14 audits: a Cataclysm cut by a Black Hole
+ * read "não usou · estava pronta", 13 verdicts in 6 fights; 2026-12-15: a Guard Rune started on the engage and silenced
+ * read "não reagiu"). Named by what cut it when an enemy's CC landed on them or moved them meanwhile. Of several such
+ * starts, the first one cut (or whose end was not seen) wins over a cancel: a cancel then a cut try is a cut one.
  */
 export function cutCast(
   p: Player,
@@ -94,6 +96,7 @@ export function cutCast(
   gd: GameData,
 ): { spell: string; t: number; by: string | null; unseen: boolean } | null {
   const mine = (c: Cast) => c.casterEntity?.kind === 'player' && c.casterEntity.player.name === p.name
+  let cancelled: { spell: string; t: number; by: string | null; unseen: boolean } | null = null
   for (const c of between(world.casts, from, to)) {
     if (c.kind !== 'start' || !c.spellInfo || !mine(c) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
     const name = c.spellInfo.name
@@ -117,7 +120,7 @@ export function cutCast(
     // or moved by them (a pull, a knock-back: ForcedMovement, often with no CastHit on them)
     const moved = cc
       ? null
-      : between(world.pushes ?? [], c.t, c.t + CAST_DONE_MS).find(
+      : between(world.pushes, c.t, c.t + CAST_DONE_MS).find(
           (x) =>
             x.movedEntity?.kind === 'player' &&
             x.movedEntity.player.name === p.name &&
@@ -131,17 +134,21 @@ export function cutCast(
           ? gd.spellLabel(gd.spell(moved.spell).name)
           : 'um puxão'
         : null
-    return { spell: name, t: c.t, by, unseen: false }
+    if (by) return { spell: name, t: c.t, by, unseen: false }
+    cancelled ??= { spell: name, t: c.t, by: null, unseen: false }
   }
-  return null
+  return cancelled
 }
 
 /**
- * What a started-and-not-finished cast (cutCast) counts as, one rule for the drop and the defense: started by
- * `onTimeUntil`, they went for it ('interrupted', out of the grade: cut by their CC, its end not seen, or cancelled with
- * no CC seen, which cutIssue says as it is); started after that, a late use ('late').
+ * What a started-and-not-finished cast (cutCast) counts as, one rule for the drop and the defense:
+ * - cancelled with no CC of theirs seen on them: not used ('cancelled'; Marcos 2026-12-15). Starting it proves the
+ *   skill was ready and they were in the fight: never "on cooldown" nor out of sight;
+ * - cut by their CC (or its end not seen) by `onTimeUntil`: they went for it ('interrupted', out of the grade);
+ * - cut after that: a late use ('late').
  */
-export function cutKind(broken: NonNullable<ReturnType<typeof cutCast>>, onTimeUntil: number): 'interrupted' | 'late' {
+export function cutKind(broken: NonNullable<ReturnType<typeof cutCast>>, onTimeUntil: number): 'interrupted' | 'late' | 'cancelled' {
+  if (!broken.by && !broken.unseen) return 'cancelled'
   return broken.t > onTimeUntil ? 'late' : 'interrupted'
 }
 

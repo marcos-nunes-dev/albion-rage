@@ -1738,8 +1738,24 @@ describe('a use outside the drop actions, judged by where it fell', () => {
   })
 })
 
+describe('a drop skill cancelled with no CC seen on them', () => {
+  // Marcos 2026-12-15: a cancel with no CC seen is not used, said as a cancel (never "cut")
+  it('is not used', () => {
+    const p = player('Player109', true, 'burst', [-1, -1, 3], 'B')
+    const started = { ...spellCast(p, DROP + 200, 3), kind: 'start', seq: null } as unknown as Cast
+    const w = world([tank, p], {
+      casts: [started, hitCast(p, enemy, DROP + 900, 4)],
+      positions: new Map([['Player109', [{ t: DROP, position: [3, 0] as [number, number] }]]]),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player109')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player109')?.issues[0]).toMatch(/^começou .+ e cancelou \(nenhum CC visto nele\)$/)
+  })
+})
+
 describe('a defense cancelled with no CC seen on them', () => {
-  it('they went for it (out of the grade, as a cut one), and it says it was cancelled, never "cut"', () => {
+  // Marcos 2026-12-15: a cancel with no CC seen is not used
+  it('is not used (the skill was ready: they started it), and says it was cancelled, never "cut"', () => {
     const oath = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
     const p: Player = { ...player('Player108', true, null, [-1, -1, 14], '2H_DUALMACE_AVALON'), defenseRoles: [oath] }
     const theirs = { side: 'theirs', start: DROP, end: DROP + 4000, actions: [] } as unknown as Burst
@@ -1762,7 +1778,7 @@ describe('a defense cancelled with no CC seen on them', () => {
       positions: new Map([['Player108', [{ t: DROP, position: [0, 0] }]]]),
     })
     const r = evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((x) => x.player.name === 'Player108')
-    expect(r?.status).toBe('interrupted')
-    expect(r?.issues[0]).toMatch(/^começou .+ e cancelou \(nenhum CC visto nele\)$/)
+    expect(r?.status).toBe('notUsed')
+    expect(r?.issues[0]).toMatch(/^não reagiu ao engage inimigo · começou .+ e cancelou \(nenhum CC visto nele\)$/)
   })
 })

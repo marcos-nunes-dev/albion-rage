@@ -590,8 +590,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       // a cast of it seen around the press (or just before: a refused press while mashing) is the use
       if (between(casts, e.t - SELF_PRESS_AFTER_MS, e.t + SELF_HIT_MS).some((c) => c.kind === 'spell' && ofIt(c))) continue
       const hit = between(casts, e.t, e.t + SELF_HIT_MS).find((c) => c.kind === 'hit' && ofIt(c))
-      // a hit of a cast already seen (its seq) is that cast's
-      if (!hit || (hit.seq != null && hit.seq > 0 && casts.some((c) => c.kind === 'spell' && c.seq === hit.seq && ofIt(c)))) continue
+      // a hit of a cast already seen (its seq: a projectile or a channel landing late) is that cast's
+      const seenSeq = (c: Cast) => c.kind === 'spell' && c.seq === hit?.seq && ofIt(c)
+      if (!hit || (hit.seq != null && hit.seq > 0 && between(casts, e.t - SELF_SEQ_MS, hit.t).some(seenSeq))) continue
       if (pressed.some((c) => Math.abs(c.t - e.t) <= SELF_HIT_MS && ofIt(c))) continue
       // the hit's seq links it to its cast (a sub-effect's 0 links nothing)
       const seq = hit.seq != null && hit.seq > 0 ? hit.seq : null
@@ -951,6 +952,8 @@ export function mountedAt(world: World, name: string, t: number): boolean {
 const SELF_HIT_MS = 1500
 /** A key press this soon after a seen cast of the skill is a press the game refused (cooldown, mashing): no use. */
 const SELF_PRESS_AFTER_MS = 3000
+/** A cast this long before a press whose hit carries its seq still owns that hit (a channel, a slow projectile). */
+const SELF_SEQ_MS = 10_000
 
 const MIMIC = 'MIMIC'
 /** The arcane staffs' W copies a skill of the enemy it hits (MIMIC_MACE…), usable once within this long. */

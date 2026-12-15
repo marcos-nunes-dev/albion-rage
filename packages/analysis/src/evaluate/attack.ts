@@ -416,13 +416,14 @@ export function evaluateAttack(
         results.push(emptyResult(p, role, absent.status, absent.issue, absent.cooldown))
         continue
       }
-      // started the drop skill in the drop and the cast was cut (their CC, a knock-back, a cancel): they did go for it
-      // (cutKind, as the defense: one started after the drop ended is a late use)
+      // started the drop skill in the drop and not finished: cut by their CC or a knock-back, they did go for it
+      // (cutKind, as the defense: cut after the drop ended is a late use; cancelled with no CC seen is not used)
       const broken = cutCast(p, drop, burst.start - EARLY_CAST_MS, lateEnd, world, gd)
       if (broken) {
+        const kind = cutKind(broken, burst.end)
         results.push({
-          ...emptyResult(p, role, cutKind(broken, burst.end) === 'late' ? 'late' : 'interrupted', cutIssue(broken, gd), null),
-          castT: broken.t,
+          ...emptyResult(p, role, kind === 'cancelled' ? 'notUsed' : kind, cutIssue(broken, gd), null),
+          ...(kind === 'cancelled' ? {} : { castT: broken.t }),
           spell: broken.spell,
         })
         continue

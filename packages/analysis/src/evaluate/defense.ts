@@ -139,10 +139,10 @@ export function evaluateDefense(
       // any E of anyone at the thaw made a freeze "of our drop" here, while the drop showed it only for our group's)
       if (!inWindow && cast && inOurDrop.has(`${p.name}|${cast.t}`)) continue
       if (!cast) {
-        // started it on the engage and the cast was cut (their silence, a pull): they reacted, never "não
+        // started and not finished (cutKind): cut by their CC (a silence, a pull) on the engage, they reacted, never "não
         // usou" nor late for a use after it (2026-12-15 audit: a Guard Rune started 0,8 s in and silenced read "não
-        // reagiu"; another one read "atrasado 15,5 s" from the next use)
-        // (started later in the engage and cut: a late reaction, like a late use)
+        // reagiu"; another one read "atrasado 15,5 s" from the next use); cut later in it, a late reaction; cancelled
+        // with no CC seen, not used (below)
         const broken = cutCast(p, drop, anchor + from, Math.max(until, anchor + to + CUT_SLACK_MS), world, gd)
         const kind = broken ? cutKind(broken, anchor + to + CUT_SLACK_MS) : null
         const lateCut = kind === 'late' ? broken : null
@@ -191,7 +191,11 @@ export function evaluateDefense(
           })
           continue
         }
-        const absent = whyAbsent(p, role, anchor, coverage, world, gd)
+        // cancelled with no CC seen (cutKind): the skill was ready and they were there, it is not used, said so
+        const cancelled = kind === 'cancelled' ? broken : null
+        const absent = cancelled
+          ? { status: 'notUsed' as const, cooldown: null, issue: cutIssue(cancelled, gd) }
+          : whyAbsent(p, role, anchor, coverage, world, gd)
         // used later in the engage with the skill ready when it opened, someone in danger: late (on cooldown then: the
         // cooldown says it; a weak engage: holding it was right)
         const late =

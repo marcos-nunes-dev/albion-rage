@@ -62,12 +62,14 @@ The clues, for our side (and for each guild that really fought: 3+ damage player
 | **E rhythm** (`eRhythm`) | Around each E cast of our damage players that are no tank (casts from 5 s before the fighting to 5 s after), the E of the others **within 2 s** against those **2-10 s away**, scaled to the same length. A count lands together and leaves the seconds around empty; a brawl fires each E when it is back (about 1). Tanks stay out: a brawl comp's tanks engage in the same second too. Only the E cast itself, not the spells of its family (a Spirit Hunter's charges repeat it). | the strongest: 2.5 × log(rhythm / 3.2), at most ±4, counted from 8 E seen, in full from 15 |
 | **Concentration** | Contrast of the drops together (damage per second in them over outside; their damage includes what the E left on the ground) | log(contrast / 2.2), at most ±1.5; no drop together at all: −1 |
 | **Call by key** | Our bursts confirmed by the caller's dedicated key | +0.5 each, at most +1.5 |
-| **The sender's mark** (app, "Como foi o call?") | "Sem contagem (brawl)" or a caller picked on purpose; marks of one side that disagree cancel | brawl −2, caller +1; small and medium fights only (in a big fight a guild has parties of different styles) |
+| **The sender's mark** (app, "Como foi o call?") | "Sem contagem (brawl)" or a caller picked on purpose; marks of one side that disagree cancel | brawl −2, caller +1, times how unclear the rhythm is: in full when the rhythm says nothing, none once it reaches the measured range of its style (5.3 for a count, 1.4 for a brawl); small and medium fights only (in a big fight a guild has parties of different styles) |
 
 Measured on the labelled small and medium fights of 2026-12-10/12 (two guilds: a brawl comp, a perma comp, a
 meteor comp): the rhythm was 0.6-1.4 in every brawl and 5.3-29 in every count; all 17 read right, and none is
 turned by a wrong mark (a clear fight keeps its style; an unclear rhythm is settled by the mark). The sample is
-small and comes from two guilds: the daily audit compares the rhythm with what senders mark to keep calibrating.
+small and comes from two guilds: the daily audit compares the rhythm with what senders mark to keep calibrating. 2026-12-15: a
+guild that plays on a count marked brawl on a fight with a 5.7 rhythm over 389 E and 38 of 64 drops together, and
+the flat −2 turned it; the mark now fades as the rhythm gets clear.
 
 A **drop together** (the bursts judged as drops, below) is still read burst by burst: several burst players
 (40% of the dealers that are no tank, at least 3, at most 4) firing the skill **within 2 s of each other**, with

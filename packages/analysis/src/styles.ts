@@ -168,9 +168,15 @@ const KEY_CALL_MAX = 1.5
  * The senders' marks, when they agree: brawl weighs more than a caller (a brawl guild also has a caller shouting
  * "go"). Strong enough to settle an unclear rhythm, never a clear one (marked brawl with the E landing together
  * 10x is a count). In a big fight a guild holds parties of different styles: there the mark does not move the side.
+ * Its weight falls with how clear the rhythm is (markWeight), to nothing once the rhythm is inside the range every
+ * labelled fight of that style had (2026-12-15 audit: a guild that plays on a count, marked brawl, its E together 5,7x
+ * over 389 casts and 38 of 64 drops synced, read brawl by the mark alone).
  */
 const MARK_BRAWL_ODDS = -2
 const MARK_COUNT_ODDS = 1
+/** The edges of the rhythm's measured ranges (see RHYTHM_MID): every count at or over 5.3, every brawl at or under 1.4. */
+const COUNT_RHYTHM = 5.3
+const BRAWL_RHYTHM = 1.4
 /** A guild makes the fight mixed only when its own reading is this clear against the other's. */
 const MIXED_ODDS = 1
 /** Too little to tell. */
@@ -289,11 +295,14 @@ export function markOf(marks: DeclaredMark[]): Lens | 'conflict' | null {
   return styles.size === 0 ? null : styles.size > 1 ? 'conflict' : ([...styles][0] as Lens)
 }
 
+/** The rhythm's log-odds at `r` E together over around, all its casts seen. */
+const rhythmOdds = (r: number) => RHYTHM_SLOPE * Math.log((r + 0.05) / RHYTHM_MID)
+
 /** The clues summed, in log-odds of "on a count" (see RHYTHM_MID and the constants after it). */
 export function styleOdds(e: Omit<StyleEvidence, 'odds'>, big = false): number {
   const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
   const weight = Math.max(0, Math.min(1, (e.eCasts - RHYTHM_MIN_CASTS) / (RHYTHM_FULL_CASTS - RHYTHM_MIN_CASTS)))
-  const rhythm = e.rhythm == null ? 0 : clamp(RHYTHM_SLOPE * Math.log((e.rhythm + 0.05) / RHYTHM_MID), RHYTHM_MAX) * weight
+  const rhythm = e.rhythm == null ? 0 : clamp(rhythmOdds(e.rhythm), RHYTHM_MAX) * weight
   // damage per second inside the synced drops over the one outside them
   const contrast =
     e.timeShare <= 0
@@ -303,8 +312,17 @@ export function styleOdds(e: Omit<StyleEvidence, 'odds'>, big = false): number {
         : e.dropShare / e.timeShare / ((1 - e.dropShare) / (1 - e.timeShare))
   const damage = e.synced === 0 ? NO_DROP_ODDS : contrast <= 0 ? -DAMAGE_MAX : clamp(Math.log(contrast / CONTRAST_MID), DAMAGE_MAX)
   const calls = Math.min(KEY_CALL_MAX, KEY_CALL_ODDS * e.keyCalls)
-  const mark = big ? 0 : e.marks === 'brawl' ? MARK_BRAWL_ODDS : e.marks === 'count' ? MARK_COUNT_ODDS : 0
+  const mark = big ? 0 : (e.marks === 'brawl' ? MARK_BRAWL_ODDS : e.marks === 'count' ? MARK_COUNT_ODDS : 0) * markWeight(rhythm)
   return rhythm + damage + calls + mark
+}
+
+/**
+ * How much the senders' mark still says next to the rhythm's log-odds (`rhythm`, its casts' weight in): all of it when
+ * the rhythm says nothing, falling to none at the edge of the measured range of the style it points to.
+ */
+function markWeight(rhythm: number): number {
+  const edge = rhythm >= 0 ? rhythmOdds(COUNT_RHYTHM) : -rhythmOdds(BRAWL_RHYTHM)
+  return Math.max(0, 1 - Math.abs(rhythm) / edge)
 }
 
 const asPlayer = (e: unknown) => ((e as { kind?: string } | null)?.kind === 'player' ? (e as { player: Player }).player : null)

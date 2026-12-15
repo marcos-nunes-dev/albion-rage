@@ -480,6 +480,9 @@ describe('reading the style: the clues summed (styleOdds)', () => {
     [17.5, 65, 0.92, 0.56, 9, 'count'],
     [24.7, 70, 0.91, 0.42, 9, 'count'],
     [26.3, 45, 0.91, 0.33, 9, 'count'],
+    // 2026-12-15 audit: a guild that plays on a count, marked brawl, 5,7x over 389 E and 38 of 64 drops synced, read
+    // brawl by the mark alone
+    [5.7, 389, 0.58, 0.39, 38, 'count'],
   ]
   const ev = (
     rhythm: number,
