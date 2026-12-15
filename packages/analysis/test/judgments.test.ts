@@ -1509,3 +1509,260 @@ describe('a long-recast defensive held for the engage that matters', () => {
     expect(result(onTime)?.status).toBe('ok')
   })
 })
+
+// 2026-12-15 audit: uses read "usou e errou · acertou só mob", "não usou" or twice, and a defense cut by their CC
+describe('a use is judged once, where it was', () => {
+  const near = (name: string) => new Map([[name, [{ t: DROP, position: [3, 0] as [number, number] }]]])
+
+  // an Arcane Orb 1,9 s before the drop's first skill silenced 8 enemies (and a mob): "acertou só mob"
+  it('an E just before the drop that hit enemies is a use of it, never "missed" nor "only a mob"', () => {
+    const p = player('Player100', true, 'burst', [-1, -1, 3], 'B')
+    const onMob = {
+      t: DROP - 1300,
+      change: -300,
+      spellInfo: gd.spell(3),
+      causerEntity: { kind: 'player', player: p },
+      targetEntity: { kind: 'mob', mobType: 1 },
+    }
+    const w = world([tank, p], {
+      hits: [onMob] as never,
+      casts: [hitCast(p, enemy, DROP - 1400, 3)],
+      spellsByPlayer: new Map([['Player100', [spellCast(p, DROP - 1500, 3)]]]),
+      positions: near('Player100'),
+    })
+    const r = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])]).results.find((x) => x.player.name === 'Player100')
+    expect(r?.status).not.toBe('missed')
+    expect(r?.effectT).toBe(DROP - 1400)
+    expect(r?.issues.join(' ')).not.toMatch(/só mob|nenhum inimigo/)
+  })
+
+  // a wave opened by another group, our CC 11,7 s in and an E 1,5 s after it (13,2 s in): "não usou"
+  it('measured from the drop anchor too: an E after a late anchor is no "did not use"', () => {
+    const p = player('Player101', true, 'burst', [-1, -1, 3], 'B')
+    const other = player('Player102', true, null, [-1, -1, 3], 'B')
+    const w = world([tank, p], {
+      spellsByPlayer: new Map([['Player101', [spellCast(p, DROP + 13_200, 3)]]]),
+      positions: near('Player101'),
+    })
+    const a = judge(
+      w,
+      [action(other, DROP, DROP + 200, 'FIRE_METEOR', [5, 0]), action(tank, DROP + 11_500, DROP + 11_700, 'GROUNDBREAKER2', [5, 0])],
+      DROP + 13_500,
+    )
+    expect(statusOf(a, 'Player101')).not.toBe('notUsed')
+    expect(statusOf(a, 'Player101')).not.toBe('unplaced')
+  })
+
+  // the same Orb read "atrasado" in one wave and "acertou só mob" in the next one, overlapping it
+  it('a use of a neighbour wave is judged there, never again in this one', () => {
+    const p = player('Player103', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, p], {
+      spellsByPlayer: new Map([['Player103', [spellCast(p, DROP + 7000, 3)]]]),
+      positions: near('Player103'),
+    })
+    const first = {
+      side: 'ours',
+      start: DROP - 2000,
+      end: DROP + 7500,
+      actions: [
+        action(tank, DROP - 2000, DROP - 1800, 'GROUNDBREAKER2', [5, 0]),
+        action(p, DROP + 7000, DROP + 7300, 'FIRE_METEOR', [5, 0]),
+      ],
+    }
+    const second = {
+      side: 'ours',
+      start: DROP + 7200,
+      end: DROP + 12_000,
+      actions: [action(tank, DROP + 8800, DROP + 9000, 'GROUNDBREAKER2', [5, 0])],
+    }
+    const engagement = {
+      start: DROP - 2000,
+      end: DROP + 12_000,
+      phases: [first, second].map((b, i) => ({
+        kind: 'attack',
+        start: b.start,
+        end: b.end,
+        ours: b,
+        theirs: null,
+        call: true,
+        wave: i + 1,
+      })),
+    } as unknown as Engagement
+    const [a1, a2] = evaluateEngagement(engagement, w, gd, comp).map((ev) => ev.attack)
+    expect(a1?.results.filter((r) => r.player.name === 'Player103')).toHaveLength(1)
+    expect(a2?.results.filter((r) => r.player.name === 'Player103')).toHaveLength(0)
+  })
+})
+
+describe('a defense started and cut', () => {
+  const started = (p: Player, t: number, spell: number) => ({ ...spellCast(p, t, spell), kind: 'start', seq: null }) as unknown as Cast
+  const oath = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
+  const judged = (startAt: number) => {
+    const p: Player = { ...player('Player104', true, null, [-1, -1, 14], '2H_DUALMACE_AVALON'), defenseRoles: [oath] }
+    const theirs = { side: 'theirs', start: DROP, end: DROP + 15_000, actions: [] } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 15_000,
+      phases: [{ kind: 'defense', start: DROP, end: DROP + 15_000, ours: null, theirs, call: null, wave: 1 }],
+    } as unknown as Engagement
+    const hurt = {
+      t: DROP + 100,
+      change: -800,
+      spellInfo: gd.spell(4),
+      causerEntity: { kind: 'player', player: enemy },
+      targetEntity: { kind: 'player', player: p },
+    } as unknown as World['hits'][number]
+    // their stun on them right after they started it, and something of theirs seen after (they were in sight)
+    const w = world([p], {
+      hits: [hurt],
+      casts: [started(p, startAt, 14), hitCast(enemy, p, startAt + 300, 1), hitCast(p, enemy, startAt + 2000, 4)],
+      positions: new Map([['Player104', [{ t: DROP, position: [0, 0] }]]]),
+    })
+    return evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((r) => r.player.name === 'Player104')
+  }
+
+  // a Guard Rune started 0,8 s into the engage and silenced: "não reagiu ao engage inimigo"
+  it('started on the engage and cut by their CC: they reacted, never "did not use"', () => {
+    const r = judged(DROP + 800)
+    expect(r?.status).toBe('interrupted')
+    expect(r?.issues[0]).toMatch(/^começou .+ e o cast foi cortado por /)
+  })
+
+  // started 11,8 s in and cut: a late reaction, never "não usou"
+  it('started late in the engage and cut: late', () => {
+    const r = judged(DROP + 11_800)
+    expect(r?.status).toBe('late')
+    expect(r?.issues[0]).toMatch(/ · começou .+ e o cast foi cortado/)
+  })
+})
+
+// a recorder's cleanse on an ally, its key press and its hit with no CastSpell: "não usou"
+describe("a recorder's own use with its CastSpell lost", () => {
+  it('its key press and its hit right after are the use', () => {
+    const at = (tick: number) => ({ ts: tick + 1000, tick })
+    const events = [
+      { ...at(100), type: 'character', objectId: 1, guid: null, name: 'Rec7', guild: 'OURS', alliance: '', equipment: [], loadout: [] },
+      {
+        ...at(100),
+        type: 'character',
+        objectId: 5,
+        guid: null,
+        name: 'Player105',
+        guild: 'OURS',
+        alliance: '',
+        equipment: [],
+        loadout: [],
+      },
+      { ...at(4000), type: 'selfCast', slot: 1, spell: 14, aim: null, targetObject: null },
+      { ...at(4300), type: 'cast', kind: 'hit', caster: 1, spell: 14, seq: null, target: null, targetObject: 5 },
+      { ...at(4300), type: 'cast', kind: 'hit', caster: 1, spell: 21, seq: null, target: null, targetObject: 5 },
+      // a press with no hit after it: nothing seen, no use made up
+      { ...at(9000), type: 'selfCast', slot: 1, spell: 14, aim: null, targetObject: null },
+    ] as AlbionEvent[]
+    const segment = {
+      meta: {
+        format: 'ang-segment',
+        version: 1,
+        recorder: { name: 'Rec7', guid: null, objectId: 1 },
+        appVersion: 'test',
+        gameDataVersion: 'test',
+        server: 'srv',
+        cluster: '0309',
+        start: 1000,
+        end: 12_000,
+        clock: { offset: 1000, samples: 1, jitter: 0 },
+        stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+      },
+      events,
+      raw: [],
+    } as RecordingSegment
+    const w = buildWorld(mergeSegments([segment])[0] as never, gd, parseComp({ guilds: ['OURS'], attack: { anchorRole: 'x', roles: [] } }))
+    const uses = (w.spellsByPlayer.get('Rec7') ?? []).map((c) => [c.t, c.spellInfo?.name])
+    expect(uses).toEqual([[4000, 'CLEANSESPEED2']])
+  })
+})
+
+// review of the 2026-12-15 fixes: what a use outside the drop's actions counts as, and a cast cancelled with no CC
+describe('a use outside the drop actions, judged by where it fell', () => {
+  const near = (name: string) => new Map([[name, [{ t: DROP, position: [3, 0] as [number, number] }]]])
+  const foe2 = player('Foe2', false, null)
+
+  it('on enemies of another pack only: apart from the grade, never "ok"', () => {
+    const p = player('Player106', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, p, foe2], {
+      casts: [hitCast(p, foe2, DROP - 1400, 3), hitCast(tank, enemy, DROP + 300, 1)],
+      spellsByPlayer: new Map([['Player106', [spellCast(p, DROP - 1500, 3)]]]),
+      positions: near('Player106'),
+    })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])])
+    expect(statusOf(a, 'Player106')).toBe('otherPack')
+    expect(a.results.find((r) => r.player.name === 'Player106')?.issues[0]).toMatch(/acertou 1 inimigo fora do drop \(Foe2\)$/)
+  })
+
+  it('a second use of theirs in this wave still counts here when the first was the neighbour wave', () => {
+    const p = player('Player107', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, p], {
+      spellsByPlayer: new Map([['Player107', [spellCast(p, DROP + 7000, 3), spellCast(p, DROP + 9500, 3)]]]),
+      positions: near('Player107'),
+    })
+    const first = {
+      side: 'ours',
+      start: DROP - 2000,
+      end: DROP + 7500,
+      actions: [
+        action(tank, DROP - 2000, DROP - 1800, 'GROUNDBREAKER2', [5, 0]),
+        action(p, DROP + 7000, DROP + 7300, 'FIRE_METEOR', [5, 0]),
+      ],
+    }
+    const second = {
+      side: 'ours',
+      start: DROP + 7200,
+      end: DROP + 12_000,
+      actions: [action(tank, DROP + 8800, DROP + 9000, 'GROUNDBREAKER2', [5, 0])],
+    }
+    const engagement = {
+      start: DROP - 2000,
+      end: DROP + 12_000,
+      phases: [first, second].map((b, i) => ({
+        kind: 'attack',
+        start: b.start,
+        end: b.end,
+        ours: b,
+        theirs: null,
+        call: true,
+        wave: i + 1,
+      })),
+    } as unknown as Engagement
+    const [, a2] = evaluateEngagement(engagement, w, gd, comp).map((ev) => ev.attack)
+    expect(a2?.results.find((r) => r.player.name === 'Player107')?.castT).toBe(DROP + 9500)
+  })
+})
+
+describe('a defense cancelled with no CC seen on them', () => {
+  it('they went for it (out of the grade, as a cut one), and it says it was cancelled, never "cut"', () => {
+    const oath = comp.defense.roles[0] as NonNullable<(typeof comp.defense.roles)[number]>
+    const p: Player = { ...player('Player108', true, null, [-1, -1, 14], '2H_DUALMACE_AVALON'), defenseRoles: [oath] }
+    const theirs = { side: 'theirs', start: DROP, end: DROP + 4000, actions: [] } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 4000,
+      phases: [{ kind: 'defense', start: DROP, end: DROP + 4000, ours: null, theirs, call: null, wave: 1 }],
+    } as unknown as Engagement
+    const hurt = {
+      t: DROP + 100,
+      change: -800,
+      spellInfo: gd.spell(4),
+      causerEntity: { kind: 'player', player: enemy },
+      targetEntity: { kind: 'player', player: p },
+    } as unknown as World['hits'][number]
+    const started = { ...spellCast(p, DROP + 500, 14), kind: 'start', seq: null } as unknown as Cast
+    const w = world([p], {
+      hits: [hurt],
+      casts: [started, hitCast(p, enemy, DROP + 2000, 4)],
+      positions: new Map([['Player108', [{ t: DROP, position: [0, 0] }]]]),
+    })
+    const r = evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((x) => x.player.name === 'Player108')
+    expect(r?.status).toBe('interrupted')
+    expect(r?.issues[0]).toMatch(/^começou .+ e cancelou \(nenhum CC visto nele\)$/)
+  })
+})

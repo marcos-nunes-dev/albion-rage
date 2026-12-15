@@ -726,10 +726,12 @@ export function fightStyles(
                   .filter(([w, st]) => st === 'count' && read.some((p) => (p.equipment[0]?.base ?? '') === w))
                   .map(([w]) => groupName(w))
                   .join(', ') || 'jogadores soltos'
-              } dropando juntos com contagem (${pct(countShare)} do nosso dano); o resto sem contagem`
-            : bigDetected === 'count'
-              ? `luta grande: ${pct(countShare)} do nosso dano veio de grupos dropando juntos`
-              : `luta grande: só ${pct(countShare)} do nosso dano veio de grupos dropando juntos`,
+              } no ritmo de contagem (${pct(countShare)} do nosso dano); o resto sem contagem`
+            : // what it measures: the E's rhythm (E together in time) of weapon groups or players, never drops at one
+              // point, which the line above counts (2026-12-15 audit: "0 de 5 drops" next to "74% … dropando juntos")
+              bigDetected === 'count'
+              ? `luta grande: ${pct(countShare)} do nosso dano veio de quem soltava a E no ritmo de contagem`
+              : `luta grande: só ${pct(countShare)} do nosso dano veio de quem soltava a E no ritmo de contagem`,
         ]
       : [
           evidence.rhythm == null || evidence.eCasts < RHYTHM_MIN_CASTS

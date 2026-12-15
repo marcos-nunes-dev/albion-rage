@@ -7,7 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { firstAt, formOwner, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
+import { between, firstAt, formOwner, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -577,6 +577,42 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     )
   }
 
+  // A recorder's own use whose CastSpell was lost: its key press (selfCast) and its hit right after (CastHit) are the
+  // cast (2026-12-15 audit: a recorder's cleanse on an ally, press + hit and no CastSpell, read "não usou"). Into the
+  // casts, so everything that counts uses (metrics, series, the Brawl tab) counts it too.
+  const pressed: Cast[] = []
+  battle.recorders.forEach((r, i) => {
+    const own = (c: Cast) => c.casterEntity?.kind === 'player' && c.casterEntity.player.name === r.name
+    for (const e of battle.own.get(i) ?? []) {
+      if (e.type !== 'selfCast' || e.spell <= 0) continue
+      const name = gd.spell(e.spell).name
+      const ofIt = (c: Cast) => own(c) && c.spellInfo != null && inFamily(c.spellInfo.name, name)
+      // a cast of it seen around the press (or just before: a refused press while mashing) is the use
+      if (between(casts, e.t - SELF_PRESS_AFTER_MS, e.t + SELF_HIT_MS).some((c) => c.kind === 'spell' && ofIt(c))) continue
+      const hit = between(casts, e.t, e.t + SELF_HIT_MS).find((c) => c.kind === 'hit' && ofIt(c))
+      // a hit of a cast already seen (its seq) is that cast's
+      if (!hit || (hit.seq != null && hit.seq > 0 && casts.some((c) => c.kind === 'spell' && c.seq === hit.seq && ofIt(c)))) continue
+      if (pressed.some((c) => Math.abs(c.t - e.t) <= SELF_HIT_MS && ofIt(c))) continue
+      // the hit's seq links it to its cast (a sub-effect's 0 links nothing)
+      const seq = hit.seq != null && hit.seq > 0 ? hit.seq : null
+      pressed.push({
+        ...hit,
+        t: e.t,
+        kind: 'spell',
+        spell: e.spell,
+        spellInfo: gd.spell(e.spell),
+        seq,
+        target: e.aim,
+        targetObject: null,
+        targetEntity: null,
+      })
+    }
+  })
+  if (pressed.length) {
+    casts.push(...pressed)
+    casts.sort((a, b) => a.t - b.t)
+  }
+
   const spellsByPlayer = new Map<string, Cast[]>()
   for (const c of casts) {
     if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player') continue
@@ -911,8 +947,13 @@ export function mountedAt(world: World, name: string, t: number): boolean {
   return true
 }
 
-/** The arcane staffs' W copies a skill of the enemy it hits (MIMIC_MACE…), usable once within this long. */
+/** A recorder's key press and the hit of that skill this soon after are one use (a cast lands in ~1 s). */
+const SELF_HIT_MS = 1500
+/** A key press this soon after a seen cast of the skill is a press the game refused (cooldown, mashing): no use. */
+const SELF_PRESS_AFTER_MS = 3000
+
 const MIMIC = 'MIMIC'
+/** The arcane staffs' W copies a skill of the enemy it hits (MIMIC_MACE…), usable once within this long. */
 const MIMIC_MS = 20_000
 
 /** Equipment slots that give a job: main hand, off hand, helmet, armor, boots, cape. */

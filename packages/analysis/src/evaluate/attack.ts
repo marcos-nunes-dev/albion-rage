@@ -25,7 +25,7 @@ import {
   RESPAWN_CAST,
   type World,
 } from '../world'
-import { fmtMs, whyAbsent } from './common'
+import { cutCast, cutIssue, cutKind, fmtMs, whyAbsent } from './common'
 import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, segmentDistance, unknownDistance } from './geometry'
 import {
@@ -59,6 +59,11 @@ export function evaluateAttack(
   theirNext: Burst | null = null,
   /** When each of their engages of the fight opened: a freeze in one's window is its defense, not our drop's. */
   enemyStarts: readonly number[] = [],
+  /**
+   * A cast of `player` at `t` that is a use of another drop of ours (a neighbour wave's action): judged there, never
+   * again here (2026-12-15 audit: one Arcane Orb read "atrasado" in one wave and "acertou só mob" in the next).
+   */
+  usedElsewhere: (player: string, t: number) => boolean = () => false,
 ): AttackEvaluation {
   const cut = theirNext != null && theirNext.start >= whole.start + DROP_OWN_MS && theirNext.start < whole.end ? theirNext.start : null
   const landedBy = (x: MajorAction) => x.effectT ?? x.castT
@@ -203,6 +208,10 @@ export function evaluateAttack(
   // where the drop was aimed: the ground points of our skills in it
   const dropPoints = burst.actions.filter(beforeCut).flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
   const opened = dropOpened(burst)
+  // how long after it opened a use of the drop skill is still this drop's: LATE_CAST_MS from its first skill or from its
+  // anchor, whichever came later, and never before the burst ended (2026-12-15 audit: a wave opened by another group,
+  // our CC 11,7 s in and three Es 1-2,5 s after it read "não usou")
+  const lateEnd = Math.max(Math.max(opened, anchor ?? opened) + LATE_CAST_MS, burst.end)
   const results: AttackResult[] = []
   // our drop skills, by player: what a freeze wasted or set up (freeze.ts)
   const dropSkillsOf = new Map<string, string[]>()
@@ -323,10 +332,10 @@ export function evaluateAttack(
       // itself: a buff or stack other skills leave (Heroic Charge after a sword's Q) is no use of it, nor a bomber's
       // transform when its drop is the form's skill (bomberTransform)
       const transformOnly = bomberTransform(p, drop, gd, compIn.attack.anchorRole)
-      const lateCast = (world.spellsByPlayer.get(p.name) ?? []).find(
+      const ownCasts = (world.spellsByPlayer.get(p.name) ?? []).filter(
         (c) =>
           c.t >= burst.start - EARLY_CAST_MS &&
-          c.t <= opened + LATE_CAST_MS &&
+          c.t <= lateEnd &&
           (c.seq == null || c.seq > 0) &&
           c.spellInfo != null &&
           c.spellInfo.name !== transformOnly &&
@@ -334,19 +343,63 @@ export function evaluateAttack(
           !(transformOnly != null && formOwner(c.spellInfo.name) === transformOnly) &&
           isOwnDropCast(c.spellInfo, drop, gd),
       )
+      // a use of a neighbour drop of ours (a wave overlapping this one) is judged there, once: their next one is this one's
+      const lateCast = ownCasts.find((c) => !usedElsewhere(p.name, c.t))
+      if (!lateCast && ownCasts.length) continue
       // used once their engage was on: theirs to judge
       if (lateCast && cut != null && lateCast.t >= cut) continue
       if (lateCast?.spellInfo) {
+        const name = lateCast.spellInfo.name
+        // it hit enemies (a silence on 8 just before the drop's first skill): a use of the drop, timed like one, never
+        // "missed" (2026-12-15 audit: an Arcane Orb on 8 enemies read "acertou só mob")
+        const hit = lateCast.t <= burst.end ? enemiesHit(p, name, lateCast.t, world, comp.detection.effectWindowMs) : null
+        // ...on the drop's pack: one of its enemies, or aimed at its point; else another pack's, apart from the grade
+        const aim = lateCast.target
+        const onDrop =
+          hit != null &&
+          (!dropTargets.size ||
+            [...hit.names].some((n) => dropTargets.has(n)) ||
+            (aim != null && point != null && distance(aim, point) <= PACK_METERS))
+        if (hit && !onDrop) {
+          const n = hit.names.size
+          const offset = lateCast.t - opened
+          results.push({
+            ...emptyResult(
+              p,
+              role,
+              'otherPack',
+              `usou ${gd.spellLabel(name)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop: acertou ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${[...hit.names].join(', ')})`,
+              null,
+            ),
+            castT: lateCast.t,
+            spell: name,
+            targets: n,
+            aim: aim ?? null,
+          })
+          continue
+        }
+        if (hit) {
+          results.push({
+            ...emptyResult(p, role, 'ok', '', null),
+            issues: [],
+            castT: lateCast.t,
+            effectT: hit.t,
+            spell: name,
+            targets: hit.names.size,
+            aim: lateCast.target ?? null,
+          })
+          continue
+        }
         const offset = lateCast.t - opened
-        const when = `usou ${gd.spellLabel(lateCast.spellInfo.name)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop`
+        const when = `usou ${gd.spellLabel(name)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop`
         // after the drop ended: late; a damage skill with no hit: missed; a transform or buff: used
         const [status, issue]: [AttackStatus, string] =
           lateCast.t > burst.end
             ? ['late', `${when}, com o drop já acabado`]
-            : damages(world, lateCast.spellInfo.name)
+            : damages(world, name)
               ? [
                   'missed',
-                  `${when}: ${onMobOnly(p, lateCast.spellInfo.name, lateCast.t, world) ? 'acertou só mob' : 'não acertou nenhum inimigo'}`,
+                  `${when}: ${onMobOnly(p, name, lateCast.t, world, comp.detection.effectWindowMs) ? 'acertou só mob' : 'não acertou nenhum inimigo'}`,
                 ]
               : ['ok', `${when} (skill sem dano: só o tempo conta)`]
         results.push({
@@ -364,14 +417,11 @@ export function evaluateAttack(
         continue
       }
       // started the drop skill in the drop and the cast was cut (their CC, a knock-back, a cancel): they did go for it
-      const broken = cutCast(p, drop, burst, opened, world, gd)
+      // (cutKind, as the defense: one started after the drop ended is a late use)
+      const broken = cutCast(p, drop, burst.start - EARLY_CAST_MS, lateEnd, world, gd)
       if (broken) {
-        const by = broken.by ? ` por ${broken.by}` : ''
-        const issue = broken.unseen
-          ? `começou ${gd.spellLabel(broken.spell)}; o fim do cast não foi visto`
-          : `começou ${gd.spellLabel(broken.spell)} e o cast foi cortado${by}`
         results.push({
-          ...emptyResult(p, role, 'interrupted', issue, null),
+          ...emptyResult(p, role, cutKind(broken, burst.end) === 'late' ? 'late' : 'interrupted', cutIssue(broken, gd), null),
           castT: broken.t,
           spell: broken.spell,
         })
@@ -463,7 +513,7 @@ export function evaluateAttack(
       issues:
         action.effectT == null
           ? [
-              onMobOnly(p, action.spell, action.castT, world)
+              onMobOnly(p, action.spell, action.castT, world, comp.detection.effectWindowMs)
                 ? 'usou a skill e acertou só mob (nenhum inimigo)'
                 : 'usou a skill mas não acertou nenhum inimigo',
             ]
@@ -650,48 +700,6 @@ function openedEarly(
   return { player: opener.player, spell: opener.spell ?? '', leadMs }
 }
 
-/** A cast started this long before its end (the longest cast of a drop skill, ~2 s, and some slack) is over by then. */
-const CAST_DONE_MS = 3000
-
-/**
- * The drop skill started in the drop (CastStart) with no cast of it after (cancelled, or cut by the enemy's CC or a
- * knock-back): the player went for it (2026-12-13/14 audits: a Cataclysm cut by a Black Hole read "não usou · estava
- * pronta", 13 verdicts in 6 fights). Named by what cut it when an enemy's CC landed on them meanwhile.
- */
-function cutCast(
-  p: Player,
-  drop: ReturnType<typeof dropSpells>,
-  burst: Burst,
-  opened: number,
-  world: World,
-  gd: GameData,
-): { spell: string; t: number; by: string | null; unseen: boolean } | null {
-  const mine = (c: Cast) => c.casterEntity?.kind === 'player' && c.casterEntity.player.name === p.name
-  for (const c of between(world.casts, burst.start - EARLY_CAST_MS, opened + LATE_CAST_MS)) {
-    if (c.kind !== 'start' || !c.spellInfo || !mine(c) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
-    const name = c.spellInfo.name
-    const done = between(world.casts, c.t, c.t + CAST_DONE_MS).some(
-      (x) => mine(x) && (x.kind === 'spell' || x.kind === 'finished') && x.spellInfo?.name === name,
-    )
-    if (done) continue
-    // nothing of theirs seen after it (they left the recorder's view): whether it went off is unknown
-    const seenAfter = between(world.casts, c.t + 1, c.t + CAST_DONE_MS).some((x) => mine(x))
-    if (!seenAfter) return { spell: name, t: c.t, by: null, unseen: true }
-    const cc = between(world.casts, c.t, c.t + CAST_DONE_MS).find(
-      (x) =>
-        x.kind === 'hit' &&
-        x.targetEntity?.kind === 'player' &&
-        x.targetEntity.player.name === p.name &&
-        x.casterEntity?.kind === 'player' &&
-        !x.casterEntity.player.friendly &&
-        x.spellInfo != null &&
-        gd.spellEffects(x.spellInfo.name).cc.length > 0,
-    )
-    return { spell: name, t: c.t, by: cc?.spellInfo ? gd.spellLabel(cc.spellInfo.name) : null, unseen: false }
-  }
-  return null
-}
-
 /** The weapon's skills: a CC tank's Q, W and E. */
 const WEAPON_SLOTS: number[] = [SLOTS.Q, SLOTS.W, SLOTS.E]
 
@@ -708,15 +716,50 @@ const MOB_HIT_MS = 3000
  * The skill hurt a mob (a camp, a boss) and no enemy: said, so the caller reads where the drop fell, not a bad aim
  * (2026-12-14 audit: a drop on a mob read seven "não acertou nenhum inimigo").
  */
-function onMobOnly(p: Player, spell: string, t: number, world: World): boolean {
-  return between(world.hits, t, t + MOB_HIT_MS).some(
-    (h) =>
-      h.change < 0 &&
-      h.causerEntity?.kind === 'player' &&
-      h.causerEntity.player.name === p.name &&
-      h.targetEntity?.kind === 'mob' &&
-      inFamily(h.spellInfo.name, spell),
+function onMobOnly(p: Player, spell: string, t: number, world: World, effectMs: number): boolean {
+  return (
+    !enemiesHit(p, spell, t, world, effectMs) &&
+    between(world.hits, t, t + MOB_HIT_MS).some(
+      (h) =>
+        h.change < 0 &&
+        h.causerEntity?.kind === 'player' &&
+        h.causerEntity.player.name === p.name &&
+        h.targetEntity?.kind === 'mob' &&
+        inFamily(h.spellInfo.name, spell),
+    )
   )
+}
+
+/**
+ * The enemy players a use of `spell` cast at `t` reached within `windowMs` (the comp's effectWindowMs: what makes a
+ * burst's action landed, phases.ts) (its damage or a landed effect with none: a
+ * silence, a stun) and when it first did; null when none.
+ */
+function enemiesHit(p: Player, spell: string, t: number, world: World, windowMs: number): { t: number; names: Set<string> } | null {
+  const names = new Set<string>()
+  let first = Number.POSITIVE_INFINITY
+  const reach = (caster: string | null, target: Player | null, at: number, name: string | undefined) => {
+    if (caster !== p.name || !target || target.friendly === p.friendly || !name || !inFamily(name, spell)) return
+    names.add(target.name)
+    first = Math.min(first, at)
+  }
+  for (const h of between(world.hits, t, t + windowMs))
+    if (h.change < 0)
+      reach(
+        h.causerEntity?.kind === 'player' ? h.causerEntity.player.name : null,
+        h.targetEntity?.kind === 'player' ? h.targetEntity.player : null,
+        h.t,
+        h.spellInfo?.name,
+      )
+  for (const c of between(world.casts, t, t + windowMs))
+    if (c.kind === 'hit')
+      reach(
+        c.casterEntity?.kind === 'player' ? c.casterEntity.player.name : null,
+        c.targetEntity?.kind === 'player' ? c.targetEntity.player : null,
+        c.t,
+        c.spellInfo?.name,
+      )
+  return names.size ? { t: first, names } : null
 }
 
 /** A shapeshifter whose human W (SHAPE_W_AREA_PULL) counts as their use of the drop (ccInDrop). */

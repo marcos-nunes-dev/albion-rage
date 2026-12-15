@@ -42,6 +42,9 @@ export type {
 export { NO_DATA, NOT_GRADED, VIEW_METERS } from './evaluate/types'
 export { areaCenter } from './util'
 
+/** A cast seen this close to a burst action's cast is that action (two recorders' clocks). */
+const SAME_CAST_MS = 100
+
 /** Players of the call's group in a burst for it to be the group's drop. */
 const GROUP_IN_DROP = 2
 /** Enemies the group's opening CC must catch for a burst of another group to be the group's drop. */
@@ -68,11 +71,18 @@ export function evaluateEngagement(
   const enemyStarts = theirs.map((b) => b.start)
   // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
   const nextEnemy = (ours: Burst) => theirs.find((b) => b.start > ours.start) ?? null
+  // a cast is one drop's use: the waves next to it never judge it again
+  const bursts = engagement.phases.flatMap((p) => (p.ours ? [p.ours] : []))
+  const usedOutside = (ours: Burst) => (player: string, t: number) =>
+    bursts.some((b) => b !== ours && b.actions.some((x) => x.player.name === player && Math.abs(x.castT - t) <= SAME_CAST_MS))
   const attacks = engagement.phases.map((phase) =>
     phase.ours
       ? phase.call || ofGroup(phase.ours)
-        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours), enemyStarts)
-        : { ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts), otherGroup: true }
+        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours))
+        : {
+            ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours)),
+            otherGroup: true,
+          }
       : null,
   )
   // a freeze cast is shown once: the drop that shows it keeps it, the engages leave it
@@ -137,7 +147,9 @@ export function heldForBigger(
       if (r.status !== 'notUsed' || recast == null || recast < HOLD_RECAST_MS) continue
       for (const { d: later } of defenses.slice(i + 1)) {
         if (later.enemyStart - d.enemyStart >= recast) break
-        const used = later.results.find((x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT != null)
+        const used = later.results.find(
+          (x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT != null && x.status !== 'interrupted',
+        )
         if (!used) continue
         const t = used.castT as number
         // inside this engage but on time for the next one (two engages back to back): the next one's

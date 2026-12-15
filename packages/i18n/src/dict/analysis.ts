@@ -15,6 +15,8 @@ const OWN: Record<string, string> = {
   // weapon roles (display: report and site keep the Portuguese value as a key)
   Dano: 'Damage',
   'Arma não vista': 'Weapon not seen',
+  // what cut a cast when only the movement was seen (cutCast)
+  'um puxão': 'a pull',
   Cura: 'Healer',
   Suporte: 'Support',
   'Tanque / engage': 'Tank / engage',
@@ -197,6 +199,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
 
   // --- drops (evaluate.ts)
   [/^começou (.+); o fim do cast não foi visto$/, (m, tr) => `started ${tr(m[1] as string)}; the end of the cast was not seen`],
+  [/^começou (.+) e cancelou \(nenhum CC visto nele\)$/, (m, tr) => `started ${tr(m[1] as string)} and cancelled it (no CC seen on them)`],
   [
     /^começou (.+) e o cast foi cortado(?: por (.+))?$/,
     (m, tr) => `started ${tr(m[1] as string)} and the cast was cut${m[2] ? ` by ${tr(m[2] as string)}` : ''}`,
@@ -216,6 +219,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
               : ''
       return `used ${tr(m[1] as string)} ${m[2]}s ${beforeAfter(m[3] as string)} the drop's first skill${end}`
     },
+  ],
+  [
+    /^usou (.+) ([\d.]+)s (antes|depois) da primeira skill do drop: acertou (\d+) inimigos? fora do drop \((.+)\)$/,
+    (m, tr) =>
+      `used ${tr(m[1] as string)} ${m[2]}s ${beforeAfter(m[3] as string)} the drop's first skill: hit ${m[4]} ${m[4] === '1' ? 'enemy' : 'enemies'} outside the drop (${m[5]})`,
   ],
   [/^estava a ([\d.]+) m do drop \(alcance ~([\d.]+) m\): não dava para chegar$/, "was $1 m from the drop (reach ~$2 m): couldn't make it"],
   [
@@ -371,7 +379,20 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m) =>
       `big fight: ${m[1] === 'jogadores soltos' ? 'single players' : m[1]} dropping together on a count (${m[2]} of our damage); the rest without a count`,
   ],
+  [
+    /^luta grande: (.+) no ritmo de contagem \((\d+%) do nosso dano\); o resto sem contagem$/,
+    (m) =>
+      `big fight: ${m[1] === 'jogadores soltos' ? 'single players' : m[1]} on a count's rhythm (${m[2]} of our damage); the rest without a count`,
+  ],
   [/^luta grande: (\d+%) do nosso dano veio de grupos dropando juntos$/, 'big fight: $1 of our damage came from groups dropping together'],
+  [
+    /^luta grande: (\d+%) do nosso dano veio de quem soltava a E no ritmo de contagem$/,
+    "big fight: $1 of our damage came from players casting their E on a count's rhythm",
+  ],
+  [
+    /^luta grande: só (\d+%) do nosso dano veio de quem soltava a E no ritmo de contagem$/,
+    "big fight: only $1 of our damage came from players casting their E on a count's rhythm",
+  ],
   [
     /^luta grande: só (\d+%) do nosso dano veio de grupos dropando juntos$/,
     'big fight: only $1 of our damage came from groups dropping together',

@@ -5,7 +5,8 @@ import type { GameData } from '@ang/game-data'
 import type { AttackRole, DefenseRole } from '../comp'
 import { type CooldownInfo, cooldownAt, describeCooldown } from '../cooldown'
 import { covered } from '../presence'
-import { deadAt, dropSpells, mountedAt, type Player, type World } from '../world'
+import { between } from '../util'
+import { type Cast, deadAt, dropSpells, isOwnDropCast, mountedAt, type Player, type World } from '../world'
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000
@@ -74,4 +75,82 @@ export function whyAbsent(
 
 export function fmtMs(ms: number): string {
   return Math.abs(ms) >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`
+}
+
+/** A cast started this long before its end (the longest cast of a drop skill, ~2 s, and some slack) is over by then. */
+const CAST_DONE_MS = 3000
+
+/**
+ * The drop skill (or a defense's skill: `drop` is the role's) started between `from` and `to` (CastStart) with no cast of it after (cancelled, or cut by the enemy's CC or a
+ * knock-back): the player went for it (2026-12-13/14 audits: a Cataclysm cut by a Black Hole read "não usou · estava
+ * pronta", 13 verdicts in 6 fights; 2026-12-15: a Guard Rune started on the engage and silenced read "não reagiu"). Named by what cut it when an enemy's CC landed on them meanwhile.
+ */
+export function cutCast(
+  p: Player,
+  drop: ReturnType<typeof dropSpells>,
+  from: number,
+  to: number,
+  world: World,
+  gd: GameData,
+): { spell: string; t: number; by: string | null; unseen: boolean } | null {
+  const mine = (c: Cast) => c.casterEntity?.kind === 'player' && c.casterEntity.player.name === p.name
+  for (const c of between(world.casts, from, to)) {
+    if (c.kind !== 'start' || !c.spellInfo || !mine(c) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+    const name = c.spellInfo.name
+    const done = between(world.casts, c.t, c.t + CAST_DONE_MS).some(
+      (x) => mine(x) && (x.kind === 'spell' || x.kind === 'finished') && x.spellInfo?.name === name,
+    )
+    if (done) continue
+    // nothing of theirs seen after it (they left the recorder's view): whether it went off is unknown
+    const seenAfter = between(world.casts, c.t + 1, c.t + CAST_DONE_MS).some((x) => mine(x))
+    if (!seenAfter) return { spell: name, t: c.t, by: null, unseen: true }
+    const cc = between(world.casts, c.t, c.t + CAST_DONE_MS).find(
+      (x) =>
+        x.kind === 'hit' &&
+        x.targetEntity?.kind === 'player' &&
+        x.targetEntity.player.name === p.name &&
+        x.casterEntity?.kind === 'player' &&
+        !x.casterEntity.player.friendly &&
+        x.spellInfo != null &&
+        gd.spellEffects(x.spellInfo.name).cc.length > 0,
+    )
+    // or moved by them (a pull, a knock-back: ForcedMovement, often with no CastHit on them)
+    const moved = cc
+      ? null
+      : between(world.pushes ?? [], c.t, c.t + CAST_DONE_MS).find(
+          (x) =>
+            x.movedEntity?.kind === 'player' &&
+            x.movedEntity.player.name === p.name &&
+            x.casterEntity?.kind === 'player' &&
+            !x.casterEntity.player.friendly,
+        )
+    const by = cc?.spellInfo
+      ? gd.spellLabel(cc.spellInfo.name)
+      : moved
+        ? moved.spell != null && moved.spell > 0
+          ? gd.spellLabel(gd.spell(moved.spell).name)
+          : 'um puxão'
+        : null
+    return { spell: name, t: c.t, by, unseen: false }
+  }
+  return null
+}
+
+/**
+ * What a started-and-not-finished cast (cutCast) counts as, one rule for the drop and the defense: started by
+ * `onTimeUntil`, they went for it ('interrupted', out of the grade: cut by their CC, its end not seen, or cancelled with
+ * no CC seen, which cutIssue says as it is); started after that, a late use ('late').
+ */
+export function cutKind(broken: NonNullable<ReturnType<typeof cutCast>>, onTimeUntil: number): 'interrupted' | 'late' {
+  return broken.t > onTimeUntil ? 'late' : 'interrupted'
+}
+
+/** What a cut cast (cutCast) says: started, and cut by what, or its end not seen. */
+export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: GameData): string {
+  // cancelled with no CC of theirs seen on them: said as it is, never "cut"
+  return broken.unseen
+    ? `começou ${gd.spellLabel(broken.spell)}; o fim do cast não foi visto`
+    : broken.by
+      ? `começou ${gd.spellLabel(broken.spell)} e o cast foi cortado por ${broken.by}`
+      : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
 }

@@ -1,6 +1,6 @@
 // The enemy engage inside a phase card: who reacted, who survived and how, who helped, their side of it.
 
-import type { DefenseReport, PlayerReport } from '@ang/analysis'
+import { type DefenseReport, NOT_GRADED, type PlayerReport } from '@ang/analysis'
 import { LOCALE } from '@ang/i18n'
 import { esc } from '../format'
 import { defenseStatusOf } from '../labels'
@@ -115,8 +115,9 @@ function reactions(c: Ctx, d: DefenseReport): string {
     const mine = d.players.filter((p) => p.role === role)
     const label = d.groups.find((g) => g.role === role)?.label ?? mine[0]?.roleLabel ?? role
     // only who was expected to react counts: on cooldown, out of reach, down, unseen or no danger is not a miss
-    const used = mine.filter((p) => p.offsetMs != null).length
-    const of = mine.filter((p) => p.offsetMs != null || EXPECTED.has(p.status)).length
+    // a cast cut by their CC is out of the grade (NOT_GRADED), as in the drops: neither used nor expected
+    const used = mine.filter((p) => p.offsetMs != null && !NOT_GRADED.has(p.status)).length
+    const of = mine.filter((p) => (p.offsetMs != null && !NOT_GRADED.has(p.status)) || EXPECTED.has(p.status)).length
     const calm = mine.some((p) => p.status === 'calm')
     const score = of ? L('{a} de {b}', { a: used, b: of }) : calm ? L('não precisou') : L('ninguém em condição')
     const tone = !of ? 'neutral' : used === of ? 'good' : used ? 'warn' : 'bad'

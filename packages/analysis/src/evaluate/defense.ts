@@ -14,9 +14,12 @@ import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
-import { deadIssue, fmtMs, whyAbsent } from './common'
+import { cutCast, cutIssue, cutKind, deadIssue, fmtMs, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
+
+/** A defense started this long after its window and cut still answered the engage (a cast starts under the CC it answers). */
+const CUT_SLACK_MS = 1000
 
 /** An enemy engage that struck this share of the judged group caught the whole group. */
 const GROUP_CAUGHT = 0.25
@@ -136,6 +139,26 @@ export function evaluateDefense(
       // any E of anyone at the thaw made a freeze "of our drop" here, while the drop showed it only for our group's)
       if (!inWindow && cast && inOurDrop.has(`${p.name}|${cast.t}`)) continue
       if (!cast) {
+        // started it on the engage and the cast was cut (their silence, a pull): they reacted, never "não
+        // usou" nor late for a use after it (2026-12-15 audit: a Guard Rune started 0,8 s in and silenced read "não
+        // reagiu"; another one read "atrasado 15,5 s" from the next use)
+        // (started later in the engage and cut: a late reaction, like a late use)
+        const broken = cutCast(p, drop, anchor + from, Math.max(until, anchor + to + CUT_SLACK_MS), world, gd)
+        const kind = broken ? cutKind(broken, anchor + to + CUT_SLACK_MS) : null
+        const lateCut = kind === 'late' ? broken : null
+        if (broken && kind === 'interrupted') {
+          results.push({
+            player: fighter,
+            role,
+            status: 'interrupted',
+            castT: broken.t,
+            offsetMs: broken.t - anchor,
+            spell: broken.spell,
+            issues: [cutIssue(broken, gd)],
+            cooldown: null,
+          })
+          continue
+        }
         // too far from where the engage landed: no one could ask them to react
         const away = distanceTo(where, trackAt(positions(world).get(p.name), anchor, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
         const reach = defenseReach(role, drop.prefixes, gd)
@@ -171,16 +194,22 @@ export function evaluateDefense(
         const absent = whyAbsent(p, role, anchor, coverage, world, gd)
         // used later in the engage with the skill ready when it opened, someone in danger: late (on cooldown then: the
         // cooldown says it; a weak engage: holding it was right)
-        if (lateUse && absent.status === 'notUsed' && danger) {
-          const offset = lateUse.t - anchor
+        const late =
+          lateCut && (!lateUse || lateCut.t < lateUse.t)
+            ? { t: lateCut.t, spell: lateCut.spell, cut: cutIssue(lateCut, gd) }
+            : lateUse
+              ? { t: lateUse.t, spell: lateUse.spellInfo?.name ?? null, cut: null }
+              : null
+        if (late && absent.status === 'notUsed' && danger) {
+          const offset = late.t - anchor
           results.push({
             player: fighter,
             role,
             status: 'late',
-            castT: lateUse.t,
+            castT: late.t,
             offsetMs: offset,
-            spell: lateUse.spellInfo?.name ?? null,
-            issues: [reactionIssue(offset, role)],
+            spell: late.spell,
+            issues: [late.cut ? `${reactionIssue(offset, role)} · ${late.cut}` : reactionIssue(offset, role)],
             cooldown: null,
           })
           continue
