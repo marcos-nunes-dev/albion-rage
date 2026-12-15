@@ -317,6 +317,8 @@ export const WEB: Record<string, string> = {
     "The fight didn't show on Albion's killboard within a day: it was taken off the battle list.",
   ' No killboard (conta a hora toda no mapa, outras lutas também): fama {fame} · {kills} abates.':
     ' On the killboard (it counts the whole hour on the map, other fights too): fame {fame} · {kills} kills.',
+  ' A gravação parou quando uma luta maior começou ({kills} abates no killboard): ela ficou fora do relatório.':
+    ' The recording stopped as a bigger fight began ({kills} kills on the killboard): it is not in the report.',
   'Abrindo o relatório': 'Opening the report',
   'Baixando as gravações': 'Downloading the recordings',
   'Juntando os pontos de vista': 'Merging the points of view',

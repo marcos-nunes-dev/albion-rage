@@ -36,6 +36,31 @@ export interface BattleCheck {
   /** Official fame and kills of the fight (all its official battles). */
   fame: number
   kills: number
+  /** An official battle bigger than what was recorded that began as the recording ended: it was left out. */
+  after: { kills: number; players: number } | null
+}
+
+/** An official battle starting from this long before the recording's end to AFTER_END_LATEST_MS after it began as it ended. */
+const AFTER_END_MS = 30_000
+const AFTER_END_LATEST_MS = 120_000
+
+/**
+ * The biggest official battle (verification.battles) that began from AFTER_END_MS before the recording ended on, with
+ * more kills than were recorded: the recording stopped as it began (2026-12-15 audit: 4 kills recorded, 66 on the
+ * killboard, 62 of them in a fight starting 1 s before the recording ended).
+ */
+export function bigFightAfter(battles: unknown, endAt: string, recordedKills: number): BattleCheck['after'] {
+  const end = Date.parse(endAt)
+  if (!Array.isArray(battles) || !Number.isFinite(end)) return null
+  const later = battles.flatMap((x) => {
+    const o = (x ?? {}) as { start?: unknown; kills?: unknown; players?: unknown }
+    const start = typeof o.start === 'string' ? Date.parse(o.start) : Number.NaN
+    const kills = typeof o.kills === 'number' ? o.kills : 0
+    return start >= end - AFTER_END_MS && start <= end + AFTER_END_LATEST_MS && kills > recordedKills
+      ? [{ kills, players: typeof o.players === 'number' ? o.players : 0 }]
+      : []
+  })
+  return later.sort((a, b) => b.kills - a.kills)[0] ?? null
 }
 
 const PAGE = 40
@@ -182,7 +207,7 @@ export const battle = cache(async function battle(id: string): Promise<{
     'Não foi possível ler a batalha',
   )
   if (!b) return null
-  const v = (b.verification ?? {}) as { fame?: number; kills?: number }
+  const v = (b.verification ?? {}) as { fame?: number; kills?: number; battles?: unknown }
   const check: BattleCheck = {
     // listed: the killboard's relevance (worker) and enough kills for the site's list (listBattles)
     state: b.verified_at
@@ -194,6 +219,7 @@ export const battle = cache(async function battle(id: string): Promise<{
         : 'unconfirmed',
     fame: typeof v.fame === 'number' ? v.fame : 0,
     kills: typeof v.kills === 'number' ? v.kills : 0,
+    after: b.verified_at ? bigFightAfter(v.battles, b.end_at, summaryOf(b.summary).kills) : null,
   }
   return {
     battle: {

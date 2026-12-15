@@ -195,6 +195,11 @@ function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
               kills: fmtNumber(check.kills, lang),
             })
           : ''}
+        {ok && check.after
+          ? t(' A gravação parou quando uma luta maior começou ({kills} abates no killboard): ela ficou fora do relatório.', {
+              kills: fmtNumber(check.after.kills, lang),
+            })
+          : ''}
       </span>
     </p>
   )

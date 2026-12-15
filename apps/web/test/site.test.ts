@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtDuration, fmtNumber, searchTerm } from '../src/lib/battles'
+import { bigFightAfter, fmtDuration, fmtNumber, searchTerm } from '../src/lib/battles'
 import { originFrom } from '../src/lib/origin'
 import { safeBack, withParam } from '../src/lib/paths'
 
@@ -47,5 +47,22 @@ describe('the site address in links comes only from its own hosts', () => {
   it('local development stays on http', () => {
     expect(originFrom(null, 'localhost:3100', null)).toBe('http://localhost:3100')
     expect(originFrom('127.0.0.1:3100', null, 'http')).toBe('http://127.0.0.1:3100')
+  })
+})
+
+// 2026-12-15 audit: 4 kills recorded beside 66 on the killboard, 62 of them in a fight starting 1 s before the recording ended
+describe('a bigger fight on the killboard as the recording ended', () => {
+  const end = '2026-12-14T22:46:26.146Z'
+  const official = [
+    { start: '2026-12-14T22:40:35.063Z', kills: 4, players: 40 },
+    { start: '2026-12-14T22:46:25.144Z', kills: 62, players: 147 },
+  ]
+  it('is named, with its kills', () => {
+    expect(bigFightAfter(official, end, 4)).toEqual({ kills: 62, players: 147 })
+  })
+  it('not when it began well before the end, or was no bigger than what was recorded', () => {
+    expect(bigFightAfter(official, '2026-12-14T22:50:00Z', 4)).toBeNull()
+    expect(bigFightAfter(official, end, 70)).toBeNull()
+    expect(bigFightAfter(null, end, 4)).toBeNull()
   })
 })
