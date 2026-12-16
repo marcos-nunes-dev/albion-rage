@@ -109,8 +109,8 @@ const STEPS: Step[] = [
     shot: {
       src: '/guia/configs.jpg',
       w: 1536,
-      h: 1744,
-      alt: 'Configurações: pasta das gravações, espaço em disco, iniciar com o Windows',
+      h: 2020,
+      alt: 'Configurações: pasta das gravações, espaço em disco, iniciar com o Windows, mostrar no Discord',
     },
     body: (
       <>
@@ -254,8 +254,8 @@ const STEPS_EN: Step[] = [
     shot: {
       src: '/guia/en/configs.jpg',
       w: 1536,
-      h: 1706,
-      alt: 'Settings: recordings folder, disk space, start with Windows',
+      h: 1982,
+      alt: 'Settings: recordings folder, disk space, start with Windows, show on Discord',
     },
     body: (
       <>
