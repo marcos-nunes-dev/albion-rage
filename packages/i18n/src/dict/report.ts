@@ -293,9 +293,6 @@ export const REPORT: Record<string, string> = {
     'In an alliance, each guild that dropped on its own caller has its drops apart: two guilds landing together are two drops, each timed from its own first skill. Only our call group\u2019s drop is judged; the other guilds\u2019 show with no one judged. Defenses are the whole side\u2019s.',
   'Drop desta guilda (cada guilda da aliança que dropa com o próprio caller tem o seu).':
     'This guild\u2019s drop (each guild of the alliance dropping on its own caller has its own).',
-  setup: 'setup',
-  'Setup: CC ou purge nos inimigos de 3 s antes do drop até 2 s depois dele, com uma skill que não é a de drop.':
-    'Setup: CC or purge on the enemies from 3 s before the drop to 2 s after it, with a skill that is not the drop one.',
   'sem ajuda vista': 'no help seen',
   'Nenhuma cura nem skill de aliado nele nos 6 s antes da morte, entre o que os gravadores viram (um curador fora da visão não aparece).':
     'No heal nor ally skill on them in the 6 s before the death, of what the recorders saw (a healer out of view does not show).',
@@ -571,8 +568,8 @@ export const REPORT: Record<string, string> = {
     'the game\'s map, in its real position, in the minimap\'s colors: light ground in the biome\'s color (lighter = higher), dark rocks and cliffs, <span style="color:#5b9be0">water</span>, <span style="color:#e3aa8c">road</span>, buildings in grey; the dark around is outside the zone · scroll out to see where on the map the fight was',
   'mapa {c}': 'map {c}',
   misto: 'mixed',
-  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos · "setup": CC ou purge com outra skill, de 3 s antes do drop até 2 s depois (o stun, o silêncio, o puxão, os buffs tirados), com o efeito ao lado da skill':
-    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies with no drop role (healers, supports) faded · \"setup\": CC or purge with another skill, from 3 s before the drop to 2 s after (the stun, the silence, the pull, the buffs taken off), with its effect by the skill",
+  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos':
+    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies with no drop role (healers, supports) faded",
   'momento relativo ao engage': 'time relative to the engage',
   morreu: 'died',
   'morte nossa': 'our death',

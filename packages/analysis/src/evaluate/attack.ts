@@ -1649,6 +1649,8 @@ function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]
   const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
   const out = new Map<string, DropSetup & { set: Set<string> }>()
   const mark = (caster: Player, name: string, t: number, enemy: Player) => {
+    // an alliance fight's drop: its own front's setup only (phases.ts splitFronts)
+    if (burst.members && !burst.members.has(caster.name)) return
     const cc = gd.spellEffects(name).cc
     const effect = cc.length ? (cc[0] as [string, number])[0] : isPurge(name) ? 'purge' : null
     if (!effect) return

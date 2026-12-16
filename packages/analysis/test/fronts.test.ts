@@ -35,10 +35,11 @@ describe('our fronts in an alliance fight', () => {
     ])
   })
 
-  it("a front's straggler alone in another's drop joins it: no drop of two", () => {
+  it("another front's few in a drop: no drop of their own, and no part of this one (left out)", () => {
     const fronts = frontsOf([...a.map((p, i) => cast(p, 1000 + i * 100)), ...b.map((p, i) => cast(p, 9000 + i * 100))], 4000)
     const parts = splitFronts([burst([...a.map((p, i) => cast(p, 1000 + i * 100)), cast(b[0] as Player, 1200)])], fronts)
     expect(parts).toHaveLength(1)
     expect(parts[0]?.front).toBe('GuildA')
+    expect(parts[0]?.actions.map((x) => x.player.name)).not.toContain('B1')
   })
 })

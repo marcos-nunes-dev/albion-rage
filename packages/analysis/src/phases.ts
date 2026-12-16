@@ -60,6 +60,8 @@ export interface Burst {
   actions: MajorAction[]
   /** Ours in an alliance fight: the front (a guild of ours that drops on its own) it is the drop of (fronts). */
   front?: string
+  /** …and that front's players (frontsOf): the drop's setup is theirs only. */
+  members?: Set<string>
 }
 
 export interface Phase {
@@ -578,10 +580,13 @@ export function frontsOf(ours: MajorAction[], windowMs: number): Map<string, str
 
 /**
  * Each of our bursts split by front (frontsOf): one drop per front in it, timed from its own first skill. A part with
- * fewer than FRONT_MIN_PLAYERS players joins the biggest one (a straggler of another guild is no drop of its own).
+ * fewer than FRONT_MIN_PLAYERS players is no drop of its own, and no part of another front's either (2026-12-16: two of
+ * The Rugrats shown in a drop of S L I C E D): left out.
  */
 export function splitFronts(found: Burst[], fronts: Map<string, string> | null): Burst[] {
   if (!fronts) return found
+  const members = new Map<string, Set<string>>()
+  for (const [name, front] of fronts) members.set(front, (members.get(front) ?? new Set<string>()).add(name))
   const out: Burst[] = []
   for (const b of found) {
     const parts = new Map<string, MajorAction[]>()
@@ -595,7 +600,8 @@ export function splitFronts(found: Burst[], fronts: Map<string, string> | null):
     const kept: [string, MajorAction[]][] = [[mainKey, [...mainList]]]
     for (const [key, list] of ranked.slice(1)) {
       if (key && size(list) >= FRONT_MIN_PLAYERS) kept.push([key, list])
-      else (kept[0] as [string, MajorAction[]])[1].push(...list)
+      // a player of no front (none mapped) stays with the main drop; another front's few are left out
+      else if (!key) (kept[0] as [string, MajorAction[]])[1].push(...list)
     }
     for (const [key, list] of kept) {
       const shaping = list.filter((a) => !a.follows)
@@ -606,7 +612,7 @@ export function splitFronts(found: Burst[], fronts: Map<string, string> | null):
         start: Math.min(...shaping.map((a) => a.castT)),
         end: Math.max(...shaping.map((a) => a.effectT ?? a.castT)),
         actions: list,
-        ...(key ? { front: key } : {}),
+        ...(key ? { front: key, members: members.get(key) } : {}),
       })
     }
   }
