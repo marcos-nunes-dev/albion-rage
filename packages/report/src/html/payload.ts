@@ -82,6 +82,7 @@ export function phaseData(c: Ctx, b: BattleSummary, bi: number, p: PhaseReport, 
     index: pi + 1,
     clock: c.clock(p.at),
     label: L(KIND[p.kind]?.label ?? p.kind),
+    ...(p.front ? { front: p.front } : {}),
     ...stripOf(c, p),
     tally: Object.fromEntries(playerTally(c, [p])),
     attack: p.attack && {

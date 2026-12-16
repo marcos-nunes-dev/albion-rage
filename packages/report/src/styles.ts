@@ -564,6 +564,9 @@ a.side-pill:hover,a.side-pill:focus-visible{border-color:var(--text-3);backgroun
 .mx-slim b{color:var(--text)}
 @media (max-width:720px){.mx-why{grid-template-columns:1fr;margin-left:0}.mx-actions{margin-left:0}}
 /* Eventos: where each fall happened, and the filters */
+.front-tag{display:inline-block;margin-left:10px;padding:1px 8px;border-radius:6px;font-size:11.5px;font-weight:600;color:var(--text-2);border:1px solid var(--line);white-space:nowrap;cursor:help}
+.front-filters{align-items:center}.front-label{font-size:12px;color:var(--text-3);margin-right:2px}
+details.phase.front-hidden{display:none}
 .setup-tag{display:inline-block;padding:1px 6px;border-radius:6px;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent,var(--text-2));background:color-mix(in oklch,var(--bg-2) 60%,var(--text) 8%);cursor:help}
 .setup-skill{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}.setup-effect{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:9px;color:var(--text-2);border:1px solid var(--line)}
 .ev-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}

@@ -53,7 +53,9 @@ export const TABS_JS = String.raw`
     const phasesTab = section.querySelector('.tab-panel[id$="-phases"]') || section;
     for (const btn of section.querySelectorAll('.phase-filters .chip-btn')) {
       const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
-      const n = [...phasesTab.querySelectorAll('details.phase:not(.range-hidden):not(.mode-hidden)')].filter((d) => !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind))).length;
+      // a front's chip counts its drops (front-filters)
+      const front = btn.dataset.front;
+      const n = [...phasesTab.querySelectorAll('details.phase:not(.range-hidden):not(.mode-hidden)')].filter((d) => (front != null ? !front || d.dataset.front === front : !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind)))).length;
       const span = btn.querySelector('span');
       if (span) span.textContent = n;
     }
@@ -136,7 +138,15 @@ export const TABS_JS = String.raw`
   // the chips and cards of the drops and events tabs: bound for the page, and again for a tab fetched
   // when opened (hydrate)
   function bindPanels(root) {
-    for (const group of root.querySelectorAll('.phase-filters')) {
+    // an alliance's fronts: a guild's drops only (a defense, the whole side's, has none and hides)
+    for (const group of root.querySelectorAll('.front-filters')) {
+      for (const btn of group.querySelectorAll('[data-front]')) btn.addEventListener('click', () => {
+        for (const b of group.querySelectorAll('[data-front]')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        const front = btn.dataset.front;
+        for (const d of group.parentElement.querySelectorAll('details.phase')) d.classList.toggle('front-hidden', !!front && d.dataset.front !== front);
+      });
+    }
+    for (const group of root.querySelectorAll('.phase-filters:not(.front-filters)')) {
       for (const btn of group.querySelectorAll('.chip-btn')) btn.addEventListener('click', () => {
         for (const b of group.querySelectorAll('.chip-btn')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
         const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];

@@ -58,6 +58,8 @@ export interface Burst {
   start: number
   end: number
   actions: MajorAction[]
+  /** Ours in an alliance fight: the front (a guild of ours that drops on its own) it is the drop of (fronts). */
+  front?: string
 }
 
 export interface Phase {
@@ -113,12 +115,20 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
 
   const actions = majorActions(world, gd, comp)
   const evidence: BurstEvidence = { calls, falls, damage: allyDamage(world), kills, enemyDamage: enemyDamage(world) }
+  // an alliance's guilds dropping on their own calls: each one's drop is its own (frontsOf)
+  const fronts = frontsOf(
+    actions.filter((a) => a.side === 'ours'),
+    comp.detection.burstWindowSeconds * 1000,
+  )
   return windows.map((w, index) => {
     const inside = actions.filter((a) => a.castT >= w.start - 5000 && a.castT <= w.end + 1000)
-    const ours = bursts(
-      inside.filter((a) => a.side === 'ours'),
-      comp,
-      evidence,
+    const ours = splitFronts(
+      bursts(
+        inside.filter((a) => a.side === 'ours'),
+        comp,
+        evidence,
+      ),
+      fronts,
     )
     const theirs = bursts(
       inside.filter((a) => a.side === 'theirs'),
@@ -503,16 +513,104 @@ function classify(ours: Burst[], theirs: Burst[], comp: Comp): Phase[] {
   return phases
 }
 
-/** Waves: our burst within `gapMs` of the end of our previous one continues that drop (re-drop). */
+/** Waves: our burst within `gapMs` of the end of our previous one continues that drop (re-drop); per front (fronts). */
 export function assignWaves(phases: Phase[], gapMs: number): void {
-  let previous: Burst | null = null
-  let wave = 0
+  const previous = new Map<string, { burst: Burst; wave: number }>()
   for (const p of phases) {
     if (!p.ours) continue
-    wave = previous && p.ours.start - previous.end <= gapMs ? wave + 1 : 1
+    const key = p.ours.front ?? ''
+    const last = previous.get(key)
+    const wave = last && p.ours.start - last.burst.end <= gapMs ? last.wave + 1 : 1
     p.wave = wave
-    previous = p.ours
+    previous.set(key, { burst: p.ours, wave })
   }
+}
+
+/** A front: a guild of ours with this many players casting drop skills… */
+const FRONT_MIN_PLAYERS = 3
+/** …and this share of ours who did (a small guild playing on a bigger one's call is no front of its own). */
+const FRONT_SHARE = 0.15
+
+/**
+ * Our fronts in an alliance fight (Marcos, 2026-12-16: two guilds of the ally dropping on their own calls, a second
+ * apart, read as one drop: its 0 was the other guild's first skill, its order mixed both): each guild with
+ * FRONT_MIN_PLAYERS+ of its players casting drop skills and FRONT_SHARE+ of ours. A player of a smaller guild (or
+ * none) plays on the front whose casts are nearest theirs; else the biggest. Null with fewer than two fronts: one drop is one
+ * drop, as always.
+ */
+export function frontsOf(ours: MajorAction[], windowMs: number): Map<string, string> | null {
+  const own = ours.filter((a) => !a.follows)
+  const byGuild = new Map<string, Set<string>>()
+  for (const a of own) {
+    const g = a.player.guild || ''
+    if (!g) continue
+    const set = byGuild.get(g) ?? new Set<string>()
+    set.add(a.player.name)
+    byGuild.set(g, set)
+  }
+  const players = new Set(own.map((a) => a.player.name)).size
+  const fronts = [...byGuild]
+    .filter(([, set]) => set.size >= FRONT_MIN_PLAYERS && set.size >= players * FRONT_SHARE)
+    .sort((x, y) => y[1].size - x[1].size)
+  if (fronts.length < 2) return null
+  const out = new Map<string, string>()
+  for (const [g, set] of fronts) for (const name of set) out.set(name, g)
+  const biggest = (fronts[0] as [string, Set<string>])[0]
+  const others = new Set(own.map((a) => a.player.name).filter((n) => !out.has(n)))
+  for (const name of others) {
+    // each of their casts votes for the front of the nearest cast of a front's player (within the burst window)
+    const together = new Map<string, number>()
+    for (const a of own) {
+      if (a.player.name !== name) continue
+      let nearest: { front: string; gap: number } | null = null
+      for (const b of own) {
+        const front = out.get(b.player.name)
+        const gap = Math.abs(b.castT - a.castT)
+        if (front && gap <= windowMs && (!nearest || gap < nearest.gap)) nearest = { front, gap }
+      }
+      if (nearest) together.set(nearest.front, (together.get(nearest.front) ?? 0) + 1)
+    }
+    const best = [...together].sort((x, y) => y[1] - x[1])[0]
+    out.set(name, best ? best[0] : biggest)
+  }
+  return out
+}
+
+/**
+ * Each of our bursts split by front (frontsOf): one drop per front in it, timed from its own first skill. A part with
+ * fewer than FRONT_MIN_PLAYERS players joins the biggest one (a straggler of another guild is no drop of its own).
+ */
+export function splitFronts(found: Burst[], fronts: Map<string, string> | null): Burst[] {
+  if (!fronts) return found
+  const out: Burst[] = []
+  for (const b of found) {
+    const parts = new Map<string, MajorAction[]>()
+    for (const a of b.actions) {
+      const key = fronts.get(a.player.name) ?? ''
+      parts.set(key, [...(parts.get(key) ?? []), a])
+    }
+    const size = (list: MajorAction[]) => new Set(list.filter((a) => !a.follows).map((a) => a.player.name)).size
+    const ranked = [...parts].sort((x, y) => size(y[1]) - size(x[1]))
+    const [mainKey, mainList] = ranked[0] as [string, MajorAction[]]
+    const kept: [string, MajorAction[]][] = [[mainKey, [...mainList]]]
+    for (const [key, list] of ranked.slice(1)) {
+      if (key && size(list) >= FRONT_MIN_PLAYERS) kept.push([key, list])
+      else (kept[0] as [string, MajorAction[]])[1].push(...list)
+    }
+    for (const [key, list] of kept) {
+      const shaping = list.filter((a) => !a.follows)
+      if (!shaping.length) continue
+      list.sort((x, y) => x.castT - y.castT)
+      out.push({
+        side: b.side,
+        start: Math.min(...shaping.map((a) => a.castT)),
+        end: Math.max(...shaping.map((a) => a.effectT ?? a.castT)),
+        actions: list,
+        ...(key ? { front: key } : {}),
+      })
+    }
+  }
+  return out.sort((x, y) => x.start - y.start)
 }
 
 function phase(kind: PhaseKind, ours: Burst | null, theirs: Burst | null): Phase {

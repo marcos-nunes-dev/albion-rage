@@ -67,6 +67,8 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
     at: at(phase.start),
     durationMs: Math.round(phase.end - phase.start),
     wave: phase.wave,
+    // an alliance fight's front: the guild whose drop it is (phases.ts frontsOf)
+    ...(phase.ours?.front ? { front: phase.ours.front } : {}),
     attack: attack && {
       reference: attack.reference,
       spread80: attack.spread80,

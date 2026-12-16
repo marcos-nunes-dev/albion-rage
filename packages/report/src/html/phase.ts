@@ -19,7 +19,19 @@ export function phasesPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = f
   const players = new Map(b.players.map((p) => [p.name, p]))
   const { drops } = dropsOf(b)
   const deaths = phases.filter((p) => p.defense?.survival.some((s) => s.died)).length
-  return `    <div class="phase-filters" role="group" aria-label="${L('Filtrar fases')}">
+  // an alliance fight's fronts (each guild of ours dropping on its own): a chip each, its drops only (the defenses
+  // are the whole side's, never split)
+  const fronts = [...new Set(phases.flatMap((p) => (p.front ? [p.front] : [])))]
+  const frontChips =
+    fronts.length > 1
+      ? `<div class="phase-filters front-filters" role="group" aria-label="${L('Drops por guilda')}">
+      <span class="front-label">${L('Drops de')}</span>
+      <button type="button" class="chip-btn" aria-pressed="true" data-front="">${L('Todas as guildas')}</button>
+      ${fronts.map((f) => `<button type="button" class="chip-btn" aria-pressed="false" data-front="${esc(f)}">${esc(f)} <span>${phases.filter((p) => p.front === f).length}</span></button>`).join('')}
+      ${tip(L('Numa aliança, cada guilda que dropou com o próprio caller tem os drops dela separados: duas guildas caindo juntas são dois drops, cada um contado da própria primeira skill. Só o drop do nosso grupo de call é julgado; o das outras guildas aparece sem julgar ninguém. As defesas são do lado todo.'))}
+    </div>`
+      : ''
+  return `${frontChips}    <div class="phase-filters" role="group" aria-label="${L('Filtrar fases')}">
       <button type="button" class="chip-btn" aria-pressed="true" data-kinds="">${L('Todas')} <span>${phases.length}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-kinds="attack counter trade">${L('Nossos drops')} <span>${drops}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-kinds="defense trade">${L('Defesas')} <span>${phases.filter((p) => p.defense).length}</span></button>
@@ -85,11 +97,11 @@ function renderPhase(
   const names = [
     ...new Set([...(p.attack?.players ?? []), ...(p.defense?.players ?? []), ...(p.defense?.survival ?? [])].map((r) => searchKey(r.name))),
   ]
-  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}" data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}">
+  return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}"${p.front ? ` data-front="${esc(p.front)}"` : ''} data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
     <span class="kind-tag kind-${p.kind}" data-tip="${esc(L(KIND_TIPS[p.kind] ?? ''))}">${icon(kind.icon)}${esc(L(kind.label))}${p.wave && p.wave > 1 ? `<span class="wave" title="${L('Re-drop: {n}ª onda logo depois da anterior', { n: p.wave })}">${L('{n}ª onda', { n: p.wave })}</span>` : ''}</span>
-    <span class="phase-time">${clock(p.at)}${confidence}</span>
+    <span class="phase-time">${clock(p.at)}${confidence}${p.front ? `<span class="front-tag" data-tip="${esc(L('Drop desta guilda (cada guilda da aliança que dropa com o próprio caller tem o seu).'))}">${esc(p.front)}</span>` : ''}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
     <span class="ring-spacer"></span>
     <span class="chev" aria-hidden="true"></span>

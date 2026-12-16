@@ -382,12 +382,11 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
   const dealers = allies.filter(
     (p) => (damageOf.get(p.name) ?? 0) > 0 && (roleOf(p) === 'Dano' || roleOf(p) === 'Tanque / engage' || p.attackRole),
   )
-  const need = Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(dealers.length * SYNC_SHARE)))
+  const needOf = (list: Player[]) => Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(list.length * SYNC_SHARE)))
   /** The same share of our damage dealers that are no tank: the core of a small fight's drop (below). */
-  const coreNeed = Math.max(
-    MIN_SYNCED,
-    Math.min(MAX_NEEDED, Math.ceil(dealers.filter((p) => roleOf(p) !== 'Tanque / engage').length * SYNC_SHARE)),
-  )
+  const coreNeedOf = (list: Player[]) => needOf(list.filter((p) => roleOf(p) !== 'Tanque / engage'))
+  const sideNeed = needOf(dealers)
+  const sideCoreNeed = coreNeedOf(dealers)
   const big = dealers.length >= BIG_SIDE_DEALERS
   const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours)
   const eSkills = new Map<string, string[]>()
@@ -484,6 +483,10 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     usersPerDrop.push(users.size)
     const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }
+    // a front's drop (an alliance's guild, phases.ts frontsOf) needs its own share of its own dealers, not the side's
+    const front = burst.front ? dealers.filter((p) => p.guild === burst.front) : null
+    const need = front?.length ? needOf(front) : sideNeed
+    const coreNeed = front?.length ? coreNeedOf(front) : sideCoreNeed
     if (!big) {
       const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
       // twice the needed players dropping together is a count however wide it landed: a kite's perma and its
@@ -524,8 +527,8 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     dealers,
     allies,
     attacks,
-    need,
-    coreNeed,
+    need: sideNeed,
+    coreNeed: sideCoreNeed,
     big,
     usersPerDrop,
     weaponStyle,

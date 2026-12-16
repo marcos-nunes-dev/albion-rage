@@ -644,6 +644,8 @@ function renderFight(
         how: L(p.confidence === 'confirmed' ? 'confirmado' : 'automático'),
       }),
     ]
+    // an alliance fight: the guild whose drop it is (each guild dropping on its own caller has its own)
+    if (p.front) lines.push(L('- Drop da guilda {g}', { g: inline(p.front) }))
     const a = p.attack
     if (a) {
       // a mixed fight reads who brawled by the brawl numbers: out of the drops, as on the page

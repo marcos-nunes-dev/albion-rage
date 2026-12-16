@@ -285,6 +285,14 @@ export const REPORT: Record<string, string> = {
   Congelou: 'Froze',
   'Cast cortado': 'Cast cut',
   'Sob CC': 'Under CC',
+  'Drops por guilda': 'Drops by guild',
+  '- Drop da guilda {g}': '- Drop of the guild {g}',
+  'Drops de': 'Drops of',
+  'Todas as guildas': 'All guilds',
+  'Numa aliança, cada guilda que dropou com o próprio caller tem os drops dela separados: duas guildas caindo juntas são dois drops, cada um contado da própria primeira skill. Só o drop do nosso grupo de call é julgado; o das outras guildas aparece sem julgar ninguém. As defesas são do lado todo.':
+    'In an alliance, each guild that dropped on its own caller has its drops apart: two guilds landing together are two drops, each timed from its own first skill. Only our call group\u2019s drop is judged; the other guilds\u2019 show with no one judged. Defenses are the whole side\u2019s.',
+  'Drop desta guilda (cada guilda da aliança que dropa com o próprio caller tem o seu).':
+    'This guild\u2019s drop (each guild of the alliance dropping on its own caller has its own).',
   setup: 'setup',
   'Setup: CC ou purge nos inimigos de 3 s antes do drop até 2 s depois dele, com uma skill que não é a de drop.':
     'Setup: CC or purge on the enemies from 3 s before the drop to 2 s after it, with a skill that is not the drop one.',

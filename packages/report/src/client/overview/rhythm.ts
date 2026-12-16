@@ -16,7 +16,7 @@ export const RHYTHM_JS = String.raw`
     const ROW = brawlMode ? { trade: 0, defense: 0 } : { attack: 0, counter: 0, trade: 0, defense: 1 };
     const shown = brawlMode ? battle.phases.filter((p) => p.kind !== 'attack' && p.kind !== 'counter') : battle.phases;
     const phaseAt = (sec) => shown.find((p) => sec >= p.startSec - 3 && sec <= p.endSec + 8);
-    const phaseTip = (p) => '<b>' + h(p.label) + ' ' + p.index + '</b> · ' + h(p.clock) + '<br>' + p.facts.map(h).join('<br>') + ('<br><span style="opacity:.7">' + L('clique para abrir o detalhe') + '</span>');
+    const phaseTip = (p) => '<b>' + h(p.label) + ' ' + p.index + '</b> · ' + h(p.clock) + (p.front ? ' · ' + h(p.front) : '') + '<br>' + p.facts.map(h).join('<br>') + ('<br><span style="opacity:.7">' + L('clique para abrir o detalhe') + '</span>');
     const fallTip = (f) => {
       const p = phaseAt(f.sec);
       const what = f.ours ? (f.type === 'death' ? L('morreu') : L('derrubado')) : f.type === 'death' ? L('abatido') : L('derrubado');
