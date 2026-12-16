@@ -265,7 +265,7 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
         const stacked = shared
           ? `<span class="tip feat-shared" tabindex="0" role="note" aria-label="${esc(L('{p} com outro Demon junto', { p: `${pct}%` }))}" data-tip="${esc(
               L(
-                '{p} deste dano com a aura de outro Demon já de pé: as auras não somam, só renovam. Essa parte podia ter ficado para outra hora.',
+                '{p} deste dano veio com outro Demon do lado canalizando ao mesmo tempo (dividido igual). Sem a posição dos dois, não dá para saber se as auras se cobriam.',
                 { p: `${pct}%` },
               ),
             )}">${pct}%</span>`
@@ -289,7 +289,7 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
       ${card(
         L('Dano refletido'),
         L(
-          'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca. Com dois ou mais canalizando juntos, o dano é dividido igual; "com outro Demon junto" é a parte em que a aura de outro já estava de pé (as auras não somam, só renovam).',
+          'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca. Com dois ou mais canalizando juntos, o dano é dividido igual; o % ao lado é a parte com outro Demon canalizando ao mesmo tempo.',
         ),
         f.ours.reflected,
         f.theirs.reflected,

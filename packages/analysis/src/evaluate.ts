@@ -17,7 +17,7 @@ import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
 import { evaluateDefense, reactionIssue } from './evaluate/defense'
 import type { PhaseEvaluation } from './evaluate/types'
-import type { Burst, Engagement } from './phases'
+import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
 
@@ -66,7 +66,12 @@ export function evaluateEngagement(
   // a burst by another of our groups (another guild's drop, a brawl push) is not our call's drop: the
   // group is not judged on it, unless a call of ours confirms it or the group took part
   const ofGroup = (burst: Burst) =>
-    !dropGroup || new Set(burst.actions.filter((a) => dropGroup.has(a.player.name)).map((a) => a.player.name)).size >= GROUP_IN_DROP
+    !dropGroup ||
+    new Set(burst.actions.filter((a) => dropGroup.has(a.player.name) && inFront(burst, a.player)).map((a) => a.player.name)).size >=
+      GROUP_IN_DROP
+  // a front's drop (an alliance's guild on its own call, phases.ts splitFronts) judges only that front: another guild
+  // is never asked for a call it did not follow (2026-12-16 review: 40 "não usou" of one guild in the other's drops)
+  const judgedIn = (burst: Burst) => (burst.front ? onCall.filter((p) => inFront(burst, p)) : onCall)
   const theirs = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs] : []))
   const enemyStarts = theirs.map((b) => b.start)
   // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
@@ -78,7 +83,7 @@ export function evaluateEngagement(
   const attacks = engagement.phases.map((phase) =>
     phase.ours
       ? phase.call || ofGroup(phase.ours)
-        ? evaluateAttack(phase.ours, onCall, world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours))
+        ? evaluateAttack(phase.ours, judgedIn(phase.ours), world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours))
         : {
             ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours)),
             otherGroup: true,
@@ -205,6 +210,12 @@ export function judgeDrops(
     if (users) a.synced = [...users].sort()
     const strip = (flag: 'burst' | 'otherGroup') => {
       ev.attack = { ...a, results: [], ...tally([]), [flag]: true }
+    }
+    // a front's drop with none of our group in its front is another guild's, a call nearby or not (matchCalls already
+    // gives a front only its own guild's calls)
+    if (group && ev.phase.ours.front && !a.otherGroup && !ev.phase.ours.actions.some((x) => group.has(x.player.name))) {
+      strip('otherGroup')
+      continue
     }
     // a few of a front's own damage in another's drop (a solo bomb, phases.ts splitFronts): shown, no one judged, call
     // or not (the rest of their guild missed no call)

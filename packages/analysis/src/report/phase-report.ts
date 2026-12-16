@@ -69,6 +69,8 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
     wave: phase.wave,
     // an alliance fight's front: the guild whose drop it is (phases.ts frontsOf)
     ...(phase.ours?.front ? { front: phase.ours.front } : {}),
+    // a few of a front's own damage (a solo bomb): no drop of theirs (no one judged, not counted as a drop)
+    ...(phase.ours?.few ? { few: true as const } : {}),
     attack: attack && {
       reference: attack.reference,
       spread80: attack.spread80,

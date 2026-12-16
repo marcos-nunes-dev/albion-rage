@@ -4,6 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import { silenceLands } from './control'
 import { demonReflects } from './reflect'
+import { between } from './util'
 import type { Player, World } from './world'
 
 export interface FeatEvent {
@@ -56,11 +57,17 @@ export interface PhaseFeats {
   reflects: [number, string, number, number, number][]
 }
 
-export function phaseFeats(events: readonly FeatEvent[], from: number, to: number): PhaseFeats | null {
+export function phaseFeats(
+  events: readonly FeatEvent[],
+  from: number,
+  to: number,
+  /** An alliance front's drop: our side's own only (phases.ts inFront); theirs is never split. */
+  ofOurs: ((p: Player) => boolean) | null = null,
+): PhaseFeats | null {
   const out: PhaseFeats = { ours: { silenced: 0, reflected: 0 }, theirs: { silenced: 0, reflected: 0 }, silences: [], reflects: [] }
   const demons = new Map<string, [number, string, number, number, number]>()
-  for (const e of events) {
-    if (e.t < from || e.t > to) continue
+  for (const e of between(events, from, to)) {
+    if (ofOurs && e.friendly && e.who !== 'unseen' && !ofOurs(e.who)) continue
     const side = e.friendly ? 0 : 1
     out[e.friendly ? 'ours' : 'theirs'][e.kind] += e.n
     const name = e.who === 'unseen' ? '?' : e.who.name

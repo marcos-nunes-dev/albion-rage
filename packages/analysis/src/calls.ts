@@ -148,13 +148,18 @@ export function callNear(calls: Call[], start: number): Call | null {
  * Pairs each of our bursts (by start time, in order) with at most one call: the one closest to
  * ~1 s before the burst, inside the window. Returns the call per burst start and the unmatched calls.
  */
-export function matchCalls(calls: Call[], burstStarts: number[]): { byStart: Map<number, Call>; unmatched: Call[] } {
+export function matchCalls(
+  calls: Call[],
+  burstStarts: number[],
+  /** Whether this call may be this burst's (an alliance's front takes its own guild's calls only). */
+  accepts: (start: number, call: Call) => boolean = () => true,
+): { byStart: Map<number, Call>; unmatched: Call[] } {
   const used = new Set<Call>()
   const byStart = new Map<number, Call>()
   for (const start of [...burstStarts].sort((a, b) => a - b)) {
     let best: Call | null = null
     for (const c of calls) {
-      if (used.has(c) || c.t < start - CALL_BEFORE_MS || c.t > start + CALL_AFTER_MS) continue
+      if (used.has(c) || c.t < start - CALL_BEFORE_MS || c.t > start + CALL_AFTER_MS || !accepts(start, c)) continue
       if (!best || Math.abs(c.t - (start - 1000)) < Math.abs(best.t - (start - 1000))) best = c
     }
     if (best) {

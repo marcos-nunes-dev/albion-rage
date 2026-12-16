@@ -173,3 +173,14 @@ describe('playerFeats', () => {
     expect(f.size).toBe(1)
   })
 })
+
+// review 2026-12-16 (security): a forged recording with a flood of silences shown on one target held the worker
+describe('silenceLands at scale', () => {
+  it('200k silences shown and 50k hits: by binary search, fast', () => {
+    const gains = Array.from({ length: 200_000 }, (_, i) => ({ t: i, target: foe, spell: gd.spell(2) }))
+    const lands = silenceLands(world({ gains }), gd)
+    const started = Date.now()
+    for (let i = 0; i < 50_000; i++) lands(hitCast(player(`P${i}`, true), foe, 1_000_000 + i * 2000, 1), player(`P${i}`, true), foe)
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+})

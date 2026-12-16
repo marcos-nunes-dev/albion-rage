@@ -207,6 +207,8 @@ export interface PhaseReport {
   wave: number | null
   /** An alliance fight's drop: the guild of ours (front) whose drop it is (phases.ts frontsOf). Absent with one front, and in older reports. */
   front?: string
+  /** A few of a front's own damage in another front's drop (a solo bomb, phases.ts splitFronts): shown, no drop. */
+  few?: true
   /** The silences that took and the Demon Armors' reflect in the phase, both sides (side-feats.ts). Absent in older reports and when none. */
   feats?: PhaseFeats
   attack: AttackReport | null

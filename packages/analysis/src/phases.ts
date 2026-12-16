@@ -12,7 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
-import { formOwner, inFamily } from './util'
+import { firstAt, formOwner, inFamily } from './util'
 import {
   armedAt,
   bomberTransform,
@@ -60,8 +60,8 @@ export interface Burst {
   actions: MajorAction[]
   /** Ours in an alliance fight: the front (a guild of ours that drops on its own) it is the drop of (fronts). */
   front?: string
-  /** …and that front's players (frontsOf): the drop's setup is theirs only. */
-  members?: Set<string>
+  /** The fight's fronts (frontsOf): who plays on which (inFront). */
+  fronts?: Fronts
   /**
    * A few of a front (under FRONT_MIN_PLAYERS) who did damage of their own in another front's drop (a solo bomb, a
    * duo's burst): shown as theirs, no one judged in it (judgeDrops: a bomb is no call the rest of the guild missed).
@@ -525,7 +525,8 @@ function classify(ours: Burst[], theirs: Burst[], comp: Comp): Phase[] {
 export function assignWaves(phases: Phase[], gapMs: number): void {
   const previous = new Map<string, { burst: Burst; wave: number }>()
   for (const p of phases) {
-    if (!p.ours) continue
+    // a few's own damage (splitFronts) is no drop of its front: no wave, and the next drop is no re-drop of it
+    if (!p.ours || p.ours.few) continue
     const key = p.ours.front ?? ''
     const last = previous.get(key)
     const wave = last && p.ours.start - last.burst.end <= gapMs ? last.wave + 1 : 1
@@ -550,98 +551,146 @@ function didDamage(list: MajorAction[], kills: Mark[]): boolean {
 const FRONT_MIN_PLAYERS = 3
 /** …and this share of ours who did (a small guild playing on a bigger one's call is no front of its own). */
 const FRONT_SHARE = 0.15
+/**
+ * Fronts opening this close (their first skills) dropped on one call: one drop, as before (Marcos, 2026-12-16: an
+ * alliance's zerg on one caller is no drop per guild; its 0 stays the call's, a guild late on it stays late).
+ */
+const FRONT_APART_MS = 700
+
+/** Our fronts in an alliance fight (frontsOf): each player's, the front guilds, and the biggest. */
+export interface Fronts {
+  /** Who cast drop skills, and on which front they play. */
+  of: Map<string, string>
+  guilds: Set<string>
+  biggest: string
+}
+
+/**
+ * The front a player of ours plays on, one rule for every reader (the drop's judged players, its setup, its synced
+ * count, its silences and reflect, the call it takes): the one they were put on (frontsOf); one who cast no drop skill,
+ * their guild when it is a front; else the biggest.
+ */
+export function frontOf(fronts: Fronts, p: Pick<Player, 'name' | 'guild'>): string {
+  return fronts.of.get(p.name) ?? (fronts.guilds.has(p.guild) ? p.guild : fronts.biggest)
+}
+
+/** Whether a player of ours is of this drop's front (always, for a drop with no front). */
+export function inFront(b: Pick<Burst, 'front' | 'fronts'>, p: Pick<Player, 'name' | 'guild'>): boolean {
+  return !b.front || !b.fronts || frontOf(b.fronts, p) === b.front
+}
 
 /**
  * Our fronts in an alliance fight (Marcos, 2026-12-16: two guilds of the ally dropping on their own calls, a second
  * apart, read as one drop: its 0 was the other guild's first skill, its order mixed both): each guild with
  * FRONT_MIN_PLAYERS+ of its players casting drop skills and FRONT_SHARE+ of ours. A player of a smaller guild (or
- * none) plays on the front whose casts are nearest theirs; else the biggest. Null with fewer than two fronts: one drop is one
- * drop, as always.
+ * none) plays on the front whose casts are nearest theirs; else the biggest. Null with fewer than two fronts: one drop
+ * is one drop, as always.
  */
-export function frontsOf(ours: MajorAction[], windowMs: number): Map<string, string> | null {
+export function frontsOf(ours: MajorAction[], windowMs: number): Fronts | null {
   const own = ours.filter((a) => !a.follows)
   const byGuild = new Map<string, Set<string>>()
+  const byPlayer = new Map<string, MajorAction[]>()
   for (const a of own) {
+    const list = byPlayer.get(a.player.name) ?? []
+    list.push(a)
+    byPlayer.set(a.player.name, list)
     const g = a.player.guild || ''
     if (!g) continue
     const set = byGuild.get(g) ?? new Set<string>()
     set.add(a.player.name)
     byGuild.set(g, set)
   }
-  const players = new Set(own.map((a) => a.player.name)).size
   const fronts = [...byGuild]
-    .filter(([, set]) => set.size >= FRONT_MIN_PLAYERS && set.size >= players * FRONT_SHARE)
+    .filter(([, set]) => set.size >= FRONT_MIN_PLAYERS && set.size >= byPlayer.size * FRONT_SHARE)
     .sort((x, y) => y[1].size - x[1].size)
   if (fronts.length < 2) return null
-  const out = new Map<string, string>()
-  for (const [g, set] of fronts) for (const name of set) out.set(name, g)
+  const of = new Map<string, string>()
+  for (const [g, set] of fronts) for (const name of set) of.set(name, g)
   const biggest = (fronts[0] as [string, Set<string>])[0]
-  const others = new Set(own.map((a) => a.player.name).filter((n) => !out.has(n)))
-  for (const name of others) {
-    // each of their casts votes for the front of the nearest cast of a front's player (within the burst window)
-    const together = new Map<string, number>()
-    for (const a of own) {
-      if (a.player.name !== name) continue
-      let nearest: { front: string; gap: number } | null = null
-      for (const b of own) {
-        const front = out.get(b.player.name)
-        const gap = Math.abs(b.castT - a.castT)
-        if (front && gap <= windowMs && (!nearest || gap < nearest.gap)) nearest = { front, gap }
-      }
-      if (nearest) together.set(nearest.front, (together.get(nearest.front) ?? 0) + 1)
-    }
-    const best = [...together].sort((x, y) => y[1] - x[1])[0]
-    out.set(name, best ? best[0] : biggest)
+  // each front's casts in time order: the nearest one to a cast by binary search
+  const castsOf = new Map<string, { t: number }[]>()
+  for (const a of own) {
+    const front = of.get(a.player.name)
+    if (!front) continue
+    const list = castsOf.get(front) ?? []
+    list.push({ t: a.castT })
+    castsOf.set(front, list)
   }
-  return out
+  for (const list of castsOf.values()) list.sort((x, y) => x.t - y.t)
+  const nearestGap = (list: { t: number }[], t: number) => {
+    const i = firstAt(list, t)
+    const gaps = [list[i - 1], list[i]].filter((x): x is { t: number } => x != null).map((x) => Math.abs(x.t - t))
+    return gaps.length ? Math.min(...gaps) : Number.POSITIVE_INFINITY
+  }
+  for (const [name, casts] of byPlayer) {
+    if (of.has(name)) continue
+    // each of their casts votes for the front whose nearest cast is the nearest (within the burst window)
+    const votes = new Map<string, number>()
+    for (const a of casts) {
+      let best: { front: string; gap: number } | null = null
+      for (const [front, list] of castsOf) {
+        const gap = nearestGap(list, a.castT)
+        if (gap <= windowMs && (!best || gap < best.gap)) best = { front, gap }
+      }
+      if (best) votes.set(best.front, (votes.get(best.front) ?? 0) + 1)
+    }
+    const best = [...votes].sort((x, y) => y[1] - x[1])[0]
+    of.set(name, best ? best[0] : biggest)
+  }
+  return { of, guilds: new Set(fronts.map(([g]) => g)), biggest }
 }
 
 /** A few of a front (under FRONT_MIN_PLAYERS) did damage of their own when their skills hit this many enemies… */
 const FEW_MIN_ENEMIES = 3
 
 /**
- * Each of our bursts split by front (frontsOf): one drop per front in it, timed from its own first skill. A part with
- * fewer than FRONT_MIN_PLAYERS players is no part of another front's drop (2026-12-16: two of The Rugrats shown in a
- * drop of S L I C E D). When it did damage of its own (a solo bomb, a duo's burst: FEW_MIN_ENEMIES+ enemies hit, or an
- * enemy it downed or killed) it is a phase of its own, `few` (no one judged); else it is left out.
+ * Each of our bursts split by front (frontsOf): one drop per front in it, timed from its own first skill. Fronts
+ * opening within FRONT_APART_MS of the main one dropped on the same call: they stay one drop with it (no front then
+ * when it mixes fronts). A part with fewer than FRONT_MIN_PLAYERS players is no part of another front's drop
+ * (2026-12-16: two of The Rugrats shown in a drop of S L I C E D). When it did damage of its own (a solo bomb, a duo's
+ * burst: FEW_MIN_ENEMIES+ enemies hit, or an enemy it downed or killed) it is a phase of its own, `few` (no one
+ * judged); else it is left out.
  */
-export function splitFronts(found: Burst[], fronts: Map<string, string> | null, kills: Mark[] = []): Burst[] {
+export function splitFronts(found: Burst[], fronts: Fronts | null, kills: Mark[] = []): Burst[] {
   if (!fronts) return found
-  const members = new Map<string, Set<string>>()
-  for (const [name, front] of fronts) members.set(front, (members.get(front) ?? new Set<string>()).add(name))
   const out: Burst[] = []
   for (const b of found) {
     const parts = new Map<string, MajorAction[]>()
     for (const a of b.actions) {
-      const key = fronts.get(a.player.name) ?? ''
-      parts.set(key, [...(parts.get(key) ?? []), a])
+      const key = fronts.of.get(a.player.name) ?? ''
+      const list = parts.get(key) ?? []
+      list.push(a)
+      parts.set(key, list)
     }
     const size = (list: MajorAction[]) => new Set(list.filter((a) => !a.follows).map((a) => a.player.name)).size
+    const opens = (list: MajorAction[]) => Math.min(...list.filter((a) => !a.follows).map((a) => a.effectT ?? a.castT))
     const ranked = [...parts].sort((x, y) => size(y[1]) - size(x[1]))
     const [mainKey, mainList] = ranked[0] as [string, MajorAction[]]
-    const kept: [string, MajorAction[]][] = [[mainKey, [...mainList]]]
-    const few = new Set<string>()
+    const main = { keys: new Set([mainKey]), list: [...mainList] }
+    const own: { key: string; list: MajorAction[]; few: boolean }[] = []
     for (const [key, list] of ranked.slice(1)) {
-      if (key && size(list) >= FRONT_MIN_PLAYERS) kept.push([key, list])
-      // a player of no front (none mapped) stays with the main drop
-      else if (!key) (kept[0] as [string, MajorAction[]])[1].push(...list)
+      const big = size(list) >= FRONT_MIN_PLAYERS
+      // a player of no front (none mapped), or a front opening on the same call: the main drop
+      if (!key || (big && Math.abs(opens(list) - opens(mainList)) < FRONT_APART_MS)) {
+        main.list.push(...list)
+        if (key) main.keys.add(key)
+      } else if (big) own.push({ key, list, few: false })
       // another front's few: their own phase when they did damage of their own, else out
-      else if (didDamage(list, kills)) {
-        kept.push([key, list])
-        few.add(key)
-      }
+      else if (didDamage(list, kills)) own.push({ key, list, few: true })
     }
-    for (const [key, list] of kept) {
-      const shaping = list.filter((a) => !a.follows)
+    // one front's drop is that front's; a drop on one call of several fronts is no front's (judged as before)
+    const mainFront = main.keys.size === 1 && mainKey ? mainKey : ''
+    for (const part of [{ key: mainFront, list: main.list, few: false }, ...own]) {
+      const shaping = part.list.filter((a) => !a.follows)
       if (!shaping.length) continue
-      list.sort((x, y) => x.castT - y.castT)
+      part.list.sort((x, y) => x.castT - y.castT)
       out.push({
         side: b.side,
         start: Math.min(...shaping.map((a) => a.castT)),
         end: Math.max(...shaping.map((a) => a.effectT ?? a.castT)),
-        actions: list,
-        ...(key ? { front: key, members: members.get(key) } : {}),
-        ...(few.has(key) ? { few: true as const } : {}),
+        actions: part.list,
+        ...(part.key ? { front: part.key, fronts } : {}),
+        ...(part.few ? { few: true as const } : {}),
       })
     }
   }

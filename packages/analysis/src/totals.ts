@@ -97,7 +97,8 @@ export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): Dr
   for (const e of b.engagements)
     for (const p of e.phases) {
       const a = p.attack
-      if (!a) continue
+      // a few's own damage (a solo bomb next to another guild's drop) is no drop of ours
+      if (!a || p.few) continue
       out.drops++
       // another group's drop, or a burst that was no drop (judgeDrops): nobody judged
       if (a.otherGroup || a.burst) continue

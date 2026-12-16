@@ -61,6 +61,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   28: ['SHAPE_W_AREA_PULL_EFFECT', 0, ''],
   29: ['CURSE_CONE', 20, ''],
   30: ['ARCANEORB2_EFFECT', 0, ''],
+  31: ['QUICK_STUN', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -79,6 +80,7 @@ const gd = createGameData({
     CLEANSESPEED2: { t: 'ground', a: true },
     SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
     CURSE_CONE: { t: 'direction', cc: [['fear', 0.6]] },
+    QUICK_STUN: { t: 'unit', cc: [['stun', 0.3]] },
     // its silence on players and on mobs, listed together (spells.xml)
     ARCANEORB2_EFFECT: {
       t: 'unit',
@@ -1858,5 +1860,35 @@ describe("the enemy's CC on them in the drop", () => {
     expect(a.results.find((r) => r.player.name === 'Player114')?.issues[0]).toBe(
       'apertou FIRE_METEOR silenciado por ARCANEORB2_EFFECT de Foe1: o jogo recusou',
     )
+  })
+})
+
+// review 2026-12-16: an alliance front's drop judges only that front; a short drop's short stun excuses no one
+describe('review 2026-12-16', () => {
+  const near = (...names: string[]) => new Map(names.map((n) => [n, [{ t: DROP, position: [3, 0] as [number, number] }]]))
+
+  it("a front's drop judges only its front: another guild is never asked for its call", () => {
+    const opener = { ...tank, guild: 'GuildB' }
+    const mine = { ...player('Player120', true, 'burst', [-1, -1, 3], 'B'), guild: 'GuildB' }
+    const other = { ...player('Player121', true, 'burst', [-1, -1, 3], 'B'), guild: 'GuildA' }
+    const fronts = { of: new Map([['Tank1', 'GuildB']]), guilds: new Set(['GuildA', 'GuildB']), biggest: 'GuildA' }
+    const w = world([opener, mine, other], { positions: near('Player120', 'Player121') })
+    const actions = [action(opener, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])]
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions, front: 'GuildB', fronts } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const a = evaluateEngagement(engagement, w, gd, comp)[0]?.attack as NonNullable<PhaseEvaluation['attack']>
+    expect(statusOf(a, 'Player120')).toBe('notUsed')
+    expect(statusOf(a, 'Player121')).toBeUndefined()
+  })
+
+  it('a short drop: a stun over before the time to get in excuses no one ("não usou", the stun said)', () => {
+    const p = player('Player122', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, p], { casts: [hitCast(enemy, p, DROP + 100, 31)], positions: near('Player122') })
+    const a = judge(w, aimed(), DROP + 500)
+    expect(statusOf(a, 'Player122')).toBe('notUsed')
   })
 })

@@ -1,7 +1,17 @@
 // Marcos, 2026-12-16: two guilds of an alliance dropping on their own calls a second apart read as one drop (its 0 the
 // other guild's first skill, its order mixed). Each guild that drops on its own is a front: its drop is its own.
 import { describe, expect, it } from 'vitest'
-import { type Burst, frontsOf, judgeDrops, type MajorAction, type Mark, type PhaseEvaluation, type Player, splitFronts } from '../src'
+import {
+  type Burst,
+  frontsOf,
+  inFront,
+  judgeDrops,
+  type MajorAction,
+  type Mark,
+  type PhaseEvaluation,
+  type Player,
+  splitFronts,
+} from '../src'
 
 const player = (name: string, guild: string) => ({ name, guild, friendly: true }) as Player
 const cast = (p: Player, castT: number, targets: number[] = []) =>
@@ -27,7 +37,7 @@ describe('our fronts in an alliance fight', () => {
     const actions = [...a.map((p, i) => cast(p, 1000 + i * 100)), ...b.map((p, i) => cast(p, 2000 + i * 100)), cast(small, 2100)]
     const fronts = frontsOf(actions, 4000)
     // a small guild plays on the front it casts with
-    expect(fronts?.get('C1')).toBe('GuildB')
+    expect(fronts?.of.get('C1')).toBe('GuildB')
     const parts = splitFronts([burst(actions)], fronts)
     expect(parts.map((x) => [x.front, x.start, new Set(x.actions.map((y) => y.player.name)).size])).toEqual([
       ['GuildA', 1000, 4],
@@ -75,5 +85,29 @@ describe('our fronts in an alliance fight', () => {
       expect(ev.attack?.burst).toBe(true)
       expect(ev.attack?.results).toEqual([])
     })
+  })
+})
+
+// review 2026-12-16 (Marcos: one call, one drop)
+describe('fronts: one call, one drop; one rule for who is of a front', () => {
+  it('two guilds opening within 0,7 s dropped on one call: one drop, no front', () => {
+    const actions = [...a.map((p, i) => cast(p, 1000 + i * 100)), ...b.map((p, i) => cast(p, 1300 + i * 100))]
+    const parts = splitFronts([burst(actions)], frontsOf(actions, 4000))
+    expect(parts).toHaveLength(1)
+    expect(parts[0]?.front).toBeUndefined()
+  })
+
+  it('inFront: the one put on it, else their guild when it is a front, else the biggest', () => {
+    const actions = [...a.map((p, i) => cast(p, 1000 + i * 100)), ...b.map((p, i) => cast(p, 9000 + i * 100)), cast(small, 9100)]
+    const fronts = frontsOf(actions, 4000) as NonNullable<ReturnType<typeof frontsOf>>
+    const ofB = { front: 'GuildB', fronts }
+    expect(inFront(ofB, small)).toBe(true)
+    // cast no drop skill: their guild's front
+    expect(inFront(ofB, player('B9', 'GuildB'))).toBe(true)
+    expect(inFront(ofB, player('A9', 'GuildA'))).toBe(false)
+    // a guild with no front, no cast: the biggest (GuildA)
+    expect(inFront(ofB, player('X1', 'GuildX'))).toBe(false)
+    expect(inFront({ front: 'GuildA', fronts }, player('X1', 'GuildX'))).toBe(true)
+    expect(inFront({}, player('X1', 'GuildX'))).toBe(true)
   })
 })

@@ -493,6 +493,18 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   b.away.push(...place.spans(x.away))
   b.mounted.push(...place.spans(x.mounted))
   b.controlled.push(...place.spans(x.controlled))
+  // their silences and Demon reflect, summed over the fights as the tables do; how many enemies apart is no sum
+  // (0: not said)
+  if (x.feats || b.feats) {
+    const a = b.feats ?? { silenced: 0, silencedEnemies: 0, reflected: 0, reflectedShared: 0 }
+    const y = x.feats ?? { silenced: 0, silencedEnemies: 0, reflected: 0, reflectedShared: 0 }
+    b.feats = {
+      silenced: a.silenced + y.silenced,
+      silencedEnemies: 0,
+      reflected: a.reflected + y.reflected,
+      reflectedShared: a.reflectedShared + y.reflectedShared,
+    }
+  }
   b.activeS += x.activeS
   m.seen += x.seenShare * weight
   m.weight += weight

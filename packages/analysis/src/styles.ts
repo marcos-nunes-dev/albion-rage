@@ -11,6 +11,7 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
+import { inFront } from './phases'
 import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
 import { weaponRole } from './weapon-roles'
@@ -484,7 +485,7 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }
     // a front's drop (an alliance's guild, phases.ts frontsOf) needs its own share of its own dealers, not the side's
-    const front = burst.front ? dealers.filter((p) => p.guild === burst.front) : null
+    const front = burst.front ? dealers.filter((p) => inFront(burst, p)) : null
     const need = front?.length ? needOf(front) : sideNeed
     const coreNeed = front?.length ? coreNeedOf(front) : sideCoreNeed
     if (!big) {

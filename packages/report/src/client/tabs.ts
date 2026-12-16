@@ -21,6 +21,22 @@ export const TABS_JS = String.raw`
     delete el.dataset.dirty;
   }
 
+  // the drops tab's chips: each one's phases in the stretch (and the guild picked in "Drops de": the other chips count
+  // its drops; the defenses, the whole side's, hide with it)
+  function countPhaseChips(section) {
+    // the drops tab's own phases: the events tab's cards are details.phase too ("Todas" counted both)
+    const phasesTab = section.querySelector('.tab-panel[id$="-phases"]') || section;
+    for (const btn of section.querySelectorAll('.phase-filters .chip-btn')) {
+      const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
+      // a front's chip counts its drops (front-filters)
+      const front = btn.dataset.front;
+      // a guild picked in "Drops de": the other chips count its drops (and the defenses, the whole side's, hide)
+      const pool = front != null ? 'details.phase:not(.range-hidden):not(.mode-hidden)' : 'details.phase:not(.range-hidden):not(.mode-hidden):not(.front-hidden)';
+      const n = [...phasesTab.querySelectorAll(pool)].filter((d) => (front != null ? !front || d.dataset.front === front : !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind)))).length;
+      const span = btn.querySelector('span');
+      if (span) span.textContent = n;
+    }
+  }
   function applyRange(section, range) {
     const battle = data.battles[Number(section.dataset.battle)];
     if (!battle) return;
@@ -49,16 +65,7 @@ export const TABS_JS = String.raw`
     for (const c of section.querySelectorAll('[data-count]')) if (counts[c.dataset.count] != null) c.textContent = counts[c.dataset.count];
     const empty = section.querySelector('[data-range-empty]');
     if (empty) empty.hidden = shown > 0;
-    // the drops tab's own phases: the events tab's cards are details.phase too ("Todas" counted both)
-    const phasesTab = section.querySelector('.tab-panel[id$="-phases"]') || section;
-    for (const btn of section.querySelectorAll('.phase-filters .chip-btn')) {
-      const kinds = btn.dataset.kinds ? btn.dataset.kinds.split(' ') : [];
-      // a front's chip counts its drops (front-filters)
-      const front = btn.dataset.front;
-      const n = [...phasesTab.querySelectorAll('details.phase:not(.range-hidden):not(.mode-hidden)')].filter((d) => (front != null ? !front || d.dataset.front === front : !kinds.length || (kinds.includes('deaths') ? d.dataset.deaths === '1' : kinds.includes(d.dataset.kind)))).length;
-      const span = btn.querySelector('span');
-      if (span) span.textContent = n;
-    }
+    countPhaseChips(section);
     const bar = section.querySelector('[data-range-bar]');
     if (bar) {
       bar.hidden = !range;
@@ -144,6 +151,8 @@ export const TABS_JS = String.raw`
         for (const b of group.querySelectorAll('[data-front]')) b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
         const front = btn.dataset.front;
         for (const d of group.parentElement.querySelectorAll('details.phase')) d.classList.toggle('front-hidden', !!front && d.dataset.front !== front);
+        const section = group.closest('[data-battle]') || document;
+        countPhaseChips(section);
       });
     }
     for (const group of root.querySelectorAll('.phase-filters:not(.front-filters)')) {
@@ -171,7 +180,7 @@ export const TABS_JS = String.raw`
     // our reaction's cards: one open at a time in a phase (<details name>; the same by hand where unsupported)
     for (const card of root.querySelectorAll('details.rc-card')) card.addEventListener('toggle', () => {
       if (!card.open) return;
-      for (const other of document.querySelectorAll('details.rc-card[name="' + card.getAttribute('name') + '"]')) if (other !== card) other.open = false;
+      for (const other of document.querySelectorAll('details.rc-card[name="' + CSS.escape(card.getAttribute('name') || '') + '"]')) if (other !== card) other.open = false;
     });
     // Charts inside collapsed phases are drawn when opened.
     // (a lazy drops tab's card brings its body as it opens: loadBody)

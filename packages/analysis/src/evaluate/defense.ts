@@ -13,7 +13,7 @@ import { dropReach } from '../reach'
 import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
-import { armedAt, type Cast, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
+import { armedAt, type Cast, deadAt, dropSpells, isDropSpell, mountedThrough, type Player, type World } from '../world'
 import { cutCast, cutIssue, cutKind, deadIssue, fmtMs, heldBy, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
@@ -511,7 +511,15 @@ function engageStoppers(
     if (base && p.defenseRoles.some((r) => r.match.weapons.includes(base))) continue
     if (cooldownAt(p, E, burst.start, world, gd, coverage).state !== 'ready') continue
     // out of the fight (dead, riding in) or busy with another CC on them (a Q's root, a W's silence)
-    if (deadAt(world, p, burst.start) != null || mountedAt(world, p.name, burst.start) || ccBy.has(p.name)) continue
+    if (
+      deadAt(world, p, burst.start) != null ||
+      mountedThrough(world, p.name, burst.start, MOUNT_GRACE_MS, burst.start + STOP_WINDOW_MS) ||
+      ccBy.has(p.name)
+    )
+      continue
+    // held by their CC through the window, or a press the game refused under it: as the drop and defense verdicts (heldBy)
+    const held = heldBy(p, dropSpells(p, E, gd), burst.start, to, 'engage', world, gd)
+    if (held && held.kind !== 'partial') continue
     // the E saved for our answer and used in it right after (the counter-drop of a counted fight): held, not missed
     const usedIt = (world.spellsByPlayer.get(p.name) ?? []).some(
       (c) => c.t >= from && c.t <= to + HELD_FOR_COUNTER_MS && c.spellInfo && inFamily(c.spellInfo.name, spell),

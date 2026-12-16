@@ -304,12 +304,12 @@ export const REPORT: Record<string, string> = {
   '{n} silenciados': '{n} silenced',
   'Quando o silêncio pegou nele: segundos desde o começo desta fase (a primeira skill do drop ou do engage). Mais de um: silenciado mais de uma vez.':
     'When the silence landed on them: seconds from the start of this phase (the first skill of the drop or the engage). More than one: silenced more than once.',
-  '{p} deste dano com a aura de outro Demon já de pé: as auras não somam, só renovam. Essa parte podia ter ficado para outra hora.':
-    "{p} of this damage with another Demon's aura already up: auras don't add, they only renew. That part could have been kept for later.",
+  '{p} deste dano veio com outro Demon do lado canalizando ao mesmo tempo (dividido igual). Sem a posição dos dois, não dá para saber se as auras se cobriam.':
+    "{p} of this damage came with another Demon of the side channeling at the same time (split evenly). Without both positions, whether the auras overlapped can't be told.",
   'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou. Clique num jogador para ver quem ele silenciou e quando (a arma de cada um no ícone).':
     'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed. Click a player to see whom they silenced and when (the weapon of each on its icon).',
-  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca. Com dois ou mais canalizando juntos, o dano é dividido igual; o % ao lado é a parte em que a aura de outro já estava de pé (as auras não somam, só renovam).':
-    "Damage each side's Demon Armor sent back to whoever hit in this phase, credited to whoever used it. With two or more channeling together, it is split evenly; the % beside it is the part where another one's aura was already up (auras don't add, they only renew).",
+  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca. Com dois ou mais canalizando juntos, o dano é dividido igual; o % ao lado é a parte com outro Demon canalizando ao mesmo tempo.':
+    "Damage each side's Demon Armor sent back to whoever hit in this phase, credited to whoever used it. With two or more channeling together, it is split evenly; the % beside it is the part with another Demon channeling at the same time.",
   Silêncios: 'Silences',
   'Dano refletido': 'Reflected damage',
   'Demon não visto': 'Demon not seen',

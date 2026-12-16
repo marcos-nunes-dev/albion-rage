@@ -315,8 +315,9 @@ export const OVERVIEW_VERSUS_JS = String.raw`
     if (!B) return { silenced: null, reflected: null };
     const demons = (who) => (who === -2 ? DEMON_UNSEEN : null);
     return {
-      silenced: B.silenced ? sideRows(battle, B.silenced, range) : null,
-      reflected: B.reflected ? sideRows(battle, B.reflected, range, null, demons) : null,
+      // none in the whole fight (no silence, no Demon Armor): no line, no column
+      silenced: B.silenced && B.silenced.length ? sideRows(battle, B.silenced, range) : null,
+      reflected: B.reflected && B.reflected.length ? sideRows(battle, B.reflected, range, null, demons) : null,
     };
   }
   /** Who silenced the enemies or whose Demon Armor sent damage back, on each side. */

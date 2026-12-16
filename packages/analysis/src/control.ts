@@ -5,7 +5,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
-import { between } from './util'
+import { between, firstAt } from './util'
 import type { Cast, Player, World } from './world'
 
 /** The game's CC that stops casting (spells.xml; fear and sleep do not show up in its data). */
@@ -33,7 +33,7 @@ export function controlOn(world: World, p: Player, from: number, to: number, gd:
  * sob CC" from it (breakdown.ts), the verdicts from controlOn.
  */
 export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Control[] {
-  const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name)).map((c) => c.t)
+  const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name))
   const out: Control[] = []
   for (const c of onP) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
@@ -41,7 +41,9 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Contro
     if (!cc.length) continue
     // the longest of its CC on players (spellEffects: the players' only, game-data player-cc.json)
     const [kind, seconds] = cc.reduce((a, b) => (b[1] > a[1] ? b : a))
-    const cleansed = cleanses.find((t) => t > c.t && t < c.t + seconds * 1000)
+    // the first cleanse on them after it, by binary search
+    const next = cleanses[firstAt(cleanses, c.t + 1)]
+    const cleansed = next && next.t < c.t + seconds * 1000 ? next.t : undefined
     const end = cleansed ?? c.t + seconds * 1000
     out.push({ t: c.t, end, spell: c.spellInfo.name, kind, by: c.casterEntity.player.name })
   }
@@ -75,13 +77,16 @@ const silences = (gd: GameData, spell: string) => gd.spellEffects(spell).cc.some
  * that does not send the effects counts the hit. Feed the hits in time order: true for a new silenced enemy.
  */
 export function silenceLands(world: World, gd: GameData): (c: Cast, caster: Player, target: Player) => boolean {
-  const shown = new Map<string, number[]>()
+  // each target's silences shown, in time order: looked up by binary search (a forged recording with hundreds of
+  // thousands of them on one target held the worker on a linear scan per hit: 2026-12-16 review)
+  const shown = new Map<string, { t: number }[]>()
   for (const g of world.gains ?? []) {
     if (!silences(gd, g.spell.name)) continue
     const list = shown.get(g.target.name) ?? []
-    list.push(g.t)
+    list.push({ t: g.t })
     shown.set(g.target.name, list)
   }
+  for (const list of shown.values()) list.sort((a, b) => a.t - b.t)
   const effects = (world.gains?.length ?? 0) > 0
   const last = new Map<string, number>()
   return (c, caster, target) => {
@@ -89,7 +94,7 @@ export function silenceLands(world: World, gd: GameData): (c: Cast, caster: Play
     const key = `${caster.name}|${target.name}`
     const before = last.get(key)
     if (before != null && c.t - before <= SILENCE_SAME_USE_MS) return false
-    if (effects && !(shown.get(target.name) ?? []).some((t) => t >= c.t - 200 && t <= c.t + SILENCE_SHOWS_MS)) return false
+    if (effects && !between(shown.get(target.name) ?? [], c.t - 200, c.t + SILENCE_SHOWS_MS).length) return false
     last.set(key, c.t)
     return true
   }

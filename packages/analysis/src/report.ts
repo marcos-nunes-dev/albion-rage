@@ -12,7 +12,7 @@ import type { Comp } from './comp'
 import { blameLateGroups, dropGroup, evaluateEngagement, judgeDrops, type PhaseEvaluation } from './evaluate'
 import { mergeSegments } from './merge'
 import { computeMetrics } from './metrics'
-import { type Engagement, findEngagements } from './phases'
+import { type Engagement, findEngagements, inFront } from './phases'
 import { phaseReport } from './report/phase-report'
 import { inFight, playerReport } from './report/players'
 import { damageTimeline, fallsOf, seriesOf, sidesOf, TIMELINE_BUCKET_SECONDS } from './report/series'
@@ -105,9 +105,17 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     const engagements = findEngagements(world, gd, comp, calls)
     const phases = engagements.flatMap((e) => e.phases)
     // drop calls confirm our drops; defense marks confirm the enemy engages we defended
+    // an alliance's front takes only its own guild's calls (phases.ts inFront): one guild's call never confirms another's
+    // drop a second earlier (2026-12-16 review)
+    const oursAt = new Map(phases.flatMap((p) => (p.ours ? [[p.ours.start, p.ours] as const] : [])))
     const attack = matchCalls(
       calls.filter((c) => c.kind === 'attack'),
       phases.flatMap((p) => (p.ours ? [p.ours.start] : [])),
+      (start, call) => {
+        const b = oursAt.get(start)
+        const caller = world.players.get(call.by)
+        return !b?.front || !caller || inFront(b, caller)
+      },
     )
     const defense = matchCalls(
       calls.filter((c) => c.kind === 'defense'),
@@ -271,7 +279,9 @@ function summarize(
     durationSeconds: Math.round((e.end - e.start) / 1000),
     opponents: e.opponents,
     phases: (evaluated[i] ?? []).map((ev) => {
-      const f = phaseFeats(feats, ev.phase.start, ev.phase.end)
+      // our side's silences and reflect of this front only (the enemy's side is never split)
+      const ours = ev.phase.ours
+      const f = phaseFeats(feats, ev.phase.start, ev.phase.end, ours?.front ? (p) => inFront(ours, p) : null)
       return { ...phaseReport(ev, at, gd), ...(f ? { feats: f } : {}) }
     }),
   }))

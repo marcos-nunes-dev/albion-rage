@@ -395,8 +395,8 @@ export const CLIENT: Record<string, string> = {
   'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon canalizando junto, dividido igual.':
     'Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon channeling together, split evenly.',
   '{p} com outro Demon junto': '{p} with another Demon on',
-  'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon canalizando junto, o dano foi dividido igual; as auras não somam, só renovam: a parte "com outro Demon junto" podia ter ficado para outra hora.':
-    'Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon channeling together, it was split evenly; auras don\'t add, they only renew: the part "with another Demon on" could have been kept for later.',
+  'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon do lado canalizando ao mesmo tempo, o dano foi dividido igual (sem a posição dos dois, não dá para saber se as auras se cobriam).':
+    "Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon of the side channeling at the same time, it was split evenly (without both positions, whether the auras overlapped can't be told).",
   'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
     'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
   '{p}º': '#{p}',

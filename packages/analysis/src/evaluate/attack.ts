@@ -8,9 +8,9 @@ import { type AttackRole, type Comp, SLOTS } from '../comp'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
+import { inFront } from '../phases'
 import { dropReach, type Reach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot } from '../util'
-
 import { weaponRole } from '../weapon-roles'
 import {
   armedAt,
@@ -464,7 +464,17 @@ export function evaluateAttack(
       // could not; held for part of it, said with the verdict
       const held =
         absent.status === 'notUsed'
-          ? heldBy(p, drop, opened, Math.max(burst.end, anchor ?? opened), 'drop', world, gd, opened - EARLY_CAST_MS)
+          ? // at least the time to get into the drop: a tight drop of 0,5 s made any short stun "held through it" (2026-12-16 review)
+            heldBy(
+              p,
+              drop,
+              opened,
+              Math.max(burst.end, anchor ?? opened, opened + DROP_JOIN_SECONDS * 1000),
+              'drop',
+              world,
+              gd,
+              opened - EARLY_CAST_MS,
+            )
           : null
       if (held && held.kind !== 'partial') {
         results.push({
@@ -1649,8 +1659,8 @@ function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]
   const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)
   const out = new Map<string, DropSetup & { set: Set<string> }>()
   const mark = (caster: Player, name: string, t: number, enemy: Player) => {
-    // an alliance fight's drop: its own front's setup only (phases.ts splitFronts)
-    if (burst.members && !burst.members.has(caster.name)) return
+    // an alliance fight's drop: its own front's setup only (phases.ts inFront)
+    if (!inFront(burst, caster)) return
     const cc = gd.spellEffects(name).cc
     const effect = cc.length ? (cc[0] as [string, number])[0] : isPurge(name) ? 'purge' : null
     if (!effect) return
