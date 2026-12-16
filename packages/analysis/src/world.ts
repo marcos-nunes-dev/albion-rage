@@ -272,12 +272,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   }
 
   // every set of gear each player showed, for the one they fought with (fightingGear)
-  const gearSeen = new Map<string, { equipment: number[]; loadout: number[] | null }[]>()
+  const gearSeen = new Map<string, { t: number; equipment: number[]; loadout: number[] | null }[]>()
   const setGear = (p: Player, equipment: number[], loadout: number[] | null, remember = true, t: number | null = null) => {
     if (t != null && equipment.some((i) => i > 0)) p.gearLog.push({ t, equipment, loadout })
-    if (remember && (equipment[0] ?? 0) > 0) {
+    if (remember && t != null && (equipment[0] ?? 0) > 0) {
       const list = gearSeen.get(p.name) ?? []
-      list.push({ equipment, loadout })
+      list.push({ t, equipment, loadout })
       gearSeen.set(p.name, list)
     }
     // A dead player's update comes all zeros (real session, 2026-11-29): keep the gear they fought with.
@@ -518,19 +518,28 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   // read as a staff that never cast its skills.
   for (const [name, list] of gearSeen) {
     if (new Set(list.map((g) => g.equipment[0])).size < 2) continue
+    // ...and of two that tie (the same Q and W, no E cast: an Enigmatic Staff and a Great Arcane), the weapon in hand
+    // for most of their casts: the one they fought with, not the one they put away 4 min before (2026-12-16 audit)
+    list.sort((a, b) => a.t - b.t)
     const used = new Map<number, number>()
+    const wornFor = new Map<number, number>()
     for (const c of casts) {
       const spell = c.spell ?? 0
       if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== name || spell <= 0) continue
       used.set(spell, (used.get(spell) ?? 0) + 1)
+      const worn = list[firstAt(list, c.t + 1) - 1]?.equipment[0]
+      if (worn != null) wornFor.set(worn, (wornFor.get(worn) ?? 0) + 1)
     }
     let best: (typeof list)[number] | null = null
     let bestScore = 0
+    let bestWorn = 0
     for (const g of list) {
       const score = (g.loadout ?? []).slice(0, 6).reduce((n, s) => n + (s > 0 ? (used.get(s) ?? 0) : 0), 0)
-      if (score > bestScore) {
+      const worn = wornFor.get(g.equipment[0] as number) ?? 0
+      if (score > bestScore || (score === bestScore && score > 0 && worn > bestWorn)) {
         best = g
         bestScore = score
+        bestWorn = worn
       }
     }
     const p = players.get(name)
@@ -946,6 +955,17 @@ export function mountedAt(world: World, name: string, t: number): boolean {
     if (spell && !/MOUNT/.test(spell)) return false
   }
   return true
+}
+
+/**
+ * On the mount at t, or getting on it then: the mount came up to `graceMs` after t (its cast began before t; the game
+ * sends no start of it) and they stayed on it until `until` (2026-12-16 audit: a player mounted 0,09 s after the drop
+ * opened and riding 14 s read "não usou · dava para chegar").
+ */
+export function mountedThrough(world: World, name: string, t: number, graceMs: number, until: number): boolean {
+  if (mountedAt(world, name, t)) return true
+  const list = world.mounts.get(name) ?? []
+  return between(list, t + 1, t + graceMs).some((m) => m.mounted) && mountedAt(world, name, until)
 }
 
 /** A recorder's key press and the hit of that skill this soon after are one use (a cast lands in ~1 s). */

@@ -37,6 +37,7 @@ export type AttackStatus =
   | 'otherPack'
   | 'froze'
   | 'interrupted'
+  | 'controlled'
   | 'anchor'
 /**
  * calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). unplaced: seen
@@ -57,6 +58,7 @@ export type DefenseStatus =
   | 'far'
   | 'calm'
   | 'interrupted'
+  | 'controlled'
 
 /** Statuses that are not the player's fault: excluded from the score (and counted as excused; tally; the page script gets the list). */
 export const NOT_GRADED: ReadonlySet<string> = new Set([
@@ -77,6 +79,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'otherPack',
   'froze',
   'interrupted',
+  'controlled',
 ])
 
 /**

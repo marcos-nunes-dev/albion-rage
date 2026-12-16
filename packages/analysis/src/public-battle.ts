@@ -17,6 +17,27 @@ export const MIN_DEATHS = 2
  */
 export const MIN_LISTED_KILLS = 5
 
+/** A recorder's death this close to the recording's end ended it: what came after is not in the report. */
+const RECORDER_DEATH_END_MS = 30_000
+
+/**
+ * When the recording ended because whoever recorded it died: every recorder died in its last RECORDER_DEATH_END_MS
+ * (wall clock of the last such death), else null (2026-12-16 audit: 4 kills recorded and 15 on the killboard, the only
+ * recorder dead 3 s before the end; "a bigger fight began as the recording stopped" was the same fight going on).
+ */
+export function recorderDiedAtEnd(b: Pick<BattleSummary, 'recorders' | 'falls' | 'startT' | 'endT'>): string | null {
+  const end = b.endT - b.startT
+  let last: { offsetMs: number; at: string } | null = null
+  // (a report without its recorders, an old one: nothing said)
+  for (const r of b.recorders ?? []) {
+    const died = (b.falls ?? []).filter((f) => f.type === 'death' && f.victim === r.name && end - f.offsetMs <= RECORDER_DEATH_END_MS)
+    const at = died[died.length - 1]
+    if (!at) return null
+    if (!last || at.offsetMs > last.offsetMs) last = at
+  }
+  return last?.at ?? null
+}
+
 export interface GuildLine {
   name: string
   alliance: string
@@ -35,6 +56,8 @@ export interface PublicBattleSummary {
   sessions: number
   /** Sessions that hide their report behind a password. */
   protectedSessions: number
+  /** The recording ended as its recorders died (recorderDiedAtEnd, in every public session's fight): the rest is not in it. */
+  recorderDied?: true
 }
 
 /**

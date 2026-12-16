@@ -13,6 +13,7 @@ import {
   isRealBattle,
   NO_GUILD,
   type PublicBattleSummary,
+  recorderDiedAtEnd,
   scoreOf,
   sideNamesOf,
 } from '@ang/analysis'
@@ -187,11 +188,14 @@ export interface FightLine {
   score?: BattleScore
   /** Each side's name (analysis sideNamesOf). Absent in lines saved before it. */
   sideNames?: { ours: string[]; theirs: string[] }
+  /** The recording ended as its recorders died (analysis recorderDiedAtEnd). Absent in lines saved before it. */
+  recorderDiedAt?: string
 }
 
 /** The fight line, stored with the session's link: the only implementation (the database's battle_fight_line returns null since 2026-12-10). */
 export function fightLine(b: BattleReport['battles'][number]): FightLine {
   const span = fightSpanOf(b)
+  const recorderDiedAt = recorderDiedAtEnd(b)
   return {
     start: span.start,
     end: span.end,
@@ -212,6 +216,7 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
     ),
     score: scoreOf(b),
     sideNames: sideNamesOf(b),
+    ...(recorderDiedAt ? { recorderDiedAt } : {}),
   }
 }
 
@@ -379,6 +384,9 @@ export function battleSummary(
   let phases = 0
   let sessions = 0
   let protectedSessions = 0
+  // every open session's recording ended as its recorders died: the battle's did
+  let lines = 0
+  let died = 0
   for (const s of fights) {
     sessions++
     const b = s.fight
@@ -389,6 +397,8 @@ export function battleSummary(
       protectedSessions++
       continue
     }
+    lines++
+    if (b.recorderDiedAt) died++
     for (const p of b.players) {
       players.add(p.name)
       weaponOf(p)
@@ -435,6 +445,9 @@ export function battleSummary(
       protectedSessions,
       // the battle's own reading names its sides (its report's header); none before it was built
       ...(merged?.sideNames && sessions > protectedSessions ? { sideNames: merged.sideNames } : {}),
+      ...((merged && sessions > protectedSessions ? !!merged.recorderDiedAt : lines > 0 && died === lines)
+        ? { recorderDied: true as const }
+        : {}),
     },
     players,
     weapons,

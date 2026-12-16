@@ -38,6 +38,11 @@ export interface BattleCheck {
   kills: number
   /** An official battle bigger than what was recorded that began as the recording ended: it was left out. */
   after: { kills: number; players: number } | null
+  /**
+   * The recording ended as its recorders died (summary.recorderDied) and the killboard has more kills: the rest of the
+   * fight is not in it. Then `after` is that same fight going on, never "a bigger fight" (2026-12-16 audit).
+   */
+  recorderDied: boolean
 }
 
 /** An official battle starting from this long before the recording's end to AFTER_END_LATEST_MS after it began as it ended. */
@@ -79,6 +84,7 @@ function summaryOf(raw: unknown): BattleRow['summary'] {
     guilds: Array.isArray(s.guilds) ? s.guilds : [],
     sessions: s.sessions ?? 0,
     protectedSessions: s.protectedSessions ?? 0,
+    ...(s.recorderDied === true ? { recorderDied: true as const } : {}),
   }
 }
 
@@ -219,7 +225,13 @@ export const battle = cache(async function battle(id: string): Promise<{
         : 'unconfirmed',
     fame: typeof v.fame === 'number' ? v.fame : 0,
     kills: typeof v.kills === 'number' ? v.kills : 0,
-    after: b.verified_at ? bigFightAfter(v.battles, b.end_at, summaryOf(b.summary).kills) : null,
+    after: null,
+    recorderDied: false,
+  }
+  if (b.verified_at) {
+    const { kills, recorderDied } = summaryOf(b.summary)
+    if (recorderDied) check.recorderDied = check.kills > kills
+    else check.after = bigFightAfter(v.battles, b.end_at, kills)
   }
   return {
     battle: {

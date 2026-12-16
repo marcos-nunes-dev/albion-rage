@@ -14,12 +14,17 @@ import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, deadAt, dropSpells, isDropSpell, mountedAt, type Player, type World } from '../world'
-import { cutCast, cutIssue, cutKind, deadIssue, fmtMs, whyAbsent } from './common'
+import { cutCast, cutIssue, cutKind, deadIssue, fmtMs, heldBy, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
 /** A defense started this long after its window and cut still answered the engage (a cast starts under the CC it answers). */
 const CUT_SLACK_MS = 1000
+/**
+ * On the mount this soon after the engage opened: its cast began before it, they were riding already (whyAbsent). Later,
+ * they saw it and chose the mount: theirs to judge (shorter than the drop's: the engage is not theirs to time).
+ */
+const MOUNT_GRACE_MS = 500
 
 /** An enemy engage that struck this share of the judged group caught the whole group. */
 const GROUP_CAUGHT = 0.25
@@ -195,7 +200,24 @@ export function evaluateDefense(
         const cancelled = kind === 'cancelled' ? broken : null
         const absent = cancelled
           ? { status: 'notUsed' as const, cooldown: null, issue: cutIssue(cancelled, gd) }
-          : whyAbsent(p, role, anchor, coverage, world, gd)
+          : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to })
+        // the enemy's CC on them in the window (heldBy, as the drop): a press the game refused, they reacted; held
+        // through it, they could not; held for part of it, said with the verdict. A weak engage stays calm
+        const held =
+          absent.status === 'notUsed' && !cancelled && danger ? heldBy(p, drop, anchor + from, anchor + to, 'engage', world, gd) : null
+        if (held && held.kind !== 'partial') {
+          results.push({
+            player: fighter,
+            role,
+            status: held.kind === 'refused' ? 'interrupted' : 'controlled',
+            castT: held.kind === 'refused' ? held.t : null,
+            offsetMs: held.kind === 'refused' ? held.t - anchor : null,
+            spell: null,
+            issues: [held.issue],
+            cooldown: absent.cooldown,
+          })
+          continue
+        }
         // used later in the engage with the skill ready when it opened, someone in danger: late (on cooldown then: the
         // cooldown says it; a weak engage: holding it was right)
         const late =
@@ -244,7 +266,7 @@ export function evaluateDefense(
           spell: null,
           issues: [
             status === 'notUsed'
-              ? `${personal ? 'foi atingido e não se protegeu · ' : NO_REACTION}${issue}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+              ? `${personal ? 'foi atingido e não se protegeu · ' : NO_REACTION}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,

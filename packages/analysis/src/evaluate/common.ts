@@ -3,10 +3,11 @@
 
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, DefenseRole } from '../comp'
+import { type Control, controlOn, freeMs } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown } from '../cooldown'
 import { covered } from '../presence'
 import { between } from '../util'
-import { type Cast, deadAt, dropSpells, isOwnDropCast, mountedAt, type Player, type World } from '../world'
+import { type Cast, deadAt, dropSpells, isOwnDropCast, mountedThrough, type Player, type World } from '../world'
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000
@@ -26,6 +27,7 @@ export function deadIssue(world: World, p: Player, t: number): string | null {
 /**
  * Why a player of the role has no action: knocked down, out of every recorder's view, skill on
  * cooldown, or they simply did not use it (with whether the skill was ready, when we can tell).
+ * `mount`: getting on the mount when it opened counts as mounted (mountedThrough).
  */
 export function whyAbsent(
   p: Player,
@@ -34,6 +36,7 @@ export function whyAbsent(
   coverage: number,
   world: World,
   gd: GameData,
+  mount: { graceMs: number; until: number } = { graceMs: 0, until: t },
 ): {
   status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'dead' | 'mounted' | 'uncovered'
   cooldown: CooldownInfo | null
@@ -49,7 +52,7 @@ export function whyAbsent(
   if (down) return { status: 'down', cooldown: null, issue: ABSENCE_ISSUE.down }
   // still on the mount: riding in, no skill to cast yet. Only while a recorder sees them: out of view, the last
   // mount seen is stale (they may have dismounted long ago), and all we know is that nobody saw them.
-  if (mountedAt(world, p.name, t))
+  if (mountedThrough(world, p.name, t, mount.graceMs, mount.until))
     return covered(world, p, t, coverage)
       ? { status: 'mounted', cooldown: null, issue: ABSENCE_ISSUE.mounted }
       : { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.uncovered }
@@ -160,4 +163,50 @@ export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: Ga
     : broken.by
       ? `começou ${gd.spellLabel(broken.spell)} e o cast foi cortado por ${broken.by}`
       : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
+}
+
+/** Free of the enemy's CC this long in the window is time enough to use the skill (a reaction and a cast). */
+const FREE_MIN_MS = 1500
+
+const CC_WORD: Record<string, string> = { stun: 'atordoado', silence: 'silenciado', polymorph: 'transformado em bicho' }
+
+/** "silenciado por Orbe Arcano de Player1" */
+const heldText = (c: Control, gd: GameData) => `${CC_WORD[c.kind] ?? 'sob CC'} por ${gd.spellLabel(c.spell)} de ${c.by}`
+
+/**
+ * The enemy's CC on a player who did not use the skill in [from, to] (the drop, the engage's window), one rule for the
+ * drop and the defense (2026-12-16 audit: silenced on the drop read "não usou · skill estava pronta"):
+ * - 'refused': a recorder pressed the skill while held, and the game refused it: they went for it;
+ * - 'held': held nearly the whole window (free under FREE_MIN_MS): they could not, out of the grade;
+ * - 'partial': held for part of it: still theirs to judge, the CC said with it.
+ */
+export function heldBy(
+  p: Player,
+  drop: ReturnType<typeof dropSpells>,
+  from: number,
+  to: number,
+  where: 'drop' | 'engage',
+  world: World,
+  gd: GameData,
+  pressFrom = from,
+): { kind: 'refused' | 'held' | 'partial'; issue: string; t: number } | null {
+  const controls = controlOn(world, p, Math.min(from, pressFrom), to, gd).filter((c) => c.t <= to)
+  if (!controls.length) return null
+  const holding = (t: number) => controls.find((c) => c.t <= t && c.end >= t)
+  // a press from `pressFrom` (a drop skill pressed just before the drop's first one is still its own)
+  const own = p.recorder == null ? [] : between(world.battle.own.get(p.recorder) ?? [], pressFrom, to)
+  for (const e of own) {
+    if (e.type !== 'selfCast' || e.spell <= 0) continue
+    const c = holding(e.t)
+    if (c && isOwnDropCast(gd.spell(e.spell), drop, gd))
+      return { kind: 'refused', t: e.t, issue: `apertou ${gd.spellLabel(gd.spell(e.spell).name)} ${heldText(c, gd)}: o jogo recusou` }
+  }
+  const inWindow = controls.filter((c) => c.end > from)
+  if (!inWindow.length) return null
+  const at = (t: number) => `${t >= from ? '+' : ''}${((t - from) / 1000).toFixed(1)}s`
+  // the CC that held them longest in the window names it
+  const span = (c: Control) => Math.min(to, c.end) - Math.max(from, c.t)
+  const main = inWindow.reduce((a, b) => (span(b) > span(a) ? b : a))
+  if (freeMs(inWindow, from, to) < FREE_MIN_MS) return { kind: 'held', t: main.t, issue: `estava ${heldText(main, gd)} no ${where}` }
+  return { kind: 'partial', t: main.t, issue: `${heldText(main, gd)} de ${at(main.t)} a ${at(main.end)} do ${where}` }
 }

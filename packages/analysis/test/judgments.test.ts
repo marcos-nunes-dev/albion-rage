@@ -60,6 +60,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   27: ['SHAPE_W_AREA_PULL', 10, ''],
   28: ['SHAPE_W_AREA_PULL_EFFECT', 0, ''],
   29: ['CURSE_CONE', 20, ''],
+  30: ['ARCANEORB2_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -78,6 +79,14 @@ const gd = createGameData({
     CLEANSESPEED2: { t: 'ground', a: true },
     SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
     CURSE_CONE: { t: 'direction', cc: [['fear', 0.6]] },
+    // its silence on players and on mobs, listed together (spells.xml)
+    ARCANEORB2_EFFECT: {
+      t: 'unit',
+      cc: [
+        ['silence', 1.68],
+        ['silence', 3.36],
+      ],
+    },
   },
   itemSpells: {},
   spellTree: {
@@ -1780,5 +1789,74 @@ describe('a defense cancelled with no CC seen on them', () => {
     const r = evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((x) => x.player.name === 'Player108')
     expect(r?.status).toBe('notUsed')
     expect(r?.issues[0]).toMatch(/^não reagiu ao engage inimigo · começou .+ e cancelou \(nenhum CC visto nele\)$/)
+  })
+})
+
+// a drop aimed at a point: who was near it is judged
+const aimed = () => [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0])]
+
+// 2026-12-16 audit: mounted 0,09 s after the drop opened and riding 14 s read "não usou · dava para chegar"
+describe('getting on the mount as the drop opened', () => {
+  const near = (name: string) => new Map([[name, [{ t: DROP, position: [3, 0] as [number, number] }]]])
+
+  it('mounted just after it opened and riding through it: "mounted"', () => {
+    const rider = player('Player110', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, rider], {
+      mounts: new Map([['Player110', [{ t: DROP + 90, mounted: true }]]]),
+      positions: near('Player110'),
+    })
+    expect(statusOf(judge(w, aimed()), 'Player110')).toBe('mounted')
+  })
+
+  it('mounted seconds into it: theirs to judge', () => {
+    const rider = player('Player111', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, rider], {
+      mounts: new Map([['Player111', [{ t: DROP + 3000, mounted: true }]]]),
+      positions: near('Player111'),
+    })
+    expect(statusOf(judge(w, aimed()), 'Player111')).toBe('notUsed')
+  })
+})
+
+// 2026-12-16 audit: silenced by an Arcane Orb on the drop read "não usou · skill estava pronta"; a recorder's Black Hole
+// pressed while silenced (the game refused it) read the same
+describe("the enemy's CC on them in the drop", () => {
+  const near = (name: string) => new Map([[name, [{ t: DROP, position: [3, 0] as [number, number] }]]])
+  const cleanse = (p: Player, t: number) => hitCast(tank, p, t, 21)
+
+  it('silenced through the drop: "under CC", out of the grade', () => {
+    const p = player('Player112', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, p], { casts: [hitCast(enemy, p, DROP + 180, 30)], positions: near('Player112') })
+    const a = judge(w, aimed(), DROP + 2800)
+    expect(statusOf(a, 'Player112')).toBe('controlled')
+    expect(a.results.find((r) => r.player.name === 'Player112')?.issues[0]).toBe('estava silenciado por ARCANEORB2_EFFECT de Foe1 no drop')
+  })
+
+  it('silenced and cleansed with time left (the drop opened as its first skill landed): "did not use", the silence said', () => {
+    const p = player('Player113', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, p], {
+      casts: [hitCast(enemy, p, DROP + 200, 30), cleanse(p, DROP + 1200)],
+      positions: near('Player113'),
+    })
+    const a = judge(w, aimed(), DROP + 4000)
+    expect(statusOf(a, 'Player113')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player113')?.issues[0]).toMatch(
+      / · silenciado por ARCANEORB2_EFFECT de Foe1 de -0\.1s a \+0\.9s do drop · /,
+    )
+  })
+
+  it("a recorder's press the game refused while silenced: they went for it", () => {
+    const p = { ...player('Player114', true, 'burst', [-1, -1, 3], 'B'), recorder: 0 }
+    const press = { t: DROP + 400, type: 'selfCast', slot: 2, spell: 3, aim: null, targetObject: null }
+    const w = world([tank, pierce, p], {
+      battle: { events: [], start: 0, end: 80_000, recorders: [], own: new Map([[0, [press]]]) } as unknown as World['battle'],
+      casts: [hitCast(enemy, p, DROP + 200, 30), cleanse(p, DROP + 1200)],
+      positions: near('Player114'),
+    })
+    const a = judge(w, aimed())
+    expect(statusOf(a, 'Player114')).toBe('interrupted')
+    expect(a.results.find((r) => r.player.name === 'Player114')?.issues[0]).toBe(
+      'apertou FIRE_METEOR silenciado por ARCANEORB2_EFFECT de Foe1: o jogo recusou',
+    )
   })
 })

@@ -25,7 +25,7 @@ import {
   RESPAWN_CAST,
   type World,
 } from '../world'
-import { cutCast, cutIssue, cutKind, fmtMs, whyAbsent } from './common'
+import { cutCast, cutIssue, cutKind, fmtMs, heldBy, whyAbsent } from './common'
 import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, segmentDistance, unknownDistance } from './geometry'
 import {
@@ -410,7 +410,8 @@ export function evaluateAttack(
         })
         continue
       }
-      const absent = whyAbsent(p, role, burst.start, coverage, world, gd)
+      // getting on the mount as it opened and riding through it: riding in too
+      const absent = whyAbsent(p, role, burst.start, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: burst.end })
       // dead or riding in: not in the fight yet (or any more), whatever the distance
       if (absent.status === 'dead' || absent.status === 'mounted') {
         results.push(emptyResult(p, role, absent.status, absent.issue, absent.cooldown))
@@ -459,6 +460,19 @@ export function evaluateAttack(
         })
         continue
       }
+      // the enemy's CC on them in the drop (heldBy): a press the game refused, they went for it; held through it, they
+      // could not; held for part of it, said with the verdict
+      const held =
+        absent.status === 'notUsed'
+          ? heldBy(p, drop, opened, Math.max(burst.end, anchor ?? opened), 'drop', world, gd, opened - EARLY_CAST_MS)
+          : null
+      if (held && held.kind !== 'partial') {
+        results.push({
+          ...emptyResult(p, role, held.kind === 'refused' ? 'interrupted' : 'controlled', held.issue, absent.cooldown),
+          ...(held.kind === 'refused' ? { castT: held.t } : {}),
+        })
+        continue
+      }
       // where they were when the drop opened, and how far they could have come to drop: skill range +
       // area + on foot in DROP_JOIN_SECONDS + boots (when ready). Farther: out of the drop.
       const away = distanceTo(dropPoints, trackAt(positions(world).get(p.name), opened, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
@@ -493,7 +507,7 @@ export function evaluateAttack(
         results.push({ ...emptyResult(p, role, 'missed', wMiss, cooldown), ...placed })
         continue
       }
-      const tried = wMiss ? ` · ${wMiss}` : ''
+      const tried = `${wMiss ? ` · ${wMiss}` : ''}${held ? ` · ${held.issue}` : ''}`
       results.push({
         ...emptyResult(p, role, final, status === 'notUsed' ? `${issue}${tried} · ${where}` : issue, cooldown),
         ...placed,
@@ -1464,6 +1478,8 @@ function enemyDefenses(burst: Burst, world: World, gd: GameData, comp: Comp): En
 const LATE_CAST_MS = 6000
 /** A drop skill used this long before the drop's first cast still belongs to it (a transform, a buff). */
 const EARLY_CAST_MS = 2000
+/** On the mount this soon after the drop opened (its cast began before) and riding through it: riding in (whyAbsent). */
+const MOUNT_GRACE_MS = 1500
 /** Time a player has to get into a drop after it opens (on foot + boots, then cast). */
 const DROP_JOIN_SECONDS = 3
 

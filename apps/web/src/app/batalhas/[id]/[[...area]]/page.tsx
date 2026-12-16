@@ -200,6 +200,7 @@ function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
               kills: fmtNumber(check.after.kills, lang),
             })
           : ''}
+        {ok && check.recorderDied ? t(' A gravação acabou quando quem gravava morreu: o resto da luta ficou fora do relatório.') : ''}
       </span>
     </p>
   )

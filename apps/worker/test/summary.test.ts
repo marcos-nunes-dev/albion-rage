@@ -103,3 +103,20 @@ describe("a battle's line on the list", () => {
     expect(summary.guilds.find((g) => g.name === 'THIRD')).toMatchObject({ players: 1, kills: 0, deaths: 0 })
   })
 })
+
+// 2026-12-16 audit: 4 kills recorded, 15 on the killboard, the only recorder dead 3 s before the recording ended
+describe('a recording ended by its recorder dying', () => {
+  const pair: [string, string, boolean, number, number][] = [['A', 'OURS', true, 0, 1]]
+  it('said only when every open session ended that way', () => {
+    const dead = line(pair, { recorderDiedAt: '2026-12-16T00:51:18Z' })
+    expect(battleSummary([{ protected: false, fight: dead }]).summary.recorderDied).toBe(true)
+    expect(
+      battleSummary([
+        { protected: false, fight: dead },
+        { protected: false, fight: line(pair) },
+      ]).summary.recorderDied,
+    ).toBeUndefined()
+    // a protected session's line says nothing
+    expect(battleSummary([{ protected: true, fight: dead }]).summary.recorderDied).toBeUndefined()
+  })
+})

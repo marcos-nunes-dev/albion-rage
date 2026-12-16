@@ -280,6 +280,7 @@ export const REPORT: Record<string, string> = {
   'CC em outro grupo': 'CC on another group',
   Congelou: 'Froze',
   'Cast cortado': 'Cast cut',
+  'Sob CC': 'Under CC',
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

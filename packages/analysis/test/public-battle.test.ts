@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fightersOf, isRealBattle } from '../src/public-battle'
+import { fightersOf, isRealBattle, recorderDiedAtEnd } from '../src/public-battle'
 import type { BattleSummary } from '../src/report'
 
 const player = (friendly: boolean, dealt: number, taken: number, deaths = 0) =>
@@ -42,5 +42,26 @@ describe('real battles', () => {
     const scored = { players, score: { kills: 2, deaths: 1, allDeaths: 3, byGuild: [] } } as unknown as BattleSummary
     expect(isRealBattle(scored)).toBe(true)
     expect(isRealBattle({ ...scored, score: { kills: 1, deaths: 0, allDeaths: 1, byGuild: [] } } as BattleSummary)).toBe(false)
+  })
+})
+
+// 2026-12-16 audit: the only recorder died 3 s before the recording ended
+describe('recorderDiedAtEnd', () => {
+  const fall = (victim: string, offsetMs: number) =>
+    ({ offsetMs, at: `t${offsetMs}`, type: 'death', ours: true, victim, victimGuild: 'OURS', by: 'Foe', byGuild: 'THEM' }) as const
+  const b = (falls: ReturnType<typeof fall>[], recorders = ['Rec1']) => ({
+    recorders: recorders.map((name) => ({ name, segments: 1 })),
+    falls: [...falls],
+    startT: 0,
+    endT: 360_000,
+  })
+  it('every recorder dead in the last seconds: when the last one died', () => {
+    expect(recorderDiedAtEnd(b([fall('Rec1', 357_000)]))).toBe('t357000')
+    expect(recorderDiedAtEnd(b([fall('Rec1', 340_000), fall('Rec2', 350_000)], ['Rec1', 'Rec2']))).toBe('t350000')
+  })
+  it('not when one kept recording, or died long before the end', () => {
+    expect(recorderDiedAtEnd(b([fall('Rec1', 357_000)], ['Rec1', 'Rec2']))).toBeNull()
+    expect(recorderDiedAtEnd(b([fall('Rec1', 200_000)]))).toBeNull()
+    expect(recorderDiedAtEnd(b([fall('Player1', 357_000)]))).toBeNull()
   })
 })

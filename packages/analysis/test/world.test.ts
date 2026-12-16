@@ -244,3 +244,43 @@ describe('a skill copied by the Mimic', () => {
     expect(w.players.get('Mace')?.defenseRoles.map((r) => r.id)).toEqual(['guardrune'])
   })
 })
+
+// 2026-12-16 audit: an Enigmatic Staff put away 4 min before the fight, a Great Arcane fought with (same Q and W, no E
+// cast) read as the Enigmatic Staff in the list and the notes
+describe('the weapon they fought with', () => {
+  const gd2 = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: { 11: ['SHIELDFRIENDLY', 10, ''], 12: ['CLEANSESPEED2', 10, ''], 13: ['ENIGMATIC_E', 30, ''], 14: ['TIME_FREEZE', 60, ''] },
+    items: { 1: ['T8_2H_ENIGMATICSTAFF', 'Enigmatic'], 2: ['T6_2H_ARCANESTAFF@2', 'Great Arcane'] },
+    weaponSpells: {},
+    spellEffects: {},
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  })
+  it('two weapons with the same skills cast: the one in hand for them', () => {
+    const me = {
+      ...at(100),
+      type: 'character',
+      objectId: 2,
+      guid: null,
+      name: 'Player1',
+      guild: 'OURS',
+      alliance: '',
+      equipment: [1],
+      loadout: [11, 12, 13],
+    }
+    const swap = { ...at(500), type: 'equipment', objectId: 2, equipment: [2], loadout: [11, 12, 14] }
+    const cast = (tick: number, spell: number) => ({
+      ...at(tick),
+      type: 'cast',
+      kind: 'spell',
+      caster: 2,
+      spell,
+      seq: 1,
+      target: null,
+      targetObject: null,
+    })
+    const w = buildWorld(battle([me, swap, cast(3000, 11), cast(4000, 12), cast(5000, 11)] as AlbionEvent[]), gd2, comp)
+    expect(w.players.get('Player1')?.equipment[0]?.base).toBe('2H_ARCANESTAFF')
+  })
+})
