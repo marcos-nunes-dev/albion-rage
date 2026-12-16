@@ -273,6 +273,53 @@ export function cleansDoneOf(b: Pick<BattleSummary, 'style'>): CleansDone | null
   return out
 }
 
+/** One side's silences that took and what its Demon Armors sent back, and who did them (Demons together or unseen apart). */
+export interface SideFeats {
+  ours: { silenced: number; reflected: number }
+  theirs: { silenced: number; reflected: number }
+  /** Per player, most first. */
+  players: { name: string; friendly: boolean; silenced: number; reflected: number }[]
+  /** Reflect of two or more Demons together (-1), or with no Demon's cast seen (-2), per side. */
+  unnamed: { ours: { together: number; unseen: number }; theirs: { together: number; unseen: number } }
+}
+
+/**
+ * Silences that took (styles.ts silenced: each enemy once per use) and the Demon Armors' reflect (styles.ts reflected,
+ * credited to the Demon), as the page's overview counts them. Null when the report has neither (older reports).
+ */
+export function sideFeatsOf(b: Pick<BattleSummary, 'style'>): SideFeats | null {
+  const B = b.style?.brawl
+  if (!B?.silenced && !B?.reflected) return null
+  const out: SideFeats = {
+    ours: { silenced: 0, reflected: 0 },
+    theirs: { silenced: 0, reflected: 0 },
+    players: [],
+    unnamed: { ours: { together: 0, unseen: 0 }, theirs: { together: 0, unseen: 0 } },
+  }
+  const byName = new Map<string, SideFeats['players'][number]>()
+  const add = (rows: number[][] | undefined, key: 'silenced' | 'reflected') => {
+    for (const [, side, who, n] of (rows ?? []) as [number, number, number, number][]) {
+      const friendly = side === 0
+      const sideKey = friendly ? 'ours' : 'theirs'
+      out[sideKey][key] += n
+      if (who < 0) {
+        out.unnamed[sideKey][who === -1 ? 'together' : 'unseen'] += n
+        continue
+      }
+      const name = (friendly ? B.allies : B.foes)[who]
+      if (!name) continue
+      const id = `${friendly ? 'o' : 't'}|${name}`
+      const p = byName.get(id) ?? { name, friendly, silenced: 0, reflected: 0 }
+      p[key] += n
+      byName.set(id, p)
+    }
+  }
+  add(B.silenced, 'silenced')
+  add(B.reflected, 'reflected')
+  out.players = [...byName.values()].sort((x, y) => y.reflected - x.reflected || y.silenced - x.silenced)
+  return out
+}
+
 /**
  * How many of ours recorded the whole fight: "N gravadores" and the warnings that hang on it. A light copy
  * (merge.ts) sees nobody else, and the other side's recorders (several sides recorded) see us from there.

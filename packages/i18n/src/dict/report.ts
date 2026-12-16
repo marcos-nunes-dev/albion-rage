@@ -120,6 +120,8 @@ export const REPORT: Record<string, string> = {
   e: 'and',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente). O estilo sai da soma de indícios, nenhum decide sozinho: o ritmo da E (soltaram juntas ou cada um na sua hora), o dano concentrado nos drops e o que foi marcado no envio.':
     "- **Fight style**: with a count (synced drops, judged one by one), without a count (brawl: judged by the pressure, the damage × their healing) or mixed (part of our side on a count, part brawling; in a big fight each weapon is read by its group's E rhythm, and each player is judged by their own lens). The style comes from a sum of clues, none decides alone: the E rhythm (fired together or each on their own time), the damage piled in the drops and what was marked when the fight was sent.",
+  '- Silêncios (inimigos silenciados): nós {a} ({ta}), eles {b} ({tb}) · dano refletido pela Demoníaca: nós {c} ({tc}), eles {d} ({td})':
+    '- Silences (enemies silenced): us {a} ({ta}), them {b} ({tb}) · damage reflected by the Demon Armor: us {c} ({tc}), them {d} ({td})',
   '- CC aplicado: nós {a} s, eles {b} s · purges efetivos: nós {c}, eles {d} · cleanses efetivos: nós {e}, eles {f}':
     '- CC applied: we {a} s, they {b} s · effective purges: we {c}, they {d} · effective cleanses: we {e}, they {f}',
   '- CC aplicado: nós {a} s, eles {b} s · purges: nós {c}, eles {d} · cleanses: nós {e}, eles {f} (todos os usos)':
@@ -281,6 +283,15 @@ export const REPORT: Record<string, string> = {
   Congelou: 'Froze',
   'Cast cortado': 'Cast cut',
   'Sob CC': 'Under CC',
+  'nós {a} · eles {b}': 'us {a} · them {b}',
+  Silêncios: 'Silences',
+  'Dano refletido': 'Reflected damage',
+  'Demons juntos': 'Demons together',
+  'Demon não visto': 'Demon not seen',
+  'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou.':
+    'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed.',
+  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca ("Demons juntos": dois ou mais canalizando ao mesmo tempo).':
+    'Damage each side\'s Demon Armor sent back to whoever hit in this phase, credited to whoever used the Demon Armor ("Demons together": two or more channeling at once).',
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

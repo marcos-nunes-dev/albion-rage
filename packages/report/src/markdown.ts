@@ -26,6 +26,7 @@ import {
   SEEN_PARTIAL,
   SEEN_WELL,
   scoreOf,
+  sideFeatsOf,
   tally,
   unseenOf,
 } from '@ang/analysis'
@@ -486,6 +487,31 @@ function renderFight(
               e: b.sides.ours.cleanses,
               f: b.sides.theirs.cleanses,
             })
+      })(),
+      (() => {
+        // silences that took and the Demon Armors' reflect, and who did most (analysis totals.ts sideFeatsOf, as the page)
+        const f = sideFeatsOf(b)
+        if (!f || f.ours.silenced + f.theirs.silenced + f.ours.reflected + f.theirs.reflected === 0) return ''
+        const top = (friendly: boolean, key: 'silenced' | 'reflected') =>
+          f.players
+            .filter((p) => p.friendly === friendly && p[key] > 0)
+            .sort((x, y) => y[key] - x[key])
+            .slice(0, 3)
+            .map((p) => `${p.name} ${key === 'reflected' ? k(p[key]) : p[key]}`)
+            .join(', ') || '—'
+        return L(
+          '- Silêncios (inimigos silenciados): nós {a} ({ta}), eles {b} ({tb}) · dano refletido pela Demoníaca: nós {c} ({tc}), eles {d} ({td})',
+          {
+            a: f.ours.silenced,
+            ta: top(true, 'silenced'),
+            b: f.theirs.silenced,
+            tb: top(false, 'silenced'),
+            c: k(f.ours.reflected),
+            tc: top(true, 'reflected'),
+            d: k(f.theirs.reflected),
+            td: top(false, 'reflected'),
+          },
+        )
       })(),
       b.style
         ? L('- Estilo detectado: {style}{weak} — {reasons}', {

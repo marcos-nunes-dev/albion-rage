@@ -1,0 +1,129 @@
+// The overview's silences and Demon Armor reflect (2026-12-16): who silenced the other side (each enemy once per use, only
+// when the silence showed on them) and what the Demon Armor sent back, credited to the Demon, not to who reflected it.
+import { createGameData } from '@ang/game-data'
+import { describe, expect, it } from 'vitest'
+import { type Cast, type FeatEvent, type Hit, type Player, phaseFeats, sideFeatsOf, type World } from '../src'
+import { silenceLands } from '../src/control'
+import { demonReflects } from '../src/reflect'
+
+const gd = createGameData({
+  codes: { events: {}, operations: {} },
+  spells: {
+    1: ['ARCANEORB2_EFFECT', 0, ''],
+    2: ['ARCANEORB2_SILENCE_PLAYERS', 0, ''],
+    3: ['REFLECTAREA', 40, ''],
+    4: ['REFLECTAREA_EFFECT', 0, ''],
+    5: ['REFLECTAREA#CHANNEL', 0, ''],
+  },
+  items: {},
+  weaponSpells: {},
+  spellEffects: {
+    ARCANEORB2_EFFECT: { t: 'unit', cc: [['silence', 1.68]] },
+    ARCANEORB2_SILENCE_PLAYERS: { t: 'unit', cc: [['silence', 1.68]] },
+  },
+  itemSpells: {},
+  meta: { version: 'test' } as never,
+})
+const player = (name: string, friendly: boolean) => ({ name, friendly }) as Player
+const us = player('Player1', true)
+const tank = player('Player2', true)
+const demon2 = player('Player3', true)
+const foe = player('Foe1', false)
+const ent = (p: Player) => ({ kind: 'player', player: p })
+const hitCast = (by: Player, on: Player, t: number, spell: number) =>
+  ({ t, kind: 'hit', spell, spellInfo: gd.spell(spell), casterEntity: ent(by), targetEntity: ent(on), targetObject: 7 }) as unknown as Cast
+const cast = (by: Player, t: number, spell: number) =>
+  ({ t, kind: 'spell', spell, spellInfo: gd.spell(spell), casterEntity: ent(by) }) as unknown as Cast
+const reflect = (by: Player, on: Player, t: number, spell: number, damage = 100) =>
+  ({ t, change: -damage, origin: 'reflect', spellInfo: gd.spell(spell), causerEntity: ent(by), targetEntity: ent(on) }) as unknown as Hit
+const world = (extra: Partial<World>) => ({ casts: [], hits: [], spellsByPlayer: new Map(), ...extra }) as unknown as World
+
+describe('silences that took', () => {
+  it('each enemy once per use (the skill and its effect), only when the silence showed on them', () => {
+    const shown = { t: 1100, target: foe, spell: gd.spell(2) }
+    const lands = silenceLands(world({ gains: [shown] }), gd)
+    expect(lands(hitCast(us, foe, 1000, 1), us, foe)).toBe(true)
+    expect(lands(hitCast(us, foe, 1100, 2), us, foe)).toBe(false)
+    // later, no silence shown on them (immune): not one
+    expect(lands(hitCast(us, foe, 9000, 1), us, foe)).toBe(false)
+    // on an ally: never
+    expect(lands(hitCast(us, tank, 1000, 1), us, tank)).toBe(false)
+  })
+
+  it('a recording with no effects sent: the hit counts', () => {
+    const lands = silenceLands(world({}), gd)
+    expect(lands(hitCast(us, foe, 1000, 1), us, foe)).toBe(true)
+  })
+})
+
+describe('Demon Armor reflect', () => {
+  it('credited to the Demon channeling then, never to the tank who reflected it', () => {
+    const of = demonReflects(world({ spellsByPlayer: new Map([['Player1', [cast(us, 1000, 3)]]]) }))
+    expect(of(reflect(tank, foe, 5000, 4))).toMatchObject({ damage: 100, reflector: tank, demon: us })
+    // its own channel's reflect is its own
+    expect(of(reflect(us, foe, 5000, 5))).toMatchObject({ demon: us })
+    // long after the channel: no Demon seen
+    expect(of(reflect(tank, foe, 30_000, 4))?.demon).toBe('unseen')
+    // not a reflect, or on an ally: nothing
+    expect(of({ ...reflect(tank, foe, 5000, 4), origin: 'spell' })).toBeNull()
+    expect(of(reflect(tank, us, 5000, 4))).toBeNull()
+  })
+
+  it('two Demons of the side channeling together: "together", no owner made up', () => {
+    const of = demonReflects(
+      world({
+        spellsByPlayer: new Map([
+          ['Player1', [cast(us, 1000, 3)]],
+          ['Player3', [cast(demon2, 2000, 3)]],
+        ]),
+      }),
+    )
+    expect(of(reflect(tank, foe, 5000, 4))?.demon).toBe('together')
+  })
+})
+
+describe('sideFeatsOf', () => {
+  it('sums each side and names who; the Demons together apart', () => {
+    const style = {
+      brawl: {
+        allies: ['Player1'],
+        foes: ['Foe1'],
+        silenced: [
+          [0, 0, 0, 2],
+          [1, 1, 0, 1],
+        ],
+        reflected: [
+          [0, 0, 0, 500],
+          [0, 0, -1, 300],
+        ],
+      },
+    }
+    const f = sideFeatsOf({ style } as never)
+    expect(f?.ours).toEqual({ silenced: 2, reflected: 800 })
+    expect(f?.theirs).toEqual({ silenced: 1, reflected: 0 })
+    expect(f?.unnamed.ours).toEqual({ together: 300, unseen: 0 })
+    expect(f?.players[0]).toEqual({ name: 'Player1', friendly: true, silenced: 2, reflected: 500 })
+    expect(sideFeatsOf({ style: { brawl: {} } } as never)).toBeNull()
+  })
+})
+
+describe('phaseFeats', () => {
+  it("a drop's or a defense's share: each side, and who (the Demons together named apart)", () => {
+    const events = [
+      { t: 900, kind: 'silenced', friendly: true, who: us, n: 1 },
+      { t: 1000, kind: 'silenced', friendly: true, who: us, n: 1 },
+      { t: 1200, kind: 'reflected', friendly: true, who: 'together', n: 300.4 },
+      { t: 1500, kind: 'reflected', friendly: false, who: foe, n: 200 },
+      { t: 9000, kind: 'silenced', friendly: false, who: foe, n: 1 },
+    ] as FeatEvent[]
+    const f = phaseFeats(events, 1000, 2000)
+    expect(f?.ours).toEqual({ silenced: 1, reflected: 300 })
+    expect(f?.theirs).toEqual({ silenced: 0, reflected: 200 })
+    expect(f?.who).toEqual([
+      [0, '', 0, 300],
+      [1, 'Foe1', 0, 200],
+      [0, 'Player1', 1, 0],
+    ])
+    expect(phaseFeats(events, 3000, 4000)).toBeNull()
+  })
+})

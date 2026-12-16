@@ -17,6 +17,7 @@ import { phaseReport } from './report/phase-report'
 import { inFight, playerReport } from './report/players'
 import { damageTimeline, fallsOf, seriesOf, sidesOf, TIMELINE_BUCKET_SECONDS } from './report/series'
 import type { AnalyzeOptions, BattleAnalysis, BattleSummary } from './report/types'
+import { featEvents, phaseFeats } from './side-feats'
 import { battleSideNames } from './side-names'
 import { singleFalls } from './singles'
 import { type DeclaredMark, fightStyles, readDrops } from './styles'
@@ -49,7 +50,7 @@ export { GEAR_SLOTS } from './report/types'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-16.152'
+export const ANALYSIS_VERSION = '2026-12-16.153'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -260,6 +261,8 @@ function summarize(
   )
 
   const falls = fallsOf(world, at)
+  // silences that took and the Demon Armors' reflect, each drop's and defense's share (side-feats.ts)
+  const feats = featEvents(world, gd)
   const phaseReports = engagements.map((e, i) => ({
     // numbered within the fight (a fight cut from a longer stay starts at its own first)
     index: i,
@@ -267,7 +270,10 @@ function summarize(
     end: at(e.end),
     durationSeconds: Math.round((e.end - e.start) / 1000),
     opponents: e.opponents,
-    phases: (evaluated[i] ?? []).map((ev) => phaseReport(ev, at, gd)),
+    phases: (evaluated[i] ?? []).map((ev) => {
+      const f = phaseFeats(feats, ev.phase.start, ev.phase.end)
+      return { ...phaseReport(ev, at, gd), ...(f ? { feats: f } : {}) }
+    }),
   }))
   const style = fightStyles(world, gd, evaluated.flat(), reading, declared)
   const fightSecs = windows.map(([a, b]): [number, number] => [

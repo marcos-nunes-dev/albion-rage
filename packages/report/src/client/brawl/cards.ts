@@ -39,7 +39,8 @@ export const BRAWL_CARDS_JS = String.raw`
   const chipsOf = (battle, names) => names.slice(0, CHIPS_SHOWN).map((x) => '<span class="who-chip" title="' + h(x) + '">' + personIcon(battle, x, 18) + h(x) + '</span>').join('')
     + (names.length > CHIPS_SHOWN ? '<span class="who-chip more" title="' + h(names.slice(CHIPS_SHOWN).join(', ')) + '">+' + (names.length - CHIPS_SHOWN) + '</span>' : '');
   /** One side of a card: its players, most first. side: 'ours' | 'theirs' | 'neutral'. */
-  function cardList(battle, title, side, map, fmt, max) {
+  /** skip: names in the map that are no player (the Demons together), left out of the players count. */
+  function cardList(battle, title, side, map, fmt, max, skip) {
     const list = [...map].filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]);
     const total = list.reduce((n, e) => n + e[1], 0);
     const shown = max || 10;
@@ -51,7 +52,7 @@ export const BRAWL_CARDS_JS = String.raw`
         + '<span class="tc-share"><i class="tc-bar tc-' + side + '" style="--w:' + Math.round(share * 100) + '%"></i><small>' + Math.round(share * 100) + '%</small></span></div>';
     }).join('');
     return '<div class="tc-sec"><div class="tc-sec-head"><span class="tc-dot tc-' + side + '"></span>' + h(title)
-      + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
+      + (list.length ? '<span class="tc-total">' + fmt(total) + ' · ' + plural(list.filter((e) => !(skip && skip.has(e[0]))).length, L('jogador'), L('jogadores')) + '</span>' : '') + '</div>'
       + (rows || ('<p class="tc-empty">' + L('ninguém') + '</p>')) + (list.length > shown ? '<p class="tc-more">' + (list.length - shown === 1 ? L('+{n} outro', { n: 1 }) : L('+{n} outros', { n: list.length - shown })) + '</p>' : '') + '</div>';
   }
   const richCard = (title, desc, body, sub) => '<div class="tc"><div class="tc-head"><b>' + h(title) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>'

@@ -1,6 +1,6 @@
 // Our drop inside a phase card: its facts, its charts' frames and its tables.
 
-import { type AttackReport, type PlayerReport, syncedSubgroup } from '@ang/analysis'
+import { type AttackReport, type PhaseFeats, type PlayerReport, syncedSubgroup } from '@ang/analysis'
 import { LOCALE } from '@ang/i18n'
 import { esc } from '../format'
 import { statusOf, type Tone } from '../labels'
@@ -11,6 +11,7 @@ import {
   dmg,
   effectLabel,
   fact,
+  featsFacts,
   filterEmpty,
   icon,
   legend,
@@ -73,7 +74,14 @@ function groupFact(c: Ctx, a: AttackReport, players: Map<string, PlayerReport>, 
   )
 }
 
-export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<string, PlayerReport>, brawl = false): string {
+export function renderAttack(
+  c: Ctx,
+  a: AttackReport,
+  id: string,
+  players: Map<string, PlayerReport>,
+  brawl = false,
+  feats?: PhaseFeats,
+): string {
   const { L } = c
   const fu = a.followUp
   const uses = a.sequence ?? []
@@ -86,6 +94,7 @@ export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<s
     ${groupFact(c, a, players, brawl)}
     ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(c, fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
     ${enemyDefenseFact(c, a)}
+    ${featsFacts(c, feats)}
   </div>
   <div class="viz">
     <figure class="panel-inset"><figcaption>${L('O drop, skill a skill')} ${playerPick(c, id, picks)} ${legend(

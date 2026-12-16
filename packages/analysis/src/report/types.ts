@@ -11,6 +11,7 @@ import type { PlayerMetrics } from '../metrics'
 import type { PhaseKind } from '../phases'
 import type { Reach } from '../reach'
 import type { REPORT_FORMAT, REPORT_VERSION } from '../report'
+import type { PhaseFeats } from '../side-feats'
 import type { SingleFall } from '../singles'
 import type { DeclaredMark, StyleReport } from '../styles'
 import type { BattleScore, DropTally, FightSpan, Pressure, Unseen } from '../totals'
@@ -204,6 +205,8 @@ export interface PhaseReport {
   durationMs: number
   /** 1 = fresh drop, 2+ = re-drop wave right after the previous one; null for enemy-only phases. */
   wave: number | null
+  /** The silences that took and the Demon Armors' reflect in the phase, both sides (side-feats.ts). Absent in older reports and when none. */
+  feats?: PhaseFeats
   attack: AttackReport | null
   defense: DefenseReport | null
 }

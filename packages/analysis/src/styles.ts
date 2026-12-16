@@ -11,6 +11,7 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
+import { featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
 import { weaponRole } from './weapon-roles'
 import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
@@ -110,6 +111,13 @@ export interface BrawlData {
    * game took something off (an ally's CC or debuff, an enemy's buff or shield). Absent in older reports.
    */
   cleansDone?: number[][]
+  /** [slice, side, ally or foe, enemies silenced]: silences that took (control.ts silenceLands). Absent in older reports. */
+  silenced?: number[][]
+  /**
+   * [slice, side, ally or foe, damage]: what a Demon Armor sent back to the other side's players (reflect.ts), credited
+   * to the Demon; who -1 = two or more Demons of that side together, -2 = no Demon's cast seen. Absent in older reports.
+   */
+  reflected?: number[][]
 }
 
 const SLICE_MS = 5000
@@ -948,6 +956,7 @@ export function fightStyles(
   // made the Brawl tab say 2.097,8 s of CC where the overview said 2.106 s)
   const uses = ownUses(world)
   const ccHold = ccHolds(gd)
+  const silencedCells = new Map<string, number[]>()
   for (const c of world.casts) {
     if (!c.spellInfo) continue
     const caster = player(c.casterEntity)
@@ -980,6 +989,20 @@ export function fightStyles(
       if (uses.has(c) && isPurge(name)) count(cleanCells, [slice(c.t), side, who, 0])
       if (uses.has(c) && isCleanse(name)) count(cleanCells, [slice(c.t), side, who, 1])
     }
+  }
+  // the silences that took and what the Demon Armors sent back, credited to the Demon (side-feats.ts)
+  const reflectCells = new Map<string, number[]>()
+  for (const e of featEvents(world, gd)) {
+    const side = e.friendly ? 0 : 1
+    const who = e.who === 'together' ? -1 : e.who === 'unseen' ? -2 : e.who.friendly ? allyOf(e.who.name) : foeOf(e.who.name)
+    if (e.kind === 'silenced') {
+      count(silencedCells, [slice(e.t), side, who])
+      continue
+    }
+    const key = `${slice(e.t)}|${side}|${who}`
+    const c = reflectCells.get(key) ?? [slice(e.t), side, who, 0]
+    c[3] = (c[3] as number) + e.n
+    reflectCells.set(key, c)
   }
   const tenths = (cells: Map<string, number[]>) =>
     [...cells.values()].map((c) => [c[0], c[1], c[2], Math.round((c[3] as number) * 10) / 10] as number[])
@@ -1018,6 +1041,8 @@ export function fightStyles(
       defensives: [...defCells.values()],
       cleans: [...cleanCells.values()],
       cleansDone: [...doneCells.values()],
+      silenced: [...silencedCells.values()],
+      reflected: [...reflectCells.values()].map((c) => [c[0], c[1], c[2], Math.round(c[3] as number)] as number[]),
     },
   }
 }

@@ -130,8 +130,9 @@ export const OVERVIEW_VERSUS_JS = String.raw`
     const falls = battle.falls.filter((f) => (f.ours
       ? inOurs(f.victimGuild) && (f.by ? inTheirs(f.byGuild) : inWins(f.sec, f.sec))
       : inTheirs(f.victimGuild) && inOurs(f.byGuild)));
-    // purges and cleanses are counted per side, not per guild: left out when narrowed
-    const view = Object.assign({}, battle, { falls, score: null, sidesUnknown: true });
+    // the per-player side rows (purges, cleanses, silences, reflect: sideRows) read only who is in the comparison,
+    // and against one group only while we fought it
+    const view = Object.assign({}, battle, { falls, score: null, sidesUnknown: true, narrow: { inOurs, inTheirs, wins } });
     const theirs = players.filter((p) => !p.friendly && inTheirs(p.guild));
     let ours = players.filter((p) => p.friendly && inOurs(p.guild));
     const s = battle.series;
@@ -270,20 +271,61 @@ export const OVERVIEW_VERSUS_JS = String.raw`
   }
 
   function sum1(m) { return [...m.values()].reduce((n, v) => n + v, 0); }
+  /**
+   * The Brawl data's per-player side rows ([slice, side, ally or foe, ...]) summed per player and side, in the range
+   * and the comparison (focus: our guild, their group and while we fought it). The value is the row's last column;
+   * pick(r) keeps some rows; unnamed(who) names a negative index (the Demons together), else it is left out.
+   */
+  function sideRows(battle, rows, range, pick, unnamed) {
+    const B = battle.style.brawl;
+    const sl = B.sliceSeconds;
+    const n = battle.narrow;
+    const guildOf = new Map(battle.players.map((p) => [(p.friendly ? 'o|' : 't|') + p.name, p.guild]));
+    const out = { ours: new Map(), theirs: new Map() };
+    for (const r of rows) {
+      if (pick && !pick(r)) continue;
+      const a = r[0] * sl, b = a + sl;
+      if (!inRange(range, a, b)) continue;
+      if (n && n.wins && !n.wins.some((w) => b >= w[0] && a <= w[1])) continue;
+      const ours = r[1] === 0;
+      const name = r[2] < 0 ? (unnamed ? unnamed(r[2]) : null) : (ours ? B.allies : B.foes || [])[r[2]];
+      if (!name) continue;
+      // a named player out of the guild or group compared is left out; the unnamed rows only when no guild narrows the side
+      if (n) {
+        const keep = ours ? n.inOurs : n.inTheirs;
+        const guild = r[2] < 0 ? null : guildOf.get((ours ? 'o|' : 't|') + name);
+        if (!keep(r[2] < 0 ? undefined : guild)) continue;
+      }
+      const m = out[ours ? 'ours' : 'theirs'];
+      m.set(name, (m.get(name) || 0) + r[r.length - 1]);
+    }
+    return out;
+  }
   /** Effective purges and cleanses per player and side, in the range (null: a report from before they were kept). */
   function cleansDone(battle, range) {
     const B = battle.style && battle.style.brawl;
     if (!B || !B.cleansDone) return null;
-    const sl = B.sliceSeconds;
-    const out = { purge: { ours: new Map(), theirs: new Map() }, cleanse: { ours: new Map(), theirs: new Map() } };
-    for (const r of B.cleansDone) {
-      if (!inRange(range, r[0] * sl, r[0] * sl + sl)) continue;
-      const name = r[1] === 0 ? (B.allies || [])[r[2]] : (B.foes || [])[r[2]];
-      if (!name) continue;
-      const m = out[r[3] === 0 ? 'purge' : 'cleanse'][r[1] === 0 ? 'ours' : 'theirs'];
-      m.set(name, (m.get(name) || 0) + r[4]);
-    }
-    return out;
+    return { purge: sideRows(battle, B.cleansDone, range, (r) => r[3] === 0), cleanse: sideRows(battle, B.cleansDone, range, (r) => r[3] === 1) };
+  }
+  const DEMONS_TOGETHER = L('Demons juntos'), DEMON_UNSEEN = L('Demon não visto');
+  const DEMONS = new Set([DEMONS_TOGETHER, DEMON_UNSEEN]);
+  /** Enemies silenced and the Demon Armors' reflect per player and side (null each: a report from before they were kept). */
+  function sideFeats(battle, range) {
+    const B = battle.style && battle.style.brawl;
+    if (!B) return { silenced: null, reflected: null };
+    const demons = (who) => (who === -1 ? DEMONS_TOGETHER : DEMON_UNSEEN);
+    return {
+      silenced: B.silenced ? sideRows(battle, B.silenced, range) : null,
+      reflected: B.reflected ? sideRows(battle, B.reflected, range, null, demons) : null,
+    };
+  }
+  /** Who silenced the enemies or whose Demon Armor sent damage back, on each side. */
+  function featCard(battle, done, what) {
+    const silence = what === 'silenced';
+    return cardBtn(richCard(silence ? L('Silêncios') : L('Dano refletido'),
+      silence ? L('Inimigos que cada jogador silenciou (Orbe Arcano, Urro de Batalha, Choque Mágico…): cada inimigo conta um por uso, só quando o silêncio pegou de fato.')
+        : L('Dano que a Armadura Demoníaca devolveu nos inimigos, creditado a quem usou a Demoníaca. "Demons juntos": dois ou mais canalizando ao mesmo tempo, sem como separar.'),
+      cardList(battle, US, 'ours', done[what].ours, silence ? num : short, 8, DEMONS) + cardList(battle, THEM, 'theirs', done[what].theirs, silence ? num : short, 8, DEMONS)), L('Ver quem fez'));
   }
 
   /** Who made a side's effective purges or cleanses, on each side ('purge' | 'cleanse'). */
@@ -296,6 +338,10 @@ export const OVERVIEW_VERSUS_JS = String.raw`
   }
   /** The role duel's whole-side lines (purges, cleanses): the same card, or none in an older report. */
   function sideCardBtn(battle, range, metric) {
+    if (metric.key === 'silenced' || metric.key === 'reflected') {
+      const feats = sideFeats(battle, range);
+      return feats[metric.key] ? featCard(battle, feats, metric.key) : '';
+    }
     const done = cleansDone(battle, range);
     if (!done) return '';
     return metric.key === 'purges' ? cleansCard(battle, done, 'purge') : metric.key === 'cleanses' ? cleansCard(battle, done, 'cleanse') : '';
@@ -326,6 +372,16 @@ export const OVERVIEW_VERSUS_JS = String.raw`
       ['Purges', L('buffs tirados do outro lado'), sd.ours.purges, sd.theirs.purges, 'more', num],
       ['Cleanses', L('efeitos negativos (CC, slow, debuffs) tirados dos próprios aliados'), sd.ours.cleanses, sd.theirs.cleanses, 'more', num],
     );
+    // silences that took and the Demon Armors' reflect, and who (older reports: not shown; both 0: nothing to show)
+    const feats = sideFeats(battle, range);
+    const featRow = (what, label, hint, fmt) => {
+      const m = feats[what];
+      if (!m) return;
+      const a = sum1(m.ours), b = sum1(m.theirs);
+      if (a + b > 0) rows.push([label, hint, a, b, 'more', fmt, featCard(battle, feats, what)]);
+    };
+    featRow('silenced', L('Silêncios'), L('inimigos silenciados (cada um conta um por uso; só quando o silêncio pegou)'), num);
+    featRow('reflected', L('Dano refletido'), L('dano que a Armadura Demoníaca devolveu em quem bateu'), short);
     // allies whose hits were out of the recorders' view (a big fight, few recording): our damage is undercounted,
     // so the damage line names no winner and says why
     const unseen = ours.filter((p) => battle.breakdowns && battle.breakdowns[p.name] && battle.breakdowns[p.name].hitsUnseen).length;

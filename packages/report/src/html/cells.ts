@@ -7,6 +7,7 @@ import {
   boostLabel,
   boostSummary,
   type DefenseReport,
+  type PhaseFeats,
   type PhaseReport,
   type PlayerReport,
 } from '@ang/analysis'
@@ -191,3 +192,50 @@ export function skillCell(c: Ctx, name: string, spell: string, players: Map<stri
 }
 
 export const dmg = (c: Ctx, v: number) => (v ? c.num(v) : '—')
+
+/**
+ * A drop's or a defense's silences that took and Demon Armor reflect, both sides, with who did most (side-feats.ts): the
+ * overview's lines, in the phase's own seconds. Nothing when none (and in older reports).
+ */
+export function featsFacts(c: Ctx, f: PhaseFeats | undefined): string {
+  if (!f) return ''
+  const { L, num } = c
+  const name = (who: string) => (who === '' ? L('Demons juntos') : who === '?' ? L('Demon não visto') : esc(who))
+  const top = (col: 2 | 3, fmt: (v: number) => string) =>
+    [0, 1]
+      .map((side) =>
+        f.who
+          .filter((r) => r[0] === side && r[col] > 0)
+          .sort((a, b) => b[col] - a[col])
+          .slice(0, 2)
+          .map((r) => `<span class="${side === 0 ? 'side-ours' : 'side-theirs'}">${name(r[1])} ${fmt(r[col])}</span>`)
+          .join(', '),
+      )
+      .filter(Boolean)
+      .join(' · ')
+  const pair = (a: number, b: number, fmt: (v: number) => string) => L('nós {a} · eles {b}', { a: fmt(a), b: fmt(b) })
+  const silenced = f.ours.silenced + f.theirs.silenced
+  const reflected = f.ours.reflected + f.theirs.reflected
+  return [
+    silenced
+      ? fact(
+          L('Silêncios'),
+          pair(f.ours.silenced, f.theirs.silenced, String),
+          top(2, String),
+          false,
+          L('Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou.'),
+        )
+      : '',
+    reflected
+      ? fact(
+          L('Dano refletido'),
+          pair(f.ours.reflected, f.theirs.reflected, num),
+          top(3, num),
+          false,
+          L(
+            'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca ("Demons juntos": dois ou mais canalizando ao mesmo tempo).',
+          ),
+        )
+      : '',
+  ].join('')
+}

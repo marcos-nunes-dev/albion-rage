@@ -218,6 +218,23 @@ export const CLIENT: Record<string, string> = {
   'limpezas que tiraram algo de fato (CC ou debuff) de um aliado; cada aliado limpo conta um':
     'cleanses that actually took something off an ally (CC or a debuff); each ally cleansed counts one',
   'Limpezas efetivas': 'Effective cleanses',
+  Silêncios: 'Silences',
+  'Dano refletido': 'Reflected damage',
+  'Demons juntos': 'Demons together',
+  'Demon não visto': 'Demon not seen',
+  'Silêncios do lado': 'Side silences',
+  'Inimigos silenciados pelo lado inteiro (Arcano, Maça Pesada, quem mais silenciou), no trecho: cada inimigo conta um por uso, só quando o silêncio pegou.':
+    'Enemies silenced by the whole side (Arcane, Heavy Mace, whoever else silenced), in the stretch: each enemy counts once per use, only when the silence landed.',
+  'Dano refletido do lado': 'Side reflected damage',
+  'Dano que as Armaduras Demoníacas do lado devolveram em quem bateu, no trecho, creditado a quem usou a Demoníaca.':
+    "Damage the side's Demon Armors sent back to whoever hit, in the stretch, credited to whoever used the Demon Armor.",
+  'Inimigos que cada jogador silenciou (Orbe Arcano, Urro de Batalha, Choque Mágico…): cada inimigo conta um por uso, só quando o silêncio pegou de fato.':
+    'Enemies each player silenced (Arcane Orb, Battle Howl, Magic Shock…): each enemy counts once per use, only when the silence actually landed.',
+  'Dano que a Armadura Demoníaca devolveu nos inimigos, creditado a quem usou a Demoníaca. "Demons juntos": dois ou mais canalizando ao mesmo tempo, sem como separar.':
+    'Damage the Demon Armor sent back to the enemies, credited to whoever used the Demon Armor. "Demons together": two or more channeling at once, with no way to tell them apart.',
+  'inimigos silenciados (cada um conta um por uso; só quando o silêncio pegou)':
+    'enemies silenced (each counts once per use; only when the silence landed)',
+  'dano que a Armadura Demoníaca devolveu em quem bateu': 'damage the Demon Armor sent back to whoever hit',
   'Aliados (ou ele mesmo) que tiveram CC ou debuff tirado por cada jogador. Limpeza usada sem nada para tirar não conta.':
     'Allies (or themselves) who had CC or a debuff taken off by each player. A cleanse used with nothing to take off does not count.',
   'buffs tirados do outro lado': 'buffs taken off the other side',

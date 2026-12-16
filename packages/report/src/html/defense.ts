@@ -1,6 +1,6 @@
 // The enemy engage inside a phase card: who reacted, who survived and how, who helped, their side of it.
 
-import { type DefenseReport, NOT_GRADED, type PlayerReport } from '@ang/analysis'
+import { type DefenseReport, NOT_GRADED, type PhaseFeats, type PlayerReport } from '@ang/analysis'
 import { LOCALE } from '@ang/i18n'
 import { esc } from '../format'
 import { defenseStatusOf } from '../labels'
@@ -10,6 +10,7 @@ import {
   defenseSeverity,
   dmg,
   fact,
+  featsFacts,
   filterEmpty,
   iconImg,
   type Layer,
@@ -79,7 +80,7 @@ const ENEMY_MAP_LAYERS: Layer[] = [
 const EXPECTED = new Set(['ok', 'late', 'early', 'notUsed'])
 
 /** The top of a defense: who came, what it cost, how many of them landed damage. */
-function defenseSummary(c: Ctx, d: DefenseReport): string {
+function defenseSummary(c: Ctx, d: DefenseReport, feats?: PhaseFeats): string {
   const { L, num } = c
   const guilds = [...new Set(d.enemies.map((e) => e.guild).filter(Boolean))]
   const dead = d.survival.filter((x) => x.died).length
@@ -89,6 +90,7 @@ function defenseSummary(c: Ctx, d: DefenseReport): string {
     ${fact(L('Dano recebido'), num(d.damageTaken), '', false, L('Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".'))}
     ${fact(L('Aliados atingidos'), String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(c, dead, 'morto', 'mortos')}</span>` : L('ninguém morreu'), false, L('Aliados diferentes acertados pelas skills do engage.'))}
     ${a?.sequence.length ? fact(L('Inimigos com dano'), String(a.byEnemy.length), count(c, a.sequence.length, 'skill no engage', 'skills no engage'), false, L('Inimigos cujo dano em aliados chegou aos gravadores, e quantas skills inimigas caíram no engage (ataques básicos de fora).')) : ''}
+    ${featsFacts(c, feats)}
   </div>`
 }
 
@@ -180,9 +182,9 @@ function reactions(c: Ctx, d: DefenseReport): string {
   <div class="rc-grid">${cards.join('')}${filterEmpty(c)}</div></figure>`
 }
 
-export function renderDefense(c: Ctx, d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
+export function renderDefense(c: Ctx, d: DefenseReport, id: string, players: Map<string, PlayerReport>, feats?: PhaseFeats): string {
   const { L } = c
-  const summary = defenseSummary(c, d)
+  const summary = defenseSummary(c, d, feats)
   const table = reactions(c, d)
   const attack = enemyAttackSection(c, d, id, players)
   // the timeline first (both sides, numbered like the order table and the map), then their attack, then ours

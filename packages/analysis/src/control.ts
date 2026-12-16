@@ -31,9 +31,8 @@ export function controlOn(world: World, p: Player, from: number, to: number, gd:
     if (!onP(c) || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
     const cc = gd.spellEffects(c.spellInfo.name).cc.filter(([kind]) => NO_CAST_CC.has(kind))
     if (!cc.length) continue
-    // the shortest one: a spell lists its CC on players and on mobs together, the mobs' longer (an Arcane Orb's
-    // silence: 1,68 s on players, 3,36 s on mobs)
-    const [kind, seconds] = cc.reduce((a, b) => (b[1] < a[1] ? b : a))
+    // the longest of its CC on players (spellEffects: the players' only, game-data player-cc.json)
+    const [kind, seconds] = cc.reduce((a, b) => (b[1] > a[1] ? b : a))
     const cleansed = cleanses.find((t) => t > c.t && t < c.t + seconds * 1000)
     const end = cleansed ?? c.t + seconds * 1000
     if (end < from) continue
@@ -54,4 +53,37 @@ export function freeMs(controls: readonly Control[], from: number, to: number): 
     until = b
   }
   return Math.max(0, to - from - held)
+}
+
+/** One silence skill's hits on one enemy this close together are one use (the skill and its effect: ARCANEORB2_EFFECT, then its _SILENCE_PLAYERS). */
+const SILENCE_SAME_USE_MS = 1500
+/** The silence shows on its target (ActiveSpellEffectsUpdate) this soon after the hit. */
+const SILENCE_SHOWS_MS = 1000
+
+const silences = (gd: GameData, spell: string) => gd.spellEffects(spell).cc.some(([kind]) => kind === 'silence')
+
+/**
+ * The silences that landed on an enemy player, each enemy counted once per use ("Silêncio aplicado"). It took when the
+ * game showed a silence on them right after (an immune target, a Soldier Helmet, shows none); a recording from an app
+ * that does not send the effects counts the hit. Feed the hits in time order: true for a new silenced enemy.
+ */
+export function silenceLands(world: World, gd: GameData): (c: Cast, caster: Player, target: Player) => boolean {
+  const shown = new Map<string, number[]>()
+  for (const g of world.gains ?? []) {
+    if (!silences(gd, g.spell.name)) continue
+    const list = shown.get(g.target.name) ?? []
+    list.push(g.t)
+    shown.set(g.target.name, list)
+  }
+  const effects = (world.gains?.length ?? 0) > 0
+  const last = new Map<string, number>()
+  return (c, caster, target) => {
+    if (c.kind !== 'hit' || !c.spellInfo || caster.friendly === target.friendly || !silences(gd, c.spellInfo.name)) return false
+    const key = `${caster.name}|${target.name}`
+    const before = last.get(key)
+    if (before != null && c.t - before <= SILENCE_SAME_USE_MS) return false
+    if (effects && !(shown.get(target.name) ?? []).some((t) => t >= c.t - 200 && t <= c.t + SILENCE_SHOWS_MS)) return false
+    last.set(key, c.t)
+    return true
+  }
 }

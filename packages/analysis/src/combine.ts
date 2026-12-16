@@ -703,6 +703,11 @@ class StyleMerge {
   /** The effective purges and cleanses: kept only when every fight read has them (an older one counts none). */
   private readonly cleansDone: number[][] = []
   private allDone = true
+  /** Silences that took and the Demon Armors' reflect: kept only when every fight read has them (as cleansDone). */
+  private readonly silenced: number[][] = []
+  private allSilenced = true
+  private readonly reflected: number[][] = []
+  private allReflected = true
   private any = false
 
   add(s: StyleReport, place: Place) {
@@ -763,6 +768,12 @@ class StyleMerge {
     map(d.cleans, (r, i) => [i, r[1] as number, who(r[1] as number, r[2] as number), ...r.slice(3)], this.brawl.cleans)
     if (d.cleansDone) map(d.cleansDone, (r, i) => [i, r[1] as number, who(r[1] as number, r[2] as number), ...r.slice(3)], this.cleansDone)
     else this.allDone = false
+    if (d.silenced) map(d.silenced, (r, i) => [i, r[1] as number, who(r[1] as number, r[2] as number), r[3] as number], this.silenced)
+    else this.allSilenced = false
+    // the Demon's index (-1 together, -2 not seen stay as they are)
+    const demon = (side: number, i: number) => (i < 0 ? i : who(side, i))
+    if (d.reflected) map(d.reflected, (r, i) => [i, r[1] as number, demon(r[1] as number, r[2] as number), r[3] as number], this.reflected)
+    else this.allReflected = false
     for (const r of d.near) {
       const t = place.sec(r[1] as number)
       if (t == null) continue
@@ -805,6 +816,8 @@ class StyleMerge {
         foes: this.foes.list,
         ...this.brawl,
         ...(this.allDone ? { cleansDone: this.cleansDone } : {}),
+        ...(this.allSilenced ? { silenced: this.silenced } : {}),
+        ...(this.allReflected ? { reflected: this.reflected } : {}),
       },
     }
   }

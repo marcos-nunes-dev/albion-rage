@@ -51,7 +51,11 @@ export const OVERVIEW_DUEL_JS = String.raw`
       const load = { kind: 'load', key: 'damageFromOpponents', label: L('Carga por tanque'), tip: L('Quanto cada tanque tomou do dano do outro lado comparado a um jogador médio do próprio lado: 2× = o dobro. Frente segurando: o dano cai nos tanques, não na backline. Num brawl é o trabalho do tanque. Não depende do tamanho das zergs, de quantos tanques cada lado levou nem de quanto o inimigo bate.'), better: 'more', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '×' };
       const brawl = mode === 'brawl';
       return {
-        rows: [...(brawl ? [load, control] : [control, load]), DEATHS(L('Mortes por tanque'))],
+        rows: [
+          ...(brawl ? [load, control] : [control, load]),
+          { kind: 'side', key: 'reflected', label: L('Dano refletido do lado'), tip: L('Dano que as Armaduras Demoníacas do lado devolveram em quem bateu, no trecho, creditado a quem usou a Demoníaca.'), better: 'none', fmt: (v) => short(v) },
+          DEATHS(L('Mortes por tanque')),
+        ],
       };
     }
     if (role === 'Suporte') return {
@@ -60,6 +64,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
         { kind: 'rate', key: 'pierceApplications', label: L('Debuffs por min'), tip: L('Reduções de resistência aplicadas no outro lado por minuto na luta (o trabalho das curses e dos debuffers).'), better: 'none', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) },
         { kind: 'side', key: 'purges', label: L('Purges do lado'), tip: L('Inimigos que perderam um buff, escudo ou velocidade para o lado inteiro (suportes e quem mais purgou), no trecho: só os purges que tiraram algo.'), better: 'none', fmt: (v) => num(v) },
         { kind: 'side', key: 'cleanses', label: L('Limpezas do lado'), tip: L('Aliados que tiveram CC ou debuff tirado pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho: só as limpezas que tiraram algo.'), better: 'none', fmt: (v) => num(v) },
+        { kind: 'side', key: 'silenced', label: L('Silêncios do lado'), tip: L('Inimigos silenciados pelo lado inteiro (Arcano, Maça Pesada, quem mais silenciou), no trecho: cada inimigo conta um por uso, só quando o silêncio pegou.'), better: 'none', fmt: (v) => num(v) },
         DEATHS(L('Mortes por suporte')),
       ],
     };
@@ -211,6 +216,9 @@ export const OVERVIEW_DUEL_JS = String.raw`
     // purges and cleanses are known per side, not per player
     const fx = sides(battle, range);
     if (fx) { Object.assign(totA, fx.ours); Object.assign(totB, fx.theirs); }
+    // silences and the Demon Armors' reflect, per side (the overview's: sideFeats); older reports: no line
+    const feats = sideFeats(battle, range);
+    for (const k of ['silenced', 'reflected']) if (feats[k]) { totA[k] = sum1(feats[k].ours); totB[k] = sum1(feats[k].theirs); }
     const mode = battle.style ? modeOf(battle) : 'count';
     const allA = duelSide(battle, range, ours, null), allB = duelSide(battle, range, theirs, null);
     const blocks = [];
@@ -219,7 +227,8 @@ export const OVERVIEW_DUEL_JS = String.raw`
       const a = duelSide(battle, range, ours, role), b = duelSide(battle, range, theirs, role);
       if (!a.players.length && !b.players.length) continue;
       const spec = duelMetrics(role, mode);
-      const metrics = spec.rows;
+      // a side line with nothing behind it on either side (an older report, no Demon in the fight): left out
+      const metrics = spec.rows.filter((m) => m.kind !== 'side' || (m.key !== 'silenced' && m.key !== 'reflected') || totA[m.key] || totB[m.key]);
       const main = metrics[0];
       // a big fight with our hits out of view: the damage names no winner
       const blindDamage = (m) => m.key === 'damageToPlayers' && a.unseen >= UNDERCOUNT_ALLIES;
