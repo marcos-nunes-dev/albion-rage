@@ -1,6 +1,6 @@
 // Our drop inside a phase card: its facts, its charts' frames and its tables.
 
-import { type AttackReport, type PhaseFeats, type PlayerReport, syncedSubgroup } from '@ang/analysis'
+import { type AttackReport, type PlayerReport, syncedSubgroup } from '@ang/analysis'
 import { LOCALE } from '@ang/i18n'
 import { esc } from '../format'
 import { statusOf, type Tone } from '../labels'
@@ -11,16 +11,13 @@ import {
   dmg,
   effectLabel,
   fact,
-  featsFacts,
   filterEmpty,
   icon,
   legend,
   mapKey,
-  phaseStrip,
   playerPick,
   rowAttrs,
   skillCell,
-  stripItem,
   tip,
   whoCell,
 } from './cells'
@@ -76,14 +73,7 @@ function groupFact(c: Ctx, a: AttackReport, players: Map<string, PlayerReport>, 
   )
 }
 
-export function renderAttack(
-  c: Ctx,
-  a: AttackReport,
-  id: string,
-  players: Map<string, PlayerReport>,
-  brawl = false,
-  feats?: PhaseFeats,
-): string {
+export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<string, PlayerReport>, brawl = false): string {
   const { L } = c
   const fu = a.followUp
   const uses = a.sequence ?? []
@@ -95,8 +85,8 @@ export function renderAttack(
     ${fact(L('Dano'), dmg(c, a.damage), a.spread80 != null ? L('80% das miras em {m} m', { m: a.spread80.toFixed(1) }) : '', false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.'))}
     ${groupFact(c, a, players, brawl)}
     ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(c, fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
+    ${enemyDefenseFact(c, a)}
   </div>
-  ${phaseStrip([enemyDefenseFact(c, a), ...featsFacts(c, feats)])}
   <div class="viz">
     <figure class="panel-inset"><figcaption>${L('O drop, skill a skill')} ${playerPick(c, id, picks)} ${legend(
       c,
@@ -268,8 +258,8 @@ function enemyDefenseFact(c: Ctx, a: AttackReport): string {
   const info = L(
     'Defesas inimigas (escudos, imunidades, cleanses de área) em volta do nosso drop. Queimada antes: usada antes de o drop cair, ou seja, a isca funcionou. Ativa no drop: estava de pé quando o drop caiu e segurou parte dele.',
   )
-  if (!a.enemyDefenses.length) return stripItem(L('Defesas inimigas'), `<span class="dim">${L('nenhuma vista')}</span>`, '', info)
-  return stripItem(
+  if (!a.enemyDefenses.length) return fact(L('Defesas inimigas'), `<span class="dim">${L('nenhuma vista')}</span>`, '', false, info)
+  return fact(
     L('Defesas inimigas'),
     [
       burned.length
@@ -280,8 +270,9 @@ function enemyDefenseFact(c: Ctx, a: AttackReport): string {
         : '',
     ]
       .filter(Boolean)
-      .join(' · '),
+      .join('<br>'),
     L('passe o mouse para ver quais'),
+    false,
     info,
   )
 }

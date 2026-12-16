@@ -1,6 +1,7 @@
 // The breakdown of one player over the fight: its shapes, and the threshold both its reading and its notes use.
 
 import type { Span } from '../presence'
+import type { PlayerFeats } from '../side-feats'
 import type { PlayerRole } from '../weapon-roles'
 
 /** An enemy engage that hits at least this many of ours needs healing. */
@@ -125,6 +126,8 @@ export interface PlayerBreakdown {
   lootUnseen?: true
   /** Under crowd control from the other side (nominal durations). */
   controlled: Span[]
+  /** Enemies they silenced and their Demon Armor's reflect (side-feats.ts playerFeats). Absent when none, and in older reports. */
+  feats?: PlayerFeats
   slots: SlotBreakdown[]
   /** Basic attacks on the other side's players. */
   autoAttack: { hits: number; damage: number; targets: number; maxHit: number; perMin: number }

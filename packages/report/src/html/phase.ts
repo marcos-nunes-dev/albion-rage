@@ -4,7 +4,7 @@ import { type BattleSummary, dropsOf, noDataIn, type PhaseReport, type PlayerRep
 import { esc, json } from '../format'
 import { KIND } from '../labels'
 import { earlyOpenLine, renderAttack } from './attack'
-import { count, icon, LOW_IMPACT_DAMAGE, phasesOf, searchKey, tip } from './cells'
+import { count, featsPanel, icon, LOW_IMPACT_DAMAGE, phasesOf, searchKey, tip } from './cells'
 import { renderDefense } from './defense'
 import type { Ctx } from './localize'
 import { heavyPhase } from './payload'
@@ -116,9 +116,10 @@ function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, Play
     ${p.attack?.burst ? `<p class="hint">${L('Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.')}</p>` : ''}
     ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(c, p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
     ${noDataLine(c, p, brawl)}
-    ${p.attack ? renderAttack(c, p.attack, id, players, brawl, p.feats) : ''}
+    ${p.attack ? renderAttack(c, p.attack, id, players, brawl) : ''}
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Engage inimigo')}</h3>` : ''}
-    ${p.defense ? renderDefense(c, p.defense, id, players, p.attack ? undefined : p.feats) : ''}
+    ${p.defense ? renderDefense(c, p.defense, id, players) : ''}
+    ${featsPanel(c, p.feats, players)}
   `
 }
 

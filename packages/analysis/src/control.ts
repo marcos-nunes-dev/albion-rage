@@ -1,4 +1,5 @@
-// When the enemy's crowd control kept a player from casting: stunned, silenced or turned into a critter. Roots and
+// When the enemy's crowd control kept a player from casting: stunned, silenced or turned into a critter (the drop and
+// defense verdicts, the player's "Sob CC"). Roots and
 // slows do not stop a skill, and knock-backs are short (and judged by the cast they cut: cutCast). A cleanse on the
 // player (CLEANSE_EFFECT: the game puts it only when there was something to take off) ends it early.
 
@@ -24,18 +25,24 @@ export interface Control {
 /** The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them. */
 export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
-  const near = between(world.casts, from - LONGEST_CC_MS, to)
-  const cleanses = near.filter((c) => onP(c) && c.spellInfo != null && cleansedSomething(c.spellInfo.name)).map((c) => c.t)
+  return controlOf(between(world.casts, from - LONGEST_CC_MS, to).filter(onP), p, gd).filter((c) => c.end >= from)
+}
+
+/**
+ * The same from the casts that hit `p` (in time order): the player's page reads its "Sob CC", idle skills and "Morreu
+ * sob CC" from it (breakdown.ts), the verdicts from controlOn.
+ */
+export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Control[] {
+  const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name)).map((c) => c.t)
   const out: Control[] = []
-  for (const c of near) {
-    if (!onP(c) || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
+  for (const c of onP) {
+    if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
     const cc = gd.spellEffects(c.spellInfo.name).cc.filter(([kind]) => NO_CAST_CC.has(kind))
     if (!cc.length) continue
     // the longest of its CC on players (spellEffects: the players' only, game-data player-cc.json)
     const [kind, seconds] = cc.reduce((a, b) => (b[1] > a[1] ? b : a))
     const cleansed = cleanses.find((t) => t > c.t && t < c.t + seconds * 1000)
     const end = cleansed ?? c.t + seconds * 1000
-    if (end < from) continue
     out.push({ t: c.t, end, spell: c.spellInfo.name, kind, by: c.casterEntity.player.name })
   }
   return out

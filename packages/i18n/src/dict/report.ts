@@ -285,16 +285,19 @@ export const REPORT: Record<string, string> = {
   Congelou: 'Froze',
   'Cast cortado': 'Cast cut',
   'Sob CC': 'Under CC',
-  'nós {a} · eles {b}': 'us {a} · them {b}',
-  'nós: {list}': 'us: {list}',
-  'eles: {list}': 'them: {list}',
+  'Silêncio e reflexo': 'Silence and reflect',
+  'a partir de {t}': 'from {t}',
+  'em {t}': 'at {t}',
+  '{n} golpe devolvido': '{n} hit sent back',
+  '{n} golpes devolvidos': '{n} hits sent back',
+  '{p} com outro Demon junto': '{p} with another Demon on',
+  'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou. Embaixo, quem silenciou quem e a partir de quando (segundos desde o começo da fase).':
+    'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed. Below, who silenced whom and from when (seconds from the start of the phase).',
+  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca. Com dois ou mais canalizando juntos, o dano é dividido igual; "com outro Demon junto" é a parte em que a aura de outro já estava de pé (as auras não somam, só renovam).':
+    "Damage each side's Demon Armor sent back to whoever hit in this phase, credited to whoever used it. With two or more channeling together, it is split evenly; \"with another Demon on\" is the part where another one's aura was already up (auras don't add, they only renew).",
   Silêncios: 'Silences',
   'Dano refletido': 'Reflected damage',
   'Demon não visto': 'Demon not seen',
-  'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou.':
-    'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed.',
-  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual).':
-    "Damage each side's Demon Armor sent back to whoever hit in this phase, credited to whoever used the Demon Armor (two or more channeling together: split evenly).",
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

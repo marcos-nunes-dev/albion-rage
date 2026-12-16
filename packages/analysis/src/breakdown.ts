@@ -28,9 +28,11 @@ import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
+import { controlOf } from './control'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
+import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
@@ -79,11 +81,13 @@ export function playerBreakdowns(
   metrics: Map<string, PlayerMetrics> | null = null,
   /** The report's series, fight (seconds) and style, and our players in it: each one's "Presença" (presence-share.ts). */
   brawl: Parameters<typeof addPresence>[1] & { ours: string[] } = { ours: [] },
+  /** The fight's silences and Demon reflect (side-feats.ts), read once by the report. */
+  feats: FeatEvent[] = featEvents(world, gd),
 ): Record<string, PlayerBreakdown> {
   const fight = fightWindows(world)
   const out: Record<string, PlayerBreakdown> = {}
   if (!fight.length) return out
-  const context = { fight, pressure: pressureSpans(world, fight), evaluated, coverageMs, metrics }
+  const context = { fight, pressure: pressureSpans(world, fight), evaluated, coverageMs, metrics, feats: playerFeats(feats) }
   for (const p of world.players.values()) {
     if (!p.friendly || (p.recorder == null && !p.seen.length)) continue
     out[p.name] = breakdownOf(p, world, gd, context)
@@ -134,6 +138,8 @@ interface Context {
   coverageMs: number
   /** The players' numbers (metrics.ts): the stay's totals come from there, one sum for every surface. */
   metrics?: Map<string, PlayerMetrics> | null
+  /** Each player's silences and Demon reflect (side-feats.ts playerFeats). */
+  feats?: Map<string, PlayerFeats>
 }
 
 /**
@@ -195,15 +201,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const activeMs = total(active)
   const minutes = Math.max(1 / 60, activeMs / 60_000)
 
-  // ---- under crowd control: nobody casts while stunned or silenced
-  const controlled: Span[] = []
-  for (const c of own.castsOn.get(p) ?? []) {
-    if (c.kind !== 'hit' || !c.spellInfo) continue
-    const caster = asPlayer(c.casterEntity)
-    if (!caster || caster.friendly === p.friendly) continue
-    const seconds = Math.max(0, ...gd.spellEffects(c.spellInfo.name).cc.map(([, s]) => s))
-    if (seconds > 0) controlled.push([c.t, c.t + seconds * 1000])
-  }
+  // ---- under crowd control: nobody casts while stunned or silenced (a root or a slow stops no skill nor potion), until
+  // a cleanse on them: the drop's and the defense's "Sob CC" (control.ts), one rule (2026-12-16)
+  const controlled: Span[] = merge(controlOf(own.castsOn.get(p) ?? [], p, gd).map((c): Span => [c.t, c.end]))
   const free = subtract(active, controlled)
   // in contact with the enemy: dealt or took their damage in the last few seconds
   const contactTimes: number[] = []
@@ -595,6 +595,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
           }))
       : undefined,
     controlled: intersect(controlled, active).map(span),
+    ...(ctx.feats?.get(p.name) ? { feats: ctx.feats.get(p.name) } : {}),
     slots: slots.map((s) => ({
       ...s,
       damage: Math.round(s.damage),

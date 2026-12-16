@@ -381,8 +381,17 @@ export const CLIENT: Record<string, string> = {
   'Poções bebidas na luta.': 'Potions drunk in the fight.',
   'Sob CC': 'Under CC',
   'sob CC': 'under CC',
-  'Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.':
-    'Time under enemy control (stun, silence, root…) during the fight. That time does not count as an idle skill.',
+  'Tempo em que o CC inimigo o impedia de usar skill (stun, silêncio ou transformação; root e lentidão não contam) durante a luta, até uma limpeza tirar. Esse tempo não conta como skill parada.':
+    "Time the enemy's CC kept them from using skills (stun, silence or polymorph; roots and slows don't count) during the fight, until a cleanse took it off. That time doesn't count as an idle skill.",
+  Silenciou: 'Silenced',
+  '1 inimigo': '1 enemy',
+  '{n} inimigos diferentes': '{n} different enemies',
+  'Inimigos que ele silenciou na luta: cada um conta uma vez por uso, só quando o silêncio pegou.':
+    'Enemies they silenced in the fight: each counts once per use, only when the silence landed.',
+  'Demoníaca devolveu': 'Demon Armor sent back',
+  '{p} com outro Demon junto': '{p} with another Demon on',
+  'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon canalizando junto, o dano foi dividido igual; as auras não somam, só renovam: a parte "com outro Demon junto" podia ter ficado para outra hora.':
+    'Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon channeling together, it was split evenly; auras don\'t add, they only renew: the part "with another Demon on" could have been kept for later.',
   'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
     'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
   '{p}º': '#{p}',

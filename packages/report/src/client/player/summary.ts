@@ -66,6 +66,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
             : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
       const shownTiles = tiles || (brawl && ptRole(b.role) === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean) : countTiles);
       const controlled = spanSum(b.controlled);
+      const fe = b.feats || null;
       const facts = [
         // how much of the fight a recorder saw them: below it, everything here is partial
         // below the partial bar it says so in words, not only by its colour
@@ -74,7 +75,10 @@ export const PLAYER_SUMMARY_JS = String.raw`
         [L('Dano recebido'), perMin(t.taken), null, cmp(t.taken / minutes, A && A.takenPerMin, (v) => short(v) + '/min', 0, true), L('Dano recebido do outro lado por minuto de luta efetiva (mobs não contam; o reflexo das armaduras deles conta).')],
         [L('Poções'), String(t.potions), null, cmp(t.potions, A && A.potions, fmtNum, 0, true), L('Poções bebidas na luta.')],
         [L('Mortes'), String(t.deaths), t.deaths ? 'bad' : null, cmp(t.deaths, A && A.deaths, fmtNum, -1, true), L('Vezes que morreu (não só derrubado).')],
-        controlled >= 3 ? [L('Sob CC'), secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true), L('Tempo sob controle inimigo (stun, silêncio, root…) durante a luta. Esse tempo não conta como skill parada.')] : null,
+        controlled >= 3 ? [L('Sob CC'), secs(controlled), null, cmp(controlled, A && A.controlledS, (v) => Math.round(v) + ' s', 0, true), L('Tempo em que o CC inimigo o impedia de usar skill (stun, silêncio ou transformação; root e lentidão não contam) durante a luta, até uma limpeza tirar. Esse tempo não conta como skill parada.')] : null,
+        // the silences that took and the Demon Armor's reflect, as the overview and each drop count them (analysis side-feats.ts)
+        fe && fe.silenced ? [L('Silenciou'), String(fe.silenced), null, '<span class="pb-cmp dim">' + (fe.silencedEnemies === 1 ? L('1 inimigo') : L('{n} inimigos diferentes', { n: fe.silencedEnemies })) + '</span>', L('Inimigos que ele silenciou na luta: cada um conta uma vez por uso, só quando o silêncio pegou.')] : null,
+        fe && fe.reflected ? [L('Demoníaca devolveu'), short(fe.reflected), null, fe.reflectedShared ? '<span class="pb-cmp t-warn">' + L('{p} com outro Demon junto', { p: Math.round(fe.reflectedShared / fe.reflected * 100) + '%' }) + '</span>' : '', L('Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon canalizando junto, o dano foi dividido igual; as auras não somam, só renovam: a parte "com outro Demon junto" podia ter ficado para outra hora.')] : null,
         T.away === 'warn' ? [L('Afastado'), secs(spanSum(b.away)), 'warn', '', L('Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.', { near: NEAR_S, s: R.awayNoteS, p: Math.round(R.awayNoteShare * 100) + '%' })] : null,
       ].filter(Boolean).map((f) => '<span class="pb-fact' + (f[2] ? ' t-' + f[2] : '') + '"><span>' + f[0] + (f[4] ? tip(f[4]) : '') + '</span><b>' + f[1] + '</b>' + (f[3] || '') + '</span>').join('');
       const versus = A ? ('<p class="pb-versus dim small">' + L('Comparado com a média ')) + (A.scope === 'guild' ? (L('da guild ') + '<b>') + h(A.name) + '</b>' : (L('dos ') + '<b>' + L('aliados') + '</b>' + L(' (a guild tinha poucos jogadores aqui)')))

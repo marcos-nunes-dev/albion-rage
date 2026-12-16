@@ -2,7 +2,7 @@
 // when the silence showed on them) and what the Demon Armor sent back, credited to the Demon, not to who reflected it.
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type Cast, type FeatEvent, featEvents, type Hit, type Player, phaseFeats, sideFeatsOf, type World } from '../src'
+import { type Cast, type FeatEvent, featEvents, type Hit, type Player, phaseFeats, playerFeats, sideFeatsOf, type World } from '../src'
 import { silenceLands } from '../src/control'
 import { demonReflects } from '../src/reflect'
 
@@ -123,18 +123,21 @@ describe('phaseFeats', () => {
   it("a drop's or a defense's share: each side, and who (a Demon not seen named apart)", () => {
     const events = [
       { t: 900, kind: 'silenced', friendly: true, who: us, n: 1 },
-      { t: 1000, kind: 'silenced', friendly: true, who: us, n: 1 },
+      { t: 1000, kind: 'silenced', friendly: true, who: us, n: 1, target: foe },
       { t: 1200, kind: 'reflected', friendly: true, who: 'unseen', n: 300.4 },
-      { t: 1500, kind: 'reflected', friendly: false, who: foe, n: 200 },
+      { t: 1500, kind: 'reflected', friendly: false, who: foe, n: 100, demons: 2 },
+      { t: 1600, kind: 'reflected', friendly: false, who: foe, n: 100 },
       { t: 9000, kind: 'silenced', friendly: false, who: foe, n: 1 },
     ] as FeatEvent[]
     const f = phaseFeats(events, 1000, 2000)
     expect(f?.ours).toEqual({ silenced: 1, reflected: 300 })
     expect(f?.theirs).toEqual({ silenced: 0, reflected: 200 })
-    expect(f?.who).toEqual([
-      [0, '?', 0, 300],
-      [1, 'Foe1', 0, 200],
-      [0, 'Player1', 1, 0],
+    // who silenced whom, and when in the phase
+    expect(f?.silences).toEqual([[0, 'Player1', 'Foe1', 0]])
+    // each Demon: damage, of it split with another Demon, hits
+    expect(f?.reflects).toEqual([
+      [0, '?', 300, 0, 1],
+      [1, 'Foe1', 200, 100, 2],
     ])
     expect(phaseFeats(events, 3000, 4000)).toBeNull()
   })
@@ -152,5 +155,21 @@ describe("a Demon in another Demon's aura", () => {
       }),
     )
     expect(of(reflect(us, foe, 5000, 4))?.demon).toEqual([demon2])
+  })
+})
+
+describe('playerFeats', () => {
+  it("a player's silences (and how many enemies) and their Demon's reflect, the part split with another Demon apart", () => {
+    const foe2 = player('Foe2', false)
+    const f = playerFeats([
+      { t: 1, kind: 'silenced', friendly: true, who: us, n: 1, target: foe },
+      { t: 2, kind: 'silenced', friendly: true, who: us, n: 1, target: foe },
+      { t: 3, kind: 'silenced', friendly: true, who: us, n: 1, target: foe2 },
+      { t: 4, kind: 'reflected', friendly: true, who: us, n: 150, demons: 2 },
+      { t: 5, kind: 'reflected', friendly: true, who: us, n: 300.4 },
+      { t: 6, kind: 'reflected', friendly: true, who: 'unseen', n: 50 },
+    ] as FeatEvent[])
+    expect(f.get('Player1')).toEqual({ silenced: 3, silencedEnemies: 2, reflected: 450, reflectedShared: 150 })
+    expect(f.size).toBe(1)
   })
 })
