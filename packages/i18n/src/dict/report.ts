@@ -287,10 +287,14 @@ export const REPORT: Record<string, string> = {
   'Sob CC': 'Under CC',
   'Silêncio e reflexo': 'Silence and reflect',
   '{p} com outro Demon junto': '{p} with another Demon on',
+  '{n} silenciado': '{n} silenced',
+  '{n} silenciados': '{n} silenced',
+  'Quando o silêncio pegou nele: segundos desde o começo desta fase (a primeira skill do drop ou do engage). Mais de um: silenciado mais de uma vez.':
+    'When the silence landed on them: seconds from the start of this phase (the first skill of the drop or the engage). More than one: silenced more than once.',
   '{p} deste dano com a aura de outro Demon já de pé: as auras não somam, só renovam. Essa parte podia ter ficado para outra hora.':
     "{p} of this damage with another Demon's aura already up: auras don't add, they only renew. That part could have been kept for later.",
-  'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou. Clique num jogador para ver quem ele silenciou, a arma de cada um e o segundo (desde o começo da fase).':
-    'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed. Click a player to see whom they silenced, the weapon of each and the second (from the start of the phase).',
+  'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou. Clique num jogador para ver quem ele silenciou e quando (a arma de cada um no ícone).':
+    'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed. Click a player to see whom they silenced and when (the weapon of each on its icon).',
   'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca. Com dois ou mais canalizando juntos, o dano é dividido igual; o % ao lado é a parte em que a aura de outro já estava de pé (as auras não somam, só renovam).':
     "Damage each side's Demon Armor sent back to whoever hit in this phase, credited to whoever used it. With two or more channeling together, it is split evenly; the % beside it is the part where another one's aura was already up (auras don't add, they only renew).",
   Silêncios: 'Silences',

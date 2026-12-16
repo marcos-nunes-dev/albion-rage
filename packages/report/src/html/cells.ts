@@ -221,8 +221,13 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
   const card = (title: string, info: string, a: number, b: number, fmt: (v: number) => string, body: string) =>
     `<article class="feat-card"><header class="feat-head"><span class="feat-title">${title}${tip(info)}</span><span class="feat-score"><b class="side-ours">${fmt(a)}</b><span class="dim">×</span><b class="side-theirs">${fmt(b)}</b></span></header>${bar(a, b)}${body}</article>`
 
-  // silences: one fold per silencer (Marcos, 2026-12-16): their name and how many enemies, then each enemy with the
-  // weapon they had and when (and how many times, when more than once)
+  // silences: one fold per silencer (Marcos, 2026-12-16): their name and how many enemies, then each enemy (the weapon
+  // they had on its icon's hover) and when (and how many times, when more than once)
+  const CLOCK =
+    '<svg class="feat-clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>'
+  const atTip = L(
+    'Quando o silêncio pegou nele: segundos desde o começo desta fase (a primeira skill do drop ou do engage). Mais de um: silenciado mais de uma vez.',
+  )
   const silenceRows = (side: number) => {
     const by = new Map<string, Map<string, number[]>>()
     for (const [s0, name, enemy, ms] of f.silences) {
@@ -239,11 +244,16 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
         const list = [...enemies]
           .sort((x, y) => Math.min(...x[1]) - Math.min(...y[1]))
           .map(([enemy, at]) => {
-            const weapon = players.get(enemy)?.weapon
-            return `<li class="feat-enemy">${who(enemy)}<span class="feat-weapon">${weapon ? esc(weapon) : ''}</span><span class="feat-at">${at.map(sec).join(', ')}</span></li>`
+            // the weapon by its icon, named on hover (Marcos: its name written out was noise)
+            const p = players.get(enemy)
+            const icon = p?.weaponId
+              ? `<span class="feat-icon" data-tip="${esc(p.weapon ?? '')}">${iconImg('item', p.weaponId, 20)}</span>`
+              : ''
+            return `<li class="feat-enemy"><span class="who">${icon}<span><b>${esc(enemy)}</b></span></span><span class="feat-at" data-tip="${esc(atTip)}">${CLOCK}${at.map(sec).join(', ')}</span></li>`
           })
           .join('')
-        return `<li><details class="feat-fold"><summary class="feat-row">${who(name)}<span class="feat-count"><b class="feat-val">${enemies.size}</b><svg class="feat-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></summary><ul class="feat-enemies">${list}</ul></details></li>`
+        const count = L(enemies.size === 1 ? '{n} silenciado' : '{n} silenciados', { n: enemies.size })
+        return `<li><details class="feat-fold"><summary class="feat-head-row"><svg class="feat-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>${who(name)}<span class="feat-pill">${count}</span></summary><ul class="feat-enemies">${list}</ul></details></li>`
       })
   }
   // reflect: per Demon, the damage; the part with another Demon's aura already up in a popover by it
@@ -269,7 +279,7 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
       ${card(
         L('Silêncios'),
         L(
-          'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou. Embaixo, quem silenciou quem e a partir de quando (segundos desde o começo da fase).',
+          'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou. Clique num jogador para ver quem ele silenciou e quando (a arma de cada um no ícone).',
         ),
         f.ours.silenced,
         f.theirs.silenced,
