@@ -31,7 +31,9 @@ export function eventsPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = f
       <button type="button" class="chip-btn" aria-pressed="false" data-ev="ours">${L('Mortes nossas')} <span>${singles.filter((s) => s.ours).length}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-ev="kills">${L('Abates')} <span>${singles.filter((s) => !s.ours).length}</span></button>
       <button type="button" class="chip-btn" aria-pressed="false" data-ev="out">${L('Fora de drop')} <span>${singles.filter((s) => s.phase == null).length}</span></button>
+      <label class="ev-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="${L('Buscar nome nos eventos')}" aria-label="${L('Buscar nome nos eventos')}" autocomplete="off" spellcheck="false"></label>
     </div>
+    <p class="dim ev-none" hidden>${L('Nenhum evento com esse nome.')}</p>
     <div class="phases events">${singles.map((s, i) => renderSingle(c, s, `${tab('ev')}-${s.id}`, i + 1, players, 0, phases, bi, lazyBodies)).join('\n')}</div>`
         : `<p class="dim">${L('Nenhuma morte ou abate nesta luta.')}</p>`
     }`

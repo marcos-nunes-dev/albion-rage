@@ -115,12 +115,22 @@ export const TABS_JS = String.raw`
   const initialTab = initial && document.querySelector('.tab[aria-controls="' + initial.id + '"]');
   if (initial && initial.classList.contains('tab-panel') && !(initialTab && initialTab.hidden)) showTab(initial);
   // Eventos: filter chips (all, our deaths, our kills, outside every phase) and the link to the phase
+  // and the tab's own name search (the victim, the killer, the attackers, who helped: the card's data-players), so an
+  // event is found without the page's global search
   function filterEvents(group, kind) {
+    if (kind != null) group.dataset.kind = kind;
+    kind = group.dataset.kind || '';
+    const q = norm(group.dataset.q || '');
     for (const b of group.querySelectorAll('[data-ev]')) b.setAttribute('aria-pressed', b.dataset.ev === kind ? 'true' : 'false');
+    let shown = 0;
     for (const d of group.parentElement.querySelectorAll('details.kind-single')) {
-      const show = !kind || (kind === 'ours' ? d.dataset.ours === '1' : kind === 'kills' ? d.dataset.ours === '0' : d.dataset.ctx === 'out');
+      const show = (!kind || (kind === 'ours' ? d.dataset.ours === '1' : kind === 'kills' ? d.dataset.ours === '0' : d.dataset.ctx === 'out'))
+        && (!q || (d.dataset.players || '').split('|').some((n) => n.includes(q)));
       d.classList.toggle('ev-hidden', !show);
+      if (show) shown++;
     }
+    const none = group.parentElement.querySelector('.ev-none');
+    if (none) none.hidden = !q || shown > 0;
   }
 
   // the chips and cards of the drops and events tabs: bound for the page, and again for a tab fetched
@@ -142,7 +152,17 @@ export const TABS_JS = String.raw`
         group.dataset.touched = '1';
         filterEvents(group, btn.dataset.ev);
       });
+      const search = group.querySelector('.ev-search input');
+      if (search) search.addEventListener('input', () => {
+        group.dataset.q = search.value;
+        filterEvents(group, null);
+      });
     }
+    // our reaction's cards: one open at a time in a phase (<details name>; the same by hand where unsupported)
+    for (const card of root.querySelectorAll('details.rc-card')) card.addEventListener('toggle', () => {
+      if (!card.open) return;
+      for (const other of document.querySelectorAll('details.rc-card[name="' + card.getAttribute('name') + '"]')) if (other !== card) other.open = false;
+    });
     // Charts inside collapsed phases are drawn when opened.
     // (a lazy drops tab's card brings its body as it opens: loadBody)
     for (const d of root.querySelectorAll('details.phase')) d.addEventListener('toggle', () => { if (d.open) { loadBody(d); scheduleRender(); } });

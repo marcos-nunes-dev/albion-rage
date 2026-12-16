@@ -1361,9 +1361,9 @@ main.page {
 }
 .opening-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
   margin: 8px 0 0;
-  max-width: 560px;
 }
 .opening-stats > div {
   padding: 4px 20px;
@@ -1374,6 +1374,10 @@ main.page {
   border-left: 0;
 }
 .opening-stats dt {
+  /* the label and its "i" on one line: wrapped, it pushed its number below the others' */
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--text-3);
 }

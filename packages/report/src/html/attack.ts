@@ -186,19 +186,35 @@ function attackTables(c: Ctx, a: AttackReport, players: Map<string, PlayerReport
   if (!sequence.length && !absent.length) return ''
   const ref = Math.min(...sequence.map((e) => e.effectMs ?? e.castMs))
   const row = new Map(a.players.map((r) => [r.name, r]))
-  const seqRows = sequence
-    .map((e, i) => {
-      const r = row.get(e.name)
-      const boost = r?.boosts.length
-        ? ` <span class="boost" title="${L('Acelerou a recarga desde o drop anterior: {x}', { x: esc(boostText(c, r.boosts)) })}">↻</span>`
-        : ''
-      const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
-      return `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono" data-ms="${e.effectMs ?? e.castMs}">${signed((e.effectMs ?? e.castMs) - ref)}</td>
+  // one table, in time order (Marcos, 2026-12-16: the setup was a second table): the drop's skills numbered as on the
+  // chart, and the setup (CC or purge with another skill, from 3 s before to 2 s after) marked as such, its effect by
+  // the skill
+  const seqRows = sequence.map((e, i) => {
+    const r = row.get(e.name)
+    const boost = r?.boosts.length
+      ? ` <span class="boost" title="${L('Acelerou a recarga desde o drop anterior: {x}', { x: esc(boostText(c, r.boosts)) })}">↻</span>`
+      : ''
+    const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
+    const at = e.effectMs ?? e.castMs
+    return {
+      at,
+      html: `<tr${rowAttrs(e.name)}${e.role ? '' : ' class="outside"'}><td class="num dim">${i + 1}</td><td class="num mono" data-ms="${at}">${signed(at - ref)}</td>
         <td>${whoCell(c, e.name, null, players, 18)}${boost}</td><td>${skillCell(c, e.name, e.spell, players, 18)}</td>
         <td class="dim">${e.roleLabel ? esc(e.roleLabel) : e.job ? esc(e.job) : L('sem função de drop')}</td>
         <td class="num"${victims}>${e.effectMs == null && !e.enemies ? `<span class="dim">${L('errou')}</span>` : e.enemies || '—'}</td><td class="num">${dmg(c, e.damage)}</td>
-        <td class="num">${distFrom(e.at ?? e.aim ?? null, a.reference)}</td></tr>`
-    })
+        <td class="num">${distFrom(e.at ?? e.aim ?? null, a.reference)}</td></tr>`,
+    }
+  })
+  const setupSeq = setup.map((x) => ({
+    at: x.castMs,
+    html: `<tr${rowAttrs(x.name)} class="setup-row"><td class="num"><span class="setup-tag" data-tip="${esc(L('Setup: CC ou purge nos inimigos de 3 s antes do drop até 2 s depois dele, com uma skill que não é a de drop.'))}">${L('setup')}</span></td><td class="num mono" data-ms="${x.castMs}">${signed(x.castMs - ref)}</td>
+        <td>${whoCell(c, x.name, null, players, 18)}</td><td><span class="setup-skill">${skillCell(c, x.name, x.spell, players, 18)}<span class="setup-effect">${esc(effectLabel(c, x.effect))}</span></span></td>
+        <td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('sem função de drop')}</td>
+        <td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="num dim">—</td><td class="num dim">—</td></tr>`,
+  }))
+  const tableRows = [...seqRows, ...setupSeq]
+    .sort((x, y) => x.at - y.at)
+    .map((x) => x.html)
     .join('')
   const absentRows = absent
     .map((r) => ({ r, v: dropVerdict(c, r) }))
@@ -217,27 +233,11 @@ function attackTables(c: Ctx, a: AttackReport, players: Map<string, PlayerReport
         }</td></tr>`
     })
     .join('')
-  const setupRows = setup
-    .map(
-      (
-        x,
-      ) => `<tr${rowAttrs(x.name)}><td class="num mono" data-ms="${x.castMs}">${signed(x.castMs - ref)}</td><td>${whoCell(c, x.name, null, players, 18)}</td><td>${skillCell(c, x.name, x.spell, players, 18)}</td>
-        <td>${esc(effectLabel(c, x.effect))}</td><td class="num" title="${esc(x.enemies.join(', '))}">${x.enemies.length}</td><td class="dim">${x.role ? esc(x.role) : x.job ? esc(x.job) : L('sem função de drop')}</td></tr>`,
-    )
-    .join('')
   return `<div class="attack-tables">
-    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')}${tip(L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos'))}</figcaption>
+    <figure class="panel-inset"><figcaption>${L('Ordem em que as skills caíram')}${tip(L('momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos · "setup": CC ou purge com outra skill, de 3 s antes do drop até 2 s depois (o stun, o silêncio, o puxão, os buffs tirados), com o efeito ao lado da skill'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th class="num">#</th><th class="num">${L('Momento')}</th><th>${L('Jogador')}</th><th>Skill</th><th>${L('Função')}</th><th class="num">${L('Inimigos')}</th><th class="num">${L('Dano')}</th><th class="num">${L('Dist.')}</th></tr></thead>
-        <tbody>${seqRows}</tbody></table>${filterEmpty(c)}</div></figure>
-    ${
-      setupRows
-        ? `<figure class="panel-inset"><figcaption>${L('Setup do drop')}${tip(L('CC e purge nos inimigos de 3 s antes do drop até 2 s depois dele, com skills que não são a de drop (o stun, o silêncio, o puxão, os buffs tirados) · inimigos: passe o mouse para ver quem'))}</figcaption>
-      <div class="table-scroll"><table class="grid-table compact sequence">
-        <thead><tr><th class="num">${L('Momento')}</th><th>${L('Jogador')}</th><th>Skill</th><th>${L('Efeito')}</th><th class="num">${L('Inimigos')}</th><th>${L('Função')}</th></tr></thead>
-        <tbody>${setupRows}</tbody></table>${filterEmpty(c)}</div></figure>`
-        : ''
-    }
+        <tbody>${tableRows}</tbody></table>${filterEmpty(c)}</div></figure>
     ${
       absentRows
         ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')}${tip(L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta'))}</figcaption>

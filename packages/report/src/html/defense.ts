@@ -100,14 +100,18 @@ function reactionRow(c: Ctx, r: ReactionRow): string {
   return `<li class="rc-row"${rowAttrs(r.name)}><div class="rc-line"><span class="rc-who"><b>${esc(r.name)}</b>${r.spell ? `<span class="rc-spell">${esc(spellName(r.spell))}</span>` : ''}</span><span class="rc-time mono">${r.offsetMs == null ? '—' : signed(r.offsetMs)}</span><span class="badge tone-${r.tone}">${r.label}</span></div>${r.why ? `<div class="rc-why">${r.why}</div>` : ''}</li>`
 }
 
-/** A card per defensive role: how many of those expected reacted in time, then each of them. */
-function reactionCard(c: Ctx, title: string, color: string | null, score: string, tone: string, rows: string): string {
-  return `<section class="rc-card"><header class="rc-head">${color ? `<span class="swatch" style="--c:${esc(safeColor(color))}"></span>` : ''}<span class="rc-title">${esc(title)}</span><span class="rc-score tone-${tone}">${score}</span></header><ul class="rc-list">${rows}</ul></section>`
+/**
+ * A card per defensive role: how many of those expected reacted in time, then each of them. Closed by default, one
+ * open at a time in a phase (`group`: the details' shared name; Marcos, 2026-12-16: open, the cards were too verbose).
+ */
+function reactionCard(c: Ctx, title: string, color: string | null, score: string, tone: string, rows: string, group: string): string {
+  return `<details class="rc-card" name="${esc(group)}"><summary class="rc-head"><svg class="rc-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>${color ? `<span class="swatch" style="--c:${esc(safeColor(color))}"></span>` : ''}<span class="rc-title">${esc(title)}</span><span class="rc-score tone-${tone}">${score}</span></summary><ul class="rc-list">${rows}</ul></details>`
 }
 
 /** Our reaction to the engage, role by role (the defensive roles, then who stopped the engage). */
-function reactions(c: Ctx, d: DefenseReport): string {
+function reactions(c: Ctx, d: DefenseReport, id: string): string {
   const { L } = c
+  const group = `rc-${id}`
   // the roles in the comp's order; a role missing from it still gets its card
   const order = [...d.groups.map((g) => g.role), ...d.players.map((p) => p.role)]
   const roles = [...new Set(order)].filter((role) => d.players.some((p) => p.role === role))
@@ -134,7 +138,7 @@ function reactions(c: Ctx, d: DefenseReport): string {
         })
       })
       .join('')
-    return reactionCard(c, label, mine[0]?.color ?? null, score, tone, rows)
+    return reactionCard(c, label, mine[0]?.color ?? null, score, tone, rows, group)
   })
   // the front line against the engage: who put CC on the enemies opening it, and who could have (a CC
   // skill ready, an engager within reach)
@@ -173,17 +177,18 @@ function reactions(c: Ctx, d: DefenseReport): string {
             }),
           ),
         ].join(''),
+        group,
       ),
     )
   if (!cards.length) return `<p class="dim">${L('Nenhum jogador com função defensiva estava na luta.')}</p>`
-  return `<figure class="panel-inset"><figcaption>${L('Reagiram (função defensiva)')}${tip(L('Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.'))}</figcaption>
+  return `<figure class="panel-inset"><figcaption>${L('Reagiram (função defensiva)')}${tip(L('Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage. Clique numa função para ver cada jogador.'))}</figcaption>
   <div class="rc-grid">${cards.join('')}${filterEmpty(c)}</div></figure>`
 }
 
 export function renderDefense(c: Ctx, d: DefenseReport, id: string, players: Map<string, PlayerReport>): string {
   const { L } = c
   const summary = defenseSummary(c, d)
-  const table = reactions(c, d)
+  const table = reactions(c, d, id)
   const attack = enemyAttackSection(c, d, id, players)
   // the timeline first (both sides, numbered like the order table and the map), then their attack, then ours
   return `<div class="def">${summary}
@@ -309,41 +314,28 @@ function survivalTable(c: Ctx, d: DefenseReport): string {
       )
       .join('')}</td>`
   }
-  // reports from before the help data have no column
-  const helped = rows.some((s) => s.helpedBy !== undefined)
-  const helpCell = (s: SurvivalRow) => {
-    const list = s.helpedBy ?? []
-    if (!list.length) return s.died ? `<span class="t-bad">${L('ninguém')}</span>` : '<span class="dim">—</span>'
-    return `<span class="help-list">${list
-      .slice(0, 3)
-      .map(
-        (h) =>
-          // the skills first and big; who and how much healed, small beside them
-          `<span class="helper">${
-            h.spells.length
-              ? `<span class="help-skills">${h.spells.map((x) => `<span title="${esc(spellName(x))} · ${esc(h.name)}">${iconImg('spell', x, 22)}</span>`).join('')}</span>`
-              : ''
-          }<span class="helper-text"><span>${esc(h.name)}</span>${h.healing ? `<small title="${L('cura efetiva')}">${num(h.healing)}</small>` : ''}</span></span>`,
-      )
-      .join('')}${list.length > 3 ? `<span class="dim">+${list.length - 3}</span>` : ''}</span>`
-  }
+  // who helped is the "Quem ajudou a defender" table below (Marcos, 2026-12-16: a column of up to 13 helpers per row was
+  // noise); what it alone said stays: a death with no help seen in its last 6 s (reports from before the help data: none)
+  const alone = (s: SurvivalRow) => s.died && s.helpedBy !== undefined && !s.helpedBy.length
   const outcome = (s: SurvivalRow) =>
     s.died
-      ? `<span class="badge tone-bad">${L('Morreu')}</span>`
+      ? `<span class="badge tone-bad">${L('Morreu')}</span>${
+          alone(s)
+            ? ` <span class="dim small has-tip" data-tip="${esc(L('Nenhuma cura nem skill de aliado nele nos 6 s antes da morte, entre o que os gravadores viram (um curador fora da visão não aparece).'))}">${L('sem ajuda vista')}</span>`
+            : ''
+        }`
       : s.knockedDown
         ? `<span class="badge tone-warn">${L('Derrubado')}</span>`
         : `<span class="badge tone-good">${L('Sobreviveu')}</span>`
   return `<figure class="panel-inset survival"><figcaption>${L('Sobrevivência no engage')} <span class="hint">${count(c, rows.filter((s) => s.hit).length, 'atingido', 'atingidos')} · ${L('{n} poção', { n: count(c, used, 'tomou', 'tomaram') })}</span>${tip(
-    L('momento relativo ao engage') + (helped ? L(' · ajuda recebida: cura e skills de aliados (nos mortos, nos 6 s antes da morte)') : ''),
+    L('momento relativo ao engage'),
   )}</figcaption>
   <div class="table-scroll"><table class="grid-table compact">
-    <thead><tr><th>${L('Jogador')}</th><th class="num">${L('Dano recebido')}</th>${SURVIVAL_COLUMNS.map((c) => `<th>${L(c.label)}</th>`).join('')}<th>${L('Resultado')}</th>${
-      helped ? `<th>${L('Ajuda recebida')}</th>` : ''
-    }</tr></thead>
+    <thead><tr><th>${L('Jogador')}</th><th class="num">${L('Dano recebido')}</th>${SURVIVAL_COLUMNS.map((c) => `<th>${L(c.label)}</th>`).join('')}<th>${L('Resultado')}</th></tr></thead>
     <tbody>${rows
       .map(
         (s) => `<tr${rowAttrs(s.name)}><td><b>${esc(s.name)}</b></td><td class="num">${s.damageTaken ? num(s.damageTaken) : '—'}</td>
-        ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td>${helped ? `<td>${helpCell(s)}</td>` : ''}</tr>`,
+        ${SURVIVAL_COLUMNS.map((c) => cell(s, c.kind)).join('')}<td>${outcome(s)}</td></tr>`,
       )
       .join('')}</tbody>
   </table>${filterEmpty(c)}</div></figure>`

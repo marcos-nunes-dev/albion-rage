@@ -389,6 +389,11 @@ export const CLIENT: Record<string, string> = {
   'Inimigos que ele silenciou na luta: cada um conta uma vez por uso, só quando o silêncio pegou.':
     'Enemies they silenced in the fight: each counts once per use, only when the silence landed.',
   'Demoníaca devolveu': 'Demon Armor sent back',
+  Refletido: 'Reflected',
+  'Inimigos que ele silenciou: cada um conta uma vez por uso, só quando o silêncio pegou.':
+    'Enemies they silenced: each counts once per use, only when the silence landed.',
+  'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon canalizando junto, dividido igual.':
+    'Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon channeling together, split evenly.',
   '{p} com outro Demon junto': '{p} with another Demon on',
   'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon canalizando junto, o dano foi dividido igual; as auras não somam, só renovam: a parte "com outro Demon junto" podia ter ficado para outra hora.':
     'Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon channeling together, it was split evenly; auras don\'t add, they only renew: the part "with another Demon on" could have been kept for later.',

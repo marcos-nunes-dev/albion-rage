@@ -285,6 +285,14 @@ export const REPORT: Record<string, string> = {
   Congelou: 'Froze',
   'Cast cortado': 'Cast cut',
   'Sob CC': 'Under CC',
+  setup: 'setup',
+  'Setup: CC ou purge nos inimigos de 3 s antes do drop até 2 s depois dele, com uma skill que não é a de drop.':
+    'Setup: CC or purge on the enemies from 3 s before the drop to 2 s after it, with a skill that is not the drop one.',
+  'sem ajuda vista': 'no help seen',
+  'Nenhuma cura nem skill de aliado nele nos 6 s antes da morte, entre o que os gravadores viram (um curador fora da visão não aparece).':
+    'No heal nor ally skill on them in the 6 s before the death, of what the recorders saw (a healer out of view does not show).',
+  'Buscar nome nos eventos': 'Search a name in the events',
+  'Nenhum evento com esse nome.': 'No event with that name.',
   'Silêncio e reflexo': 'Silence and reflect',
   '{p} com outro Demon junto': '{p} with another Demon on',
   '{n} silenciado': '{n} silenced',
@@ -408,8 +416,8 @@ export const REPORT: Record<string, string> = {
   'Os drops e as reações às defesas julgam só quem joga nas nossas calls: {guilds} e o grupo de quem gravou ({n} jogadores). As outras guildas do nosso lado têm outro caller: aparecem no dano, nas mortes e em quem sobreviveu, não nas notas.':
     "Drops and reactions to enemy engages judge only who plays on our calls: {guilds} and the recorders' party ({n} players). The other guilds on our side have another caller: they count in damage, deaths and survival, not in the grades.",
   'Outros aliados': 'Other allies',
-  'Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage.':
-    'For each defensive role (who opens the protection, who cleanses…), how many of its players used the defense skill in time in this engage.',
+  'Para cada função defensiva (quem abre a proteção, quem limpa…), quantos dos jogadores dela usaram a skill de defesa a tempo neste engage. Clique numa função para ver cada jogador.':
+    'For each defensive role (who opens the protection, who cleanses…), how many of its players used the defense skill in time in this engage. Click a role to see each player.',
   'Perguntar à IA': 'Ask an AI',
   'Podia estopar': 'Could have stopped it',
   'Ponto forte': 'Strength',
@@ -555,8 +563,8 @@ export const REPORT: Record<string, string> = {
     'the game\'s map, in its real position, in the minimap\'s colors: light ground in the biome\'s color (lighter = higher), dark rocks and cliffs, <span style="color:#5b9be0">water</span>, <span style="color:#e3aa8c">road</span>, buildings in grey; the dark around is outside the zone · scroll out to see where on the map the fight was',
   'mapa {c}': 'map {c}',
   misto: 'mixed',
-  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos':
-    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies with no drop role (healers, supports) faded",
+  'momento a partir da primeira skill do drop (ou da clicada no gráfico) · inimigos: passe o mouse para ver quem · dist. = do meio da área da skill ao centro do drop · aliados sem função de drop (cura, suporte) esmaecidos · "setup": CC ou purge com outra skill, de 3 s antes do drop até 2 s depois (o stun, o silêncio, o puxão, os buffs tirados), com o efeito ao lado da skill':
+    "time from the drop's first skill (or the one clicked on the chart) · enemies: hover to see who · dist. = from the middle of the skill's area to the drop's center · allies with no drop role (healers, supports) faded · \"setup\": CC or purge with another skill, from 3 s before the drop to 2 s after (the stun, the silence, the pull, the buffs taken off), with its effect by the skill",
   'momento relativo ao engage': 'time relative to the engage',
   morreu: 'died',
   'morte nossa': 'our death',
