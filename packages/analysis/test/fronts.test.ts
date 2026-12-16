@@ -1,11 +1,11 @@
 // Marcos, 2026-12-16: two guilds of an alliance dropping on their own calls a second apart read as one drop (its 0 the
 // other guild's first skill, its order mixed). Each guild that drops on its own is a front: its drop is its own.
 import { describe, expect, it } from 'vitest'
-import { type Burst, frontsOf, type MajorAction, type Player, splitFronts } from '../src'
+import { type Burst, frontsOf, judgeDrops, type MajorAction, type Mark, type PhaseEvaluation, type Player, splitFronts } from '../src'
 
 const player = (name: string, guild: string) => ({ name, guild, friendly: true }) as Player
-const cast = (p: Player, castT: number) =>
-  ({ player: p, side: 'ours', castT, effectT: castT + 300, follows: false }) as unknown as MajorAction
+const cast = (p: Player, castT: number, targets: number[] = []) =>
+  ({ player: p, side: 'ours', castT, effectT: castT + 300, follows: false, targets: new Set(targets) }) as unknown as MajorAction
 const a = ['A1', 'A2', 'A3', 'A4'].map((n) => player(n, 'GuildA'))
 const b = ['B1', 'B2', 'B3'].map((n) => player(n, 'GuildB'))
 const small = player('C1', 'GuildC')
@@ -41,5 +41,39 @@ describe('our fronts in an alliance fight', () => {
     expect(parts).toHaveLength(1)
     expect(parts[0]?.front).toBe('GuildA')
     expect(parts[0]?.actions.map((x) => x.player.name)).not.toContain('B1')
+  })
+
+  // Marcos, 2026-12-16: a solo bomb or a duo's massive damage is no drop of three, but it is theirs, never lost
+  describe("another front's few who did damage of their own", () => {
+    const fronts = () => frontsOf([...a.map((p, i) => cast(p, 1000 + i * 100)), ...b.map((p, i) => cast(p, 9000 + i * 100))], 4000)
+    const drop = (bomb: MajorAction) => burst([...a.map((p, i) => cast(p, 1000 + i * 100, [1])), bomb])
+
+    it('a solo bomb on 3+ enemies: a phase of its own, theirs, "few"', () => {
+      const parts = splitFronts([drop(cast(b[0] as Player, 1150, [7, 8, 9]))], fronts())
+      expect(parts.map((x) => [x.front, x.few ?? false])).toEqual([
+        ['GuildA', false],
+        ['GuildB', true],
+      ])
+    })
+
+    it('a bomb that killed: its own phase too', () => {
+      const kill = { t: 2000, type: 'death', by: { kind: 'player', player: b[0] } } as unknown as Mark
+      const parts = splitFronts([drop(cast(b[0] as Player, 1150, [7]))], fronts(), [kill])
+      expect(parts.find((x) => x.front === 'GuildB')?.few).toBe(true)
+    })
+
+    it('a few that hit one enemy and killed no one: left out', () => {
+      expect(splitFronts([drop(cast(b[0] as Player, 1150, [7]))], fronts())).toHaveLength(1)
+    })
+
+    it('a "few" phase judges no one, called or not', () => {
+      const ev = {
+        phase: { ours: { few: true, actions: [] }, call: { kind: 'attack', source: 'key' } },
+        attack: { results: [{}], good: 1, graded: 1, excused: 0 },
+      } as unknown as PhaseEvaluation
+      judgeDrops([ev], new Map(), null, false, 'cc')
+      expect(ev.attack?.burst).toBe(true)
+      expect(ev.attack?.results).toEqual([])
+    })
   })
 })

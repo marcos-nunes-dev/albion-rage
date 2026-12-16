@@ -203,10 +203,16 @@ export function judgeDrops(
     if (!a || !ev.phase.ours) continue
     const users = synced.get(ev)
     if (users) a.synced = [...users].sort()
-    if (a.otherGroup || callConfirmsDrop(ev.phase.call)) continue
     const strip = (flag: 'burst' | 'otherGroup') => {
       ev.attack = { ...a, results: [], ...tally([]), [flag]: true }
     }
+    // a few of a front's own damage in another's drop (a solo bomb, phases.ts splitFronts): shown, no one judged, call
+    // or not (the rest of their guild missed no call)
+    if (ev.phase.ours.few && !a.otherGroup) {
+      strip('burst')
+      continue
+    }
+    if (a.otherGroup || callConfirmsDrop(ev.phase.call)) continue
     if (weak || !users) {
       strip('burst')
       continue

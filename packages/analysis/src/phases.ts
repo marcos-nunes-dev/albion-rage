@@ -62,6 +62,11 @@ export interface Burst {
   front?: string
   /** …and that front's players (frontsOf): the drop's setup is theirs only. */
   members?: Set<string>
+  /**
+   * A few of a front (under FRONT_MIN_PLAYERS) who did damage of their own in another front's drop (a solo bomb, a
+   * duo's burst): shown as theirs, no one judged in it (judgeDrops: a bomb is no call the rest of the guild missed).
+   */
+  few?: true
 }
 
 export interface Phase {
@@ -131,6 +136,7 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
         evidence,
       ),
       fronts,
+      kills,
     )
     const theirs = bursts(
       inside.filter((a) => a.side === 'theirs'),
@@ -528,6 +534,18 @@ export function assignWaves(phases: Phase[], gapMs: number): void {
   }
 }
 
+/** A few players' skills that did damage of their own: FEW_MIN_ENEMIES+ enemies hit, or an enemy they downed or killed. */
+function didDamage(list: MajorAction[], kills: Mark[]): boolean {
+  const landed = list.filter((a) => a.effectT != null && !a.follows)
+  if (!landed.length) return false
+  const enemies = new Set(landed.flatMap((a) => [...a.targets]))
+  if (enemies.size >= FEW_MIN_ENEMIES) return true
+  const names = new Set(landed.map((a) => a.player.name))
+  const from = Math.min(...landed.map((a) => a.castT)) - 1000
+  const to = Math.max(...landed.map((a) => a.effectT as number)) + FALL_AFTER_MS
+  return kills.some((m) => m.t >= from && m.t <= to && m.by?.kind === 'player' && names.has(m.by.player.name))
+}
+
 /** A front: a guild of ours with this many players casting drop skills… */
 const FRONT_MIN_PLAYERS = 3
 /** …and this share of ours who did (a small guild playing on a bigger one's call is no front of its own). */
@@ -578,12 +596,16 @@ export function frontsOf(ours: MajorAction[], windowMs: number): Map<string, str
   return out
 }
 
+/** A few of a front (under FRONT_MIN_PLAYERS) did damage of their own when their skills hit this many enemies… */
+const FEW_MIN_ENEMIES = 3
+
 /**
  * Each of our bursts split by front (frontsOf): one drop per front in it, timed from its own first skill. A part with
- * fewer than FRONT_MIN_PLAYERS players is no drop of its own, and no part of another front's either (2026-12-16: two of
- * The Rugrats shown in a drop of S L I C E D): left out.
+ * fewer than FRONT_MIN_PLAYERS players is no part of another front's drop (2026-12-16: two of The Rugrats shown in a
+ * drop of S L I C E D). When it did damage of its own (a solo bomb, a duo's burst: FEW_MIN_ENEMIES+ enemies hit, or an
+ * enemy it downed or killed) it is a phase of its own, `few` (no one judged); else it is left out.
  */
-export function splitFronts(found: Burst[], fronts: Map<string, string> | null): Burst[] {
+export function splitFronts(found: Burst[], fronts: Map<string, string> | null, kills: Mark[] = []): Burst[] {
   if (!fronts) return found
   const members = new Map<string, Set<string>>()
   for (const [name, front] of fronts) members.set(front, (members.get(front) ?? new Set<string>()).add(name))
@@ -598,10 +620,16 @@ export function splitFronts(found: Burst[], fronts: Map<string, string> | null):
     const ranked = [...parts].sort((x, y) => size(y[1]) - size(x[1]))
     const [mainKey, mainList] = ranked[0] as [string, MajorAction[]]
     const kept: [string, MajorAction[]][] = [[mainKey, [...mainList]]]
+    const few = new Set<string>()
     for (const [key, list] of ranked.slice(1)) {
       if (key && size(list) >= FRONT_MIN_PLAYERS) kept.push([key, list])
-      // a player of no front (none mapped) stays with the main drop; another front's few are left out
+      // a player of no front (none mapped) stays with the main drop
       else if (!key) (kept[0] as [string, MajorAction[]])[1].push(...list)
+      // another front's few: their own phase when they did damage of their own, else out
+      else if (didDamage(list, kills)) {
+        kept.push([key, list])
+        few.add(key)
+      }
     }
     for (const [key, list] of kept) {
       const shaping = list.filter((a) => !a.follows)
@@ -613,6 +641,7 @@ export function splitFronts(found: Burst[], fronts: Map<string, string> | null):
         end: Math.max(...shaping.map((a) => a.effectT ?? a.castT)),
         actions: list,
         ...(key ? { front: key, members: members.get(key) } : {}),
+        ...(few.has(key) ? { few: true as const } : {}),
       })
     }
   }
