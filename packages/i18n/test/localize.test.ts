@@ -101,3 +101,18 @@ describe('a stored report', () => {
     expect(report.issues[0]).toBe('usou a skill mas não acertou nenhum inimigo')
   })
 })
+
+// review 2026-12-16: the "Sob CC" texts (evaluate/common.ts heldBy) read in Portuguese on the English page
+describe('held by the enemy CC, in English', () => {
+  it('held, refused, and held for part of the window', () => {
+    expect(localizeText('en', 'estava silenciado por Orbe Arcano de Player1 no drop')).toBe(
+      "was silenced by Player1's Arcane Orb in the drop",
+    )
+    expect(localizeText('en', 'apertou Buraco Negro silenciado por Orbe Arcano de Player1: o jogo recusou')).toBe(
+      "pressed Black Hole while silenced by Player1's Arcane Orb: the game refused it",
+    )
+    expect(localizeText('en', 'atordoado por Congelar Tempo de Player2 de -1.6s a +0.9s do engage')).toBe(
+      "stunned by Player2's Time Freeze from -1.6s to +0.9s of the engage",
+    )
+  })
+})

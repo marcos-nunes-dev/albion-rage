@@ -176,6 +176,15 @@ Inside a judged drop:
   the Demon Armor's reflect (`HealthUpdate` origin 6, `REFLECTAREA*`) is credited to the Demons of that side whose
   channel pulsed in the last 6.5 s, split evenly when several (`-2` = none seen). The overview, the role duel and
   each drop/defense show both sides and who.
+- **Fronts** (`phases.ts frontsOf/splitFronts`): in an alliance, each guild of ours with 3+ players dropping on its
+  own caller has its own drops, each timed from its own first skill; guilds opening within 0.7 s dropped on one call
+  and stay one drop. A front's drop judges only that front; another guild's drop shows with nobody judged. A few of
+  another front (under 3) with damage of their own (3+ enemies hit, or a kill) is a phase of its own, nobody judged.
+  Their side is never split.
+- **Held by the enemy's CC** (`control.ts`, `evaluate/common.ts heldBy`): a stun, silence or polymorph (the players'
+  duration, a cleanse ends it) covering the window (under 1.5 s free; the window is at least the 3 s to get in) is
+  "Sob CC", not graded; a recorder's key refused while held is "Cast cortado"; held for part of it, the CC is said
+  with the verdict. The player page's "Sob CC" and "Morreu sob CC" read the same CC.
 - **Link**: `?modo=contagem|brawl|misto` picks the mode and `cfg0=...` (per fight on the page) carries the
   setup. The "Copy link with this setup" button builds both.
 

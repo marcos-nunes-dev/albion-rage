@@ -178,6 +178,7 @@ h1{margin:0;font-size:clamp(28px,4.2vw,46px);line-height:1.05;font-weight:700;le
 .versus-table tbody th[title]{text-decoration:underline dotted var(--text-3);text-underline-offset:3px;cursor:help}
 .versus-table .num{width:11%;font:600 16px var(--font-display);color:var(--text-2)}
 .versus-table .v-ours,.versus-table thead th:nth-child(2){text-align:right}.versus-table .v-theirs,.versus-table thead th:nth-child(4){text-align:left}
+@media (max-width:420px){.versus-table tbody th{white-space:normal}}
 .versus-table .v-ours{color:var(--series-1)}.versus-table .v-theirs{color:var(--series-2)}
 .versus-table tr.win-ours .v-ours,.versus-table tr.win-theirs .v-theirs{font-weight:800;font-size:18px}
 .versus-table tr.win-ours .v-ours::before{content:'▲ ';font-size:10px;vertical-align:2px}.versus-table tr.win-theirs .v-theirs::after{content:' ▲';font-size:10px;vertical-align:2px}

@@ -647,7 +647,7 @@ const FEW_MIN_ENEMIES = 3
  * Each of our bursts split by front (frontsOf): one drop per front in it, timed from its own first skill. Fronts
  * opening within FRONT_APART_MS of the main one dropped on the same call: they stay one drop with it (no front then
  * when it mixes fronts). A part with fewer than FRONT_MIN_PLAYERS players is no part of another front's drop
- * (2026-12-16: two of The Rugrats shown in a drop of S L I C E D). When it did damage of its own (a solo bomb, a duo's
+ * (2026-12-16: two of another guild shown in a drop of ours). When it did damage of its own (a solo bomb, a duo's
  * burst: FEW_MIN_ENEMIES+ enemies hit, or an enemy it downed or killed) it is a phase of its own, `few` (no one
  * judged); else it is left out.
  */

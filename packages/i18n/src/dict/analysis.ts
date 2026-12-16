@@ -153,12 +153,33 @@ const dropMisses = (list: string): string =>
     })
     .join(', ')
 
+/** The enemy's CC that held a player (evaluate/common.ts heldBy). */
+const HELD: Record<string, string> = {
+  atordoado: 'stunned',
+  silenciado: 'silenced',
+  'transformado em bicho': 'polymorphed',
+  'sob CC': 'under CC',
+}
+
 const ROLE_GROUP: Record<string, string> = { curadores: 'healers', DPS: 'DPS', tanques: 'tanks', suportes: 'supports' }
 const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'CC' }
 /** A player seen in part of the fight: only what was judged in sight is a mistake (breakdown/notes.ts). */
 const ONLY_IN_SIGHT = '; only drops and deaths with a defensive ready count as mistakes'
 
 export const ANALYSIS_PATTERNS: Rule[] = [
+  // held by the enemy's CC (evaluate/common.ts heldBy)
+  [
+    /^estava (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) no (drop|engage)$/,
+    (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} in the ${m[4]}`,
+  ],
+  [
+    /^apertou (.+) (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+): o jogo recusou$/,
+    (m, tr) => `pressed ${tr(m[1] as string)} while ${HELD[m[2] as string]} by ${m[4]}'s ${tr(m[3] as string)}: the game refused it`,
+  ],
+  [
+    /^(atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$/,
+    (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} from ${m[4]} to ${m[5]} of the ${m[6]}`,
+  ],
   // --- verdicts with no data, and the nudge to record (breakdown.ts notesOf)
   [
     /^(?:Sem dado em (\d+) julgamentos? dele: não deu para ver onde ele estava \(ou se o golpe acertou\), então não conta como erro\. )?Mais gente gravando completa o quadro: o jogo só manda a posição de quem grava, e cada gravador vê ~(\d+) m ao redor\.$/,

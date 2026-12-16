@@ -59,15 +59,15 @@ export const TOUR_JS = String.raw`
         + L('As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.'))
       : tab('phases', L('Drops e defesas'),
         L('Cada vez que um lado caiu em cima do outro vira um cartão. <b>Ataque</b>: nosso drop. <b>Defesa</b>: o drop deles em nós. <b>Contra-drop</b>: nosso drop respondendo ao deles. <b>Troca</b>: os dois ao mesmo tempo.') + '<br><br>'
-        + L('Clique num cartão para abrir. No nosso drop: quem usou a skill <b>na hora</b>, <b>atrasado</b>, <b>adiantado</b> ou <b>fora do ponto</b> (os três contam contra o acerto), quem não usou ou errou, e quem não conta e por quê ({why}). E quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu.', { why: excusedLabels() }) + '<br><br>'
+        + L('Clique num cartão para abrir. No nosso drop: quem usou a skill <b>na hora</b>, <b>atrasado</b>, <b>adiantado</b> ou <b>fora do ponto</b> (os três contam contra o acerto), quem não usou ou errou, e quem não conta e por quê ({why}). E quantos caíram logo depois. Quando um CC abriu sozinho antes do grosso, o cartão diz quem abriu e quanto antes: o tempo de cada um conta a partir do grosso. Na defesa: quem foi pego, quem se defendeu e quem morreu. Em cada fase, <b>Silêncio e reflexo</b>: quem silenciou quem e quanto a Demoníaca devolveu. Numa aliança, cada guilda com o próprio caller tem os drops dela (<b>Drops de</b>).', { why: excusedLabels() }) + '<br><br>'
         + L('As cores: <span class="t-good">verde-água</span> é bom, <span class="t-warn">amarelo</span> é atenção, <span class="t-bad">vermelho</span> é erro ou morte e cinza não conta contra ninguém.')),
       tab('players', L('Jogadores'),
-        L('Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, abates, mortes, poções. Clique no título de uma coluna para ordenar.') + '<br><br>'
+        L('Cada aliado e cada inimigo numa tabela: dano, cura, dano recebido, CC, silêncios, dano refletido, abates, mortes, poções. Clique no título de uma coluna para ordenar.') + '<br><br>'
         + L('O ícone ao lado do nome abre <b>a página do jogador</b>: os números dele, uma linha do tempo com cada skill que usou, o loot e o que dá para melhorar. A <b>bolsinha</b> ao lado do nome mostra quem pegou itens do chão (apagada: morreu depois). Cobertura em amarelo e sublinhada quer dizer que ele foi pouco visto: os números dele estão incompletos.')),
       tab('comps', 'Comps',
         L('A comp de cada lado, por guilda: as armas por função (clique numa função para ver só ela), quantos jogadores para cada curador e a build de cada um (equipamento, skills, poção, comida) com as trocas de equipamento no mapa. Filtre por jogador ou guilda no topo.')),
       tab('events', L('Eventos'),
-        L('Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes.')),
+        L('Toda morte nossa e todo inimigo que derrubamos, em ordem, com o que aconteceu nos 15 s antes: quem bateu, que CC pegou e quem tentou ajudar. Use os filtros para ver só as nossas mortes, ou busque um nome.')),
       mode === 'mixed' ? tab('config', L('Configuração'),
         L('Só aparece em luta mista. Diga quem jogou na contagem e quem jogou no brawl: cada um passa a ser analisado do jeito certo.')) : null,
       { el: () => document.querySelector('.tour-help'), title: L('Pronto!'), before: () => openTab('overview'),
