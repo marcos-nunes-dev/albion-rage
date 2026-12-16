@@ -274,7 +274,7 @@ export const OVERVIEW_VERSUS_JS = String.raw`
   /**
    * The Brawl data's per-player side rows ([slice, side, ally or foe, ...]) summed per player and side, in the range
    * and the comparison (focus: our guild, their group and while we fought it). The value is the row's last column;
-   * pick(r) keeps some rows; unnamed(who) names a negative index (the Demons together), else it is left out.
+   * pick(r) keeps some rows; unnamed(who) names a negative index (a Demon not seen), else it is left out.
    */
   function sideRows(battle, rows, range, pick, unnamed) {
     const B = battle.style.brawl;
@@ -307,13 +307,13 @@ export const OVERVIEW_VERSUS_JS = String.raw`
     if (!B || !B.cleansDone) return null;
     return { purge: sideRows(battle, B.cleansDone, range, (r) => r[3] === 0), cleanse: sideRows(battle, B.cleansDone, range, (r) => r[3] === 1) };
   }
-  const DEMONS_TOGETHER = L('Demons juntos'), DEMON_UNSEEN = L('Demon não visto');
-  const DEMONS = new Set([DEMONS_TOGETHER, DEMON_UNSEEN]);
+  const DEMON_UNSEEN = L('Demon não visto');
+  const DEMONS = new Set([DEMON_UNSEEN]);
   /** Enemies silenced and the Demon Armors' reflect per player and side (null each: a report from before they were kept). */
   function sideFeats(battle, range) {
     const B = battle.style && battle.style.brawl;
     if (!B) return { silenced: null, reflected: null };
-    const demons = (who) => (who === -1 ? DEMONS_TOGETHER : DEMON_UNSEEN);
+    const demons = (who) => (who === -2 ? DEMON_UNSEEN : null);
     return {
       silenced: B.silenced ? sideRows(battle, B.silenced, range) : null,
       reflected: B.reflected ? sideRows(battle, B.reflected, range, null, demons) : null,
@@ -324,7 +324,7 @@ export const OVERVIEW_VERSUS_JS = String.raw`
     const silence = what === 'silenced';
     return cardBtn(richCard(silence ? L('Silêncios') : L('Dano refletido'),
       silence ? L('Inimigos que cada jogador silenciou (Orbe Arcano, Urro de Batalha, Choque Mágico…): cada inimigo conta um por uso, só quando o silêncio pegou de fato.')
-        : L('Dano que a Armadura Demoníaca devolveu nos inimigos, creditado a quem usou a Demoníaca. "Demons juntos": dois ou mais canalizando ao mesmo tempo, sem como separar.'),
+        : L('Dano que a Armadura Demoníaca devolveu nos inimigos, creditado a quem usou a Demoníaca. Com dois ou mais canalizando ao mesmo tempo, o dano é dividido igual entre eles.'),
       cardList(battle, US, 'ours', done[what].ours, silence ? num : short, 8, DEMONS) + cardList(battle, THEM, 'theirs', done[what].theirs, silence ? num : short, 8, DEMONS)), L('Ver quem fez'));
   }
 

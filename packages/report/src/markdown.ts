@@ -497,7 +497,7 @@ function renderFight(
             .filter((p) => p.friendly === friendly && p[key] > 0)
             .sort((x, y) => y[key] - x[key])
             .slice(0, 3)
-            .map((p) => `${p.name} ${key === 'reflected' ? k(p[key]) : p[key]}`)
+            .map((p) => `${inline(p.name)} ${key === 'reflected' ? k(p[key]) : p[key]}`)
             .join(', ') || '—'
         return L(
           '- Silêncios (inimigos silenciados): nós {a} ({ta}), eles {b} ({tb}) · dano refletido pela Demoníaca: nós {c} ({tc}), eles {d} ({td})',

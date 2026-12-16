@@ -53,7 +53,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
       return {
         rows: [
           ...(brawl ? [load, control] : [control, load]),
-          { kind: 'side', key: 'reflected', label: L('Dano refletido do lado'), tip: L('Dano que as Armaduras Demoníacas do lado devolveram em quem bateu, no trecho, creditado a quem usou a Demoníaca.'), better: 'none', fmt: (v) => short(v) },
+          { kind: 'side', key: 'reflected', label: L('Dano refletido do lado'), tip: L('Dano que as Armaduras Demoníacas do lado devolveram em quem bateu, no trecho, creditado a quem usou a Demoníaca (dois ou mais juntos: dividido igual).'), better: 'none', fmt: (v) => short(v) },
           DEATHS(L('Mortes por tanque')),
         ],
       };
@@ -64,7 +64,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
         { kind: 'rate', key: 'pierceApplications', label: L('Debuffs por min'), tip: L('Reduções de resistência aplicadas no outro lado por minuto na luta (o trabalho das curses e dos debuffers).'), better: 'none', fmt: (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) },
         { kind: 'side', key: 'purges', label: L('Purges do lado'), tip: L('Inimigos que perderam um buff, escudo ou velocidade para o lado inteiro (suportes e quem mais purgou), no trecho: só os purges que tiraram algo.'), better: 'none', fmt: (v) => num(v) },
         { kind: 'side', key: 'cleanses', label: L('Limpezas do lado'), tip: L('Aliados que tiveram CC ou debuff tirado pelo lado inteiro (suportes, curadores e quem mais limpou), no trecho: só as limpezas que tiraram algo.'), better: 'none', fmt: (v) => num(v) },
-        { kind: 'side', key: 'silenced', label: L('Silêncios do lado'), tip: L('Inimigos silenciados pelo lado inteiro (Arcano, Maça Pesada, quem mais silenciou), no trecho: cada inimigo conta um por uso, só quando o silêncio pegou.'), better: 'none', fmt: (v) => num(v) },
+        { kind: 'side', key: 'silenced', label: L('Silêncios do lado'), tip: L('Inimigos silenciados pelo lado inteiro (Orbe Arcano, Urro de Batalha, Choque Mágico…), no trecho: cada inimigo conta um por uso, só quando o silêncio pegou.'), better: 'none', fmt: (v) => num(v) },
         DEATHS(L('Mortes por suporte')),
       ],
     };
@@ -213,7 +213,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
     if (!battle.series) return '';
     const ours = players.filter((p) => p.friendly), theirs = players.filter((p) => !p.friendly);
     const totA = duelTotals(battle, range, ours), totB = duelTotals(battle, range, theirs);
-    // purges and cleanses are known per side, not per player
+    // purges and cleanses: the side's (who on each side made them is the line's card)
     const fx = sides(battle, range);
     if (fx) { Object.assign(totA, fx.ours); Object.assign(totB, fx.theirs); }
     // silences and the Demon Armors' reflect, per side (the overview's: sideFeats); older reports: no line

@@ -11,7 +11,7 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
-import { featEvents } from './side-feats'
+import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
 import { weaponRole } from './weapon-roles'
 import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
@@ -115,7 +115,7 @@ export interface BrawlData {
   silenced?: number[][]
   /**
    * [slice, side, ally or foe, damage]: what a Demon Armor sent back to the other side's players (reflect.ts), credited
-   * to the Demon; who -1 = two or more Demons of that side together, -2 = no Demon's cast seen. Absent in older reports.
+   * to the Demon (several channeling together: an even share each); who -2 = no Demon's cast seen. Absent in older reports.
    */
   reflected?: number[][]
 }
@@ -544,6 +544,8 @@ export function fightStyles(
   evaluated: PhaseEvaluation[],
   reading: DropReading = readDrops(world, gd, evaluated),
   declared: DeclaredMark[] = [],
+  /** The fight's silences and Demon reflect (side-feats.ts): the phases' too, read once. */
+  feats: FeatEvent[] = featEvents(world, gd),
 ): StyleReport {
   const start = world.battle.start
   const slice = (t: number) => Math.floor((t - start) / SLICE_MS)
@@ -992,9 +994,9 @@ export function fightStyles(
   }
   // the silences that took and what the Demon Armors sent back, credited to the Demon (side-feats.ts)
   const reflectCells = new Map<string, number[]>()
-  for (const e of featEvents(world, gd)) {
+  for (const e of feats) {
     const side = e.friendly ? 0 : 1
-    const who = e.who === 'together' ? -1 : e.who === 'unseen' ? -2 : e.who.friendly ? allyOf(e.who.name) : foeOf(e.who.name)
+    const who = e.who === 'unseen' ? -2 : e.who.friendly ? allyOf(e.who.name) : foeOf(e.who.name)
     if (e.kind === 'silenced') {
       count(silencedCells, [slice(e.t), side, who])
       continue

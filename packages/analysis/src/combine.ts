@@ -770,7 +770,7 @@ class StyleMerge {
     else this.allDone = false
     if (d.silenced) map(d.silenced, (r, i) => [i, r[1] as number, who(r[1] as number, r[2] as number), r[3] as number], this.silenced)
     else this.allSilenced = false
-    // the Demon's index (-1 together, -2 not seen stay as they are)
+    // the Demon's index (-2, not seen, stays as it is)
     const demon = (side: number, i: number) => (i < 0 ? i : who(side, i))
     if (d.reflected) map(d.reflected, (r, i) => [i, r[1] as number, demon(r[1] as number, r[2] as number), r[3] as number], this.reflected)
     else this.allReflected = false

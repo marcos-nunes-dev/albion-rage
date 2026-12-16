@@ -2,7 +2,7 @@
 // when the silence showed on them) and what the Demon Armor sent back, credited to the Demon, not to who reflected it.
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type Cast, type FeatEvent, type Hit, type Player, phaseFeats, sideFeatsOf, type World } from '../src'
+import { type Cast, type FeatEvent, featEvents, type Hit, type Player, phaseFeats, sideFeatsOf, type World } from '../src'
 import { silenceLands } from '../src/control'
 import { demonReflects } from '../src/reflect'
 
@@ -59,9 +59,9 @@ describe('silences that took', () => {
 describe('Demon Armor reflect', () => {
   it('credited to the Demon channeling then, never to the tank who reflected it', () => {
     const of = demonReflects(world({ spellsByPlayer: new Map([['Player1', [cast(us, 1000, 3)]]]) }))
-    expect(of(reflect(tank, foe, 5000, 4))).toMatchObject({ damage: 100, reflector: tank, demon: us })
+    expect(of(reflect(tank, foe, 5000, 4))).toMatchObject({ damage: 100, reflector: tank, demon: [us] })
     // its own channel's reflect is its own
-    expect(of(reflect(us, foe, 5000, 5))).toMatchObject({ demon: us })
+    expect(of(reflect(us, foe, 5000, 5))).toMatchObject({ demon: [us] })
     // long after the channel: no Demon seen
     expect(of(reflect(tank, foe, 30_000, 4))?.demon).toBe('unseen')
     // not a reflect, or on an ally: nothing
@@ -69,7 +69,8 @@ describe('Demon Armor reflect', () => {
     expect(of(reflect(tank, us, 5000, 4))).toBeNull()
   })
 
-  it('two Demons of the side channeling together: "together", no owner made up', () => {
+  // Marcos, 2026-12-16: split evenly among the Demons channeling together
+  it('two Demons of the side channeling together: both, for an even share', () => {
     const of = demonReflects(
       world({
         spellsByPlayer: new Map([
@@ -78,12 +79,23 @@ describe('Demon Armor reflect', () => {
         ]),
       }),
     )
-    expect(of(reflect(tank, foe, 5000, 4))?.demon).toBe('together')
+    expect(of(reflect(tank, foe, 5000, 4))?.demon).toEqual([us, demon2])
+    const w = world({
+      hits: [reflect(tank, foe, 5000, 4, 300)],
+      spellsByPlayer: new Map([
+        ['Player1', [cast(us, 1000, 3)]],
+        ['Player3', [cast(demon2, 2000, 3)]],
+      ]),
+    })
+    expect(featEvents(w, gd).map((e) => [e.who === 'unseen' ? e.who : e.who.name, e.n])).toEqual([
+      ['Player1', 150],
+      ['Player3', 150],
+    ])
   })
 })
 
 describe('sideFeatsOf', () => {
-  it('sums each side and names who; the Demons together apart', () => {
+  it('sums each side and names who; a Demon not seen apart', () => {
     const style = {
       brawl: {
         allies: ['Player1'],
@@ -94,25 +106,25 @@ describe('sideFeatsOf', () => {
         ],
         reflected: [
           [0, 0, 0, 500],
-          [0, 0, -1, 300],
+          [0, 0, -2, 300],
         ],
       },
     }
     const f = sideFeatsOf({ style } as never)
     expect(f?.ours).toEqual({ silenced: 2, reflected: 800 })
     expect(f?.theirs).toEqual({ silenced: 1, reflected: 0 })
-    expect(f?.unnamed.ours).toEqual({ together: 300, unseen: 0 })
+    expect(f?.unseen).toEqual({ ours: 300, theirs: 0 })
     expect(f?.players[0]).toEqual({ name: 'Player1', friendly: true, silenced: 2, reflected: 500 })
     expect(sideFeatsOf({ style: { brawl: {} } } as never)).toBeNull()
   })
 })
 
 describe('phaseFeats', () => {
-  it("a drop's or a defense's share: each side, and who (the Demons together named apart)", () => {
+  it("a drop's or a defense's share: each side, and who (a Demon not seen named apart)", () => {
     const events = [
       { t: 900, kind: 'silenced', friendly: true, who: us, n: 1 },
       { t: 1000, kind: 'silenced', friendly: true, who: us, n: 1 },
-      { t: 1200, kind: 'reflected', friendly: true, who: 'together', n: 300.4 },
+      { t: 1200, kind: 'reflected', friendly: true, who: 'unseen', n: 300.4 },
       { t: 1500, kind: 'reflected', friendly: false, who: foe, n: 200 },
       { t: 9000, kind: 'silenced', friendly: false, who: foe, n: 1 },
     ] as FeatEvent[]
@@ -120,7 +132,7 @@ describe('phaseFeats', () => {
     expect(f?.ours).toEqual({ silenced: 1, reflected: 300 })
     expect(f?.theirs).toEqual({ silenced: 0, reflected: 200 })
     expect(f?.who).toEqual([
-      [0, '', 0, 300],
+      [0, '?', 0, 300],
       [1, 'Foe1', 0, 200],
       [0, 'Player1', 1, 0],
     ])

@@ -575,8 +575,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   // "Na luta: poção 2× (3:10) · bota 3×." arrives split on " · " (localizeText): each piece on its own
   [/^Na luta: (.+?)(\.?)$/, (m, tr) => `In the fight: ${usedThing(m[1] as string, tr)}${m[2]}`],
   [
-    /^Devolveu (.+) de dano refletido a quem bateu nele \(fora do dano causado\)\.$/,
-    'Reflected $1 damage back to those who hit them (not counted as damage dealt).',
+    /^Refletiu (.+) de dano em quem bateu nele \(reflexo nele: aura de uma Armadura Demoníaca ou o próprio; fora do dano causado\)\.$/,
+    'Reflected $1 damage onto those who hit them (reflect on them: a Demon Armor aura or their own; not counted as damage dealt).',
   ],
   [/^(poção \d+× \(.+\)|nenhuma poção|bota \d+×|capa \d+ ativaç(?:ão|ões))(\.?)$/, (m, tr) => `${usedThing(m[1] as string, tr)}${m[2]}`],
 ]

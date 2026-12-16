@@ -192,14 +192,15 @@ export const OVERVIEW_NUMBERS_JS = String.raw`
   }
 
   function sides(battle, range) {
-    // known per side, not per guild: against one group of the other side, not known
-    if (battle.sidesUnknown) return null;
-    // the effective ones (they took something off) when the report has them, as the side-by-side panel shows
+    // the effective ones (they took something off) when the report has them, as the side-by-side panel shows: per
+    // player, so a focus on a guild or group reads them too (sideRows)
     const done = cleansDone(battle, range);
     if (done) return {
       ours: { purges: sum1(done.purge.ours), cleanses: sum1(done.cleanse.ours) },
       theirs: { purges: sum1(done.purge.theirs), cleanses: sum1(done.cleanse.theirs) },
     };
+    // older reports: known per side, not per guild: against one group of the other side, not known
+    if (battle.sidesUnknown) return null;
     const out = { ours: { purges: 0, cleanses: 0 }, theirs: { purges: 0, cleanses: 0 } };
     if (!range || !battle.series) return battle.sides ? battle.sides : null;
     const s = battle.series;

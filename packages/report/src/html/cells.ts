@@ -200,7 +200,7 @@ export const dmg = (c: Ctx, v: number) => (v ? c.num(v) : '—')
 export function featsFacts(c: Ctx, f: PhaseFeats | undefined): string {
   if (!f) return ''
   const { L, num } = c
-  const name = (who: string) => (who === '' ? L('Demons juntos') : who === '?' ? L('Demon não visto') : esc(who))
+  const name = (who: string) => (who === '?' ? L('Demon não visto') : esc(who))
   const top = (col: 2 | 3, fmt: (v: number) => string) =>
     [0, 1]
       .map((side) =>
@@ -233,7 +233,7 @@ export function featsFacts(c: Ctx, f: PhaseFeats | undefined): string {
           top(3, num),
           false,
           L(
-            'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca ("Demons juntos": dois ou mais canalizando ao mesmo tempo).',
+            'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual).',
           ),
         )
       : '',

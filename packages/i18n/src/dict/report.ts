@@ -286,12 +286,11 @@ export const REPORT: Record<string, string> = {
   'nós {a} · eles {b}': 'us {a} · them {b}',
   Silêncios: 'Silences',
   'Dano refletido': 'Reflected damage',
-  'Demons juntos': 'Demons together',
   'Demon não visto': 'Demon not seen',
   'Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou.':
     'Enemies silenced by each side in this phase: each enemy counts once per use, only when the silence landed.',
-  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca ("Demons juntos": dois ou mais canalizando ao mesmo tempo).':
-    'Damage each side\'s Demon Armor sent back to whoever hit in this phase, credited to whoever used the Demon Armor ("Demons together": two or more channeling at once).',
+  'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual).':
+    "Damage each side's Demon Armor sent back to whoever hit in this phase, credited to whoever used the Demon Armor (two or more channeling together: split evenly).",
   'Dist.': 'Dist.',
   Distância: 'Distance',
   'Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.':

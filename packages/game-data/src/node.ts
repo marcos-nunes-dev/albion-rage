@@ -100,7 +100,11 @@ function readNames(name: string): Record<string, string> {
 }
 
 export function loadGameData(dir: string = GENERATED_DIR): GameData {
-  return createGameData(readRawGameData(dir))
+  const raw = readRawGameData(dir)
+  // without it a spell's CC on players reads the mobs' longer one (an Arcane Orb's silence 3,36 s for 1,68 s): said
+  if (!raw.playerCc && dir === GENERATED_DIR)
+    console.warn(`game-data: ${FILES.playerCc} ausente em ${dir}; rode "pnpm game-data" (o CC em jogador usa a duração dos mobs)`)
+  return createGameData(raw)
 }
 
 export { FILES as GAME_DATA_FILES }

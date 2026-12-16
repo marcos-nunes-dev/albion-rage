@@ -139,7 +139,7 @@ describe('reflected damage', () => {
   it('is said apart from the damage dealt', () => {
     const all = { me: bd({ totals: { ...bd().totals, damage: 0, reflected: 3917 } }), other: bd() }
     finishBreakdowns(all, peers())
-    expect(all.me.notes.some((n) => n.tone === 'info' && n.text.startsWith('Devolveu 3.917 de dano refletido'))).toBe(true)
+    expect(all.me.notes.some((n) => n.tone === 'info' && n.text.startsWith('Refletiu 3.917 de dano'))).toBe(true)
     expect(all.other.notes.some((n) => n.text.includes('refletido'))).toBe(false)
   })
 })

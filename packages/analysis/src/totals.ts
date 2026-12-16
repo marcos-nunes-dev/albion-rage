@@ -273,14 +273,14 @@ export function cleansDoneOf(b: Pick<BattleSummary, 'style'>): CleansDone | null
   return out
 }
 
-/** One side's silences that took and what its Demon Armors sent back, and who did them (Demons together or unseen apart). */
+/** One side's silences that took and what its Demon Armors sent back, and who did them (a Demon not seen apart). */
 export interface SideFeats {
   ours: { silenced: number; reflected: number }
   theirs: { silenced: number; reflected: number }
   /** Per player, most first. */
   players: { name: string; friendly: boolean; silenced: number; reflected: number }[]
-  /** Reflect of two or more Demons together (-1), or with no Demon's cast seen (-2), per side. */
-  unnamed: { ours: { together: number; unseen: number }; theirs: { together: number; unseen: number } }
+  /** Reflect with no Demon's cast seen (-2), per side. */
+  unseen: { ours: number; theirs: number }
 }
 
 /**
@@ -294,7 +294,7 @@ export function sideFeatsOf(b: Pick<BattleSummary, 'style'>): SideFeats | null {
     ours: { silenced: 0, reflected: 0 },
     theirs: { silenced: 0, reflected: 0 },
     players: [],
-    unnamed: { ours: { together: 0, unseen: 0 }, theirs: { together: 0, unseen: 0 } },
+    unseen: { ours: 0, theirs: 0 },
   }
   const byName = new Map<string, SideFeats['players'][number]>()
   const add = (rows: number[][] | undefined, key: 'silenced' | 'reflected') => {
@@ -303,7 +303,7 @@ export function sideFeatsOf(b: Pick<BattleSummary, 'style'>): SideFeats | null {
       const sideKey = friendly ? 'ours' : 'theirs'
       out[sideKey][key] += n
       if (who < 0) {
-        out.unnamed[sideKey][who === -1 ? 'together' : 'unseen'] += n
+        out.unseen[sideKey] += n
         continue
       }
       const name = (friendly ? B.allies : B.foes)[who]

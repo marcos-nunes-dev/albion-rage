@@ -275,7 +275,7 @@ function summarize(
       return { ...phaseReport(ev, at, gd), ...(f ? { feats: f } : {}) }
     }),
   }))
-  const style = fightStyles(world, gd, evaluated.flat(), reading, declared)
+  const style = fightStyles(world, gd, evaluated.flat(), reading, declared, feats)
   const fightSecs = windows.map(([a, b]): [number, number] => [
     Math.round((a - battle.start) / 100) / 10,
     Math.round((b - battle.start) / 100) / 10,

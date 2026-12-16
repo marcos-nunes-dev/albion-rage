@@ -39,7 +39,7 @@ export const BRAWL_CARDS_JS = String.raw`
   const chipsOf = (battle, names) => names.slice(0, CHIPS_SHOWN).map((x) => '<span class="who-chip" title="' + h(x) + '">' + personIcon(battle, x, 18) + h(x) + '</span>').join('')
     + (names.length > CHIPS_SHOWN ? '<span class="who-chip more" title="' + h(names.slice(CHIPS_SHOWN).join(', ')) + '">+' + (names.length - CHIPS_SHOWN) + '</span>' : '');
   /** One side of a card: its players, most first. side: 'ours' | 'theirs' | 'neutral'. */
-  /** skip: names in the map that are no player (the Demons together), left out of the players count. */
+  /** skip: names in the map that are no player (a Demon not seen), left out of the players count. */
   function cardList(battle, title, side, map, fmt, max, skip) {
     const list = [...map].filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]);
     const total = list.reduce((n, e) => n + e[1], 0);

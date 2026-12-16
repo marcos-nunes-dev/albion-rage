@@ -183,6 +183,22 @@ describe('the report for an AI', () => {
     expect(md.match(/^- \d+:\d{2} — (morte|abate) nosso?/gm)?.length ?? 0).toBe((battle.singles ?? []).length)
   })
 
+  // review of the silences and Demon reflect (2026-12-16): a forged player name never makes its own line or heading
+  it("a silencer's name stays inline: no injected heading or link", () => {
+    const b = result.report.battles[0] as BattleSummary
+    const brawl = b.style?.brawl
+    expect(brawl).toBeTruthy()
+    const forged = 'Player1\n## Injetado [x](y)'
+    const report = {
+      ...result.report,
+      battles: [{ ...b, style: { ...b.style, brawl: { ...brawl, allies: [forged], silenced: [[0, 0, 0, 1]], reflected: [] } } }],
+    } as typeof result.report
+    const md = renderReportMarkdown(report)
+    expect(md).toContain('Silêncios (inimigos silenciados)')
+    expect(md).not.toMatch(/^## Injetado/m)
+    expect(md).not.toContain('[x](y)')
+  })
+
   it("has each of our players' build and skills", () => {
     const md = renderReportMarkdown(result.report)
     const ours = Object.keys(battle.breakdowns ?? {})

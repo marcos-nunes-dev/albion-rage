@@ -11,9 +11,9 @@ export interface FeatEvent {
   kind: 'silenced' | 'reflected'
   /** The side that did it (ours: our silence, our Demon's reflect). */
   friendly: boolean
-  /** Who: the silencer, the Demon; 'together' (two or more Demons), 'unseen' (no Demon's cast seen). */
-  who: Player | 'together' | 'unseen'
-  /** Enemies silenced (1), or the damage sent back. */
+  /** Who: the silencer, the Demon; 'unseen' (no Demon's cast seen). */
+  who: Player | 'unseen'
+  /** Enemies silenced (1), or the damage sent back (a Demon's even share when several channeled together). */
   n: number
 }
 
@@ -29,7 +29,10 @@ export function featEvents(world: World, gd: GameData): FeatEvent[] {
   const reflects = demonReflects(world)
   for (const h of world.hits) {
     const r = reflects(h)
-    if (r) out.push({ t: h.t, kind: 'reflected', friendly: r.reflector.friendly, who: r.demon, n: r.damage })
+    if (!r) continue
+    // several Demons channeling then: an even share each
+    const demons = r.demon === 'unseen' ? ['unseen' as const] : r.demon
+    for (const who of demons) out.push({ t: h.t, kind: 'reflected', friendly: r.reflector.friendly, who, n: r.damage / demons.length })
   }
   return out.sort((a, b) => a.t - b.t)
 }
@@ -38,7 +41,7 @@ export function featEvents(world: World, gd: GameData): FeatEvent[] {
 export interface PhaseFeats {
   ours: { silenced: number; reflected: number }
   theirs: { silenced: number; reflected: number }
-  /** [side (0 ours, 1 theirs), who ('' = Demons together, '?' = Demon not seen), silenced, reflected]. */
+  /** [side (0 ours, 1 theirs), who ('?' = Demon not seen), silenced, reflected]. */
   who: [number, string, number, number][]
 }
 
@@ -48,7 +51,7 @@ export function phaseFeats(events: readonly FeatEvent[], from: number, to: numbe
   for (const e of events) {
     if (e.t < from || e.t > to) continue
     out[e.friendly ? 'ours' : 'theirs'][e.kind] += e.n
-    const name = e.who === 'together' ? '' : e.who === 'unseen' ? '?' : e.who.name
+    const name = e.who === 'unseen' ? '?' : e.who.name
     const key = `${e.friendly ? 0 : 1}|${name}`
     const r = rows.get(key) ?? [e.friendly ? 0 : 1, name, 0, 0]
     r[e.kind === 'silenced' ? 2 : 3] += e.n

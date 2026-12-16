@@ -1,9 +1,10 @@
 // The damage the Demon Armor sent back: its skill (Proteção dos Malévolos, REFLECTAREA) channels an aura in which
 // allies reflect the enemies' hits (REFLECTAREA_EFFECT), the Demon too (REFLECTAREA#CHANNEL). The game names as its
 // causer whoever reflected it (the ally the enemy hit, often the focused tank), never the Demon: the damage is the
-// Demon's, found by the Demon of that side whose channel pulsed in the last 6,5 s. In a ZvZ the Demons pop together on
-// the drop: then it is theirs together (2026-12-16: about 60% of a 103-player fight's reflect), never an owner made up.
+// Demon's, found by the Demons of that side whose channel pulsed in the last 6,5 s. In a ZvZ the Demons pop together on
+// the drop (2026-12-16: about 70% of a 103-player fight's reflect): split evenly among them (Marcos, 2026-12-16).
 
+import { between } from './util'
 import type { Hit, Player, World } from './world'
 
 const DEMON = 'REFLECTAREA'
@@ -13,8 +14,8 @@ const DEMON = 'REFLECTAREA'
  */
 const DEMON_WINDOW_MS = 6500
 
-/** Who the reflect is credited to: the Demon, or two or more of that side channeling together, or none seen. */
-export type DemonCredit = Player | 'together' | 'unseen'
+/** Who the reflect is credited to: the Demons of that side channeling then (split evenly), or none seen. */
+export type DemonCredit = Player[] | 'unseen'
 
 const isDemonSpell = (name: string) => name === DEMON || name.startsWith(`${DEMON}_`) || name.startsWith(`${DEMON}#`)
 
@@ -36,11 +37,13 @@ export function demonReflects(world: World): (h: Hit) => { damage: number; refle
     if (reflector.friendly === h.targetEntity.player.friendly) return null
     const damage = -h.change
     // the Demon's own reflect (its channel) is its own
-    if (h.spellInfo.name.startsWith(`${DEMON}#`)) return { damage, reflector, demon: reflector }
+    if (h.spellInfo.name.startsWith(`${DEMON}#`)) return { damage, reflector, demon: [reflector] }
     const on = new Set(
-      casts.filter((c) => c.t <= h.t && h.t - c.t <= DEMON_WINDOW_MS && c.player.friendly === reflector.friendly).map((c) => c.player),
+      between(casts, h.t - DEMON_WINDOW_MS, h.t)
+        .filter((c) => c.player.friendly === reflector.friendly)
+        .map((c) => c.player),
     )
-    const demon: DemonCredit = on.size === 1 ? ([...on][0] as Player) : on.size > 1 ? 'together' : 'unseen'
+    const demon: DemonCredit = on.size ? [...on] : 'unseen'
     return { damage, reflector, demon }
   }
 }

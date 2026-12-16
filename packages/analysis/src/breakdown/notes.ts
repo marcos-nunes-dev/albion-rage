@@ -307,9 +307,14 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     cape?.uses.length && `capa ${cape.uses.length} ativaç${cape.uses.length > 1 ? 'ões' : 'ão'}`,
   ].filter(Boolean)
   if (used.length) add('info', `Na luta: ${used.join(' · ')}.`)
-  // 2026-12-13/14 audits: a Demon Armor wearer with 0 damage and 3.9k reflected showed it nowhere
+  // 2026-12-13/14 audits: a Demon Armor wearer with 0 damage and 3.9k reflected showed it nowhere. What was reflected through
+  // them (a Demon's aura on them, their own reflect): the overview's "Dano refletido" credits it to the Demon instead
   const reflected = b.totals.reflected ?? 0
-  if (reflected >= REFLECT_SAID) add('info', `Devolveu ${k(reflected)} de dano refletido a quem bateu nele (fora do dano causado).`)
+  if (reflected >= REFLECT_SAID)
+    add(
+      'info',
+      `Refletiu ${k(reflected)} de dano em quem bateu nele (reflexo nele: aura de uma Armadura Demoníaca ou o próprio; fora do dano causado).`,
+    )
   if (b.source === 'estimate') add('info', 'Sem o app: visto pelos gravadores; recargas pela base do jogo, sem redução.')
   // little fighting time (came late, fell early): the numbers have little behind them, and no comparisons
   if (b.activeS < MIN_ACTIVE_S)
