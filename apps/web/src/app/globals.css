@@ -2320,3 +2320,37 @@ html:root[data-theme="light"] {
     animation: none;
   }
 }
+
+/* --- privacy policy and terms of use --------------------------------------------------------------- */
+
+.legal {
+  max-width: 760px;
+  padding-top: 120px;
+  padding-bottom: 96px;
+}
+.legal h1 {
+  font-size: clamp(34px, 6vw, 56px);
+  letter-spacing: -0.04em;
+}
+.legal header .lead {
+  margin-top: 16px;
+}
+.legal header .mono {
+  margin-top: 12px;
+}
+.legal section {
+  margin-top: 40px;
+}
+.legal h2 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+}
+.legal p + p {
+  margin-top: 10px;
+}
+.legal section p {
+  color: var(--text-2);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}

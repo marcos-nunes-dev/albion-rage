@@ -21,6 +21,8 @@ export function siteFooter(lang: Lang, version: string | null): SiteFooter {
           { kind: 'link', href: '/#como-funciona', label: t('Como funciona') },
           { kind: 'link', href: '/baixar', label: t('Download') },
           { kind: 'link', href: REPO_URL, label: t('Código aberto (GitHub)'), external: true },
+          { kind: 'link', href: '/privacidade', label: t('Privacidade') },
+          { kind: 'link', href: '/termos', label: t('Termos de uso') },
         ],
       },
       {
