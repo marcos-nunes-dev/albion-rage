@@ -11,7 +11,7 @@ How the system works end to end, for any guild and any composition, and how to r
 5. **Send the fight**: say how the call went ("Como foi o call?": no count (brawl), who counted (then the call skill, voice only by default), or don't know; nothing preselected, Send stays off until picked). It is a clue for the fight's style and a hint to find the drops; the report never says who marked. The app opens a session on the server for that fight's window with who counted and the mark in one call (`send_past_fight`) and uploads only its segments; the row shows **Sending…**, **Sent** (with **View report**) or **Rejected** (**Send again**).
    - Closing the window does not stop recording: the app stays in the tray.
    - The send queue is kept on disk: a send that failed for lack of internet is retried later.
-6. **Settings** (gear above Diagnostics): recordings folder, how long to keep them, clear everything.
+6. **Settings** (gear above Diagnostics): recordings folder, how long to keep them, clear everything, start with Windows, and "Playing Albion Rage" on Discord (Rich Presence, on by default: the app talks only to the Discord client on the PC through its local pipe, nothing goes to our server; `apps/recorder/src/main/discord-presence.ts`).
 7. **Updates:** when the app opens and every 30 min, it checks the published version.
    - **Optional new version:** a notice appears with "Update now". The app downloads it, saves and sends whatever was uploading, and installs.
    - **Required version** (the game changed the protocol): lock screen. Sending stops until the update; the raw capture keeps being saved.

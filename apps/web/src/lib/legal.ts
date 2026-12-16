@@ -63,7 +63,7 @@ export const PRIVACY: Record<Lang, LegalDoc> = {
         title: 'Discord',
         paragraphs: [
           'O login usa o Discord (OAuth): o Albion Rage nunca vê a sua senha.',
-          'Com o Discord aberto, o app pode mostrar "Jogando Albion Rage" no seu perfil enquanto o Albion está aberto. Isso é feito pelo Discord do seu PC; nada disso passa pelo nosso servidor. Dá para desligar nas Configs do app.',
+          'Com o Discord aberto, o app mostra "Jogando Albion Rage" no seu perfil enquanto você joga, com o tempo e um link para o site; sem personagem, guilda nem mapa. O app fala só com o Discord do seu PC (pelo canal local dele); nada disso passa pelo nosso servidor. Vem ligado e dá para desligar nas Configs do app.',
         ],
       },
       {
@@ -135,7 +135,7 @@ export const PRIVACY: Record<Lang, LegalDoc> = {
         title: 'Discord',
         paragraphs: [
           'Sign-in uses Discord (OAuth): Albion Rage never sees your password.',
-          'With Discord open, the app can show "Playing Albion Rage" on your profile while Albion is open. That goes through the Discord app on your PC; none of it passes through our server. You can turn it off in the app\'s Settings.',
+          'With Discord open, the app shows "Playing Albion Rage" on your profile while you play, with the time and a link to the site; no character, guild or map. The app talks only to the Discord app on your PC (through its local channel); none of it passes through our server. It is on by default and you can turn it off in the app\'s Settings.',
         ],
       },
       {

@@ -130,6 +130,10 @@ const STEPS: Step[] = [
           <b>Iniciar com o Windows</b> (ligado por padrão) abre o app junto com o PC, direto na bandeja e gravando. <b>Limpar tudo</b> apaga
           as gravações deste PC na hora; se algo enviado ainda não subiu, ele pergunta antes.
         </p>
+        <p>
+          <b>Mostrar no Discord que estou jogando</b> (ligado por padrão) põe "Jogando Albion Rage" no seu perfil do Discord enquanto você
+          joga. Sem personagem, guilda nem mapa.
+        </p>
       </>
     ),
   },
@@ -270,6 +274,10 @@ const STEPS_EN: Step[] = [
         <p>
           <b>Start with Windows</b> (on by default) opens the app with the PC, straight to the tray and recording. <b>Clear all</b> deletes
           this PC's recordings right away; if something you sent has not gone up yet, it asks first.
+        </p>
+        <p>
+          <b>Show on Discord that I'm playing</b> (on by default) puts "Playing Albion Rage" on your Discord profile while you play. No
+          character, guild or map.
         </p>
       </>
     ),
