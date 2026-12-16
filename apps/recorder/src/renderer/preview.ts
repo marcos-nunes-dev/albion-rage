@@ -49,6 +49,7 @@ const captureCase = (): Pick<AppState['capture'], 'status' | 'helper' | 'error' 
 
 let keepDays = 7
 let openAtLogin = true
+let discordPresence = true
 let rawDays = 1
 let maxBytes: number | null = 3e9
 let recordingsDir: string | null = null
@@ -125,7 +126,7 @@ const state = (): AppState => ({
     journalRetryMinutes: 10,
     lastCombatAt: null,
   },
-  settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, rawDays, maxBytes },
+  settings: { keepDays, recordingsDir, lang: previewLang, openAtLogin, discordPresence, rawDays, maxBytes },
   checkupSeen: view !== 'first',
   loginNoticeSeen: view !== 'login',
   storage: {
@@ -214,6 +215,10 @@ const api: RecorderApi = {
   },
   setOpenAtLogin: async (on) => {
     openAtLogin = on
+    emit()
+  },
+  setDiscordPresence: async (on) => {
+    discordPresence = on
     emit()
   },
   installUpdate: async () => {

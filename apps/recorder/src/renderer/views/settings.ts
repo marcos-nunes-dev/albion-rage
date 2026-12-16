@@ -143,6 +143,12 @@ export function settingsScreen({ s, ui }: Ctx): string {
       </section>
 
       <section class="settings-block">
+        <h2>Discord</h2>
+        <label class="check"><input type="checkbox" name="discord-presence" ${s.settings.discordPresence ? 'checked' : ''} /> ${t('Mostrar no Discord que estou jogando')}</label>
+        ${hint(t('Enquanto você joga, seu perfil mostra "Jogando {app}", "Gravando as lutas", o tempo e um link para o site. Sem personagem, guilda nem mapa.', { app: esc(BRAND.name) }))}
+      </section>
+
+      <section class="settings-block">
         <h2>${t('Este PC')}</h2>
         ${facts([
           [t('Versão do app'), esc(s.update.current)],

@@ -108,7 +108,7 @@ const base = (o: Partial<AppState> = {}): AppState => ({
     journalRetryMinutes: 10,
     lastCombatAt: null,
   },
-  settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true, rawDays: 1, maxBytes: 3e9 },
+  settings: { keepDays: 3, recordingsDir: null, lang: 'en', openAtLogin: true, discordPresence: true, rawDays: 1, maxBytes: 3e9 },
   checkupSeen: true,
   loginNoticeSeen: false,
   storage: { dir: 'C:\\recordings', defaultDir: 'C:\\recordings', unavailable: 'D:\\gone', oneDrive: true },

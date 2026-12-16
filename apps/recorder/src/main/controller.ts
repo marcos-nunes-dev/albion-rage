@@ -17,8 +17,10 @@ import {
   type SendPastFightRequest,
   type StorageUsage,
 } from '../shared/api'
+import { t } from '../shared/i18n'
 import { CaptureHelper, isGameRunning } from './capture'
 import type { DigestRead } from './digest'
+import type { DiscordPresence } from './discord-presence'
 import type { AppOps } from './ops'
 import {
   type FoundFight,
@@ -40,6 +42,8 @@ import { Uploader } from './uploads'
 export interface ControllerOptions {
   /** Reports the app's failures to the server (ops.ts). */
   ops?: AppOps
+  /** "Playing Albion Rage" on the player's Discord (discord-presence.ts); none in tests. */
+  presence?: DiscordPresence
   gd: GameData
   settings: SettingsFile
   recordingsDir: string
@@ -314,6 +318,7 @@ export class AppController {
     if (this.timer) clearTimeout(this.timer)
     if (this.cleanTimer) clearInterval(this.cleanTimer)
     this.o.updates.stop()
+    this.o.presence?.dispose()
     this.helper.stop()
     const files = await this.recorder.close()
     if (this.canUpload()) await Promise.race([this.uploader?.run(), new Promise((r) => setTimeout(r, EXIT_UPLOAD_TIMEOUT_MS))])
@@ -356,6 +361,7 @@ export class AppController {
 
   async saveSettings(patch: Partial<AppSettings>): Promise<void> {
     this.o.settings.update(patch)
+    if (patch.discordPresence != null) this.o.presence?.setEnabled(patch.discordPresence)
     this.emit()
   }
 
@@ -561,6 +567,10 @@ export class AppController {
         this.lastUploadRunAt = Date.now()
         void u.run()
       }
+      // the Discord card follows the recording (not gameRunning: in the tray nothing ever sets it back to false)
+      this.o.presence?.update(this.recorder.live.status({ captureError: false, gameRunning: false }) === 'recording', {
+        details: t('Gravando as lutas'),
+      })
       this.emit()
     } finally {
       this.ticking = false

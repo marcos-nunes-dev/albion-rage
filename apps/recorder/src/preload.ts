@@ -33,6 +33,7 @@ const api: RecorderApi = {
   relaunch: () => ipcRenderer.invoke('relaunch'),
   setLanguage: (lang) => ipcRenderer.invoke('setLanguage', lang),
   setOpenAtLogin: (on) => ipcRenderer.invoke('setOpenAtLogin', on),
+  setDiscordPresence: (on) => ipcRenderer.invoke('setDiscordPresence', on),
 }
 
 contextBridge.exposeInMainWorld('recorder', api)

@@ -31,6 +31,7 @@ const DEFAULTS: AppSettings = {
   recordingsDir: null,
   lang: null,
   openAtLogin: true,
+  discordPresence: true,
   rawDays: DEFAULT_RAW_DAYS,
   maxBytes: DEFAULT_MAX_BYTES,
 }
@@ -57,6 +58,7 @@ function pick(s: Partial<AppSettings> | undefined): Partial<AppSettings> {
   if (s.recordingsDir === null || (typeof s.recordingsDir === 'string' && s.recordingsDir.trim())) out.recordingsDir = s.recordingsDir
   if (s.lang === null || s.lang === 'pt' || s.lang === 'en') out.lang = s.lang
   if (typeof s.openAtLogin === 'boolean') out.openAtLogin = s.openAtLogin
+  if (typeof s.discordPresence === 'boolean') out.discordPresence = s.discordPresence
   if (validRawDays(s.rawDays)) out.rawDays = s.rawDays
   if (validMaxBytes(s.maxBytes)) out.maxBytes = s.maxBytes
   return out

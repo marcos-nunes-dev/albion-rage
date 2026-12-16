@@ -21,6 +21,8 @@ export interface AppSettings {
   lang: 'pt' | 'en' | null
   /** Opens by itself (in the tray) when Windows starts. */
   openAtLogin: boolean
+  /** Shows "Playing Albion Rage" on the player's Discord while the game is recorded (discord-presence.ts). */
+  discordPresence: boolean
   /** Days the capture journals (captura-*.pcap.gz) stay; 0 = none is recorded (retention.ts RAW_DAYS_OPTIONS). */
   rawDays: number
   /** Ceiling for the recordings folder in bytes (retention.ts MAX_BYTES_OPTIONS); null = none. */
@@ -186,6 +188,7 @@ export interface RecorderApi {
   setLanguage(lang: 'pt' | 'en'): Promise<void>
   /** Opens the app (in the tray) when Windows starts, or not. */
   setOpenAtLogin(on: boolean): Promise<void>
+  setDiscordPresence(on: boolean): Promise<void>
 }
 
 declare global {

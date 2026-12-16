@@ -15,6 +15,7 @@ import { helperCommand, npcapInstalled } from './capture'
 import { installNpcap, probe } from './checkup'
 import { loadAutoComp } from './comps'
 import { AppController } from './controller'
+import { DiscordPresence } from './discord-presence'
 import { AppOps } from './ops'
 import { readInWorker } from './scan-worker'
 import { ServerLink } from './server'
@@ -257,6 +258,7 @@ app.whenReady().then(async () => {
     link,
     updates,
     ops,
+    presence: new DiscordPresence({ enabled: settings.settings.discordPresence }),
     // the system's own language list: the app ships only pt-BR and en-US locales (electronLanguages), so
     // getLocale() would say en-US on a pt-PT Windows
     systemLang: langOfLocale(app.getPreferredSystemLanguages()[0] ?? app.getLocale()),
@@ -429,6 +431,10 @@ app.whenReady().then(async () => {
     if (typeof on !== 'boolean') return
     applyOpenAtLogin(on, true)
     await controller.saveSettings({ openAtLogin: on })
+  })
+  ipcMain.handle('setDiscordPresence', async (_e, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    await controller.saveSettings({ discordPresence: on })
   })
   ipcMain.handle('relaunch', () => {
     app.relaunch()

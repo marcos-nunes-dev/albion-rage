@@ -139,6 +139,11 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
         ui.error = errorText(e)
         render()
       })
+    if (el.name === 'discord-presence')
+      void api.setDiscordPresence(el.checked).catch((e: Error) => {
+        ui.error = errorText(e)
+        render()
+      })
     const cleaned =
       el.name === 'keep-days'
         ? api.setKeepDays(Number(el.value))

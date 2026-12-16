@@ -352,6 +352,10 @@ export const RECORDER: Record<string, string> = {
   'Este PC': 'This PC',
   'Iniciar com o Windows': 'Start with Windows',
   'Abrir o {app} ao ligar o PC': 'Open {app} when the PC starts',
+  'Mostrar no Discord que estou jogando': "Show on Discord that I'm playing",
+  'Enquanto você joga, seu perfil mostra "Jogando {app}", "Gravando as lutas", o tempo e um link para o site. Sem personagem, guilda nem mapa.':
+    'While you play, your profile shows "Playing {app}", "Recording the fights", the time and a link to the site. No character, guild or map.',
+  'Gravando as lutas': 'Recording the fights',
   'Ele abre minimizado na bandeja, já gravando: nenhuma luta fica de fora por esquecer de abrir o app.':
     'It opens minimized in the tray, already recording: no fight is missed because you forgot to open the app.',
   Conta: 'Account',
