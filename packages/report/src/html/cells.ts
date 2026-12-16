@@ -221,39 +221,46 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
   const card = (title: string, info: string, a: number, b: number, fmt: (v: number) => string, body: string) =>
     `<article class="feat-card"><header class="feat-head"><span class="feat-title">${title}${tip(info)}</span><span class="feat-score"><b class="side-ours">${fmt(a)}</b><span class="dim">×</span><b class="side-theirs">${fmt(b)}</b></span></header>${bar(a, b)}${body}</article>`
 
-  // silences: per silencer, the enemies and the first one's moment
+  // silences: one fold per silencer (Marcos, 2026-12-16): their name and how many enemies, then each enemy with the
+  // weapon they had and when (and how many times, when more than once)
   const silenceRows = (side: number) => {
-    const by = new Map<string, { n: number; enemies: string[]; first: number }>()
+    const by = new Map<string, Map<string, number[]>>()
     for (const [s0, name, enemy, ms] of f.silences) {
       if (s0 !== side) continue
-      const r = by.get(name) ?? { n: 0, enemies: [], first: ms }
-      r.n++
-      if (enemy && !r.enemies.includes(enemy)) r.enemies.push(enemy)
-      r.first = Math.min(r.first, ms)
-      by.set(name, r)
+      const enemies = by.get(name) ?? new Map<string, number[]>()
+      const at = enemies.get(enemy) ?? []
+      at.push(ms)
+      enemies.set(enemy, at)
+      by.set(name, enemies)
     }
     return [...by]
-      .sort((x, y) => y[1].n - x[1].n)
-      .map(([name, r]) => {
-        const shown = r.enemies.slice(0, 3).map(esc).join(', ')
-        const more = r.enemies.length > 3 ? ` +${r.enemies.length - 3}` : ''
-        return `<li><div class="feat-row">${who(name)}<b class="feat-val">${r.n}</b></div><span class="feat-sub">${shown}${more} · ${L(r.n === 1 ? 'em {t}' : 'a partir de {t}', { t: sec(r.first) })}</span></li>`
+      .sort((x, y) => y[1].size - x[1].size)
+      .map(([name, enemies]) => {
+        const list = [...enemies]
+          .sort((x, y) => Math.min(...x[1]) - Math.min(...y[1]))
+          .map(([enemy, at]) => {
+            const weapon = players.get(enemy)?.weapon
+            return `<li class="feat-enemy">${who(enemy)}<span class="feat-weapon">${weapon ? esc(weapon) : ''}</span><span class="feat-at">${at.map(sec).join(', ')}</span></li>`
+          })
+          .join('')
+        return `<li><details class="feat-fold"><summary class="feat-row">${who(name)}<span class="feat-count"><b class="feat-val">${enemies.size}</b><svg class="feat-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></summary><ul class="feat-enemies">${list}</ul></details></li>`
       })
   }
-  // reflect: per Demon, the hits and the part with another Demon's aura on
+  // reflect: per Demon, the damage; the part with another Demon's aura already up in a popover by it
   const reflectRows = (side: number) =>
     f.reflects
       .filter((r) => r[0] === side)
-      .map(([, name, damage, shared, hits]) => {
-        const sub = [
-          L(hits === 1 ? '{n} golpe devolvido' : '{n} golpes devolvidos', { n: hits }),
-          shared
-            ? `<span class="t-warn">${L('{p} com outro Demon junto', { p: `${Math.round((shared / Math.max(1, damage)) * 100)}%` })}</span>`
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-        return `<li><div class="feat-row">${who(name)}<b class="feat-val">${num(damage)}</b></div><span class="feat-sub">${sub}</span></li>`
+      .map(([, name, damage, shared]) => {
+        const pct = Math.round((shared / Math.max(1, damage)) * 100)
+        const stacked = shared
+          ? `<span class="tip feat-shared" tabindex="0" role="note" aria-label="${esc(L('{p} com outro Demon junto', { p: `${pct}%` }))}" data-tip="${esc(
+              L(
+                '{p} deste dano com a aura de outro Demon já de pé: as auras não somam, só renovam. Essa parte podia ter ficado para outra hora.',
+                { p: `${pct}%` },
+              ),
+            )}">${pct}%</span>`
+          : ''
+        return `<li><div class="feat-row">${who(name)}<span class="feat-count"><b class="feat-val">${num(damage)}</b>${stacked}</span></div></li>`
       })
 
   return `<section class="feats">

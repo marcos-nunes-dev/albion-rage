@@ -269,8 +269,15 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .feat-ours .feat-side-label{color:var(--series-1)}.feat-theirs .feat-side-label{color:var(--series-2)}
 .feat-side ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .feat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.feat-row .who{min-width:0}.feat-row .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feat-count{display:flex;align-items:center;gap:6px;flex:none}
+.feat-fold>summary{cursor:pointer;list-style:none;border-radius:6px;padding:2px 4px;margin:-2px -4px}.feat-fold>summary::-webkit-details-marker{display:none}
+.feat-fold>summary:hover,.feat-fold>summary:focus-visible{background:color-mix(in oklch,var(--bg-2) 80%,var(--text) 6%);outline:none}
+.feat-chev{width:14px;height:14px;fill:none;stroke:var(--text-3);stroke-width:2;transition:transform .15s}.feat-fold[open] .feat-chev{transform:rotate(180deg)}
+.feat-enemies{list-style:none;margin:6px 0 2px;padding:0 0 0 10px;border-left:2px solid var(--grid);display:flex;flex-direction:column;gap:6px}
+.feat-enemy{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center;font-size:13px}.feat-enemy .who b{font-weight:500}
+.feat-weapon{grid-column:1;font-size:12px;color:var(--text-2);padding-left:24px}.feat-at{grid-column:2;grid-row:1;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.feat-shared.tip{width:auto;padding:0 5px;border-radius:9px;color:var(--warn);border-color:color-mix(in oklch,var(--warn) 50%,transparent);font-size:10px;margin-left:0}
 .feat-val{font-variant-numeric:tabular-nums;font-size:14px}
-.feat-sub{display:block;font-size:12px;color:var(--text-2);margin-top:2px;overflow-wrap:anywhere}
 .feat-none{font-size:12px;color:var(--text-3)}
 .ps-label{font:600 11px var(--font-display);letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}
 .ps-value{font-size:16px;font-weight:600;color:var(--text)}
