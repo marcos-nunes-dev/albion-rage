@@ -13,7 +13,8 @@ const CC_SAME_USE_MS = 1000
 
 /**
  * The CC seconds a skill's hit put on an opponent, counted once per use: the data lists every variant of a
- * skill's CC (a root of 2.56 s and of 5.11 s) and a skill's CC again under its effect, and both arrive as hits.
+ * skill's CC on players (the mobs' left out: game-data player-cc.json; an Arcane Orb's silence counted 3,36 s, the
+ * mobs', for 1,68 s until 2026-12-16) and a skill's CC again under its effect, and both arrive as hits.
  * Summed, a Heavy Mace read 197 s of CC in a 2:28 fight (2026-12-10). The longest one counts, once per use of
  * the skill on that target (hits within CC_SAME_USE_MS); a later hit only adds what it holds longer. Feed the
  * hits in time order; one counter per pass.

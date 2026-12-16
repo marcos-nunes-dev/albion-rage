@@ -40,6 +40,8 @@ const FILES = {
   forms: 'forms.json',
   /** Spell → seconds of the Polymorph's critter CC (scripts/spell-tree.ts buildFormCc); older data dirs have none. */
   formCc: 'form-cc.json',
+  /** Spell → its CC on players where spell-effects lists the mobs' too (scripts/spell-effects.ts buildPlayerCc); older data dirs have none. */
+  playerCc: 'player-cc.json',
   meta: 'meta.json',
 } as const
 
@@ -62,6 +64,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     ...(existsSync(join(dir, FILES.spellTree)) ? { spellTree: read(FILES.spellTree) } : {}),
     ...(existsSync(join(dir, FILES.forms)) ? { forms: read(FILES.forms) } : {}),
     ...(existsSync(join(dir, FILES.formCc)) ? { formCc: read(FILES.formCc) } : {}),
+    ...(existsSync(join(dir, FILES.playerCc)) ? { playerCc: read(FILES.playerCc) } : {}),
     meta: read(FILES.meta),
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),

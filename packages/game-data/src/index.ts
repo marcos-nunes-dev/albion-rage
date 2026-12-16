@@ -64,6 +64,8 @@ export interface RawGameData {
   forms?: Record<string, { time: number; spells: string[] }>
   /** Spell -> seconds of the Polymorph's critter CC, merged into spellEffects as 'polymorph' (optional: older data). */
   formCc?: Record<string, number>
+  /** Spell -> its CC on players, where spellEffects lists the mobs' too (optional: older data); replaces spellEffects' cc. */
+  playerCc?: Record<string, CcEffect[]>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -235,8 +237,10 @@ export function createGameData(raw: RawGameData): GameData {
     spellEffects: (name) => {
       const e = raw.spellEffects[name]
       const critter = raw.formCc?.[name]
+      // the CC on players (we judge players), never the mobs' longer one listed beside it
+      const cc = raw.playerCc?.[name] ?? e?.cc ?? []
       const out = e
-        ? { targeting: e.t, cc: e.cc ?? [], pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [], helpsAllies: e.a === true }
+        ? { targeting: e.t, cc, pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [], helpsAllies: e.a === true }
         : NO_EFFECTS
       return critter ? { ...out, cc: [...out.cc, ['polymorph', critter] as CcEffect] } : out
     },

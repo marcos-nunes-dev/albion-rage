@@ -84,9 +84,33 @@ interface Parsed {
 }
 
 export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> {
+  return effectsOf(parseSpells(xml, false))
+}
+
+/**
+ * The CC each spell puts on a player, where it differs from spellEffects' (outside the game data version, like
+ * form-cc.json): spells.xml gives a spell's CC on players and on mobs side by side (<IfTargetType type="mob"/>: an
+ * Arcane Orb's silence is 1,68 s on players and 3,36 s on mobs, a Sacred Ground's 5 s and 3 s), and spellEffects
+ * lists both. Read without the mob-only ones.
+ */
+export function buildPlayerCc(xml: string): Record<string, CcEffect[]> {
+  const all = parseSpells(xml, false)
+  const players = parseSpells(xml, true)
+  const out: Record<string, CcEffect[]> = {}
+  for (const name of players.keys()) {
+    const cc = resolve(name, players, 0, new Set()).cc
+    if (JSON.stringify(cc) !== JSON.stringify(resolve(name, all, 0, new Set()).cc)) out[name] = cc
+  }
+  return out
+}
+
+/** Each top-level spell's own effects; `playersOnly`: without the CC and the spells put only on mobs. */
+function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
   const parsed = new Map<string, Parsed>()
   let depth = 0
   let current: Parsed | null = null
+  // what the last effect tag added (a CC, a spell applied): undone when its condition says mobs only
+  let added: { cc: CcEffect | null; ref: string | null } = { cc: null, ref: null }
 
   for (const tag of scanTags(xml)) {
     if (tag.type === 'close') {
@@ -96,6 +120,13 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
     }
     depth++
     const a = tag.attrs
+    if (depth === 3) added = { cc: null, ref: null }
+    if (depth === 4 && playersOnly && current && tag.name === 'IfTargetType' && a.type === 'mob') {
+      if (added.cc) current.cc.splice(current.cc.indexOf(added.cc), 1)
+      if (added.ref) current.refs.delete(added.ref)
+      added = { cc: null, ref: null }
+      continue
+    }
     if (depth === 2) {
       current = null
       if (TOP_LEVEL.has(tag.name) && a.uniquename) {
@@ -121,11 +152,13 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
     if (!current) continue
 
     if (TIMED_CC.has(tag.name) && ENEMY_TARGETS.has(a.target)) {
-      current.cc.push([tag.name, Number(a.time ?? 0)])
+      added.cc = [tag.name, Number(a.time ?? 0)]
+      current.cc.push(added.cc)
     } else if (MOVEMENT_CC.has(tag.name) && ENEMY_TARGETS.has(a.target)) {
       const distance = Number(a.distance ?? 0)
       const speed = Number(a.movespeed ?? 0)
-      current.cc.push([tag.name, speed > 0 ? round(distance / speed) : Number(a.time ?? 0)])
+      added.cc = [tag.name, speed > 0 ? round(distance / speed) : Number(a.time ?? 0)]
+      current.cc.push(added.cc)
     } else if ((tag.name === 'buff' || tag.name === 'buffovertime') && PIERCE_STATS.has(a.type ?? '') && Number(a.value) < 0) {
       if (ENEMY_TARGETS.has(a.target)) current.pierce.push([a.type as PierceEffect[0], Number(a.value), Number(a.time ?? 0)])
     }
@@ -150,7 +183,11 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
       if (good && isAllyTarget(a.target)) current.helps = true
       if (good && RECIPIENT_TARGETS.has(a.target ?? '')) current.helpsRecipient = true
     }
-    if (a.spell && tag.name === 'applyspell') current.refs.add(a.spell)
+    if (a.spell && tag.name === 'applyspell') {
+      // (a ref already there from another tag stays when this one is undone)
+      if (!current.refs.has(a.spell)) added.ref = a.spell
+      current.refs.add(a.spell)
+    }
     const onAllies = isAllyTarget(a.target) || isAnyoneTarget(a.target)
     if (a.spell && (tag.name === 'applyspell' || tag.name === 'pulsingspell') && onAllies) current.allyRefs.add(a.spell)
     if (a.effect && tag.name === 'spelleffectarea' && onAllies) current.allyRefs.add(a.effect)
@@ -159,7 +196,10 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
     if (a.effect && (tag.name === 'spelleffectarea' || tag.name === 'spelleffect')) current.refs.add(a.effect)
     if (tag.name === 'spelleffectarea' && (a.rotation === 'castdirection' || a.position === 'atcaster')) current.directional = true
   }
+  return parsed
+}
 
+function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects> {
   const out: Record<string, RawSpellEffects> = {}
   for (const [name, spell] of parsed) {
     const resolved = resolve(name, parsed, 0, new Set())
