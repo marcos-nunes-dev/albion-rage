@@ -194,23 +194,40 @@ export function skillCell(c: Ctx, name: string, spell: string, players: Map<stri
 export const dmg = (c: Ctx, v: number) => (v ? c.num(v) : '—')
 
 /**
+ * A phase's secondary facts, under its main numbers: one slim strip, no boxes (the enemy's defenses, the silences, the
+ * reflect), so the summary reads its 4 numbers first (Marcos, 2026-12-16: seven boxes in a row were crowded).
+ */
+export const phaseStrip = (items: string[]) => {
+  const shown = items.filter(Boolean)
+  return shown.length ? `<div class="phase-strip">${shown.join('')}</div>` : ''
+}
+
+/** One item of the strip: label and value on a line, the detail under them. */
+export const stripItem = (label: string, value: string, sub = '', info = '') =>
+  `<div class="pst"><div class="pst-head"><span class="ps-label">${label}${info ? tip(info) : ''}</span><span class="pst-value">${value}</span></div>${sub ? `<span class="pst-sub">${sub}</span>` : ''}</div>`
+
+/**
  * A drop's or a defense's silences that took and Demon Armor reflect, both sides, with who did most (side-feats.ts): the
  * overview's lines, in the phase's own seconds. Nothing when none (and in older reports).
  */
-export function featsFacts(c: Ctx, f: PhaseFeats | undefined): string {
-  if (!f) return ''
+export function featsFacts(c: Ctx, f: PhaseFeats | undefined): string[] {
+  if (!f) return []
   const { L, num } = c
   const name = (who: string) => (who === '?' ? L('Demon não visto') : esc(who))
+  // who, each side named in words (never by color alone)
   const top = (col: 2 | 3, fmt: (v: number) => string) =>
     [0, 1]
-      .map((side) =>
-        f.who
+      .map((side) => {
+        const list = f.who
           .filter((r) => r[0] === side && r[col] > 0)
           .sort((a, b) => b[col] - a[col])
           .slice(0, 2)
-          .map((r) => `<span class="${side === 0 ? 'side-ours' : 'side-theirs'}">${name(r[1])} ${fmt(r[col])}</span>`)
-          .join(', '),
-      )
+          .map((r) => `${name(r[1])} ${fmt(r[col])}`)
+          .join(', ')
+        return list
+          ? `<span class="${side === 0 ? 'side-ours' : 'side-theirs'}">${L(side === 0 ? 'nós: {list}' : 'eles: {list}', { list })}</span>`
+          : ''
+      })
       .filter(Boolean)
       .join(' · ')
   const pair = (a: number, b: number, fmt: (v: number) => string) => L('nós {a} · eles {b}', { a: fmt(a), b: fmt(b) })
@@ -218,24 +235,22 @@ export function featsFacts(c: Ctx, f: PhaseFeats | undefined): string {
   const reflected = f.ours.reflected + f.theirs.reflected
   return [
     silenced
-      ? fact(
+      ? stripItem(
           L('Silêncios'),
           pair(f.ours.silenced, f.theirs.silenced, String),
           top(2, String),
-          false,
           L('Inimigos silenciados por cada lado nesta fase: cada inimigo conta um por uso, só quando o silêncio pegou.'),
         )
       : '',
     reflected
-      ? fact(
+      ? stripItem(
           L('Dano refletido'),
           pair(f.ours.reflected, f.theirs.reflected, num),
           top(3, num),
-          false,
           L(
             'Dano que a Armadura Demoníaca de cada lado devolveu em quem bateu nesta fase, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual).',
           ),
         )
       : '',
-  ].join('')
+  ]
 }

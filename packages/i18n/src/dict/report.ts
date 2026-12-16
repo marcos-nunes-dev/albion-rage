@@ -109,10 +109,12 @@ export const REPORT: Record<string, string> = {
     '- **We / they**: we = the guilds of the side that recorded; they = the rest.',
   '- **Dano / cura**: dano causado em jogadores e cura efetiva (sem o excesso), durante toda a luta.':
     '- **Damage / healing**: damage dealt to players and effective healing (without the excess), over the whole fight.',
-  '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração nominal das skills.':
-    "- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills' nominal duration.",
+  '- **CC**: segundos de controle (stun, root, silêncio, empurrão…) aplicados em inimigos, pela duração das skills em jogador.':
+    "- **CC**: seconds of control (stun, root, silence, knockback…) applied on enemies, by the skills' duration on players.",
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.':
     "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
+  '- **Silêncios / dano refletido**: silêncios que pegaram (cada inimigo conta um por uso) e dano que a Armadura Demoníaca devolveu em quem bateu, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual). Os nomes listados são os que mais fizeram.':
+    '- **Silences / reflected damage**: silences that landed (each enemy counts once per use) and damage the Demon Armor sent back to whoever hit, credited to whoever used it (two or more channeling together: split evenly). The names listed did the most.',
   '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.':
     '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone. **Our burst** (a burst with no drop): damage of ours that did not land together and had no call; its damage shows, nobody is judged on it.',
   '- **Sem dado**: Não usou (posição não vista), Acerto não visto e Fora da visão (nenhum gravador via o jogador). O jogo só manda a posição de quem grava; a dos outros só aparece quando uma skill é mirada neles ou eles são empurrados. Por isso um jogador visto a luta toda (cobertura 100%) pode estar sem posição num drop, e sem posição não dá para saber se estava no alcance. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Mais gente gravando completa o quadro.':
@@ -284,6 +286,8 @@ export const REPORT: Record<string, string> = {
   'Cast cortado': 'Cast cut',
   'Sob CC': 'Under CC',
   'nós {a} · eles {b}': 'us {a} · them {b}',
+  'nós: {list}': 'us: {list}',
+  'eles: {list}': 'them: {list}',
   Silêncios: 'Silences',
   'Dano refletido': 'Reflected damage',
   'Demon não visto': 'Demon not seen',

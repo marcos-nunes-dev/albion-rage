@@ -139,3 +139,18 @@ describe('phaseFeats', () => {
     expect(phaseFeats(events, 3000, 4000)).toBeNull()
   })
 })
+
+// review (2026-12-16): a Demon reflecting through the aura has it from the other Demon, never half its own
+describe("a Demon in another Demon's aura", () => {
+  it("the aura reflect is all the other Demon's", () => {
+    const of = demonReflects(
+      world({
+        spellsByPlayer: new Map([
+          ['Player1', [cast(us, 1000, 3)]],
+          ['Player3', [cast(demon2, 2000, 3)]],
+        ]),
+      }),
+    )
+    expect(of(reflect(us, foe, 5000, 4))?.demon).toEqual([demon2])
+  })
+})

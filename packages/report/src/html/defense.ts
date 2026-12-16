@@ -16,6 +16,7 @@ import {
   type Layer,
   legend,
   mapKey,
+  phaseStrip,
   playerPick,
   rowAttrs,
   type SurvivalRow,
@@ -90,8 +91,8 @@ function defenseSummary(c: Ctx, d: DefenseReport, feats?: PhaseFeats): string {
     ${fact(L('Dano recebido'), num(d.damageTaken), '', false, L('Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".'))}
     ${fact(L('Aliados atingidos'), String(d.ourPlayersHit), dead ? `<span class="t-bad">${count(c, dead, 'morto', 'mortos')}</span>` : L('ninguém morreu'), false, L('Aliados diferentes acertados pelas skills do engage.'))}
     ${a?.sequence.length ? fact(L('Inimigos com dano'), String(a.byEnemy.length), count(c, a.sequence.length, 'skill no engage', 'skills no engage'), false, L('Inimigos cujo dano em aliados chegou aos gravadores, e quantas skills inimigas caíram no engage (ataques básicos de fora).')) : ''}
-    ${featsFacts(c, feats)}
-  </div>`
+  </div>
+  ${phaseStrip(featsFacts(c, feats))}`
 }
 
 type ReactionRow = { name: string; spell: string | null; offsetMs: number | null; tone: string; label: string; why: string }

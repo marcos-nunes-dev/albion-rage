@@ -9,7 +9,7 @@ import type { Hit, Player, World } from './world'
 
 const DEMON = 'REFLECTAREA'
 /**
- * Its channel pulses (the cast, then REFLECTAREA#CHANNEL 6 s later), each leaving the reflect 6 s on the allies in it:
+ * Its channel pulses (the cast and REFLECTAREA#CHANNEL, then again 6 s later), each leaving the reflect 6 s on the allies in it:
  * a Demon's aura is on up to this long after its last pulse seen.
  */
 const DEMON_WINDOW_MS = 6500
@@ -40,7 +40,8 @@ export function demonReflects(world: World): (h: Hit) => { damage: number; refle
     if (h.spellInfo.name.startsWith(`${DEMON}#`)) return { damage, reflector, demon: [reflector] }
     const on = new Set(
       between(casts, h.t - DEMON_WINDOW_MS, h.t)
-        .filter((c) => c.player.friendly === reflector.friendly)
+        // a Demon reflecting through the aura (REFLECTAREA_EFFECT) has it from another one: its own is its channel's
+        .filter((c) => c.player.friendly === reflector.friendly && c.player !== reflector)
         .map((c) => c.player),
     )
     const demon: DemonCredit = on.size ? [...on] : 'unseen'
