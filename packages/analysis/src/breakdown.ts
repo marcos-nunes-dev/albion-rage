@@ -35,7 +35,7 @@ import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sig
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { playerRole } from './weapon-roles'
-import { dropSpells, isDropSpell, type Player, type World } from './world'
+import { dropSpells, isDropSpell, mountSpans, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,
@@ -72,6 +72,9 @@ const DEATH_CC_MS = 2000
 /** An ally falling this soon after one of the healer's heals landed on full health. */
 const OVERHEAL_FALL_MS = 5000
 const SLICE_MS = 2000
+
+/** A drop judged "montado" opening this soon before the mount came in (the drop's mount grace) is that stretch's. */
+const MOUNT_DROP_SLACK_MS = 2000
 
 export function playerBreakdowns(
   world: World,
@@ -360,17 +363,17 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
   totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo && consumableUse(c.spellInfo.name) === 'potion').length
 
-  // ---- mounted during the fight
-  const mounted: Span[] = []
-  let since: number | null = null
-  for (const m of world.mounts.get(p.name) ?? []) {
-    if (m.mounted && since == null) since = m.t
-    else if (!m.mounted && since != null) {
-      mounted.push([since, m.t])
-      since = null
-    }
-  }
-  if (since != null) mounted.push([since, end])
+  // ---- mounted during the fight (world.ts mountSpans: the verdicts' own "montado")
+  const mounted: Span[] = mountSpans(world, p.name).map(([a, b]): Span => [a, Math.min(b, end)])
+
+  // each stretch on the mount (whole: the player may ride out of sight) through the group's drops judged "montado"
+  const rides = mounted.flatMap(([a, b]) => {
+    const drops = ctx.evaluated.filter((ev) => {
+      const r = ev.attack?.otherGroup ? undefined : ev.attack?.results.find((x) => x.player.name === p.name)
+      return r?.status === 'mounted' && ev.phase.start >= a - MOUNT_DROP_SLACK_MS && ev.phase.start < b
+    }).length
+    return drops ? [{ at: span([Math.max(a, start), b]), drops }] : []
+  })
 
   // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure. The held
   // drop skill gets it too: never judged with a count, it is plain damage in a brawl (the page picks the lens)
@@ -576,6 +579,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     ...(arrived != null ? { arrived } : {}),
     away: away.map(span),
     mounted: intersect(mounted, active).map(span),
+    // where they rode through the group's drops (judged "montado")
+    ...(rides.length ? { rides } : {}),
     // the first state is where the battle began (sliceWorld), not a change
     mountChanges: (world.mounts.get(p.name) ?? [])
       .filter((m, i, list) => m.t > start && m.t <= end && (i === 0 || list[i - 1]?.mounted !== m.mounted))

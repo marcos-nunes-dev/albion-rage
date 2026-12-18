@@ -427,52 +427,60 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
       last.push(a)
     else groups.push([a])
   }
-  const found = groups
-    .filter((g) => {
-      const players = new Set(g.map((a) => a.player.name)).size
-      const start = Math.min(...g.map((a) => a.castT))
-      // our drops are confirmed by attack calls, enemy engages by defense marks
-      const call = callNear(
-        evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
-        start,
-      )
-      const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
-      // the other side going down / taking damage shows the burst reached them
-      const fell = theirs ? evidence.falls : evidence.kills
-      const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
-      const damage = theirs ? evidence.damage : evidence.enemyDamage
-      const damaged = new Set(damage.filter((h) => h.t >= start - 500 && h.t <= end + 1500).map((h) => h.victim)).size
-      // an engage skill (black hole, HoJ pull…) weighs as two players, in a group of 3+ (two players
-      // with a big skill each are not a drop)
-      const score = players + (players >= MIN_ENGAGE_GROUP ? new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size : 0)
-      if (!theirs) {
-        // Ours, seen up close: the drop must land somewhere (two players' skills hitting), or kill.
-        // In a long brawl single skills keep flowing; without this every few seconds is a "drop".
-        const landed = new Set(g.filter((a) => a.effectT != null).map((a) => a.player.name)).size
-        if (score >= d.burstMinPlayers && landed >= MIN_PLAYERS_WITH_CALL) return true
-        if (players >= OURS_WITH_KILL && falls > 0) return true
-        // a small bomb squad (2 players diving with burst) that drops several enemies is a drop too
-        if (players >= MIN_PLAYERS_WITH_CALL && landed >= MIN_PLAYERS_WITH_CALL && falls >= d.fallClusterPlayers) return true
-        // many of ours opening together is a drop even when nothing it hit was seen (it missed)
-        if (players >= d.burstMinPlayers + OURS_UNSEEN_EXTRA) return true
-        return players >= MIN_PLAYERS_WITH_CALL && call !== null
-      }
-      const onUs = g.some((a) => a.effectT != null) || falls > 0 || damaged >= MIN_ALLIES_DAMAGED
-      if (onUs && score >= d.burstMinPlayers) return true
-      // a defense mark or several of ours falling together confirm a smaller engage
-      return players >= MIN_PLAYERS_WITH_CALL && (call !== null || falls >= d.fallClusterPlayers)
-    })
-    .map((g) => {
-      const start = Math.min(...g.map((a) => a.castT))
-      const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
-      // Misses inside the burst window belong to it too ("used and missed").
-      const misses = actions.filter((a) => !a.follows && a.effectT == null && a.castT >= start - window && a.castT <= end)
-      return { side: g[0]?.side ?? 'ours', start, end, actions: [...new Set([...g, ...misses])] }
-    })
+  const accepted = groups.filter((g) => {
+    const players = new Set(g.map((a) => a.player.name)).size
+    const start = Math.min(...g.map((a) => a.castT))
+    // our drops are confirmed by attack calls, enemy engages by defense marks
+    const call = callNear(
+      evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
+      start,
+    )
+    const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
+    // the other side going down / taking damage shows the burst reached them
+    const fell = theirs ? evidence.falls : evidence.kills
+    const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
+    const damage = theirs ? evidence.damage : evidence.enemyDamage
+    const damaged = new Set(damage.filter((h) => h.t >= start - 500 && h.t <= end + 1500).map((h) => h.victim)).size
+    // an engage skill (black hole, HoJ pull…) weighs as two players, in a group of 3+ (two players
+    // with a big skill each are not a drop)
+    const score = players + (players >= MIN_ENGAGE_GROUP ? new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size : 0)
+    if (!theirs) {
+      // Ours, seen up close: the drop must land somewhere (two players' skills hitting), or kill.
+      // In a long brawl single skills keep flowing; without this every few seconds is a "drop".
+      const landed = new Set(g.filter((a) => a.effectT != null).map((a) => a.player.name)).size
+      if (score >= d.burstMinPlayers && landed >= MIN_PLAYERS_WITH_CALL) return true
+      if (players >= OURS_WITH_KILL && falls > 0) return true
+      // a small bomb squad (2 players diving with burst) that drops several enemies is a drop too
+      if (players >= MIN_PLAYERS_WITH_CALL && landed >= MIN_PLAYERS_WITH_CALL && falls >= d.fallClusterPlayers) return true
+      // many of ours opening together is a drop even when nothing it hit was seen (it missed)
+      if (players >= d.burstMinPlayers + OURS_UNSEEN_EXTRA) return true
+      return players >= MIN_PLAYERS_WITH_CALL && call !== null
+    }
+    const onUs = g.some((a) => a.effectT != null) || falls > 0 || damaged >= MIN_ALLIES_DAMAGED
+    if (onUs && score >= d.burstMinPlayers) return true
+    // a defense mark or several of ours falling together confirm a smaller engage
+    return players >= MIN_PLAYERS_WITH_CALL && (call !== null || falls >= d.fallClusterPlayers)
+  })
+  const found: Burst[] = accepted.map((g) => ({
+    side: g[0]?.side ?? 'ours',
+    start: Math.min(...g.map((a) => a.castT)),
+    end: Math.max(...g.map((a) => a.effectT ?? a.castT)),
+    actions: [...g],
+  }))
+  const gap = (b: { start: number; end: number }, t: number) => (t < b.start ? b.start - t : t > b.end ? t - b.end : 0)
+  // Misses inside a burst's window belong to it too ("used and missed"), but a cast is one drop's use: only a miss no
+  // accepted burst holds, and to the nearest one (2026-12-18 audit: a missed E 1,8 s into a drop, inside the next
+  // burst's window, was judged "errou" in both and made a wave of its own, 0 hits)
+  const held = new Set(accepted.flat())
+  for (const a of actions) {
+    if (a.follows || a.effectT != null || held.has(a)) continue
+    const near = found.filter((b) => a.castT >= b.start - window && a.castT <= b.end)
+    const best = near.reduce<Burst | null>((x, b) => (!x || gap(b, a.castT) < gap(x, a.castT) ? b : x), null)
+    best?.actions.push(a)
+  }
   // a form skill cast in a drop's seconds joins it (judged there: on time, late, early), never shaping it: the nearest
   // drop to its cast, one only (2026-12-14: a Judgment cast as a drop opened went to the drop that had ended 2 s before
   // and read "não acertou ninguém" in its own)
-  const gap = (b: { start: number; end: number }, t: number) => (t < b.start ? b.start - t : t > b.end ? t - b.end : 0)
   for (const a of actions) {
     if (!a.follows) continue
     const near = found.filter((b) => a.castT >= b.start - window && a.castT <= b.end + window)

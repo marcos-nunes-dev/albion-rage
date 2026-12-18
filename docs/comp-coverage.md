@@ -19,9 +19,10 @@ For each style: how it plays, how it defends, what the app detects and how confi
    - both bursts together = **trade**;
    - only theirs = **defense**.
    - Our bursts in sequence (up to `waveGapSeconds`, 12 s) become **waves** (2nd wave = re-drop after a reset).
-3. **Drop evaluation:** each player in the comp's roles who was in the fight gets a status: on time, late, early, off the point, used and missed, didn't use, didn't use (position not seen), on cooldown, knocked down, dead, mounted (riding in), supporting, hit not seen, out of sight or out of range. Only the first six count against the drop's accuracy; the rest are not the player's fault.
+3. **Drop evaluation:** each player in the comp's roles who was in the fight gets a status: on time, late, early, off the point, used and missed, didn't use, didn't use (position not seen), on cooldown, knocked down, dead (also when killed or knocked down before having 1.5 s free to act in it), mounted (riding in, riding back after dying, or got on after fighting), supporting, hit not seen, out of sight or out of range. Only the first six count against the drop's accuracy; the rest are not the player's fault.
    - A burst of ours that was no synced drop and had no call is a **burst with no drop**: its damage shows, nobody is judged in it.
-   - A CC landing while an earlier one still held the enemies **chained** it: not late.
+   - A CC landing while an earlier one still held the enemies, or up to 1 s after it let go (not on another pack), **chained** it: not late. Out of sync inside a chain counts from the end of the last CC.
+   - One cast belongs to one drop: a missed skill is judged in the drop it was cast in, never again in the next wave.
    - A Great Arcane's Time Freeze on the drop's enemies is an error only when our drop skills landed on them while frozen; skills landing as they thaw were set up by it (timed from the thaw).
    - Timing is measured against the **anchor**:
      - it **closes** the drop (kite): everyone else lands before;

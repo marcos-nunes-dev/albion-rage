@@ -247,6 +247,24 @@ describe('what a caller asks', () => {
     expect(texts(all.me, 'warn').some((x) => x.includes('60 s longe da ação'))).toBe(true)
   })
 
+  // 2026-12-18 audit: a CC on the horse from 7:02 to 8:20 through 3 of the group's drops, each read "chegando na luta"
+  it('says when a player rode through the group’s drops, never as a fault', () => {
+    const all = {
+      me: bd({
+        mounted: [
+          [30, 40],
+          [422, 470],
+        ],
+        // the ride whole (out of sight from 7:50 on)
+        rides: [{ at: [422, 500], drops: 3 }],
+      }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(texts(all.me, 'info')).toContain('Ficou montado de 7:02 a 8:20 (78 s), em 3 drops do grupo.')
+    expect(texts(all.me, 'warn').some((x) => x.includes('montado'))).toBe(false)
+  })
+
   it('points at a backline player under far more CC than the same role', () => {
     const all = {
       me: bd({ controlled: [[10, 40]] }),

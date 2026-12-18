@@ -5,6 +5,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
+import { deadSpans } from './presence'
 import { between, firstAt } from './util'
 import type { Cast, Player, World } from './world'
 
@@ -49,6 +50,39 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Contro
   }
   return out
 }
+
+/** A knocked-down player stays down at most this long (picked up or dead by then). */
+const DOWN_MAX_MS = 15_000
+
+/**
+ * What kept `p` from acting at some time in [from, to], one source for "could they act in the window" (heldBy): the
+ * enemy's CC that stops casting (controlOn), a death until they were back (presence.ts deadSpans, the same dead as
+ * "Visto") and a knockdown until they acted again, died or DOWN_MAX_MS passed. 2026-12-18 audit: a CC focused and
+ * killed 1,3 s into the drop read "não usou · dava para chegar".
+ */
+export function unableOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
+  const real = world.players.get(p.name) ?? p
+  const out = controlOn(world, p, from, to, gd)
+  for (const [t, end] of deadSpans(world, real))
+    if (t <= to && end >= from) out.push({ t, end, spell: '', kind: 'death', by: killerOf(world, real, t) })
+  const casts = world.spellsByPlayer.get(p.name) ?? []
+  const deaths = deadSpans(world, real)
+  for (const m of world.marks) {
+    if (m.t > to) break
+    if (m.type !== 'knockdown' || m.t < from - DOWN_MAX_MS) continue
+    if (!((m.victim?.kind === 'player' && m.victim.player.name === p.name) || m.victimName === p.name)) continue
+    const acted = casts[firstAt(casts, m.t + 1)]?.t
+    const died = deaths.find(([d]) => d >= m.t)?.[0]
+    const end = Math.min(m.t + DOWN_MAX_MS, acted ?? Number.POSITIVE_INFINITY, died ?? Number.POSITIVE_INFINITY)
+    if (end >= from) out.push({ t: m.t, end, spell: '', kind: 'knockdown', by: m.byName })
+  }
+  return out.sort((a, b) => a.t - b.t)
+}
+
+const killerOf = (world: World, p: Player, t: number) =>
+  world.marks.find(
+    (m) => m.t === t && m.type === 'death' && (m.victimName === p.name || (m.victim?.kind === 'player' && m.victim.player.name === p.name)),
+  )?.byName ?? ''
 
 /** How long, in [from, to], none of `controls` held the player. */
 export function freeMs(controls: readonly Control[], from: number, to: number): number {

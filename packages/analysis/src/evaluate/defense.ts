@@ -9,12 +9,13 @@ import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst } from '../phases'
+import { deadAt } from '../presence'
 import { dropReach } from '../reach'
 import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
-import { armedAt, type Cast, deadAt, dropSpells, isDropSpell, mountedThrough, type Player, type World } from '../world'
-import { cutCast, cutIssue, cutKind, deadIssue, fmtMs, heldBy, whyAbsent } from './common'
+import { armedAt, type Cast, dropSpells, isDropSpell, mountedThrough, type Player, type World } from '../world'
+import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
@@ -136,8 +137,10 @@ export function evaluateDefense(
       // on time when its cast or its effect fell in the window: a skill cast just before it whose effect landed in it
       // (a freeze's ground lands half a second after the cast) reacted on time (2026-12-10: a Time Freeze cast 2,66 s
       // before the engage, its effect 2,14 s before, read "reagiu 2,66 s antes", early)
-      const within = (t: number | null) => t != null && t >= anchor + from && t <= anchor + to
-      const inWindow = candidates.find((c) => within(c.t)) ?? candidates.find((c) => within(effectOf(world, p.name, c)))
+      const within = (t: number | null) => inTiming(t, anchor, role.windowMs)
+      // ...or its press (pressedAt): a cast time ending past the window was a reaction on time
+      const inWindow =
+        candidates.find((c) => within(c.t) || within(pressedAt(world, c))) ?? candidates.find((c) => within(effectOf(world, p.name, c)))
       const cast = inWindow ?? candidates[0]
       // a freeze out of this engage's window that our drop shows (whatever came of it): judged in the drop, never a
       // second time here as a late or early reaction. Only that: one the drop does not show is this engage's (2026-12-10:
@@ -203,13 +206,16 @@ export function evaluateDefense(
           : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to })
         // the enemy's CC on them in the window (heldBy, as the drop): a press the game refused, they reacted; held
         // through it, they could not; held for part of it, said with the verdict. A weak engage stays calm
+        // (a death or knockdown: the time they had counts from the engage's landing, never from the early credit before it)
         const held =
-          absent.status === 'notUsed' && !cancelled && danger ? heldBy(p, drop, anchor + from, anchor + to, 'engage', world, gd) : null
+          absent.status === 'notUsed' && !cancelled && danger
+            ? heldBy(p, drop, anchor + from, anchor + to, 'engage', world, gd, anchor + from, Math.max(anchor, anchor + from))
+            : null
         if (held && held.kind !== 'partial') {
           results.push({
             player: fighter,
             role,
-            status: held.kind === 'refused' ? 'interrupted' : 'controlled',
+            status: HELD_STATUS[held.kind],
             castT: held.kind === 'refused' ? held.t : null,
             offsetMs: held.kind === 'refused' ? held.t - anchor : null,
             spell: null,
@@ -274,11 +280,13 @@ export function evaluateDefense(
         continue
       }
       const landed = effectOf(world, p.name, cast)
-      const offset = (within(cast.t) || !within(landed) ? cast.t : (landed as number)) - anchor
+      const pressed = pressedAt(world, cast)
+      const offset = (within(cast.t) ? cast.t : within(pressed) ? pressed : within(landed) ? (landed as number) : cast.t) - anchor
       // cast before the window but still on when the engage landed, covering a good part of it (a Guard
       // Rune or a Demon Armor up on the way in): it held the engage, not early
-      const stillOn = offset < from && offset + role.activeMs >= STILL_ON_MS
-      const status: DefenseStatus = offset < from && !stillOn ? 'early' : offset > to ? 'late' : 'ok'
+      const early = offset < from - EDGE_SLACK_MS
+      const stillOn = early && offset + role.activeMs >= STILL_ON_MS
+      const status: DefenseStatus = early && !stillOn ? 'early' : offset > to + EDGE_SLACK_MS ? 'late' : 'ok'
       const issues = status === 'ok' ? [] : [reactionIssue(offset, role)]
       results.push({
         player: fighter,

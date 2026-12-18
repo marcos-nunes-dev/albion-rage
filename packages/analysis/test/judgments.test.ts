@@ -1093,13 +1093,13 @@ describe('chained CC', () => {
       Player,
       Player,
     ]
-    // the stun holds 2 s: Player21 lands inside the anchor's (chained, on time), Player22 after it (late),
-    // Player23 inside Player22's
+    // the stun holds 2 s: Player21 lands inside the anchor's (chained, on time), Player22 1,2 s after it let go
+    // (late: a chain's gap is under 1 s), Player23 inside Player22's
     const a = judge(world([tank, t2, t3, t4]), [
       action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
       action(t2, DROP + 1500, DROP + 1800, 'GROUNDBREAKER2'),
-      action(t3, DROP + 3900, DROP + 4200, 'GROUNDBREAKER2'),
-      action(t4, DROP + 5200, DROP + 5500, 'GROUNDBREAKER2'),
+      action(t3, DROP + 4700, DROP + 5000, 'GROUNDBREAKER2'),
+      action(t4, DROP + 6000, DROP + 6300, 'GROUNDBREAKER2'),
     ])
     expect(statusOf(a, 'Player21')).toBe('anchor')
     expect(statusOf(a, 'Player22')).toBe('late')
@@ -1273,9 +1273,10 @@ describe("the drop's anchor", () => {
     const a = judge(w, actions)
     expect(a.anchor).toBe(DROP + 300)
     expect(statusOf(a, 'Player43')).toBe('anchor')
-    expect(statusOf(a, 'Player44')).toBe('late')
-    expect(a.results.find((r) => r.player.name === 'Player44')?.issues[0]).toBe('CC / puxão fora de sincronia: 1.14s depois do primeiro')
-    expect(statusOf(a, 'Player45')).toBe('late')
+    // the cone's fear (0,6 s) on its second enemy held until +1,2 s: the Orb 240 ms after it chained it (2026-12-18)
+    expect(statusOf(a, 'Player44')).toBe('anchor')
+    expect(a.results.find((r) => r.player.name === 'Player44')?.issues[0]).toBe('encadeou o CC: caiu enquanto o de Player43 ainda segurava')
+    expect(a.results.find((r) => r.player.name === 'Player45')?.issues[0]).toBe('encadeou o CC: caiu enquanto o de Player44 ainda segurava')
   })
 })
 
@@ -1375,8 +1376,8 @@ describe('when a defense reacted', () => {
     const onTime = judged(start - 2140)
     expect(onTime?.status).toBe('ok')
     expect(onTime?.offsetMs).toBe(-2140)
-    // its effect before the window too: early, from its cast
-    expect(judged(start - 2600)?.status).toBe('early')
+    // its effect before the window too (past the 100 ms edge slack): early, from its cast
+    expect(judged(start - 2700)?.status).toBe('early')
   })
 })
 
@@ -1890,5 +1891,54 @@ describe('review 2026-12-16', () => {
     const w = world([tank, pierce, p], { casts: [hitCast(enemy, p, DROP + 100, 31)], positions: near('Player122') })
     const a = judge(w, aimed(), DROP + 500)
     expect(statusOf(a, 'Player122')).toBe('notUsed')
+  })
+})
+
+// 2026-12-18 audit: a CC focused and killed 1,3 s into the drop read "não usou · dava para chegar"; a CC on the horse
+// 78 s through 3 drops read "chegando na luta" each time
+describe('could they act in the drop', () => {
+  const died = (p: Player, t: number) => ({
+    t,
+    type: 'death',
+    victim: { kind: 'player', player: p },
+    victimName: p.name,
+    by: null,
+    byName: 'Foe1',
+  })
+  const near = (...ps: Player[]) => new Map(ps.map((p) => [p.name, [{ t: DROP + 300, position: [1, 0] as [number, number] }]]))
+  const drop = () => [
+    action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [0, 0]),
+    action(pierce, DROP + 200, DROP + 500, 'CURSEULTIMATE', [0, 0]),
+  ]
+
+  it('killed before having the time to use it: out of the grade, said; alive long enough: judged, the death said', () => {
+    const quick = player('Player60', true, 'burst', [-1, -1, 3], 'B')
+    const slow = player('Player61', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, quick, slow], {
+      marks: [died(quick, DROP + 1600), died(slow, DROP + 3000)] as World['marks'],
+      positions: near(quick, slow),
+    })
+    const a = judge(w, drop())
+    expect(statusOf(a, 'Player60')).toBe('dead')
+    expect(a.results.find((r) => r.player.name === 'Player60')?.issues[0]).toBe('morreu +1.3s do drop')
+    expect(statusOf(a, 'Player61')).toBe('notUsed')
+    expect(a.results.find((r) => r.player.name === 'Player61')?.issues[0]).toMatch(/ · morreu \+2\.7s do drop · /)
+  })
+
+  it('on the horse after fighting: says when they got on it, never "chegando na luta"', () => {
+    const rode = player('Player62', true, 'burst', [-1, -1, 3], 'B')
+    const coming = player('Player63', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, rode, coming], {
+      mounts: new Map([
+        ['Player62', [{ t: DROP - 10_000, mounted: true }]],
+        ['Player63', [{ t: DROP - 10_000, mounted: true }]],
+      ]),
+      spellsByPlayer: new Map([['Player62', [spellCast(rode, DROP - 15_000, 4)]]]),
+      positions: near(rode, coming),
+    })
+    const a = judge(w, drop())
+    expect(statusOf(a, 'Player62')).toBe('mounted')
+    expect(a.results.find((r) => r.player.name === 'Player62')?.issues[0]).toBe('estava montado (montou 10s antes, já tinha lutado)')
+    expect(a.results.find((r) => r.player.name === 'Player63')?.issues[0]).toBe('estava montado (chegando na luta)')
   })
 })

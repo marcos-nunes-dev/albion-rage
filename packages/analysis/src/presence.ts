@@ -5,7 +5,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { lowerBound } from './util'
-import { backAfterDeath, type Cast, isBackToHuman, type Player, type World } from './world'
+import { backAfterDeath, type Cast, isBackToHuman, type Player, RESPAWN_CAST, type World } from './world'
 
 /** A stretch of time (ms on the battle clock, or seconds on a report's). */
 export type Span = [number, number]
@@ -81,9 +81,11 @@ function indexOf(world: World) {
     else map.set(p, [t])
   }
   const { start, end } = world.battle
+  // (the respawn's own casts are the game's, no act of theirs: backAfterDeath)
   for (const p of world.players.values())
     for (const c of world.spellsByPlayer.get(p.name) ?? [])
-      if (c.spellInfo && (c.seq == null || c.seq > 0) && c.t >= start && c.t <= end) add(actions, p, c.t)
+      if (c.spellInfo && (c.seq == null || c.seq > 0) && !RESPAWN_CAST.test(c.spellInfo.name) && c.t >= start && c.t <= end)
+        add(actions, p, c.t)
   for (const h of world.hits) if (h.causerEntity?.kind === 'player') add(actions, h.causerEntity.player, h.t)
   for (const m of world.marks)
     if (m.type === 'death') add(deaths, m.victim?.kind === 'player' ? m.victim.player : world.players.get(m.victimName), m.t)
@@ -104,6 +106,22 @@ export function deadSpans(world: World, p: Player): Span[] {
   return (deaths.get(p) ?? []).map(
     (t): Span => [t, Math.min(mine.find((x) => x > t + DEAD_MIN_MS) ?? end, backAfterDeath(world, p, t) ?? end)],
   )
+}
+
+/** The player's own actions (casts, and anything they dealt or healed) in [from, to): what "they were fighting" means. */
+export function actedBetween(world: World, p: Player, from: number, to: number): boolean {
+  const list = indexOf(world).actions.get(world.players.get(p.name) ?? p) ?? []
+  const i = lowerBound(list, from, (x) => x)
+  return i < list.length && (list[i] as number) < to
+}
+
+/**
+ * The death the player had not come back from at t (its time; deadSpans, the same dead as "Visto"), null when alive
+ * at t: out of the fight in every job they hold.
+ */
+export function deadAt(world: World, p: Player, t: number): number | null {
+  // the world's own player (armedAt hands out copies)
+  return deadSpans(world, world.players.get(p.name) ?? p).find(([from, to]) => from <= t && t < to)?.[0] ?? null
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, dropGroup, healedBy, mergeSegments, parseComp } from '../src'
+import { buildWorld, deadAt, dropGroup, healedBy, mergeSegments, type Player, parseComp } from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -282,5 +282,36 @@ describe('the weapon they fought with', () => {
     })
     const w = buildWorld(battle([me, swap, cast(3000, 11), cast(4000, 12), cast(5000, 11)] as AlbionEvent[]), gd2, comp)
     expect(w.players.get('Player1')?.equipment[0]?.base).toBe('2H_ARCANESTAFF')
+  })
+})
+
+// 2026-12-18 audit: an enemy's update zeroed but for the mount read "Manoplas → nada" and lost the weapon; a dead
+// player's character coming back into view zeroed read as back alive
+describe('a zeroed update is no gear and no one back', () => {
+  const gdItems = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: {},
+    items: { 1: ['T8_2H_KNUCKLES_SET2', 'Gauntlets'], 2: ['T3_MOUNT_HORSE', 'Horse'] },
+    weaponSpells: {},
+    spellEffects: {},
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  })
+  const gear = (weapon: number) => [weapon, 0, 0, 0, 0, 0, 0, 2, 0, 0]
+
+  it('the mount alone keeps the weapon, and no swap', () => {
+    const armed = { ...foe, equipment: gear(1) }
+    const zeroed = { ...at(500), type: 'equipment', objectId: 5, equipment: gear(0), loadout: null }
+    const w = buildWorld(battle([armed, zeroed] as AlbionEvent[]), gdItems, comp)
+    const p = w.players.get('Foe')
+    expect(p?.equipment[0]?.base).toBe('2H_KNUCKLES_SET2')
+    expect(p?.gearLog).toHaveLength(1)
+  })
+
+  it('a dead player seen again zeroed is still dead', () => {
+    const ally = { ...foe, objectId: 2, name: 'Ally', guild: 'OURS', equipment: gear(1) }
+    const ghost = { ...ally, ...at(800), objectId: 9, equipment: gear(0).map(() => 0) }
+    const w = buildWorld(battle([foe, ally, died(2, 700), ghost, { ...foe, ...at(1000) }] as AlbionEvent[]), gdItems, comp)
+    expect(deadAt(w, w.players.get('Ally') as Player, 850)).toBe(700)
   })
 })

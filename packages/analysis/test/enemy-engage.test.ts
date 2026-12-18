@@ -62,7 +62,7 @@ function world(opts: {
   return {
     players,
     spellsByPlayer,
-    battle: { events: [] },
+    battle: { events: [], start: 0, end: 600_000 },
     casts: [],
     positions: new Map(),
     mounts: new Map(),
@@ -303,6 +303,31 @@ describe('defenders far from the engage', () => {
     ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('dead', [{ t: 6000, position: [5, 0] }])
     const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
     expect(ev?.defense?.results.find((r) => r.player.name === 'dead')?.status).toBe('dead')
+  })
+
+  it('killed 0,9 s into the engage, before the time to react: out of the grade, said', () => {
+    // 2026-12-18 audit: two Wind Wall wearers dead at +0,9 s and +1,0 s read "não reagiu ao engage"
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [-1000, 1500],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const quick = { ...player('quick', true, 6), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
+    const w = world({ enemies, allies: [a1, quick], casts: drop(10_000), deaths: [[quick, 10_900]], hits: [[e1, a1, 10_500, 1]] })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('quick', [{ t: 10_000, position: [5, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = ev?.defense?.results.find((x) => x.player.name === 'quick')
+    expect([r?.status, r?.issues[0]]).toEqual(['dead', expect.stringMatching(/^morreu \+0\.\ds do engage$/)])
   })
 
   it('an engage that put no one in danger (health seen, nobody under half): holding the defensive was right', () => {

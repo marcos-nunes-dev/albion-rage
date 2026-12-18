@@ -3,11 +3,11 @@
 
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, DefenseRole } from '../comp'
-import { type Control, controlOn, freeMs } from '../control'
+import { type Control, freeMs, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown } from '../cooldown'
-import { covered } from '../presence'
+import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
-import { type Cast, deadAt, dropSpells, isOwnDropCast, mountedThrough, type Player, type World } from '../world'
+import { type Cast, dropSpells, isOwnDropCast, mountedThrough, mountSpans, type Player, RESPAWN_CAST, type World } from '../world'
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000
@@ -17,6 +17,23 @@ const ABSENCE_ISSUE = {
   mounted: 'estava montado (chegando na luta)',
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
+
+/**
+ * Why on the mount, said so the caller tells riding in from staying mounted in the fight (2026-12-18 audit: a CC 78 s
+ * on the horse through 3 drops read "chegando na luta" each time): back from a death, already fought before getting
+ * on it (and how long ago), else riding in.
+ */
+function mountedIssue(world: World, p: Player, t: number): string {
+  const since = mountSpans(world, p.name).find(([from, to]) => from <= t + 2000 && t < to)?.[0]
+  if (since == null) return ABSENCE_ISSUE.mounted
+  const died = deadSpans(world, world.players.get(p.name) ?? p).findLast(([d]) => d < since)
+  // fought since coming back (or since the start): mounted in the middle of the fight
+  if (actedBetween(world, p, died?.[1] ?? world.battle.start, since))
+    return t - since < 1000
+      ? 'estava montado (acabou de montar, já tinha lutado)'
+      : `estava montado (montou ${Math.round((t - since) / 1000)}s antes, já tinha lutado)`
+  return died ? 'estava montado (voltando depois de morrer)' : ABSENCE_ISSUE.mounted
+}
 
 /** Dead at t and not back yet: out of the fight in every job they hold (checked before anything they did). */
 export function deadIssue(world: World, p: Player, t: number): string | null {
@@ -54,7 +71,7 @@ export function whyAbsent(
   // mount seen is stale (they may have dismounted long ago), and all we know is that nobody saw them.
   if (mountedThrough(world, p.name, t, mount.graceMs, mount.until))
     return covered(world, p, t, coverage)
-      ? { status: 'mounted', cooldown: null, issue: ABSENCE_ISSUE.mounted }
+      ? { status: 'mounted', cooldown: null, issue: mountedIssue(world, p, t) }
       : { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.uncovered }
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
@@ -76,12 +93,40 @@ export function whyAbsent(
   return { status: 'notUsed', cooldown, issue: `não usou ${what} · ${describeCooldown(cooldown, gd.spellLabel)}` }
 }
 
+/**
+ * A time measured off the wire is good to about a tick and the packets' jitter: landing this close past a timing
+ * window's edge is on time (2026-12-18 audit: "caiu 1.55s (janela até 1.50s)"). The texts keep the game's window.
+ */
+export const EDGE_SLACK_MS = 100
+
+/** A time in a timing window around `anchor` ([from, to] ms from it), EDGE_SLACK_MS on each edge: one test everywhere. */
+export function inTiming(t: number | null, anchor: number, [from, to]: readonly [number, number]): boolean {
+  return t != null && t >= anchor + from - EDGE_SLACK_MS && t <= anchor + to + EDGE_SLACK_MS
+}
+
+/** What a player kept from acting (heldBy) reads as, in the drop and the defense. */
+export const HELD_STATUS = { refused: 'interrupted', dead: 'dead', down: 'down', held: 'controlled' } as const
+
 export function fmtMs(ms: number): string {
   return Math.abs(ms) >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`
 }
 
 /** A cast started this long before its end (the longest cast of a drop skill, ~2 s, and some slack) is over by then. */
 const CAST_DONE_MS = 3000
+
+/**
+ * When the player pressed a cast (`c`, its CastSpell): its CastStart (same caster, same cast seq) up to CAST_DONE_MS
+ * before, else the cast itself. A reaction is the press, not the end of a cast time (2026-12-18 audit: a Time Freeze
+ * started 1,42 s into the engage and finished at 1,52 s read "reagiu 1.52s depois", window up to 1,5 s).
+ */
+export function pressedAt(world: World, c: Cast): number {
+  if (c.seq == null || c.seq <= 0 || c.casterEntity?.kind !== 'player') return c.t
+  const name = c.casterEntity.player.name
+  const start = between(world.casts, c.t - CAST_DONE_MS, c.t).findLast(
+    (x) => x.kind === 'start' && x.seq === c.seq && x.casterEntity?.kind === 'player' && x.casterEntity.player.name === name,
+  )
+  return start?.t ?? c.t
+}
 
 /**
  * The drop skill (or a defense's: `drop` is the role's) started between `from` and `to` (CastStart) with no cast of it
@@ -174,11 +219,15 @@ const CC_WORD: Record<string, string> = { stun: 'atordoado', silence: 'silenciad
 const heldText = (c: Control, gd: GameData) => `${CC_WORD[c.kind] ?? 'sob CC'} por ${gd.spellLabel(c.spell)} de ${c.by}`
 
 /**
- * The enemy's CC on a player who did not use the skill in [from, to] (the drop, the engage's window), one rule for the
- * drop and the defense (2026-12-16 audit: silenced on the drop read "não usou · skill estava pronta"):
- * - 'refused': a recorder pressed the skill while held, and the game refused it: they went for it;
- * - 'held': held nearly the whole window (free under FREE_MIN_MS): they could not, out of the grade;
- * - 'partial': held for part of it: still theirs to judge, the CC said with it.
+ * What kept a player who did not use the skill in [from, to] (the drop, the engage's window) from acting, one rule for
+ * the drop, the defense and the engage's stoppers (unableOn: the enemy's CC, a death, a knockdown):
+ * - 'refused': a recorder pressed the skill while held by a CC, and the game refused it: they went for it;
+ * - 'dead' / 'down': died (or knocked down) with under FREE_MIN_MS alive and free of CC from `clock` (when they could
+ *   start acting: the drop's first skill, the engage's landing): no time to use it, out of the grade (2026-12-18
+ *   audit: a CC focused and killed 1,3 s into the drop read "não usou · dava para chegar");
+ * - 'held': held by CC nearly the whole window (free under FREE_MIN_MS): they could not, out of the grade (2026-12-16
+ *   audit: silenced on the drop read "não usou · skill estava pronta");
+ * - 'partial': held for part of it, or died later in it: still theirs to judge, said with the verdict.
  */
 export function heldBy(
   p: Player,
@@ -189,9 +238,11 @@ export function heldBy(
   world: World,
   gd: GameData,
   pressFrom = from,
-): { kind: 'refused' | 'held' | 'partial'; issue: string; t: number } | null {
-  const controls = controlOn(world, p, Math.min(from, pressFrom), to, gd).filter((c) => c.t <= to)
-  if (!controls.length) return null
+  clock = from,
+): { kind: 'refused' | 'dead' | 'down' | 'held' | 'partial'; issue: string; t: number } | null {
+  const all = unableOn(world, p, Math.min(from, pressFrom, clock), to, gd).filter((c) => c.t <= to)
+  if (!all.length) return null
+  const controls = all.filter((c) => !OUT_KINDS.has(c.kind))
   const holding = (t: number) => controls.find((c) => c.t <= t && c.end >= t)
   // a press from `pressFrom` (a drop skill pressed just before the drop's first one is still its own)
   const own = p.recorder == null ? [] : between(world.battle.own.get(p.recorder) ?? [], pressFrom, to)
@@ -201,12 +252,39 @@ export function heldBy(
     if (c && isOwnDropCast(gd.spell(e.spell), drop, gd))
       return { kind: 'refused', t: e.t, issue: `apertou ${gd.spellLabel(gd.spell(e.spell).name)} ${heldText(c, gd)}: o jogo recusou` }
   }
+  const at = (t: number) => `${t >= clock ? '+' : ''}${((t - clock) / 1000).toFixed(1)}s`
+  // died (or went down) in the window: the time they had is what they lived of it free of CC
+  const out = all.find((c) => OUT_KINDS.has(c.kind) && c.end > clock)
+  const outText = out
+    ? `${out.kind === 'death' ? 'morreu' : 'foi derrubado'} ${at(out.t)} do ${where}${usedBefore(p, drop, clock, out.t, world, gd)}`
+    : null
+  if (out && freeMs(controls, clock, Math.max(clock, out.t)) < FREE_MIN_MS) {
+    // the CC that held them before it, when one did (silenced, then killed)
+    const before = controls.filter((c) => c.end > clock && c.t < out.t)
+    const cc = before.length ? before.reduce((a, b) => (b.end - b.t > a.end - a.t ? b : a)) : null
+    return { kind: out.kind === 'death' ? 'dead' : 'down', t: out.t, issue: cc ? `${heldText(cc, gd)}, ${outText}` : (outText as string) }
+  }
   const inWindow = controls.filter((c) => c.end > from)
-  if (!inWindow.length) return null
-  const at = (t: number) => `${t >= from ? '+' : ''}${((t - from) / 1000).toFixed(1)}s`
+  if (!inWindow.length) return outText ? { kind: 'partial', t: (out as Control).t, issue: outText } : null
+  const since = (t: number) => `${t >= from ? '+' : ''}${((t - from) / 1000).toFixed(1)}s`
   // the CC that held them longest in the window names it
   const span = (c: Control) => Math.min(to, c.end) - Math.max(from, c.t)
   const main = inWindow.reduce((a, b) => (span(b) > span(a) ? b : a))
   if (freeMs(inWindow, from, to) < FREE_MIN_MS) return { kind: 'held', t: main.t, issue: `estava ${heldText(main, gd)} no ${where}` }
-  return { kind: 'partial', t: main.t, issue: `${heldText(main, gd)} de ${at(main.t)} a ${at(main.end)} do ${where}` }
+  const cc = `${heldText(main, gd)} de ${since(main.t)} a ${since(main.end)} do ${where}`
+  return { kind: 'partial', t: main.t, issue: outText ? `${cc} · ${outText}` : cc }
+}
+
+/** unableOn's kinds that take the player out (not a CC: nothing to press under). */
+const OUT_KINDS = new Set(['death', 'knockdown'])
+
+/** " (usou Miragem)": the skills they cast between `from` and dying (their escape, not the drop skill), else "". */
+function usedBefore(p: Player, drop: ReturnType<typeof dropSpells>, from: number, to: number, world: World, gd: GameData): string {
+  const names = new Set<string>()
+  for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+    if (c.t < from || c.t > to || !c.spellInfo || (c.seq != null && c.seq <= 0) || isOwnDropCast(c.spellInfo, drop, gd)) continue
+    if (/MOUNT/.test(c.spellInfo.name) || RESPAWN_CAST.test(c.spellInfo.name)) continue
+    names.add(gd.spellLabel(c.spellInfo.name))
+  }
+  return names.size ? ` (usou ${[...names].slice(0, 2).join(', ')})` : ''
 }

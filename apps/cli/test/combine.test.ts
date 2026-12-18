@@ -227,6 +227,28 @@ describe('several fights read as one', () => {
     expect(secondOnly.breakdowns?.[name]?.arrived).toBeUndefined()
   })
 
+  // 2026-12-18 audit: where a player rode through the group's drops, on the combined timeline and from every fight
+  it("places each fight's rides through drops on the combined timeline", () => {
+    const name = Object.keys(one.breakdowns ?? {})[0] as string
+    const at = Math.round((one.fight?.[0]?.[0] ?? 0) + 5)
+    const riding = () => {
+      const c = structuredClone(report)
+      const b = (c.battles[0] as BattleSummary).breakdowns?.[name]
+      if (b) b.rides = [{ at: [at, at + 10], drops: 2 }]
+      return c
+    }
+    const two = combineFights([
+      { id: 'a', report: riding() },
+      { id: 'b', report: riding() },
+    ])?.battles[0] as BattleSummary
+    const [a, b] = two.parts ?? []
+    const from = Math.floor(Math.max(0, Math.min(...(one.fight ?? []).flat()) - 20) / 10) * 10
+    expect(two.breakdowns?.[name]?.rides).toEqual([
+      { at: [at - from, at + 10 - from], drops: 2 },
+      { at: [at - from + (b?.offsetS ?? 0) - (a?.offsetS ?? 0), at + 10 - from + (b?.offsetS ?? 0) - (a?.offsetS ?? 0)], drops: 2 },
+    ])
+  })
+
   it('renders as one report, without changing the reports it read', () => {
     expect(JSON.stringify(report)).toBe(before)
     const html = renderReport(

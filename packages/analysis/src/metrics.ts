@@ -4,7 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot } from './util'
-import type { Cast, Entity, Player, World } from './world'
+import { type Cast, type Entity, mountSpans, type Player, type World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
 const KILL_MATCH_MS = 3000
@@ -94,20 +94,11 @@ export function computeMetrics(
     }
     return m
   }
-  for (const [name, changes] of world.mounts) {
+  // world.ts mountSpans: the same "montado" as the verdicts and the player's page
+  for (const name of world.mounts.keys()) {
     const p = world.players.get(name)
     if (!p) continue
-    let since: number | null = null
-    let total = 0
-    for (const c of changes) {
-      if (c.mounted && since == null) since = c.t
-      else if (!c.mounted && since != null) {
-        total += c.t - since
-        since = null
-      }
-    }
-    if (since != null) total += world.battle.end - since
-    get(p).mountedSeconds = total / 1000
+    get(p).mountedSeconds = mountSpans(world, name).reduce((n, [a, b]) => n + b - a, 0) / 1000
   }
 
   const within: Span[] = fight?.length ? fight : [[world.battle.start, world.battle.end]]

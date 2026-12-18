@@ -274,14 +274,15 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   // every set of gear each player showed, for the one they fought with (fightingGear)
   const gearSeen = new Map<string, { t: number; equipment: number[]; loadout: number[] | null }[]>()
   const setGear = (p: Player, equipment: number[], loadout: number[] | null, remember = true, t: number | null = null) => {
-    if (t != null && equipment.some((i) => i > 0)) p.gearLog.push({ t, equipment, loadout })
-    if (remember && t != null && (equipment[0] ?? 0) > 0) {
+    const worn = wornGear(equipment)
+    if (t != null && worn) p.gearLog.push({ t, equipment, loadout })
+    if (remember && t != null && worn) {
       const list = gearSeen.get(p.name) ?? []
       list.push({ t, equipment, loadout })
       gearSeen.set(p.name, list)
     }
-    // A dead player's update comes all zeros (real session, 2026-11-29): keep the gear they fought with.
-    if (equipment.some((i) => i > 0)) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
+    // A dead player's update comes zeroed (wornGear): keep the gear they fought with.
+    if (worn) p.equipment = equipment.map((i) => (i > 0 ? gd.item(i) : null))
     if (loadout?.some((i) => i > 0)) p.loadout = loadout
     setRoles(p)
   }
@@ -341,9 +342,13 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     switch (e.type) {
       case 'character': {
         const p = player(e.name)
-        const seenAt = appearances.get(e.name)
-        if (seenAt) seenAt.push(e.t)
-        else appearances.set(e.name, [e.t])
+        // a dead player's character comes back into view zeroed (wornGear; 2026-12-18 audit: 4 of them 0-9 s after
+        // dying): no sign they are back alive (backAfterDeath)
+        if (!e.equipment.length || wornGear(e.equipment)) {
+          const seenAt = appearances.get(e.name)
+          if (seenAt) seenAt.push(e.t)
+          else appearances.set(e.name, [e.t])
+        }
         p.guid = e.guid ?? p.guid
         p.guild = e.guild
         p.alliance = e.alliance
@@ -928,33 +933,45 @@ export function backAfterDeath(world: World, p: Player, deathT: number): number 
   return again == null ? cast : cast == null ? again : Math.min(again, cast)
 }
 
-/** The death the player had not come back from at t (its time), null when alive at t. */
-export function deadAt(world: World, p: Player, t: number): number | null {
-  let death: number | null = null
-  for (const m of world.marks) {
-    if (m.t > t) break
-    if (m.type === 'knockdown') continue
-    if ((m.victim?.kind === 'player' && m.victim.player.name === p.name) || m.victimName === p.name) death = m.t
+const mountCache = new WeakMap<World, Map<string, [number, number][]>>()
+
+/**
+ * When the player was on a mount, one source for the verdicts ("montado"), the player's page and the metrics: from each
+ * mount change that put them on it until the next one took them off, or a skill of theirs cast since (a dismount the
+ * recorders missed), else `world.battle.end`.
+ */
+export function mountSpans(world: World, name: string): [number, number][] {
+  let byName = mountCache.get(world)
+  if (!byName) {
+    byName = new Map()
+    mountCache.set(world, byName)
   }
-  if (death == null) return null
-  const back = backAfterDeath(world, p, death)
-  return back != null && back <= t ? null : death
+  const known = byName.get(name)
+  if (known) return known
+  const out: [number, number][] = []
+  const list = world.mounts.get(name) ?? []
+  const casts = world.spellsByPlayer.get(name) ?? []
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i] as { t: number; mounted: boolean }
+    if (!m.mounted || (i > 0 && list[i - 1]?.mounted && (out.at(-1)?.[1] ?? 0) > m.t)) continue
+    const off = list.slice(i + 1).find((x) => !x.mounted)?.t ?? world.battle.end
+    let end = off
+    for (let j = firstAt(casts, m.t + 1); j < casts.length && (casts[j] as Cast).t < off; j++) {
+      const spell = (casts[j] as Cast).spellInfo?.name
+      if (spell && !/MOUNT/.test(spell)) {
+        end = (casts[j] as Cast).t
+        break
+      }
+    }
+    if (end > m.t) out.push([m.t, end])
+  }
+  byName.set(name, out)
+  return out
 }
 
-/** On a mount at t: the last mount change seen before t put them on it (riding in, not fighting yet). */
+/** On a mount at t (mountSpans): riding, no skill to cast. */
 export function mountedAt(world: World, name: string, t: number): boolean {
-  const list = world.mounts.get(name)
-  if (!list?.length) return false
-  const i = firstAt(list, t + 1) - 1
-  const last = list[i]
-  if (i < 0 || !last?.mounted) return false
-  // a skill cast since then is off the mount (a dismount the recorders missed): riding no more
-  const casts = world.spellsByPlayer.get(name) ?? []
-  for (let j = firstAt(casts, last.t + 1); j < casts.length && (casts[j] as Cast).t <= t; j++) {
-    const spell = (casts[j] as Cast).spellInfo?.name
-    if (spell && !/MOUNT/.test(spell)) return false
-  }
-  return true
+  return mountSpans(world, name).some(([from, to]) => from <= t && t < to)
 }
 
 /**
@@ -979,6 +996,15 @@ const MIMIC = 'MIMIC'
 /** The arcane staffs' W copies a skill of the enemy it hits (MIMIC_MACE…), usable once within this long. */
 const MIMIC_MS = 20_000
 
+/**
+ * An equipment update of gear worn: one with a weapon. A dead player's update comes zeroed (real session, 2026-11-29),
+ * sometimes all but the mount (2026-12-18 audit: an enemy's gauntlets read "Manoplas → nada" and the weapon was lost):
+ * never a swap, never their gear.
+ */
+export function wornGear(equipment: readonly number[]): boolean {
+  return (equipment[0] ?? 0) > 0
+}
+
 /** Equipment slots that give a job: main hand, off hand, helmet, armor, boots, cape. */
 const ROLE_GEAR = [0, 1, 2, 3, 4, 6]
 
@@ -993,8 +1019,8 @@ export function armedAt(p: Player, t: number, comp: Comp, gd: GameData): Player 
   if (!log.length) return p
   const gear = log[Math.max(0, firstAt(log, t + 1) - 1)] as Player['gearLog'][number]
   const weapon = gear.equipment[0] ?? 0
-  // a dead player's gear arrives all zeros: what they fought with
-  if (weapon <= 0) return p
+  // a dead player's gear arrives zeroed (wornGear): what they fought with
+  if (!wornGear(gear.equipment)) return p
   const sameWeapon = gd.item(weapon)?.base === p.equipment[0]?.base
   // the gear that gives a job: the weapon and the armor, helmet, boots and cape (2026-12-14: a Knight Armor worn until
   // 18:52 read eight "não usou Armadura Demoníaca", the armor put on after it)

@@ -47,3 +47,20 @@ describe("a shapeshifter's form skill in our drops", () => {
     expect(found[1]?.actions).toContain(dive)
   })
 })
+
+// 2026-12-18 audit: a missed E 1,8 s into a drop, inside the next burst's window, was judged "errou" in both and, with
+// two more misses, made a "wave 2" of its own with 0 hits
+describe('a cast is one drop’s use', () => {
+  it('a miss of a drop never joins the next burst too', () => {
+    const miss = { ...act('Player9', 5_000, 'CURSE_SKELETON_BARF_FDHR'), effectT: null }
+    // the first burst runs 0-5,9 s (a burst spans at most twice its window from its first cast): the next opens at 6,1 s
+    const first = [act('Player1', 0, 'GROUNDBREAKER2'), act('Player2', 2_500, 'BLACKHOLE'), act('Player3', 4_500, 'FROST_ULTIMATE'), miss]
+    const next = [act('Player4', 6_100, 'ARCANEORB2'), act('Player5', 6_300, 'FIRE_METEOR'), act('Player6', 6_500, 'TAINTED_STEEL')]
+    // (no stragglers' merge: the two stay two drops, as two fronts' do)
+    const apart = { ...comp, detection: { ...comp.detection, enemyFollowUpSeconds: 0 } }
+    const found = bursts([...first, ...next], apart, none)
+    expect(found).toHaveLength(2)
+    expect(found.filter((b) => b.actions.includes(miss))).toHaveLength(1)
+    expect(found[0]?.actions).toContain(miss)
+  })
+})

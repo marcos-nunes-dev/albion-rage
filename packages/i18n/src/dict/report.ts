@@ -75,8 +75,8 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, emendado no anterior; não é atraso.':
-    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, chained onto it; not late.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC.':
+    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, or up to 1 s after it let go, chained onto it; not late. Out of sync in a chain counts from the end of the last CC.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.':
     "- **Drop accuracy**: how many of those who should release the skill released it right (on time, on the point and in the drop's direction), among those who could. In a fight without a count (brawl) drops are not judged.",
   'Usou (atrasado)': 'Used (late)',
@@ -276,7 +276,6 @@ export const REPORT: Record<string, string> = {
     'Enemy defenses (shields, immunities, area cleanses) around our drop. Burned before: used before the drop landed, so the bait worked. Up in the drop: it was up when the drop landed and held part of it.',
   Derrubada: 'Knockdown',
   Derrubado: 'Knocked down',
-  'Montado (chegando)': 'Mounted (riding in)',
   'Fez suporte': 'Supported',
   'Acerto não visto': 'Hit not seen',
   'Usou no engage deles': 'Used on their engage',

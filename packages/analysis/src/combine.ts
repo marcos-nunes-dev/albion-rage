@@ -414,6 +414,9 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     return i == null ? [] : [[i, ...r.slice(1)]]
   })
   const uses = (list: number[]) => list.flatMap((u) => place.sec(u) ?? [])
+  // the rides through drops on the combined timeline (cut to the kept stretch; out of it they go)
+  const rides = (list: NonNullable<PlayerBreakdown['rides']>) =>
+    list.flatMap((r) => place.spans([r.at]).map((at) => ({ at, drops: r.drops })))
   // moments of the fight (a mount, a loot) on the combined timeline; out of its kept stretch they go
   const moments = <T extends { at: number }>(list: T[] | undefined) =>
     list?.flatMap((m) => {
@@ -442,6 +445,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
       unseen: place.spans(x.unseen),
       away: place.spans(x.away),
       mounted: place.spans(x.mounted),
+      ...(x.rides?.length ? { rides: rides(x.rides) } : {}),
       mountChanges: moments(x.mountChanges),
       loot: moments(x.loot),
       controlled: place.spans(x.controlled),
@@ -492,6 +496,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   b.unseen.push(...place.spans(x.unseen))
   b.away.push(...place.spans(x.away))
   b.mounted.push(...place.spans(x.mounted))
+  if (x.rides?.length) b.rides = [...(b.rides ?? []), ...rides(x.rides)]
   b.controlled.push(...place.spans(x.controlled))
   // their silences and Demon reflect, summed over the fights as the tables do; how many enemies apart is no sum
   // (0: not said)

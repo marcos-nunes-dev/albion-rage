@@ -234,7 +234,20 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   if (tones.away)
     add('warn', `Ficou ${awayS} s longe da ação durante a luta (vivo e à vista, sem usar skill, bater, curar ou apanhar).`, b.away[0]?.[0])
   const mountedS = Math.round(total(b.mounted))
-  if (mountedS >= MOUNTED_NOTE_S)
+  // the stretch on the mount through the most of the group's drops (A-2026-12-18-7): when and how many
+  const ride = (b.rides ?? []).reduce<NonNullable<PlayerBreakdown['rides']>[number] | null>(
+    (x, r) => (!x || r.drops > x.drops ? r : x),
+    null,
+  )
+  if (ride) {
+    const [from, to] = ride.at
+    // shown, never a fault: a regroup or a chase the caller called is riding too
+    add(
+      'info',
+      `Ficou montado de ${clock(from)} a ${clock(to)} (${Math.round(to - from)} s), em ${ride.drops === 1 ? '1 drop' : `${ride.drops} drops`} do grupo.`,
+      from,
+    )
+  } else if (mountedS >= MOUNTED_NOTE_S)
     add(
       b.role === 'Tanque / engage' || mountedS < b.activeS * 0.15 ? 'info' : 'warn',
       `Ficou ${mountedS} s montado durante a luta (montado não usa skill).`,

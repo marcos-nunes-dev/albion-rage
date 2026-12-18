@@ -21,7 +21,7 @@ import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
 
-export { blameLateGroups, gradeTiming, kiteDrop, tally } from './evaluate/attack'
+export { blameLateGroups, type CcHold, gradeTiming, kiteDrop, tally } from './evaluate/attack'
 export { fmtMs } from './evaluate/common'
 export type {
   AttackEvaluation,
@@ -76,20 +76,25 @@ export function evaluateEngagement(
   const enemyStarts = theirs.map((b) => b.start)
   // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
   const nextEnemy = (ours: Burst) => theirs.find((b) => b.start > ours.start) ?? null
-  // a cast is one drop's use: the waves next to it never judge it again
+  // a cast is one drop's use: the waves next to it never judge it again, whether it is an action of theirs or a cast
+  // an earlier drop already judged (a late use, a cut cast, a freeze: 2026-12-18 audit, one cast judged in two waves)
   const bursts = engagement.phases.flatMap((p) => (p.ours ? [p.ours] : []))
+  const judged: { player: string; t: number }[] = []
   const usedOutside = (ours: Burst) => (player: string, t: number) =>
-    bursts.some((b) => b !== ours && b.actions.some((x) => x.player.name === player && Math.abs(x.castT - t) <= SAME_CAST_MS))
-  const attacks = engagement.phases.map((phase) =>
-    phase.ours
-      ? phase.call || ofGroup(phase.ours)
+    bursts.some((b) => b !== ours && b.actions.some((x) => x.player.name === player && Math.abs(x.castT - t) <= SAME_CAST_MS)) ||
+    judged.some((x) => x.player === player && Math.abs(x.t - t) <= SAME_CAST_MS)
+  const attacks = engagement.phases.map((phase) => {
+    if (!phase.ours) return null
+    const evaluation =
+      phase.call || ofGroup(phase.ours)
         ? evaluateAttack(phase.ours, judgedIn(phase.ours), world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours))
         : {
             ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours)),
             otherGroup: true,
           }
-      : null,
-  )
+    for (const r of evaluation.results) if (r.castT != null) judged.push({ player: r.player.name, t: r.castT })
+    return evaluation
+  })
   // a freeze cast is shown once: the drop that shows it keeps it, the engages leave it
   const inOurDrop = new Set(
     attacks.flatMap((a) =>

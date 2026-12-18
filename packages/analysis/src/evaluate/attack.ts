@@ -25,7 +25,7 @@ import {
   RESPAWN_CAST,
   type World,
 } from '../world'
-import { cutCast, cutIssue, cutKind, fmtMs, heldBy, whyAbsent } from './common'
+import { cutCast, cutIssue, cutKind, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
 import { defensiveFreeze, FREEZES_ENEMIES, type FreezeUse, freezeUse, THAW_SLACK_MS } from './freeze'
 import { angle, distance, distanceTo, ENGAGE_POSITION_MS, geometricMedian, segmentDistance, unknownDistance } from './geometry'
 import {
@@ -252,7 +252,14 @@ export function evaluateAttack(
     // a freeze of the drop is shown here, and only here (the defense leaves it: evaluate.ts): one the drop's skills landed
     // on (frozen or as they thawed), or one in the drop's own first seconds whatever came of it. Later in a long burst
     // with nothing of the group on the frozen it is no part of the drop (an engage may judge it)
-    if (froze && !defensiveFreeze(froze) && !inEngageWindow(p, froze.t, enemyStarts, world, gd) && ofTheDrop(froze)) {
+    if (
+      froze &&
+      !defensiveFreeze(froze) &&
+      !inEngageWindow(p, froze.t, enemyStarts, world, gd) &&
+      ofTheDrop(froze) &&
+      // shown once: an earlier drop that showed it keeps it
+      !usedElsewhere(p.name, freezeCast(p, froze.t, world)?.t ?? froze.t)
+    ) {
       const n = froze.frozen.size
       const label = gd.spellLabel(froze.spell)
       const wasted = froze.wasted.size > 0
@@ -419,7 +426,9 @@ export function evaluateAttack(
       }
       // started the drop skill in the drop and not finished: cut by their CC or a knock-back, they did go for it
       // (cutKind, as the defense: cut after the drop ended is a late use; cancelled with no CC seen is not used)
-      const broken = cutCast(p, drop, burst.start - EARLY_CAST_MS, lateEnd, world, gd)
+      const cutTry = cutCast(p, drop, burst.start - EARLY_CAST_MS, lateEnd, world, gd)
+      // (one an earlier drop judged is that drop's)
+      const broken = cutTry && !usedElsewhere(p.name, cutTry.t) ? cutTry : null
       if (broken) {
         const kind = cutKind(broken, burst.end)
         results.push({
@@ -478,7 +487,7 @@ export function evaluateAttack(
           : null
       if (held && held.kind !== 'partial') {
         results.push({
-          ...emptyResult(p, role, held.kind === 'refused' ? 'interrupted' : 'controlled', held.issue, absent.cooldown),
+          ...emptyResult(p, role, HELD_STATUS[held.kind], held.issue, absent.cooldown),
           ...(held.kind === 'refused' ? { castT: held.t } : {}),
         })
         continue
@@ -603,6 +612,8 @@ export function evaluateAttack(
   }
 }
 
+/** What a drop's absentee kept from acting (heldBy) reads as. */
+
 /** A use landing this close before its first hit at the thaw is that use (its effect and its hit, a tick apart). */
 const THAW_USE_SLACK_MS = 300
 
@@ -632,7 +643,7 @@ function packOpener(
   const near = ccs.find((x) => onPack(x) === true)
   if (!near || (near.effectT as number) > by) return null
   const held = hold(first)
-  if (held && (near.effectT as number) <= (first.effectT as number) + held.ms) return null
+  if (held && stillHeld(held, near.effectT as number)) return null
   return near.effectT as number
 }
 
@@ -839,8 +850,9 @@ function inEngageWindow(p: Player, t: number, enemyStarts: readonly number[], wo
   const cast = freezeCast(p, t, world)
   const role = p.defenseRoles.find((r) => dropSpells(p, r, gd).prefixes.some(freezes))
   if (!cast || !role) return false
-  const [from, to] = role.windowMs
-  return enemyStarts.some((s) => (cast.t >= s + from && cast.t <= s + to) || (t >= s + from && t <= s + to))
+  // timed as the defense times it (its press, its cast, its landing; inWindow)
+  const pressed = pressedAt(world, cast)
+  return enemyStarts.some((s) => [cast.t, pressed, t].some((x) => inTiming(x, s, role.windowMs)))
 }
 
 /** The freeze cast of `p` that landed at `t`: their last one before it. */
@@ -1188,18 +1200,29 @@ export function gradeTiming(
   }
   const landed = results.filter((r) => r.effectT != null && r.role.id !== FREEZE_ROLE.id && !thawed(r))
   // the CC that held the enemies so far: a later CC landing inside one of these chained it
-  const holding: { r: AttackResult; until: number; displace: boolean }[] = []
+  const holding: { r: AttackResult; hold: CcHold }[] = []
   const anchors = landed.filter((r) => r.role.id === a.anchorRole).sort((x, y) => (x.effectT as number) - (y.effectT as number))
   for (const r of anchors) {
     const t = r.effectT as number
     const own = hold(r)
     r.status = 'anchor'
     if (anchor != null && t - anchor > a.anchorSyncMs) {
-      // landed while an earlier CC still held them: chained, not out of sync. Two displacements (pull,
-      // knockback) must land together: the second moves a clump the first already moved.
-      const chained = holding.find((h) => t <= h.until && !(h.displace && own?.displace))
-      const away = chained ? null : elsewhere(r)
+      // landed while an earlier CC still held them (stillHeld): chained, not out of sync. Two displacements (pull,
+      // knockback) must land together: the second moves a clump the first already moved. On the enemies it held
+      // (chainsOn), or at least on the drop's pack: one recorder sees only part of a CC's targets (2026-12-18: a Black
+      // Hole on an enemy the stun was not seen hitting, the stun seen on 2), so only another pack breaks the chain
+      const offPack = elsewhere(r)
+      const into = holding.filter((h) => !(h.hold.displace && own?.displace) && (!offPack || chainsOn(h.hold, own)))
+      const chained = into.find((h) => stillHeld(h.hold, t))
+      // the last of them to let go before it landed: out of sync is counted from there, never from the first CC
+      // (2026-12-18 audit: a Black Hole 14 ms after a 2,7 s stun ended read "2.95s depois do primeiro")
+      const after = chained ? null : into.reduce<(typeof into)[number] | null>((x, h) => (!x || h.hold.until > x.hold.until ? h : x), null)
+      const gap = after ? t - after.hold.until : null
+      const away = chained || (gap != null && gap <= CHAIN_GAP_MS) ? null : offPack
       if (chained) r.issues.push(`encadeou o CC: caiu enquanto o de ${chained.r.player.name} ainda segurava`)
+      else if (after && gap != null && gap <= CHAIN_GAP_MS)
+        // free for under a second: no one got away yet, chained with a gap
+        r.issues.push(`encadeou o CC: caiu ${fmtMs(gap)} depois do fim do de ${after.r.player.name}`)
       else if (away) {
         // seconds late on another pack: shown apart, out of the drop's grade, with the drop's enemies it hit too
         r.status = 'otherPack'
@@ -1213,14 +1236,16 @@ export function gradeTiming(
         // the anchor role's own name: the players out of sync with the first of them
         const label = a.roles.find((x) => x.id === a.anchorRole)?.label ?? a.anchorRole
         r.issues.push(
-          `${label} fora de sincronia: ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
+          after && gap != null
+            ? `${label} fora de sincronia: ${fmtMs(gap)} depois do fim do CC de ${after.r.player.name}`
+            : `${label} fora de sincronia: ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
         )
       }
     }
     // a CC on time (the first, in sync, or chained into one on time) holding them: the next one landing inside it
     // chained it. A late CC chains nothing: a CC landing in it is as late as it (2026-12-10: a slam 5,7 s in read
     // "encadeou" on a CC itself "atrasado 3,2 s")
-    if (own && r.status === 'anchor') holding.push({ r, until: t + own.ms, displace: own.displace })
+    if (own && r.status === 'anchor') holding.push({ r, hold: own })
   }
   // order between groups: by the effect, and by the cast for skills that land later than cast (a Camlann's
   // pull, a Damnation): an inversion counts only when both say so. Only the side that broke its own timing is
@@ -1236,11 +1261,11 @@ export function gradeTiming(
     if (anchor != null) {
       const offset = t - anchor
       const [from, to] = roleWindow(r.role, comp)
-      if (offset > to && withBulk(r)) {
+      if (offset > to + EDGE_SLACK_MS && withBulk(r)) {
         // 2026-12-10: two Phoenixes cast with the bulk 5 s before the CCs hit nobody, the next ones landed with the CCs
         // and read "atrasado 5,1 s"
         r.issues.push(`soltou com o ${anchorLabel} e acertou ${fmtMs(offset)} depois`)
-      } else if (offset > to) {
+      } else if (offset > to + EDGE_SLACK_MS) {
         r.status = 'late'
         r.issues.push(
           ownWindow(r.role, comp) || a.anchorMode === 'start'
@@ -1249,7 +1274,7 @@ export function gradeTiming(
               ? `caiu ${fmtMs(offset)} DEPOIS da âncora (${anchorLabel})`
               : `caiu a ${fmtMs(-offset)} da âncora (${anchorLabel}; meta: ≥ ${a.deadlineBeforeAnchorMs}ms antes)`,
         )
-      } else if (offset < from) {
+      } else if (offset < from - EDGE_SLACK_MS) {
         r.status = 'early'
         r.issues.push(
           a.anchorMode === 'start' && !ownWindow(r.role, comp)
@@ -1280,7 +1305,7 @@ export function gradeTiming(
     if (Number.isFinite(nextOrder) && r.status !== 'early') {
       const next = landed.filter((o) => o.role.order === nextOrder)
       // a holding CC's group: landing while it still held them is chaining into it, not late after it
-      const held = next[0]?.role.id === holdRole ? (hold(next[0] as AttackResult)?.ms ?? 0) : 0
+      const held = next[0]?.role.id === holdRole ? (hold(next[0] as AttackResult)?.ms ?? -CHAIN_SLACK_MS) + CHAIN_SLACK_MS : 0
       const reference = median(next.map((o) => o.effectT as number))
       const byCast = median(next.map(castOf))
       if (t > reference + held + a.orderToleranceMs && castOf(r) > byCast + held + a.orderToleranceMs) {
@@ -1293,10 +1318,36 @@ export function gradeTiming(
   }
 }
 
-/** How long a CC skill held its targets (its longest CC, ms) and whether it moved them (pull, knockback). */
+/**
+ * How long a CC skill held its targets (its longest CC, ms), until when (the last hit plus its CC: the game's base
+ * duration), whether it moved them (pull, knockback) and whom it held (names; empty when no hit of it was seen).
+ */
 export interface CcHold {
   ms: number
+  until: number
   displace: boolean
+  targets: ReadonlySet<string>
+}
+
+/**
+ * A CC landing this soon after the previous one let go still chained it: the freed enemy needs a reaction and a key
+ * press, and the hits arrive tens of ms apart (2026-12-18 audit: a Black Hole 14 ms after a 2,7 s stun ended).
+ */
+const CHAIN_SLACK_MS = 300
+/** Landing up to this long after it let go is a chain with a gap (no one got away yet); later, out of sync. */
+const CHAIN_GAP_MS = 1000
+
+/** A CC landing at t while `h` still held them (CHAIN_SLACK_MS after it let go included). */
+function stillHeld(h: CcHold, t: number): boolean {
+  return t <= h.until + CHAIN_SLACK_MS
+}
+
+/** A CC on the enemies `h` held: a third of the smaller of the two at least (unseen: assumed). */
+function chainsOn(h: CcHold, own: CcHold | null): boolean {
+  if (!own?.targets.size || !h.targets.size) return true
+  let shared = 0
+  for (const x of own.targets) if (h.targets.has(x)) shared++
+  return shared * 3 >= Math.min(h.targets.size, own.targets.size)
 }
 
 const DISPLACE = new Set(['pull', 'knockback', 'knockup', 'forcedmovement'])
@@ -1305,21 +1356,28 @@ const DISPLACE = new Set(['pull', 'knockback', 'knockup', 'forcedmovement'])
 function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: World, gd: GameData): CcHold | null {
   if (r.effectT == null || !r.spell) return null
   let ms = 0
+  let until = r.effectT
   let displace = false
   let any = false
+  const targets = new Set<string>()
   for (const c of between(world.casts, r.effectT - 100, r.effectT + 1500)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== r.player.name) continue
     if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || !inFamily(c.spellInfo.name, r.spell)) continue
     for (const [type, seconds] of gd.spellEffects(c.spellInfo.name).cc) {
       any = true
       ms = Math.max(ms, seconds * 1000)
+      // each hit holds from when it landed: a later one holds later
+      until = Math.max(until, c.t + seconds * 1000)
       if (DISPLACE.has(type)) displace = true
+      targets.add(c.targetEntity.player.name)
     }
   }
-  if (any) return { ms, displace }
+  if (any) return { ms, until, displace, targets }
   // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data
   const own = gd.spellEffects(r.spell).cc
-  return own.length ? { ms: Math.max(...own.map(([, s]) => s * 1000)), displace: own.some(([type]) => DISPLACE.has(type)) } : null
+  if (!own.length) return null
+  const longest = Math.max(...own.map(([, s]) => s * 1000))
+  return { ms: longest, until: r.effectT + longest, displace: own.some(([type]) => DISPLACE.has(type)), targets }
 }
 
 function addDamage(results: AttackResult[], burst: Burst, world: World): void {

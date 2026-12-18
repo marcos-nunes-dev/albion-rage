@@ -61,6 +61,11 @@ export interface CooldownInfo {
   recastMs: number | null
   /** ms until the skill is ready again (when on cooldown). */
   readyInMs: number | null
+  /**
+   * 'maybe' only because a cast of theirs nobody saw, this long ago, may have been the skill (unseenCast): by the
+   * clock the skill was back (readyInMs null).
+   */
+  unseenAgoMs?: number
   /** Resets / cooldown-rate buffs since the last use (e.g. Assassin Hood), with how long ago. */
   boosts: { spell: string; via: 'cast' | 'received'; agoMs: number }[]
 }
@@ -107,14 +112,16 @@ export function cooldownAt(
     const recastMs = Math.max(0, ...[...drop.indices].map((i) => stageRecast(gd, gd.spell(i)).recast * 1000))
     // Ready if we watched the player for the whole recast window and saw no use.
     const watched = recastMs > 0 && watchedThroughout(world, p, t - recastMs, t, coverageMs)
+    const unseen = watched && source !== 'app' ? unseenCast(world, p, t - recastMs, t) : null
     return {
-      state: !watched ? 'unknown' : source !== 'app' && unseenCast(world, p, t - recastMs, t) ? 'maybe' : 'ready',
+      state: !watched ? 'unknown' : unseen != null ? 'maybe' : 'ready',
       source,
       spell: null,
       lastUseAgoMs: null,
       recastMs: recastMs || null,
       readyInMs: null,
       boosts: [],
+      ...(unseen != null ? { unseenAgoMs: t - unseen } : {}),
     }
   }
 
@@ -161,16 +168,20 @@ export function cooldownAt(
     used.push({ spell: b.spell, via: b.via, agoMs: t - b.t })
   }
 
-  const ready = t >= latest && !(source !== 'app' && unseenCast(world, p, last.t + 1, t))
-  const state: CooldownState = ready ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
+  // back by the clock, and a cast of theirs nobody saw since the last use: maybe, said as such, never "ready in -N s"
+  // (2026-12-18 audit, 18 verdicts). Whether one older than a recast still counts is Marcos' call (held for the call)
+  const back = t >= latest
+  const unseen = back && source !== 'app' ? unseenCast(world, p, last.t + 1, t) : null
+  const state: CooldownState = back && unseen == null ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
   return {
     state,
     source,
     spell: last.spellInfo.name,
     lastUseAgoMs: t - last.t,
     recastMs: source === 'app' ? latest - last.t : recastMs,
-    readyInMs: state === 'ready' ? null : latest - t,
+    readyInMs: back ? null : latest - t,
     boosts: used,
+    ...(unseen != null ? { unseenAgoMs: t - unseen } : {}),
   }
 }
 
@@ -182,20 +193,23 @@ function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof d
 }
 
 /**
- * A cast of theirs nobody saw between from and to: a hit (or area) carries the sequence number of the cast it came
- * from, and no cast with that number was seen. It may have been the drop skill, so "ready" is no longer known
- * (2026-12-13 audit: 47 casts unseen, only a Deadly Shot's hits in sight, read "não usou · pronta há 453 s").
+ * When the latest cast of theirs nobody saw between from and to was (null: none): a hit (or area) carries the sequence
+ * number of the cast it came from, and no cast with that number was seen. It may have been the drop skill, so "ready"
+ * is no longer known (2026-12-13 audit: 47 casts unseen, only a Deadly Shot's hits in sight, read "não usou · pronta
+ * há 453 s").
  */
-function unseenCast(world: World, p: Player, from: number, to: number): boolean {
+function unseenCast(world: World, p: Player, from: number, to: number): number | null {
   const seen = new Set((world.spellsByPlayer.get(p.name) ?? []).flatMap((c) => (c.seq != null && c.seq > 0 ? [c.seq] : [])))
-  return between(world.casts ?? [], from, to).some(
-    (c) =>
-      c.kind !== 'spell' &&
-      c.seq != null &&
-      c.seq > 0 &&
-      !seen.has(c.seq) &&
-      c.casterEntity?.kind === 'player' &&
-      c.casterEntity.player.name === p.name,
+  return (
+    between(world.casts ?? [], from, to).findLast(
+      (c) =>
+        c.kind !== 'spell' &&
+        c.seq != null &&
+        c.seq > 0 &&
+        !seen.has(c.seq) &&
+        c.casterEntity?.kind === 'player' &&
+        c.casterEntity.player.name === p.name,
+    )?.t ?? null
   )
 }
 
@@ -233,6 +247,11 @@ export function describeCooldown(c: CooldownInfo, label?: (name: string) => stri
         : // estimated from the base recast: cooldown reduction can bring it back earlier
           `skill em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, volta em até ${s(c.readyInMs ?? 0)}${how} (antes, se tiver redução de recarga)${boosted}`
     case 'maybe':
+      // back by the clock, but a cast of theirs nobody saw may have been it
+      if (c.unseenAgoMs != null)
+        return c.lastUseAgoMs != null
+          ? `talvez em recarga: usou há ${s(c.lastUseAgoMs)}; depois disso, um cast dele há ${s(c.unseenAgoMs)} não foi visto`
+          : `talvez em recarga: um cast dele há ${s(c.unseenAgoMs)} não foi visto`
       return `talvez em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, pronta em até ${s(c.readyInMs ?? 0)}${how}${boosted}`
     case 'ready':
       return c.lastUseAgoMs != null

@@ -146,3 +146,17 @@ describe('a cast nobody saw', () => {
     expect(cooldownAt(player, role, 60_000, world, gd, 3000).state).toBe('ready')
   })
 })
+
+// 2026-12-18 audit: "talvez em recarga: usou há 127s, pronta em até -114s" (18 verdicts)
+describe('a cast nobody saw after the last use', () => {
+  const unseen = (t: number, player: unknown) =>
+    ({ t, kind: 'hit', spell: 7, seq: 99, casterEntity: { kind: 'player', player } }) as unknown as Cast
+  it('back by the clock with a cast unseen since: maybe, said as such, never "pronta em até -N"', () => {
+    const { player, world } = setup(false)
+    // last use at 10 s, recast 30 s: back long before 95 s
+    ;(world as unknown as { casts: Cast[] }).casts = [unseen(85_000, player)]
+    const at = cooldownAt(player, role, 95_000, world, gd, 3000)
+    expect([at.state, at.readyInMs, at.unseenAgoMs]).toEqual(['maybe', null, 10_000])
+    expect(describeCooldown(at)).toBe('talvez em recarga: usou há 85s; depois disso, um cast dele há 10s não foi visto')
+  })
+})

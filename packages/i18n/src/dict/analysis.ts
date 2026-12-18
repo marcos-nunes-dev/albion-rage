@@ -83,6 +83,8 @@ const OWN: Record<string, string> = {
   'não dá para saber se estava em recarga (jogador fora de vista antes)': "can't tell if it was on cooldown (player out of view before)",
   'estava derrubado (knockdown) no momento': 'was knocked down at the time',
   'estava montado (chegando na luta)': 'was mounted (riding into the fight)',
+  'estava montado (voltando depois de morrer)': 'was mounted (riding back after dying)',
+  'estava montado (acabou de montar, já tinha lutado)': 'was mounted (had just got on, after fighting)',
   'grosso do drop': 'the bulk of the drop',
   // who downed someone when no player did (world.ts NO_PLAYER_KILLER, MOB_KILLER)
   'guarda/sangramento': 'guard/bleed',
@@ -180,6 +182,24 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^(atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$/,
     (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} from ${m[4]} to ${m[5]} of the ${m[6]}`,
   ],
+  [/^estava montado \(montou (\d+)s antes, já tinha lutado\)$/, 'was mounted (got on $1s before, after fighting)'],
+  // died or knocked down in the window (heldBy), held by a CC before it or not
+  [
+    /^(atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+), ((?:morreu|foi derrubado) .+)$/,
+    (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)}, ${tr(m[4] as string)}`,
+  ],
+  [
+    /^(morreu|foi derrubado) ([+-]?[\d.]+s) do (drop|engage)(?: \(usou (.+)\))?$/,
+    (m, tr) =>
+      `${m[1] === 'morreu' ? 'died' : 'was knocked down'} ${m[2]} into the ${m[3]}${
+        m[4]
+          ? ` (used ${(m[4] as string)
+              .split(', ')
+              .map((x) => tr(x))
+              .join(', ')})`
+          : ''
+      }`,
+  ],
   // --- verdicts with no data, and the nudge to record (breakdown.ts notesOf)
   [
     /^(?:Sem dado em (\d+) julgamentos? dele: não deu para ver onde ele estava \(ou se o golpe acertou\), então não conta como erro\. )?Mais gente gravando completa o quadro: o jogo só manda a posição de quem grava, e cada gravador vê ~(\d+) m ao redor\.$/,
@@ -211,6 +231,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     /^talvez em recarga: usou há (\d+)s, pronta em até (\d+)s( \(estimado\))?$/,
     (m) => `maybe on cooldown: used ${m[1]}s ago, ready within ${m[2]}s${m[3] ? ' (estimated)' : ''}`,
   ],
+  [
+    /^talvez em recarga: usou há (\d+)s; depois disso, um cast dele há (\d+)s não foi visto$/,
+    'maybe on cooldown: used $1s ago; since then, a cast of theirs $2s ago was not seen',
+  ],
+  [/^talvez em recarga: um cast dele há (\d+)s não foi visto$/, 'maybe on cooldown: a cast of theirs $1s ago was not seen'],
   [
     /^skill estava pronta: último uso há (\d+)s \(recarga (\d+)s\)( \(estimado\))?$/,
     (m) => `skill was ready: last used ${m[1]}s ago (cooldown ${m[2]}s)${m[3] ? ' (estimated)' : ''}`,
@@ -267,6 +292,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after the bulk of the drop`,
   ],
   [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
+  [/^encadeou o CC: caiu ([\d.]+m?s) depois do fim do de (.+)$/, "chained the CC: landed $1 after $2's ended"],
+  [
+    /^(.+) fora de sincronia: ([\d.]+m?s) depois do fim do CC de (.+)$/,
+    (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after ${m[3]}'s CC ended`,
+  ],
   [/^soltou com o (.+) e acertou ([\d.]+m?s) depois$/, (m, tr) => `went in with ${tr(m[1] as string)} and hit ${m[2]} later`],
   [
     /^caiu ([\d.]+m?s) depois do (primeiro CC|grosso do drop), em (\d+) inimigos? fora do drop \((.+?)\)(?: e (\d+) do drop \((.+)\))?$/,
@@ -501,6 +531,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [
     /^Ficou (\d+) s longe da ação durante a luta \(vivo e à vista, sem usar skill, bater, curar ou apanhar\)\.$/,
     'Spent $1 s away from the action during the fight (alive and in view, no skill, hit, heal or damage taken).',
+  ],
+  [
+    /^Ficou montado de (\d+:\d\d) a (\d+:\d\d) \((\d+) s\), em (\d+) drops? do grupo\.$/,
+    (m) => `Stayed mounted from ${m[1]} to ${m[2]} (${m[3]} s), through ${m[4] === '1' ? '1 drop' : `${m[4]} drops`} of the group.`,
   ],
   [/^Ficou (\d+) s montado durante a luta \(montado não usa skill\)\.$/, 'Spent $1 s mounted during the fight (no skills while mounted).'],
   [

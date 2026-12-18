@@ -7,6 +7,7 @@ import {
   assignWaves,
   type Burst,
   blameLateGroups,
+  type CcHold,
   type Comp,
   gradeTiming,
   kiteDrop,
@@ -48,7 +49,7 @@ describe('gradeTiming', () => {
 
   it("'start' (clap): the anchor opens; landing before it is early, after the follow window late", () => {
     const c = comp('start')
-    const rs = [result(c, 'a', 1000), result(c, 'p', 800), result(c, 'p', 1200, 'p2'), result(c, 'b', 1500), result(c, 'b', 4000, 'b2')]
+    const rs = [result(c, 'a', 1000), result(c, 'p', 700), result(c, 'p', 1200, 'p2'), result(c, 'b', 1500), result(c, 'b', 4000, 'b2')]
     gradeTiming(rs, 1000, c, null)
     expect(rs.map((r) => r.status)).toEqual(['anchor', 'early', 'ok', 'ok', 'late'])
     expect(rs[1]?.issues[0]).toMatch(/ANTES da âncora/)
@@ -122,22 +123,59 @@ describe('blameLateGroups', () => {
 })
 
 describe('chained CC', () => {
+  const hold = (at: number, ms: number, displace = false, targets: string[] = []): CcHold => ({
+    ms,
+    until: at + ms,
+    displace,
+    targets: new Set(targets),
+  })
   it('a CC landing while the first still holds is chained, not out of sync; two pulls must land together', () => {
     // 2026-12-10: a black hole 1.95 s after a 2.7 s stun read "fora de sincronia"
     const c = comp('end')
-    const holds: Record<string, { ms: number; displace: boolean }> = {
-      stun: { ms: 2700, displace: false },
-      hole: { ms: 0, displace: true },
-      pull: { ms: 800, displace: true },
-      pull2: { ms: 800, displace: true },
+    const holds: Record<string, CcHold> = {
+      stun: hold(2000, 2700),
+      hole: hold(3950, 0, true),
+      pull: hold(2000, 800, true),
+      pull2: hold(2750, 800, true),
     }
     const rs = [result(c, 'a', 2000, 'stun'), result(c, 'a', 3950, 'hole'), result(c, 'a', 6000, 'late')]
     gradeTiming(rs, 2000, c, null, (r) => holds[r.player.name] ?? null)
     expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor', 'late'])
     expect(rs[1]?.issues[0]).toBe('encadeou o CC: caiu enquanto o de stun ainda segurava')
+    // out of sync is counted from when the stun let go (4,7 s), never from the first CC
+    expect(rs[2]?.issues[0]).toBe('Âncora fora de sincronia: 1.30s depois do fim do CC de stun')
     const pulls = [result(c, 'a', 2000, 'pull'), result(c, 'a', 2750, 'pull2')]
     gradeTiming(pulls, 2000, c, null, (r) => holds[r.player.name] ?? null)
     expect(pulls.map((r) => r.status)).toEqual(['anchor', 'late'])
+  })
+
+  it('a CC landing as the stun lets go (hits jitter, the enemy needs to react) chained it; under a second, with a gap', () => {
+    // 2026-12-18 audit: a Black Hole 14 ms after a 2,7 s Groundbreaker stun ended read "fora de sincronia 2,95s"
+    const c = comp('end')
+    const enemies = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8']
+    const holds: Record<string, CcHold> = {
+      stun: hold(2799, 2700, false, enemies),
+      hole: hold(5513, 0, true, [...enemies.slice(0, 6), 'e9']),
+      gap: hold(6100, 0, true, enemies),
+      apart: hold(5513, 0, true, ['x1', 'x2', 'x3', 'x4']),
+    }
+    const rs = [result(c, 'a', 2799, 'stun'), result(c, 'a', 5513, 'hole')]
+    gradeTiming(rs, 2799, c, null, (r) => holds[r.player.name] ?? null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor'])
+    expect(rs[1]?.issues[0]).toBe('encadeou o CC: caiu enquanto o de stun ainda segurava')
+    const gap = [result(c, 'a', 2799, 'stun'), result(c, 'a', 6100, 'gap')]
+    gradeTiming(gap, 2799, c, null, (r) => holds[r.player.name] ?? null)
+    expect(gap.map((r) => r.status)).toEqual(['anchor', 'anchor'])
+    expect(gap[1]?.issues[0]).toBe('encadeou o CC: caiu 601ms depois do fim do de stun')
+    // other enemies than the stun was seen holding: still the drop's pack (one recorder sees part of a CC's targets)
+    const other = [result(c, 'a', 2799, 'stun'), result(c, 'a', 5513, 'apart')]
+    gradeTiming(other, 2799, c, null, (r) => holds[r.player.name] ?? null)
+    expect(other.map((r) => r.status)).toEqual(['anchor', 'anchor'])
+    // ...on another pack: no chain of it
+    const apart = [result(c, 'a', 2799, 'stun'), result(c, 'a', 5513, 'apart')]
+    const away = (r: AttackResult) => (r.player.name === 'apart' ? { away: ['x1'], ofDrop: [] } : null)
+    gradeTiming(apart, 2799, c, null, (r) => holds[r.player.name] ?? null, new Map(), away)
+    expect(apart.map((r) => r.status)).toEqual(['anchor', 'otherPack'])
   })
 })
 

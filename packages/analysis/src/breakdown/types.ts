@@ -114,6 +114,11 @@ export interface PlayerBreakdown {
   /** The group was fighting and this player did, dealt and took nothing for a while. */
   away: Span[]
   mounted: Span[]
+  /**
+   * Each stretch on the mount (seconds, whole: in sight or not) through the group's drops judged "montado", with how
+   * many. Absent when none, and in older reports.
+   */
+  rides?: { at: Span; drops: number }[]
   /** Each time the player got on or off a mount in the battle (seconds), fighting or not. Absent in older reports. */
   mountChanges?: { at: number; mounted: boolean }[]
   /**

@@ -116,3 +116,27 @@ describe('held by the enemy CC, in English', () => {
     )
   })
 })
+
+// 2026-12-18 audit: death in the window, chains with a gap, unseen casts and the mount, in English
+describe('the 2026-12-18 verdicts, in English', () => {
+  it('reads each new text', () => {
+    const en = (s: string) => localizeText('en', s)
+    expect(en('morreu +1.3s do drop (usou Miragem)')).toBe('died +1.3s into the drop (used After Image)')
+    expect(en('silenciado por Orbe Arcano de Player1, morreu +2.2s do drop')).toBe(
+      "silenced by Player1's Arcane Orb, died +2.2s into the drop",
+    )
+    expect(en('foi derrubado +0.9s do engage')).toBe('was knocked down +0.9s into the engage')
+    expect(en('encadeou o CC: caiu 513ms depois do fim do de Player1')).toBe("chained the CC: landed 513ms after Player1's ended")
+    expect(en('CC / puxão fora de sincronia: 1.30s depois do fim do CC de Player1')).toBe(
+      "CC / pull out of sync: 1.30s after Player1's CC ended",
+    )
+    expect(en('talvez em recarga: usou há 127s; depois disso, um cast dele há 3s não foi visto')).toBe(
+      'maybe on cooldown: used 127s ago; since then, a cast of theirs 3s ago was not seen',
+    )
+    expect(en('estava montado (montou 53s antes, já tinha lutado)')).toBe('was mounted (got on 53s before, after fighting)')
+    expect(en('estava montado (voltando depois de morrer)')).toBe('was mounted (riding back after dying)')
+    expect(en('Ficou montado de 7:02 a 8:25 (83 s), em 3 drops do grupo.')).toBe(
+      'Stayed mounted from 7:02 to 8:25 (83 s), through 3 drops of the group.',
+    )
+  })
+})
