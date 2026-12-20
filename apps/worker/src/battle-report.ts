@@ -61,6 +61,8 @@ export interface BattleOutcome {
   /** Garbage files removed from storage while reading (purgeRejectedFiles), and why that failed. */
   purgedRejected: number
   purgeError: string | null
+  /** A session joined or left while it was built: not saved as done, built again on the next pass. */
+  stale: boolean
   error: string | null
 }
 
@@ -202,6 +204,7 @@ export async function buildBattleReport(
     excluded: 0,
     purgedRejected: 0,
     purgeError: null,
+    stale: false,
     error: null,
   }
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
@@ -278,7 +281,9 @@ export async function buildBattleReport(
     })
     // every session linked to it (protected and deleted too: claim_battle_rebuild looks at them all)
     const linked = (links ?? []).map((l) => l.sessions as unknown as { id: string; deleted_at: string | null })
-    const hideReport = () => markSaved(db, battleId, readAt, seen, { report_stored: false, sides: [] })
+    const hideReport = async () => {
+      outcome.stale = !(await markSaved(db, battleId, readAt, seen, { report_stored: false, sides: [] }))
+    }
     if (!open.length) {
       // only protected/deleted sessions: no public report
       await hideReport()
@@ -296,7 +301,7 @@ export async function buildBattleReport(
       // so the copy takes the fight only when it is this battle's (its map, inside its span)
       if (!own?.report || !fight || (!anyVersion && own.analysis_version !== ANALYSIS_VERSION) || !sameFight(fight, battle)) return false
       await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
-      await markSaved(db, battleId, readAt, seen, { report_stored: true, sides: [] })
+      outcome.stale = !(await markSaved(db, battleId, readAt, seen, { report_stored: true, sides: [] }))
       // the list's line from the copied fight, kept with the battle (as a built one keeps its own)
       await refreshSummary(db, battleId, fightLine(fight))
       outcome.sessions = 1
@@ -465,7 +470,7 @@ export async function buildBattleReport(
     }
     outcome.sessions = inFight.length
     outcome.sides = sides.length
-    await markSaved(db, battleId, readAt, seen, { report_stored: true, sides: sides.length > 1 ? sides : [] })
+    outcome.stale = !(await markSaved(db, battleId, readAt, seen, { report_stored: true, sides: sides.length > 1 ? sides : [] }))
     // the list's line from the battle's own report (the sessions together), as its page shows it
     if (mainFight) await refreshSummary(db, battleId, fightLine(mainFight))
   } catch (error) {
@@ -509,7 +514,7 @@ async function markSaved(
   readAt: string | null,
   seen: Map<string, string | null>,
   fields: { report_stored?: boolean; sides?: BattleSide[]; report_error?: string },
-): Promise<void> {
+): Promise<boolean> {
   await markSeen(db, battleId, seen)
   // the reports are in storage, gzipped; the row keeps what the site and the queues check
   const update = db
@@ -525,7 +530,8 @@ async function markSaved(
     .eq('id', battleId)
   const { data, error } = await (readAt == null ? update.is('report_at', null) : update.eq('report_at', readAt)).select('id')
   if (error) throw new Error(error.message)
-  if (!data?.length) console.warn(`batalha ${battleId}: uma sessão entrou ou saiu durante a montagem, refeita na próxima passada`)
+  // false: a session joined or left meanwhile (outcome.stale, in ops_runs): built again on the next pass
+  return !!data?.length
 }
 
 /** Saves on each link the analysis of its session this report read (a link made after the read stays unread). */
@@ -569,6 +575,7 @@ export async function rebuildBattles(
             excluded: b.excluded,
             purged_rejected: b.purgedRejected || undefined,
             purge_error: b.purgeError ?? undefined,
+            stale: b.stale || undefined,
           },
         }),
       ),

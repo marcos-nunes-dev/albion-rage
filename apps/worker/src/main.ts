@@ -27,7 +27,7 @@ async function main() {
   const db = createClient(url, key, { auth: { persistSession: false } })
   // the files older data dirs lack turn a part of the analysis off without a word (a battle mount's rider read
   // "montado", the CC on players taken from the mobs'): the server never runs on such data
-  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts].filter((f) => !existsSync(join(GENERATED_DIR, f)))
+  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts, GAME_DATA_FILES.damageDown].filter((f) => !existsSync(join(GENERATED_DIR, f)))
   if (hasGameData() && lacking.length) {
     console.error(`Dados do jogo incompletos em ${GENERATED_DIR}: falta ${lacking.join(', ')}. Rode "pnpm game-data".`)
     process.exit(1)
