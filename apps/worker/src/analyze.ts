@@ -139,8 +139,6 @@ export async function analyzeSession(
       // "fresh up to this upload / role change": compared with uploaded_at and roles_at (database clock)
       generated_at: latest(lastUploadAt, session.roles_at) ?? new Date().toISOString(),
       analysis_version: ANALYSIS_VERSION,
-      // this analysis, whatever the clocks: a battle that did not read it is rebuilt (claim_battle_rebuild)
-      analyzed_at: new Date().toISOString(),
       error: null,
       attempts: 0,
     })
@@ -155,6 +153,10 @@ export async function analyzeSession(
     } catch (error) {
       console.warn(`mapa das lutas sem mapa (sessão ${sessionId}): ${(error as Error).message}`)
     }
+    // this analysis, once its links and maps are written: a battle that did not read it is rebuilt
+    // (claim_battle_rebuild). Stamped last, a battle never marks as read what it read only in part; if the
+    // stamp is lost, the links remade above are unread anyway.
+    await stampAnalyzed(db, sessionId)
   } catch (error) {
     outcome.error = (error as Error).message
     // A download/network failure is retried on the next pass (generated_at untouched); a broken
@@ -652,9 +654,18 @@ async function fillSiblingMaps(db: SupabaseClient, gd: GameData, battleIds: stri
         (c) => gd.clusterName(c),
         (c) => gd.minimap(c),
       )
-    )
+    ) {
       await saveReportFile(db, 'sessions', id, report)
+      // its fight changed (the map): a battle that copied it is rebuilt
+      await stampAnalyzed(db, id)
+    }
   }
+}
+
+/** A session's analysis changed (claim_battle_rebuild compares it with what each battle read). */
+async function stampAnalyzed(db: SupabaseClient, sessionId: string): Promise<void> {
+  const { error } = await db.from('reports').update({ analyzed_at: new Date().toISOString() }).eq('session_id', sessionId)
+  if (error) console.warn(`marca da análise (sessão ${sessionId}): ${error.message}`)
 }
 
 /** Lines in a file (its newline bytes), without decoding it. */

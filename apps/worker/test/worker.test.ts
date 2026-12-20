@@ -155,8 +155,12 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect(await rebuildBattles(db, gd, loadComps(), [battle0])).toEqual([])
     // B analyzed after the battle read it, though uploaded before the newest session the battle read (its
     // generated_at older than report_at): taken again (14e80354, 2026-12-19, kept 1 of 2 recordings)
+    const stampOf = async () => (await db.from('battles').select('report_at').eq('id', battle0).single()).data?.report_at
+    const stampBefore = await stampOf()
     await db.from('reports').update({ analyzed_at: new Date().toISOString() }).eq('session_id', b)
     expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])
+    // the site's caches key on report_at: every rebuild changes it, even with no new upload
+    expect(await stampOf()).not.toBe(stampBefore)
     // a link made while the rebuild ran (never read): taken again too, whatever report_at says
     await db.from('battle_sessions').update({ seen_at: null }).eq('session_id', b)
     expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])

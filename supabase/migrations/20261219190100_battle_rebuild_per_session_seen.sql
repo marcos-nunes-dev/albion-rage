@@ -1,6 +1,9 @@
 -- The claim reads what each link saw (20261220001239_battle_link_seen_columns): a linked session with an
 -- analysis its battle did not read (reports.analyzed_at distinct from battle_sessions.seen_at) takes the
 -- battle again, instead of one generated_at watermark compared with the battle's report_at.
+-- rows the previous worker wrote between the two migrations (no analyzed_at yet): read as never read
+update public.reports set analyzed_at = generated_at where analyzed_at is null and generated_at is not null;
+
 create or replace function public.claim_battle_rebuild(p_version text, p_lease interval default '15 minutes', p_only uuid[] default null)
 returns uuid
 language plpgsql security definer set search_path = '' as $$
