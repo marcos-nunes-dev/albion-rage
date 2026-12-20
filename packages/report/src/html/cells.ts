@@ -181,7 +181,7 @@ export function whoCell(c: Ctx, name: string, guild: string | null, players: Map
   // the caster of a heal or a hit the recorders saw land but never saw cast
   if (!name || name === '?') return `<span class="who"><span><b class="dim">${L('não visto')}</b></span></span>`
   const p = players.get(name)
-  return `<span class="who">${p?.weaponId ? iconImg('item', p.weaponId, size) : ''}<span><b>${esc(name)}</b>${guild ? `<span class="sub">${esc(guild)}</span>` : ''}</span></span>`
+  return `<span class="who">${p?.weaponId ? iconImg('item', p.weaponId, size) : ''}<span><b title="${esc(name)}">${esc(name)}</b>${guild ? `<span class="sub" title="${esc(guild)}">${esc(guild)}</span>` : ''}</span></span>`
 }
 
 export function skillCell(c: Ctx, name: string, spell: string, players: Map<string, PlayerReport>, size = 22): string {
@@ -249,7 +249,7 @@ export function featsPanel(c: Ctx, f: PhaseFeats | undefined, players: Map<strin
             const icon = p?.weaponId
               ? `<span class="feat-icon" data-tip="${esc(p.weapon ?? '')}">${iconImg('item', p.weaponId, 20)}</span>`
               : ''
-            return `<li class="feat-enemy"><span class="who">${icon}<span><b>${esc(enemy)}</b></span></span><span class="feat-at" data-tip="${esc(atTip)}">${CLOCK}${at.map(sec).join(', ')}</span></li>`
+            return `<li class="feat-enemy"><span class="who">${icon}<span><b title="${esc(enemy)}">${esc(enemy)}</b></span></span><span class="feat-at" data-tip="${esc(atTip)}">${CLOCK}${at.map(sec).join(', ')}</span></li>`
           })
           .join('')
         const count = L(enemies.size === 1 ? '{n} silenciado' : '{n} silenciados', { n: enemies.size })

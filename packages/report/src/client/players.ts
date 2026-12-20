@@ -8,7 +8,7 @@ export const PLAYERS_TABLE_JS = String.raw`
   // an "i" with the rules behind a number, shown in the hover box (see the tip box at the end)
   const tip = (text) => '<span class="tip" tabindex="0" role="note" aria-label="' + h(text) + '" data-tip="' + h(text) + '">i</span>';
   // badge: a small mark right after the name (the players' list: who looted)
-  const who = (p, size, badge) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b>' + h(p.name) + '</b>' + (badge || '')
+  const who = (p, size, badge) => '<span class="who">' + (p.weaponId ? img('item', p.weaponId, size) : '') + '<span><b title="' + h(p.name) + '">' + h(p.name) + '</b>' + (badge || '')
     + '<span class="sub">' + h(p.weapon || L('arma não vista')) + '</span></span></span>';
 
   // the allies' average in the stretch shown, under the table (not sorted with the rows)
