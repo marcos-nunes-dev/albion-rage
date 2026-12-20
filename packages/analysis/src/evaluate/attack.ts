@@ -1201,10 +1201,20 @@ export function gradeTiming(
   const landed = results.filter((r) => r.effectT != null && r.role.id !== FREEZE_ROLE.id && !thawed(r))
   // the CC that held the enemies so far: a later CC landing inside one of these chained it
   const holding: { r: AttackResult; hold: CcHold }[] = []
-  const anchors = landed.filter((r) => r.role.id === a.anchorRole).sort((x, y) => (x.effectT as number) - (y.effectT as number))
+  // a CC of the drop's set-up on a freeze's thaw (judged by the freeze above) holds them like any CC on time: one
+  // landing as it lets go chained it (2026-12-19 audit: a Plague 0,15 s after a thaw stun ended, on the same 3, read
+  // "fora de sincronia 5,39 s" from an earlier CC). A pick of its own, apart from the drop, holds nothing of it.
+  const onThaw = (r: AttackResult) => r.effectT != null && r.role.id === a.anchorRole && thawed(r)?.status === 'ok'
+  const anchors = [...landed.filter((r) => r.role.id === a.anchorRole), ...results.filter(onThaw)].sort(
+    (x, y) => (x.effectT as number) - (y.effectT as number),
+  )
   for (const r of anchors) {
     const t = r.effectT as number
     const own = hold(r)
+    if (onThaw(r)) {
+      if (own) holding.push({ r, hold: own })
+      continue
+    }
     r.status = 'anchor'
     if (anchor != null && t - anchor > a.anchorSyncMs) {
       // landed while an earlier CC still held them (stillHeld): chained, not out of sync. Two displacements (pull,

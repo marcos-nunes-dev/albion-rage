@@ -177,6 +177,31 @@ describe('chained CC', () => {
     gradeTiming(apart, 2799, c, null, (r) => holds[r.player.name] ?? null, new Map(), away)
     expect(apart.map((r) => r.status)).toEqual(['anchor', 'otherPack'])
   })
+
+  it("a CC that landed on a freeze's thaw holds them too: the next one as it lets go chained it", () => {
+    // 2026-12-19 audit: an opener CC at 0, a Time Freeze, a stun on the thaw (judged by the freeze) at 5,4 s holding
+    // 3 enemies 2,7 s, a Plague on the same 3 0,15 s after it let go read "fora de sincronia 5,39 s" from the opener
+    const c = comp('end')
+    const pack = ['e1', 'e2', 'e3']
+    const holds: Record<string, CcHold> = {
+      opener: hold(0, 1000, false, ['e4']),
+      thaw: hold(5400, 2700, false, pack),
+      plague: hold(8250, 1000, false, [...pack, 'e5']),
+    }
+    const setUp = new Map([
+      ['thaw', { t: 5350, status: 'ok' as const, issue: 'caiu no fim do Congelar Tempo de Freezer: o drop conta dali' }],
+    ])
+    const rs = [result(c, 'a', 0, 'opener'), result(c, 'a', 5400, 'thaw'), result(c, 'a', 8250, 'plague')]
+    gradeTiming(rs, 0, c, null, (r) => holds[r.player.name] ?? null, setUp)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'ok', 'anchor'])
+    expect(rs[1]?.issues).toEqual(['caiu no fim do Congelar Tempo de Freezer: o drop conta dali'])
+    expect(rs[2]?.issues[0]).toBe('encadeou o CC: caiu enquanto o de thaw ainda segurava')
+    // a pick of its own on the thaw, apart from the drop, holds nothing of it
+    const pick = new Map([['thaw', { t: 5350, status: 'pick' as const, issue: 'pick' }]])
+    const picked = [result(c, 'a', 0, 'opener'), result(c, 'a', 5400, 'thaw'), result(c, 'a', 8250, 'plague')]
+    gradeTiming(picked, 0, c, null, (r) => holds[r.player.name] ?? null, pick)
+    expect(picked[2]?.status).toBe('late')
+  })
 })
 
 describe('kiteDrop', () => {
