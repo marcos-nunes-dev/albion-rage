@@ -13,7 +13,8 @@ import { fillAllBattleLines } from './battles'
 import { loadComps } from './comps'
 import { housekeeping } from './housekeeping'
 import { verifyBattles } from './killboard'
-import { heartbeat, record, snapshot } from './ops'
+import { heartbeat, record, snapshot, WORKER_VERSION } from './ops'
+import { startWatchdog, watchJob } from './watchdog'
 
 const POLL_MS = 15_000
 
@@ -27,7 +28,9 @@ async function main() {
   const db = createClient(url, key, { auth: { persistSession: false } })
   // the files older data dirs lack turn a part of the analysis off without a word (a battle mount's rider read
   // "montado", the CC on players taken from the mobs'): the server never runs on such data
-  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts, GAME_DATA_FILES.damageDown].filter((f) => !existsSync(join(GENERATED_DIR, f)))
+  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts, GAME_DATA_FILES.damageDown].filter(
+    (f) => !existsSync(join(GENERATED_DIR, f)),
+  )
   if (hasGameData() && lacking.length) {
     console.error(`Dados do jogo incompletos em ${GENERATED_DIR}: falta ${lacking.join(', ')}. Rode "pnpm game-data".`)
     process.exit(1)
@@ -115,7 +118,9 @@ async function main() {
   const pass = async (name: string, run: () => Promise<void>) => {
     try {
       await run()
+      watchJob(null)
     } catch (error) {
+      watchJob(null)
       console.error(`falha (${name}): ${(error as Error).message}`)
       await record(db, { kind: 'queue_error', ref: name, ok: false, detail: { error: (error as Error).message } })
     }
@@ -129,6 +134,8 @@ async function main() {
     for (const [name, , run] of queues) await pass(name, run)
     return
   }
+  // a job that holds the only thread for minutes (a crafted recording) is parked and the process restarted
+  startWatchdog(url, key, WORKER_VERSION)
   await Promise.all(
     queues.map(async ([name, every, run]) => {
       for (;;) {

@@ -27,6 +27,7 @@ import { compFor } from './comps'
 import { isTransient } from './errors'
 import { io, tracked } from './ops'
 import { inOwnFolder } from './storage-paths'
+import { watchJob } from './watchdog'
 
 export interface SessionRow {
   id: string
@@ -77,7 +78,9 @@ export async function analyzeSession(
     purgeError: null,
     error: null,
   }
-  // claimed (and counted) by claim_session_analysis: a session that crashes the worker is not retried forever
+  // claimed (and counted) by claim_session_analysis: a session that crashes the worker is not retried forever, one
+  // that holds it is parked by the watchdog
+  watchJob({ table: 'reports', key: 'session_id', id: sessionId })
   try {
     const { data: session, error } = await db
       .from('sessions')

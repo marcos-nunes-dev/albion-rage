@@ -15,6 +15,7 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 | worker | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu` (average vCPUs used), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |
 | worker | `snapshot` | every hour (took `ops_snapshots`) | `error` |
 | worker | `queue_error` | a whole queue failed | `ref` = queue, `error` |
+| worker | `stalled` | the main thread held longer than `ANG_STALL_MS` (10 min) by one job (watchdog.ts): the job is parked (`attempts` = 3, taken again only when its session or battle changes) and the process ends (Railway starts it again) | `ref` = session or battle id, `duration_ms` = how long the thread was held, `detail.table` (`reports` = a session, `battles`) |
 | web | `error` | error on the site's server | `ref` = path, `message`, `digest`, `route`, `type` |
 | web | `report_render` | a page or a panel request rendered without cache (a panel's cards together, one row per request) | `ref` = battle or session id (several battles: their ids, cut at 120 chars); `type` = `battle`, `ia`, `session`, `multi`, `multi-ia`, or `<panel key>:<panel>` (`panel:phases`, `panel:phase`, `session-panel:player`…); `lang`, `bytes`, `gzip_bytes` (pages), `pieces` (panels); `duration_ms`. Rows before 2026-12-10 had `ref` = the language and one row per card |
 | web | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu`, `report_hits`, `report_renders`, `report_cache_mb` |

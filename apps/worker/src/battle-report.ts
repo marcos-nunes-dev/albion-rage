@@ -31,6 +31,7 @@ import { compFor } from './comps'
 import { corroborated } from './corroboration'
 import { isTransient } from './errors'
 import { tracked } from './ops'
+import { watchJob } from './watchdog'
 
 interface LinkedSession {
   id: string
@@ -207,6 +208,8 @@ export async function buildBattleReport(
     stale: false,
     error: null,
   }
+  // a battle whose analysis holds the worker is parked by the watchdog (claim_battle_rebuild counts its attempts)
+  watchJob({ table: 'battles', key: 'id', id: battleId })
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
   let mainFight: BattleReport['battles'][number] | null = null
   // Which analysis of each linked session this report read (reports.analyzed_at), read BEFORE the links and
