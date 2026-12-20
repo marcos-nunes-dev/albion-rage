@@ -96,8 +96,18 @@ export interface CooldownBoost {
   /** 'cast' = the player used it; 'received' = an ally's buff showed up on the player (Royal Jacket banner). */
   via: 'cast' | 'received'
   reset: CooldownReset[]
-  /** [value, seconds] of magic cooldown reduction. */
-  haste: [value: number, seconds: number][]
+  /**
+   * Magic cooldown reduction: its rate and when it ran. A cast one runs its game-data seconds from the cast; a
+   * received one runs while the game showed it on the player (an ally's Royal Jacket is an aura of 5 m: it comes
+   * and goes as they step in and out, 2026-12-19 audit), never past its seconds after it last showed.
+   */
+  haste: CooldownHasteRun[]
+}
+
+export interface CooldownHasteRun {
+  value: number
+  /** When it ran, in order and not overlapping: [start, end] ms. */
+  spans: [number, number][]
 }
 
 /**
@@ -246,6 +256,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   }
   // Buff snapshots per object id: a received buff counts when it first appears.
   const lastEffects = new Map<number, Set<number>>()
+  // A received cooldown-rate buff on show, per object id and spell: the span it is running in (closed when a
+  // snapshot no longer has it). Each snapshot that still shows it keeps it running until then at least.
+  const running = new Map<number, Map<number, { span: [number, number]; seconds: number }>>()
 
   const player = (name: string): Player => {
     let p = players.get(name)
@@ -391,17 +404,44 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       case 'effects': {
         const entity = resolve(e.objectId)
         const before = lastEffects.get(e.objectId)
-        lastEffects.set(e.objectId, new Set(e.spells))
+        const now = new Set(e.spells)
+        lastEffects.set(e.objectId, now)
+        // received cooldown-rate buffs: gone from this snapshot ends their span; still on keeps it running
+        const on = running.get(e.objectId)
+        for (const [index, r] of on ?? []) {
+          if (now.has(index)) r.span[1] = Math.max(r.span[1], e.t + r.seconds * 1000)
+          else {
+            r.span[1] = Math.min(r.span[1], e.t)
+            on?.delete(index)
+          }
+        }
         if (entity?.kind !== 'player') break
         for (const index of e.spells) {
           if (before?.has(index)) continue
           const spell = gd.spell(index)
           gains.push({ t: e.t, target: entity.player, spell })
-          const haste = gd
-            .spellEffects(spell.name)
-            .haste.filter(([, , who]) => who === 'ally')
-            .map(([value, seconds]) => [value, seconds] as [number, number])
-          if (haste.length) addBoost(entity.player.name, { t: e.t, spell: spell.name, via: 'received', reset: [], haste })
+          const haste = gd.spellEffects(spell.name).haste.filter(([, , who]) => who === 'ally')
+          if (!haste.length) continue
+          // One buff (maxstack 1) that shows up again within its seconds is the same one back on the player (an
+          // aura they stepped into again, a second banner on top): another span of it, never one more whole buff
+          // (2026-12-19 audit: three showings of a Royal Jacket's aura in 4 s cut 3 × 3.5 s off a cooldown).
+          const seconds = Math.max(...haste.map(([, s]) => s))
+          const span: [number, number] = [e.t, e.t + seconds * 1000]
+          const list = boosts.get(entity.player.name) ?? []
+          const same = list.findLast((b) => b.via === 'received' && b.spell === spell.name)
+          const lastEnd = same?.haste[0]?.spans.at(-1)?.[1]
+          if (same && lastEnd != null && e.t <= lastEnd + seconds * 1000) for (const h of same.haste) h.spans.push(span)
+          else
+            addBoost(entity.player.name, {
+              t: e.t,
+              spell: spell.name,
+              via: 'received',
+              reset: [],
+              haste: haste.map(([value]) => ({ value, spans: [span] })),
+            })
+          const map = running.get(e.objectId) ?? new Map()
+          map.set(index, { span, seconds })
+          running.set(e.objectId, map)
         }
         break
       }
@@ -457,7 +497,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
           if (!copied) seen.add(spellInfo.name)
           castSkills.set(who.name, seen)
           const effects = gd.spellEffects(spellInfo.name)
-          const haste = effects.haste.filter(([, , who]) => who === 'self').map(([value, seconds]) => [value, seconds] as [number, number])
+          const haste = effects.haste
+            .filter(([, , who]) => who === 'self')
+            .map(([value, seconds]) => ({ value, spans: [[e.t, e.t + seconds * 1000]] as [number, number][] }))
           if (effects.reset.length || haste.length) {
             addBoost(casterEntity.player.name, { t: e.t, spell: spellInfo.name, via: 'cast', reset: effects.reset, haste })
           }

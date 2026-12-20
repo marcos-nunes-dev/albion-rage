@@ -12,7 +12,7 @@ import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
 import { between, formOwner } from './util'
-import { type Cast, dropSpells, isOwnDropCast, type Player, type World } from './world'
+import { type Cast, type CooldownBoost, dropSpells, isOwnDropCast, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
 const MAX_COOLDOWN_REDUCTION = 0.15
@@ -139,10 +139,13 @@ export function cooldownAt(
   const used: CooldownInfo['boosts'] = []
   const since = (x: { t: number }) => x.t >= last.t && x.t <= t
   const updates = (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot && since(u))
-  const boosts = (world.boosts.get(p.name) ?? []).filter((b) => b.t > last.t && b.t <= t)
-  const timeline = [...updates.map((u) => ({ t: u.t, update: u.end })), ...boosts.map((b) => ({ t: b.t, boost: b }))].sort(
-    (a, b) => a.t - b.t,
-  )
+  // a reset used after the last use, or a cooldown-rate buff running after it (one on since before the cast counts
+  // from the cast), up to `t`
+  const boosts = (world.boosts.get(p.name) ?? []).flatMap((b) => {
+    const from = b.reset.length && b.t > last.t ? b.t : hasteStart(b, last.t, t)
+    return from != null && from <= t ? [{ t: from, boost: b }] : []
+  })
+  const timeline = [...updates.map((u) => ({ t: u.t, update: u.end })), ...boosts].sort((a, b) => a.t - b.t)
   for (const ev of timeline) {
     if ('update' in ev) {
       earliest = ev.update
@@ -150,22 +153,28 @@ export function cooldownAt(
       continue
     }
     const b = ev.boost
-    if (latest <= b.t) continue // already ready: nothing to speed up
+    const at = ev.t
+    if (latest <= at) continue // already ready: nothing to speed up
     // cut(lo, hi): smallest and largest plausible cut of the remaining cooldown, in ms
     const cut = (min: number, max: number) => {
-      latest = Math.max(b.t, latest - min)
-      if (earliest > b.t) earliest = Math.max(b.t, earliest - max)
+      latest = Math.max(at, latest - min)
+      if (earliest > at) earliest = Math.max(at, earliest - max)
     }
-    for (const [resetSlot, amount, relative] of b.reset) {
-      if (!resetApplies(resetSlot, slot, role)) continue
-      // relative: a fraction of the cooldown; whether of the remaining or of the whole one is not documented
-      if (relative) cut(amount * (latest - b.t), amount * recastMs)
-      else cut(amount * 1000, amount * 1000)
+    if (b.t > last.t)
+      for (const [resetSlot, amount, relative] of b.reset) {
+        if (!resetApplies(resetSlot, slot, role)) continue
+        // relative: a fraction of the cooldown; whether of the remaining or of the whole one is not documented
+        if (relative) cut(amount * (latest - at), amount * recastMs)
+        else cut(amount * 1000, amount * 1000)
+      }
+    // Cooldown-rate buff: (1 + r) or 1 / (1 - r) times faster while it runs (formula still to be confirmed with the
+    // app's SpellCooldownUpdate), so the gain is between d·r and d·r / (1 - r); d = only the time it ran after the
+    // last use, up to `t` and while the skill was still on cooldown (never its whole seconds once per showing)
+    for (const h of b.haste) {
+      const ran = hasteRunMs(h.spans, last.t, Math.min(t, latest))
+      if (ran > 0) cut(ran * h.value, (ran * h.value) / Math.max(0.05, 1 - h.value))
     }
-    // Cooldown-rate buff: (1 + r) or 1 / (1 - r) times faster while it lasts (formula still to be
-    // confirmed with the app's SpellCooldownUpdate), so the gain is between d·r and d·r / (1 - r).
-    for (const [value, seconds] of b.haste) cut(seconds * 1000 * value, (seconds * 1000 * value) / Math.max(0.05, 1 - value))
-    used.push({ spell: b.spell, via: b.via, agoMs: t - b.t })
+    used.push({ spell: b.spell, via: b.via, agoMs: t - lastShowing(b, t) })
   }
 
   // back by the clock, and a cast of theirs nobody saw since the last use: maybe, said as such, never "ready in -N s"
@@ -183,6 +192,39 @@ export function cooldownAt(
     boosts: used,
     ...(unseen != null ? { unseenAgoMs: t - unseen } : {}),
   }
+}
+
+/** The spans of one buff merged (two recorders can show the same buff on the player, overlapping). */
+function union(spans: [number, number][]): [number, number][] {
+  const out: [number, number][] = []
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const prev = out.at(-1)
+    if (prev && a <= prev[1]) prev[1] = Math.max(prev[1], b)
+    else out.push([a, b])
+  }
+  return out
+}
+
+/** How long a cooldown-rate buff ran between from and to (ms): the one truth for every cooldown it speeds up. */
+export function hasteRunMs(spans: [number, number][], from: number, to: number): number {
+  let ms = 0
+  for (const [a, b] of union(spans)) ms += Math.max(0, Math.min(b, to) - Math.max(a, from))
+  return ms
+}
+
+/** When a boost's cooldown-rate buff first ran after `from` (up to `to`); null: it did not. */
+function hasteStart(b: CooldownBoost, from: number, to: number): number | null {
+  let start: number | null = null
+  for (const h of b.haste)
+    for (const [a, z] of h.spans) if (z > from && a <= to) start = Math.min(start ?? Number.POSITIVE_INFINITY, Math.max(a, from))
+  return start
+}
+
+/** The boost's latest showing up to t (a received buff that came back: its last span), for "há Ns". */
+function lastShowing(b: CooldownBoost, t: number): number {
+  let at = b.t
+  for (const h of b.haste) for (const [a] of h.spans) if (a <= t && a > at) at = a
+  return at
 }
 
 function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof dropSpells>[1]): boolean {
@@ -220,8 +262,8 @@ function watchedThroughout(world: World, p: Player, from: number, to: number, co
 }
 
 /**
- * "Casaco Real de aliado há 9s (×4), Lampejo Feroz há 80s": one entry per source, the most recent,
- * with how many times it came (an ally's Royal Jacket can arrive four times in a row).
+ * "Casaco Real de aliado há 9s (×2), Lampejo Feroz há 80s": one entry per source, the most recent, with how many
+ * times it came (separate buffs: one that shows up again while it runs is the same one, world.ts).
  */
 export function boostSummary(boosts: { spell: string; agoMs: number }[], label: (spell: string) => string): string {
   const by = new Map<string, { agoMs: number; n: number }>()

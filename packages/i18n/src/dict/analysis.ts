@@ -107,7 +107,7 @@ export const ANALYSIS: Record<string, string> = { ...GAME, ...OWN }
 
 type Rule = [RegExp, string | ((m: RegExpExecArray, tr: (s: string) => string) => string)]
 
-/** "Casaco Real de aliado há 9s (×4), Lampejo Feroz há 80s" (cooldown.ts boostSummary). */
+/** "Casaco Real de aliado há 9s (×2), Lampejo Feroz há 80s" (cooldown.ts boostSummary). */
 const boosts = (list: string, tr: (s: string) => string): string =>
   list
     .split(', ')

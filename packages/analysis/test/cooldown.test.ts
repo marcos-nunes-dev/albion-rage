@@ -1,6 +1,17 @@
-import type { GameData, Spell } from '@ang/game-data'
+import type { AlbionEvent, RecordingSegment } from '@ang/albion'
+import { createGameData, type GameData, type Spell } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type Cast, type CooldownBoost, cooldownAt, describeCooldown, type Player, type World } from '../src'
+import {
+  buildWorld,
+  type Cast,
+  type CooldownBoost,
+  cooldownAt,
+  describeCooldown,
+  mergeSegments,
+  type Player,
+  parseComp,
+  type World,
+} from '../src'
 import { useSpellTree } from '../src/util'
 
 const E = 3460 // index of the E spell in this fake loadout
@@ -64,7 +75,13 @@ describe('cooldownAt', () => {
   })
 
   // Assassin Hood: 80% cooldown rate for 3 s -> between 2.4 s and 12 s off the remaining cooldown
-  const hood: CooldownBoost = { t: 20_000, spell: 'SUMMONER_CD_REDUCTION', via: 'cast', reset: [], haste: [[0.8, 3]] }
+  const hood: CooldownBoost = {
+    t: 20_000,
+    spell: 'SUMMONER_CD_REDUCTION',
+    via: 'cast',
+    reset: [],
+    haste: [{ value: 0.8, spans: [[20_000, 23_000]] }],
+  }
 
   it('pulls the ready time earlier after an Assassin Hood', () => {
     const { player, world } = setup(false, [], [hood])
@@ -84,6 +101,13 @@ describe('cooldownAt', () => {
     const other: CooldownBoost = { ...reset, reset: [['Q', 1, true]] }
     world.boosts.set('Ana', [other])
     expect(cooldownAt(player, role, 16_000, world, gd, 3000).state).toBe('cooldown')
+  })
+
+  it('a buff counts only the time it ran up to then', () => {
+    // the hood 1 s before: 0.8-4 s off, never the whole 2.4-12 s of its 3 s
+    const { player, world } = setup(false, [], [{ ...hood, t: 36_000, haste: [{ value: 0.8, spans: [[36_000, 39_000]] }] }])
+    expect(cooldownAt(player, role, 37_000, world, gd, 3000).state).toBe('maybe')
+    expect(cooldownAt(player, role, 34_000, world, gd, 3000).state).toBe('cooldown')
   })
 
   it('the server recalculation after a boost is exact for players with the app', () => {
@@ -158,5 +182,93 @@ describe('a cast nobody saw after the last use', () => {
     const at = cooldownAt(player, role, 95_000, world, gd, 3000)
     expect([at.state, at.readyInMs, at.unseenAgoMs]).toEqual(['maybe', null, 10_000])
     expect(describeCooldown(at)).toBe('talvez em recarga: usou há 85s; depois disso, um cast dele há 10s não foi visto')
+  })
+})
+
+// 2026-12-19 audit: an ally's Royal Jacket (an aura of 5 m: +50% cooldown rate for 7 s) showed three times in 4 s as
+// Player1 stepped in and out; each showing cut 3.5-7 s off a 20 s cooldown, and 10.8 s after the cast read "estava pronta"
+describe("an ally's Royal Jacket that comes and goes", () => {
+  const gdBanner = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: { 10: ['ICEROCK_EXPLODE', 20, ''], 11: ['ROYAL_BANNER_EFFECT', 0, ''], 12: ['ROYAL_BANNER', 30, ''] },
+    items: {},
+    weaponSpells: {},
+    spellEffects: {
+      ROYAL_BANNER_EFFECT: { t: 'ally', haste: [[0.5, 7, 'ally']] },
+      ROYAL_BANNER: { t: 'self', haste: [[0.3, 7, 'self']] },
+    } as never,
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  })
+  const at = (tick: number) => ({ ts: tick + 1000, tick })
+  const effects = (tick: number, spells: number[]) => ({ ...at(tick), type: 'effects', objectId: 1, spells }) as AlbionEvent
+  const world = (shows: [number, boolean][]) => {
+    const events: AlbionEvent[] = [
+      {
+        ...at(10),
+        type: 'character',
+        objectId: 1,
+        guid: null,
+        name: 'Player1',
+        guild: 'Guild1',
+        alliance: '',
+        equipment: [],
+        loadout: [-1, -1, 10],
+      },
+      { ...at(1_000), type: 'cast', kind: 'spell', caster: 1, spell: 10, seq: 5, target: null, targetObject: null },
+      ...shows.map(([t, on]) => effects(t, on ? [11] : [])),
+    ] as AlbionEvent[]
+    const segment = {
+      meta: {
+        format: 'ang-segment',
+        version: 1,
+        recorder: { name: 'Other', guid: null, objectId: 99 },
+        appVersion: 'test',
+        gameDataVersion: 'test',
+        server: 'srv',
+        cluster: '0309',
+        start: 0,
+        end: 60_000,
+        clock: { offset: 1000, samples: 1, jitter: 0 },
+        stats: { messages: 0, events: events.length, anomalies: {}, retransmissions: 0, fragmentsDropped: 0, decodeErrors: 0 },
+      },
+      events,
+      raw: [],
+    } as RecordingSegment
+    const comp = parseComp({ guilds: ['Guild1'], attack: { anchorRole: 'x', roles: [] } })
+    return buildWorld(mergeSegments([segment])[0] as NonNullable<ReturnType<typeof mergeSegments>[number]>, gdBanner, comp)
+  }
+  const dropRole = { drop: { slots: ['E' as const], spells: [], any: false } }
+  // cast at 1 s; the aura on them 0.2 s at 3 s, 0.2 s at 5.6 s, 1.4 s from 7 s (1.8 s in all); the drop at 11.8 s
+  const comesAndGoes: [number, boolean][] = [
+    [2_600, false],
+    [3_000, true],
+    [3_200, false],
+    [5_600, true],
+    [5_800, false],
+    [7_000, true],
+    [7_600, true],
+    [8_400, true],
+    [8_600, false],
+  ]
+
+  it('is one buff that ran while it showed, never one whole buff per showing', () => {
+    const w = world(comesAndGoes)
+    expect(w.boosts.get('Player1')).toHaveLength(1)
+    const p = w.players.get('Player1') as Player
+    p.seen = Array.from({ length: 60 }, (_, i) => i * 1000)
+    // 1.8 s at +50%: 0.9-1.8 s off; 20 s recast from 1 s (17 s at most with 15% reduction): on cooldown at 11.8 s
+    const at11 = cooldownAt(p, dropRole, 11_800, w, gdBanner, 3000)
+    expect(at11.state).toBe('cooldown')
+    expect(at11.boosts).toEqual([{ spell: 'ROYAL_BANNER_EFFECT', via: 'received', agoMs: 4_800 }])
+    expect(describeCooldown(at11)).not.toContain('×')
+  })
+
+  it('a buff shown and never seen gone runs its seconds, as before', () => {
+    const w = world([[3_000, true]])
+    const p = w.players.get('Player1') as Player
+    p.seen = Array.from({ length: 60 }, (_, i) => i * 1000)
+    // 7 s at +50%: 3.5 s off at least: back by 17.5 s
+    expect(cooldownAt(p, dropRole, 18_000, w, gdBanner, 3000).state).toBe('ready')
   })
 })

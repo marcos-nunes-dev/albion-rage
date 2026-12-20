@@ -3,6 +3,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from '../comp'
+import { hasteRunMs } from '../cooldown'
 import { merge, type Span } from '../presence'
 import { formOwner, inFamily } from '../util'
 import type { Cast, Player, World } from '../world'
@@ -40,12 +41,13 @@ function cooldowns(p: Player, world: World, slot: number, uses: Cast[], recastMs
     // the server's recalculation (recorders): the latest one before the next use wins
     for (const u of updates) if (u.t >= c.t && u.t < next) ready = u.end
     for (const b of boosts) {
-      if (b.t <= c.t || b.t >= ready) continue
-      for (const [resetSlot, amount, relative] of b.reset) {
-        if (resetSlot !== 'all' && SLOTS[resetSlot as SlotName] !== slot) continue
-        ready = Math.max(b.t, ready - (relative ? amount * (ready - b.t) : amount * 1000))
-      }
-      for (const [value, seconds] of b.haste) ready = Math.max(b.t, ready - seconds * 1000 * value)
+      if (b.t > c.t && b.t < ready)
+        for (const [resetSlot, amount, relative] of b.reset) {
+          if (resetSlot !== 'all' && SLOTS[resetSlot as SlotName] !== slot) continue
+          ready = Math.max(b.t, ready - (relative ? amount * (ready - b.t) : amount * 1000))
+        }
+      // a cooldown-rate buff: only the time it ran while this use was on cooldown (cooldown.ts, the same reading)
+      for (const h of b.haste) ready = Math.max(c.t, ready - hasteRunMs(h.spans, c.t, ready) * h.value)
     }
     out.push([c.t, ready])
   })
