@@ -43,8 +43,8 @@ export const PLAYER_SUMMARY_JS = String.raw`
         L('Segundos de controle que ele aplicou nos inimigos na batalha, pela duração nominal das skills (antes de resistência e cleanses).'));
       // on a battle mount (a Tower Chariot, a Juggernaut): which, and what it did, from the analysis (world.ts battleMountWork)
       const bm = p.battleMount;
-      const mountTile = bm ? tile(String(bm.uses.reduce((n, u) => n + u.count, 0)), (data.itemNames && data.itemNames[bm.mount]) || bm.mount,
-        mountWork(bm), null, null,
+      const mountTile = bm ? tile(String(bm.uses.reduce((n, u) => n + u.count, 0)), h((data.itemNames && data.itemNames[bm.mount]) || bm.mount),
+        h(mountWork(bm)), null, null,
         L('Skills da montaria de batalha que ele usou na luta, com quantas vezes cada uma. Na montaria, as skills são as dela, não as da arma: nesse tempo ele não conta como montado nem é cobrado pela skill de drop.')) : null;
       // "Presença" as the analysis wrote it (breakdown presence, its tone and, in a big fight, our side's median)
       const pres = brawl && battle.style ? b.presence || null : null;

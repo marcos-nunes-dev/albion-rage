@@ -5,6 +5,7 @@
 // and the reader can switch or regroup without any new analysis (docs/fight-styles.md).
 
 import type { GameData } from '@ang/game-data'
+import { battleMountOf } from './battle-mounts'
 import { fightWindows } from './breakdown'
 import { callConfirmsDrop } from './calls'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
@@ -15,7 +16,7 @@ import { inFront } from './phases'
 import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
 import { BATTLE_MOUNT, type PlayerRole, weaponRole } from './weapon-roles'
-import { battleMountOf, type Cast, dropSpells, type Player, positionAt, type World } from './world'
+import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a group played, read or marked: on a count, or brawling. */

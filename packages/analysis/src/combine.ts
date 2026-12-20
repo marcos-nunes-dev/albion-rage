@@ -16,6 +16,7 @@ import { battleSideNames } from './side-names'
 import type { SingleFall } from './singles'
 import type { BrawlData, FightStyle, PlayerStyle, StyleReport } from './styles'
 import { battleCoverage, battleDrops, battleFightSpan, battleScore, battleUnseen, brawlPressure, fightSpanOf } from './totals'
+import { maxOf, minOf } from './util'
 
 /** Seconds kept before the first and after the last moment of fighting of each fight. */
 const PAD_S = 20
@@ -364,8 +365,8 @@ function placeOf(b: BattleSummary, at: number): Place {
     ...(b.falls ?? []).map((f) => f.offsetMs / 1000),
   ].filter(Number.isFinite)
   const dur = Math.max(1, b.durationSeconds)
-  const lo = moments.length ? Math.max(0, Math.min(...moments) - PAD_S) : 0
-  const hi = moments.length ? Math.min(dur, Math.max(...moments) + PAD_S) : dur
+  const lo = moments.length ? Math.max(0, minOf(moments) - PAD_S) : 0
+  const hi = moments.length ? Math.min(dur, maxOf(moments) + PAD_S) : dur
   const from = Math.floor(lo / ALIGN_S) * ALIGN_S
   const length = Math.max(ALIGN_S, Math.ceil((hi - from) / ALIGN_S) * ALIGN_S)
   return new Place(from, length, at, b.startT)

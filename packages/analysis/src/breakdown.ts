@@ -22,6 +22,7 @@
 // loadout and its cooldowns), peers.ts (the comparisons), notes.ts (the notes), types.ts (the shapes).
 
 import type { GameData } from '@ang/game-data'
+import { battleMountRides, battleMountWork, fightingRole, mountSpans } from './battle-mounts'
 import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
 import { addPresence } from './breakdown/presence-share'
@@ -36,7 +37,7 @@ import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sig
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
 import { BATTLE_MOUNT } from './weapon-roles'
-import { battleMountRides, battleMountWork, dropSpells, fightingRole, isDropSpell, mountSpans, type Player, type World } from './world'
+import { dropSpells, isDropSpell, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,

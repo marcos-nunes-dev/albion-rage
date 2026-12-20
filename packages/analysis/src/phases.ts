@@ -12,7 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
-import { firstAt, formOwner, inFamily } from './util'
+import { firstAt, formOwner, inFamily, maxOf, minOf } from './util'
 import {
   armedAt,
   bomberTransform,
@@ -407,7 +407,7 @@ function isOpponent(p: Player, target: Hit['targetEntity']): boolean {
 function landedAt(linked: Effect[], formSkill: boolean): number | null {
   if (!linked.length) return null
   const hurt = formSkill ? linked.filter((e) => e.damage) : []
-  return Math.min(...(hurt.length ? hurt : linked).map((e) => e.t))
+  return minOf((hurt.length ? hurt : linked).map((e) => e.t))
 }
 
 interface Effect {
@@ -476,13 +476,13 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
   }
   const accepted = groups.filter((g) => {
     const players = new Set(g.map((a) => a.player.name)).size
-    const start = Math.min(...g.map((a) => a.castT))
+    const start = minOf(g.map((a) => a.castT))
     // our drops are confirmed by attack calls, enemy engages by defense marks
     const call = callNear(
       evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
       start,
     )
-    const end = Math.max(...g.map((a) => a.effectT ?? a.castT))
+    const end = maxOf(g.map((a) => a.effectT ?? a.castT))
     // the other side going down / taking damage shows the burst reached them
     const fell = theirs ? evidence.falls : evidence.kills
     const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
@@ -510,8 +510,8 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
   })
   const found: Burst[] = accepted.map((g) => ({
     side: g[0]?.side ?? 'ours',
-    start: Math.min(...g.map((a) => a.castT)),
-    end: Math.max(...g.map((a) => a.effectT ?? a.castT)),
+    start: minOf(g.map((a) => a.castT)),
+    end: maxOf(g.map((a) => a.effectT ?? a.castT)),
     actions: [...g],
   }))
   const gap = (b: { start: number; end: number }, t: number) => (t < b.start ? b.start - t : t > b.end ? t - b.end : 0)
@@ -597,8 +597,8 @@ function didDamage(list: MajorAction[], kills: Mark[]): boolean {
   const enemies = new Set(landed.flatMap((a) => [...a.targets]))
   if (enemies.size >= FEW_MIN_ENEMIES) return true
   const names = new Set(landed.map((a) => a.player.name))
-  const from = Math.min(...landed.map((a) => a.castT)) - 1000
-  const to = Math.max(...landed.map((a) => a.effectT as number)) + FALL_AFTER_MS
+  const from = minOf(landed.map((a) => a.castT)) - 1000
+  const to = maxOf(landed.map((a) => a.effectT as number)) + FALL_AFTER_MS
   return kills.some((m) => m.t >= from && m.t <= to && m.by?.kind === 'player' && names.has(m.by.player.name))
 }
 
@@ -675,7 +675,7 @@ export function frontsOf(ours: MajorAction[], windowMs: number): Fronts | null {
   const nearestGap = (list: { t: number }[], t: number) => {
     const i = firstAt(list, t)
     const gaps = [list[i - 1], list[i]].filter((x): x is { t: number } => x != null).map((x) => Math.abs(x.t - t))
-    return gaps.length ? Math.min(...gaps) : Number.POSITIVE_INFINITY
+    return gaps.length ? minOf(gaps) : Number.POSITIVE_INFINITY
   }
   for (const [name, casts] of byPlayer) {
     if (of.has(name)) continue
@@ -718,7 +718,7 @@ export function splitFronts(found: Burst[], fronts: Fronts | null, kills: Mark[]
       parts.set(key, list)
     }
     const size = (list: MajorAction[]) => new Set(list.filter((a) => !a.follows).map((a) => a.player.name)).size
-    const opens = (list: MajorAction[]) => Math.min(...list.filter((a) => !a.follows).map((a) => a.effectT ?? a.castT))
+    const opens = (list: MajorAction[]) => minOf(list.filter((a) => !a.follows).map((a) => a.effectT ?? a.castT))
     const ranked = [...parts].sort((x, y) => size(y[1]) - size(x[1]))
     const [mainKey, mainList] = ranked[0] as [string, MajorAction[]]
     const main = { keys: new Set([mainKey]), list: [...mainList] }
@@ -727,7 +727,7 @@ export function splitFronts(found: Burst[], fronts: Fronts | null, kills: Mark[]
       const big = size(list) >= FRONT_MIN_PLAYERS
       // a player of no front (none mapped), or a front opening on the same call: the main drop
       if (!key || (big && Math.abs(opens(list) - opens(mainList)) < FRONT_APART_MS)) {
-        main.list.push(...list)
+        for (const x of list) main.list.push(x)
         if (key) main.keys.add(key)
       } else if (big) own.push({ key, list, few: false })
       // another front's few: their own phase when they did damage of their own, else out
@@ -741,8 +741,8 @@ export function splitFronts(found: Burst[], fronts: Fronts | null, kills: Mark[]
       part.list.sort((x, y) => x.castT - y.castT)
       out.push({
         side: b.side,
-        start: Math.min(...shaping.map((a) => a.castT)),
-        end: Math.max(...shaping.map((a) => a.effectT ?? a.castT)),
+        start: minOf(shaping.map((a) => a.castT)),
+        end: maxOf(shaping.map((a) => a.effectT ?? a.castT)),
         actions: part.list,
         ...(part.key ? { front: part.key, fronts } : {}),
         ...(part.few ? { few: true as const } : {}),
@@ -756,8 +756,8 @@ function phase(kind: PhaseKind, ours: Burst | null, theirs: Burst | null): Phase
   const bursts = [ours, theirs].filter((b): b is Burst => b !== null)
   return {
     kind,
-    start: Math.min(...bursts.map((b) => b.start)),
-    end: Math.max(...bursts.map((b) => b.end)),
+    start: minOf(bursts.map((b) => b.start)),
+    end: maxOf(bursts.map((b) => b.end)),
     ours,
     theirs,
     call: null,

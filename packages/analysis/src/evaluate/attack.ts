@@ -11,7 +11,7 @@ import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-atta
 import type { Burst, MajorAction } from '../phases'
 import { inFront } from '../phases'
 import { dropReach, type Reach } from '../reach'
-import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot } from '../util'
+import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf } from '../util'
 import { weaponRole } from '../weapon-roles'
 import {
   armedAt,
@@ -75,7 +75,7 @@ export function evaluateAttack(
   const peeled = new Map<MajorAction, string[]>()
   // a use's own hits: up to the player's next use (two slams 3 s apart are two uses)
   const next = (x: MajorAction) =>
-    Math.min(x.castT + SEQUENCE_HIT_MS, ...whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT))
+    Math.min(x.castT + SEQUENCE_HIT_MS, minOf(whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT)))
   if (cut != null) {
     const targets = new Set(whole.actions.filter(beforeCut).flatMap((x) => [...victimsOf(x, world).victims]))
     const divers = new Set(theirNext?.actions.map((x) => x.player.name).filter((n) => !targets.has(n)))
@@ -126,7 +126,7 @@ export function evaluateAttack(
   // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit,
   // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
   // drop would make the whole drop "late")
-  const firstHit = (xs: MajorAction[]) => Math.min(...xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
+  const firstHit = (xs: MajorAction[]) => minOf(xs.flatMap((x) => (x.effectT == null ? [] : [x.effectT])))
   const byComp = firstHit(shapers.filter((x) => x.player.attackRole))
   const opener = Number.isFinite(byComp) ? byComp : firstHit(shapers)
   const firstCc = anchorTimes.length ? (anchorTimes[0] as number) : a.anchorMode === 'start' && Number.isFinite(opener) ? opener : null
@@ -617,7 +617,7 @@ export function evaluateAttack(
     r.effectT = used.effectT
   }
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
-  addDamage(results, { ...burst, end: Math.max(burst.end, ...burst.actions.map(landedBy)) }, world)
+  addDamage(results, { ...burst, end: Math.max(burst.end, maxOf(burst.actions.map(landedBy))) }, world)
   // the drop's center from the drop itself: a late CC landing on their engage does not move it
   const spatial = addSpatial(results, burst, world, gd, comp, sequence, cut)
   hitsOutOfView(results, sequence, world)
@@ -1028,9 +1028,9 @@ function hitsOutOfView(results: AttackResult[], sequence: DropUse[], world: Worl
       return pos ? [distance(pos, at)] : []
     })
     // no recorder position at all: nothing tells whether it was out of view
-    if (!near.length || Math.min(...near) <= VIEW_METERS) continue
+    if (!near.length || minOf(near) <= VIEW_METERS) continue
     r.status = 'unseenHit'
-    r.issues = [`mirou a ${Math.round(Math.min(...near))} m do gravador mais perto: acerto fora da visão, não dá para saber se acertou`]
+    r.issues = [`mirou a ${Math.round(minOf(near))} m do gravador mais perto: acerto fora da visão, não dá para saber se acertou`]
   }
 }
 
@@ -1071,7 +1071,7 @@ export function blameLateGroups(evals: AttackEvaluation[], comp: Comp, slackMs =
   const startOf = (e: AttackEvaluation) => {
     const landed = e.results.flatMap((r) => (r.effectT == null ? [] : [r.effectT]))
     // from the drop's bulk when a CC opened alone long before it (its pierce was not seconds late)
-    return e.earlyOpen && e.anchor != null ? e.anchor : landed.length ? Math.min(...landed) : 0
+    return e.earlyOpen && e.anchor != null ? e.anchor : landed.length ? minOf(landed) : 0
   }
   const offsets = (e: AttackEvaluation) => {
     const t0 = startOf(e)
@@ -1348,7 +1348,7 @@ export function gradeTiming(
     // Must not land before the median of the previous role group (e.g. spiked before the pierce).
     const previousOrder = Math.max(
       Number.NEGATIVE_INFINITY,
-      ...landed.filter((o) => o.role.order < r.role.order && o.role.id !== a.anchorRole).map((o) => o.role.order),
+      maxOf(landed.filter((o) => o.role.order < r.role.order && o.role.id !== a.anchorRole).map((o) => o.role.order)),
     )
     if (Number.isFinite(previousOrder)) {
       const previous = landed.filter((o) => o.role.order === previousOrder)
@@ -1362,7 +1362,7 @@ export function gradeTiming(
     // Nor after the next group has landed (e.g. pierce after the bomb: the bomb hit full armor).
     const nextOrder = Math.min(
       Number.POSITIVE_INFINITY,
-      ...landed.filter((o) => o.role.order > r.role.order && o.role.id !== a.anchorRole).map((o) => o.role.order),
+      minOf(landed.filter((o) => o.role.order > r.role.order && o.role.id !== a.anchorRole).map((o) => o.role.order)),
     )
     if (Number.isFinite(nextOrder) && r.status !== 'early') {
       const next = landed.filter((o) => o.role.order === nextOrder)
@@ -1371,7 +1371,7 @@ export function gradeTiming(
       // a holding CC's group: landing while one of it still held them (stillHeld: until it let go, the slack included)
       // is chaining into it, not late after it; both checks move by as long as it held past the group's median
       const holds = next[0]?.role.id === holdRole ? next.map(hold).filter(holdsInPlace) : []
-      const held = holds.length ? Math.max(0, Math.max(...holds.map((h) => h.until)) + CHAIN_SLACK_MS - reference) : 0
+      const held = holds.length ? Math.max(0, maxOf(holds.map((h) => h.until)) + CHAIN_SLACK_MS - reference) : 0
       if (t > reference + held + a.orderToleranceMs && castOf(r) > byCast + held + a.orderToleranceMs) {
         // only this fault: the battle pass may take it back when the next group was the one that ran early
         if (r.status === 'ok') r.orderLate = next[0]?.role.id ?? null
@@ -1561,7 +1561,7 @@ function addSpatial(
  */
 function dropOpened(burst: Burst): number {
   const landed = burst.actions.flatMap((x) => (x.effectT == null || x.follows ? [] : [x.effectT]))
-  return landed.length ? Math.min(...landed) : burst.start
+  return landed.length ? minOf(landed) : burst.start
 }
 
 /** The scoreboard a caller reads after a drop: who went down and who died right after it. */
@@ -1647,8 +1647,8 @@ const NOT_COMBO = new RegExp(
 function dropCombos(burst: Burst, world: World, sequence: DropUse[]): Map<string, { spell: string; t: number }[]> {
   const out = new Map<string, { spell: string; t: number }[]>()
   if (!sequence.length) return out
-  const from = Math.min(...sequence.map((x) => x.castT)) - COMBO_BEFORE_MS
-  const to = Math.max(...sequence.map((x) => x.effectT ?? x.castT), burst.end) + COMBO_AFTER_MS
+  const from = minOf(sequence.map((x) => x.castT)) - COMBO_BEFORE_MS
+  const to = Math.max(maxOf(sequence.map((x) => x.effectT ?? x.castT)), burst.end) + COMBO_AFTER_MS
   for (const name of new Set(sequence.map((x) => x.player.name))) {
     const casts = world.spellsByPlayer.get(name) ?? []
     const children = parentCasts(casts)
@@ -1718,7 +1718,7 @@ const ENEMY_POSITION_MS = 3000
 function dropEnemies(world: World, sequence: DropUse[], fu: AttackEvaluation['followUp']): DropEnemy[] {
   const landed = sequence.flatMap((x) => (x.effectT == null ? [] : [x.effectT]))
   if (!landed.length) return []
-  const t0 = Math.min(...landed)
+  const t0 = minOf(landed)
   const hitBy = new Map<string, number[]>()
   sequence.forEach((x, i) => {
     for (const v of x.victims) hitBy.set(v, [...(hitBy.get(v) ?? []), i + 1])

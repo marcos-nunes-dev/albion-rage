@@ -7,8 +7,7 @@ import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
 import { ENEMY_ANSWERS } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
-import { between, firstAt, formOwner, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
-import { BATTLE_MOUNT, type PlayerRole, playerRole } from './weapon-roles'
+import { between, firstAt, formOwner, inFamily, lowerBound, maxOf, namedAfter, useSpellTree } from './util'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -247,6 +246,9 @@ const AUTO_ATTACK: Spell = { index: 0, name: 'AUTO_ATTACK', recast: 0, category:
 /** A buff's area or aura (Royal Jacket's) holds it its game-data seconds from the cast, give or take its hit delay. */
 const ZONE_SLACK_MS = 1000
 
+/** A player's own buffs of one spell open at once beyond this are one (selfRunning). */
+const SELF_OPEN_CAP = 8
+
 export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   useSpellTree(gd)
   const players = new Map<string, Player>()
@@ -269,10 +271,17 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const marks: Mark[] = []
   const pendingGear = new Map<number, { t: number; equipment: number[]; loadout: number[] | null }>()
   const boosts = new Map<string, CooldownBoost[]>()
+  // each player's latest received boost per spell (a scan of their boosts per showing was quadratic)
+  const lastReceived = new Map<string, Map<string, CooldownBoost>>()
   const addBoost = (name: string, boost: CooldownBoost) => {
     const list = boosts.get(name) ?? []
     list.push(boost)
     boosts.set(name, list)
+    if (boost.via === 'received') {
+      const bySpell = lastReceived.get(name) ?? new Map<string, CooldownBoost>()
+      bySpell.set(boost.spell, boost)
+      lastReceived.set(name, bySpell)
+    }
   }
   // Buff snapshots per object id: a received buff counts when it first appears.
   const lastEffects = new Map<number, Set<number>>()
@@ -455,9 +464,15 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
         // the player's own buffs: shown is sure to now; gone after it showed (a channel broken) ends it
         const own = selfRunning.get(entity.player.name)
         if (own?.length) {
-          const names = e.spells.map((i) => gd.spell(i).name)
+          // each name shown, and each of its parts before a '#' (a channel's NAME#CHANNEL shows the buff NAME)
+          const shown = new Set<string>()
+          for (const i of e.spells) {
+            const n = gd.spell(i).name
+            shown.add(n)
+            for (let k = n.indexOf('#'); k >= 0; k = n.indexOf('#', k + 1)) shown.add(n.slice(0, k))
+          }
           for (const r of own) {
-            if (names.some((n) => n === r.name || n.startsWith(`${r.name}#`))) {
+            if (shown.has(r.name)) {
               r.span[1] = Math.min(Math.max(r.span[1], e.t), r.span[2])
               r.shown = true
             } else if (r.shown) r.span[2] = Math.max(r.span[1], Math.min(r.span[2], e.t))
@@ -477,11 +492,10 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
           // One buff (maxstack 1) that shows up again within its seconds is the same one back on the player (an
           // aura they stepped into again, a second banner on top): another span of it, never one more whole buff
           // (2026-12-19 audit: three showings of a Royal Jacket's aura in 4 s cut 3 × 3.5 s off a cooldown).
-          const seconds = Math.max(...haste.map(([, s]) => s))
+          const seconds = maxOf(haste.map(([, s]) => s))
           const zone = zoneEnd(spell.name, e.t)
           const span: HasteSpan = [e.t, e.t, Math.max(e.t, Math.min(e.t + seconds * 1000, zone))]
-          const list = boosts.get(entity.player.name) ?? []
-          const same = list.findLast((b) => b.via === 'received' && b.spell === spell.name)
+          const same = lastReceived.get(entity.player.name)?.get(spell.name)
           const lastEnd = same?.haste[0]?.spans.at(-1)?.[2]
           if (same && lastEnd != null && e.t <= lastEnd + seconds * 1000) for (const h of same.haste) h.spans.push(span)
           else
@@ -559,7 +573,14 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
           }
           if (haste.length) {
             const open = selfRunning.get(who.name) ?? []
-            for (const h of haste) open.push({ name: spellInfo.name, span: h.spans[0] as HasteSpan, shown: false })
+            // more of the same buff open at once than a player can cast (a crafted recording): the new cast runs in the
+            // latest one's span, so each snapshot reads a bounded list
+            const latest = open.findLast((r) => r.name === spellInfo.name)
+            const full = latest != null && open.filter((r) => r.name === spellInfo.name).length >= SELF_OPEN_CAP
+            for (const h of haste) {
+              if (full) h.spans[0] = latest.span
+              else open.push({ name: spellInfo.name, span: h.spans[0] as HasteSpan, shown: false })
+            }
             selfRunning.set(who.name, open)
           }
         }
@@ -726,7 +747,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     }
   })
   if (pressed.length) {
-    casts.push(...pressed)
+    for (const c of pressed) casts.push(c)
     casts.sort((a, b) => a.t - b.t)
   }
 
@@ -1058,201 +1079,6 @@ export function backAfterDeath(world: World, p: Player, deathT: number): number 
     break
   }
   return again == null ? cast : cast == null ? again : Math.min(again, cast)
-}
-
-const rideCache = new WeakMap<World, Map<string, [number, number][]>>()
-
-/**
- * Every stretch on a mount, battle mount or not: from each mount change that put them on it until the next one took
- * them off, or a skill of theirs cast since (a dismount the recorders missed), else `world.battle.end`.
- */
-function rideSpans(world: World, name: string): [number, number][] {
-  let byName = rideCache.get(world)
-  if (!byName) {
-    byName = new Map()
-    rideCache.set(world, byName)
-  }
-  const known = byName.get(name)
-  if (known) return known
-  const out: [number, number][] = []
-  const list = world.mounts.get(name) ?? []
-  const casts = world.spellsByPlayer.get(name) ?? []
-  for (let i = 0; i < list.length; i++) {
-    const m = list[i] as { t: number; mounted: boolean }
-    if (!m.mounted || (i > 0 && list[i - 1]?.mounted && (out.at(-1)?.[1] ?? 0) > m.t)) continue
-    const off = list.slice(i + 1).find((x) => !x.mounted)?.t ?? world.battle.end
-    let end = off
-    for (let j = firstAt(casts, m.t + 1); j < casts.length && (casts[j] as Cast).t < off; j++) {
-      const spell = (casts[j] as Cast).spellInfo?.name
-      if (spell && !/MOUNT/.test(spell)) {
-        end = (casts[j] as Cast).t
-        break
-      }
-    }
-    if (end > m.t) out.push([m.t, end])
-  }
-  byName.set(name, out)
-  return out
-}
-
-/** A stretch fought on a battle mount: its spells are the rider's skills (battleMountRides). */
-export interface BattleMountRide {
-  from: number
-  to: number
-  /** The mount's unique name (UNIQUE_MOUNT_TOWER_CHARIOT_SILVER). */
-  mount: string
-  /** No mount change seen around it: its edges are its first and last cast, when they got on and off is unknown. */
-  guessed?: true
-}
-
-const battleRideCache = new WeakMap<World, Map<string, BattleMountRide[]>>()
-
-/** The mount most of these casts are the work of. */
-function mountOf(casts: BattleMountCast[]): string {
-  const n = new Map<string, number>()
-  for (const c of casts) n.set(c.mount, (n.get(c.mount) ?? 0) + 1)
-  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] as string
-}
-
-/**
- * When the player fought on a battle mount (Tower Chariot, Juggernaut, Colossus Beetle…): each stretch on a mount in
- * which they cast its work. Such a rider is fighting, with the mount's spells and not the weapon's: never "montado"
- * (mountSpans leaves these out). Work seen with no mount change around it (on the mount before any recorder saw them
- * get on) makes its own stretch, from the first cast to the last of a run with gaps up to BATTLE_MOUNT_GAP_MS.
- */
-export function battleMountRides(world: World, name: string): BattleMountRide[] {
-  let byName = battleRideCache.get(world)
-  if (!byName) {
-    byName = new Map()
-    battleRideCache.set(world, byName)
-  }
-  const known = byName.get(name)
-  if (known) return known
-  const work = world.battleMountCasts?.get(name) ?? []
-  const out: BattleMountRide[] = []
-  const placed = new Set<BattleMountCast>()
-  for (const [from, to] of rideSpans(world, name)) {
-    const inside = work.filter((c) => c.t >= from && c.t <= to)
-    if (!inside.length) continue
-    for (const c of inside) placed.add(c)
-    out.push({ from, to, mount: mountOf(inside) })
-  }
-  let run: BattleMountCast[] = []
-  const close = () => {
-    if (run.length)
-      out.push({ from: (run[0] as BattleMountCast).t, to: (run.at(-1) as BattleMountCast).t, mount: mountOf(run), guessed: true })
-    run = []
-  }
-  for (const c of work) {
-    if (placed.has(c)) continue
-    if (run.length && c.t - (run.at(-1) as BattleMountCast).t > BATTLE_MOUNT_GAP_MS) close()
-    run.push(c)
-  }
-  close()
-  out.sort((a, b) => a.from - b.from)
-  byName.set(name, out)
-  return out
-}
-
-/** Battle mount work this far apart with no mount change seen is two stretches (a chariot casts its buff every few s). */
-const BATTLE_MOUNT_GAP_MS = 30_000
-
-/** On a battle mount at t (battleMountRides): fighting with the mount's spells, the weapon's out of reach. */
-export function battleMountAt(world: World, name: string, t: number): BattleMountRide | null {
-  return battleMountRides(world, name).find((r) => r.from <= t && t <= r.to) ?? null
-}
-
-/**
- * Near a stretch on a battle mount whose edges nobody saw (guessed: no mount change around it): on it or already off
- * at t is unknown, so nothing they did not do there is theirs to answer for (whyAbsent: not seen).
- */
-export function battleMountUnsure(world: World, name: string, t: number): boolean {
-  return battleMountRides(world, name).some((r) => r.guessed && t >= r.from - BATTLE_MOUNT_GAP_MS && t <= r.to + BATTLE_MOUNT_GAP_MS)
-}
-
-/**
- * The battle mount that was the player's job in this fight: its work outnumbers every other skill they cast in it
- * (a Tower Chariot's 162 casts against 2 Rapier E's). Their role is the mount's, not the weapon's (fightingRole).
- * A player who rode one for a while and fought with the weapon keeps the weapon's job.
- */
-export function battleMountOf(world: World, name: string): string | null {
-  // read in per-drop loops (styles.ts): once per world and player
-  let byName = jobCache.get(world)
-  if (!byName) {
-    byName = new Map()
-    jobCache.set(world, byName)
-  }
-  if (byName.has(name)) return byName.get(name) ?? null
-  const { start, end } = world.battle
-  const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
-  const other = (world.spellsByPlayer.get(name) ?? []).filter((c) => {
-    const spell = c.spellInfo?.name
-    return c.t >= start && c.t <= end && spell != null && !NOT_A_SKILL.test(spell)
-  }).length
-  const job = work.length >= BATTLE_MOUNT_MIN_WORK && work.length >= other ? mountOf(work) : null
-  byName.set(name, job)
-  return job
-}
-
-const jobCache = new WeakMap<World, Map<string, string | null>>()
-
-/** A battle mount is the job from this many casts of its work (a lone cast beside a lone weapon skill is not). */
-const BATTLE_MOUNT_MIN_WORK = 5
-
-/**
- * What the player's battle mount did in this fight, ours or theirs: the mount (the one most of it came from) and each
- * of its spells with how many times it was cast, the longest recharge first (a Tower Shield before a buff cast every
- * 3 s), then the most used. Null when they cast none.
- */
-export function battleMountWork(world: World, name: string): { mount: string; uses: { spell: string; count: number }[] } | null {
-  const { start, end } = world.battle
-  const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
-  if (!work.length) return null
-  const n = new Map<string, { spell: string; count: number; recast: number }>()
-  for (const c of work) {
-    const u = n.get(c.spell) ?? { spell: c.spell, count: 0, recast: c.recast }
-    u.count++
-    n.set(c.spell, u)
-  }
-  const uses = [...n.values()].sort((a, b) => b.recast - a.recast || b.count - a.count)
-  return { mount: mountOf(work), uses: uses.map(({ spell, count }) => ({ spell, count })) }
-}
-
-/** Casts that are no skill of the weapon or gear: mounting, passives, potions, food, stacks. */
-const NOT_A_SKILL = /MOUNT|^PASSIVE_|^POTION_|^FOOD_|_STACKS?$/
-
-/**
- * The job a player did in this fight, one source for the page, the comps, the averages and the style: the battle
- * mount's when it was their job (battleMountOf), else their weapon's (weapon-roles.ts).
- */
-export function fightingRole(world: World, p: Player): PlayerRole {
-  return battleMountOf(world, p.name) ? BATTLE_MOUNT : playerRole(p.equipment[0]?.base)
-}
-
-/**
- * When the player was on a mount, one source for the verdicts ("montado"), the player's page and the metrics: riding,
- * no skill to cast (rideSpans). A stretch fought on a battle mount is not riding (battleMountRides): left out.
- */
-export function mountSpans(world: World, name: string): [number, number][] {
-  const battle = battleMountRides(world, name)
-  if (!battle.length) return rideSpans(world, name)
-  return rideSpans(world, name).filter(([from, to]) => !battle.some((r) => r.from === from && r.to === to))
-}
-
-/** On a mount at t (mountSpans): riding, no skill to cast. */
-export function mountedAt(world: World, name: string, t: number): boolean {
-  return mountSpans(world, name).some(([from, to]) => from <= t && t < to)
-}
-
-/**
- * On the mount at t, or getting on it then: the mount came up to `graceMs` after t (its cast began before t; the game
- * sends no start of it) and they stayed on it until `until` (2026-12-16 audit: a player mounted 0,09 s after the drop
- * opened and riding 14 s read "não usou · dava para chegar").
- */
-export function mountedThrough(world: World, name: string, t: number, graceMs: number, until: number): boolean {
-  if (mountedAt(world, name, t)) return true
-  const list = world.mounts.get(name) ?? []
-  return between(list, t + 1, t + graceMs).some((m) => m.mounted) && mountedAt(world, name, until)
 }
 
 /** A recorder's key press and the hit of that skill this soon after are one use (a cast lands in ~1 s). */

@@ -23,6 +23,11 @@ const FALLS = new Set<AlbionEvent['type']>(['death', 'kill', 'knockdown'])
  * than a lag spike: matched within this when its tick is estimated (seq 0 and areas keep the jitter).
  */
 const SEQ_CAST_TOLERANCE_MS = 2000
+/**
+ * The same event (one key) this many times inside one window is no game's (a crafted recording: thousands of one cast
+ * at one tick): the match looks no further, so merging stays linear (2026-12-19 security review).
+ */
+const MATCH_SCAN = 512
 const toleranceOf = (e: AlbionEvent) =>
   FALLS.has(e.type) ? FALL_TOLERANCE_MS : e.type === 'cast' && (e.seq ?? 0) > 0 ? SEQ_CAST_TOLERANCE_MS : ESTIMATED_TOLERANCE_MS
 /**
@@ -281,7 +286,8 @@ function mergeInstance(segments: RecordingSegment[], accountOf: AccountOf): Batt
     let match: Occurrence | undefined
     let matchIndex = -1
     const window = toleranceOf(event)
-    for (let i = firstAt(candidates, tick - window); i < candidates.length; i++) {
+    const first = firstAt(candidates, tick - window)
+    for (let i = first; i < candidates.length && i - first < MATCH_SCAN; i++) {
       const c = candidates[i] as Occurrence
       if (c.t > tick + window) break
       const tolerance = event.tickEstimated || c.event.tickEstimated ? window : 0

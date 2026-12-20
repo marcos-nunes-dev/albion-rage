@@ -2,23 +2,13 @@
 // how a time offset reads.
 
 import type { GameData } from '@ang/game-data'
+import { battleMountAt, battleMountUnsure, mountedThrough, mountSpans } from '../battle-mounts'
 import type { AttackRole, DefenseRole } from '../comp'
 import { type Control, freeMs, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
-import {
-  battleMountAt,
-  battleMountUnsure,
-  type Cast,
-  dropSpells,
-  isOwnDropCast,
-  mountedThrough,
-  mountSpans,
-  type Player,
-  RESPAWN_CAST,
-  type World,
-} from '../world'
+import { type Cast, dropSpells, isOwnDropCast, type Player, RESPAWN_CAST, type World } from '../world'
 
 export { EDGE_SLACK_MS }
 

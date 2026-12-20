@@ -7,6 +7,7 @@
 import { NO_DATA, tally, VIEW_METERS } from './evaluate'
 import { SEEN_PARTIAL } from './presence'
 import type { BattleSummary } from './report'
+import { maxOf, minOf } from './util'
 
 /** A player without a guild, in every per-guild count. */
 export const NO_GUILD = '(sem guilda)'
@@ -351,8 +352,8 @@ export function battleFightSpan(b: Pick<BattleSummary, 'engagements' | 'start' |
     return { start: first.start, end: last.end, seconds: addedFightSeconds(parts.map((p) => p.fightSeconds ?? p.seconds)) }
   const times = b.engagements.flatMap((e) => [Date.parse(e.start), Date.parse(e.end)]).filter(Number.isFinite)
   if (!times.length) return { start: b.start, end: b.end, seconds: b.durationSeconds }
-  const start = Math.min(...times)
-  const end = Math.max(...times)
+  const start = minOf(times)
+  const end = maxOf(times)
   return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), seconds: Math.max(1, Math.round((end - start) / 1000)) }
 }
 

@@ -3,6 +3,7 @@
 
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
+import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
 import { cooldownAt } from '../cooldown'
 import { defenseHelp } from '../defense-help'
@@ -11,10 +12,9 @@ import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } 
 import type { Burst } from '../phases'
 import { deadAt } from '../presence'
 import { dropReach } from '../reach'
-import { between, consumableUse, inFamily, loadoutRoot } from '../util'
-
+import { between, consumableUse, inFamily, loadoutRoot, maxOf } from '../util'
 import { weaponRole } from '../weapon-roles'
-import { armedAt, battleMountAt, type Cast, dropSpells, isDropSpell, mountedThrough, type Player, type World } from '../world'
+import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
 import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
@@ -401,7 +401,7 @@ function defenseReach(role: DefenseRole, spells: string[], gd: GameData): number
   // only a skill whose area the data knows: without it, how far it covers is unknown
   const known = spells.filter((s) => gd.spellArea(s) != null)
   if (!known.length) return DEFENSE_REACH_METERS
-  return Math.round(Math.max(...known.map((s) => (gd.spellReach(s)?.range ?? 0) + (gd.spellArea(s) ?? 0))) + DEFENSE_STEP_METERS)
+  return Math.round(maxOf(known.map((s) => (gd.spellReach(s)?.range ?? 0) + (gd.spellArea(s) ?? 0))) + DEFENSE_STEP_METERS)
 }
 
 /**

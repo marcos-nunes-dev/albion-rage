@@ -3,7 +3,7 @@
 
 import { median } from '@ang/albion'
 import { SEEN_PARTIAL } from '../presence'
-import { overhealShare } from '../util'
+import { maxOf, minOf, overhealShare } from '../util'
 import { comparableRole } from '../weapon-roles'
 import type { BreakdownAverage, PlayerBreakdown, SlotBreakdown } from './types'
 
@@ -30,8 +30,8 @@ export function earlyDeaths(all: Record<string, PlayerBreakdown>): void {
   const starts = list.flatMap((b) => b.active.map((s) => s[0]))
   const ends = list.flatMap((b) => b.active.map((s) => s[1]))
   if (!starts.length) return
-  const from = Math.min(...starts)
-  const to = Math.max(...ends)
+  const from = minOf(starts)
+  const to = maxOf(ends)
   const firsts = list
     .flatMap((b) => {
       const d = b.deaths.find((x) => b.active.some((a) => a[0] < x.t && a[1] >= x.t - DIED_IN_FIGHT_S))
@@ -151,7 +151,7 @@ export function compare(weapon: (name: string) => string | null, all: Record<str
       const rates = same
         .map((x) => x.slots.find((y) => y.key === s.key && y.spell === s.spell)?.perMin)
         .filter((v): v is number => v != null)
-      if (rates.length) s.peers = { n: rates.length, median: median(rates), best: Math.max(...rates) }
+      if (rates.length) s.peers = { n: rates.length, median: median(rates), best: maxOf(rates) }
     }
     // a healer's overheal against the others with the same weapon (a channeled heal overheals by design)
     if (b.role === 'Cura') {

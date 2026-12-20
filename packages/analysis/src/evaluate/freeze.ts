@@ -6,7 +6,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { ccOfHit } from '../control'
-import { between, inFamily } from '../util'
+import { between, inFamily, maxOf, minOf } from '../util'
 import type { Player, World } from '../world'
 
 /** Skills that make the enemies they hold invulnerable (root spell names). */
@@ -76,7 +76,7 @@ export function freezeUse(
     const root = FREEZES_ENEMIES.find((f) => inFamily(c.spellInfo?.name ?? '', f))
     if (!root) continue
     // one freeze: the casts of its first landing (a second one is another use)
-    const first = caught.size ? Math.min(...caught.values()) : c.t
+    const first = caught.size ? minOf(caught.values()) : c.t
     if (c.t - first > FREEZE_SET_UP_MS) break
     spell ??= root
     if (!caught.has(c.targetEntity.player.name)) caught.set(c.targetEntity.player.name, c.t)
@@ -85,7 +85,7 @@ export function freezeUse(
   // frozen for real: those of them who got its effect. A recording with no effect updates at all (an older app)
   // tells only who it caught.
   const root = spell
-  const first = Math.min(...caught.values())
+  const first = minOf(caught.values())
   const gained = new Set(
     (world.gains?.length ? between(world.gains, first - EFFECT_SLACK_MS, first + FREEZE_SET_UP_MS) : [])
       .filter((g) => inFamily(g.spell.name, root))
@@ -94,8 +94,8 @@ export function freezeUse(
   const frozen = world.gains?.length ? new Map([...caught].filter(([name]) => gained.has(name))) : caught
   if (!frozen.size) return null
   const ms = ccOfHit(gd, spell)?.ms || FREEZE_MS
-  const t = Math.min(...frozen.values())
-  const end = Math.max(...frozen.values()) + ms
+  const t = minOf(frozen.values())
+  const end = maxOf(frozen.values()) + ms
   const setUp = new Map<string, number>()
   // on the frozen while frozen, by who and on whom: what did nothing, and what did damage (the target was not
   // invulnerable then: never a waste)

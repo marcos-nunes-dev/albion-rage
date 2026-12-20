@@ -1,9 +1,10 @@
 // A player in the report: who took part in the fight (inFight), their gear, skills, swaps and numbers.
 
 import type { GameData } from '@ang/game-data'
+import { battleMountWork, fightingRole } from '../battle-mounts'
 import { SLOTS } from '../comp'
 import type { PlayerMetrics } from '../metrics'
-import { battleMountWork, fightingRole, type Player, type World } from '../world'
+import type { Player, World } from '../world'
 
 import { GEAR_SLOTS, type GearSlot, type GearSwap, type PlayerReport } from './types'
 

@@ -11,8 +11,8 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { SLOTS, type SlotName } from './comp'
 import { covered } from './presence'
-import { between, formOwner } from './util'
-import { type Cast, type CooldownBoost, dropSpells, isOwnDropCast, type Player, type World } from './world'
+import { between, firstAt, formOwner, lowerBound } from './util'
+import { type Cast, type CooldownBoost, dropSpells, type HasteSpan, isOwnDropCast, type Player, type World } from './world'
 
 /** Largest cooldown reduction we assume a player can have (items + food). */
 const MAX_COOLDOWN_REDUCTION = 0.15
@@ -206,18 +206,18 @@ export function readyBounds(
   const stages = stageRecast(gd, spell)
   const recastMs = stages.recast * 1000
   const app = p.recorder != null
-  const updates = slot < 0 ? [] : (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot && u.t >= use.t && u.t <= until)
+  const updates = slot < 0 ? [] : updatesIn(world.cooldownUpdates.get(p.name) ?? [], slot, use.t, until)
   const lastUpdate = updates.at(-1)?.t ?? null
   // each buff's runs, merged per spell (two recorders show the same buff twice), cut to [use, until]
   const bySpell = new Map<string, { value: number; sure: [number, number][]; possible: [number, number][]; boost: CooldownBoost }>()
   const resets: { t: number; boost: CooldownBoost }[] = []
-  for (const b of world.boosts.get(p.name) ?? []) {
+  for (const b of boostsIn(world.boosts.get(p.name) ?? [], use.t, until)) {
     if (b.reset.length && b.t > use.t && b.t <= until && b.reset.some(([s]) => resetApplies(s, slot, role)))
       resets.push({ t: b.t, boost: b })
     for (const h of b.haste) {
       const x = bySpell.get(b.spell) ?? { value: h.value, sure: [], possible: [], boost: b }
       let ran = false
-      for (const [start, sure, possible] of h.spans) {
+      for (const [start, sure, possible] of spansIn(h.spans, use.t, until)) {
         const a = Math.max(start, use.t)
         if (sure > a && a < until) x.sure.push([a, Math.min(sure, until)])
         if (possible > a && a < until) {
@@ -232,13 +232,35 @@ export function readyBounds(
     }
   }
   const runs = [...bySpell.values()].map((x) => ({ ...x, sure: union(x.sure), possible: union(x.possible) }))
-  const on = (spans: [number, number][], t: number, since = Number.NEGATIVE_INFINITY) =>
-    spans.some(([a, z]) => a >= since && a <= t && t < z)
+  // the spans are merged (union: in order, apart): only the last one starting by t can hold t
+  const on = (spans: [number, number][], t: number, since = Number.NEGATIVE_INFINITY) => {
+    const i = lowerBound(spans, t, ([a]) => a)
+    const at = spans[i] && (spans[i] as [number, number])[0] === t ? i : i - 1
+    const span = spans[at]
+    return span != null && span[0] >= since && span[0] <= t && t < span[1]
+  }
+  // the server's recalculations by time (in time order; else read one by one, as they came)
+  const inOrder = updates.every((u, i) => i === 0 || (updates[i - 1] as { t: number }).t <= u.t)
+  const lastUpdateBy = (t: number) => {
+    if (!inOrder) return updates.findLast((u) => u.t <= t)
+    const i = lowerBound(updates, t, (u) => u.t)
+    let k = i
+    while (k < updates.length && (updates[k] as { t: number }).t <= t) k++
+    return updates[k - 1]
+  }
+  const updateAt = new Map<number, (typeof updates)[number]>()
+  for (const u of updates) if (!updateAt.has(u.t)) updateAt.set(u.t, u)
+  const resetsAt = new Map<number, typeof resets>()
+  for (const x of resets) {
+    const list = resetsAt.get(x.t) ?? []
+    list.push(x)
+    resetsAt.set(x.t, list)
+  }
   // the rates from a moment to the next mark (constant in between). Sure: a buff already running when the server
   // recalculated may be in its reckoning (it recalculates when the cooldown reduction changes), so only one that
   // started after it speeds it up; maybe: it ran on top all the same.
   const rateLatest = (t: number) => {
-    const since = updates.findLast((u) => u.t <= t)?.t ?? Number.NEGATIVE_INFINITY
+    const since = lastUpdateBy(t)?.t ?? Number.NEGATIVE_INFINITY
     let up = 0
     let down = 0
     for (const r of runs) {
@@ -278,14 +300,14 @@ export function readyBounds(
         else left -= r * (t - from)
       }
       at = t
-      const update = updates.find((u) => u.t === t)
+      const update = updateAt.get(t)
       if (update) {
         // the server's own reckoning: ready at its end, nothing before it counted again
         left = Math.max(0, update.end - t)
         done = left === 0 ? update.end : null
       }
-      for (const x of resets) {
-        if (x.t !== t || done != null) continue
+      for (const x of resetsAt.get(t) ?? []) {
+        if (done != null) continue
         for (const [s, amount, relative] of x.boost.reset) if (resetApplies(s, slot, role)) left = resetCut(left, amount, relative)
         if (left <= 0) done = t
       }
@@ -317,6 +339,80 @@ export function readyBounds(
   return { earliest, latest, recastMs, pinned, boosts: used }
 }
 
+/**
+ * Each list's boosts by start, with a tree of the latest end under each node: the ones overlapping a stretch come out
+ * in O(log n + found), whatever their lengths (an aura shown for minutes, a reset that is a moment).
+ */
+const boostIndex = new WeakMap<readonly CooldownBoost[], { order: number[]; lo: number[]; size: number; reach: number[] }>()
+
+/**
+ * A player's boosts that can matter from `from` to `until` (a reset after `from`, a run reaching past it), in their
+ * order: the ones that start by `until` and end after `from`. Indexed once per list (a scan of every boost per
+ * reading was quadratic in a recording's casts, 2026-12-19 security review).
+ */
+function boostsIn(list: readonly CooldownBoost[], from: number, until: number): CooldownBoost[] {
+  let index = boostIndex.get(list)
+  if (!index) {
+    const lo: number[] = []
+    const hi: number[] = []
+    for (const b of list) {
+      let a = b.t
+      let z = b.t
+      for (const h of b.haste)
+        for (const [start, , possible] of h.spans) {
+          if (start < a) a = start
+          if (possible > z) z = possible
+        }
+      lo.push(a)
+      hi.push(z)
+    }
+    const order = list.map((_, i) => i).sort((x, y) => (lo[x] as number) - (lo[y] as number) || x - y)
+    let size = 1
+    while (size < order.length) size *= 2
+    const reach = new Array<number>(2 * size).fill(Number.NEGATIVE_INFINITY)
+    order.forEach((i, k) => {
+      reach[size + k] = hi[i] as number
+    })
+    for (let k = size - 1; k >= 1; k--) reach[k] = Math.max(reach[2 * k] as number, reach[2 * k + 1] as number)
+    index = { order, lo: order.map((i) => lo[i] as number), size, reach }
+    boostIndex.set(list, index)
+  }
+  const { order, lo, size, reach } = index
+  // the ones started by `until` are a prefix of the order; among them, the ones reaching past `from`
+  const upTo = lowerBound(lo, until, (x) => x)
+  let end = upTo
+  while (end < lo.length && (lo[end] as number) <= until) end++
+  const picked: number[] = []
+  const visit = (node: number, a: number, b: number) => {
+    if (a >= end || (reach[node] as number) <= from) return
+    if (node >= size) {
+      picked.push(order[node - size] as number)
+      return
+    }
+    const mid = (a + b) >> 1
+    visit(2 * node, a, mid)
+    visit(2 * node + 1, mid, b)
+  }
+  if (end > 0) visit(1, 0, size)
+  return picked.sort((x, y) => x - y).map((i) => list[i] as CooldownBoost)
+}
+
+/** A slot's recalculations from `from` to `until`, in their order (by binary search when the list is in time order). */
+const timeOrdered = new WeakMap<readonly { t: number }[], boolean>()
+
+function updatesIn<T extends { t: number; slot: number }>(list: readonly T[], slot: number, from: number, until: number): T[] {
+  let inOrder = timeOrdered.get(list)
+  if (inOrder == null) {
+    inOrder = list.every((u, i) => i === 0 || (list[i - 1] as T).t <= u.t)
+    timeOrdered.set(list, inOrder)
+  }
+  if (!inOrder) return list.filter((u) => u.slot === slot && u.t >= from && u.t <= until)
+  const out: T[] = []
+  for (let i = firstAt(list, from); i < list.length && (list[i] as T).t <= until; i++)
+    if ((list[i] as T).slot === slot) out.push(list[i] as T)
+  return out
+}
+
 /** Spans merged (two recorders can show the same buff on the player, overlapping), in time order. */
 function union(spans: [number, number][]): [number, number][] {
   const out: [number, number][] = []
@@ -331,8 +427,53 @@ function union(spans: [number, number][]): [number, number][] {
 /** The boost's latest showing up to t (a received buff that came back: its last span), for "há Ns". */
 function lastShowing(b: CooldownBoost, t: number): number {
   let at = b.t
-  for (const h of b.haste) for (const [a] of h.spans) if (a <= t && a > at) at = a
+  for (const h of b.haste) {
+    const { sorted } = spanIndexOf(h.spans)
+    if (sorted) {
+      // the last one started by t
+      const i = lowerBound(h.spans, t, ([a]) => a)
+      let k = i
+      while (k < h.spans.length && (h.spans[k] as HasteSpan)[0] <= t) k++
+      const a = h.spans[k - 1]?.[0]
+      if (a != null && a > at) at = a
+    } else for (const [a] of h.spans) if (a <= t && a > at) at = a
+  }
   return at
+}
+
+const spanIndex = new WeakMap<HasteSpan[], { sorted: boolean; reach: number[] }>()
+
+/** A run's spans in start order, and how far each prefix reaches (the latest possible end up to it). */
+function spanIndexOf(spans: HasteSpan[]): { sorted: boolean; reach: number[] } {
+  let index = spanIndex.get(spans)
+  if (!index) {
+    const reach: number[] = []
+    let sorted = true
+    let far = Number.NEGATIVE_INFINITY
+    spans.forEach(([a, , z], i) => {
+      if (i > 0 && (spans[i - 1] as HasteSpan)[0] > a) sorted = false
+      far = Math.max(far, z)
+      reach.push(far)
+    })
+    index = { sorted, reach }
+    spanIndex.set(spans, index)
+  }
+  return index
+}
+
+/**
+ * The spans of a run that can reach into (from, until): started before `until`, from the first whose prefix reaches
+ * past `from` (an aura shown thousands of times is not read whole on every reading). All of them when out of order.
+ */
+function spansIn(spans: HasteSpan[], from: number, until: number): HasteSpan[] {
+  if (spans.length < 16) return spans
+  const { sorted, reach } = spanIndexOf(spans)
+  if (!sorted) return spans
+  // before the first that reaches past `from`, every one ended by then; from `until` on, none started in time
+  let i = lowerBound(reach, from, (x) => x)
+  while (i < reach.length && (reach[i] as number) <= from) i++
+  const end = lowerBound(spans, until, ([a]) => a)
+  return spans.slice(i, Math.max(i, end))
 }
 
 function resetApplies(resetSlot: string, slot: number, role?: Parameters<typeof dropSpells>[1]): boolean {

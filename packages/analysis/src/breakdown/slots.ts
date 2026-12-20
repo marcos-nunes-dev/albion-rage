@@ -5,7 +5,7 @@ import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from '../comp'
 import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds } from '../cooldown'
 import { merge, type Span } from '../presence'
-import { formOwner, inFamily } from '../util'
+import { anyBetween, formOwner, inFamily } from '../util'
 import type { Cast, Player, World } from '../world'
 import { inside } from './spans'
 import type { SlotBreakdown } from './types'
@@ -37,9 +37,16 @@ const COMBO_MIN_USES = 5
 function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Cast[], recastMs: number): Span[] {
   // before the first use we don't know: assume the skill was on cooldown for one recast from the start
   const out: Span[] = [[world.battle.start - 1, world.battle.start + recastMs]]
+  // each use's next use of the same spell, in one backward pass (a scan per use was quadratic in casts)
+  const next = new Array<number>(uses.length)
+  const after = new Map<number | null, number>()
+  for (let i = uses.length - 1; i >= 0; i--) {
+    const c = uses[i] as Cast
+    next[i] = after.get(c.spell) ?? Number.POSITIVE_INFINITY
+    after.set(c.spell, c.t)
+  }
   uses.forEach((c, i) => {
-    const next = uses.slice(i + 1).find((u) => u.spell === c.spell)?.t ?? Number.POSITIVE_INFINITY
-    const ready = readyBounds(p, c, slot, next, world, gd)
+    const ready = readyBounds(p, c, slot, next[i] as number, world, gd)
     out.push([c.t, ready.latest + (ready.pinned ? EDGE_SLACK_MS : READY_SLACK_MS)])
   })
   return merge(out)
@@ -120,7 +127,7 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
   if (e)
     for (const s of slots) {
       if (s.key !== 'Q' && s.key !== 'W') continue
-      const opens = s.uses.filter((u) => e.uses.some((t) => t >= u && t - u <= COMBO_S)).length
+      const opens = s.uses.filter((u) => anyBetween(e.uses, u, u + COMBO_S)).length
       if (s.uses.length >= COMBO_MIN_USES && opens >= s.uses.length * COMBO_SHARE) s.held = true
     }
   const cape = p.equipment[CAPE_SLOT]

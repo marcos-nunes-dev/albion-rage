@@ -1,6 +1,7 @@
 // Where things were in a phase: distances, angles, the drop's center, and why a distance could not be measured.
 
 import type { Vec2 } from '@ang/albion'
+import { minOf } from '../util'
 
 /** A position seen this close to the engage's start is where the player was at it. */
 export const ENGAGE_POSITION_MS = 3000
@@ -13,7 +14,7 @@ export function unknownDistance(what: 'drop' | 'engage', points: Vec2[]): string
 /** Distance from a position to the nearest point of the engage (null when either is unknown). */
 export function distanceTo(points: Vec2[], at: Vec2 | null): number | null {
   if (!at || !points.length) return null
-  return Math.min(...points.map((q) => distance(q, at)))
+  return minOf(points.map((q) => distance(q, at)))
 }
 
 export function distance(a: Vec2, b: Vec2): number {

@@ -2,10 +2,11 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
+import { mountSpans } from './battle-mounts'
 import { ccOfHit } from './control'
 import { type Span, seenTime, shareOf } from './presence'
-import { consumableUse, effectiveHeal, loadoutRoot } from './util'
-import { type Cast, type Entity, mountSpans, type Player, type World } from './world'
+import { consumableUse, effectiveHeal, loadoutRoot, maxOf } from './util'
+import type { Cast, Entity, Player, World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
 const KILL_MATCH_MS = 3000
@@ -187,7 +188,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
       if (target && held) get(target).ccReceivedSeconds += held.seconds
       if (effects.pierce.length) {
         m.pierceApplications++
-        m.pierceSeconds += Math.max(...effects.pierce.map((x) => x[2]))
+        m.pierceSeconds += maxOf(effects.pierce.map((x) => x[2]))
       }
     }
   }

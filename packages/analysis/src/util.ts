@@ -215,3 +215,26 @@ export function loadoutRoot(gd: GameData, p: Player | null, spell: string): stri
   }
   return names.find((n) => inFamily(spell, n)) ?? names.find((n) => infix(spell, n)) ?? spell
 }
+
+/**
+ * Math.max(...xs) without the spread: a spread over a recording-sized array (a crafted upload) overflows the call
+ * stack. Same results: -Infinity when empty, NaN when any is NaN, +0 over -0.
+ */
+export function maxOf(xs: Iterable<number>): number {
+  let m = Number.NEGATIVE_INFINITY
+  for (const x of xs) {
+    if (Number.isNaN(x)) return Number.NaN
+    if (x > m || (x === 0 && m === 0 && Object.is(m, -0))) m = x
+  }
+  return m
+}
+
+/** Math.min(...xs) without the spread (maxOf): Infinity when empty, NaN when any is NaN, -0 under +0. */
+export function minOf(xs: Iterable<number>): number {
+  let m = Number.POSITIVE_INFINITY
+  for (const x of xs) {
+    if (Number.isNaN(x)) return Number.NaN
+    if (x < m || (x === 0 && m === 0 && Object.is(x, -0))) m = x
+  }
+  return m
+}

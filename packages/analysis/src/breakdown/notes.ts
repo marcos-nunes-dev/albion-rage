@@ -261,7 +261,12 @@ export function notesOf(
     )
   // on a battle mount (a Tower Chariot, a Juggernaut): fighting, with its spells (what it cast: the page's mount card)
   const battleMountS = Math.round(total(b.battleMount ?? []))
-  if (battleMountS >= MOUNTED_NOTE_S) add('info', mount ? `Lutou ${battleMountS} s na montaria de batalha (${mount}).` : `Lutou ${battleMountS} s na montaria de batalha.`, b.battleMount?.[0]?.[0])
+  if (battleMountS >= MOUNTED_NOTE_S)
+    add(
+      'info',
+      mount ? `Lutou ${battleMountS} s na montaria de batalha (${mount}).` : `Lutou ${battleMountS} s na montaria de batalha.`,
+      b.battleMount?.[0]?.[0],
+    )
   // exposure: the backline under CC or taking damage far beyond the same role (the front is meant to take it)
   const A = b.average
   const ccS = Math.round(total(b.controlled))
