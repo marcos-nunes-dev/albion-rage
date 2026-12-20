@@ -191,7 +191,7 @@ function attackTables(c: Ctx, a: AttackReport, players: Map<string, PlayerReport
   const seqRows = sequence.map((e, i) => {
     const r = row.get(e.name)
     const boost = r?.boosts.length
-      ? ` <span class="boost" title="${L('Acelerou a recarga desde o drop anterior: {x}', { x: esc(boostText(c, r.boosts)) })}">↻</span>`
+      ? ` <span class="boost" title="${L('Acelerou a recarga desde o último uso da skill: {x}', { x: esc(boostText(c, r.boosts)) })}">↻</span>`
       : ''
     const victims = e.victims?.length ? ` title="${esc(e.victims.join(', '))}"` : ''
     const at = e.effectMs ?? e.castMs

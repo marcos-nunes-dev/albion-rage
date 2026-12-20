@@ -62,6 +62,8 @@ interface Parsed {
   directional: boolean
   reset: CooldownReset[]
   haste: CooldownHaste[]
+  /** Effects it keeps on those inside an area or aura of it while that lasts (removeonleave), with its seconds. */
+  zones: [effect: string, seconds: number][]
   /** Duration of the channel (effectinterval × effectcount), for buffs linked to it. */
   channel: number
   /** A helping effect on friendly targets in the spell itself (see HELP_TAGS). */
@@ -138,6 +140,7 @@ function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
           directional: false,
           reset: [],
           haste: [],
+          zones: [],
           channel: 0,
           helps: false,
           helpsRecipient: false,
@@ -173,6 +176,14 @@ function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
       const who = a.target === 'self' ? 'self' : a.target?.startsWith('friend') ? 'ally' : null
       if (who && seconds > 0 && seconds <= MAX_HASTE_SECONDS) current.haste.push([Number(a.value), seconds, who])
     }
+    // a debuff that slows the cooldowns of the enemies it reaches (the Dragon hood's Flare: -66% for 5 s)
+    if (tag.name === 'buffovertime' && a.type === 'magiccooldownratemodifier' && Number(a.value) < 0 && a.target?.startsWith('enemy')) {
+      const seconds = Number(a.time ?? 0)
+      if (seconds > 0 && seconds <= MAX_HASTE_SECONDS) current.haste.push([Number(a.value), seconds, 'enemy'])
+    }
+    // an effect that lasts only while its holder stands in this spell's area or aura, and only as long as that lasts
+    const zoned = tag.name === 'aura' ? a.spell : tag.name === 'spelleffectarea' ? a.effect : undefined
+    if (zoned && a.removeonleave === 'true' && Number(a.time ?? 0) > 0) current.zones.push([zoned, Number(a.time)])
 
     // a heal or buff on allies (health changes up, buffs and shields of any sign but the enemy's pierce)
     if (HELP_TAGS.has(tag.name)) {
@@ -201,6 +212,10 @@ function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
 
 function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects> {
   const out: Record<string, RawSpellEffects> = {}
+  // each effect's areas and auras: the spell that holds it and for how long
+  const zones = new Map<string, [string, number][]>()
+  for (const [name, spell] of parsed)
+    for (const [effect, seconds] of spell.zones) zones.set(effect, [...(zones.get(effect) ?? []), [name, seconds]])
   for (const [name, spell] of parsed) {
     const resolved = resolve(name, parsed, 0, new Set())
     const entry: RawSpellEffects = { t: targeting(spell) }
@@ -208,6 +223,8 @@ function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects>
     if (resolved.pierce.length) entry.pierce = resolved.pierce
     if (spell.reset.length) entry.reset = spell.reset
     if (spell.haste.length) entry.haste = spell.haste
+    const zone = zones.get(name)
+    if (zone && spell.haste.length) entry.z = zone
     if (helpsAllies(name, parsed, 0, new Set())) entry.a = true
     out[name] = entry
   }

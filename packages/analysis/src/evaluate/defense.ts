@@ -203,7 +203,7 @@ export function evaluateDefense(
         const cancelled = kind === 'cancelled' ? broken : null
         const absent = cancelled
           ? { status: 'notUsed' as const, cooldown: null, issue: cutIssue(cancelled, gd) }
-          : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to })
+          : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to }, anchor + Math.min(0, from))
         // the enemy's CC on them in the window (heldBy, as the drop): a press the game refused, they reacted; held
         // through it, they could not; held for part of it, said with the verdict. A weak engage stays calm
         // (a death or knockdown: the time they had counts from the engage's landing, never from the early credit before it)

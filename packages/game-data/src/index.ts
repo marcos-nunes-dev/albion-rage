@@ -25,9 +25,10 @@ export type SpellTargeting = 'ground' | 'direction' | 'unit' | 'self' | 'other'
 export type CooldownReset = [slot: string, amount: number, relative: boolean]
 /**
  * [value, seconds, who]: a short "magic cooldown reduction" buff that makes cooldowns run faster while
- * it lasts (Assassin Hood, Royal Jacket banner). who = 'self' (the caster) or 'ally' (others it reaches).
+ * it lasts (Assassin Hood, Royal Jacket banner). who = 'self' (the caster) or 'ally' (others it reaches); a
+ * negative value on 'enemy' slows the cooldowns of the enemies it reaches (the Dragon hood's Flare).
  */
-export type CooldownHaste = [value: number, seconds: number, who: 'self' | 'ally']
+export type CooldownHaste = [value: number, seconds: number, who: 'self' | 'ally' | 'enemy']
 
 export interface RawSpellEffects {
   t: SpellTargeting
@@ -35,6 +36,8 @@ export interface RawSpellEffects {
   pierce?: PierceEffect[]
   reset?: CooldownReset[]
   haste?: CooldownHaste[]
+  /** Kept only inside these spells' areas/auras, for their seconds (Royal Jacket's aura): [spell, seconds]. */
+  z?: [spell: string, seconds: number][]
   /** It (or what it sets off) helps allies: a buff, shield, immunity, heal, cleanse… on friendly targets. */
   a?: true
 }
@@ -102,6 +105,8 @@ export interface SpellEffects {
   pierce: PierceEffect[]
   reset: CooldownReset[]
   haste: CooldownHaste[]
+  /** Kept only inside these spells' areas/auras, for their seconds: [spell, seconds]. */
+  zones: [spell: string, seconds: number][]
   /** It (or what it sets off) helps allies (spells.xml friendly-target effects): support, not only its user. */
   helpsAllies: boolean
 }
@@ -188,7 +193,7 @@ export interface GameData {
   spellShape(name: string): SpellShape | null
 }
 
-const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [], helpsAllies: false }
+const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [], zones: [], helpsAllies: false }
 
 export function createGameData(raw: RawGameData): GameData {
   const eventNames = invert(raw.codes.events)
@@ -248,7 +253,15 @@ export function createGameData(raw: RawGameData): GameData {
       // the CC on players (we judge players), never the mobs' longer one listed beside it
       const cc = raw.playerCc?.[name] ?? e?.cc ?? []
       const out = e
-        ? { targeting: e.t, cc, pierce: e.pierce ?? [], reset: e.reset ?? [], haste: e.haste ?? [], helpsAllies: e.a === true }
+        ? {
+            targeting: e.t,
+            cc,
+            pierce: e.pierce ?? [],
+            reset: e.reset ?? [],
+            haste: e.haste ?? [],
+            zones: e.z ?? [],
+            helpsAllies: e.a === true,
+          }
         : NO_EFFECTS
       return critter ? { ...out, cc: [...out.cc, ['polymorph', critter] as CcEffect] } : out
     },

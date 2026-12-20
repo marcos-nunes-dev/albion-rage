@@ -80,7 +80,7 @@ describe('cooldownAt', () => {
     spell: 'SUMMONER_CD_REDUCTION',
     via: 'cast',
     reset: [],
-    haste: [{ value: 0.8, spans: [[20_000, 23_000]] }],
+    haste: [{ value: 0.8, spans: [[20_000, 23_000, 23_000]] }],
   }
 
   it('pulls the ready time earlier after an Assassin Hood', () => {
@@ -90,8 +90,34 @@ describe('cooldownAt', () => {
     expect(at.state).toBe('maybe')
     expect(at.boosts).toEqual([{ spell: 'SUMMONER_CD_REDUCTION', via: 'cast', agoMs: 12_000 }])
     expect(describeCooldown(at)).toContain('Capuz de Assassino há 12s')
-    // even the smallest gain (2.4 s) makes it ready by 37.6 s instead of 40 s
-    expect(cooldownAt(player, role, 38_000, world, gd, 3000).state).toBe('ready')
+    // even the smallest gain (2.4 s) makes it back by 37.6 s instead of 40 s: ready a second after (READY_SLACK_MS)
+    expect(cooldownAt(player, role, 38_000, world, gd, 3000)).toMatchObject({ state: 'maybe', backAgoMs: 400 })
+    expect(describeCooldown(cooldownAt(player, role, 38_000, world, gd, 3000))).toContain('voltou da recarga há <1s')
+    expect(cooldownAt(player, role, 38_700, world, gd, 3000).state).toBe('ready')
+  })
+
+  it('a buff never seen running on the player only makes "maybe" likelier, never "ready" sooner', () => {
+    // the hood cast, its channel never shown (broken by a CC, out of the snapshots): sure 0 s, maybe 3 s
+    const { player, world } = setup(false, [], [{ ...hood, haste: [{ value: 0.8, spans: [[20_000, 20_000, 23_000]] }] }])
+    expect(cooldownAt(player, role, 32_000, world, gd, 3000).state).toBe('maybe')
+    expect(cooldownAt(player, role, 40_500, world, gd, 3000).state).toBe('maybe')
+    expect(cooldownAt(player, role, 41_000, world, gd, 3000).state).toBe('ready')
+  })
+
+  it("an enemy's slow pushes it back, never forward", () => {
+    // the Dragon hood's Flare: -66% for 5 s from 20 s: 3.3 s later at most
+    const flare: CooldownBoost = {
+      t: 20_000,
+      spell: 'FLARE_EFFECT',
+      via: 'received',
+      reset: [],
+      haste: [{ value: -0.66, spans: [[20_000, 20_000, 25_000]] }],
+    }
+    const { player, world } = setup(false, [], [flare])
+    expect(cooldownAt(player, role, 41_000, world, gd, 3000).state).toBe('maybe')
+    expect(cooldownAt(player, role, 44_400, world, gd, 3000).state).toBe('ready')
+    // the soonest it may be back does not move: 85% of the recast
+    expect(cooldownAt(player, role, 36_000, world, gd, 3000).state).toBe('maybe')
   })
 
   it('a full reset of the slot makes the skill ready at once', () => {
@@ -105,7 +131,7 @@ describe('cooldownAt', () => {
 
   it('a buff counts only the time it ran up to then', () => {
     // the hood 1 s before: 0.8-4 s off, never the whole 2.4-12 s of its 3 s
-    const { player, world } = setup(false, [], [{ ...hood, t: 36_000, haste: [{ value: 0.8, spans: [[36_000, 39_000]] }] }])
+    const { player, world } = setup(false, [], [{ ...hood, t: 36_000, haste: [{ value: 0.8, spans: [[36_000, 39_000, 39_000]] }] }])
     expect(cooldownAt(player, role, 37_000, world, gd, 3000).state).toBe('maybe')
     expect(cooldownAt(player, role, 34_000, world, gd, 3000).state).toBe('cooldown')
   })
@@ -113,6 +139,11 @@ describe('cooldownAt', () => {
   it('the server recalculation after a boost is exact for players with the app', () => {
     const { player, world } = setup(true, [{ t: 20_100, slot: 2, end: 29_000 }], [hood])
     expect(cooldownAt(player, role, 29_500, world, gd, 3000)).toMatchObject({ state: 'ready', source: 'app' })
+    // surely back at the server's 29 s (the hood running across its recalculation is in it); the rest of the hood may
+    // still have run on top of it, so 1 s before is a maybe, never a sure "em recarga"
+    expect(cooldownAt(player, role, 28_000, world, gd, 3000)).toMatchObject({ state: 'maybe', readyInMs: 1000 })
+    // a recalculation with nothing running after it: exact
+    world.boosts.set('Ana', [])
     expect(cooldownAt(player, role, 28_000, world, gd, 3000)).toMatchObject({ state: 'cooldown', readyInMs: 1000 })
   })
 })
@@ -264,11 +295,12 @@ describe("an ally's Royal Jacket that comes and goes", () => {
     expect(describeCooldown(at11)).not.toContain('×')
   })
 
-  it('a buff shown and never seen gone runs its seconds, as before', () => {
+  it('a buff shown once and never seen again only may have run: a maybe, never ready sooner', () => {
     const w = world([[3_000, true]])
     const p = w.players.get('Player1') as Player
     p.seen = Array.from({ length: 60 }, (_, i) => i * 1000)
-    // 7 s at +50%: 3.5 s off at least: back by 17.5 s
-    expect(cooldownAt(p, dropRole, 18_000, w, gdBanner, 3000).state).toBe('ready')
+    // 7 s at +50% may have run (back as soon as ~11.5 s), none surely: surely back at 21 s, ready from 22 s
+    expect(cooldownAt(p, dropRole, 18_000, w, gdBanner, 3000).state).toBe('maybe')
+    expect(cooldownAt(p, dropRole, 22_000, w, gdBanner, 3000).state).toBe('ready')
   })
 })

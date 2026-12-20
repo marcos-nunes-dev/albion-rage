@@ -4,7 +4,7 @@
 import type { GameData } from '@ang/game-data'
 import type { AttackRole, DefenseRole } from '../comp'
 import { type Control, freeMs, unableOn } from '../control'
-import { type CooldownInfo, cooldownAt, describeCooldown } from '../cooldown'
+import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
 import {
@@ -18,6 +18,8 @@ import {
   RESPAWN_CAST,
   type World,
 } from '../world'
+
+export { EDGE_SLACK_MS }
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000
@@ -65,6 +67,8 @@ export function whyAbsent(
   world: World,
   gd: GameData,
   mount: { graceMs: number; until: number } = { graceMs: 0, until: t },
+  /** When the window to act opened (a cast from then on counts), when before `t`: the skill had to be ready then. */
+  opened = t,
 ): {
   status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'dead' | 'mounted' | 'battleMount' | 'uncovered'
   cooldown: CooldownInfo | null
@@ -96,6 +100,21 @@ export function whyAbsent(
   // out of view before (cooldown unknown) is no proof they could: not blamed, like a maybe
   if (cooldown.state === 'maybe' || cooldown.state === 'unknown')
     return { status: 'maybeCooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
+  // ready by the engage but not when the window opened: it came back inside the window, never a "não usou" (2026-12-19
+  // review); one ready the whole window still is
+  if (opened < t) {
+    const before = cooldownAt(p, role, opened, world, gd, coverage)
+    // surely back only inside the window: said so; a maybe for another reason then (back a beat before it, a cast
+    // nobody saw): said as at the opening
+    if ((before.state === 'cooldown' || before.state === 'maybe') && before.readyInMs != null)
+      return {
+        status: 'maybeCooldown',
+        cooldown,
+        issue: `talvez em recarga: voltou durante a janela, ${(before.readyInMs / 1000).toFixed(1)}s depois do início (usou há ${Math.round((cooldown.lastUseAgoMs ?? 0) / 1000)}s)`,
+      }
+    if (before.state === 'cooldown' || before.state === 'maybe')
+      return { status: 'maybeCooldown', cooldown: before, issue: describeCooldown(before, gd.spellLabel) }
+  }
   // name what they did not use: the skill itself when known (Meteoro), else the role (Robe da Pureza)
   // (a drop: the player's own E, never the comp's generic name for a family of weapons)
   const drop = dropSpells(p, role, gd)
@@ -109,12 +128,6 @@ export function whyAbsent(
         : role.label
   return { status: 'notUsed', cooldown, issue: `não usou ${what} · ${describeCooldown(cooldown, gd.spellLabel)}` }
 }
-
-/**
- * A time measured off the wire is good to about a tick and the packets' jitter: landing this close past a timing
- * window's edge is on time (2026-12-18 audit: "caiu 1.55s (janela até 1.50s)"). The texts keep the game's window.
- */
-export const EDGE_SLACK_MS = 100
 
 /** A time in a timing window around `anchor` ([from, to] ms from it), EDGE_SLACK_MS on each edge: one test everywhere. */
 export function inTiming(t: number | null, anchor: number, [from, to]: readonly [number, number]): boolean {

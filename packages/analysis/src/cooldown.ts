@@ -17,6 +17,16 @@ import { type Cast, type CooldownBoost, dropSpells, isOwnDropCast, type Player, 
 /** Largest cooldown reduction we assume a player can have (items + food). */
 const MAX_COOLDOWN_REDUCTION = 0.15
 
+/**
+ * A time measured off the wire is good to about a tick and the packets' jitter: landing this close past a timing
+ * window's edge is on time (2026-12-18 audit: "caiu 1.55s (janela até 1.50s)"); a cooldown the server pinned is back
+ * this long after its end. The texts keep the game's window.
+ */
+export const EDGE_SLACK_MS = 100
+
+/** An estimated cooldown is surely back only this long after its latest end: before it, a maybe. */
+export const READY_SLACK_MS = 1000
+
 /** How long a multi-stage skill waits for its next stage before its cooldown starts (assumed: not in the game data). */
 const STAGE_WINDOW_MS = 5000
 
@@ -66,6 +76,8 @@ export interface CooldownInfo {
    * clock the skill was back (readyInMs null).
    */
   unseenAgoMs?: number
+  /** 'maybe' only because it came back this little ago (under the ready slack): "voltou da recarga há <1s". */
+  backAgoMs?: number
   /** Resets / cooldown-rate buffs since the last use (e.g. Assassin Hood), with how long ago. */
   boosts: { spell: string; via: 'cast' | 'received'; agoMs: number }[]
 }
@@ -125,61 +137,17 @@ export function cooldownAt(
     }
   }
 
-  // The skill is ready somewhere in [earliest, latest]; resets, cooldown-rate buffs and the server's
-  // recalculations (app) move both bounds.
-  // a stage of a multi-stage skill: the cooldown is the last stage's, from when the stages end (soon, or
-  // STAGE_WINDOW_MS later when the player let the next stage go)
-  const stages = stageRecast(gd, last.spellInfo)
-  const recastMs = stages.recast * 1000
   // a form skill is used from the transform's slot (the server's recalculations and resets are that slot's)
   const own = p.loadout.indexOf(last.spell ?? -1)
   const slot = own < 0 && last === lastForm && transform ? p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === transform) : own
-  let latest = last.t + recastMs + (stages.more ? STAGE_WINDOW_MS : 0)
-  let earliest = source === 'app' && !stages.more ? latest : last.t + recastMs * (1 - MAX_COOLDOWN_REDUCTION)
-  const used: CooldownInfo['boosts'] = []
-  const since = (x: { t: number }) => x.t >= last.t && x.t <= t
-  const updates = (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot && since(u))
-  // a reset used after the last use, or a cooldown-rate buff running after it (one on since before the cast counts
-  // from the cast), up to `t`
-  const boosts = (world.boosts.get(p.name) ?? []).flatMap((b) => {
-    const from = b.reset.length && b.t > last.t ? b.t : hasteStart(b, last.t, t)
-    return from != null && from <= t ? [{ t: from, boost: b }] : []
-  })
-  const timeline = [...updates.map((u) => ({ t: u.t, update: u.end })), ...boosts].sort((a, b) => a.t - b.t)
-  for (const ev of timeline) {
-    if ('update' in ev) {
-      earliest = ev.update
-      latest = ev.update
-      continue
-    }
-    const b = ev.boost
-    const at = ev.t
-    if (latest <= at) continue // already ready: nothing to speed up
-    // cut(lo, hi): smallest and largest plausible cut of the remaining cooldown, in ms
-    const cut = (min: number, max: number) => {
-      latest = Math.max(at, latest - min)
-      if (earliest > at) earliest = Math.max(at, earliest - max)
-    }
-    if (b.t > last.t)
-      for (const [resetSlot, amount, relative] of b.reset) {
-        if (!resetApplies(resetSlot, slot, role)) continue
-        // relative: a fraction of the cooldown; whether of the remaining or of the whole one is not documented
-        if (relative) cut(amount * (latest - at), amount * recastMs)
-        else cut(amount * 1000, amount * 1000)
-      }
-    // Cooldown-rate buff: (1 + r) or 1 / (1 - r) times faster while it runs (formula still to be confirmed with the
-    // app's SpellCooldownUpdate), so the gain is between d·r and d·r / (1 - r); d = only the time it ran after the
-    // last use, up to `t` and while the skill was still on cooldown (never its whole seconds once per showing)
-    for (const h of b.haste) {
-      const ran = hasteRunMs(h.spans, last.t, Math.min(t, latest))
-      if (ran > 0) cut(ran * h.value, (ran * h.value) / Math.max(0.05, 1 - h.value))
-    }
-    used.push({ spell: b.spell, via: b.via, agoMs: t - lastShowing(b, t) })
-  }
+  const { earliest, latest, recastMs, pinned, boosts: used } = readyBounds(p, last, slot, t, world, gd, { role })
 
   // back by the clock, and a cast of theirs nobody saw since the last use: maybe, said as such, never "ready in -N s"
   // (2026-12-18 audit, 18 verdicts). Whether one older than a recast still counts is Marcos' call (held for the call)
-  const back = t >= latest
+  // Back less than a beat ago is a maybe too: our clock and the game's are a tick and the packets' jitter apart (the
+  // server's own time, pinned: EDGE_SLACK_MS), and an estimate a second more (2026-12-19 review: "não usou" 0.2 s after)
+  const back = t >= latest + (pinned ? EDGE_SLACK_MS : READY_SLACK_MS)
+  const edge = !back && t >= latest
   const unseen = back && source !== 'app' ? unseenCast(world, p, last.t + 1, t) : null
   const state: CooldownState = back && unseen == null ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
   return {
@@ -188,13 +156,168 @@ export function cooldownAt(
     spell: last.spellInfo.name,
     lastUseAgoMs: t - last.t,
     recastMs: source === 'app' ? latest - last.t : recastMs,
-    readyInMs: back ? null : latest - t,
+    readyInMs: back || edge ? null : latest - t,
     boosts: used,
     ...(unseen != null ? { unseenAgoMs: t - unseen } : {}),
+    ...(edge ? { backAgoMs: t - latest } : {}),
   }
 }
 
-/** The spans of one buff merged (two recorders can show the same buff on the player, overlapping). */
+/** When a use of a skill was ready again, as known at `until`: somewhere in [earliest, latest]. */
+export interface ReadyBounds {
+  /** The soonest it may have been back (every buff that may have run, summed; the 15% reduction margin). */
+  earliest: number
+  /** When it was surely back (only what surely ran, the strongest buff at each moment; an enemy's slow in full). */
+  latest: number
+  /** The recast counted (the last stage's for a multi-stage skill). */
+  recastMs: number
+  /** The server's recalculation fixed it and nothing changed it after (the app's exact time). */
+  pinned: boolean
+  /** The resets and cooldown-rate changes that moved it, with how long before `until` (CooldownInfo.boosts). */
+  boosts: CooldownInfo['boosts']
+}
+
+/** A rate the cooldown cannot run slower than (an enemy's -66% slow on top of nothing). */
+const MIN_RATE = 0.05
+
+/**
+ * When a skill used at `use.t` was ready again: the one reading of "when was the skill ready" (the drop verdicts, the
+ * player page's slots, the defense help's "pronta desde"). The recast (the last stage's for a multi-stage skill, from
+ * when the stages end) runs forward in time at the rate the buffs give it, two ways at once:
+ *  - `latest`, what is sure: only the time a buff surely ran (shown on the player), the strongest one at each moment
+ *    (how buffs stack is not calibrated), the smaller gain (rate 1 + r), an enemy's slow in full;
+ *  - `earliest`, what may be: every buff for all it may have run, summed, the bigger gain (rate 1 / (1 - r)), no
+ *    slow, the 15% reduction margin for a player without the app.
+ * Uncertainty only ever widens the gap (a "maybe"), never makes "ready" sooner (2026-12-19 review). In time order:
+ *  - the server's recalculation (SpellCooldownUpdate, players with the app) sets both to its end, from then on;
+ *  - a reset (<resetcooldowns>) of this slot used after the use.
+ * Only what happened up to `until` counts. `slot`: the loadout slot it was used from (-1: unknown; resets then follow
+ * `role`). `spell`: the skill whose recast counts, when the use is one of its children.
+ */
+export function readyBounds(
+  p: Player,
+  use: Cast,
+  slot: number,
+  until: number,
+  world: World,
+  gd: GameData,
+  { role, spell = use.spellInfo as Spell }: { role?: Parameters<typeof dropSpells>[1]; spell?: Spell } = {},
+): ReadyBounds {
+  const stages = stageRecast(gd, spell)
+  const recastMs = stages.recast * 1000
+  const app = p.recorder != null
+  const updates = slot < 0 ? [] : (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot && u.t >= use.t && u.t <= until)
+  const lastUpdate = updates.at(-1)?.t ?? null
+  // each buff's runs, merged per spell (two recorders show the same buff twice), cut to [use, until]
+  const bySpell = new Map<string, { value: number; sure: [number, number][]; possible: [number, number][]; boost: CooldownBoost }>()
+  const resets: { t: number; boost: CooldownBoost }[] = []
+  for (const b of world.boosts.get(p.name) ?? []) {
+    if (b.reset.length && b.t > use.t && b.t <= until && b.reset.some(([s]) => resetApplies(s, slot, role)))
+      resets.push({ t: b.t, boost: b })
+    for (const h of b.haste) {
+      const x = bySpell.get(b.spell) ?? { value: h.value, sure: [], possible: [], boost: b }
+      let ran = false
+      for (const [start, sure, possible] of h.spans) {
+        const a = Math.max(start, use.t)
+        if (sure > a && a < until) x.sure.push([a, Math.min(sure, until)])
+        if (possible > a && a < until) {
+          x.possible.push([a, Math.min(possible, until)])
+          ran = true
+        }
+      }
+      if (!ran) continue
+      // the latest boost of that spell that ran names it ("há Ns")
+      if (b.t >= x.boost.t || !bySpell.has(b.spell)) x.boost = b
+      bySpell.set(b.spell, x)
+    }
+  }
+  const runs = [...bySpell.values()].map((x) => ({ ...x, sure: union(x.sure), possible: union(x.possible) }))
+  const on = (spans: [number, number][], t: number, since = Number.NEGATIVE_INFINITY) =>
+    spans.some(([a, z]) => a >= since && a <= t && t < z)
+  // the rates from a moment to the next mark (constant in between). Sure: a buff already running when the server
+  // recalculated may be in its reckoning (it recalculates when the cooldown reduction changes), so only one that
+  // started after it speeds it up; maybe: it ran on top all the same.
+  const rateLatest = (t: number) => {
+    const since = updates.findLast((u) => u.t <= t)?.t ?? Number.NEGATIVE_INFINITY
+    let up = 0
+    let down = 0
+    for (const r of runs) {
+      if (r.value > 0 && on(r.sure, t, since)) up = Math.max(up, r.value)
+      if (r.value < 0 && on(r.possible, t)) down = Math.min(down, r.value)
+    }
+    return Math.max(MIN_RATE, 1 + up + down)
+  }
+  const rateEarliest = (t: number) => {
+    let up = 0
+    for (const r of runs) if (r.value > 0 && on(r.possible, t)) up += r.value
+    return 1 / Math.max(MIN_RATE, 1 - up)
+  }
+  const stageEnd = use.t + (stages.more ? STAGE_WINDOW_MS : 0)
+  // the moments where something changes
+  const marks = new Set<number>([until, stageEnd])
+  for (const r of runs) for (const [a, z] of [...r.sure, ...r.possible]) marks.add(a).add(z)
+  for (const u of updates) marks.add(u.t)
+  for (const x of resets) marks.add(x.t)
+  const points = [...marks].filter((t) => t > use.t && t <= until).sort((a, b) => a - b)
+
+  // one bound: the recast left (nominal ms) runs at its rate from mark to mark, then at 1 after `until`
+  const walk = (
+    left0: number,
+    startAt: number,
+    rate: (t: number) => number,
+    resetCut: (left: number, amount: number, relative: boolean) => number,
+  ) => {
+    let left = left0
+    let at = use.t
+    let done: number | null = null
+    for (const t of points) {
+      const from = Math.max(at, startAt)
+      if (done == null && from < t) {
+        const r = rate(from)
+        if (left <= r * (t - from)) done = from + left / r
+        else left -= r * (t - from)
+      }
+      at = t
+      const update = updates.find((u) => u.t === t)
+      if (update) {
+        // the server's own reckoning: ready at its end, nothing before it counted again
+        left = Math.max(0, update.end - t)
+        done = left === 0 ? update.end : null
+      }
+      for (const x of resets) {
+        if (x.t !== t || done != null) continue
+        for (const [s, amount, relative] of x.boost.reset) if (resetApplies(s, slot, role)) left = resetCut(left, amount, relative)
+        if (left <= 0) done = t
+      }
+    }
+    return done ?? Math.max(at, startAt) + left
+  }
+  const latest = walk(recastMs, stageEnd, rateLatest, (left, amount, relative) =>
+    Math.max(0, relative ? left * (1 - amount) : left - amount * 1000),
+  )
+  const early = walk(
+    app && !stages.more ? recastMs : recastMs * (1 - MAX_COOLDOWN_REDUCTION),
+    use.t,
+    rateEarliest,
+    (left, amount, relative) => Math.max(0, left - (relative ? amount * recastMs : amount * 1000)),
+  )
+  const earliest = Math.min(early, latest)
+  // what moved it: each buff that ran while it may still have been on cooldown, each reset used
+  const used: CooldownInfo['boosts'] = []
+  const named = new Set<CooldownBoost>()
+  const name = (b: CooldownBoost) => {
+    if (named.has(b)) return
+    named.add(b)
+    used.push({ spell: b.spell, via: b.via, agoMs: until - lastShowing(b, until) })
+  }
+  for (const r of runs) if (r.possible.some(([a]) => a < latest)) name(r.boost)
+  for (const x of resets) if (x.t < latest) name(x.boost)
+  // pinned: nothing started after the server's last recalculation (one running across it is in it)
+  const pinned = lastUpdate != null && !runs.some((r) => r.possible.some(([a]) => a > lastUpdate)) && !resets.some((x) => x.t > lastUpdate)
+  return { earliest, latest, recastMs, pinned, boosts: used }
+}
+
+/** Spans merged (two recorders can show the same buff on the player, overlapping), in time order. */
 function union(spans: [number, number][]): [number, number][] {
   const out: [number, number][] = []
   for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
@@ -205,21 +328,6 @@ function union(spans: [number, number][]): [number, number][] {
   return out
 }
 
-/** How long a cooldown-rate buff ran between from and to (ms): the one truth for every cooldown it speeds up. */
-export function hasteRunMs(spans: [number, number][], from: number, to: number): number {
-  let ms = 0
-  for (const [a, b] of union(spans)) ms += Math.max(0, Math.min(b, to) - Math.max(a, from))
-  return ms
-}
-
-/** When a boost's cooldown-rate buff first ran after `from` (up to `to`); null: it did not. */
-function hasteStart(b: CooldownBoost, from: number, to: number): number | null {
-  let start: number | null = null
-  for (const h of b.haste)
-    for (const [a, z] of h.spans) if (z > from && a <= to) start = Math.min(start ?? Number.POSITIVE_INFINITY, Math.max(a, from))
-  return start
-}
-
 /** The boost's latest showing up to t (a received buff that came back: its last span), for "há Ns". */
 function lastShowing(b: CooldownBoost, t: number): number {
   let at = b.t
@@ -227,11 +335,11 @@ function lastShowing(b: CooldownBoost, t: number): number {
   return at
 }
 
-function resetApplies(resetSlot: string, slot: number, role: Parameters<typeof dropSpells>[1]): boolean {
+function resetApplies(resetSlot: string, slot: number, role?: Parameters<typeof dropSpells>[1]): boolean {
   if (resetSlot === 'all') return true
   const index = SLOTS[resetSlot as SlotName]
   if (index == null) return false
-  return slot >= 0 ? index === slot : role.drop.slots.includes(resetSlot as SlotName)
+  return slot >= 0 ? index === slot : role?.drop.slots.includes(resetSlot as SlotName) === true
 }
 
 /**
@@ -294,6 +402,8 @@ export function describeCooldown(c: CooldownInfo, label?: (name: string) => stri
         return c.lastUseAgoMs != null
           ? `talvez em recarga: usou há ${s(c.lastUseAgoMs)}; depois disso, um cast dele há ${s(c.unseenAgoMs)} não foi visto`
           : `talvez em recarga: um cast dele há ${s(c.unseenAgoMs)} não foi visto`
+      // back under a second before: our clock and the game's are that far apart
+      if (c.backAgoMs != null) return `talvez em recarga: voltou da recarga há <1s (usou há ${s(c.lastUseAgoMs ?? 0)})${boosted}`
       return `talvez em recarga: usou há ${s(c.lastUseAgoMs ?? 0)}, pronta em até ${s(c.readyInMs ?? 0)}${how}${boosted}`
     case 'ready':
       return c.lastUseAgoMs != null

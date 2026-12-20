@@ -191,7 +191,7 @@ export const REPORT: Record<string, string> = {
   Abates: 'Kills',
   'Abrir no ChatGPT': 'Open in ChatGPT',
   'Abrir no Claude': 'Open in Claude',
-  'Acelerou a recarga desde o drop anterior: {x}': 'Cooldown sped up since the previous drop: {x}',
+  'Acelerou a recarga desde o último uso da skill: {x}': 'Cooldown sped up since the skill was last used: {x}',
   'Acertos (skill → aliado)': 'Hits (skill → ally)',
   'Aconteceu durante esta fase: o card dela tem a análise completa (quem dropou, quem defendeu, quem caiu). Clique para abrir.':
     'It happened during this phase: its card has the full analysis (who dropped, who defended, who fell). Click to open.',

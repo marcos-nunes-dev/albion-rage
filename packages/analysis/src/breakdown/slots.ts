@@ -3,7 +3,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from '../comp'
-import { hasteRunMs } from '../cooldown'
+import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds } from '../cooldown'
 import { merge, type Span } from '../presence'
 import { formOwner, inFamily } from '../util'
 import type { Cast, Player, World } from '../world'
@@ -29,29 +29,31 @@ const COMBO_S = 4
 const COMBO_SHARE = 0.75
 const COMBO_MIN_USES = 5
 
-/** Cooldown stretches of one slot: from each use until the skill was ready again. */
-function cooldowns(p: Player, world: World, slot: number, uses: Cast[], recastMs: number): Span[] {
-  const updates = (world.cooldownUpdates.get(p.name) ?? []).filter((u) => u.slot === slot)
-  const boosts = world.boosts.get(p.name) ?? []
+/**
+ * Cooldown stretches of one slot: from each use until the skill was surely ready again (readyBounds' latest and the
+ * ready slack, as the drop verdicts read it: "parada e pronta" here never contradicts "em recarga" there). A transform's slot
+ * also waits for its form's big skill (the drop needs both, cooldownAt).
+ */
+function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Cast[], recastMs: number): Span[] {
   // before the first use we don't know: assume the skill was on cooldown for one recast from the start
   const out: Span[] = [[world.battle.start - 1, world.battle.start + recastMs]]
   uses.forEach((c, i) => {
-    const next = uses[i + 1]?.t ?? Number.POSITIVE_INFINITY
-    let ready = c.t + recastMs
-    // the server's recalculation (recorders): the latest one before the next use wins
-    for (const u of updates) if (u.t >= c.t && u.t < next) ready = u.end
-    for (const b of boosts) {
-      if (b.t > c.t && b.t < ready)
-        for (const [resetSlot, amount, relative] of b.reset) {
-          if (resetSlot !== 'all' && SLOTS[resetSlot as SlotName] !== slot) continue
-          ready = Math.max(b.t, ready - (relative ? amount * (ready - b.t) : amount * 1000))
-        }
-      // a cooldown-rate buff: only the time it ran while this use was on cooldown (cooldown.ts, the same reading)
-      for (const h of b.haste) ready = Math.max(c.t, ready - hasteRunMs(h.spans, c.t, ready) * h.value)
-    }
-    out.push([c.t, ready])
+    const next = uses.slice(i + 1).find((u) => u.spell === c.spell)?.t ?? Number.POSITIVE_INFINITY
+    const ready = readyBounds(p, c, slot, next, world, gd)
+    out.push([c.t, ready.latest + (ready.pinned ? EDGE_SLACK_MS : READY_SLACK_MS)])
   })
   return merge(out)
+}
+
+/** The casts that put a slot's skill on cooldown: real casts (seq > 0) of it, and of its form's skills for a transform. */
+function cooldownUses(gd: GameData, spell: string, index: number, casts: Cast[]): Cast[] {
+  const transform = gd.formSeconds(spell) != null
+  return casts.filter(
+    (c) =>
+      c.spellInfo != null &&
+      (c.seq == null || c.seq > 0) &&
+      (c.spell === index || (transform && c.spellInfo.recast > 0 && formOwner(c.spellInfo.name) === spell)),
+  )
 }
 
 /** What a player's slots are read with (breakdown.ts breakdownOf). */
@@ -87,13 +89,7 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
     const busy =
       recastMs > 0
         ? merge([
-            ...cooldowns(
-              p,
-              world,
-              slot,
-              allCasts.filter((c) => c.spell === index),
-              recastMs,
-            ),
+            ...cooldowns(p, world, gd, slot, cooldownUses(gd, spell.name, index, allCasts), recastMs),
             ...blind.map((b): Span => [b[0], b[1] + recastMs]),
           ])
         : []

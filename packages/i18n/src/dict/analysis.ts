@@ -238,6 +238,11 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'maybe on cooldown: used $1s ago; since then, a cast of theirs $2s ago was not seen',
   ],
   [/^talvez em recarga: um cast dele há (\d+)s não foi visto$/, 'maybe on cooldown: a cast of theirs $1s ago was not seen'],
+  [/^talvez em recarga: voltou da recarga há <1s \(usou há (\d+)s\)$/, 'maybe on cooldown: came back under 1s before (used $1s ago)'],
+  [
+    /^talvez em recarga: voltou durante a janela, (\d+(?:\.\d+)?)s depois do início \(usou há (\d+)s\)$/,
+    'maybe on cooldown: came back during the window, $1s after it opened (used $2s ago)',
+  ],
   [
     /^skill estava pronta: último uso há (\d+)s \(recarga (\d+)s\)( \(estimado\))?$/,
     (m) => `skill was ready: last used ${m[1]}s ago (cooldown ${m[2]}s)${m[3] ? ' (estimated)' : ''}`,

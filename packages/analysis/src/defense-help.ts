@@ -3,6 +3,7 @@
 // each ally hit, who helped them (for the dead: in the seconds before they died).
 
 import type { GameData } from '@ang/game-data'
+import { readyBounds } from './cooldown'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
 import { between, consumableFamily, effectiveHeal, inFamily, loadoutRoot, lowerBound } from './util'
@@ -157,11 +158,12 @@ export function defenseHelp(
     return r
   }
 
-  // the helper's skill came off cooldown at: their previous use of it + its recast (null: no use seen)
+  // the helper's skill came off cooldown at: their previous use of it, read as every "when was it ready" is
+  // (cooldown.ts readyBounds: the server's recalculation, resets, cooldown-rate buffs, stages) (null: no use seen)
   const readyBefore = (helper: Player, spell: string, t: number): number | null => {
     const index = gd.spellIndex(spell)
-    const recast = index > 0 ? gd.spell(index).recast * 1000 : 0
-    if (!recast) return null
+    const skill = index > 0 ? gd.spell(index) : null
+    if (!skill?.recast) return null
     // the help is when it landed: the latest cast of that skill before it is this very use (a heal
     // that pulses lands seconds after its cast), the previous use is one well before it (a skill casts
     // children at the same instant)
@@ -173,7 +175,9 @@ export function defenseHelp(
     while (i >= 0 && (all[i] as Cast).t >= own.t - THIS_USE_MS) i--
     const previous = i >= 0 ? all[i] : undefined
     // they used it, so it was ready by then at the latest (cooldown reductions make the estimate long)
-    return previous ? Math.min(previous.t + recast, own.t) : null
+    if (!previous) return null
+    const slot = helper.loadout.indexOf(index)
+    return Math.min(readyBounds(helper, previous, slot, own.t, world, gd, { spell: skill }).latest, own.t)
   }
   // the first time an enemy hurt each ally in the engage
   const firstHit = new Map<string, number>()
