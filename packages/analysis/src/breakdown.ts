@@ -441,10 +441,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const quietPhases = { quiet: 0, of: 0 }
   const isHealer = role === 'Cura'
   const healed: number[] = []
-  const dropDamage: number[] = []
-  const dropTargets: number[] = []
-  /** DPS drops left out of the damage per drop: the player was under an enemy's damage cut when they cast. */
-  let debuffedDrops = 0
+  /** Each drop the player's drop skill went out in: damage, enemies hit, under an enemy's damage cut when cast (DPS). */
+  const dropRows: { damage: number; targets: number; cut: boolean }[] = []
   let setup: PlayerBreakdown['setup'] = null
   let supportedEngages: PlayerBreakdown['supportedEngages'] = null
   const supportedAllies: number[] = []
@@ -470,12 +468,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     if (r && !ev.attack?.otherGroup && NO_DATA.has(r.status)) noData++
     noData += ev.defense?.results.filter((x) => x.player === p && NO_DATA.has(x.status)).length ?? 0
     if (r && r.castT != null && ['ok', 'late', 'early', 'missed', 'anchor'].includes(r.status)) {
-      // a DPS hitting under a Tower Chariot's barrel (-40%) is not compared with the others on that drop
-      if (role === 'Dano' && damageDownAt(world, p, r.castT, gd)) debuffedDrops++
-      else {
-        dropDamage.push(r.damage)
-        dropTargets.push(r.targets)
-      }
+      // a DPS hitting under a Tower Chariot's barrel (-40%): that drop may be left out (below)
+      dropRows.push({ damage: r.damage, targets: r.targets, cut: role === 'Dano' && damageDownAt(world, p, r.castT, gd) != null })
     }
     const mine = (ev.attack?.setup ?? []).filter((x) => x.player === p)
     if (mine.length) {
@@ -548,13 +542,20 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   if (healedEngages) healedEngages.average = healed.length ? Math.round(healed.reduce((x, y) => x + y, 0) / healed.length) : 0
   const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0)
   if (supportedEngages) supportedEngages.allies = Math.round(avg(supportedAllies) * 10) / 10
-  const dropOutput = dropDamage.length
+  // the drops under an enemy's damage cut are left out when that raises the average (2026-12-19 review: a DPS under
+  // a Tower Chariot's barrel read below the median); never to lower it (a good drop under one stays in)
+  const clean = dropRows.filter((x) => !x.cut)
+  const rows =
+    clean.length && clean.length < dropRows.length && avg(clean.map((x) => x.damage)) > avg(dropRows.map((x) => x.damage))
+      ? clean
+      : dropRows
+  const dropOutput = rows.length
     ? {
-        drops: dropDamage.length,
-        damage: Math.round(avg(dropDamage)),
-        targets: Math.round(avg(dropTargets) * 10) / 10,
+        drops: rows.length,
+        damage: Math.round(avg(rows.map((x) => x.damage))),
+        targets: Math.round(avg(rows.map((x) => x.targets)) * 10) / 10,
         peer: null,
-        ...(debuffedDrops ? { debuffed: debuffedDrops } : {}),
+        ...(rows !== dropRows ? { debuffed: dropRows.length - rows.length } : {}),
       }
     : null
   // the player's loot is known when a recorder that keeps it (it saw some loot in the battle) saw the player:
