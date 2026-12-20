@@ -29,6 +29,7 @@ import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { controlOf } from './control'
+import { damageDownAt } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
@@ -442,6 +443,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const healed: number[] = []
   const dropDamage: number[] = []
   const dropTargets: number[] = []
+  /** DPS drops left out of the damage per drop: the player was under an enemy's damage cut when they cast. */
+  let debuffedDrops = 0
   let setup: PlayerBreakdown['setup'] = null
   let supportedEngages: PlayerBreakdown['supportedEngages'] = null
   const supportedAllies: number[] = []
@@ -467,8 +470,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     if (r && !ev.attack?.otherGroup && NO_DATA.has(r.status)) noData++
     noData += ev.defense?.results.filter((x) => x.player === p && NO_DATA.has(x.status)).length ?? 0
     if (r && r.castT != null && ['ok', 'late', 'early', 'missed', 'anchor'].includes(r.status)) {
-      dropDamage.push(r.damage)
-      dropTargets.push(r.targets)
+      // a DPS hitting under a Tower Chariot's barrel (-40%) is not compared with the others on that drop
+      if (role === 'Dano' && damageDownAt(world, p, r.castT, gd)) debuffedDrops++
+      else {
+        dropDamage.push(r.damage)
+        dropTargets.push(r.targets)
+      }
     }
     const mine = (ev.attack?.setup ?? []).filter((x) => x.player === p)
     if (mine.length) {
@@ -542,7 +549,13 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0)
   if (supportedEngages) supportedEngages.allies = Math.round(avg(supportedAllies) * 10) / 10
   const dropOutput = dropDamage.length
-    ? { drops: dropDamage.length, damage: Math.round(avg(dropDamage)), targets: Math.round(avg(dropTargets) * 10) / 10, peer: null }
+    ? {
+        drops: dropDamage.length,
+        damage: Math.round(avg(dropDamage)),
+        targets: Math.round(avg(dropTargets) * 10) / 10,
+        peer: null,
+        ...(debuffedDrops ? { debuffed: debuffedDrops } : {}),
+      }
     : null
   // the player's loot is known when a recorder that keeps it (it saw some loot in the battle) saw the player:
   // recorded them, or saw a hit they dealt or took. null: no recorder kept the loot (apps before 0.9.8)

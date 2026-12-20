@@ -487,9 +487,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it, not even right after.`,
   ],
   [
-    /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS: ([\d.,k]+))?\.$/,
+    /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS: ([\d.,k]+))?\.(?: Fora da conta: (\d+) drops? sob redução de dano do inimigo\.)?$/,
     (m) =>
-      `In the ${m[1]} drops they used the skill: average ${num(m[2] as string)} damage and ${n(num(m[3] as string), 'enemy', 'enemies')} hit per drop${m[4] ? `; DPS median: ${num(m[4])}` : ''}.`,
+      `In the ${m[1]} drops they used the skill: average ${num(m[2] as string)} damage and ${n(num(m[3] as string), 'enemy', 'enemies')} hit per drop${m[4] ? `; DPS median: ${num(m[4])}` : ''}.${m[5] ? ` Left out: ${n(m[5], 'drop')} under an enemy damage cut.` : ''}`,
   ],
   [
     /^Nos (\d+) drops em que soltou a skill: pegou em média ([\d,]+) inimigos por drop(?:; mediana dos (curadores|DPS|tanques|suportes): ([\d,]+))?\.$/,

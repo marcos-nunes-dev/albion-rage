@@ -113,7 +113,7 @@ export function notesOf(
     add(
       tone,
       dps
-        ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.`
+        ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.${out.debuffed ? ` Fora da conta: ${out.debuffed} drop${out.debuffed > 1 ? 's' : ''} sob redução de dano do inimigo.` : ''}`
         : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${roleGroup(b.role)}: ${rate(out.peer)}` : ''}.`,
       undefined,
       'drop',

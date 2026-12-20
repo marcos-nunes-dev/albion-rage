@@ -323,6 +323,8 @@ export const CLIENT: Record<string, string> = {
     'Rank among allies in the same role, by pace per minute of actual fighting. Only those who fought {s} s or more count, to compare similar times.',
   'Dano por drop': 'Damage per drop',
   ' inimigos/drop': ' enemies/drop',
+  'Fora da conta: {n} drop(s) em que estava sob redução de dano do inimigo.':
+    'Left out: {n} drop(s) in which they were under an enemy damage cut.',
   'Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.':
     'Average damage of their drop skill in the drops where they used it. Shown from {n} drops.',
   'Inimigos por drop': 'Enemies per drop',

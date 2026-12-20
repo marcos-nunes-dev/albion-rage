@@ -21,7 +21,8 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const outTile = out && out.drops >= R.dropOutputMin
         ? (ptRole(b.role) === 'Dano'
           ? tile(short(out.damage), L('Dano por drop'), out.targets.toLocaleString(LOCALE) + L(' inimigos/drop'), T.output || null, cmp(out.damage, A && A.dropDamage, fmtNum, 1),
-            L('Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.', { n: R.dropOutputMin }))
+            L('Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.', { n: R.dropOutputMin })
+              + (out.debuffed ? ' ' + L('Fora da conta: {n} drop(s) em que estava sob redução de dano do inimigo.', { n: out.debuffed }) : ''))
           : tile(out.targets.toLocaleString(LOCALE), L('Inimigos por drop'), L('pegos pela skill de drop'), T.output || null, cmp(out.targets, A && A.dropTargets, fmtNum, 1),
             L('Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.', { n: R.dropOutputMin })))
         : null;

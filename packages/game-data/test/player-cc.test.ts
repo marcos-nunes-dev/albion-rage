@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlayerCc, buildSpellEffects } from '../scripts/spell-effects'
+import { buildDamageDown, buildPlayerCc, buildSpellEffects } from '../scripts/spell-effects'
 import { createGameData } from '../src/index'
 
 // Cut from spells.xml: a spell's CC on players and on mobs side by side, in the spell itself (Sacred Ground: longer on
@@ -44,5 +44,70 @@ describe('CC on players', () => {
     })
     expect(gd.spellEffects('ARCANEORB2_EFFECT').cc).toEqual([['silence', 1.68]])
     expect(gd.spellEffects('STUN_ONLY').cc).toEqual([['stun', 2]])
+  })
+
+  // Cut from spells.xml (2026-12-19 review): a Bastion beam's stun only at its 3rd stack, a Battle Spider's cocoon 2 s,
+  // 6 s on a battle mount rider or a 5 s silence on a rider of another mount. The hit does not tell which: none of it
+  // is the beam's or the cocoon's CC (4,240 beam hits, 31 stuns in a week). The one that lands comes as its own hit.
+  const CONDITIONAL = `<spells>
+  <activespell uniquename="BEAM_EFFECT" target="enemy">
+    <buffovertime target="enemy" type="physicalattackdamagebonus" value="-0.15" time="10" />
+    <applyspell spell="BEAM_MAXSTACK" target="enemy">
+      <and>
+        <IfTargetType type="player"/>
+        <IfSpellActive spell="BEAM_EFFECT" atleastcharges="3" casterchargesonly="true" who="EffectTarget"/>
+      </and>
+    </applyspell>
+  </activespell>
+  <activespell uniquename="BEAM_MAXSTACK" target="enemy"><stun target="enemy" time="1" /></activespell>
+  <activespell uniquename="COCOON_CONDITION" target="enemy">
+    <applyspell target="enemy" spell="COCOON_EFFECT">
+      <not><IfSpellCategoryActive category="mountbuff" who="EffectTarget"/></not>
+    </applyspell>
+    <applyspell target="enemy" spell="COCOON_EFFECT2">
+      <and>
+        <IfSpellCategoryActive category="mountbuff" who="EffectTarget"/>
+        <IfTargetItemTypeEquipped slottype="mount" shopsubcategory1="battle_mount"/>
+      </and>
+    </applyspell>
+  </activespell>
+  <activespell uniquename="COCOON_EFFECT" target="enemy"><stun target="enemy" time="2"/></activespell>
+  <activespell uniquename="COCOON_EFFECT2" target="enemy"><stun target="enemy" time="6"/></activespell>
+  <activespell uniquename="PLAYERS_NOT_MOBS" target="enemy">
+    <applyspell spell="COCOON_EFFECT" target="enemy"><not><IfTargetType type="mob"/></not></applyspell>
+  </activespell>
+</spells>`
+
+  it('leaves out the CC put only under a condition the hit does not tell (stacks, what the target rides)', () => {
+    const cc = buildPlayerCc(CONDITIONAL)
+    expect(cc.BEAM_EFFECT).toEqual([])
+    expect(cc.COCOON_CONDITION).toEqual([])
+    // the effects themselves keep theirs, and a test the hit tells (not a mob) keeps it
+    expect(cc.BEAM_MAXSTACK).toBeUndefined()
+    expect(buildSpellEffects(CONDITIONAL).BEAM_MAXSTACK?.cc).toEqual([['stun', 1]])
+    expect(cc.PLAYERS_NOT_MOBS).toBeUndefined()
+    expect(buildSpellEffects(CONDITIONAL).PLAYERS_NOT_MOBS?.cc).toEqual([['stun', 2]])
+  })
+
+  it('reads the damage cuts a spell puts on the enemy it is on', () => {
+    expect(buildDamageDown(CONDITIONAL)).toEqual({ BEAM_EFFECT: [0.15, 10] })
+  })
+
+  it('knows the longest CC of the skills players bring', () => {
+    const gd = createGameData({
+      codes: { events: {}, operations: {} },
+      spells: {},
+      items: {},
+      weaponSpells: { BEHEMOTH: ['STICKY_BARREL'] },
+      spellEffects: {
+        STICKY_BARREL: { t: 'ground' },
+        BARREL_EFFECT: { t: 'unit', cc: [['silence', 6.7]] },
+        MOB_LONG: { t: 'unit', cc: [['stun', 30]] },
+      },
+      spellTree: { BARREL_EFFECT: ['STICKY_BARREL'] },
+      itemSpells: {},
+      meta: { version: 'test' } as never,
+    })
+    expect(gd.longestPlayerCc(new Set(['stun', 'silence']))).toBe(6.7)
   })
 })

@@ -188,6 +188,8 @@ export interface PlayerBreakdown {
     targets: number
     /** The same role's median (3+ drops each): damage per drop for DPS, enemies caught for the rest. */
     peer: number | null
+    /** DPS: drops left out because the player was under an enemy's damage cut (a Tower Chariot's barrel) when they cast. */
+    debuffed?: number
   } | null
   /** Our drops this player set up with CC or a purge on the enemies around it (not the drop skill). */
   setup: { drops: number; cc: number; purges: number } | null

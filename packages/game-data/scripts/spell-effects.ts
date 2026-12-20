@@ -93,7 +93,10 @@ export function buildSpellEffects(xml: string): Record<string, RawSpellEffects> 
  * The CC each spell puts on a player, where it differs from spellEffects' (outside the game data version, like
  * form-cc.json): spells.xml gives a spell's CC on players and on mobs side by side (<IfTargetType type="mob"/>: an
  * Arcane Orb's silence is 1,68 s on players and 3,36 s on mobs, a Sacred Ground's 5 s and 3 s), and spellEffects
- * lists both. Read without the mob-only ones.
+ * lists both. Read without the mob-only ones, and without the CC a hit puts only under a condition the hit does not
+ * tell (forHit): a Bastion beam's stun lands at its 3rd stack (4,240 beam hits, 31 stuns in a week of fights), a
+ * Battle Spider's 6 s cocoon only on battle mount riders. The game sends the conditional effect, when it lands, as
+ * its own hit (MOUNTSPELL_BASTION_BEAM_MAXSTACK), which keeps its CC.
  */
 export function buildPlayerCc(xml: string): Record<string, CcEffect[]> {
   const all = parseSpells(xml, false)
@@ -106,28 +109,53 @@ export function buildPlayerCc(xml: string): Record<string, CcEffect[]> {
   return out
 }
 
-/** Each top-level spell's own effects; `playersOnly`: without the CC and the spells put only on mobs. */
+/**
+ * Each top-level spell's own effects; `playersOnly`: the CC and the spells a hit surely puts on an enemy player
+ * (forHit), without the ones put only on mobs or only under a condition the hit does not tell.
+ */
 function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
   const parsed = new Map<string, Parsed>()
   let depth = 0
   let current: Parsed | null = null
-  // what the last effect tag added (a CC, a spell applied): undone when its condition says mobs only
-  let added: { cc: CcEffect | null; ref: string | null } = { cc: null, ref: null }
+  // playersOnly: each open effect tag, what it added (a CC, a spell applied or put in an area) and the conditions
+  // under it; undone when it closes unless they always hold on an enemy player
+  const frames: Frame[] = []
 
   for (const tag of scanTags(xml)) {
     if (tag.type === 'close') {
+      const frame = frames[frames.length - 1]
+      if (frame && frame.depth === depth) {
+        frames.pop()
+        if (frame.conds.at(-1) !== frame.root) frame.conds.pop()
+        else if (current && forHit(frame.root) !== 'always') {
+          for (const cc of frame.cc) current.cc.splice(current.cc.indexOf(cc), 1)
+          for (const ref of frame.refs) current.refs.delete(ref)
+        } else {
+          // kept: what it added goes with the effect tag it is in (undone if that one's condition fails)
+          frames.at(-1)?.cc.push(...frame.cc)
+          frames.at(-1)?.refs.push(...frame.refs)
+        }
+      }
       if (depth === 2 && current && TOP_LEVEL.has(tag.name)) current = null
       depth--
       continue
     }
     depth++
     const a = tag.attrs
-    if (depth === 3) added = { cc: null, ref: null }
-    if (depth === 4 && playersOnly && current && tag.name === 'IfTargetType' && a.type === 'mob') {
-      if (added.cc) current.cc.splice(current.cc.indexOf(added.cc), 1)
-      if (added.ref) current.refs.delete(added.ref)
-      added = { cc: null, ref: null }
-      continue
+    if (playersOnly && current && depth >= 3) {
+      const frame = frames[frames.length - 1]
+      const node = frame?.conds.at(-1)
+      if (frame && node && (CONDITION_GROUPS.has(tag.name) || tag.name.startsWith('If'))) {
+        if (CONDITION_GROUPS.has(tag.name)) {
+          const group: Condition = { kind: tag.name as 'and' | 'or' | 'not', items: [] }
+          node.items.push(group)
+          // closed with its tag (a frame of its own depth that only pops the group)
+          frames.push({ depth, cc: [], refs: [], root: frame.root, conds: [...frame.conds, group] })
+        } else node.items.push(leafForHit(tag.name, a))
+        continue
+      }
+      const root: Condition = { kind: 'and', items: [] }
+      frames.push({ depth, cc: [], refs: [], root, conds: [root] })
     }
     if (depth === 2) {
       current = null
@@ -154,14 +182,17 @@ function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
     }
     if (!current) continue
 
+    const frame = frames[frames.length - 1]
     if (TIMED_CC.has(tag.name) && ENEMY_TARGETS.has(a.target)) {
-      added.cc = [tag.name, Number(a.time ?? 0)]
-      current.cc.push(added.cc)
+      const cc: CcEffect = [tag.name, Number(a.time ?? 0)]
+      current.cc.push(cc)
+      frame?.cc.push(cc)
     } else if (MOVEMENT_CC.has(tag.name) && ENEMY_TARGETS.has(a.target)) {
       const distance = Number(a.distance ?? 0)
       const speed = Number(a.movespeed ?? 0)
-      added.cc = [tag.name, speed > 0 ? round(distance / speed) : Number(a.time ?? 0)]
-      current.cc.push(added.cc)
+      const cc: CcEffect = [tag.name, speed > 0 ? round(distance / speed) : Number(a.time ?? 0)]
+      current.cc.push(cc)
+      frame?.cc.push(cc)
     } else if ((tag.name === 'buff' || tag.name === 'buffovertime') && PIERCE_STATS.has(a.type ?? '') && Number(a.value) < 0) {
       if (ENEMY_TARGETS.has(a.target)) current.pierce.push([a.type as PierceEffect[0], Number(a.value), Number(a.time ?? 0)])
     }
@@ -194,20 +225,96 @@ function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
       if (good && isAllyTarget(a.target)) current.helps = true
       if (good && RECIPIENT_TARGETS.has(a.target ?? '')) current.helpsRecipient = true
     }
-    if (a.spell && tag.name === 'applyspell') {
-      // (a ref already there from another tag stays when this one is undone)
-      if (!current.refs.has(a.spell)) added.ref = a.spell
-      current.refs.add(a.spell)
+    // (a ref already there from another tag stays when this one is undone)
+    const addRef = (ref: string) => {
+      if (!current?.refs.has(ref)) frame?.refs.push(ref)
+      current?.refs.add(ref)
     }
+    if (a.spell && tag.name === 'applyspell') addRef(a.spell)
     const onAllies = isAllyTarget(a.target) || isAnyoneTarget(a.target)
     if (a.spell && (tag.name === 'applyspell' || tag.name === 'pulsingspell') && onAllies) current.allyRefs.add(a.spell)
     if (a.effect && tag.name === 'spelleffectarea' && onAllies) current.allyRefs.add(a.effect)
     if (a.spell && tag.name === 'aura') current.aroundRefs.add(a.spell)
     if (a.endeffect) current.aroundRefs.add(a.endeffect)
-    if (a.effect && (tag.name === 'spelleffectarea' || tag.name === 'spelleffect')) current.refs.add(a.effect)
+    if (a.effect && (tag.name === 'spelleffectarea' || tag.name === 'spelleffect')) addRef(a.effect)
     if (tag.name === 'spelleffectarea' && (a.rotation === 'castdirection' || a.position === 'atcaster')) current.directional = true
   }
   return parsed
+}
+
+/** The conditions under an effect tag: `and` of its own items, `or`, `not` and the game's If… tests. */
+interface Condition {
+  kind: 'and' | 'or' | 'not'
+  items: (Condition | Truth)[]
+}
+type Truth = 'always' | 'never' | 'maybe'
+interface Frame {
+  depth: number
+  cc: CcEffect[]
+  refs: string[]
+  root: Condition
+  /** The open condition groups, the innermost last (a group's own frame only pops it). */
+  conds: Condition[]
+}
+const CONDITION_GROUPS = new Set(['and', 'or', 'not'])
+
+/**
+ * A game test (If…) on a hit of an enemy player: true for any of them, for none, or depending on what the hit does
+ * not tell (stacks, charges, health, what the target wears or has on, range, chance). Tests on the target's class:
+ * a player (always), a mob or a group/guild/alliance member or the caster (never: the enemy is none of those).
+ */
+function leafForHit(name: string, a: Record<string, string>): Truth {
+  if (name === 'IfTargetType') return a.type === 'player' || a.type === 'enemy' ? 'always' : 'never'
+  if (name.startsWith('IfTargetMob') || name === 'IfTotalNumberOfTargetsOnThreatList') return 'never'
+  return 'maybe'
+}
+
+function forHit(c: Condition | Truth): Truth {
+  if (typeof c === 'string') return c
+  const items = c.items.map(forHit)
+  if (c.kind === 'not') {
+    const inner = forHit({ kind: 'and', items })
+    return inner === 'always' ? 'never' : inner === 'never' ? 'always' : 'maybe'
+  }
+  if (c.kind === 'or')
+    return items.includes('always')
+      ? 'always'
+      : items.length && items.every((i) => i === 'never')
+        ? 'never'
+        : items.length
+          ? 'maybe'
+          : 'always'
+  return items.includes('never') ? 'never' : items.every((i) => i === 'always') ? 'always' : 'maybe'
+}
+
+/** The game's stats of the damage a player deals (auto-attacks and spells, physical and magic). */
+const DAMAGE_DEALT = new Set(['physicalattackdamagebonus', 'magicattackdamagebonus', 'physicalspelldamagebonus', 'magicspelldamagebonus'])
+
+/**
+ * Spells that cut the damage the enemy they are on deals (a Tower Chariot's barrel -40% for 6 s, a Venom Basilisk's
+ * bolt -20% for 10 s, a Shrieking Mace -40%…): spell -> [the largest cut (0.4), its seconds]. Read from the spell's own
+ * buffs on enemies (outside the game data version, like player-cc.json): a player's damage in a drop under one is not
+ * comparable with the others'.
+ */
+export function buildDamageDown(xml: string): Record<string, [number, number]> {
+  const out: Record<string, [number, number]> = {}
+  let depth = 0
+  let spell: string | null = null
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'close') {
+      depth--
+      continue
+    }
+    depth++
+    const a = tag.attrs
+    if (depth === 2) spell = TOP_LEVEL.has(tag.name) && a.uniquename ? a.uniquename : null
+    if (depth !== 3 || !spell || (tag.name !== 'buff' && tag.name !== 'buffovertime')) continue
+    const value = Number(a.value)
+    if (!DAMAGE_DEALT.has(a.type ?? '') || !(value < 0) || !ENEMY_TARGETS.has(a.target)) continue
+    const [cut, seconds] = out[spell] ?? [0, 0]
+    out[spell] = [Math.max(cut, round(-value)), Math.max(seconds, Number(a.time ?? 0))]
+  }
+  return out
 }
 
 function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects> {

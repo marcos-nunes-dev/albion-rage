@@ -50,8 +50,12 @@ const CHANNEL_HOLD: Record<string, { kind: string; ms: number }> = {
   MOUNTSPELL_JUGGERNAUT_EARTH_TORNADO_EFFECT: { kind: 'pull', ms: 2400 },
 }
 
-/** The longest of these CCs (a long stun ~ 4 s, a Polymorph's critter ~ 5 s, and some slack): looked back this far. */
-const LONGEST_CC_MS = 6000
+/**
+ * How far back a CC that stops casting can still hold someone: the longest the game data has (a Behemoth's barrel
+ * silences 6.7 s; a fixed 6 s read a player silenced 6.0-6.7 s before the window as free, 2026-12-19 review), and some
+ * slack. 6 s when the data lacks it.
+ */
+const lookBackMs = (gd: GameData) => (gd.longestPlayerCc(NO_CAST_CC) || 6) * 1000 + 500
 
 export interface Control {
   t: number
@@ -65,7 +69,7 @@ export interface Control {
 /** The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them. */
 export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
-  return controlOf(between(world.casts, from - LONGEST_CC_MS, to).filter(onP), p, gd).filter((c) => c.end >= from)
+  return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd).filter((c) => c.end >= from)
 }
 
 /**

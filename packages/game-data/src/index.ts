@@ -71,6 +71,8 @@ export interface RawGameData {
   playerCc?: Record<string, CcEffect[]>
   /** Battle mount unique name -> the spells that are its work, its sprint left out (optional: older data, fixtures). */
   battleMounts?: Record<string, string[]>
+  /** Spell -> [the damage cut it puts on an enemy (0.4 = -40%), its seconds] (optional: older data). */
+  damageDown?: Record<string, [number, number]>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -177,6 +179,14 @@ export interface GameData {
    * ones share theirs), empty for any other spell: an ordinary mount's jump or sprint is riding, not fighting.
    */
   battleMountsOf(spell: string): string[]
+  /** The cut this spell puts on the damage of the enemy it is on (a Tower Chariot's barrel: 0.4 for 6 s), else null. */
+  damageDown(spell: string): { cut: number; seconds: number } | null
+  /**
+   * The longest CC, in seconds, a player's skill (a weapon's, an item's or a battle mount's, and the spells they set
+   * off) puts on another player, of these kinds (every kind when not given): how far back a CC can still hold
+   * someone (a Behemoth's barrel silences 6.7 s). 0 without the data.
+   */
+  longestPlayerCc(kinds?: ReadonlySet<string>): number
   /** Display name of a spell (PT-BR, or English); child spells (X_EFFECT…) take their parent's; else the unique name. */
   spellLabel(name: string, lang?: 'pt' | 'en'): string
   /** Display name of an item: base name + tier.enchant ("Queda Santa 8.3", "Hallowfall 8.3"), else its English name. */
@@ -206,6 +216,8 @@ export function createGameData(raw: RawGameData): GameData {
   let itemIndexByName: Map<string, number> | null = null
   let weaponByE: Map<string, string> | null = null
   let mountsBySpell: Map<string, string[]> | null = null
+  let playerSpells: string[] | null = null
+  const longestBy = new Map<ReadonlySet<string> | undefined, number>()
 
   const spellCount =
     raw.meta.spellCount ?? (Array.isArray(raw.spells) ? raw.spells.length : Math.max(0, ...Object.keys(raw.spells).map(Number)) + 1)
@@ -219,7 +231,7 @@ export function createGameData(raw: RawGameData): GameData {
     }
     return null
   }
-  return {
+  const api: GameData = {
     version: raw.meta.version,
     spellCount,
     events: raw.codes.events,
@@ -281,6 +293,37 @@ export function createGameData(raw: RawGameData): GameData {
       }
       return mountsBySpell.get(spell.split('#')[0] as string) ?? []
     },
+    damageDown: (spell) => {
+      const d = raw.damageDown?.[spell.split('#')[0] as string]
+      return d ? { cut: d[0], seconds: d[1] } : null
+    },
+    longestPlayerCc: (kinds) => {
+      const known = longestBy.get(kinds)
+      if (known != null) return known
+      if (!playerSpells) {
+        // the skills players bring, then what they set off (a few levels: an effect's area's effect)
+        const children = new Map<string, string[]>()
+        for (const [child, parents] of Object.entries(raw.spellTree ?? {}))
+          for (const p of parents) children.set(p, [...(children.get(p) ?? []), child])
+        const reach = new Set([
+          ...Object.values(raw.itemSpells).flat(),
+          ...Object.values(raw.weaponSpells).flat(),
+          ...Object.values(raw.battleMounts ?? {}).flat(),
+        ])
+        let frontier = [...reach]
+        for (let depth = 0; depth < 5 && frontier.length; depth++) {
+          const next: string[] = []
+          for (const s of frontier) for (const c of children.get(s) ?? []) if (!reach.has(c)) next.push((reach.add(c), c))
+          frontier = next
+        }
+        playerSpells = [...reach]
+      }
+      let longest = 0
+      for (const s of playerSpells)
+        for (const [kind, seconds] of api.spellEffects(s).cc) if ((!kinds || kinds.has(kind)) && seconds > longest) longest = seconds
+      longestBy.set(kinds, longest)
+      return longest
+    },
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
     minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),
     spellArea: (name) => areaOf(name),
@@ -316,6 +359,7 @@ export function createGameData(raw: RawGameData): GameData {
       return name
     },
   }
+  return api
 }
 
 export function baseItemName(uniqueName: string): string {
