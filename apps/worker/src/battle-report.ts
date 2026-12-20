@@ -206,11 +206,14 @@ export async function buildBattleReport(
   }
   /** The default side's fight, once read: the list's line comes from it (refreshSummary). */
   let mainFight: BattleReport['battles'][number] | null = null
-  // When the report was made, for claim_battle_rebuild (a session's generated_at > report_at takes the
-  // battle again): the newest analysis among the sessions it read (below), not the time it ended. An
-  // upload analyzed while the rebuild runs is newer than that, so the battle is rebuilt again; stamping
-  // the end lost it for good (2026-12-04 review), and an earlier time rebuilt the same battle forever.
+  // When the report was made: the newest analysis or deletion among the sessions it read (below). The site
+  // keys its caches on it, and a session deleted after it takes the battle again (claim_battle_rebuild).
   let startedAt = new Date().toISOString()
+  // Which analysis of each linked session this report read (reports.analyzed_at), saved on its link
+  // (battle_sessions.seen_at) with the report: claim_battle_rebuild takes the battle again when a link's
+  // session has an analysis it did not read, or a link was made after the read. One watermark compared
+  // across sessions lost a session uploaded first but analyzed last (battle 14e80354, 2026-12-19).
+  const seen = new Map<string, string | null>()
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
     const { data: battle, error: battleError } = await db
@@ -266,14 +269,15 @@ export async function buildBattleReport(
     const linked = (links ?? []).map((l) => l.sessions as unknown as { id: string; deleted_at: string | null })
     const { data: analyzed, error: analyzedError } = await db
       .from('reports')
-      .select('generated_at')
+      .select('session_id, generated_at, analyzed_at')
       .in(
         'session_id',
         linked.map((x) => x.id),
       )
     if (analyzedError) throw new Error(analyzedError.message)
-    const seen = [...(analyzed ?? []).map((r) => r.generated_at as string | null), ...linked.map((x) => x.deleted_at)]
-    const newest = seen.reduce<string | null>((max, t) => (t && (!max || Date.parse(t) > Date.parse(max)) ? t : max), null)
+    for (const r of analyzed ?? []) seen.set(r.session_id as string, (r.analyzed_at as string | null) ?? null)
+    const stamps = [...(analyzed ?? []).map((r) => r.generated_at as string | null), ...linked.map((x) => x.deleted_at)]
+    const newest = stamps.reduce<string | null>((max, t) => (t && (!max || Date.parse(t) > Date.parse(max)) ? t : max), null)
     if (newest) startedAt = newest
     const hideReport = async () => {
       const { error: hideError } = await db
@@ -289,6 +293,7 @@ export async function buildBattleReport(
         })
         .eq('id', battleId)
       if (hideError) throw new Error(hideError.message)
+      await markSeen(db, battleId, seen)
     }
     if (!open.length) {
       // only protected/deleted sessions: no public report
@@ -307,7 +312,7 @@ export async function buildBattleReport(
       // so the copy takes the fight only when it is this battle's (its map, inside its span)
       if (!own?.report || !fight || (!anyVersion && own.analysis_version !== ANALYSIS_VERSION) || !sameFight(fight, battle)) return false
       await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
-      await markSaved(db, battleId, [], startedAt)
+      await markSaved(db, battleId, [], startedAt, seen)
       // the list's line from the copied fight, kept with the battle (as a built one keeps its own)
       await refreshSummary(db, battleId, fightLine(fight))
       outcome.sessions = 1
@@ -476,17 +481,20 @@ export async function buildBattleReport(
     }
     outcome.sessions = inFight.length
     outcome.sides = sides.length
-    await markSaved(db, battleId, sides.length > 1 ? sides : [], startedAt)
+    await markSaved(db, battleId, sides.length > 1 ? sides : [], startedAt, seen)
     // the list's line from the battle's own report (the sessions together), as its page shows it
     if (mainFight) await refreshSummary(db, battleId, fightLine(mainFight))
   } catch (error) {
     outcome.error = (error as Error).message
     const transient = isTransient(outcome.error)
-    if (!transient)
+    // a broken battle is not retried until one of its sessions changes (its links keep what it read)
+    if (!transient) {
       await db
         .from('battles')
         .update({ report_error: outcome.error, report_version: ANALYSIS_VERSION, report_at: startedAt, attempts: 0 })
         .eq('id', battleId)
+      await markSeen(db, battleId, seen).catch(() => {})
+    }
   } finally {
     await db.from('battles').update({ claimed_until: null }).eq('id', battleId)
   }
@@ -508,7 +516,13 @@ export function sameFight(
 export const sideFile = (battleId: string, key: string) => `${battleId}.side-${key}`
 
 /** The battle row once its reports are written (a failed write throws: retried, never taken as done). */
-async function markSaved(db: SupabaseClient, battleId: string, sides: BattleSide[], reportAt: string): Promise<void> {
+async function markSaved(
+  db: SupabaseClient,
+  battleId: string,
+  sides: BattleSide[],
+  reportAt: string,
+  seen: Map<string, string | null>,
+): Promise<void> {
   // the reports are in storage, gzipped; the row keeps what the site and the queues check
   const { error } = await db
     .from('battles')
@@ -523,6 +537,18 @@ async function markSaved(db: SupabaseClient, battleId: string, sides: BattleSide
     })
     .eq('id', battleId)
   if (error) throw new Error(error.message)
+  await markSeen(db, battleId, seen)
+}
+
+/**
+ * Saves on each link the analysis of its session this report read. A link made (or remade by a new
+ * analysis) after the read keeps seen_at null or older: the battle is claimed again.
+ */
+async function markSeen(db: SupabaseClient, battleId: string, seen: Map<string, string | null>): Promise<void> {
+  for (const [sessionId, at] of seen) {
+    const { error } = await db.from('battle_sessions').update({ seen_at: at }).eq('battle_id', battleId).eq('session_id', sessionId)
+    if (error) throw new Error(error.message)
+  }
 }
 
 /**

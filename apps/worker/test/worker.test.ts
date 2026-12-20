@@ -150,6 +150,18 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     // the caller's calls from session A confirm the drops in the battle's report too
     expect(merged.filter((p: { confidence: string }) => p.confidence === 'confirmed').length).toBeGreaterThanOrEqual(4)
 
+    // each link keeps the analysis the battle read: nothing new, nothing rebuilt
+    const battle0 = [...battles][0] as string
+    expect(await rebuildBattles(db, gd, loadComps(), [battle0])).toEqual([])
+    // B analyzed after the battle read it, though uploaded before the newest session the battle read (its
+    // generated_at older than report_at): taken again (14e80354, 2026-12-19, kept 1 of 2 recordings)
+    await db.from('reports').update({ analyzed_at: new Date().toISOString() }).eq('session_id', b)
+    expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])
+    // a link made while the rebuild ran (never read): taken again too, whatever report_at says
+    await db.from('battle_sessions').update({ seen_at: null }).eq('session_id', b)
+    expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])
+    expect(await rebuildBattles(db, gd, loadComps(), [battle0])).toEqual([])
+
     // the caller deletes C on the site: the battle's line drops it on the next pass
     await db
       .from('sessions')
@@ -193,7 +205,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     const sides = withSides?.sides as { key: string; label: string; sessions: string[]; players: string[] }[]
     expect(sides[0]).toMatchObject({ key: 'sliced', label: 'SLICED' })
     const rivais = sides.find((s) => s.key === 'rivais')
-    expect(rivais).toMatchObject({ label: 'RIVAIS', sessions: [d] })
+    expect(rivais).toMatchObject({ label: 'RIVAIS', sessions: [sessionTag(d)] })
     expect(rivais?.players).toContain('Inimigo01')
     expect(rivais?.players).not.toContain('Caller')
     const ours = await readReportFile<BattleReport>(db, 'battles', battleId)

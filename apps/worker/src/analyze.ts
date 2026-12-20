@@ -139,6 +139,8 @@ export async function analyzeSession(
       // "fresh up to this upload / role change": compared with uploaded_at and roles_at (database clock)
       generated_at: latest(lastUploadAt, session.roles_at) ?? new Date().toISOString(),
       analysis_version: ANALYSIS_VERSION,
+      // this analysis, whatever the clocks: a battle that did not read it is rebuilt (claim_battle_rebuild)
+      analyzed_at: new Date().toISOString(),
       error: null,
       attempts: 0,
     })
@@ -163,6 +165,7 @@ export async function analyzeSession(
         session_id: sessionId,
         error: outcome.error,
         generated_at: new Date().toISOString(),
+        analyzed_at: new Date().toISOString(),
         analysis_version: ANALYSIS_VERSION,
         attempts: 0,
       })
