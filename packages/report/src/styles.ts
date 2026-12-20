@@ -269,17 +269,17 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .feat-side-label{display:block;font:600 11px var(--font-display);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
 .feat-ours .feat-side-label{color:var(--series-1)}.feat-theirs .feat-side-label{color:var(--series-2)}
 .feat-side>ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.feat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}.feat-row .who{min-width:0}.feat-row .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .feat-count{display:flex;align-items:center;gap:6px;flex:none}
 .feat-fold{border:1px solid var(--line);border-radius:8px;background:color-mix(in oklch,var(--bg) 40%,transparent)}
 .feat-fold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:7px;min-width:0}.feat-fold>summary::-webkit-details-marker{display:none}
-.feat-fold>summary .who{flex:1;min-width:0}.feat-fold>summary .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feat-fold>summary .who{flex:1}
 .feat-fold>summary:hover,.feat-fold>summary:focus-visible{background:color-mix(in oklch,var(--bg-2) 70%,var(--text) 8%);outline:none}
 .feat-fold[open]>summary{border-bottom:1px solid var(--line);border-radius:7px 7px 0 0}
 .feat-chev{width:14px;height:14px;flex:none;fill:none;stroke:var(--text-2);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}.feat-fold[open] .feat-chev{transform:rotate(90deg)}
 .feat-pill{flex:none;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;background:color-mix(in oklch,var(--bg-2) 60%,var(--text) 10%);color:var(--text);font-variant-numeric:tabular-nums}
 .feat-enemies{list-style:none;margin:0;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
-.feat-enemy{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;min-width:0}.feat-enemy .who{min-width:0}.feat-enemy .who b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feat-enemy{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;min-width:0}.feat-enemy .who b{font-weight:500}
 .feat-icon{display:inline-flex;cursor:help}
 .feat-at{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums;cursor:help}
 .feat-clock{width:13px;height:13px;fill:none;stroke:var(--text-3);stroke-width:2;stroke-linecap:round}
@@ -466,7 +466,10 @@ h2{margin:0;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:u
 .panel-inset:fullscreen .chart-enemy-map{width:min(88vh,96vw);max-height:none}
 .game-icon{flex:none;border-radius:4px;background:var(--surface)}
 .who,.skill{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
-.who .sub{display:block;white-space:nowrap}.who b{white-space:nowrap}
+/* a name never pushes its box wider than the column it sits in: it shrinks and ends in an ellipsis (a long
+   name in a 2-column card overflowed at 360 px) */
+.who{max-width:100%;min-width:0}.who>span{min-width:0}
+.who .sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.who b{display:inline-block;max-width:100%;vertical-align:bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .skill kbd{font:700 11px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--text-2)}
 .skill-line{margin:2px 0}
 .pick-hidden{display:none}
