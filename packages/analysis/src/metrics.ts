@@ -2,6 +2,7 @@
 // opponent it hit, before diminishing returns / tenacity / cleanses (not visible on the wire yet).
 
 import type { GameData } from '@ang/game-data'
+import { ccOfHit } from './control'
 import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot } from './util'
 import { type Cast, type Entity, mountSpans, type Player, type World } from './world'
@@ -23,9 +24,10 @@ export function ccHolds(gd: GameData): (c: Cast, caster: Player) => { type: stri
   const holds = new Map<string, { t: number; seconds: number }>()
   return (c, caster) => {
     const name = c.spellInfo?.name
-    const cc = name ? gd.spellEffects(name).cc : []
-    if (!name || !cc.length) return null
-    const [type, seconds] = cc.reduce((a, b) => (b[1] > a[1] ? b : a))
+    const cc = name ? ccOfHit(gd, name) : null
+    if (!name || !cc) return null
+    const type = cc.kind
+    const seconds = cc.ms / 1000
     const key = `${caster.name}|${c.targetObject}|${loadoutRoot(gd, caster, name)}`
     const before = holds.get(key)
     if (before && c.t - before.t <= CC_SAME_USE_MS) {

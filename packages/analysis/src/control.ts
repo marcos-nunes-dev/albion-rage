@@ -26,6 +26,18 @@ export const HOLDS_POSITION_CC: ReadonlySet<string> = new Set([
   'polymorph',
   'sleep',
 ])
+/**
+ * The CC a hit of `spell` puts on a player: its longest variant (spellEffects lists the players' only, game-data
+ * player-cc.json; a skill's CC again under its effect counts once), of the kinds `of` (every kind when not given).
+ * Each reader asks its own question through `of` (NO_CAST_CC, HOLDS_POSITION_CC…); the duration is this one.
+ */
+export function ccOfHit(gd: GameData, spell: string, of?: ReadonlySet<string>): { kind: string; ms: number } | null {
+  let out: { kind: string; ms: number } | null = null
+  for (const [kind, seconds] of gd.spellEffects(spell).cc)
+    if ((!of || of.has(kind)) && (!out || seconds * 1000 > out.ms)) out = { kind, ms: seconds * 1000 }
+  return out
+}
+
 /** The longest of these CCs (a long stun ~ 4 s, a Polymorph's critter ~ 5 s, and some slack): looked back this far. */
 const LONGEST_CC_MS = 6000
 
@@ -53,14 +65,13 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Contro
   const out: Control[] = []
   for (const c of onP) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
-    const cc = gd.spellEffects(c.spellInfo.name).cc.filter(([kind]) => NO_CAST_CC.has(kind))
-    if (!cc.length) continue
-    // the longest of its CC on players (spellEffects: the players' only, game-data player-cc.json)
-    const [kind, seconds] = cc.reduce((a, b) => (b[1] > a[1] ? b : a))
+    const cc = ccOfHit(gd, c.spellInfo.name, NO_CAST_CC)
+    if (!cc) continue
+    const { kind } = cc
     // the first cleanse on them after it, by binary search
     const next = cleanses[firstAt(cleanses, c.t + 1)]
-    const cleansed = next && next.t < c.t + seconds * 1000 ? next.t : undefined
-    const end = cleansed ?? c.t + seconds * 1000
+    const cleansed = next && next.t < c.t + cc.ms ? next.t : undefined
+    const end = cleansed ?? c.t + cc.ms
     out.push({ t: c.t, end, spell: c.spellInfo.name, kind, by: c.casterEntity.player.name })
   }
   return out

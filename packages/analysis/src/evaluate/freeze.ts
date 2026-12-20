@@ -5,6 +5,7 @@
 // everyone in the area, also on who resisted it (an immunity) and kept taking our damage.
 
 import type { GameData } from '@ang/game-data'
+import { ccOfHit } from '../control'
 import { between, inFamily } from '../util'
 import type { Player, World } from '../world'
 
@@ -92,7 +93,7 @@ export function freezeUse(
   )
   const frozen = world.gains?.length ? new Map([...caught].filter(([name]) => gained.has(name))) : caught
   if (!frozen.size) return null
-  const ms = Math.max(0, ...gd.spellEffects(spell).cc.map(([, s]) => s * 1000)) || FREEZE_MS
+  const ms = ccOfHit(gd, spell)?.ms || FREEZE_MS
   const t = Math.min(...frozen.values())
   const end = Math.max(...frozen.values()) + ms
   const setUp = new Map<string, number>()

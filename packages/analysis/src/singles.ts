@@ -6,6 +6,7 @@
 
 import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
+import { ccOfHit } from './control'
 import type { Phase } from './phases'
 import { between, loadoutRoot } from './util'
 import { type Player, positionAt, type World } from './world'
@@ -158,9 +159,9 @@ function story(
     if (c.kind !== 'hit' || !c.spellInfo || c.targetEntity?.kind !== 'player' || c.targetEntity.player !== victim) continue
     const caster = c.casterEntity?.kind === 'player' ? c.casterEntity.player : null
     if (!caster || caster === victim) continue
-    const cc = gd.spellEffects(c.spellInfo.name).cc[0]
+    const cc = ccOfHit(gd, c.spellInfo.name)
     const spell = rootOf(gd, caster, c.spellInfo.name)
-    if (caster.friendly !== victim.friendly && cc) line({ t: c.t, name: caster.name, spell, kind: 'cc', amount: 0, cc: cc[0] })
+    if (caster.friendly !== victim.friendly && cc) line({ t: c.t, name: caster.name, spell, kind: 'cc', amount: 0, cc: cc.kind })
     else if (caster.friendly === victim.friendly && !help.get(caster.name)?.spells.some((x) => x.spell === spell)) {
       const x = help.get(caster.name) ?? { name: caster.name, healing: 0, spells: [] }
       x.spells.push({ spell, amount: 0, count: 1 })

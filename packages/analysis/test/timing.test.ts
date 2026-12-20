@@ -212,7 +212,7 @@ describe('chained CC', () => {
     silence: { until: at + ms, label: 'Orbe Arcano' },
   })
 
-  it("an Orb opens the clap: a stun landing in its silence is on time, not out of sync after the first", () => {
+  it('an Orb opens the clap: a stun landing in its silence is on time, not out of sync after the first', () => {
     const c = comp('end')
     const holds: Record<string, CcHold> = { orb: silence(0, 1680), stun: hold(1200, 2700), late: hold(2400, 2000) }
     const rs = [result(c, 'a', 0, 'orb'), result(c, 'a', 1200, 'stun')]
@@ -253,6 +253,40 @@ describe('chained CC', () => {
       'Âncora fora de sincronia: 1.48s depois do fim do CC de stun',
       'inimigos ainda silenciados por orb (Orbe Arcano)',
     ])
+  })
+})
+
+describe("a holding CC's group in the drop's order", () => {
+  const c = parseComp({
+    name: 't',
+    attack: {
+      anchorRole: 'cc',
+      anchorMode: 'start',
+      kiteAnchor: 'perma',
+      roles: [
+        { id: 'cc', label: 'CC', order: 1, match: { weapons: ['C'] } },
+        { id: 'bomb', label: 'Bomba', order: 2, match: { weapons: ['B'] } },
+        { id: 'perma', label: 'Perma', order: 3, match: { weapons: ['P'] } },
+      ],
+    },
+  })
+  const hold = (at: number, ms: number): CcHold => ({ ms, until: at + ms, displace: false, targets: new Set() })
+  it('a skill landing while any of the group still held them chains into it: read by when each let go', () => {
+    // the group's first crystal held 300 ms, the second 2 s: the bomb at +1,3 s landed inside the second one's stun
+    // (one reading took the first's 300 ms from the group's median and read "caiu depois do grupo Perma")
+    const holds: Record<string, CcHold> = { p1: hold(1000, 300), p2: hold(1400, 2000) }
+    const rs = [result(c, 'cc', 0, 'cc'), result(c, 'perma', 1000, 'p1'), result(c, 'perma', 1400, 'p2'), result(c, 'bomb', 2500, 'b')]
+    gradeTiming(rs, 0, c, null, (r) => holds[r.player.name] ?? null)
+    expect(rs[3]?.status).toBe('ok')
+    // after the last of them let go: late after the group
+    const late = [
+      result(c, 'cc', 0, 'cc'),
+      result(c, 'perma', 1000, 'p1'),
+      result(c, 'perma', 1400, 'p2'),
+      result(c, 'bomb', 2500 + 1500, 'b'),
+    ]
+    gradeTiming(late, 0, c, null, (r) => holds[r.player.name] ?? null)
+    expect(late[3]?.issues).toContain('caiu 2.80s depois do grupo Perma')
   })
 })
 

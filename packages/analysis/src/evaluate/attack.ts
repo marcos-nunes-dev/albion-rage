@@ -4,8 +4,8 @@
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething, isCleanse, isPurge } from '../cleanse'
-import { HOLDS_POSITION_CC } from '../control'
 import { type AttackRole, type Comp, SLOTS } from '../comp'
+import { ccOfHit, HOLDS_POSITION_CC } from '../control'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
@@ -1334,10 +1334,12 @@ export function gradeTiming(
     )
     if (Number.isFinite(nextOrder) && r.status !== 'early') {
       const next = landed.filter((o) => o.role.order === nextOrder)
-      // a holding CC's group: landing while it still held them is chaining into it, not late after it
-      const held = next[0]?.role.id === holdRole ? (hold(next[0] as AttackResult)?.ms ?? -CHAIN_SLACK_MS) + CHAIN_SLACK_MS : 0
       const reference = median(next.map((o) => o.effectT as number))
       const byCast = median(next.map(castOf))
+      // a holding CC's group: landing while one of it still held them (stillHeld: until it let go, the slack included)
+      // is chaining into it, not late after it; both checks move by as long as it held past the group's median
+      const holds = next[0]?.role.id === holdRole ? next.map(hold).filter(holdsInPlace) : []
+      const held = holds.length ? Math.max(0, Math.max(...holds.map((h) => h.until)) + CHAIN_SLACK_MS - reference) : 0
       if (t > reference + held + a.orderToleranceMs && castOf(r) > byCast + held + a.orderToleranceMs) {
         // only this fault: the battle pass may take it back when the next group was the one that ran early
         if (r.status === 'ok') r.orderLate = next[0]?.role.id ?? null
@@ -1388,6 +1390,7 @@ function chainsOn(h: CcHold, own: CcHold | null): boolean {
 }
 
 const DISPLACE = new Set(['pull', 'knockback', 'knockup', 'forcedmovement'])
+const SILENCE_CC: ReadonlySet<string> = new Set(['silence'])
 
 /**
  * The CC a player's drop skill put on enemies around when it landed (its CastHits, the skill's family): what of it held
@@ -1398,27 +1401,30 @@ function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: 
   let ms = 0
   let until = r.effectT
   let displace = false
-  let silenced: number | null = null
+  let silenced = Number.NEGATIVE_INFINITY
   const targets = new Set<string>()
-  const add = (type: string, seconds: number, at: number) => {
-    // each hit holds from when it landed: a later one holds later
-    if (HOLDS_POSITION_CC.has(type)) {
-      ms = Math.max(ms, seconds * 1000)
-      until = Math.max(until, at + seconds * 1000)
-      if (DISPLACE.has(type)) displace = true
-    } else if (type === 'silence') silenced = Math.max(silenced ?? at, at + seconds * 1000)
-    else return false
-    return true
+  // each hit holds from when it landed (a later one holds later), for its longest CC of each question (ccOfHit)
+  const add = (spell: string, at: number): boolean => {
+    const holds = ccOfHit(gd, spell, HOLDS_POSITION_CC)
+    const silence = ccOfHit(gd, spell, SILENCE_CC)
+    if (holds) {
+      ms = Math.max(ms, holds.ms)
+      until = Math.max(until, at + holds.ms)
+      if (gd.spellEffects(spell).cc.some(([kind]) => DISPLACE.has(kind))) displace = true
+    }
+    if (silence) silenced = Math.max(silenced, at + silence.ms)
+    return holds != null || silence != null
   }
   for (const c of between(world.casts, r.effectT - 100, r.effectT + 1500)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== r.player.name) continue
     if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || !inFamily(c.spellInfo.name, r.spell)) continue
-    for (const [type, seconds] of gd.spellEffects(c.spellInfo.name).cc) if (add(type, seconds, c.t)) targets.add(c.targetEntity.player.name)
+    if (add(c.spellInfo.name, c.t)) targets.add(c.targetEntity.player.name)
   }
   // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data
-  if (!targets.size) for (const [type, seconds] of gd.spellEffects(r.spell).cc) add(type, seconds, r.effectT)
-  if (!ms && !displace && silenced == null) return null
-  return { ms, until, displace, targets, ...(silenced != null ? { silence: { until: silenced, label: gd.spellLabel(r.spell) } } : {}) }
+  if (!targets.size) add(r.spell, r.effectT)
+  const silence = Number.isFinite(silenced) ? { silence: { until: silenced, label: gd.spellLabel(r.spell) } } : {}
+  if (!ms && !displace && !Number.isFinite(silenced)) return null
+  return { ms, until, displace, targets, ...silence }
 }
 
 function addDamage(results: AttackResult[], burst: Burst, world: World): void {
@@ -1760,8 +1766,7 @@ function dropSetup(burst: Burst, world: World, gd: GameData, sequence: DropUse[]
   const mark = (caster: Player, name: string, t: number, enemy: Player) => {
     // an alliance fight's drop: its own front's setup only (phases.ts inFront)
     if (!inFront(burst, caster)) return
-    const cc = gd.spellEffects(name).cc
-    const effect = cc.length ? (cc[0] as [string, number])[0] : isPurge(name) ? 'purge' : null
+    const effect = ccOfHit(gd, name)?.kind ?? (isPurge(name) ? 'purge' : null)
     if (!effect) return
     const spell = rootOf(caster, name)
     if ((dropSpell.get(caster.name) ?? []).some((d) => inFamily(spell, d) || inFamily(d, spell))) return
