@@ -17,10 +17,13 @@ import { expectOneScore, readSide, scaledSegments } from './scaled'
 
 const KB = 1024
 /**
- * Analysis of one side's reading of the 250 players (measured 1.9-2.2 s alone, ~4 s beside the other test
- * files: twice that). The real 213-player fight took 13.6 s on the worker, with ~3M events against 190k here.
+ * Analysis of one side's reading of the 250 players, in CPU time of this test's process (the files run side by side,
+ * and wall time doubled under their load: 4.2-4.7 s alone, 7.6-8.7 s with the rest, one 8.0 s failure). Measured
+ * 2026-12-19, count / brawl: 6.5-6.7 / 5.2-5.3 s alone, 9.7-9.9 / 6.8-7.4 s with the rest. About twice the alone
+ * reading: an O(n²) loop per player × event (seconds to minutes here) fails, the suite's load does not. The real
+ * 213-player fight took 13.6 s on the worker, with ~3M events against 190k here.
  */
-const ANALYSIS_MS = 8000
+const ANALYSIS_MS = 14_000
 /** The page as the site sends it, its heavy tabs, cards and players' pages left out (measured 1.58-1.61 MB). */
 const PAGE_KB = 3200
 /** The drops-and-defenses tab, its cards closed and empty (measured 33-40 KB). */
@@ -47,9 +50,10 @@ describe.runIf(run).each([
   let analysisMs: number
   beforeAll(() => {
     const segments = scaledSegments({ perSide: 125, style, dense: true, ...setup })
-    const started = performance.now()
+    const started = process.cpuUsage()
     report = readSide(segments, [SCALED.ours])
-    analysisMs = performance.now() - started
+    const used = process.cpuUsage(started)
+    analysisMs = (used.user + used.system) / 1000
     b = report.battles[0] as BattleSummary
   }, 120_000)
 
