@@ -453,12 +453,13 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
     const wait = tries < RETRY_MINUTES.length ? RETRY_MINUTES[tries - 1] : undefined
     // saved only if no session joined meanwhile: linkBattles starts the checks over (verify_at = now) with
     // the new session's deaths, and a check of the old deaths must not close it (same race as the rebuild's)
-    const { error: saveError } = v.verified
+    const { data: saved, error: saveError } = v.verified
       ? await db
           .from('battles')
           .update({ verified_at: v.at, verification: v, listed: v.relevant, verify_tries: tries })
           .eq('id', b.id)
           .eq('verify_at', b.verify_at)
+          .select('id')
       : await db
           .from('battles')
           .update({
@@ -469,7 +470,10 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
           })
           .eq('id', b.id)
           .eq('verify_at', b.verify_at)
+          .select('id')
     if (saveError) throw new Error(saveError.message)
+    // a session joined meanwhile: nothing saved, checked again with its deaths on the next pass
+    if (!saved?.length) continue
     out.push({ battleId: b.id, v, final: v.verified || wait == null })
   }
   return out
