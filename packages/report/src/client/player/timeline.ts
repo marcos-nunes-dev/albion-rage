@@ -8,7 +8,7 @@
  * mount, loot…), which gives its marker, its legend and its tooltip; a new kind is one more entry.
  */
 export const PLAYER_TIMELINE_JS = String.raw`
-  const PB = { idle: 'rgba(224,184,90,0.75)', cc: 'rgba(168,128,230,0.7)', away: 'rgba(224,184,90,0.35)', unseen: 'rgba(128,140,160,0.22)', active: 'rgba(128,140,160,0.32)' };
+  const PB = { idle: 'rgba(224,184,90,0.75)', cc: 'rgba(168,128,230,0.7)', away: 'rgba(224,184,90,0.35)', unseen: 'rgba(128,140,160,0.22)', active: 'rgba(128,140,160,0.32)', mount: '#4fa3c7' };
   const PB_LANE = 26;
   // the skill lanes say only the key and the skill's icon (the name is in the tooltip and the skills table)
   const PB_LABEL_W = 76;
@@ -48,10 +48,10 @@ export const PLAYER_TIMELINE_JS = String.raw`
       const lanes = pbLanes(ctx);
       const height = 30 + lanes.length * PB_LANE + 26 + 100 + 40;
       const seen = new Set(pbMoments(ctx).filter((m) => m.list.length).map((m) => m.kind.id));
-      const legend = pbLegend([['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]]
+      const legend = pbLegend([['pb-l-use', L('uso')], ['pb-l-idle', L('pronta e parada (8 s ou mais, quando importava)')], ['pb-l-cc', L('sob CC')], ['pb-l-dead', L('morto')], ['pb-l-unseen', L('fora de vista')], ['pb-l-fight', L('luta')]].concat((ctx.b.battleMount || []).length ? [['pb-l-mount', L('na montaria de batalha')]] : [])
         .map((x) => ['<i class="pb-swatch ' + x[0] + '"></i>', x[1]])
         .concat(PB_MOMENTS.filter((k) => seen.has(k.id)).map((k) => [pbIcon(k), k.label])));
-      return pbSection('timeline', L('Linha do tempo'), L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.'),
+      return pbSection('timeline', L('Linha do tempo'), L('Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista, na montaria de batalha). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.'),
         '<figure class="pb-chart-box"><div class="pb-chart" style="height:' + height + 'px"></div></figure>'
         + '<p class="dim small pb-tip">' + L('Role para dar zoom, arraste para mover · clique num horário dos destaques para ir até ele.') + '</p>',
         legend);
@@ -116,7 +116,7 @@ export const PLAYER_TIMELINE_JS = String.raw`
     band(1, b.unseen, L('Fora da visão dos gravadores'), PB.unseen);
     band(1, b.controlled, L('Sob CC do inimigo'), PB.cc);
     band(1, b.mounted, L('Montado'), t.text3);
-    band(1, b.battleMount, L('Na montaria de batalha'), t.accent || t.text2, 0.35);
+    band(1, b.battleMount, L('Na montaria de batalha'), PB.mount, 0.35);
     band(1, b.dead, L('Morto'), t.bad, 0.6);
     // the moments of note: one series per kind (its own shape and color)
     const moments = pbMoments(ctx).filter((m) => m.list.length).map((m) => ({

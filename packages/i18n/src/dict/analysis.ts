@@ -553,6 +553,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^Ficou (\d+) s montado durante a luta \(montado não usa skill\)\.$/, 'Spent $1 s mounted during the fight (no skills while mounted).'],
   [/^Lutou (\d+) s na montaria de batalha\.$/, 'Fought $1 s on a battle mount.'],
+  [/^Lutou (\d+) s na montaria de batalha \((.+)\)\.$/, (m, tr) => `Fought ${m[1]} s on a battle mount (${tr(m[2] as string)}).`],
   [/^Lutou (\d+) s na (.+)\.$/, (m, tr) => `Fought ${m[1]} s on the ${tr(m[2] as string)}.`],
   [
     /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,

@@ -86,7 +86,7 @@ it in Setup.
 **Too little to infer** (fewer than 3 damage players, or less than 20k damage seen): what the senders marked,
 else counted (the old behavior), and no drop is judged on the style alone.
 
-Healers and support (by weapon) are read as what they already are, in both styles.
+Healers, support (by weapon) and a battle mount's rider are read as what they already are, in both styles.
 
 ### Big fights (25+ damage players of ours)
 

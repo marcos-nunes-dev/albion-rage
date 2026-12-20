@@ -33,7 +33,7 @@ Several players of a guild record the same fight. Their recordings are **merged*
 - **each player's own page:** numbers against the same weapon or role, what to work on, every skill on the timeline, gear swaps and the loot they took;
 - **several fights read together**, and an **AI-ready Markdown** of every battle to ask ChatGPT or Claude about it.
 
-A verdict is never given where the data cannot back it: a player who was dead, mounted, off every recorder's screen or whose hit landed out of sight is marked as such, not as "did not use" or "missed".
+A verdict is never given where the data cannot back it: a player who was dead, mounted, on a battle mount, off every recorder's screen or whose hit landed out of sight is marked as such, not as "did not use" or "missed".
 
 It works with any composition and needs no setup: every weapon in the game has a drop role (healers and support do not drop), through the automatic comp [`configs/comps/zvz-generica.json`](configs/comps/zvz-generica.json).
 

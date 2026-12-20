@@ -740,7 +740,7 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-section-head .legend .legend-pop{left:auto;right:0}
 .pb-l-use{width:9px!important;height:9px!important;border-radius:50%!important;background:var(--series-1)}
 .pb-l-idle{background:rgba(224,184,90,.75)}.pb-l-cc{background:rgba(168,128,230,.7)}.pb-l-dead{background:var(--bad)}
-.pb-l-unseen{background:rgba(128,140,160,.3)}.pb-l-fight{background:rgba(128,140,160,.14);border:1px solid var(--grid)}
+.pb-l-unseen{background:rgba(128,140,160,.3)}.pb-l-mount{background:#4fa3c7}.pb-l-fight{background:rgba(128,140,160,.14);border:1px solid var(--grid)}
 .pb-chart-box{margin:12px 0 0;padding:14px 12px 6px;border-radius:12px;background:var(--surface);border:1px solid var(--grid);transition:box-shadow .4s}
 .pb-chart-box.pb-flash{animation:pb-flash 1.2s ease-out}
 @keyframes pb-flash{0%{box-shadow:0 0 0 2px var(--warn)}100%{box-shadow:0 0 0 2px transparent}}

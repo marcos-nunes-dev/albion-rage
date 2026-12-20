@@ -456,9 +456,10 @@ export const CLIENT: Record<string, string> = {
   Batalha: 'Battle',
   vs: 'vs',
   'Linha do tempo': 'Timeline',
-  'Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.':
-    'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view). Moments: gear swaps, mounts and loot. Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
+  'Uma linha por skill: cada uso, os trechos em que ela estava pronta e parada quando importava, e a situação do jogador (sob CC, morto, fora de vista, na montaria de batalha). Momentos: trocas de equipamento, montaria e loot. Embaixo, o dano e a cura dele. As faixas de luta marcam a luta efetiva: fora delas nada é julgado.':
+    'One line per skill: each use, the stretches when it was ready and idle when it mattered, and the player’s state (under CC, dead, out of view, on a battle mount). Moments: gear swaps, mounts and loot. Below, their damage and healing. The fight bands mark actual fighting: nothing outside them is graded.',
   Momentos: 'Moments',
+  'na montaria de batalha': 'on a battle mount',
   'troca de equipamento': 'gear swap',
   'Trocou equipamento': 'Swapped gear',
   montou: 'mounted',

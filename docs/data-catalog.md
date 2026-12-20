@@ -109,6 +109,8 @@ Each player who records sends their own position, and only their own.
 | Energy | `EnergyUpdate`, `RegenerationEnergyChanged`, `NewCharacter` p27/p28 | ✅ |
 | Mounted / dismounted | `Mounted` p0, p2 mount item, p7 mounted; `MountStart` | ✅ |
 | Dismount from damage (`DISMOUNTED_HOSTILE`) | `CastSpell`/buff | ✅ |
+| Battle mount (rider and what it cast) | `Mounted` p2 mount item (`shopsubcategory1="battle_mount"`, `battle-mounts.json`) + its `MOUNTSPELL_*` casts | ✅ |
+| Enemy damage cut on a player (Tower Chariot barrel −40% 6 s, Venom Basilisk bolt −20%…) | `ActiveSpellEffectsUpdate` + spells.xml damage modifier (`damage-down.json`, `damage-down.ts`) | ✅ |
 | Potion, food, buffs | `CastSpell` (e.g. `POTION_MAXHP_P1`, `FOOD_BUFF_CASTSPEED_CDR_P1`) and `ActiveSpellEffectsUpdate` | ✅ |
 | In combat (recorder only) | `InCombatStateUpdate` p1 dealing damage, p2 taking damage | ✅ |
 | Cooldowns (recorder only) | `SpellCooldownUpdate`: p0 slots (bytes), **p1 tick at which each slot is ready**, p2 start ticks (sometimes missing), p3 duration (.NET). It does **not** arrive on every cast: only when the cooldown is recalculated (spawn, food/cooldown reduction items). Real example: after the omelette, the end of the E cooldown went from cast+30 s to cast+26.8 s | ✅ |
