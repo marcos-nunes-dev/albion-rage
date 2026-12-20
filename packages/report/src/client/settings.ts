@@ -10,7 +10,7 @@ export const SETTINGS_JS = String.raw`
   const MODE_LABEL = { count: L('Com contagem'), brawl: L('Sem contagem'), mixed: L('Misto') };
   const MODE_PARAM = { count: 'contagem', brawl: 'brawl', mixed: 'misto' };
   const PARAM_MODE = { contagem: 'count', brawl: 'brawl', misto: 'mixed' };
-  const STYLE_LABEL = { count: L('Com contagem'), brawl: 'Brawl', heal: L('Cura'), support: L('Suporte') };
+  const STYLE_LABEL = { count: L('Com contagem'), brawl: 'Brawl', heal: L('Cura'), support: L('Suporte'), mount: L('Montaria de batalha') };
   const ARMOR_LABEL = { cloth: L('pano'), leather: L('couro'), plate: L('placa'), other: '?' };
   // --- the site's friendly addresses: each tab and each player's fight has its own path under the
   // battle's (…/jogadores, …/eventos, …/jogadores/Nome), kept in the address bar so whatever is on
@@ -73,5 +73,6 @@ export const SETTINGS_JS = String.raw`
   }
   const modeOf = (battle) => (battle.style ? settingsOf(battle).mode || battle.style.detected : 'count');
   const baseStyle = (battle, name) => { const st = battle.style && battle.style.players[name]; return st ? st.style : 'count'; };
-  const fixedRole = (battle, name) => { const b = baseStyle(battle, name); return b === 'heal' || b === 'support'; };
+  // read by their job in either reading (analysis styles.ts PlayerStyle): healers, supports, a battle mount's rider
+  const fixedRole = (battle, name) => { const b = baseStyle(battle, name); return b === 'heal' || b === 'support' || b === 'mount'; };
 `

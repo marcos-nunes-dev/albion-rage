@@ -3,7 +3,7 @@
 // one player (?jogador=Nome), the deaths and kills (eventos), the drops (drops), the comps (comps), the
 // brawl (brawl). 1200 × 630, the size every chat app shows large.
 
-import { fightClock, NO_GUILD, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
+import { BATTLE_MOUNT, fightClock, NO_GUILD, type PublicBattleSummary, ROLE_PLURAL, WEAPON_ROLES } from '@ang/analysis'
 import { guildLabel, type Lang, localizeText, parseLang, translator } from '@ang/i18n'
 import { ImageResponse } from 'next/og'
 import type { ReactNode } from 'react'
@@ -349,8 +349,11 @@ function Comps({ players, t, lang }: { players: OgPlayer[]; t: T; lang: Lang }) 
     guilds.set(name, g)
   }
   const top = [...guilds].sort((a, b) => (b[1].total ?? 0) - (a[1].total ?? 0)).slice(0, 5)
+  // a battle mount's rider is in no weapon role (analysis weapon-roles.ts BATTLE_MOUNT): counted under the table
+  const riders = top.reduce((n, [, g]) => n + (g[BATTLE_MOUNT] ?? 0), 0)
   return (
     <Table
+      foot={riders ? `${t(BATTLE_MOUNT)}: ${riders}` : null}
       head={[t('Guilda'), ...WEAPON_ROLES.map((r) => t(ROLE_PLURAL[r]))]}
       rows={top.map(([name, g]) => ({
         key: name,

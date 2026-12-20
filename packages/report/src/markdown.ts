@@ -399,18 +399,16 @@ function renderFight(
   const sum = (list: PlayerReport[], f: (p: PlayerReport) => number) => list.reduce((s, p) => s + f(p), 0)
   // what a battle mount did (analysis world.ts battleMountWork): the mount, then each spell with its count
   const mountWork = (bm: NonNullable<PlayerReport['battleMount']>) =>
-    `${items[bm.mount] ?? bm.mount}: ${bm.uses.map((u) => `${spell(u.spell)} ${u.count}×`).join(', ')}`
+    `${items[bm.mount] ?? bm.mount}: ${bm.uses.map((u) => `${spell(u.spell)} ${u.count}×${u.mount ? ` (${items[u.mount] ?? u.mount})` : ''}`).join(', ')}`
   // every job a player does, attack and defenses (CC + Runa Guarda), as the page's players table; else the weapon's.
   // A battle mount's rider: the mount's job, and what it did (anyone who used one: what it did, after the job)
   const rolesOf = (p: PlayerReport) => {
     const jobs =
-      p.weaponRole === BATTLE_MOUNT
-        ? L(BATTLE_MOUNT)
-        : [p.attackRole, p.defenseRole]
-            .filter((x): x is string => !!x)
-            .flatMap((x) => x.split(' + '))
-            .map((x) => L(x))
-            .join(' + ') || (p.weaponRole ? L(p.weaponRole) : '—')
+      [p.weaponRole === BATTLE_MOUNT ? BATTLE_MOUNT : null, p.attackRole, p.defenseRole]
+        .filter((x): x is string => !!x)
+        .flatMap((x) => x.split(' + '))
+        .map((x) => L(x))
+        .join(' + ') || (p.weaponRole ? L(p.weaponRole) : '—')
     return p.battleMount ? `${jobs} (${mountWork(p.battleMount)})` : jobs
   }
   const ourGuilds = [...new Set(ours.map((p) => inline(p.guild) || L('(sem guilda)')))]

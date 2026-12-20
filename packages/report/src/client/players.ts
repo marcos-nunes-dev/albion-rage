@@ -98,7 +98,7 @@ export const PLAYERS_TABLE_JS = String.raw`
     }).join('');
     const th = (label, sort, cls, info) => '<th' + (cls || info ? ' class="' + [cls, info ? 'has-tip' : ''].filter(Boolean).join(' ') + '"' : '') + ' data-sort="' + sort + '"' + (info ? ' data-tip="' + h(info) + '"' : '') + '>' + label + '</th>';
     const T = {
-      role: L('A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop).'),
+      role: L('A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop). Montaria de batalha: lutou na montaria (carruagem, juggernaut…), com as skills dela.'),
       damage: L('Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.'),
       healing: L('Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.'),
       taken: L('Dano que o jogador recebeu de jogadores do outro lado (mobs não contam; o reflexo das armaduras deles conta).'),

@@ -67,6 +67,12 @@ export interface Burst {
    * duo's burst): shown as theirs, no one judged in it (judgeDrops: a bomb is no call the rest of the guild missed).
    */
   few?: true
+  /**
+   * The battle mounts' CC (a Juggernaut's tornado, a Behemoth's sticky barrel) of its side that landed in it (joinMountCc):
+   * never a burst of its own nor anyone's drop skill. Ours: the drop's opener and a CC that holds them (evaluate/attack.ts);
+   * theirs: their engage opened with it (start).
+   */
+  mountCc?: MajorAction[]
 }
 
 export interface Phase {
@@ -120,7 +126,8 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
     if (p.fall) last.falls.push(p.fall)
   }
 
-  const actions = majorActions(world, gd, comp)
+  const mountCc: MajorAction[] = []
+  const actions = majorActions(world, gd, comp, mountCc)
   const evidence: BurstEvidence = { calls, falls, damage: allyDamage(world), kills, enemyDamage: enemyDamage(world) }
   // an alliance's guilds dropping on their own calls: each one's drop is its own (frontsOf)
   const fronts = frontsOf(
@@ -143,6 +150,8 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
       comp,
       evidence,
     )
+    joinMountCc(ours, mountCc, comp)
+    joinMountCc(theirs, mountCc, comp)
     const opponents = new Set<string>()
     for (const h of w.hits) {
       for (const e of [h.causerEntity, h.targetEntity]) {
@@ -210,7 +219,7 @@ function isPlayerVsPlayer(h: Hit): boolean {
  * Big-skill uses of every player: the drop skill of their role, or (no role / enemies) the E and
  * chest skills of their loadout. Each use is linked to its first effect on an opponent.
  */
-export function majorActions(world: World, gd: GameData, comp: Comp): MajorAction[] {
+export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: MajorAction[] = []): MajorAction[] {
   const effectWindow = comp.detection.effectWindowMs
   const engageSpells = comp.detection.engageSpells
   const isEngage = (name: string) => engageSpells.some((e) => inFamily(name, e))
@@ -345,8 +354,46 @@ export function majorActions(world: World, gd: GameData, comp: Comp): MajorActio
       group.push(e)
     }
     flush()
+    // a battle mount's CC that landed on the other side (the Juggernaut's tornado, a Behemoth's barrel): apart
+    // (findEngagements joins it to the bursts), never anyone's drop skill nor a burst of its own
+    const linkedMount = new Set<Effect>()
+    for (const c of casts) {
+      const name = c.spellInfo?.name
+      if (!name || children.has(c) || !gd.battleMountsOf(name).length || !gd.spellEffects(name).cc.length) continue
+      const linked = (effectsByCaster.get(p.name) ?? []).filter(
+        (e) => !linkedMount.has(e) && e.t >= c.t - 50 && e.t <= c.t + effectWindow && inFamily(e.spell.name, name),
+      )
+      if (!linked.length) continue
+      for (const e of linked) linkedMount.add(e)
+      mountCc.push({
+        player: p,
+        side,
+        castT: c.t,
+        effectT: landedAt(linked, false),
+        spell: name,
+        cast: c,
+        targets: new Set(linked.map((e) => e.target)),
+        engage: false,
+      })
+    }
   }
+  mountCc.sort((a, b) => a.castT - b.castT)
   return out.filter((a) => a.effectT != null || a.engage || offensive(a.spell)).sort((a, b) => a.castT - b.castT)
+}
+
+/**
+ * The battle mounts' CC of a side that landed in one of its bursts: up to a burst window before it opened, up to its end.
+ * Their engage opened by it starts there (a defender answering the tornado was not early); ours keeps its start (the
+ * drop's anchor reads it: evaluate/attack.ts). Never a burst of its own.
+ */
+export function joinMountCc(found: Burst[], mountCc: MajorAction[], comp: Comp): void {
+  const window = comp.detection.burstWindowSeconds * 1000
+  for (const a of mountCc) {
+    const b = found.find((x) => x.side === a.side && a.castT >= x.start - window && a.castT <= x.end)
+    if (!b) continue
+    b.mountCc = [...(b.mountCc ?? []), a]
+    if (b.side === 'theirs' && a.castT < b.start) b.start = a.castT
+  }
 }
 
 function isOpponent(p: Player, target: Hit['targetEntity']): boolean {

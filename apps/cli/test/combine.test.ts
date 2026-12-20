@@ -249,6 +249,40 @@ describe('several fights read as one', () => {
     ])
   })
 
+  // 2026-12-19: a battle mount in one fight, the weapon in the others: the job held longest, each mount's work apart
+  it("keeps the job held longest and each battle mount's work apart", () => {
+    const name = Object.keys(one.breakdowns ?? {})[0] as string
+    const own = one.players.find((p) => p.name === name)
+    const riding = (mount: string, spell: string, count: number) => {
+      const c = structuredClone(report)
+      const battle = c.battles[0] as BattleSummary
+      const p = battle.players.find((x) => x.name === name)
+      if (p) Object.assign(p, { weaponRole: 'Montaria de batalha', battleMount: { mount, uses: [{ spell, count }] } })
+      const b = battle.breakdowns?.[name]
+      if (b) b.role = 'Montaria de batalha'
+      return c
+    }
+    const three = combineFights([
+      { id: 'a', report: riding('UNIQUE_MOUNT_JUGGERNAUT_GOLD', 'MOUNTSPELL_JUGGERNAUT_EARTH_TORNADO', 3) },
+      { id: 'b', report: structuredClone(report) },
+      { id: 'c', report: structuredClone(report) },
+    ])?.battles[0] as BattleSummary
+    // two fights of three on the weapon: the weapon's job, whatever fight came last
+    expect(three.players.find((p) => p.name === name)?.weaponRole).toBe(own?.weaponRole)
+    expect(three.breakdowns?.[name]?.role).toBe(one.breakdowns?.[name]?.role)
+    const mounts = combineFights([
+      { id: 'a', report: riding('UNIQUE_MOUNT_JUGGERNAUT_GOLD', 'MOUNTSPELL_JUGGERNAUT_EARTH_TORNADO', 3) },
+      { id: 'b', report: riding('UNIQUE_MOUNT_TOWER_CHARIOT_SILVER', 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', 40) },
+    ])?.battles[0] as BattleSummary
+    expect(mounts.players.find((p) => p.name === name)?.battleMount).toEqual({
+      mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER',
+      uses: [
+        { spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', count: 40 },
+        { spell: 'MOUNTSPELL_JUGGERNAUT_EARTH_TORNADO', count: 3, mount: 'UNIQUE_MOUNT_JUGGERNAUT_GOLD' },
+      ],
+    })
+  })
+
   it('renders as one report, without changing the reports it read', () => {
     expect(JSON.stringify(report)).toBe(before)
     const html = renderReport(

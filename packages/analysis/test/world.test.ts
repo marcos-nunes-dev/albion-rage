@@ -6,6 +6,7 @@ import {
   battleMountAt,
   battleMountOf,
   battleMountRides,
+  battleMountUnsure,
   battleMountWork,
   buildWorld,
   deadAt,
@@ -382,6 +383,9 @@ describe('a battle mount', () => {
       cast(1500, 2, 22),
       cast(2000, 2, 21),
       cast(3000, 2, 20),
+      cast(3500, 2, 20),
+      cast(4000, 2, 20),
+      cast(4200, 2, 23),
     ]
     const stag = [char(3, 'Player2', 3), mounted(200, 3, true), cast(1000, 3, 24)]
     const w = buildWorld(battle([...chariot, ...stag]), g, comp)
@@ -389,11 +393,12 @@ describe('a battle mount', () => {
     expect(battleMountAt(w, 'Player1', 2500)?.mount).toBe('UNIQUE_MOUNT_TOWER_CHARIOT_SILVER')
     expect(battleMountOf(w, 'Player1')).toBe('UNIQUE_MOUNT_TOWER_CHARIOT_SILVER')
     expect(fightingRole(w, w.players.get('Player1') as Player)).toBe(BATTLE_MOUNT)
+    // the longest recharge first: the Tower Shield before the buff cast every 3 s
     expect(battleMountWork(w, 'Player1')).toEqual({
       mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER',
       uses: [
-        { spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', count: 2 },
         { spell: 'MOUNTSPELL_CHARIOT_DEFENSESTATION', count: 1 },
+        { spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', count: 4 },
       ],
     })
     // an ordinary mount's jump is riding
@@ -421,9 +426,17 @@ describe('a battle mount', () => {
     expect(mountSpans(w, 'Player1')).toEqual([])
   })
 
-  it('its work seen with no mount change (on it before anyone saw them get on) is a stretch on it', () => {
+  it('its work seen with no mount change (on it before anyone saw them get on) is a stretch on it, its edges unknown', () => {
     const w = buildWorld(battle([char(2, 'Player1', 0), cast(1000, 2, 20), cast(4000, 2, 21)]), g, comp)
     // no mount worn seen: the game data's first that has the spell
-    expect(battleMountRides(w, 'Player1')).toEqual([{ from: 1000, to: 4000, mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_GOLD' }])
+    expect(battleMountRides(w, 'Player1')).toEqual([{ from: 1000, to: 4000, mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_GOLD', guessed: true }])
+    // just before its first cast in view: on it or not is unknown (whyAbsent: not seen), never "não usou"
+    expect(battleMountUnsure(w, 'Player1', 500)).toBe(true)
+    expect(battleMountUnsure(w, 'Player1', 40_000)).toBe(false)
+  })
+
+  it('one cast of its work beside one of the weapon is no job (5 casts at least)', () => {
+    const w = buildWorld(battle([char(2, 'Player1', 2), mounted(200, 2, true), cast(1000, 2, 20), cast(2000, 2, 23)]), g, comp)
+    expect(battleMountOf(w, 'Player1')).toBeNull()
   })
 })

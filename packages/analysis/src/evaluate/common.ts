@@ -9,6 +9,7 @@ import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
 import {
   battleMountAt,
+  battleMountUnsure,
   type Cast,
   dropSpells,
   isOwnDropCast,
@@ -28,6 +29,7 @@ const ABSENCE_ISSUE = {
   down: 'estava derrubado (knockdown) no momento',
   mounted: 'estava montado (chegando na luta)',
   battleMount: 'estava na montaria de batalha (as skills são as dela, não as da arma)',
+  battleMountUnsure: 'não foi visto quando subiu ou desceu da montaria de batalha: não dá para saber se ainda estava nela',
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
 
@@ -94,6 +96,8 @@ export function whyAbsent(
     return covered(world, p, t, coverage)
       ? { status: 'mounted', cooldown: null, issue: mountedIssue(world, p, t) }
       : { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.uncovered }
+  // by a stretch on a battle mount whose getting on and off nobody saw: on it or not is unknown, not their fault
+  if (battleMountUnsure(world, p.name, t)) return { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.battleMountUnsure }
   const cooldown = cooldownAt(p, role, t, world, gd, coverage)
   if (cooldown.state === 'cooldown') return { status: 'cooldown', cooldown, issue: describeCooldown(cooldown, gd.spellLabel) }
   if (!covered(world, p, t, coverage)) return { status: 'uncovered', cooldown, issue: ABSENCE_ISSUE.uncovered }

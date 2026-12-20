@@ -108,7 +108,8 @@ export class FightCombiner {
   private readonly stats = { inputEvents: 0, mergedEvents: 0, corroborated: 0 }
   private readonly sides = { ours: emptySide(), theirs: emptySide() }
   private dropGroup: { guilds: Set<string>; players: number } | null = null
-  private readonly players = new Map<string, { report: PlayerReport; coverage: number; weight: number }>()
+  /** roleTime: each job's time over the fights (its alive time in each): the merged job is the one held longest. */
+  private readonly players = new Map<string, { report: PlayerReport; coverage: number; weight: number; roleTime: Map<string, number> }>()
   private readonly breakdowns = new Map<string, Merged>()
   private readonly series = new SeriesMerge()
   private readonly style = new StyleMerge()
@@ -230,6 +231,7 @@ export class FightCombiner {
         report: { ...p, swaps, metrics: structuredClone(p.metrics) },
         coverage: p.metrics.coverage * weight,
         weight,
+        roleTime: new Map(p.weaponRole ? [[p.weaponRole, weight]] : []),
       })
       return
     }
@@ -246,6 +248,7 @@ export class FightCombiner {
     }
     kept.coverage += p.metrics.coverage * weight
     kept.weight += weight
+    if (p.weaponRole) kept.roleTime.set(p.weaponRole, (kept.roleTime.get(p.weaponRole) ?? 0) + weight)
     // who they were in the latest fight: guild, side, weapon and build
     Object.assign(r, {
       guild: p.guild,
@@ -253,7 +256,8 @@ export class FightCombiner {
       friendly: p.friendly,
       weapon: p.weapon,
       weaponId: p.weaponId,
-      weaponRole: p.weaponRole,
+      // the job held longest over the fights (a battle mount in one, the weapon in three: the weapon's)
+      weaponRole: longest(kept.roleTime) ?? p.weaponRole,
       loadout: p.loadout ?? r.loadout,
       gear: p.gear ?? r.gear,
       hasApp: r.hasApp || p.hasApp,
@@ -291,6 +295,10 @@ export class FightCombiner {
       playersInFight: players.length,
       weaponOf: (name) => weaponKind(byName.get(name)?.weaponId ?? null),
       weaponLabel: (name) => byName.get(name)?.weapon?.replace(/ \d\.\d$/, '') ?? null,
+      mountLabel: (name) => {
+        const mount = byName.get(name)?.battleMount?.mount
+        return mount ? (this.itemNames[mount] ?? mount) : null
+      },
       spellLabel: (spell) => this.spellNames[spell] ?? spell,
     })
     const clusters = new Set(this.parts.map((p) => p.cluster))
@@ -396,6 +404,8 @@ function addMetrics(to: PlayerMetrics, x: PlayerMetrics) {
 /** A player's breakdowns being added up, with what the averages need (weights). */
 interface Merged {
   b: PlayerBreakdown
+  /** Each job's time in combat over the fights: the merged job is the one held longest (not the last fight's). */
+  roleTime: Map<string, number>
   slots: Map<string, SlotBreakdown & { rate: number }>
   seen: number
   /** The weight of `seen`: alive time in each fight (aliveS), else the time in combat. */
@@ -409,12 +419,36 @@ interface Merged {
 
 const slotKey = (s: SlotBreakdown) => `${s.key}|${s.spell ?? ''}`
 
-/** A battle mount's work over the fights read as one: each spell's casts summed, the mount of the latest fight that had one. */
+/** How long a fight's job was held: its time alive in it (older reports: in combat), each fight at least a second. */
+const heldFor = (x: PlayerBreakdown) => (x.aliveS ?? x.activeS) + 1
+
+/** The key with the most time (a job, a mount), null when none. */
+function longest(time: Map<string, number>): string | null {
+  return [...time].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
+/**
+ * A battle mount's work over the fights read as one: each mount's spells summed apart (a silver chariot in one fight
+ * and a Juggernaut in another are two), the one cast most as `mount`, the others' uses naming theirs.
+ */
 function mergeBattleMount(a: PlayerReport['battleMount'], b: PlayerReport['battleMount']): Pick<PlayerReport, 'battleMount'> {
   if (!a || !b) return a || b ? { battleMount: (b ?? a) as NonNullable<PlayerReport['battleMount']> } : {}
-  const n = new Map(a.uses.map((u) => [u.spell, u.count]))
-  for (const u of b.uses) n.set(u.spell, (n.get(u.spell) ?? 0) + u.count)
-  return { battleMount: { mount: b.mount, uses: [...n].map(([spell, count]) => ({ spell, count })).sort((x, y) => y.count - x.count) } }
+  const n = new Map<string, { mount: string; spell: string; count: number }>()
+  const perMount = new Map<string, number>()
+  for (const x of [a, b])
+    for (const u of x.uses) {
+      const mount = u.mount ?? x.mount
+      const kept = n.get(`${mount}|${u.spell}`) ?? { mount, spell: u.spell, count: 0 }
+      kept.count += u.count
+      n.set(`${mount}|${u.spell}`, kept)
+      perMount.set(mount, (perMount.get(mount) ?? 0) + u.count)
+    }
+  const mount = longest(perMount) as string
+  // each fight's order kept (the longest recharge first: world.ts battleMountWork), the main mount's first
+  const uses = [...n.values()]
+    .sort((x, y) => Number(x.mount !== mount) - Number(y.mount !== mount))
+    .map((u) => ({ spell: u.spell, count: u.count, ...(u.mount === mount ? {} : { mount: u.mount }) }))
+  return { battleMount: { mount, uses } }
 }
 
 function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Place, firstFight: boolean): Merged {
@@ -485,6 +519,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     }
     return {
       b,
+      roleTime: new Map([[x.role, heldFor(x)]]),
       slots: new Map(x.slots.map((s) => [slotKey(s), slot(s)])),
       seen: x.seenShare * weight,
       weight,
@@ -498,7 +533,8 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   const m = kept
   const b = m.b
   // who they were in the latest fight
-  b.role = x.role
+  m.roleTime.set(x.role, (m.roleTime.get(x.role) ?? 0) + heldFor(x))
+  b.role = (longest(m.roleTime) ?? x.role) as PlayerBreakdown['role']
   b.guild = x.guild
   if (x.source === 'app') b.source = 'app'
   b.active.push(...place.spans(x.active))

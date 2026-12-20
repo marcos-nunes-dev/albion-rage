@@ -248,8 +248,8 @@ export const CLIENT: Record<string, string> = {
   'Média dos ': 'Average of the ',
   'Média simples entre todos os aliados da tabela, inclusive quem jogou pouco ou foi pouco visto. Serve de régua para ler cada linha.':
     'Plain average across every ally in the table, including those who played little or were barely seen. A yardstick to read each line.',
-  'A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop).':
-    'The player’s drop role, by the weapon they used. "—" = healer or support (no drop).',
+  'A função de drop do jogador, pela arma que usou. "—" = cura ou suporte (sem drop). Montaria de batalha: lutou na montaria (carruagem, juggernaut…), com as skills dela.':
+    'The player’s drop role, by the weapon they used. "—" = healer or support (no drop). Battle mount: fought on the mount (chariot, juggernaut…), with its skills.',
   'Dano em jogadores do outro lado durante a luta. Dano em mobs e reflexo de dano não contam.':
     'Damage on the other side’s players during the fight. Damage on mobs and reflected damage do not count.',
   'Cura efetiva: só a vida que faltava, em qualquer aliado (inclusive em si). O que passou da vida cheia é overheal.':
@@ -474,8 +474,8 @@ export const CLIENT: Record<string, string> = {
     'Part of the fight (alive) in which a recorder saw the player. What they did outside it does not show: damage, healing and hits may be below the real ones, and under {p} the comparisons are not judged.',
   'Usos por minuto de luta efetiva. Entre parênteses, a mediana de quem usou a mesma arma nesta luta.':
     'Uses per minute of actual fighting. In brackets, the median of who used the same weapon in this fight.',
-  'Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, montado, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.':
-    'Time with the skill ready and unused, only during actual fighting and only when there was something to do with it: for a healer, allies taking heavy damage; for a damage dealer, in contact with the enemy (hit or was hit in the last 3 s). Only stretches of 8 s or more count. Not counted: under enemy CC, mounted, out of the recorders’ view, dead, and the drop skill, which is held for the call. Tanks and supports are not judged here.',
+  'Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, montado ou na montaria de batalha, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.':
+    'Time with the skill ready and unused, only during actual fighting and only when there was something to do with it: for a healer, allies taking heavy damage; for a damage dealer, in contact with the enemy (hit or was hit in the last 3 s). Only stretches of 8 s or more count. Not counted: under enemy CC, mounted or on a battle mount, out of the recorders’ view, dead, and the drop skill, which is held for the call. Tanks and supports are not judged here.',
   'Dano em jogadores inimigos e a parte do total dele. Passe o mouse para ver acertos, alvos e o maior acerto.':
     'Damage on enemy players and its share of their total. Hover for hits, targets and the biggest hit.',
   'Cura efetiva e a parte do total dele. Passe o mouse para ver acertos, alvos e o overheal.':

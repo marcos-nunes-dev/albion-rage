@@ -30,7 +30,8 @@ export interface DeclaredMark {
   guild: string | null
 }
 /** How a player is read: by the drops (count), by the brawl numbers, or as a healer / support (both). */
-export type PlayerStyle = 'count' | 'brawl' | 'heal' | 'support'
+/** heal, support, mount (a battle mount's rider): read by their job in either reading, never by the drops nor the brawl. */
+export type PlayerStyle = 'count' | 'brawl' | 'heal' | 'support' | 'mount'
 export type Armor = 'cloth' | 'leather' | 'plate'
 
 export interface StyleReport {
@@ -722,20 +723,22 @@ export function fightStyles(
     const syncedUses = synced.filter((d) => d.users.has(p.name)).length
     const role = roleOf(p)
     const style: PlayerStyle =
-      role === 'Cura'
-        ? 'heal'
-        : role === 'Suporte' && !p.attackRole
-          ? 'support'
-          : bigDetected
-            ? bigDetected === 'mixed'
-              ? readable(p)
-                ? bigStyle(p)
-                : // too few E of theirs seen to read: their guild's reading
-                  (guildStyle.get(p.guild) ?? overall)
-              : bigDetected
-            : detected === 'mixed'
-              ? (guildStyle.get(p.guild) ?? overall)
-              : detected
+      role === BATTLE_MOUNT
+        ? 'mount'
+        : role === 'Cura'
+          ? 'heal'
+          : role === 'Suporte' && !p.attackRole
+            ? 'support'
+            : bigDetected
+              ? bigDetected === 'mixed'
+                ? readable(p)
+                  ? bigStyle(p)
+                  : // too few E of theirs seen to read: their guild's reading
+                    (guildStyle.get(p.guild) ?? overall)
+                : bigDetected
+              : detected === 'mixed'
+                ? (guildStyle.get(p.guild) ?? overall)
+                : detected
     players[p.name] = { style, inDrops: Math.round(share * 100) / 100, synced: syncedUses }
   }
 

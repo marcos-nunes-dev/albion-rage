@@ -270,5 +270,7 @@ export interface BreakdownPeers {
   weaponOf: (name: string) => string | null
   /** The weapon's name as the notes say it ("Bastão Sagrado"), without its tier. */
   weaponLabel: (name: string) => string | null
+  /** The battle mount they fought on, as the notes say it ("Carruagem de Torre de Prata"); null when none. */
+  mountLabel?: (name: string) => string | null
   spellLabel: (spell: string) => string
 }

@@ -43,7 +43,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       // on a battle mount (a Tower Chariot, a Juggernaut): which, and what it did, from the analysis (world.ts battleMountWork)
       const bm = p.battleMount;
       const mountTile = bm ? tile(String(bm.uses.reduce((n, u) => n + u.count, 0)), (data.itemNames && data.itemNames[bm.mount]) || bm.mount,
-        bm.uses.map((u) => spell(u.spell) + ' ' + u.count + '×').join(' · '), null, null,
+        mountWork(bm), null, null,
         L('Skills da montaria de batalha que ele usou na luta, com quantas vezes cada uma. Na montaria, as skills são as dela, não as da arma: nesse tempo ele não conta como montado nem é cobrado pela skill de drop.')) : null;
       // "Presença" as the analysis wrote it (breakdown presence, its tone and, in a big fight, our side's median)
       const pres = brawl && battle.style ? b.presence || null : null;
@@ -54,7 +54,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const clothTile = mine && mine.damage ? tile(Math.round(mine.cloth / mine.damage * 100) + '<span>%</span>', L('Dano em pano'), L('em ') + plural(mine.targets.size, L('alvo'), L('alvos')), null, null,
         L('Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.')) : null;
       const tiles = brawl
-        ? (ptRole(b.role) === 'Cura' || ptRole(b.role) === 'Suporte' ? null : [ptRole(b.role) === 'Dano' ? tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), L('Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.')) : stopTile, presenceTile, clothTile, killTile].filter(Boolean))
+        ? (ptRole(b.role) === 'Cura' || ptRole(b.role) === 'Suporte' || ptRole(b.role) === 'Montaria de batalha' ? null : [ptRole(b.role) === 'Dano' ? tile(short(t.damage), L('Dano'), perMin(t.damage), null, cmp(t.damage / minutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), L('Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.')) : stopTile, presenceTile, clothTile, killTile].filter(Boolean))
         : null;
       const countTiles = (ptRole(b.role) === 'Cura'
         ? [tile(short(t.healing), L('Cura efetiva'), perMin(t.healing) + (overPct ? ' · ' + overPct + '% overheal' : ''), T.overheal || null,

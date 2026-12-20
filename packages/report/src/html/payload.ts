@@ -352,9 +352,9 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
         weapon: p.weapon,
         weaponId: p.weaponId ?? null,
         weaponRole: p.weaponRole ?? 'Dano',
-        // every job they do: attack and defenses (CC + Runa Guarda); a battle mount's rider, the mount's
+        // every job they do: attack and defenses (CC + Runa Guarda); a battle mount's rider, the mount's first
         role:
-          (p.weaponRole === BATTLE_MOUNT ? [BATTLE_MOUNT] : [p.attackRole, p.defenseRole])
+          [p.weaponRole === BATTLE_MOUNT ? BATTLE_MOUNT : null, p.attackRole, p.defenseRole]
             .filter((x): x is string => !!x)
             .flatMap((x) => x.split(' + '))
             .map((x) => L(x))

@@ -1949,7 +1949,7 @@ describe('could they act in the drop', () => {
     const w = world([tank, pierce, chariot], {
       mounts: new Map([['Player64', [{ t: DROP - 10_000, mounted: true }]]]),
       battleMountCasts: new Map([
-        ['Player64', [{ t: DROP - 2000, spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER' }]],
+        ['Player64', [{ t: DROP - 2000, spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER', recast: 3 }]],
       ]),
       positions: near(chariot),
     })
@@ -1959,5 +1959,31 @@ describe('could they act in the drop', () => {
       'estava na montaria de batalha (as skills são as dela, não as da arma)',
     )
     expect(NOT_GRADED.has('battleMount')).toBe(true)
+  })
+
+  // albion-expert, 2026-12-19: bombers diving on our Juggernaut's tornado read "adiantado"; the clap in it was no chain
+  it("our battle mount's CC opens the drop and holds them: the bombs on it are on time, the clap in it chained, the rider credited", () => {
+    const rider = player('Player65', true, 'burst', [-1, -1, 3], 'B')
+    const bomb = player('Player66', true, 'burst', [-1, -1, 3], 'B')
+    const tornado = action(rider, DROP, DROP + 300, 'GROUNDBREAKER2')
+    const w = world([tank, rider, bomb], {
+      mounts: new Map([['Player65', [{ t: DROP - 10_000, mounted: true }]]]),
+      battleMountCasts: new Map([['Player65', [{ t: DROP, spell: 'GROUNDBREAKER2', mount: 'UNIQUE_MOUNT_JUGGERNAUT_GOLD', recast: 35 }]]]),
+      positions: new Map([[rider.name, [{ t: DROP + 300, position: [1, 0] as [number, number] }]]]),
+    })
+    const actions = [action(bomb, DROP + 600, DROP + 800, 'FIRE_METEOR'), action(tank, DROP + 1800, DROP + 2000, 'GROUNDBREAKER2')]
+    const burst = { side: 'ours', start: DROP, end: DROP + 6000, actions, mountCc: [tornado] } as unknown as Burst
+    const engagement = {
+      start: DROP,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const a = evaluateEngagement(engagement, w, gd, comp)[0]?.attack as ReturnType<typeof judge>
+    expect(a.anchor).toBe(DROP + 300)
+    expect(statusOf(a, 'Player66')).toBe('ok')
+    expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toBe('encadeou o CC: caiu enquanto o de Player65 ainda segurava')
+    const credited = a.results.find((r) => r.player.name === 'Player65')
+    expect(credited?.status).toBe('battleMount')
+    expect(credited?.issues).toEqual([`usou ${gd.spellLabel('GROUNDBREAKER2')} da montaria no drop`])
   })
 })

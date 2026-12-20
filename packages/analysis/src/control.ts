@@ -33,9 +33,21 @@ export const HOLDS_POSITION_CC: ReadonlySet<string> = new Set([
  */
 export function ccOfHit(gd: GameData, spell: string, of?: ReadonlySet<string>): { kind: string; ms: number } | null {
   let out: { kind: string; ms: number } | null = null
-  for (const [kind, seconds] of gd.spellEffects(spell).cc)
-    if ((!of || of.has(kind)) && (!out || seconds * 1000 > out.ms)) out = { kind, ms: seconds * 1000 }
+  for (const [kind, seconds] of gd.spellEffects(spell).cc) {
+    const ms = seconds ? seconds * 1000 : CHANNEL_HOLD[spell]?.kind === kind ? CHANNEL_HOLD[spell].ms : 0
+    if ((!of || of.has(kind)) && (!out || ms > out.ms)) out = { kind, ms }
+  }
   return out
+}
+
+/**
+ * A channel that keeps dragging its targets, whose CC the game data lists as 0 s (its pull is pulse by pulse): held
+ * for the channel. The Juggernaut's Earth Tornado pulls every 0.3 s for 2.4 s (albion-expert, 2026-12-19: our players
+ * caught in it read "não usou · dava para chegar", and a clap landing in it was no chain).
+ */
+const CHANNEL_HOLD: Record<string, { kind: string; ms: number }> = {
+  MOUNTSPELL_JUGGERNAUT_EARTH_TORNADO: { kind: 'pull', ms: 2400 },
+  MOUNTSPELL_JUGGERNAUT_EARTH_TORNADO_EFFECT: { kind: 'pull', ms: 2400 },
 }
 
 /** The longest of these CCs (a long stun ~ 4 s, a Polymorph's critter ~ 5 s, and some slack): looked back this far. */
@@ -65,7 +77,8 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Contro
   const out: Control[] = []
   for (const c of onP) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
-    const cc = ccOfHit(gd, c.spellInfo.name, NO_CAST_CC)
+    // (being dragged by a channel stops a cast too: CHANNEL_HOLD)
+    const cc = ccOfHit(gd, c.spellInfo.name, CHANNEL_HOLD[c.spellInfo.name] ? HOLDS_POSITION_CC : NO_CAST_CC)
     if (!cc) continue
     const { kind } = cc
     // the first cleanse on them after it, by binary search

@@ -168,10 +168,11 @@ export interface PlayerReport {
   swaps?: GearSwap[]
   /**
    * What their battle mount (Tower Chariot, Juggernaut…) did in the fight: the mount's unique name (itemNames) and its
-   * spells with how many times each was cast, most used first (world.ts battleMountWork). Absent when they cast none,
+   * spells with how many times each was cast, most used first (world.ts battleMountWork); several fights read as one with
+   * another mount too: its uses name it (`mount`). Absent when they cast none,
    * and in older reports.
    */
-  battleMount?: { mount: string; uses: { spell: string; count: number }[] }
+  battleMount?: { mount: string; uses: { spell: string; count: number; mount?: string }[] }
   attackRole: string | null
   defenseRole: string | null
   metrics: PlayerMetrics

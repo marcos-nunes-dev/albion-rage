@@ -110,9 +110,18 @@ export function evaluateAttack(
   // the drop's time is set by those who open and carry it: a form skill that only joined it (MajorAction.follows) is
   // judged against it, never moves it (2026-12-14: a Lightcaller's free dive in a drop made the Perma "atrasado")
   const shapers = ours.filter((x) => !x.follows)
-  const anchorCcs = shapers
-    .filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null)
-    .sort((x, y) => (x.effectT as number) - (y.effectT as number))
+  // our battle mounts' CC that held them in it (a Juggernaut's tornado): it opens the drop like the comp's CC and holds
+  // them for the next one (albion-expert, 2026-12-19: bombers diving on our tornado read "adiantado"); never judged
+  const mountHolds = (burst.mountCc ?? [])
+    .filter((x) => x.effectT != null && (!present.length || judgedNames.has(x.player.name)) && beforeCut(x))
+    .flatMap((x) => {
+      const hold = ccHoldOf(x, world, gd)
+      return hold ? [{ x, hold }] : []
+    })
+  const anchorCcs = [
+    ...shapers.filter((x) => x.player.attackRole?.id === a.anchorRole && x.effectT != null),
+    ...mountHolds.filter((m) => holdsInPlace(m.hold)).map((m) => m.x),
+  ].sort((x, y) => (x.effectT as number) - (y.effectT as number))
   const anchorTimes = anchorCcs.map((x) => x.effectT as number)
   // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit,
   // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
@@ -594,7 +603,19 @@ export function evaluateAttack(
     setUp,
     elsewhere,
     (r) => ahead?.members.has(r.player.name) ?? false,
+    // (a pseudo result: the chain's texts read only its player)
+    mountHolds.map((m) => ({ r: { player: m.x.player } as AttackResult, hold: m.hold })),
   )
+  // the rider whose mount's CC was in it took part: said, never graded (their job is the mount's: battleMount)
+  for (const r of results) {
+    if (r.status !== 'battleMount') continue
+    const used = (burst.mountCc ?? []).find((x) => x.player.name === r.player.name && x.effectT != null)
+    if (!used) continue
+    r.issues = [`usou ${gd.spellLabel(used.spell)} da montaria no drop`]
+    r.spell = used.spell
+    r.castT = used.castT
+    r.effectT = used.effectT
+  }
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, { ...burst, end: Math.max(burst.end, ...burst.actions.map(landedBy)) }, world)
   // the drop's center from the drop itself: a late CC landing on their engage does not move it
@@ -1192,6 +1213,8 @@ export function gradeTiming(
    * second one, or one whose hit came seconds after the cast) is no late one: they dropped on time.
    */
   withBulk: (r: AttackResult) => boolean = () => false,
+  /** Our battle mounts' CC in the drop (Burst.mountCc): holding them from the start, never graded. */
+  mountHolds: { r: AttackResult; hold: CcHold }[] = [],
 ): void {
   const a = comp.attack
   const anchorLabel = labelOverride ?? a.roles.find((r) => r.id === a.anchorRole)?.label ?? a.anchorRole
@@ -1210,7 +1233,7 @@ export function gradeTiming(
   }
   const landed = results.filter((r) => r.effectT != null && r.role.id !== FREEZE_ROLE.id && !thawed(r))
   // the CC that held the enemies so far: a later CC landing inside one of these chained it
-  const holding: { r: AttackResult; hold: CcHold }[] = []
+  const holding: { r: AttackResult; hold: CcHold }[] = [...mountHolds]
   // a CC of the drop's set-up on a freeze's thaw (judged by the freeze above) holds them like any CC on time: one
   // landing as it lets go chained it (2026-12-19 audit: a Plague 0,15 s after a thaw stun ended, on the same 3, read
   // "fora de sincronia 5,39 s" from an earlier CC). A pick of its own, apart from the drop, holds nothing of it.

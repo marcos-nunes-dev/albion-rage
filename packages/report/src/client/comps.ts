@@ -15,7 +15,7 @@ export const COMPS_JS = String.raw`
   const ROLES = data.weaponRoles.map(ptRole);
   const roleOf = (p) => (ptRole(p.weaponRole) === BATTLE_MOUNT ? BATTLE_MOUNT : p.weaponId ? ptRole(p.weaponRole || 'Dano') : UNSEEN_WEAPON);
   // what a battle mount did: each of its spells with its count, most used first (analysis world.ts battleMountWork)
-  const mountWork = (bm) => bm.uses.map((u) => spell(u.spell) + ' ' + u.count + '×').join(' · ');
+  const mountWork = (bm) => bm.uses.map((u) => spell(u.spell) + ' ' + u.count + '×' + (u.mount ? ' (' + itemName(u.mount) + ')' : '')).join(' · ');
   // --- Comps: each guild in detail, every build seen (weapon to food, the skills picked) and the gear
   // changed in the map (before, during or after the fight)
   const BUILD_SLOTS = ['main', 'off', 'head', 'chest', 'shoes', 'cape'];

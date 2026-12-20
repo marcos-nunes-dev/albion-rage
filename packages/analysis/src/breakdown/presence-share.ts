@@ -59,7 +59,7 @@ export function addPresence(
   if (!series || !fight || !style) return
   const fixedRole = (name: string) => {
     const st = style.players[name]?.style
-    return st === 'heal' || st === 'support'
+    return st === 'heal' || st === 'support' || st === 'mount'
   }
   const shares = new Map<string, number>()
   const fs = fightSlices(fight, series.sliceSeconds)

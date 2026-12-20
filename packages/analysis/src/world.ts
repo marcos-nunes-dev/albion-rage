@@ -5,7 +5,7 @@
 import type { CastEvent, ForcedMovementEvent, HealthEvent, Vec2 } from '@ang/albion'
 import type { CooldownReset, GameData, Item, Spell } from '@ang/game-data'
 import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from './comp'
-import { ENEMY_DEFENSES } from './defense-catalog'
+import { ENEMY_ANSWERS } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
 import { between, firstAt, formOwner, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
 import { BATTLE_MOUNT, type PlayerRole, playerRole } from './weapon-roles'
@@ -161,6 +161,8 @@ export interface BattleMountCast {
   spell: string
   /** The mount's unique name (UNIQUE_MOUNT_TOWER_CHARIOT_SILVER). */
   mount: string
+  /** The spell's recharge (s): the big ones (a Tower Shield, 30 s) say more than a buff cast every 3 s. */
+  recast: number
 }
 
 /** Who downed a player when no player did it: the victim named as their own killer (a guard's arrows, a bleed). */
@@ -336,7 +338,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     p.attackRole = matchRole(comp.attack.roles, p, skills)
     p.defenseRoles = comp.defense.roles.filter((r) => matches(r, p, skills))
     p.defenseRole = p.defenseRoles[0] ?? null
-    p.answers = ENEMY_DEFENSES.filter((r) => matches(r, p, skills))
+    p.answers = ENEMY_ANSWERS.filter((r) => matches(r, p, skills))
   }
 
   // Recorders are known up front: their own character never arrives as NewCharacter.
@@ -754,7 +756,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       const spell = c.spellInfo?.name
       // a channel's second index (X#CHANNEL) is the same cast
       const mounts = spell && !spell.includes('#') ? gd.battleMountsOf(spell) : []
-      return spell && mounts.length ? [{ t: c.t, spell, mount: mounts.find((m) => worn.has(m)) ?? (mounts[0] as string) }] : []
+      return spell && mounts.length
+        ? [{ t: c.t, spell, mount: mounts.find((m) => worn.has(m)) ?? (mounts[0] as string), recast: c.spellInfo?.recast ?? 0 }]
+        : []
     })
     if (work.length) battleMountCasts.set(name, work)
   }
@@ -1097,6 +1101,8 @@ export interface BattleMountRide {
   to: number
   /** The mount's unique name (UNIQUE_MOUNT_TOWER_CHARIOT_SILVER). */
   mount: string
+  /** No mount change seen around it: its edges are its first and last cast, when they got on and off is unknown. */
+  guessed?: true
 }
 
 const battleRideCache = new WeakMap<World, Map<string, BattleMountRide[]>>()
@@ -1133,7 +1139,8 @@ export function battleMountRides(world: World, name: string): BattleMountRide[] 
   }
   let run: BattleMountCast[] = []
   const close = () => {
-    if (run.length) out.push({ from: (run[0] as BattleMountCast).t, to: (run.at(-1) as BattleMountCast).t, mount: mountOf(run) })
+    if (run.length)
+      out.push({ from: (run[0] as BattleMountCast).t, to: (run.at(-1) as BattleMountCast).t, mount: mountOf(run), guessed: true })
     run = []
   }
   for (const c of work) {
@@ -1156,32 +1163,59 @@ export function battleMountAt(world: World, name: string, t: number): BattleMoun
 }
 
 /**
+ * Near a stretch on a battle mount whose edges nobody saw (guessed: no mount change around it): on it or already off
+ * at t is unknown, so nothing they did not do there is theirs to answer for (whyAbsent: not seen).
+ */
+export function battleMountUnsure(world: World, name: string, t: number): boolean {
+  return battleMountRides(world, name).some((r) => r.guessed && t >= r.from - BATTLE_MOUNT_GAP_MS && t <= r.to + BATTLE_MOUNT_GAP_MS)
+}
+
+/**
  * The battle mount that was the player's job in this fight: its work outnumbers every other skill they cast in it
  * (a Tower Chariot's 162 casts against 2 Rapier E's). Their role is the mount's, not the weapon's (fightingRole).
  * A player who rode one for a while and fought with the weapon keeps the weapon's job.
  */
 export function battleMountOf(world: World, name: string): string | null {
+  // read in per-drop loops (styles.ts): once per world and player
+  let byName = jobCache.get(world)
+  if (!byName) {
+    byName = new Map()
+    jobCache.set(world, byName)
+  }
+  if (byName.has(name)) return byName.get(name) ?? null
   const { start, end } = world.battle
   const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
-  if (!work.length) return null
   const other = (world.spellsByPlayer.get(name) ?? []).filter((c) => {
     const spell = c.spellInfo?.name
     return c.t >= start && c.t <= end && spell != null && !NOT_A_SKILL.test(spell)
   }).length
-  return work.length >= other ? mountOf(work) : null
+  const job = work.length >= BATTLE_MOUNT_MIN_WORK && work.length >= other ? mountOf(work) : null
+  byName.set(name, job)
+  return job
 }
+
+const jobCache = new WeakMap<World, Map<string, string | null>>()
+
+/** A battle mount is the job from this many casts of its work (a lone cast beside a lone weapon skill is not). */
+const BATTLE_MOUNT_MIN_WORK = 5
 
 /**
  * What the player's battle mount did in this fight, ours or theirs: the mount (the one most of it came from) and each
- * of its spells with how many times it was cast, most used first. Null when they cast none.
+ * of its spells with how many times it was cast, the longest recharge first (a Tower Shield before a buff cast every
+ * 3 s), then the most used. Null when they cast none.
  */
 export function battleMountWork(world: World, name: string): { mount: string; uses: { spell: string; count: number }[] } | null {
   const { start, end } = world.battle
   const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
   if (!work.length) return null
-  const n = new Map<string, number>()
-  for (const c of work) n.set(c.spell, (n.get(c.spell) ?? 0) + 1)
-  return { mount: mountOf(work), uses: [...n].map(([spell, count]) => ({ spell, count })).sort((a, b) => b.count - a.count) }
+  const n = new Map<string, { spell: string; count: number; recast: number }>()
+  for (const c of work) {
+    const u = n.get(c.spell) ?? { spell: c.spell, count: 0, recast: c.recast }
+    u.count++
+    n.set(c.spell, u)
+  }
+  const uses = [...n.values()].sort((a, b) => b.recast - a.recast || b.count - a.count)
+  return { mount: mountOf(work), uses: uses.map(({ spell, count }) => ({ spell, count })) }
 }
 
 /** Casts that are no skill of the weapon or gear: mounting, passives, potions, food, stacks. */

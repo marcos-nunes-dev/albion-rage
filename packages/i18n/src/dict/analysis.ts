@@ -85,6 +85,8 @@ const OWN: Record<string, string> = {
   'estava derrubado (knockdown) no momento': 'was knocked down at the time',
   'estava montado (chegando na luta)': 'was mounted (riding into the fight)',
   'estava na montaria de batalha (as skills são as dela, não as da arma)': "was on a battle mount (its skills, not the weapon's)",
+  'não foi visto quando subiu ou desceu da montaria de batalha: não dá para saber se ainda estava nela':
+    'not seen getting on or off the battle mount: whether they were still on it is unknown',
   'estava montado (voltando depois de morrer)': 'was mounted (riding back after dying)',
   'estava montado (acabou de montar, já tinha lutado)': 'was mounted (had just got on, after fighting)',
   'grosso do drop': 'the bulk of the drop',
@@ -550,10 +552,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m) => `Stayed mounted from ${m[1]} to ${m[2]} (${m[3]} s), through ${m[4] === '1' ? '1 drop' : `${m[4]} drops`} of the group.`,
   ],
   [/^Ficou (\d+) s montado durante a luta \(montado não usa skill\)\.$/, 'Spent $1 s mounted during the fight (no skills while mounted).'],
-  [
-    /^Lutou (\d+) s na montaria de batalha: as skills dele ali foram as dela, não as da arma\.$/,
-    "Fought $1 s on a battle mount: their skills there were the mount's, not the weapon's.",
-  ],
+  [/^Lutou (\d+) s na montaria de batalha\.$/, 'Fought $1 s on a battle mount.'],
+  [/^Lutou (\d+) s na (.+)\.$/, (m, tr) => `Fought ${m[1]} s on the ${tr(m[2] as string)}.`],
   [
     /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,
     (m) =>

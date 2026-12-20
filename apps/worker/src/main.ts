@@ -2,8 +2,10 @@
 //   ANG_SUPABASE_URL=… ANG_SUPABASE_SERVICE_KEY=… pnpm worker        (loop)
 //   … pnpm --filter @ang/worker run once                               (one pass)
 
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
+import { GAME_DATA_FILES, GENERATED_DIR, hasGameData, loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { createClient } from '@supabase/supabase-js'
 import { runOnce } from './analyze'
 import { rebuildBattles } from './battle-report'
@@ -23,6 +25,13 @@ async function main() {
     process.exit(1)
   }
   const db = createClient(url, key, { auth: { persistSession: false } })
+  // the files older data dirs lack turn a part of the analysis off without a word (a battle mount's rider read
+  // "montado", the CC on players taken from the mobs'): the server never runs on such data
+  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts].filter((f) => !existsSync(join(GENERATED_DIR, f)))
+  if (hasGameData() && lacking.length) {
+    console.error(`Dados do jogo incompletos em ${GENERATED_DIR}: falta ${lacking.join(', ')}. Rode "pnpm game-data".`)
+    process.exit(1)
+  }
   const gd = loadGameData(hasGameData() ? undefined : MINI_FIXTURE_DIR)
   const comps = loadComps()
   const once = process.argv.includes('--once')

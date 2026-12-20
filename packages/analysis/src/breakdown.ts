@@ -34,7 +34,8 @@ import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
-import { battleMountRides, dropSpells, fightingRole, isDropSpell, mountSpans, type Player, type World } from './world'
+import { BATTLE_MOUNT } from './weapon-roles'
+import { battleMountRides, battleMountWork, dropSpells, fightingRole, isDropSpell, mountSpans, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,
@@ -103,6 +104,10 @@ export function playerBreakdowns(
       const weapon = world.players.get(name)?.equipment[0]
       return weapon ? gd.itemLabel(weapon).replace(/ \d\.\d$/, '') : null
     },
+    mountLabel: (name) => {
+      const mount = battleMountWork(world, name)?.mount
+      return mount ? gd.itemLabel({ index: -1, uniqueName: mount, name: mount, base: mount }) : null
+    },
     spellLabel: (spell) => gd.spellLabel(spell),
   })
   return out
@@ -130,7 +135,8 @@ export function finishBreakdowns(all: Record<string, PlayerBreakdown>, peers: Br
   markHitsUnseen(all, peers.playersInFight, peers.wholeRecorders ?? 1)
   compare(peers.weaponOf, all)
   averages(all)
-  for (const [name, b] of Object.entries(all)) b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name))
+  for (const [name, b] of Object.entries(all))
+    b.notes = notesOf(b, peers.spellLabel, peers.weaponLabel(name), peers.mountLabel?.(name) ?? null)
 }
 
 interface Context {
@@ -200,7 +206,15 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     firstSeen != null && total(unseen) - unseenAfter > 0 && unseenAfter < UNSEEN_GAP_MS ? Math.round((firstSeen - start) / 1000) : null
   const seen = seenTime(world, p, ctx.fight, ctx.coverageMs, dead)
   const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
-  const activeMs = total(active)
+  const role = fightingRole(world, p)
+  // on a battle mount: fighting with its spells, the weapon's skills out of reach (not idle)
+  const onBattleMount: Span[] = battleMountRides(world, p.name)
+    .map((r): Span => [Math.max(r.from, start), Math.min(r.to, end)])
+    .filter(([a, b]) => b > a)
+  // the weapon's job judged on the weapon's time: a part-time rider's minutes on the mount are no DPS minutes (per
+  // minute, ranks, kill share); a rider whose job is the mount is compared with no one and keeps the whole time
+  const weaponTime = (spans: Span[]) => (role === BATTLE_MOUNT ? spans : subtract(spans, onBattleMount))
+  const activeMs = total(weaponTime(active))
   const minutes = Math.max(1 / 60, activeMs / 60_000)
 
   // ---- under crowd control: nobody casts while stunned or silenced (a root or a slow stops no skill nor potion), until
@@ -376,11 +390,6 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure. The held
   // drop skill gets it too: never judged with a count, it is plain damage in a brawl (the page picks the lens)
-  const role = fightingRole(world, p)
-  // on a battle mount: fighting with its spells, the weapon's skills out of reach (not idle)
-  const onBattleMount: Span[] = battleMountRides(world, p.name)
-    .map((r): Span => [Math.max(r.from, start), Math.min(r.to, end)])
-    .filter(([a, b]) => b > a)
   // in a shapeshifter's form, the human skills cannot be used: not idle (the form's own spells are its E's)
   const inForm = formSpans(allCasts, gd, dead)
   for (const s of slots) {
@@ -563,7 +572,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const killer = asPlayer(m.by) ?? world.players.get(m.byName) ?? null
     if (!killer || killer.friendly !== p.friendly) continue
     // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
-    if (!(inside(visible, m.t) || inside(visible, m.t - 1))) continue
+    const fought = weaponTime(visible)
+    if (!(inside(fought, m.t) || inside(fought, m.t - 1))) continue
     kills.of++
     if (killer === p || (hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t + KILLING_BLOW_MS)) kills.took++
   }

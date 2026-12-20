@@ -55,3 +55,17 @@ export const ENEMY_DEFENSES: DefenseRole[] = [
   role('cleanse_nature', 'Cleansing Heal', { spells: ['CLEANSEHEAL'] }, 'skill', 500, true),
   role('cleanse_cowl', 'Purification (cowl)', { spells: ['SELF_CLEANSE'] }, 'skill', 500, true),
 ]
+
+/**
+ * Their battle mounts' defenses, shown on our drops ("Escudo Torre deles ativo"; 2026-12-19). Never a job of ours to
+ * judge (our riders fight with the mount: world.ts battleMountOf), so not in the generic comp. Named as the skills
+ * (gd.spellLabel), protection as the game's buff: the Tower Shield's 20 s, the Bastion's 5 pulses, the Mammoth's 2 × 14.5 s.
+ */
+export const ENEMY_MOUNT_DEFENSES: DefenseRole[] = [
+  role('towershield', 'Escudo Torre', { spells: ['MOUNTSPELL_CHARIOT_DEFENSESTATION'] }, 'skill', 20_000),
+  role('bastionshield', 'Baluarte', { spells: ['MOUNTSPELL_BASTION_SHIELD_CHANNEL'] }, 'skill', 5000),
+  role('protectionaura', 'Cobertura!', { spells: ['MOUNTSPELL_PROTECTIONAURA'] }, 'skill', 29_000),
+]
+
+/** Every answer we look for on the enemy side: their gear's and skills' (ENEMY_DEFENSES) and their battle mounts'. */
+export const ENEMY_ANSWERS: DefenseRole[] = [...ENEMY_DEFENSES, ...ENEMY_MOUNT_DEFENSES]

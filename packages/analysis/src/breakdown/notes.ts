@@ -21,7 +21,12 @@ const roleGroup = (role: PlayerRole) => (!comparableRole(role) ? '' : role === '
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
-export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => string, weapon: string | null): BreakdownNote[] {
+export function notesOf(
+  b: PlayerBreakdown,
+  spellLabel: (spell: string) => string,
+  weapon: string | null,
+  mount: string | null = null,
+): BreakdownNote[] {
   const notes: BreakdownNote[] = []
   // every tone written, null when not judged: the page tones only from here (a report without `rank` is older)
   const tones: NonNullable<PlayerBreakdown['tones']> = {
@@ -227,8 +232,9 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
   const awayS = Math.round(total(b.away))
   if (awayS >= AWAY_NOTE_S && awayS >= (b.activeS + awayS) * AWAY_NOTE_SHARE) tones.away = 'warn'
   // hitting someone through the fight (a brawl's damage dealer): against our median in a big fight, else fixed bars
+  // (a battle mount's rider is not there to hit: their work is the mount's)
   const pr = b.presence
-  if (pr)
+  if (pr && b.role !== BATTLE_MOUNT)
     tones.presence =
       pr.median != null ? peerTone(pr.share, pr.median) : pr.share >= PRESENCE_GOOD ? 'good' : pr.share < PRESENCE_WARN ? 'warn' : null
   if (tones.away)
@@ -255,12 +261,7 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
     )
   // on a battle mount (a Tower Chariot, a Juggernaut): fighting, with its spells (what it cast: the page's mount card)
   const battleMountS = Math.round(total(b.battleMount ?? []))
-  if (battleMountS >= MOUNTED_NOTE_S)
-    add(
-      'info',
-      `Lutou ${battleMountS} s na montaria de batalha: as skills dele ali foram as dela, não as da arma.`,
-      b.battleMount?.[0]?.[0],
-    )
+  if (battleMountS >= MOUNTED_NOTE_S) add('info', `Lutou ${battleMountS} s na ${mount ?? 'montaria de batalha'}.`, b.battleMount?.[0]?.[0])
   // exposure: the backline under CC or taking damage far beyond the same role (the front is meant to take it)
   const A = b.average
   const ccS = Math.round(total(b.controlled))
