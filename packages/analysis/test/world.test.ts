@@ -1,7 +1,22 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, deadAt, dropGroup, healedBy, mergeSegments, type Player, parseComp } from '../src'
+import {
+  BATTLE_MOUNT,
+  battleMountAt,
+  battleMountOf,
+  battleMountRides,
+  battleMountWork,
+  buildWorld,
+  deadAt,
+  dropGroup,
+  fightingRole,
+  healedBy,
+  mergeSegments,
+  mountSpans,
+  type Player,
+  parseComp,
+} from '../src'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -313,5 +328,102 @@ describe('a zeroed update is no gear and no one back', () => {
     const ghost = { ...ally, ...at(800), objectId: 9, equipment: gear(0).map(() => 0) }
     const w = buildWorld(battle([foe, ally, died(2, 700), ghost, { ...foe, ...at(1000) }] as AlbionEvent[]), gdItems, comp)
     expect(deadAt(w, w.players.get('Ally') as Player, 850)).toBe(700)
+  })
+})
+
+// 2026-12-19 audit: a Tower Chariot's rider (177 casts of it, 2 of the weapon's E) read as the Rapier's burst, "estava
+// montado (chegando na luta)" in 11 drops and "ficou montado 261 s em 10 drops"
+describe('a battle mount', () => {
+  const g = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: {
+      20: ['MOUNTSPELL_CHARIOT_CONSTANTBUFF', 3, ''],
+      21: ['MOUNTSPELL_CHARIOT_DEFENSESTATION', 30, ''],
+      22: ['MOUNTSPELL_SPRINT_RHINO_T6', 30, ''],
+      23: ['RAPIERSTAB', 20, ''],
+      24: ['MOUNTSPELL_GIANTSTAG_LEAP', 10, ''],
+    },
+    items: {
+      1: ['T7_MAIN_RAPIER_MORGANA@1', 'Rapier'],
+      2: ['UNIQUE_MOUNT_TOWER_CHARIOT_SILVER', 'Chariot'],
+      3: ['T5_MOUNT_GIANTSTAG', 'Stag'],
+    },
+    weaponSpells: { MAIN_RAPIER_MORGANA: ['RAPIERSTAB'] },
+    spellEffects: {},
+    itemSpells: {},
+    battleMounts: {
+      UNIQUE_MOUNT_TOWER_CHARIOT_GOLD: ['MOUNTSPELL_CHARIOT_CONSTANTBUFF', 'MOUNTSPELL_CHARIOT_DEFENSESTATION'],
+      UNIQUE_MOUNT_TOWER_CHARIOT_SILVER: ['MOUNTSPELL_CHARIOT_CONSTANTBUFF', 'MOUNTSPELL_CHARIOT_DEFENSESTATION'],
+    },
+    meta: { version: 'test' } as never,
+  })
+  const gear = (mount: number) => [1, 0, 0, 0, 0, 0, 0, mount, 0, 0]
+  const char = (objectId: number, name: string, mount: number) =>
+    ({
+      ...at(100),
+      type: 'character',
+      objectId,
+      guid: null,
+      name,
+      guild: 'OURS',
+      alliance: '',
+      equipment: gear(mount),
+      loadout: [],
+    }) as AlbionEvent
+  const cast = (tick: number, caster: number, spell: number) =>
+    ({ ...at(tick), type: 'cast', kind: 'spell', caster, spell, seq: tick, target: null, targetObject: null }) as AlbionEvent
+  const mounted = (tick: number, objectId: number, on: boolean) => ({ ...at(tick), type: 'mounted', objectId, mounted: on }) as AlbionEvent
+
+  it('is fighting with its spells: never "montado", its job the mount, what it did counted (the sprint left out)', () => {
+    const chariot = [
+      char(2, 'Player1', 2),
+      mounted(200, 2, true),
+      cast(1000, 2, 20),
+      cast(1500, 2, 22),
+      cast(2000, 2, 21),
+      cast(3000, 2, 20),
+    ]
+    const stag = [char(3, 'Player2', 3), mounted(200, 3, true), cast(1000, 3, 24)]
+    const w = buildWorld(battle([...chariot, ...stag]), g, comp)
+    expect(mountSpans(w, 'Player1')).toEqual([])
+    expect(battleMountAt(w, 'Player1', 2500)?.mount).toBe('UNIQUE_MOUNT_TOWER_CHARIOT_SILVER')
+    expect(battleMountOf(w, 'Player1')).toBe('UNIQUE_MOUNT_TOWER_CHARIOT_SILVER')
+    expect(fightingRole(w, w.players.get('Player1') as Player)).toBe(BATTLE_MOUNT)
+    expect(battleMountWork(w, 'Player1')).toEqual({
+      mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER',
+      uses: [
+        { spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', count: 2 },
+        { spell: 'MOUNTSPELL_CHARIOT_DEFENSESTATION', count: 1 },
+      ],
+    })
+    // an ordinary mount's jump is riding
+    expect(mountSpans(w, 'Player2')).toEqual([[200, w.battle.end]])
+    expect(battleMountRides(w, 'Player2')).toEqual([])
+    expect(fightingRole(w, w.players.get('Player2') as Player)).toBe('Dano')
+  })
+
+  it('a few casts of it among the weapon’s keep the weapon’s job; the stretch on it is still no "montado"', () => {
+    const w = buildWorld(
+      battle([
+        char(2, 'Player1', 2),
+        mounted(200, 2, true),
+        cast(1000, 2, 20),
+        mounted(1500, 2, false),
+        cast(2000, 2, 23),
+        cast(2500, 2, 23),
+      ]),
+      g,
+      comp,
+    )
+    expect(battleMountOf(w, 'Player1')).toBeNull()
+    expect(fightingRole(w, w.players.get('Player1') as Player)).toBe('Dano')
+    expect(battleMountRides(w, 'Player1')).toEqual([{ from: 200, to: 1500, mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER' }])
+    expect(mountSpans(w, 'Player1')).toEqual([])
+  })
+
+  it('its work seen with no mount change (on it before anyone saw them get on) is a stretch on it', () => {
+    const w = buildWorld(battle([char(2, 'Player1', 0), cast(1000, 2, 20), cast(4000, 2, 21)]), g, comp)
+    // no mount worn seen: the game data's first that has the spell
+    expect(battleMountRides(w, 'Player1')).toEqual([{ from: 1000, to: 4000, mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_GOLD' }])
   })
 })

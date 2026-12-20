@@ -23,6 +23,7 @@ import {
   MOB_KILLER,
   mergeSegments,
   NO_PLAYER_KILLER,
+  NOT_GRADED,
   type PhaseEvaluation,
   type Player,
   parseComp,
@@ -1940,5 +1941,23 @@ describe('could they act in the drop', () => {
     expect(statusOf(a, 'Player62')).toBe('mounted')
     expect(a.results.find((r) => r.player.name === 'Player62')?.issues[0]).toBe('estava montado (montou 10s antes, já tinha lutado)')
     expect(a.results.find((r) => r.player.name === 'Player63')?.issues[0]).toBe('estava montado (chegando na luta)')
+  })
+
+  // 2026-12-19 audit: a Tower Chariot read "estava montado (chegando na luta)" in 11 drops
+  it('on a battle mount, casting its work: fighting with its spells, never "montado", not graded', () => {
+    const chariot = player('Player64', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, chariot], {
+      mounts: new Map([['Player64', [{ t: DROP - 10_000, mounted: true }]]]),
+      battleMountCasts: new Map([
+        ['Player64', [{ t: DROP - 2000, spell: 'MOUNTSPELL_CHARIOT_CONSTANTBUFF', mount: 'UNIQUE_MOUNT_TOWER_CHARIOT_SILVER' }]],
+      ]),
+      positions: near(chariot),
+    })
+    const a = judge(w, drop())
+    expect(statusOf(a, 'Player64')).toBe('battleMount')
+    expect(a.results.find((r) => r.player.name === 'Player64')?.issues[0]).toBe(
+      'estava na montaria de batalha (as skills são as dela, não as da arma)',
+    )
+    expect(NOT_GRADED.has('battleMount')).toBe(true)
   })
 })

@@ -3,6 +3,7 @@
 import {
   AWAY_NOTE_S,
   AWAY_NOTE_SHARE,
+  BATTLE_MOUNT,
   type BattleReport,
   type BattleSummary,
   coverageOf,
@@ -351,9 +352,9 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
         weapon: p.weapon,
         weaponId: p.weaponId ?? null,
         weaponRole: p.weaponRole ?? 'Dano',
-        // every job they do: attack and defenses (CC + Runa Guarda)
+        // every job they do: attack and defenses (CC + Runa Guarda); a battle mount's rider, the mount's
         role:
-          [p.attackRole, p.defenseRole]
+          (p.weaponRole === BATTLE_MOUNT ? [BATTLE_MOUNT] : [p.attackRole, p.defenseRole])
             .filter((x): x is string => !!x)
             .flatMap((x) => x.split(' + '))
             .map((x) => L(x))
@@ -363,6 +364,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
         // the whole build and the gear changed in the map (the Comps tab)
         build: p.gear ?? null,
         swaps: p.swaps ?? [],
+        // what their battle mount did (analysis world.ts battleMountWork): the Comps tab and the player's page
+        battleMount: p.battleMount ?? null,
       })),
       series: packSeries(b.series),
       // each of our players over the fight (breakdown.ts) and when the sides were fighting
@@ -404,6 +407,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     minCell: MIN_CELL,
     // a weapon nobody saw (analysis weapon-roles.ts): out of every average and duel
     unseenWeapon: UNSEEN_WEAPON,
+    // a battle mount's rider (analysis weapon-roles.ts): a job of its own, out of the weapon roles' averages
+    battleMountRole: BATTLE_MOUNT,
     realGroup: REAL_GROUP,
     undercountAllies: UNDERCOUNT_ALLIES,
     dropsGood: DROPS_GOOD,

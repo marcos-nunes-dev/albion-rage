@@ -7,7 +7,17 @@ import { type Control, freeMs, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown } from '../cooldown'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
-import { type Cast, dropSpells, isOwnDropCast, mountedThrough, mountSpans, type Player, RESPAWN_CAST, type World } from '../world'
+import {
+  battleMountAt,
+  type Cast,
+  dropSpells,
+  isOwnDropCast,
+  mountedThrough,
+  mountSpans,
+  type Player,
+  RESPAWN_CAST,
+  type World,
+} from '../world'
 
 /** A knocked-down player stays down for a while; do not blame them for not dropping. */
 const DOWN_WINDOW_MS = 15_000
@@ -15,6 +25,7 @@ const DOWN_WINDOW_MS = 15_000
 const ABSENCE_ISSUE = {
   down: 'estava derrubado (knockdown) no momento',
   mounted: 'estava montado (chegando na luta)',
+  battleMount: 'estava na montaria de batalha (as skills são as dela, não as da arma)',
   uncovered: 'nenhum gravador viu este jogador neste momento',
 } as const
 
@@ -55,7 +66,7 @@ export function whyAbsent(
   gd: GameData,
   mount: { graceMs: number; until: number } = { graceMs: 0, until: t },
 ): {
-  status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'dead' | 'mounted' | 'uncovered'
+  status: 'notUsed' | 'cooldown' | 'maybeCooldown' | 'down' | 'dead' | 'mounted' | 'battleMount' | 'uncovered'
   cooldown: CooldownInfo | null
   issue: string
 } {
@@ -67,6 +78,12 @@ export function whyAbsent(
       m.type === 'knockdown' && m.victim?.kind === 'player' && m.victim.player.name === p.name && m.t <= t && t - m.t <= DOWN_WINDOW_MS,
   )
   if (down) return { status: 'down', cooldown: null, issue: ABSENCE_ISSUE.down }
+  // fighting on a battle mount (a Tower Chariot, a Juggernaut): the mount's spells, the weapon's and the gear's out of
+  // reach (2026-12-19 audit: a chariot read "estava montado, chegando na luta" in 11 drops). Seen there, or nothing known.
+  if (battleMountAt(world, p.name, t))
+    return covered(world, p, t, coverage)
+      ? { status: 'battleMount', cooldown: null, issue: ABSENCE_ISSUE.battleMount }
+      : { status: 'uncovered', cooldown: null, issue: ABSENCE_ISSUE.uncovered }
   // still on the mount: riding in, no skill to cast yet. Only while a recorder sees them: out of view, the last
   // mount seen is stale (they may have dismounted long ago), and all we know is that nobody saw them.
   if (mountedThrough(world, p.name, t, mount.graceMs, mount.until))

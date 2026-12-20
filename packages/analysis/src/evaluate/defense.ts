@@ -14,7 +14,7 @@ import { dropReach } from '../reach'
 import { between, consumableUse, inFamily, loadoutRoot } from '../util'
 
 import { weaponRole } from '../weapon-roles'
-import { armedAt, type Cast, dropSpells, isDropSpell, mountedThrough, type Player, type World } from '../world'
+import { armedAt, battleMountAt, type Cast, dropSpells, isDropSpell, mountedThrough, type Player, type World } from '../world'
 import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
 import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
@@ -518,10 +518,12 @@ function engageStoppers(
     const base = p.equipment[0]?.base
     if (base && p.defenseRoles.some((r) => r.match.weapons.includes(base))) continue
     if (cooldownAt(p, E, burst.start, world, gd, coverage).state !== 'ready') continue
-    // out of the fight (dead, riding in) or busy with another CC on them (a Q's root, a W's silence)
+    // out of the fight (dead, riding in), on a battle mount (no E of theirs) or busy with another CC on them (a Q's
+    // root, a W's silence)
     if (
       deadAt(world, p, burst.start) != null ||
       mountedThrough(world, p.name, burst.start, MOUNT_GRACE_MS, burst.start + STOP_WINDOW_MS) ||
+      battleMountAt(world, p.name, burst.start) ||
       ccBy.has(p.name)
     )
       continue

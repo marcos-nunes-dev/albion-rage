@@ -155,7 +155,10 @@ export interface PlayerReport {
   weapon: string | null
   /** Main hand unique name with tier/enchant (T8_MAIN_HOLYSTAFF_AVALON@3), for its icon. Absent in older reports. */
   weaponId?: string | null
-  /** The role the weapon usually plays in a ZvZ (weapon-roles.ts); 'Arma não vista' when nobody saw it. Absent in older reports. */
+  /**
+   * The job they did (world.ts fightingRole): the role the weapon usually plays in a ZvZ (weapon-roles.ts), 'Montaria
+   * de batalha' when a battle mount was it, 'Arma não vista' when nobody saw the weapon. Absent in older reports.
+   */
   weaponRole?: PlayerRole
   /** Spell unique name per key (Q, W, E, R chest, D head, F shoes, 1 potion, 2 food), as seen. Absent in older reports. */
   loadout?: Record<string, string>
@@ -163,6 +166,12 @@ export interface PlayerReport {
   gear?: Partial<Record<GearSlot, string>>
   /** Gear changed while in the map (weapon, off hand, armor, cape), in time order. Absent in older reports. */
   swaps?: GearSwap[]
+  /**
+   * What their battle mount (Tower Chariot, Juggernaut…) did in the fight: the mount's unique name (itemNames) and its
+   * spells with how many times each was cast, most used first (world.ts battleMountWork). Absent when they cast none,
+   * and in older reports.
+   */
+  battleMount?: { mount: string; uses: { spell: string; count: number }[] }
   attackRole: string | null
   defenseRole: string | null
   metrics: PlayerMetrics

@@ -14,8 +14,8 @@ import { ccHolds } from './metrics'
 import { inFront } from './phases'
 import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
-import { weaponRole } from './weapon-roles'
-import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
+import { BATTLE_MOUNT, type PlayerRole, weaponRole } from './weapon-roles'
+import { battleMountOf, type Cast, dropSpells, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a group played, read or marked: on a count, or brawling. */
@@ -378,10 +378,15 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
   }
 
   // ---- our drops: which ones were synced (several burst players together, tight, or called)
-  const roleOf = (p: Player) => weaponRole(p.equipment[0]?.base)
+  // the weapon's usual job; a battle mount's rider (world.ts battleMountOf) fights with the mount's spells: no drop
+  // of theirs to count, never a damage dealer the drop needs
+  const roleOf = (p: Player): PlayerRole => (battleMountOf(world, p.name) ? BATTLE_MOUNT : weaponRole(p.equipment[0]?.base))
   const allies = [...world.players.values()].filter((p) => p.friendly)
   const dealers = allies.filter(
-    (p) => (damageOf.get(p.name) ?? 0) > 0 && (roleOf(p) === 'Dano' || roleOf(p) === 'Tanque / engage' || p.attackRole),
+    (p) =>
+      (damageOf.get(p.name) ?? 0) > 0 &&
+      roleOf(p) !== BATTLE_MOUNT &&
+      (roleOf(p) === 'Dano' || roleOf(p) === 'Tanque / engage' || p.attackRole),
   )
   const needOf = (list: Player[]) => Math.max(MIN_SYNCED, Math.min(MAX_NEEDED, Math.ceil(list.length * SYNC_SHARE)))
   /** The same share of our damage dealers that are no tank: the core of a small fight's drop (below). */

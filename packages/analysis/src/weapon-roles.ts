@@ -17,7 +17,15 @@ export const WEAPON_ROLES: WeaponRole[] = ['Tanque / engage', 'Suporte', 'Cura',
  * decision, 2026-12-10), and the player stays out of every average, ranking and role comparison.
  */
 export const UNSEEN_WEAPON = 'Arma não vista'
-export type PlayerRole = WeaponRole | typeof UNSEEN_WEAPON
+/**
+ * A player who fought on a battle mount (Tower Chariot, Juggernaut…; world.ts battleMountOf): a job of its own, with
+ * the mount's spells. Like UNSEEN_WEAPON, out of the weapon roles' averages, rankings and comparisons.
+ */
+export const BATTLE_MOUNT = 'Montaria de batalha'
+export type PlayerRole = WeaponRole | typeof UNSEEN_WEAPON | typeof BATTLE_MOUNT
+
+/** A role compared with the others of the same weapon role (averages, rankings, peers): not unseen, not a battle mount. */
+export const comparableRole = (role: PlayerRole): role is WeaponRole => role !== UNSEEN_WEAPON && role !== BATTLE_MOUNT
 
 /** Each role's players, as every surface names them (the role duel, the notes, the comps picture). */
 export const ROLE_PLURAL: Record<WeaponRole, string> = { 'Tanque / engage': 'Tanques', Suporte: 'Suportes', Cura: 'Curadores', Dano: 'DPS' }

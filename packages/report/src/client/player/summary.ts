@@ -40,6 +40,11 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (ctx.brief ? L('nominal') : (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal')), null,
         cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
         L('Segundos de controle que ele aplicou nos inimigos na batalha, pela duração nominal das skills (antes de resistência e cleanses).'));
+      // on a battle mount (a Tower Chariot, a Juggernaut): which, and what it did, from the analysis (world.ts battleMountWork)
+      const bm = p.battleMount;
+      const mountTile = bm ? tile(String(bm.uses.reduce((n, u) => n + u.count, 0)), (data.itemNames && data.itemNames[bm.mount]) || bm.mount,
+        bm.uses.map((u) => spell(u.spell) + ' ' + u.count + '×').join(' · '), null, null,
+        L('Skills da montaria de batalha que ele usou na luta, com quantas vezes cada uma. Na montaria, as skills são as dela, não as da arma: nesse tempo ele não conta como montado nem é cobrado pela skill de drop.')) : null;
       // "Presença" as the analysis wrote it (breakdown presence, its tone and, in a big fight, our side's median)
       const pres = brawl && battle.style ? b.presence || null : null;
       const mine = brawl && battle.style ? brawlOf(battle, null, new Set([p.name])).ally.get(p.name) : null;
@@ -63,8 +68,12 @@ export const PLAYER_SUMMARY_JS = String.raw`
             L('Dano em jogadores inimigos na batalha; por minuto, dividido só pelo tempo em que ele estava na luta.')), dropsTile, outTile, killTile]
           : ptRole(b.role) === 'Suporte'
             ? [supportTile, dropsTile, setupTile || ccTile, stopTile]
-            : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
-      const shownTiles = tiles || (brawl && ptRole(b.role) === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean) : countTiles);
+            : ptRole(b.role) === 'Montaria de batalha'
+              ? [mountTile, dropsTile, stopTile, ccTile]
+              : [dropsTile, outTile, stopTile, frontTile || ccTile]).filter(Boolean);
+      // the mount's card first for whoever fought on one (the job's own tiles after it)
+      const roleTiles = tiles || (brawl && ptRole(b.role) === 'Suporte' ? [supportTile, stopTile, ccTile].filter(Boolean) : countTiles);
+      const shownTiles = mountTile && !roleTiles.includes(mountTile) ? [mountTile].concat(roleTiles).slice(0, 4) : roleTiles;
       const controlled = spanSum(b.controlled);
       const fe = b.feats || null;
       const facts = [

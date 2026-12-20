@@ -3,8 +3,8 @@
 // are parts of a sentence put together around a number or a name.
 
 export const CLIENT: Record<string, string> = {
-  'A função de cada um vem da arma: o que ela costuma fazer numa ZvZ (tanque, suporte, cura, dano); sem o equipamento visto, a arma sai da E que ele usou, e sem nenhum dos dois fica "arma não vista", fora das contas. Build não vista: o jogador passou longe dos gravadores. "1 cura : N": quantos jogadores para cada curador da guilda. Trocas: equipamento trocado no mapa, antes, durante ou depois da luta.':
-    'Each player\'s role comes from the weapon: what it usually does in a ZvZ (tank, support, healer, damage); with the gear not seen, the weapon comes from the E they used, and with neither it is "weapon not seen", left out of the counts. Build not seen: the player stayed far from the recorders. "1 healer : N": how many players per healer in the guild. Swaps: gear changed in the map, before, during or after the fight.',
+  'A função de cada um vem da arma: o que ela costuma fazer numa ZvZ (tanque, suporte, cura, dano); sem o equipamento visto, a arma sai da E que ele usou, e sem nenhum dos dois fica "arma não vista", fora das contas. Quem lutou numa montaria de batalha (carruagem, juggernaut, besouro…) fica como montaria de batalha, com o que ela usou. Build não vista: o jogador passou longe dos gravadores. "1 cura : N": quantos jogadores para cada curador da guilda. Trocas: equipamento trocado no mapa, antes, durante ou depois da luta.':
+    'Each player\'s role comes from the weapon: what it usually does in a ZvZ (tank, support, healer, damage); with the gear not seen, the weapon comes from the E they used, and with neither it is "weapon not seen", left out of the counts. Whoever fought on a battle mount (chariot, juggernaut, beetle…) shows as a battle mount, with what it used. Build not seen: the player stayed far from the recorders. "1 healer : N": how many players per healer in the guild. Swaps: gear changed in the map, before, during or after the fight.',
   'Pouco visto: os números dele estão incompletos.': 'Barely seen: their numbers are incomplete.',
   // sides, score, verdicts
   Nós: 'Us',
@@ -801,6 +801,10 @@ export const CLIENT: Record<string, string> = {
   Peito: 'Chest',
   Bota: 'Shoes',
   Montado: 'Mounted',
+  'Montaria de batalha': 'Battle mount',
+  'Na montaria de batalha': 'On a battle mount',
+  'Skills da montaria de batalha que ele usou na luta, com quantas vezes cada uma. Na montaria, as skills são as dela, não as da arma: nesse tempo ele não conta como montado nem é cobrado pela skill de drop.':
+    "The battle mount's skills they used in the fight, with how many times each. On the mount the skills are the mount's, not the weapon's: that time never counts as mounted nor is the drop skill asked of them.",
   Misto: 'Mixed',
   pano: 'cloth',
   couro: 'leather',

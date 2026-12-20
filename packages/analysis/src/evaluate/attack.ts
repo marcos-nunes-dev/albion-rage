@@ -419,8 +419,8 @@ export function evaluateAttack(
       }
       // getting on the mount as it opened and riding through it: riding in too
       const absent = whyAbsent(p, role, burst.start, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: burst.end })
-      // dead or riding in: not in the fight yet (or any more), whatever the distance
-      if (absent.status === 'dead' || absent.status === 'mounted') {
+      // dead, riding in or on a battle mount: not in the fight yet (or any more), or not with the weapon, whatever the distance
+      if (absent.status === 'dead' || absent.status === 'mounted' || absent.status === 'battleMount') {
         results.push(emptyResult(p, role, absent.status, absent.issue, absent.cooldown))
         continue
       }

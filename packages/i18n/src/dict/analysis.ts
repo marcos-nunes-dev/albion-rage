@@ -15,6 +15,7 @@ const OWN: Record<string, string> = {
   // weapon roles (display: report and site keep the Portuguese value as a key)
   Dano: 'Damage',
   'Arma não vista': 'Weapon not seen',
+  'Montaria de batalha': 'Battle mount',
   // what cut a cast when only the movement was seen (cutCast)
   'um puxão': 'a pull',
   Cura: 'Healer',
@@ -83,6 +84,7 @@ const OWN: Record<string, string> = {
   'não dá para saber se estava em recarga (jogador fora de vista antes)': "can't tell if it was on cooldown (player out of view before)",
   'estava derrubado (knockdown) no momento': 'was knocked down at the time',
   'estava montado (chegando na luta)': 'was mounted (riding into the fight)',
+  'estava na montaria de batalha (as skills são as dela, não as da arma)': "was on a battle mount (its skills, not the weapon's)",
   'estava montado (voltando depois de morrer)': 'was mounted (riding back after dying)',
   'estava montado (acabou de montar, já tinha lutado)': 'was mounted (had just got on, after fighting)',
   'grosso do drop': 'the bulk of the drop',
@@ -537,6 +539,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m) => `Stayed mounted from ${m[1]} to ${m[2]} (${m[3]} s), through ${m[4] === '1' ? '1 drop' : `${m[4]} drops`} of the group.`,
   ],
   [/^Ficou (\d+) s montado durante a luta \(montado não usa skill\)\.$/, 'Spent $1 s mounted during the fight (no skills while mounted).'],
+  [
+    /^Lutou (\d+) s na montaria de batalha: as skills dele ali foram as dela, não as da arma\.$/,
+    "Fought $1 s on a battle mount: their skills there were the mount's, not the weapon's.",
+  ],
   [
     /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,
     (m) =>

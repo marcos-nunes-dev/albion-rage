@@ -8,6 +8,7 @@
 //  - spells.xml + transformations.xml -> a shapeshifter's E -> its form's spells and length (forms.json)
 //  - spells.xml  -> the Polymorph's critter CC, which spell-effects does not read (form-cc.json)
 //  - spells.xml  -> each spell's CC on players where spell-effects lists the mobs' too (player-cc.json)
+//  - items.xml   -> battle mounts and the spells that are their work (battle-mounts.json)
 //  - meta.json   -> version hash of the generated data (recorded in every segment)
 // Run again after every Albion patch: `pnpm run game-data -- --force`
 
@@ -18,6 +19,7 @@ import type { CodeMap, RawItem, RawSpell } from '../src/index'
 import { baseItemName } from '../src/index'
 import { GAME_DATA_FILES, GENERATED_DIR } from '../src/node'
 import { scanTags } from '../src/xml-scan'
+import { buildBattleMounts } from './battle-mounts'
 import { buildPlayerCc, buildSpellEffects } from './spell-effects'
 import { buildFormCc, buildForms, buildSpellTree } from './spell-tree'
 
@@ -192,6 +194,8 @@ async function main(): Promise<void> {
   const formCc = buildFormCc(spellsXml as string)
   // the CC on players, apart from the mobs' (outside the version too)
   const playerCc = buildPlayerCc(spellsXml as string)
+  // battle mounts and their work spells (outside the version too)
+  const battleMounts = buildBattleMounts(itemsXml as string)
   // The version is the data the app decodes with (not the raw dumps): a patch that changes nothing we
   // read keeps the version, and the app, the server and every recorder agree on it.
   const hash = createHash('sha1')
@@ -208,6 +212,7 @@ async function main(): Promise<void> {
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.forms), JSON.stringify(forms))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.formCc), JSON.stringify(formCc))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.playerCc), JSON.stringify(playerCc))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.battleMounts), JSON.stringify(battleMounts))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.meta), JSON.stringify(meta, null, 1))
 
   console.log(

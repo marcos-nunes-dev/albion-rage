@@ -185,6 +185,7 @@ function itemNamesOf(summaries: BattleSummary[], gd: GameData): Record<string, s
       // the weapon read from the casts when no gear was seen (shown in the Comps tab's tooltip)
       add(p.weaponId)
       for (const id of Object.values(p.gear ?? {})) add(id)
+      add(p.battleMount?.mount)
       for (const x of p.swaps ?? []) {
         add(x.from)
         add(x.to)
@@ -256,7 +257,7 @@ function summarize(
     (p.friendly && group?.has(p.name) === true)
   const players = [...world.players.values()]
     .filter((p) => (p.seen.length > 0 || p.recorder != null || inScore(p)) && stays(p))
-    .map((p) => playerReport(p, metrics.get(p.name), gd, battle))
+    .map((p) => playerReport(p, metrics.get(p.name), gd, world))
     .sort((a, b) => Number(b.friendly) - Number(a.friendly) || b.metrics.damageToPlayers - a.metrics.damageToPlayers)
 
   // which bursts were drops (the same reading as the fight's style), and only those judged; then the

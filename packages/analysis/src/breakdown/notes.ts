@@ -4,7 +4,7 @@ import { fightClock as clock } from '../clock'
 import { VIEW_METERS } from '../evaluate/types'
 import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../presence'
 import { overhealShare } from '../util'
-import { type PlayerRole, ROLE_PLURAL, UNSEEN_WEAPON } from '../weapon-roles'
+import { BATTLE_MOUNT, comparableRole, type PlayerRole, ROLE_PLURAL } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
 import { type BreakdownNote, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
 
@@ -17,8 +17,7 @@ const rate = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1
 const REFLECT_SAID = 1000
 const SLOT_WORD: Record<string, string> = { R: 'peito', D: 'cabeça', F: 'bota', '1': 'poção' }
 /** A role's players in a sentence ("a média dos curadores"): weapon-roles.ts ROLE_PLURAL. */
-const roleGroup = (role: PlayerRole) =>
-  role === UNSEEN_WEAPON ? '' : role === 'Dano' ? ROLE_PLURAL[role] : ROLE_PLURAL[role].toLowerCase()
+const roleGroup = (role: PlayerRole) => (!comparableRole(role) ? '' : role === 'Dano' ? ROLE_PLURAL[role] : ROLE_PLURAL[role].toLowerCase())
 const METRIC_WORD = { healing: 'Cura', damage: 'Dano', cc: 'CC' } as const
 
 /** Plain facts, most useful first: only what the player can act on, with the context to read it. */
@@ -136,7 +135,8 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
       'info',
       `Usou ${t.casts} skills, mas quase nenhum acerto dele chegou a quem gravou: os alvos estavam longe da gravação (o jogo só manda os acertos para quem está perto). O dano dele não entra no ranking nem nos abates.`,
     )
-  if (b.kills.of >= KILLS_MIN && b.role !== 'Cura' && !b.hitsUnseen) {
+  // a battle mount's rider: their work is the mount's (buffs, barrels), told by its card, not by kills
+  if (b.kills.of >= KILLS_MIN && b.role !== 'Cura' && b.role !== BATTLE_MOUNT && !b.hitsUnseen) {
     const share = b.kills.took / b.kills.of
     const peer = b.kills.peer
     const tone =
@@ -252,6 +252,14 @@ export function notesOf(b: PlayerBreakdown, spellLabel: (spell: string) => strin
       b.role === 'Tanque / engage' || mountedS < b.activeS * 0.15 ? 'info' : 'warn',
       `Ficou ${mountedS} s montado durante a luta (montado não usa skill).`,
       b.mounted[0]?.[0],
+    )
+  // on a battle mount (a Tower Chariot, a Juggernaut): fighting, with its spells (what it cast: the page's mount card)
+  const battleMountS = Math.round(total(b.battleMount ?? []))
+  if (battleMountS >= MOUNTED_NOTE_S)
+    add(
+      'info',
+      `Lutou ${battleMountS} s na montaria de batalha: as skills dele ali foram as dela, não as da arma.`,
+      b.battleMount?.[0]?.[0],
     )
   // exposure: the backline under CC or taking damage far beyond the same role (the front is meant to take it)
   const A = b.average

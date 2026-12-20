@@ -10,7 +10,8 @@ import type { Reach } from '../reach'
 import type { Player } from '../world'
 
 /**
- * dead: died and not back yet. mounted: still riding in. support: a support weapon that was cleansing or
+ * dead: died and not back yet. mounted: still riding in. battleMount: fighting on a battle mount (its spells, not the
+ * weapon's). support: a support weapon that was cleansing or
  * shielding allies in the drop instead. unseenHit: used, aimed where no recorder could see the hits.
  * unplaced: did not use it, ready, but nobody saw where they were (in reach or not): not graded. otherPack: a CC of
  * the drop's role that landed seconds late on enemies the drop never hit (another pack): shown apart, not graded.
@@ -28,6 +29,7 @@ export type AttackStatus =
   | 'down'
   | 'dead'
   | 'mounted'
+  | 'battleMount'
   | 'support'
   | 'unseenHit'
   | 'uncovered'
@@ -53,6 +55,7 @@ export type DefenseStatus =
   | 'down'
   | 'dead'
   | 'mounted'
+  | 'battleMount'
   | 'uncovered'
   | 'unplaced'
   | 'far'
@@ -67,6 +70,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'down',
   'dead',
   'mounted',
+  'battleMount',
   'support',
   'unseenHit',
   'unplaced',

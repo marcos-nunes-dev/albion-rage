@@ -902,10 +902,12 @@ h2{font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none}
 .gc-role-btn[aria-pressed="true"] .gc-clear{display:inline-block}
 /* the four roles, one color each, everywhere in the tab */
 .bd-role{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
-.bd-tank{background:#d9a441}.bd-support{background:#8f7ae6}.bd-heal{background:var(--good)}.bd-dps{background:#e0566a}.bd-unseen{background:var(--text-3)}
+.bd-tank{background:#d9a441}.bd-support{background:#8f7ae6}.bd-heal{background:var(--good)}.bd-dps{background:#e0566a}.bd-mount{background:#4fa3c7}.bd-unseen{background:var(--text-3)}
 .build-table td{vertical-align:middle}
 .build-table .bd-who{display:flex;align-items:center;gap:8px;min-width:170px}
 .build-table .bd-who .sub{display:block;font-size:11.5px;color:var(--text-3);white-space:nowrap}
+.build-table .bd-who .bd-mount-work{display:flex;align-items:center;gap:4px;white-space:normal;max-width:280px}
+.bd-mount-work img{border-radius:4px;flex:none}
 .bd-gear,.bd-skills{display:inline-flex;align-items:center;gap:4px}
 .bd-item{display:inline-flex;border-radius:6px;background:var(--surface-2)}
 .bd-item img,.bd-skill img{border-radius:6px}

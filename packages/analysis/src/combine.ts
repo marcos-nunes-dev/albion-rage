@@ -260,6 +260,7 @@ export class FightCombiner {
       attackRole: p.attackRole ?? r.attackRole,
       defenseRole: p.defenseRole ?? r.defenseRole,
       swaps: [...(r.swaps ?? []), ...swaps],
+      ...mergeBattleMount(r.battleMount, p.battleMount),
     })
   }
 
@@ -408,6 +409,14 @@ interface Merged {
 
 const slotKey = (s: SlotBreakdown) => `${s.key}|${s.spell ?? ''}`
 
+/** A battle mount's work over the fights read as one: each spell's casts summed, the mount of the latest fight that had one. */
+function mergeBattleMount(a: PlayerReport['battleMount'], b: PlayerReport['battleMount']): Pick<PlayerReport, 'battleMount'> {
+  if (!a || !b) return a || b ? { battleMount: (b ?? a) as NonNullable<PlayerReport['battleMount']> } : {}
+  const n = new Map(a.uses.map((u) => [u.spell, u.count]))
+  for (const u of b.uses) n.set(u.spell, (n.get(u.spell) ?? 0) + u.count)
+  return { battleMount: { mount: b.mount, uses: [...n].map(([spell, count]) => ({ spell, count })).sort((x, y) => y.count - x.count) } }
+}
+
 function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Place, firstFight: boolean): Merged {
   const series = x.series.flatMap((r) => {
     const i = place.slice(r[0] as number, x.sliceSeconds)
@@ -446,6 +455,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
       away: place.spans(x.away),
       mounted: place.spans(x.mounted),
       ...(x.rides?.length ? { rides: rides(x.rides) } : {}),
+      ...(x.battleMount?.length ? { battleMount: place.spans(x.battleMount) } : {}),
       mountChanges: moments(x.mountChanges),
       loot: moments(x.loot),
       controlled: place.spans(x.controlled),
@@ -497,6 +507,7 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
   b.away.push(...place.spans(x.away))
   b.mounted.push(...place.spans(x.mounted))
   if (x.rides?.length) b.rides = [...(b.rides ?? []), ...rides(x.rides)]
+  if (x.battleMount?.length) b.battleMount = [...(b.battleMount ?? []), ...place.spans(x.battleMount)]
   b.controlled.push(...place.spans(x.controlled))
   // their silences and Demon reflect, summed over the fights as the tables do; how many enemies apart is no sum
   // (0: not said)

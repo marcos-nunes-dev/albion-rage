@@ -20,6 +20,7 @@ export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone:
   down: { label: 'Derrubado', tone: 'neutral', severity: 1 },
   dead: { label: 'Morto', tone: 'neutral', severity: 1 },
   mounted: { label: 'Montado', tone: 'neutral', severity: 1 },
+  battleMount: { label: 'Montaria de batalha', tone: 'neutral', severity: 1 },
   support: { label: 'Fez suporte', tone: 'neutral', severity: 1 },
   unseenHit: { label: 'Acerto não visto', tone: 'neutral', severity: 1 },
   uncovered: { label: 'Fora da visão', tone: 'neutral', severity: 1 },

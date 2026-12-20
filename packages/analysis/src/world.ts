@@ -8,6 +8,7 @@ import { type AttackRole, type Comp, type DefenseRole, type Role, SLOTS } from '
 import { ENEMY_DEFENSES } from './defense-catalog'
 import type { Battle, MergedEvent } from './merge'
 import { between, firstAt, formOwner, inFamily, lowerBound, namedAfter, useSpellTree } from './util'
+import { BATTLE_MOUNT, type PlayerRole, playerRole } from './weapon-roles'
 
 export const EFFECT_ORIGIN: Record<number, string> = {
   0: 'melee',
@@ -146,6 +147,16 @@ export interface World {
   loots?: Loot[]
   /** When each player's character came into some recorder's view (NewCharacter), by name, in time order. */
   appearances?: Map<string, number[]>
+  /** The work of a battle mount (Tower Chariot, Juggernaut…) each player cast, by name, in time order (battleMountRides). */
+  battleMountCasts?: Map<string, BattleMountCast[]>
+}
+
+/** A battle mount's spell cast in the fight, with the mount it is the work of (the one worn, else the game data's first). */
+export interface BattleMountCast {
+  t: number
+  spell: string
+  /** The mount's unique name (UNIQUE_MOUNT_TOWER_CHARIOT_SILVER). */
+  mount: string
 }
 
 /** Who downed a player when no player did it: the victim named as their own killer (a guard's arrows, a bleed). */
@@ -207,6 +218,7 @@ export function sliceWorld(world: World, from: number, to: number): World {
     positions: new Map([...world.positions].map(([k, list]) => [k, list.filter((x) => inside(x.t))])),
     mounts,
     spellsByPlayer: upTo(world.spellsByPlayer),
+    battleMountCasts: world.battleMountCasts && upTo(world.battleMountCasts),
     cooldownUpdates: upTo(world.cooldownUpdates),
     boosts: upTo(world.boosts),
     gains: world.gains?.filter((g) => inside(g.t)),
@@ -682,6 +694,25 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const nameLength = (c: Cast) => c.spellInfo?.name.length ?? 0
   for (const list of spellsByPlayer.values()) list.sort((a, b) => a.t - b.t || nameLength(a) - nameLength(b))
 
+  // the work of a battle mount (2026-12-19 audit: a Tower Chariot's 177 casts read as a rider "chegando na luta"): its
+  // mount is the one they wore (the silver, gold and crystal ones share their spells), else the game data's first
+  const battleMountCasts = new Map<string, BattleMountCast[]>()
+  for (const [name, list] of spellsByPlayer) {
+    const worn = new Set(
+      (players.get(name)?.gearLog ?? []).flatMap((g) => {
+        const i = g.equipment[MOUNT_SLOT]
+        return i && i > 0 ? [gd.item(i)?.uniqueName ?? ''] : []
+      }),
+    )
+    const work = list.flatMap((c): BattleMountCast[] => {
+      const spell = c.spellInfo?.name
+      // a channel's second index (X#CHANNEL) is the same cast
+      const mounts = spell && !spell.includes('#') ? gd.battleMountsOf(spell) : []
+      return spell && mounts.length ? [{ t: c.t, spell, mount: mounts.find((m) => worn.has(m)) ?? (mounts[0] as string) }] : []
+    })
+    if (work.length) battleMountCasts.set(name, work)
+  }
+
   const cooldownUpdates = new Map<string, { t: number; slot: number; end: number }[]>()
   for (const [r, list] of battle.own) {
     const name = battle.recorders[r]?.name
@@ -726,8 +757,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     gains,
     loots,
     appearances,
+    battleMountCasts,
   }
 }
+
+/** The mount's place in the game's equipment list (report GEAR_SLOTS). */
+const MOUNT_SLOT = 7
 
 /** A recording with no event at all for this long had stopped (a busy fight sends several per second). */
 const RECORDING_GAP_MS = 30_000
@@ -975,18 +1010,17 @@ export function backAfterDeath(world: World, p: Player, deathT: number): number 
   return again == null ? cast : cast == null ? again : Math.min(again, cast)
 }
 
-const mountCache = new WeakMap<World, Map<string, [number, number][]>>()
+const rideCache = new WeakMap<World, Map<string, [number, number][]>>()
 
 /**
- * When the player was on a mount, one source for the verdicts ("montado"), the player's page and the metrics: from each
- * mount change that put them on it until the next one took them off, or a skill of theirs cast since (a dismount the
- * recorders missed), else `world.battle.end`.
+ * Every stretch on a mount, battle mount or not: from each mount change that put them on it until the next one took
+ * them off, or a skill of theirs cast since (a dismount the recorders missed), else `world.battle.end`.
  */
-export function mountSpans(world: World, name: string): [number, number][] {
-  let byName = mountCache.get(world)
+function rideSpans(world: World, name: string): [number, number][] {
+  let byName = rideCache.get(world)
   if (!byName) {
     byName = new Map()
-    mountCache.set(world, byName)
+    rideCache.set(world, byName)
   }
   const known = byName.get(name)
   if (known) return known
@@ -1009,6 +1043,120 @@ export function mountSpans(world: World, name: string): [number, number][] {
   }
   byName.set(name, out)
   return out
+}
+
+/** A stretch fought on a battle mount: its spells are the rider's skills (battleMountRides). */
+export interface BattleMountRide {
+  from: number
+  to: number
+  /** The mount's unique name (UNIQUE_MOUNT_TOWER_CHARIOT_SILVER). */
+  mount: string
+}
+
+const battleRideCache = new WeakMap<World, Map<string, BattleMountRide[]>>()
+
+/** The mount most of these casts are the work of. */
+function mountOf(casts: BattleMountCast[]): string {
+  const n = new Map<string, number>()
+  for (const c of casts) n.set(c.mount, (n.get(c.mount) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] as string
+}
+
+/**
+ * When the player fought on a battle mount (Tower Chariot, Juggernaut, Colossus Beetle…): each stretch on a mount in
+ * which they cast its work. Such a rider is fighting, with the mount's spells and not the weapon's: never "montado"
+ * (mountSpans leaves these out). Work seen with no mount change around it (on the mount before any recorder saw them
+ * get on) makes its own stretch, from the first cast to the last of a run with gaps up to BATTLE_MOUNT_GAP_MS.
+ */
+export function battleMountRides(world: World, name: string): BattleMountRide[] {
+  let byName = battleRideCache.get(world)
+  if (!byName) {
+    byName = new Map()
+    battleRideCache.set(world, byName)
+  }
+  const known = byName.get(name)
+  if (known) return known
+  const work = world.battleMountCasts?.get(name) ?? []
+  const out: BattleMountRide[] = []
+  const placed = new Set<BattleMountCast>()
+  for (const [from, to] of rideSpans(world, name)) {
+    const inside = work.filter((c) => c.t >= from && c.t <= to)
+    if (!inside.length) continue
+    for (const c of inside) placed.add(c)
+    out.push({ from, to, mount: mountOf(inside) })
+  }
+  let run: BattleMountCast[] = []
+  const close = () => {
+    if (run.length) out.push({ from: (run[0] as BattleMountCast).t, to: (run.at(-1) as BattleMountCast).t, mount: mountOf(run) })
+    run = []
+  }
+  for (const c of work) {
+    if (placed.has(c)) continue
+    if (run.length && c.t - (run.at(-1) as BattleMountCast).t > BATTLE_MOUNT_GAP_MS) close()
+    run.push(c)
+  }
+  close()
+  out.sort((a, b) => a.from - b.from)
+  byName.set(name, out)
+  return out
+}
+
+/** Battle mount work this far apart with no mount change seen is two stretches (a chariot casts its buff every few s). */
+const BATTLE_MOUNT_GAP_MS = 30_000
+
+/** On a battle mount at t (battleMountRides): fighting with the mount's spells, the weapon's out of reach. */
+export function battleMountAt(world: World, name: string, t: number): BattleMountRide | null {
+  return battleMountRides(world, name).find((r) => r.from <= t && t <= r.to) ?? null
+}
+
+/**
+ * The battle mount that was the player's job in this fight: its work outnumbers every other skill they cast in it
+ * (a Tower Chariot's 162 casts against 2 Rapier E's). Their role is the mount's, not the weapon's (fightingRole).
+ * A player who rode one for a while and fought with the weapon keeps the weapon's job.
+ */
+export function battleMountOf(world: World, name: string): string | null {
+  const { start, end } = world.battle
+  const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
+  if (!work.length) return null
+  const other = (world.spellsByPlayer.get(name) ?? []).filter((c) => {
+    const spell = c.spellInfo?.name
+    return c.t >= start && c.t <= end && spell != null && !NOT_A_SKILL.test(spell)
+  }).length
+  return work.length >= other ? mountOf(work) : null
+}
+
+/**
+ * What the player's battle mount did in this fight, ours or theirs: the mount (the one most of it came from) and each
+ * of its spells with how many times it was cast, most used first. Null when they cast none.
+ */
+export function battleMountWork(world: World, name: string): { mount: string; uses: { spell: string; count: number }[] } | null {
+  const { start, end } = world.battle
+  const work = (world.battleMountCasts?.get(name) ?? []).filter((c) => c.t >= start && c.t <= end)
+  if (!work.length) return null
+  const n = new Map<string, number>()
+  for (const c of work) n.set(c.spell, (n.get(c.spell) ?? 0) + 1)
+  return { mount: mountOf(work), uses: [...n].map(([spell, count]) => ({ spell, count })).sort((a, b) => b.count - a.count) }
+}
+
+/** Casts that are no skill of the weapon or gear: mounting, passives, potions, food, stacks. */
+const NOT_A_SKILL = /MOUNT|^PASSIVE_|^POTION_|^FOOD_|_STACKS?$/
+
+/**
+ * The job a player did in this fight, one source for the page, the comps, the averages and the style: the battle
+ * mount's when it was their job (battleMountOf), else their weapon's (weapon-roles.ts).
+ */
+export function fightingRole(world: World, p: Player): PlayerRole {
+  return battleMountOf(world, p.name) ? BATTLE_MOUNT : playerRole(p.equipment[0]?.base)
+}
+
+/**
+ * When the player was on a mount, one source for the verdicts ("montado"), the player's page and the metrics: riding,
+ * no skill to cast (rideSpans). A stretch fought on a battle mount is not riding (battleMountRides): left out.
+ */
+export function mountSpans(world: World, name: string): [number, number][] {
+  const battle = battleMountRides(world, name)
+  if (!battle.length) return rideSpans(world, name)
+  return rideSpans(world, name).filter(([from, to]) => !battle.some((r) => r.from === from && r.to === to))
 }
 
 /** On a mount at t (mountSpans): riding, no skill to cast. */

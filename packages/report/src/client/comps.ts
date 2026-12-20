@@ -8,16 +8,20 @@ export const COMPS_JS = String.raw`
   // weapon roles are compared in Portuguese (the data may come translated) and shown through L
   // a weapon nobody saw has no role (analysis weapon-roles.ts UNSEEN_WEAPON): out of every average and duel
   const UNSEEN_WEAPON = data.unseenWeapon;
-  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano', [L('Arma não vista')]: UNSEEN_WEAPON };
+  // a battle mount's rider (analysis weapon-roles.ts BATTLE_MOUNT): its own group, out of the weapon roles' duel too
+  const BATTLE_MOUNT = data.battleMountRole || 'Montaria de batalha';
+  const ROLE_PT = { [L('Tanque / engage')]: 'Tanque / engage', [L('Suporte')]: 'Suporte', [L('Cura')]: 'Cura', [L('Dano')]: 'Dano', [L('Arma não vista')]: UNSEEN_WEAPON, [L('Montaria de batalha')]: BATTLE_MOUNT };
   const ptRole = (v) => ROLE_PT[v] || v;
   const ROLES = data.weaponRoles.map(ptRole);
-  const roleOf = (p) => (p.weaponId ? ptRole(p.weaponRole || 'Dano') : UNSEEN_WEAPON);
+  const roleOf = (p) => (ptRole(p.weaponRole) === BATTLE_MOUNT ? BATTLE_MOUNT : p.weaponId ? ptRole(p.weaponRole || 'Dano') : UNSEEN_WEAPON);
+  // what a battle mount did: each of its spells with its count, most used first (analysis world.ts battleMountWork)
+  const mountWork = (bm) => bm.uses.map((u) => spell(u.spell) + ' ' + u.count + '×').join(' · ');
   // --- Comps: each guild in detail, every build seen (weapon to food, the skills picked) and the gear
   // changed in the map (before, during or after the fight)
   const BUILD_SLOTS = ['main', 'off', 'head', 'chest', 'shoes', 'cape'];
   const SLOT_LABEL = { main: L('Arma'), off: L('Mão secundária'), head: L('Capacete'), chest: L('Peitoral'), shoes: L('Botas'), cape: L('Capa'), bag: L('Bolsa'), mount: L('Montaria'), potion: L('Poção'), food: L('Comida') };
   const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F'];
-  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps', [UNSEEN_WEAPON]: 'unseen' };
+  const ROLE_CLASS = { 'Tanque / engage': 'tank', 'Suporte': 'support', 'Cura': 'heal', 'Dano': 'dps', [BATTLE_MOUNT]: 'mount', [UNSEEN_WEAPON]: 'unseen' };
   const itemName = (id) => (id && data.itemNames && data.itemNames[id]) || id || '';
   const itemIcon = (id, size, slot) => id
     ? '<span class="bd-item" data-tip="' + h((slot ? SLOT_LABEL[slot] + ': ' : '') + itemName(id)) + '">' + img('item', id, size) + '</span>'
@@ -41,8 +45,11 @@ export const COMPS_JS = String.raw`
     const loadout = ((battle.gear || {})[p.name] || {}).loadout || {};
     const role = roleOf(p);
     const attrs = (p.key ? ' data-player="' + h(p.key) + '"' : '') + ' data-comp-role="' + h(roleOf(p)) + '" data-comp-name="' + h(norm(p.name)) + '" data-comp-guild="' + h((p.friendly ? 'o|' : 't|') + (p.guild || '')) + '"';
+    // on a battle mount: which, and what it did (its spells with their counts), under the weapon
+    const bm = p.battleMount;
     const who = '<td class="bd-who"><span class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '" data-tip="' + h(L(role)) + '"></span><span><b>' + h(p.name) + '</b>'
-      + (p.weapon ? '<span class="sub">' + h(p.weapon) + '</span>' : '') + '</span></td>';
+      + (p.weapon ? '<span class="sub">' + h(p.weapon) + '</span>' : '')
+      + (bm ? '<span class="sub bd-mount-work" data-tip="' + h(mountWork(bm)) + '">' + img('item', bm.mount, 16) + ' ' + h(itemName(bm.mount)) + ' · ' + h(mountWork(bm)) + '</span>' : '') + '</span></td>';
     if (!seen && !p.weaponId) return '<tr' + attrs + '>' + who + '<td colspan="4" class="dim">' + L('build não vista (passou longe dos gravadores)') + '</td></tr>';
     const gear = '<td><span class="bd-gear">' + BUILD_SLOTS.map((k) => itemIcon(k === 'main' ? (b.main || p.weaponId) : b[k], 34, k)).join('') + '</span></td>';
     const skills = '<td><span class="bd-skills">' + SKILL_KEYS.map((k) => (loadout[k]
@@ -64,14 +71,16 @@ export const COMPS_JS = String.raw`
   const roleChip = (role, n) => '<span class="gc-count"><i class="bd-role bd-' + (ROLE_CLASS[role] || 'dps') + '"></i>' + h(L(role)) + ' <b>' + n + '</b></span>';
   // one guild: its size, its roles (a bar), the weapons by role, then every member's build
   function guildCard(battle, name, members, alliance) {
-    const byRole = ROLES.concat([UNSEEN_WEAPON]).map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
+    const byRole = ROLES.concat([BATTLE_MOUNT, UNSEEN_WEAPON]).map((role) => [role, members.filter((p) => roleOf(p) === role)]).filter((r) => r[1].length);
     const healers = (byRole.find((r) => r[0] === 'Cura') || [null, []])[1].length;
     const ratio = members.length >= 5 ? '<span class="gc-ratio">' + (healers ? L('1 cura : {n}', { n: Math.round(members.length / healers) }) : L('sem cura')) + '</span>' : '';
     const weapons = byRole.map((r) => {
       const ws = new Map();
       for (const p of r[1]) {
-        const label = (p.weapon || L('arma não vista')).replace(/ \d\.\d$/, '');
-        const w = ws.get(label) || { n: 0, id: p.weaponId, who: [] };
+        // a battle mount's rider: the mount is what they brought to the fight
+        const mount = r[0] === BATTLE_MOUNT && p.battleMount ? p.battleMount.mount : null;
+        const label = mount ? itemName(mount) : (p.weapon || L('arma não vista')).replace(/ \d\.\d$/, '');
+        const w = ws.get(label) || { n: 0, id: mount || p.weaponId, who: [] };
         w.n++; w.who.push(p.name); ws.set(label, w);
       }
       // one block per role, side by side: its weapons as icons (the name on hover); a click shows only them below
@@ -111,7 +120,7 @@ export const COMPS_JS = String.raw`
     const bar = '<div class="comp-filter">'
       + '<label class="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3Zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z"/></svg><input type="search" data-comp-q value="' + h(compFilter.q) + '" placeholder="' + L('Filtrar jogador') + '" aria-label="' + L('Filtrar jogador') + '" autocomplete="off" spellcheck="false"></label>'
       + '<select data-comp-g aria-label="' + L('Filtrar guilda') + '"><option value="">' + L('Todas as guildas') + '</option>' + options(L('Nosso lado'), guildsOf(ours, 'o')) + options(L('Outro lado'), guildsOf(theirs, 't')) + '</select>'
-      + '<span class="comp-filter-count dim" aria-live="polite"></span>' + tip(L('A função de cada um vem da arma: o que ela costuma fazer numa ZvZ (tanque, suporte, cura, dano); sem o equipamento visto, a arma sai da E que ele usou, e sem nenhum dos dois fica "arma não vista", fora das contas. Build não vista: o jogador passou longe dos gravadores. "1 cura : N": quantos jogadores para cada curador da guilda. Trocas: equipamento trocado no mapa, antes, durante ou depois da luta.')) + '</div>';
+      + '<span class="comp-filter-count dim" aria-live="polite"></span>' + tip(L('A função de cada um vem da arma: o que ela costuma fazer numa ZvZ (tanque, suporte, cura, dano); sem o equipamento visto, a arma sai da E que ele usou, e sem nenhum dos dois fica "arma não vista", fora das contas. Quem lutou numa montaria de batalha (carruagem, juggernaut, besouro…) fica como montaria de batalha, com o que ela usou. Build não vista: o jogador passou longe dos gravadores. "1 cura : N": quantos jogadores para cada curador da guilda. Trocas: equipamento trocado no mapa, antes, durante ou depois da luta.')) + '</div>';
     // a fight analyzed before the builds were kept: only each player's weapon is known
     const old = !players.some((p) => p.build);
     const note = old ? '<p class="comp-old">' + L('Luta analisada antes das builds completas: aqui só aparece a arma de cada jogador.') + '</p>' : '';

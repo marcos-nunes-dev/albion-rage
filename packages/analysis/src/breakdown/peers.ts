@@ -4,7 +4,7 @@
 import { median } from '@ang/albion'
 import { SEEN_PARTIAL } from '../presence'
 import { overhealShare } from '../util'
-import { UNSEEN_WEAPON } from '../weapon-roles'
+import { comparableRole } from '../weapon-roles'
 import type { BreakdownAverage, PlayerBreakdown, SlotBreakdown } from './types'
 
 /** Among the first this many of ours to die, in the first part of the fight: an early death. */
@@ -65,7 +65,7 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
   // the averages' players: enough fighting time, a weapon seen, seen in most of the fight, and their hits in
   // view (a player whose damage never reached the recordings would pull the guild's down)
   const list = Object.values(all).filter(
-    (b) => b.activeS >= MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON && b.seenShare >= SEEN_PARTIAL && !b.hitsUnseen,
+    (b) => b.activeS >= MIN_ACTIVE_S && comparableRole(b.role) && b.seenShare >= SEEN_PARTIAL && !b.hitsUnseen,
   )
   const mean = (values: (number | null | undefined)[]) => {
     const v = values.filter((x): x is number => x != null && Number.isFinite(x))
@@ -73,8 +73,8 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
   }
   const perMin = (x: PlayerBreakdown, v: number) => v / Math.max(1, x.activeS / 60)
   for (const b of Object.values(all)) {
-    // whose weapon nobody saw, or who fought under a minute, is compared with no one
-    if (b.role === UNSEEN_WEAPON || b.activeS < MIN_ACTIVE_S) continue
+    // whose weapon nobody saw, a battle mount's rider, or who fought under a minute, is compared with no one
+    if (!comparableRole(b.role) || b.activeS < MIN_ACTIVE_S) continue
     const guild = list.filter((x) => x.guild === b.guild && b.guild)
     const scope: BreakdownAverage['scope'] = guild.length >= GUILD_MIN_PLAYERS ? 'guild' : 'allies'
     const group = scope === 'guild' ? guild : list
@@ -143,7 +143,7 @@ function judged(b: PlayerBreakdown, s: SlotBreakdown): boolean {
 
 /** Like for like: skill use rate against the same weapon, output per minute within the same role. */
 export function compare(weapon: (name: string) => string | null, all: Record<string, PlayerBreakdown>): void {
-  const enough = Object.entries(all).filter(([, b]) => b.activeS >= MIN_ACTIVE_S && b.role !== UNSEEN_WEAPON)
+  const enough = Object.entries(all).filter(([, b]) => b.activeS >= MIN_ACTIVE_S && comparableRole(b.role))
   for (const [name, b] of enough) {
     const same = enough.filter(([n]) => n !== name && weapon(n) && weapon(n) === weapon(name)).map(([, x]) => x)
     for (const s of b.slots) {

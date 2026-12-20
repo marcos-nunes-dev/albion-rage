@@ -3,8 +3,7 @@
 import type { GameData } from '@ang/game-data'
 import { SLOTS } from '../comp'
 import type { PlayerMetrics } from '../metrics'
-import { playerRole } from '../weapon-roles'
-import type { Player, World } from '../world'
+import { battleMountWork, fightingRole, type Player, type World } from '../world'
 
 import { GEAR_SLOTS, type GearSlot, type GearSwap, type PlayerReport } from './types'
 
@@ -41,7 +40,9 @@ const SLOT_KEYS: [keyof typeof SLOTS, string][] = [
   ['food', '2'],
 ]
 
-export function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameData, battle: World['battle']): PlayerReport {
+export function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: GameData, world: World): PlayerReport {
+  const battle = world.battle
+  const battleMount = battleMountWork(world, p.name)
   const gear: Partial<Record<GearSlot, string>> = {}
   GEAR_SLOTS.forEach((slot, i) => {
     const item = p.equipment[i]
@@ -60,10 +61,11 @@ export function playerReport(p: Player, metrics: PlayerMetrics | undefined, gd: 
     hasApp: p.recorder != null,
     weapon: p.equipment[0] ? gd.itemLabel(p.equipment[0]) : null,
     weaponId: p.equipment[0]?.uniqueName || null,
-    weaponRole: playerRole(p.equipment[0]?.base),
+    weaponRole: fightingRole(world, p),
     loadout,
     gear,
     swaps: swapsOf(p, gd, battle),
+    ...(battleMount ? { battleMount } : {}),
     attackRole: p.attackRole?.label ?? null,
     // every defense they hold (a tank's Guard Rune besides its armor): one player can do several jobs
     defenseRole: p.defenseRoles.map((r) => r.label).join(' + ') || null,

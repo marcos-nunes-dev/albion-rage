@@ -66,6 +66,8 @@ export interface RawGameData {
   formCc?: Record<string, number>
   /** Spell -> its CC on players, where spellEffects lists the mobs' too (optional: older data); replaces spellEffects' cc. */
   playerCc?: Record<string, CcEffect[]>
+  /** Battle mount unique name -> the spells that are its work, its sprint left out (optional: older data, fixtures). */
+  battleMounts?: Record<string, string[]>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -165,6 +167,11 @@ export interface GameData {
   /** A transforming skill's form spells (SHAPESHIFT_AVALONIAN_EAGLE -> AVALON_EAGLE_LASER, …), empty for any other. */
   formSpells(name: string): string[]
   itemSpells(base: string | undefined): string[]
+  /**
+   * The battle mounts (Tower Chariot, Juggernaut…) this spell is the work of (several: the silver, gold and crystal
+   * ones share theirs), empty for any other spell: an ordinary mount's jump or sprint is riding, not fighting.
+   */
+  battleMountsOf(spell: string): string[]
   /** Display name of a spell (PT-BR, or English); child spells (X_EFFECT…) take their parent's; else the unique name. */
   spellLabel(name: string, lang?: 'pt' | 'en'): string
   /** Display name of an item: base name + tier.enchant ("Queda Santa 8.3", "Hallowfall 8.3"), else its English name. */
@@ -193,6 +200,7 @@ export function createGameData(raw: RawGameData): GameData {
   let formOfSpell: Map<string, string> | null = null
   let itemIndexByName: Map<string, number> | null = null
   let weaponByE: Map<string, string> | null = null
+  let mountsBySpell: Map<string, string[]> | null = null
 
   const spellCount =
     raw.meta.spellCount ?? (Array.isArray(raw.spells) ? raw.spells.length : Math.max(0, ...Object.keys(raw.spells).map(Number)) + 1)
@@ -252,6 +260,14 @@ export function createGameData(raw: RawGameData): GameData {
     formSeconds: (name) => raw.forms?.[name.split('#')[0] as string]?.time ?? null,
     formSpells: (name) => raw.forms?.[name.split('#')[0] as string]?.spells ?? [],
     itemSpells: (base) => (base ? (raw.itemSpells[base] ?? []) : []),
+    battleMountsOf: (spell) => {
+      if (!mountsBySpell) {
+        mountsBySpell = new Map()
+        for (const [mount, spells] of Object.entries(raw.battleMounts ?? {}))
+          for (const s of spells) mountsBySpell.set(s, [...(mountsBySpell.get(s) ?? []), mount])
+      }
+      return mountsBySpell.get(spell.split('#')[0] as string) ?? []
+    },
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
     minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),
     spellArea: (name) => areaOf(name),

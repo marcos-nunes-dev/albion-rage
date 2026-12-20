@@ -116,6 +116,7 @@ export const PLAYER_TIMELINE_JS = String.raw`
     band(1, b.unseen, L('Fora da visão dos gravadores'), PB.unseen);
     band(1, b.controlled, L('Sob CC do inimigo'), PB.cc);
     band(1, b.mounted, L('Montado'), t.text3);
+    band(1, b.battleMount, L('Na montaria de batalha'), t.accent || t.text2, 0.35);
     band(1, b.dead, L('Morto'), t.bad, 0.6);
     // the moments of note: one series per kind (its own shape and color)
     const moments = pbMoments(ctx).filter((m) => m.list.length).map((m) => ({

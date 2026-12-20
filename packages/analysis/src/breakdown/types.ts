@@ -119,6 +119,11 @@ export interface PlayerBreakdown {
    * many. Absent when none, and in older reports.
    */
   rides?: { at: Span; drops: number }[]
+  /**
+   * The stretches fought on a battle mount (Tower Chariot, Juggernaut…; seconds): fighting with its spells, never
+   * "montado". Which mount and what it cast: the player's `battleMount` in the report. Absent when none, and in older reports.
+   */
+  battleMount?: Span[]
   /** Each time the player got on or off a mount in the battle (seconds), fighting or not. Absent in older reports. */
   mountChanges?: { at: number; mounted: boolean }[]
   /**

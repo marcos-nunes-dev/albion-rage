@@ -42,6 +42,8 @@ const FILES = {
   formCc: 'form-cc.json',
   /** Spell → its CC on players where spell-effects lists the mobs' too (scripts/spell-effects.ts buildPlayerCc); older data dirs have none. */
   playerCc: 'player-cc.json',
+  /** Battle mount → the spells that are its work (scripts/battle-mounts.ts); older data dirs have none. */
+  battleMounts: 'battle-mounts.json',
   meta: 'meta.json',
 } as const
 
@@ -65,6 +67,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     ...(existsSync(join(dir, FILES.forms)) ? { forms: read(FILES.forms) } : {}),
     ...(existsSync(join(dir, FILES.formCc)) ? { formCc: read(FILES.formCc) } : {}),
     ...(existsSync(join(dir, FILES.playerCc)) ? { playerCc: read(FILES.playerCc) } : {}),
+    ...(existsSync(join(dir, FILES.battleMounts)) ? { battleMounts: read(FILES.battleMounts) } : {}),
     meta: read(FILES.meta),
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),

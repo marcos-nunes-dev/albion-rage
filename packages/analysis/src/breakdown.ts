@@ -34,8 +34,7 @@ import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
-import { playerRole } from './weapon-roles'
-import { dropSpells, isDropSpell, mountSpans, type Player, type World } from './world'
+import { battleMountRides, dropSpells, fightingRole, isDropSpell, mountSpans, type Player, type World } from './world'
 
 export {
   AWAY_NOTE_S,
@@ -377,7 +376,11 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- weapon skills sitting ready: 8 s or more, not under CC; healing skills only under pressure. The held
   // drop skill gets it too: never judged with a count, it is plain damage in a brawl (the page picks the lens)
-  const role = playerRole(p.equipment[0]?.base)
+  const role = fightingRole(world, p)
+  // on a battle mount: fighting with its spells, the weapon's skills out of reach (not idle)
+  const onBattleMount: Span[] = battleMountRides(world, p.name)
+    .map((r): Span => [Math.max(r.from, start), Math.min(r.to, end)])
+    .filter(([a, b]) => b > a)
   // in a shapeshifter's form, the human skills cannot be used: not idle (the form's own spells are its E's)
   const inForm = formSpans(allCasts, gd, dead)
   for (const s of slots) {
@@ -387,7 +390,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     if (!(role === 'Cura' && heals && s.healing > 0) && !(role === 'Dano' && !heals && s.damage > 0)) continue
     const busy = busyBySlot.get(s.key) ?? []
     // mounted, no skill can be used; in a form, no human weapon skill: not idle
-    const usable = subtract(subtract(free, mounted), ['Q', 'W', 'E'].includes(s.key) ? inForm : [])
+    const usable = subtract(subtract(subtract(free, mounted), onBattleMount), ['Q', 'W', 'E'].includes(s.key) ? inForm : [])
     const window = heals ? intersect(usable, ctx.pressure) : intersect(usable, contact)
     const idle = subtract(window, busy).filter((x) => x[1] - x[0] >= IDLE_GAP_MS)
     s.idle = idle.map(span)
@@ -581,6 +584,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     mounted: intersect(mounted, active).map(span),
     // where they rode through the group's drops (judged "montado")
     ...(rides.length ? { rides } : {}),
+    // fighting on a battle mount, while in the fight (the report's player says which and what it cast)
+    ...(onBattleMount.length ? { battleMount: intersect(onBattleMount, active).map(span) } : {}),
     // the first state is where the battle began (sliceWorld), not a change
     mountChanges: (world.mounts.get(p.name) ?? [])
       .filter((m, i, list) => m.t > start && m.t <= end && (i === 0 || list[i - 1]?.mounted !== m.mounted))
