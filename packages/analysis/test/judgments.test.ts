@@ -80,7 +80,7 @@ const gd = createGameData({
     },
     CLEANSESPEED2: { t: 'ground', a: true },
     SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
-    CURSE_CONE: { t: 'direction', cc: [['fear', 0.6]] },
+    CURSE_CONE: { t: 'direction', cc: [['root', 0.6]] },
     QUICK_STUN: { t: 'unit', cc: [['stun', 0.3]] },
     // its silence on players and on mobs, listed together (spells.xml)
     ARCANEORB2_EFFECT: {
@@ -1274,7 +1274,7 @@ describe("the drop's anchor", () => {
     const a = judge(w, actions)
     expect(a.anchor).toBe(DROP + 300)
     expect(statusOf(a, 'Player43')).toBe('anchor')
-    // the cone's fear (0,6 s) on its second enemy held until +1,2 s: the Orb 240 ms after it chained it (2026-12-18)
+    // the cone's root (0,6 s) on its second enemy held until +1,2 s: the Orb 240 ms after it chained it (2026-12-18)
     expect(statusOf(a, 'Player44')).toBe('anchor')
     expect(a.results.find((r) => r.player.name === 'Player44')?.issues[0]).toBe('encadeou o CC: caiu enquanto o de Player43 ainda segurava')
     expect(a.results.find((r) => r.player.name === 'Player45')?.issues[0]).toBe('encadeou o CC: caiu enquanto o de Player44 ainda segurava')

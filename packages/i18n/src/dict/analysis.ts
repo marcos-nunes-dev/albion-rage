@@ -296,6 +296,12 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^encadeou o CC: caiu enquanto o de (.+) ainda segurava$/, "chained the CC: landed while $1's still held"],
   [/^encadeou o CC: caiu ([\d.]+m?s) depois do fim do de (.+)$/, "chained the CC: landed $1 after $2's ended"],
   [
+    /^(.+) fora de sincronia: ([\d.]+m?s) depois do CC de (.+)$/,
+    (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after ${m[3]}'s CC`,
+  ],
+  [/^caiu no silêncio de (.+) \((.+)\)$/, (m, tr) => `landed in ${m[1]}'s silence (${tr(m[2] as string)})`],
+  [/^inimigos ainda silenciados por (.+) \((.+)\)$/, (m, tr) => `enemies still silenced by ${m[1]} (${tr(m[2] as string)})`],
+  [
     /^(.+) fora de sincronia: ([\d.]+m?s) depois do fim do CC de (.+)$/,
     (m, tr) => `${tr(m[1] as string)} out of sync: ${m[2]} after ${m[3]}'s CC ended`,
   ],

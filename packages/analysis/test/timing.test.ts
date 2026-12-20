@@ -202,6 +202,58 @@ describe('chained CC', () => {
     gradeTiming(picked, 0, c, null, (r) => holds[r.player.name] ?? null, pick)
     expect(picked[2]?.status).toBe('late')
   })
+
+  // a silence holds no one in place (they walk off): it never chains, it only covers the clap it opens
+  const silence = (at: number, ms: number, targets: string[] = []): CcHold => ({
+    ms: 0,
+    until: at,
+    displace: false,
+    targets: new Set(targets),
+    silence: { until: at + ms, label: 'Orbe Arcano' },
+  })
+
+  it("an Orb opens the clap: a stun landing in its silence is on time, not out of sync after the first", () => {
+    const c = comp('end')
+    const holds: Record<string, CcHold> = { orb: silence(0, 1680), stun: hold(1200, 2700), late: hold(2400, 2000) }
+    const rs = [result(c, 'a', 0, 'orb'), result(c, 'a', 1200, 'stun')]
+    gradeTiming(rs, 0, c, null, (r) => holds[r.player.name] ?? null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor'])
+    expect(rs[1]?.issues).toEqual(['caiu no silêncio de orb (Orbe Arcano)'])
+    // the stun now holds: the next CC chains on it, not on the silence
+    const three = [result(c, 'a', 0, 'orb'), result(c, 'a', 1200, 'stun'), result(c, 'a', 2400, 'late')]
+    gradeTiming(three, 0, c, null, (r) => holds[r.player.name] ?? null)
+    expect(three[2]?.issues[0]).toBe('encadeou o CC: caiu enquanto o de stun ainda segurava')
+    // after the silence ran out, with nothing holding them: out of sync after the first
+    const after = [result(c, 'a', 0, 'orb'), result(c, 'a', 2500, 'stun')]
+    gradeTiming(after, 0, c, null, (r) => holds[r.player.name] ?? null)
+    expect(after[1]?.status).toBe('late')
+    // 2026-12-19: Orb, a knockback in its silence, a pull 567 ms after the knockback: in sync with the knockback; a
+    // second displacement 834 ms after it is out of sync from it, never "after the first" (the Orb)
+    const knock: Record<string, CcHold> = {
+      orb: silence(3098, 1680),
+      knock: hold(4158, 600, true),
+      hole: hold(4725, 0, true),
+      split: hold(4992, 250, true),
+    }
+    const clap = [result(c, 'a', 3098, 'orb'), result(c, 'a', 4158, 'knock'), result(c, 'a', 4725, 'hole'), result(c, 'a', 4992, 'split')]
+    gradeTiming(clap, 3098, c, null, (r) => knock[r.player.name] ?? null)
+    expect(clap.map((r) => r.status)).toEqual(['anchor', 'anchor', 'anchor', 'late'])
+    expect(clap[2]?.issues).toEqual([])
+    expect(clap[3]?.issues[0]).toBe('Âncora fora de sincronia: 834ms depois do CC de knock')
+  })
+
+  it('once a stun let go, a silence still on them extends no chain: out of sync from the stun, the silence said', () => {
+    // 2026-12-19 audit: a Plague 1,48 s after a stun ended, an Orb's silence (on the thaw) still on them
+    const c = comp('end')
+    const holds: Record<string, CcHold> = { stun: hold(0, 2700), orb: silence(3000, 1680), plague: hold(4180, 1000) }
+    const rs = [result(c, 'a', 0, 'stun'), result(c, 'a', 3000, 'orb'), result(c, 'a', 4180, 'plague')]
+    gradeTiming(rs, 0, c, null, (r) => holds[r.player.name] ?? null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor', 'late'])
+    expect(rs[2]?.issues).toEqual([
+      'Âncora fora de sincronia: 1.48s depois do fim do CC de stun',
+      'inimigos ainda silenciados por orb (Orbe Arcano)',
+    ])
+  })
 })
 
 describe('kiteDrop', () => {

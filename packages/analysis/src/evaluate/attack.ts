@@ -4,6 +4,7 @@
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething, isCleanse, isPurge } from '../cleanse'
+import { HOLDS_POSITION_CC } from '../control'
 import { type AttackRole, type Comp, SLOTS } from '../comp'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
@@ -643,7 +644,7 @@ function packOpener(
   const near = ccs.find((x) => onPack(x) === true)
   if (!near || (near.effectT as number) > by) return null
   const held = hold(first)
-  if (held && stillHeld(held, near.effectT as number)) return null
+  if (holdsInPlace(held) && stillHeld(held, near.effectT as number)) return null
   return near.effectT as number
 }
 
@@ -1208,6 +1209,7 @@ export function gradeTiming(
   const anchors = [...landed.filter((r) => r.role.id === a.anchorRole), ...results.filter(onThaw)].sort(
     (x, y) => (x.effectT as number) - (y.effectT as number),
   )
+  let opened: { t: number; name: string } | null = null
   for (const r of anchors) {
     const t = r.effectT as number
     const own = hold(r)
@@ -1216,23 +1218,31 @@ export function gradeTiming(
       continue
     }
     r.status = 'anchor'
-    if (anchor != null && t - anchor > a.anchorSyncMs) {
+    // the drop's first CC that held them, when an opener's silence covered it: the others are in sync with it
+    if (anchor != null && t - Math.max(anchor, opened?.t ?? anchor) > a.anchorSyncMs) {
       // landed while an earlier CC still held them (stillHeld): chained, not out of sync. Two displacements (pull,
       // knockback) must land together: the second moves a clump the first already moved. On the enemies it held
       // (chainsOn), or at least on the drop's pack: one recorder sees only part of a CC's targets (2026-12-18: a Black
       // Hole on an enemy the stun was not seen hitting, the stun seen on 2), so only another pack breaks the chain
       const offPack = elsewhere(r)
-      const into = holding.filter((h) => !(h.hold.displace && own?.displace) && (!offPack || chainsOn(h.hold, own)))
+      const onPack = holding.filter((h) => !offPack || chainsOn(h.hold, own))
+      // only a CC that held them in place makes a chain: silenced enemies keep walking (albion-expert, 2026-12-19)
+      const into = onPack.filter((h) => holdsInPlace(h.hold) && !(h.hold.displace && own?.displace))
       const chained = into.find((h) => stillHeld(h.hold, t))
       // the last of them to let go before it landed: out of sync is counted from there, never from the first CC
       // (2026-12-18 audit: a Black Hole 14 ms after a 2,7 s stun ended read "2.95s depois do primeiro")
       const after = chained ? null : into.reduce<(typeof into)[number] | null>((x, h) => (!x || h.hold.until > x.hold.until ? h : x), null)
       const gap = after ? t - after.hold.until : null
-      const away = chained || (gap != null && gap <= CHAIN_GAP_MS) ? null : offPack
+      // an opener's silence (an Orb opening the clap) before the drop's first CC that held them: the CC landing in it
+      // is the drop's on time, never "out of sync after the first"; once a CC held them, a silence extends nothing
+      const silenced = (h: (typeof onPack)[number]) => h.hold.silence != null && t <= h.hold.silence.until + CHAIN_SLACK_MS
+      const cover = holding.some((h) => holdsInPlace(h.hold)) ? undefined : onPack.find(silenced)
+      const away = chained || cover || (gap != null && gap <= CHAIN_GAP_MS) ? null : offPack
       if (chained) r.issues.push(`encadeou o CC: caiu enquanto o de ${chained.r.player.name} ainda segurava`)
       else if (after && gap != null && gap <= CHAIN_GAP_MS)
         // free for under a second: no one got away yet, chained with a gap
         r.issues.push(`encadeou o CC: caiu ${fmtMs(gap)} depois do fim do de ${after.r.player.name}`)
+      else if (cover) r.issues.push(`caiu no silêncio de ${cover.r.player.name} (${cover.hold.silence?.label})`)
       else if (away) {
         // seconds late on another pack: shown apart, out of the drop's grade, with the drop's enemies it hit too
         r.status = 'otherPack'
@@ -1248,14 +1258,24 @@ export function gradeTiming(
         r.issues.push(
           after && gap != null
             ? `${label} fora de sincronia: ${fmtMs(gap)} depois do fim do CC de ${after.r.player.name}`
-            : `${label} fora de sincronia: ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
+            : opened && opened.t > anchor
+              ? `${label} fora de sincronia: ${fmtMs(t - opened.t)} depois do CC de ${opened.name}`
+              : `${label} fora de sincronia: ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
         )
+        // still silenced: they could not use a skill, but they could walk off
+        const still = onPack.find(silenced)
+        if (still) r.issues.push(`inimigos ainda silenciados por ${still.r.player.name} (${still.hold.silence?.label})`)
       }
     }
     // a CC on time (the first, in sync, or chained into one on time) holding them: the next one landing inside it
     // chained it. A late CC chains nothing: a CC landing in it is as late as it (2026-12-10: a slam 5,7 s in read
     // "encadeou" on a CC itself "atrasado 3,2 s")
-    if (own && r.status === 'anchor') holding.push({ r, hold: own })
+    if (own && r.status === 'anchor') {
+      // the first that held them after a silence opened the drop: the CCs after it are in sync with it, not the silence
+      if (!opened && holdsInPlace(own) && !holding.some((h) => holdsInPlace(h.hold)) && holding.some((h) => h.hold.silence))
+        opened = { t, name: r.player.name }
+      holding.push({ r, hold: own })
+    }
   }
   // order between groups: by the effect, and by the cast for skills that land later than cast (a Camlann's
   // pull, a Damnation): an inversion counts only when both say so. Only the side that broke its own timing is
@@ -1337,6 +1357,13 @@ export interface CcHold {
   until: number
   displace: boolean
   targets: ReadonlySet<string>
+  /** Its silence (they kept walking, so it holds no chain), until when, and the skill's name. */
+  silence?: { until: number; label: string }
+}
+
+/** It held them in place (HOLDS_POSITION_CC): a silence alone does not. */
+function holdsInPlace(h: CcHold | null | undefined): h is CcHold {
+  return !!h && (h.ms > 0 || h.displace)
 }
 
 /**
@@ -1362,32 +1389,36 @@ function chainsOn(h: CcHold, own: CcHold | null): boolean {
 
 const DISPLACE = new Set(['pull', 'knockback', 'knockup', 'forcedmovement'])
 
-/** The CC a player's drop skill put on enemies around when it landed (its CastHits, the skill's family). */
+/**
+ * The CC a player's drop skill put on enemies around when it landed (its CastHits, the skill's family): what of it held
+ * them in place (HOLDS_POSITION_CC) and its silence apart.
+ */
 function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: World, gd: GameData): CcHold | null {
   if (r.effectT == null || !r.spell) return null
   let ms = 0
   let until = r.effectT
   let displace = false
-  let any = false
+  let silenced: number | null = null
   const targets = new Set<string>()
+  const add = (type: string, seconds: number, at: number) => {
+    // each hit holds from when it landed: a later one holds later
+    if (HOLDS_POSITION_CC.has(type)) {
+      ms = Math.max(ms, seconds * 1000)
+      until = Math.max(until, at + seconds * 1000)
+      if (DISPLACE.has(type)) displace = true
+    } else if (type === 'silence') silenced = Math.max(silenced ?? at, at + seconds * 1000)
+    else return false
+    return true
+  }
   for (const c of between(world.casts, r.effectT - 100, r.effectT + 1500)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== r.player.name) continue
     if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || !inFamily(c.spellInfo.name, r.spell)) continue
-    for (const [type, seconds] of gd.spellEffects(c.spellInfo.name).cc) {
-      any = true
-      ms = Math.max(ms, seconds * 1000)
-      // each hit holds from when it landed: a later one holds later
-      until = Math.max(until, c.t + seconds * 1000)
-      if (DISPLACE.has(type)) displace = true
-      targets.add(c.targetEntity.player.name)
-    }
+    for (const [type, seconds] of gd.spellEffects(c.spellInfo.name).cc) if (add(type, seconds, c.t)) targets.add(c.targetEntity.player.name)
   }
-  if (any) return { ms, until, displace, targets }
   // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data
-  const own = gd.spellEffects(r.spell).cc
-  if (!own.length) return null
-  const longest = Math.max(...own.map(([, s]) => s * 1000))
-  return { ms: longest, until: r.effectT + longest, displace: own.some(([type]) => DISPLACE.has(type)), targets }
+  if (!targets.size) for (const [type, seconds] of gd.spellEffects(r.spell).cc) add(type, seconds, r.effectT)
+  if (!ms && !displace && silenced == null) return null
+  return { ms, until, displace, targets, ...(silenced != null ? { silence: { until: silenced, label: gd.spellLabel(r.spell) } } : {}) }
 }
 
 function addDamage(results: AttackResult[], burst: Burst, world: World): void {

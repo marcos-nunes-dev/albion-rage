@@ -11,6 +11,21 @@ import type { Cast, Player, World } from './world'
 
 /** The game's CC that stops casting (spells.xml; fear and sleep do not show up in its data). */
 const NO_CAST_CC = new Set(['stun', 'silence', 'polymorph'])
+/**
+ * The game's CC that holds its targets in place (they cannot walk off): what a chain of CC is made of. A pull or a
+ * knockback holds them for its airtime. Silence, fear and disarm leave them walking (a polymorph's critter is slow:
+ * counted, provisionally). A different question from NO_CAST_CC (who could not cast).
+ */
+export const HOLDS_POSITION_CC: ReadonlySet<string> = new Set([
+  'stun',
+  'root',
+  'pull',
+  'forcedmovement',
+  'knockback',
+  'knockup',
+  'polymorph',
+  'sleep',
+])
 /** The longest of these CCs (a long stun ~ 4 s, a Polymorph's critter ~ 5 s, and some slack): looked back this far. */
 const LONGEST_CC_MS = 6000
 
