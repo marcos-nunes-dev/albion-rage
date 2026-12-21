@@ -189,24 +189,43 @@ describe('the verdict', () => {
 })
 
 describe('when the next check is', () => {
-  const start = '2026-12-20T01:00:00Z'
+  const since = '2026-12-20T01:00:00Z'
   const now = Date.parse('2026-12-20T03:00:00Z')
-  it('the killboard down: the try is not used, checked again in 10 min', () => {
-    expect(nextCheck({ verified: false, unavailable: true }, 14, start, now)).toEqual({
+  const h = 3_600_000
+  it('the killboard down: the try is not used, the wait grows with the outage (10 min to 2 h)', () => {
+    expect(nextCheck({ verified: false, unavailable: true }, 14, since, Date.parse(since) + 5 * 60_000)).toEqual({
       tries: 14,
+      verifyAt: new Date(Date.parse(since) + 15 * 60_000).toISOString(),
+      unlist: false,
+    })
+    // 2 h in: an eighth of it, 15 min
+    expect(nextCheck({ verified: false, unavailable: true }, 3, since, now).verifyAt).toBe(new Date(now + 15 * 60_000).toISOString())
+    // 40 h in: capped at 2 h
+    const late = Date.parse(since) + 40 * h
+    expect(nextCheck({ verified: false, unavailable: true }, 3, since, late).verifyAt).toBe(new Date(late + 2 * h).toISOString())
+  })
+  it('down for 48 h after the checks began: it gives up like an unconfirmed fight (off the list)', () =>
+    expect(nextCheck({ verified: false, unavailable: true }, 3, since, Date.parse(since) + 49 * h)).toEqual({
+      tries: 3,
+      verifyAt: null,
+      unlist: true,
+    }))
+  it('measured from when the checks (re)started, not from the fight: a fight sent late is still waited for', () =>
+    expect(nextCheck({ verified: false, unavailable: true }, 0, '2026-12-22T01:00:00Z', Date.parse('2026-12-22T02:00:00Z')).unlist).toBe(
+      false,
+    ))
+  it('an answer without the fight uses a try; every wait is used, the try after the last one unlists it', () => {
+    expect(nextCheck({ verified: false }, 0, since, now)).toEqual({
+      tries: 1,
       verifyAt: new Date(now + 10 * 60_000).toISOString(),
       unlist: false,
     })
-  })
-  it('down for 48 h after the fight: the checks stop, the battle stays listed', () =>
-    expect(nextCheck({ verified: false, unavailable: true }, 3, start, Date.parse(start) + 49 * 3_600_000)).toEqual({
-      tries: 3,
-      verifyAt: null,
+    expect(nextCheck({ verified: false }, 14, since, now)).toEqual({
+      tries: 15,
+      verifyAt: new Date(now + 480 * 60_000).toISOString(),
       unlist: false,
-    }))
-  it('an answer without the fight uses a try; the last one unlists it', () => {
-    expect(nextCheck({ verified: false }, 0, start, now)).toMatchObject({ tries: 1, unlist: false })
-    expect(nextCheck({ verified: false }, 14, start, now)).toEqual({ tries: 15, verifyAt: null, unlist: true })
+    })
+    expect(nextCheck({ verified: false }, 15, since, now)).toEqual({ tries: 16, verifyAt: null, unlist: true })
   })
 })
 

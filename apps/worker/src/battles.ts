@@ -99,7 +99,8 @@ export async function linkBattles(
     ok(
       await db
         .from('battles')
-        .update({ listed: true, verify_tries: 0, verify_at: new Date().toISOString() })
+        // a new round of checks: the last one's numbers (and its start) are for the old deaths
+        .update({ listed: true, verify_tries: 0, verify_at: new Date().toISOString(), verification: null })
         .in('id', changed)
         .is('verified_at', null)
         .gt('created_at', live),

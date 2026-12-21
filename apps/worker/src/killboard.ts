@@ -55,7 +55,10 @@ export const DEATHS_OVER_OFFICIAL = 1.25
 export const MIN_FAME = 300_000
 /** Official kills for a fight to stay listed. */
 export const MIN_OFFICIAL_KILLS = 2
-/** Minutes to wait before each new try: the killboard often lags hours. ~24 h in all, then it gives up. */
+/**
+ * Minutes to wait after each try (the n-th try waits RETRY_MINUTES[n - 1]): the killboard often lags hours.
+ * One try more than entries, ~31 h in all, then it gives up.
+ */
 const RETRY_MINUTES = [10, 15, 20, 30, 45, 60, 60, 90, 90, 120, 120, 180, 240, 360, 480]
 /** Guilds of the fight whose official battles are looked up, the largest first. */
 const GUILDS_PER_TRY = 3
@@ -70,10 +73,16 @@ const ACCOUNTS_PER_NAME = 3
  * deaths in a battle count up to the deaths it lists for them): the sample alone does not speak for the rest.
  */
 export const ATTRIBUTED_SHARE = 0.8
-/** A killboard outage does not use up tries: the checks keep waiting this long after the fight, then stop. */
+/**
+ * A killboard outage does not use up tries: the checks keep waiting this long after they (re)started, then
+ * give up as an unconfirmed fight does.
+ */
 const OUTAGE_LIMIT_MS = 48 * 3_600_000
-/** Wait between checks while the killboard is down. */
-const OUTAGE_RETRY_MS = 10 * 60_000
+/** Wait between checks while the killboard is down: an eighth of the time since the checks began, within these. */
+const OUTAGE_RETRY_MIN_MS = 10 * 60_000
+const OUTAGE_RETRY_MAX_MS = 2 * 3_600_000
+/** Official battles of each guild read in one pass of checks (several battles of one night share guilds). */
+export type GuildBattlesCache = Map<string, Promise<OfficialBattle[]>>
 
 interface KillEvent {
   EventId: number
@@ -109,6 +118,8 @@ export interface Verification {
   recorderIn?: boolean
   /** The killboard did not answer: this check does not count as a try. */
   unavailable?: boolean
+  /** When this round of checks began (the first check, or the first after a session joined). */
+  since?: string
   verified: boolean
   relevant: boolean
   reason: string | null
@@ -153,7 +164,10 @@ export function regionsOf(server: string | null): Region[] {
 
 class Killboard {
   private accounts = new Map<string, { id: string; guild: string }[]>()
-  constructor(readonly region: Region) {}
+  constructor(
+    readonly region: Region,
+    private readonly guildCache: GuildBattlesCache = new Map(),
+  ) {}
 
   /**
    * Every account with exactly this name: names repeat inside a region too (old, deleted or renamed
@@ -195,6 +209,17 @@ class Killboard {
 
   /** The official battles of a guild in the last week, newest first (the list carries the players). */
   async guildBattles(guild: string): Promise<OfficialBattle[]> {
+    const key = `${this.region}|${guild.toLowerCase()}`
+    const hit = this.guildCache.get(key)
+    if (hit) return hit
+    const battles = this.readGuildBattles(guild)
+    this.guildCache.set(key, battles)
+    // a failed read is not kept
+    battles.catch(() => this.guildCache.delete(key))
+    return battles
+  }
+
+  private async readGuildBattles(guild: string): Promise<OfficialBattle[]> {
     const found = await api<{ guilds?: { Id: string; Name: string }[] }>(this.region, `/search?q=${encodeURIComponent(guild)}`)
     const id = found?.guilds?.find((g) => same(guild, g.Name))?.Id
     if (!id) return []
@@ -304,9 +329,9 @@ function clockOf(found: Map<RecordedDeath, KillEvent>): DeathClock {
 }
 
 /** Checks a fight against the killboard: its deaths, else its guilds' official battles. */
-export async function verifyFight(fight: RecordedFight): Promise<Verification> {
+export async function verifyFight(fight: RecordedFight, guildCache?: GuildBattlesCache): Promise<Verification> {
   try {
-    return await check(fight)
+    return await check(fight, guildCache)
   } catch (error) {
     if (!(error instanceof KillboardDown)) throw error
     return { ...empty(Math.min(DEATHS_PER_TRY, fight.deaths.length)), reason: error.message, unavailable: true }
@@ -361,14 +386,14 @@ export function judge(v: {
   return { verified: true, reason: null }
 }
 
-async function check(fight: RecordedFight): Promise<Verification> {
+async function check(fight: RecordedFight, guildCache?: GuildBattlesCache): Promise<Verification> {
   const { deaths, names } = fight
   const sample = pick(deaths, DEATHS_PER_TRY, fight.seed)
   const need = confirmedNeeded(sample.length)
   const base = empty(sample.length)
   if (!sample.length) return { ...base, reason: 'nenhuma morte gravada' }
   for (const region of regionsOf(fight.server)) {
-    const kb = new Killboard(region)
+    const kb = new Killboard(region, guildCache)
     // the right region knows the fight's players, in the guild the recording saw (the same name may be
     // someone else in another region)
     const probe = sample.find((d) => d.guild) ?? (sample[0] as RecordedDeath)
@@ -549,23 +574,24 @@ export function seedOf(battleId: string, tries: number): number {
 
 /**
  * When a battle is checked next. A killboard outage keeps its tries (an all-day outage must not unlist real
- * fights) and waits, up to OUTAGE_LIMIT_MS after the fight; then the checks stop, the battle as it was.
+ * fights) and waits longer the longer it lasts, up to OUTAGE_LIMIT_MS after this round of checks began
+ * (`since`: a fight sent late or checked again gets its own time); then it gives up like an unconfirmed fight.
  */
 export function nextCheck(
   v: Pick<Verification, 'verified' | 'unavailable'>,
   tries: number,
-  startAt: string,
+  since: string,
   now = Date.now(),
 ): { tries: number; verifyAt: string | null; unlist: boolean } {
-  if (v.unavailable)
-    return {
-      tries,
-      verifyAt: now > Date.parse(startAt) + OUTAGE_LIMIT_MS ? null : new Date(now + OUTAGE_RETRY_MS).toISOString(),
-      unlist: false,
-    }
+  if (v.unavailable) {
+    const elapsed = Math.max(0, now - Date.parse(since))
+    if (elapsed > OUTAGE_LIMIT_MS) return { tries, verifyAt: null, unlist: true }
+    const wait = Math.min(OUTAGE_RETRY_MAX_MS, Math.max(OUTAGE_RETRY_MIN_MS, elapsed / 8))
+    return { tries, verifyAt: new Date(now + wait).toISOString(), unlist: false }
+  }
   const next = tries + 1
   // the last try gives up: out of the list
-  const wait = next < RETRY_MINUTES.length ? RETRY_MINUTES[next - 1] : undefined
+  const wait = next <= RETRY_MINUTES.length ? RETRY_MINUTES[next - 1] : undefined
   return {
     tries: next,
     verifyAt: v.verified || wait == null ? null : new Date(now + wait * 60_000).toISOString(),
@@ -636,32 +662,36 @@ export function recordedFight(
 export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ battleId: string; v: Verification; final: boolean }[]> {
   const { data, error } = await db
     .from('battles')
-    .select('id, server, start_at, end_at, verify_tries, verify_at, fight')
+    .select('id, server, start_at, end_at, verify_tries, verify_at, verification, fight')
     .is('verified_at', null)
-    .lt('verify_tries', RETRY_MINUTES.length)
+    .lte('verify_tries', RETRY_MINUTES.length)
     .lte('verify_at', new Date().toISOString())
     .order('verify_at')
     .limit(limit)
   // a failed read must not look like "nothing to check" (nor a failed write like a check done)
   if (error) throw new Error(error.message)
   const out: { battleId: string; v: Verification; final: boolean }[] = []
+  const guildCache: GuildBattlesCache = new Map()
   for (const b of data ?? []) {
     const fight = await battleFight(db, b)
-    const v = await verifyFight({ ...fight, seed: seedOf(b.id as string, b.verify_tries as number) })
-    const next = nextCheck(v, b.verify_tries as number, b.start_at as string)
+    const v = await verifyFight({ ...fight, seed: seedOf(b.id as string, b.verify_tries as number) }, guildCache)
+    // this round's start: kept in the verification, cleared when a session joins (linkBattles)
+    const since = (b.verification as Verification | null)?.since ?? new Date().toISOString()
+    const next = nextCheck(v, b.verify_tries as number, since)
     // saved only if no session joined meanwhile: linkBattles starts the checks over (verify_at = now) with
     // the new session's deaths, and a check of the old deaths must not close it (same race as the rebuild's)
     const { data: saved, error: saveError } = v.verified
       ? await db
           .from('battles')
-          .update({ verified_at: v.at, verification: v, listed: v.relevant, verify_tries: next.tries })
+          .update({ verified_at: v.at, verification: { ...v, since }, listed: v.relevant, verify_tries: next.tries })
           .eq('id', b.id)
           .eq('verify_at', b.verify_at)
           .select('id')
       : await db
           .from('battles')
           .update({
-            verification: v,
+            // an outage keeps the last real try's numbers (only the round's start is added)
+            verification: v.unavailable ? { ...((b.verification as Verification | null) ?? {}), since } : { ...v, since },
             verify_tries: next.tries,
             verify_at: next.verifyAt,
             ...(next.unlist ? { listed: false } : {}),
