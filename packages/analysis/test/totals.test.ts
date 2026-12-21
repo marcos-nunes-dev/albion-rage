@@ -107,8 +107,9 @@ describe("the fight's drop accuracy", () => {
       { phases: [...(engagements[0]?.phases ?? []), { attack: { burst: true, players: [{ name: 'Player1', status: 'notUsed' }] } }] },
     ] as unknown as BattleSummary['engagements']
     expect(battleDrops({ engagements: withBurst })).toEqual({ drops: 3, judged: 1, good: 1, graded: 3, excused: 1 })
+    // 2026-12-21 (albion-expert, A-16-5): a fight read without a count judges no drop, a synced core of it included
     const brawl = { detected: 'brawl', players: {} } as unknown as BattleSummary['style']
-    expect(battleDrops({ engagements, style: brawl })).toMatchObject({ judged: 1, graded: 0 })
+    expect(battleDrops({ engagements, style: brawl })).toMatchObject({ judged: 0, graded: 0 })
   })
 
   it('leaves out who brawled in a mixed fight', () => {

@@ -120,6 +120,8 @@ export const CONFIG_JS = String.raw`
     for (const label of section.querySelectorAll('[data-brawl-label]')) label.textContent = mode === 'brawl' ? label.dataset.brawlLabel : label.dataset.label;
     // without a count there were no drops of ours to judge: only their engages stay
     for (const d of section.querySelectorAll('details.phase')) d.classList.toggle('mode-hidden', mode === 'brawl' && (d.dataset.kind === 'attack' || d.dataset.kind === 'counter'));
+    // a trade keeps their engage's side; our drop's verdicts in it leave too (no drop is judged without a count)
+    for (const t of section.querySelectorAll('details.phase[data-kind="trade"] .attack-tables')) t.classList.toggle('mode-hidden', mode === 'brawl');
     for (const c of section.querySelectorAll('.phase-filters [data-kinds="attack counter trade"]')) {
       c.hidden = mode === 'brawl';
       if (c.hidden && c.getAttribute('aria-pressed') === 'true') {

@@ -103,8 +103,12 @@ export function battleDrops(b: Pick<BattleSummary, 'engagements' | 'style'>): Dr
       out.drops++
       // another group's drop, or a burst that was no drop (judgeDrops): nobody judged
       if (a.otherGroup || a.burst) continue
+      // a fight read without a count judges no drop: a synced core of a brawl is only shown (albion-expert, 2026-12-21:
+      // a brawl gaining a "drop julgado" with a "não usou"); a mixed fight's drop counts when one of its counters is in it
+      const counted = a.players.filter((x) => !brawler(x.name))
+      if (!counted.length) continue
       out.judged++
-      const t = tally(a.players.filter((x) => !brawler(x.name)))
+      const t = tally(counted)
       out.good += t.good
       out.graded += t.graded
       out.excused += t.excused
