@@ -441,8 +441,8 @@ export const WEB: Record<string, string> = {
   // report routes (app/batalhas/[id]/relatorio, ia, sessoes/[id]/relatorio)
   'O relatório desta batalha ainda está sendo preparado.': "This battle's report is still being prepared.",
   'Confirmada no killboard': 'Confirmed on the killboard',
-  'A luta aparece no killboard oficial do Albion com os mesmos jogadores, na mesma hora.':
-    "The fight shows up on Albion's official killboard with the same players, at the same time.",
+  'As mortes da gravação aparecem no killboard oficial do Albion, na mesma hora.':
+    "The recorded deaths show on Albion's official killboard, at the same time.",
   'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos até ele confirmar.':
     "Albion's official killboard often takes hours to show a fight. We keep checking until it confirms.",
   'Não confirmada no killboard': 'Not confirmed on the killboard',
