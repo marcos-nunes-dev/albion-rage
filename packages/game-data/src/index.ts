@@ -167,6 +167,11 @@ export interface GameData {
   spellEffects(name: string): SpellEffects
   /** The spells that set this one off (a skill's damage under another name: CURSEDOT_EFFECT ← CURSED_SPLAT_EFFECT). */
   spellParents(name: string): string[]
+  /**
+   * The spells this one sets off: its children in the spell tree and the spells named under it (MACELEAP ->
+   * MACELEAP_EFFECT), nearest first. What a cast does (its CC, its area) is often on them, not on the cast itself.
+   */
+  spellChildren(name: string): string[]
   /** The transforming skill whose form this spell is (AVALON_EAGLE_AIR_STRIKE -> SHAPESHIFT_AVALONIAN_EAGLE), else null. */
   formOf(name: string): string | null
   /** Seconds a transforming skill's form lasts (SHAPESHIFT_AVALONIAN_EAGLE -> 20), null for any other spell. */
@@ -195,12 +200,29 @@ export interface GameData {
   clusterName(id: string | null): string | null
   /** Top-down image of a cluster, null when none was generated. */
   minimap(id: string | null): Minimap | null
-  /** Radius (m) of a spell's area (child spells take their parent's), null when it has none. */
+  /**
+   * Radius (m) of a spell's area, null when it has none. Read like every footprint (spellShape): its own, else its
+   * nearest child's (a cast's area is often on its _EFFECT: PBAOE_PULL's 7 m), else its parent's.
+   */
   spellArea(name: string): number | null
   /** How far a spell reaches and moves its caster (null when unknown). */
   spellReach(name: string): SpellReach | null
-  /** The area a spell hits, as the game draws it (its own, else a child's, else its area radius as a circle). */
+  /**
+   * The area a spell hits, as the game draws it: its own (shape, else area radius as a circle), else its nearest
+   * child's (the cast's area on its _EFFECT, a sub-spell), else its parent's (an effect takes its cast's).
+   */
   spellShape(name: string): SpellShape | null
+}
+
+/**
+ * How big a spell's area is (m): a circle's radius, a cone's radius past its offset, a rectangle's farthest corner
+ * (drawn centered on its offset; with none, it starts at the caster). Compares footprints (the largest child wins).
+ */
+export function shapeExtent(shape: SpellShape | null): number {
+  if (!shape) return 0
+  if (shape.kind === 'circle') return shape.radius
+  if (shape.kind === 'cone') return shape.radius + shape.offset
+  return Math.hypot(shape.offset > 0 ? shape.offset + shape.length / 2 : shape.length, shape.width / 2)
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [], zones: [], helpsAllies: false }
@@ -222,14 +244,80 @@ export function createGameData(raw: RawGameData): GameData {
   const spellCount =
     raw.meta.spellCount ?? (Array.isArray(raw.spells) ? raw.spells.length : Math.max(0, ...Object.keys(raw.spells).map(Number)) + 1)
 
-  // FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE…: the radius of the spell or of its nearest parent
-  const areaOf = (name: string): number | null => {
-    const areas = raw.spellAreas ?? {}
-    for (let key = name.split('#')[0] as string; key; key = key.slice(0, Math.max(0, key.lastIndexOf('_')))) {
-      const radius = areas[key]
+  // One way to read a spell's footprint (its area radius, its shape), whatever asks: the spell's own, else its nearest
+  // child's (the game often puts a cast's area on its _EFFECT or a sub-spell: PBAOE_PULL's 7 m pull is on
+  // PBAOE_PULL_EFFECT; 2026-12-20 audit, a Mace's W pull on 5 read no area and "não usou"), else its parent's
+  // (FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE). Children: the spell tree's, and the names under it (X_…).
+  let footprintKids: Map<string, string[]> | null = null
+  let spellKids: Map<string, string[]> | null = null
+  const kidsOf = (key: string): string[] => {
+    if (!footprintKids) {
+      footprintKids = new Map()
+      const add = (parent: string, child: string) => {
+        const list = footprintKids?.get(parent) ?? []
+        if (!list.includes(child)) footprintKids?.set(parent, [...list, child])
+      }
+      for (const [child, parents] of Object.entries(raw.spellTree ?? {})) for (const p of parents) add(p, child)
+      const named = new Set([...Object.keys(raw.spellAreas ?? {}), ...Object.keys(raw.spellShapes ?? {})])
+      for (const n of named)
+        for (let i = n.lastIndexOf('_'); i > 0; i = n.lastIndexOf('_', i - 1)) {
+          add(n.slice(0, i), n)
+          // up to its nearest named parent (a name of its own data, or its parent in the tree)
+          if (named.has(n.slice(0, i)) || raw.spellTree?.[n]?.includes(n.slice(0, i))) break
+        }
+    }
+    return footprintKids.get(key) ?? []
+  }
+  // the nearest children that have it (the largest of them: a sub-spell's small splash never hides the main area)
+  const nearestKid = <T>(key: string, own: (key: string) => T | null, size: (x: T) => number): T | null => {
+    const seen = new Set([key])
+    let frontier = [key]
+    for (let depth = 0; depth < 4 && frontier.length; depth++) {
+      const next = frontier.flatMap(kidsOf).filter((k) => !seen.has(k) && (seen.add(k), true))
+      const found = next.map(own).filter((x): x is T => x != null)
+      if (found.length) return found.reduce((a, b) => (size(b) > size(a) ? b : a))
+      frontier = next
+    }
+    return null
+  }
+  const ownArea = (key: string): number | null => raw.spellAreas?.[key] || null
+  // the spell's area or its nearest parent's by name (FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE)
+  const upArea = (key: string): number | null => {
+    for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('_')))) {
+      const radius = ownArea(k)
       if (radius) return radius
     }
     return null
+  }
+  const drawn = (key: string): SpellShape | null => {
+    const own = raw.spellShapes?.[key]
+    if (own?.[0] === 'circle') return { kind: 'circle', radius: own[1], atCaster: own[2] === 1 }
+    if (own?.[0] === 'cone') return { kind: 'cone', angle: own[1], radius: own[2], inner: own[3], offset: own[4] }
+    if (own?.[0] === 'line') return { kind: 'line', width: own[1], length: own[2], offset: own[3] }
+    return null
+  }
+  // a child's by name (X_…): the first the data lists, as the reports have drawn it since 2026-12-08
+  const drawnUnder = (key: string): SpellShape | null => {
+    const child = Object.keys(raw.spellShapes ?? {}).find((k) => k.startsWith(`${key}_`))
+    return child ? drawn(child) : null
+  }
+  const circle = (radius: number | null): SpellShape | null => (radius ? { kind: 'circle', radius, atCaster: false } : null)
+  const areas = new Map<string, number | null>()
+  const shapes = new Map<string, SpellShape | null>()
+  const areaOf = (name: string): number | null => {
+    const key = name.split('#')[0] as string
+    if (!areas.has(key)) areas.set(key, upArea(key) ?? nearestKid(key, ownArea, (r) => r))
+    return areas.get(key) ?? null
+  }
+  const shapeOf = (name: string): SpellShape | null => {
+    const key = name.split('#')[0] as string
+    if (!shapes.has(key)) shapes.set(key, footprintOf(key))
+    return shapes.get(key) ?? null
+  }
+  const footprintOf = (key: string): SpellShape | null => {
+    // what the game draws for it (its own, else a child's by name), else its area (or its parent's) as a circle, else
+    // the nearest child's footprint in the spell tree
+    return drawn(key) ?? drawnUnder(key) ?? circle(upArea(key)) ?? nearestKid(key, (k) => drawn(k) ?? circle(ownArea(k)), shapeExtent)
   }
   const api: GameData = {
     version: raw.meta.version,
@@ -278,6 +366,26 @@ export function createGameData(raw: RawGameData): GameData {
       return critter ? { ...out, cc: [...out.cc, ['polymorph', critter] as CcEffect] } : out
     },
     spellParents: (name) => raw.spellTree?.[name.split('#')[0] as string] ?? [],
+    spellChildren: (name) => {
+      const key = name.split('#')[0] as string
+      if (!spellKids) {
+        spellKids = new Map()
+        const add = (parent: string, child: string) => {
+          const list = spellKids?.get(parent) ?? []
+          if (!list.includes(child)) spellKids?.set(parent, [...list, child])
+        }
+        for (const [child, parents] of Object.entries(raw.spellTree ?? {})) for (const p of parents) add(p, child)
+        const names = new Set(Object.values(spells).flatMap((s) => (s ? [s[0]] : [])))
+        // under its nearest named parent only (X_A_EFFECT is X_A's, not X's, when X_A is a spell)
+        for (const n of names)
+          for (let i = n.lastIndexOf('_'); i > 0; i = n.lastIndexOf('_', i - 1))
+            if (names.has(n.slice(0, i))) {
+              add(n.slice(0, i), n)
+              break
+            }
+      }
+      return spellKids.get(key) ?? []
+    },
     formOf: (name) => {
       formOfSpell ??= new Map(Object.entries(raw.forms ?? {}).flatMap(([e, f]) => f.spells.map((s): [string, string] => [s, e])))
       return formOfSpell.get(name.split('#')[0] as string) ?? null
@@ -327,16 +435,7 @@ export function createGameData(raw: RawGameData): GameData {
     clusterName: (id) => (id ? (raw.clusterNames?.[id] ?? null) : null),
     minimap: (id) => (id && raw.minimap ? raw.minimap(id) : null),
     spellArea: (name) => areaOf(name),
-    spellShape: (name) => {
-      const shapes = raw.spellShapes ?? {}
-      const root = name.split('#')[0] as string
-      const own = shapes[root] ?? Object.entries(shapes).find(([k]) => k.startsWith(`${root}_`))?.[1]
-      if (own?.[0] === 'circle') return { kind: 'circle', radius: own[1], atCaster: own[2] === 1 }
-      if (own?.[0] === 'cone') return { kind: 'cone', angle: own[1], radius: own[2], inner: own[3], offset: own[4] }
-      if (own?.[0] === 'line') return { kind: 'line', width: own[1], length: own[2], offset: own[3] }
-      const radius = areaOf(name)
-      return radius ? { kind: 'circle', radius, atCaster: false } : null
-    },
+    spellShape: (name) => shapeOf(name),
     spellReach: (name) => {
       const r = raw.spellReach?.[name.split('#')[0] as string]
       return r ? { range: r[0], dash: r[1], speedBonus: r[2], speedSeconds: r[3] } : null
