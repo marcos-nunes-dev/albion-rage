@@ -12,14 +12,16 @@ const SPELLS: Record<number, [string, number, string]> = {
   4: ['AUTOATTACK', 0, ''],
   5: ['FROST_ULTIMATE_EFFECT', 0, ''],
   6: ['DIVINE_JUMP', 15, ''],
-  7: ['DRAGONSLAYER_WINGS', 15, ''],
+  7: ['IMMUNEAREA', 15, ''],
+  8: ['CASTBUBBLE', 15, ''],
+  9: ['SHIELDBASH_TEST', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
   spells: SPELLS,
   items: {},
   weaponSpells: {},
-  spellEffects: {},
+  spellEffects: { SHIELDBASH_TEST: { t: 'unit', cc: [['knockback', 1]] } } as never,
   itemSpells: {},
   meta: { version: 'test' } as never,
 })
@@ -372,25 +374,17 @@ describe('defenders far from the engage', () => {
     expect(statusWith(600, true)).toBe('notUsed')
   })
 
-  it("a personal defensive answers its wearer's danger, never another ally's (2026-12-21 audit A-21-1)", () => {
-    const role = parseComp({
-      attack: { anchorRole: 'x', roles: [] },
-      defense: {
-        roles: [
-          {
-            id: 'dragon',
-            label: 'Asas de Fogo',
-            match: { weapons: ['X'] },
-            drop: { slots: ['E'], spells: ['DRAGONSLAYER_WINGS'] },
-            windowMs: [0, 3000],
-          },
-        ],
-      },
-    }).defense.roles[0]
-    // A (Player1) dropped to 24%; B (Player2, Dragonslayer ready) took a DoT down to 83%
-    const statusOf = (bHealth: number) => {
-      const b = { ...player('Player2', true, 7), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
-      const a = { ...player('Player1', true, 7), defenseRoles: [role], seen: b.seen } as P
+  it("a personal defensive answers its wearer's own reason, never another ally's danger (2026-12-21 audit A-21-1)", () => {
+    const roleOf = (spell: string) =>
+      parseComp({
+        attack: { anchorRole: 'x', roles: [] },
+        defense: { roles: [{ id: 'own', label: 'own', match: { weapons: ['X'] }, drop: { slots: ['E'], spells: [spell] }, windowMs: [0, 3000] }] },
+      }).defense.roles[0]
+    // A (Player1) dropped to 24%; B (Player2, the personal defensive ready) took one hit of 500 down to `bHealth`
+    const statusOf = (bSpell: number, bName: string, bHealth: number, knocked = false) => {
+      const seen = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
+      const b = { ...player('Player2', true, bSpell), defenseRoles: [roleOf(bName)], seen } as P
+      const a = { ...player('Player1', true, 7), defenseRoles: [roleOf('IMMUNEAREA')], seen } as P
       const w = world({
         enemies,
         allies: [a, b],
@@ -400,28 +394,45 @@ describe('defenders far from the engage', () => {
           [e2, b, 10_700, 1],
         ],
       })
-      for (const [t, name, health] of [
-        [10_500, 'Player1', 240],
-        [10_700, 'Player2', bHealth],
+      for (const [t, health] of [
+        [10_500, 240],
+        [10_700, bHealth],
       ] as const) {
         const hit = w.hits.find((h) => h.t === t) as { target: number; newHealth?: number; max: number | null }
         hit.target = 7
         hit.newHealth = health
         hit.max = 1000
       }
+      if (knocked)
+        (w.casts as unknown[]).push({
+          t: 10_900,
+          kind: 'hit',
+          spellInfo: gd.spell(9),
+          casterEntity: { kind: 'player', player: e3 },
+          targetEntity: { kind: 'player', player: b },
+        })
       const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
       const r = (name: string) => ev?.defense?.results.find((x) => x.player.name === name)
       return { a: r('Player1')?.status, b: r('Player2')?.status, bIssue: r('Player2')?.issues[0] }
     }
-    const weak = statusOf(830)
+    // Dragonslayer: another ally's near-death and a hit leaving them at 83% (or 60%): not due
+    const weak = statusOf(7, 'IMMUNEAREA', 830)
     expect(weak.a).toBe('notUsed')
     expect(weak.b).toBe('calm')
     expect(weak.bIssue).toMatch(/^engage fraco para ele/)
-    // under 70% themselves: due
-    expect(statusOf(600).b).toBe('notUsed')
+    expect(statusOf(7, 'IMMUNEAREA', 600).b).toBe('calm')
+    // a burst: 50% lost at once, ending under half
+    const burst = statusOf(7, 'IMMUNEAREA', 400)
+    expect(burst.b).toBe('notUsed')
+    expect(burst.bIssue).toMatch(/^perdeu 50% da vida em 3.00s e não se protegeu/)
+    // Purity: health alone never makes it due; a knockback on them does
+    expect(statusOf(8, 'CASTBUBBLE', 100).b).toBe('calm')
+    const knocked = statusOf(8, 'CASTBUBBLE', 830, true)
+    expect(knocked.b).toBe('notUsed')
+    expect(knocked.bIssue).toMatch(/^levou o CC de e3 (.+) e não se protegeu/)
   })
 
-  it('an engage on a few of a big group: a defender whose position nobody saw is not blamed; on most of it, they are', () => {
+  it('a defender whose position nobody saw and the engage never hit is unplaced, however much of the group it caught', () => {
     const role = parseComp({
       attack: { anchorRole: 'x', roles: [] },
       defense: {
@@ -450,7 +461,8 @@ describe('defenders far from the engage', () => {
       return ev?.defense?.results.find((r) => r.player.name === 'unseen')?.status
     }
     expect(statusOf(group.slice(0, 1))).toBe('unplaced') // 1 of 5: one flank, seen but not placed
-    expect(statusOf(group.slice(0, 3))).toBe('notUsed') // 3 of 5: the group was caught
+    // 3 of 5: still nothing places them nor hit them (albion-expert, 2026-12-21: unplaced whatever share it caught)
+    expect(statusOf(group.slice(0, 3))).toBe('unplaced')
   })
 
   it('help counts only on the allies the engage hit', () => {

@@ -80,6 +80,9 @@ const OWN: Record<string, string> = {
   'posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto':
     "position not seen and the engage caught few of the group: can't tell if they were close",
   'foi atingido e não se protegeu': "was hit and didn't protect themselves",
+  'posição não vista e nenhum acerto deles nele: não dá para saber se estava perto':
+    "position not seen and none of their hits on them: can't tell if they were close",
+  'caiu no engage e não se protegeu': "went down in the engage and didn't protect themselves",
   'não reagiu ao engage inimigo': "didn't react to the enemy engage",
   'não dá para saber se estava em recarga (jogador fora de vista antes)': "can't tell if it was on cooldown (player out of view before)",
   'estava derrubado (knockdown) no momento': 'was knocked down at the time',
@@ -543,6 +546,13 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^usou assim que voltou da recarga, ([\d.]+m?s) depois do engage$/, 'used it as soon as it came back, $1 after the engage'],
   [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
+  [/^levou o CC de (.+?) \((.+)\) e não se protegeu$/, (m, tr) => `took ${m[1]}'s CC (${tr(m[2] as string)}) and didn't protect themselves`],
+  [/^levou o CC de (.+) e não se protegeu$/, "took $1's CC and didn't protect themselves"],
+  [/^perdeu (\d+)% da vida em ([\d.]+m?s) e não se protegeu$/, "lost $1% health in $2 and didn't protect themselves"],
+  [
+    /^engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo$/,
+    'a weak engage for them: they did not go down, take CC nor a burst that called for it; holding it for the next one was right',
+  ],
   [
     /^engage fraco para ele: não caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,
     'a weak engage for them: they did not fall nor drop under $1% health; holding it for the next one was right',

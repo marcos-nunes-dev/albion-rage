@@ -5,7 +5,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
-import { ccSource, freeMs, unableOn } from '../control'
+import { ccSource, controlOn, freeMs, unableOn } from '../control'
 import { cooldownAt } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -29,9 +29,6 @@ const CUT_SLACK_MS = 1000
  */
 const MOUNT_GRACE_MS = 500
 
-/** An enemy engage that struck this share of the judged group caught the whole group. */
-const GROUP_CAUGHT = 0.25
-
 /**
  * `nextEnemyStart`: the next enemy engage; deaths and potions from then on belong to it. `judged`: whose
  * reactions are graded (the call's group); survival and who stopped the engage count everyone present.
@@ -42,6 +39,14 @@ const GROUP_CAUGHT = 0.25
  * the engage was a poke.
  */
 const DANGER_HP = 0.7
+
+/** A personal defensive's reasons are looked for this long after the window (the burst it should have answered lands late). */
+const PERSONAL_AFTER_MS = 3000
+/** Purity answers displacement and stuns (its push and displacement immunity), never a health drop. */
+const PURITY_ANSWERS: ReadonlySet<string> = new Set(['pull', 'knockback', 'forcedmovement', 'stun'])
+/** [share of the health lost, within, ending under]: a burst that makes the save due. */
+const DRAGON_BURST = [0.4, 3000, 0.5] as const
+const CLERIC_BURST = [0.5, 2000, 0.4] as const
 
 /**
  * Did any of the allies the engage hit (`struck`) drop under DANGER_HP between from and to? Calm only when
@@ -88,25 +93,16 @@ export function evaluateDefense(
   const results: DefenseResult[] = []
   // who this engage struck: the allies its skills hit, and its dead
   const struck = new Set([...attack.sequence.flatMap((e) => e.victims), ...attack.deaths.map((d) => d.name)])
-  // an engage on a few of the group (one flank of a big fight): someone whose position nobody saw may have
-  // been far from it; one that caught a good part of the group caught everyone near it
-  const local = judged.length > 0 && judged.filter((p) => struck.has(p.name)).length < judged.length * GROUP_CAUGHT
   // was anyone in danger? someone fell, or an ally dropped under DANGER_HP: else holding the defensive for the
   // next engage was right (a Holy Intervention burnt on a poke is missing on the real dive)
   const danger = attack.deaths.length > 0 || inDanger(world, start - ENGAGE_BEFORE_MS, until, struck)
   /**
-   * The danger a defensive answers: a group one, anyone's (above); a personal one (Purity, Dragonslayer…), only its
-   * wearer's — down, or under DANGER_HP (health unseen: danger, as inDanger). Another ally's near-death never makes the
-   * Dragonslayer of one who took a 4% DoT due (2026-12-21 audit A-21-1: 10 of 18 "foi atingido e não se protegeu" never
-   * went under 70%).
+   * The danger a defensive answers: a group one, anyone's (above); a personal one, its wearer's own reason to press it
+   * (personalDue). Another ally's near-death never makes it due (2026-12-21 audit A-21-1: 10 of 18 "foi atingido e não
+   * se protegeu" never went under 70%).
    */
-  const dangerFor = (name: string, personal: boolean) =>
-    personal
-      ? danger &&
-        (attack.deaths.some((d) => d.name === name) ||
-          ownFell(name, start, until) ||
-          inDanger(world, start - ENGAGE_BEFORE_MS, until, new Set([name])))
-      : danger
+  const dangerFor = (name: string, personal: string | null, from: number, to: number) =>
+    personal ? personalDue(name, personal, from, to) != null : danger
 
   // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
   // and is timed from it (null: it held nobody, there was nothing to clean)
@@ -147,6 +143,47 @@ export function evaluateDefense(
       return v?.name === name
     })
   /**
+   * Why a personal defensive was due in [from, to] (null: it was not), per what it does (albion-expert, 2026-12-21): a
+   * personal one is no "under 70%" button. Down (died, knocked down) makes any due. Purity (displacement immunity and a
+   * push): pulled, pushed or stunned by their skill while not silenced. Dragonslayer: 40% of the health lost within 3 s,
+   * ending under half. Cleric (a 1.5 s armed save): 50% within 2 s, ending under 40%. Health alone never makes Purity due;
+   * health unseen proves nothing.
+   */
+  const personalDue = (who: string, skill: string, from: number, to: number): string | null => {
+    if (ownFell(who, from, to)) return 'caiu no engage'
+    const p = world.players.get(who)
+    if (inFamily(skill, 'CASTBUBBLE')) {
+      if (!p) return null
+      const silenced = controlOn(world, p, from, to, gd).filter((c) => c.kind === 'silence')
+      const hit = between(world.casts, from, to).find(
+        (c) =>
+          c.kind === 'hit' &&
+          c.spellInfo != null &&
+          enemyOn(c) &&
+          (c.targetEntity as { player: Player }).player.name === who &&
+          gd.spellEffects(c.spellInfo.name).cc.some(([k]) => PURITY_ANSWERS.has(k)) &&
+          !silenced.some((x) => x.t <= c.t && x.end > c.t),
+      )
+      return hit
+        ? `levou o CC de ${(hit.casterEntity as { player: Player }).player.name} (${gd.spellLabel((hit.spellInfo as { name: string }).name)})`
+        : null
+    }
+    const [share, withinMs, under] = inFamily(skill, 'LIFESAVIOR') ? CLERIC_BURST : DRAGON_BURST
+    const own = between(world.hits, from - withinMs, to).filter(
+      (h) => h.targetEntity?.kind === 'player' && h.targetEntity.player.name === who && h.newHealth != null && !!h.max,
+    )
+    for (const h of own) {
+      if (h.t < from || h.change >= 0 || !h.max || (h.newHealth as number) / h.max >= under) continue
+      // the health before the hits of the last `withinMs`: each hit's health after, plus what it took
+      const before = Math.max(
+        ...own.filter((x) => x.t >= h.t - withinMs && x.t <= h.t).map((x) => (x.newHealth as number) - Math.min(0, x.change)),
+      )
+      const lost = (before - (h.newHealth as number)) / h.max
+      if (lost >= share) return `perdeu ${Math.round(lost * 100)}% da vida em ${fmtMs(withinMs)}`
+    }
+    return null
+  }
+  /**
    * Real harm this engage did before `t`, within the defender's reach (albion-expert, 2026-12-21): a group defensive, one
    * of ours down or 3+ under DANGER_HP; a personal one, the defender hit under DANGER_HP; a cleanse, an earlier CC that
    * held 2+ of ours for longer than the window and a second. Never proven without the defender's position.
@@ -157,21 +194,11 @@ export function evaluateDefense(
     who: string,
     me: Vec2 | null,
     reach: number,
-    personal: boolean,
+    personal: string | null,
     anywhere = false,
   ): boolean => {
     const near = (name: string, at: number) => anywhere || inReach(name, at, me, reach)
-    if (personal)
-      return ownFell(who, start, t) || between(world.hits, start, t).some(
-        (h) =>
-          h.change < 0 &&
-          enemyOn(h) &&
-          h.targetEntity?.kind === 'player' &&
-          h.targetEntity.player.name === who &&
-          h.newHealth != null &&
-          !!h.max &&
-          h.newHealth / h.max < DANGER_HP,
-      )
+    if (personal) return personalDue(who, personal, start, t) != null
     if (role.answersCc) {
       const held = new Set<string>()
       for (const c of between(world.casts, start, t - (role.windowMs[1] + 1000)))
@@ -194,7 +221,7 @@ export function evaluateDefense(
    * The engage surely did no harm near them: none of ours down near them, and the health of those it hit near them seen
    * and never under DANGER_HP (as inDanger: without the health nothing tells it was harmless).
    */
-  const harmlessNear = (t: number, role: DefenseRole, who: string, me: Vec2 | null, reach: number, personal: boolean): boolean => {
+  const harmlessNear = (t: number, role: DefenseRole, who: string, me: Vec2 | null, reach: number, personal: string | null): boolean => {
     if (harmBefore(t, role, who, me, reach, personal)) return false
     let seen = false
     for (const h of between(world.hits, start, t)) {
@@ -242,7 +269,7 @@ export function evaluateDefense(
       // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
       // from those the engage struck, never as help for the others
       const skill = drop.prefixes[0]
-      const personal = skill != null && !protectsTeam(skill)
+      const personal = skill != null && !protectsTeam(skill) ? skill : null
       if (personal && !struck.has(p.name)) continue
       const [from, to] = role.windowMs
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
@@ -329,10 +356,10 @@ export function evaluateDefense(
                 : null,
             ready: { status: ready.status, issue: ready.issue },
             backMs,
-            danger: dangerFor(p.name, personal),
+            danger: dangerFor(p.name, personal, anchor + from, anchor + to + PERSONAL_AFTER_MS),
             // a personal defensive protects its wearer: where they stood says nothing (they were struck)
-            placed: personal || placed,
-            inReach: personal || (away == null ? struckInWindow : away <= blameReach),
+            placed: personal != null || placed,
+            inReach: personal != null || (away == null ? struckInWindow : away <= blameReach),
             free: freeMs(unableOn(world, p, anchor + from, anchor + to, gd), anchor + from, anchor + to) >= (to - from) / 2,
             inOurDrop: ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end),
             answeredHarmMs: answered ? answered.t - anchor : null,
@@ -403,7 +430,7 @@ export function evaluateDefense(
           continue
         }
         // seen acting, but no event placed them (the game hides others' positions): the attack's "unplaced"
-        if (away == null && local && !struck.has(p.name) && !struckInWindow) {
+        if (away == null && !struck.has(p.name) && !struckInWindow) {
           results.push({
             player: fighter,
             role,
@@ -411,7 +438,7 @@ export function evaluateDefense(
             castT: null,
             offsetMs: null,
             spell: null,
-            issues: ['posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto'],
+            issues: ['posição não vista e nenhum acerto deles nele: não dá para saber se estava perto'],
             cooldown: null,
           })
           continue
@@ -425,7 +452,7 @@ export function evaluateDefense(
         // through it, they could not; held for part of it, said with the verdict. A weak engage stays calm
         // (a death or knockdown: the time they had counts from the engage's landing, never from the early credit before it)
         const held =
-          absent.status === 'notUsed' && !cancelled && dangerFor(p.name, personal)
+          absent.status === 'notUsed' && !cancelled && dangerFor(p.name, personal, anchor + from, anchor + to + PERSONAL_AFTER_MS)
             ? heldBy(p, drop, anchor + from, anchor + to, 'engage', world, gd, anchor + from, Math.max(anchor, anchor + from))
             : null
         if (held && held.kind !== 'partial') {
@@ -455,8 +482,9 @@ export function evaluateDefense(
         }
         const { cooldown, issue } = absent
         // the same evidence as a late use: no harm near them (placed) in the engage, holding it was right
-        const harmless = (personal || me != null) && harmlessNear(until, role, p.name, me, blameReach, personal)
-        const status: DefenseStatus = absent.status === 'notUsed' && (!dangerFor(p.name, personal) || harmless) ? 'calm' : absent.status
+        const due = personal ? personalDue(p.name, personal, anchor + from, anchor + to + PERSONAL_AFTER_MS) : null
+        const harmless = !personal && me != null && harmlessNear(until, role, p.name, me, blameReach, null)
+        const status: DefenseStatus = absent.status === 'notUsed' && (personal ? due == null : !danger || harmless) ? 'calm' : absent.status
         if (status === 'calm') {
           results.push({
             player: fighter,
@@ -467,7 +495,7 @@ export function evaluateDefense(
             spell: null,
             issues: [
               personal
-                ? `engage fraco para ele: não caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`
+                ? 'engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo'
                 : `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
             ],
             cooldown,
@@ -483,7 +511,9 @@ export function evaluateDefense(
           spell: null,
           issues: [
             status === 'notUsed'
-              ? `${personal ? 'foi atingido e não se protegeu · ' : NO_REACTION}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+              ? personal
+                ? `${due} e não se protegeu · ${issue}${held ? ` · ${held.issue}` : ''}`
+                : `${NO_REACTION}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,
