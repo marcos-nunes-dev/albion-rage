@@ -28,3 +28,7 @@ Out of scope: the game itself, and reports that need a compromised PC or physica
 - Session passwords are stored only as hashes, and wrong attempts lock for a few minutes.
 - Login tokens on the player's PC are sealed by the operating system (DPAPI on Windows).
 - The app only reads the game's network traffic (passive capture): it injects nothing, reads no memory and sends no packets to the game.
+
+## Accepted residual risk
+
+- The "confirmed on the killboard" seal says that the recorded deaths happened in game, at those moments, as Albion's official killboard lists them. It does not authenticate who recorded the fight or prove the rest of the recording (positions, skills, timings) is untouched: anyone can send a recording, and a report reads what it was sent.

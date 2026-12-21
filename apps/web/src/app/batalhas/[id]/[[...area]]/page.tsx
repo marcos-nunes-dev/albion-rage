@@ -158,8 +158,8 @@ export default async function Batalha({ params, searchParams }: { params: Params
 }
 
 const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
-  confirmed: ['Confirmada no killboard oficial', 'A luta aparece no killboard do Albion com os mesmos jogadores, na mesma hora.'],
-  small: ['Confirmada, mas fora da lista', 'O killboard confirma a luta, mas a gravação viu poucos abates para a lista de batalhas.'],
+  confirmed: ['Confirmada no killboard oficial', 'As mortes da gravação aparecem no killboard oficial do Albion, na mesma hora.'],
+  small: ['Confirmada, mas fora da lista', 'O killboard confirma as mortes, mas a gravação viu poucos abates para a lista de batalhas.'],
   pending: [
     'Ainda não confirmada',
     'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos de tempos em tempos até ele confirmar.',
@@ -170,7 +170,10 @@ const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
   ],
 }
 
-/** The seal: whether the game's own killboard confirmed this fight (made-up recordings never are). */
+/**
+ * The seal: the game's own killboard has the recorded deaths, at those moments (worker killboard.ts). It confirms
+ * the deaths happened in game; it does not tell who recorded them.
+ */
 function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
   const t = translator(lang)
   const [title, text] = CHECK_TEXT[check.state].map((x) => t(x))

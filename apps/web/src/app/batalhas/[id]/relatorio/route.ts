@@ -45,7 +45,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     ? {
         ok: true,
         text: t('Confirmada no killboard'),
-        title: t('A luta aparece no killboard oficial do Albion com os mesmos jogadores, na mesma hora.'),
+        title: t('As mortes da gravação aparecem no killboard oficial do Albion, na mesma hora.'),
       }
     : data.verify_at
       ? {
