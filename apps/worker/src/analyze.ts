@@ -18,6 +18,7 @@ import {
   type Comp,
   type DefenseCallerSetup,
   declaredMark,
+  ownCallers,
 } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { readReportFile, saveReportFile } from '@ang/server/reports'
@@ -117,7 +118,11 @@ export async function analyzeSession(
       outcome.recordings += segments.length
       if (!segments.length) continue
       const part = analyzeBattles(segments, gd, comp, {
-        callers: session.callers ?? [],
+        // a caller who recorded it themselves declared their own drop key (ownCallers)
+        callers: ownCallers(
+          session.callers ?? [],
+          segments.map((s) => s.meta.recorder?.name),
+        ),
         defenseCallers: session.defense_callers ?? [],
         declared: [declaredMark(session.declared_style, session.scope_name)].filter((m) => m != null),
         // each recorder is its character under the account that uploaded it (merge.ts)

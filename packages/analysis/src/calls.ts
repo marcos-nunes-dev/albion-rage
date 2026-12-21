@@ -27,7 +27,33 @@ export const callerSchema = z.object({
   dropKey: z.string().max(32).nullable().default(null),
 })
 
-export type CallerSetup = z.input<typeof callerSchema>
+export type CallerSetup = z.input<typeof callerSchema> & {
+  /**
+   * Set by the server, never by the sender: the setup comes from a session the caller recorded themselves (one of its
+   * files is theirs: ownCallers). Only then is their declared drop key their drop skill (evaluate/attack.ts ccInDrop).
+   */
+  own?: boolean
+}
+
+/**
+ * A session's callers, each marked `own` when one of the session's files was recorded by that caller (their own
+ * app): the setup they declared for themselves. Whatever the stored setup said, `own` is worked out here.
+ */
+export function ownCallers(callers: readonly CallerSetup[], recorders: Iterable<string | null | undefined>): CallerSetup[] {
+  const names = new Set([...recorders].filter((n): n is string => !!n))
+  return callers.map((c) => ({ ...c, own: names.has(c.name) }))
+}
+
+/**
+ * Several sessions' callers as one list, one setup per name: the one the caller declared for themselves (own) wins
+ * over what another session said of them; else the last session's (2026-12-20 audit: a caller's own "W" lost to
+ * another sender's "E" for him).
+ */
+export function mergeCallers(lists: readonly (readonly CallerSetup[])[]): CallerSetup[] {
+  const byName = new Map<string, CallerSetup>()
+  for (const c of lists.flat()) if (c.own || !byName.get(c.name)?.own) byName.set(c.name, c)
+  return [...byName.values()]
+}
 
 /** A defense caller: an experienced player whose skill (e.g. Demon Armor) and/or key marks a defense. */
 export interface DefenseCallerSetup {

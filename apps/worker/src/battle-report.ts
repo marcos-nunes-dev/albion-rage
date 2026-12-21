@@ -18,7 +18,9 @@ import {
   type DeclaredMark,
   type DefenseCallerSetup,
   declaredMark,
+  mergeCallers,
   NO_GUILD,
+  ownCallers,
   type PlayerReport,
   sideNameOf,
 } from '@ang/analysis'
@@ -385,6 +387,9 @@ export async function buildBattleReport(
     const end = Date.parse(battle?.end_at as string)
     const overlap = (b: BattleReport['battles'][number]) => Math.min(end, Date.parse(b.end)) - Math.max(start, Date.parse(b.start))
 
+    // who recorded each session's files: a caller among them declared their own setup (ownCallers)
+    const recordersOf = (sessionId: string) =>
+      loaded.segments.flatMap((s, i) => (loaded.sources[i]?.session_id === sessionId ? [s.meta.recorder?.name] : []))
     // One side's reading of the fight, from all the recordings.
     const read = (group: Group) => {
       const others = groups.filter((g) => g !== group).flatMap((g) => g.items)
@@ -405,9 +410,10 @@ export async function buildBattleReport(
         guilds: keys.filter((k) => k.startsWith('g:')).map((k) => k.slice(2)),
       }
       const { report } = analyzeBattles(segments, gd, comp, {
-        callers: byName(group.items.map((s) => s.callers)),
+        // a caller's own setup (a session they recorded) wins over another sender's word on them (mergeCallers)
+        callers: mergeCallers(group.items.map((s) => ownCallers(s.callers, recordersOf(s.id)))),
         defenseCallers: byName(group.items.map((s) => s.defenseCallers)),
-        enemyCallers: byName(others.map((s) => s.callers)),
+        enemyCallers: mergeCallers(others.map((s) => ownCallers(s.callers, recordersOf(s.id)))),
         // what this side's senders marked: never the other sides' (a sender only speaks for their own side)
         declared: group.items.flatMap((s) => (s.declared ? [s.declared] : [])),
         // each recorder is its character under the account that uploaded it (merge.ts)
