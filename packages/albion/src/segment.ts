@@ -145,6 +145,23 @@ export function stateContext(events: AlbionEvent[], before = Number.POSITIVE_INF
   return out.sort((a, b) => a.ts - b.ts)
 }
 
+/**
+ * The segment's map as far as its own events back it: a map named by a ChangeCluster response that no Join
+ * followed (within the same grace the recorder uses) was never reached, so it is unknown (null). Files of
+ * apps before 0.14 carry such a map (SegmentBuilder dropped it only since then); the server reads every
+ * file through this. A map with a Join of its own, or with no ChangeCluster in the file, is kept.
+ */
+export function confirmedCluster(segment: Pick<RecordingSegment, 'meta' | 'events'>): string | null {
+  const cluster = segment.meta.cluster
+  if (cluster == null) return null
+  const joins = segment.events.filter((e): e is Extract<AlbionEvent, { type: 'join' }> => e.type === 'join')
+  if (joins.some((j) => j.cluster === cluster)) return cluster
+  const changes = segment.events.filter((e) => e.type === 'cluster' && e.cluster === cluster)
+  if (!changes.length) return cluster
+  const followed = changes.some((c) => joins.some((j) => j.ts >= c.ts && j.ts - c.ts < JOIN_WITHOUT_CLUSTER_GRACE_MS))
+  return followed ? cluster : null
+}
+
 /** State carried into a piece is never older than this before the piece: a piece's file stays a recording's length. */
 const CONTEXT_MAX_AGE_MS = 5 * 3600_000
 
@@ -166,6 +183,12 @@ export class SegmentBuilder {
   private recorder: Recorder | null = null
   private server: string | null = null
   private lastClusterTs = Number.NEGATIVE_INFINITY
+  /**
+   * A ChangeCluster response not followed by its Join yet: the travel is only real once the Join comes.
+   * In 195 of 195 audited changes it did; the one without carried a map the recorder never reached into
+   * a fight of another map (2026-12-21, a recorder labeled 1203 fighting in 0308 next to a Join of 0308).
+   */
+  private unconfirmedCluster: AlbionEvent | null = null
   private lastTick: number | null = null
   /** Last kept presence time per object (keepPresence). */
   private readonly lastPresence = new Map<number, number>()
@@ -216,11 +239,16 @@ export class SegmentBuilder {
       this.server = event.host
       this.current.server = event.host
     }
+    // no Join within the grace after a ChangeCluster: the map it named is not where the recorder is
+    const pending = this.unconfirmedCluster
+    if (pending && event.type !== 'join' && event.ts - pending.ts >= JOIN_WITHOUT_CLUSTER_GRACE_MS) this.dropUnconfirmed(pending)
     if (event.type === 'cluster') {
       this.startNew(event.cluster)
       this.lastClusterTs = event.ts
+      this.unconfirmedCluster = event
     }
     if (event.type === 'join') {
+      this.unconfirmedCluster = null
       this.recorder = { name: event.name, guid: event.guid, objectId: event.objectId }
       const sameLoad = event.ts - this.lastClusterTs < JOIN_WITHOUT_CLUSTER_GRACE_MS
       if (!sameLoad) this.startNew(event.cluster)
@@ -250,6 +278,17 @@ export class SegmentBuilder {
     const kept = this.current.events.length > this.current.context
     if (kept) this.done.push(this.current)
     this.options.onMapEnd?.(kept, pieceStart)
+  }
+
+  /** The map stays, unknown (null): the ChangeCluster's map and event are taken out of it. */
+  private dropUnconfirmed(change: AlbionEvent): void {
+    this.unconfirmedCluster = null
+    const c = this.current
+    const i = c.events.indexOf(change)
+    if (i < 0) return
+    c.events.splice(i, 1)
+    if (i < c.context) c.context--
+    c.cluster = null
   }
 
   private startNew(cluster: string | null): void {

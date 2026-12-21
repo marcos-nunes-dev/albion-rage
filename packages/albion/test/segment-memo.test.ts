@@ -1,6 +1,6 @@
 import type { GameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { type AlbionEvent, type RecordingSegment, SegmentBuilder, serializedChunks, serializeSegment } from '../src'
+import { type AlbionEvent, confirmedCluster, type RecordingSegment, SegmentBuilder, serializedChunks, serializeSegment } from '../src'
 
 const gd = { version: 'test' } as unknown as GameData
 const counters = { retransmissions: 3, fragmentsDropped: 0, decodeErrors: 0 }
@@ -36,6 +36,41 @@ describe('a run of the app over several maps', () => {
       ['A', 0],
       ['B', 3],
     ])
+  })
+})
+
+// 2026-12-21 audit: a ChangeCluster to 1203 with no Join after it; the recorder stayed in 0308 and its
+// fight became a battle of its own, apart from the same fight recorded by someone who joined 0308
+describe('a map change the game never completed', () => {
+  const join = (ts: number, cluster: string) =>
+    at(ts, { type: 'join', objectId: 1, guid: null, name: 'Player1', guild: 'Guild1', alliance: '', cluster, position: null })
+  it('a ChangeCluster without its Join within the grace leaves the map unknown, its event out', () => {
+    const b = new SegmentBuilder(gd, 'test')
+    b.addLocal(join(1000, 'A'))
+    b.addLocal(at(2000, { type: 'cluster', cluster: 'B' }))
+    b.addLocal(at(2500, { type: 'signal', key: 'F1', kind: 'attack' }))
+    b.addLocal(at(40_000, { type: 'signal', key: 'F2', kind: 'attack' }))
+    const [, second] = b.finish(counters)
+    expect(second?.meta.cluster).toBeNull()
+    expect(second?.events.some((e) => e.type === 'cluster')).toBe(false)
+  })
+  it('a ChangeCluster whose Join came keeps its map', () => {
+    const b = new SegmentBuilder(gd, 'test')
+    b.addLocal(at(2000, { type: 'cluster', cluster: 'B' }))
+    b.addLocal(join(4000, 'B'))
+    b.addLocal(at(40_000, { type: 'signal', key: 'F2', kind: 'attack' }))
+    expect(b.finish(counters).map((s) => s.meta.cluster)).toEqual(['B'])
+  })
+  it('a file read on the server: its map only when its events back it (files of older apps)', () => {
+    const seg = (events: AlbionEvent[]) => ({ meta: { cluster: 'B' } as RecordingSegment['meta'], events })
+    expect(
+      confirmedCluster(seg([at(2000, { type: 'cluster', cluster: 'B' }), at(40_000, { type: 'signal', key: 'F', kind: 'attack' })])),
+    ).toBeNull()
+    expect(confirmedCluster(seg([at(2000, { type: 'cluster', cluster: 'B' }), join(3000, 'B')]))).toBe('B')
+    // a part cut mid-map starts with the map's join (stateContext): backed
+    expect(confirmedCluster(seg([join(500, 'B'), at(40_000, { type: 'signal', key: 'F', kind: 'attack' })]))).toBe('B')
+    // nothing in the file about the map (a recorder that opened the app inside it): kept as it came
+    expect(confirmedCluster(seg([at(40_000, { type: 'signal', key: 'F', kind: 'attack' })]))).toBe('B')
   })
 })
 

@@ -9,7 +9,7 @@ import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { isPlayerName, lightSegment, parseSegment, type RecordingSegment, SEGMENT_FORMAT } from '@ang/albion'
+import { confirmedCluster, isPlayerName, lightSegment, parseSegment, type RecordingSegment, SEGMENT_FORMAT } from '@ang/albion'
 import {
   ANALYSIS_VERSION,
   analyzeBattles,
@@ -375,6 +375,21 @@ async function readRowFile(db: SupabaseClient, row: RecordingRow, gd: GameData):
 
 const cacheKey = (path: string, uploadedAt: string) => `${path}|${uploadedAt}`
 
+/**
+ * A recording row whose file names a map its events do not back (confirmedCluster) has the map cleared,
+ * as the file reads: the battle's queries pick its recordings by map, and this one belongs to the battle
+ * its fight is in. Best effort: the next read tries again.
+ */
+async function forgetUnconfirmedClusters(db: SupabaseClient, segments: RecordingSegment[], rows: RecordingRow[]): Promise<void> {
+  for (const [i, segment] of segments.entries()) {
+    const row = rows[i]
+    if (!row || row.cluster == null || segment.meta.cluster != null) continue
+    const { error } = await db.from('recordings').update({ cluster: null }).eq('storage_path', row.storage_path).eq('cluster', row.cluster)
+    if (error) console.warn(`mapa da gravação ${row.storage_path}: ${error.message}`)
+    else row.cluster = null
+  }
+}
+
 /** One file: from the cache, else downloaded (network errors retried with backoff); null = gone for good. */
 async function download(db: SupabaseClient, path: string, uploadedAt: string): Promise<{ bytes: Buffer; cached: boolean } | null> {
   const key = cacheKey(path, uploadedAt)
@@ -585,6 +600,7 @@ export async function readRows(db: SupabaseClient, gd: GameData, rows: Recording
   // the newest upload analyzed, on the DATABASE clock (the worker's clock may differ by a few ms)
   const lastUploadAt = rows.reduce<string | null>((max, r) => (max == null || r.uploaded_at > max ? r.uploaded_at : max), null)
   fillServers(segments)
+  await forgetUnconfirmedClusters(db, segments, sources)
   return { segments, sources, rejected, badFiles, purgedRejected, purgeError, lastUploadAt }
 }
 
@@ -729,6 +745,9 @@ export function readSegmentFile(bytes: Buffer, gd: GameData): { read: SegmentRea
   try {
     const parsed = parseSegment(raw.toString('utf8'), gd)
     cleanMeta(parsed.segment.meta)
+    // a map its own events do not back (a ChangeCluster with no Join after it) is unknown: it would keep
+    // the recording out of its fight's battle (another map's) and make a battle of its own
+    parsed.segment.meta.cluster = confirmedCluster(parsed.segment)
     return { read: { ...parsed, bytes: raw.length }, garbage: false }
   } catch {
     return { read: null, garbage: false }
