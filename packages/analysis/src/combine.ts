@@ -559,6 +559,9 @@ function mergeBreakdown(kept: Merged | undefined, x: PlayerBreakdown, place: Pla
     }
   }
   b.activeS += x.activeS
+  // the time each fight's damage cut took, summed with the time it divides (damageSeconds)
+  if (x.damageCut || b.damageCut)
+    b.damageCut = { s: (b.damageCut?.s ?? 0) + (x.damageCut?.s ?? 0), lostS: (b.damageCut?.lostS ?? 0) + (x.damageCut?.lostS ?? 0) }
   m.seen += x.seenShare * weight
   m.weight += weight
   // seen in another fight from its start (or late again): "came late" no longer tells the unseen time

@@ -324,6 +324,9 @@ export function notesOf(
         : `${METRIC_WORD[r.metric]} por minuto na luta: ${r.place}º de ${r.of} ${roleGroup(b.role)}${r.metric === 'cc' ? '' : ' (cada arma rende diferente: compare com cuidado)'}.`,
     )
   }
+  // the damage per minute above and on the page left out what an enemy's damage cut took (damageSeconds)
+  if (b.role === 'Dano' && b.damageCut)
+    add('info', `Esteve ${b.damageCut.s} s sob redução de dano do inimigo: o dano por minuto conta ${b.damageCut.lostS} s a menos.`)
   // what was used, for reference
   const potion = b.slots.find((s) => s.key === '1')
   const boots = b.slots.find((s) => s.key === 'F')

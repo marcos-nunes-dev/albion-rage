@@ -30,7 +30,7 @@ import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { controlOf } from './control'
-import { damageDownAt } from './damage-down'
+import { damageCutTime, damageDownAt } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
@@ -218,6 +218,8 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const weaponTime = (spans: Span[]) => (role === BATTLE_MOUNT ? spans : subtract(spans, onBattleMount))
   const activeMs = total(weaponTime(active))
   const minutes = Math.max(1 / 60, activeMs / 60_000)
+  // the time an enemy's damage cut took from this player's damage (damage per minute leaves it out: damageSeconds)
+  const damageCut = damageCutTime(world, p, gd, weaponTime(active))
 
   // ---- under crowd control: nobody casts while stunned or silenced (a root or a slow stops no skill nor potion), until
   // a cleanse on them: the drop's and the defense's "Sob CC" (control.ts), one rule (2026-12-16)
@@ -601,6 +603,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     source: p.recorder != null ? 'app' : 'estimate',
     active: active.map(span),
     activeS: Math.round(activeMs / 1000),
+    ...(damageCut.lostS >= 1 ? { damageCut } : {}),
     dead: dead.map(span),
     unseen: unseen.filter((s) => s[1] - s[0] >= UNSEEN_GAP_MS).map(span),
     seenShare: shareOf(seen),

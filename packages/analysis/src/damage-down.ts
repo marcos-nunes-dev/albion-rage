@@ -3,6 +3,7 @@
 // comparable with the others' (2026-12-19 review: "abaixo da mediana" for a DPS hitting under a barrel).
 
 import type { GameData } from '@ang/game-data'
+import { intersect, merge, type Span, subtract, total } from './presence'
 import { firstAt } from './util'
 import type { EffectGain, Player, World } from './world'
 
@@ -60,4 +61,43 @@ export function damageDownAt(world: World, p: Player, t: number, gd: GameData): 
       best = { spell: x.spell, cut: x.cut, order: first.order }
   }
   return best && { spell: best.spell, cut: best.cut }
+}
+
+/** Damage per minute leaves out at most this share of a player's time: a cut never takes most of the fight away. */
+const MAX_LOST_SHARE = 0.5
+
+/**
+ * How much of `spans` a player spent under an enemy's damage cut, and the time it cost them: each stretch counts its
+ * cut (6 s under a -40% barrel = 2.4 s lost), the largest cut where several overlap. Damage per minute divides by the
+ * time minus what was lost, so a DPS under a barrel is compared as if they had hit unhindered (2026-12-21, Marcos):
+ * it only ever raises their rate, by half their time at most.
+ */
+export function damageCutTime(world: World, p: Player, gd: GameData, spans: Span[]): { s: number; lostS: number } {
+  // each spell's showings as stretches of its game seconds (a reappearance inside one only extends it)
+  const runs: { from: number; to: number; cut: number }[] = []
+  for (const x of cutsOf(world.gains ?? [], gd).get(p) ?? []) {
+    let open: { from: number; to: number; cut: number } | null = null
+    for (const a of x.at) {
+      if (open && a.t <= open.to) open.to = Math.max(open.to, a.t + x.ms)
+      else {
+        if (open) runs.push(open)
+        open = { from: a.t, to: a.t + x.ms, cut: x.cut }
+      }
+    }
+    if (open) runs.push(open)
+  }
+  if (!runs.length) return { s: 0, lostS: 0 }
+  // the largest cut first, each level counting only the time no larger cut already took (few levels: one per spell)
+  let covered: Span[] = []
+  let underMs = 0
+  let lostMs = 0
+  for (const cut of [...new Set(runs.map((r) => r.cut))].sort((a, b) => b - a)) {
+    const level = merge(runs.filter((r) => r.cut === cut).map((r): Span => [r.from, r.to]))
+    const ms = total(intersect(subtract(level, covered), spans))
+    underMs += ms
+    lostMs += ms * cut
+    covered = merge([...covered, ...level])
+  }
+  const cap = total(spans) * MAX_LOST_SHARE
+  return { s: Math.round(underMs / 1000), lostS: Math.round(Math.min(lostMs, cap) / 1000) }
 }

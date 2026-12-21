@@ -373,6 +373,8 @@ export const CLIENT: Record<string, string> = {
   'Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de {p}, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).':
     'Only the missing health, in the battle. Overheal: healing that landed on someone already at full health (yellow past {p}, above those with the same weapon, with allies dying while it spilled over).',
   'Engages com cura': 'Engages healed',
+  'Esteve {s} s sob redução de dano do inimigo: o dano por minuto conta {lost} s a menos.':
+    'Spent {s} s under an enemy damage cut: damage per minute counts {lost} s less.',
   'Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.':
     'Enemy engages that hit {n} or more allies while they were in the fight, and in how many they healed some ally who was hit right after.',
   'Na luta': 'In the fight',

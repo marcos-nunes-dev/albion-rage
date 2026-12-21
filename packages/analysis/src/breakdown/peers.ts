@@ -5,7 +5,7 @@ import { median } from '@ang/albion'
 import { SEEN_PARTIAL } from '../presence'
 import { maxOf, minOf, overhealShare } from '../util'
 import { comparableRole } from '../weapon-roles'
-import type { BreakdownAverage, PlayerBreakdown, SlotBreakdown } from './types'
+import { type BreakdownAverage, damageSeconds, type PlayerBreakdown, type SlotBreakdown } from './types'
 
 /** Among the first this many of ours to die, in the first part of the fight: an early death. */
 const EARLY_DEATHS = 3
@@ -100,7 +100,7 @@ export function averages(all: Record<string, PlayerBreakdown>): void {
       controlledS: mean(group.map((x) => x.controlled.reduce((n, s) => n + s[1] - s[0], 0))),
       takenPerMinRole: mean(same.map((x) => perMin(x, x.totals.taken))),
       controlledRole: mean(same.map((x) => x.controlled.reduce((n, s) => n + s[1] - s[0], 0))),
-      damagePerMin: mean(same.map((x) => perMin(x, x.totals.damage))),
+      damagePerMin: mean(same.map((x) => x.totals.damage / Math.max(1, damageSeconds(x) / 60))),
       healingPerMin: mean(same.map((x) => perMin(x, x.totals.healing))),
       ccPerMin: mean(same.map((x) => perMin(x, x.totals.ccS))),
       dropsGood: mean(same.map((x) => (x.drops?.graded ? x.drops.good / x.drops.graded : null))),
@@ -162,7 +162,9 @@ export function compare(weapon: (name: string) => string | null, all: Record<str
     }
     const metric = b.role === 'Cura' ? 'healing' : b.role === 'Dano' ? 'damage' : 'cc'
     const value = (x: PlayerBreakdown) =>
-      (metric === 'healing' ? x.totals.healing : metric === 'damage' ? x.totals.damage : x.totals.ccS) / Math.max(1, x.activeS / 60)
+      metric === 'damage'
+        ? x.totals.damage / Math.max(1, damageSeconds(x) / 60)
+        : (metric === 'healing' ? x.totals.healing : x.totals.ccS) / Math.max(1, x.activeS / 60)
     // a damage dealer whose hits were out of view is neither ranked nor a peer to rank the others against
     const role = enough.filter(([, x]) => x.role === b.role && !(metric === 'damage' && x.hitsUnseen)).map(([, x]) => value(x))
     const out = b.dropOutput

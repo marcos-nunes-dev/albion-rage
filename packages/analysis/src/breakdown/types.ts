@@ -97,6 +97,12 @@ export interface PlayerBreakdown {
   /** Stretches of the fight in which this player could act: alive, in sight and near the action. */
   active: Span[]
   activeS: number
+  /**
+   * Under an enemy's damage cut while fighting (a Tower Chariot's barrel, a Venom Basilisk's bolt): `s` seconds, which
+   * cost `lostS` seconds of damage (each counted at its cut). Damage per minute divides by activeS - lostS
+   * (damageSeconds). Absent when none, and in older reports.
+   */
+  damageCut?: { s: number; lostS: number }
   dead: Span[]
   /** Fighting while no recorder saw the player: nothing there is known. */
   unseen: Span[]
@@ -275,4 +281,9 @@ export interface BreakdownPeers {
   /** The battle mount they fought on, as the notes say it ("Carruagem de Torre de Prata"); null when none. */
   mountLabel?: (name: string) => string | null
   spellLabel: (spell: string) => string
+}
+
+/** The seconds damage per minute is divided by: the fight time without what an enemy's damage cut took (damageCut). */
+export function damageSeconds(b: Pick<PlayerBreakdown, 'activeS' | 'damageCut'>): number {
+  return Math.max(0, b.activeS - (b.damageCut?.lostS ?? 0))
 }

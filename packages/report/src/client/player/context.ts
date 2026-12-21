@@ -70,8 +70,11 @@ export const PLAYER_CONTEXT_JS = String.raw`
     const brief = b.activeS < MIN_ACTIVE_S;
     const minutes = Math.max(1 / 60, b.activeS / 60);
     const perMin = (v) => (brief ? '' : short(v / minutes) + '/min');
+    // damage per minute without the time an enemy's damage cut took (analysis breakdown/types.ts damageSeconds)
+    const damageMinutes = Math.max(1 / 60, (b.activeS - (b.damageCut ? b.damageCut.lostS : 0)) / 60);
+    const perMinDamage = (v) => (brief ? '' : short(v / damageMinutes) + '/min');
     // a section's derived data, computed once per page (pbMemo)
-    return { battle, p, b, allies, index, lens, brawl, partial, role: ptRole(b.role), A, t, minutes, brief, fmtNum, fmtPct, cmp, tile, perMin, memo: new Map() };
+    return { battle, p, b, allies, index, lens, brawl, partial, role: ptRole(b.role), A, t, minutes, damageMinutes, brief, fmtNum, fmtPct, cmp, tile, perMin, perMinDamage, memo: new Map() };
   }
   const pbMemo = (ctx, key, build) => {
     if (!ctx.memo.has(key)) ctx.memo.set(key, build());

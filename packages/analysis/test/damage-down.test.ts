@@ -3,8 +3,9 @@
 // damage is not compared with the others').
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
+import { damageSeconds } from '../src/breakdown/types'
 import { controlOn } from '../src/control'
-import { damageDownAt } from '../src/damage-down'
+import { damageCutTime, damageDownAt } from '../src/damage-down'
 import type { Cast, Player, World } from '../src/world'
 
 const gd = createGameData({
@@ -49,5 +50,27 @@ describe('enemy CC and damage cuts, from the game data', () => {
     expect(damageDownAt(world, ours, 1500, gd)).toBeNull()
     expect(damageDownAt(world, ours, 7900, gd)).toEqual({ spell: 'CHARIOT_BARREL_EFFECT', cut: 0.4 })
     expect(damageDownAt(world, ours, 8100, gd)).toBeNull()
+  })
+
+  // 2026-12-21 (Marcos): damage per minute leaves out what a cut took, counted at its cut, never more than half the time
+  it('time under a damage cut is counted at its cut, inside the fighting only, half of it at most', () => {
+    const world = {
+      gains: [
+        // a barrel showing twice inside its 6 s (one stretch, 2-9 s) and a passive too small to count
+        { t: 2000, target: ours, spell: spell(2) },
+        { t: 3000, target: ours, spell: spell(2) },
+        { t: 2000, target: ours, spell: spell(3) },
+      ],
+    } as unknown as World
+    // fighting 0-20 s: 7 s under -40% = 2.8 s lost
+    expect(damageCutTime(world, ours, gd, [[0, 20_000]])).toEqual({ s: 7, lostS: 3 })
+    // fighting only 5-20 s: 4 s of it under the cut
+    expect(damageCutTime(world, ours, gd, [[5000, 20_000]])).toEqual({ s: 4, lostS: 2 })
+    // fighting only inside the cut: half of it at most
+    expect(damageCutTime(world, ours, gd, [[2000, 9000]]).lostS).toBe(3)
+    expect(damageCutTime(world, theirs, gd, [[0, 20_000]])).toEqual({ s: 0, lostS: 0 })
+    // the seconds damage per minute divides by only ever shrink
+    expect(damageSeconds({ activeS: 60, damageCut: { s: 7, lostS: 3 } })).toBe(57)
+    expect(damageSeconds({ activeS: 60 })).toBe(60)
   })
 })
