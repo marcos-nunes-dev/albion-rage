@@ -73,6 +73,11 @@ export interface Burst {
    * theirs: their engage opened with it (start).
    */
   mountCc?: MajorAction[]
+  /**
+   * Theirs: a dive of its own that came right after another one (apartDives), which a merge of stragglers once joined:
+   * that one's start. A defender who answered this one is judged on it, never late on the first (evaluate.ts heldForBigger).
+   */
+  afterDive?: number
 }
 
 export interface Phase {
@@ -553,11 +558,55 @@ function mergeFollowUps(found: Burst[], gapMs: number, spanMs: number): Burst[] 
   for (const b of found) {
     const last = merged.at(-1)
     if (last && b.start - last.end <= gapMs && b.start - last.start <= spanMs) {
+      // their second dive somewhere else (or on others of ours) is an engage of its own, never a straggler of the first
+      if (b.side === 'theirs' && last.side === 'theirs' && apartDives(last, b)) {
+        merged.push({ ...b, afterDive: last.start })
+        continue
+      }
       last.end = Math.max(last.end, b.end)
       last.actions = [...new Set([...last.actions, ...b.actions])].sort((x, y) => x.castT - y.castT)
     } else merged.push({ ...b })
   }
   return merged
+}
+
+/** Two of their dives whose aims' centers are this far apart are two engages (albion-expert, 2026-12-20)… */
+const DIVE_APART_M = 15
+/** …or that hit this little of the same players of ours (a share of the smaller set of the two)… */
+const DIVE_SAME_TARGETS = 1 / 3
+/** …or, where no aim of either was seen, after this long without a skill of theirs. */
+const DIVE_BLIND_GAP_MS = 5000
+
+/** Where a dive went: the middle of its skills' aims (a cast carries its target point). Null: none seen. */
+function diveCenter(b: Burst): [number, number] | null {
+  const aims = b.actions.flatMap((a) => (a.cast?.target ? [a.cast.target as [number, number]] : []))
+  if (!aims.length) return null
+  const mid = (i: 0 | 1) => {
+    const v = aims.map((x) => x[i]).sort((x, y) => x - y)
+    return v[Math.floor(v.length / 2)] as number
+  }
+  return [mid(0), mid(1)]
+}
+
+/**
+ * Two of their bursts are two dives, not one with its stragglers (mergeFollowUps): WAVE_GAP_MS or more without a skill
+ * of theirs between them, and the second went somewhere else (DIVE_APART_M), or onto others of ours (DIVE_SAME_TARGETS),
+ * or nothing says where either went and DIVE_BLIND_GAP_MS passed. Ours split the same way at their synced cores
+ * (splitAtCores): a dive answered on time is never "late" on the one before it (2026-12-20 audit, A-18-9).
+ */
+export function apartDives(first: Burst, next: Burst): boolean {
+  const gap = next.start - first.end
+  if (gap < WAVE_GAP_MS) return false
+  const a = diveCenter(first)
+  const b = diveCenter(next)
+  if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) >= DIVE_APART_M) return true
+  const hitA = new Set(first.actions.flatMap((x) => [...x.targets]))
+  const hitB = new Set(next.actions.flatMap((x) => [...x.targets]))
+  if (hitA.size && hitB.size) {
+    const shared = [...hitB].filter((x) => hitA.has(x)).length
+    if (shared <= Math.min(hitA.size, hitB.size) * DIVE_SAME_TARGETS) return true
+  }
+  return !a && !b && gap >= DIVE_BLIND_GAP_MS
 }
 
 /** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop (evaluate/attack.ts). */

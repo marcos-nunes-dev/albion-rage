@@ -1,7 +1,9 @@
 // When the enemy's crowd control kept a player from casting: stunned, silenced or turned into a critter (the drop and
 // defense verdicts, the player's "Sob CC"). Roots and
 // slows do not stop a skill, and knock-backs are short (and judged by the cast they cut: cutCast). A cleanse on the
-// player (CLEANSE_EFFECT: the game puts it only when there was something to take off) ends it early.
+// player (CLEANSE_EFFECT: the game puts it only when there was something to take off) ends it early, and so does a
+// skill the player cast meanwhile: nobody casts while stunned or silenced, so their own cast proves the CC was over
+// (cleansed, resisted, shortened by tenacity) even when nothing else showed it.
 
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
@@ -69,15 +71,20 @@ export interface Control {
 /** The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them. */
 export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
-  return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd).filter((c) => c.end >= from)
+  return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd, world.spellsByPlayer?.get(p.name)).filter(
+    (c) => c.end >= from,
+  )
 }
 
 /**
  * The same from the casts that hit `p` (in time order): the player's page reads its "Sob CC", idle skills and "Morreu
  * sob CC" from it (breakdown.ts), the verdicts from controlOn.
  */
-export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Control[] {
+export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: readonly Cast[] = []): Control[] {
   const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name))
+  // the player's own skills, the ones a CC would have stopped (a potion or food is drunk under it): the first one after a
+  // CC landed ends it (2026-12-20 audit: a player read frozen for 2,5 s cast a skill 0,8 s into it)
+  const acts = own.filter((c) => c.kind === 'spell' && c.seq !== 0 && c.spellInfo != null && !CASTABLE_UNDER_CC.test(c.spellInfo.name))
   const out: Control[] = []
   for (const c of onP) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
@@ -88,11 +95,19 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData): Contro
     // the first cleanse on them after it, by binary search
     const next = cleanses[firstAt(cleanses, c.t + 1)]
     const cleansed = next && next.t < c.t + cc.ms ? next.t : undefined
-    const end = cleansed ?? c.t + cc.ms
+    // their own cast after it (a press and the hit landing together: OWN_CAST_SLACK_MS later at least)
+    const acted = acts[firstAt(acts, c.t + OWN_CAST_SLACK_MS)]
+    const freed = acted && acted.t < c.t + cc.ms ? acted.t : undefined
+    const end = Math.min(cleansed ?? Number.POSITIVE_INFINITY, freed ?? Number.POSITIVE_INFINITY, c.t + cc.ms)
     out.push({ t: c.t, end, spell: c.spellInfo.name, kind, by: c.casterEntity.player.name })
   }
   return out
 }
+
+/** Consumables and mounting: not skills a CC stops (a potion is drunk under a stun's end, food anytime). */
+const CASTABLE_UNDER_CC = /^(POTION|MEAL|FOOD|MOUNT|UNIQUE_MOUNT)/
+/** A player's cast this soon after a CC's hit may have been pressed before it landed (events of one tick): not proof. */
+const OWN_CAST_SLACK_MS = 250
 
 /** A knocked-down player stays down at most this long (picked up or dead by then). */
 const DOWN_MAX_MS = 15_000

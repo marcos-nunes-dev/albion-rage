@@ -531,6 +531,8 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^segurou para um engage maior: usou (\d+) s depois$/, 'held it for a bigger engage: used it $1 s later'],
   [/^segurou para o nosso drop: usou (\d+) s depois$/, 'held it for our drop: used it $1 s later'],
+  [/^segurou para a investida seguinte deles: usou ([\d.]+m?s) depois$/, 'held it for their next dive: used it $1 later'],
+  [/^usou ([\d.]+m?s) depois, na investida seguinte deles$/, 'used it $1 later, on their next dive'],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
   [
     /^engage fraco: ninguém caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,

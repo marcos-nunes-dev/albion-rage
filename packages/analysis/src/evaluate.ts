@@ -15,7 +15,7 @@ import { callConfirmsDrop } from './calls'
 import type { Comp, DefenseRole } from './comp'
 import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
-import { evaluateDefense, reactionIssue } from './evaluate/defense'
+import { ENGAGE_AFTER_MS, evaluateDefense, reactionIssue } from './evaluate/defense'
 import type { PhaseEvaluation } from './evaluate/types'
 import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
@@ -120,8 +120,8 @@ export function evaluateEngagement(
   // the first use of a defensive's skill after a moment, and whether our drop showed it: what "held it" says
   const nextUse = (p: Player, role: DefenseRole, after: number) => {
     const drop = dropSpells(p, role, gd)
-    const t = (world.spellsByPlayer.get(p.name) ?? []).find((c) => c.t > after && c.spellInfo != null && isDropSpell(c.spellInfo, drop))?.t
-    return t == null ? null : { t, inOurDrop: inOurDrop.has(`${p.name}|${t}`) }
+    const c = (world.spellsByPlayer.get(p.name) ?? []).find((x) => x.t > after && x.spellInfo != null && isDropSpell(x.spellInfo, drop))
+    return c == null ? null : { t: c.t, inOurDrop: inOurDrop.has(`${p.name}|${c.t}`), spell: c.spellInfo?.name ?? null }
   }
   heldForBigger(evaluated, nextUse)
   return evaluated
@@ -148,11 +148,52 @@ const HELD_SHARE = 0.5
  */
 export function heldForBigger(
   evaluated: PhaseEvaluation[],
-  nextUse: (p: Player, role: DefenseRole, after: number) => { t: number; inOurDrop: boolean } | null = () => null,
+  nextUse: (p: Player, role: DefenseRole, after: number) => { t: number; inOurDrop: boolean; spell?: string | null } | null = () => null,
 ): void {
-  const defenses = evaluated.flatMap((ev) => (ev.defense ? [{ d: ev.defense, end: ev.phase.theirs?.end ?? ev.defense.enemyStart }] : []))
-  defenses.forEach(({ d, end }, i) => {
+  const defenses = evaluated.flatMap((ev) =>
+    ev.defense ? [{ d: ev.defense, end: ev.phase.theirs?.end ?? ev.defense.enemyStart, burst: ev.phase.theirs }] : [],
+  )
+  defenses.forEach(({ d, end, burst }, i) => {
+    // their next dive, when it came right after this one somewhere else (phases.ts apartDives): one answered there on
+    // time was no late answer to this one (2026-12-20: once one engage, "reagiu 7 s depois"); held for it when this one
+    // was small next to it, else not used here, saying where it went
+    const nextDive = defenses[i + 1]
+    const split = nextDive && burst && nextDive.burst?.afterDive === burst.start ? nextDive : null
     for (const r of d.results) {
+      if (split && r.status === 'notUsed') {
+        const used = split.d.results.find(
+          (x) =>
+            x.player.name === r.player.name && x.role.id === r.role.id && x.castT != null && (x.status === 'ok' || x.status === 'early'),
+        )
+        if (used) {
+          const after = fmtMs((used.castT as number) - d.enemyStart)
+          if (!d.survival.some((s) => s.fall) && d.damageTaken < split.d.damageTaken * HELD_SHARE) {
+            r.status = 'calm'
+            r.issues = [`segurou para a investida seguinte deles: usou ${after} depois`]
+          } else r.issues = [...r.issues, `usou ${after} depois, na investida seguinte deles`]
+          continue
+        }
+        // used in the seconds both dives once shared, and the next dive did not judge it (it never struck them): the late
+        // answer to this one it was before they were split, never a harsher "não usou"
+        const next = nextUse(r.player, r.role, d.enemyStart)
+        const horizon = (split.burst?.end ?? split.d.enemyStart) + ENGAGE_AFTER_MS
+        // one cast, one verdict: judged in the next dive (late there), it is that one's; here, where it went
+        const there = next && split.d.results.some((x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT === next.t)
+        if (next && there) {
+          r.issues = [...r.issues, `usou ${fmtMs(next.t - d.enemyStart)} depois, na investida seguinte deles`]
+          continue
+        }
+        if (next && next.t <= horizon) {
+          Object.assign(r, {
+            status: 'late',
+            castT: next.t,
+            offsetMs: next.t - d.enemyStart,
+            spell: next.spell ?? null,
+            issues: [reactionIssue(next.t - d.enemyStart, r.role)],
+          })
+          continue
+        }
+      }
       const recast = r.cooldown?.recastMs
       if (r.status !== 'notUsed' || recast == null || recast < HOLD_RECAST_MS) continue
       for (const { d: later } of defenses.slice(i + 1)) {

@@ -221,7 +221,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- under crowd control: nobody casts while stunned or silenced (a root or a slow stops no skill nor potion), until
   // a cleanse on them: the drop's and the defense's "Sob CC" (control.ts), one rule (2026-12-16)
-  const controlled: Span[] = merge(controlOf(own.castsOn.get(p) ?? [], p, gd).map((c): Span => [c.t, c.end]))
+  const controlled: Span[] = merge(
+    controlOf(own.castsOn.get(p) ?? [], p, gd, world.spellsByPlayer.get(p.name)).map((c): Span => [c.t, c.end]),
+  )
   const free = subtract(active, controlled)
   // in contact with the enemy: dealt or took their damage in the last few seconds
   const contactTimes: number[] = []

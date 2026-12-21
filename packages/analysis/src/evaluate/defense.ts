@@ -384,7 +384,7 @@ const STILL_ON_MS = 1500
 /** An engage's effects on us: from this long before it starts… */
 const ENGAGE_BEFORE_MS = 1000
 /** …to this long after it ends (unless the next enemy engage starts first). */
-const ENGAGE_AFTER_MS = 6000
+export const ENGAGE_AFTER_MS = 6000
 
 /** A defensive role's reach when neither the comp nor the game data gives one. */
 /** Over a skill's own reach: a few steps the player could have taken to get it there. */
