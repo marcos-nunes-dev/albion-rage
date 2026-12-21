@@ -128,7 +128,12 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     world.dropSlots = declaredDrops(callers, world, gd)
     const key = battleKey(battle.server, battle.cluster)
     const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [], { world, gd })
-    const engagements = findEngagements(world, gd, comp, calls)
+    // who our calls are for (several guilds on our side): in an alliance fight their drops are a front of their own
+    const group = dropGroup(
+      world,
+      callers.map((c) => c.name),
+    )
+    const engagements = findEngagements(world, gd, comp, calls, group)
     const phases = engagements.flatMap((e) => e.phases)
     // drop calls confirm our drops; defense marks confirm the enemy engages we defended
     // an alliance's front takes only its own guild's calls (phases.ts inFront): one guild's call never confirms another's
@@ -150,10 +155,6 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
     for (const p of phases) {
       p.call = p.ours ? (attack.byStart.get(p.ours.start) ?? null) : p.theirs ? (defense.byStart.get(p.theirs.start) ?? null) : null
     }
-    const group = dropGroup(
-      world,
-      callers.map((c) => c.name),
-    )
     const evaluated = engagements.map((e) => evaluateEngagement(e, world, gd, comp, group))
     // A "wave" without any reset is just the next drop.
     for (const ev of evaluated.flat()) {

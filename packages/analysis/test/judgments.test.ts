@@ -24,12 +24,14 @@ import {
   mergeSegments,
   NO_PLAYER_KILLER,
   NOT_GRADED,
+  ownedByOther,
   type PhaseEvaluation,
   type Player,
   parseComp,
   type World,
 } from '../src'
 import { heldForBigger } from '../src/evaluate'
+import { loadoutOwner } from '../src/util'
 
 const SPELLS: Record<number, [string, number, string]> = {
   1: ['GROUNDBREAKER2', 15, ''],
@@ -434,6 +436,21 @@ describe('what is a use of the E', () => {
     expect(isDropSpell(gd.spell(22), drop)).toBe(false)
     expect(isOwnDropCast(gd.spell(23), drop, gd)).toBe(true)
     expect(isDropSpell(gd.spell(23), drop)).toBe(true)
+  })
+
+  // 2026-12-21 audit: the W proc (BURNINGARROWS_EFFECT) riding the Q's arrow 4.3 s after the drop read as the E, "atrasado"
+  it("the bow's W proc on any arrow is the W's, never a use of the E", () => {
+    const drop = {
+      indices: new Set([18]),
+      prefixes: ['HELL_ARROW'],
+      names: ['HELL_ARROW'],
+      others: ['DEADLYSHOT', 'BURNINGARROWS'],
+      any: false,
+    }
+    expect(ownedByOther('BURNINGARROWS_EFFECT', drop)).toBe(true)
+    expect(ownedByOther('HELL_ARROW_DAMAGE', drop)).toBe(false)
+    expect(loadoutOwner(['DEADLYSHOT', 'BURNINGARROWS', 'HELL_ARROW'], 'BURNINGARROWS_EFFECT', 'HELL_ARROW')).toBe('BURNINGARROWS')
+    expect(loadoutOwner(['DEADLYSHOT', 'BURNINGARROWS', 'HELL_ARROW'], 'HELL_ARROW_DAMAGE', 'HELL_ARROW')).toBe('HELL_ARROW')
   })
 
   it("the bow's W (Burning Arrows) is not its E, though the game's tree links them", () => {

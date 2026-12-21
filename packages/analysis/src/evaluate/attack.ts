@@ -11,7 +11,7 @@ import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-atta
 import type { Burst, MajorAction } from '../phases'
 import { CORE_MS, type Core, DROP_OWN_MS, inFront, kiteDrop, syncedCores } from '../phases'
 import { dropReach, type Reach, skillReach } from '../reach'
-import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf } from '../util'
+import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf, ofSkill } from '../util'
 import { weaponRole } from '../weapon-roles'
 import {
   armedAt,
@@ -466,7 +466,7 @@ export function evaluateAttack(
       // the CC job done with another skill: a Q or W that held enemies in the drop (a Heavy Mace's root or pull), timed
       // like the E (its landing is graded with the drop's CCs: gradeTiming)
       const isCc = role.id === compIn.attack.anchorRole
-      const bySlot = isCc ? ccBySlot(p, burst, world, gd) : new Map<number, SlotCc>()
+      const bySlot = isCc ? ccBySlot(p, burst, world, gd, usedElsewhere) : new Map<number, SlotCc>()
       const need = isCc ? otherCcMin(world, dropTargets) : OTHER_CC_MIN
       const otherCc = isCc ? ccInDrop(bySlot, need, world.dropSlots?.get(p.name)) : null
       if (otherCc) {
@@ -837,7 +837,7 @@ function onMobOnly(p: Player, spell: string, t: number, world: World, effectMs: 
         h.causerEntity?.kind === 'player' &&
         h.causerEntity.player.name === p.name &&
         h.targetEntity?.kind === 'mob' &&
-        inFamily(h.spellInfo.name, spell),
+        ofSkill(p, h.spellInfo.name, spell, world, h.t),
     )
   )
 }
@@ -851,7 +851,7 @@ function enemiesHit(p: Player, spell: string, t: number, world: World, windowMs:
   const names = new Set<string>()
   let first = Number.POSITIVE_INFINITY
   const reach = (caster: string | null, target: Player | null, at: number, name: string | undefined) => {
-    if (caster !== p.name || !target || target.friendly === p.friendly || !name || !inFamily(name, spell)) return
+    if (caster !== p.name || !target || target.friendly === p.friendly || !name || !ofSkill(p, name, spell, world, at)) return
     names.add(target.name)
     first = Math.min(first, at)
   }
@@ -887,6 +887,9 @@ const OTHER_CC_MIN = 3
 const SMALL_FIGHT = 10
 
 /** A CC skill of the player's loadout that landed on enemies in the drop: its slot, when, on how many, in an area or not. */
+/** How far back a CC hit is traced to the cast it came from (a channel or an area's last pulse lands seconds later). */
+const CC_CAST_BACK_MS = 8000
+
 interface SlotCc {
   spell: string
   slot: number
@@ -905,9 +908,21 @@ interface SlotCc {
  * else a parent's): the game data often has a cast's area only on its _EFFECT (2026-12-20 audit: a Mace's W pull on 5,
  * PBAOE_PULL_EFFECT's 7 m, read no area and "não usou o Salto, estava a 2 m").
  */
-function ccBySlot(p: Player, burst: Burst, world: World, gd: GameData): Map<number, SlotCc> {
+function ccBySlot(
+  p: Player,
+  burst: Burst,
+  world: World,
+  gd: GameData,
+  usedElsewhere: (player: string, t: number) => boolean = () => false,
+): Map<number, SlotCc> {
   const from = burst.start - EARLY_CAST_MS
   const to = burst.end
+  // the cast a hit came from (their last cast of that skill before it): a cast another drop judged is that drop's, its
+  // CC still landing here is no use of this one (2026-12-21: a Black Hole judged in its drop, its pull seconds later
+  // read again "CC com Buraco Negro no drop" in the next)
+  const own = world.spellsByPlayer.get(p.name) ?? []
+  const castOf = (root: string, t: number) =>
+    own.findLast((c) => c.t <= t && t - c.t <= CC_CAST_BACK_MS && c.spellInfo != null && loadoutRoot(gd, p, c.spellInfo.name) === root)
   // the slot of a transform (its E): its form's skills are that slot's use (2026-12-10: a Golem's pull read "(não a E)")
   const transform = WEAPON_SLOTS.find((s) => (p.loadout[s] ?? 0) > 0 && gd.formSeconds(gd.spell(p.loadout[s] as number).name) != null)
   const slotOf = (name: string): Omit<SlotCc, 't' | 'enemies'> | null => {
@@ -926,6 +941,8 @@ function ccBySlot(p: Player, burst: Burst, world: World, gd: GameData): Map<numb
   const add = (name: string, target: string, t: number) => {
     const s = slotOf(name)
     if (!s) return
+    const cast = castOf(s.spell, t)
+    if (cast && usedElsewhere(p.name, cast.t)) return
     const g = got.get(s.slot) ?? { ...s, t, names: new Set<string>() }
     g.names.add(target)
     g.area ||= s.area
@@ -1641,7 +1658,8 @@ function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: 
   }
   for (const c of between(world.casts, r.effectT - 100, r.effectT + 1500)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== r.player.name) continue
-    if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || !inFamily(c.spellInfo.name, r.spell)) continue
+    if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || !ofSkill(r.player, c.spellInfo.name, r.spell, world, c.t))
+      continue
     if (add(c.spellInfo.name, c.t)) targets.add(c.targetEntity.player.name)
   }
   // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data, else what it
@@ -1883,14 +1901,14 @@ function victimsOf(x: MajorAction, world: World, until = x.castT + SEQUENCE_HIT_
   for (const h of between(world.hits, x.castT - 50, until)) {
     if (h.change >= 0 || h.causerEntity?.kind !== 'player' || h.causerEntity.player !== x.player || !h.spellInfo) continue
     const target = enemy(h.targetEntity)
-    if (!target || !inFamily(h.spellInfo.name, x.spell)) continue
+    if (!target || !ofSkill(x.player, h.spellInfo.name, x.spell, world, h.t)) continue
     damage -= h.change
     victims.add(target.name)
   }
   for (const c of between(world.casts, x.castT - 50, until)) {
     if (c.kind !== 'hit' || c.casterEntity?.kind !== 'player' || c.casterEntity.player !== x.player || !c.spellInfo) continue
     const target = enemy(c.targetEntity)
-    if (target && inFamily(c.spellInfo.name, x.spell)) victims.add(target.name)
+    if (target && ofSkill(x.player, c.spellInfo.name, x.spell, world, c.t)) victims.add(target.name)
   }
   return { damage, victims }
 }

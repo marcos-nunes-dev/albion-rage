@@ -980,6 +980,11 @@ export interface DropSpells {
    * skill to name when they did not drop (a comp's SHAPESHIFT is no name for an Arcane Staff's Arcane Orb).
    */
   names: string[]
+  /**
+   * The player's other skills (the loadout's other slots): an effect named after one of them is that skill's, even
+   * where the game's tree hangs it under the drop skill's damage (the bow's W proc BURNINGARROWS_EFFECT rides every arrow).
+   */
+  others?: string[]
   any: boolean
 }
 
@@ -1013,7 +1018,11 @@ export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): D
   // No loadout seen (e.g. the recorder itself): fall back to the weapon's E from items.xml.
   if (!indices.size && role.drop.slots.includes('E')) names.push(...gd.weaponESpells(p.equipment[0]?.base))
   const prefixes = [...role.drop.spells, ...names]
-  return { indices, prefixes, names, any: role.drop.any }
+  const others = p.loadout
+    .filter((i) => i > 0 && !indices.has(i))
+    .map((i) => gd.spell(i).name)
+    .filter((n) => !names.includes(n))
+  return { indices, prefixes, names, others, any: role.drop.any }
 }
 
 /**
@@ -1029,6 +1038,17 @@ export function isDropSpell(spell: Spell, drop: DropSpells): boolean {
   const name = spell.name
   for (const prefix of drop.prefixes) if (inFamily(name, prefix)) return true
   return false
+}
+
+/**
+ * An effect named after another of the player's skills, and after none of the drop's: that skill's own (its proc, its
+ * damage), riding whatever the player fired. It counts with a use of the drop skill it landed with (the bow's W proc on
+ * the E's arrows is the E landing), never as a use on its own: 2026-12-21 audit, the W proc on the Q's arrow 4.3 s after
+ * the drop (BURNINGARROWS_EFFECT, which the game's tree also lists under the E's damage) read as a late E.
+ */
+export function ownedByOther(name: string, drop: Pick<DropSpells, 'others' | 'names' | 'prefixes'>): boolean {
+  if (!drop.others?.some((o) => namedAfter(name, o))) return false
+  return !drop.names.some((n) => namedAfter(name, n)) && !drop.prefixes.some((x) => namedAfter(name, x))
 }
 
 /**

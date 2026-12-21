@@ -27,6 +27,27 @@ const burst = (actions: MajorAction[]): Burst => ({
 })
 
 describe('our fronts in an alliance fight', () => {
+  // 2026-12-21 audit: the recorder's guild of 9 dropped on its own call in a 250-player alliance; under the share of a
+  // front, it was cut and cored with the big guild beside it, its Black Hole and Prism on 21 in no judged phase
+  it('the group our calls are for is a front of its own, whatever its share', () => {
+    const big = Array.from({ length: 30 }, (_, i) => player(`D${i}`, 'GuildD'))
+    const other = Array.from({ length: 30 }, (_, i) => player(`E${i}`, 'GuildE'))
+    const ours = ['G1', 'G2', 'G3', 'G4'].map((n) => player(n, 'GuildG'))
+    const actions = [
+      ...big.map((p, i) => cast(p, 1000 + i * 30)),
+      ...other.map((p, i) => cast(p, 20_000 + i * 30)),
+      ...ours.map((p, i) => cast(p, 2500 + i * 300)),
+    ]
+    expect(frontsOf(actions, 4000)?.of.get('G1')).toBe('GuildD')
+    const fronts = frontsOf(actions, 4000, new Set(ours.map((p) => p.name)))
+    expect(fronts?.of.get('G1')).toBe('GuildG')
+    const parts = splitFronts(
+      [burst([...big.map((p, i) => cast(p, 1000 + i * 30)), ...ours.map((p, i) => cast(p, 2500 + i * 300))])],
+      fronts,
+    )
+    expect(parts.find((x) => x.front === 'GuildG')?.actions.map((x) => x.player.name)).toEqual(['G1', 'G2', 'G3', 'G4'])
+  })
+
   it('one guild (guild × guild): no fronts, nothing split', () => {
     const actions = a.map((p, i) => cast(p, 1000 + i * 100))
     expect(frontsOf(actions, 4000)).toBeNull()

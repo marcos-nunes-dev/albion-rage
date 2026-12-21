@@ -12,7 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
-import { firstAt, formOwner, inFamily, maxOf, minOf } from './util'
+import { firstAt, formOwner, inFamily, maxOf, minOf, namedAfter } from './util'
 import {
   armedAt,
   bomberTransform,
@@ -23,6 +23,7 @@ import {
   isDropSpell,
   isOwnDropCast,
   type Mark,
+  ownedByOther,
   type Player,
   parentCasts,
   type World,
@@ -110,7 +111,17 @@ export interface Engagement {
   phases: Phase[]
 }
 
-export function findEngagements(world: World, gd: GameData, comp: Comp, calls: Call[] = []): Engagement[] {
+/**
+ * `group`: the players our calls are for (evaluate.ts dropGroup), when our side is several guilds: in an alliance fight
+ * they are a front of their own (frontsOf), so their drop is cut, cored and timed on their own skills.
+ */
+export function findEngagements(
+  world: World,
+  gd: GameData,
+  comp: Comp,
+  calls: Call[] = [],
+  group: Set<string> | null = null,
+): Engagement[] {
   const d = comp.detection
   // Our players going down count as fighting too: the recorder may see the deaths of allies far
   // away (Died is broadcast) without seeing any of the damage that killed them.
@@ -143,6 +154,7 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
   const fronts = frontsOf(
     actions.filter((a) => a.side === 'ours'),
     comp.detection.burstWindowSeconds * 1000,
+    group,
   )
   return windows.map((w, index) => {
     const inside = actions.filter((a) => a.castT >= w.start - 5000 && a.castT <= w.end + 1000)
@@ -330,7 +342,21 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       out.push(action)
     }
     // Effects whose cast nobody saw (caster off screen when casting): group them into one action each.
-    const orphans = effects.filter((e) => !used.has(e)).sort((a, b) => a.t - b.t)
+    // an effect named after another of their skills (a proc: the bow's W rides every arrow) on the heels of another skill
+    // they fired (their Q a moment before it) rode that skill, never the drop's: no use of it (2026-12-21 audit: the W proc
+    // on the Q's arrow read as the E 4.3 s after the drop, "atrasado"). With no such cast, it is the drop skill's arrows
+    // landing (an Arrow Rain whose cast was not seen).
+    const ridesOther = (e: Effect) =>
+      ownedByOther(e.spell.name, drop) &&
+      casts.some(
+        (c) =>
+          c.t <= e.t &&
+          e.t - c.t <= PROC_RIDE_MS &&
+          c.spellInfo != null &&
+          !isDropSpell(c.spellInfo, drop) &&
+          (drop.others ?? []).some((o) => !namedAfter(e.spell.name, o) && namedAfter(c.spellInfo?.name ?? '', o)),
+      )
+    const orphans = effects.filter((e) => !used.has(e) && !ridesOther(e)).sort((a, b) => a.t - b.t)
     let group: typeof orphans = []
     const flush = () => {
       if (!group.length) return
@@ -618,6 +644,9 @@ export function apartDives(first: Burst, next: Burst): boolean {
 /** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop (evaluate/attack.ts). */
 export const DROP_OWN_MS = 2500
 /** A synced core: drop-role players' first casts this close together (styles.ts reads a count the same way). */
+/** How long after another skill's cast a proc on it lands (an arrow's flight). */
+const PROC_RIDE_MS = 1500
+
 export const CORE_MS = 2000
 /**
  * …this many of them with one of the comp's CC (its anchor role), or CORE_PLAIN without one: the needed players of a
@@ -698,7 +727,12 @@ export function splitAtCores(ours: Burst[], theirs: Burst[], comp: Comp, evidenc
     let own: Core | null = null
     for (const c of syncedCores(b.actions, comp)) {
       const earlier = b.actions.filter((a) => !a.follows && a.castT >= from && a.castT < c.t)
-      const lastDrop = maxOf(earlier.filter((a) => a.player.attackRole).map((a) => a.castT))
+      // the last drop skill fired with another's (a lone straggler's skill never chains a first wave to a core seconds
+      // later: 2026-12-21, one E 1.9 s before a drop of 9 kept a first wave 7.5 s earlier in its phase, "atrasado 7 s")
+      const drops = earlier.filter((a) => a.player.attackRole)
+      const lastDrop = maxOf(
+        drops.filter((a) => drops.some((o) => o.player !== a.player && Math.abs(o.castT - a.castT) <= CORE_MS)).map((a) => a.castT),
+      )
       const wave = own ? c.t - own.t >= WAVE_LEAD_MS : c.t - (Number.isFinite(lastDrop) ? lastDrop : from) >= WAVE_GAP_MS
       const before = new Set(earlier.map((a) => a.player.name))
       const fresh = b.actions.filter((a) => !a.follows && a.player.attackRole && c.players.has(a.player.name) && !before.has(a.player.name))
@@ -847,7 +881,7 @@ export function inFront(b: Pick<Burst, 'front' | 'fronts'>, p: Pick<Player, 'nam
  * none) plays on the front whose casts are nearest theirs; else the biggest. Null with fewer than two fronts: one drop
  * is one drop, as always.
  */
-export function frontsOf(ours: MajorAction[], windowMs: number): Fronts | null {
+export function frontsOf(ours: MajorAction[], windowMs: number, group: Set<string> | null = null): Fronts | null {
   const own = ours.filter((a) => !a.follows)
   const byGuild = new Map<string, Set<string>>()
   const byPlayer = new Map<string, MajorAction[]>()
@@ -861,8 +895,14 @@ export function frontsOf(ours: MajorAction[], windowMs: number): Fronts | null {
     set.add(a.player.name)
     byGuild.set(g, set)
   }
+  // the guilds of the group our calls are for (dropGroup) are fronts whatever their share: a guild of 9 dropping on its
+  // own call inside a 250-player alliance was cut and cored with the big guild next to it, its drop judged on the
+  // other's skills or lost (2026-12-21 audit: a Black Hole and a Prism on 21 in no judged phase)
   const fronts = [...byGuild]
-    .filter(([, set]) => set.size >= FRONT_MIN_PLAYERS && set.size >= byPlayer.size * FRONT_SHARE)
+    .filter(
+      ([, set]) =>
+        set.size >= FRONT_MIN_PLAYERS && (set.size >= byPlayer.size * FRONT_SHARE || (group != null && [...set].some((n) => group.has(n)))),
+    )
     .sort((x, y) => y[1].size - x[1].size)
   if (fronts.length < 2) return null
   const of = new Map<string, string>()

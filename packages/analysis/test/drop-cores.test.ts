@@ -54,6 +54,16 @@ describe('synced cores', () => {
 })
 
 describe('splitAtCores', () => {
+  // 2026-12-21: one E 1.9 s before a drop of 9 kept a first wave 7.5 s earlier in its phase ("atrasado 7 s"); only a
+  // phantom engage of theirs (their Q's proc read as their E) had split them
+  it("a lone straggler's skill never chains a first wave to a core seconds later", () => {
+    const first = [cast(dps[0] as Player, 0), cast(cc[0] as Player, 500), cast(dps[1] as Player, 1400), cast(dps[2] as Player, 2050)]
+    const straggler = cast(dps[3] as Player, 5400)
+    const core = [cc[1] as Player, cc[2] as Player, dps[4] as Player, dps[5] as Player, ranged].map((p, i) => cast(p, 7550 + i * 150))
+    const parts = splitAtCores([burst([...first, straggler, ...core])], [], comp, evidence)
+    expect(parts.map((b) => b.start)).toEqual([0, 7550])
+  })
+
   it('a counter-drop on their divers right after their engage is its own burst, never peel (bc29bd88)', () => {
     // loose skills (a ranged's rain, a CC's slam, the rain again), their engage at +4,7 s, our 9 with the 3 CCs at +5,3-6,7 s
     const before = [cast(ranged, 0), cast(cc[0] as Player, 170), cast(ranged, 3000)]

@@ -1,6 +1,7 @@
 // Small helpers shared by the analysis modules.
 import { median, type Vec2 } from '@ang/albion'
 import type { GameData, SpellShape } from '@ang/game-data'
+import { SLOTS } from './comp'
 import type { Hit, Player, World } from './world'
 
 /** Named after the skill: FROST_ULTIMATE_EFFECT, DIVINE_JUMP_COOLDOWN_REDUCTION, ARROWRAIN#CHANNEL. */
@@ -16,12 +17,15 @@ const descends = new Map<string, Map<string, boolean>>()
 /** The game data's forms (formOf: a shapeshifter's E for each form spell), and the answers so far. */
 let formOfSpell: ((spell: string) => string | null) | null = null
 const formOwners = new Map<string, string | null>()
+/** The game data's spell names by index (a loadout's skills, for ofSkill). */
+let spellNameOf: ((index: number) => string) | null = null
 
 /**
  * The game's tree for inFamily, from the game data in use (buildWorld sets it: one game data at a time).
  * Without it, only the names tell a skill's family.
  */
-export function useSpellTree(gd: Pick<GameData, 'spellParents'> & Partial<Pick<GameData, 'formOf'>>): void {
+export function useSpellTree(gd: Pick<GameData, 'spellParents'> & Partial<Pick<GameData, 'formOf' | 'spell'>>): void {
+  spellNameOf = gd.spell ? (i) => (gd.spell as GameData['spell'])(i).name : null
   if (parentsOf === gd.spellParents && formOfSpell === (gd.formOf ?? null)) return
   parentsOf = gd.spellParents
   formOfSpell = gd.formOf ?? null
@@ -67,6 +71,30 @@ function formUp(spell: string, depth: number, seen: Set<string>): string | null 
  * ARROWRAIN#CHANNEL) or set off by it in the game's tree, whatever their names (the Cursed staff's skeleton
  * CURSE_SKELETON_BARF_FDHR hurts through CURSE_SKELETON_BARF_DAMAGE_FDHR, its Q through CURSEDOT_EFFECT).
  */
+/**
+ * A hit of `spell` at `t` is one of `skill`'s (inFamily). One named after another of the player's skills (the bow's W
+ * proc BURNINGARROWS_EFFECT, which rides the Q's and the E's arrows; the game's tree hangs it under both) rides the last
+ * of the two the player fired before it: `skill`'s only when that was `skill`. 2026-12-21 audit: the proc on the Q's
+ * arrow counted as the E's hits and use.
+ */
+export function ofSkill(
+  p: Pick<Player, 'loadout' | 'name'>,
+  spell: string,
+  skill: string,
+  world: Pick<World, 'spellsByPlayer'>,
+  t: number,
+): boolean {
+  if (!inFamily(spell, skill)) return false
+  if (namedAfter(spell, skill) || !spellNameOf) return true
+  const nameOf = spellNameOf
+  const other = p.loadout.map((i) => (i > 0 ? nameOf(i) : '')).find((n) => n && n !== skill && namedAfter(spell, n))
+  if (!other) return true
+  const casts = world.spellsByPlayer.get(p.name) ?? []
+  const last = (root: string) =>
+    casts.findLast((c) => c.t <= t && c.spellInfo != null && namedAfter(c.spellInfo.name, root))?.t ?? Number.NEGATIVE_INFINITY
+  return last(skill) > last(other)
+}
+
 export function inFamily(spell: string, root: string): boolean {
   if (namedAfter(spell, root)) return true
   if (!parentsOf) return false
@@ -213,7 +241,22 @@ export function loadoutRoot(gd: GameData, p: Player | null, spell: string): stri
     names = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
     loadoutNames.set(p, names)
   }
-  return names.find((n) => inFamily(spell, n)) ?? names.find((n) => infix(spell, n)) ?? spell
+  return loadoutOwner(names, spell, (p.loadout[SLOTS.E] ?? 0) > 0 ? gd.spell(p.loadout[SLOTS.E] as number).name : null) ?? spell
+}
+
+/**
+ * Which of a loadout's skills a spell belongs to. The one it is named after wins (the longest name): BURNINGARROWS_EFFECT
+ * is the W's proc though the game's tree also hangs it under the E's arrow (2026-12-21 audit: a W proc on the Q read as
+ * the E). Else the skills whose tree holds it: one is it; several (a shared effect) are never the E's while another
+ * holds it too (`e`: the E's name). Else a child named inside the skill's name. Null when none.
+ */
+export function loadoutOwner(names: readonly string[], spell: string, e: string | null = null): string | null {
+  let named: string | null = null
+  for (const n of names) if (namedAfter(spell, n) && (!named || n.length > named.length)) named = n
+  if (named) return named
+  const family = names.filter((n) => inFamily(spell, n))
+  if (family.length > 1) return family.find((n) => n !== e) ?? (family[0] as string)
+  return family[0] ?? names.find((n) => infix(spell, n)) ?? null
 }
 
 /**
