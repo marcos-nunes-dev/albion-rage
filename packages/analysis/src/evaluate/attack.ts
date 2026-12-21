@@ -1141,7 +1141,8 @@ const ELSEWHERE_METERS = 30
 function missedElsewhere(results: AttackResult[], reference: Vec2 | null, world: World, gd: GameData): void {
   for (const r of results) {
     if (r.status !== 'missed' || r.distanceToReference == null || r.castT == null || r.role.id === FREEZE_ROLE.id) continue
-    const reach = r.spell ? skillReach(gd, r.spell) : { range: 0, area: 0 }
+    // a miss within it is blamed as this drop's: the smaller reading
+    const reach = r.spell ? skillReach(gd, r.spell, 'blame') : { range: 0, area: 0 }
     const limit = Math.max(ELSEWHERE_METERS, 2 * (reach.range + reach.area))
     const from = reference ? positionAt(world, r.player.name, r.castT) : null
     const away = from && reference ? distance(from, reference) : r.distanceToReference

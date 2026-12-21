@@ -397,7 +397,8 @@ const DEFENSE_STEP_METERS = 5
  */
 function defenseReach(role: DefenseRole, spells: string[], gd: GameData): { meters: number; known: boolean } {
   if (role.reachMeters != null) return { meters: role.reachMeters, known: true }
-  const reaches = spells.map((s) => skillReach(gd, s))
+  // too far to react is never blamed: the smaller reading
+  const reaches = spells.map((s) => skillReach(gd, s, 'blame'))
   const known = reaches.filter((r) => r.known)
   // how far it covers unknown: judged only within its cast range and a few steps; farther is "alcance desconhecido",
   // never "não reagiu" (albion-expert, 2026-12-20: a fixed 15 m judged some too far and others too close)

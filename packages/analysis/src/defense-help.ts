@@ -195,7 +195,7 @@ export function defenseHelp(
     const a = trackPositionAt(track.get(helper.name), t, POSITION_MS, POSITION_MS)
     const b = trackPositionAt(track.get(target), t, POSITION_MS, POSITION_MS)
     // a skill reaches its cast range, or its own area for one cast around the helper
-    const { range, area } = skillReach(gd, spell)
+    const { range, area } = skillReach(gd, spell, 'credit')
     const reach = range + area + REACH_SLACK
     return { t, distance: a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : null, reach }
   }

@@ -31,11 +31,17 @@ export interface Reach {
 const WALL_STEP_METERS = 1.5
 
 /**
+ * What a reach is for: crediting (could they have helped, did it reach them: the larger) or blaming ("dava para chegar",
+ * "não reagiu": the smaller). Uncertainty never blames (albion-expert, 2026-12-20).
+ */
+export type ReachUse = 'credit' | 'blame'
+
+/**
  * How far from its caster a skill lands its effect (m): its cast range and its area, read from the game data's
  * footprint (its own, a child's, a parent's: the area of a cast's _EFFECT was read as none, 2026-12-20 audit). One
- * reading for the drop's reach, the defense's and the help's.
+ * reading for the drop's reach, the defense's and the help's. `area` is what adds to the range for that use.
  */
-export function skillReach(gd: GameData, spell: string): { range: number; area: number; known: boolean } {
+export function skillReach(gd: GameData, spell: string, use: ReachUse): { range: number; area: number; known: boolean } {
   // cast on themselves (a Demon Armor's aura, a Mist Walker's): its "range" is what the game shows, not where it lands
   const range = gd.spellEffects(spell).targeting === 'self' ? 0 : (gd.spellReach(spell)?.range ?? 0)
   // its area's radius (its own, a child's, a parent's: gd.spellArea; an aura's around its caster)
@@ -53,7 +59,11 @@ export function skillReach(gd: GameData, spell: string): { range: number; area: 
         : shape.width > shape.length
           ? shape.offset + WALL_STEP_METERS
           : shape.offset + shape.length
-  return { range, area: Math.max(0, forward), known: true }
+  // a shape drawn where the skill lands after its range (a gauntlet's dash then its cone): whether the two add up is not
+  // known. Crediting, they do; blaming, the farther of the two only (2026-12-20: an Impulse Punch's 13 m + 12 m read
+  // "dava para chegar" at 35,8 m)
+  const area = use === 'credit' ? Math.max(0, forward) : Math.max(0, forward - range)
+  return { range, area, known: true }
 }
 
 const SHOES: Pick<Role, 'drop'> = { drop: { slots: ['shoes'], spells: [], any: false } }
@@ -70,7 +80,8 @@ export function dropReach(
   // the player's own skill (a comp's generic name like SHAPESHIFT has no range)
   const own = dropSpells(p, role, gd)
   const spell = own.names[0] ?? own.prefixes[0] ?? null
-  const { range: skill, area } = spell ? skillReach(gd, spell) : { range: 0, area: 0 }
+  // how far they could have dropped from: "dava para chegar" blames, so the smaller reading
+  const { range: skill, area } = spell ? skillReach(gd, spell, 'blame') : { range: 0, area: 0 }
   const walk = BASE_SPEED_MPS * seconds
 
   const bootsSpell = dropSpells(p, SHOES, gd).prefixes[0] ?? null
