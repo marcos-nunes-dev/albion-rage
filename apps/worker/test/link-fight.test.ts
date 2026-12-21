@@ -145,9 +145,49 @@ describe.skipIf(!reachable)('link_fight (local Supabase)', () => {
       .from('battles')
       .update({ created_at: old })
       .in('id', [a.data as string, b.data as string])
+    // and a live battle with the same deaths: its own frozen battle still comes first
+    const c = await p.link(await session(await account()), 'R', 0, 300, { players: [], deaths: deaths(p.at, 0) })
+    expect(c.data).not.toBe(a.data)
     const again = await p.link(mine, 'P', 0, 300, { players: [], deaths: deaths(p.at, 0.5) }, [a.data as string])
     expect(again.error).toBeNull()
     expect(again.data).toBe(a.data)
+  })
+
+  it('50 wider battles on the same server never push a session out of its own battle', async () => {
+    const p = place()
+    const mine = await session(await account())
+    const a = await p.link(mine, 'O', 150, 200, { players: [], deaths: [] })
+    const server = (
+      await db
+        .from('battles')
+        .select('server')
+        .eq('id', a.data as string)
+        .single()
+    ).data?.server
+    const { error } = await db
+      .from('battles')
+      .insert(Array.from({ length: 50 }, () => ({ server, cluster: 'F', start_at: p.at(0), end_at: p.at(300), listed: false })))
+    expect(error).toBeNull()
+    const again = await p.link(mine, 'O', 100, 200, { players: [], deaths: [] }, [a.data as string])
+    expect(again.data).toBe(a.data)
+  })
+
+  it('a line with 50k deaths in a candidate battle is read only so far (it links fast)', async () => {
+    const p = place()
+    const big = Array.from({ length: 50_000 }, (_, i) => ({ victim: `Foe${i}`, victimGuild: 'Guild2', by: 'Player1', at: p.at(100) }))
+    const a = await p.link(await session(await account()), 'K', 0, 300, { players, deaths: big })
+    expect(a.error).toBeNull()
+    const t = Date.now()
+    const r = await p.link(await session(await account()), 'K', 0, 300, { players, deaths: deaths(p.at, 0) })
+    expect(r.error).toBeNull()
+    expect(Date.now() - t).toBeLessThan(3000)
+  })
+
+  it('a fight claiming more than 2 hours is clamped to its last 2 hours', async () => {
+    const p = place()
+    const r = await p.link(await session(await account()), 'S', 0, 3 * 3600, { players: [], deaths: [] })
+    const b = await p.battle(r.data as string)
+    expect(Date.parse(b.end_at) - Date.parse(b.start_at)).toBe(2 * 3_600_000)
   })
 
   it('a death time that is not a time never breaks linking', async () => {

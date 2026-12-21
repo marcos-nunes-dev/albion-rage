@@ -193,6 +193,13 @@ export interface FightLine {
   recorderDiedAt?: string
 }
 
+/**
+ * A line keeps at most this many players and deaths: link_fight reads no more of a stored line (its matching
+ * runs under one lock for every map), and the biggest real fight had 363 players and 205 deaths.
+ */
+export const LINE_MAX_PLAYERS = 1000
+export const LINE_MAX_DEATHS = 2000
+
 /** The fight line, stored with the session's link: the only implementation (the database's battle_fight_line returns null since 2026-12-10). */
 export function fightLine(b: BattleReport['battles'][number]): FightLine {
   const span = fightSpanOf(b)
@@ -203,7 +210,7 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
     // the fighting's length (the list's "how long"), not the recorders' stay in the map
     durationSeconds: span.seconds,
     phases: b.engagements.reduce((n, e) => n + e.phases.length, 0),
-    players: b.players.map((p) => ({
+    players: b.players.slice(0, LINE_MAX_PLAYERS).map((p) => ({
       name: p.name,
       guild: p.guild,
       alliance: p.alliance,
@@ -212,9 +219,11 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
       deaths: p.metrics.deaths,
       weapon: p.weaponId ?? null,
     })),
-    deaths: (b.falls ?? []).flatMap((f) =>
-      f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, byGuild: f.byGuild, at: f.at }] : [],
-    ),
+    deaths: (b.falls ?? [])
+      .flatMap((f) =>
+        f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, byGuild: f.byGuild, at: f.at }] : [],
+      )
+      .slice(0, LINE_MAX_DEATHS),
     score: scoreOf(b),
     sideNames: sideNamesOf(b),
     ...(recorderDiedAt ? { recorderDiedAt } : {}),

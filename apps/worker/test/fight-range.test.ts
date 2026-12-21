@@ -25,6 +25,29 @@ describe('when a fight was', () => {
     expect([line.start, line.end, line.durationSeconds]).toEqual(['2026-12-04T00:48:21.000Z', '2026-12-04T00:49:46.000Z', 85])
   })
 
+  it('keeps at most LINE_MAX_PLAYERS players and LINE_MAX_DEATHS deaths (what link_fight reads)', async () => {
+    const { LINE_MAX_DEATHS, LINE_MAX_PLAYERS } = await import('../src/battles')
+    const f = Object.assign(fight([]), {
+      players: Array.from({ length: 1500 }, (_, i) => ({
+        name: `Player${i}`,
+        guild: 'Guild1',
+        alliance: '',
+        friendly: true,
+        metrics: { kills: 0, deaths: 0 },
+      })),
+      falls: Array.from({ length: 5000 }, (_, i) => ({
+        type: 'death',
+        victim: `Foe${i}`,
+        victimGuild: 'Guild2',
+        by: 'Player1',
+        byGuild: 'Guild1',
+        at: '2026-12-04T00:48:21.000Z',
+      })),
+    })
+    const line = fightLine(f)
+    expect([line.players.length, line.deaths.length]).toEqual([LINE_MAX_PLAYERS, LINE_MAX_DEATHS])
+  })
+
   it('falls back to the stay when nothing was found', () => {
     expect(fightRange(fight([]))).toEqual({ start: '2026-12-04T00:25:50.000Z', end: '2026-12-04T00:49:46.000Z' })
   })
