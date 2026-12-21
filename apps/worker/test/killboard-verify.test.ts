@@ -3,7 +3,19 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FightLine } from '../src/battles'
-import { confirmedNeeded, judge, type OfficialBattle, pacing, pick, type RecordedDeath, recordedFight, verifyFight } from '../src/killboard'
+import {
+  attributed,
+  confirmedNeeded,
+  judge,
+  nextCheck,
+  type OfficialBattle,
+  pacing,
+  pick,
+  type RecordedDeath,
+  recordedFight,
+  seedOf,
+  verifyFight,
+} from '../src/killboard'
 
 const T0 = Date.parse('2026-12-09T22:00:00Z')
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
@@ -110,6 +122,53 @@ describe('killboard verification (simulated API)', () => {
   })
 })
 
+describe('every recorded death counts, not just the sample', () => {
+  const realFetch = globalThis.fetch
+  beforeEach(() => {
+    pacing.gapMs = 0
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+  const real = Array.from({ length: 8 }, (_, i) => ({ victim: `Player${i + 1}`, by: `Enemy${i + 1}`, min: 2 + i }))
+
+  it('8 real deaths and 40 of players the official battle never had: not confirmed, however many kills it had', async () => {
+    globalThis.fetch = fakeApi({ realDeaths: real, officialKills: 200 }) as unknown as typeof fetch
+    const recorded = [
+      ...real.map((d) => death(d.victim, d.by, d.min)),
+      ...Array.from({ length: 40 }, (_, i) => death(`Fake${i + 1}`, 'Enemy1', 2 + (i % 8))),
+    ]
+    // whichever 8 are looked up: the real ones confirm, the 40 others are in no official battle
+    const v = await verifyFight({ ...fightOf(real.map((d) => death(d.victim, d.by, d.min))), deaths: recorded })
+    expect(v.verified).toBe(false)
+    expect(v.attributed).toBe(8)
+  })
+
+  it('a victim the battle lists with 1 death, recorded dying 3 times: 1 counts', () => {
+    const b: OfficialBattle = {
+      id: 9,
+      startTime: at(0),
+      endTime: at(20),
+      totalFame: 1e6,
+      totalKills: 3,
+      players: { a: { name: 'Player1', deaths: 1 }, b: { name: 'Enemy1', deaths: 0 } },
+    }
+    const thrice = [2, 5, 8].map((m) => death('Player1', 'Enemy1', m))
+    expect(attributed(new Map(thrice.map((d) => [d, b])))).toBe(1)
+  })
+
+  it('the sample moves from one try to the next', () => {
+    const many = Array.from({ length: 40 }, (_, i) => death(`Player${i}`, 'Enemy1', i % 20))
+    const tries = [0, 1, 2, 3].map((t) =>
+      pick(many, 8, seedOf('battle-1', t))
+        .map((d) => d.victim)
+        .join(),
+    )
+    expect(new Set(tries).size).toBeGreaterThan(1)
+    expect(pick(many, 8, seedOf('battle-1', 2))).toEqual(pick(many, 8, seedOf('battle-1', 2)))
+  })
+})
+
 describe('the verdict', () => {
   it('needs 75% of the sample', () => {
     expect(confirmedNeeded(8)).toBe(6)
@@ -123,6 +182,32 @@ describe('the verdict', () => {
     expect(judge({ sample: 8, confirmed: 8, battles: 1, kills: 10, deaths: 14 }).verified).toBe(false)
   })
   it('no official battle: not yet', () => expect(judge({ sample: 8, confirmed: 8, battles: 0, kills: 0, deaths: 8 }).verified).toBe(false))
+  it('the battles must account for 80% of all the recorded deaths', () => {
+    expect(judge({ sample: 8, confirmed: 8, battles: 1, kills: 50, deaths: 40, attributed: 32 }).verified).toBe(true)
+    expect(judge({ sample: 8, confirmed: 8, battles: 1, kills: 50, deaths: 40, attributed: 31 }).verified).toBe(false)
+  })
+})
+
+describe('when the next check is', () => {
+  const start = '2026-12-20T01:00:00Z'
+  const now = Date.parse('2026-12-20T03:00:00Z')
+  it('the killboard down: the try is not used, checked again in 10 min', () => {
+    expect(nextCheck({ verified: false, unavailable: true }, 14, start, now)).toEqual({
+      tries: 14,
+      verifyAt: new Date(now + 10 * 60_000).toISOString(),
+      unlist: false,
+    })
+  })
+  it('down for 48 h after the fight: the checks stop, the battle stays listed', () =>
+    expect(nextCheck({ verified: false, unavailable: true }, 3, start, Date.parse(start) + 49 * 3_600_000)).toEqual({
+      tries: 3,
+      verifyAt: null,
+      unlist: false,
+    }))
+  it('an answer without the fight uses a try; the last one unlists it', () => {
+    expect(nextCheck({ verified: false }, 0, start, now)).toMatchObject({ tries: 1, unlist: false })
+    expect(nextCheck({ verified: false }, 14, start, now)).toEqual({ tries: 15, verifyAt: null, unlist: true })
+  })
 })
 
 // 2026-12-20: Guild1 beat Guild2 at 01:31-01:33 (official battle 1, 20 kills, the dead all of Guild2) and was
@@ -140,19 +225,24 @@ describe('two fights of the same guilds 4 minutes apart', () => {
   const sec = (s: number) => new Date(T + s * 1000).toISOString()
   const ours = Array.from({ length: 6 }, (_, i) => `Player${i + 1}`)
   const theirs = Array.from({ length: 10 }, (_, i) => `Enemy${i + 1}`)
-  const officialOf = (id: number, from: number, to: number, dead: string[]): OfficialBattle => ({
+  const officialOf = (id: number, from: number, to: number, dead: string[], guild = 'Guild1'): OfficialBattle => ({
     id,
     startTime: `${sec(from).slice(0, -1)}0000Z`,
     endTime: `${sec(to).slice(0, -1)}0000Z`,
     totalFame: 6_000_000,
     totalKills: dead.length,
-    players: Object.fromEntries([...ours, ...theirs].map((n, i) => [String(i), { name: n, deaths: dead.filter((d) => d === n).length }])),
+    players: Object.fromEntries(
+      [...ours, ...theirs].map((n, i) => [
+        String(i),
+        { name: n, guildName: ours.includes(n) ? guild : 'Guild2', deaths: dead.filter((d) => d === n).length },
+      ]),
+    ),
   })
   // battle 1: their 8 died at 01:31-01:33; the wipe: our 6 died at 01:36:40-01:38 (battle 2 once it shows)
   const first = officialOf(1, 12, 158, theirs.slice(0, 8))
   const wipeDeaths = ours.map((v, i) => ({ victim: v, by: `Enemy${i + 1}`, s: 340 + i * 15 }))
   const second = officialOf(2, 341, 600, ours)
-  const api = (shown: OfficialBattle[], events: boolean) =>
+  const api = (shown: OfficialBattle[], events: boolean, victimGuild = 'Guild1') =>
     vi.fn(async (input: string | URL) => {
       const url = new URL(String(input))
       const path = url.pathname.replace('/api/gameinfo', '')
@@ -176,8 +266,8 @@ describe('two fights of the same guilds 4 minutes apart', () => {
               EventId: 500 + i,
               TimeStamp: `${sec(d.s + 1).slice(0, -1)}0000Z`,
               BattleId: 2,
-              Killer: { Name: d.by },
-              Victim: { Name: d.victim },
+              Killer: { Name: d.by, GuildName: 'Guild2' },
+              Victim: { Name: d.victim, GuildName: victimGuild },
             })),
         )
       }
@@ -215,6 +305,26 @@ describe('two fights of the same guilds 4 minutes apart', () => {
     const v = await verifyFight(early)
     expect(v.verified).toBe(false)
     expect(v.confirmed).toBeLessThan(confirmedNeeded(6))
+  })
+
+  it('deaths the killboard has under another guild than recorded do not confirm', async () => {
+    // the events and the official battle put the victims in Guild7; the recording saw them in Guild1
+    globalThis.fetch = api([officialOf(2, 341, 600, ours, 'Guild7')], true, 'Guild7') as unknown as typeof fetch
+    const v = await verifyFight(wipe)
+    expect(v).toMatchObject({ verified: false, confirmed: 0 })
+  })
+
+  it('the killer’s guild as recorded must be the killboard’s too', async () => {
+    globalThis.fetch = api([second], true) as unknown as typeof fetch
+    const wrongKiller = { ...wipe, deaths: wipe.deaths.map((d) => ({ ...d, byGuild: 'Guild5' })) }
+    expect((await verifyFight(wrongKiller)).verified).toBe(false)
+    expect((await verifyFight({ ...wipe, deaths: wipe.deaths.map((d) => ({ ...d, byGuild: 'Guild2' })) })).verified).toBe(true)
+  })
+
+  it('whether a recorder is among the official battle’s players is kept for the audit (no gate: one may fight unlisted)', async () => {
+    globalThis.fetch = api([second, first], true) as unknown as typeof fetch
+    expect(await verifyFight({ ...wipe, recorders: new Set(['someone']) })).toMatchObject({ verified: true, recorderIn: false })
+    expect(await verifyFight({ ...wipe, recorders: new Set(['player3']) })).toMatchObject({ verified: true, recorderIn: true })
   })
 
   it('a recorder whose clock runs 3 min behind: its deaths’ events set the clock, its own battle confirms', async () => {

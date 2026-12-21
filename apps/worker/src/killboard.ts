@@ -65,13 +65,22 @@ const MIN_SHARED_PLAYERS = 3
 const MIN_SHARED_SHARE = 0.4
 /** Accounts of the same name whose kills/deaths are read (the fight's one is usually among the first). */
 const ACCOUNTS_PER_NAME = 3
+/**
+ * Share of ALL the recorded deaths the matched official battles must account for (each victim's recorded
+ * deaths in a battle count up to the deaths it lists for them): the sample alone does not speak for the rest.
+ */
+export const ATTRIBUTED_SHARE = 0.8
+/** A killboard outage does not use up tries: the checks keep waiting this long after the fight, then stop. */
+const OUTAGE_LIMIT_MS = 48 * 3_600_000
+/** Wait between checks while the killboard is down. */
+const OUTAGE_RETRY_MS = 10 * 60_000
 
 interface KillEvent {
   EventId: number
   TimeStamp: string
   BattleId: number
-  Killer: { Name: string }
-  Victim: { Name: string }
+  Killer: { Name: string; GuildName?: string }
+  Victim: { Name: string; GuildName?: string }
 }
 
 export interface OfficialBattle {
@@ -80,8 +89,8 @@ export interface OfficialBattle {
   endTime: string
   totalFame: number
   totalKills: number
-  /** Its players (both sides), with how many times each died in it. */
-  players: Record<string, { name: string; deaths?: number }>
+  /** Its players (both sides), with their guild and how many times each died in it. */
+  players: Record<string, { name: string; guildName?: string; deaths?: number }>
 }
 
 export interface Verification {
@@ -94,8 +103,12 @@ export interface Verification {
   battles: { id: number; fame: number; kills: number; players: number; start: string }[]
   fame: number
   kills: number
-  /** Share of the official battles' players that the recordings also saw. */
-  overlap: number
+  /** Recorded deaths the matched official battles account for (ATTRIBUTED_SHARE of them needed). */
+  attributed?: number
+  /** One of the characters that recorded it is among the official battles' players (absent: not known). */
+  recorderIn?: boolean
+  /** The killboard did not answer: this check does not count as a try. */
+  unavailable?: boolean
   verified: boolean
   relevant: boolean
   reason: string | null
@@ -194,6 +207,8 @@ export interface RecordedDeath {
   /** The victim's guild as recorded: picks the killboard region (the same name may exist in another). */
   guild?: string
   by: string | null
+  /** The last hitter's guild as recorded (lines saved before 2026-12-21 lack it). */
+  byGuild?: string
   at: string
   /** The accounts whose recordings saw it: the sample takes deaths of every account in turn. */
   accounts?: string[]
@@ -209,6 +224,10 @@ export interface RecordedFight {
   names: Set<string>
   /** Guilds whose official battles may confirm it, the largest first: the default side's when it is known. */
   guilds: string[]
+  /** The characters that recorded it (lower case): one of them fought in the official battle. Empty: not known. */
+  recorders?: Set<string>
+  /** Varies the deaths looked up from one try to the next (the battle and the try). */
+  seed?: number
 }
 
 /** The killboard event of a recorded death: the victim's deaths, else the killer's kills. */
@@ -217,12 +236,18 @@ async function confirm(kb: Killboard, d: RecordedDeath, names: Set<string>): Pro
   const near = (e: KillEvent) => Math.abs(parseTime(e.TimeStamp) - at) <= SAME_DEATH_MS
   // the last hit we saw may not be the game's killer: any player of the fight will do
   const byFight = (e: KillEvent) => same(e.Killer.Name, d.by) || names.has(e.Killer.Name.toLowerCase())
+  // the guilds the recording saw are the killboard's (a guild left blank on either side is not checked)
+  const guildOk = (recorded: string | undefined, theirs: string | undefined) => !recorded || !theirs || same(recorded, theirs)
+  const guilds = (e: KillEvent) =>
+    guildOk(d.guild, e.Victim.GuildName) && (!same(e.Killer.Name, d.by) || guildOk(d.byGuild, e.Killer.GuildName))
   // the closest one: a player dies in several fights a night, minutes apart
   const closest = (list: KillEvent[]) =>
     list.sort((x, y) => Math.abs(parseTime(x.TimeStamp) - at) - Math.abs(parseTime(y.TimeStamp) - at))[0] ?? null
-  const death = closest((await kb.events(d.victim, 'deaths')).filter((e) => near(e) && same(d.victim, e.Victim.Name) && byFight(e)))
+  const death = closest(
+    (await kb.events(d.victim, 'deaths')).filter((e) => near(e) && same(d.victim, e.Victim.Name) && byFight(e) && guilds(e)),
+  )
   if (death || !d.by) return death
-  return closest((await kb.events(d.by, 'kills')).filter((e) => near(e) && same(d.victim, e.Victim.Name)))
+  return closest((await kb.events(d.by, 'kills')).filter((e) => near(e) && same(d.victim, e.Victim.Name) && guilds(e)))
 }
 
 /** How far a recorded death falls outside an official battle's span (0 inside), on the killboard's clock. */
@@ -231,10 +256,39 @@ const distance = (b: OfficialBattle, d: Pick<RecordedDeath, 'at'>, clock: DeathC
   return Math.max(0, parseTime(b.startTime) - t, t - parseTime(b.endTime))
 }
 
-/** The victim died in this official battle, at the moment recorded (its span, the clock's slack). */
-export function diedIn(b: OfficialBattle, d: Pick<RecordedDeath, 'victim' | 'at'>, clock: DeathClock = UNKNOWN_CLOCK): boolean {
+/**
+ * The victim died in this official battle, at the moment recorded (its span, the clock's slack), and the
+ * last hitter recorded fought in it too.
+ */
+export function diedIn(
+  b: OfficialBattle,
+  d: Pick<RecordedDeath, 'victim' | 'at'> & { by?: string | null; guild?: string; byGuild?: string },
+  clock: DeathClock = UNKNOWN_CLOCK,
+): boolean {
   if (distance(b, d, clock) > clock.slack) return false
-  return Object.values(b.players).some((p) => same(d.victim, p.name) && (p.deaths ?? 0) > 0)
+  // the guilds the recording saw are the battle's (one left blank is not checked)
+  const sameGuild = (recorded: string | undefined, theirs: string | undefined) => !recorded || !theirs || same(recorded, theirs)
+  const players = Object.values(b.players)
+  if (d.by && !players.some((p) => same(d.by as string, p.name) && sameGuild(d.byGuild, p.guildName))) return false
+  return players.some((p) => same(d.victim, p.name) && sameGuild(d.guild, p.guildName) && (p.deaths ?? 0) > 0)
+}
+
+/**
+ * Recorded deaths the official battles account for: each victim's recorded deaths mapped to a battle count
+ * up to the deaths that battle lists for them (one real death is not three recorded ones).
+ */
+export function attributed(of: Map<RecordedDeath, OfficialBattle | null>): number {
+  const count = new Map<string, { b: OfficialBattle; name: string; n: number }>()
+  for (const [d, b] of of) {
+    if (!b) continue
+    const key = `${b.id}|${d.victim.toLowerCase()}`
+    const c = count.get(key) ?? { b, name: d.victim, n: 0 }
+    c.n++
+    count.set(key, c)
+  }
+  let total = 0
+  for (const { b, name, n } of count.values()) total += Math.min(n, Object.values(b.players).find((p) => same(name, p.name))?.deaths ?? 0)
+  return total
 }
 
 /** The official battle a recorded death happened in: the closest one the victim died in (a player dies in several fights a night). */
@@ -255,7 +309,7 @@ export async function verifyFight(fight: RecordedFight): Promise<Verification> {
     return await check(fight)
   } catch (error) {
     if (!(error instanceof KillboardDown)) throw error
-    return { ...empty(Math.min(DEATHS_PER_TRY, fight.deaths.length)), reason: error.message }
+    return { ...empty(Math.min(DEATHS_PER_TRY, fight.deaths.length)), reason: error.message, unavailable: true }
   }
 }
 
@@ -268,7 +322,6 @@ function empty(checked: number): Verification {
     battles: [],
     fame: 0,
     kills: 0,
-    overlap: 0,
     verified: false,
     relevant: false,
     reason: null,
@@ -287,12 +340,22 @@ export const confirmedNeeded = (n: number) => Math.ceil(n * CONFIRMED_SHARE)
  * confirmed by its real part, and an official battle of the same guilds without these deaths confirms
  * nothing: the check waits (the killboard lags) and tries again.
  */
-export function judge(v: { sample: number; confirmed: number; battles: number; kills: number; deaths: number }): {
+export function judge(v: {
+  sample: number
+  confirmed: number
+  battles: number
+  kills: number
+  deaths: number
+  /** Recorded deaths the battles account for (absent: not counted). */
+  attributed?: number
+}): {
   verified: boolean
   reason: string | null
 } {
   if (!v.battles) return { verified: false, reason: 'ainda não apareceu no killboard' }
   if (v.confirmed < confirmedNeeded(v.sample)) return { verified: false, reason: 'poucas mortes confirmadas no killboard' }
+  if (v.attributed != null && v.attributed < Math.ceil(v.deaths * ATTRIBUTED_SHARE))
+    return { verified: false, reason: 'mortes gravadas que o killboard não tem' }
   if (v.deaths > Math.ceil(v.kills * DEATHS_OVER_OFFICIAL))
     return { verified: false, reason: 'mais mortes gravadas que abates no killboard' }
   return { verified: true, reason: null }
@@ -300,7 +363,7 @@ export function judge(v: { sample: number; confirmed: number; battles: number; k
 
 async function check(fight: RecordedFight): Promise<Verification> {
   const { deaths, names } = fight
-  const sample = pick(deaths, DEATHS_PER_TRY)
+  const sample = pick(deaths, DEATHS_PER_TRY, fight.seed)
   const need = confirmedNeeded(sample.length)
   const base = empty(sample.length)
   if (!sample.length) return { ...base, reason: 'nenhuma morte gravada' }
@@ -324,17 +387,30 @@ async function check(fight: RecordedFight): Promise<Verification> {
     const fromEvents = new Set(official.keys())
     // the deaths may have rolled off the players' last-10 lists: the guilds' official battles then
     const clock = clockOf(found)
-    if (found.size < need) for (const b of await guildFights(kb, fight, clock)) official.set(b.id, b)
+    let byGuilds = false
+    const fromGuilds = async () => {
+      byGuilds = true
+      for (const b of await guildFights(kb, fight, clock)) official.set(b.id, b)
+    }
+    if (found.size < need) await fromGuilds()
     // only the official battles the recorded dead died in are this fight's (its fame and kills): each death
     // goes to the closest one the victim died in, so one of the same guilds minutes before or after is left out
-    const candidates = [...official.values()]
-    const of = new Map(deaths.map((d) => [d, battleOf(candidates, d, clock)]))
-    const battles = candidates.filter((b) => [...of.values()].includes(b))
+    const mapDeaths = () => {
+      const candidates = [...official.values()]
+      return new Map(deaths.map((d) => [d, battleOf(candidates, d, clock)]))
+    }
+    let of = mapDeaths()
+    // a long fight spans several official battles the sample's events may not all name: its guilds' then
+    if (!byGuilds && attributed(of) < Math.ceil(deaths.length * ATTRIBUTED_SHARE)) {
+      await fromGuilds()
+      of = mapDeaths()
+    }
+    const battles = [...official.values()].filter((b) => [...of.values()].includes(b))
     const byGuild = battles.filter((b) => !fromEvents.has(b.id)).length
     // a sample death is confirmed by its own event, or by the victim dying in one of those battles then
     const confirmed = sample.filter((d) => found.has(d) || of.get(d)).length
     const theirNames = new Set(battles.flatMap((b) => Object.values(b.players).map((p) => p.name.toLowerCase())))
-    const seen = [...theirNames].filter((n) => names.has(n)).length
+    const recorders = fight.recorders ?? new Set<string>()
     const v: Verification = {
       ...base,
       region,
@@ -349,7 +425,10 @@ async function check(fight: RecordedFight): Promise<Verification> {
       })),
       fame: battles.reduce((n, b) => n + b.totalFame, 0),
       kills: battles.reduce((n, b) => n + b.totalKills, 0),
-      overlap: theirNames.size ? Math.round((seen / theirNames.size) * 100) / 100 : 0,
+      attributed: attributed(of),
+      // a sign for the audit, not a gate: a recorder who fought without a kill, death or assist is not among
+      // the official battle's players (2026-12-16: 1 of 15 real fights)
+      recorderIn: recorders.size ? [...recorders].some((r) => theirNames.has(r)) : undefined,
     }
     // deaths found but no official battle (yet), or too few of them: checked again later
     const verdict = judge({
@@ -358,6 +437,7 @@ async function check(fight: RecordedFight): Promise<Verification> {
       battles: battles.length,
       kills: v.kills,
       deaths: deaths.length,
+      attributed: v.attributed,
     })
     v.verified = verdict.verified
     v.relevant = v.fame >= MIN_FAME && v.kills >= MIN_OFFICIAL_KILLS
@@ -400,12 +480,24 @@ async function guildFights(kb: Killboard, fight: RecordedFight, clock: DeathCloc
   return [...out.values()]
 }
 
-/** Up to `n` deaths spread over the fight, the ones with a known killer first. */
-function spread(deaths: RecordedDeath[], n: number): RecordedDeath[] {
+/** A number in [0, 1) from a seed: the same seed, the same number. */
+function unit(seed: number): number {
+  let t = (seed + 0x6d2b79f5) | 0
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
+/**
+ * Up to `n` deaths spread over the fight, the ones with a known killer first; where in each stretch the
+ * death is taken moves with the seed (each try looks at other deaths).
+ */
+function spread(deaths: RecordedDeath[], n: number, seed?: number): RecordedDeath[] {
   const sorted = [...deaths].sort((a, b) => Number(b.by != null) - Number(a.by != null))
   if (sorted.length <= n) return sorted
   const step = sorted.length / n
-  return Array.from({ length: n }, (_, i) => sorted[Math.floor(i * step)] as RecordedDeath)
+  const shift = seed == null ? 0 : unit(seed)
+  return Array.from({ length: n }, (_, i) => sorted[Math.floor((i + shift) * step)] as RecordedDeath)
 }
 
 /**
@@ -413,11 +505,11 @@ function spread(deaths: RecordedDeath[], n: number): RecordedDeath[] {
  * own deaths spread over the fight): one account can neither fill the sample alone nor stay out of it.
  * Deaths without accounts are one account.
  */
-export function pick(deaths: RecordedDeath[], n: number): RecordedDeath[] {
+export function pick(deaths: RecordedDeath[], n: number, seed?: number): RecordedDeath[] {
   if (deaths.length <= n) return spread(deaths, n)
   const byAccount = new Map<string, RecordedDeath[]>()
   for (const d of deaths) for (const a of d.accounts?.length ? d.accounts : ['']) byAccount.set(a, [...(byAccount.get(a) ?? []), d])
-  const queues = [...byAccount.keys()].sort().map((a) => spread(byAccount.get(a) ?? [], n))
+  const queues = [...byAccount.keys()].sort().map((a, i) => spread(byAccount.get(a) ?? [], n, seed == null ? undefined : seed + i))
   const out = new Set<RecordedDeath>()
   for (let i = 0; out.size < n && queues.some((q) => i < q.length); i++)
     for (const q of queues) {
@@ -438,7 +530,7 @@ async function battleFight(
   const fights = await battleFights(db, battle.id)
   const { data: uploads, error } = await db
     .from('recordings')
-    .select('session_id, user_id')
+    .select('session_id, user_id, character')
     .in(
       'session_id',
       fights.map((f) => f.sessionId),
@@ -446,6 +538,39 @@ async function battleFight(
     .limit(10_000)
   if (error) throw new Error(error.message)
   return recordedFight(battle, fights, uploads ?? [], battle.fight)
+}
+
+/** A stable number for a battle and a try (the sample's seed). */
+export function seedOf(battleId: string, tries: number): number {
+  let h = tries
+  for (const c of battleId) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0
+  return h
+}
+
+/**
+ * When a battle is checked next. A killboard outage keeps its tries (an all-day outage must not unlist real
+ * fights) and waits, up to OUTAGE_LIMIT_MS after the fight; then the checks stop, the battle as it was.
+ */
+export function nextCheck(
+  v: Pick<Verification, 'verified' | 'unavailable'>,
+  tries: number,
+  startAt: string,
+  now = Date.now(),
+): { tries: number; verifyAt: string | null; unlist: boolean } {
+  if (v.unavailable)
+    return {
+      tries,
+      verifyAt: now > Date.parse(startAt) + OUTAGE_LIMIT_MS ? null : new Date(now + OUTAGE_RETRY_MS).toISOString(),
+      unlist: false,
+    }
+  const next = tries + 1
+  // the last try gives up: out of the list
+  const wait = next < RETRY_MINUTES.length ? RETRY_MINUTES[next - 1] : undefined
+  return {
+    tries: next,
+    verifyAt: v.verified || wait == null ? null : new Date(now + wait * 60_000).toISOString(),
+    unlist: !v.verified && wait == null,
+  }
 }
 
 /**
@@ -456,7 +581,7 @@ async function battleFight(
 export function recordedFight(
   battle: { server: string | null; start_at: string; end_at: string },
   fights: { sessionId: string; fight: FightLine | null }[],
-  uploads: { session_id: string; user_id: string }[],
+  uploads: { session_id: string; user_id: string; character?: string | null }[],
   own?: FightLine | null,
 ): RecordedFight {
   const deaths = new Map<string, RecordedDeath>()
@@ -475,7 +600,14 @@ export function recordedFight(
     for (const f of b.deaths ?? []) {
       // the same death seen by several sessions: once, with every account that saw it
       const key = `${f.victim.toLowerCase()}|${Math.round(Date.parse(f.at) / 30_000)}`
-      const d = deaths.get(key) ?? { victim: f.victim, guild: f.victimGuild || undefined, by: f.by, at: f.at, accounts: [] }
+      const d = deaths.get(key) ?? {
+        victim: f.victim,
+        guild: f.victimGuild || undefined,
+        by: f.by,
+        byGuild: f.byGuild || undefined,
+        at: f.at,
+        accounts: [],
+      }
       d.accounts = [...new Set([...(d.accounts ?? []), ...accounts])]
       deaths.set(key, d)
     }
@@ -488,6 +620,11 @@ export function recordedFight(
     deaths: [...deaths.values()],
     names,
     guilds: [...guilds.entries()].sort((x, y) => y[1].size - x[1].size).map(([g]) => g),
+    recorders: new Set(
+      uploads
+        .filter((u) => u.character && fights.some((f) => f.sessionId === u.session_id))
+        .map((u) => (u.character as string).toLowerCase()),
+    ),
   }
 }
 
@@ -509,16 +646,15 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
   if (error) throw new Error(error.message)
   const out: { battleId: string; v: Verification; final: boolean }[] = []
   for (const b of data ?? []) {
-    const v = await verifyFight(await battleFight(db, b))
-    const tries = (b.verify_tries as number) + 1
-    // the last try gives up: out of the list
-    const wait = tries < RETRY_MINUTES.length ? RETRY_MINUTES[tries - 1] : undefined
+    const fight = await battleFight(db, b)
+    const v = await verifyFight({ ...fight, seed: seedOf(b.id as string, b.verify_tries as number) })
+    const next = nextCheck(v, b.verify_tries as number, b.start_at as string)
     // saved only if no session joined meanwhile: linkBattles starts the checks over (verify_at = now) with
     // the new session's deaths, and a check of the old deaths must not close it (same race as the rebuild's)
     const { data: saved, error: saveError } = v.verified
       ? await db
           .from('battles')
-          .update({ verified_at: v.at, verification: v, listed: v.relevant, verify_tries: tries })
+          .update({ verified_at: v.at, verification: v, listed: v.relevant, verify_tries: next.tries })
           .eq('id', b.id)
           .eq('verify_at', b.verify_at)
           .select('id')
@@ -526,9 +662,9 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
           .from('battles')
           .update({
             verification: v,
-            verify_tries: tries,
-            verify_at: wait == null ? null : new Date(Date.now() + wait * 60_000).toISOString(),
-            ...(wait == null ? { listed: false } : {}),
+            verify_tries: next.tries,
+            verify_at: next.verifyAt,
+            ...(next.unlist ? { listed: false } : {}),
           })
           .eq('id', b.id)
           .eq('verify_at', b.verify_at)
@@ -536,7 +672,7 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
     if (saveError) throw new Error(saveError.message)
     // a session joined meanwhile: nothing saved, checked again with its deaths on the next pass
     if (!saved?.length) continue
-    out.push({ battleId: b.id, v, final: v.verified || wait == null })
+    out.push({ battleId: b.id, v, final: v.verified || next.verifyAt == null })
   }
   return out
 }

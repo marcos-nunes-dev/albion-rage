@@ -180,7 +180,7 @@ export interface FightLine {
     /** The weapon's item id (absent in lines saved before 2026-12-08). */
     weapon?: string | null
   }[]
-  deaths: { victim: string; victimGuild?: string; by: string | null; at: string }[]
+  deaths: { victim: string; victimGuild?: string; by: string | null; byGuild?: string; at: string }[]
   /**
    * The fight's score as its report reads it (analysis totals.ts): the list's deaths and each guild's kills
    * and deaths. Absent in lines saved before it (and in the database's battle_fight_line): the players' counts.
@@ -212,7 +212,7 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
       weapon: p.weaponId ?? null,
     })),
     deaths: (b.falls ?? []).flatMap((f) =>
-      f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, at: f.at }] : [],
+      f.type === 'death' ? [{ victim: f.victim, victimGuild: f.victimGuild, by: f.by, byGuild: f.byGuild, at: f.at }] : [],
     ),
     score: scoreOf(b),
     sideNames: sideNamesOf(b),
