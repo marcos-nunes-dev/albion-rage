@@ -10,7 +10,7 @@ import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
 import { CORE_MS, DROP_OWN_MS, inFront, kiteDrop, syncedCores } from '../phases'
-import { dropReach, type Reach } from '../reach'
+import { dropReach, type Reach, skillReach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf } from '../util'
 import { weaponRole } from '../weapon-roles'
 import {
@@ -648,6 +648,7 @@ export function evaluateAttack(
   // the drop's center from the drop itself: a late CC landing on their engage does not move it
   const spatial = addSpatial(results, burst, world, gd, comp, sequence, cut)
   hitsOutOfView(results, sequence, world)
+  missedElsewhere(results, spatial.reference, world, gd)
 
   const fu = followUp(burst, world)
   return {
@@ -1107,6 +1108,31 @@ function missedW(p: Player, burst: Burst, opened: number, world: World, gd: Game
     return `usou ${gd.spellLabel(w)} ${(Math.abs(offset) / 1000).toFixed(1)}s ${offset < 0 ? 'antes' : 'depois'} da primeira skill do drop: não acertou nenhum inimigo`
   }
   return null
+}
+
+/** A miss cast this far from the drop's point (or twice the skill's reach, if more) was somewhere else. */
+const ELSEWHERE_METERS = 30
+
+/**
+ * A use that hit no one, cast far from the drop's point (ELSEWHERE_METERS, or twice the skill's cast range and area): it
+ * was no part of this drop (another pack, a chase), as a player that far is 'far' when they did not use it. Never
+ * "usou e errou" here (2026-12-20 audit: a slam 109 m from a drop's point read "não acertou ninguém" in it). Where the
+ * caster stood decides when it is known: one in the drop who threw it the wrong way did miss it.
+ */
+function missedElsewhere(results: AttackResult[], reference: Vec2 | null, world: World, gd: GameData): void {
+  for (const r of results) {
+    if (r.status !== 'missed' || r.distanceToReference == null || r.castT == null || r.role.id === FREEZE_ROLE.id) continue
+    const reach = r.spell ? skillReach(gd, r.spell) : { range: 0, area: 0 }
+    const limit = Math.max(ELSEWHERE_METERS, 2 * (reach.range + reach.area))
+    const from = reference ? positionAt(world, r.player.name, r.castT) : null
+    const away = from && reference ? distance(from, reference) : r.distanceToReference
+    if (away <= limit) continue
+    r.status = 'far'
+    r.outlier = false
+    r.issues = [
+      `usou ${r.spell ? gd.spellLabel(r.spell) : 'a skill'} a ${away.toFixed(1)} m do ponto do drop: em outro lugar, não neste drop`,
+    ]
+  }
 }
 
 /**

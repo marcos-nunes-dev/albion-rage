@@ -350,6 +350,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [/^direção (\d+)° fora do ponto do drop$/, 'aimed $1° off the drop point'],
   [/^mirou a ([\d.]+) m do ponto do drop$/, 'aimed $1 m from the drop point'],
+  [
+    /^usou (.+) a ([\d.]+) m do ponto do drop: em outro lugar, não neste drop$/,
+    (m, tr) => `used ${tr(m[1] as string)} ${m[2]} m from the drop point: somewhere else, not in this drop`,
+  ],
   [/^estava morto \(morreu (\d+)s antes\)$/, 'was dead (died $1s before)'],
   [
     /^abriu com (o capacete|a armadura) \((.+) em (\d+)\)$/,

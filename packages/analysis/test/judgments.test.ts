@@ -1297,6 +1297,15 @@ describe('a miss only where a recorder could see it', () => {
     expect(statusOf(a, 'PlayerL')).toBe('unseenHit')
     expect(statusOf(a, 'PlayerM')).toBe('missed')
   })
+
+  // 2026-12-20 audit: a slam 109 m from the drop's point read "não acertou ninguém" in it
+  it('cast far from the drop, in a recorder\'s view: somewhere else, not "used it and missed" here', () => {
+    const rec = { ...player('Rec3', true, null), recorder: 0 }
+    const away = player('PlayerN', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, rec, away], { positions: new Map([['Rec3', [{ t: DROP, position: [110, 0] }]]]) })
+    const a = judge(w, [action(tank, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0]), action(away, DROP + 400, null, 'FIRE_METEOR', [109, 0])])
+    expect(statusOf(a, 'PlayerN')).toBe('far')
+  })
 })
 
 describe('a player with several defensive jobs', () => {
