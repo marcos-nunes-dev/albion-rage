@@ -65,6 +65,21 @@ function inDanger(world: World, from: number, to: number, struck: Set<string>): 
   return !seen
 }
 
+/**
+ * The late gate of a not-used row (judgeLate, late-use.ts): what a use at `t` after the engage reads. heldForBigger
+ * (evaluate.ts) asks it, never writing "late" by itself (Marcos, 2026-12-21: late only with position seen and readiness
+ * certain).
+ */
+const LATE_GATES = new WeakMap<DefenseResult, (t: number, spell: string | null) => DefenseResult>()
+/** Gives a not-used row its late gate (evaluateDefense does, for every not-used row). */
+export function setLateGate(r: DefenseResult, gate: (t: number, spell: string | null) => DefenseResult): void {
+  LATE_GATES.set(r, gate)
+}
+/** A not-used row's use at `t`, through the late gate; null when the row has none (not a not-used row). */
+export function judgeUseAfter(r: DefenseResult, t: number, spell: string | null): DefenseResult | null {
+  return LATE_GATES.get(r)?.(t, spell) ?? null
+}
+
 export function evaluateDefense(
   burst: Burst,
   present: Player[],
@@ -276,12 +291,16 @@ export function evaluateDefense(
       if (personal && !struck.has(p.name)) continue
       const [from, to] = role.windowMs
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
-        (c) =>
-          c.spellInfo != null &&
-          isDropSpell(c.spellInfo, drop) &&
-          // from before the burst's first skill too (a defensive on their poke); a cleanse from its CC, as always
-          c.t >= (role.answersCc ? anchor : Math.min(anchor, start)) + from - 5000 &&
-          c.t <= anchor + to + 5000,
+        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
+      )
+      // a defensive on time for the burst's first skill, before their dive landed (one up on their opening poke): its
+      // use on this engage, never an earlier cast picked instead (decision 18: the landing only ever spares)
+      const onTimeAtStart = (c: Cast) =>
+        !role.answersCc &&
+        anchor > start &&
+        [c.t, pressedAt(world, c), effectOf(world, p.name, c)].some((x) => x != null && inTiming(x, start, role.windowMs))
+      const atStart = (world.spellsByPlayer.get(p.name) ?? []).find(
+        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t < anchor + from - 5000 && onTimeAtStart(c),
       )
       // used later in the same engage (before the next one's): late, never "não usou", when they were in reach
       // (2026-12-13/14 audits: ~95 verdicts with the skill cast 6-16 s into the engage); a far one came later (far)
@@ -393,7 +412,10 @@ export function evaluateDefense(
       }
       // ...or its press (pressedAt): a cast time ending past the window was a reaction on time
       const inWindow =
-        candidates.find((c) => within(c.t) || within(pressedAt(world, c))) ?? candidates.find((c) => within(effectOf(world, p.name, c)))
+        candidates.find((c) => within(c.t) || within(pressedAt(world, c))) ??
+        candidates.find((c) => within(effectOf(world, p.name, c))) ??
+        candidates.find(onTimeAtStart) ??
+        atStart
       const cast = inWindow ?? candidates[0]
       // a freeze out of this engage's window that our drop shows (whatever came of it): judged in the drop, never a
       // second time here as a late or early reaction. Only that: one the drop does not show is this engage's (2026-12-10:
@@ -492,8 +514,28 @@ export function evaluateDefense(
         const { cooldown, issue } = absent
         // the same evidence as a late use: no harm near them (placed) in the engage, holding it was right
         const due = personal ? personalDue(p.name, personal, anchor + from, anchor + to + PERSONAL_AFTER_MS) : null
-        const harmless = !personal && me != null && harmlessNear(until, role, p.name, me, blameReach, null)
-        const status: DefenseStatus = absent.status === 'notUsed' && (personal ? due == null : !danger || harmless) ? 'calm' : absent.status
+        // a group defensive (Marcos, 2026-12-21): due only with real harm near them, one of ours down or 3+ under DANGER_HP
+        // in reach; an ally low alone is that ally's position. Their position: seen, else where the skill of theirs that
+        // struck them was aimed; neither, the harm near them cannot be told (no data is never a fault)
+        const group = !personal && !role.answersCc
+        const near = me ?? attack.sequence.find((e) => e.aim != null && e.victims.includes(p.name))?.aim ?? null
+        if (group && absent.status === 'notUsed' && near == null) {
+          results.push({
+            player: fighter,
+            role,
+            status: 'unplaced',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: ['posição não vista: não dá para saber se o engage fez estrago perto dele'],
+            cooldown: null,
+          })
+          continue
+        }
+        const harmNear = group && near != null && harmBefore(until, role, p.name, near, blameReach, null)
+        const harmless = !personal && !group && me != null && harmlessNear(until, role, p.name, me, blameReach, null)
+        const status: DefenseStatus =
+          absent.status === 'notUsed' && (personal ? due == null : group ? !harmNear : !danger || harmless) ? 'calm' : absent.status
         if (status === 'calm') {
           results.push({
             player: fighter,
@@ -515,7 +557,7 @@ export function evaluateDefense(
           })
           continue
         }
-        results.push({
+        const notUsedRow: DefenseResult = {
           player: fighter,
           role,
           status,
@@ -530,7 +572,13 @@ export function evaluateDefense(
               : issue,
           ],
           cooldown,
-        })
+        }
+        // its use after this engage (evaluate.ts heldForBigger) is judged by the same late gate as any other
+        if (status === 'notUsed')
+          setLateGate(notUsedRow, (t, spell) =>
+            judgeLate(t, (world.spellsByPlayer.get(p.name) ?? []).find((c) => c.t === t) ?? null, spell, null),
+          )
+        results.push(notUsedRow)
         continue
       }
       const landed = effectOf(world, p.name, cast)
@@ -540,10 +588,9 @@ export function evaluateDefense(
       // Rune or a Demon Armor up on the way in): it held the engage, not early
       // on time for the burst's first skill, before their dive landed (a defensive up on their opening poke): never
       // early for it; the landing only ever spares (decision 18: a later anchor, never a new blame)
-      const onTimeAtStart =
-        !role.answersCc && anchor > start && [cast.t, pressed, landed].some((x) => x != null && inTiming(x, start, role.windowMs))
-      const early = offset < from - EDGE_SLACK_MS && !onTimeAtStart
-      const stillOn = early && offset + role.activeMs >= STILL_ON_MS
+      const early = offset < from - EDGE_SLACK_MS && !onTimeAtStart(cast)
+      // still up when their dive landed (a landing after a poke): it held the engage (decision 18)
+      const stillOn = early && offset + role.activeMs >= (anchor > start ? 0 : STILL_ON_MS)
       const status: DefenseStatus = early && !stillOn ? 'early' : offset > to + EDGE_SLACK_MS ? 'late' : 'ok'
       if (status === 'late') {
         results.push(judgeLate(cast.t, cast, cast.spellInfo?.name ?? null, null))

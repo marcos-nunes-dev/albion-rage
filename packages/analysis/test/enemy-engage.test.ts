@@ -266,9 +266,13 @@ describe('defenders far from the engage', () => {
     // watched through the seconds before (its skill sure to be ready): not reacting is a fault
     const near = { ...player('near', true, 6), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
     const far = { ...player('far', true, 1), defenseRoles: [role] } as P
-    const w = world({ enemies, allies: [a1, near, far], casts: drop(10_000), hits: [[e1, a1, 10_500, 1]] })
+    // a1 dies beside them: real harm near the one in reach (a group defensive is due only then, Marcos 2026-12-21)
+    const w = world({ enemies, allies: [a1, near, far], casts: drop(10_000), hits: [[e1, a1, 10_500, 1]], deaths: [[a1, 11_000]] })
     // where everyone was: the hit ally at the origin, one defender 5 m away, the other 40 m
-    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [
+      { t: 10_500, position: [0, 0] },
+      { t: 11_000, position: [0, 0] },
+    ])
     ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 10_000, position: [5, 0] }])
     ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('far', [{ t: 10_000, position: [40, 0] }])
     const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
@@ -325,6 +329,53 @@ describe('defenders far from the engage', () => {
     const [ev] = evaluateEngagement(engagements[0] as never, w, gd, comp)
     expect(ev?.defense?.enemyLanded).toBe(14_000)
     expect(ev?.defense?.results.map((r) => [r.player.name, r.status, r.offsetMs])).toEqual([['near', 'ok', 1500]])
+  })
+
+  it('a group defensive is due only with real harm near them: an ally down far away is that ally (Marcos, 2026-12-21)', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const seen = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
+    const run = (at: [number, number]) => {
+      const near = { ...player('near', true, 6), defenseRoles: [role], seen } as P
+      // a2 struck beside them (the engage reached them), a1 struck and killed at `at`
+      const w = world({
+        enemies,
+        allies: [a1, a2, near],
+        casts: drop(10_000),
+        hits: [
+          [e1, a1, 10_500, 1],
+          [e2, a2, 10_600, 1],
+        ],
+        deaths: [[a1, 11_000]],
+      })
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('a2', [{ t: 10_600, position: [2, 0] }])
+      pos.set('a1', [
+        { t: 10_500, position: at },
+        { t: 11_000, position: at },
+      ])
+      pos.set('near', [{ t: 10_000, position: [0, 0] }])
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'near')
+    }
+    // the ally died beside them: not used
+    expect(run([5, 0])?.status).toBe('notUsed')
+    // 30 m away (out of the Hallowfall's reach): nothing near them called for it
+    const far = run([30, 0])
+    expect(far?.status).toBe('calm')
+    expect(far?.issues[0]).toMatch(/^engage fraco perto dele/)
   })
 
   it('dead before the engage: dead in every job, not "reacted before the engage" with a cast from before dying', () => {

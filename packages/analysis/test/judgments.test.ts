@@ -31,6 +31,7 @@ import {
   type World,
 } from '../src'
 import { heldForBigger } from '../src/evaluate'
+import { setLateGate } from '../src/evaluate/defense'
 import { loadoutOwner } from '../src/util'
 
 const SPELLS: Record<number, [string, number, string]> = {
@@ -1352,10 +1353,16 @@ describe('a player with several defensive jobs', () => {
       causerEntity: { kind: 'player', player: enemy },
       targetEntity: { kind: 'player', player: both },
     } as unknown as World['hits'][number]
+    // an ally beside them died in it: real harm near them, a group defensive was due (Marcos, 2026-12-21)
+    const fallen = player('Player49', true, null)
     const reacted = (casts: Cast[]) =>
-      world([both], {
+      world([both, fallen], {
         hits: [hurt],
-        positions: new Map([['Player48', [{ t: start, position: [0, 0] }]]]),
+        marks: [{ t: start + 1500, type: 'death', victim: { kind: 'player', player: fallen }, victimName: 'Player49' }] as never,
+        positions: new Map([
+          ['Player48', [{ t: start, position: [0, 0] }]],
+          ['Player49', [{ t: start + 1500, position: [3, 0] }]],
+        ]),
         spellsByPlayer: new Map([['Player48', casts]]),
       })
     const notUsed = (w: World) => evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((r) => r.role.id === 'armor')
@@ -1536,11 +1543,25 @@ describe('a long-recast defensive held for the engage that matters', () => {
   it('used while the engage was still on: late there, and never counted again on the next one', () => {
     const first = defense(0, 38_000, row('notUsed', null), 12_200)
     const next = defense(12_180, 41_000, { ...row('early', 8_200), offsetMs: -3_980 })
+    // its use is read by the late gate (evaluateDefense sets one on every not-used row): late here
+    const gate = (status: string) => (t: number, spell: string | null) =>
+      ({
+        ...row(status, t),
+        offsetMs: t,
+        spell,
+        issues: [`reagiu ${(t / 1000).toFixed(2)}s depois do engage (janela -1500…1000ms)`],
+      }) as never
+    setLateGate(result(first) as never, gate('late'))
     heldForBigger([first, next])
     expect(result(first)).toMatchObject({ status: 'late', castT: 8_200, offsetMs: 8_200 })
     expect(result(first)?.issues[0]).toBe('reagiu 8.20s depois do engage (janela -1500…1000ms)')
     expect(result(next)).toMatchObject({ status: 'cooldown', castT: null })
     expect(result(next)?.issues[0]).toBe('usou 3.98s antes, ainda no engage anterior')
+    // the gate says otherwise (no position seen, readiness unsure): never "late" by heldForBigger itself
+    const unsure = defense(0, 38_000, row('notUsed', null), 12_200)
+    setLateGate(result(unsure) as never, gate('usedLater'))
+    heldForBigger([unsure, defense(12_180, 41_000, { ...row('early', 8_200), offsetMs: -3_980 })])
+    expect(result(unsure)?.status).toBe('usedLater')
     // on time for the next one (back to back): the next one's, never late here
     const busy = defense(0, 38_000, row('notUsed', null), 12_200)
     const onTime = defense(12_180, 41_000, { ...row('ok', 12_080), offsetMs: -100 })
@@ -1814,10 +1835,16 @@ describe('a defense cancelled with no CC seen on them', () => {
       targetEntity: { kind: 'player', player: p },
     } as unknown as World['hits'][number]
     const started = { ...spellCast(p, DROP + 500, 14), kind: 'start', seq: null } as unknown as Cast
-    const w = world([p], {
+    // an ally beside them died in it: real harm near them, a group defensive was due (Marcos, 2026-12-21)
+    const fallen = player('Player109', true, null)
+    const w = world([p, fallen], {
       hits: [hurt],
       casts: [started, hitCast(p, enemy, DROP + 2000, 4)],
-      positions: new Map([['Player108', [{ t: DROP, position: [0, 0] }]]]),
+      marks: [{ t: DROP + 1500, type: 'death', victim: { kind: 'player', player: fallen }, victimName: 'Player109' }] as never,
+      positions: new Map([
+        ['Player108', [{ t: DROP, position: [0, 0] }]],
+        ['Player109', [{ t: DROP + 1500, position: [3, 0] }]],
+      ]),
     })
     const r = evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((x) => x.player.name === 'Player108')
     expect(r?.status).toBe('notUsed')

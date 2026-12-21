@@ -15,7 +15,7 @@ import { callConfirmsDrop } from './calls'
 import type { Comp, DefenseRole } from './comp'
 import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
-import { ENGAGE_AFTER_MS, evaluateDefense, reactionIssue } from './evaluate/defense'
+import { ENGAGE_AFTER_MS, evaluateDefense, judgeUseAfter } from './evaluate/defense'
 import type { PhaseEvaluation } from './evaluate/types'
 import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
@@ -190,13 +190,9 @@ export function heldForBigger(
           continue
         }
         if (next && next.t <= horizon) {
-          Object.assign(r, {
-            status: 'late',
-            castT: next.t,
-            offsetMs: next.t - landing(d),
-            spell: next.spell ?? null,
-            issues: [reactionIssue(next.t - landing(d), r.role)],
-          })
+          // through the late gate (judgeUseAfter): late only with position seen and readiness certain
+          const judged = judgeUseAfter(r, next.t, next.spell ?? null)
+          if (judged) Object.assign(r, { ...judged, player: r.player, role: r.role })
           continue
         }
       }
@@ -211,13 +207,9 @@ export function heldForBigger(
         const t = used.castT as number
         // inside this engage but on time for the next one (two engages back to back): the next one's
         if (t <= end && used.status !== 'ok') {
-          Object.assign(r, {
-            status: 'late',
-            castT: t,
-            offsetMs: t - landing(d),
-            spell: used.spell,
-            issues: [reactionIssue(t - landing(d), r.role)],
-          })
+          // this engage's use, through the late gate (judgeUseAfter); the next one never judges it again
+          const judged = judgeUseAfter(r, t, used.spell)
+          if (judged) Object.assign(r, { ...judged, player: r.player, role: r.role })
           Object.assign(used, {
             status: 'cooldown',
             castT: null,

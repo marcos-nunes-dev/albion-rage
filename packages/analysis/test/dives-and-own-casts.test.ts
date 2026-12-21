@@ -4,6 +4,7 @@ import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { controlOn } from '../src/control'
 import { heldForBigger } from '../src/evaluate'
+import { setLateGate } from '../src/evaluate/defense'
 import type { PhaseEvaluation } from '../src/evaluate/types'
 import { apartDives, type Burst, type MajorAction } from '../src/phases'
 import type { Cast, Player, World } from '../src/world'
@@ -120,9 +121,15 @@ describe('their dives', () => {
     expect(first.defense?.results[0]?.issues[0]).toBe('segurou para a investida seguinte deles: usou 6.00s depois')
   })
 
-  it('used in the seconds both dives once shared, the next one not judging it: still the late answer it was', () => {
-    const first = dive(0, 30_000, row('notUsed', null))
-    heldForBigger([first, dive(5_600, 30_000, row('ok', null), first)], () => ({ t: 9_000, inOurDrop: false, spell: 'X' }))
-    expect(first.defense?.results[0]?.status).toBe('late')
+  it('used in the seconds both dives once shared, the next one not judging it: what the late gate says of that use', () => {
+    // the late gate (evaluateDefense sets one on every not-used row) reads the use: late when it holds, never by itself
+    const gated = (status: string) => {
+      const first = dive(0, 30_000, row('notUsed', null))
+      setLateGate(first.defense?.results[0] as never, (t, spell) => ({ ...row(status, t), spell, issues: [status] }) as never)
+      heldForBigger([first, dive(5_600, 30_000, row('ok', null), first)], () => ({ t: 9_000, inOurDrop: false, spell: 'X' }))
+      return first.defense?.results[0]
+    }
+    expect(gated('late')).toMatchObject({ status: 'late', castT: 9_000 })
+    expect(gated('usedLater')?.status).toBe('usedLater')
   })
 })

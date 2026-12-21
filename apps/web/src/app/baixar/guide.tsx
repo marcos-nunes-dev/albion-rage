@@ -78,8 +78,8 @@ const STEPS: Step[] = [
         <p>
           Cada luta de verdade (4 ou mais jogadores de cada lado e 2 ou mais mortes) aparece sozinha em <b>Lutas gravadas</b> quando acaba.
           Em <b>Mortes</b>, todas as mortes que este PC viu, dos dois lados. O placar sai no relatório. Clique em <b>Enviar</b>, diga como
-          foi o call (com contagem, sem contagem ou não sei) e, se quiser, quem callou: só ajuda a ler a luta, o relatório nunca diz quem marcou. Depois, <b>Enviar luta</b>
-          .
+          foi o call (com contagem, sem contagem ou não sei) e, se quiser, quem callou: só ajuda a ler a luta, o relatório nunca diz quem
+          marcou. Depois, <b>Enviar luta</b>.
         </p>
         <p>
           Só essa luta sobe. Em <b>Situação</b>: <b>Enviando…</b>, depois <b>Enviada</b>, e <b>Ver relatório</b> abre a luta no site. O app
