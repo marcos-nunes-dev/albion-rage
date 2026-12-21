@@ -215,7 +215,8 @@ const BIG_SIDE_DEALERS = 25
 /** A subgroup dropping together: this many of ours, their skill areas within SUBGROUP_M of one of them and SUBGROUP_MS apart. */
 const SUBGROUP_MIN = 4
 const SUBGROUP_M = 10
-const SUBGROUP_MS = 2000
+/** The same seconds a core is read in (phases.ts CORE_MS). */
+const SUBGROUP_MS = CORE_MS
 /**
  * In a big fight dozens of ours fire their E all the time, so a tight subgroup turns up by chance too (up to
  * 10-12 together in a simulated 100-a-side brawl, every burst with 8+ casting). What tells a count is that
@@ -496,8 +497,10 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     const need = front?.length ? needOf(front) : sideNeed
     const coreNeed = front?.length ? coreNeedOf(front) : sideCoreNeed
     if (!big) {
-      // the drop, or its core alone, landing in one spot: a straggler or a first wave elsewhere does not spread it
-      // (attack.ts coreSpread)
+      // the drop, or its core alone (phases.ts syncedCores, attack.ts coreSpread), landing in one spot: a straggler or a
+      // first wave elsewhere does not spread it. `timed` below is a different question on purpose: how many damage
+      // dealers (tanks left out) landed inside the same seconds. A core counts the CC players (tanks, mostly) and
+      // asks 4-5; a brawl comp's tanks opening together with one dps would be a core, never a count (2026-12-12).
       const spread = minOf([a.spread80, a.coreSpread80].filter((x): x is number => x != null))
       const tight = spread <= SYNC_SPREAD_M
       // twice the needed players dropping together is a count however wide it landed: a kite's perma and its

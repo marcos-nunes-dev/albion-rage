@@ -31,6 +31,11 @@ export interface Player {
   /** Spell index per loadout slot (see SLOTS), -1 = empty. */
   loadout: number[]
   attackRole: AttackRole | null
+  /**
+   * The drop key this player (a caller) declared for themselves, tied to the skill it held when the fight started
+   * (report.ts declaredDrops): their drop skill for their attack role while that slot holds it (dropSpells).
+   */
+  declaredDrop?: { slot: number; spell: string }
   /** First matching defensive role (display); `defenseRoles` has all of them (Demon Armor + Guardian Helmet…). */
   defenseRole: DefenseRole | null
   defenseRoles: DefenseRole[]
@@ -992,6 +997,13 @@ export function bomberTransform(p: Player, drop: DropSpells, gd: GameData, ancho
 /** Spell indices that count as this player's drop skill for a role. */
 export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): DropSpells {
   const indices = new Set<number>()
+  // the key a caller declared for their own drop, while its slot holds the skill it was declared with: their drop skill
+  // first (named when they did not use it, its recast and reach read), the role's slots too (2026-12-20: one truth for
+  // ccInDrop, the verdict's text, the cooldown, the reach and the bursts)
+  const declared = p.declaredDrop
+  const ownRole = (role as Partial<Role>).id != null && (role as Partial<Role>).id === p.attackRole?.id
+  const held = declared && ownRole ? (p.loadout[declared.slot] ?? 0) : 0
+  if (declared && held > 0 && gd.spell(held).name === declared.spell) indices.add(held)
   for (const slot of role.drop.slots) {
     const spell = p.loadout[SLOTS[slot]]
     if (spell != null && spell > 0) indices.add(spell)

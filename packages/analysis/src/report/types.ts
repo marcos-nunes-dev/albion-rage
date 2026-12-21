@@ -229,6 +229,8 @@ export interface AttackReport {
   reference: Vec2 | null
   /** Several only for a split drop set manually. */
   spread80: number | null
+  /** The same for the drop's synced core alone (evaluate attack.ts coreSpread); absent without a core or in older reports. */
+  coreSpread80?: number | null
   score: number | null
   /** The score as counts: right executions out of the graded ones; excused = cooldown/down/out of view (not counted). */
   good: number

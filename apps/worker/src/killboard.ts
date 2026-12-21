@@ -1,6 +1,7 @@
 // The game's own killboard (gameinfo API) confirms a battle: the deaths the recordings saw must exist
-// there, between the same players, at the same time. A made-up recording would have to match real
-// deaths of real players. The official battles they belong to also say whether the fight was relevant.
+// there, the same victims and killers with their guilds, at the same moments. It confirms the deaths happened in
+// game; it does not tell who recorded them (SECURITY.md). The official battles they belong to also say whether the
+// fight was relevant.
 // The killboard lags hours behind the game, and each player's kills/deaths list keeps only the last 10
 // (a busy player's death may roll off before it shows). So a battle is listed at once as "not confirmed
 // yet", checked every so often for ~24 h, and also looked up in the official battles of the fight's

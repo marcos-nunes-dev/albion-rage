@@ -201,28 +201,34 @@ export interface GameData {
   /** Top-down image of a cluster, null when none was generated. */
   minimap(id: string | null): Minimap | null
   /**
-   * Radius (m) of a spell's area, null when it has none. Read like every footprint (spellShape): its own, else its
-   * nearest child's (a cast's area is often on its _EFFECT: PBAOE_PULL's 7 m), else its parent's.
+   * Radius (m) of a spell's area, null when it has none. The same footprint as spellShape (one spell for both): its
+   * own, else its nearest child's (a cast's area is often on its _EFFECT: PBAOE_PULL's 7 m), else its parent's.
    */
   spellArea(name: string): number | null
   /** How far a spell reaches and moves its caster (null when unknown). */
   spellReach(name: string): SpellReach | null
   /**
-   * The area a spell hits, as the game draws it: its own (shape, else area radius as a circle), else its nearest
-   * child's (the cast's area on its _EFFECT, a sub-spell), else its parent's (an effect takes its cast's).
+   * The area a spell hits, as the game draws it (shape, else area radius as a circle), from the same footprint as
+   * spellArea: its own, else its nearest child's (largest), else its nearest parent's by name.
    */
   spellShape(name: string): SpellShape | null
 }
 
 /**
- * How big a spell's area is (m): a circle's radius, a cone's radius past its offset, a rectangle's farthest corner
- * (drawn centered on its offset; with none, it starts at the caster). Compares footprints (the largest child wins).
+ * How big a spell's area is (m): a circle's radius, a cone's radius past its offset, a rectangle's farthest corner (a
+ * line starts `offset` m ahead of the caster: createGameData). Compares footprints (the largest child wins).
  */
 export function shapeExtent(shape: SpellShape | null): number {
   if (!shape) return 0
   if (shape.kind === 'circle') return shape.radius
   if (shape.kind === 'cone') return shape.radius + shape.offset
-  return Math.hypot(shape.offset > 0 ? shape.offset + shape.length / 2 : shape.length, shape.width / 2)
+  return Math.hypot(Math.max(Math.abs(shape.offset), shape.offset + shape.length), shape.width / 2)
+}
+
+/** A spell's footprint: the shape the game draws and its area radius (null when only a shape is drawn), from one spell. */
+interface Footprint {
+  shape: SpellShape
+  radius: number | null
 }
 
 const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [], zones: [], helpsAllies: false }
@@ -281,44 +287,42 @@ export function createGameData(raw: RawGameData): GameData {
     return null
   }
   const ownArea = (key: string): number | null => raw.spellAreas?.[key] || null
-  // the spell's area or its nearest parent's by name (FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE)
-  const upArea = (key: string): number | null => {
-    for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('_')))) {
-      const radius = ownArea(k)
-      if (radius) return radius
-    }
-    return null
-  }
   const drawn = (key: string): SpellShape | null => {
     const own = raw.spellShapes?.[key]
     if (own?.[0] === 'circle') return { kind: 'circle', radius: own[1], atCaster: own[2] === 1 }
     if (own?.[0] === 'cone') return { kind: 'cone', angle: own[1], radius: own[2], inner: own[3], offset: own[4] }
-    if (own?.[0] === 'line') return { kind: 'line', width: own[1], length: own[2], offset: own[3] }
+    // the data gives a rectangle's center ahead of the caster (73 of its 194 lines have offset = length / 2: they start
+    // on the caster); 0 is a missile's path from the caster. Kept as where it starts, the one reading of every user
+    // (the reach, the area's center, the drawing on the map; 2026-12-20 review: two readings disagreed)
+    if (own?.[0] === 'line') return { kind: 'line', width: own[1], length: own[2], offset: own[3] > 0 ? own[3] - own[2] / 2 : 0 }
     return null
   }
-  // a child's by name (X_…): the first the data lists, as the reports have drawn it since 2026-12-08
-  const drawnUnder = (key: string): SpellShape | null => {
-    const child = Object.keys(raw.spellShapes ?? {}).find((k) => k.startsWith(`${key}_`))
-    return child ? drawn(child) : null
-  }
   const circle = (radius: number | null): SpellShape | null => (radius ? { kind: 'circle', radius, atCaster: false } : null)
-  const areas = new Map<string, number | null>()
-  const shapes = new Map<string, SpellShape | null>()
-  const areaOf = (name: string): number | null => {
+  /** A spell's own footprint: what the game draws for it (else its area as a circle), and its area radius. */
+  const ownFootprint = (key: string): Footprint | null => {
+    const radius = ownArea(key)
+    const shape = drawn(key) ?? circle(radius)
+    return shape ? { shape, radius } : null
+  }
+  const footprints = new Map<string, Footprint | null>()
+  /**
+   * The one footprint of a spell, shape and radius from the same spell: its own, else its nearest children's (the
+   * largest: the cast's area is often on its _EFFECT, PBAOE_PULL's 7 m), else its nearest parent's by name (an effect
+   * takes its cast's: FROST_ULTIMATE_EFFECT -> FROST_ULTIMATE). spellArea and spellShape both read it (2026-12-20 review:
+   * the area went own -> parent -> child and the shape own -> child -> parent, and could disagree on one drawing).
+   */
+  const footprintOf = (name: string): Footprint | null => {
     const key = name.split('#')[0] as string
-    if (!areas.has(key)) areas.set(key, upArea(key) ?? nearestKid(key, ownArea, (r) => r))
-    return areas.get(key) ?? null
+    if (!footprints.has(key)) {
+      let found = ownFootprint(key) ?? nearestKid(key, ownFootprint, (f) => shapeExtent(f.shape))
+      for (let k = key.slice(0, Math.max(0, key.lastIndexOf('_'))); !found && k; k = k.slice(0, Math.max(0, k.lastIndexOf('_'))))
+        found = ownFootprint(k)
+      footprints.set(key, found)
+    }
+    return footprints.get(key) ?? null
   }
-  const shapeOf = (name: string): SpellShape | null => {
-    const key = name.split('#')[0] as string
-    if (!shapes.has(key)) shapes.set(key, footprintOf(key))
-    return shapes.get(key) ?? null
-  }
-  const footprintOf = (key: string): SpellShape | null => {
-    // what the game draws for it (its own, else a child's by name), else its area (or its parent's) as a circle, else
-    // the nearest child's footprint in the spell tree
-    return drawn(key) ?? drawnUnder(key) ?? circle(upArea(key)) ?? nearestKid(key, (k) => drawn(k) ?? circle(ownArea(k)), shapeExtent)
-  }
+  const areaOf = (name: string): number | null => footprintOf(name)?.radius ?? null
+  const shapeOf = (name: string): SpellShape | null => footprintOf(name)?.shape ?? null
   const api: GameData = {
     version: raw.meta.version,
     spellCount,

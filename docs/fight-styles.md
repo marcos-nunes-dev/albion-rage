@@ -73,7 +73,7 @@ the flat −2 turned it; the mark now fades as the rhythm gets clear.
 
 A **drop together** (the bursts judged as drops, below) is still read burst by burst: several burst players
 (40% of the dealers that are no tank, at least 3, at most 4) firing the skill **within 2 s of each other**, with
-the areas concentrated (80% within 12 m) or a crowd in the burst (twice 40% of all our damage players, tanks
+the areas concentrated (80% within 12 m, over the drop or its synced core alone) or a crowd in the burst (twice 40% of all our damage players, tanks
 included, at most 8), or confirmed by a call (the
 dedicated key, or a call skill that is not the caller's E: their E is their own damage or engage skill, cast
 whenever it is back in a brawl). Reading the style and judging a drop are separate: the style picks the lens,

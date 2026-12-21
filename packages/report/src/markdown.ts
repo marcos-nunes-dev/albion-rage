@@ -279,9 +279,9 @@ const GLOSSARY = [
   '- **Funções**: o trabalho de cada jogador no drop e nas defesas, pela arma, pelos itens e pelas skills; um jogador pode ter mais de um (CC + Runa Guarda). Sem função de drop: o trabalho da arma (Cura, Suporte). Montaria de batalha (carruagem, juggernaut…): lutou nela, com as skills dela; entre parênteses, a montaria e quantas vezes usou cada skill. Nesse tempo a skill de drop não é cobrada.',
   '- **Purges / cleanses efetivos**: só os que tiraram algo de fato (um buff ou escudo do inimigo; um CC ou debuff do aliado), contados por jogador atendido. Usar sem nada para tirar não conta.',
   '- **Silêncios / dano refletido**: silêncios que pegaram (cada inimigo conta um por uso) e dano que a Armadura Demoníaca devolveu em quem bateu, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual). Os nomes listados são os que mais fizeram.',
-  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela. Um núcleo sincronizado (4+ com a skill de drop em 2 s, um deles de CC; 5+ sem CC) é um drop próprio: uma segunda onda ou um contra-drop no meio do engage deles viram fases separadas. Uma segunda investida deles em outro ponto (15 m+) ou em outros dos nossos é outro engage.',
   '- **Sem dado**: Não usou (posição não vista), Acerto não visto e Fora da visão (nenhum gravador via o jogador). O jogo só manda a posição de quem grava; a dos outros só aparece quando uma skill é mirada neles ou eles são empurrados. Por isso um jogador visto a luta toda (cobertura 100%) pode estar sem posição num drop, e sem posição não dá para saber se estava no alcance. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Mais gente gravando completa o quadro.',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em 3+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a 30 m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente). O estilo sai da soma de indícios, nenhum decide sozinho: o ritmo da E (soltaram juntas ou cada um na sua hora), o dano concentrado nos drops e o que foi marcado no envio.',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
@@ -302,6 +302,9 @@ const BUILD_SLOTS = [
 const SAID_ABOVE = [/^(Cura|Dano|CC) por minuto na luta: /, / per minute in the fight: /, /^Drops: certo em /, /^Drops: right in /]
 /** The skills named in a player's line: the weapon's, chest, head and shoes (potion and food go in the notes). */
 const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F']
+/** No one's error, but the reason is the verdict (how far, where, why there was no need): said, short. */
+const WHY_SAID = new Set(['far', 'elsewhere', 'calm'])
+const WHY_CHARS = 80
 
 /**
  * A phase's players grouped by what they did: the ones who did it and the ones it was not up to (cooldown,
@@ -325,10 +328,20 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
   // the groups that are nobody's error (recarga, morto, posição não vista…): the names alone, their jobs are in the
   // players' table (a big fight's phases repeated every role label on every line)
   const neutral = new Set<string>()
+  // not their error, but why is part of the verdict: out of reach (how far), used somewhere else, no need (calm): the
+  // short reason with the name
+  const said = new Set<string>()
   for (const p of players) {
     const raw = label(p)
     add(raw.severity >= ERROR_SEVERITY ? errors : groups, L(raw.label), p)
     if (raw.severity > 0 && raw.severity < ERROR_SEVERITY) neutral.add(L(raw.label))
+    if (WHY_SAID.has(p.status)) said.add(L(raw.label))
+  }
+  const named = (status: string, rows: T[]) => {
+    const name = inline((rows[0] as T).name)
+    if (!said.has(status) || !detail.reasonChars) return name
+    const why = inline(rows.flatMap((r) => r.issues).join('; '))
+    return why ? `${name} (${cut(why, Math.min(WHY_CHARS, detail.reasonChars))})` : name
   }
   const roles = (rows: T[]) => [...new Set(rows.map((r) => inline(r.roleLabel)).filter(Boolean))].join(' + ')
   const who = (rows: T[], withExtra: boolean) => {
@@ -339,7 +352,7 @@ function byStatus<T extends { name: string; roleLabel: string; status: string; i
   }
   const ok = [...groups].map(([status, byName]) =>
     detail.okNames
-      ? `  - ${status}: ${[...byName.values()].map((rows) => (neutral.has(status) ? inline((rows[0] as T).name) : who(rows, detail.okExtra))).join(', ')}`
+      ? `  - ${status}: ${[...byName.values()].map((rows) => (neutral.has(status) ? named(status, rows) : who(rows, detail.okExtra))).join(', ')}`
       : `${status} ${byName.size}`,
   )
   const errorLines = [...errors].flatMap(([status, byName]) =>

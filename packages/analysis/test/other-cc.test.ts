@@ -91,13 +91,24 @@ const cast = (p: Player, t: number, spell: number) =>
   }) as unknown as Cast
 const on = (n: number, t: number, spell: number) => enemies.slice(0, n).map((e) => hit(mace, e, t, spell))
 
+// every player of both sides traded a hit long before the drop: 11 a side fought
+const exchange = [tank, mace, ...allies].map((p, i) => ({
+  t: 1000,
+  change: -100,
+  causerEntity: { kind: 'player', player: p },
+  targetEntity: { kind: 'player', player: enemies[i % enemies.length] },
+  spellInfo: gd.spell(1),
+  origin: 'spell',
+}))
+
 function world(casts: Cast[], extra: Partial<World> = {}): World {
   const all = [tank, mace, ...allies, ...enemies]
   const own = casts.filter((c) => c.kind === 'spell')
   return {
     battle: { events: [], start: 0, end: 80_000, recorders: [], own: new Map() },
     players: new Map(all.map((p) => [p.name, p])),
-    hits: [],
+    // both sides fought (a fight's size is who dealt or took damage: otherCcMin)
+    hits: exchange,
     casts: [...casts].sort((a, b) => a.t - b.t),
     pushes: [],
     marks: [],
@@ -191,6 +202,20 @@ describe('another weapon skill landing late is a follow-up, not the drop use', (
   it('the key they declared stays timed: late is late', () => {
     const r = judge(world(on(5, late, 4), { dropSlots: new Map([['Player1', { slot: 1, spell: 'PBAOE_PULL' }]]) }))
     expect(r.status).toBe('late')
+  })
+
+  // 2026-12-20 review: the declared key drove ccInDrop only; the verdict's text, its cooldown and its reach read the E
+  it('the declared key unused: "não usou" names it, not the E', () => {
+    const declared = { ...mace, declaredDrop: { slot: 1, spell: 'PBAOE_PULL' } }
+    const all = [tank, declared, ...allies, ...enemies]
+    const r = judge(
+      world([], {
+        players: new Map(all.map((p) => [p.name, p])),
+        dropSlots: new Map([['Player1', { slot: 1, spell: 'PBAOE_PULL' }]]),
+      }),
+    )
+    expect(r.status).toBe('notUsed')
+    expect(r.text).toMatch(/^não usou a skill de drop \(PBAOE_PULL\)/)
   })
 
   it('a declaration lapses when the slot holds another skill (another weapon)', () => {

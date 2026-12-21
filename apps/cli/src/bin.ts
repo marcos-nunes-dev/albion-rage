@@ -53,7 +53,8 @@ switch (command) {
         compFile: values.comp ? userPath(values.comp) : DEFAULT_COMP,
         outDir,
         ...(values.name ? { name: values.name } : {}),
-        callers: [...(values.caller ?? []).map(parseCaller), ...sessionFiles.flatMap(sessionCallers)],
+        callers: (values.caller ?? []).map(parseCaller),
+        sessionCallers: sessionFiles.flatMap(sessionCallers),
       }),
     )
     break

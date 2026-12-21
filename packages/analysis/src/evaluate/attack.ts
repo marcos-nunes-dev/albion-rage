@@ -9,7 +9,7 @@ import { ccOfHit, ccSource, HOLDS_POSITION_CC } from '../control'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
-import { CORE_MS, DROP_OWN_MS, inFront, kiteDrop, syncedCores } from '../phases'
+import { CORE_MS, type Core, DROP_OWN_MS, inFront, kiteDrop, syncedCores } from '../phases'
 import { dropReach, type Reach, skillReach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf } from '../util'
 import { weaponRole } from '../weapon-roles'
@@ -490,11 +490,9 @@ export function evaluateAttack(
       if (helmet && (absent.status === 'cooldown' || absent.status === 'maybeCooldown')) {
         results.push({
           // the E's verdict (excused): accuracy measures the E's job only (albion-expert, 2026-12-20)
+          // the helmet is no use of the drop skill: said in the verdict only (no castT: never in the drop's order, its chart
+          // or the player's timeline as a drop use, and listed with who did not drop; 2026-12-20 review)
           ...emptyResult(p, role, absent.status, `CC com ${helmetText(helmet, gd)} · ${absent.issue}`, absent.cooldown),
-          // not the drop skill: said, never timed against the drop's CCs
-          castT: helmet.t,
-          spell: helmet.spell,
-          targets: helmet.enemies,
         })
         continue
       }
@@ -673,7 +671,7 @@ export function evaluateAttack(
     anchor,
     reference: spatial.reference,
     spread80: spatial.spread80,
-    coreSpread80: coreSpread(results, comp.attack.anchorRole),
+    coreSpread80: coreSpread(results, syncedCores(burst.actions, comp)),
     results: results.sort(
       (x, y) => (x.effectT ?? x.castT ?? Number.POSITIVE_INFINITY) - (y.effectT ?? y.castT ?? Number.POSITIVE_INFINITY),
     ),
@@ -949,10 +947,32 @@ function ccBySlot(p: Player, burst: Burst, world: World, gd: GameData): Map<numb
 
 /** How many enemies another skill's CC must catch: 3, or half the drop's targets when a side is under 10 players. */
 function otherCcMin(world: World, dropTargets: ReadonlySet<string>): number {
+  const { ours, theirs } = fighters(world)
+  return Math.min(ours, theirs) < SMALL_FIGHT ? Math.min(OTHER_CC_MIN, Math.max(1, Math.ceil(dropTargets.size / 2))) : OTHER_CC_MIN
+}
+
+const fighterCache = new WeakMap<World, { ours: number; theirs: number }>()
+/**
+ * Players of each side who fought: dealt or took damage from a player of the other side (public-battle.ts fightersOf
+ * reads the same of a summary). A fight's size is never the map's passers-by (2026-12-20 review).
+ */
+function fighters(world: World): { ours: number; theirs: number } {
+  const cached = fighterCache.get(world)
+  if (cached) return cached
+  const names = new Set<string>()
+  for (const h of world.hits) {
+    const c = h.causerEntity?.kind === 'player' ? h.causerEntity.player : null
+    const t = h.targetEntity?.kind === 'player' ? h.targetEntity.player : null
+    if (!c || !t || c.friendly === t.friendly || h.change >= 0) continue
+    names.add(c.name)
+    names.add(t.name)
+  }
   let ours = 0
   let theirs = 0
-  for (const x of world.players.values()) x.friendly ? ours++ : theirs++
-  return Math.min(ours, theirs) < SMALL_FIGHT ? Math.min(OTHER_CC_MIN, Math.max(1, Math.ceil(dropTargets.size / 2))) : OTHER_CC_MIN
+  for (const n of names) world.players.get(n)?.friendly ? ours++ : theirs++
+  const out = { ours, theirs }
+  fighterCache.set(world, out)
+  return out
 }
 
 /**
@@ -1147,7 +1167,8 @@ function missedElsewhere(results: AttackResult[], reference: Vec2 | null, world:
     const from = reference ? positionAt(world, r.player.name, r.castT) : null
     const away = from && reference ? distance(from, reference) : r.distanceToReference
     if (away <= limit) continue
-    r.status = 'far'
+    // used, somewhere else: its own verdict (not 'far', which says they could not reach the drop)
+    r.status = 'elsewhere'
     r.outlier = false
     r.issues = [
       `usou ${r.spell ? gd.spellLabel(r.spell) : 'a skill'} a ${away.toFixed(1)} m do ponto do drop: em outro lugar, não neste drop`,
@@ -1343,9 +1364,11 @@ function followedUp(r: AttackResult, when: string): void {
     r.cooldown = e.cooldown
     r.distance = e.distance
     r.reach = e.reach
+    // what they did comes right after the verdict's first part (the /ia doc cuts long reasons: markdown.ts)
+    const [first = '', ...rest] = e.issues
     r.issues =
       e.status === 'notUsed' || e.status === 'far' || e.status === 'unplaced'
-        ? [`${e.issues.join(' · ')} · entrou com ${did}, ${when}`]
+        ? [[first, `entrou com ${did}, ${when}`, ...rest].filter(Boolean).join(' · ')]
         : [`seguiu com ${did} · ${e.issues.join(' · ')}`]
   } else {
     r.status = 'late'
@@ -1731,23 +1754,14 @@ function spread80Of(results: readonly AttackResult[]): number | null {
 }
 
 /**
- * spread80 of the drop's core: the most players' uses inside CORE_MS (phases.ts, the same seconds a core is read in)
- * that hold a use of the anchor role (a CC of the drop), or the densest CORE_MS when no anchor cast.
+ * spread80 of the drop's core: the uses of the players of its biggest synced core (phases.ts syncedCores, the one
+ * definition of a core). No core in the drop: null (only the whole drop's spread counts).
  */
-export function coreSpread(results: readonly AttackResult[], anchorRole: string): number | null {
-  const used = results
-    .filter((r) => r.castT != null && r.distanceToReference != null)
-    .sort((x, y) => (x.castT as number) - (y.castT as number))
-  if (!used.length) return null
-  const anchors = used.filter((r) => r.role.id === anchorRole).map((r) => r.castT as number)
-  let best: AttackResult[] = []
-  for (const first of used) {
-    const t = first.castT as number
-    if (anchors.length && !anchors.some((x) => x >= t && x <= t + CORE_MS)) continue
-    const inside = used.filter((r) => (r.castT as number) >= t && (r.castT as number) <= t + CORE_MS)
-    if (new Set(inside.map((r) => r.player.name)).size > new Set(best.map((r) => r.player.name)).size) best = inside
-  }
-  return spread80Of(best)
+export function coreSpread(results: readonly AttackResult[], cores: readonly Core[]): number | null {
+  const core = cores.reduce<Core | null>((best, c) => (!best || c.players.size > best.players.size ? c : best), null)
+  if (!core) return null
+  const inside = results.filter((r) => r.castT != null && r.distanceToReference != null && core.players.has(r.player.name))
+  return inside.length ? spread80Of(inside) : null
 }
 
 /**

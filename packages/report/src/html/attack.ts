@@ -73,6 +73,16 @@ function groupFact(c: Ctx, a: AttackReport, players: Map<string, PlayerReport>, 
   )
 }
 
+/** The drop's spread: the whole drop's, and its core's when that is the tighter one (the one styles.ts reads). */
+function spreadText(c: Ctx, a: AttackReport): string {
+  const { L } = c
+  if (a.spread80 == null) return ''
+  const whole = L('80% das miras em {m} m', { m: a.spread80.toFixed(1) })
+  return a.coreSpread80 != null && a.coreSpread80 < a.spread80
+    ? `${whole} · ${L('núcleo em {m} m', { m: a.coreSpread80.toFixed(1) })}`
+    : whole
+}
+
 export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<string, PlayerReport>, brawl = false): string {
   const { L } = c
   const fu = a.followUp
@@ -82,7 +92,7 @@ export function renderAttack(c: Ctx, a: AttackReport, id: string, players: Map<s
   const setupOnly = new Set((a.setup ?? []).map((x) => x.name).filter((n) => !uses.some((u) => u.name === n))).size
   return `<div class="phase-summary">
     ${fact(L('Inimigos atingidos'), String(a.enemiesHit), '', false, L('Inimigos diferentes acertados pelas skills de drop, contados uma vez cada.'))}
-    ${fact(L('Dano'), dmg(c, a.damage), a.spread80 != null ? L('80% das miras em {m} m', { m: a.spread80.toFixed(1) }) : '', false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.'))}
+    ${fact(L('Dano'), dmg(c, a.damage), spreadText(c, a), false, L('Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop. "Núcleo em Y m": o mesmo só para quem soltou junto no núcleo do drop (os que droparam nos mesmos 2 s com o CC); quando ele é menor, é ele que diz se o drop caiu junto.'))}
     ${groupFact(c, a, players, brawl)}
     ${fact(L('Em 5 s'), fu.kills || fu.knockdowns ? [fu.kills ? count(c, fu.kills, 'abate', 'abates') : '', fu.knockdowns ? count(c, fu.knockdowns, 'derrubado', 'derrubados') : ''].filter(Boolean).join(' · ') : `<span class="dim">${L('ninguém caiu')}</span>`, '', false, L('Inimigos que caíram (derrubados ou mortos) nos 5 s depois do drop: o que o drop converteu.'))}
     ${enemyDefenseFact(c, a)}
@@ -229,7 +239,7 @@ function attackTables(c: Ctx, a: AttackReport, players: Map<string, PlayerReport
         <tbody>${tableRows}</tbody></table>${filterEmpty(c)}</div></figure>
     ${
       absentRows
-        ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')}${tip(L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta'))}</figcaption>
+        ? `<figure class="panel-inset"><figcaption>${L('Quem não dropou')}${tip(L('distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta · usou a 30 m+ do ponto do drop: em outro lugar · CC de outra skill atrasado: "entrou com", vale o veredito da E'))}</figcaption>
       <div class="table-scroll"><table class="grid-table compact sequence">
         <thead><tr><th>${L('Jogador')}</th><th>${L('Função')}</th><th>Skill</th><th class="num">${L('Distância')}</th><th class="num">${L('Alcance')}</th><th>${L('Veredito')}</th></tr></thead>
         <tbody>${absentRows}</tbody></table>${filterEmpty(c)}</div></figure>`

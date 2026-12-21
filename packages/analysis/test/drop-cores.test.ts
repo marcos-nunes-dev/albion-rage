@@ -101,6 +101,9 @@ describe('coreSpread', () => {
       result('Player3', 'burst', 900, 25),
       ...['Player4', 'Player5', 'Player6', 'Player7'].map((n, i) => result(n, i === 0 ? 'cc' : 'burst', 7500 + i * 300, 3 + i)),
     ]
-    expect(coreSpread(results, 'cc')).toBeLessThan(12)
+    const core = { t: 7500, players: new Set(['Player4', 'Player5', 'Player6', 'Player7']) }
+    expect(coreSpread(results, [core])).toBeLessThan(12)
+    // no core in the drop: only the whole drop's spread
+    expect(coreSpread(results, [])).toBeNull()
   })
 })

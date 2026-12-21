@@ -429,6 +429,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^([\d.]+m?s) depois do fim do CC de (.+)$/, '$1 after the CC of $2 ended'],
   [/^([\d.]+m?s) depois do CC de (.+)$/, '$1 after the CC of $2'],
   [/^([\d.]+m?s) depois do primeiro$/, '$1 after the first'],
+  [/^([\d.]+m?s) depois do grosso do drop$/, '$1 after the bulk of the drop'],
   [/^seguiu com (.+) em (\d+)$/, (m, tr) => `followed up with ${tr(m[1] as string)} on ${m[2]}`],
   [
     /^chegou e usou (.+) aos \+([\d.]+)s$/,

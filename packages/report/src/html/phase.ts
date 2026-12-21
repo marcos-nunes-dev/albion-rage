@@ -38,7 +38,7 @@ export function phasesPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = f
       <button type="button" class="chip-btn" aria-pressed="false" data-kinds="deaths">${L('Com mortes nossas')} <span>${deaths}</span></button>
       ${tip(
         L(
-          'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante.',
+          'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante. Um núcleo de E sincronizadas (4+ em 2 s) abre fase própria.',
         ),
       )}
     </div>

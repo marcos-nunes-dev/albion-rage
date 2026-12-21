@@ -9,6 +9,7 @@ import { ZoneMap, zoneLabel } from '../../../../components/visual'
 import { type BattleCheck, battle, fmtDate, fmtDuration, fmtNumber, resolveBattleId } from '../../../../lib/battles'
 import { i18n } from '../../../../lib/i18n'
 import { AREAS, type Area, battlePath, isProtected, parseArea, versusSides } from '../../../../lib/links'
+import { SEAL_CONFIRMED, SEAL_SMALL } from '../../../../lib/seal'
 import { battleMetadata, previewArea, previewLang } from '../../../../lib/share'
 import { type BattleSide, sideForLink, sideQuery } from '../../../../lib/sides'
 import { OpenReport } from '../open-report'
@@ -158,8 +159,8 @@ export default async function Batalha({ params, searchParams }: { params: Params
 }
 
 const CHECK_TEXT: Record<BattleCheck['state'], [string, string]> = {
-  confirmed: ['Confirmada no killboard oficial', 'As mortes da gravação aparecem no killboard oficial do Albion, na mesma hora.'],
-  small: ['Confirmada, mas fora da lista', 'O killboard confirma as mortes, mas a gravação viu poucos abates para a lista de batalhas.'],
+  confirmed: ['Confirmada no killboard oficial', SEAL_CONFIRMED],
+  small: ['Confirmada, mas fora da lista', SEAL_SMALL],
   pending: [
     'Ainda não confirmada',
     'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos de tempos em tempos até ele confirmar.',

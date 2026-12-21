@@ -74,6 +74,7 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
     attack: attack && {
       reference: attack.reference,
       spread80: attack.spread80,
+      ...(attack.coreSpread80 != null ? { coreSpread80: attack.coreSpread80 } : {}),
       score: attack.score,
       good: attack.good,
       graded: attack.graded,

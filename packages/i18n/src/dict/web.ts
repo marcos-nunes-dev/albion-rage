@@ -307,11 +307,9 @@ export const WEB: Record<string, string> = {
   'O servidor está juntando as gravações de todas as sessões desta luta. Esta tela se atualiza sozinha.':
     'The server is merging the recordings of every session of this fight. This page refreshes on its own.',
   'Confirmada no killboard oficial': 'Confirmed on the official killboard',
-  'A luta aparece no killboard do Albion com os mesmos jogadores, na mesma hora.':
-    "The fight shows on Albion's killboard with the same players, at the same time.",
   'Confirmada, mas fora da lista': 'Confirmed, but not listed',
-  'O killboard confirma a luta, mas a gravação viu poucos abates para a lista de batalhas.':
-    'The killboard confirms the fight, but the recording saw too few kills for the battle list.',
+  'O killboard confirma as mortes, mas a gravação viu poucos abates para a lista de batalhas.':
+    'The killboard confirms the deaths, but the recording saw too few kills for the battle list.',
   'Ainda não confirmada': 'Not confirmed yet',
   'O killboard oficial do Albion costuma levar horas para mostrar uma luta. Conferimos de tempos em tempos até ele confirmar.':
     "Albion's official killboard usually takes hours to list a fight. We check every so often until it confirms.",

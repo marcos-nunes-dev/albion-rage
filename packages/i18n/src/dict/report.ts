@@ -75,8 +75,8 @@ export const REPORT: Record<string, string> = {
   '"Vista": a cobertura média da guilda (parte da luta em que algum gravador via seus jogadores). Guilda pouco vista tem dano, cura, abates e mortes parciais: compare com cuidado.':
     '"Seen": the guild\'s average coverage (share of the fight some recorder saw its players). A guild seen little has partial damage, healing, kills and deaths: compare with care.',
   '# {title} — relatório do Albion Rage': '# {title} — Albion Rage report',
-  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura.':
-    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, or up to 1 s after it let go, chained onto it; not late. Out of sync in a chain counts from the end of the last CC. A silence holds no one in place: it only covers a CC landing in it before the first one that holds.',
+  '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em 3+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a 30 m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.':
+    '- **A player\'s situation in a drop**: Used; Used (late), Used (early), Used (off the point) and Used and missed, which count against the accuracy; Did not use, which counts against when they could have; {excused} are not the player\'s fault and are left out of the count. "chained the CC": the CC landed while another one still held the enemies, or up to 1 s after it let go, chained onto it; not late. Out of sync in a chain counts from the end of the last CC. A silence holds no one in place: it only covers a CC landing in it before the first one that holds. Another skill\'s CC (W, helmet, armor) on 3+ of the drop\'s enemies (half the targets in a small fight) counts as the player\'s CC; landing late it is a follow-up ("went in with", "followed up with") and the E\'s verdict stands. Used it somewhere else: used 30 m+ from the drop point, not in this drop. In defense, "reach unknown": the game data doesn\'t say how far the skill lands; only players close by are judged. "Held it for their next dive": used on their next, bigger dive.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.':
     "- **Drop accuracy**: how many of those who should release the skill released it right (on time, on the point and in the drop's direction), among those who could. In a fight without a count (brawl) drops are not judged.",
   'Usou (atrasado)': 'Used (late)',
@@ -115,8 +115,8 @@ export const REPORT: Record<string, string> = {
     "- **Effective purges / cleanses**: only the ones that actually took something off (an enemy's buff or shield; an ally's CC or debuff), counted per player served. Used with nothing to take off doesn't count.",
   '- **Silêncios / dano refletido**: silêncios que pegaram (cada inimigo conta um por uso) e dano que a Armadura Demoníaca devolveu em quem bateu, creditado a quem usou a Demoníaca (dois ou mais canalizando juntos: dividido igual). Os nomes listados são os que mais fizeram.':
     '- **Silences / reflected damage**: silences that landed (each enemy counts once per use) and damage the Demon Armor sent back to whoever hit, credited to whoever used it (two or more channeling together: split evenly). The names listed did the most.',
-  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela.':
-    '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone. **Our burst** (a burst with no drop): damage of ours that did not land together and had no call; its damage shows, nobody is judged on it.',
+  '- **Fase**: um drop ou engage, achado por uma rajada de dano de vários jogadores juntos. **Ataque** = drop nosso; **Defesa** = engage deles em nós; **Contra-drop** = nosso drop logo depois do deles; **Troca** = os dois ao mesmo tempo. "Confirmado": um sinal da sessão coincidiu com a rajada; "automático": achado só pelo dano. **Rajada nossa** (rajada sem drop): dano nosso que não caiu junto nem teve call; aparece o dano, ninguém é julgado nela. Um núcleo sincronizado (4+ com a skill de drop em 2 s, um deles de CC; 5+ sem CC) é um drop próprio: uma segunda onda ou um contra-drop no meio do engage deles viram fases separadas. Uma segunda investida deles em outro ponto (15 m+) ou em outros dos nossos é outro engage.':
+    '- **Phase**: a drop or engage, found by a burst of damage from several players together. **Attack** = our drop; **Defense** = their engage on us; **Counter-drop** = our drop right after theirs; **Trade** = both at the same time. "Confirmed": a session signal matched the burst; "automatic": found by damage alone. **Our burst** (a burst with no drop): damage of ours that did not land together and had no call; its damage shows, nobody is judged on it. A synced core (4+ firing the drop skill within 2 s, one of them a CC; 5+ without) is a drop of its own: a second wave, or a counter-drop in the middle of their engage, is a separate phase. Their second dive somewhere else (15 m+) or on others of ours is another engage.',
   '- **Sem dado**: Não usou (posição não vista), Acerto não visto e Fora da visão (nenhum gravador via o jogador). O jogo só manda a posição de quem grava; a dos outros só aparece quando uma skill é mirada neles ou eles são empurrados. Por isso um jogador visto a luta toda (cobertura 100%) pode estar sem posição num drop, e sem posição não dá para saber se estava no alcance. Nunca conta como erro; aparece contado ("N dos nossos sem dado neste drop", "Sem dado" na luta e nas notas do jogador). Mais gente gravando completa o quadro.':
     '- **No data**: Did not use (position not seen), Hit not seen and Out of view (no recorder saw the player). The game only sends the recorder’s own position; another player’s shows up only when a skill is aimed at them or they are pushed. So a player seen the whole fight (100% coverage) can have no position at a drop, and without it we cannot tell whether they were in reach. Never a mistake; shown counted ("N of ours with no data in this drop", "No data" for the fight and in the player’s notes). More people recording completes the picture.',
   e: 'and',
@@ -175,6 +175,7 @@ export const REPORT: Record<string, string> = {
     "0 = the drop's first skill (click a skill to measure from it). One line per player, in the order they used it. Faded names: no drop role (healers, supports). Mouse wheel = zoom in time.",
   '1 gravou': '1 recorded',
   '80% das miras em {m} m': '80% of aims within {m} m',
+  'núcleo em {m} m': 'core within {m} m',
   '> **Ponto de vista: {side}.** {n} lados gravaram esta luta ({sides}) e cada um tem o seu':
     '> **Point of view: {side}.** {n} sides recorded this fight ({sides}) and each has its own',
   '> Fonte: {url}': '> Source: {url}',
@@ -261,8 +262,8 @@ export const REPORT: Record<string, string> = {
   Cura: 'Healing',
   Dano: 'Damage',
   'Dano causado e recebido ao longo da luta': 'Damage dealt and taken over the fight',
-  'Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop.':
-    'Damage of the drop skills on enemies. "80% of aims within X m": the radius around the drop\'s center where 80% of our skills landed; the smaller, the tighter the drop.',
+  'Dano das skills de drop nos inimigos. "80% das miras em X m": o raio em volta do centro do drop onde caíram 80% das nossas skills; quanto menor, mais junto o drop. "Núcleo em Y m": o mesmo só para quem soltou junto no núcleo do drop (os que droparam nos mesmos 2 s com o CC); quando ele é menor, é ele que diz se o drop caiu junto.':
+    'Damage of the drop skills on enemies. "80% of aims within X m": the radius around the drop\'s center where 80% of our skills landed; the smaller, the tighter the drop. "Core within Y m": the same for those who fired together in the drop\'s core (the ones dropping in the same 2 s with the CC); when it is smaller, it is what tells whether the drop landed together.',
   'Dano que o engage causou nos nossos jogadores, do começo dele até alguns segundos depois. Abaixo de 1.000 a fase aparece como "sem impacto".':
     'Damage the engage dealt to our players, from its start until a few seconds after. Below 1,000 the phase shows as "no impact".',
   'Dano recebido': 'Damage taken',
@@ -337,6 +338,7 @@ export const REPORT: Record<string, string> = {
   'Fora de qualquer drop ou engage: um pick, alguém pego sozinho, uma troca entre os drops.':
     'Outside any drop or engage: a pick, someone caught alone, a trade between drops.',
   'Fora do alcance': 'Out of reach',
+  'Usou em outro lugar': 'Used it somewhere else',
   Função: 'Role',
   'Função da arma': 'Weapon role',
   'Golpe final': 'Final blow',
@@ -478,8 +480,8 @@ export const REPORT: Record<string, string> = {
   'Troca: nós e eles dropamos quase no mesmo instante.': 'Trade: we and they dropped at almost the same moment.',
   Trocas: 'Trades',
   'Um sinal da sessão coincidiu com a rajada': 'A session signal matched the burst',
-  'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante.':
-    'One phase per drop or engage, found by a burst of damage from several players together. "Confirmed": a session signal (the caller\'s key or skill) matched the burst; without it, the phase was found by damage alone. Counter-drop: our drop right after theirs. Trade: both at the same moment.',
+  'Uma fase por drop ou engage, achada por uma rajada de dano de vários jogadores juntos. "Confirmado": um sinal da sessão (a tecla ou a skill de quem chama) coincidiu com a rajada; sem ele, a fase foi achada só pelo dano. Contra-drop: nosso drop logo depois do deles. Troca: os dois no mesmo instante. Um núcleo de E sincronizadas (4+ em 2 s) abre fase própria.':
+    'One phase per drop or engage, found by a burst of damage from several players together. "Confirmed": a session signal (the caller\'s key or skill) matched the burst; without it, the phase was found by damage alone. Counter-drop: our drop right after theirs. Trade: both at the same moment. A synced core of E (4+ within 2 s) opens a phase of its own.',
   'Use a sua IA para perguntar sobre esta luta': 'Use your AI to ask about this fight',
   Usou: 'Used',
   'Usou e errou': 'Used and missed',
@@ -535,8 +537,8 @@ export const REPORT: Record<string, string> = {
   derrubado: 'knocked down',
   derrubados: 'knocked down',
   deslocamento: 'displacement',
-  'distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta':
-    'distance from where they were when the drop opened · reach = skill + area + on foot + boots (if ready); hover to see the math',
+  'distância de onde estava quando o drop abriu · alcance = skill + área + a pé + bota (se pronta); passe o mouse para ver a conta · usou a 30 m+ do ponto do drop: em outro lugar · CC de outra skill atrasado: "entrou com", vale o veredito da E':
+    'distance from where they were when the drop opened · reach = skill + area + on foot + boots (if ready); hover to see the math · used 30 m+ from the drop point: somewhere else · another skill\'s CC landing late: "went in with", the E\'s verdict stands',
   'do primeiro golpe visto à queda': 'from the first hit seen to the fall',
   eles: 'they',
   'em recarga': 'on cooldown',

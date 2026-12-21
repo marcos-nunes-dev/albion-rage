@@ -107,7 +107,11 @@ export function declaredDrops(callers: readonly CallerSetup[], world: World, gd:
     if (!p) continue
     const first = p.gearLog.find((g) => (g.loadout?.[slot] ?? 0) > 0)?.loadout ?? p.loadout
     const index = first[slot] ?? 0
-    if (index > 0) out.set(c.name, { slot, spell: gd.spell(index).name })
+    if (index > 0) {
+      out.set(c.name, { slot, spell: gd.spell(index).name })
+      // the player's drop skill everywhere (world.ts dropSpells), not only in ccInDrop
+      p.declaredDrop = { slot, spell: gd.spell(index).name }
+    }
   }
   return out
 }

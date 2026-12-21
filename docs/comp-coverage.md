@@ -19,12 +19,25 @@ For each style: how it plays, how it defends, what the app detects and how confi
    - both bursts together = **trade**;
    - only theirs = **defense**.
    - Our bursts in sequence (up to `waveGapSeconds`, 12 s) become **waves** (2nd wave = re-drop after a reset).
+   - A **synced core** (4+ of our drop players firing within 2 s, one of them a CC; 5+ without) is a drop of its own: it
+     splits a burst into a second wave (4 s after the burst's own core, or 3.5 s with no drop skill when it had none) or a
+     **counter-drop** (players who had not fired yet, their engage opened after our core, up to 6 s). A core is never
+     peel, and a kite drop is never split.
+   - Their second dive 3.5 s+ later, 15 m+ away or on other players of ours, is an engage of its own.
 3. **Drop evaluation:** each player in the comp's roles who was in the fight gets a status: on time, late, early, off the point, used and missed, didn't use, didn't use (position not seen), on cooldown, knocked down, dead (also when killed or knocked down before having 1.5 s free to act in it), mounted (riding in, riding back after dying, or got on after fighting), on a battle mount (fighting with the mount's spells, never "mounted"), supporting, hit not seen, out of sight or out of range. Only the first six count against the drop's accuracy; the rest are not the player's fault.
    - A burst of ours that was no synced drop and had no call is a **burst with no drop**: its damage shows, nobody is judged in it.
    - A CC landing while an earlier one still held the enemies, or up to 1 s after it let go (not on another pack), **chained** it: not late. Out of sync inside a chain counts from the end of the last CC.
    - Only a CC that holds them in place (stun, root, pull, knockback, polymorph) chains. A silence holds no one: it only covers a CC landing in it before the first one that holds; after a CC let go, "enemies still silenced" extends nothing.
    - "Maybe on cooldown" also when the skill came back under 1 s before the window opened, or during the window: readiness is judged at the window's opening, and an uncertain buff only ever makes it a maybe.
    - One cast belongs to one drop: a missed skill is judged in the drop it was cast in, never again in the next wave.
+   - Another weapon skill's CC (its area on itself, a child or a parent, or a line/cone) on 3+ of the drop's enemies (half
+     the targets in a fight under 10 a side) counts as the CC player's drop use when on time; landing late it is a
+     follow-up ("went in with", "followed up with") and the E's verdict stands. A helmet or armor CC is only said.
+   - A miss cast 30 m+ (or twice the skill's reach) from the drop's point is **used it somewhere else**, not "used and
+     missed" in this drop.
+   - Reach that blames ("could have reached it", "did not react") reads the smaller estimate; reach that credits the
+     larger. A defense whose reach the game data doesn't give judges only players near the caster ("reach unknown").
+   - The enemy CC on one of ours ends at their own next skill (it had already ended), or at a cleanse.
    - A Great Arcane's Time Freeze on the drop's enemies is an error only when our drop skills landed on them while frozen; skills landing as they thaw were set up by it (timed from the thaw).
    - Timing is measured against the **anchor**:
      - it **closes** the drop (kite): everyone else lands before;

@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, parseComp } from '@ang/analysis'
+import { analyzeBattles, type BattleAnalysis, type CallerSetup, type Comp, mergeCallers, ownCallers, parseComp } from '@ang/analysis'
 import type { GameData } from '@ang/game-data'
 import { loadGameData } from '@ang/game-data/node'
 import { attackStatusOf, renderReport, statusOf } from '@ang/report'
@@ -16,7 +16,10 @@ export interface AnalyzeOptions {
   outDir?: string
   name?: string
   gameData?: GameData
+  /** Callers given on the command line (--caller): the user's own word on them, own setups. */
   callers?: CallerSetup[]
+  /** Callers saved by the recorder apps (sessao-*.json): own when the caller recorded these files (calls.ts ownCallers). */
+  sessionCallers?: CallerSetup[]
 }
 
 export interface AnalyzeResult extends BattleAnalysis {
@@ -32,11 +35,14 @@ export function loadComp(file: string): Comp {
 
 export function analyzeFiles(
   files: string[],
-  { compFile = DEFAULT_COMP, outDir = 'out', name, gameData, callers }: AnalyzeOptions = {},
+  { compFile = DEFAULT_COMP, outDir = 'out', name, gameData, callers: given = [], sessionCallers = [] }: AnalyzeOptions = {},
 ): AnalyzeResult {
   const gd = gameData ?? loadGameData(GAME_DATA_DIR)
   const comp = loadComp(compFile)
   const sources = files.map((f) => loadInput(f, gd))
+  // one setup per caller, as the server merges them (worker analyze.ts): their own word wins over another sender's
+  const recorders = sources.flatMap((s) => s.segments.map((x) => x.meta.recorder?.name))
+  const callers = mergeCallers([ownCallers(sessionCallers, recorders), given.map((c) => ({ ...c, own: true }))])
   const analysis = analyzeBattles(
     sources.flatMap((s) => s.segments),
     gd,

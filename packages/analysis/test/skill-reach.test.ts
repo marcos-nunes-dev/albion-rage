@@ -25,7 +25,8 @@ const gd = createGameData({
 
 describe("a skill's reach", () => {
   it("a child's radius", () => expect(skillReach(gd, 'ROUND', 'blame')).toEqual({ range: 0, area: 5, known: true }))
-  it('a line: its far end', () => expect(skillReach(gd, 'LINE_PULL', 'credit')).toEqual({ range: 0, area: 18, known: true }))
+  // the data's line offset is the rectangle's center (12 m centered 6 m ahead: from the caster to 12 m; game-data drawn)
+  it('a line: its far end', () => expect(skillReach(gd, 'LINE_PULL', 'credit')).toEqual({ range: 0, area: 12, known: true }))
   it('a wall: its cast range and a step, not its 12 m width', () =>
     expect(skillReach(gd, 'WALL', 'credit')).toEqual({ range: 3, area: 1.5, known: true }))
   it('a cone: offset and radius', () => expect(skillReach(gd, 'CONE', 'credit')).toEqual({ range: 0, area: 13, known: true }))

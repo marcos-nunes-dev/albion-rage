@@ -655,11 +655,16 @@ export function syncedCores(actions: readonly MajorAction[], comp: Comp): Core[]
   const cores: Core[] = []
   const used = new Map<string, number>()
   const sorted = [...actions].filter((a) => !a.follows && a.player.attackRole).sort((x, y) => x.castT - y.castT)
+  // a window sliding over the sorted actions (big fights: thousands of drop skills)
+  let lo = 0
+  let hi = 0
   for (const first of sorted) {
     const t = first.castT
+    while (lo < sorted.length && (sorted[lo] as MajorAction).castT < t) lo++
+    while (hi < sorted.length && (sorted[hi] as MajorAction).castT <= t + CORE_MS) hi++
     const last = cores.at(-1)
     if (last && t < last.t + CORE_MS) continue
-    const inside = sorted.filter((a) => a.castT >= t && a.castT <= t + CORE_MS && (used.get(a.player.name) ?? Number.NEGATIVE_INFINITY) < t)
+    const inside = sorted.slice(lo, hi).filter((a) => (used.get(a.player.name) ?? Number.NEGATIVE_INFINITY) < t)
     if (!isCore(inside, comp)) continue
     cores.push({ t, players: new Set(inside.map((a) => a.player.name)) })
     for (const a of inside) used.set(a.player.name, t + CORE_MS)

@@ -11,6 +11,7 @@ import { battlePath, isProtected } from '../../../../lib/links'
 import { battleBotPreview } from '../../../../lib/preview-routes'
 import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, cachedHtmlResponse, keepUnlessFallback, reportHtml, textResponse } from '../../../../lib/report-response'
+import { SEAL_CONFIRMED } from '../../../../lib/seal'
 import { battleTitle, isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
 import { siteFooter } from '../../../../lib/site-footer'
@@ -45,7 +46,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     ? {
         ok: true,
         text: t('Confirmada no killboard'),
-        title: t('As mortes da gravação aparecem no killboard oficial do Albion, na mesma hora.'),
+        title: t(SEAL_CONFIRMED),
       }
     : data.verify_at
       ? {
