@@ -9,7 +9,7 @@ import type { GameData } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
 import { deadSpans } from './presence'
 import { between, firstAt } from './util'
-import type { Cast, Player, World } from './world'
+import type { Cast, CcShown, Player, World } from './world'
 
 /** The game's CC that stops casting (spells.xml; fear and sleep do not show up in its data). */
 const NO_CAST_CC = new Set(['stun', 'silence', 'polymorph'])
@@ -161,7 +161,7 @@ export interface Control {
 export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
   return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd, world.spellsByPlayer?.get(p.name), world).filter(
-    (c) => c.end >= from,
+    (c) => c.end >= from && c.t <= to,
   )
 }
 
@@ -182,7 +182,44 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: re
     const end = ccEnd(world, gd, c, cc.ms, kind, own, cleanses)
     out.push({ t: c.t, end, spell: c.spellInfo.name, kind, by: c.casterEntity.player.name })
   }
-  return out
+  // the CC the game only showed on them (a conditional one no hit tells: ccShownOn), held to its possible end: it
+  // excuses them (the generous reading), cut by a cleanse or their own skill like a hit's
+  if (world)
+    for (const s of ccShownOn(world).get(p.name) ?? []) {
+      if (!s.by || s.by.friendly === p.friendly) continue
+      const cc = ccOfHit(gd, s.spell.name, NO_CAST_CC)
+      if (!cc) continue
+      const end = ccEnd(world, gd, shownAsHit(s), s.possible - s.t, cc.kind, own, cleanses)
+      out.push({ t: s.t, end, spell: s.spell.name, kind: cc.kind, by: s.by.name })
+    }
+  return out.sort((a, b) => a.t - b.t)
+}
+
+/** A CC effect shown on a player, as the hit it stands for (ccEnd reads its time, target, spell and caster). */
+export function shownAsHit(s: CcShown): Cast {
+  return {
+    kind: 'hit',
+    t: s.t,
+    spellInfo: s.spell,
+    targetEntity: { kind: 'player', player: s.target },
+    casterEntity: s.by ? { kind: 'player', player: s.by } : null,
+  } as unknown as Cast
+}
+
+/** The CC effects shown (world.ccShown), by target name: built once per world. */
+const shownByTarget = new WeakMap<World, Map<string, CcShown[]>>()
+export function ccShownOn(world: World): Map<string, CcShown[]> {
+  let map = shownByTarget.get(world)
+  if (!map) {
+    map = new Map()
+    for (const s of world.ccShown ?? []) {
+      const list = map.get(s.target.name) ?? []
+      list.push(s)
+      map.set(s.target.name, list)
+    }
+    shownByTarget.set(world, map)
+  }
+  return map
 }
 
 /** Consumables and mounting: not skills a CC stops (a potion is drunk under a stun's end, food anytime). */

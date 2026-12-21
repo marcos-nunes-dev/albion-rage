@@ -3,7 +3,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { mountSpans } from './battle-mounts'
-import { ccEnd, ccOfHit } from './control'
+import { ccEnd, ccOfHit, shownAsHit } from './control'
 import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot, maxOf } from './util'
 import type { Cast, Entity, Player, World } from './world'
@@ -192,6 +192,21 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
         m.pierceSeconds += maxOf(effects.pierce.map((x) => x[2]))
       }
     }
+  }
+
+  // the CC the game only showed on an opponent (control.ts ccShownOn: a conditional root or stun no hit tells), credited
+  // for its sure part (shown to the last snapshot that still had it), cut like a hit's (ccEnd)
+  for (const s of world.ccShown ?? []) {
+    if (!s.by || s.by.friendly === s.target.friendly) continue
+    const cc = ccOfHit(gd, s.spell.name)
+    if (!cc || s.sure <= s.t) continue
+    const seconds = (ccEnd(world, gd, shownAsHit(s), s.sure - s.t, cc.kind) - s.t) / 1000
+    if (seconds <= 0) continue
+    at = slot(s.t)
+    const m = get(s.by)
+    m.ccSeconds[cc.kind] = (m.ccSeconds[cc.kind] ?? 0) + seconds
+    m.ccTotalSeconds += seconds
+    get(s.target).ccReceivedSeconds += seconds
   }
 
   for (const push of world.pushes) {

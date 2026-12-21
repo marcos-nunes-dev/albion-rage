@@ -1662,6 +1662,13 @@ function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: 
       continue
     if (add(c.spellInfo.name, c.t)) targets.add(c.targetEntity.player.name)
   }
+  // a CC of it the game only showed on them (control.ts ccShownOn: a conditional root no hit tells)
+  for (const s of world.ccShown ?? []) {
+    if (s.t < r.effectT - 100) continue
+    if (s.t > r.effectT + 1500) break
+    if (s.by?.name !== r.player.name || s.target.friendly || !ofSkill(r.player, s.spell.name, r.spell, world, s.t)) continue
+    if (add(s.spell.name, s.t)) targets.add(s.target.name)
+  }
   // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data, else what it
   // sets off's (a Mace's leap has its stun on MACELEAP_EFFECT only: read on the cast, it held nobody; 2026-12-20 review)
   const landed = r.effectT

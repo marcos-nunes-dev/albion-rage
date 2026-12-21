@@ -130,6 +130,21 @@ export interface EffectGain {
   spell: Spell
 }
 
+/**
+ * A CC effect the game showed on a player (ActiveSpellEffectsUpdate) with no hit of it seen: the proof it landed, for
+ * the CC a hit does not tell (a Dual Nature's root, a Bear's stun: 455 showings for 9 hits in a week). Shown from `t`,
+ * surely on to `sure` (the last snapshot showing it), maybe on to `possible` (the first without it, else its seconds).
+ * `by`: the enemy whose cast set it off (its spell or one above it in the spell tree, shortly before); null unseen.
+ */
+export interface CcShown {
+  t: number
+  sure: number
+  possible: number
+  target: Player
+  spell: Spell
+  by: Player | null
+}
+
 export interface World {
   battle: Battle
   players: Map<string, Player>
@@ -151,6 +166,8 @@ export interface World {
   squad: Set<string>
   /** Effects that showed up on players, in time order (who put them there is worked out by the reader). */
   gains?: EffectGain[]
+  /** CC effects shown on players with no hit of them seen (CcShown), in time order. */
+  ccShown?: CcShown[]
   /** What players took from the ground (bodies, mobs), in time order. Recordings from app 0.9.8 on. */
   loots?: Loot[]
   /** When each player's character came into some recorder's view (NewCharacter), by name, in time order. */
@@ -237,6 +254,7 @@ export function sliceWorld(world: World, from: number, to: number): World {
     cooldownUpdates: upTo(world.cooldownUpdates),
     boosts: upTo(world.boosts),
     gains: world.gains?.filter((g) => inside(g.t)),
+    ccShown: world.ccShown?.filter((c) => inside(c.t)),
     loots: world.loots?.filter((l) => inside(l.t)),
   }
 }
@@ -273,6 +291,9 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   const noMax = new Map<number, Hit[]>()
   const casts: Cast[] = []
   const gains: EffectGain[] = []
+  const ccShown: CcShown[] = []
+  // the CC effects on show on each object (by spell index), until a snapshot no longer has them
+  const ccOpen = new Map<number, Map<number, CcShown>>()
   /** Skills each player was seen casting (a loadout the game never sent still tells their skill jobs). */
   const castSkills = new Map<string, Set<string>>()
   /** Each player's last Mimic (the arcane staffs' W): the skill it copies is theirs for MIMIC_MS. */
@@ -471,6 +492,29 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
           }
         }
         if (entity?.kind !== 'player') break
+        // CC effects on them: still shown is sure to now; gone ends what may have held (CcShown)
+        const openCc = ccOpen.get(e.objectId) ?? new Map<number, CcShown>()
+        for (const [index, c] of openCc) {
+          if (now.has(index)) {
+            c.sure = e.t
+            c.possible = Math.max(c.possible, e.t)
+          } else {
+            c.possible = Math.max(c.sure, Math.min(c.possible, e.t))
+            openCc.delete(index)
+          }
+        }
+        for (const index of e.spells) {
+          if (openCc.has(index)) continue
+          const spell = gd.spell(index)
+          const cc = gd.spellEffects(spell.name).cc
+          if (!cc.length) continue
+          const seconds = maxOf(cc.map(([, x]) => x))
+          if (!(seconds > 0)) continue
+          const c: CcShown = { t: e.t, sure: e.t, possible: e.t + seconds * 1000, target: entity.player, spell, by: null }
+          openCc.set(index, c)
+          ccShown.push(c)
+        }
+        ccOpen.set(e.objectId, openCc)
         // the player's own buffs: shown is sure to now; gone after it showed (a channel broken) ends it
         const own = selfRunning.get(entity.player.name)
         if (own?.length) {
@@ -822,6 +866,8 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     p.recording = [...(p.recording ?? []), ...spans].sort((a, b) => a[0] - b[0])
   })
 
+  const shownCc = attributeCcShown(ccShown, casts, gd)
+
   return {
     battle,
     players,
@@ -836,10 +882,66 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     boosts,
     squad,
     gains,
+    ccShown: shownCc,
     loots,
     appearances,
     battleMountCasts,
   }
+}
+
+/** A cast this long before a CC effect showed may have set it off (a cast time, a travel, a snapshot's delay). */
+const CC_SHOWN_CAUSE_MS = 4000
+/** A hit of the same effect on them this close to its showing: the hit already tells it (one CC, read once). */
+const CC_SHOWN_HIT_MS = 1500
+
+/**
+ * The CC effects shown (CcShown) that no hit of them tells, each with the enemy whose cast set it off: the latest cast
+ * (or hit) of the effect itself or of a spell above it in the spell tree (a few levels) by a player of the other side,
+ * shortly before it showed. Unattributed ones stay (by null): readers that need the caster skip them.
+ */
+function attributeCcShown(shown: CcShown[], casts: Cast[], gd: GameData): CcShown[] {
+  if (!shown.length) return shown
+  const ancestors = new Map<string, Set<string>>()
+  const above = (name: string) => {
+    let set = ancestors.get(name)
+    if (set) return set
+    set = new Set([name])
+    let level = [name]
+    for (let depth = 0; depth < 4 && level.length; depth++) {
+      const next: string[] = []
+      for (const n of level) for (const parent of gd.spellParents(n)) if (!set.has(parent)) set.add(parent), next.push(parent)
+      level = next
+    }
+    ancestors.set(name, set)
+    return set
+  }
+  const out: CcShown[] = []
+  for (const c of shown) {
+    const name = c.spell.name
+    const near = between(casts, c.t - CC_SHOWN_CAUSE_MS, Math.max(c.sure, c.t) + 1)
+    const family = above(name)
+    // a hit on them of the same skill (the effect, a spell above it, or one sharing its root: an Arcane Orb's hit
+    // ARCANEORB2_EFFECT shows as ARCANEORB2_SILENCE_PLAYERS) that carries a CC of its own already tells it; a hit
+    // whose CC is conditional (none on players: a Dual Nature's aura) does not
+    const told = near.some((x) => {
+      if (x.kind !== 'hit' || !x.spellInfo || x.targetEntity?.kind !== 'player' || x.targetEntity.player.name !== c.target.name)
+        return false
+      if (x.t < c.t - CC_SHOWN_CAUSE_MS || x.t > c.t + CC_SHOWN_HIT_MS || !gd.spellEffects(x.spellInfo.name).cc.length) return false
+      const hitName = x.spellInfo.name.split('#')[0] as string
+      if (hitName === name || family.has(hitName)) return true
+      for (const a of above(hitName)) if (family.has(a)) return true
+      return false
+    })
+    if (told) continue
+    let by: Player | null = null
+    for (const x of near) {
+      if (x.t > c.t) break
+      if (x.casterEntity?.kind !== 'player' || x.casterEntity.player.friendly === c.target.friendly || !x.spellInfo) continue
+      if (family.has(x.spellInfo.name.split('#')[0] as string)) by = x.casterEntity.player
+    }
+    out.push({ ...c, by })
+  }
+  return out
 }
 
 /** The mount's place in the game's equipment list (report GEAR_SLOTS). */
