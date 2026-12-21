@@ -59,6 +59,11 @@ describe('recorderDiedAtEnd', () => {
     expect(recorderDiedAtEnd(b([fall('Rec1', 357_000)]))).toBe('t357000')
     expect(recorderDiedAtEnd(b([fall('Rec1', 340_000), fall('Rec2', 350_000)], ['Rec1', 'Rec2']))).toBe('t350000')
   })
+  // 2026-12-21 audit: the only recorder died 30.6 s before the end and kept recording as a ghost
+  it('a recorder dead half a minute before the end, recording as a ghost: the recording ended there', () => {
+    expect(recorderDiedAtEnd(b([fall('Rec1', 360_000 - 30_600)]))).toBe(`t${360_000 - 30_600}`)
+    expect(recorderDiedAtEnd(b([fall('Rec1', 360_000 - 110_000)]))).toBe(`t${360_000 - 110_000}`)
+  })
   it('not when one kept recording, or died long before the end', () => {
     expect(recorderDiedAtEnd(b([fall('Rec1', 357_000)], ['Rec1', 'Rec2']))).toBeNull()
     expect(recorderDiedAtEnd(b([fall('Rec1', 200_000)]))).toBeNull()

@@ -17,8 +17,13 @@ export const MIN_DEATHS = 2
  */
 export const MIN_LISTED_KILLS = 5
 
-/** A recorder's death this close to the recording's end ended it: what came after is not in the report. */
-const RECORDER_DEATH_END_MS = 30_000
+/**
+ * A recorder's death this close to the recording's end ended it: what came after is not in the report. A
+ * dead recorder keeps recording as a ghost until it releases (a death is never revived), seeing a tenth of
+ * what it saw alive (2026-12-21 audit: the only recorder died 30.6 s before the end, 39 kills × 90 on the
+ * killboard, and the 30 s this was then said nothing); 2 minutes covers the wait before releasing.
+ */
+const RECORDER_DEATH_END_MS = 120_000
 
 /**
  * When the recording ended because whoever recorded it died: every recorder died in its last RECORDER_DEATH_END_MS
