@@ -24,11 +24,17 @@ describe('the watchdog', () => {
       env: { ...process.env, ANG_STALL_MS: '1000', STALL_DB: `http://127.0.0.1:${port}` },
       stdio: 'ignore',
     })
-    const exit = await new Promise<{ code: number | null; signal: string | null }>((r) => child.on('exit', (code, signal) => r({ code, signal })))
+    const exit = await new Promise<{ code: number | null; signal: string | null }>((r) =>
+      child.on('exit', (code, signal) => r({ code, signal })),
+    )
     server.close()
     expect(exit.code === 0).toBe(false)
     expect(seen.find((x) => x.method === 'PATCH')).toMatchObject({ url: '/rest/v1/reports?session_id=eq.session-1' })
     expect(JSON.parse(seen.find((x) => x.method === 'PATCH')?.body ?? '{}')).toMatchObject({ attempts: 3 })
-    expect(JSON.parse(seen.find((x) => x.url === '/rest/v1/ops_runs')?.body ?? '{}')).toMatchObject({ kind: 'stalled', ref: 'session-1', ok: false })
+    expect(JSON.parse(seen.find((x) => x.url === '/rest/v1/ops_runs')?.body ?? '{}')).toMatchObject({
+      kind: 'stalled',
+      ref: 'session-1',
+      ok: false,
+    })
   }, 30_000)
 })
