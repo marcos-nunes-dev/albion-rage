@@ -328,7 +328,10 @@ export interface DefenseReport {
     roleLabel: string
     color: string
     status: DefenseStatus
+    /** From the engage's landing (landedOffsetMs), or from the CC a cleanse answered. */
     offsetMs: number | null
+    /** The use on the engage's timeline (from its first skill). Absent in older reports. */
+    atMs?: number
     spell: string | null
     cooldown: CooldownInfo | null
     issues: string[]
@@ -368,6 +371,11 @@ export interface DefenseReport {
   }
   /** Start of the enemy engage relative to the phase's start (a trade opens with either side). Absent in older reports. */
   startOffsetMs?: number
+  /**
+   * When their engage landed, relative to its start (its first skill): a poke opens the engage seconds before the dive,
+   * and the defenses' offsetMs count from the landing. Absent in older reports (0).
+   */
+  landedOffsetMs?: number
   /** The enemy's side of the engage (offsets relative to its start). Absent in older reports. */
   enemyAttack?: {
     sequence: {

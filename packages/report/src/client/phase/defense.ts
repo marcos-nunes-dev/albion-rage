@@ -57,10 +57,13 @@ export const PHASE_DEFENSE_JS = String.raw`
       if (s.fall) points.push({ lane: s.name, x: s.fall.offsetMs, kind: 'fall', color: s.fall.type === 'death' ? t.bad : t.warn,
         tip: '<b>' + h(s.name) + '</b> · ' + (s.fall.type === 'death' ? L('morreu') : L('derrubado')) + ' ' + fmtMs(s.fall.offsetMs) + (s.fall.by ? L(' · por ') + h(s.fall.by) : '') });
     }
+    // on the engage's timeline (from its first skill); older reports: the offset from the landing, the landing at 0
     for (const r of reactions) if (r.offsetMs != null)
-      points.push({ lane: r.name, x: r.offsetMs, kind: 'effect', symbol: 'diamond', size: 14, color: r.color, bad: BAD.has(r.status),
+      points.push({ lane: r.name, x: r.atMs != null ? r.atMs : r.offsetMs + (d.landedOffsetMs || 0), kind: 'effect', symbol: 'diamond', size: 14, color: r.color, bad: BAD.has(r.status),
         tip: card(phase.gear, r.name, r.spell, [h(r.roleLabel) + ' · ' + fmtMs(r.offsetMs) + ' · ' + DEFENSE_STATUS[r.status]]) });
-    return lanesChart(t, lanes, points, { marks: [{ x: 0, label: L('Engage') }], bands: [], bandColor: 'transparent' }, el);
+    // a poke opened it seconds before the dive: where the dive landed, the moment the defenses are timed from
+    const marks = [{ x: 0, label: L('Engage') }].concat(d.landedOffsetMs > 0 ? [{ x: d.landedOffsetMs, label: L('Pouso') }] : []);
+    return lanesChart(t, lanes, points, { marks, bands: [], bandColor: 'transparent' }, el);
   }
 
 `

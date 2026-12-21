@@ -57,7 +57,9 @@ function defenseChart(c: Ctx, d: DefenseReport, id: string): string {
       ['◆', L('reação da função defensiva')],
       ['<span class="t-bad">✕</span>', L('aliado caiu (vermelho = morreu, amarelo = derrubado)')],
     ],
-    L('0 = início do engage. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.'),
+    L(
+      '0 = início do engage; "Pouso" = quando o mergulho deles caiu em nós, de onde as defesas contam. Uma linha por aliado atingido, na ordem em que foi acertado. Nome em vermelho = morreu.',
+    ),
   )}</figcaption>
     <div class="chart-scroll"><div class="chart chart-defense" data-chart="defense" data-phase="${id}" style="--lanes:${lanes}" role="img" aria-label="${L('O engage inimigo, aliado a aliado')}"></div></div></figure>`
 }

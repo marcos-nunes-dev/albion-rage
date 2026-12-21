@@ -173,6 +173,8 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
         color: r.role.color,
         status: r.status,
         offsetMs: r.offsetMs,
+        // where the use sits on the engage's timeline (from its first skill; offsetMs counts from its landing)
+        atMs: r.castT == null ? undefined : Math.round(r.castT - defense.enemyStart),
         spell: r.spell,
         cooldown: r.cooldown,
         issues: r.issues,
@@ -220,6 +222,7 @@ export function phaseReport({ phase, attack, defense }: PhaseEvaluation, at: (t:
         support: h.support.map((x) => ({ spell: x.spell, allies: x.allies, offsetMs: Math.round(x.t - defense.enemyStart) })),
       })),
       startOffsetMs: Math.round(defense.enemyStart - phase.start),
+      landedOffsetMs: Math.round(defense.enemyLanded - defense.enemyStart),
       enemyAttack: enemyAttackReport(defense.attack, defense.enemyStart, gd),
     },
   }

@@ -74,6 +74,8 @@ export function evaluateEngagement(
   const judgedIn = (burst: Burst) => (burst.front ? onCall.filter((p) => inFront(burst, p)) : onCall)
   const theirs = engagement.phases.flatMap((p) => (p.theirs ? [p.theirs] : []))
   const enemyStarts = theirs.map((b) => b.start)
+  // when each of their engages landed (phases.ts landingOf): a freeze in our drop answering one is timed from it
+  const enemyLandings = theirs.map((b) => b.landedAt ?? b.start)
   // their engage that opened while our drop was still going: what peeled it is theirs (evaluateAttack)
   const nextEnemy = (ours: Burst) => theirs.find((b) => b.start > ours.start) ?? null
   // a cast is one drop's use: the waves next to it never judge it again, whether it is an action of theirs or a cast
@@ -87,9 +89,9 @@ export function evaluateEngagement(
     if (!phase.ours) return null
     const evaluation =
       phase.call || ofGroup(phase.ours)
-        ? evaluateAttack(phase.ours, judgedIn(phase.ours), world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours))
+        ? evaluateAttack(phase.ours, judgedIn(phase.ours), world, gd, comp, nextEnemy(phase.ours), enemyLandings, usedOutside(phase.ours))
         : {
-            ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyStarts, usedOutside(phase.ours)),
+            ...evaluateAttack(phase.ours, [], world, gd, comp, nextEnemy(phase.ours), enemyLandings, usedOutside(phase.ours)),
             otherGroup: true,
           }
     for (const r of evaluation.results) if (r.castT != null) judged.push({ player: r.player.name, t: r.castT })
@@ -127,6 +129,9 @@ export function evaluateEngagement(
   heldForBigger(evaluated, nextUse)
   return evaluated
 }
+
+/** When an engage landed (its defense offsets count from it); older evaluations only know its start. */
+const landing = (d: { enemyStart: number; enemyLanded?: number }) => d.enemyLanded ?? d.enemyStart
 
 /** A defensive this long to come back is worth holding for the engage that matters. */
 const HOLD_RECAST_MS = 45_000
@@ -167,7 +172,7 @@ export function heldForBigger(
             x.player.name === r.player.name && x.role.id === r.role.id && x.castT != null && (x.status === 'ok' || x.status === 'early'),
         )
         if (used) {
-          const after = fmtMs((used.castT as number) - d.enemyStart)
+          const after = fmtMs((used.castT as number) - landing(d))
           if (!d.survival.some((s) => s.fall) && d.damageTaken < split.d.damageTaken * HELD_SHARE) {
             r.status = 'calm'
             r.issues = [`segurou para a investida seguinte deles: usou ${after} depois`]
@@ -181,16 +186,16 @@ export function heldForBigger(
         // one cast, one verdict: judged in the next dive (late there), it is that one's; here, where it went
         const there = next && split.d.results.some((x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT === next.t)
         if (next && there) {
-          r.issues = [...r.issues, `usou ${fmtMs(next.t - d.enemyStart)} depois, na investida seguinte deles`]
+          r.issues = [...r.issues, `usou ${fmtMs(next.t - landing(d))} depois, na investida seguinte deles`]
           continue
         }
         if (next && next.t <= horizon) {
           Object.assign(r, {
             status: 'late',
             castT: next.t,
-            offsetMs: next.t - d.enemyStart,
+            offsetMs: next.t - landing(d),
             spell: next.spell ?? null,
-            issues: [reactionIssue(next.t - d.enemyStart, r.role)],
+            issues: [reactionIssue(next.t - landing(d), r.role)],
           })
           continue
         }
@@ -209,16 +214,16 @@ export function heldForBigger(
           Object.assign(r, {
             status: 'late',
             castT: t,
-            offsetMs: t - d.enemyStart,
+            offsetMs: t - landing(d),
             spell: used.spell,
-            issues: [reactionIssue(t - d.enemyStart, r.role)],
+            issues: [reactionIssue(t - landing(d), r.role)],
           })
           Object.assign(used, {
             status: 'cooldown',
             castT: null,
             offsetMs: null,
             spell: null,
-            issues: [`usou ${fmtMs(later.enemyStart - t)} antes, ainda no engage anterior`],
+            issues: [`usou ${fmtMs(landing(later) - t)} antes, ainda no engage anterior`],
           })
         } else if (!d.survival.some((s) => s.fall) && d.damageTaken < later.damageTaken * HELD_SHARE) {
           // used again before that engage (in our drop): its next use is that one
@@ -226,7 +231,7 @@ export function heldForBigger(
           const use = next && next.t > end && next.t < t ? next : { t, inOurDrop: false }
           r.status = 'calm'
           r.issues = [
-            `segurou para ${use.inOurDrop ? 'o nosso drop' : 'um engage maior'}: usou ${Math.round((use.t - d.enemyStart) / 1000)} s depois`,
+            `segurou para ${use.inOurDrop ? 'o nosso drop' : 'um engage maior'}: usou ${Math.round((use.t - landing(d)) / 1000)} s depois`,
           ]
         }
         break

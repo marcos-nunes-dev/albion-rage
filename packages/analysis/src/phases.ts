@@ -84,6 +84,12 @@ export interface Burst {
    * of them answered it, not late on the first (evaluate/defense.ts).
    */
   pushes?: number[]
+  /**
+   * Theirs: when their engage landed on us (landingOf): the first effect of their engage skills, else the first moment
+   * 3+ of them hit together, else `start`. A poke opens the burst seconds before the dive; a defensive is timed from the
+   * landing, never from the poke (decision 18, 2026-12-21). `start` stays the burst's (phase links, afterDive, until).
+   */
+  landedAt?: number
 }
 
 export interface Phase {
@@ -430,6 +436,8 @@ export function joinMountCc(found: Burst[], mountCc: MajorAction[], comp: Comp):
     if (!b) continue
     b.mountCc = [...(b.mountCc ?? []), a]
     if (b.side === 'theirs' && a.castT < b.start) b.start = a.castT
+    // their mount's CC landing on us is their engage landing (a Juggernaut's tornado before the clap)
+    if (b.side === 'theirs' && a.effectT != null) b.landedAt = Math.min(b.landedAt ?? landingOf(b), Math.max(b.start, a.effectT))
   }
 }
 
@@ -586,20 +594,48 @@ function acceptsGroup(g: MajorAction[], comp: Comp, evidence: BurstEvidence): bo
  */
 function mergeFollowUps(found: Burst[], gapMs: number, spanMs: number): Burst[] {
   const merged: Burst[] = []
+  // theirs: each dive's landing from its own skills, before a merge adds its stragglers' (a later push never moves it)
+  const landed = (b: Burst) => (b.side === 'theirs' ? { landedAt: landingOf(b) } : {})
   for (const b of found) {
     const last = merged.at(-1)
     if (last && b.start - last.end <= gapMs && b.start - last.start <= spanMs) {
       // their second dive somewhere else (or on others of ours) is an engage of its own, never a straggler of the first
       if (b.side === 'theirs' && last.side === 'theirs' && apartDives(last, b)) {
-        merged.push({ ...b, afterDive: last })
+        merged.push({ ...b, ...landed(b), afterDive: last })
         continue
       }
-      if (b.side === 'theirs') last.pushes = [...(last.pushes ?? []), b.start]
+      // a later push of theirs: when it landed, as the dive's own landing
+      if (b.side === 'theirs') last.pushes = [...(last.pushes ?? []), landingOf(b)]
       last.end = Math.max(last.end, b.end)
       last.actions = [...new Set([...last.actions, ...b.actions])].sort((x, y) => x.castT - y.castT)
-    } else merged.push({ ...b })
+    } else merged.push({ ...b, ...landed(b) })
   }
   return merged
+}
+
+/** 3+ of them hitting within this long is their dive landing (no engage skill seen land). */
+const DIVE_LAND_MS = 2000
+
+/**
+ * When their engage landed (Burst.landedAt): the first effect of their engage skills (a black hole, a HoJ pull,
+ * comp.detection.engageSpells); else the first moment 3+ of them hit within DIVE_LAND_MS; else the burst's start. Never
+ * before it.
+ */
+export function landingOf(b: Burst): number {
+  const engage = b.actions.filter((a) => a.engage && a.effectT != null).map((a) => a.effectT as number)
+  if (engage.length) return Math.max(b.start, minOf(engage))
+  const hits = b.actions.filter((a) => a.effectT != null).sort((x, y) => (x.effectT as number) - (y.effectT as number))
+  for (const [i, a] of hits.entries()) {
+    const t = a.effectT as number
+    const who = new Set(
+      hits
+        .slice(i)
+        .filter((x) => (x.effectT as number) <= t + DIVE_LAND_MS)
+        .map((x) => x.player.name),
+    )
+    if (who.size >= MIN_ENGAGE_GROUP) return Math.max(b.start, t)
+  }
+  return b.start
 }
 
 /** Two of their dives whose aims' centers are this far apart are two engages (albion-expert, 2026-12-20)… */

@@ -80,6 +80,9 @@ export function evaluateDefense(
 ): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
+  // when their engage landed on us (phases.ts landingOf): a defensive is timed from it, never from the poke that
+  // opened the burst seconds earlier (decision 18, 2026-12-21); the engage's seconds (until, danger) stay the burst's
+  const landedAt = burst.landedAt ?? start
   // one period for everything this engage did to us (damage, deaths, potions, the enemy's side):
   // from just before it to a few seconds after, cut where the next enemy engage starts
   // ...and the next engage's period starts ENGAGE_BEFORE_MS before it: stop there, so no second counts twice
@@ -258,7 +261,7 @@ export function evaluateDefense(
       // a cleanse is expected only when the engage held allies, and from when it did: with nobody under
       // CC there was nothing to clean
       if (role.answersCc && ccAt == null) continue
-      const anchor = role.answersCc ? (ccAt as number) : start
+      const anchor = role.answersCc ? (ccAt as number) : landedAt
       // dead at the engage: dead in every job they hold (a cleanse cast before dying is no reaction to it)
       const dead = deadIssue(world, p, anchor)
       if (dead) {
@@ -273,7 +276,12 @@ export function evaluateDefense(
       if (personal && !struck.has(p.name)) continue
       const [from, to] = role.windowMs
       const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
-        (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
+        (c) =>
+          c.spellInfo != null &&
+          isDropSpell(c.spellInfo, drop) &&
+          // from before the burst's first skill too (a defensive on their poke); a cleanse from its CC, as always
+          c.t >= (role.answersCc ? anchor : Math.min(anchor, start)) + from - 5000 &&
+          c.t <= anchor + to + 5000,
       )
       // used later in the same engage (before the next one's): late, never "não usou", when they were in reach
       // (2026-12-13/14 audits: ~95 verdicts with the skill cast 6-16 s into the engage); a far one came later (far)
@@ -284,7 +292,8 @@ export function evaluateDefense(
       // (a freeze's ground lands half a second after the cast) reacted on time (2026-12-10: a Time Freeze cast 2,66 s
       // before the engage, its effect 2,14 s before, read "reagiu 2,66 s antes", early)
       const within = (t: number | null) => inTiming(t, anchor, role.windowMs)
-      const me = posOf(p.name, anchor)
+      // where they were when it landed, else when it opened (a sample at the landing missed: the same seconds)
+      const me = posOf(p.name, anchor) ?? (anchor > start ? posOf(p.name, start) : null)
       const blameReach = defenseReach(role, drop.prefixes, gd).meters
       /** Struck by one of their skills inside the window: they were in the engage (placed, in reach). */
       const struckInWindow = between(world.hits, anchor + from, anchor + to + EDGE_SLACK_MS).some(
@@ -412,7 +421,7 @@ export function evaluateDefense(
           continue
         }
         // too far from where the engage landed: no one could ask them to react
-        const away = distanceTo(where, trackAt(positions(world).get(p.name), anchor, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
+        const away = distanceTo(where, me)
         const { meters: reach, known: reachKnown } = defenseReach(role, drop.prefixes, gd)
         if (away != null && away > reach) {
           results.push({
@@ -529,7 +538,11 @@ export function evaluateDefense(
       const offset = (within(cast.t) ? cast.t : within(pressed) ? pressed : within(landed) ? (landed as number) : cast.t) - anchor
       // cast before the window but still on when the engage landed, covering a good part of it (a Guard
       // Rune or a Demon Armor up on the way in): it held the engage, not early
-      const early = offset < from - EDGE_SLACK_MS
+      // on time for the burst's first skill, before their dive landed (a defensive up on their opening poke): never
+      // early for it; the landing only ever spares (decision 18: a later anchor, never a new blame)
+      const onTimeAtStart =
+        !role.answersCc && anchor > start && [cast.t, pressed, landed].some((x) => x != null && inTiming(x, start, role.windowMs))
+      const early = offset < from - EDGE_SLACK_MS && !onTimeAtStart
       const stillOn = early && offset + role.activeMs >= STILL_ON_MS
       const status: DefenseStatus = early && !stillOn ? 'early' : offset > to + EDGE_SLACK_MS ? 'late' : 'ok'
       if (status === 'late') {
@@ -590,6 +603,7 @@ export function evaluateDefense(
   const victims = new Set(lived.filter((s) => s.hit).map((s) => s.player.name))
   return {
     enemyStart: start,
+    enemyLanded: landedAt,
     enemies: burst.actions.map((x) => ({ name: x.player.name, guild: x.player.guild, spell: x.spell, t: x.castT })),
     ourPlayersHit: hitOurs.size,
     damageTaken,
@@ -711,8 +725,9 @@ function engageStoppers(
   gd: GameData,
   coverage: number,
 ): EngageStoppers {
+  // while it opened: from just before its first skill to a few seconds after it landed (landingOf)
   const from = burst.start - 1000
-  const to = burst.start + STOP_WINDOW_MS
+  const to = (burst.landedAt ?? burst.start) + STOP_WINDOW_MS
   const engagers = new Set(attack.sequence.filter((e) => e.t <= to).map((e) => e.player.name))
   // a skill's CC, its own or what it sets off's (a Mace's leap: MACELEAP_EFFECT): ccSource, as the drop reads it
   const cc = (name: string) => ccSource(gd, name) != null

@@ -272,6 +272,8 @@ export interface SurvivalEntry {
 
 export interface DefenseEvaluation {
   enemyStart: number
+  /** When their engage landed (phases.ts landingOf; `enemyStart` when not known): defense offsets count from it. */
+  enemyLanded: number
   enemies: { name: string; guild: string; spell: string; t: number }[]
   ourPlayersHit: number
   damageTaken: number

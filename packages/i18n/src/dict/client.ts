@@ -120,6 +120,7 @@ export const CLIENT: Record<string, string> = {
   ' · usou em si ': ' · used on self ',
   ' · curou ': ' · healed ',
   Engage: 'Engage',
+  Pouso: 'Landed',
   'Sem dados do ataque inimigo.': 'No data on the enemy attack.',
   'Nenhuma posição vista neste engage (longe de quem gravava).': 'No position seen in this engage (far from the recorders).',
   ' Mortos: ': ' Dead: ',

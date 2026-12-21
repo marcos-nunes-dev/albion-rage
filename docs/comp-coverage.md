@@ -80,7 +80,7 @@ For each style: how it plays, how it defends, what the app detects and how confi
 | Did it convert? | ✅ (new) | Enemies hit, how many the Perma caught, knockdowns and kills within 5 s. |
 | Did they have defenses? | ✅ (new) | Enemy defenses burned before the drop or active on impact. |
 | Re-drop after reset? | ✅ (new) | "2nd wave" and the ↻ reset badge (Assassin Hood or Royal) on the player. |
-| Defense against their drop | ✅ | Window per role, the "together" check and survival. |
+| Defense against their drop | ✅ | Window per role, the "together" check and survival. Timed from where their dive landed (their engage skill's first effect, else 3+ of them hitting within 2 s), never from the poke that opened the burst; a defensive on time for the burst's opening is never early. |
 
 **Limits:**
 - The disengage (pulling out without losing anyone) only shows through deaths and knockdowns in the survival table; there is no "clean exit" metric.

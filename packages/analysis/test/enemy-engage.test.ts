@@ -278,6 +278,55 @@ describe('defenders far from the engage', () => {
     ])
   })
 
+  it('a defensive is timed from where their dive landed, never from the poke that opened the burst (decision 18)', () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'hf',
+            label: 'Queda Santa',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DIVINE_JUMP'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    const seen = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
+    const near = { ...player('near', true, 6), defenseRoles: [role], seen } as P
+    const [b1, b2, b3] = ['b1', 'b2', 'b3'].map((n) => player(n, false, 2)) as [P, P, P]
+    // a poke at 10 s (two frosts), their black holes landing at 14 s; the Hallowfall 1.5 s after the landing
+    const w = world({
+      enemies: [e1, e2, b1, b2, b3],
+      allies: [a1, near],
+      casts: [
+        [e1, 10_000, 1],
+        [e2, 11_500, 1],
+        [b1, 13_000, 2],
+        [b2, 13_200, 2],
+        [b3, 13_400, 2],
+        [near, 15_500, 6],
+      ],
+      hits: [
+        [e1, a1, 10_200, 1],
+        [e2, a1, 11_700, 1],
+        [b1, a1, 14_000, 2],
+        [b2, a1, 14_100, 2],
+        [b3, a1, 14_200, 2],
+      ],
+    })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 14_000, position: [0, 0] }])
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 14_000, position: [5, 0] }])
+    const engagements = findEngagements(w, gd, comp)
+    const burst = engagements.flatMap((e) => e.phases).find((p) => p.theirs)?.theirs
+    expect(burst?.start).toBe(10_000)
+    expect(burst?.landedAt).toBe(14_000)
+    const [ev] = evaluateEngagement(engagements[0] as never, w, gd, comp)
+    expect(ev?.defense?.enemyLanded).toBe(14_000)
+    expect(ev?.defense?.results.map((r) => [r.player.name, r.status, r.offsetMs])).toEqual([['near', 'ok', 1500]])
+  })
+
   it('dead before the engage: dead in every job, not "reacted before the engage" with a cast from before dying', () => {
     // 2026-12-10: a healer dead 5 s before, "Morto" as Hallowfall and "Antes do engage" for the cowl's cleanse
     const role = parseComp({
