@@ -69,9 +69,9 @@ const STEPS: Step[] = [
     title: 'Envie a luta',
     shot: {
       src: '/guia/lutas.jpg',
-      w: 2076,
-      h: 1128,
-      alt: 'Lutas gravadas: uma luta aberta para enviar, as outras enviando, enviadas ou recusadas',
+      w: 2078,
+      h: 1127,
+      alt: 'Lutas gravadas: uma luta aberta para enviar, com como foi o call e quem callou; as outras enviando, enviadas ou recusadas',
     },
     body: (
       <>
@@ -215,9 +215,9 @@ const STEPS_EN: Step[] = [
     title: 'Send the fight',
     shot: {
       src: '/guia/en/lutas.jpg',
-      w: 2076,
-      h: 1128,
-      alt: 'Recorded fights: one fight open to send, the others sending, sent or refused',
+      w: 2078,
+      h: 1127,
+      alt: 'Recorded fights: one fight open to send, with how the call went and who called; the others sending, sent or refused',
     },
     body: (
       <>
