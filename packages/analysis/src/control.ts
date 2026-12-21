@@ -79,6 +79,17 @@ export function ccEnd(
     const zones = gd.spellEffects(spell).zones
     if (zones.length) {
       const longest = Math.max(...zones.map(([, s]) => s)) * 1000
+      // the area opens where its effect first landed from that caster (a hit delay after the cast)
+      const first = world
+        ? between(world.casts, hit.t - longest, hit.t).find(
+            (c) =>
+              c.kind === 'hit' &&
+              c.spellInfo?.name === spell &&
+              c.casterEntity?.kind === 'player' &&
+              hit.casterEntity?.kind === 'player' &&
+              c.casterEntity.player.name === hit.casterEntity.player.name,
+          )
+        : undefined
       const cast = world
         ? between(world.casts, hit.t - longest, hit.t)
             .filter(
@@ -92,7 +103,7 @@ export function ccEnd(
             .at(-1)
         : undefined
       const seconds = cast ? (zones.find(([holder]) => holder === cast.spellInfo?.name)?.[1] ?? 0) * 1000 : longest
-      end = Math.min(end, (cast?.t ?? hit.t) + seconds)
+      end = Math.min(end, (first?.t ?? hit.t) + seconds)
     }
   }
   if (!name) return end

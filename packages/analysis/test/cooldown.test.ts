@@ -214,6 +214,13 @@ describe('a cast nobody saw after the last use', () => {
     expect([at.state, at.readyInMs, at.unseenAgoMs]).toEqual(['maybe', null, 10_000])
     expect(describeCooldown(at)).toBe('talvez em recarga: usou há 85s; depois disso, um cast dele há 10s não foi visto')
   })
+
+  // 2026-12-21 (albion-expert): one unseen before the last recast would be back anyway
+  it('an unseen cast older than a recast leaves it ready', () => {
+    const { player, world } = setup(false)
+    ;(world as unknown as { casts: Cast[] }).casts = [unseen(50_000, player)]
+    expect(cooldownAt(player, role, 95_000, world, gd, 3000).state).toBe('ready')
+  })
 })
 
 // 2026-12-19 audit: an ally's Royal Jacket (an aura of 5 m: +50% cooldown rate for 7 s) showed three times in 4 s as

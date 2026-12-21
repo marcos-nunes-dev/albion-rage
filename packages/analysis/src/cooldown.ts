@@ -143,12 +143,13 @@ export function cooldownAt(
   const { earliest, latest, recastMs, pinned, boosts: used } = readyBounds(p, last, slot, t, world, gd, { role })
 
   // back by the clock, and a cast of theirs nobody saw since the last use: maybe, said as such, never "ready in -N s"
-  // (2026-12-18 audit, 18 verdicts). Whether one older than a recast still counts is Marcos' call (held for the call)
+  // (2026-12-18 audit, 18 verdicts); only one inside the last recast: an older one would be back by now anyway
+  // (albion-expert, 2026-12-21)
   // Back less than a beat ago is a maybe too: our clock and the game's are a tick and the packets' jitter apart (the
   // server's own time, pinned: EDGE_SLACK_MS), and an estimate a second more (2026-12-19 review: "não usou" 0.2 s after)
   const back = t >= latest + (pinned ? EDGE_SLACK_MS : READY_SLACK_MS)
   const edge = !back && t >= latest
-  const unseen = back && source !== 'app' ? unseenCast(world, p, last.t + 1, t) : null
+  const unseen = back && source !== 'app' ? unseenCast(world, p, Math.max(last.t + 1, t - recastMs), t) : null
   const state: CooldownState = back && unseen == null ? 'ready' : t < earliest ? 'cooldown' : 'maybe'
   return {
     state,

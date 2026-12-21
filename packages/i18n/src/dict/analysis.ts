@@ -539,6 +539,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^usou na call, ([\d.]+m?s) depois do engage$/, 'used it on the call, $1 after the engage'],
   [/^na (\d+)ª investida deles$/, (m) => `on their ${ordinal(m[1] as string)} dive`],
   [/^limpou o CC de ([\d.]+m?s) depois do engage$/, 'cleansed the CC from $1 after the engage'],
+  [/^respondeu ao ataque deles de ([\d.]+m?s) depois do engage$/, 'answered their attack from $1 after the engage'],
+  [/^usou assim que voltou da recarga, ([\d.]+m?s) depois do engage$/, 'used it as soon as it came back, $1 after the engage'],
+  [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
   [
     /^engage fraco: ninguém caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,

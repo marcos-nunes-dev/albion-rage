@@ -1,0 +1,113 @@
+// A defensive used after its window on their engage: late, on time for something later, or no one's fault. One reading of
+// the facts (evaluate/defense.ts gathers them), each gate in order, so every gate is tested on its own
+// (albion-expert, 2026-12-21: no unfair blame, but a real late stays late).
+
+import { fmtMs } from './common'
+import type { DefenseStatus } from './types'
+
+/** A use this long after the engage is late only when one of ours went down near the defender before it. */
+export const LATE_CAP_MS = 10_000
+
+/** What is known about one late use, all times in ms after the engage opened (its anchor). */
+export interface LateFacts {
+  offsetMs: number
+  windowMs: readonly [number, number]
+  /** A cleanse on time for a newer CC on one of ours near them: when that CC landed. */
+  cleansedNewerMs?: number | null
+  /** On time for a later push of their dive (2 = the second): the first push's harm anywhere, and near them (null: they were not placed). */
+  push?: { n: number; harmAnywhere: boolean; harmNear: boolean | null } | null
+  /** Readiness at the window's end (whyAbsent there): anything but notUsed is said as is. */
+  ready: { status: DefenseStatus | 'notUsed'; issue: string }
+  /** When the skill came back, when only inside the window (null: ready when the window opened). */
+  backMs?: number | null
+  /** Anyone of ours in danger in the engage (someone fell, or under 70%). */
+  danger: boolean
+  /** Their position known, or struck by an enemy skill in the window (then in reach). */
+  placed: boolean
+  inReach: boolean
+  /** Free (no CC, death or knockdown) over most of the window. */
+  free: boolean
+  /** Inside one of our drops opened after the engage; `answeredHarmMs`: their harm near them it was on time for. */
+  inOurDrop: boolean
+  answeredHarmMs?: number | null
+  /** Real harm near them before the use (one of ours down, 3+ under 70%; personal: they; cleanse: 2+ held). */
+  harmNear: boolean
+  /** One of ours went down near them before it (lifts the 10 s cap). */
+  fellNear: boolean
+  /** Cast with the call (isCall). Never for a cleanse. */
+  synced: boolean
+  cleanse: boolean
+  /** "distância do engage desconhecida (posição não vista)" with where it landed: the unplaced text. */
+  unknownWhere: string
+}
+
+export interface LateVerdict {
+  status: DefenseStatus
+  /** The offset shown: from the engage, or from what it answered. */
+  offsetMs: number
+  issues: string[]
+  /** Which gate decided (tests and audits). */
+  gate?: string
+}
+
+const used = (ms: number) => `usou ${fmtMs(ms)} depois do engage`
+
+/** Their engage's "reagiu N depois" (evaluate/defense.ts reactionIssue): passed in to keep one text. */
+export function judgeLateUse(f: LateFacts, reaction: (offsetMs: number) => string): LateVerdict {
+  const neutral = (issue = used(f.offsetMs)): LateVerdict => ({ status: 'usedLater', offsetMs: f.offsetMs, issues: [issue] })
+  if (f.cleanse && f.cleansedNewerMs != null)
+    return {
+      status: 'ok',
+      offsetMs: f.offsetMs - f.cleansedNewerMs,
+      issues: [`limpou o CC de ${fmtMs(f.cleansedNewerMs)} depois do engage`],
+      gate: 'cleanse',
+    }
+  if (f.push) {
+    const text = `na ${f.push.n}ª investida deles`
+    // their first push did no harm anywhere: this one was the one to answer
+    if (!f.push.harmAnywhere) return { status: 'ok', offsetMs: f.offsetMs, issues: [text], gate: 'push' }
+    // it did harm somewhere, and nothing places them: no credit, no blame
+    if (f.push.harmNear == null) return { ...neutral(text), gate: 'push-unplaced' }
+  }
+  if (f.ready.status !== 'notUsed')
+    return { status: f.ready.status, offsetMs: f.offsetMs, issues: [f.ready.issue, used(f.offsetMs)], gate: 'ready' }
+  if (!f.danger) return { ...neutral(), gate: 'danger' }
+  if (!f.placed) return { status: 'unplaced', offsetMs: f.offsetMs, issues: [`${f.unknownWhere} · ${used(f.offsetMs)}`], gate: 'placed' }
+  if (!f.inReach) return { ...neutral(), gate: 'reach' }
+  if (!f.free) return { ...neutral(), gate: 'free' }
+  if (f.inOurDrop)
+    return f.answeredHarmMs != null
+      ? {
+          status: 'ok',
+          offsetMs: f.offsetMs - f.answeredHarmMs,
+          issues: [`respondeu ao ataque deles de ${fmtMs(f.answeredHarmMs)} depois do engage`],
+          gate: 'answered',
+        }
+      : { ...neutral(`${used(f.offsetMs)}, no nosso drop`), gate: 'drop' }
+  if (!f.harmNear) return { ...neutral(), gate: 'harm' }
+  // came back only inside the window: on time when used within the window's length of coming back
+  const [from, to] = f.windowMs
+  const back = f.backMs != null && f.backMs > from ? f.backMs : null
+  if (back != null && f.offsetMs - back <= to - from)
+    return {
+      status: 'ok',
+      offsetMs: f.offsetMs,
+      issues: [`usou assim que voltou da recarga, ${fmtMs(back)} depois do engage`],
+      gate: 'back',
+    }
+  if (f.offsetMs > LATE_CAP_MS && !f.fellNear) return { ...neutral(), gate: 'cap' }
+  if (f.synced && !f.cleanse)
+    return { status: 'ok', offsetMs: f.offsetMs, issues: [`usou na call, ${fmtMs(f.offsetMs)} depois do engage`], gate: 'call' }
+  const backText = back != null ? ` · a skill voltou ${fmtMs(back)} depois do engage` : ''
+  return { status: 'late', offsetMs: f.offsetMs, issues: [`${reaction(f.offsetMs)}${backText}`], gate: 'late' }
+}
+
+/**
+ * A late use with the call (A-18-8): with at least max(minTogether − 1, 2) other players' team defensives pressed within
+ * the role's togetherMs of it, one of them near the defender (albion-expert, 2026-12-21). `partners`: each other player
+ * who pressed one in that time, and whether they were in reach of the defender (null: unknown).
+ */
+export function isCall(partners: readonly { name: string; near: boolean | null }[], minTogether: number): boolean {
+  const names = new Set(partners.map((x) => x.name))
+  return names.size >= Math.max(minTogether - 1, 2) && partners.some((x) => x.near === true)
+}

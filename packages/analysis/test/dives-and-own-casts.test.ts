@@ -44,6 +44,35 @@ describe('an enemy CC on our player ends when they cast a skill', () => {
   })
 })
 
+describe('a CC held only while standing in an area ends with the area', () => {
+  const gdZone = createGameData({
+    codes: { events: {}, operations: {} },
+    spells: { 1: ['SACRED_GROUND_EFFECT', 0, ''], 2: ['SACRED_GROUND', 30, ''] },
+    items: {},
+    weaponSpells: {},
+    spellEffects: { SACRED_GROUND_EFFECT: { t: 'unit', cc: [['silence', 5]], z: [['SACRED_GROUND', 3]] } },
+    spellTree: {},
+    itemSpells: {},
+    meta: { version: 'test' } as never,
+  })
+  const hitAt = (t: number, target: Player) =>
+    ({
+      t,
+      kind: 'hit',
+      spellInfo: gdZone.spell(1),
+      casterEntity: { kind: 'player', player: enemy },
+      targetEntity: { kind: 'player', player: target },
+    }) as unknown as Cast
+
+  // 2026-12-21: a Sacred Ground's 5 s silence on players, its area 3 s from its first hit (players cast right through it)
+  it('from the first hit of the area: its seconds, not the silence', () => {
+    const first = hitAt(1000, player('Player2', true))
+    const later = hitAt(2500, ours)
+    const world = { casts: [first, later], spellsByPlayer: new Map() } as unknown as World
+    expect(controlOn(world, ours, 2500, 9000, gdZone).map((c) => c.end)).toEqual([4000])
+  })
+})
+
 describe('their dives', () => {
   const action = (t: number, aim: [number, number], targets: number[]) =>
     ({

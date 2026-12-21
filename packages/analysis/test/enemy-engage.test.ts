@@ -346,8 +346,14 @@ describe('defenders far from the engage', () => {
       },
     }).defense.roles[0]
     const near = { ...player('near', true, 6), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
-    const statusWith = (healthAfter: number) => {
-      const w = world({ enemies, allies: [a1, near], casts: drop(10_000), hits: [[e1, a1, 10_500, 1]] })
+    const statusWith = (healthAfter: number, died = false) => {
+      const w = world({
+        enemies,
+        allies: [a1, near],
+        casts: drop(10_000),
+        hits: [[e1, a1, 10_500, 1]],
+        ...(died ? { deaths: [[a1, 11_000]] as [P, number][] } : {}),
+      })
       ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 10_500, position: [0, 0] }])
       ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('near', [{ t: 10_000, position: [5, 0] }])
       // the hit ally's health after the hit, out of 1000
@@ -360,7 +366,9 @@ describe('defenders far from the engage', () => {
       return ev?.defense?.results.find((r) => r.player.name === 'near')?.status
     }
     expect(statusWith(900)).toBe('calm')
-    expect(statusWith(600)).toBe('notUsed')
+    // one ally under 70% near them is no real harm yet (one of ours down, or 3 under 70%: albion-expert, 2026-12-21)
+    expect(statusWith(600)).toBe('calm')
+    expect(statusWith(600, true)).toBe('notUsed')
   })
 
   it('an engage on a few of a big group: a defender whose position nobody saw is not blamed; on most of it, they are', () => {
