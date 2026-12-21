@@ -152,15 +152,28 @@ async function main(): Promise<void> {
     const areas: Record<string, number> = {}
     const SPELL_TAGS = new Set(['activespell', 'passivespell', 'togglespell'])
     let current: string | null = null
+    // without one: the aura around its caster (auraradius: a Mist Walker's 7 m, a Demon Armor's) or the circle of an
+    // area it puts on allies (a Judicator's Force Shield, 7 m). The shapes file has only the enemy areas the game draws:
+    // these self-cast defenses read as no reach at all (2026-12-20 review)
+    const around: Record<string, number> = {}
+    let friendArea = false
     for (const tag of scanTags(readFileSync(spellsXml, 'utf8'))) {
       if (tag.type === 'close') {
         if (SPELL_TAGS.has(tag.name)) current = null
+        if (tag.name === 'spelleffectarea') friendArea = false
         continue
       }
       if (SPELL_TAGS.has(tag.name) && tag.attrs.uniquename) current = tag.attrs.uniquename
       const radius = Number(tag.attrs.effectarearadius)
       if (current && radius > 0 && areas[current] == null) areas[current] = radius
+      if (!current) continue
+      if (tag.name === 'spelleffectarea') friendArea = /^friend|^all/.test(tag.attrs.target ?? '')
+      const aura = Number(tag.attrs.auraradius)
+      if (tag.name === 'aura' && aura > 0 && around[current] == null) around[current] = aura
+      const circle = Number(tag.attrs.radius)
+      if (tag.name === 'circle' && friendArea && circle > 0 && around[current] == null) around[current] = circle
     }
+    for (const [spell, radius] of Object.entries(around)) areas[spell] ??= radius
     writeFileSync(join(NAMES_DIR, SPELL_AREAS_FILE), `${JSON.stringify(areas)}\n`)
     console.log(`OK: ${Object.keys(areas).length} áreas de spells.`)
 

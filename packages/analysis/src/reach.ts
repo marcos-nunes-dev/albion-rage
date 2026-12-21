@@ -27,17 +27,33 @@ export interface Reach {
   seconds: number
 }
 
+/** A wall's depth past where it stands: a step in, its tips never count as reach. */
+const WALL_STEP_METERS = 1.5
+
 /**
  * How far from its caster a skill lands its effect (m): its cast range and its area, read from the game data's
  * footprint (its own, a child's, a parent's: the area of a cast's _EFFECT was read as none, 2026-12-20 audit). One
  * reading for the drop's reach, the defense's and the help's.
  */
 export function skillReach(gd: GameData, spell: string): { range: number; area: number; known: boolean } {
-  const range = gd.spellReach(spell)?.range ?? 0
-  // its area's radius (its own, a child's, a parent's: gd.spellArea). A drawn line or cone is no radius: a wall 12 m wide
-  // and 1.5 m deep, a pull 12 m long; read as one it moved the reach both ways (2026-12-20 review), so it stays out
+  // cast on themselves (a Demon Armor's aura, a Mist Walker's): its "range" is what the game shows, not where it lands
+  const range = gd.spellEffects(spell).targeting === 'self' ? 0 : (gd.spellReach(spell)?.range ?? 0)
+  // its area's radius (its own, a child's, a parent's: gd.spellArea; an aura's around its caster)
   const radius = gd.spellArea(spell)
-  return { range, area: radius ?? 0, known: radius != null }
+  if (radius != null) return { range, area: radius, known: true }
+  // else the shape it draws, forward from where it is cast (albion-expert, 2026-12-20): a line its far end; a wall
+  // (wider than deep) its offset and a step, never its tips; a cone its offset and radius. A width is never a reach.
+  const shape = gd.spellShape(spell)
+  if (!shape) return { range, area: 0, known: false }
+  const forward =
+    shape.kind === 'circle'
+      ? shape.radius
+      : shape.kind === 'cone'
+        ? shape.offset + shape.radius
+        : shape.width > shape.length
+          ? shape.offset + WALL_STEP_METERS
+          : shape.offset + shape.length
+  return { range, area: Math.max(0, forward), known: true }
 }
 
 const SHOES: Pick<Role, 'drop'> = { drop: { slots: ['shoes'], spells: [], any: false } }

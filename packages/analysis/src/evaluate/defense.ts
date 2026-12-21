@@ -169,7 +169,7 @@ export function evaluateDefense(
         }
         // too far from where the engage landed: no one could ask them to react
         const away = distanceTo(where, trackAt(positions(world).get(p.name), anchor, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS))
-        const reach = defenseReach(role, drop.prefixes, gd)
+        const { meters: reach, known: reachKnown } = defenseReach(role, drop.prefixes, gd)
         if (away != null && away > reach) {
           results.push({
             player: fighter,
@@ -179,7 +179,7 @@ export function evaluateDefense(
             offsetMs: null,
             spell: null,
             issues: [
-              `estava a ${Math.ceil(away)} m do engage (alcance ~${reach} m): não tinha como ajudar${arrivedLate(p, drop, anchor + to, until, world, gd, anchor)}`,
+              `estava a ${Math.ceil(away)} m do engage (${reachKnown ? `alcance ~${reach} m` : `alcance desconhecido, ~${reach} m`}): não tinha como ajudar${arrivedLate(p, drop, anchor + to, until, world, gd, anchor)}`,
             ],
             cooldown: null,
           })
@@ -387,7 +387,6 @@ const ENGAGE_BEFORE_MS = 1000
 const ENGAGE_AFTER_MS = 6000
 
 /** A defensive role's reach when neither the comp nor the game data gives one. */
-const DEFENSE_REACH_METERS = 15
 /** Over a skill's own reach: a few steps the player could have taken to get it there. */
 const DEFENSE_STEP_METERS = 5
 
@@ -396,12 +395,14 @@ const DEFENSE_STEP_METERS = 5
  * from the game data (a cowl's Purification 4 m around its user, a Guard Rune 14 m away and 5 m wide) and a
  * few steps.
  */
-function defenseReach(role: DefenseRole, spells: string[], gd: GameData): number {
-  if (role.reachMeters != null) return role.reachMeters
-  // only a skill whose area the data knows: without it, how far it covers is unknown
-  const known = spells.map((s) => skillReach(gd, s)).filter((r) => r.known)
-  if (!known.length) return DEFENSE_REACH_METERS
-  return Math.round(maxOf(known.map((r) => r.range + r.area)) + DEFENSE_STEP_METERS)
+function defenseReach(role: DefenseRole, spells: string[], gd: GameData): { meters: number; known: boolean } {
+  if (role.reachMeters != null) return { meters: role.reachMeters, known: true }
+  const reaches = spells.map((s) => skillReach(gd, s))
+  const known = reaches.filter((r) => r.known)
+  // how far it covers unknown: judged only within its cast range and a few steps; farther is "alcance desconhecido",
+  // never "não reagiu" (albion-expert, 2026-12-20: a fixed 15 m judged some too far and others too close)
+  if (!known.length) return { meters: Math.round(maxOf([0, ...reaches.map((r) => r.range)]) + DEFENSE_STEP_METERS), known: false }
+  return { meters: Math.round(maxOf(known.map((r) => r.range + r.area)) + DEFENSE_STEP_METERS), known: true }
 }
 
 /**

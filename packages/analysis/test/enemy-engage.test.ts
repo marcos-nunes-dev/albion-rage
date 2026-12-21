@@ -515,7 +515,7 @@ describe('a far defender who came later in the engage (arrivedLate)', () => {
     const r = ev?.defense?.results.find((x) => x.player.name === 'far')
     expect(r?.status).toBe('far')
     expect(r?.issues[0]).toMatch(
-      /^estava a 40 m do engage \(alcance ~\d+ m\): não tinha como ajudar · chegou e usou DIVINE_JUMP aos \+9\.0s$/,
+      /^estava a 40 m do engage \(alcance (?:desconhecido, )?~\d+ m\): não tinha como ajudar · chegou e usou DIVINE_JUMP aos \+9\.0s$/,
     )
   })
 
