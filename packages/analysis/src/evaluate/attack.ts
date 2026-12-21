@@ -227,6 +227,8 @@ export function evaluateAttack(
   // our CC 11,7 s in and three Es 1-2,5 s after it read "não usou")
   const lateEnd = Math.max(Math.max(opened, anchor ?? opened) + LATE_CAST_MS, burst.end)
   const results: AttackResult[] = []
+  /** Who landed another skill's CC (not the E, not a declared key nor a form's): its spell and how many it caught. */
+  const followUps = new Map<string, { spell: string; label: string; enemies: number }>()
   // our drop skills, by player: what a freeze wasted or set up (freeze.ts)
   const dropSkillsOf = new Map<string, string[]>()
   for (const x of burst.actions) dropSkillsOf.set(x.player.name, [...(dropSkillsOf.get(x.player.name) ?? []), x.spell])
@@ -469,6 +471,9 @@ export function evaluateAttack(
       const otherCc = isCc ? ccInDrop(bySlot, need, world.dropSlots?.get(p.name)) : null
       if (otherCc) {
         const what = `CC com ${gd.spellLabel(otherCc.spell)} no drop`
+        // the drop's own CC (the E, the key they declared, a form's): timed, late stays late. Another skill's is their
+        // drop use only on time; late, it was a follow-up and the E's verdict below is theirs (followUps, gradeTiming)
+        const own = otherCc.slot === SLOTS.E || otherCc.declared || otherCc.form
         results.push({
           ...emptyResult(p, role, 'ok', otherCc.slot === SLOTS.E || otherCc.declared ? what : `${what} (não a E)`, null),
           castT: otherCc.t,
@@ -476,14 +481,16 @@ export function evaluateAttack(
           spell: otherCc.spell,
           targets: otherCc.enemies,
         })
-        continue
+        if (own) continue
+        followUps.set(p.name, { spell: otherCc.spell, label: gd.spellLabel(otherCc.spell), enemies: otherCc.enemies })
       }
       // opened it with the helmet's or the armor's CC: the drop skill is still the E's job, said with the verdict; the E
       // on cooldown, that CC was their part (albion-expert, 2026-12-20)
-      const helmet = isCc ? helmetCc(bySlot, need) : null
-      if (helmet && absent.status === 'cooldown') {
+      const helmet = isCc && !followUps.has(p.name) ? helmetCc(bySlot, need) : null
+      if (helmet && (absent.status === 'cooldown' || absent.status === 'maybeCooldown')) {
         results.push({
-          ...emptyResult(p, role, 'ok', `CC com ${helmetText(helmet, gd)} · ${absent.issue}`, absent.cooldown),
+          // the E's verdict (excused): accuracy measures the E's job only (albion-expert, 2026-12-20)
+          ...emptyResult(p, role, absent.status, `CC com ${helmetText(helmet, gd)} · ${absent.issue}`, absent.cooldown),
           // not the drop skill: said, never timed against the drop's CCs
           castT: helmet.t,
           spell: helmet.spell,
@@ -612,6 +619,15 @@ export function evaluateAttack(
       reach: null,
     })
   }
+  // another skill's CC that was no drop CC of theirs (followUps): the E's verdict, judged on the way down, goes with it
+  // and replaces it if it landed late (gradeTiming)
+  for (const [name, use] of followUps) {
+    const own = results.find((r) => r.player.name === name && r.effectT != null && r.spell === use.spell)
+    const fallback = results.find((r) => r.player.name === name && r !== own)
+    if (!own) continue
+    if (fallback) results.splice(results.indexOf(fallback), 1)
+    own.fallback = { result: fallback ?? null, label: use.label, enemies: use.enemies }
+  }
   // the players themselves (armedAt gave a copy to whoever swapped weapons): everything later compares them
   for (const r of results) r.player = world.players.get(r.player.name) ?? r.player
 
@@ -633,6 +649,8 @@ export function evaluateAttack(
     // (a pseudo result: the chain's texts read only its player)
     mountHolds.map((m) => ({ r: { player: m.x.player } as AttackResult, hold: m.hold })),
   )
+  // on time, another skill's CC was their drop use: the E's verdict it carried is dropped
+  for (const r of results) delete r.fallback
   // the rider whose mount's CC was in it took part: said, never graded (their job is the mount's: battleMount)
   for (const r of results) {
     if (r.status !== 'battleMount') continue
@@ -947,11 +965,12 @@ function otherCcMin(world: World, dropTargets: ReadonlySet<string>): number {
 function ccInDrop(
   bySlot: ReadonlyMap<number, SlotCc>,
   need: number,
-  declared: number | undefined,
+  declared: { slot: number; spell: string } | undefined,
 ): (SlotCc & { declared: boolean }) | null {
   const fits = [...bySlot.values()]
     .filter((c) => WEAPON_SLOTS.includes(c.slot))
-    .map((c) => ({ ...c, declared: declared === c.slot }))
+    // the key they declared, while it holds the skill they declared it with (another weapon's W is not it)
+    .map((c) => ({ ...c, declared: declared?.slot === c.slot && declared.spell === c.spell }))
     .filter((c) => c.declared || c.form || (c.area && c.enemies >= need))
   return fits.reduce<(typeof fits)[number] | null>((a, b) => (!a || b.t < a.t ? b : a), null)
 }
@@ -1308,6 +1327,34 @@ function roleWindow(role: AttackRole, comp: Comp): [number, number] {
  * after it, within followWindowMs. A role's own windowMs overrides the mode. Anchor players must land
  * together (anchorSyncMs). Equal-order groups keep their order relative to the previous group.
  */
+/**
+ * Another skill's CC that landed late (a W pull 1,6 s after the drop's CCs let go): a follow-up, not the CC player's
+ * drop use (albion-expert, 2026-12-20). The E's own verdict replaces it: ready and unused, "não usou" with what they
+ * did; on cooldown, excused, with what they followed up with.
+ */
+function followedUp(r: AttackResult, when: string): void {
+  const f = r.fallback
+  if (!f) return
+  const did = `${f.label} em ${f.enemies}`
+  const e = f.result
+  if (e) {
+    r.status = e.status
+    r.cooldown = e.cooldown
+    r.distance = e.distance
+    r.reach = e.reach
+    r.issues =
+      e.status === 'notUsed' || e.status === 'far' || e.status === 'unplaced'
+        ? [`${e.issues.join(' · ')} · entrou com ${did}, ${when}`]
+        : [`seguiu com ${did} · ${e.issues.join(' · ')}`]
+  } else {
+    r.status = 'late'
+    r.issues = [`entrou com ${did}, ${when}`]
+  }
+  r.castT = null
+  r.effectT = null
+  r.fallback = undefined
+}
+
 export function gradeTiming(
   results: AttackResult[],
   anchor: number | null,
@@ -1393,6 +1440,16 @@ export function gradeTiming(
         r.issues.push(
           `caiu ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro CC'}, em ${n} ${n === 1 ? 'inimigo' : 'inimigos'} fora do drop (${away.away.join(', ')})${m ? ` e ${m} do drop (${away.ofDrop.join(', ')})` : ''}`,
         )
+      } else if (r.fallback) {
+        // another skill's CC, late: a follow-up, not their drop use. The E's verdict is theirs, said with it
+        const when =
+          after && gap != null
+            ? `${fmtMs(gap)} depois do fim do CC de ${after.r.player.name}`
+            : opened && opened.t > anchor
+              ? `${fmtMs(t - opened.t)} depois do CC de ${opened.name}`
+              : `${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`
+        followedUp(r, when)
+        continue
       } else {
         r.status = 'late'
         // the anchor role's own name: the players out of sync with the first of them

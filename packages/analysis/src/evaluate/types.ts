@@ -134,6 +134,11 @@ export interface AttackResult {
   reach: Reach | null
   /** Did not drop, position unseen, but hit this enemy of the drop during it: close, proven ("Não usou"). */
   near?: string
+  /**
+   * Another skill's CC that was not the drop's own (a W pull, no E): the E's verdict to take if it lands late
+   * (gradeTiming). Internal: removed once graded, never in a report.
+   */
+  fallback?: { result: AttackResult | null; label: string; enemies: number }
 }
 
 export interface AttackEvaluation {

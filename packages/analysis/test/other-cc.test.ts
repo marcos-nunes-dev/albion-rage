@@ -146,7 +146,7 @@ describe('the CC job done with another skill of the weapon', () => {
   })
 
   it("the caller's own declared key (W) is their drop skill: no '(não a E)'", () => {
-    const r = judge(world(on(5, DROP + 400, 4), { dropSlots: new Map([['Player1', 1]]) }))
+    const r = judge(world(on(5, DROP + 400, 4), { dropSlots: new Map([['Player1', { slot: 1, spell: 'PBAOE_PULL' }]]) }))
     expect(r.status).toBe('anchor')
     expect(r.text).toMatch(/^CC com PBAOE_PULL no drop(?! \(não a E\))/)
   })
@@ -159,9 +159,9 @@ describe("the helmet's CC in the drop", () => {
     expect(r.text).toMatch(/^abriu com o capacete \(ELECTRICSHOCK em 5\) · não usou a skill de drop/)
   })
 
-  it('the E on cooldown: the helmet was their part of the drop', () => {
+  it("the E on cooldown: excused, the helmet said first (accuracy measures the E's job only)", () => {
     const r = judge(world([cast(mace, DROP - 5000, 2), ...on(5, DROP + 400, 5)]))
-    expect(r.status).toBe('ok')
+    expect(r.status).toBe('cooldown')
     expect(r.text).toMatch(/^CC com o capacete \(ELECTRICSHOCK em 5\) · skill em recarga/)
   })
 
@@ -169,5 +169,32 @@ describe("the helmet's CC in the drop", () => {
     const r = judge(world(on(2, DROP + 400, 5)))
     expect(r.status).toBe('notUsed')
     expect(r.text).not.toMatch(/capacete/)
+  })
+})
+
+describe('another weapon skill landing late is a follow-up, not the drop use', () => {
+  // the drop's CC: a 2 s stun at +300 ms; the W pull lands 1,6 s after it let go
+  const late = DROP + 300 + 2000 + 1600
+
+  it('the E ready: "não usou" with what they did, never "fora de sincronia"', () => {
+    const r = judge(world(on(5, late, 4)))
+    expect(r.status).toBe('notUsed')
+    expect(r.text).toMatch(/^não usou a skill de drop \(MACELEAP\).* · entrou com PBAOE_PULL em 5, 1\.60s depois do fim do CC de Tank1$/)
+  })
+
+  it('the E on cooldown: excused, it followed up', () => {
+    const r = judge(world([cast(mace, DROP - 5000, 2), ...on(5, late, 4)]))
+    expect(r.status).toBe('cooldown')
+    expect(r.text).toMatch(/^seguiu com PBAOE_PULL em 5 · skill em recarga/)
+  })
+
+  it('the key they declared stays timed: late is late', () => {
+    const r = judge(world(on(5, late, 4), { dropSlots: new Map([['Player1', { slot: 1, spell: 'PBAOE_PULL' }]]) }))
+    expect(r.status).toBe('late')
+  })
+
+  it('a declaration lapses when the slot holds another skill (another weapon)', () => {
+    const r = judge(world(on(2, DROP + 400, 4), { dropSlots: new Map([['Player1', { slot: 1, spell: 'OTHER_WEAPON_W' }]]) }))
+    expect(r.status).toBe('notUsed')
   })
 })

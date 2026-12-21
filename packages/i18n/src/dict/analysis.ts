@@ -422,6 +422,15 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   // --- enemy engages (evaluate.ts)
   [/^estava a (\d+) m do engage \(alcance ~(\d+) m\): não tinha como ajudar$/, "was $1 m from the engage (reach ~$2 m): couldn't help"],
   [
+    /^estava a (\d+) m do engage \(alcance desconhecido, ~(\d+) m\): não tinha como ajudar$/,
+    "was $1 m from the engage (reach unknown, ~$2 m): couldn't help",
+  ],
+  [/^entrou com (.+) em (\d+), (.+)$/, (m, tr) => `went in with ${tr(m[1] as string)} on ${m[2]}, ${tr(m[3] as string)}`],
+  [/^([\d.]+m?s) depois do fim do CC de (.+)$/, '$1 after the CC of $2 ended'],
+  [/^([\d.]+m?s) depois do CC de (.+)$/, '$1 after the CC of $2'],
+  [/^([\d.]+m?s) depois do primeiro$/, '$1 after the first'],
+  [/^seguiu com (.+) em (\d+)$/, (m, tr) => `followed up with ${tr(m[1] as string)} on ${m[2]}`],
+  [
     /^chegou e usou (.+) aos \+([\d.]+)s$/,
     (m, tr) => `arrived and used ${m[1] === 'a skill' ? 'the skill' : tr(m[1] as string)} at +${m[2]}s`,
   ],

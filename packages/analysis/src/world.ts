@@ -152,8 +152,11 @@ export interface World {
   appearances?: Map<string, number[]>
   /** The work of a battle mount (Tower Chariot, Juggernaut…) each player cast, by name, in time order (battleMountRides). */
   battleMountCasts?: Map<string, BattleMountCast[]>
-  /** The drop key each caller declared for themselves (their session's CallerSetup.dropSlot), by name: their drop skill. */
-  dropSlots?: Map<string, number>
+  /**
+   * The drop key each caller declared for themselves (their session's CallerSetup.dropSlot), by name, with the skill it
+   * held when the fight started (declaredDrops): their drop skill while that slot holds it, never another weapon's.
+   */
+  dropSlots?: Map<string, { slot: number; spell: string }>
 }
 
 /** A battle mount's spell cast in the fight, with the mount it is the work of (the one worn, else the game data's first). */
