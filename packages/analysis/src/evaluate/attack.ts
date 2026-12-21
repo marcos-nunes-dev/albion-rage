@@ -457,17 +457,37 @@ export function evaluateAttack(
         })
         continue
       }
-      // the CC job done with another skill: a Q or W that held enemies in the drop (a Heavy Mace's root)
-      const otherCc = role.id === compIn.attack.anchorRole ? ccInDrop(p, burst, world, gd) : null
+      // the CC job done with another skill: a Q or W that held enemies in the drop (a Heavy Mace's root or pull), timed
+      // like the E (its landing is graded with the drop's CCs: gradeTiming)
+      const isCc = role.id === compIn.attack.anchorRole
+      const bySlot = isCc ? ccBySlot(p, burst, world, gd) : new Map<number, SlotCc>()
+      const need = isCc ? otherCcMin(world, dropTargets) : OTHER_CC_MIN
+      const otherCc = isCc ? ccInDrop(bySlot, need, world.dropSlots?.get(p.name)) : null
       if (otherCc) {
         const what = `CC com ${gd.spellLabel(otherCc.spell)} no drop`
         results.push({
-          ...emptyResult(p, role, 'ok', otherCc.slot === SLOTS.E ? what : `${what} (não a E)`, null),
+          ...emptyResult(p, role, 'ok', otherCc.slot === SLOTS.E || otherCc.declared ? what : `${what} (não a E)`, null),
           castT: otherCc.t,
+          effectT: otherCc.t,
           spell: otherCc.spell,
+          targets: otherCc.enemies,
         })
         continue
       }
+      // opened it with the helmet's or the armor's CC: the drop skill is still the E's job, said with the verdict; the E
+      // on cooldown, that CC was their part (albion-expert, 2026-12-20)
+      const helmet = isCc ? helmetCc(bySlot, need) : null
+      if (helmet && absent.status === 'cooldown') {
+        results.push({
+          ...emptyResult(p, role, 'ok', `CC com ${helmetText(helmet, gd)} · ${absent.issue}`, absent.cooldown),
+          // not the drop skill: said, never timed against the drop's CCs
+          castT: helmet.t,
+          spell: helmet.spell,
+          targets: helmet.enemies,
+        })
+        continue
+      }
+      const opening = helmet ? `abriu com ${helmetText(helmet, gd)} · ` : ''
       // a support weapon (weapon-roles) is not asked for its E in the drop: judged when it used it (its
       // timing, its aim), never "did not use". Cleansing or shielding allies in it shows as their work.
       const support = weaponRole(p.equipment[0]?.base) === 'Suporte'
@@ -547,7 +567,7 @@ export function evaluateAttack(
       }
       const tried = `${wMiss ? ` · ${wMiss}` : ''}${held ? ` · ${held.issue}` : ''}`
       results.push({
-        ...emptyResult(p, role, final, status === 'notUsed' ? `${issue}${tried} · ${where}` : issue, cooldown),
+        ...emptyResult(p, role, final, status === 'notUsed' ? `${opening}${issue}${tried} · ${where}` : `${opening}${issue}`, cooldown),
         ...placed,
         ...(near ? { near } : {}),
       })
@@ -836,39 +856,109 @@ function formWIsDrop(p: Player, gd: GameData): boolean {
   return e > 0 && w > 0 && gd.formSeconds(gd.spell(e).name) != null && gd.spell(w).name.startsWith(SHAPESHIFTER_HUMAN_SKILL)
 }
 
+/** Enemies a CC of another skill must catch to be the CC player's drop: a pick of 1 or 2 is not it (albion-expert, 2026-12-20). */
+const OTHER_CC_MIN = 3
+/** Below this many players on a side, half the drop's targets is enough. */
+const SMALL_FIGHT = 10
+
+/** A CC skill of the player's loadout that landed on enemies in the drop: its slot, when, on how many, in an area or not. */
+interface SlotCc {
+  spell: string
+  slot: number
+  t: number
+  enemies: number
+  /** Its area (its own, a child's, or a line/cone it draws: gd.spellShape), or a transform's: the drop's kind of CC. */
+  area: boolean
+  /** A transform's form skill (the Golem's stun) or a shapeshifter's human W: the transform's slot's own use. */
+  form: boolean
+}
+
 /**
- * A CC in an area the player landed on an enemy in the drop with a skill of their weapon (a Heavy Mace's W
- * root, a Q's silence), named by that skill. Not the helmet's or the cape's: the CC job is the weapon's. A
- * transform's form skills with CC are the weapon's too (2026-12-10: a Golem's W pull on 3 enemies of the drop read
- * "não usou a Transformação").
+ * The CC skills the player landed on enemies in the drop, one per loadout slot (the first landing, its enemies). A
+ * transform's form skills with CC are its slot's (2026-12-10: a Golem's W pull on 3 enemies of the drop read "não usou
+ * a Transformação"). The area is read from the hit's own spell or the loadout's (gd.spellShape: its own, else a child's,
+ * else a parent's): the game data often has a cast's area only on its _EFFECT (2026-12-20 audit: a Mace's W pull on 5,
+ * PBAOE_PULL_EFFECT's 7 m, read no area and "não usou o Salto, estava a 2 m").
  */
-function ccInDrop(p: Player, burst: Burst, world: World, gd: GameData): { spell: string; t: number; slot: number } | null {
+function ccBySlot(p: Player, burst: Burst, world: World, gd: GameData): Map<number, SlotCc> {
   const from = burst.start - EARLY_CAST_MS
   const to = burst.end
-  const enemy = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly
   // the slot of a transform (its E): its form's skills are that slot's use (2026-12-10: a Golem's pull read "(não a E)")
   const transform = WEAPON_SLOTS.find((s) => (p.loadout[s] ?? 0) > 0 && gd.formSeconds(gd.spell(p.loadout[s] as number).name) != null)
-  const weaponCc = (name: string) => {
+  const slotOf = (name: string): Omit<SlotCc, 't' | 'enemies'> | null => {
     if (!gd.spellEffects(name).cc.length) return null
     const root = loadoutRoot(gd, p, name)
-    const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
-    if (transform != null && root.startsWith(SHAPESHIFTER_HUMAN_SKILL)) return { spell: root, slot: transform }
+    const area = gd.spellShape(name) != null || gd.spellShape(root) != null
+    if (transform != null && root.startsWith(SHAPESHIFTER_HUMAN_SKILL)) return { spell: root, slot: transform, area, form: true }
     // the form's own skills (the Golem's Boulder Crash stun): named by themselves, used from the transform's slot
     const form = formOwner(name)
-    if (transform != null && form != null && form === gd.spell(p.loadout[transform] as number).name) return { spell: root, slot: transform }
-    return WEAPON_SLOTS.includes(slot) && gd.spellArea(root) != null ? { spell: root, slot } : null
+    if (transform != null && form != null && form === gd.spell(p.loadout[transform] as number).name)
+      return { spell: root, slot: transform, area, form: true }
+    const slot = p.loadout.findIndex((i) => i > 0 && gd.spell(i).name === root)
+    return slot >= 0 ? { spell: root, slot, area, form: false } : null
   }
+  const got = new Map<number, Omit<SlotCc, 'enemies'> & { names: Set<string> }>()
+  const add = (name: string, target: string, t: number) => {
+    const s = slotOf(name)
+    if (!s) return
+    const g = got.get(s.slot) ?? { ...s, t, names: new Set<string>() }
+    g.names.add(target)
+    g.area ||= s.area
+    got.set(s.slot, g)
+  }
+  const enemy = (e: Cast['targetEntity']) => (e?.kind === 'player' && !e.player.friendly ? e.player.name : null)
   for (const c of between(world.casts, from, to)) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.name !== p.name) continue
-    const cc = enemy(c.targetEntity) ? weaponCc(c.spellInfo.name) : null
-    if (cc) return { ...cc, t: c.t }
+    const target = enemy(c.targetEntity)
+    if (target) add(c.spellInfo.name, target, c.t)
   }
   for (const h of between(world.hits, from, to)) {
-    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || !enemy(h.targetEntity)) continue
-    const cc = weaponCc(h.spellInfo.name)
-    if (cc) return { ...cc, t: h.t }
+    const target = enemy(h.targetEntity)
+    if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.name !== p.name || !target) continue
+    add(h.spellInfo.name, target, h.t)
   }
-  return null
+  return new Map([...got].map(([slot, g]) => [slot, { spell: g.spell, slot, t: g.t, enemies: g.names.size, area: g.area, form: g.form }]))
+}
+
+/** How many enemies another skill's CC must catch: 3, or half the drop's targets when a side is under 10 players. */
+function otherCcMin(world: World, dropTargets: ReadonlySet<string>): number {
+  let ours = 0
+  let theirs = 0
+  for (const x of world.players.values()) x.friendly ? ours++ : theirs++
+  return Math.min(ours, theirs) < SMALL_FIGHT ? Math.min(OTHER_CC_MIN, Math.max(1, Math.ceil(dropTargets.size / 2))) : OTHER_CC_MIN
+}
+
+/**
+ * The CC job done with a weapon skill that is not the drop's (a Heavy Mace's W pull or root, a Q's silence): in an
+ * area, on enough of the drop's enemies (otherCcMin), named by that skill. The key the player declared as their drop
+ * (their own session's dropSlot, a CC skill there) is their drop skill: one cast is the call and the use, any enemy.
+ * A transform's form skills keep counting on any enemy (the form's CC is the drop's). Not the helmet's or the
+ * armor's: the CC job is the weapon's (helmetCc says it).
+ */
+function ccInDrop(
+  bySlot: ReadonlyMap<number, SlotCc>,
+  need: number,
+  declared: number | undefined,
+): (SlotCc & { declared: boolean }) | null {
+  const fits = [...bySlot.values()]
+    .filter((c) => WEAPON_SLOTS.includes(c.slot))
+    .map((c) => ({ ...c, declared: declared === c.slot }))
+    .filter((c) => c.declared || c.form || (c.area && c.enemies >= need))
+  return fits.reduce<(typeof fits)[number] | null>((a, b) => (!a || b.t < a.t ? b : a), null)
+}
+
+/** The helmet's or the armor's CC on enough of the drop's enemies (an Electric Shock on 5): the opening, said. */
+function helmetCc(bySlot: ReadonlyMap<number, SlotCc>, need: number): SlotCc | null {
+  const fits = [SLOTS.head, SLOTS.armor].flatMap((s) => {
+    const c = bySlot.get(s)
+    return c && c.enemies >= need ? [c] : []
+  })
+  return fits.reduce<SlotCc | null>((a, b) => (!a || b.t < a.t ? b : a), null)
+}
+
+/** "o capacete (Choque Elétrico em 5)": the item piece and what it did. */
+function helmetText(c: SlotCc, gd: GameData): string {
+  return `${c.slot === SLOTS.head ? 'o capacete' : 'a armadura'} (${gd.spellLabel(c.spell)} em ${c.enemies})`
 }
 
 /**
@@ -1452,8 +1542,10 @@ function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: 
     if (c.targetEntity?.kind !== 'player' || c.targetEntity.player.friendly || !inFamily(c.spellInfo.name, r.spell)) continue
     if (add(c.spellInfo.name, c.t)) targets.add(c.targetEntity.player.name)
   }
-  // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data
-  if (!targets.size) add(r.spell, r.effectT)
+  // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data, else what it
+  // sets off's (a Mace's leap has its stun on MACELEAP_EFFECT only: read on the cast, it held nobody; 2026-12-20 review)
+  const landed = r.effectT
+  if (!targets.size && !add(r.spell, landed)) gd.spellChildren(r.spell).some((child) => add(child, landed))
   const silence = Number.isFinite(silenced) ? { silence: { until: silenced, label: gd.spellLabel(r.spell) } } : {}
   if (!ms && !displace && !Number.isFinite(silenced)) return null
   return { ms, until, displace, targets, ...silence }

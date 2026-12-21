@@ -11,7 +11,7 @@ import { protectsTeam } from '../defense-scope'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst } from '../phases'
 import { deadAt } from '../presence'
-import { dropReach } from '../reach'
+import { dropReach, skillReach } from '../reach'
 import { between, consumableUse, inFamily, loadoutRoot, maxOf } from '../util'
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
@@ -399,9 +399,9 @@ const DEFENSE_STEP_METERS = 5
 function defenseReach(role: DefenseRole, spells: string[], gd: GameData): number {
   if (role.reachMeters != null) return role.reachMeters
   // only a skill whose area the data knows: without it, how far it covers is unknown
-  const known = spells.filter((s) => gd.spellArea(s) != null)
+  const known = spells.map((s) => skillReach(gd, s)).filter((r) => r.known)
   if (!known.length) return DEFENSE_REACH_METERS
-  return Math.round(maxOf(known.map((s) => (gd.spellReach(s)?.range ?? 0) + (gd.spellArea(s) ?? 0))) + DEFENSE_STEP_METERS)
+  return Math.round(maxOf(known.map((r) => r.range + r.area)) + DEFENSE_STEP_METERS)
 }
 
 /**

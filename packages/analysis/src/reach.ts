@@ -27,6 +27,19 @@ export interface Reach {
   seconds: number
 }
 
+/**
+ * How far from its caster a skill lands its effect (m): its cast range and its area, read from the game data's
+ * footprint (its own, a child's, a parent's: the area of a cast's _EFFECT was read as none, 2026-12-20 audit). One
+ * reading for the drop's reach, the defense's and the help's.
+ */
+export function skillReach(gd: GameData, spell: string): { range: number; area: number; known: boolean } {
+  const range = gd.spellReach(spell)?.range ?? 0
+  // its area's radius (its own, a child's, a parent's: gd.spellArea). A drawn line or cone is no radius: a wall 12 m wide
+  // and 1.5 m deep, a pull 12 m long; read as one it moved the reach both ways (2026-12-20 review), so it stays out
+  const radius = gd.spellArea(spell)
+  return { range, area: radius ?? 0, known: radius != null }
+}
+
 const SHOES: Pick<Role, 'drop'> = { drop: { slots: ['shoes'], spells: [], any: false } }
 
 export function dropReach(
@@ -41,8 +54,7 @@ export function dropReach(
   // the player's own skill (a comp's generic name like SHAPESHIFT has no range)
   const own = dropSpells(p, role, gd)
   const spell = own.names[0] ?? own.prefixes[0] ?? null
-  const skill = spell ? (gd.spellReach(spell)?.range ?? 0) : 0
-  const area = spell ? (gd.spellArea(spell) ?? 0) : 0
+  const { range: skill, area } = spell ? skillReach(gd, spell) : { range: 0, area: 0 }
   const walk = BASE_SPEED_MPS * seconds
 
   const bootsSpell = dropSpells(p, SHOES, gd).prefixes[0] ?? null

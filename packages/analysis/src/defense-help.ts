@@ -6,6 +6,7 @@ import type { GameData } from '@ang/game-data'
 import { readyBounds } from './cooldown'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
+import { skillReach } from './reach'
 import { between, consumableFamily, effectiveHeal, inFamily, loadoutRoot, lowerBound } from './util'
 import type { Cast, Hit, Player, World } from './world'
 
@@ -194,7 +195,8 @@ export function defenseHelp(
     const a = trackPositionAt(track.get(helper.name), t, POSITION_MS, POSITION_MS)
     const b = trackPositionAt(track.get(target), t, POSITION_MS, POSITION_MS)
     // a skill reaches its cast range, or its own area for one cast around the helper
-    const reach = Math.max(gd.spellReach(spell)?.range ?? 0, gd.spellArea(spell) ?? 0) + REACH_SLACK
+    const { range, area } = skillReach(gd, spell)
+    const reach = range + area + REACH_SLACK
     return { t, distance: a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : null, reach }
   }
   // when each help came: one event per helper and skill on each ally (its first time, its healing)

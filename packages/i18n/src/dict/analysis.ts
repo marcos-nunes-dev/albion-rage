@@ -351,6 +351,14 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^direção (\d+)° fora do ponto do drop$/, 'aimed $1° off the drop point'],
   [/^mirou a ([\d.]+) m do ponto do drop$/, 'aimed $1 m from the drop point'],
   [/^estava morto \(morreu (\d+)s antes\)$/, 'was dead (died $1s before)'],
+  [
+    /^abriu com (o capacete|a armadura) \((.+) em (\d+)\)$/,
+    (m, tr) => `opened with the ${m[1] === 'o capacete' ? 'helmet' : 'armor'} (${tr(m[2] as string)} on ${m[3]})`,
+  ],
+  [
+    /^CC com (o capacete|a armadura) \((.+) em (\d+)\)$/,
+    (m, tr) => `CC with the ${m[1] === 'o capacete' ? 'helmet' : 'armor'} (${tr(m[2] as string)} on ${m[3]})`,
+  ],
   [/^CC com (.+) no drop \(não a E\)$/, (m, tr) => `CC with ${tr(m[1] as string)} in the drop (not the E)`],
   [/^CC com (.+) no drop$/, (m, tr) => `CC with ${tr(m[1] as string)} in the drop`],
   [

@@ -8,7 +8,7 @@ import type { RecordingSegment } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { fightWindows, inFightOf, playerBreakdowns } from './breakdown'
 import { findCalls, matchCalls } from './calls'
-import type { Comp } from './comp'
+import { type Comp, SLOTS } from './comp'
 import { blameLateGroups, dropGroup, evaluateEngagement, judgeDrops, type PhaseEvaluation } from './evaluate'
 import { mergeSegments } from './merge'
 import { computeMetrics } from './metrics'
@@ -100,6 +100,9 @@ export function analyzeBattles(segments: RecordingSegment[], gd: GameData, comp:
   const evaluations: PhaseEvaluation[][][] = []
   const summaries = battles.flatMap((battle) => {
     const world = buildWorld(battle, gd, comp)
+    // the key a caller declared for their own drop is their drop skill (evaluate/attack.ts ccInDrop): one cast, call and use
+    // (only a setup they declared for themselves: another sender's word on a caller's key never sets it)
+    world.dropSlots = new Map(callers.flatMap((c) => (c.own && c.dropSlot ? [[c.name, SLOTS[c.dropSlot]] as const] : [])))
     const key = battleKey(battle.server, battle.cluster)
     const calls = findCalls(battle, callers, options.defenseCallers ?? [], options.enemyCallers ?? [], { world, gd })
     const engagements = findEngagements(world, gd, comp, calls)

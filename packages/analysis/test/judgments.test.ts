@@ -384,7 +384,8 @@ describe('nobody is blamed for a drop they could not be in', () => {
     const mace = player('Player6', true, 'cc', [-1, 11, 13], '2H_HAMMER')
     const w = world([tank, pierce, mace], { casts: [hitCast(mace, enemy, DROP + 600, 12)] })
     const a = judge(w, opening())
-    expect(statusOf(a, 'Player6')).toBe('ok')
+    // timed with the drop's CCs like the E (2026-12-20): on time, the drop's own CC
+    expect(statusOf(a, 'Player6')).toBe('anchor')
     expect(a.results.find((r) => r.player.name === 'Player6')?.issues[0]).toMatch(/^CC com .+ no drop \(não a E\)$/)
   })
 
@@ -1029,7 +1030,7 @@ describe('who was at the drop', () => {
     const a = judge(world([tank, golem], { casts: [hitCast(golem, enemy, DROP + 250, 28)] }), [
       action(tank, DROP, DROP + 300, 'GROUNDBREAKER2'),
     ])
-    expect(statusOf(a, 'Player27')).toBe('ok')
+    expect(statusOf(a, 'Player27')).toBe('anchor')
     // the transformation is the E: never '(não a E)' (2026-12-10)
     expect(a.results.find((r) => r.player.name === 'Player27')?.issues[0]).toBe('CC com SHAPE_W_AREA_PULL no drop')
   })
