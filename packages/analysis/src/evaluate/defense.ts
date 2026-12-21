@@ -5,6 +5,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
+import { ccSource, freeMs, unableOn } from '../control'
 import { cooldownAt } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -16,7 +17,7 @@ import { between, consumableUse, inFamily, loadoutRoot, maxOf } from '../util'
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
 import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
-import { distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
+import { distance, distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
 
 /** A defense started this long after its window and cut still answered the engage (a cast starts under the CC it answers). */
@@ -68,6 +69,8 @@ export function evaluateDefense(
   nextEnemyStart: number | null,
   /** Freeze casts our drops show (`name|t`, evaluate.ts): judged there, never here too. */
   inOurDrop: ReadonlySet<string> = new Set(),
+  /** Our drops (their seconds): a defensive cast in one opened after this engage is the drop's, never late here. */
+  ourDrops: readonly { start: number; end: number }[] = [],
 ): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
@@ -105,6 +108,80 @@ export function evaluateDefense(
         gd.spellEffects(c.spellInfo.name).cc.length > 0,
     )?.t ?? null
 
+  const track = positions(world)
+  const posOf = (name: string, t: number) => trackAt(track.get(name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+  const inReach = (name: string, t: number, me: Vec2 | null, reach: number) => {
+    const at = posOf(name, t)
+    return me != null && at != null && distance(at, me) <= reach
+  }
+  const enemyOn = (h: { causerEntity?: Cast['casterEntity']; casterEntity?: Cast['casterEntity']; targetEntity: Cast['targetEntity'] }) => {
+    const by = h.causerEntity ?? h.casterEntity
+    return h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly && by?.kind === 'player' && !by.player.friendly
+  }
+  /** One of ours went down (died or knocked down) in [from, to) within `reach` of `me`. */
+  const fellNear = (from: number, to: number, me: Vec2 | null, reach: number) =>
+    world.marks.some((m) => {
+      if (m.t < from || m.t >= to || (m.type !== 'death' && m.type !== 'knockdown')) return false
+      const v = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
+      return v?.friendly === true && inReach(v.name, m.t, me, reach)
+    })
+  /**
+   * Real harm this engage did before `t`, within the defender's reach (albion-expert, 2026-12-21): a group defensive, one
+   * of ours down or 3+ under DANGER_HP; a personal one, the defender hit under DANGER_HP; a cleanse, an earlier CC that
+   * held 2+ of ours for longer than the window and a second. Never proven without the defender's position.
+   */
+  const harmBefore = (t: number, role: DefenseRole, who: string, me: Vec2 | null, reach: number, personal: boolean): boolean => {
+    if (personal)
+      return between(world.hits, start, t).some(
+        (h) =>
+          h.change < 0 &&
+          enemyOn(h) &&
+          h.targetEntity?.kind === 'player' &&
+          h.targetEntity.player.name === who &&
+          h.newHealth != null &&
+          !!h.max &&
+          h.newHealth / h.max < DANGER_HP,
+      )
+    if (role.answersCc) {
+      const held = new Set<string>()
+      for (const c of between(world.casts, start, t - (role.windowMs[1] + 1000)))
+        if (c.kind === 'hit' && c.spellInfo && enemyOn(c) && gd.spellEffects(c.spellInfo.name).cc.length > 0) {
+          const name = (c.targetEntity as { player: Player }).player.name
+          if (inReach(name, c.t, me, reach)) held.add(name)
+        }
+      return held.size >= 2
+    }
+    if (fellNear(start, t, me, reach)) return true
+    const low = new Set<string>()
+    for (const h of between(world.hits, start, t))
+      if (h.change < 0 && enemyOn(h) && h.newHealth != null && h.max && h.newHealth / h.max < DANGER_HP) {
+        const name = (h.targetEntity as { player: Player }).player.name
+        if (inReach(name, h.t, me, reach)) low.add(name)
+      }
+    return low.size >= 3
+  }
+  // their later pushes of this dive (mergeFollowUps): a defensive on time for one of them answered it
+  const pushes = (burst.pushes ?? []).filter((t) => t > start)
+  /** Another of the group's defensives cast with it (the call): same job (minTogether − 1 others) or another group one. */
+  const synced = (who: string, role: DefenseRole, t: number) => {
+    let same = 0
+    let other = 0
+    for (const q of judged) {
+      if (q.name === who) continue
+      const qa = armedAt(q, start, comp, gd)
+      for (const r of qa.defenseRoles) {
+        const d = dropSpells(qa, r, gd)
+        if (!d.prefixes[0] || !protectsTeam(d.prefixes[0])) continue
+        const cast = (world.spellsByPlayer.get(q.name) ?? []).some(
+          (c) => c.spellInfo != null && isDropSpell(c.spellInfo, d) && Math.abs(c.t - t) <= role.togetherMs,
+        )
+        if (cast && r.id === role.id) same++
+        else if (cast) other++
+      }
+    }
+    return same >= Math.max(1, role.minTogether - 1) || other > 0
+  }
+
   for (const fighter of judged) {
     // as armed at the engage: after a weapon swap, the old weapon's defenses are not asked for
     const p = armedAt(fighter, start, comp, gd)
@@ -138,6 +215,89 @@ export function evaluateDefense(
       // (a freeze's ground lands half a second after the cast) reacted on time (2026-12-10: a Time Freeze cast 2,66 s
       // before the engage, its effect 2,14 s before, read "reagiu 2,66 s antes", early)
       const within = (t: number | null) => inTiming(t, anchor, role.windowMs)
+      const me = posOf(p.name, anchor)
+      const blameReach = defenseReach(role, drop.prefixes, gd).meters
+      /**
+       * A use after the window: on time for a later push of the dive (or, a cleanse, for a newer CC on one of ours in reach)
+       * it answered that one, late here only when this one had already done real harm; otherwise late only when everything
+       * says they had it, could and should have used it sooner (albion-expert, 2026-12-21: 75 of 118 "reagiu Ns depois" past
+       * 4 s answered something later). `cut`: the cut cast's text; `absent`: whyAbsent at the engage when known.
+       */
+      const judgeLate = (
+        t: number,
+        c: Cast | null,
+        spell: string | null,
+        cut: string | null,
+        known?: ReturnType<typeof whyAbsent>,
+      ): DefenseResult => {
+        const base = { player: fighter, role, castT: t, spell, cooldown: null }
+        const used = (x: number) => `usou ${fmtMs(x)} depois do engage`
+        const neutral = (issue: string): DefenseResult => ({
+          ...base,
+          status: 'usedLater',
+          offsetMs: t - anchor,
+          issues: [cut ? `${issue} · ${cut}` : issue],
+        })
+        const onTime = (at: number) =>
+          inTiming(t, at, role.windowMs) ||
+          (c != null && (inTiming(pressedAt(world, c), at, role.windowMs) || inTiming(effectOf(world, p.name, c), at, role.windowMs)))
+        if (role.answersCc) {
+          // the CC it cleansed: the last one on an ally in reach before it
+          const newer = between(world.casts, anchor + 1, t)
+            .filter(
+              (h) =>
+                h.kind === 'hit' &&
+                h.spellInfo != null &&
+                enemyOn(h) &&
+                gd.spellEffects(h.spellInfo.name).cc.length > 0 &&
+                inReach((h.targetEntity as { player: Player }).player.name, h.t, me, blameReach),
+            )
+            .at(-1)
+          if (newer && onTime(newer.t))
+            return { ...base, status: 'ok', offsetMs: t - newer.t, issues: [`limpou o CC de ${fmtMs(newer.t - anchor)} depois do engage`] }
+        } else {
+          const k = pushes.findIndex((at) => onTime(at))
+          if (k >= 0 && !harmBefore(pushes[k] as number, role, p.name, me, blameReach, personal))
+            return { ...base, status: 'ok', offsetMs: t - (pushes[k] as number), issues: [`na ${k + 2}ª investida deles`] }
+        }
+        const absent =
+          known ??
+          whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to }, anchor + Math.min(0, from))
+        if (absent.status !== 'notUsed')
+          return {
+            ...base,
+            status: absent.status,
+            offsetMs: t - anchor,
+            issues: [absent.issue, used(t - anchor)],
+            cooldown: absent.cooldown,
+          }
+        // an engage that put no one in danger: holding it was right; its later use says when, no blame
+        if (!danger) return neutral(used(t - anchor))
+        const away = distanceTo(where, me)
+        if (away == null)
+          return {
+            ...base,
+            status: 'unplaced',
+            offsetMs: t - anchor,
+            issues: [`${unknownDistance('engage', where)} · ${used(t - anchor)}`],
+          }
+        if (away > blameReach) return neutral(used(t - anchor))
+        const window: [number, number] = [anchor + from, anchor + to]
+        if (freeMs(unableOn(world, p, window[0], window[1], gd), window[0], window[1]) < (window[1] - window[0]) / 2)
+          return neutral(used(t - anchor))
+        if (!personal && synced(p.name, role, t))
+          return { ...base, status: 'ok', offsetMs: t - anchor, issues: [`usou na call, ${fmtMs(t - anchor)} depois do engage`] }
+        if (ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end)) return neutral(`${used(t - anchor)}, no nosso drop`)
+        if (!harmBefore(t, role, p.name, me, blameReach, personal)) return neutral(used(t - anchor))
+        if (t - anchor > LATE_CAP_MS && !fellNear(start, t, me, blameReach)) return neutral(used(t - anchor))
+        const offset = t - anchor
+        return {
+          ...base,
+          status: 'late',
+          offsetMs: offset,
+          issues: [cut ? `${reactionIssue(offset, role)} · ${cut}` : reactionIssue(offset, role)],
+        }
+      }
       // ...or its press (pressedAt): a cast time ending past the window was a reaction on time
       const inWindow =
         candidates.find((c) => within(c.t) || within(pressedAt(world, c))) ?? candidates.find((c) => within(effectOf(world, p.name, c)))
@@ -232,18 +392,8 @@ export function evaluateDefense(
             : lateUse
               ? { t: lateUse.t, spell: lateUse.spellInfo?.name ?? null, cut: null }
               : null
-        if (late && absent.status === 'notUsed' && danger) {
-          const offset = late.t - anchor
-          results.push({
-            player: fighter,
-            role,
-            status: 'late',
-            castT: late.t,
-            offsetMs: offset,
-            spell: late.spell,
-            issues: [late.cut ? `${reactionIssue(offset, role)} · ${late.cut}` : reactionIssue(offset, role)],
-            cooldown: null,
-          })
+        if (late && !cancelled) {
+          results.push(judgeLate(late.t, lateUse && late.t === lateUse.t ? lateUse : null, late.spell, late.cut, absent))
           continue
         }
         const { cooldown, issue } = absent
@@ -287,6 +437,10 @@ export function evaluateDefense(
       const early = offset < from - EDGE_SLACK_MS
       const stillOn = early && offset + role.activeMs >= STILL_ON_MS
       const status: DefenseStatus = early && !stillOn ? 'early' : offset > to + EDGE_SLACK_MS ? 'late' : 'ok'
+      if (status === 'late') {
+        results.push(judgeLate(cast.t, cast, cast.spellInfo?.name ?? null, null))
+        continue
+      }
       const issues = status === 'ok' ? [] : [reactionIssue(offset, role)]
       results.push({
         player: fighter,
@@ -352,6 +506,9 @@ export function evaluateDefense(
     attack,
   }
 }
+
+/** A use this long after the engage is late only when one of ours went down near the defender before it (albion-expert). */
+const LATE_CAP_MS = 10_000
 
 /** What a defensive job not used on an engage says first, when its player did not react with any other job either. */
 const NO_REACTION = 'não reagiu ao engage inimigo · '
@@ -465,7 +622,8 @@ function engageStoppers(
   const from = burst.start - 1000
   const to = burst.start + STOP_WINDOW_MS
   const engagers = new Set(attack.sequence.filter((e) => e.t <= to).map((e) => e.player.name))
-  const cc = (name: string) => gd.spellEffects(name).cc.length > 0
+  // a skill's CC, its own or what it sets off's (a Mace's leap: MACELEAP_EFFECT): ccSource, as the drop reads it
+  const cc = (name: string) => ccSource(gd, name) != null
   const did = new Map<string, { player: Player; spell: string; t: number; enemies: Set<string> }>()
   // a CC lands under a child spell (CHARGE_ROOT_EFFECT): name it by the caster's skill
   const rootOf = (p: Player, spell: string) => loadoutRoot(gd, p, spell)

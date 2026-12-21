@@ -43,6 +43,84 @@ export function ccOfHit(gd: GameData, spell: string, of?: ReadonlySet<string>): 
 }
 
 /**
+ * Where a skill's CC is in the game data: the skill's own, else the first it sets off that has one (a Mace's leap has its
+ * stun on MACELEAP_EFFECT only). One reading for "this skill holds/stops" (the drop's CC hold, who could stop an engage).
+ */
+export function ccSource(gd: GameData, spell: string): string | null {
+  if (gd.spellEffects(spell).cc.length) return spell
+  return gd.spellChildren(spell).find((child) => gd.spellEffects(child).cc.length > 0) ?? null
+}
+
+/**
+ * How long a CC of `ms` that hit `hit.targetEntity` at `hit.t` really held them, one rule for excusing ours and crediting
+ * our CC holder (albion-expert, 2026-12-21):
+ * - a CC put by standing in an area (removeonleave: a Sacred Ground's silence) ends with the area: its seconds since the
+ *   holder's cast (unseen: its full seconds); leaving it earlier is not seen, so this is the most it can be;
+ * - a cleanse on them ends it;
+ * - a CC that stops casting (NO_CAST_CC, a channel dragging them) ends at the player's own skill (consumables and
+ *   mounting excepted), a press landing with the hit (OWN_CAST_SLACK_MS) proving nothing; a rooted player casts.
+ * `own` / `cleanses`: the target's casts and the cleanses on them when the caller has them (else read from the world).
+ * Excusing one of ours reads it (controlOf); crediting our CC on them (metrics ccHolds) too. The drop's chain of CC
+ * (attack.ts ccHoldOf) keeps the game's seconds: it excuses the next CC of ours, so it takes the generous reading.
+ */
+export function ccEnd(
+  world: World | null,
+  gd: GameData,
+  hit: Cast,
+  ms: number,
+  kind: string,
+  own?: readonly Cast[],
+  cleanses?: readonly Cast[],
+): number {
+  let end = hit.t + ms
+  const name = hit.targetEntity?.kind === 'player' ? hit.targetEntity.player.name : null
+  const spell = hit.spellInfo?.name
+  if (spell) {
+    const zones = gd.spellEffects(spell).zones
+    if (zones.length) {
+      const longest = Math.max(...zones.map(([, s]) => s)) * 1000
+      const cast = world
+        ? between(world.casts, hit.t - longest, hit.t)
+            .filter(
+              (c) =>
+                c.kind === 'spell' &&
+                c.casterEntity?.kind === 'player' &&
+                hit.casterEntity?.kind === 'player' &&
+                c.casterEntity.player.name === hit.casterEntity.player.name &&
+                zones.some(([holder]) => c.spellInfo?.name === holder),
+            )
+            .at(-1)
+        : undefined
+      const seconds = cast ? (zones.find(([holder]) => holder === cast.spellInfo?.name)?.[1] ?? 0) * 1000 : longest
+      end = Math.min(end, (cast?.t ?? hit.t) + seconds)
+    }
+  }
+  if (!name) return end
+  const clean =
+    cleanses ??
+    (world
+      ? between(world.casts, hit.t + 1, end).filter(
+          (c) =>
+            c.kind === 'hit' &&
+            c.targetEntity?.kind === 'player' &&
+            c.targetEntity.player.name === name &&
+            c.spellInfo != null &&
+            cleansedSomething(c.spellInfo.name),
+        )
+      : [])
+  const next = clean[firstAt(clean, hit.t + 1)]
+  if (next && next.t < end) end = next.t
+  if (!NO_CAST_CC.has(kind) && !(spell && CHANNEL_HOLD[spell])) return end
+  const acts = (own ?? world?.spellsByPlayer?.get(name) ?? []).filter(acting)
+  const acted = acts[firstAt(acts, hit.t + OWN_CAST_SLACK_MS)]
+  if (acted && acted.t < end) end = acted.t
+  return end
+}
+
+/** A cast that proves its caster free of a stun or silence: a skill of theirs (consumables and mounting excepted). */
+const acting = (c: Cast) => c.kind === 'spell' && c.seq !== 0 && c.spellInfo != null && !CASTABLE_UNDER_CC.test(c.spellInfo.name)
+
+/**
  * A channel that keeps dragging its targets, whose CC the game data lists as 0 s (its pull is pulse by pulse): held
  * for the channel. The Juggernaut's Earth Tornado pulls every 0.3 s for 2.4 s (albion-expert, 2026-12-19: our players
  * caught in it read "não usou · dava para chegar", and a clap landing in it was no chain).
@@ -71,7 +149,7 @@ export interface Control {
 /** The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them. */
 export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
-  return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd, world.spellsByPlayer?.get(p.name)).filter(
+  return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd, world.spellsByPlayer?.get(p.name), world).filter(
     (c) => c.end >= from,
   )
 }
@@ -80,11 +158,9 @@ export function controlOn(world: World, p: Player, from: number, to: number, gd:
  * The same from the casts that hit `p` (in time order): the player's page reads its "Sob CC", idle skills and "Morreu
  * sob CC" from it (breakdown.ts), the verdicts from controlOn.
  */
-export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: readonly Cast[] = []): Control[] {
+export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: readonly Cast[] = [], world: World | null = null): Control[] {
   const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name))
-  // the player's own skills, the ones a CC would have stopped (a potion or food is drunk under it): the first one after a
-  // CC landed ends it (2026-12-20 audit: a player read frozen for 2,5 s cast a skill 0,8 s into it)
-  const acts = own.filter((c) => c.kind === 'spell' && c.seq !== 0 && c.spellInfo != null && !CASTABLE_UNDER_CC.test(c.spellInfo.name))
+  // the player's own skills end it (2026-12-20 audit: a player read frozen for 2,5 s cast a skill 0,8 s into it): ccEnd
   const out: Control[] = []
   for (const c of onP) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
@@ -92,13 +168,7 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: re
     const cc = ccOfHit(gd, c.spellInfo.name, CHANNEL_HOLD[c.spellInfo.name] ? HOLDS_POSITION_CC : NO_CAST_CC)
     if (!cc) continue
     const { kind } = cc
-    // the first cleanse on them after it, by binary search
-    const next = cleanses[firstAt(cleanses, c.t + 1)]
-    const cleansed = next && next.t < c.t + cc.ms ? next.t : undefined
-    // their own cast after it (a press and the hit landing together: OWN_CAST_SLACK_MS later at least)
-    const acted = acts[firstAt(acts, c.t + OWN_CAST_SLACK_MS)]
-    const freed = acted && acted.t < c.t + cc.ms ? acted.t : undefined
-    const end = Math.min(cleansed ?? Number.POSITIVE_INFINITY, freed ?? Number.POSITIVE_INFINITY, c.t + cc.ms)
+    const end = ccEnd(world, gd, c, cc.ms, kind, own, cleanses)
     out.push({ t: c.t, end, spell: c.spellInfo.name, kind, by: c.casterEntity.player.name })
   }
   return out

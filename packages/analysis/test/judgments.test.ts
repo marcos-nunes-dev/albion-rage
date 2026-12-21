@@ -1651,11 +1651,13 @@ describe('a defense started and cut', () => {
     expect(r?.issues[0]).toMatch(/^começou .+ e o cast foi cortado por /)
   })
 
-  // started 11,8 s in and cut: a late reaction, never "não usou"
-  it('started late in the engage and cut: late', () => {
+  // started 11,8 s in and cut: never "não usou"; with no harm seen near them before it (no one of ours down, no one under
+  // 70%), its later use says when, no blame (albion-expert, 2026-12-21: most "reagiu Ns depois" past 4 s answered
+  // something later)
+  it('started late in the engage and cut: used later, never "did not use"', () => {
     const r = judged(DROP + 11_800)
-    expect(r?.status).toBe('late')
-    expect(r?.issues[0]).toMatch(/ · começou .+ e o cast foi cortado/)
+    expect(r?.status).toBe('usedLater')
+    expect(r?.issues[0]).toMatch(/^usou 11\.80s depois do engage · começou .+ e o cast foi cortado/)
   })
 })
 

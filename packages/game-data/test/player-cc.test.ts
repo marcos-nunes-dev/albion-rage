@@ -20,6 +20,7 @@ const SPELLS = `<spells>
     <silence target="enemy" time="3"><IfTargetType type="mob"/></silence>
   </activespell>
   <activespell uniquename="STUN_ONLY" target="enemy"><stun target="enemy" time="2"/></activespell>
+  <activespell uniquename="SACRED_GROUND" target="ground"><spelleffectarea effect="SACRED_GROUND_EFFECT" removeonleave="true" time="3"/></activespell>
 </spells>`
 
 describe('CC on players', () => {
@@ -28,7 +29,18 @@ describe('CC on players', () => {
       ['silence', 1.68],
       ['silence', 3.36],
     ])
-    expect(buildPlayerCc(SPELLS)).toEqual({ ARCANEORB2_EFFECT: [['silence', 1.68]], SACRED_GROUND_EFFECT: [['silence', 5]] })
+    expect(buildPlayerCc(SPELLS)).toEqual({
+      ARCANEORB2_EFFECT: [['silence', 1.68]],
+      SACRED_GROUND: [['silence', 5]],
+      SACRED_GROUND_EFFECT: [['silence', 5]],
+    })
+  })
+
+  // 2026-12-21: a Sacred Ground's silence lasts only while standing in it, and the area 3 s (players read silenced 5 s
+  // cast right through it): the CC's zone is kept, as a cooldown buff's
+  it('keeps the area that holds a CC effect (removeonleave), with its seconds', () => {
+    expect(buildSpellEffects(SPELLS).SACRED_GROUND_EFFECT?.z).toEqual([['SACRED_GROUND', 3]])
+    expect(buildSpellEffects(SPELLS).STUN_ONLY?.z).toBeUndefined()
   })
 
   it("replaces spellEffects' CC, never the version's data", () => {

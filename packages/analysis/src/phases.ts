@@ -77,7 +77,12 @@ export interface Burst {
    * Theirs: a dive of its own that came right after another one (apartDives), which a merge of stragglers once joined:
    * that one's start. A defender who answered this one is judged on it, never late on the first (evaluate.ts heldForBigger).
    */
-  afterDive?: number
+  afterDive?: Burst
+  /**
+   * Theirs: when each later push of the same dive opened (its stragglers, mergeFollowUps). A defensive on time for one
+   * of them answered it, not late on the first (evaluate/defense.ts).
+   */
+  pushes?: number[]
 }
 
 export interface Phase {
@@ -560,9 +565,10 @@ function mergeFollowUps(found: Burst[], gapMs: number, spanMs: number): Burst[] 
     if (last && b.start - last.end <= gapMs && b.start - last.start <= spanMs) {
       // their second dive somewhere else (or on others of ours) is an engage of its own, never a straggler of the first
       if (b.side === 'theirs' && last.side === 'theirs' && apartDives(last, b)) {
-        merged.push({ ...b, afterDive: last.start })
+        merged.push({ ...b, afterDive: last })
         continue
       }
+      if (b.side === 'theirs') last.pushes = [...(last.pushes ?? []), b.start]
       last.end = Math.max(last.end, b.end)
       last.actions = [...new Set([...last.actions, ...b.actions])].sort((x, y) => x.castT - y.castT)
     } else merged.push({ ...b })

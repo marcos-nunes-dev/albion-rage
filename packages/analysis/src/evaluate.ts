@@ -114,6 +114,7 @@ export function evaluateEngagement(
           comp,
           enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null,
           inOurDrop,
+          bursts,
         )
       : null,
   }))
@@ -158,7 +159,7 @@ export function heldForBigger(
     // time was no late answer to this one (2026-12-20: once one engage, "reagiu 7 s depois"); held for it when this one
     // was small next to it, else not used here, saying where it went
     const nextDive = defenses[i + 1]
-    const split = nextDive && burst && nextDive.burst?.afterDive === burst.start ? nextDive : null
+    const split = nextDive && burst && nextDive.burst?.afterDive === burst ? nextDive : null
     for (const r of d.results) {
       if (split && r.status === 'notUsed') {
         const used = split.d.results.find(

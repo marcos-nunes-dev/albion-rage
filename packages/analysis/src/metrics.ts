@@ -3,7 +3,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { mountSpans } from './battle-mounts'
-import { ccOfHit } from './control'
+import { ccEnd, ccOfHit } from './control'
 import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot, maxOf } from './util'
 import type { Cast, Entity, Player, World } from './world'
@@ -21,14 +21,15 @@ const CC_SAME_USE_MS = 1000
  * the skill on that target (hits within CC_SAME_USE_MS); a later hit only adds what it holds longer. Feed the
  * hits in time order; one counter per pass.
  */
-export function ccHolds(gd: GameData): (c: Cast, caster: Player) => { type: string; seconds: number } | null {
+export function ccHolds(gd: GameData, world: World | null = null): (c: Cast, caster: Player) => { type: string; seconds: number } | null {
   const holds = new Map<string, { t: number; seconds: number }>()
   return (c, caster) => {
     const name = c.spellInfo?.name
     const cc = name ? ccOfHit(gd, name) : null
     if (!name || !cc) return null
     const type = cc.kind
-    const seconds = cc.ms / 1000
+    // credited for what it really held on a player (control.ts ccEnd: an area's end, a cleanse, their own next skill)
+    const seconds = (world && c.targetEntity?.kind === 'player' ? ccEnd(world, gd, c, cc.ms, cc.kind) - c.t : cc.ms) / 1000
     const key = `${caster.name}|${c.targetObject}|${loadoutRoot(gd, caster, name)}`
     const before = holds.get(key)
     if (before && c.t - before.t <= CC_SAME_USE_MS) {
@@ -164,7 +165,7 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     }
   }
 
-  const ccHold = ccHolds(gd)
+  const ccHold = ccHolds(gd, world)
   for (const c of world.casts) {
     at = slot(c.t)
     const caster = asPlayer(c.casterEntity)

@@ -331,7 +331,8 @@ function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects>
     if (spell.reset.length) entry.reset = spell.reset
     if (spell.haste.length) entry.haste = spell.haste
     const zone = zones.get(name)
-    if (zone && spell.haste.length) entry.z = zone
+    // (a cooldown buff or a CC held while standing in it: both end with the area: cooldown.ts, control.ts ccEnd)
+    if (zone && (spell.haste.length || resolved.cc.length)) entry.z = zone
     if (helpsAllies(name, parsed, 0, new Set())) entry.a = true
     out[name] = entry
   }

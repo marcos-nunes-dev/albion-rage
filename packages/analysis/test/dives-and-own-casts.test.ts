@@ -77,23 +77,23 @@ describe('their dives', () => {
     issues: ['não reagiu'],
     cooldown: { recastMs: 20_000 },
   })
-  const dive = (start: number, damageTaken: number, r: ReturnType<typeof row>, afterDive?: number) =>
+  const dive = (start: number, damageTaken: number, r: ReturnType<typeof row>, afterDive?: PhaseEvaluation) =>
     ({
-      phase: { theirs: { start, end: start + 2000, afterDive } },
+      phase: { theirs: { start, end: start + 2000, afterDive: afterDive?.phase.theirs } },
       attack: null,
       defense: { enemyStart: start, damageTaken, results: [r], survival: [] },
     }) as unknown as PhaseEvaluation
 
   it('answered on time on the next dive: held for it when the first was small, never late on the first', () => {
     const first = dive(0, 2_000, row('notUsed', null))
-    heldForBigger([first, dive(5_600, 30_000, row('ok', 6_000), 0)])
+    heldForBigger([first, dive(5_600, 30_000, row('ok', 6_000), first)])
     expect(first.defense?.results[0]?.status).toBe('calm')
     expect(first.defense?.results[0]?.issues[0]).toBe('segurou para a investida seguinte deles: usou 6.00s depois')
   })
 
   it('used in the seconds both dives once shared, the next one not judging it: still the late answer it was', () => {
     const first = dive(0, 30_000, row('notUsed', null))
-    heldForBigger([first, dive(5_600, 30_000, row('ok', null), 0)], () => ({ t: 9_000, inOurDrop: false, spell: 'X' }))
+    heldForBigger([first, dive(5_600, 30_000, row('ok', null), first)], () => ({ t: 9_000, inOurDrop: false, spell: 'X' }))
     expect(first.defense?.results[0]?.status).toBe('late')
   })
 })

@@ -5,7 +5,7 @@ import { median, type Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething, isCleanse, isPurge } from '../cleanse'
 import { type AttackRole, type Comp, SLOTS } from '../comp'
-import { ccOfHit, HOLDS_POSITION_CC } from '../control'
+import { ccOfHit, ccSource, HOLDS_POSITION_CC } from '../control'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
@@ -1604,6 +1604,7 @@ function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: 
   let silenced = Number.NEGATIVE_INFINITY
   const targets = new Set<string>()
   // each hit holds from when it landed (a later one holds later), for its longest CC of each question (ccOfHit)
+  // the game's seconds: this hold excuses the next CC of ours (chained), the generous reading (control.ts ccEnd)
   const add = (spell: string, at: number): boolean => {
     const holds = ccOfHit(gd, spell, HOLDS_POSITION_CC)
     const silence = ccOfHit(gd, spell, SILENCE_CC)
@@ -1623,7 +1624,8 @@ function ccHoldOf(r: Pick<AttackResult, 'player' | 'spell' | 'effectT'>, world: 
   // no CastHit of it seen (a Perma's crystal shows only its burst): the skill's own CC from the game data, else what it
   // sets off's (a Mace's leap has its stun on MACELEAP_EFFECT only: read on the cast, it held nobody; 2026-12-20 review)
   const landed = r.effectT
-  if (!targets.size && !add(r.spell, landed)) gd.spellChildren(r.spell).some((child) => add(child, landed))
+  const source = targets.size ? null : ccSource(gd, r.spell)
+  if (source) add(source, landed)
   const silence = Number.isFinite(silenced) ? { silence: { until: silenced, label: gd.spellLabel(r.spell) } } : {}
   if (!ms && !displace && !Number.isFinite(silenced)) return null
   return { ms, until, displace, targets, ...silence }

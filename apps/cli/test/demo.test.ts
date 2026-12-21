@@ -121,7 +121,9 @@ describe('defense evaluation', () => {
     const d = phases.find((p) => p.kind === 'defense')?.defense as DefenseReport
     expect(d.enemies).toHaveLength(5)
     expect(d.players.find((p) => p.name === 'Golemzin')?.status).toBe('ok')
-    expect(d.players.find((p) => p.name === 'Justiceiro')?.status).toBe('late')
+    // 2 s late, but nothing in the synthetic fight places him (their skills aim at our line): no late without knowing he
+    // was in reach of the harm (albion-expert, 2026-12-21)
+    expect(d.players.find((p) => p.name === 'Justiceiro')?.status).toBe('unplaced')
     expect(d.groups.find((g) => g.role === 'demon')).toMatchObject({ together: 1, required: 2, ok: false })
     const survived = (name: string) => d.survival.find((s) => s.name === name)
     expect(survived('Punhos')?.actions).toEqual([expect.objectContaining({ kind: 'potion', offsetMs: 600 })])

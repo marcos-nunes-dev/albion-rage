@@ -973,7 +973,7 @@ export function fightStyles(
   // the whole fight, like the overview's CC, potions, purges and cleanses (only the fight windows here
   // made the Brawl tab say 2.097,8 s of CC where the overview said 2.106 s)
   const uses = ownUses(world)
-  const ccHold = ccHolds(gd)
+  const ccHold = ccHolds(gd, world)
   const silencedCells = new Map<string, number[]>()
   for (const c of world.casts) {
     if (!c.spellInfo) continue

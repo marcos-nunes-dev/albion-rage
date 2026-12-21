@@ -356,6 +356,7 @@ export const REPORT: Record<string, string> = {
   'Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.':
     'Fell out of the recorders’ view: the game told the death and who killed, but no hit, heal or skill of the 15 s before reached the recording.',
   'Não precisou': 'Not needed',
+  'Usou depois': 'Used later',
   'não precisou': 'not needed',
   'ninguém em condição': 'nobody able to',
   'ninguém junto': 'nobody together',
