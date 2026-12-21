@@ -561,6 +561,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'a weak engage for them: they did not fall nor drop under $1% health; holding it for the next one was right',
   ],
   [
+    /^engage fraco perto dele: ninguém caiu nem 3\+ ficaram abaixo de (\d+)% ao alcance dele; segurar para o próximo estava certo$/,
+    'weak engage near them: nobody fell and fewer than 3 went under $1% in their reach; holding it for the next was right',
+  ],
+  [
     /^engage fraco perto dele: ninguém caiu nem 3\+ ficaram abaixo de (\d+)% ao alcance; dano só em aliado isolado; segurar para o próximo estava certo$/,
     'weak engage near them: nobody fell and fewer than 3 went under $1% in reach; damage only on an isolated ally; holding it for the next was right',
   ],
