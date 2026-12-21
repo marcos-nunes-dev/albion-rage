@@ -12,9 +12,9 @@ import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from 
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
-import { inFront } from './phases'
+import { CORE_MS, inFront } from './phases'
 import { type FeatEvent, featEvents } from './side-feats'
-import { effectiveHeal, formOwner, inFamily, LOW_HP, namedAfter } from './util'
+import { effectiveHeal, formOwner, inFamily, LOW_HP, minOf, namedAfter } from './util'
 import { BATTLE_MOUNT, type PlayerRole, weaponRole } from './weapon-roles'
 import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
 
@@ -141,7 +141,7 @@ const SYNC_SPREAD_M = 12
  * opening a little ahead (perma comps: the perma group within ~1 s of each other, after the engage). By the
  * cast's start, like the big fight's SUBGROUP_MS (there 2 s around one cast; here the whole core inside 2 s).
  */
-const SYNC_WINDOW_MS = 2000
+const SYNC_WINDOW_MS = CORE_MS
 /** This many times the needed players dropping together is synced whatever the spread (see where it is used). */
 const CROWD_FACTOR = 2
 /** Damage counted as part of a drop: from just before the burst to a little after it. */
@@ -496,7 +496,10 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     const need = front?.length ? needOf(front) : sideNeed
     const coreNeed = front?.length ? coreNeedOf(front) : sideCoreNeed
     if (!big) {
-      const tight = a.spread80 != null && a.spread80 <= SYNC_SPREAD_M
+      // the drop, or its core alone, landing in one spot: a straggler or a first wave elsewhere does not spread it
+      // (attack.ts coreSpread)
+      const spread = minOf([a.spread80, a.coreSpread80].filter((x): x is number => x != null))
+      const tight = spread <= SYNC_SPREAD_M
       // twice the needed players dropping together is a count however wide it landed: a kite's perma and its
       // ranged drops cover a spread zerg (21-24 m on a real perma comp), and that many of one side firing the
       // drop skill inside one burst by chance is rare (one in ~50 windows below a big fight's size)

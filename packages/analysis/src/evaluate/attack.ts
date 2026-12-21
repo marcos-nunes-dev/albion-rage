@@ -9,7 +9,7 @@ import { ccOfHit, HOLDS_POSITION_CC } from '../control'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
-import { inFront } from '../phases'
+import { CORE_MS, DROP_OWN_MS, inFront, kiteDrop, syncedCores } from '../phases'
 import { dropReach, type Reach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf } from '../util'
 import { weaponRole } from '../weapon-roles'
@@ -40,9 +40,6 @@ import {
   NOT_GRADED,
   VIEW_METERS,
 } from './types'
-
-/** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop. */
-const DROP_OWN_MS = 2500
 
 /**
  * `theirNext`: their next engage. A long burst of ours that runs into it: a skill of ours that landed once it was
@@ -76,11 +73,18 @@ export function evaluateAttack(
   // a use's own hits: up to the player's next use (two slams 3 s apart are two uses)
   const next = (x: MajorAction) =>
     Math.min(x.castT + SEQUENCE_HIT_MS, minOf(whole.actions.filter((y) => y.player === x.player && y.castT > x.castT).map((y) => y.castT)))
+  // a synced core's skills are a drop, never peel (phases.ts splitAtCores gives a core after their engage its own phase;
+  // one opening just before the cut keeps its skills here)
+  const cores = cut == null ? [] : syncedCores(whole.actions, compIn)
+  const inCore = (x: MajorAction) =>
+    !x.follows &&
+    x.player.attackRole != null &&
+    cores.some((c) => c.players.has(x.player.name) && x.castT >= c.t && x.castT <= c.t + CORE_MS)
   if (cut != null) {
     const targets = new Set(whole.actions.filter(beforeCut).flatMap((x) => [...victimsOf(x, world).victims]))
     const divers = new Set(theirNext?.actions.map((x) => x.player.name).filter((n) => !targets.has(n)))
     for (const x of whole.actions) {
-      if (beforeCut(x)) continue
+      if (beforeCut(x) || inCore(x)) continue
       const on = [...victimsOf(x, world, next(x)).victims].filter((v) => divers.has(v))
       if (on.length) peeled.set(x, on)
     }
@@ -510,14 +514,17 @@ export function evaluateAttack(
       }
       // the enemy's CC on them in the drop (heldBy): a press the game refused, they went for it; held through it, they
       // could not; held for part of it, said with the verdict
+      // from when their skill was due (the anchor's window for their role): a lone opener seconds ahead of the drop is
+      // no time they should have dropped in (2026-12-20: frozen from the anchor through the bombing, free only before it)
+      const due = anchor == null ? opened : Math.max(opened, anchor + roleWindow(role, comp)[0])
       const held =
         absent.status === 'notUsed'
           ? // at least the time to get into the drop: a tight drop of 0,5 s made any short stun "held through it" (2026-12-16 review)
             heldBy(
               p,
               drop,
-              opened,
-              Math.max(burst.end, anchor ?? opened, opened + DROP_JOIN_SECONDS * 1000),
+              due,
+              Math.max(burst.end, anchor ?? opened, due + DROP_JOIN_SECONDS * 1000),
               'drop',
               world,
               gd,
@@ -647,6 +654,7 @@ export function evaluateAttack(
     anchor,
     reference: spatial.reference,
     spread80: spatial.spread80,
+    coreSpread80: coreSpread(results, comp.attack.anchorRole),
     results: results.sort(
       (x, y) => (x.effectT ?? x.castT ?? Number.POSITIVE_INFINITY) - (y.effectT ?? y.castT ?? Number.POSITIVE_INFINITY),
     ),
@@ -1254,20 +1262,6 @@ function emptyResult(p: Player, role: AttackRole, status: AttackStatus, issue: s
  * other role's first hit (the Perma closing a drop with no pull). The Perma alone is no kite: nothing
  * to land before it.
  */
-export function kiteDrop(burst: Burst, comp: Comp): boolean {
-  const a = comp.attack
-  if (!a.kiteAnchor || a.kiteAnchor === a.anchorRole) return false
-  const firstHit = new Map<string, number>()
-  for (const x of burst.actions) {
-    if (x.effectT == null || !x.player.attackRole) continue
-    const id = x.player.attackRole.id
-    if (id === a.anchorRole) return false
-    firstHit.set(id, Math.min(firstHit.get(id) ?? Number.POSITIVE_INFINITY, x.effectT))
-  }
-  const kite = firstHit.get(a.kiteAnchor)
-  if (kite == null || firstHit.size < 2) return false
-  return [...firstHit].every(([id, t]) => id === a.kiteAnchor || t <= kite)
-}
 
 /** The comp's attack setup turned around a kite drop: the roles' own windows (set against the comp's anchor) do not apply. */
 type KiteAttack = Comp['attack'] & { kiteDrop?: true }
@@ -1641,9 +1635,33 @@ function addSpatial(
     if (r.outlier) r.issues.push(`mirou a ${(r.distanceToReference as number).toFixed(1)} m do ponto do drop`)
   }
 
+  return { reference, spread80: spread80Of(results) }
+}
+
+/** Radius (m) around the drop's point holding 80% of these uses' aims. */
+function spread80Of(results: readonly AttackResult[]): number | null {
   const distances = results.flatMap((r) => (r.distanceToReference == null ? [] : [r.distanceToReference])).sort((x, y) => x - y)
-  const spread80 = distances.length ? (distances[Math.min(distances.length - 1, Math.ceil(distances.length * 0.8) - 1)] as number) : null
-  return { reference, spread80 }
+  return distances.length ? (distances[Math.min(distances.length - 1, Math.ceil(distances.length * 0.8) - 1)] as number) : null
+}
+
+/**
+ * spread80 of the drop's core: the most players' uses inside CORE_MS (phases.ts, the same seconds a core is read in)
+ * that hold a use of the anchor role (a CC of the drop), or the densest CORE_MS when no anchor cast.
+ */
+export function coreSpread(results: readonly AttackResult[], anchorRole: string): number | null {
+  const used = results
+    .filter((r) => r.castT != null && r.distanceToReference != null)
+    .sort((x, y) => (x.castT as number) - (y.castT as number))
+  if (!used.length) return null
+  const anchors = used.filter((r) => r.role.id === anchorRole).map((r) => r.castT as number)
+  let best: AttackResult[] = []
+  for (const first of used) {
+    const t = first.castT as number
+    if (anchors.length && !anchors.some((x) => x >= t && x <= t + CORE_MS)) continue
+    const inside = used.filter((r) => (r.castT as number) >= t && (r.castT as number) <= t + CORE_MS)
+    if (new Set(inside.map((r) => r.player.name)).size > new Set(best.map((r) => r.player.name)).size) best = inside
+  }
+  return spread80Of(best)
 }
 
 /**

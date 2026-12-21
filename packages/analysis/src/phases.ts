@@ -136,7 +136,7 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
   )
   return windows.map((w, index) => {
     const inside = actions.filter((a) => a.castT >= w.start - 5000 && a.castT <= w.end + 1000)
-    const ours = splitFronts(
+    let ours = splitFronts(
       bursts(
         inside.filter((a) => a.side === 'ours'),
         comp,
@@ -150,6 +150,7 @@ export function findEngagements(world: World, gd: GameData, comp: Comp, calls: C
       comp,
       evidence,
     )
+    ours = splitAtCores(ours, theirs, comp, evidence)
     joinMountCc(ours, mountCc, comp)
     joinMountCc(theirs, mountCc, comp)
     const opponents = new Set<string>()
@@ -461,7 +462,6 @@ const TRADE_MIN_MS = 2500
 export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEvidence): Burst[] {
   const d = comp.detection
   const window = d.burstWindowSeconds * 1000
-  const theirs = actions[0]?.side === 'theirs'
   // Every cast counts, landed or not: the hits of a drop are often out of the recorder's view (or
   // under a follow-up spell), while the deaths of its victims always arrive.
   const groups: MajorAction[][] = []
@@ -474,40 +474,7 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
       last.push(a)
     else groups.push([a])
   }
-  const accepted = groups.filter((g) => {
-    const players = new Set(g.map((a) => a.player.name)).size
-    const start = minOf(g.map((a) => a.castT))
-    // our drops are confirmed by attack calls, enemy engages by defense marks
-    const call = callNear(
-      evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
-      start,
-    )
-    const end = maxOf(g.map((a) => a.effectT ?? a.castT))
-    // the other side going down / taking damage shows the burst reached them
-    const fell = theirs ? evidence.falls : evidence.kills
-    const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
-    const damage = theirs ? evidence.damage : evidence.enemyDamage
-    const damaged = new Set(damage.filter((h) => h.t >= start - 500 && h.t <= end + 1500).map((h) => h.victim)).size
-    // an engage skill (black hole, HoJ pull…) weighs as two players, in a group of 3+ (two players
-    // with a big skill each are not a drop)
-    const score = players + (players >= MIN_ENGAGE_GROUP ? new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size : 0)
-    if (!theirs) {
-      // Ours, seen up close: the drop must land somewhere (two players' skills hitting), or kill.
-      // In a long brawl single skills keep flowing; without this every few seconds is a "drop".
-      const landed = new Set(g.filter((a) => a.effectT != null).map((a) => a.player.name)).size
-      if (score >= d.burstMinPlayers && landed >= MIN_PLAYERS_WITH_CALL) return true
-      if (players >= OURS_WITH_KILL && falls > 0) return true
-      // a small bomb squad (2 players diving with burst) that drops several enemies is a drop too
-      if (players >= MIN_PLAYERS_WITH_CALL && landed >= MIN_PLAYERS_WITH_CALL && falls >= d.fallClusterPlayers) return true
-      // many of ours opening together is a drop even when nothing it hit was seen (it missed)
-      if (players >= d.burstMinPlayers + OURS_UNSEEN_EXTRA) return true
-      return players >= MIN_PLAYERS_WITH_CALL && call !== null
-    }
-    const onUs = g.some((a) => a.effectT != null) || falls > 0 || damaged >= MIN_ALLIES_DAMAGED
-    if (onUs && score >= d.burstMinPlayers) return true
-    // a defense mark or several of ours falling together confirm a smaller engage
-    return players >= MIN_PLAYERS_WITH_CALL && (call !== null || falls >= d.fallClusterPlayers)
-  })
+  const accepted = groups.filter((g) => acceptsGroup(g, comp, evidence))
   const found: Burst[] = accepted.map((g) => ({
     side: g[0]?.side ?? 'ours',
     start: minOf(g.map((a) => a.castT)),
@@ -539,6 +506,43 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
   return mergeFollowUps(found, d.enemyFollowUpSeconds * 1000, 2 * window + d.enemyFollowUpSeconds * 1000)
 }
 
+/** A group of one side's skills is a burst (bursts): enough players, landing on the other side, a kill or a call. */
+function acceptsGroup(g: MajorAction[], comp: Comp, evidence: BurstEvidence): boolean {
+  const d = comp.detection
+  const theirs = g[0]?.side === 'theirs'
+  const players = new Set(g.map((a) => a.player.name)).size
+  const start = minOf(g.map((a) => a.castT))
+  // our drops are confirmed by attack calls, enemy engages by defense marks
+  const call = callNear(
+    evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
+    start,
+  )
+  const end = maxOf(g.map((a) => a.effectT ?? a.castT))
+  // the other side going down / taking damage shows the burst reached them
+  const fell = theirs ? evidence.falls : evidence.kills
+  const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
+  const damage = theirs ? evidence.damage : evidence.enemyDamage
+  const damaged = new Set(damage.filter((h) => h.t >= start - 500 && h.t <= end + 1500).map((h) => h.victim)).size
+  // an engage skill (black hole, HoJ pull…) weighs as two players, in a group of 3+ (two players
+  // with a big skill each are not a drop)
+  const score = players + (players >= MIN_ENGAGE_GROUP ? new Set(g.filter((a) => a.engage).map((a) => a.player.name)).size : 0)
+  if (!theirs) {
+    // Ours, seen up close: the drop must land somewhere (two players' skills hitting), or kill.
+    // In a long brawl single skills keep flowing; without this every few seconds is a "drop".
+    const landed = new Set(g.filter((a) => a.effectT != null).map((a) => a.player.name)).size
+    if (score >= d.burstMinPlayers && landed >= MIN_PLAYERS_WITH_CALL) return true
+    if (players >= OURS_WITH_KILL && falls > 0) return true
+    // a small bomb squad (2 players diving with burst) that drops several enemies is a drop too
+    if (players >= MIN_PLAYERS_WITH_CALL && landed >= MIN_PLAYERS_WITH_CALL && falls >= d.fallClusterPlayers) return true
+    // many of ours opening together is a drop even when nothing it hit was seen (it missed)
+    if (players >= d.burstMinPlayers + OURS_UNSEEN_EXTRA) return true
+    return players >= MIN_PLAYERS_WITH_CALL && call !== null
+  }
+  const onUs = g.some((a) => a.effectT != null) || falls > 0 || damaged >= MIN_ALLIES_DAMAGED
+  if (onUs && score >= d.burstMinPlayers) return true
+  // a defense mark or several of ours falling together confirm a smaller engage
+  return players >= MIN_PLAYERS_WITH_CALL && (call !== null || falls >= d.fallClusterPlayers)
+}
 /**
  * Enemies who land a few seconds after the opening of their drop are its stragglers, not a new
  * drop (a big skill does not come back that fast): join bursts starting within `gapMs` of the end
@@ -554,6 +558,148 @@ function mergeFollowUps(found: Burst[], gapMs: number, spanMs: number): Burst[] 
     } else merged.push({ ...b })
   }
   return merged
+}
+
+/** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop (evaluate/attack.ts). */
+export const DROP_OWN_MS = 2500
+/** A synced core: drop-role players' first casts this close together (styles.ts reads a count the same way). */
+export const CORE_MS = 2000
+/**
+ * …this many of them with one of the comp's CC (its anchor role), or CORE_PLAIN without one: the needed players of a
+ * group the size of a call's (styles.ts needOf caps at 4), so a few stragglers landing after a drop are no core.
+ */
+const CORE_WITH_CC = 4
+const CORE_PLAIN = 5
+/** A core starting this long after the drop's own core is the next drop (a wave), not the same one… */
+const WAVE_LEAD_MS = 4000
+/** …and so is one after this long without a drop skill of ours, when the drop had no core of its own (loose skills). */
+const WAVE_GAP_MS = 3500
+/** A core up to this long after their engage opened inside our drop answers it: our counter-drop, its own phase. */
+const COUNTER_AFTER_MS = 6000
+
+/** A synced core of ours: when it opened and who fired in it. */
+export interface Core {
+  t: number
+  players: Set<string>
+}
+
+/** Whether these players' drop skills are a core: CORE_WITH_CC with one of the comp's CC, or CORE_PLAIN. */
+function isCore(list: readonly MajorAction[], comp: Comp): boolean {
+  const players = new Set(list.map((a) => a.player.name))
+  const cc = list.some((a) => a.player.attackRole?.id === comp.attack.anchorRole)
+  return players.size >= CORE_PLAIN || (cc && players.size >= CORE_WITH_CC)
+}
+
+/**
+ * Our synced cores in these actions, in time order (isCore inside CORE_MS; one core's players fire in no other core of
+ * the same seconds). A core is a drop's heart: it is judged as a drop of its own, never cut away as peel nor diluted in
+ * the seconds before it (2026-12-20 audit: 9 E with the 3 CCs in 1,4 s, 5 kills, in no phase; a drop of 9 read
+ * "rajada sem drop" behind a first wave 7 s earlier).
+ */
+export function syncedCores(actions: readonly MajorAction[], comp: Comp): Core[] {
+  const cores: Core[] = []
+  const used = new Map<string, number>()
+  const sorted = [...actions].filter((a) => !a.follows && a.player.attackRole).sort((x, y) => x.castT - y.castT)
+  for (const first of sorted) {
+    const t = first.castT
+    const last = cores.at(-1)
+    if (last && t < last.t + CORE_MS) continue
+    const inside = sorted.filter((a) => a.castT >= t && a.castT <= t + CORE_MS && (used.get(a.player.name) ?? Number.NEGATIVE_INFINITY) < t)
+    if (!isCore(inside, comp)) continue
+    cores.push({ t, players: new Set(inside.map((a) => a.player.name)) })
+    for (const a of inside) used.set(a.player.name, t + CORE_MS)
+  }
+  return cores
+}
+
+/**
+ * Our bursts split where a synced core (syncedCores) opens a drop of its own:
+ * - a wave: a core WAVE_LEAD_MS after the part's own core, or WAVE_GAP_MS after its last drop skill when it has none
+ *   (chained to it by loose skills);
+ * - a counter-drop: a core up to COUNTER_AFTER_MS after their engage opened inside our drop (DROP_OWN_MS in), fired by
+ *   players who had not dropped yet in it (isCore on them; stragglers and second uses are no new drop). Hitting their
+ *   divers is what a counter-drop does: never peel (albion-expert, 2026-12-20). Their engage must open after our own
+ *   core was over: our drop still landing as they came is one drop.
+ * The skills up to CORE_MS before a core open it with it (a tank a little ahead), never those of the part's own core. A
+ * part before a core that is no burst on its own (acceptsGroup) is left out, as loose skills are. A kite drop (the perma
+ * lands first, the kite anchor closes it) is one drop: never split. Fronts were split before (splitFronts): each part
+ * stays its front's.
+ */
+export function splitAtCores(ours: Burst[], theirs: Burst[], comp: Comp, evidence: BurstEvidence): Burst[] {
+  const out: Burst[] = []
+  for (const b of ours) {
+    if (b.few || kiteDrop(b, comp)) {
+      out.push(b)
+      continue
+    }
+    // where each part starts: a cut at a core, and the floor of the skills that open it with it
+    const cuts: { at: number; floor: number }[] = []
+    let from = b.start
+    let own: Core | null = null
+    for (const c of syncedCores(b.actions, comp)) {
+      const earlier = b.actions.filter((a) => !a.follows && a.castT >= from && a.castT < c.t)
+      const lastDrop = maxOf(earlier.filter((a) => a.player.attackRole).map((a) => a.castT))
+      const wave = own ? c.t - own.t >= WAVE_LEAD_MS : c.t - (Number.isFinite(lastDrop) ? lastDrop : from) >= WAVE_GAP_MS
+      const before = new Set(earlier.map((a) => a.player.name))
+      const fresh = b.actions.filter((a) => !a.follows && a.player.attackRole && c.players.has(a.player.name) && !before.has(a.player.name))
+      const counter =
+        c.t - from >= DROP_OWN_MS &&
+        // their engage opened after our own core was over (a drop still landing when they came is one drop)
+        theirs.some(
+          (e) =>
+            e.start >= from + DROP_OWN_MS &&
+            e.start >= (own ? own.t + CORE_MS : from) &&
+            e.start <= c.t &&
+            c.t - e.start <= COUNTER_AFTER_MS,
+        ) &&
+        isCore(fresh, comp)
+      if (wave || counter) {
+        cuts.push({ at: c.t, floor: Math.max(c.t - CORE_MS, own ? own.t + CORE_MS : Number.NEGATIVE_INFINITY) })
+        from = c.t
+        own = c
+      } else own ??= c
+    }
+    if (!cuts.length) {
+      out.push(b)
+      continue
+    }
+    const bounds = [Number.NEGATIVE_INFINITY, ...cuts.map((c) => c.floor), Number.POSITIVE_INFINITY]
+    for (let i = 0; i + 1 < bounds.length; i++) {
+      const lo = bounds[i] as number
+      const hi = bounds[i + 1] as number
+      const list = b.actions.filter((a) => a.castT >= lo && a.castT < hi)
+      const shaping = list.filter((a) => !a.follows)
+      if (!shaping.length) continue
+      // the first part (before a core) stands only as a burst of its own; the cores always do
+      if (i === 0 && !acceptsGroup(shaping, comp, evidence)) continue
+      out.push({
+        ...b,
+        start: minOf(shaping.map((a) => a.castT)),
+        end: maxOf(list.map((a) => a.effectT ?? a.castT)),
+        actions: list,
+      })
+    }
+  }
+  return out.sort((x, y) => x.start - y.start)
+}
+
+/**
+ * A kite drop: the comp's kite anchor (the perma) lands after every other role, and no anchor-role CC opens it. The
+ * drop is graded against the kite anchor (evaluate/attack.ts) and is one drop (splitAtCores never splits it).
+ */
+export function kiteDrop(burst: Burst, comp: Comp): boolean {
+  const a = comp.attack
+  if (!a.kiteAnchor || a.kiteAnchor === a.anchorRole) return false
+  const firstHit = new Map<string, number>()
+  for (const x of burst.actions) {
+    if (x.effectT == null || !x.player.attackRole) continue
+    const id = x.player.attackRole.id
+    if (id === a.anchorRole) return false
+    firstHit.set(id, Math.min(firstHit.get(id) ?? Number.POSITIVE_INFINITY, x.effectT))
+  }
+  const kite = firstHit.get(a.kiteAnchor)
+  if (kite == null || firstHit.size < 2) return false
+  return [...firstHit].every(([id, t]) => id === a.kiteAnchor || t <= kite)
 }
 
 function classify(ours: Burst[], theirs: Burst[], comp: Comp): Phase[] {

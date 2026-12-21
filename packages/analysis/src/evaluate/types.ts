@@ -141,6 +141,12 @@ export interface AttackEvaluation {
   reference: Vec2 | null
   /** Radius (m) around the reference containing 80% of the aims. */
   spread80: number | null
+  /**
+   * The same over the drop's core only (coreSpread): the most players' uses inside CORE_MS with an anchor-role CC (no anchor: the
+   * densest CORE_MS). A drop lands its core in one spot; a straggler or a first wave elsewhere is no part of it
+   * (2026-12-20 audit: 9 E with the 3 CCs in 1,5 s read "rajada sem drop" by a whole-phase spread of 27 m).
+   */
+  coreSpread80: number | null
   results: AttackResult[]
   /** Share of graded players on time, in order and on target; null when nobody could be graded. */
   score: number | null

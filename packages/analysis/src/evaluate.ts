@@ -21,7 +21,7 @@ import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
 
-export { blameLateGroups, type CcHold, gradeTiming, kiteDrop, tally } from './evaluate/attack'
+export { blameLateGroups, type CcHold, coreSpread, gradeTiming, tally } from './evaluate/attack'
 export { fmtMs } from './evaluate/common'
 export type {
   AttackEvaluation,
