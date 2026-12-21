@@ -465,14 +465,15 @@ export class AppController {
     if (!files.length) throw new Error('Os arquivos dessa luta não estão mais neste PC: procure as lutas de novo.')
     const character = fight.recorder ?? this.recorder.live.identity?.name ?? 'desconhecido'
     const guild = fight.players.find((p) => p.name === character)?.guild ?? ''
-    // who counted (a hint to find the drops) and the sender's mark (a clue for the style), in one call
+    // who called (a hint to find the drops; their call skill only with a count) and the sender's mark (a clue
+    // for the style, from the style answer alone), in one call
     const { id } = await sendPastFight(db, {
       character,
       guild,
       comp: AUTO_COMP,
       from: fight.from,
       to: fight.to,
-      callers: r.call === 'count' ? r.callers.map((name) => ({ name, dropSlot: r.dropSlot, dropKey: null })) : [],
+      callers: r.callers.map((name) => ({ name, dropSlot: r.call === 'count' ? r.dropSlot : null, dropKey: null })),
       declaredStyle: r.call === 'unknown' ? null : r.call,
     })
     const window = { id, from: fight.from, to: fight.to }

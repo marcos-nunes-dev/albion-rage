@@ -266,9 +266,11 @@ export const RECORDER: Record<string, string> = {
   'Sem contagem (brawl)': 'No count (brawl)',
   'Sem contagem: ninguém contava, cada um soltou a skill quando pôde.':
     'No count: nobody counted, everyone fired their skill when they could.',
-  'Com contagem: esse jogador contava e o time soltava junto.': 'With a count: this player counted and the team fired together.',
+  'Com contagem': 'With a count',
+  'Com contagem: o time soltava junto na contagem.': 'With a count: the team fired together on the count.',
   'Tudo bem: o estilo sai só do que a luta mostra.': 'Fine: the style comes only from what the fight shows.',
-  'Com contagem: quem contava': 'With a count: who counted',
+  'Quem callou': 'Who called',
+  'Ninguém / não sei': "Nobody / don't know",
   'Não sei': "Don't know",
   'Escolha como foi o call para enviar.': 'Choose how the call went to send.',
   'Skill do call': 'Call skill',

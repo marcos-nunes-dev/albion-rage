@@ -232,8 +232,8 @@ export const ACTIONS: Record<string, Handler> = {
         const { session } = await k.api.sendPastFight({
           fightId: id,
           call,
-          callers: call === 'count' && f.draft.caller ? [f.draft.caller] : [],
-          dropSlot: call === 'count' ? f.draft.dropSlot : null,
+          callers: f.draft.caller ? [f.draft.caller] : [],
+          dropSlot: call === 'count' && f.draft.caller ? f.draft.dropSlot : null,
         })
         const fight = f.fights?.find((x) => x.id === id)
         if (fight) Object.assign(fight, { state: 'queued', session })

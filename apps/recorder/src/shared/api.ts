@@ -119,9 +119,13 @@ export const CALL_SLOTS: SlotName[] = ['Q', 'W', 'E', 'armor', 'head', 'shoes']
 /** Sending a recorded fight: the server opens a session for its window, after the fact. */
 export interface SendPastFightRequest {
   fightId: string
-  /** 'brawl': no count; 'count': `callers` counted; 'unknown': the sender does not know. */
+  /** 'brawl': no count; 'count': the team fired on a count; 'unknown': the sender does not know. */
   call: SendCall
-  /** Who counted the drops (characters seen in the fight): only with 'count'. */
+  /**
+   * Who called (characters seen in the fight), whatever the style: a brawl has a shotcaller too, and naming
+   * them never marks the fight a count (A-16-5: picking the caller was the only way to name them, and it said
+   * "count" for brawls).
+   */
   callers: string[]
   dropSlot: SlotName | null
 }
@@ -135,8 +139,8 @@ export function validSendRequest(r: unknown): r is SendPastFightRequest {
     Array.isArray(x.callers) &&
     x.callers.length <= 4 &&
     x.callers.every((c) => typeof c === 'string' && c.length > 0 && c.length <= 64) &&
-    (x.call === 'count' ? x.callers.length > 0 : x.callers.length === 0) &&
-    (x.dropSlot === null || (x.call === 'count' && CALL_SLOTS.includes(x.dropSlot as SlotName)))
+    // the call skill only with a count and a caller: it marks their counted drops
+    (x.dropSlot === null || (x.call === 'count' && x.callers.length > 0 && CALL_SLOTS.includes(x.dropSlot as SlotName)))
   )
 }
 

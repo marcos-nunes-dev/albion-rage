@@ -128,8 +128,16 @@ export function mount(root: HTMLElement, api: RecorderApi): void {
   root.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement
     if (el.name === 'fight-call') {
-      Object.assign(ui.fights.draft, callOf(el.value))
-      // the skill only matters with a caller: shown (and sent) then
+      const d = ui.fights.draft
+      d.call = callOf(el.value)
+      // the call skill only with a count: dropped when the style changes away from it
+      if (d.call !== 'count') d.dropSlot = null
+      render()
+    }
+    if (el.name === 'fight-caller') {
+      const d = ui.fights.draft
+      d.caller = el.value
+      if (!d.caller) d.dropSlot = null
       render()
     }
     if (el.name === 'fight-slot') ui.fights.draft.dropSlot = (el.value || null) as SlotName | null

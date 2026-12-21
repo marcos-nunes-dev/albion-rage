@@ -1311,7 +1311,10 @@ input[type="color"] {
   align-items: end;
 }
 .send-fields .field-call {
-  width: 340px;
+  width: 220px;
+}
+.send-fields .field-caller {
+  width: 220px;
 }
 .send-fields .field-slot {
   width: 150px;
@@ -1335,8 +1338,9 @@ input[type="color"] {
   .send-fields {
     flex-wrap: wrap;
   }
-  .send-fields .field-call {
-    flex: 1 1 260px;
+  .send-fields .field-call,
+  .send-fields .field-caller {
+    flex: 1 1 200px;
     width: auto;
   }
 }

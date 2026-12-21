@@ -13,7 +13,7 @@ import { CAPTURE_STATUS, type Ctx, callValue, slotOptions } from '../state'
 const CALL_HINT: Record<SendCall | 'none', string> = {
   none: 'Escolha como foi o call para enviar.',
   brawl: 'Sem contagem: ninguém contava, cada um soltou a skill quando pôde.',
-  count: 'Com contagem: esse jogador contava e o time soltava junto.',
+  count: 'Com contagem: o time soltava junto na contagem.',
   unknown: 'Tudo bem: o estilo sai só do que a luta mostra.',
 }
 
@@ -214,9 +214,9 @@ function fightRow(c: Ctx, f: PastFight): string {
   if (!open) return row
   const d = ui.draft
   const ourPlayers = f.players.filter((x) => x.ours)
-  // the select's values: a choice ('call:…') or one of ours who counted ('p:…'): a player's name never collides
   const sel = (value: string) => (callValue(d) === value ? 'selected' : '')
-  const opt = (name: string) => `<option value="p:${esc(name)}" ${sel(`p:${name}`)}>${esc(name)}</option>`
+  // who called is its own answer: naming them never says "count" (a brawl has a shotcaller too)
+  const who = (name: string) => `<option value="${esc(name)}" ${d.caller === name ? 'selected' : ''}>${esc(name)}</option>`
   return `${row}<tr class="send-row"><td colspan="6">
       <form class="send-panel" autocomplete="off">
         <div class="send-intro">
@@ -226,12 +226,20 @@ function fightRow(c: Ctx, f: PastFight): string {
         <div class="send-fields">
         <label class="field field-call"><span>${t('Como foi o call?')}</span><select name="fight-call">
           <option value="" disabled ${sel('')}>${t('Escolha…')}</option>
+          <option value="call:count" ${sel('call:count')}>${t('Com contagem')}</option>
           <option value="call:brawl" ${sel('call:brawl')}>${t('Sem contagem (brawl)')}</option>
-          ${when(ourPlayers.length, () => `<optgroup label="${t('Com contagem: quem contava')}">${ourPlayers.map((x) => opt(x.name)).join('')}</optgroup>`)}
           <option value="call:unknown" ${sel('call:unknown')}>${t('Não sei')}</option>
         </select></label>
         ${when(
-          d.call === 'count',
+          ourPlayers.length,
+          () =>
+            `<label class="field field-caller"><span>${t('Quem callou')}</span><select name="fight-caller">
+          <option value="" ${d.caller ? '' : 'selected'}>${t('Ninguém / não sei')}</option>
+          ${ourPlayers.map((x) => who(x.name)).join('')}
+        </select></label>`,
+        )}
+        ${when(
+          d.call === 'count' && !!d.caller,
           () =>
             `<label class="field field-slot"><span>${t('Skill do call')}</span><select name="fight-slot">${slotOptions(d.dropSlot)}</select></label>`,
         )}

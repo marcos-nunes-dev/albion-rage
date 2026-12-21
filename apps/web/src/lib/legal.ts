@@ -17,7 +17,7 @@ export interface LegalDoc {
 }
 
 /** When the texts last changed (shown on both pages). */
-export const LEGAL_UPDATED = '2026-12-16'
+export const LEGAL_UPDATED = '2026-12-21'
 
 export const PRIVACY: Record<Lang, LegalDoc> = {
   pt: {
@@ -47,7 +47,7 @@ export const PRIVACY: Record<Lang, LegalDoc> = {
       {
         title: 'O que vai para o servidor',
         paragraphs: [
-          'Quando você envia uma luta: os eventos só da janela daquela luta e a sua resposta para "Como foi o call?".',
+          'Quando você envia uma luta: os eventos só da janela daquela luta e as suas respostas para "Como foi o call?" e "Quem callou".',
           'No login com o Discord: o id, o nome e o avatar da sua conta, e o e-mail que o Discord entrega no login (usado só para a conta, nunca mostrado nem usado para contato).',
           'Do próprio app: a versão, a versão do Windows e os erros que ele encontrar, para manter o app funcionando. Nunca as gravações nem nada do jogo por esse canal.',
         ],
@@ -119,7 +119,7 @@ export const PRIVACY: Record<Lang, LegalDoc> = {
       {
         title: 'What goes to the server',
         paragraphs: [
-          'When you send a fight: the events of that fight\'s window only, and your answer to "How did the call go?".',
+          'When you send a fight: the events of that fight\'s window only, and your answers to "How did the call go?" and "Who called".',
           "When you sign in with Discord: your account's id, name and avatar, and the e-mail Discord hands over at sign-in (used for the account only, never shown or used to contact you).",
           'From the app itself: its version, the Windows version and the errors it runs into, to keep the app working. Never the recordings or anything from the game through this channel.',
         ],
