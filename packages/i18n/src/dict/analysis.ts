@@ -546,7 +546,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^usou assim que voltou da recarga, ([\d.]+m?s) depois do engage$/, 'used it as soon as it came back, $1 after the engage'],
   [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
-  [/^levou o CC de (.+?) \((.+)\) e não se protegeu$/, (m, tr) => `took ${m[1]}'s CC (${tr(m[2] as string)}) and didn't protect themselves`],
+  [
+    /^levou o CC de (.+?) \((.+)\) e não se protegeu$/,
+    (m, tr) => `took ${m[1]}'s CC (${tr(m[2] as string)}) and didn't protect themselves`,
+  ],
   [/^levou o CC de (.+) e não se protegeu$/, "took $1's CC and didn't protect themselves"],
   [/^perdeu (\d+)% da vida em ([\d.]+m?s) e não se protegeu$/, "lost $1% health in $2 and didn't protect themselves"],
   [

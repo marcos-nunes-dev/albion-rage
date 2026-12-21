@@ -378,7 +378,9 @@ describe('defenders far from the engage', () => {
     const roleOf = (spell: string) =>
       parseComp({
         attack: { anchorRole: 'x', roles: [] },
-        defense: { roles: [{ id: 'own', label: 'own', match: { weapons: ['X'] }, drop: { slots: ['E'], spells: [spell] }, windowMs: [0, 3000] }] },
+        defense: {
+          roles: [{ id: 'own', label: 'own', match: { weapons: ['X'] }, drop: { slots: ['E'], spells: [spell] }, windowMs: [0, 3000] }],
+        },
       }).defense.roles[0]
     // A (Player1) dropped to 24%; B (Player2, the personal defensive ready) took one hit of 500 down to `bHealth`
     const statusOf = (bSpell: number, bName: string, bHealth: number, knocked = false) => {
