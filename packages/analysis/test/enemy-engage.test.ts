@@ -12,6 +12,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   4: ['AUTOATTACK', 0, ''],
   5: ['FROST_ULTIMATE_EFFECT', 0, ''],
   6: ['DIVINE_JUMP', 15, ''],
+  7: ['DRAGONSLAYER_WINGS', 15, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -369,6 +370,55 @@ describe('defenders far from the engage', () => {
     // one ally under 70% near them is no real harm yet (one of ours down, or 3 under 70%: albion-expert, 2026-12-21)
     expect(statusWith(600)).toBe('calm')
     expect(statusWith(600, true)).toBe('notUsed')
+  })
+
+  it("a personal defensive answers its wearer's danger, never another ally's (2026-12-21 audit A-21-1)", () => {
+    const role = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          {
+            id: 'dragon',
+            label: 'Asas de Fogo',
+            match: { weapons: ['X'] },
+            drop: { slots: ['E'], spells: ['DRAGONSLAYER_WINGS'] },
+            windowMs: [0, 3000],
+          },
+        ],
+      },
+    }).defense.roles[0]
+    // A (Player1) dropped to 24%; B (Player2, Dragonslayer ready) took a DoT down to 83%
+    const statusOf = (bHealth: number) => {
+      const b = { ...player('Player2', true, 7), defenseRoles: [role], seen: Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000) } as P
+      const a = { ...player('Player1', true, 7), defenseRoles: [role], seen: b.seen } as P
+      const w = world({
+        enemies,
+        allies: [a, b],
+        casts: drop(10_000),
+        hits: [
+          [e1, a, 10_500, 1],
+          [e2, b, 10_700, 1],
+        ],
+      })
+      for (const [t, name, health] of [
+        [10_500, 'Player1', 240],
+        [10_700, 'Player2', bHealth],
+      ] as const) {
+        const hit = w.hits.find((h) => h.t === t) as { target: number; newHealth?: number; max: number | null }
+        hit.target = 7
+        hit.newHealth = health
+        hit.max = 1000
+      }
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      const r = (name: string) => ev?.defense?.results.find((x) => x.player.name === name)
+      return { a: r('Player1')?.status, b: r('Player2')?.status, bIssue: r('Player2')?.issues[0] }
+    }
+    const weak = statusOf(830)
+    expect(weak.a).toBe('notUsed')
+    expect(weak.b).toBe('calm')
+    expect(weak.bIssue).toMatch(/^engage fraco para ele/)
+    // under 70% themselves: due
+    expect(statusOf(600).b).toBe('notUsed')
   })
 
   it('an engage on a few of a big group: a defender whose position nobody saw is not blamed; on most of it, they are', () => {

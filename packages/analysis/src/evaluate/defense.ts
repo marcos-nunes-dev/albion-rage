@@ -94,6 +94,19 @@ export function evaluateDefense(
   // was anyone in danger? someone fell, or an ally dropped under DANGER_HP: else holding the defensive for the
   // next engage was right (a Holy Intervention burnt on a poke is missing on the real dive)
   const danger = attack.deaths.length > 0 || inDanger(world, start - ENGAGE_BEFORE_MS, until, struck)
+  /**
+   * The danger a defensive answers: a group one, anyone's (above); a personal one (Purity, Dragonslayer…), only its
+   * wearer's — down, or under DANGER_HP (health unseen: danger, as inDanger). Another ally's near-death never makes the
+   * Dragonslayer of one who took a 4% DoT due (2026-12-21 audit A-21-1: 10 of 18 "foi atingido e não se protegeu" never
+   * went under 70%).
+   */
+  const dangerFor = (name: string, personal: boolean) =>
+    personal
+      ? danger &&
+        (attack.deaths.some((d) => d.name === name) ||
+          ownFell(name, start, until) ||
+          inDanger(world, start - ENGAGE_BEFORE_MS, until, new Set([name])))
+      : danger
 
   // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
   // and is timed from it (null: it held nobody, there was nothing to clean)
@@ -126,6 +139,13 @@ export function evaluateDefense(
       const v = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
       return v?.friendly === true && (anywhere || inReach(v.name, m.t, me, reach))
     })
+  /** They themselves went down (died or knocked down) in [from, to). */
+  const ownFell = (name: string, from: number, to: number) =>
+    world.marks.some((m) => {
+      if (m.t < from || m.t >= to || (m.type !== 'death' && m.type !== 'knockdown')) return false
+      const v = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
+      return v?.name === name
+    })
   /**
    * Real harm this engage did before `t`, within the defender's reach (albion-expert, 2026-12-21): a group defensive, one
    * of ours down or 3+ under DANGER_HP; a personal one, the defender hit under DANGER_HP; a cleanse, an earlier CC that
@@ -142,7 +162,7 @@ export function evaluateDefense(
   ): boolean => {
     const near = (name: string, at: number) => anywhere || inReach(name, at, me, reach)
     if (personal)
-      return between(world.hits, start, t).some(
+      return ownFell(who, start, t) || between(world.hits, start, t).some(
         (h) =>
           h.change < 0 &&
           enemyOn(h) &&
@@ -174,7 +194,7 @@ export function evaluateDefense(
    * The engage surely did no harm near them: none of ours down near them, and the health of those it hit near them seen
    * and never under DANGER_HP (as inDanger: without the health nothing tells it was harmless).
    */
-  const harmlessNear = (t: number, role: DefenseRole, who: string, me: Vec2, reach: number, personal: boolean): boolean => {
+  const harmlessNear = (t: number, role: DefenseRole, who: string, me: Vec2 | null, reach: number, personal: boolean): boolean => {
     if (harmBefore(t, role, who, me, reach, personal)) return false
     let seen = false
     for (const h of between(world.hits, start, t)) {
@@ -309,9 +329,10 @@ export function evaluateDefense(
                 : null,
             ready: { status: ready.status, issue: ready.issue },
             backMs,
-            danger,
-            placed,
-            inReach: away == null ? struckInWindow : away <= blameReach,
+            danger: dangerFor(p.name, personal),
+            // a personal defensive protects its wearer: where they stood says nothing (they were struck)
+            placed: personal || placed,
+            inReach: personal || (away == null ? struckInWindow : away <= blameReach),
             free: freeMs(unableOn(world, p, anchor + from, anchor + to, gd), anchor + from, anchor + to) >= (to - from) / 2,
             inOurDrop: ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end),
             answeredHarmMs: answered ? answered.t - anchor : null,
@@ -404,7 +425,7 @@ export function evaluateDefense(
         // through it, they could not; held for part of it, said with the verdict. A weak engage stays calm
         // (a death or knockdown: the time they had counts from the engage's landing, never from the early credit before it)
         const held =
-          absent.status === 'notUsed' && !cancelled && danger
+          absent.status === 'notUsed' && !cancelled && dangerFor(p.name, personal)
             ? heldBy(p, drop, anchor + from, anchor + to, 'engage', world, gd, anchor + from, Math.max(anchor, anchor + from))
             : null
         if (held && held.kind !== 'partial') {
@@ -434,8 +455,8 @@ export function evaluateDefense(
         }
         const { cooldown, issue } = absent
         // the same evidence as a late use: no harm near them (placed) in the engage, holding it was right
-        const harmless = me != null && harmlessNear(until, role, p.name, me, blameReach, personal)
-        const status: DefenseStatus = absent.status === 'notUsed' && (!danger || harmless) ? 'calm' : absent.status
+        const harmless = (personal || me != null) && harmlessNear(until, role, p.name, me, blameReach, personal)
+        const status: DefenseStatus = absent.status === 'notUsed' && (!dangerFor(p.name, personal) || harmless) ? 'calm' : absent.status
         if (status === 'calm') {
           results.push({
             player: fighter,
@@ -445,7 +466,9 @@ export function evaluateDefense(
             offsetMs: null,
             spell: null,
             issues: [
-              `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
+              personal
+                ? `engage fraco para ele: não caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`
+                : `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
             ],
             cooldown,
           })

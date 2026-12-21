@@ -544,6 +544,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
   [
+    /^engage fraco para ele: não caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,
+    'a weak engage for them: they did not fall nor drop under $1% health; holding it for the next one was right',
+  ],
+  [
     /^engage fraco: ninguém caiu nem ficou abaixo de (\d+)% de vida; segurar para o próximo estava certo$/,
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',
   ],
