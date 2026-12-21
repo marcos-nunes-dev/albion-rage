@@ -496,7 +496,11 @@ export function evaluateDefense(
             issues: [
               personal
                 ? 'engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo'
-                : `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
+                : danger
+                  ? // someone got low, but alone and away from him: that is the victim's position, not a call for a
+                    // group defensive (Marcos, 2026-12-21)
+                    `engage fraco perto dele: ninguém caiu nem 3+ ficaram abaixo de ${Math.round(DANGER_HP * 100)}% ao alcance; dano só em aliado isolado; segurar para o próximo estava certo`
+                  : `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
             ],
             cooldown,
           })
