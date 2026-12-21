@@ -4,7 +4,10 @@
 // The killboard lags hours behind the game, and each player's kills/deaths list keeps only the last 10
 // (a busy player's death may roll off before it shows). So a battle is listed at once as "not confirmed
 // yet", checked every so often for ~24 h, and also looked up in the official battles of the fight's
-// guilds (no last-10 limit): an official battle at that time with the same players confirms it.
+// guilds (no last-10 limit): an official battle in which the recorded dead died, at those moments, confirms
+// them. The seal proves THIS fight: every confirmation is a recorded death found on the killboard (its own
+// event, or the victim dying in an official battle at that moment), never "these guilds fought around now"
+// (2026-12-20: a 6 x 15 wipe got the official battle of the same guilds' fight 4 min before, 0 deaths confirmed).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { battleFights, type FightLine } from './battles'
@@ -16,11 +19,30 @@ const HOSTS = {
 } as const
 type Region = keyof typeof HOSTS
 
-/** A recorded death and its killboard event are the same when this close (recorder clocks drift). */
+/**
+ * A recorded death and its killboard event are the same when this close (the closest one is taken).
+ * Recorded times are the recorder PC's clock, which may be minutes off.
+ */
 const SAME_DEATH_MS = 4 * 60_000
+/**
+ * A recorded death happened in an official battle when the victim died in it and the death falls inside the
+ * battle's span, this much slack each side, once the recorders' clock is known (its offset from the deaths'
+ * own events): recorded times then run ~1 s from the killboard's (2026-12-20: 41 deaths of two fights, all
+ * within 0.9-1.0 s), and the same guilds' next fight began 3 min after the last one. With no event to tell
+ * the clock, SAME_DEATH_MS of slack, and the share of the sample confirmed keeps a neighbor fight out.
+ */
+const DEATH_IN_BATTLE_MS = 90_000
+
+/** How a recorded time maps to the killboard's: shift (ms) to add, and the slack left. */
+export interface DeathClock {
+  shift: number
+  slack: number
+}
+/** The recorders' clock is not known (no death event found): their times as they are, minutes of slack. */
+export const UNKNOWN_CLOCK: DeathClock = { shift: 0, slack: SAME_DEATH_MS }
 /** Deaths looked up per attempt (each costs 1-4 requests). */
 const DEATHS_PER_TRY = 8
-/** Recorded dead an official battle must have among its players to be this fight (fewer when fewer died). */
+/** Recorded dead an official battle must have died in it to be this fight (fewer when fewer died). */
 const MIN_CONFIRMED = 2
 /**
  * Share of the looked-up deaths the killboard must confirm for the battle to count as verified: a couple
@@ -58,7 +80,8 @@ export interface OfficialBattle {
   endTime: string
   totalFame: number
   totalKills: number
-  players: Record<string, { name: string }>
+  /** Its players (both sides), with how many times each died in it. */
+  players: Record<string, { name: string; deaths?: number }>
 }
 
 export interface Verification {
@@ -66,7 +89,7 @@ export interface Verification {
   /** Recorded deaths looked up, and those the killboard confirmed. */
   checked: number
   confirmed: number
-  /** Official battles found through the guilds (when the deaths were not enough). */
+  /** Official battles found through the guilds (when the deaths' own events were not enough). */
   byGuild: number
   battles: { id: number; fame: number; kills: number; players: number; start: string }[]
   fame: number
@@ -194,9 +217,36 @@ async function confirm(kb: Killboard, d: RecordedDeath, names: Set<string>): Pro
   const near = (e: KillEvent) => Math.abs(parseTime(e.TimeStamp) - at) <= SAME_DEATH_MS
   // the last hit we saw may not be the game's killer: any player of the fight will do
   const byFight = (e: KillEvent) => same(e.Killer.Name, d.by) || names.has(e.Killer.Name.toLowerCase())
-  const death = (await kb.events(d.victim, 'deaths')).find((e) => near(e) && same(d.victim, e.Victim.Name) && byFight(e))
-  if (death || !d.by) return death ?? null
-  return (await kb.events(d.by, 'kills')).find((e) => near(e) && same(d.victim, e.Victim.Name)) ?? null
+  // the closest one: a player dies in several fights a night, minutes apart
+  const closest = (list: KillEvent[]) =>
+    list.sort((x, y) => Math.abs(parseTime(x.TimeStamp) - at) - Math.abs(parseTime(y.TimeStamp) - at))[0] ?? null
+  const death = closest((await kb.events(d.victim, 'deaths')).filter((e) => near(e) && same(d.victim, e.Victim.Name) && byFight(e)))
+  if (death || !d.by) return death
+  return closest((await kb.events(d.by, 'kills')).filter((e) => near(e) && same(d.victim, e.Victim.Name)))
+}
+
+/** How far a recorded death falls outside an official battle's span (0 inside), on the killboard's clock. */
+const distance = (b: OfficialBattle, d: Pick<RecordedDeath, 'at'>, clock: DeathClock) => {
+  const t = Date.parse(d.at) + clock.shift
+  return Math.max(0, parseTime(b.startTime) - t, t - parseTime(b.endTime))
+}
+
+/** The victim died in this official battle, at the moment recorded (its span, the clock's slack). */
+export function diedIn(b: OfficialBattle, d: Pick<RecordedDeath, 'victim' | 'at'>, clock: DeathClock = UNKNOWN_CLOCK): boolean {
+  if (distance(b, d, clock) > clock.slack) return false
+  return Object.values(b.players).some((p) => same(d.victim, p.name) && (p.deaths ?? 0) > 0)
+}
+
+/** The official battle a recorded death happened in: the closest one the victim died in (a player dies in several fights a night). */
+function battleOf(battles: OfficialBattle[], d: RecordedDeath, clock: DeathClock): OfficialBattle | null {
+  return battles.filter((b) => diedIn(b, d, clock)).sort((x, y) => distance(x, d, clock) - distance(y, d, clock))[0] ?? null
+}
+
+/** The recorders' clock from the deaths' own events: the median shift, then a tight slack. */
+function clockOf(found: Map<RecordedDeath, KillEvent>): DeathClock {
+  if (!found.size) return UNKNOWN_CLOCK
+  const shifts = [...found].map(([d, e]) => parseTime(e.TimeStamp) - Date.parse(d.at)).sort((a, b) => a - b)
+  return { shift: shifts[Math.floor(shifts.length / 2)] as number, slack: DEATH_IN_BATTLE_MS }
 }
 
 /** Checks a fight against the killboard: its deaths, else its guilds' official battles. */
@@ -230,17 +280,19 @@ function empty(checked: number): Verification {
 export const confirmedNeeded = (n: number) => Math.ceil(n * CONFIRMED_SHARE)
 
 /**
- * The verdict on what the killboard returned: official battles found; enough of the sample confirmed, or
- * official battles of the fight's guilds that are this fight (the deaths may have rolled off the players'
- * last-10 lists); and no more recorded deaths than those battles had kills (DEATHS_OVER_OFFICIAL of
- * slack). A fight padded with deaths the game never had is not confirmed by its real part.
+ * The verdict on what the killboard returned: official battles with the fight's dead in them; enough of the
+ * sample confirmed (its kill event, or the victim dying in one of those battles at that moment: a death
+ * rolled off the players' last-10 lists is still in the battle); and no more recorded deaths than those
+ * battles had kills (DEATHS_OVER_OFFICIAL of slack). A fight padded with deaths the game never had is not
+ * confirmed by its real part, and an official battle of the same guilds without these deaths confirms
+ * nothing: the check waits (the killboard lags) and tries again.
  */
-export function judge(v: { sample: number; confirmed: number; byGuild: number; battles: number; kills: number; deaths: number }): {
+export function judge(v: { sample: number; confirmed: number; battles: number; kills: number; deaths: number }): {
   verified: boolean
   reason: string | null
 } {
   if (!v.battles) return { verified: false, reason: 'ainda não apareceu no killboard' }
-  if (v.confirmed < confirmedNeeded(v.sample) && !v.byGuild) return { verified: false, reason: 'poucas mortes confirmadas no killboard' }
+  if (v.confirmed < confirmedNeeded(v.sample)) return { verified: false, reason: 'poucas mortes confirmadas no killboard' }
   if (v.deaths > Math.ceil(v.kills * DEATHS_OVER_OFFICIAL))
     return { verified: false, reason: 'mais mortes gravadas que abates no killboard' }
   return { verified: true, reason: null }
@@ -258,31 +310,35 @@ async function check(fight: RecordedFight): Promise<Verification> {
     // someone else in another region)
     const probe = sample.find((d) => d.guild) ?? (sample[0] as RecordedDeath)
     if (!(await kb.knows(probe.victim, probe.guild)) && !(probe.by && !probe.guild && (await kb.idOf(probe.by)))) continue
-    const events: KillEvent[] = []
+    // each sample death's own kill event (one event confirms one death)
+    const found = new Map<RecordedDeath, KillEvent>()
     for (const d of sample) {
       const e = await confirm(kb, d, names)
-      if (e && !events.some((x) => x.EventId === e.EventId)) events.push(e)
+      if (e && ![...found.values()].some((x) => x.EventId === e.EventId)) found.set(d, e)
     }
     const official = new Map<number, OfficialBattle>()
-    for (const id of [...new Set(events.map((e) => e.BattleId).filter(Boolean))].slice(0, 5)) {
+    for (const id of [...new Set([...found.values()].map((e) => e.BattleId).filter(Boolean))].slice(0, 5)) {
       const b = await api<OfficialBattle>(region, `/battles/${id}`)
       if (b) official.set(b.id, b)
     }
+    const fromEvents = new Set(official.keys())
     // the deaths may have rolled off the players' last-10 lists: the guilds' official battles then
-    let byGuild = 0
-    if (events.length < need) {
-      for (const b of await guildFights(kb, fight)) {
-        if (!official.has(b.id)) byGuild++
-        official.set(b.id, b)
-      }
-    }
-    const battles = [...official.values()]
+    const clock = clockOf(found)
+    if (found.size < need) for (const b of await guildFights(kb, fight, clock)) official.set(b.id, b)
+    // only the official battles the recorded dead died in are this fight's (its fame and kills): each death
+    // goes to the closest one the victim died in, so one of the same guilds minutes before or after is left out
+    const candidates = [...official.values()]
+    const of = new Map(deaths.map((d) => [d, battleOf(candidates, d, clock)]))
+    const battles = candidates.filter((b) => [...of.values()].includes(b))
+    const byGuild = battles.filter((b) => !fromEvents.has(b.id)).length
+    // a sample death is confirmed by its own event, or by the victim dying in one of those battles then
+    const confirmed = sample.filter((d) => found.has(d) || of.get(d)).length
     const theirNames = new Set(battles.flatMap((b) => Object.values(b.players).map((p) => p.name.toLowerCase())))
     const seen = [...theirNames].filter((n) => names.has(n)).length
     const v: Verification = {
       ...base,
       region,
-      confirmed: events.length,
+      confirmed,
       byGuild,
       battles: battles.map((b) => ({
         id: b.id,
@@ -298,8 +354,7 @@ async function check(fight: RecordedFight): Promise<Verification> {
     // deaths found but no official battle (yet), or too few of them: checked again later
     const verdict = judge({
       sample: sample.length,
-      confirmed: events.length,
-      byGuild,
+      confirmed,
       battles: battles.length,
       kills: v.kills,
       deaths: deaths.length,
@@ -314,25 +369,32 @@ async function check(fight: RecordedFight): Promise<Verification> {
 
 /**
  * Official battles of the fight's guilds that are this fight: overlapping its time (a few minutes of
- * clock slack), sharing enough of its players, and with its dead among their players. A guild fights
- * several times a night with the same people: a window of minutes around the fight and shared players
- * alone took the fight before it (2026-12-02: a 00:23 fight matched the guild's 00:16 battle).
+ * clock slack), sharing enough of its players, and with its dead DYING in them at the recorded moments. A
+ * guild fights several times a night with the same people: a window of minutes and shared players alone
+ * took the fight before it (2026-12-02: a 00:23 fight matched the guild's 00:16 battle), and so did the
+ * dead merely being there (2026-12-20: a wipe at 01:36 matched the 01:31 battle, where the same people
+ * fought and some of them died, but not these deaths).
  */
-export function sameFight(fight: Pick<RecordedFight, 'start' | 'end' | 'names' | 'deaths'>, b: OfficialBattle): boolean {
-  const from = Date.parse(fight.start) - CLOCK_SLACK_MS
-  const to = Date.parse(fight.end) + CLOCK_SLACK_MS
+export function sameFight(
+  fight: Pick<RecordedFight, 'start' | 'end' | 'names' | 'deaths'>,
+  b: OfficialBattle,
+  clock: DeathClock = UNKNOWN_CLOCK,
+): boolean {
+  const from = Date.parse(fight.start) + clock.shift - CLOCK_SLACK_MS
+  const to = Date.parse(fight.end) + clock.shift + CLOCK_SLACK_MS
   if (parseTime(b.endTime) < from || parseTime(b.startTime) > to) return false
   const players = new Set(Object.values(b.players).map((p) => p.name.toLowerCase()))
   const shared = [...players].filter((n) => fight.names.has(n)).length
   if (shared < MIN_SHARED_PLAYERS || shared < players.size * MIN_SHARED_SHARE) return false
-  const victims = [...new Set(fight.deaths.map((d) => d.victim.toLowerCase()))]
-  return victims.filter((v) => players.has(v)).length >= Math.min(MIN_CONFIRMED, victims.length)
+  const victims = new Set(fight.deaths.map((d) => d.victim.toLowerCase()))
+  const died = new Set(fight.deaths.filter((d) => diedIn(b, d, clock)).map((d) => d.victim.toLowerCase()))
+  return victims.size > 0 && died.size >= Math.min(MIN_CONFIRMED, victims.size)
 }
 
-async function guildFights(kb: Killboard, fight: RecordedFight): Promise<OfficialBattle[]> {
+async function guildFights(kb: Killboard, fight: RecordedFight, clock: DeathClock): Promise<OfficialBattle[]> {
   const out = new Map<number, OfficialBattle>()
   for (const guild of fight.guilds.slice(0, GUILDS_PER_TRY)) {
-    for (const b of await kb.guildBattles(guild)) if (sameFight(fight, b)) out.set(b.id, b)
+    for (const b of await kb.guildBattles(guild)) if (sameFight(fight, b, clock)) out.set(b.id, b)
     if (out.size) break
   }
   return [...out.values()]

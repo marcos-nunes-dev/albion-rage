@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FightLine } from '../src/battles'
-import { confirmedNeeded, judge, pacing, pick, type RecordedDeath, recordedFight, verifyFight } from '../src/killboard'
+import { confirmedNeeded, judge, type OfficialBattle, pacing, pick, type RecordedDeath, recordedFight, verifyFight } from '../src/killboard'
 
 const T0 = Date.parse('2026-12-09T22:00:00Z')
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString()
@@ -24,7 +24,9 @@ function fakeApi(opts: { realDeaths: { victim: string; by: string; min: number }
     endTime: at(20),
     totalFame: 5_000_000,
     totalKills: opts.officialKills,
-    players: Object.fromEntries([...names].map((n, i) => [String(i), { name: n }])),
+    players: Object.fromEntries(
+      [...names].map((n, i) => [String(i), { name: n, deaths: opts.realDeaths.filter((d) => d.victim === n).length }]),
+    ),
   }
   return vi.fn(async (input: string | URL) => {
     const url = new URL(String(input))
@@ -113,15 +115,122 @@ describe('the verdict', () => {
     expect(confirmedNeeded(8)).toBe(6)
     expect(confirmedNeeded(3)).toBe(3)
     expect(confirmedNeeded(1)).toBe(1)
-    expect(judge({ sample: 8, confirmed: 6, byGuild: 0, battles: 1, kills: 10, deaths: 10 }).verified).toBe(true)
-    expect(judge({ sample: 8, confirmed: 5, byGuild: 0, battles: 1, kills: 10, deaths: 10 }).verified).toBe(false)
+    expect(judge({ sample: 8, confirmed: 6, battles: 1, kills: 10, deaths: 10 }).verified).toBe(true)
+    expect(judge({ sample: 8, confirmed: 5, battles: 1, kills: 10, deaths: 10 }).verified).toBe(false)
   })
-  it('an official battle of the guilds stands in for deaths rolled off the lists, still within the kills', () => {
-    expect(judge({ sample: 8, confirmed: 0, byGuild: 1, battles: 1, kills: 10, deaths: 12 }).verified).toBe(true)
-    expect(judge({ sample: 8, confirmed: 0, byGuild: 1, battles: 1, kills: 10, deaths: 14 }).verified).toBe(false)
+  it('an official battle never stands in for the deaths: none confirmed, not confirmed (2026-12-20)', () => {
+    expect(judge({ sample: 8, confirmed: 0, battles: 1, kills: 20, deaths: 8 }).verified).toBe(false)
+    expect(judge({ sample: 8, confirmed: 8, battles: 1, kills: 10, deaths: 14 }).verified).toBe(false)
   })
-  it('no official battle: not yet', () =>
-    expect(judge({ sample: 8, confirmed: 8, byGuild: 0, battles: 0, kills: 0, deaths: 8 }).verified).toBe(false))
+  it('no official battle: not yet', () => expect(judge({ sample: 8, confirmed: 8, battles: 0, kills: 0, deaths: 8 }).verified).toBe(false))
+})
+
+// 2026-12-20: Guild1 beat Guild2 at 01:31-01:33 (official battle 1, 20 kills, the dead all of Guild2) and was
+// wiped by it at 01:36-01:38. Checked 1.5 min after the 2nd fight, its deaths were not on the killboard yet:
+// the guild path took battle 1 (same people, 3 min of clock slack) and sealed the wipe with 0 deaths confirmed.
+describe('two fights of the same guilds 4 minutes apart', () => {
+  const realFetch = globalThis.fetch
+  beforeEach(() => {
+    pacing.gapMs = 0
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+  const T = Date.parse('2026-12-20T01:31:00Z')
+  const sec = (s: number) => new Date(T + s * 1000).toISOString()
+  const ours = Array.from({ length: 6 }, (_, i) => `Player${i + 1}`)
+  const theirs = Array.from({ length: 10 }, (_, i) => `Enemy${i + 1}`)
+  const officialOf = (id: number, from: number, to: number, dead: string[]): OfficialBattle => ({
+    id,
+    startTime: `${sec(from).slice(0, -1)}0000Z`,
+    endTime: `${sec(to).slice(0, -1)}0000Z`,
+    totalFame: 6_000_000,
+    totalKills: dead.length,
+    players: Object.fromEntries([...ours, ...theirs].map((n, i) => [String(i), { name: n, deaths: dead.filter((d) => d === n).length }])),
+  })
+  // battle 1: their 8 died at 01:31-01:33; the wipe: our 6 died at 01:36:40-01:38 (battle 2 once it shows)
+  const first = officialOf(1, 12, 158, theirs.slice(0, 8))
+  const wipeDeaths = ours.map((v, i) => ({ victim: v, by: `Enemy${i + 1}`, s: 340 + i * 15 }))
+  const second = officialOf(2, 341, 600, ours)
+  const api = (shown: OfficialBattle[], events: boolean) =>
+    vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      const path = url.pathname.replace('/api/gameinfo', '')
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+      if (path === '/search') {
+        const q = url.searchParams.get('q') ?? ''
+        if (!url.host.startsWith('gameinfo.')) return json({ players: [], guilds: [] })
+        if (q === 'Guild1') return json({ players: [], guilds: [{ Id: 'g1', Name: 'Guild1' }] })
+        return json({ players: [{ Id: `id-${q}`, Name: q, GuildName: 'Guild1' }], guilds: [] })
+      }
+      if (path === '/battles') return json(shown)
+      const m = /^\/players\/id-(.+)\/(deaths|kills)$/.exec(path)
+      if (m) {
+        if (!events) return json([])
+        const name = decodeURIComponent(m[1] as string)
+        return json(
+          wipeDeaths
+            .map((d, i) => ({ d, i }))
+            .filter(({ d }) => (m[2] === 'deaths' ? d.victim : d.by) === name)
+            .map(({ d, i }) => ({
+              EventId: 500 + i,
+              TimeStamp: `${sec(d.s + 1).slice(0, -1)}0000Z`,
+              BattleId: 2,
+              Killer: { Name: d.by },
+              Victim: { Name: d.victim },
+            })),
+        )
+      }
+      const b = /^\/battles\/(\d+)$/.exec(path)
+      if (b) return json(shown.find((x) => x.id === Number(b[1])) ?? null)
+      return new Response('not found', { status: 404 })
+    })
+  const wipe = {
+    server: 'live01',
+    start: sec(287),
+    end: sec(419),
+    deaths: wipeDeaths.map((d): RecordedDeath => ({ victim: d.victim, guild: 'Guild1', by: d.by, at: sec(d.s) })),
+    names: new Set([...ours, ...theirs].map((n) => n.toLowerCase())),
+    guilds: ['Guild1'],
+  }
+
+  it('the 2nd, before its deaths reach the killboard: pending, never sealed with the 1st one’s battle', async () => {
+    globalThis.fetch = api([first], false) as unknown as typeof fetch
+    const v = await verifyFight(wipe)
+    expect(v).toMatchObject({ verified: false, confirmed: 0, battles: [] })
+  })
+
+  it('once its deaths show: confirmed by its own battle, with its own numbers', async () => {
+    globalThis.fetch = api([second, first], true) as unknown as typeof fetch
+    const v = await verifyFight(wipe)
+    expect(v).toMatchObject({ verified: true, confirmed: 6, kills: 6 })
+    expect(v.battles.map((b) => b.id)).toEqual([2])
+  })
+
+  it('some of its dead also died in the 1st: still not sealed with it (75% of the sample is theirs)', async () => {
+    // two of the wipe's victims had died in the 1st fight too, inside the minutes of slack of an unknown clock
+    const both = officialOf(1, 12, 158, [...theirs.slice(0, 8), 'Player1', 'Player2'])
+    globalThis.fetch = api([both], false) as unknown as typeof fetch
+    const early = { ...wipe, deaths: wipe.deaths.map((d, i) => (i < 2 ? { ...d, at: sec(200 + i * 10) } : d)) }
+    const v = await verifyFight(early)
+    expect(v.verified).toBe(false)
+    expect(v.confirmed).toBeLessThan(confirmedNeeded(6))
+  })
+
+  it('a recorder whose clock runs 3 min behind: its deaths’ events set the clock, its own battle confirms', async () => {
+    globalThis.fetch = api([second, first], true) as unknown as typeof fetch
+    const late = { ...wipe, start: sec(107), end: sec(239), deaths: wipe.deaths.map((d, i) => ({ ...d, at: sec(wipeDeaths[i]!.s - 180) })) }
+    const v = await verifyFight(late)
+    expect(v).toMatchObject({ verified: true, confirmed: 6 })
+    expect(v.battles.map((b) => b.id)).toEqual([2])
+  })
+
+  it('deaths rolled off the players’ lists: the victims dying in its official battle confirm them', async () => {
+    globalThis.fetch = api([second, first], false) as unknown as typeof fetch
+    const v = await verifyFight(wipe)
+    expect(v).toMatchObject({ verified: true, confirmed: 6, byGuild: 1 })
+    expect(v.battles.map((b) => b.id)).toEqual([2])
+  })
 })
 
 describe('the sample', () => {

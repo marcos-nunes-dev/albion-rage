@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { sameFight } from '../src/killboard'
 
-const players = (names: string[]) => Object.fromEntries(names.map((name, i) => [String(i), { name }]))
+const players = (names: string[], dead: string[] = []) =>
+  Object.fromEntries(names.map((name, i) => [String(i), { name, deaths: dead.includes(name) ? 1 : 0 }]))
 const sliced = ['Player1', 'Player2', 'Player3', 'Player4', 'Player5', 'Player6']
 
 // 2026-12-02: SLICED fought Guild2 at 00:14-00:21 (official battle 00:16) and Guild3/Guild4
@@ -36,9 +37,33 @@ describe('an official battle is the recorded fight', () => {
       endTime: '2026-12-02T00:53:00Z',
       totalFame: 9e6,
       totalKills: 30,
-      players: players([...sliced, 'Enemy1', 'Enemy2']),
+      players: players([...sliced, 'Enemy1', 'Enemy2'], ['Enemy1', 'Enemy2']),
     }
     expect(sameFight(fight, same)).toBe(true)
+  })
+
+  it("the recorded dead in it, but not dying in it: the same people's other fight (2026-12-20)", () => {
+    const there = {
+      id: 4,
+      startTime: '2026-12-02T00:24:00Z',
+      endTime: '2026-12-02T00:53:00Z',
+      totalFame: 9e6,
+      totalKills: 30,
+      players: players([...sliced, 'Enemy1', 'Enemy2'], ['Player1', 'Player2']),
+    }
+    expect(sameFight(fight, there)).toBe(false)
+  })
+
+  it('they died in it, but at another moment than recorded: not this fight', () => {
+    const earlier = {
+      id: 5,
+      startTime: '2026-12-02T00:18:00Z',
+      endTime: '2026-12-02T00:22:30Z',
+      totalFame: 9e6,
+      totalKills: 30,
+      players: players([...sliced, 'Enemy1', 'Enemy2'], ['Enemy1', 'Enemy2']),
+    }
+    expect(sameFight(fight, earlier)).toBe(false)
   })
 
   it('at the same time but without the recorded dead: another fight in the zone', () => {

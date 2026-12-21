@@ -121,7 +121,7 @@ For each style: how it plays, how it defends, what the app detects and how confi
 - **How it plays:** a 1- or 2-player clap, plus pierce and damage; Bedrock as peel.
 - ✅ **Minimum burst of 2:** a 4-person drop is detected.
 - ✅ **Bedrock as a defensive reaction:** the E pushes the enemy dive away, graded in the 0 to 2 s window.
-- **Public list:** every real fight goes in, including 5v5: 4+ players fighting on each side, 2+ deaths. It goes in right away as "unconfirmed" and is checked against the official killboard, which takes hours (recorded deaths or the guilds' official battles matching; official fame of 300k+).
+- **Public list:** every real fight goes in, including 5v5: 4+ players fighting on each side, 2+ deaths. It goes in right away as "unconfirmed" and is checked against the official killboard, which takes hours (the recorded deaths themselves, found as kill events or as the victims dying at those moments in the guilds' official battles; official fame of 300k+).
 
 ## Generic ZvZ — `zvz-generica.json`
 
