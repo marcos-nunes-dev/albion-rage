@@ -69,6 +69,30 @@ describe('the battle is the instance most accounts recorded', () => {
   })
 })
 
+// seguranca review of the 2026-12-21 linking: a battle's map is the first file's word
+describe("the battle's map never lets fewer accounts win", () => {
+  if (!caller || !socador) throw new Error('sim')
+  const real1 = segmentOf(caller.pcap)
+  const real2 = segmentOf(socador.pcap)
+  const relabel = (s: RecordingSegment, cluster: string): RecordingSegment => ({ ...s, meta: { ...s.meta, cluster } })
+  it('one account on the map the battle names loses to three accounts on another map', () => {
+    const battle = { cluster: 'X', start_at: new Date(real1.meta.start).toISOString(), end_at: new Date(real1.meta.end).toISOString() }
+    const onX = relabel(elsewhere(real1), 'X')
+    const y = [relabel(real1, 'Y'), relabel(real2, 'Y'), relabel(real1, 'Y')]
+    const r = corroborated(
+      [onX, ...y],
+      [
+        { session_id: 'forged', user_id: 'u9' },
+        { session_id: 's1', user_id: 'u1' },
+        { session_id: 's2', user_id: 'u2' },
+        { session_id: 's3', user_id: 'u3' },
+      ],
+      battle,
+    )
+    expect([...r.sessions].sort()).toEqual(['s1', 's2', 's3'])
+  })
+})
+
 describe('pickInstance', () => {
   it('distinct accounts first, overlap only breaks ties', () => {
     const instances = [['a', 'a', 'a'], ['b', 'c'], ['d']]
@@ -86,6 +110,15 @@ describe('pickInstance', () => {
         (g) => (g[0] === 'b' ? 10 : 5),
       ),
     ).toBe(1)
+    // same accounts: on the battle's map first, before the overlap
+    expect(
+      pickInstance(
+        [['a'], ['b']],
+        (s) => s,
+        (g) => (g[0] === 'b' ? 10 : 5),
+        (g) => g[0] === 'a',
+      ),
+    ).toBe(0)
     expect(
       pickInstance(
         [],

@@ -8,19 +8,31 @@ import type { RecordingSegment } from '@ang/albion'
 import { segmentInstances } from '@ang/analysis'
 
 /**
- * The index of the instance seen by the most distinct accounts; ties: the larger `overlap`, then the
- * first. -1 when there is none.
+ * The index of the instance seen by the most distinct accounts; ties: the one `onPlace` says is on the
+ * battle's map, then the larger `overlap`, then the first. -1 when there is none.
  */
-export function pickInstance<S>(instances: S[][], accountOf: (s: S) => string, overlap: (group: S[]) => number): number {
+export function pickInstance<S>(
+  instances: S[][],
+  accountOf: (s: S) => string,
+  overlap: (group: S[]) => number,
+  onPlace: (group: S[]) => boolean = () => true,
+): number {
   let best = -1
   let bestAccounts = -1
+  let bestPlace = false
   let bestOverlap = Number.NEGATIVE_INFINITY
   for (const [i, group] of instances.entries()) {
     const accounts = new Set(group.map(accountOf)).size
+    const place = onPlace(group)
     const o = overlap(group)
-    if (accounts > bestAccounts || (accounts === bestAccounts && o > bestOverlap)) {
+    const better =
+      accounts > bestAccounts ||
+      (accounts === bestAccounts && place && !bestPlace) ||
+      (accounts === bestAccounts && place === bestPlace && o > bestOverlap)
+    if (better) {
       best = i
       bestAccounts = accounts
+      bestPlace = place
       bestOverlap = o
     }
   }
@@ -38,8 +50,10 @@ export interface BattlePlace {
 const OUTSIDE_MS = 120_000
 
 /**
- * The battle's recordings: the instance (segmentInstances, the analysis' own grouping) on the battle's map
- * and time seen by the most accounts, and the sessions that recorded it. `sources[i]` is `segments[i]`'s row.
+ * The battle's recordings: the instance (segmentInstances, the analysis' own grouping) at the battle's time
+ * seen by the most accounts, and the sessions that recorded it. `sources[i]` is `segments[i]`'s row. The
+ * battle's map only breaks ties: it is whatever the first file linked said, and a file's map is the client's
+ * word (one account's file naming another map must never outweigh the accounts that recorded the fight).
  */
 export function corroborated(
   segments: RecordingSegment[],
@@ -53,13 +67,14 @@ export function corroborated(
     Math.min(end, Math.max(...group.map((s) => s.meta.end))) - Math.max(start, Math.min(...group.map((s) => s.meta.start)))
   const cluster = (group: RecordingSegment[]) => group.find((s) => s.meta.cluster != null)?.meta.cluster ?? null
   const all = segmentInstances(segments)
-  // on the battle's map (or one of them unknown) and at its time; none: any of them, as before
-  const placed = all.filter((g) => {
+  // at its time; none: any of them, as before
+  const timed = all.filter((g) => overlap(g) > -OUTSIDE_MS)
+  const instances = timed.length ? timed : all
+  const onPlace = (g: RecordingSegment[]) => {
     const c = cluster(g)
-    return (battle.cluster == null || c == null || c === battle.cluster) && overlap(g) > -OUTSIDE_MS
-  })
-  const instances = placed.length ? placed : all
-  const i = pickInstance(instances, (s) => row.get(s)?.user_id ?? '', overlap)
+    return battle.cluster == null || c == null || c === battle.cluster
+  }
+  const i = pickInstance(instances, (s) => row.get(s)?.user_id ?? '', overlap, onPlace)
   const chosen = instances[i] ?? []
   return {
     segments: chosen,
