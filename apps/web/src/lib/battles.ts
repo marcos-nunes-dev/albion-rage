@@ -43,6 +43,10 @@ export interface BattleCheck {
    * fight is not in it. Then `after` is that same fight going on, never "a bigger fight" (2026-12-16 audit).
    */
   recorderDied: boolean
+  /** The killboard's fight began this many minutes before the recording did, with more kills (startedLate). */
+  lateStart: { minutes: number } | null
+  /** The recording left the fight this many seconds into it while it went on, the killboard having more kills (summary.recorderLeftAt). */
+  left: { seconds: number } | null
 }
 
 /** An official battle starting from this long before the recording's end to AFTER_END_LATEST_MS after it began as it ended. */
@@ -68,6 +72,29 @@ export function bigFightAfter(battles: unknown, endAt: string, recordedKills: nu
   return later.sort((a, b) => b.kills - a.kills)[0] ?? null
 }
 
+/** An official battle beginning at least this long before the recording did. */
+const BEFORE_START_MS = 60_000
+
+/**
+ * The biggest official battle (verification.battles) that began BEFORE_START_MS or more before the recording did, with
+ * more kills than were recorded: the recording joined it late (2026-12-22 audit: 26 recorded × 113 on the killboard,
+ * the official battle 13 min older than the recording). Its lead in whole minutes, at least 1.
+ */
+export function startedLate(battles: unknown, startAt: string, recordedKills: number): BattleCheck['lateStart'] {
+  const start = Date.parse(startAt)
+  if (!Array.isArray(battles) || !Number.isFinite(start)) return null
+  const earlier = battles.flatMap((x) => {
+    const o = (x ?? {}) as { start?: unknown; kills?: unknown }
+    const at = typeof o.start === 'string' ? Date.parse(o.start) : Number.NaN
+    const kills = typeof o.kills === 'number' ? o.kills : 0
+    return at <= start - BEFORE_START_MS && kills > recordedKills
+      ? [{ kills, minutes: Math.max(1, Math.round((start - at) / 60_000)) }]
+      : []
+  })
+  const top = earlier.sort((a, b) => b.kills - a.kills)[0]
+  return top ? { minutes: top.minutes } : null
+}
+
 const PAGE = 40
 const MAX_PAGE = 250
 
@@ -85,6 +112,7 @@ function summaryOf(raw: unknown): BattleRow['summary'] {
     sessions: s.sessions ?? 0,
     protectedSessions: s.protectedSessions ?? 0,
     ...(s.recorderDied === true ? { recorderDied: true as const } : {}),
+    ...(typeof s.recorderLeftAt === 'string' && Number.isFinite(Date.parse(s.recorderLeftAt)) ? { recorderLeftAt: s.recorderLeftAt } : {}),
   }
 }
 
@@ -227,11 +255,19 @@ export const battle = cache(async function battle(id: string): Promise<{
     kills: typeof v.kills === 'number' ? v.kills : 0,
     after: null,
     recorderDied: false,
+    lateStart: null,
+    left: null,
   }
   if (b.verified_at) {
-    const { kills, recorderDied } = summaryOf(b.summary)
+    const { kills, recorderDied, recorderLeftAt } = summaryOf(b.summary)
     if (recorderDied) check.recorderDied = check.kills > kills
     else check.after = bigFightAfter(v.battles, b.end_at, kills)
+    check.lateStart = startedLate(v.battles, b.start_at, kills)
+    // the recording rode away while the fight went on (and the killboard has more): from when, in the fight's clock
+    if (recorderLeftAt && check.kills > kills && !check.recorderDied) {
+      const seconds = Math.round((Date.parse(recorderLeftAt) - Date.parse(b.start_at)) / 1000)
+      if (seconds > 0) check.left = { seconds }
+    }
   }
   return {
     battle: {

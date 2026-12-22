@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fightersOf, isRealBattle, recorderDiedAtEnd } from '../src/public-battle'
+import { fightersOf, isRealBattle, recorderDiedAtEnd, recorderLeftAt } from '../src/public-battle'
 import type { BattleSummary } from '../src/report'
 
 const player = (friendly: boolean, dealt: number, taken: number, deaths = 0) =>
@@ -68,5 +68,37 @@ describe('recorderDiedAtEnd', () => {
     expect(recorderDiedAtEnd(b([fall('Rec1', 357_000)], ['Rec1', 'Rec2']))).toBeNull()
     expect(recorderDiedAtEnd(b([fall('Rec1', 200_000)]))).toBeNull()
     expect(recorderDiedAtEnd(b([fall('Player1', 357_000)]))).toBeNull()
+  })
+})
+
+// 2026-12-22 audit: the recorder rode 300+ m away at 6:41 and 18 deaths came by the kill feed only
+describe('recorderLeftAt', () => {
+  const fall = (victim: string, offsetMs: number, ours = false) => ({
+    offsetMs,
+    at: `t${offsetMs}`,
+    type: 'death' as const,
+    ours,
+    victim,
+    victimGuild: 'THEM',
+    by: 'Player1',
+    byGuild: 'OURS',
+  })
+  const b = (falls: ReturnType<typeof fall>[], fight: [number, number][] = [[225, 401]]) => ({
+    recorders: [{ name: 'Rec1', segments: 1 }],
+    falls: [...falls],
+    startT: 0,
+    endT: 581_000,
+    start: '2026-12-22T00:00:00.000Z',
+    fight,
+  })
+  const later = [450_000, 460_000, 470_000].map((t, i) => fall(`Foe${i}`, t))
+  it('the end of the last fighting seen, with 3+ deaths well after it', () => {
+    expect(recorderLeftAt(b(later))).toBe('2026-12-22T00:06:41.000Z')
+  })
+  it('not with fewer deaths after, deaths right after, no fighting, or a dead recorder (that one says it)', () => {
+    expect(recorderLeftAt(b(later.slice(0, 2)))).toBeNull()
+    expect(recorderLeftAt(b([410_000, 415_000, 420_000].map((t, i) => fall(`Foe${i}`, t))))).toBeNull()
+    expect(recorderLeftAt(b(later, []))).toBeNull()
+    expect(recorderLeftAt(b([...later, fall('Rec1', 570_000, true)]))).toBeNull()
   })
 })

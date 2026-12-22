@@ -14,6 +14,7 @@ import {
   NO_GUILD,
   type PublicBattleSummary,
   recorderDiedAtEnd,
+  recorderLeftAt,
   scoreOf,
   sideNamesOf,
 } from '@ang/analysis'
@@ -191,6 +192,8 @@ export interface FightLine {
   sideNames?: { ours: string[]; theirs: string[] }
   /** The recording ended as its recorders died (analysis recorderDiedAtEnd). Absent in lines saved before it. */
   recorderDiedAt?: string
+  /** The recording left the fight while it went on (analysis recorderLeftAt). Absent in lines saved before it. */
+  recorderLeftAt?: string
 }
 
 /**
@@ -204,6 +207,7 @@ export const LINE_MAX_DEATHS = 2000
 export function fightLine(b: BattleReport['battles'][number]): FightLine {
   const span = fightSpanOf(b)
   const recorderDiedAt = recorderDiedAtEnd(b)
+  const leftAt = recorderLeftAt(b)
   return {
     start: span.start,
     end: span.end,
@@ -227,6 +231,7 @@ export function fightLine(b: BattleReport['battles'][number]): FightLine {
     score: scoreOf(b),
     sideNames: sideNamesOf(b),
     ...(recorderDiedAt ? { recorderDiedAt } : {}),
+    ...(leftAt ? { recorderLeftAt: leftAt } : {}),
   }
 }
 
@@ -397,6 +402,9 @@ export function battleSummary(
   // every open session's recording ended as its recorders died: the battle's did
   let lines = 0
   let died = 0
+  // every open session's recording left the fight while it went on: the latest of them (one that stayed sees it all)
+  let left = 0
+  let leftAt: string | null = null
   for (const s of fights) {
     sessions++
     const b = s.fight
@@ -409,6 +417,10 @@ export function battleSummary(
     }
     lines++
     if (b.recorderDiedAt) died++
+    if (b.recorderLeftAt) {
+      left++
+      if (!leftAt || Date.parse(b.recorderLeftAt) > Date.parse(leftAt)) leftAt = b.recorderLeftAt
+    }
     for (const p of b.players) {
       players.add(p.name)
       weaponOf(p)
@@ -458,6 +470,13 @@ export function battleSummary(
       ...((merged && sessions > protectedSessions ? !!merged.recorderDiedAt : lines > 0 && died === lines)
         ? { recorderDied: true as const }
         : {}),
+      ...(merged && sessions > protectedSessions
+        ? merged.recorderLeftAt
+          ? { recorderLeftAt: merged.recorderLeftAt }
+          : {}
+        : lines > 0 && left === lines && leftAt
+          ? { recorderLeftAt: leftAt }
+          : {}),
     },
     players,
     weapons,

@@ -205,6 +205,12 @@ function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
             })
           : ''}
         {ok && check.recorderDied ? t(' A gravação acabou quando quem gravava morreu: o resto da luta ficou fora do relatório.') : ''}
+        {ok && check.lateStart
+          ? t(' A gravação começou {n} min depois do início da luta no killboard.', { n: String(check.lateStart.minutes) })
+          : ''}
+        {ok && check.left
+          ? t(' A gravação saiu da luta aos {time} de luta: depois disso só o killboard.', { time: fmtDuration(check.left.seconds) })
+          : ''}
       </span>
     </p>
   )

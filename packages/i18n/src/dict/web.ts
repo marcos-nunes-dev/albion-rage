@@ -320,6 +320,10 @@ export const WEB: Record<string, string> = {
     ' On the killboard (it counts the whole hour on the map, other fights too): fame {fame} · {kills} kills.',
   ' A gravação parou quando uma luta maior começou ({kills} abates no killboard): ela ficou fora do relatório.':
     ' The recording stopped as a bigger fight began ({kills} kills on the killboard): it is not in the report.',
+  ' A gravação começou {n} min depois do início da luta no killboard.':
+    ' The recording started {n} min after the fight began on the killboard.',
+  ' A gravação saiu da luta aos {time} de luta: depois disso só o killboard.':
+    ' The recording left the fight {time} into it: after that, only the killboard.',
   ' A gravação acabou quando quem gravava morreu: o resto da luta ficou fora do relatório.':
     ' The recording ended when whoever was recording died: the rest of the fight is not in the report.',
   'Abrindo o relatório': 'Opening the report',

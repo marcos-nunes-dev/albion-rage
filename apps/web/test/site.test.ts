@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bigFightAfter, fmtDuration, fmtNumber, searchTerm } from '../src/lib/battles'
+import { bigFightAfter, fmtDuration, fmtNumber, searchTerm, startedLate } from '../src/lib/battles'
 import { originFrom } from '../src/lib/origin'
 import { safeBack, withParam } from '../src/lib/paths'
 
@@ -64,5 +64,20 @@ describe('a bigger fight on the killboard as the recording ended', () => {
     expect(bigFightAfter(official, '2026-12-14T22:50:00Z', 4)).toBeNull()
     expect(bigFightAfter(official, end, 70)).toBeNull()
     expect(bigFightAfter(null, end, 4)).toBeNull()
+  })
+})
+
+// 2026-12-22 audit: 26 recorded × 113 on the killboard, the official battle 13 min older than the recording
+describe('startedLate', () => {
+  const start = '2026-12-22T02:21:55.209Z'
+  const official = [{ start: '2026-12-22T02:08:40.240Z', kills: 113, players: 240 }]
+  it('says how many minutes before the recording the killboard fight began', () => {
+    expect(startedLate(official, start, 26)).toEqual({ minutes: 13 })
+    expect(startedLate([{ start: '2026-12-22T02:20:25.000Z', kills: 12 }], start, 9)).toEqual({ minutes: 2 })
+  })
+  it('not when it began with or after the recording, or had no more kills', () => {
+    expect(startedLate([{ start: '2026-12-22T02:21:30.000Z', kills: 50 }], start, 9)).toBeNull()
+    expect(startedLate(official, start, 113)).toBeNull()
+    expect(startedLate(null, start, 3)).toBeNull()
   })
 })

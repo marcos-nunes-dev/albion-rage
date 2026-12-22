@@ -43,6 +43,26 @@ export function recorderDiedAtEnd(b: Pick<BattleSummary, 'recorders' | 'falls' |
   return last?.at ?? null
 }
 
+/** Deaths after the last fighting the recording saw, this long after it, that tell it went on without the recording. */
+const LEFT_AFTER_MS = 30_000
+const LEFT_MIN_DEATHS = 3
+
+/**
+ * When the recording left the fight while it went on: the end of the last stretch the two sides were seen
+ * fighting (`fight`), with LEFT_MIN_DEATHS or more deaths of the fight coming LEFT_AFTER_MS or more after it (seen
+ * only in the kill feed: the recorder rode away, 2026-12-22 audit, 183767e0: mounted at 6:38, 300+ m away, 18 deaths
+ * by the feed after). Null when it never left, or when its recorders died at the end (recorderDiedAtEnd says that).
+ */
+export function recorderLeftAt(b: Pick<BattleSummary, 'recorders' | 'falls' | 'startT' | 'endT' | 'start' | 'fight'>): string | null {
+  const last = b.fight?.at(-1)
+  if (!last || recorderDiedAtEnd(b)) return null
+  const leftMs = last[1] * 1000
+  const later = (b.falls ?? []).filter((f) => f.type === 'death' && f.offsetMs >= leftMs + LEFT_AFTER_MS)
+  if (later.length < LEFT_MIN_DEATHS) return null
+  const start = Date.parse(b.start)
+  return Number.isFinite(start) ? new Date(start + leftMs).toISOString() : null
+}
+
 export interface GuildLine {
   name: string
   alliance: string
@@ -63,6 +83,8 @@ export interface PublicBattleSummary {
   protectedSessions: number
   /** The recording ended as its recorders died (recorderDiedAtEnd, in every public session's fight): the rest is not in it. */
   recorderDied?: true
+  /** When the recording left the fight while it went on (recorderLeftAt; the battle's reading, else the latest of its sessions'). */
+  recorderLeftAt?: string
 }
 
 /**
