@@ -112,21 +112,12 @@ export async function linkBattles(
   if (changed.length) {
     const { data: confirmed, error: confirmedError } = await db
       .from('battles')
-      .select('id, verification')
+      .select('id, verification, verify_at')
       .in('id', changed)
       .not('verified_at', 'is', null)
       .gt('created_at', live)
     if (confirmedError) throw new Error(confirmedError.message)
-    for (const c of confirmed ?? []) {
-      const v = (c.verification ?? {}) as Verification
-      const since = new Date().toISOString()
-      ok(
-        await db
-          .from('battles')
-          .update({ verification: { ...v, recheck: { pending: true, since, count: v.recheck?.count ?? 0 } }, verify_at: since })
-          .eq('id', c.id),
-      )
-    }
+    for (const c of confirmed ?? []) await markRecheck(db, c as { id: string; verification: Verification | null; verify_at: string | null })
   }
   // the links were cleared above and made again: the orphan sweep (another loop) may have unlisted a
   // confirmed battle in between, and nothing lists a confirmed one again (a 107-player fight stayed off
@@ -144,6 +135,30 @@ export async function linkBattles(
   for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
   // the battles this session came into in this analysis (not the ones it was already in)
   return { touched, joined: touched.filter((id) => !previous.has(id)), byIndex }
+}
+
+/**
+ * Marks a confirmed battle for a check again, keeping what the last one found (its count, and whether deaths stay
+ * unconfirmed). Saved only if nothing changed it since the read (another worker, a check saving): read again then.
+ */
+export async function markRecheck(db: SupabaseClient, first: { id: string; verification: Verification | null; verify_at: string | null }) {
+  let c = first
+  for (let i = 0; i < 3; i++) {
+    const v = (c.verification ?? {}) as Verification
+    const since = new Date().toISOString()
+    const update = db
+      .from('battles')
+      .update({ verification: { ...v, recheck: { ...v.recheck, pending: true, since, count: v.recheck?.count ?? 0 } }, verify_at: since })
+      .eq('id', c.id)
+    const { data, error } = await (c.verify_at == null ? update.is('verify_at', null) : update.eq('verify_at', c.verify_at)).select('id')
+    if (error) throw new Error(error.message)
+    if (data?.length) return
+    const { data: again, error: againError } = await db.from('battles').select('id, verification, verify_at').eq('id', c.id).maybeSingle()
+    if (againError) throw new Error(againError.message)
+    if (!again) return
+    c = again as typeof first
+  }
+  throw new Error(`batalha ${first.id}: verificação mudou durante a marcação`)
 }
 
 /**

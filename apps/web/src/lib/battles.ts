@@ -247,7 +247,7 @@ export const battle = cache(async function battle(id: string): Promise<{
     fame?: number
     kills?: number
     battles?: unknown
-    recheck?: { pending?: boolean; result?: string }
+    recheck?: { pending?: boolean; result?: string; unconfirmed?: boolean }
   }
   const check: BattleCheck = {
     // listed: the killboard's relevance (worker) and enough kills for the site's list (listBattles)
@@ -271,7 +271,7 @@ export const battle = cache(async function battle(id: string): Promise<{
     if (recorderDied) check.recorderDied = check.kills > kills
     else check.after = bigFightAfter(v.battles, b.end_at, kills)
     check.lateStart = startedLate(v.battles, b.start_at, kills)
-    check.laterUnconfirmed = v.recheck?.result === 'failed' && !v.recheck.pending
+    check.laterUnconfirmed = v.recheck?.unconfirmed === true
     // the recording rode away while the fight went on (and the killboard has more): from when, in the fight's clock
     if (recorderLeftAt && check.kills > kills && !check.recorderDied) {
       const seconds = Math.round((Date.parse(recorderLeftAt) - Date.parse(b.start_at)) / 1000)

@@ -158,6 +158,12 @@ export interface Recheck {
   newDeaths?: number
   /** skipped: too few new deaths to call the API; capped: RECHECK_MAX reached; unavailable: the killboard stayed down. */
   result?: 'ok' | 'failed' | 'skipped' | 'capped' | 'unavailable'
+  /**
+   * Deaths of a later session are under the seal without the killboard having them: set on a final failure, on
+   * 'capped' or on giving up 'unavailable' with enough new deaths; only an 'ok' clears it. Kept across joins: the
+   * page's notice never goes away without a check that passed.
+   */
+  unconfirmed?: boolean
   reason?: string | null
   at?: string
 }
@@ -780,26 +786,41 @@ export function afterRecheck(
   now = Date.now(),
 ): { verification: Verification; recheck: Recheck; verifyAt: string | null } {
   const at = new Date(now).toISOString()
+  // `count` already holds this check (counted before the call: recheckBattles)
   const r: Recheck = old.recheck ?? { pending: true, since: at, count: 0 }
   const { newDeaths } = plan
-  if (!plan.call || !v) return { verification: old, recheck: { ...r, pending: false, newDeaths, result: plan.result, at }, verifyAt: null }
+  if (!plan.call || !v) {
+    // capped: enough new deaths and no check left, they stay unconfirmed; skipped: as it was
+    const unconfirmed = plan.result === 'capped' ? true : r.unconfirmed
+    return { verification: old, recheck: { ...r, pending: false, newDeaths, result: plan.result, unconfirmed, at }, verifyAt: null }
+  }
   if (v.unavailable) {
     const next = nextCheck(v, 0, r.since, now)
+    // the killboard down uses no check (given back) and never unlists; given up after 48 h, the deaths stay unconfirmed
+    const count = Math.max(0, r.count - 1)
     return next.unlist
-      ? { verification: old, recheck: { ...r, pending: false, newDeaths, result: 'unavailable', reason: v.reason, at }, verifyAt: null }
-      : { verification: old, recheck: { ...r, pending: true, newDeaths, reason: v.reason, at }, verifyAt: next.verifyAt }
+      ? {
+          verification: old,
+          recheck: { ...r, pending: false, count, newDeaths, result: 'unavailable', reason: v.reason, unconfirmed: true, at },
+          verifyAt: null,
+        }
+      : { verification: old, recheck: { ...r, pending: true, count, newDeaths, reason: v.reason, at }, verifyAt: next.verifyAt }
   }
-  const count = r.count + 1
-  if (v.verified)
+  // the same official fight, bigger: every official battle confirmed first is still in it; another one (a bigger fight
+  // at the same time) does not take over the battle's numbers
+  const sameFight = old.battles.every((o) => v.battles.some((b) => b.id === o.id))
+  if (v.verified && sameFight)
     return {
-      verification: { ...v, since: old.since, deaths: deathsNow },
-      recheck: { ...r, pending: false, count, newDeaths, result: 'ok', reason: null, at },
+      // a check again never changes whether the battle is relevant for the list
+      verification: { ...v, since: old.since, deaths: deathsNow, relevant: old.relevant },
+      recheck: { ...r, pending: false, newDeaths, result: 'ok', reason: null, unconfirmed: false, at },
       verifyAt: null,
     }
-  const wait = count < RECHECK_MAX ? RECHECK_RETRY_MINUTES[count - 1] : undefined
+  const wait = r.count < RECHECK_MAX ? RECHECK_RETRY_MINUTES[r.count - 1] : undefined
+  const reason = v.verified ? 'outra batalha oficial' : v.reason
   return {
     verification: old,
-    recheck: { ...r, pending: wait != null, count, newDeaths, result: 'failed', reason: v.reason, at },
+    recheck: { ...r, pending: wait != null, newDeaths, result: 'failed', reason, unconfirmed: wait == null ? true : r.unconfirmed, at },
     verifyAt: wait != null ? new Date(now + wait * 60_000).toISOString() : null,
   }
 }
@@ -829,8 +850,22 @@ export async function recheckBattles(
     const old = b.verification as Verification
     const fight = await battleFight(db, b)
     const plan = planRecheck(old, fight.deaths.length)
+    let base = old
+    if (plan.call) {
+      // counted before the call: a check whose save is lost still counts toward RECHECK_MAX
+      const prev = old.recheck as Recheck
+      base = { ...old, recheck: { ...prev, count: prev.count + 1 } }
+      const { data: claimed, error: claimError } = await db
+        .from('battles')
+        .update({ verification: base })
+        .eq('id', b.id)
+        .eq('verify_at', b.verify_at)
+        .select('id')
+      if (claimError) throw new Error(claimError.message)
+      if (!claimed?.length) continue
+    }
     const v = plan.call ? await verifyFight({ ...fight, seed: seedOf(b.id as string, 100 + (old.recheck?.count ?? 0)) }, guildCache) : old
-    const { verification, recheck, verifyAt } = afterRecheck(old, plan, plan.call ? v : null, fight.deaths.length, now)
+    const { verification, recheck, verifyAt } = afterRecheck(base, plan, plan.call ? v : null, fight.deaths.length, now)
     const { data: saved, error: saveError } = await db
       .from('battles')
       .update({ verification: { ...verification, recheck }, ...(recheck.pending ? { verify_at: verifyAt } : {}) })
