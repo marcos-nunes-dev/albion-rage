@@ -13,6 +13,7 @@ import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
 import { firstAt, formOwner, inFamily, maxOf, minOf, namedAfter } from './util'
+import { weaponRole } from './weapon-roles'
 import {
   armedAt,
   bomberTransform,
@@ -977,6 +978,16 @@ export function frontsOf(ours: MajorAction[], windowMs: number, group: Set<strin
   return { of, guilds: new Set(fronts.map(([g]) => g)), biggest }
 }
 
+/**
+ * A healer's or a support's skill (a Hallowfall's jump, an Arcane's corridor): no drop of its own. A front's part made of
+ * them alone is no phase (2026-12-22 audit: three "drops" of one guild, each one healer's jump, one shown with "9 synced"
+ * of the guild next to it). The same weapon reading as the drop test's (styles.ts readDrops drops).
+ */
+function supportAction(a: MajorAction): boolean {
+  const role = weaponRole(a.player.equipment?.[0]?.base)
+  return role === 'Cura' || (role === 'Suporte' && !a.player.attackRole)
+}
+
 /** A few of a front (under FRONT_MIN_PLAYERS) did damage of their own when their skills hit this many enemies… */
 const FEW_MIN_ENEMIES = 3
 
@@ -1019,7 +1030,8 @@ export function splitFronts(found: Burst[], fronts: Fronts | null, kills: Mark[]
     const mainFront = main.keys.size === 1 && mainKey ? mainKey : ''
     for (const part of [{ key: mainFront, list: main.list, few: false }, ...own]) {
       const shaping = part.list.filter((a) => !a.follows)
-      if (!shaping.length) continue
+      // a front's part of healers' and supports' skills alone is no drop: left out, as loose skills are
+      if (!shaping.length || (part.key && shaping.every(supportAction))) continue
       part.list.sort((x, y) => x.castT - y.castT)
       out.push({
         side: b.side,

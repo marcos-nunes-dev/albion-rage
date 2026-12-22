@@ -13,6 +13,7 @@ import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
 import { CORE_MS, inFront } from './phases'
+import { actedBetween, deadAt } from './presence'
 import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, minOf, namedAfter } from './util'
 import { BATTLE_MOUNT, type PlayerRole, weaponRole } from './weapon-roles'
@@ -144,6 +145,10 @@ const SYNC_SPREAD_M = 12
 const SYNC_WINDOW_MS = CORE_MS
 /** This many times the needed players dropping together is synced whatever the spread (see where it is used). */
 const CROWD_FACTOR = 2
+/** A front's drop: this share of its live damage dealers fired inside SYNC_WINDOW_MS (readDrops wholeFront). */
+const FRONT_TOGETHER_SHARE = 0.75
+/** …of those acting this long around the drop (a front's player riding elsewhere is not in it). */
+const FRONT_AROUND_MS = 10_000
 /** Damage counted as part of a drop: from just before the burst to a little after it. */
 const DROP_BEFORE_MS = 1000
 const DROP_AFTER_MS = 3000
@@ -487,16 +492,39 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     // the drop players who used their drop skill: a healer's jump or a support's corridor in the same seconds is
     // no one dropping (2026-12-10: a trade of 3 E read as a synced drop of 6 with two Hallowfalls and two Arcanes)
     const drops = (p: Player) => roleOf(p) !== 'Cura' && (p.attackRole != null || roleOf(p) !== 'Suporte')
-    const ourUses = a.sequence.filter((u) => u.player.friendly && drops(u.player))
+    const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
+    // a front's drop (an alliance's guild, phases.ts frontsOf) is read on its own players only: its dealers, its uses,
+    // who landed together. Another front firing in the same second is never this front's drop (2026-12-22 audit: a
+    // guild of 9's drops read as the 9 of the guild next to it, "drop de outro grupo", 7 of 8 unjudged)
+    const ofFront = (p: Pick<Player, 'name' | 'guild'>) => inFront(burst, p)
+    // a drop skill started and cut by their CC (evaluate/attack.ts cutKind 'interrupted') was pressed on the call: it
+    // counts with the uses (2026-12-22 audit: a Prism cut by a stun left a clean clap of 3 one short of a drop)
+    const cut = a.results
+      .filter((r) => r.status === 'interrupted' && r.castT != null && r.player.friendly && drops(r.player) && ofFront(r.player))
+      .map((r) => ({ player: r.player, castT: r.castT as number }))
+    const ourUses: { player: Player; castT: number }[] = [
+      ...a.sequence.filter((u) => u.player.friendly && drops(u.player) && ofFront(u.player)),
+      ...cut,
+    ]
     const users = new Set(ourUses.map((u) => u.player.name))
     usersPerDrop.push(users.size)
-    const burst = ev.phase.ours as NonNullable<PhaseEvaluation['phase']['ours']>
     const span = { from: burst.start - DROP_BEFORE_MS, to: burst.end + DROP_AFTER_MS }
-    // a front's drop (an alliance's guild, phases.ts frontsOf) needs its own share of its own dealers, not the side's
-    const front = burst.front ? dealers.filter((p) => inFront(burst, p)) : null
-    const need = front?.length ? needOf(front) : sideNeed
-    const coreNeed = front?.length ? coreNeedOf(front) : sideCoreNeed
-    if (!big) {
+    // a front needs its own share of its own dealers, not the side's
+    const front = burst.front ? dealers.filter(ofFront) : null
+    // and only those in it when it dropped: alive, and acting around it (a front of 6 with 2 dead or away drops with 4)
+    const alive = front
+      ? front.filter(
+          (p) =>
+            deadAt(world, p, burst.start) == null && actedBetween(world, p, burst.start - FRONT_AROUND_MS, burst.end + FRONT_AROUND_MS),
+        )
+      : []
+    const need = alive.length ? needOf(alive) : sideNeed
+    const coreNeed = alive.length ? coreNeedOf(alive) : sideCoreNeed
+    // a front of a big side that is no big fight on its own (a guild of 9 in a 250-player alliance) drops like a small
+    // fight: its few players together, in one spot, the rule below; the zerg's rhythm (onCount) is the whole side's,
+    // never this guild's (its bows read "brawl" in a side of brawlers)
+    const bigHere = big && !(front?.length && front.length < BIG_SIDE_DEALERS)
+    if (!bigHere) {
       // the drop, or its core alone (phases.ts syncedCores, attack.ts coreSpread), landing in one spot: a straggler or a
       // first wave elsewhere does not spread it. `timed` below is a different question on purpose: how many damage
       // dealers (tanks left out) landed inside the same seconds. A core counts the CC players (tanks, mostly) and
@@ -517,15 +545,36 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
           ourUses.filter((u) => roleOf(u.player) !== 'Tanque / engage'),
           SYNC_WINDOW_MS,
         ) >= coreNeed
-      if ((timed && (tight || crowd)) || (callConfirmsDrop(ev.phase.call) && users.size >= MIN_SYNCED)) synced.push({ ev, ...span, users })
+      // a front's whole live attack (a guild of 5-9 in an alliance) firing inside the core's seconds is its drop wherever
+      // the skills landed: a bow comp's arrows and a Black Hole spread 13-24 m, and all of one guild's dealers inside 2 s
+      // is no brawl rhythm (2026-12-22 audit: 5 of 5 inside 0.9 s read "rajada"). Only for a front: a small fight of
+      // one side keeps the spot rule, where a brawl team's dive lands together too.
+      // (its players who drop: a healer's or a support's skill is no part of it, as above)
+      const dropping = alive.filter(drops)
+      const wholeFront =
+        dropping.length >= MIN_SYNCED &&
+        togetherWithin(ourUses, SYNC_WINDOW_MS) >= Math.max(MIN_SYNCED, Math.ceil(dropping.length * FRONT_TOGETHER_SHARE))
+      // a front of a big side: the big fight's mark of a count, read on the front's own casts (not the side's rhythm):
+      // SUBGROUP_MIN of its players landing in one spot in the same seconds inside the drop (a Black Hole and the bows
+      // on it, 15 m across the whole drop)
+      const spot =
+        front?.length && big
+          ? syncedSubgroup(bigCasts.filter((c) => c.t >= span.from && c.t <= burst.end + DROP_BEFORE_MS && users.has(c.name))).size >=
+            SUBGROUP_MIN
+          : false
+      if ((timed && (tight || crowd || wholeFront || spot)) || (callConfirmsDrop(ev.phase.call) && users.size >= MIN_SYNCED))
+        synced.push({ ev, ...span, users })
       continue
     }
     // A big fight: the whole zerg never lands in one spot, and with dozens firing all the time a crowd in one
     // burst, or a tight group of a few, is chance. A drop is the group of those on the count (by their E rhythm,
     // above) that landed together in it (same spot, same second).
     const firsts = new Map<string, ECast>()
-    for (const c of bigCasts)
-      if (c.t >= span.from && c.t <= burst.end + DROP_BEFORE_MS && onCount(c.name) && !firsts.has(c.name)) firsts.set(c.name, c)
+    for (const c of bigCasts) {
+      if (c.t < span.from || c.t > burst.end + DROP_BEFORE_MS || !onCount(c.name) || firsts.has(c.name)) continue
+      const p = world.players.get(c.name)
+      if (p && ofFront(p)) firsts.set(c.name, c)
+    }
     const group = syncedSubgroup([...firsts.values()])
     if (group.size >= SUBGROUP_MIN || (callConfirmsDrop(ev.phase.call) && group.size >= MIN_SYNCED))
       synced.push({ ev, ...span, users: group })

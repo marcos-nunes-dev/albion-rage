@@ -113,6 +113,7 @@ const drop = (w: World, start: number, end: number, names: string[], castMs: num
     attack: {
       sequence: names.map((n, i) => ({ player: w.players.get(n), castT: w.battle.start + start + (castMs[i] ?? 0) })),
       spread80,
+      results: [],
     },
     defense: null,
   }) as unknown as PhaseEvaluation
@@ -566,5 +567,56 @@ describe('the group that dropped together inside a big burst', () => {
     // close in space but seconds apart is not a count
     const slow = [0, 1, 2, 3].map((i) => ({ name: `S${i}`, at: [10, 10] as [number, number], t: i * 3000 }))
     expect(syncedSubgroup(slow).size).toBe(1)
+  })
+})
+
+// 2026-12-22 audit: in a 250-player alliance, the recorder's guild of 5-9 dropping on its own call was read on the whole
+// side's numbers: its synced players were the guild next to it firing in the same second, its bows "brawl" by the zerg's
+// rhythm, its Prism cut by a stun not counted. 7 of 8 of its drops went unjudged.
+describe("a front's drop in an alliance fight is read on the front alone", () => {
+  // a big side: 30 of the ally's guild and 5 of ours (the recorder's front), all fighting all along
+  const zerg: [number, string][] = Array.from({ length: 30 }, (_, i) => [i + 1, 'ALLY'])
+  const guild: [number, string][] = [31, 32, 33, 34, 35].map((id) => [id, 'OURS'])
+  const w = world(brawlEvents([...zerg, ...guild], 10_000, 90_000, 2000), ['ALLY', 'OURS'])
+  const names = guild.map(([id]) => `A${id}`)
+  const fronts = {
+    of: new Map([...zerg.map(([id]): [string, string] => [`A${id}`, 'ALLY']), ...names.map((n): [string, string] => [n, 'OURS'])]),
+    guilds: new Set(['ALLY', 'OURS']),
+    biggest: 'ALLY',
+  }
+  const frontDrop = (who: string[], castMs: number[], spread80: number, cut: { name: string; ms: number }[] = []) => {
+    const ev = drop(w, 20_000, 22_000, who, castMs, spread80)
+    const ours = ev.phase.ours as unknown as Record<string, unknown>
+    ours.front = 'OURS'
+    ours.fronts = fronts
+    ;(ev.attack as unknown as Record<string, unknown>).results = cut.map((c) => ({
+      player: w.players.get(c.name),
+      status: 'interrupted',
+      castT: w.battle.start + 20_000 + c.ms,
+    }))
+    return ev
+  }
+
+  it("the whole live front inside the core's seconds is its drop, however wide its bows landed", () => {
+    const s = readDrops(w, gd, [frontDrop(names, [0, 400, 600, 800, 850], 15.6)])
+    expect(s.big).toBe(true)
+    expect(s.synced.map((x) => [...x.users].sort())).toEqual([names])
+  })
+
+  it('who dropped together is the front only, never the guild next to it firing in the same second', () => {
+    const allies = zerg.slice(0, 9).map(([id]) => `A${id}`)
+    const s = readDrops(w, gd, [frontDrop([...names, ...allies], [0, 400, 600, 800, 850, 0, 100, 200, 300, 400, 500, 600, 700, 800], 15.6)])
+    expect([...(s.synced[0]?.users ?? [])].sort()).toEqual(names)
+  })
+
+  it('3 of 5 over the burst, wide: no drop of the front', () => {
+    expect(readDrops(w, gd, [frontDrop(names.slice(0, 3), [0, 1500, 1900], 15.6)]).synced).toHaveLength(0)
+  })
+
+  it('a drop skill cut by their CC was pressed: it counts with the uses', () => {
+    // two used and one started and cut, in one spot: the core of 3 with the cut one, none without it
+    const two = names.slice(0, 2)
+    expect(readDrops(w, gd, [frontDrop(two, [0, 500], 1.2)]).synced).toHaveLength(0)
+    expect(readDrops(w, gd, [frontDrop(two, [0, 500], 1.2, [{ name: names[2] as string, ms: 700 }])]).synced).toHaveLength(1)
   })
 })

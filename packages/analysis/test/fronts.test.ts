@@ -93,6 +93,18 @@ describe('our fronts in an alliance fight', () => {
       expect(parts.find((x) => x.front === 'GuildB')?.few).toBe(true)
     })
 
+    // 2026-12-22 audit: one healer's jump (damage on 3 enemies on landing) made a "drop" of its guild, with the 9 of the
+    // guild next to it as its synced players
+    it("a healer's jump alone is no phase, whatever it hit", () => {
+      const healer = { name: 'B9', guild: 'GuildB', friendly: true, equipment: [{ base: 'T8_MAIN_HOLYSTAFF' }] } as unknown as Player
+      const withB = frontsOf(
+        [...a.map((p, i) => cast(p, 1000 + i * 100)), ...b.map((p, i) => cast(p, 9000 + i * 100)), cast(healer, 9500)],
+        4000,
+      )
+      const parts = splitFronts([drop(cast(healer, 1150, [7, 8, 9]))], withB)
+      expect(parts.map((x) => x.front)).toEqual(['GuildA'])
+    })
+
     it('a few that hit one enemy and killed no one: left out', () => {
       expect(splitFronts([drop(cast(b[0] as Player, 1150, [7]))], fronts())).toHaveLength(1)
     })
