@@ -5,7 +5,7 @@
 // (a cleanse AND a purge), the Guardian helmet, Locus and others (checked 2026-12-10).
 
 import { inFamily } from './util'
-import { type Cast, parentCasts, type World } from './world'
+import { acrossSides, type Cast, parentCasts, type World } from './world'
 
 /** The game's cleanse: every skill that cleanses allies applies it (Motivating Cleanse, Purification, Salvation…). */
 const CLEANSE_ROOTS = ['CLEANSE']
@@ -46,6 +46,35 @@ export const purgedSomething = (spell: string): boolean => /^PURGE(_[A-Z]+)*_EFF
  * HOLY_ULTIMATE_INVULNERABILITY after HOLY_ULTIMATE) and passive procs (the Fort Sterling cape) are not
  * one more cleanse or purge.
  */
+/**
+ * The purge uses that count for our fight: one of ours, or one of theirs that reached us. An enemy purging another enemy
+ * (a third party's fight) is no purge of "eles" (Marcos, 2026-12-22); a purge whose landing nobody saw still counts.
+ */
+export function purgeOfOurFight(world: World): (c: Cast) => boolean {
+  const landings = new Map<string, Cast[]>()
+  for (const x of world.casts) {
+    if (x.kind !== 'hit' || x.casterEntity?.kind !== 'player' || x.targetEntity?.kind !== 'player' || !x.spellInfo) continue
+    const list = landings.get(x.casterEntity.player.name) ?? []
+    list.push(x)
+    landings.set(x.casterEntity.player.name, list)
+  }
+  return (c) => {
+    const caster = c.casterEntity?.kind === 'player' ? c.casterEntity.player : null
+    if (!caster || caster.friendly || !c.spellInfo) return true
+    const name = c.spellInfo.name
+    const others = (landings.get(caster.name) ?? []).filter(
+      (x) =>
+        x.t >= c.t - 50 &&
+        x.t <= c.t + PURGE_LANDING_MS &&
+        x.targetEntity?.kind === 'player' &&
+        x.targetEntity.player !== caster &&
+        (inFamily(x.spellInfo?.name ?? '', name) || inFamily(name, x.spellInfo?.name ?? '')),
+    )
+    return !others.length || others.some((x) => acrossSides(caster, x.targetEntity?.kind === 'player' ? x.targetEntity.player : null))
+  }
+}
+const PURGE_LANDING_MS = 1500
+
 export function ownUses(world: World): Set<Cast> {
   const uses = new Set<Cast>()
   for (const list of world.spellsByPlayer.values()) {

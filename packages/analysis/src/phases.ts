@@ -15,6 +15,7 @@ import { type Comp, type Role, SLOTS } from './comp'
 import { CAST_EVENT_LAG_MS, firstAt, formOwner, inFamily, loadoutOwner, maxOf, minOf, namedAfter, ofSkill } from './util'
 import { weaponRole } from './weapon-roles'
 import {
+  acrossSides,
   armedAt,
   bomberTransform,
   type Cast,
@@ -24,6 +25,7 @@ import {
   isDropSpell,
   isOwnDropCast,
   type Mark,
+  markPlayers,
   ownedByOther,
   type Player,
   parentCasts,
@@ -181,12 +183,17 @@ export function findEngagements(
     joinMountCc(ours, mountCc, comp)
     joinMountCc(theirs, mountCc, comp)
     const opponents = new Set<string>()
+    // the guilds that fought us: an enemy guild that only fought another enemy (a third party) is not ours to name
     for (const h of w.hits) {
+      if (!isPlayerVsPlayer(h)) continue
       for (const e of [h.causerEntity, h.targetEntity]) {
         if (e?.kind === 'player' && !e.player.friendly) opponents.add(e.player.guild || '(sem guilda)')
       }
     }
-    for (const m of w.falls) if (m.by?.kind === 'player' && !m.by.player.friendly) opponents.add(m.by.player.guild || '(sem guilda)')
+    for (const m of w.falls) {
+      const { victim, by } = markPlayers(world, m)
+      if (by && !by.friendly && victim?.friendly) opponents.add(by.guild || '(sem guilda)')
+    }
     return { index: index + 1, start: w.start, end: w.end, opponents: [...opponents], phases: classify(ours, theirs, comp) }
   })
 }
@@ -204,8 +211,9 @@ function allyFalls(world: World): Mark[] {
 function enemyFalls(world: World): Mark[] {
   return world.marks.filter((m) => {
     if (m.type !== 'death' && m.type !== 'knockdown' && m.type !== 'kill') return false
-    const victim = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
-    return victim != null && !victim.friendly
+    const { victim, by } = markPlayers(world, m)
+    // an enemy downed by another enemy (a third party) is not one of our falls on them (a killer nobody saw: ours to read)
+    return victim != null && !victim.friendly && acrossSides(by, victim)
   })
 }
 
@@ -268,6 +276,20 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       continue
     addEffect(c.casterEntity.player, { t: c.t, spell: c.spellInfo, seq: c.seq, target: c.targetObject ?? -1 })
   }
+  // their skills that landed on another enemy (a third party's fight): a use of theirs whose only landing was there never
+  // becomes an engage on us (Marcos, 2026-12-22: enemies fighting each other never feed our data)
+  const elsewhere = new Map<string, { t: number; spell: string }[]>()
+  const landedElsewhere = (caster: Player, target: Hit['targetEntity'], t: number, spell: Spell | null) => {
+    if (!spell || caster.friendly || target?.kind !== 'player' || target.player === caster || target.player.friendly) return
+    const list = elsewhere.get(caster.name) ?? []
+    list.push({ t, spell: spell.name })
+    elsewhere.set(caster.name, list)
+  }
+  for (const h of world.hits)
+    if (h.change < 0 && h.causerEntity?.kind === 'player' && h.origin !== 'reflect')
+      landedElsewhere(h.causerEntity.player, h.targetEntity, h.t, h.spellInfo)
+  for (const c of world.casts)
+    if (c.kind === 'hit' && c.casterEntity?.kind === 'player') landedElsewhere(c.casterEntity.player, c.targetEntity, c.t, c.spellInfo)
   // a pull or a knockback of ours on them, by caster: it lands a use that left no hit at all (a Black Hole that pulled an
   // enemy who died in the pull: 2026-12-22 audit, its caster read "não acertou nenhum inimigo"). Only then: a knockback
   // starts before the damage of the same use, and its landing must not move (ours only: their engages' landing, and
@@ -471,7 +493,14 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
     }
   }
   mountCc.sort((a, b) => a.castT - b.castT)
-  return out.filter((a) => a.effectT != null || a.engage || offensive(a.spell)).sort((a, b) => a.castT - b.castT)
+  // theirs that landed nothing on us but did on another enemy: that fight, not ours
+  const onOtherEnemy = (a: MajorAction) =>
+    a.side === 'theirs' &&
+    a.effectT == null &&
+    (elsewhere.get(a.player.name) ?? []).some(
+      (x) => x.t >= a.castT - CAST_EVENT_LAG_MS && x.t <= a.castT + effectWindow && inFamily(x.spell, a.spell),
+    )
+  return out.filter((a) => (a.effectT != null || a.engage || offensive(a.spell)) && !onOtherEnemy(a)).sort((a, b) => a.castT - b.castT)
 }
 
 /**

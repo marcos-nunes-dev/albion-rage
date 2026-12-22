@@ -14,12 +14,14 @@ import { dropReach, type Reach, skillReach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf, ofSkill } from '../util'
 import { weaponRole } from '../weapon-roles'
 import {
+  acrossSides,
   armedAt,
   bomberTransform,
   type Cast,
   dropSpells,
   isDropSpell,
   isOwnDropCast,
+  markPlayers,
   type Player,
   parentCasts,
   positionAt,
@@ -1823,9 +1825,10 @@ function followUp(burst: Burst, world: World): AttackEvaluation['followUp'] {
   }
   const name = (m: World['marks'][number]) => (m.victim?.kind === 'player' ? m.victim.player.name : m.victimName)
   // downed by another enemy group (a fight of three sides): not the drop's doing
+  // (a killer nobody saw still counts: the drop just hit them)
   const byOtherEnemy = (m: World['marks'][number]) => {
-    const killer = m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined
-    return killer != null && !killer.friendly
+    const { victim, by } = markPlayers(world, m)
+    return by != null && victim != null && !acrossSides(by, victim)
   }
   const knocked = new Set<string>()
   const killed = new Set<string>()

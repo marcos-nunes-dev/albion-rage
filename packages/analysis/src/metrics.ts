@@ -6,7 +6,7 @@ import { mountSpans } from './battle-mounts'
 import { ccEnd, ccOfHit, shownAsHit } from './control'
 import { type Span, seenTime, shareOf } from './presence'
 import { consumableUse, effectiveHeal, loadoutRoot, maxOf } from './util'
-import type { Cast, Entity, Player, World } from './world'
+import { acrossSides, type Cast, type Entity, type Player, type World } from './world'
 
 /** A KilledPlayer and a Died this close apart about the same victim are one kill. */
 const KILL_MATCH_MS = 3000
@@ -230,16 +230,19 @@ function accumulate(world: World, gd: GameData, slot: (t: number) => number): Ma
     at = slot(mark.t)
     const victim = asPlayer(mark.victim) ?? world.players.get(mark.victimName) ?? null
     const by = asPlayer(mark.by) ?? (mark.byName ? (world.players.get(mark.byName) ?? null) : null)
+    // a kill or a knockdown is credited across the sides only: an enemy downing another enemy (a third party) is no kill
+    // of "eles" in our fight (Marcos, 2026-12-22); the victim's death still counts (every death the recordings saw)
+    const credit = by != null && by !== victim && acrossSides(by, victim)
     if (mark.type === 'knockdown') {
       if (victim) get(victim).knockedDown++
-      if (by) get(by).knockdowns++
+      if (credit && by) get(by).knockdowns++
     } else if (mark.type === 'kill') {
       // The Died event names the killer too (and is the one a real session had): count the kill once.
       const died = deathsOf.get(mark.victimName)?.some((t) => Math.abs(t - mark.t) < KILL_MATCH_MS) ?? false
-      if (by && !died) get(by).kills++
+      if (credit && by && !died) get(by).kills++
     } else {
       if (victim) get(victim).deaths++
-      if (by && by !== victim) get(by).kills++
+      if (credit && by) get(by).kills++
     }
   }
 

@@ -1,6 +1,6 @@
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { evaluateEngagement, findEngagements, majorActions, parseComp, type World } from '../src'
+import { computeMetrics, evaluateEngagement, findEngagements, majorActions, parseComp, type World } from '../src'
 
 // Enemy engages seen only partly: casts without the damage (allies far from the recorder), ally
 // deaths (Died reaches the recorder from anywhere), engage skills and the stragglers of a drop.
@@ -839,5 +839,60 @@ describe('who stopped the engage with CC (engageStoppers)', () => {
     expect(stoppersOf([a1, e5, 10_200, 2])).toEqual([])
     expect(stoppersOf([a1, e1, 14_500, 2])).toEqual([])
     expect(stoppersOf([a1, e1, 10_200, 4])).toEqual([])
+  })
+})
+
+// "nós × eles" (Marcos, 2026-12-22): enemies fighting each other (a third party in another enemy's fight) never feed
+// our data: their engage on another enemy opens no defense of ours, their kills of each other are no kills of "eles".
+describe('enemies fighting each other', () => {
+  const others = ['f1', 'f2', 'f3', 'f4'].map((n) => ({ ...player(n, false, 1), guild: 'OTHER' }))
+  const engageOnOthers = (t: number): [P, P, number, number][] =>
+    [e1, e2, e3, e4].map((e, i) => [e, others[i] as P, t + i * 300 + 200, 1] as [P, P, number, number])
+
+  it('their engage landing on another enemy is no engage on us, even when one of its skills also caught one of ours', () => {
+    // e1's skill caught a1 too; e2-e4's landed only on the other guild
+    const w = world({
+      enemies: [...enemies, ...others],
+      allies,
+      casts: drop(10_000),
+      hits: [...engageOnOthers(10_000).slice(1), [e1, a1, 10_200, 1]],
+    })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases)).toEqual([])
+  })
+
+  it('the same engage landing on us is one', () => {
+    const w = world({
+      enemies,
+      allies,
+      casts: drop(10_000),
+      hits: [e1, e2, e3, e4].map((e, i): [P, P, number, number] => [e, allies[i % allies.length] as P, 10_200 + i * 300, 1]),
+    })
+    expect(findEngagements(w, gd, comp).flatMap((e) => e.phases.map((p) => p.kind))).toEqual(['defense'])
+  })
+
+  it('an enemy killing another enemy is no kill of theirs; the victim still died', () => {
+    const f1 = others[0] as P
+    const w = world({ enemies: [...enemies, ...others], allies, casts: [] })
+    ;(w as unknown as { marks: unknown[] }).marks = [
+      {
+        t: 5_000,
+        type: 'death',
+        victim: { kind: 'player', player: f1 },
+        victimName: f1.name,
+        by: { kind: 'player', player: e1 },
+        byName: e1.name,
+      },
+      {
+        t: 6_000,
+        type: 'death',
+        victim: { kind: 'player', player: a1 },
+        victimName: a1.name,
+        by: { kind: 'player', player: e1 },
+        byName: e1.name,
+      },
+    ]
+    const m = computeMetrics(w, gd, 5_000)
+    expect(m.get(e1.name)?.kills).toBe(1)
+    expect(m.get(f1.name)?.deaths).toBe(1)
   })
 })

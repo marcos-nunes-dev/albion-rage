@@ -96,6 +96,30 @@ export interface Mark {
   byName: string
 }
 
+/**
+ * The report is one guild's point of view: "nós × eles". Enemies may fight each other (a third party in another
+ * enemy's fight), and that never feeds our numbers nor our judgments (Marcos, 2026-12-22): only what crossed the line.
+ * Two players on opposite sides; one unknown counts as crossing (a hit or a death whose other end nobody saw).
+ */
+export function acrossSides(a: Player | null | undefined, b: Player | null | undefined): boolean {
+  return a == null || b == null || a.friendly !== b.friendly
+}
+
+/** A mark's victim and killer as players (either may be unknown). */
+export function markPlayers(world: Pick<World, 'players'>, m: Mark): { victim: Player | undefined; by: Player | undefined } {
+  return {
+    victim: m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined,
+    by: m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined,
+  }
+}
+
+/** A fall of our fight: one of ours, or an enemy downed by one of ours (an enemy downed by another enemy is not ours). */
+export function fallOfOurFight(world: Pick<World, 'players'>, m: Mark): boolean {
+  const { victim, by } = markPlayers(world, m)
+  if (!victim) return false
+  return victim.friendly || by?.friendly === true
+}
+
 /** Something that sped up a player's cooldowns: a reset (Q/W/E…) or a short cooldown-rate buff. */
 export interface CooldownBoost {
   t: number

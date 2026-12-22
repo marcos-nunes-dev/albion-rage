@@ -22,7 +22,7 @@ import { battleSideNames } from './side-names'
 import { singleFalls } from './singles'
 import { type DeclaredMark, fightStyles, readDrops } from './styles'
 import { battleCoverage, battleDrops, battleFightSpan, battleScore, battleUnseen, brawlPressure } from './totals'
-import { buildWorld, type Player, sliceWorld, type World } from './world'
+import { acrossSides, buildWorld, markPlayers, type Player, sliceWorld, type World } from './world'
 
 export { inFight } from './report/players'
 export { SERIES_COLUMNS } from './report/series'
@@ -72,10 +72,15 @@ export function fightGroups(engagements: Engagement[], world: World, splitMs: nu
     if (last && prev && e.start - prev.end < splitMs) last.push(i)
     else groups.push([i])
   })
+  // a death between enemies (a third party's fight) tells nothing of ours (a killer nobody saw still counts)
+  const thisFight = (m: World['marks'][number]) => {
+    const { victim, by } = markPlayers(world, m)
+    return acrossSides(by, victim)
+  }
   const deathsIn = (g: number[]) => {
     const a = (engagements[g[0] as number] as Engagement).start
     const b = (engagements[g.at(-1) as number] as Engagement).end
-    return world.marks.filter((m) => m.type === 'death' && m.t >= a - 5000 && m.t <= b + 5000).length
+    return world.marks.filter((m) => m.type === 'death' && m.t >= a - 5000 && m.t <= b + 5000 && thisFight(m)).length
   }
   const real = (g: number[]) => g.some((i) => (engagements[i] as Engagement).phases.length > 0) || deathsIn(g) >= 2
   // fold the groups that are not fights into their nearest neighbor, until none is left (or one group)

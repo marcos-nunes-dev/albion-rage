@@ -9,7 +9,7 @@ import type { GameData } from '@ang/game-data'
 import { ccOfHit } from './control'
 import type { Phase } from './phases'
 import { between, loadoutRoot } from './util'
-import { type Player, positionAt, type World } from './world'
+import { fallOfOurFight, markPlayers, type Player, positionAt, type World } from './world'
 
 /** The loadout skill a spell belongs to (BLADE_AREA_EFFECT3 -> its E): name and icon of the skill used. */
 const rootOf = loadoutRoot
@@ -76,11 +76,9 @@ export function singleFalls(world: World, gd: GameData, phases: Phase[], at: (t:
   const out: SingleFall[] = []
   for (const m of world.marks) {
     if (m.type !== 'death' && m.type !== 'knockdown') continue
-    const victim = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
-    const by = m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined
-    if (!victim) continue
+    const { victim, by } = markPlayers(world, m)
     // enemies falling to a third party are not our fight
-    if (!victim.friendly && !by?.friendly) continue
+    if (!victim || !fallOfOurFight(world, m)) continue
     out.push({ ...story(world, gd, victim, by, m.t, m.type, at, out.length), phase: phaseOf(m.t) })
   }
   return out

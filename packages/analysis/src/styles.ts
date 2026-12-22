@@ -8,7 +8,7 @@ import type { GameData } from '@ang/game-data'
 import { battleMountOf, mountedAt } from './battle-mounts'
 import { fightWindows } from './breakdown'
 import { callConfirmsDrop } from './calls'
-import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
+import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething, purgeOfOurFight } from './cleanse'
 import { SLOTS } from './comp'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
@@ -17,7 +17,7 @@ import { actedBetween, deadAt } from './presence'
 import { type FeatEvent, featEvents } from './side-feats'
 import { effectiveHeal, formOwner, inFamily, LOW_HP, minOf, namedAfter } from './util'
 import { BATTLE_MOUNT, type PlayerRole, weaponRole } from './weapon-roles'
-import { type Cast, dropSpells, type Player, positionAt, type World } from './world'
+import { acrossSides, type Cast, dropSpells, type Player, positionAt, type World } from './world'
 
 export type FightStyle = 'count' | 'brawl' | 'mixed'
 /** How a group played, read or marked: on a count, or brawling. */
@@ -1022,6 +1022,9 @@ export function fightStyles(
     const t = player(h.targetEntity)
     const max = h.max
     if (!t || t.friendly || !targetIndex.has(t.name) || h.newHealth == null || !max) continue
+    // a low another enemy put them at (a third party's fight) is no near kill of ours (Marcos, 2026-12-22)
+    const by = player(h.causerEntity)
+    if (h.change < 0 && by && !acrossSides(by, t)) continue
     const list = byTarget.get(t.name) ?? []
     list.push({ t: h.t, pct: h.newHealth / max })
     byTarget.set(t.name, list)
@@ -1132,6 +1135,7 @@ export function fightStyles(
   // the whole fight, like the overview's CC, potions, purges and cleanses (only the fight windows here
   // made the Brawl tab say 2.097,8 s of CC where the overview said 2.106 s)
   const uses = ownUses(world)
+  const purgeOurs = purgeOfOurFight(world)
   const ccHold = ccHolds(gd, world)
   const silencedCells = new Map<string, number[]>()
   for (const c of world.casts) {
@@ -1163,7 +1167,7 @@ export function fightStyles(
       const name = c.spellInfo.name
       if (defensivesOf(caster).some((d) => inFamily(name, d))) count(defCells, [slice(c.t), side, who])
       // the same skills and uses as the side totals (report.ts, cleanse.ts)
-      if (uses.has(c) && isPurge(name)) count(cleanCells, [slice(c.t), side, who, 0])
+      if (uses.has(c) && isPurge(name) && purgeOurs(c)) count(cleanCells, [slice(c.t), side, who, 0])
       if (uses.has(c) && isCleanse(name)) count(cleanCells, [slice(c.t), side, who, 1])
     }
   }

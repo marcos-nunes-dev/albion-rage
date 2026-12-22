@@ -2,10 +2,10 @@
 // hit each enemy), the damage timeline, the falls, and each side's CC, purges and cleanses.
 
 import type { GameData } from '@ang/game-data'
-import { isCleanse, isPurge, ownUses } from '../cleanse'
+import { isCleanse, isPurge, ownUses, purgeOfOurFight } from '../cleanse'
 import { computeMetricSeries, type PlayerMetrics } from '../metrics'
 import { sendsWhole } from '../presence'
-import type { World } from '../world'
+import { fallOfOurFight, markPlayers, type World } from '../world'
 
 import type { BattleSeries, BattleSummary, SideStats } from './types'
 
@@ -38,6 +38,7 @@ export function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ou
   const theirs = empty()
   for (const p of world.players.values()) (p.friendly ? ours : theirs).cc += metrics.get(p.name)?.ccTotalSeconds ?? 0
   const uses = ownUses(world)
+  const ourFight = purgeOfOurFight(world)
   for (const c of world.casts) {
     if (!uses.has(c)) continue
     // one use per cast, as the players' numbers and the Brawl tab count them (a cast's seq 0 repeats it)
@@ -45,7 +46,7 @@ export function sidesOf(world: World, metrics: Map<string, PlayerMetrics>): { ou
     const side = c.casterEntity.player.friendly ? ours : theirs
     const name = c.spellInfo.name
     // one skill can do both (Purifying Smoke cleanses allies and purges enemies)
-    if (isPurge(name)) side.purges++
+    if (isPurge(name) && ourFight(c)) side.purges++
     if (isCleanse(name)) side.cleanses++
   }
   ours.cc = Math.round(ours.cc)
@@ -78,11 +79,12 @@ export function seriesOf(world: World, gd: GameData, sliceMs: number): BattleSer
   }
   const side = { ours: new Map<number, number[]>(), theirs: new Map<number, number[]>() }
   const uses = ownUses(world)
+  const ourFight = purgeOfOurFight(world)
   for (const c of world.casts) {
     if (!uses.has(c)) continue
     if (c.kind !== 'spell' || c.casterEntity?.kind !== 'player' || !c.spellInfo || (c.seq != null && c.seq <= 0)) continue
     const name = c.spellInfo.name
-    const purge = isPurge(name)
+    const purge = isPurge(name) && ourFight(c)
     const cleanse = isCleanse(name)
     if (!purge && !cleanse) continue
     const map = c.casterEntity.player.friendly ? side.ours : side.theirs
@@ -142,12 +144,10 @@ export function fallsOf(world: World, at: (t: number) => string): NonNullable<Ba
   const out: NonNullable<BattleSummary['falls']> = []
   for (const m of world.marks) {
     if (m.type !== 'death' && m.type !== 'knockdown') continue
-    const victim = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
-    const by = m.by?.kind === 'player' ? m.by.player : m.byName ? world.players.get(m.byName) : undefined
-    if (!victim) continue
-    const ours = victim.friendly
+    const { victim, by } = markPlayers(world, m)
     // enemies killing enemies (a third party) are not our fight
-    if (!ours && !by?.friendly) continue
+    if (!victim || !fallOfOurFight(world, m)) continue
+    const ours = victim.friendly
     out.push({
       offsetMs: Math.round(m.t - world.battle.start),
       at: at(m.t),
