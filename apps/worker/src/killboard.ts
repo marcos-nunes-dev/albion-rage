@@ -82,6 +82,18 @@ const OUTAGE_LIMIT_MS = 48 * 3_600_000
 /** Wait between checks while the killboard is down: an eighth of the time since the checks began, within these. */
 const OUTAGE_RETRY_MIN_MS = 10 * 60_000
 const OUTAGE_RETRY_MAX_MS = 2 * 3_600_000
+/**
+ * A confirmed battle a session joins later is checked again only when the deaths it brings pass this share of the
+ * deaths the killboard already accounted for (Marcos, 2026-12-22): a forged session must not ride a real seal with
+ * many made-up deaths, and a few late deaths are not worth ~80 calls to the game's API.
+ */
+export const RECHECK_SHARE = 0.2
+/** Checks again of one battle, all in all: sessions joined one after another cannot make it spend calls without end. */
+export const RECHECK_MAX = 3
+/** Rechecks per pass, only when the first checks left room in it: never more calls in a pass than a full one. */
+const RECHECKS_PER_PASS = 1
+/** The killboard lags: a recheck it did not confirm waits this long before the next one (minutes, by recheck). */
+const RECHECK_RETRY_MINUTES = [30, 120]
 /** Official battles of each guild read in one pass of checks (several battles of one night share guilds). */
 export type GuildBattlesCache = Map<string, Promise<OfficialBattle[]>>
 
@@ -121,10 +133,38 @@ export interface Verification {
   unavailable?: boolean
   /** When this round of checks began (the first check, or the first after a session joined). */
   since?: string
+  /** Recorded deaths when it was confirmed (a later session's are counted against them: Recheck). */
+  deaths?: number
+  /** The check again of a confirmed battle a session joined later. */
+  recheck?: Recheck
   verified: boolean
   relevant: boolean
   reason: string | null
   at: string
+}
+
+/**
+ * A confirmed battle's check again, after a session joined it. The seal stays while it waits and if it fails: the
+ * deaths confirmed first still are. A failed one says the later session's deaths are not on the killboard.
+ */
+export interface Recheck {
+  /** Waiting for its turn (verify_at). */
+  pending: boolean
+  /** When this round began (the latest session that joined). */
+  since: string
+  /** Checks again that called the killboard (RECHECK_MAX at most). */
+  count: number
+  /** Recorded deaths more than when it was confirmed. */
+  newDeaths?: number
+  /** skipped: too few new deaths to call the API; capped: RECHECK_MAX reached; unavailable: the killboard stayed down. */
+  result?: 'ok' | 'failed' | 'skipped' | 'capped' | 'unavailable'
+  reason?: string | null
+  at?: string
+}
+
+/** Whether a confirmed battle's new deaths call for a check again (RECHECK_SHARE of those it accounted for). */
+export function recheckNeeded(newDeaths: number, accounted: number): boolean {
+  return newDeaths > Math.max(0, accounted) * RECHECK_SHARE
 }
 
 /** Albion timestamps carry 7-9 decimals; keep milliseconds so every engine parses them. */
@@ -660,7 +700,10 @@ export function recordedFight(
  * confirmed it stays listed if the official fight was relevant; if the killboard never shows it, it
  * leaves the list (still reachable by its link).
  */
-export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ battleId: string; v: Verification; final: boolean }[]> {
+export async function verifyBattles(
+  db: SupabaseClient,
+  limit = 3,
+): Promise<{ battleId: string; v: Verification; final: boolean; recheck?: Recheck }[]> {
   const { data, error } = await db
     .from('battles')
     .select('id, server, start_at, end_at, verify_tries, verify_at, verification, fight')
@@ -671,7 +714,7 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
     .limit(limit)
   // a failed read must not look like "nothing to check" (nor a failed write like a check done)
   if (error) throw new Error(error.message)
-  const out: { battleId: string; v: Verification; final: boolean }[] = []
+  const out: { battleId: string; v: Verification; final: boolean; recheck?: Recheck }[] = []
   const guildCache: GuildBattlesCache = new Map()
   for (const b of data ?? []) {
     const fight = await battleFight(db, b)
@@ -684,7 +727,12 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
     const { data: saved, error: saveError } = v.verified
       ? await db
           .from('battles')
-          .update({ verified_at: v.at, verification: { ...v, since }, listed: v.relevant, verify_tries: next.tries })
+          .update({
+            verified_at: v.at,
+            verification: { ...v, since, deaths: fight.deaths.length },
+            listed: v.relevant,
+            verify_tries: next.tries,
+          })
           .eq('id', b.id)
           .eq('verify_at', b.verify_at)
           .select('id')
@@ -704,6 +752,95 @@ export async function verifyBattles(db: SupabaseClient, limit = 3): Promise<{ ba
     // a session joined meanwhile: nothing saved, checked again with its deaths on the next pass
     if (!saved?.length) continue
     out.push({ battleId: b.id, v, final: v.verified || next.verifyAt == null })
+  }
+  // lower priority: a check again only in a pass the first checks left room in (the pass never grows past them)
+  if ((data?.length ?? 0) < limit) out.push(...(await recheckBattles(db, guildCache)))
+  return out
+}
+
+/** Whether a confirmed battle's check again calls the killboard: its new deaths, and the cap. */
+export function planRecheck(old: Verification, deathsNow: number): { call: boolean; newDeaths: number; result?: 'skipped' | 'capped' } {
+  const before = old.deaths ?? old.attributed ?? 0
+  const newDeaths = Math.max(0, deathsNow - before)
+  if (!recheckNeeded(newDeaths, old.attributed ?? before)) return { call: false, newDeaths, result: 'skipped' }
+  if ((old.recheck?.count ?? 0) >= RECHECK_MAX) return { call: false, newDeaths, result: 'capped' }
+  return { call: true, newDeaths }
+}
+
+/**
+ * What a check again leaves: the seal and the list are never touched. Confirmed: the battle's numbers count every
+ * session now. Not on the killboard: the first numbers stay, checked again later (the killboard lags) up to
+ * RECHECK_MAX, then marked failed. Down: waits like a first check, never unlisted.
+ */
+export function afterRecheck(
+  old: Verification,
+  plan: { call: boolean; newDeaths: number; result?: 'skipped' | 'capped' },
+  v: Verification | null,
+  deathsNow: number,
+  now = Date.now(),
+): { verification: Verification; recheck: Recheck; verifyAt: string | null } {
+  const at = new Date(now).toISOString()
+  const r: Recheck = old.recheck ?? { pending: true, since: at, count: 0 }
+  const { newDeaths } = plan
+  if (!plan.call || !v) return { verification: old, recheck: { ...r, pending: false, newDeaths, result: plan.result, at }, verifyAt: null }
+  if (v.unavailable) {
+    const next = nextCheck(v, 0, r.since, now)
+    return next.unlist
+      ? { verification: old, recheck: { ...r, pending: false, newDeaths, result: 'unavailable', reason: v.reason, at }, verifyAt: null }
+      : { verification: old, recheck: { ...r, pending: true, newDeaths, reason: v.reason, at }, verifyAt: next.verifyAt }
+  }
+  const count = r.count + 1
+  if (v.verified)
+    return {
+      verification: { ...v, since: old.since, deaths: deathsNow },
+      recheck: { ...r, pending: false, count, newDeaths, result: 'ok', reason: null, at },
+      verifyAt: null,
+    }
+  const wait = count < RECHECK_MAX ? RECHECK_RETRY_MINUTES[count - 1] : undefined
+  return {
+    verification: old,
+    recheck: { ...r, pending: wait != null, count, newDeaths, result: 'failed', reason: v.reason, at },
+    verifyAt: wait != null ? new Date(now + wait * 60_000).toISOString() : null,
+  }
+}
+
+/**
+ * Confirmed battles a session joined later (linkBattles marks them): checked again when their new deaths pass
+ * RECHECK_SHARE, at most RECHECKS_PER_PASS a pass, after the first checks, and RECHECK_MAX times a battle. The seal
+ * is never taken away nor the battle unlisted here: the deaths confirmed first still are.
+ */
+export async function recheckBattles(
+  db: SupabaseClient,
+  guildCache: GuildBattlesCache = new Map(),
+  limit = RECHECKS_PER_PASS,
+  now = Date.now(),
+): Promise<{ battleId: string; v: Verification; final: boolean; recheck: Recheck }[]> {
+  const { data, error } = await db
+    .from('battles')
+    .select('id, server, start_at, end_at, verify_at, verification, fight')
+    .not('verified_at', 'is', null)
+    .eq('verification->recheck->>pending', 'true')
+    .lte('verify_at', new Date(now).toISOString())
+    .order('verify_at')
+    .limit(limit)
+  if (error) throw new Error(error.message)
+  const out: { battleId: string; v: Verification; final: boolean; recheck: Recheck }[] = []
+  for (const b of data ?? []) {
+    const old = b.verification as Verification
+    const fight = await battleFight(db, b)
+    const plan = planRecheck(old, fight.deaths.length)
+    const v = plan.call ? await verifyFight({ ...fight, seed: seedOf(b.id as string, 100 + (old.recheck?.count ?? 0)) }, guildCache) : old
+    const { verification, recheck, verifyAt } = afterRecheck(old, plan, plan.call ? v : null, fight.deaths.length, now)
+    const { data: saved, error: saveError } = await db
+      .from('battles')
+      .update({ verification: { ...verification, recheck }, ...(recheck.pending ? { verify_at: verifyAt } : {}) })
+      .eq('id', b.id)
+      .eq('verify_at', b.verify_at)
+      .select('id')
+    if (saveError) throw new Error(saveError.message)
+    // a session joined meanwhile: its round starts over (linkBattles)
+    if (!saved?.length) continue
+    out.push({ battleId: b.id as string, v, final: !recheck.pending, recheck })
   }
   return out
 }

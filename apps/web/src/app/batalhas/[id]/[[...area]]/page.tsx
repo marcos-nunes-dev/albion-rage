@@ -208,6 +208,9 @@ function KillboardCheck({ check, lang }: { check: BattleCheck; lang: Lang }) {
         {ok && check.lateStart
           ? t(' A gravação começou {n} min depois do início da luta no killboard.', { n: String(check.lateStart.minutes) })
           : ''}
+        {ok && check.laterUnconfirmed
+          ? t(' As mortes de uma gravação enviada depois não apareceram no killboard: só as primeiras estão confirmadas.')
+          : ''}
         {ok && check.left
           ? t(' A gravação saiu da luta aos {time} de luta: depois disso só o killboard.', { time: fmtDuration(check.left.seconds) })
           : ''}

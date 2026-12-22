@@ -87,6 +87,10 @@ async function main() {
               checked: v.checked,
               fame: v.fame,
               final: k.final,
+              // a confirmed battle checked again after a session joined it (killboard.ts recheckBattles)
+              recheck: k.recheck
+                ? { result: k.recheck.result ?? 'pending', count: k.recheck.count, newDeaths: k.recheck.newDeaths }
+                : undefined,
               error: v.reason ?? undefined,
             },
           })

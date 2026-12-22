@@ -47,6 +47,8 @@ export interface BattleCheck {
   lateStart: { minutes: number } | null
   /** The recording left the fight this many seconds into it while it went on, the killboard having more kills (summary.recorderLeftAt). */
   left: { seconds: number } | null
+  /** A session sent after the confirmation brought deaths the killboard does not have (verification.recheck): the first seal stays. */
+  laterUnconfirmed: boolean
 }
 
 /** An official battle starting from this long before the recording's end to AFTER_END_LATEST_MS after it began as it ended. */
@@ -241,7 +243,12 @@ export const battle = cache(async function battle(id: string): Promise<{
     'Não foi possível ler a batalha',
   )
   if (!b) return null
-  const v = (b.verification ?? {}) as { fame?: number; kills?: number; battles?: unknown }
+  const v = (b.verification ?? {}) as {
+    fame?: number
+    kills?: number
+    battles?: unknown
+    recheck?: { pending?: boolean; result?: string }
+  }
   const check: BattleCheck = {
     // listed: the killboard's relevance (worker) and enough kills for the site's list (listBattles)
     state: b.verified_at
@@ -257,12 +264,14 @@ export const battle = cache(async function battle(id: string): Promise<{
     recorderDied: false,
     lateStart: null,
     left: null,
+    laterUnconfirmed: false,
   }
   if (b.verified_at) {
     const { kills, recorderDied, recorderLeftAt } = summaryOf(b.summary)
     if (recorderDied) check.recorderDied = check.kills > kills
     else check.after = bigFightAfter(v.battles, b.end_at, kills)
     check.lateStart = startedLate(v.battles, b.start_at, kills)
+    check.laterUnconfirmed = v.recheck?.result === 'failed' && !v.recheck.pending
     // the recording rode away while the fight went on (and the killboard has more): from when, in the fight's clock
     if (recorderLeftAt && check.kills > kills && !check.recorderDied) {
       const seconds = Math.round((Date.parse(recorderLeftAt) - Date.parse(b.start_at)) / 1000)

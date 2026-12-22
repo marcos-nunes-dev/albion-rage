@@ -27,6 +27,7 @@ export type ListedSummary = PublicBattleSummary & { sideNames?: { ours: string[]
 
 import { readReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Verification } from './killboard'
 import { inOwnFolder } from './storage-paths'
 
 /**
@@ -106,6 +107,27 @@ export async function linkBattles(
         .is('verified_at', null)
         .gt('created_at', live),
     )
+  // a confirmed battle a session joined: its new deaths are checked again on the killboard when they are enough
+  // (killboard.ts recheckBattles); the seal and the list stay meanwhile
+  if (changed.length) {
+    const { data: confirmed, error: confirmedError } = await db
+      .from('battles')
+      .select('id, verification')
+      .in('id', changed)
+      .not('verified_at', 'is', null)
+      .gt('created_at', live)
+    if (confirmedError) throw new Error(confirmedError.message)
+    for (const c of confirmed ?? []) {
+      const v = (c.verification ?? {}) as Verification
+      const since = new Date().toISOString()
+      ok(
+        await db
+          .from('battles')
+          .update({ verification: { ...v, recheck: { pending: true, since, count: v.recheck?.count ?? 0 } }, verify_at: since })
+          .eq('id', c.id),
+      )
+    }
+  }
   // the links were cleared above and made again: the orphan sweep (another loop) may have unlisted a
   // confirmed battle in between, and nothing lists a confirmed one again (a 107-player fight stayed off
   // the list after a re-analysis, 2026-12-05). Back on it when the killboard found it relevant.
