@@ -402,8 +402,8 @@ export const CLIENT: Record<string, string> = {
   '{p} com outro Demon junto': '{p} with another Demon on',
   'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon do lado canalizando ao mesmo tempo, o dano foi dividido igual (sem a posição dos dois, não dá para saber se as auras se cobriam).':
     "Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon of the side channeling at the same time, it was split evenly (without both positions, whether the auras overlapped can't be told).",
-  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
-    'Time alive and in view during the fight but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
+  'Tempo vivo, à vista e a pé durante a luta (montado não conta), mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
+    'Time alive, in view and on foot during the fight (mounted doesn't count) but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
   '{p}º': '#{p}',
   'números parciais': 'partial numbers',
   'Comparado com a média ': 'Compared with the average ',
@@ -692,8 +692,8 @@ export const CLIENT: Record<string, string> = {
   'Inimigos diferentes em que deu dano.': 'Different enemies they damaged.',
   'Parte do dano dele que foi em inimigos de pano.': 'Share of their damage that went into cloth enemies.',
   'Em pano': 'On cloth',
-  'Tempo vivo e à vista durante a luta, mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: {s} s ou mais e {p} do tempo na luta, como na página do jogador.':
-    "Time alive and in view during the fight but more than {near} s from any action of their own (the whole fight). Yellow: {s} s or more and {p} of the time in the fight, as on the player's page.",
+  'Tempo vivo, à vista e a pé durante a luta (montado não conta), mas a mais de {near} s de qualquer ação própria (a luta inteira). Amarelo: {s} s ou mais e {p} do tempo na luta, como na página do jogador.':
+    "Time alive, in view and on foot during the fight (mounted doesn't count) but more than {near} s from any action of their own (the whole fight). Yellow: {s} s or more and {p} of the time in the fight, as on the player's page.",
   Afastado: 'Away',
 
   // setup tab (mixed fights)

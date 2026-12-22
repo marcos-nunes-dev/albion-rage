@@ -240,7 +240,11 @@ export function notesOf(
     tones.presence =
       pr.median != null ? peerTone(pr.share, pr.median) : pr.share >= PRESENCE_GOOD ? 'good' : pr.share < PRESENCE_WARN ? 'warn' : null
   if (tones.away)
-    add('warn', `Ficou ${awayS} s longe da ação durante a luta (vivo e à vista, sem usar skill, bater, curar ou apanhar).`, b.away[0]?.[0])
+    add(
+      'warn',
+      `Ficou ${awayS} s longe da ação durante a luta (vivo, à vista e a pé, sem usar skill, bater, curar ou apanhar).`,
+      b.away[0]?.[0],
+    )
   const mountedS = Math.round(total(b.mounted))
   // the stretch on the mount through the most of the group's drops (A-2026-12-18-7): when and how many
   const ride = (b.rides ?? []).reduce<NonNullable<PlayerBreakdown['rides']>[number] | null>(
