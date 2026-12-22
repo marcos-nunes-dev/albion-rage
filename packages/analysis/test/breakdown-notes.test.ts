@@ -82,6 +82,22 @@ describe('a death', () => {
     expect(texts(all.slow, 'bad')[0]).toContain('caiu de 70% de vida em 8 s')
   })
 
+  // out of every recorder's sight before it: nothing is known of the defensives (2026-12-22 audit: two deaths read
+  // "com as defensivas em recarga" after the player had left the recorders' view)
+  it('out of sight never says the defensives were on cooldown', () => {
+    const all = { gone: bd({ dead: [[140, 300]], deaths: [{ t: 140, seen: false, ready: [] }] }) }
+    finishBreakdowns(all, peers())
+    expect(texts(all.gone).some((x) => x.includes('em recarga'))).toBe(false)
+    expect(texts(all.gone, 'info')).toContain('Morreu aos 2:20 fora da vista dos gravadores: sem dado das defensivas.')
+  })
+
+  it('riding is shown, never a fault', () => {
+    const all = { rider: bd({ mounted: [[0, 200]] }) }
+    finishBreakdowns(all, peers())
+    expect(texts(all.rider, 'warn')).toEqual([])
+    expect(texts(all.rider, 'info').some((x) => x.includes('montado durante a luta'))).toBe(true)
+  })
+
   // a player barely seen: what happened before the death is unknown, so it is a fact, not a fault
   it('is never a fault for a player barely seen', () => {
     const all = {
@@ -234,7 +250,8 @@ describe('what a caller asks', () => {
     expect(texts(all.barely).some((x) => x.includes('longe de quem gravava'))).toBe(false)
   })
 
-  it('points at a damage dealer mounted or away in the middle of the fight', () => {
+  // mounted is shown, never a fault (Marcos, 2026-12-21); away on foot is
+  it('points at a damage dealer away in the middle of the fight, and only shows the riding', () => {
     const all = {
       me: bd({
         mounted: [[100, 160]],
@@ -243,7 +260,7 @@ describe('what a caller asks', () => {
       other: bd(),
     }
     finishBreakdowns(all, peers())
-    expect(texts(all.me, 'warn').some((x) => x.includes('60 s montado'))).toBe(true)
+    expect(texts(all.me, 'info').some((x) => x.includes('60 s montado'))).toBe(true)
     expect(texts(all.me, 'warn').some((x) => x.includes('60 s longe da ação'))).toBe(true)
   })
 

@@ -225,7 +225,8 @@ export interface PlayerBreakdown {
    * before (nothing could be pressed), and how fast they fell: seconds from the last time at 70%+ health (a burst
    * of a second or two leaves no time to react). Absent fields: older reports.
    */
-  deaths: { t: number; ready: string[]; controlled?: boolean; fallS?: number | null }[]
+  /** seen: the death and most of the 10 s before in a recorder's sight (absent in reports before 2026-12-22: seen). */
+  deaths: { t: number; seen?: boolean; ready: string[]; controlled?: boolean; fallS?: number | null }[]
   /** Among the first of ours to die, early in the fight (finishBreakdowns): its order and when. */
   earlyDeath?: { at: number; order: number } | null
   /** Below 30% health with the potion ready and no potion right after. */

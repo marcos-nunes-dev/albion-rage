@@ -176,7 +176,9 @@ export function notesOf(
     const ready = x.ready.map((key) => SLOT_WORD[key] ?? slotWord(key)).join(', ')
     const avail = x.ready.length > 1 ? 'disponíveis' : 'disponível'
     const burst = x.fallS != null && x.fallS <= BURST_FALL_S
-    if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
+    // out of sight: nobody knows what was ready (never "em recarga")
+    if (x.seen === false) add('info', `Morreu aos ${clock(x.t)} fora da vista dos gravadores: sem dado das defensivas.`, x.t)
+    else if (!x.ready.length) add('info', `Morreu aos ${clock(x.t)} com as defensivas em recarga.`, x.t)
     else if (x.controlled) add('info', `Morreu aos ${clock(x.t)} sob CC: ${ready} ${avail}, mas sem como usar.`, x.t)
     else if (burst)
       add(
@@ -255,7 +257,8 @@ export function notesOf(
     )
   } else if (mountedS >= MOUNTED_NOTE_S)
     add(
-      b.role === 'Tanque / engage' || mountedS < b.activeS * 0.15 ? 'info' : 'warn',
+      // shown, never a fault (Marcos, 2026-12-21: in a brawl the DPS remount to reposition, even behind them)
+      'info',
       `Ficou ${mountedS} s montado durante a luta (montado não usa skill).`,
       b.mounted[0]?.[0],
     )

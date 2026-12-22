@@ -168,7 +168,9 @@ describe('who recorded a fall, and what it is held against', () => {
       const all = playerBreakdowns(buildWorld(battle, gd, comp), gd, 3000)
       expect(all.Mate?.deaths).toHaveLength(1)
       // nothing on it to excuse it as told by too few recorders
-      expect(Object.keys(all.Mate?.deaths[0] ?? {}).sort()).toEqual(['controlled', 'fallS', 'ready', 't'])
+      expect(Object.keys(all.Mate?.deaths[0] ?? {}).sort()).toEqual(['controlled', 'fallS', 'ready', 'seen', 't'])
+      // seen by the recorder: the defensives' state is a fact
+      expect(all.Mate?.deaths[0]?.seen).toBe(true)
     }
   })
 })

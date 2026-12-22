@@ -184,6 +184,9 @@ function totalsOf(own: PlayerBreakdown['totals'], m: PlayerMetrics | undefined):
 const SILVER_UNIT = 10_000
 /** Unseen stretches shorter than this are a sighting's edge, not time out of sight (listed from this length on). */
 const UNSEEN_GAP_MS = 2000
+/** A death is seen when most of the 10 s before it were in a recorder's sight. */
+const DEATH_SEEN_MS = 10_000
+const DEATH_SEEN_SHARE = 0.6
 
 function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): PlayerBreakdown {
   const { start, end } = world.battle
@@ -207,7 +210,11 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const arrived =
     firstSeen != null && total(unseen) - unseenAfter > 0 && unseenAfter < UNSEEN_GAP_MS ? Math.round((firstSeen - start) / 1000) : null
   const seen = seenTime(world, p, ctx.fight, ctx.coverageMs, dead)
-  const away = subtract(visible, near).filter((s) => s[1] - s[0] >= 3000)
+  // ---- mounted during the fight (world.ts mountSpans: the verdicts' own "montado"; a battle mount is fighting, not in it)
+  const mounted: Span[] = mountSpans(world, p.name).map(([a, b]): Span => [a, Math.min(b, end)])
+  // away from the action: never the time on a mount (riding between fights, or to reposition in a brawl, is no
+  // fault: Marcos, 2026-12-21; 2026-12-22 audit: 34 of 36 "longe da ação" were mostly mounted)
+  const away = subtract(subtract(visible, near), mounted).filter((s) => s[1] - s[0] >= 3000)
   const role = fightingRole(world, p)
   // on a battle mount: fighting with its spells, the weapon's skills out of reach (not idle)
   const onBattleMount: Span[] = battleMountRides(world, p.name)
@@ -382,9 +389,6 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   }
   totals.potions = potions?.uses.length ?? casts.filter((c) => c.spellInfo && consumableUse(c.spellInfo.name) === 'potion').length
 
-  // ---- mounted during the fight (world.ts mountSpans: the verdicts' own "montado")
-  const mounted: Span[] = mountSpans(world, p.name).map(([a, b]): Span => [a, Math.min(b, end)])
-
   // each stretch on the mount (whole: the player may ride out of sight) through the group's drops judged "montado"
   const rides = mounted.flatMap(([a, b]) => {
     const drops = ctx.evaluated.filter((ev) => {
@@ -428,6 +432,9 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const high = health.findLast((x) => x.t < t && x.t >= t - FALL_LOOKBACK_MS && x.share >= HIGH_HP)
     return {
       t: sec(t),
+      // the death and most of the 10 s before seen by a recorder: only then is "nothing ready" a fact (out of sight,
+      // busy covers the unseen stretch and every defensive reads used)
+      seen: p.recorder != null || total(intersect(seenSpans, [[t - DEATH_SEEN_MS, t]])) >= DEATH_SEEN_MS * DEATH_SEEN_SHARE,
       ready: defensiveKeys.filter((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], t - 500)),
       // held by CC for most of the fall (a stun at the very end of a slow fall left time to react before it);
       // with no high health in reach, CC in the last seconds
@@ -509,8 +516,14 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         if (s.actions.length) engages.reacted++
         if (s.died) engages.died++
       }
-      // judged only on the engages the player was alive AND seen in (an unseen one may have had their heal)
-      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(visible, d.enemyStart)) {
+      // judged only on the engages the player was alive AND seen in (an unseen one may have had their heal), not
+      // riding (no skill on a mount), and on their own front: the engage hit someone of their guild, or they helped
+      // in it (an alliance's other front, 50 m away, asks nothing of them: 2026-12-22 audit)
+      const ownFront =
+        d.survival.some((x) => x.hit && x.player !== p && x.player.guild === p.guild) ||
+        d.help.helpers.some((x) => x.player === p && (x.healing > 0 || x.support.length > 0))
+      const askedEngage = ownFront && inside(visible, d.enemyStart) && !inside(mounted, d.enemyStart)
+      if (isHealer && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && askedEngage) {
         healedEngages ??= { of: 0, healed: 0, average: 0 }
         healedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -519,7 +532,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
           healed.push(help.healing)
         }
       }
-      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && inside(visible, d.enemyStart)) {
+      if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && askedEngage) {
         supportedEngages ??= { of: 0, helped: 0, allies: 0 }
         supportedEngages.of++
         const help = d.help.helpers.find((x) => x.player === p)
@@ -539,7 +552,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // a drop or engage while alive and in sight: did the player do anything in it?
     const { start: a, end: b } = ev.phase
     const mid = (a + b) / 2
-    if (inside(alive, mid) && covered(world, p, mid, ctx.coverageMs)) {
+    // only the phases asked of them: their group's drops (another front's drop judges nobody of ours) and the
+    // engages they were judged in; never while riding (2026-12-22 audit: 110 such notes came from other fronts)
+    // (judged in it: a row of theirs in the drop, not another front's; the flag is the recorder's group's, so a
+    // player of another guild of the alliance has no row in it)
+    const asked = (r != null && !ev.attack?.otherGroup) || (ev.defense?.results.some((x) => x.player === p) ?? false)
+    if (asked && !inside(mounted, mid) && inside(alive, mid) && covered(world, p, mid, ctx.coverageMs)) {
       quietPhases.of++
       if (!actions.some((t) => t >= a - 3000 && t <= b + 3000)) quietPhases.quiet++
     }

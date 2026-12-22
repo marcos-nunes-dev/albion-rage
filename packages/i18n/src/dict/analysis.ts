@@ -649,6 +649,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready.`,
   ],
   [/^Morreu aos (\d+:\d+) com as defensivas em recarga\.$/, 'Died at $1 with the defensives on cooldown.'],
+  [/^Morreu aos (\d+:\d+) fora da vista dos gravadores: sem dado das defensivas\.$/, "Died at $1 out of the recorders' sight: no data on the defensives."],
   [
     /^Chegou a (\d+)% de vida aos (\d+:\d+) com a poção pronta e não tomou\.$/,
     "Got down to $1% health at $2 with the potion ready and didn't drink it.",
