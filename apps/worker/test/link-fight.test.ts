@@ -122,6 +122,15 @@ describe.skipIf(!reachable)('link_fight (local Supabase)', () => {
     expect((await p.battle(first.data as string)).cluster).toBe('Y')
   })
 
+  // 2026-12-22 audit A-22-12: the same people's fight going on past the battle's end, recorded by a 2nd session
+  it("a joiner whose fight follows the battle's end (within the gap) stretches its end", async () => {
+    const p = place()
+    const a = await p.link(await session(await account()), 'M', 0, 300, { players, deaths: [] })
+    const b = await p.link(await session(await account()), 'M', 330, 500, { players, deaths: [] })
+    expect(b.data).toBe(a.data)
+    expect(Date.parse((await p.battle(a.data as string)).end_at)).toBe(Date.parse(p.at(500)))
+  })
+
   it('joiners stretch a battle 15 minutes at most from where its first session placed it', async () => {
     const p = place()
     const owner = await account()
