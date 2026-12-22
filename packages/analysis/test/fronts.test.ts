@@ -1,8 +1,12 @@
 // Marcos, 2026-12-16: two guilds of an alliance dropping on their own calls a second apart read as one drop (its 0 the
 // other guild's first skill, its order mixed). Each guild that drops on its own is a front: its drop is its own.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   type Burst,
+  type BurstEvidence,
+  frontBursts,
   frontsOf,
   inFront,
   judgeDrops,
@@ -10,6 +14,7 @@ import {
   type Mark,
   type PhaseEvaluation,
   type Player,
+  parseComp,
   splitFronts,
 } from '../src'
 
@@ -142,5 +147,35 @@ describe('fronts: one call, one drop; one rule for who is of a front', () => {
     expect(inFront(ofB, player('X1', 'GuildX'))).toBe(false)
     expect(inFront({ front: 'GuildA', fronts }, player('X1', 'GuildX'))).toBe(true)
     expect(inFront({}, player('X1', 'GuildX'))).toBe(true)
+  })
+})
+
+// 2026-12-22 audit (albion-expert, raw): a guild of 9's drop, 4 E in 1,9 s, was lost when the other guild's drop opened
+// 0,9 s into it: the bursts chained both guilds by time and gave the later casts to the other guild's phase
+describe("each front's skills chain on their own", () => {
+  const comp = parseComp(JSON.parse(readFileSync(join(__dirname, '../../../configs/comps/zvz-generica.json'), 'utf8')))
+  const evidence: BurstEvidence = { calls: [], falls: [], damage: [], kills: [], enemyDamage: [] }
+  const hit = (p: Player, castT: number) => cast(p, castT, [1, 2, 3])
+  const big = Array.from({ length: 8 }, (_, i) => player(`D${i}`, 'GuildD'))
+  const ours = ['G1', 'G2', 'G3', 'G4'].map((n) => player(n, 'GuildG'))
+
+  it("another front opening in the same seconds keeps none of this front's casts", () => {
+    const actions = [...ours.map((p, i) => hit(p, 10_000 + [0, 770, 1180, 1870][i]!)), ...big.map((p, i) => hit(p, 10_900 + i * 150))].sort(
+      (x, y) => x.castT - y.castT,
+    )
+    const fronts = frontsOf(actions, 4000, new Set(ours.map((p) => p.name)))
+    const parts = frontBursts(actions, fronts, comp, evidence)
+    const g = parts.find((x) => x.front === 'GuildG')
+    expect(g?.actions.map((x) => x.player.name)).toEqual(['G1', 'G2', 'G3', 'G4'])
+    expect(parts.find((x) => x.front === 'GuildD')?.actions.every((x) => x.player.guild === 'GuildD')).toBe(true)
+  })
+
+  it('fronts opening within 0,7 s are one drop, no front (one call)', () => {
+    const actions = [...ours.map((p, i) => hit(p, 10_000 + i * 200)), ...big.map((p, i) => hit(p, 10_300 + i * 100))].sort(
+      (x, y) => x.castT - y.castT,
+    )
+    const parts = frontBursts(actions, frontsOf(actions, 4000, new Set(ours.map((p) => p.name))), comp, evidence)
+    expect(parts).toHaveLength(1)
+    expect(parts[0]?.front).toBeUndefined()
   })
 })

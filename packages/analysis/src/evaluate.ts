@@ -19,7 +19,7 @@ import { ENGAGE_AFTER_MS, evaluateDefense, judgeUseAfter } from './evaluate/defe
 import type { DefenseEvaluation, DefenseResult, PhaseEvaluation } from './evaluate/types'
 import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
-import { dropSpells, isDropSpell, type Player, type World } from './world'
+import { dropSpells, isDropSpell, type Player, positionAt, type World } from './world'
 
 export { blameLateGroups, type CcHold, coreSpread, gradeTiming, tally } from './evaluate/attack'
 export { fmtMs } from './evaluate/common'
@@ -332,6 +332,56 @@ export function judgeDrops(
     if (!ofGroup && !groupCc) strip('otherGroup')
   }
 }
+
+/** An enemy Demon Armor's reflect counts at a drop's point when its aura was cast this long before (reflect.ts window)… */
+const REFLECT_BEFORE_MS = 6500
+/** …this close to the point. */
+const REFLECT_NEAR_M = 15
+
+/**
+ * A front's drop (styles.ts readDrops) asks the drop skill only of who was
+ * part of it (albion-expert, 2026-12-22): a drop member of the front (one who dropped with it at least once; a damage
+ * dealer with no drop skill seen), and never under an enemy Demon's reflect at the point (holding it there is right).
+ * Others' "não usou" leave the drop (not of this call). Under the reflect, in any drop, it says so, not graded (5410
+ * #18, 2026-12-21: two bows held their E while the enemy Demon reflected at the point: right). The rest of the
+ * verdict (alive, on foot, ready, placed in reach) is the drop's own (evaluate/attack.ts).
+ */
+export function trimHeldDrops(
+  drops: readonly { ev: PhaseEvaluation; front?: { members: ReadonlySet<string>; at: [number, number] | null } }[],
+  world: World,
+): void {
+  for (const d of drops) {
+    const a = d.ev.attack
+    const burst = d.ev.phase.ours
+    if (!a || !burst || a.burst || a.otherGroup) continue
+    // the drop's point: where the front's part landed, else the drop's reference
+    const at = d.front?.at ?? (a.reference ? [a.reference[0], a.reference[1]] : null)
+    const reflect =
+      at != null &&
+      [...world.players.values()].some(
+        (p) =>
+          !p.friendly &&
+          (world.spellsByPlayer.get(p.name) ?? []).some((c) => {
+            if (c.t < burst.start - REFLECT_BEFORE_MS || c.t > burst.end || !isDemonCast(c.spellInfo?.name)) return false
+            const where = c.target ?? positionAt(world, p.name, c.t)
+            return where != null && Math.hypot(where[0] - at[0], where[1] - at[1]) <= REFLECT_NEAR_M
+          }),
+      )
+    const results = a.results.flatMap((r) => {
+      if (r.status !== 'notUsed') return [r]
+      if (d.front && !d.front.members.has(r.player.name)) return []
+      if (reflect)
+        return [
+          { ...r, status: 'calm' as const, issues: ['segurou a skill de drop: a Armadura Demoníaca deles refletia no ponto do drop'] },
+        ]
+      return [r]
+    })
+    if (results.length !== a.results.length || results.some((r, i) => r !== a.results[i]))
+      d.ev.attack = { ...a, results, ...tally(results) }
+  }
+}
+
+const isDemonCast = (name: string | undefined) => name === 'REFLECTAREA' || (name?.startsWith('REFLECTAREA#') ?? false)
 
 /**
  * Who plays on our calls when our side is several guilds (an alliance, allies joining): the recorders'

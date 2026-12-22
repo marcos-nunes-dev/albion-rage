@@ -42,6 +42,7 @@ export type AttackStatus =
   | 'interrupted'
   | 'controlled'
   | 'anchor'
+  | 'calm'
 /**
  * calm: not used in an engage that put no one in danger (nobody fell nor dropped under half health). unplaced: seen
  * acting, but no event placed them near the engage, which caught few of the group: in reach or not is unknown.

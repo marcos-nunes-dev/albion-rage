@@ -18,6 +18,9 @@ const OWN: Record<string, string> = {
   'Montaria de batalha': 'Battle mount',
   // what cut a cast when only the movement was seen (cutCast)
   'um puxão': 'a pull',
+  // a drop skill held under their Demon's reflect at the point (evaluate.ts trimHeldDrops)
+  'segurou a skill de drop: a Armadura Demoníaca deles refletia no ponto do drop':
+    'held the drop skill: their Demon Armor was reflecting at the drop point',
   Cura: 'Healer',
   Suporte: 'Support',
   'Tanque / engage': 'Tank / engage',

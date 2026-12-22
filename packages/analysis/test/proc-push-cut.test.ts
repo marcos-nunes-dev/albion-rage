@@ -79,7 +79,16 @@ const foe2 = player('Foe2', false, null)
 const as = (p: Player) => ({ kind: 'player', player: p }) as const
 
 const cast = (p: Player, t: number, spell: number, kind = 'spell', extra: object = {}) =>
-  ({ t, kind, spell, seq: kind === 'spell' || kind === 'start' ? 1 : 0, spellInfo: gd.spell(spell), casterEntity: as(p), target: null, ...extra }) as unknown as Cast
+  ({
+    t,
+    kind,
+    spell,
+    seq: kind === 'spell' || kind === 'start' ? 1 : 0,
+    spellInfo: gd.spell(spell),
+    casterEntity: as(p),
+    target: null,
+    ...extra,
+  }) as unknown as Cast
 const hit = (p: Player, target: Player, t: number, spell: number) => ({
   t,
   change: -500,
@@ -120,20 +129,24 @@ describe("a proc is its own skill's, or the last skill that carried it", () => {
   it('the W proc right after the W itself, no Q nor E between: never the E (5375 #67)', () => {
     const w = world([cast(archer, 10_000, 2), cast(archer, 13_200, 3)])
     expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', w, 11_500)).toBe(false)
-    const uses = majorActions({ ...w, hits: [hit(archer, foe, 11_500, 5)] } as unknown as World, gd, comp).filter((a) => a.player === archer)
+    const uses = majorActions({ ...w, hits: [hit(archer, foe, 11_500, 5)] } as unknown as World, gd, comp).filter(
+      (a) => a.player === archer,
+    )
     // the E at 13.2 s, no phantom use at the proc's 11.5 s
     expect(uses.map((a) => a.castT)).toEqual([13_200])
   })
 
-  it('a proc after the Q that followed an Arrow Rain is the Q\'s (c396 #1): the E landed nothing', () => {
+  it("a proc after the Q that followed an Arrow Rain is the Q's (c396 #1): the E landed nothing", () => {
     const w = world([cast(archer, 10_000, 3), cast(archer, 12_100, 1)])
     expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', w, 12_400)).toBe(false)
-    const uses = majorActions({ ...w, hits: [hit(archer, foe, 12_400, 5)] } as unknown as World, gd, comp).filter((a) => a.player === archer)
+    const uses = majorActions({ ...w, hits: [hit(archer, foe, 12_400, 5)] } as unknown as World, gd, comp).filter(
+      (a) => a.player === archer,
+    )
     expect(uses).toHaveLength(1)
     expect(uses[0]?.effectT).toBeNull()
   })
 
-  it('a proc on the E\'s own arrow is the E landing; with nothing of theirs seen, the E\'s too', () => {
+  it("a proc on the E's own arrow is the E landing; with nothing of theirs seen, the E's too", () => {
     const w = world([cast(archer, 10_000, 3)])
     expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', w, 10_400)).toBe(true)
     expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', world([]), 10_400)).toBe(true)
@@ -180,7 +193,16 @@ describe('a drop skill let go as its target died', () => {
 
   it('aimed at the ground where an enemy fell, another alive in the aim: still a miss, said as it is (b82c #3)', () => {
     const aimAt = (who: Player, t: number, at: [number, number]) =>
-      ({ t, kind: 'hit', spell: 1, seq: 0, spellInfo: gd.spell(1), casterEntity: as(archer), targetEntity: as(who), target: at }) as unknown as Cast
+      ({
+        t,
+        kind: 'hit',
+        spell: 1,
+        seq: 0,
+        spellInfo: gd.spell(1),
+        casterEntity: as(archer),
+        targetEntity: as(who),
+        target: at,
+      }) as unknown as Cast
     const w = world(
       [
         cast(caller, 10_000, 10, 'start', { target: [0, 0] }),

@@ -9,7 +9,7 @@ import type { GameData } from '@ang/game-data'
 import { fightWindows, inFightOf, playerBreakdowns } from './breakdown'
 import { type CallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
-import { blameLateGroups, dropGroup, evaluateEngagement, judgeDrops, type PhaseEvaluation } from './evaluate'
+import { blameLateGroups, dropGroup, evaluateEngagement, judgeDrops, type PhaseEvaluation, trimHeldDrops } from './evaluate'
 import { mergeSegments } from './merge'
 import { computeMetrics } from './metrics'
 import { type Engagement, findEngagements, inFront } from './phases'
@@ -291,6 +291,8 @@ function summarize(
   // fight's own timing settles who broke the order
   const reading = readDrops(world, gd, evaluated.flat(), comp.attack.anchorRole)
   judgeDrops(evaluated.flat(), new Map(reading.synced.map((d) => [d.ev, d.users])), group, reading.weak, comp.attack.anchorRole)
+  // a front's drop asks the drop skill only of its drop members; no drop asks it under an enemy Demon's reflect
+  trimHeldDrops(reading.synced, world)
   blameLateGroups(
     evaluated.flat().flatMap((ev) => (ev.attack && !ev.attack.burst && !ev.attack.otherGroup ? [ev.attack] : [])),
     comp,

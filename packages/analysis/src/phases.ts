@@ -165,13 +165,11 @@ export function findEngagements(
   )
   return windows.map((w, index) => {
     const inside = actions.filter((a) => a.castT >= w.start - 5000 && a.castT <= w.end + 1000)
-    let ours = splitFronts(
-      bursts(
-        inside.filter((a) => a.side === 'ours'),
-        comp,
-        evidence,
-      ),
+    let ours = frontBursts(
+      inside.filter((a) => a.side === 'ours'),
       fronts,
+      comp,
+      evidence,
       kills,
     )
     const theirs = bursts(
@@ -1084,6 +1082,56 @@ export function splitFronts(found: Burst[], fronts: Fronts | null, kills: Mark[]
       })
     }
   }
+  return out.sort((x, y) => x.start - y.start)
+}
+
+/**
+ * Our bursts in an alliance fight: each front's skills chained on their own (bursts), so another front opening in the
+ * same seconds never takes a front's casts into its phase (2026-12-22 audit: a guild of 9's drop, 4 E in 1.9 s, lost
+ * to the other guild's phase that opened 0.9 s into it, its casts then dropped as another front's). Fronts opening
+ * within FRONT_APART_MS of each other dropped on one call: one drop, no front (Marcos, 2026-12-16). Another front's
+ * few in a drop, with damage of their own: their own phase (`few`), as splitFronts reads them. One front (or none): as
+ * always, bursts then splitFronts.
+ */
+export function frontBursts(ours: MajorAction[], fronts: Fronts | null, comp: Comp, evidence: BurstEvidence, kills: Mark[] = []): Burst[] {
+  const all = bursts(ours, comp, evidence)
+  if (!fronts) return all
+  const byFront = new Map<string, MajorAction[]>()
+  for (const a of ours) {
+    const key = frontOf(fronts, a.player)
+    const list = byFront.get(key) ?? []
+    list.push(a)
+    byFront.set(key, list)
+  }
+  const own: Burst[] = []
+  for (const [key, list] of byFront)
+    for (const b of bursts(list, comp, evidence)) {
+      const shaping = b.actions.filter((a) => !a.follows)
+      // a front's part of healers' and supports' skills alone is no drop (splitFronts)
+      if (!shaping.length || shaping.every(supportAction)) continue
+      own.push({ ...b, front: key, fronts })
+    }
+  own.sort((x, y) => x.start - y.start)
+  // fronts opening on one call: one drop, no front
+  const opens = (b: Burst) => minOf(b.actions.filter((a) => !a.follows).map((a) => a.effectT ?? a.castT))
+  const out: Burst[] = []
+  for (const b of own) {
+    const joined = out.find(
+      (o) => o.front !== b.front && Math.abs(opens(o) - opens(b)) < FRONT_APART_MS && b.start <= o.end && o.start <= b.end,
+    )
+    if (!joined) {
+      out.push(b)
+      continue
+    }
+    joined.actions = [...joined.actions, ...b.actions].sort((x, y) => x.castT - y.castT)
+    joined.start = Math.min(joined.start, b.start)
+    joined.end = Math.max(joined.end, b.end)
+    delete joined.front
+    delete joined.fronts
+  }
+  // another front's few with damage of their own inside a drop (splitFronts' few), when no burst of their own holds them
+  const held = new Set(out.flatMap((b) => b.actions))
+  for (const f of splitFronts(all, fronts, kills)) if (f.few && f.actions.every((a) => !held.has(a))) out.push(f)
   return out.sort((x, y) => x.start - y.start)
 }
 

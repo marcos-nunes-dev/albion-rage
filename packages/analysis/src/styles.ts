@@ -5,7 +5,7 @@
 // and the reader can switch or regroup without any new analysis (docs/fight-styles.md).
 
 import type { GameData } from '@ang/game-data'
-import { battleMountOf } from './battle-mounts'
+import { battleMountOf, mountedAt } from './battle-mounts'
 import { fightWindows } from './breakdown'
 import { callConfirmsDrop } from './calls'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething } from './cleanse'
@@ -149,6 +149,13 @@ const CROWD_FACTOR = 2
 const FRONT_TOGETHER_SHARE = 0.75
 /** …of those acting this long around the drop (a front's player riding elsewhere is not in it). */
 const FRONT_AROUND_MS = 10_000
+/** A front's drop with a point: this share of its ready drop members firing inside SYNC_WINDOW_MS within FRONT_POINT_M… */
+const FRONT_POINT_SHARE = 0.6
+const FRONT_POINT_M = 13
+/** …with this many of them damage dealers (a tank's CC with one dps does not close a drop). */
+const FRONT_POINT_DEALERS = 2
+/** A drop member fired the drop skill with this many others of their front inside SYNC_WINDOW_MS at least once. */
+const MEMBER_WITH = 2
 /** Damage counted as part of a drop: from just before the burst to a little after it. */
 const DROP_BEFORE_MS = 1000
 const DROP_AFTER_MS = 3000
@@ -246,6 +253,26 @@ const GROUP_MIN = 3
  */
 const OWN_COUNT_USES = 4
 const OWN_COUNT_FACTOR = 1.5
+
+/** A front's drop (readDrops): its drop members and where its part landed. */
+export interface FrontDrop {
+  members: ReadonlySet<string>
+  at: [number, number] | null
+}
+
+/** A drop read as synced (readDrops): its burst, the damage window, who dropped together. */
+export interface SyncedDrop {
+  ev: PhaseEvaluation
+  from: number
+  to: number
+  users: Set<string>
+  front?: FrontDrop
+}
+
+function centerOf(list: { at: [number, number] }[]): [number, number] | null {
+  if (!list.length) return null
+  return [list.reduce((n, c) => n + c.at[0], 0) / list.length, list.reduce((n, c) => n + c.at[1], 0) / list.length]
+}
 
 /** The largest set of our uses landing together (same spot, same moment): a count's mark inside a big burst. */
 export function syncedSubgroup(uses: { name: string; at: [number, number]; t: number }[]): Set<string> {
@@ -419,6 +446,12 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
     return list
   }
   const weaponOf = (p: Player) => p.equipment[0]?.base ?? ''
+  /** A player's drop skill's recast, less the 15% a cooldown reduction may take (the shortest it may be back in). */
+  const eRecastMs = (p: Player): number => {
+    const index = p.loadout[SLOTS.E] ?? -1
+    const recast = index > 0 ? gd.spell(index).recast : 0
+    return recast > 0 ? recast * 1000 * 0.85 : 0
+  }
   // A big fight: every drop-skill cast of our damage dealers while fighting, where it was aimed (else where
   // the caster stood), and how many of ours landed with it against how many land in that spot around it
   type ECast = { name: string; weapon: string; t: number; at: [number, number]; opener: boolean }
@@ -486,7 +519,50 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
   const countByName = new Map(dealers.map((p) => [p.name, big && bigStyle(p) === 'count']))
   const onCount = (name: string) => countByName.get(name) === true
   const usersPerDrop: number[] = []
-  const synced: { ev: PhaseEvaluation; from: number; to: number; users: Set<string> }[] = []
+  const synced: SyncedDrop[] = []
+  // each player's drop-skill casts (seq > 0) in the fight, where aimed (else where they stood): who drops with their
+  // front, and who landed together in a front's drop (below)
+  const eCastsOf = new Map<string, ECast[]>()
+  const eCasts = (p: Player): ECast[] => {
+    let list = eCastsOf.get(p.name)
+    if (!list) {
+      const skills = eOf(p.name)
+      list = []
+      for (const c of world.spellsByPlayer.get(p.name) ?? []) {
+        if (!isECast(c, skills)) continue
+        const at = (c.target ?? positionAt(world, p.name, c.t)) as [number, number] | null
+        list.push({ name: p.name, weapon: weaponOf(p), t: c.t, at: at ?? [Number.NaN, Number.NaN], opener: false })
+      }
+      eCastsOf.set(p.name, list)
+    }
+    return list
+  }
+  // a front's drop members (2026-12-22, albion-expert): those who fired their drop skill with MEMBER_WITH others of their
+  // front inside SYNC_WINDOW_MS at least once in the fight; one with no drop skill seen, by their weapon's job (a damage
+  // dealer drops). A Bloodletter who used it once alone all fight is no member: never blamed in its drops
+  const membersOf = new Map<string, Set<string>>()
+  const members = (burst: NonNullable<PhaseEvaluation['phase']['ours']>, list: Player[]): Set<string> => {
+    const key = burst.front ?? ''
+    let set = membersOf.get(key)
+    if (!set) {
+      set = new Set<string>()
+      const all = list.flatMap((p) => eCasts(p)).sort((x, y) => x.t - y.t)
+      for (const p of list) {
+        const own = eCasts(p)
+        if (!own.length) {
+          if (roleOf(p) === 'Dano' || p.attackRole) set.add(p.name)
+          continue
+        }
+        const withOthers = own.some(
+          (c) =>
+            new Set(all.filter((o) => o.name !== p.name && Math.abs(o.t - c.t) <= SYNC_WINDOW_MS).map((o) => o.name)).size >= MEMBER_WITH,
+        )
+        if (withOthers) set.add(p.name)
+      }
+      membersOf.set(key, set)
+    }
+    return set
+  }
   for (const ev of attacks) {
     const a = ev.attack as NonNullable<PhaseEvaluation['attack']>
     // the drop players who used their drop skill: a healer's jump or a support's corridor in the same seconds is
@@ -550,20 +626,51 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
       // is no brawl rhythm (2026-12-22 audit: 5 of 5 inside 0.9 s read "rajada"). Only for a front: a small fight of
       // one side keeps the spot rule, where a brawl team's dive lands together too.
       // (its players who drop: a healer's or a support's skill is no part of it, as above)
-      const dropping = alive.filter(drops)
+      // a front's ready: its drop members alive, on foot, acting around the drop, their drop skill back (albion-expert,
+      // 2026-12-22: the denominator is who could drop, never a bow dead or a player riding in)
+      const memberSet = front?.length ? members(burst, front.filter(drops)) : new Set<string>()
+      const ready = alive.filter(
+        (p) =>
+          drops(p) &&
+          memberSet.has(p.name) &&
+          !mountedAt(world, p.name, burst.start) &&
+          !eCasts(p).some((c) => c.t < burst.start - DROP_BEFORE_MS && c.t + eRecastMs(p) > burst.start),
+      )
       const wholeFront =
-        dropping.length >= MIN_SYNCED &&
-        togetherWithin(ourUses, SYNC_WINDOW_MS) >= Math.max(MIN_SYNCED, Math.ceil(dropping.length * FRONT_TOGETHER_SHARE))
-      // a front of a big side: the big fight's mark of a count, read on the front's own casts (not the side's rhythm):
-      // SUBGROUP_MIN of its players landing in one spot in the same seconds inside the drop (a Black Hole and the bows
-      // on it, 15 m across the whole drop)
-      const spot =
-        front?.length && big
-          ? syncedSubgroup(bigCasts.filter((c) => c.t >= span.from && c.t <= burst.end + DROP_BEFORE_MS && users.has(c.name))).size >=
-            SUBGROUP_MIN
-          : false
-      if ((timed && (tight || crowd || wholeFront || spot)) || (callConfirmsDrop(ev.phase.call) && users.size >= MIN_SYNCED))
-        synced.push({ ev, ...span, users })
+        ready.length >= MIN_SYNCED &&
+        togetherWithin(ourUses, SYNC_WINDOW_MS) >= Math.max(MIN_SYNCED, Math.ceil(ready.length * FRONT_TOGETHER_SHARE))
+      // or with a point: FRONT_POINT_SHARE of the ready (3 at least) firing inside SYNC_WINDOW_MS within FRONT_POINT_M of
+      // each other, FRONT_POINT_DEALERS of them damage dealers (a Black Hole and two bows on it, a third bow dead)
+      const landed = [...users].flatMap((n) => {
+        const p = world.players.get(n)
+        const c = p ? eCasts(p).find((x) => x.t >= span.from && x.t <= burst.end + DROP_BEFORE_MS && Number.isFinite(x.at[0])) : null
+        return c ? [c] : []
+      })
+      let point: Set<string> = new Set()
+      for (const u of landed) {
+        const near = landed.filter(
+          (v) => Math.abs(v.t - u.t) <= SYNC_WINDOW_MS && Math.hypot(v.at[0] - u.at[0], v.at[1] - u.at[1]) <= FRONT_POINT_M,
+        )
+        if (near.length > point.size) point = new Set(near.map((v) => v.name))
+      }
+      const dealersIn = [...point].filter((n) => {
+        const p = world.players.get(n)
+        return p != null && roleOf(p) !== 'Tanque / engage'
+      }).length
+      const pointDrop =
+        front?.length != null &&
+        front.length > 0 &&
+        point.size >= Math.max(MIN_SYNCED, Math.ceil(ready.length * FRONT_POINT_SHARE)) &&
+        dealersIn >= FRONT_POINT_DEALERS
+      const frontDrop = front?.length ? wholeFront || pointDrop : false
+      if ((timed && (tight || crowd)) || frontDrop || (callConfirmsDrop(ev.phase.call) && users.size >= MIN_SYNCED))
+        synced.push({
+          ev,
+          ...span,
+          users,
+          // a front's drop asks the drop skill only of its drop members (evaluate.ts trimHeldDrops)
+          ...(front?.length ? { front: { members: memberSet, at: centerOf(landed.filter((c) => point.has(c.name))) } } : {}),
+        })
       continue
     }
     // A big fight: the whole zerg never lands in one spot, and with dozens firing all the time a crowd in one
