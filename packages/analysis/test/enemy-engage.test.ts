@@ -1,6 +1,6 @@
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { computeMetrics, evaluateEngagement, findEngagements, majorActions, parseComp, type World } from '../src'
+import { computeMetrics, evaluateEngagement, findEngagements, majorActions, oneUseOneVerdict, parseComp, type World } from '../src'
 
 // Enemy engages seen only partly: casts without the damage (allies far from the recorder), ally
 // deaths (Died reaches the recorder from anywhere), engage skills and the stragglers of a drop.
@@ -15,13 +15,15 @@ const SPELLS: Record<number, [string, number, string]> = {
   7: ['IMMUNEAREA', 15, ''],
   8: ['CASTBUBBLE', 15, ''],
   9: ['SHIELDBASH_TEST', 0, ''],
+  10: ['STUN_TEST', 0, ''],
+  11: ['SELF_CLEANSE', 20, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
   spells: SPELLS,
   items: {},
   weaponSpells: {},
-  spellEffects: { SHIELDBASH_TEST: { t: 'unit', cc: [['knockback', 1]] } } as never,
+  spellEffects: { SHIELDBASH_TEST: { t: 'unit', cc: [['knockback', 1]] }, STUN_TEST: { t: 'unit', cc: [['stun', 2]] } } as never,
   itemSpells: {},
   meta: { version: 'test' } as never,
 })
@@ -894,5 +896,113 @@ describe('enemies fighting each other', () => {
     const m = computeMetrics(w, gd, 5_000)
     expect(m.get(e1.name)?.kills).toBe(1)
     expect(m.get(f1.name)?.deaths).toBe(1)
+  })
+})
+
+describe('a defender judged where they stood at each moment (2026-12-22 review)', () => {
+  const hfRole = parseComp({
+    attack: { anchorRole: 'x', roles: [] },
+    defense: {
+      roles: [
+        { id: 'hf', label: 'Queda Santa', match: { weapons: ['X'] }, drop: { slots: ['E'], spells: ['DIVINE_JUMP'] }, windowMs: [0, 3000] },
+      ],
+    },
+  }).defense.roles[0]
+  const cleanseRole = parseComp({
+    attack: { anchorRole: 'x', roles: [] },
+    defense: {
+      roles: [
+        {
+          id: 'cl',
+          label: 'Capuz',
+          match: { spells: ['SELF_CLEANSE'] },
+          drop: { slots: [], spells: ['SELF_CLEANSE'] },
+          windowMs: [0, 3500],
+          answersCc: true,
+        },
+      ],
+    },
+  }).defense.roles[0]
+  const seen = Array.from({ length: 61 }, (_, i) => i * 1000 - 20_000)
+  const stun = (by: P, on: P, t: number) => ({
+    t,
+    kind: 'hit',
+    spellInfo: spell(10),
+    casterEntity: { kind: 'player', player: by },
+    targetEntity: { kind: 'player', player: on },
+  })
+
+  it('an ally down near where the defender stood seconds before, not where they were then: no harm near them', () => {
+    const run = (moved: boolean) => {
+      const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+      const w = world({
+        enemies,
+        allies: [a1, a2, d],
+        casts: drop(10_000),
+        hits: [
+          [e1, a1, 10_500, 1],
+          [e2, a2, 10_600, 1],
+        ],
+        deaths: [[a1, 12_500]],
+      })
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('a2', [{ t: 10_600, position: [2, 0] }])
+      pos.set('a1', [{ t: 12_500, position: [5, 0] }])
+      pos.set('d', [{ t: 10_000, position: [0, 0] }, ...(moved ? [{ t: 12_400, position: [40, 0] as [number, number] }] : [])])
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'd')?.status
+    }
+    expect(run(false)).toBe('notUsed')
+    // 40 m away when the ally fell (seen there): the fall was nowhere near them
+    expect(run(true)).toBe('calm')
+  })
+
+  it('a cleanse is owed for their CC on an ally in reach then, far one says far, never one on a corpse', () => {
+    const run = (at: [number, number], deadFirst = false) => {
+      const d = { ...player('d', true, 11), defenseRoles: [cleanseRole], seen } as P
+      const w = world({
+        enemies,
+        allies: [a1, a2, d],
+        casts: drop(10_000),
+        hits: [
+          [e1, a1, 10_500, 1],
+          [e2, a2, 10_600, 1],
+        ],
+        deaths: deadFirst ? [[a1, 10_650]] : [],
+      })
+      ;(w as unknown as { casts: unknown[] }).casts = [stun(e1, a1, 10_700)]
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('a1', [{ t: 10_700, position: at }])
+      pos.set('a2', [{ t: 10_600, position: [30, 0] }])
+      pos.set('d', [{ t: 10_000, position: [0, 0] }])
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'd')
+    }
+    expect(run([3, 0])?.status).toBe('notUsed')
+    // the held ally 30 m off when stunned (each where they stood then): out of the cowl's reach
+    expect(run([30, 0])?.status).toBe('far')
+    // a stun on a corpse (dead 50 ms before): nothing to clean, no cleanse asked
+    expect(run([3, 0], true)).toBeUndefined()
+  })
+})
+
+describe('one use, one verdict across engages (2026-12-22 review)', () => {
+  const r = (name: string, status: string, castT: number | null) =>
+    ({ player: { name }, role: { id: 'hf' }, status, castT, offsetMs: null, spell: null, issues: [], cooldown: null }) as never
+  const ev = (start: number, results: unknown[]) => ({ phase: {}, attack: null, defense: { enemyStart: start, results } }) as never
+  it('a not-used whose next use the very next engage judged late gives the verdict there', () => {
+    const first = r('p', 'notUsed', null)
+    const second = r('p', 'late', 23_000)
+    oneUseOneVerdict([ev(0, [first]), ev(15_000, [second])], () => ({ t: 23_000, spell: 'X' }))
+    expect((first as { status: string }).status).toBe('usedLater')
+    expect((second as { status: string }).status).toBe('late')
+  })
+  it('judged engages later, or on time there: this engage keeps its own verdict', () => {
+    const first = r('p', 'notUsed', null)
+    oneUseOneVerdict([ev(0, [first]), ev(15_000, []), ev(30_000, [r('p', 'late', 33_000)])], () => ({ t: 33_000, spell: 'X' }))
+    expect((first as { status: string }).status).toBe('notUsed')
+    const again = r('p', 'notUsed', null)
+    oneUseOneVerdict([ev(0, [again]), ev(15_000, [r('p', 'ok', 16_000)])], () => ({ t: 16_000, spell: 'X' }))
+    expect((again as { status: string }).status).toBe('notUsed')
   })
 })

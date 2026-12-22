@@ -40,6 +40,8 @@ export interface RawSpellEffects {
   z?: [spell: string, seconds: number][]
   /** It (or what it sets off) helps allies: a buff, shield, immunity, heal, cleanse… on friendly targets. */
   a?: true
+  /** Its CC sits only on spells a cleanse does not remove (category neither crowdcontrol nor debuff: a Time Freeze). */
+  nc?: true
 }
 
 export interface GameDataMeta {
@@ -111,6 +113,8 @@ export interface SpellEffects {
   zones: [spell: string, seconds: number][]
   /** It (or what it sets off) helps allies (spells.xml friendly-target effects): support, not only its user. */
   helpsAllies: boolean
+  /** A cleanse (CLEANSE: crowdcontrol, debuff) can remove its CC; false for a Time Freeze (category instant). */
+  cleansable: boolean
 }
 
 /**
@@ -231,7 +235,16 @@ interface Footprint {
   radius: number | null
 }
 
-const NO_EFFECTS: SpellEffects = { targeting: 'other', cc: [], pierce: [], reset: [], haste: [], zones: [], helpsAllies: false }
+const NO_EFFECTS: SpellEffects = {
+  targeting: 'other',
+  cc: [],
+  pierce: [],
+  reset: [],
+  haste: [],
+  zones: [],
+  helpsAllies: false,
+  cleansable: true,
+}
 
 export function createGameData(raw: RawGameData): GameData {
   const eventNames = invert(raw.codes.events)
@@ -365,6 +378,7 @@ export function createGameData(raw: RawGameData): GameData {
             haste: e.haste ?? [],
             zones: e.z ?? [],
             helpsAllies: e.a === true,
+            cleansable: e.nc !== true,
           }
         : NO_EFFECTS
       return critter ? { ...out, cc: [...out.cc, ['polymorph', critter] as CcEffect] } : out

@@ -579,6 +579,18 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `used ${tr(m[1] as string)} in the previous engage (${m[2]} before): it was on cooldown`,
   ],
   [/^usou (.+) já para o engage seguinte$/, (m, tr) => `used ${tr(m[1] as string)} for the next engage already`],
+  [
+    /^nenhum CC deles que a limpeza tira em aliado ao alcance dele: segurar para o próximo estava certo$/,
+    'none of their CC the cleanse removes on an ally in their reach: holding it for the next one was right',
+  ],
+  [
+    /^na (\d+)ª investida deles \(\+([\d.]+m?s)\)$/,
+    (m) => `on their ${m[1] === '2' ? '2nd' : m[1] === '3' ? '3rd' : `${m[1]}th`} dive (+${m[2]})`,
+  ],
+  [
+    /^usou (.+) ([\d.]+m?s) depois, no engage seguinte \(julgado lá\)$/,
+    (m, tr) => `used ${tr(m[1] as string)} ${m[2]} later, on the next engage (judged there)`,
+  ],
   [/^usou (.+) no engage anterior: estava em recarga$/, (m, tr) => `used ${tr(m[1] as string)} in the previous engage: it was on cooldown`],
   [
     /^levou o CC de (.+?) \((.+)\) e não se protegeu$/,

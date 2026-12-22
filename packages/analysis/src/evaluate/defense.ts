@@ -5,7 +5,7 @@ import type { Vec2 } from '@ang/albion'
 import type { GameData } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
-import { ccSource, controlOn, freeMs, unableOn } from '../control'
+import { ccSource, controlOn, freeMs, shownAsHit, unableOn } from '../control'
 import { cooldownAt } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
@@ -163,25 +163,49 @@ export function evaluateDefense(
     return list
   }
 
-  // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
-  // and is timed from it (null: it held nobody, there was nothing to clean)
-  const ccAt =
-    between(world.casts, start - ENGAGE_BEFORE_MS, until).find(
+  const track = positions(world)
+  const posOf = (name: string, t: number) => trackAt(track.get(name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
+  /**
+   * Where the defender stood at `t`: their own track then, else a reference position (`ref`, where they were seen near
+   * the window) only when it is that recent. Unknown otherwise: never a position seconds stale (2026-12-22 review: a
+   * Hallowfall's distance to falls measured from 10 s before, 6-15 m read for 15-24 m).
+   */
+  const whereAt = (who: string, t: number, ref: Ref): Vec2 | null =>
+    posOf(who, t) ?? (ref && Math.abs(t - ref.t) <= ENGAGE_POSITION_MS ? ref.at : null)
+  /** `name` within `reach` of the defender `who` at `t`, both where they were at that moment (themselves: always). */
+  const nearAt = (who: string, name: string, t: number, reach: number, ref: Ref): boolean => {
+    if (name === who) return true
+    const mine = whereAt(who, t, ref)
+    const at = posOf(name, t)
+    return mine != null && at != null && distance(at, mine) <= reach
+  }
+  /** One of ours was already dead at `t` (presence.ts deadAt: a CC landing on a corpse asks no cleanse). */
+  const deadThen = (target: Player, t: number) => deadAt(world, target, t) != null
+  /**
+   * Their CC on one of ours, alive then, that a cleanse removes (spells.xml: the spell carrying it of category
+   * crowdcontrol or debuff; a Time Freeze is not): its hits, and the CC the game only showed on them (world.ccShown,
+   * decision 20: a Smoke Bomb's silence no hit tells). The one reading of what a cleanse answers.
+   */
+  const cleansableCc = (from: number, to: number): Cast[] => {
+    const fx = (name: string) => {
+      const e = gd.spellEffects(name)
+      return e.cc.length > 0 && e.cleansable
+    }
+    const hits = between(world.casts, from, to).filter(
       (c) =>
         c.kind === 'hit' &&
         c.spellInfo != null &&
-        c.casterEntity?.kind === 'player' &&
-        !c.casterEntity.player.friendly &&
-        c.targetEntity?.kind === 'player' &&
-        c.targetEntity.player.friendly &&
-        gd.spellEffects(c.spellInfo.name).cc.length > 0,
-    )?.t ?? null
-
-  const track = positions(world)
-  const posOf = (name: string, t: number) => trackAt(track.get(name), t, ENGAGE_POSITION_MS, ENGAGE_POSITION_MS)
-  const inReach = (name: string, t: number, me: Vec2 | null, reach: number) => {
-    const at = posOf(name, t)
-    return me != null && at != null && distance(at, me) <= reach
+        enemyOn(c) &&
+        fx(c.spellInfo.name) &&
+        !deadThen((c.targetEntity as { player: Player }).player, c.t),
+    )
+    const shown = (world.ccShown ?? [])
+      .filter(
+        (x) =>
+          x.t >= from && x.t <= to && x.by != null && !x.by.friendly && x.target.friendly && fx(x.spell.name) && !deadThen(x.target, x.t),
+      )
+      .map(shownAsHit)
+    return [...hits, ...shown].sort((a, b) => a.t - b.t)
   }
   const enemyOn = (h: { causerEntity?: Cast['casterEntity']; casterEntity?: Cast['casterEntity']; targetEntity: Cast['targetEntity'] }) => {
     const by = h.causerEntity ?? h.casterEntity
@@ -198,6 +222,9 @@ export function evaluateDefense(
         (c.targetEntity as { player: Player }).player.name === who &&
         gd.spellEffects(c.spellInfo.name).cc.length > 0,
     )
+  // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
+  // and is timed from it (null: it held nobody, there was nothing to clean)
+  const ccAt = cleansableCc(start - ENGAGE_BEFORE_MS, until)[0]?.t ?? null
   /** A cast that was an action of one of our drops (the drop lists it). */
   const ourDropAction = (name: string, c: Cast) =>
     ourDrops.some((d) => d.actions?.some((a) => a.player.name === name && Math.abs(a.castT - c.t) <= SAME_CAST_MS))
@@ -221,21 +248,26 @@ export function evaluateDefense(
       )
     )
   }
-  // where their CC held our allies (a cleanse is asked near them, not near the engage's other skills)
-  const ccPoints: Vec2[] =
-    ccAt == null
-      ? []
-      : between(world.casts, ccAt, until).flatMap((c) => {
-          if (c.kind !== 'hit' || c.spellInfo == null || !enemyOn(c) || !gd.spellEffects(c.spellInfo.name).cc.length) return []
-          const at = posOf((c.targetEntity as { player: Player }).player.name, c.t)
-          return at ? [at] : []
-        })
-  /** One of ours went down (died or knocked down) in [from, to) within `reach` of `me`. */
-  const fellNear = (from: number, to: number, me: Vec2 | null, reach: number, anywhere = false) =>
+  /**
+   * How far the defender was from the allies their CC held, each where both were when it landed (a cleanse is asked
+   * near them, not near the engage's other skills); null when no such pair was placed.
+   */
+  const ccAway = (who: string, ref: Ref): number | null => {
+    if (ccAt == null) return null
+    let best: number | null = null
+    for (const c of cleansableCc(ccAt, until)) {
+      const at = posOf((c.targetEntity as { player: Player }).player.name, c.t)
+      const mine = whereAt(who, c.t, ref)
+      if (at && mine) best = Math.min(best ?? Number.POSITIVE_INFINITY, distance(at, mine))
+    }
+    return best
+  }
+  /** One of ours went down (died or knocked down) in [from, to) within `reach` of the defender `who` then. */
+  const fellNear = (from: number, to: number, who: string, me: Ref, reach: number, anywhere = false) =>
     world.marks.some((m) => {
       if (m.t < from || m.t >= to || (m.type !== 'death' && m.type !== 'knockdown')) return false
       const v = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
-      return v?.friendly === true && (anywhere || inReach(v.name, m.t, me, reach))
+      return v?.friendly === true && (anywhere || (me != null && nearAt(who, v.name, m.t, reach, me)))
     })
   /** They themselves went down (died or knocked down) in [from, to): when. */
   const ownFell = (name: string, from: number, to: number) =>
@@ -329,23 +361,23 @@ export function evaluateDefense(
     t: number,
     role: DefenseRole,
     who: string,
-    me: Vec2 | null,
+    me: Ref,
     reach: number,
     personal: string | null,
     anywhere = false,
   ): boolean => {
-    const near = (name: string, at: number) => anywhere || inReach(name, at, me, reach)
+    // each ally where they were then, the defender where they were then (whereAt): never a position seconds stale
+    const near = (name: string, at: number) => anywhere || (me != null && nearAt(who, name, at, reach, me))
     if (personal) return personalDue(who, personal, start, t) != null
     if (role.answersCc) {
       const held = new Set<string>()
-      for (const c of between(world.casts, start, t - (role.windowMs[1] + 1000)))
-        if (c.kind === 'hit' && c.spellInfo && enemyOn(c) && gd.spellEffects(c.spellInfo.name).cc.length > 0) {
-          const name = (c.targetEntity as { player: Player }).player.name
-          if (near(name, c.t)) held.add(name)
-        }
+      for (const c of cleansableCc(start, t - (role.windowMs[1] + 1000))) {
+        const name = (c.targetEntity as { player: Player }).player.name
+        if (near(name, c.t)) held.add(name)
+      }
       return held.size >= 2
     }
-    if (anywhere ? fellNear(start, t, null, Number.POSITIVE_INFINITY, true) : fellNear(start, t, me, reach)) return true
+    if (anywhere ? fellNear(start, t, who, null, Number.POSITIVE_INFINITY, true) : fellNear(start, t, who, me, reach)) return true
     const low = new Set<string>()
     for (const h of between(world.hits, start, t))
       if (h.change < 0 && enemyOn(h) && h.newHealth != null && h.max && h.newHealth / h.max < DANGER_HP) {
@@ -354,24 +386,16 @@ export function evaluateDefense(
       }
     return low.size >= 3
   }
-  /**
-   * The engage surely did no harm near them: none of ours down near them, and the health of those it hit near them seen
-   * and never under DANGER_HP (as inDanger: without the health nothing tells it was harmless).
-   */
-  const harmlessNear = (t: number, role: DefenseRole, who: string, me: Vec2 | null, reach: number, personal: string | null): boolean => {
-    if (harmBefore(t, role, who, me, reach, personal)) return false
-    let seen = false
-    for (const h of between(world.hits, start, t)) {
-      if (h.change >= 0 || !enemyOn(h) || h.newHealth == null || !h.max) continue
-      const name = (h.targetEntity as { player: Player }).player.name
-      if (personal ? name === who : inReach(name, h.t, me, reach)) seen = true
-    }
-    return seen
+  /** Their position: seen near the window, else where the skill of theirs that struck them was aimed, at that moment. */
+  const nearRefOf = (who: string, ref: Ref): Ref => {
+    if (ref) return ref
+    const e = attack.sequence.find((x) => x.aim != null && x.victims.includes(who))
+    return e?.aim ? { at: e.aim, t: e.t } : null
   }
   // their later pushes of this dive (mergeFollowUps): a defensive on time for one of them answered it
   const pushes = (burst.pushes ?? []).filter((t) => t > start)
   /** Other players' team defensives pressed with this one (late-use.ts isCall): the call (A-18-8). */
-  const callAt = (who: string, role: DefenseRole, t: number, me: Vec2 | null, reach: number) => {
+  const callAt = (who: string, role: DefenseRole, t: number, me: Ref, reach: number) => {
     const partners: { name: string; near: boolean | null }[] = []
     for (const q of judged) {
       if (q.name === who) continue
@@ -383,7 +407,7 @@ export function evaluateDefense(
         const cast = (world.spellsByPlayer.get(q.name) ?? []).find(
           (c) => c.spellInfo != null && isDropSpell(c.spellInfo, d) && Math.abs((pressedAt(world, c) ?? c.t) - t) <= role.togetherMs,
         )
-        if (cast) partners.push({ name: q.name, near: me == null ? null : inReach(q.name, cast.t, me, reach) })
+        if (cast) partners.push({ name: q.name, near: me == null ? null : nearAt(who, q.name, cast.t, reach, me) })
       }
     }
     return isCall(partners, role.minTogether)
@@ -484,8 +508,12 @@ export function evaluateDefense(
         (personal != null && anchor !== landedAt && t != null && t >= landedAt + from && t <= anchor + to)
       // where they were when it landed, else when it opened (a sample at the landing missed: the same seconds)
       // (a personal one timed from when its wearer could act: else where they were as it landed)
-      const me =
-        posOf(p.name, anchor) ?? (anchor > landedAt ? posOf(p.name, landedAt) : null) ?? (anchor > start ? posOf(p.name, start) : null)
+      const meAt = [anchor, ...(anchor > landedAt ? [landedAt] : []), ...(anchor > start ? [start] : [])].find(
+        (t) => posOf(p.name, t) != null,
+      )
+      const me = meAt != null ? posOf(p.name, meAt) : null
+      /** Where they were seen near the window, and when: the reference an event's distance may lean on (whereAt). */
+      const meRef: Ref = me != null && meAt != null ? { at: me, t: meAt } : null
       const blameReach = defenseReach(role, drop.prefixes, gd).meters
       /** Struck by one of their skills inside the window: they were in the engage (placed, in reach). */
       const struckInWindow = between(world.hits, anchor + from, anchor + to + EDGE_SLACK_MS).some(
@@ -510,7 +538,7 @@ export function evaluateDefense(
                   h.spellInfo != null &&
                   enemyOn(h) &&
                   gd.spellEffects(h.spellInfo.name).cc.length > 0 &&
-                  inReach((h.targetEntity as { player: Player }).player.name, h.t, posOf(p.name, h.t) ?? me, blameReach),
+                  nearAt(p.name, (h.targetEntity as { player: Player }).player.name, h.t, blameReach, meRef),
               )
               .at(-1)
           : undefined
@@ -523,7 +551,7 @@ export function evaluateDefense(
           opening.state === 'ready' ? null : opening.state === 'cooldown' && opening.readyInMs != null ? from + opening.readyInMs : to
         const away = distanceTo(where, me)
         const placed = away != null || struckInWindow
-        const nearMe = me
+        const nearMe = meRef
         // their CC on 2+ of ours near them that it was on time for (a Black Hole on 8 of ours a beat before): the defense's
         // answer, not our drop's
         const ccNear = between(world.casts, t - (to - Math.min(0, from)) - EDGE_SLACK_MS, t).filter(
@@ -532,7 +560,7 @@ export function evaluateDefense(
             h.spellInfo != null &&
             enemyOn(h) &&
             gd.spellEffects(h.spellInfo.name).cc.length > 0 &&
-            (nearMe == null || inReach((h.targetEntity as { player: Player }).player.name, h.t, nearMe, blameReach)) &&
+            (nearMe == null || nearAt(p.name, (h.targetEntity as { player: Player }).player.name, h.t, blameReach, nearMe)) &&
             onTime(h.t),
         )
         const answered = new Set(ccNear.map((h) => (h.targetEntity as { player: Player }).player.name)).size >= 2 ? ccNear[0] : undefined
@@ -567,7 +595,7 @@ export function evaluateDefense(
             // a personal one past its limit is late only with their enemy still on them (ruling 2026-12-22): hit or held
             // between the limit and the press; else the pressure was over, no fault
             harmNear: personal && free != null ? enemyStillOn(p.name, anchor + PERSONAL_LIMIT_MS, t) : harmNearAt(t),
-            fellNear: nearMe != null && fellNear(start, t, nearMe, blameReach),
+            fellNear: nearMe != null && fellNear(start, t, p.name, nearMe, blameReach),
             synced: !role.answersCc && callAt(p.name, role, t, nearMe, blameReach),
             cleanse: !!role.answersCc,
             unknownWhere: unknownDistance('engage', where),
@@ -639,7 +667,8 @@ export function evaluateDefense(
         }
         // too far from where the engage landed (a cleanse: from the allies their CC held, where they were held), no one
         // could ask them to react (2026-12-22 audit A-22-4: a cleanse asked of a defender 18-32 m from the held allies)
-        const away = role.answersCc && ccPoints.length ? distanceTo(ccPoints, me) : distanceTo(where, me)
+        // a cleanse: from the held allies, each where both stood as their CC landed (never the window's position)
+        const away = role.answersCc ? ccAway(p.name, meRef) : distanceTo(where, me)
         const { meters: reach, known: reachKnown } = defenseReach(role, drop.prefixes, gd)
         if (away != null && away > reach) {
           results.push({
@@ -717,7 +746,7 @@ export function evaluateDefense(
         // in reach; an ally low alone is that ally's position. Their position: seen, else where the skill of theirs that
         // struck them was aimed; neither, the harm near them cannot be told (no data is never a fault)
         const group = !personal && !role.answersCc
-        const near = me ?? attack.sequence.find((e) => e.aim != null && e.victims.includes(p.name))?.aim ?? null
+        const near = nearRefOf(p.name, meRef)
         if (group && absent.status === 'notUsed' && near == null) {
           results.push({
             player: fighter,
@@ -732,9 +761,15 @@ export function evaluateDefense(
           continue
         }
         const harmNear = group && near != null && harmBefore(until, role, p.name, near, blameReach, null)
-        const harmless = !personal && !group && me != null && harmlessNear(until, role, p.name, me, blameReach, null)
+        // a cleanse is owed for their CC on an ally in its reach in the window (one it removes; each where they stood
+        // then), never for health: none, holding it was right
+        const ccNearMe =
+          !!role.answersCc &&
+          cleansableCc(anchor + from, anchor + to + EDGE_SLACK_MS).some((c) =>
+            nearAt(p.name, (c.targetEntity as { player: Player }).player.name, c.t, blameReach, meRef),
+          )
         const status: DefenseStatus =
-          absent.status === 'notUsed' && (personal ? due == null : group ? !harmNear : !danger || harmless) ? 'calm' : absent.status
+          absent.status === 'notUsed' && (personal ? due == null : group ? !harmNear : !ccNearMe) ? 'calm' : absent.status
         if (status === 'calm') {
           results.push({
             player: fighter,
@@ -746,16 +781,35 @@ export function evaluateDefense(
             issues: [
               personal
                 ? 'engage fraco para ele: não caiu, não levou CC nem um burst que pedia a skill; segurar para o próximo estava certo'
-                : danger
-                  ? // someone got low, but alone and away from him: that is the victim's position, not a call for a
-                    // group defensive (Marcos, 2026-12-21)
-                    `engage fraco perto dele: ninguém caiu nem 3+ ficaram abaixo de ${Math.round(DANGER_HP * 100)}% ao alcance dele; segurar para o próximo estava certo`
-                  : `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
+                : role.answersCc
+                  ? 'nenhum CC deles que a limpeza tira em aliado ao alcance dele: segurar para o próximo estava certo'
+                  : danger
+                    ? // someone got low, but alone and away from him: that is the victim's position, not a call for a
+                      // group defensive (Marcos, 2026-12-21)
+                      `engage fraco perto dele: ninguém caiu nem 3+ ficaram abaixo de ${Math.round(DANGER_HP * 100)}% ao alcance dele; segurar para o próximo estava certo`
+                    : `engage fraco: ninguém caiu nem ficou abaixo de ${Math.round(DANGER_HP * 100)}% de vida; segurar para o próximo estava certo`,
             ],
             cooldown,
           })
           continue
         }
+        // the moment it was owed: the push of their dive that did the harm (or held the allies), when a later one did,
+        // never "the engage" seconds before it (2026-12-22 review: a Hallowfall owed on a bomb 10 s into the engage)
+        const owedIn = (): string | null => {
+          if (status !== 'notUsed' || personal || !pushes.length) return null
+          const harmBy = (t: number) => harmBefore(t, role, p.name, role.answersCc ? meRef : near, blameReach, null)
+          if (harmBy(pushes[0] as number)) return null
+          for (let i = 0; i < pushes.length; i++)
+            if (harmBy(pushes[i + 1] ?? until + 1)) return `na ${i + 2}ª investida deles (+${fmtMs((pushes[i] as number) - anchor)})`
+          return null
+        }
+        const pushNote = owedIn()
+        // they did act in it (a defensive of another job, a heal, a shield on allies): never "não reagiu", just what they
+        // did not use
+        const acted = usesOf(p.name).some(
+          (c) => c.t >= landedAt && c.t <= until && c.spellInfo != null && gd.spellEffects(c.spellInfo.name).helpsAllies,
+        )
+        const lead = pushNote ? `${pushNote}: ` : acted ? '' : NO_REACTION
         const notUsedRow: DefenseResult = {
           player: fighter,
           role,
@@ -767,7 +821,7 @@ export function evaluateDefense(
             status === 'notUsed'
               ? personal
                 ? `${due?.why} e não se protegeu · ${issue}${held ? ` · ${held.issue}` : ''}`
-                : `${NO_REACTION}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+                : `${lead}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,
@@ -786,7 +840,14 @@ export function evaluateDefense(
       // on time for the burst's first skill, before their dive landed (a defensive up on their opening poke): never
       // early for it; the landing only ever spares (decision 18: a later anchor, never a new blame)
       const onTimeAny = within(cast.t) || within(pressed) || within(landed)
-      const early = !onTimeAny && offset < from - EDGE_SLACK_MS && !onTimeAtStart(cast)
+      // a cleanse pressed in time after their CC on an ally of any kind (a knockback it cannot remove, before the stun it
+      // could): it answered their engage, never "early" for the removable CC that came after it (uncertainty never blames)
+      const answeredAnyCc =
+        !!role.answersCc &&
+        between(world.casts, cast.t - role.windowMs[1], cast.t).some(
+          (c) => c.kind === 'hit' && c.spellInfo != null && enemyOn(c) && gd.spellEffects(c.spellInfo.name).cc.length > 0,
+        )
+      const early = !onTimeAny && offset < from - EDGE_SLACK_MS && !onTimeAtStart(cast) && !answeredAnyCc
       // still up when their dive landed (a landing after a poke): it held the engage (decision 18)
       const stillOn = early && offset + role.activeMs >= (anchor > start ? 0 : STILL_ON_MS)
       if (early && !stillOn) {
@@ -795,7 +856,7 @@ export function evaluateDefense(
         // drop, or one that struck their players, was spent there: on cooldown here, said where
         const label = cast.spellInfo ? gd.spellLabel(cast.spellInfo.name) : 'a skill'
         const ago = fmtMs(anchor - cast.t)
-        const near = me ?? attack.sequence.find((e) => e.aim != null && e.victims.includes(p.name))?.aim ?? null
+        const near = nearRefOf(p.name, meRef)
         const demanded = personal
           ? dueFirst != null
           : role.answersCc
@@ -937,6 +998,8 @@ export const reactionIssue = (offset: number, role: DefenseRole): string =>
 
 /** A defense cast before its window still holds the engage when it stays on this long into it. */
 const STILL_ON_MS = 1500
+/** Where the defender was seen near the window, and when: used for an event only that close in time (whereAt). */
+type Ref = { at: Vec2; t: number } | null
 
 /** An engage's effects on us: from this long before it starts… */
 const ENGAGE_BEFORE_MS = 1000

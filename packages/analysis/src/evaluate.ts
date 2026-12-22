@@ -131,6 +131,7 @@ export function evaluateEngagement(
   }
   heldForBigger(evaluated, nextUse)
   oneCastOneDefense(evaluated, (spell) => gd.spellLabel(spell))
+  oneUseOneVerdict(evaluated, nextUse, (spell) => gd.spellLabel(spell))
   return evaluated
 }
 
@@ -177,6 +178,37 @@ export function oneCastOneDefense(evaluated: PhaseEvaluation[], label: (spell: s
       if (keepLater) seen.set(key, { r: keeper, d: keeperD })
     }
   }
+}
+
+/**
+ * One use, one verdict across engages: a defensive not used on an engage and used later, the next engage judging that
+ * use late, is one delay blamed once (2026-12-22 review: a Hallowfall "não usou" at 307 s and "atrasado 7,24 s" at
+ * 322 s for the same use at 330 s). The later engage keeps the verdict; this one says where it went (neutral).
+ */
+export function oneUseOneVerdict(
+  evaluated: PhaseEvaluation[],
+  nextUse: (p: Player, role: DefenseRole, after: number) => { t: number; spell?: string | null } | null,
+  label: (spell: string) => string = (s) => s,
+): void {
+  const defenses = evaluated.flatMap((ev) => (ev.defense ? [ev.defense] : []))
+  defenses.forEach((d, i) => {
+    for (const r of d.results) {
+      if (r.status !== 'notUsed') continue
+      const next = nextUse(r.player, r.role, landing(d))
+      if (!next) continue
+      // the very next engage only: a use judged engages later is another moment, this one stays as it was
+      const later = defenses[i + 1]?.results.find((x) => x.player.name === r.player.name && x.role.id === r.role.id && x.castT === next.t)
+      if (later?.status !== 'late') continue
+      const name = next.spell ? label(next.spell) : 'a skill'
+      Object.assign(r, {
+        status: 'usedLater',
+        castT: null,
+        offsetMs: null,
+        spell: null,
+        issues: [`usou ${name} ${fmtMs(next.t - landing(d))} depois, no engage seguinte (julgado lá)`],
+      })
+    }
+  })
 }
 
 /** When an engage landed (its defense offsets count from it); older evaluations only know its start. */

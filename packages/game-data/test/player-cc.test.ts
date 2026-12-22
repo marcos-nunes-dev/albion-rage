@@ -122,4 +122,29 @@ describe('CC on players', () => {
     })
     expect(gd.longestPlayerCc(new Set(['stun', 'silence']))).toBe(6.7)
   })
+
+  it('marks a CC no cleanse removes: the spell carrying it is not of category crowdcontrol or debuff (Time Freeze)', () => {
+    const xml = `<spells>
+  <activespell uniquename="TIME_FREEZE_EFFECT" target="enemy" category="instant"><stun target="enemy" time="2.5"/></activespell>
+  <activespell uniquename="MACELEAP_EFFECT" target="all" category="crowdcontrol"><applyspell spell="MACELEAP_STUN" target="enemy"/></activespell>
+  <activespell uniquename="MACELEAP_STUN" target="enemy" category="instant"><stun target="enemy" time="1.8"/></activespell>
+  <activespell uniquename="SLOW_ROOT" target="enemy" category="debuff"><root target="enemy" time="2"/></activespell>
+</spells>`
+    const fx = buildSpellEffects(xml)
+    expect(fx.TIME_FREEZE_EFFECT?.nc).toBe(true)
+    expect(fx.SLOW_ROOT?.nc).toBeUndefined()
+    // the stun is the active effect of the instant spell it sits on, not of the crowdcontrol one that applies it
+    expect(fx.MACELEAP_EFFECT?.nc).toBe(true)
+    const gd = createGameData({
+      codes: { events: {}, operations: {} },
+      spells: {},
+      items: {},
+      weaponSpells: {},
+      spellEffects: fx,
+      itemSpells: {},
+      meta: { version: 'test' } as never,
+    })
+    expect(gd.spellEffects('TIME_FREEZE_EFFECT').cleansable).toBe(false)
+    expect(gd.spellEffects('SLOW_ROOT').cleansable).toBe(true)
+  })
 })

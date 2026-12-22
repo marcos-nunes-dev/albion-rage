@@ -56,6 +56,8 @@ const MAX_HASTE_SECONDS = 60
 
 interface Parsed {
   target: string
+  /** The game's category of the spell (crowdcontrol, debuff, damage, instant…): what a cleanse removes is by it. */
+  category: string
   cc: CcEffect[]
   pierce: PierceEffect[]
   refs: Set<string>
@@ -162,6 +164,7 @@ function parseSpells(xml: string, playersOnly: boolean): Map<string, Parsed> {
       if (TOP_LEVEL.has(tag.name) && a.uniquename) {
         current = {
           target: a.target ?? '',
+          category: a.category ?? '',
           cc: [],
           pierce: [],
           refs: new Set(),
@@ -327,6 +330,9 @@ function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects>
     const resolved = resolve(name, parsed, 0, new Set())
     const entry: RawSpellEffects = { t: targeting(spell) }
     if (resolved.cc.length) entry.cc = resolved.cc
+    // a cleanse (CLEANSE_EFFECT: removeactiveeffects crowdcontrol, debuff) removes a CC only when the spell carrying it
+    // is of those categories: a Time Freeze (category instant) is never cleansed (2026-12-22 review)
+    if (resolved.cc.length && !cleansableCc(name, parsed, 0, new Set())) entry.nc = true
     if (resolved.pierce.length) entry.pierce = resolved.pierce
     if (spell.reset.length) entry.reset = spell.reset
     if (spell.haste.length) entry.haste = spell.haste
@@ -355,6 +361,17 @@ function resolve(name: string, parsed: Map<string, Parsed>, depth: number, seen:
     }
   }
   return { cc, pierce }
+}
+
+/** A CC of the spell or what it sets off sits on a spell a cleanse removes (category crowdcontrol or debuff). */
+const CLEANSED_CATEGORIES = new Set(['crowdcontrol', 'debuff'])
+function cleansableCc(name: string, parsed: Map<string, Parsed>, depth: number, seen: Set<string>): boolean {
+  const spell = parsed.get(name)
+  if (!spell || seen.has(name)) return false
+  seen.add(name)
+  if (spell.cc.length && CLEANSED_CATEGORIES.has(spell.category)) return true
+  if (depth < MAX_DEPTH) for (const ref of spell.refs) if (cleansableCc(ref, parsed, depth + 1, seen)) return true
+  return false
 }
 
 /**
