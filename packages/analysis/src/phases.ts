@@ -12,7 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
-import { firstAt, formOwner, inFamily, maxOf, minOf, namedAfter, ofSkill } from './util'
+import { CAST_EVENT_LAG_MS, firstAt, formOwner, inFamily, loadoutOwner, maxOf, minOf, namedAfter, ofSkill } from './util'
 import { weaponRole } from './weapon-roles'
 import {
   armedAt,
@@ -338,8 +338,11 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       if (!c.spellInfo || !isOwnDropCast(c.spellInfo, drop, gd) || c.spellInfo.name === transformOnly) continue
       // the skill this cast belongs to: a child-named cast (COMBATSTAFF_SLASH_EFFECT) is its skill's
       const root = drop.prefixes.find((x) => inFamily(c.spellInfo?.name ?? '', x)) ?? c.spellInfo.name
+      // (from a little before its CastSpell event: a charged skill's hit comes with its end, before the event; missed,
+      // it made a second use of its own, 2026-12-22 audit)
       const linked = effects.filter(
-        (e) => !used.has(e) && e.t >= c.t - 50 && e.t <= c.t + effectWindow && (sameCast(e, c) || inFamily(e.spell.name, root)),
+        (e) =>
+          !used.has(e) && e.t >= c.t - CAST_EVENT_LAG_MS && e.t <= c.t + effectWindow && (sameCast(e, c) || inFamily(e.spell.name, root)),
       )
       for (const e of linked) used.add(e)
       // ...and a child-named cast a little after a use of its skill is that use going on, not a new one
@@ -400,7 +403,16 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
           !isDropSpell(c.spellInfo, drop) &&
           (drop.others ?? []).some((o) => !namedAfter(e.spell.name, o) && namedAfter(c.spellInfo?.name ?? '', o)),
       )
-    const orphans = effects.filter((e) => !used.has(e) && !ridesOther(e)).sort((a, b) => a.t - b.t)
+    // ours: an effect another of their skills owns (loadoutOwner: a bleed or a proc that skill shares with the drop's in
+    // the game's tree) never makes a use of the drop skill on its own (2026-12-22 audit: an axe's bleed tick made an E)
+    const loadoutNames = p.loadout.filter((i) => i > 0).map((i) => gd.spell(i).name)
+    const eName = (p.loadout[SLOTS.E] ?? 0) > 0 ? gd.spell(p.loadout[SLOTS.E] as number).name : null
+    const ownsIt = (e: Effect) => {
+      if (side === 'theirs' || !loadoutNames.length) return true
+      const owner = loadoutOwner(loadoutNames, e.spell.name, eName)
+      return owner == null || drop.names.includes(owner) || drop.prefixes.some((x) => inFamily(owner, x))
+    }
+    const orphans = effects.filter((e) => !used.has(e) && !ridesOther(e) && ownsIt(e)).sort((a, b) => a.t - b.t)
     let group: typeof orphans = []
     const flush = () => {
       if (!group.length) return

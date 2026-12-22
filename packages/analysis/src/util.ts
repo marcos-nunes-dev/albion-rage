@@ -77,6 +77,14 @@ function formUp(spell: string, depth: number, seen: Set<string>): string | null 
  * of the two the player fired before it: `skill`'s only when that was `skill`. 2026-12-21 audit: the proc on the Q's
  * arrow counted as the E's hits and use.
  */
+/**
+ * How much later a cast's CastSpell event can arrive than its first hit: a charged or channelled skill's CastHit comes
+ * with its end (finished), ~60 ms before the CastSpell (IMPULSE_PUNCH, CURSEULTIMATE in the 2026-12-22 data).
+ */
+export const CAST_EVENT_LAG_MS = 150
+/** A proc rides a use of a skill only this long after its cast (a channel like Arrow Rain keeps landing). */
+const PROC_OWNER_MS = 4000
+
 export function ofSkill(
   p: Pick<Player, 'loadout' | 'name'>,
   spell: string,
@@ -93,13 +101,15 @@ export function ofSkill(
   // carries the W's proc too; 2026-12-22 audit, the proc on the Q after an Arrow Rain read as the Rain's)
   const carriers = loadout.filter((n) => n && n !== skill && inFamily(spell, n))
   const casts = world.spellsByPlayer.get(p.name) ?? []
+  // (a cast's CastSpell event can arrive a moment after its first hit: CAST_EVENT_LAG_MS)
   const last = (root: string) =>
-    casts.findLast((c) => c.t <= t && c.spellInfo != null && namedAfter(c.spellInfo.name, root))?.t ?? Number.NEGATIVE_INFINITY
+    casts.findLast((c) => c.t <= t + CAST_EVENT_LAG_MS && c.spellInfo != null && namedAfter(c.spellInfo.name, root))?.t ??
+    Number.NEGATIVE_INFINITY
   const mine = last(skill)
-  const theirs = maxOf(carriers.map(last))
-  // nothing of theirs seen before it (the cast off screen): the skill's own arrows landing
-  if (mine === Number.NEGATIVE_INFINITY && theirs === Number.NEGATIVE_INFINITY) return true
-  return mine > theirs
+  // no use of the skill seen in the moments before it (its hits' span): a proc proves no use of it (it rides an
+  // auto-attack as well: 2026-12-22 audit, a W proc on an auto-attack made a phantom Arrow Rain)
+  if (t - mine > PROC_OWNER_MS) return false
+  return mine > maxOf(carriers.map(last))
 }
 
 export function inFamily(spell: string, root: string): boolean {

@@ -146,10 +146,23 @@ describe("a proc is its own skill's, or the last skill that carried it", () => {
     expect(uses[0]?.effectT).toBeNull()
   })
 
-  it("a proc on the E's own arrow is the E landing; with nothing of theirs seen, the E's too", () => {
+  it("a proc on the E's own arrow is the E landing; with no use of the E in the moments before it, never the E's", () => {
     const w = world([cast(archer, 10_000, 3)])
     expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', w, 10_400)).toBe(true)
-    expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', world([]), 10_400)).toBe(true)
+    // (2026-12-22: a proc on an auto-attack, no cast around it, made a phantom Arrow Rain)
+    expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', world([]), 10_400)).toBe(false)
+    expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', w, 18_000)).toBe(false)
+    // a charged skill's CastSpell event comes a moment after its first hit
+    expect(ofSkill(archer, 'BURNINGARROWS_EFFECT', 'HELL_ARROW', w, 9_940)).toBe(true)
+  })
+
+  it("a charged skill's hit before its CastSpell event is that use's, not a second use", () => {
+    const w = world([cast(caller, 10_060, 7)], {
+      hits: [hit(caller, foe, 10_000, 8)] as unknown as World['hits'],
+    })
+    const uses = majorActions(w, gd, comp).filter((a) => a.player === caller)
+    expect(uses.map((a) => a.castT)).toEqual([10_060])
+    expect(uses[0]?.effectT).toBe(10_000)
   })
 })
 
