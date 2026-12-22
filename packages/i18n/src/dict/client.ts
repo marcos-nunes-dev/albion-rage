@@ -403,7 +403,7 @@ export const CLIENT: Record<string, string> = {
   'Dano que a Armadura Demoníaca dele devolveu em quem bateu (nele ou nos aliados na aura). Com outro Demon do lado canalizando ao mesmo tempo, o dano foi dividido igual (sem a posição dos dois, não dá para saber se as auras se cobriam).':
     "Damage their Demon Armor sent back to whoever hit (them or the allies in the aura). With another Demon of the side channeling at the same time, it was split evenly (without both positions, whether the auras overlapped can't be told).",
   'Tempo vivo, à vista e a pé durante a luta (montado não conta), mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.':
-    'Time alive, in view and on foot during the fight (mounted doesn't count) but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
+    'Time alive, in view and on foot during the fight (not while mounted) but more than {near} s from any action of their own (no skill, hit, being hit or heal). Shown from {s} s and {p} of the time in the fight.',
   '{p}º': '#{p}',
   'números parciais': 'partial numbers',
   'Comparado com a média ': 'Compared with the average ',
