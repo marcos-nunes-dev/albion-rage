@@ -46,14 +46,28 @@ describe('a role chosen by its skill', () => {
   })
 
   it('reads ready when never used and the player was watched through its recast', () => {
-    const world = { battle: { recorders: [] }, hits: [], casts: [], spellsByPlayer: new Map(), cooldownUpdates: new Map(), boosts: new Map() } as unknown as World
+    const world = {
+      battle: { recorders: [] },
+      hits: [],
+      casts: [],
+      spellsByPlayer: new Map(),
+      cooldownUpdates: new Map(),
+      boosts: new Map(),
+    } as unknown as World
     const c = cooldownAt(player([-1, -1, -1, -1, COWL]), cowl, 60_000, world, gd, 3000)
     expect(c.state).toBe('ready')
     expect(describeCooldown(c)).toContain('nenhum uso')
   })
 
   it('says the skill never showed in the kit, not "out of view", when there is no recast to measure', () => {
-    const world = { battle: { recorders: [] }, hits: [], casts: [], spellsByPlayer: new Map(), cooldownUpdates: new Map(), boosts: new Map() } as unknown as World
+    const world = {
+      battle: { recorders: [] },
+      hits: [],
+      casts: [],
+      spellsByPlayer: new Map(),
+      cooldownUpdates: new Map(),
+      boosts: new Map(),
+    } as unknown as World
     const c = cooldownAt(player([-1, -1, -1, -1, -1]), cowl, 60_000, world, gd, 3000)
     expect(describeCooldown(c)).toBe('não dá para saber se estava em recarga (a skill não apareceu no equipamento dele)')
   })
@@ -73,7 +87,12 @@ describe('own movement destinations', () => {
   })
 
   it('is a position of the player for everything that reads positions', () => {
-    const world = { casts: [], pushes: [], positions: new Map(), moves: [{ name: 'Player1', t: 1400, position: [130, 220] }] } as unknown as World
+    const world = {
+      casts: [],
+      pushes: [],
+      positions: new Map(),
+      moves: [{ name: 'Player1', t: 1400, position: [130, 220] }],
+    } as unknown as World
     expect(trackPositionAt(positions(world).get('Player1'), 2000, 3000, 3000)).toEqual([130, 220])
   })
 })

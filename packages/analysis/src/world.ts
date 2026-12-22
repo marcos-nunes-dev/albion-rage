@@ -1156,8 +1156,7 @@ export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): D
   // loadout that the role names is its skill, its recast read like a slot's (2026-12-22 audit: with no index the recast was
   // 0 and the cowl of a recorder watched all fight read "fora de vista antes", never "pronta")
   if (!role.drop.slots.length)
-    for (const i of p.loadout)
-      if (i > 0 && role.drop.spells.some((s) => namedAfter(gd.spell(i).name, s))) indices.add(i)
+    for (const i of p.loadout) if (i > 0 && role.drop.spells.some((s) => namedAfter(gd.spell(i).name, s))) indices.add(i)
   // Effects are reported under child spells (FROST_ULTIMATE -> FROST_ULTIMATE_EFFECT): match by name too.
   const names = [...indices].map((i) => gd.spell(i).name)
   // No loadout seen (e.g. the recorder itself): fall back to the weapon's E from items.xml.
