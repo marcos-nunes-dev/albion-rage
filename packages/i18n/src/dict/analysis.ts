@@ -85,6 +85,8 @@ const OWN: Record<string, string> = {
   'caiu no engage e não se protegeu': "went down in the engage and didn't protect themselves",
   'não reagiu ao engage inimigo': "didn't react to the enemy engage",
   'não dá para saber se estava em recarga (jogador fora de vista antes)': "can't tell if it was on cooldown (player out of view before)",
+  'não dá para saber se estava em recarga (a skill não apareceu no equipamento dele)':
+    "can't tell if it was on cooldown (the skill never showed in their kit)",
   'estava derrubado (knockdown) no momento': 'was knocked down at the time',
   'estava montado (chegando na luta)': 'was mounted (riding into the fight)',
   'estava na montaria de batalha (as skills são as dela, não as da arma)': "was on a battle mount (its skills, not the weapon's)",

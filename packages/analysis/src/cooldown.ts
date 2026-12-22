@@ -552,6 +552,9 @@ export function describeCooldown(c: CooldownInfo, label?: (name: string) => stri
         ? `skill estava pronta: último uso há ${s(c.lastUseAgoMs)} (recarga ${s(c.recastMs ?? 0)})${how}${boosted}`
         : `skill estava pronta: nenhum uso nos ${s(c.recastMs ?? 0)} anteriores`
     default:
-      return 'não dá para saber se estava em recarga (jogador fora de vista antes)'
+      // no recast to measure (the skill never seen in their kit) is not the player being out of view
+      return c.recastMs == null
+        ? 'não dá para saber se estava em recarga (a skill não apareceu no equipamento dele)'
+        : 'não dá para saber se estava em recarga (jogador fora de vista antes)'
   }
 }

@@ -154,6 +154,12 @@ export interface World {
   marks: Mark[]
   /** Recorder positions over time (own Move requests), by player name. */
   positions: Map<string, { t: number; position: Vec2 }[]>
+  /**
+   * Where a player's own movement skill put them (a blink, dash, leap aimed at the ground: the aim, once it landed), any
+   * player: a position seen of someone without the app (2026-12-22 audit: Taaanque's blink 4-7 m from the drop read
+   * "posição não vista" and hid a "não usou").
+   */
+  moves?: { name: string; t: number; position: Vec2 }[]
   /** Mounted state changes, by player name. */
   mounts: Map<string, { t: number; mounted: boolean }[]>
   /** Primary casts (CastSpell) by caster name, in time order. */
@@ -248,6 +254,7 @@ export function sliceWorld(world: World, from: number, to: number): World {
     pushes: world.pushes.filter((x) => inside(x.t)),
     marks: world.marks.filter((m) => inside(m.t)),
     positions: new Map([...world.positions].map(([k, list]) => [k, list.filter((x) => inside(x.t))])),
+    moves: world.moves?.filter((m) => inside(m.t)),
     mounts,
     spellsByPlayer: upTo(world.spellsByPlayer),
     battleMountCasts: world.battleMountCasts && upTo(world.battleMountCasts),
@@ -867,6 +874,7 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
   })
 
   const shownCc = attributeCcShown(ccShown, casts, gd)
+  const moves = ownMoves(casts, gd)
 
   return {
     battle,
@@ -886,7 +894,36 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
     loots,
     appearances,
     battleMountCasts,
+    moves,
   }
+}
+
+/** A movement skill's landing, after its cast: a blink is there at once, a leap or a dash a moment later. */
+const MOVE_LAND_MS = 400
+
+/**
+ * Own movement destinations: a cast of a skill that moves its caster to a point on the ground (game data: its dash, the
+ * skill's or its first stage's: DMG_BLINK_MULTI2 is DMG_BLINK's) puts them at the aim once it lands. A sub-effect (seq 0)
+ * is no cast. The aim is where the game put them (the client clamps it to the skill's reach).
+ */
+export function ownMoves(casts: Cast[], gd: Pick<GameData, 'spellReach'>): { name: string; t: number; position: Vec2 }[] {
+  const dash = new Map<string, number>()
+  const dashOf = (name: string): number => {
+    let d = dash.get(name)
+    if (d == null) {
+      d = gd.spellReach(name)?.dash || gd.spellReach(name.replace(/_MULTI\d+$/, ''))?.dash || 0
+      dash.set(name, d)
+    }
+    return d
+  }
+  const out: { name: string; t: number; position: Vec2 }[] = []
+  for (const c of casts) {
+    if (c.kind !== 'spell' || !c.target || !c.spellInfo || c.casterEntity?.kind !== 'player') continue
+    if (c.seq != null && c.seq <= 0) continue
+    if (dashOf(c.spellInfo.name) <= 0) continue
+    out.push({ name: c.casterEntity.player.name, t: c.t + MOVE_LAND_MS, position: c.target })
+  }
+  return out
 }
 
 /** A cast this long before a CC effect showed may have set it off (a cast time, a travel, a snapshot's delay). */
@@ -1115,6 +1152,12 @@ export function dropSpells(p: Player, role: Pick<Role, 'drop'>, gd: GameData): D
     const spell = p.loadout[SLOTS[slot]]
     if (spell != null && spell > 0) indices.add(spell)
   }
+  // a role chosen by its skill (no slot: Guard Rune, the cleansing cowl and staffs, the Ent's tree): the skill in the
+  // loadout that the role names is its skill, its recast read like a slot's (2026-12-22 audit: with no index the recast was
+  // 0 and the cowl of a recorder watched all fight read "fora de vista antes", never "pronta")
+  if (!role.drop.slots.length)
+    for (const i of p.loadout)
+      if (i > 0 && role.drop.spells.some((s) => namedAfter(gd.spell(i).name, s))) indices.add(i)
   // Effects are reported under child spells (FROST_ULTIMATE -> FROST_ULTIMATE_EFFECT): match by name too.
   const names = [...indices].map((i) => gd.spell(i).name)
   // No loadout seen (e.g. the recorder itself): fall back to the weapon's E from items.xml.

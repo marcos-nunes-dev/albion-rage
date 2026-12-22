@@ -62,7 +62,9 @@ const tracks = new WeakMap<World, Map<string, Track>>()
 
 /**
  * Every position seen of each player, in time order: skills aimed at them (the cast carries the
- * target's position), pulls/pushes (where they were and where they landed), recorders' own moves.
+ * target's position), pulls/pushes (where they were and where they landed), recorders' own moves, and where a
+ * player's own movement skill (blink, dash, leap) put them. A multi-target cast's aim is no target's position (an area's
+ * center, its targets anywhere in it): never one.
  */
 export function positions(world: World): Map<string, Track> {
   const cached = tracks.get(world)
@@ -83,6 +85,8 @@ export function positions(world: World): Map<string, Track> {
     add(p.movedEntity.player.name, p.t + 300, p.to)
   }
   for (const [name, list] of world.positions) for (const x of list) add(name, x.t, x.position)
+  // where their own blink, dash or leap landed (players without the app too)
+  for (const m of world.moves ?? []) add(m.name, m.t, m.position)
   for (const list of out.values()) list.sort((a, b) => a.t - b.t)
   tracks.set(world, out)
   return out
