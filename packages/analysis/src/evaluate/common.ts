@@ -6,6 +6,7 @@ import { battleMountAt, battleMountUnsure, mountedThrough, mountSpans } from '..
 import type { AttackRole, DefenseRole } from '../comp'
 import { type Control, freeMs, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
+import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
 import { between } from '../util'
 import { type Cast, dropSpells, isOwnDropCast, type Player, RESPAWN_CAST, type World } from '../world'
@@ -166,9 +167,10 @@ export function cutCast(
   to: number,
   world: World,
   gd: GameData,
-): { spell: string; t: number; by: string | null; unseen: boolean } | null {
+): CutCast | null {
   const mine = (c: Cast) => c.casterEntity?.kind === 'player' && c.casterEntity.player.name === p.name
-  let cancelled: { spell: string; t: number; by: string | null; unseen: boolean } | null = null
+  let cancelled: CutCast | null = null
+  let times = 0
   for (const c of between(world.casts, from, to)) {
     if (c.kind !== 'start' || !c.spellInfo || !mine(c) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
     const name = c.spellInfo.name
@@ -207,9 +209,68 @@ export function cutCast(
           : 'um puxão'
         : null
     if (by) return { spell: name, t: c.t, by, unseen: false }
-    cancelled ??= { spell: name, t: c.t, by: null, unseen: false }
+    times++
+    cancelled ??= { spell: name, t: c.t, by: null, unseen: false, ...targetFell(p, c, world, gd) }
   }
-  return cancelled
+  return cancelled ? { ...cancelled, times } : null
+}
+
+/** A cut or cancelled start of the drop skill (cutCast). */
+export interface CutCast {
+  spell: string
+  t: number
+  by: string | null
+  unseen: boolean
+  /**
+   * Cancelled as its target fell: who died; a skill aimed at the ground or a direction (`ground`) is still a miss, and
+   * names an enemy seen alive inside the aim.
+   */
+  fell?: { victim: string; alive: string | null; ground?: boolean }
+  /** How many starts of it were cancelled with no CC seen. */
+  times?: number
+}
+
+/** An enemy death this close around a cancelled start: its target fell (the cast was let go). */
+const TARGET_FELL_MS = 1000
+/** A living enemy this close to a ground/cone skill's aim was still in it (no footprint known: this much). */
+const AIM_ALIVE_M = 5
+
+/**
+ * A start cancelled as its target died (albion-expert, 2026-12-22): a skill aimed at a player whose target died around
+ * it was let go for a reason; one aimed at the ground where an enemy just fell stays a miss of the drop while another
+ * enemy was alive inside its aim (Player1 started a gauntlet's pull on a corpse, an enemy alive 1-2 m from the aim).
+ */
+function targetFell(p: Player, c: Cast, world: World, gd: GameData): Pick<CutCast, 'fell'> {
+  const enemyOf = (name: string) => {
+    const x = world.players.get(name)
+    return x != null && x.friendly !== p.friendly
+  }
+  const deaths = world.marks.filter((m) => m.type === 'death' && Math.abs(m.t - c.t) <= TARGET_FELL_MS && enemyOf(m.victimName))
+  if (!deaths.length) return {}
+  const name = c.spellInfo?.name ?? ''
+  if (gd.spellEffects(name).targeting === 'unit') {
+    const target = c.targetEntity?.kind === 'player' ? c.targetEntity.player.name : null
+    const victim = deaths.find((d) => d.victimName === target)
+    return victim ? { fell: { victim: victim.victimName, alive: null } } : {}
+  }
+  if (!c.target) return {}
+  const aim = c.target
+  const radius = gd.spellArea(name) ?? AIM_ALIVE_M
+  const track = positions(world)
+  const near = (who: string, t: number) => {
+    const at = trackPositionAt(track.get(who), t, 1500, 500)
+    return at != null && Math.hypot(at[0] - aim[0], at[1] - aim[1]) <= radius
+  }
+  const victim = deaths.find((d) => near(d.victimName, d.t))
+  if (!victim) return {}
+  const dead = new Set(world.marks.filter((m) => m.type === 'death' && m.t <= c.t + TARGET_FELL_MS).map((m) => m.victimName))
+  let alive: string | null = null
+  for (const x of world.players.values())
+    if (x.friendly !== p.friendly && !dead.has(x.name) && near(x.name, c.t)) {
+      alive = x.name
+      break
+    }
+  return { fell: { victim: victim.victimName, alive, ground: true } }
 }
 
 /**
@@ -220,6 +281,9 @@ export function cutCast(
  * - cut after that: a late use ('late').
  */
 export function cutKind(broken: NonNullable<ReturnType<typeof cutCast>>, onTimeUntil: number): 'interrupted' | 'late' | 'cancelled' {
+  // a skill aimed at a player, let go as that player died: no miss (out of the grade). Aimed at the ground where an
+  // enemy fell, it stays a miss: nobody alive left in its aim cannot be proven (albion-expert, 2026-12-22)
+  if (!broken.by && !broken.unseen && broken.fell && !broken.fell.ground) return 'interrupted'
   if (!broken.by && !broken.unseen) return 'cancelled'
   return broken.t > onTimeUntil ? 'late' : 'interrupted'
 }
@@ -231,7 +295,11 @@ export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: Ga
     ? `começou ${gd.spellLabel(broken.spell)}; o fim do cast não foi visto`
     : broken.by
       ? `começou ${gd.spellLabel(broken.spell)} e o cast foi cortado por ${broken.by}`
-      : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
+      : broken.fell
+        ? broken.fell.ground
+          ? `começou ${gd.spellLabel(broken.spell)} onde ${broken.fell.victim} caiu e cancelou${(broken.times ?? 1) > 1 ? ` ${broken.times}×` : ''}${broken.fell.alive ? `; ${broken.fell.alive} vivo na mira` : ''}`
+          : `começou ${gd.spellLabel(broken.spell)} e cancelou: o alvo (${broken.fell.victim}) morreu`
+        : `começou ${gd.spellLabel(broken.spell)} e cancelou (nenhum CC visto nele)`
 }
 
 /** Free of the enemy's CC this long in the window is time enough to use the skill (a reaction and a cast). */

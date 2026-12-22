@@ -220,7 +220,11 @@ export function evaluateAttack(
   const anchorMissing = !anchorTimes.length
 
   // where the drop was aimed: the ground points of our skills in it
-  const dropPoints = burst.actions.filter(beforeCut).flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
+  // (our drop roles' skills: a healer's jump that opened the phase is no point of the drop; 2026-12-22 audit, a distance
+  // read to a Hallowfall 46 m from the drop; none of them aimed: every skill's)
+  const aimed = burst.actions.filter(beforeCut).filter((x) => x.cast?.target)
+  const roleAimed = aimed.filter((x) => x.player.attackRole != null)
+  const dropPoints = (roleAimed.length ? roleAimed : aimed).flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
   const opened = dropOpened(burst)
   // how long after it opened a use of the drop skill is still this drop's: LATE_CAST_MS from its first skill or from its
   // anchor, whichever came later, and never before the burst ended (2026-12-15 audit: a wave opened by another group,
@@ -871,6 +875,14 @@ function enemiesHit(p: Player, spell: string, t: number, world: World, windowMs:
         c.t,
         c.spellInfo?.name,
       )
+  // a pull or a knockback reached them too, hit or not (2026-12-22 audit: a Black Hole that pulled an enemy to his death)
+  for (const x of between(world.pushes, t, t + windowMs))
+    reach(
+      x.casterEntity?.kind === 'player' ? x.casterEntity.player.name : null,
+      x.movedEntity?.kind === 'player' ? x.movedEntity.player : null,
+      x.t,
+      x.spellInfo?.name,
+    )
   return names.size ? { t: first, names } : null
 }
 
@@ -1916,6 +1928,11 @@ function victimsOf(x: MajorAction, world: World, until = x.castT + SEQUENCE_HIT_
     if (c.kind !== 'hit' || c.casterEntity?.kind !== 'player' || c.casterEntity.player !== x.player || !c.spellInfo) continue
     const target = enemy(c.targetEntity)
     if (target && ofSkill(x.player, c.spellInfo.name, x.spell, world, c.t)) victims.add(target.name)
+  }
+  for (const m of between(world.pushes, x.castT - 50, until)) {
+    if (m.casterEntity?.kind !== 'player' || m.casterEntity.player !== x.player || !m.spellInfo) continue
+    const target = enemy(m.movedEntity)
+    if (target && ofSkill(x.player, m.spellInfo.name, x.spell, world, m.t)) victims.add(target.name)
   }
   return { damage, victims }
 }

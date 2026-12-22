@@ -266,6 +266,15 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^começou (.+); o fim do cast não foi visto$/, (m, tr) => `started ${tr(m[1] as string)}; the end of the cast was not seen`],
   [/^começou (.+) e cancelou \(nenhum CC visto nele\)$/, (m, tr) => `started ${tr(m[1] as string)} and cancelled it (no CC seen on them)`],
   [
+    /^começou (.+) e cancelou: o alvo \((.+)\) morreu$/,
+    (m, tr) => `started ${tr(m[1] as string)} and cancelled it: its target (${m[2]}) died`,
+  ],
+  [
+    /^começou (.+) onde (.+) caiu e cancelou(?: (\d+)×)?(?:; (.+) vivo na mira)?$/,
+    (m, tr) =>
+      `started ${tr(m[1] as string)} where ${m[2]} fell and cancelled it${m[3] ? ` ${m[3]}×` : ''}${m[4] ? `; ${m[4]} alive in its aim` : ''}`,
+  ],
+  [
     /^começou (.+) e o cast foi cortado(?: por (.+))?$/,
     (m, tr) => `started ${tr(m[1] as string)} and the cast was cut${m[2] ? ` by ${tr(m[2] as string)}` : ''}`,
   ],

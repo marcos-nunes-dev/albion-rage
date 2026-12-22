@@ -12,7 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
-import { firstAt, formOwner, inFamily, maxOf, minOf, namedAfter } from './util'
+import { firstAt, formOwner, inFamily, maxOf, minOf, namedAfter, ofSkill } from './util'
 import { weaponRole } from './weapon-roles'
 import {
   armedAt,
@@ -270,6 +270,23 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       continue
     addEffect(c.casterEntity.player, { t: c.t, spell: c.spellInfo, seq: c.seq, target: c.targetObject ?? -1 })
   }
+  // a pull or a knockback of ours on them, by caster: it lands a use that left no hit at all (a Black Hole that pulled an
+  // enemy who died in the pull: 2026-12-22 audit, its caster read "não acertou nenhum inimigo"). Only then: a knockback
+  // starts before the damage of the same use, and its landing must not move (ours only: their engages' landing, and
+  // every defense timed from it, stay the hits')
+  const pushesByCaster = new Map<string, Effect[]>()
+  for (const x of world.pushes) {
+    if (
+      !x.spellInfo ||
+      x.casterEntity?.kind !== 'player' ||
+      !x.casterEntity.player.friendly ||
+      !isOpponent(x.casterEntity.player, x.movedEntity)
+    )
+      continue
+    const list = pushesByCaster.get(x.casterEntity.player.name) ?? []
+    list.push({ t: x.t, spell: x.spellInfo, seq: null, target: x.objectId, push: true })
+    pushesByCaster.set(x.casterEntity.player.name, list)
+  }
 
   // Skills seen hurting an opponent at least once in the fight (under their own name or a child's).
   // A cast with no hit seen counts only if its skill is one of these: a healer's E (Hallowfall,
@@ -301,7 +318,16 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       const form = e ? gd.formSpells(e) : []
       for (const x of form) if (!drop.prefixes.includes(x)) drop.prefixes.push(x)
     }
-    const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => isDropSpell(e.spell, drop))
+    // the drop skill's effects; a proc named after another of their skills (the bow's W rides every arrow) only when the
+    // drop skill was the last of its carriers they fired (ofSkill): one owner rule for actions and hits (2026-12-21/22
+    // audits: the W proc on the W itself or on the Q read as the E, a phantom use and a phase made of a proc)
+    // (ours: what our drop skill did; their engages keep the older proc rule below, the defenses timed from them unchanged)
+    const effects = (effectsByCaster.get(p.name) ?? []).filter((e) => {
+      if (!isDropSpell(e.spell, drop)) return false
+      if (side === 'theirs') return true
+      const root = drop.prefixes.find((x) => inFamily(e.spell.name, x))
+      return root == null || ofSkill(p, e.spell.name, root, world, e.t)
+    })
     const follows = (spell: string) => formOwner(spell) != null && (side === 'theirs' || p.attackRole?.id !== comp.attack.anchorRole)
     const transformOnly = bomberTransform(p, drop, gd, comp.attack.anchorRole)
     const used = new Set<Effect>()
@@ -348,12 +374,25 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       actionOf.set(c, action)
       out.push(action)
     }
-    // Effects whose cast nobody saw (caster off screen when casting): group them into one action each.
-    // an effect named after another of their skills (a proc: the bow's W rides every arrow) on the heels of another skill
-    // they fired (their Q a moment before it) rode that skill, never the drop's: no use of it (2026-12-21 audit: the W proc
-    // on the Q's arrow read as the E 4.3 s after the drop, "atrasado"). With no such cast, it is the drop skill's arrows
-    // landing (an Arrow Rain whose cast was not seen).
+    // a use of ours whose only landing was a pull or a knockback on them (no hit at all): it landed then
+    for (const action of actionOf.values()) {
+      if (action.effectT != null || !action.cast) continue
+      const pulls = (pushesByCaster.get(p.name) ?? []).filter(
+        (e) =>
+          e.t >= action.castT - 50 &&
+          e.t <= action.castT + effectWindow &&
+          inFamily(e.spell.name, action.spell) &&
+          ofSkill(p, e.spell.name, action.spell, world, e.t),
+      )
+      if (!pulls.length) continue
+      action.effectT = landedAt(pulls, action.follows === true)
+      for (const e of pulls) action.targets.add(e.target)
+    }
+    // Effects whose cast nobody saw (caster off screen when casting): group them into one action each (ours: a proc that
+    // rode another skill was left out above). Theirs: a proc on the heels of another skill they fired (their Q a moment
+    // before it) rode that skill, never a use of the drop skill.
     const ridesOther = (e: Effect) =>
+      side === 'theirs' &&
       ownedByOther(e.spell.name, drop) &&
       casts.some(
         (c) =>
@@ -463,6 +502,8 @@ interface Effect {
   target: number
   /** Damage dealt (a health event), not a CastHit: a bomber's dive "hits" the ground as it is cast, hurts later. */
   damage?: boolean
+  /** A pull or a knockback (ForcedMovement), no hit. */
+  push?: boolean
 }
 
 const DEFAULT_MAJOR: Pick<Role, 'drop'> = { drop: { slots: ['E'], spells: [], any: false } }
@@ -681,7 +722,7 @@ export function apartDives(first: Burst, next: Burst): boolean {
 /** Our drop's own first seconds: their engage opening inside them is a trade, not the end of our drop (evaluate/attack.ts). */
 export const DROP_OWN_MS = 2500
 /** A synced core: drop-role players' first casts this close together (styles.ts reads a count the same way). */
-/** How long after another skill's cast a proc on it lands (an arrow's flight). */
+/** How long after another skill's cast an enemy's proc on it lands (an arrow's flight). */
 const PROC_RIDE_MS = 1500
 
 export const CORE_MS = 2000

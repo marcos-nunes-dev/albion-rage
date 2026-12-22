@@ -87,12 +87,19 @@ export function ofSkill(
   if (!inFamily(spell, skill)) return false
   if (namedAfter(spell, skill) || !spellNameOf) return true
   const nameOf = spellNameOf
-  const other = p.loadout.map((i) => (i > 0 ? nameOf(i) : '')).find((n) => n && n !== skill && namedAfter(spell, n))
-  if (!other) return true
+  const loadout = p.loadout.map((i) => (i > 0 ? nameOf(i) : ''))
+  if (!loadout.some((n) => n && n !== skill && namedAfter(spell, n))) return true
+  // every other skill of theirs the proc rides (the one it is named after, and those whose tree holds it: the Q's arrow
+  // carries the W's proc too; 2026-12-22 audit, the proc on the Q after an Arrow Rain read as the Rain's)
+  const carriers = loadout.filter((n) => n && n !== skill && inFamily(spell, n))
   const casts = world.spellsByPlayer.get(p.name) ?? []
   const last = (root: string) =>
     casts.findLast((c) => c.t <= t && c.spellInfo != null && namedAfter(c.spellInfo.name, root))?.t ?? Number.NEGATIVE_INFINITY
-  return last(skill) > last(other)
+  const mine = last(skill)
+  const theirs = maxOf(carriers.map(last))
+  // nothing of theirs seen before it (the cast off screen): the skill's own arrows landing
+  if (mine === Number.NEGATIVE_INFINITY && theirs === Number.NEGATIVE_INFINITY) return true
+  return mine > theirs
 }
 
 export function inFamily(spell: string, root: string): boolean {

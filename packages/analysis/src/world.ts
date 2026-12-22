@@ -83,6 +83,8 @@ export type Push = MergedEvent &
   ForcedMovementEvent & {
     movedEntity: Entity | null
     casterEntity: Entity | null
+    /** The skill that moved it (a Black Hole's pull): a landed effect of that skill, like a hit (2026-12-22 audit). */
+    spellInfo: Spell | null
   }
 
 export interface Mark {
@@ -650,7 +652,12 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
       }
       case 'forcedMovement': {
         const movedEntity = resolve(e.objectId)
-        pushes.push({ ...e, movedEntity, casterEntity: resolve(e.caster) })
+        pushes.push({
+          ...e,
+          movedEntity,
+          casterEntity: resolve(e.caster),
+          spellInfo: e.spell != null && e.spell > 0 ? gd.spell(e.spell) : null,
+        })
         touch(movedEntity, e.t)
         break
       }
