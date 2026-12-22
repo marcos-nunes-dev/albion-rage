@@ -247,6 +247,90 @@ describe('who helped hold an engage', () => {
   })
 })
 
+/** No defensive cast judged twice across the engages of a fight (one cast, one verdict: 2026-12-22 audit A-22-3). */
+const castsJudgedTwice = (evaluated: ReturnType<typeof evaluateEngagement>) => {
+  const seen = new Set<string>()
+  const twice: string[] = []
+  for (const ev of evaluated)
+    for (const r of ev.defense?.results ?? []) {
+      if (r.castT == null) continue
+      const key = `${r.player.name}|${r.castT}`
+      if (seen.has(key)) twice.push(key)
+      seen.add(key)
+    }
+  return twice
+}
+
+describe('a defensive cast is judged once, on what it was (2026-12-22 audit)', () => {
+  const hf = parseComp({
+    attack: { anchorRole: 'x', roles: [] },
+    defense: {
+      roles: [
+        { id: 'hf', label: 'Queda Santa', match: { weapons: ['X'] }, drop: { slots: ['E'], spells: ['DIVINE_JUMP'] }, windowMs: [0, 3000] },
+      ],
+    },
+  }).defense.roles[0]
+  const seen = Array.from({ length: 51 }, (_, i) => i * 1000 - 20_000)
+
+  it("a skill's seq-0 sub-effect is no press of its own: the cast 5.5 s before means on cooldown, never early (A-22-3)", () => {
+    const healer = { ...player('Player1', true, 6), defenseRoles: [hf], seen } as P
+    const w = world({
+      enemies,
+      allies: [a1, healer],
+      casts: [...drop(10_000), [healer, 4_460, 6], [healer, 5_060, 6]],
+      hits: [[e1, a1, 10_500, 1]],
+      deaths: [[a1, 11_000]],
+    })
+    // the real cast (seq 2) and its effect the game sends with seq 0, 0.6 s later
+    const [cast, effect] = (w.spellsByPlayer.get('Player1') ?? []) as { seq: number | null }[]
+    ;(cast as { seq: number }).seq = 2
+    ;(effect as { seq: number }).seq = 0
+    Object.assign(w, { cooldownUpdates: new Map(), boosts: new Map() })
+    const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+    pos.set('a1', [{ t: 10_500, position: [0, 0] }])
+    pos.set('Player1', [{ t: 10_000, position: [4, 0] }])
+    const evaluated = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = evaluated[0]?.defense?.results.find((x) => x.player.name === 'Player1')
+    expect(r?.status).toBe('cooldown')
+    expect(castsJudgedTwice(evaluated)).toEqual([])
+  })
+
+  it('a max-health potion wearing off is no health lost: the personal defensive is not due (A-22-5)', () => {
+    const dragon = parseComp({
+      attack: { anchorRole: 'x', roles: [] },
+      defense: {
+        roles: [
+          { id: 'own', label: 'own', match: { weapons: ['X'] }, drop: { slots: ['E'], spells: ['IMMUNEAREA'] }, windowMs: [0, 3000] },
+        ],
+      },
+    }).defense.roles[0]
+    const b = { ...player('Player2', true, 7), defenseRoles: [dragon], seen } as P
+    // autoattacks before this engage took them to 3468 of 7119 (potion up); in it, one hit of 60 shows 681 of 2438
+    // (the potion has worn off): never "perdeu 116% em 3 s"
+    const w = world({
+      enemies,
+      allies: [b],
+      casts: drop(10_000),
+      hits: [
+        [e1, b, 8_000, 4, -3600],
+        [e2, b, 10_700, 1, -60],
+      ],
+    })
+    for (const [t, health, max] of [
+      [8_000, 3468, 7119],
+      [10_700, 681, 2438],
+    ] as const) {
+      const hit = w.hits.find((h) => h.t === t) as { target: number; newHealth?: number; max: number | null }
+      hit.target = 7
+      hit.newHealth = health
+      hit.max = max
+    }
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = ev?.defense?.results.find((x) => x.player.name === 'Player2')
+    expect(r?.status).toBe('calm')
+  })
+})
+
 describe('defenders far from the engage', () => {
   it('a defender who did not react and was out of reach is "far", not a fault; one in reach did not react', () => {
     const role = parseComp({

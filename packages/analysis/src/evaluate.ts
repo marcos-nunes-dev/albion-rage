@@ -16,7 +16,7 @@ import type { Comp, DefenseRole } from './comp'
 import { evaluateAttack, FREEZE_ROLE_ID, tally } from './evaluate/attack'
 import { fmtMs } from './evaluate/common'
 import { ENGAGE_AFTER_MS, evaluateDefense, judgeUseAfter } from './evaluate/defense'
-import type { PhaseEvaluation } from './evaluate/types'
+import type { DefenseEvaluation, DefenseResult, PhaseEvaluation } from './evaluate/types'
 import { type Burst, type Engagement, inFront } from './phases'
 import { anyBetween } from './util'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
@@ -103,6 +103,8 @@ export function evaluateEngagement(
       (a?.results ?? []).flatMap((r) => (r.role.id === FREEZE_ROLE_ID && r.castT != null ? [`${r.player.name}|${r.castT}`] : [])),
     ),
   )
+  // the defensive casts each engage judged, in order: a later engage never judges one again (2026-12-22 audit A-22-3)
+  const judgedCasts = new Map<string, number>()
   const evaluated: PhaseEvaluation[] = engagement.phases.map((phase, i) => ({
     phase,
     attack: attacks[i] ?? null,
@@ -117,6 +119,7 @@ export function evaluateEngagement(
           enemyStarts.find((t) => t > (phase.theirs as Burst).start) ?? null,
           inOurDrop,
           bursts,
+          judgedCasts,
         )
       : null,
   }))
@@ -127,7 +130,53 @@ export function evaluateEngagement(
     return c == null ? null : { t: c.t, inOurDrop: inOurDrop.has(`${p.name}|${c.t}`), spell: c.spellInfo?.name ?? null }
   }
   heldForBigger(evaluated, nextUse)
+  oneCastOneDefense(evaluated, (spell) => gd.spellLabel(spell))
   return evaluated
+}
+
+/**
+ * One cast, one defense verdict: a defensive cast two engages both read (a Hallowfall "na 2ª investida" on one and
+ * "reagiu 2,81 s antes" on the next: 2026-12-22 audit A-22-3) is judged where it was on time, else in the first; the
+ * other one says it was spent there (on cooldown, never a fault).
+ */
+export function oneCastOneDefense(evaluated: PhaseEvaluation[], label: (spell: string) => string = (s) => s): void {
+  const seen = new Map<string, { r: DefenseResult; d: DefenseEvaluation }>()
+  const onTime = (r: DefenseResult) => r.status === 'ok'
+  for (const ev of evaluated) {
+    const d = ev.defense
+    if (!d) continue
+    for (const r of d.results) {
+      if (r.castT == null) continue
+      const key = `${r.player.name}|${r.castT}`
+      const first = seen.get(key)
+      if (!first) {
+        seen.set(key, { r, d })
+        continue
+      }
+      // the later engage keeps it when it was on time there and not in the first; on time in both, the engage it answered:
+      // the last one that had landed when it was cast
+      const t0 = r.castT
+      const keepLater = onTime(r) && (!onTime(first.r) || (landing(d) <= t0 && landing(d) > landing(first.d)))
+      const [loser, keeper, loserD, keeperD] = keepLater ? [first.r, r, first.d, d] : [r, first.r, d, first.d]
+      const name = loser.spell ? label(loser.spell) : 'a skill'
+      const t = loser.castT as number
+      Object.assign(loser, {
+        status: 'cooldown',
+        castT: null,
+        offsetMs: null,
+        spell: null,
+        cooldown: null,
+        issues: [
+          landing(keeperD) > landing(loserD)
+            ? `usou ${name} já para o engage seguinte`
+            : landing(loserD) > t
+              ? `usou ${name} no engage anterior (${fmtMs(landing(loserD) - t)} antes): estava em recarga`
+              : `usou ${name} no engage anterior: estava em recarga`,
+        ],
+      })
+      if (keepLater) seen.set(key, { r: keeper, d: keeperD })
+    }
+  }
 }
 
 /** When an engage landed (its defense offsets count from it); older evaluations only know its start. */

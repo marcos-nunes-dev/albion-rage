@@ -80,6 +80,11 @@ const OWN: Record<string, string> = {
   'posição não vista e o engage pegou poucos do grupo: não dá para saber se estava perto':
     "position not seen and the engage caught few of the group: can't tell if they were close",
   'foi atingido e não se protegeu': "was hit and didn't protect themselves",
+  'em forma de metamorfo: a forma troca a barra toda, a armadura não sai nela':
+    "in a shapeshifter's form: the form replaces the whole bar, the armor is not there",
+  'caiu preso no CC deles, sem ficar livre: não teve como usar': 'went down held in their CC, never free: had no way to use it',
+  'posição não vista: não dá para saber se estava perto dos aliados presos':
+    "position not seen: can't tell if they were close to the held allies",
   'posição não vista e nenhum acerto deles nele: não dá para saber se estava perto':
     "position not seen and none of their hits on them: can't tell if they were close",
   'caiu no engage e não se protegeu': "went down in the engage and didn't protect themselves",
@@ -548,6 +553,21 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^usou assim que voltou da recarga, ([\d.]+m?s) depois do engage$/, 'used it as soon as it came back, $1 after the engage'],
   [/^a skill voltou ([\d.]+m?s) depois do engage$/, 'the skill came back $1 after the engage'],
   [/^usou ([\d.]+m?s) antes, ainda no engage anterior$/, 'used it $1 before, still in the previous engage'],
+  [/^no limite: ([\d.]+m?s) depois de poder agir$/, 'at the limit: $1 after they could act'],
+  [
+    /^usou (.+) no nosso drop ([\d.]+m?s) antes do engage: estava em recarga$/,
+    (m, tr) => `used ${tr(m[1] as string)} in our drop ${m[2]} before the engage: it was on cooldown`,
+  ],
+  [
+    /^usou (.+) ([\d.]+m?s) antes do engage, que não pedia a defensiva: estava em recarga$/,
+    (m, tr) => `used ${tr(m[1] as string)} ${m[2]} before the engage, which did not call for it: it was on cooldown`,
+  ],
+  [
+    /^usou (.+) no engage anterior \(([\d.]+m?s) antes\): estava em recarga$/,
+    (m, tr) => `used ${tr(m[1] as string)} in the previous engage (${m[2]} before): it was on cooldown`,
+  ],
+  [/^usou (.+) já para o engage seguinte$/, (m, tr) => `used ${tr(m[1] as string)} for the next engage already`],
+  [/^usou (.+) no engage anterior: estava em recarga$/, (m, tr) => `used ${tr(m[1] as string)} in the previous engage: it was on cooldown`],
   [
     /^levou o CC de (.+?) \((.+)\) e não se protegeu$/,
     (m, tr) => `took ${m[1]}'s CC (${tr(m[2] as string)}) and didn't protect themselves`,

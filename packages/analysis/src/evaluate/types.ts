@@ -64,6 +64,7 @@ export type DefenseStatus =
   | 'interrupted'
   | 'controlled'
   | 'usedLater'
+  | 'form'
 
 /** Statuses that are not the player's fault: excluded from the score (and counted as excused; tally; the page script gets the list). */
 export const NOT_GRADED: ReadonlySet<string> = new Set([
@@ -73,6 +74,7 @@ export const NOT_GRADED: ReadonlySet<string> = new Set([
   'dead',
   'mounted',
   'battleMount',
+  'form',
   'support',
   'unseenHit',
   'unplaced',

@@ -34,6 +34,7 @@ export const STATUS: Record<AttackStatus | DefenseStatus, { label: string; tone:
   interrupted: { label: 'Cast cortado', tone: 'neutral', severity: 1 },
   controlled: { label: 'Sob CC', tone: 'neutral', severity: 1 },
   usedLater: { label: 'Usou depois', tone: 'neutral', severity: 1 },
+  form: { label: 'Em forma', tone: 'neutral', severity: 1 },
   anchor: { label: 'Âncora', tone: 'accent', severity: 0 },
 }
 

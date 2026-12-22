@@ -1385,8 +1385,15 @@ describe('when a defense reacted', () => {
       },
     })
     const freezer: Player = { ...player('Player58', true, null, [-1, -1, 20], '2H_ARCANESTAFF'), defenseRoles: defense.roles }
+    const mate: Player = player('Player59', true, null)
     const start = DROP
-    const theirs = { side: 'theirs', start, end: start + 4000, actions: [] } as unknown as Burst
+    // the enemy dives in (their engage's diver): the freeze on them was this defense's
+    const theirs = {
+      side: 'theirs',
+      start,
+      end: start + 4000,
+      actions: [{ player: enemy, castT: start, spell: gd.spell(4)?.name ?? 'X', effects: [], targets: new Set() }],
+    } as unknown as Burst
     const engagement = {
       start,
       end: start + 4000,
@@ -1399,11 +1406,18 @@ describe('when a defense reacted', () => {
       causerEntity: { kind: 'player', player: enemy },
       targetEntity: { kind: 'player', player: freezer },
     } as unknown as World['hits'][number]
-    const judged = (effectAt: number) => {
-      const w = world([freezer], {
+    const judged = (effectAt: number, harm = true) => {
+      const w = world([freezer, mate], {
         hits: [hurt],
         casts: [hitCast(freezer, enemy, effectAt, 20)],
-        positions: new Map([['Player58', [{ t: start, position: [0, 0] }]]]),
+        // one of ours down next to them: the engage asked for the freeze
+        marks: (harm
+          ? [{ t: start + 500, type: 'death', victim: { kind: 'player', player: mate }, victimName: 'Player59', by: null, byName: '' }]
+          : []) as never,
+        positions: new Map([
+          ['Player58', [{ t: start, position: [0, 0] }]],
+          ['Player59', [{ t: start + 500, position: [2, 0] }]],
+        ]),
         spellsByPlayer: new Map([['Player58', [spellCast(freezer, start - 2660, 20)]]]),
       })
       return evaluateEngagement(engagement, w, gd, comp)[0]?.defense?.results.find((r) => r.role.id === 'freeze')
@@ -1413,6 +1427,11 @@ describe('when a defense reacted', () => {
     expect(onTime?.offsetMs).toBe(-2140)
     // its effect before the window too (past the 100 ms edge slack): early, from its cast
     expect(judged(start - 2700)?.status).toBe('early')
+    // an engage that asked for nothing (no one of ours down, no health seen low): spent before it, never early (2026-12-22
+    // audit A-22-3)
+    const spent = judged(start - 2700, false)
+    expect(spent?.status).toBe('cooldown')
+    expect(spent?.issues[0]).toMatch(/antes do engage, que não pedia a defensiva: estava em recarga$/)
   })
 })
 

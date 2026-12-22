@@ -11,9 +11,9 @@ import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst } from '../phases'
-import { deadAt } from '../presence'
+import { deadAt, formSpans } from '../presence'
 import { dropReach, skillReach } from '../reach'
-import { between, consumableUse, inFamily, loadoutRoot, maxOf } from '../util'
+import { between, consumableUse, inFamily, loadoutRoot, maxOf, minOf } from '../util'
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
 import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
@@ -39,6 +39,21 @@ const MOUNT_GRACE_MS = 500
  * the engage was a poke.
  */
 const DANGER_HP = 0.7
+
+/** Why a personal defensive was due: the text, when (its first moment) and whether it was the wearer going down. */
+interface PersonalDue {
+  why: string
+  t: number
+  fell: boolean
+}
+
+/** A personal defensive pressed this soon after its wearer could act is on time; past it, late (ruling 2026-12-22). */
+const PERSONAL_LIMIT_MS = 2000
+/** …and on time without a word up to this after a CC chain ended (a burst with no CC: PERSONAL_BURST_OK_MS). */
+const PERSONAL_CC_OK_MS = 1000
+const PERSONAL_BURST_OK_MS = 1500
+/** Two CCs on them this close are one chain (the second landed as the first let go). */
+const CHAIN_SLACK_MS = 200
 
 /** A personal defensive's reasons are looked for this long after the window (the burst it should have answered lands late). */
 const PERSONAL_AFTER_MS = 3000
@@ -90,8 +105,20 @@ export function evaluateDefense(
   nextEnemyStart: number | null,
   /** Freeze casts our drops show (`name|t`, evaluate.ts): judged there, never here too. */
   inOurDrop: ReadonlySet<string> = new Set(),
-  /** Our drops (their seconds): a defensive cast in one opened after this engage is the drop's, never late here. */
-  ourDrops: readonly { start: number; end: number }[] = [],
+  /**
+   * Our drops (their seconds, and their actions when known): a defensive cast in one opened after this engage is the
+   * drop's, never late here; one that was an action of a drop is the drop's, never early here.
+   */
+  ourDrops: readonly {
+    start: number
+    end: number
+    actions?: readonly { player: { name: string }; castT: number; spell?: string }[]
+  }[] = [],
+  /**
+   * The defensive casts earlier engages judged (`name|t` → that engage's landing): one cast, one verdict (2026-12-22 audit
+   * A-22-3). This engage adds its own.
+   */
+  judgedCasts: Map<string, number> = new Map(),
 ): DefenseEvaluation {
   const coverage = comp.detection.coverageWindowSeconds * 1000
   const start = burst.start
@@ -121,6 +148,20 @@ export function evaluateDefense(
    */
   const dangerFor = (name: string, personal: string | null, from: number, to: number) =>
     personal ? personalDue(name, personal, from, to) != null : danger
+  /**
+   * A player's uses of a skill: their casts with a server sequence (or none known). A sub-effect the game sends with seq 0
+   * (DIVINE_JUMP_EFFECT, _COOLDOWN_REDUCTION) is its cast's, never a press of its own (2026-12-22 audit A-22-3: the
+   * Hallowfall "reagiu 4,94 s antes" was its seq-0 effect, the cast 5,54 s before).
+   */
+  const usesCache = new Map<string, Cast[]>()
+  const usesOf = (name: string): Cast[] => {
+    let list = usesCache.get(name)
+    if (!list) {
+      list = (world.spellsByPlayer.get(name) ?? []).filter((c) => c.seq == null || c.seq > 0)
+      usesCache.set(name, list)
+    }
+    return list
+  }
 
   // when the engage first held one of us (a stun, a root, a silence…): a cleanse answers that, nothing else,
   // and is timed from it (null: it held nobody, there was nothing to clean)
@@ -146,6 +187,49 @@ export function evaluateDefense(
     const by = h.causerEntity ?? h.casterEntity
     return h.targetEntity?.kind === 'player' && h.targetEntity.player.friendly && by?.kind === 'player' && !by.player.friendly
   }
+  /** Their skills still on them in [from, to] (a hit or a CC of theirs): the pressure a personal defensive answers. */
+  const enemyStillOn = (who: string, from: number, to: number) =>
+    between(world.hits, from, to).some((h) => h.change < 0 && enemyOn(h) && (h.targetEntity as { player: Player }).player.name === who) ||
+    between(world.casts, from, to).some(
+      (c) =>
+        c.kind === 'hit' &&
+        c.spellInfo != null &&
+        enemyOn(c) &&
+        (c.targetEntity as { player: Player }).player.name === who &&
+        gd.spellEffects(c.spellInfo.name).cc.length > 0,
+    )
+  /** A cast that was an action of one of our drops (the drop lists it). */
+  const ourDropAction = (name: string, c: Cast) =>
+    ourDrops.some((d) => d.actions?.some((a) => a.player.name === name && Math.abs(a.castT - c.t) <= SAME_CAST_MS))
+  /**
+   * A cast whose skill struck their players other than this engage's (a freeze on the pack of our drop, a slam): spent on
+   * them, not on a defense. On this engage's own divers it was this defense, early or not.
+   */
+  const divers = new Set(burst.actions.map((a) => a.player.name))
+  const struckTheirs = (name: string, c: Cast) => {
+    const spell = c.spellInfo?.name
+    if (!spell) return false
+    const theirs = (e: Cast['targetEntity']) => e?.kind === 'player' && !e.player.friendly && !divers.has(e.player.name)
+    const own = (e: Cast['casterEntity']) => e?.kind === 'player' && e.player.name === name
+    return (
+      between(world.casts, c.t, c.t + EFFECT_MS).some(
+        (h) =>
+          h.kind === 'hit' && h.spellInfo != null && own(h.casterEntity) && theirs(h.targetEntity) && inFamily(h.spellInfo.name, spell),
+      ) ||
+      between(world.hits, c.t, c.t + EFFECT_MS).some(
+        (h) => h.spellInfo != null && own(h.causerEntity) && theirs(h.targetEntity) && inFamily(h.spellInfo.name, spell),
+      )
+    )
+  }
+  // where their CC held our allies (a cleanse is asked near them, not near the engage's other skills)
+  const ccPoints: Vec2[] =
+    ccAt == null
+      ? []
+      : between(world.casts, ccAt, until).flatMap((c) => {
+          if (c.kind !== 'hit' || c.spellInfo == null || !enemyOn(c) || !gd.spellEffects(c.spellInfo.name).cc.length) return []
+          const at = posOf((c.targetEntity as { player: Player }).player.name, c.t)
+          return at ? [at] : []
+        })
   /** One of ours went down (died or knocked down) in [from, to) within `reach` of `me`. */
   const fellNear = (from: number, to: number, me: Vec2 | null, reach: number, anywhere = false) =>
     world.marks.some((m) => {
@@ -153,12 +237,30 @@ export function evaluateDefense(
       const v = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
       return v?.friendly === true && (anywhere || inReach(v.name, m.t, me, reach))
     })
-  /** They themselves went down (died or knocked down) in [from, to). */
+  /** They themselves went down (died or knocked down) in [from, to): when. */
   const ownFell = (name: string, from: number, to: number) =>
-    world.marks.some((m) => {
+    world.marks.find((m) => {
       if (m.t < from || m.t >= to || (m.type !== 'death' && m.type !== 'knockdown')) return false
       const v = m.victim?.kind === 'player' ? m.victim.player : m.victimName ? world.players.get(m.victimName) : undefined
       return v?.name === name
+    })?.t ?? null
+  /** How much of [from, to] they spent in a shapeshifter's form (presence.ts formSpans: transform until back or its end). */
+  const formCover = (name: string, from: number, to: number): number =>
+    formSpans(usesOf(name), gd, []).reduce((n, [a, b]) => n + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0)
+  /**
+   * Busy with our own drop (ruling 2026-12-22): from their first action of one of our drops to 1,5 s after their last;
+   * for Purity also while any pull of our drop held its pack (popping it there knocks our enemies out of the hole).
+   */
+  const OWN_DROP_AFTER_MS = 1500
+  const busy = (who: string, t: number, skill: string): boolean =>
+    ourDrops.some((d) => {
+      const mine = (d.actions ?? []).filter((a) => a.player.name === who)
+      if (mine.length && t >= minOf(mine.map((a) => a.castT)) && t <= maxOf(mine.map((a) => a.castT)) + OWN_DROP_AFTER_MS) return true
+      if (!inFamily(skill, 'CASTBUBBLE')) return false
+      return (d.actions ?? []).some((a) => {
+        const pull = a.spell ? gd.spellEffects(a.spell).cc.find(([k]) => k === 'pull' || k === 'forcedmovement') : undefined
+        return pull != null && t >= a.castT && t <= a.castT + Math.max(1000, pull[1] * 1000 + 1000)
+      })
     })
   /**
    * Why a personal defensive was due in [from, to] (null: it was not), per what it does (albion-expert, 2026-12-21): a
@@ -167,8 +269,9 @@ export function evaluateDefense(
    * ending under half. Cleric (a 1.5 s armed save): 50% within 2 s, ending under 40%. Health alone never makes Purity due;
    * health unseen proves nothing.
    */
-  const personalDue = (who: string, skill: string, from: number, to: number): string | null => {
-    if (ownFell(who, from, to)) return 'caiu no engage'
+  const personalDue = (who: string, skill: string, from: number, to: number): PersonalDue | null => {
+    const fell = ownFell(who, from, to)
+    if (fell != null) return { why: 'caiu no engage', t: fell, fell: true }
     const p = world.players.get(who)
     if (inFamily(skill, 'CASTBUBBLE')) {
       if (!p) return null
@@ -180,24 +283,40 @@ export function evaluateDefense(
           enemyOn(c) &&
           (c.targetEntity as { player: Player }).player.name === who &&
           gd.spellEffects(c.spellInfo.name).cc.some(([k]) => PURITY_ANSWERS.has(k)) &&
-          !silenced.some((x) => x.t <= c.t && x.end > c.t),
+          !silenced.some((x) => x.t <= c.t && x.end > c.t) &&
+          !busy(who, c.t, skill),
       )
       return hit
-        ? `levou o CC de ${(hit.casterEntity as { player: Player }).player.name} (${gd.spellLabel((hit.spellInfo as { name: string }).name)})`
+        ? {
+            why: `levou o CC de ${(hit.casterEntity as { player: Player }).player.name} (${gd.spellLabel((hit.spellInfo as { name: string }).name)})`,
+            t: hit.t,
+            fell: false,
+          }
         : null
     }
     const [share, withinMs, under] = inFamily(skill, 'LIFESAVIOR') ? CLERIC_BURST : DRAGON_BURST
-    const own = between(world.hits, from - withinMs, to).filter(
-      (h) => h.targetEntity?.kind === 'player' && h.targetEntity.player.name === who && h.newHealth != null && !!h.max,
+    // the damage their skills did to them inside [from, to] only (2026-12-22 audit A-22-5: "perdeu 116% em 3 s" counted the
+    // previous engage's burst before the window and a max-health potion wearing off as lost health)
+    const own = between(world.hits, from, to).filter(
+      (h) =>
+        h.change < 0 &&
+        enemyOn(h) &&
+        h.targetEntity?.kind === 'player' &&
+        h.targetEntity.player.name === who &&
+        h.newHealth != null &&
+        !!h.max &&
+        !busy(who, h.t, skill),
     )
+    // the largest max health of the window: a lower one later is a potion wearing off, never lost health
+    const topMax = maxOf(own.map((h) => h.max as number))
     for (const h of own) {
-      if (h.t < from || h.change >= 0 || !h.max || (h.newHealth as number) / h.max >= under) continue
-      // the health before the hits of the last `withinMs`: each hit's health after, plus what it took
-      const before = Math.max(
-        ...own.filter((x) => x.t >= h.t - withinMs && x.t <= h.t).map((x) => (x.newHealth as number) - Math.min(0, x.change)),
-      )
-      const lost = (before - (h.newHealth as number)) / h.max
-      if (lost >= share) return `perdeu ${Math.round(lost * 100)}% da vida em ${fmtMs(withinMs)}`
+      if ((h.newHealth as number) / (h.max as number) >= under) continue
+      // the health before the hits of the last `withinMs` (in the window): each hit's health after, plus what it took
+      const burst = own.filter((x) => x.t >= h.t - withinMs && x.t <= h.t)
+      const before = maxOf(burst.map((x) => (x.newHealth as number) - x.change))
+      const lost = Math.min(1, (before - (h.newHealth as number)) / topMax)
+      if (lost >= share)
+        return { why: `perdeu ${Math.round(lost * 100)}% da vida em ${fmtMs(withinMs)}`, t: burst[0]?.t ?? h.t, fell: false }
     }
     return null
   }
@@ -260,6 +379,7 @@ export function evaluateDefense(
       for (const r of qa.defenseRoles) {
         const d = dropSpells(qa, r, gd)
         if (!d.prefixes[0] || !protectsTeam(d.prefixes[0])) continue
+        // any sign of their press, its seq-0 effect too (the effect is the press, a beat later)
         const cast = (world.spellsByPlayer.get(q.name) ?? []).find(
           (c) => c.spellInfo != null && isDropSpell(c.spellInfo, d) && Math.abs((pressedAt(world, c) ?? c.t) - t) <= role.togetherMs,
         )
@@ -276,21 +396,68 @@ export function evaluateDefense(
       // a cleanse is expected only when the engage held allies, and from when it did: with nobody under
       // CC there was nothing to clean
       if (role.answersCc && ccAt == null) continue
-      const anchor = role.answersCc ? (ccAt as number) : landedAt
+      const drop = dropSpells(p, role, gd)
+      // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
+      // from those the engage struck, never as help for the others
+      const skill = drop.prefixes[0]
+      const personal = skill != null && !protectsTeam(skill) ? skill : null
+      const [from, roleTo] = role.windowMs
+      // a personal one timed from when its wearer could act (below): pressed within PERSONAL_LIMIT_MS of it is on time
+      let to = roleTo
+      // a personal defensive answers what the engage did to its wearer: timed from its first reason (the CC, the burst on
+      // them), never from the landing seconds before it (2026-12-22 audit A-22-14: a Purity "atrasado 8,83 s" from the
+      // landing, the stun it answered 3,8 s later); going down is no moment to time from (the landing stays)
+      const dueFirst = personal ? personalDue(p.name, personal, landedAt + from, landedAt + to + PERSONAL_AFTER_MS) : null
+      // when the wearer could act on it (ruling 2026-12-22): a CC chain on them (stun, silence…) ends it, a burst starts
+      // it; down before ever free, they could not
+      let free: number | null = null
+      let neverFree = false
+      if (dueFirst && !dueFirst.fell) {
+        let end = dueFirst.t
+        for (const c of controlOn(world, p, dueFirst.t - 50, dueFirst.t + 15_000, gd).sort((x, y) => x.t - y.t))
+          if (c.t <= end + CHAIN_SLACK_MS && c.end > end) end = c.end
+        free = end
+        neverFree = end > dueFirst.t && ownFell(p.name, dueFirst.t, end + 1) != null
+      }
+      const anchor = role.answersCc ? (ccAt as number) : free != null ? Math.max(landedAt, free) : landedAt
+      if (free != null) to = Math.max(roleTo, PERSONAL_LIMIT_MS)
+      const timing: [number, number] = [from, to]
       // dead at the engage: dead in every job they hold (a cleanse cast before dying is no reaction to it)
       const dead = deadIssue(world, p, anchor)
       if (dead) {
         results.push({ player: fighter, role, status: 'dead', castT: null, offsetMs: null, spell: null, issues: [dead], cooldown: null })
         continue
       }
-      const drop = dropSpells(p, role, gd)
-      // a personal defense (Purity, Dragonslayer, Cleric…) protects only who uses it: it is expected
-      // from those the engage struck, never as help for the others
-      const skill = drop.prefixes[0]
-      const personal = skill != null && !protectsTeam(skill) ? skill : null
       if (personal && !struck.has(p.name)) continue
-      const [from, to] = role.windowMs
-      const candidates = (world.spellsByPlayer.get(p.name) ?? []).filter(
+      if (neverFree) {
+        results.push({
+          player: fighter,
+          role,
+          status: 'controlled',
+          castT: null,
+          offsetMs: null,
+          spell: null,
+          issues: ['caiu preso no CC deles, sem ficar livre: não teve como usar'],
+          cooldown: null,
+        })
+        continue
+      }
+      // in a shapeshifter's form the bar is the form's (no armor, head, shoes nor potion): only their human time is asked
+      // (albion-expert, 2026-12-22: a Golem read "não usou" the armor through its form)
+      if (formCover(p.name, anchor + from, anchor + to) >= (to - from) / 2) {
+        results.push({
+          player: fighter,
+          role,
+          status: 'form',
+          castT: null,
+          offsetMs: null,
+          spell: null,
+          issues: ['em forma de metamorfo: a forma troca a barra toda, a armadura não sai nela'],
+          cooldown: null,
+        })
+        continue
+      }
+      const candidates = usesOf(p.name).filter(
         (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t >= anchor + from - 5000 && c.t <= anchor + to + 5000,
       )
       // a defensive on time for the burst's first skill, before their dive landed (one up on their opening poke): its
@@ -298,21 +465,27 @@ export function evaluateDefense(
       const onTimeAtStart = (c: Cast) =>
         !role.answersCc &&
         anchor > start &&
-        [c.t, pressedAt(world, c), effectOf(world, p.name, c)].some((x) => x != null && inTiming(x, start, role.windowMs))
-      const atStart = (world.spellsByPlayer.get(p.name) ?? []).find(
+        [c.t, pressedAt(world, c), effectOf(world, p.name, c)].some((x) => x != null && inTiming(x, start, timing))
+      const atStart = usesOf(p.name).find(
         (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t < anchor + from - 5000 && onTimeAtStart(c),
       )
       // used later in the same engage (before the next one's): late, never "não usou", when they were in reach
       // (2026-12-13/14 audits: ~95 verdicts with the skill cast 6-16 s into the engage); a far one came later (far)
-      const lateUse = (world.spellsByPlayer.get(p.name) ?? []).find(
+      const lateUse = usesOf(p.name).find(
         (c) => c.spellInfo != null && isDropSpell(c.spellInfo, drop) && c.t > anchor + to + 5000 && c.t <= until,
       )
       // on time when its cast or its effect fell in the window: a skill cast just before it whose effect landed in it
       // (a freeze's ground lands half a second after the cast) reacted on time (2026-12-10: a Time Freeze cast 2,66 s
       // before the engage, its effect 2,14 s before, read "reagiu 2,66 s antes", early)
-      const within = (t: number | null) => inTiming(t, anchor, role.windowMs)
+      // a personal one timed from its reason was on time too when it answered the landing (pressed as the dive came in)
+      const within = (t: number | null) =>
+        inTiming(t, anchor, timing) ||
+        // pressed between their dive landing and the moment it was due for them (ahead of the CC or burst): on time
+        (personal != null && anchor !== landedAt && t != null && t >= landedAt + from && t <= anchor + to)
       // where they were when it landed, else when it opened (a sample at the landing missed: the same seconds)
-      const me = posOf(p.name, anchor) ?? (anchor > start ? posOf(p.name, start) : null)
+      // (a personal one timed from when its wearer could act: else where they were as it landed)
+      const me =
+        posOf(p.name, anchor) ?? (anchor > landedAt ? posOf(p.name, landedAt) : null) ?? (anchor > start ? posOf(p.name, start) : null)
       const blameReach = defenseReach(role, drop.prefixes, gd).meters
       /** Struck by one of their skills inside the window: they were in the engage (placed, in reach). */
       const struckInWindow = between(world.hits, anchor + from, anchor + to + EDGE_SLACK_MS).some(
@@ -326,8 +499,8 @@ export function evaluateDefense(
       const judgeLate = (t: number, c: Cast | null, spell: string | null, cut: string | null): DefenseResult => {
         const offsetMs = t - anchor
         const onTime = (at: number) =>
-          inTiming(t, at, role.windowMs) ||
-          (c != null && (inTiming(pressedAt(world, c), at, role.windowMs) || inTiming(effectOf(world, p.name, c), at, role.windowMs)))
+          inTiming(t, at, timing) ||
+          (c != null && (inTiming(pressedAt(world, c), at, timing) || inTiming(effectOf(world, p.name, c), at, timing)))
         // the CC it cleansed: the last one on an ally near them when it landed (they move: 2026-12-21, ~40 m)
         const newer = role.answersCc
           ? between(world.casts, anchor + 1, t)
@@ -372,7 +545,7 @@ export function evaluateDefense(
         const verdict = judgeLateUse(
           {
             offsetMs,
-            windowMs: role.windowMs,
+            windowMs: timing,
             cleansedNewerMs: newer && onTime(newer.t) ? newer.t - anchor : null,
             push:
               pushAt != null
@@ -391,7 +564,9 @@ export function evaluateDefense(
             free: freeMs(unableOn(world, p, anchor + from, anchor + to, gd), anchor + from, anchor + to) >= (to - from) / 2,
             inOurDrop: ourDrops.some((d) => d.start > start && t >= d.start - 1000 && t <= d.end),
             answeredHarmMs: answered ? answered.t - anchor : null,
-            harmNear: harmNearAt(t),
+            // a personal one past its limit is late only with their enemy still on them (ruling 2026-12-22): hit or held
+            // between the limit and the press; else the pressure was over, no fault
+            harmNear: personal && free != null ? enemyStillOn(p.name, anchor + PERSONAL_LIMIT_MS, t) : harmNearAt(t),
             fellNear: nearMe != null && fellNear(start, t, nearMe, blameReach),
             synced: !role.answersCc && callAt(p.name, role, t, nearMe, blameReach),
             cleanse: !!role.answersCc,
@@ -442,8 +617,29 @@ export function evaluateDefense(
           })
           continue
         }
-        // too far from where the engage landed: no one could ask them to react
-        const away = distanceTo(where, me)
+        // cancelled with no CC seen (cutKind): the skill was ready and they were there, it is not used, said so
+        const cancelled = kind === 'cancelled' ? broken : null
+        const absent = cancelled
+          ? { status: 'notUsed' as const, cooldown: null, issue: cutIssue(cancelled, gd) }
+          : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to }, anchor + Math.min(0, from))
+        // down, mounted or out of every recorder's view: said first, never a distance nobody measured (2026-12-22 audit
+        // A-22-10: riders the whole window read "posição não vista" and "a 21 m")
+        if (DATA_EXCUSES.has(absent.status)) {
+          results.push({
+            player: fighter,
+            role,
+            status: absent.status,
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [absent.issue],
+            cooldown: absent.cooldown,
+          })
+          continue
+        }
+        // too far from where the engage landed (a cleanse: from the allies their CC held, where they were held), no one
+        // could ask them to react (2026-12-22 audit A-22-4: a cleanse asked of a defender 18-32 m from the held allies)
+        const away = role.answersCc && ccPoints.length ? distanceTo(ccPoints, me) : distanceTo(where, me)
         const { meters: reach, known: reachKnown } = defenseReach(role, drop.prefixes, gd)
         if (away != null && away > reach) {
           results.push({
@@ -460,8 +656,11 @@ export function evaluateDefense(
           })
           continue
         }
-        // seen acting, but no event placed them (the game hides others' positions): the attack's "unplaced"
-        if (away == null && !struck.has(p.name) && !struckInWindow) {
+        // seen acting, but no event placed them (the game hides others' positions): the attack's "unplaced". Struck only
+        // later in the engage (their next push) places them then, never in this window; a cleanse is asked near the held
+        // allies, which a hit on them never tells (2026-12-22 audit A-22-4: a Prism hit only on the 2nd push, silenced and
+        // dead 1,2 s later, read "não reagiu")
+        if (!personal && away == null && (role.answersCc || !struckInWindow)) {
           results.push({
             player: fighter,
             role,
@@ -469,16 +668,15 @@ export function evaluateDefense(
             castT: null,
             offsetMs: null,
             spell: null,
-            issues: ['posição não vista e nenhum acerto deles nele: não dá para saber se estava perto'],
+            issues: [
+              role.answersCc
+                ? 'posição não vista: não dá para saber se estava perto dos aliados presos'
+                : 'posição não vista e nenhum acerto deles nele: não dá para saber se estava perto',
+            ],
             cooldown: null,
           })
           continue
         }
-        // cancelled with no CC seen (cutKind): the skill was ready and they were there, it is not used, said so
-        const cancelled = kind === 'cancelled' ? broken : null
-        const absent = cancelled
-          ? { status: 'notUsed' as const, cooldown: null, issue: cutIssue(cancelled, gd) }
-          : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to }, anchor + Math.min(0, from))
         // the enemy's CC on them in the window (heldBy, as the drop): a press the game refused, they reacted; held
         // through it, they could not; held for part of it, said with the verdict. A weak engage stays calm
         // (a death or knockdown: the time they had counts from the engage's landing, never from the early credit before it)
@@ -513,7 +711,8 @@ export function evaluateDefense(
         }
         const { cooldown, issue } = absent
         // the same evidence as a late use: no harm near them (placed) in the engage, holding it was right
-        const due = personal ? personalDue(p.name, personal, anchor + from, anchor + to + PERSONAL_AFTER_MS) : null
+        // the same reason that timed it (dueFirst): one reading of what made it due
+        const due = dueFirst
         // a group defensive (Marcos, 2026-12-21): due only with real harm near them, one of ours down or 3+ under DANGER_HP
         // in reach; an ally low alone is that ally's position. Their position: seen, else where the skill of theirs that
         // struck them was aimed; neither, the harm near them cannot be told (no data is never a fault)
@@ -567,7 +766,7 @@ export function evaluateDefense(
           issues: [
             status === 'notUsed'
               ? personal
-                ? `${due} e não se protegeu · ${issue}${held ? ` · ${held.issue}` : ''}`
+                ? `${due?.why} e não se protegeu · ${issue}${held ? ` · ${held.issue}` : ''}`
                 : `${NO_REACTION}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
@@ -575,9 +774,7 @@ export function evaluateDefense(
         }
         // its use after this engage (evaluate.ts heldForBigger) is judged by the same late gate as any other
         if (status === 'notUsed')
-          setLateGate(notUsedRow, (t, spell) =>
-            judgeLate(t, (world.spellsByPlayer.get(p.name) ?? []).find((c) => c.t === t) ?? null, spell, null),
-          )
+          setLateGate(notUsedRow, (t, spell) => judgeLate(t, usesOf(p.name).find((c) => c.t === t) ?? null, spell, null))
         results.push(notUsedRow)
         continue
       }
@@ -588,15 +785,58 @@ export function evaluateDefense(
       // Rune or a Demon Armor up on the way in): it held the engage, not early
       // on time for the burst's first skill, before their dive landed (a defensive up on their opening poke): never
       // early for it; the landing only ever spares (decision 18: a later anchor, never a new blame)
-      const early = offset < from - EDGE_SLACK_MS && !onTimeAtStart(cast)
+      const onTimeAny = within(cast.t) || within(pressed) || within(landed)
+      const early = !onTimeAny && offset < from - EDGE_SLACK_MS && !onTimeAtStart(cast)
       // still up when their dive landed (a landing after a poke): it held the engage (decision 18)
       const stillOn = early && offset + role.activeMs >= (anchor > start ? 0 : STILL_ON_MS)
-      const status: DefenseStatus = early && !stillOn ? 'early' : offset > to + EDGE_SLACK_MS ? 'late' : 'ok'
+      if (early && !stillOn) {
+        // used before the window: early only when it was this engage's to answer (2026-12-22 audit A-22-3: 9 "reagiu N s
+        // antes" for a freeze or a slam of our drop, and a Hallowfall on an engage that asked for nothing). An action of our
+        // drop, or one that struck their players, was spent there: on cooldown here, said where
+        const label = cast.spellInfo ? gd.spellLabel(cast.spellInfo.name) : 'a skill'
+        const ago = fmtMs(anchor - cast.t)
+        const near = me ?? attack.sequence.find((e) => e.aim != null && e.victims.includes(p.name))?.aim ?? null
+        const demanded = personal
+          ? dueFirst != null
+          : role.answersCc
+            ? true
+            : near != null && harmBefore(until, role, p.name, near, blameReach, null)
+        const before = judgedCasts.get(`${p.name}|${cast.t}`)
+        const inDrop = ourDropAction(p.name, cast)
+        const spent = before != null || inDrop || struckTheirs(p.name, cast)
+        if (spent || !demanded) {
+          results.push({
+            player: fighter,
+            role,
+            status: 'cooldown',
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [
+              before != null
+                ? `usou ${label} no engage anterior (${ago} antes): estava em recarga`
+                : inDrop
+                  ? `usou ${label} no nosso drop ${ago} antes do engage: estava em recarga`
+                  : `usou ${label} ${ago} antes do engage${spent ? '' : ', que não pedia a defensiva'}: estava em recarga`,
+            ],
+            cooldown: null,
+          })
+          continue
+        }
+      }
+      const status: DefenseStatus = early && !stillOn ? 'early' : !onTimeAny && offset > to + EDGE_SLACK_MS ? 'late' : 'ok'
       if (status === 'late') {
         results.push(judgeLate(cast.t, cast, cast.spellInfo?.name ?? null, null))
         continue
       }
-      const issues = status === 'ok' ? [] : [reactionIssue(offset, role)]
+      // a personal one pressed past the quick reaction after its wearer could act, still in time: said (no limit kept silent)
+      const okMs = free != null && dueFirst != null ? (free > dueFirst.t ? PERSONAL_CC_OK_MS : PERSONAL_BURST_OK_MS) : null
+      const issues =
+        status === 'ok'
+          ? okMs != null && offset > okMs
+            ? [`no limite: ${fmtMs(offset)} depois de poder agir`]
+            : []
+          : [reactionIssue(offset, role)]
       results.push({
         player: fighter,
         role,
@@ -616,6 +856,8 @@ export function evaluateDefense(
     if (r.status === 'notUsed' && results.some((x) => x !== r && x.player === r.player && x.castT != null))
       r.issues = r.issues.map((x) => (x.startsWith(NO_REACTION) ? x.slice(NO_REACTION.length) : x))
 
+  for (const r of results)
+    if (r.castT != null && !judgedCasts.has(`${r.player.name}|${r.castT}`)) judgedCasts.set(`${r.player.name}|${r.castT}`, landedAt)
   const groups = comp.defense.roles.map((role) => {
     const times = results
       .filter((r) => r.role.id === role.id && r.status === 'ok')
@@ -663,11 +905,16 @@ export function evaluateDefense(
   }
 }
 
+/** Absences the data tells (down, mounted, out of every recorder's view): said before any distance or position. */
+const DATA_EXCUSES: ReadonlySet<DefenseStatus> = new Set(['dead', 'down', 'mounted', 'battleMount', 'uncovered'])
+
 /** What a defensive job not used on an engage says first, when its player did not react with any other job either. */
 const NO_REACTION = 'não reagiu ao engage inimigo · '
 
 /** A skill's effect landing this long after its cast is that cast's (a freeze's ground, a thrown shield). */
 const EFFECT_MS = 1500
+/** A cast this close to a drop action's cast is that action (two recorders' clocks; as evaluate.ts). */
+const SAME_CAST_MS = 100
 
 /** When a defensive cast's effect first landed (a CastHit of its skill from its caster, on anyone); null when not seen. */
 function effectOf(world: World, name: string, c: Cast): number | null {
@@ -745,7 +992,7 @@ function arrivedLate(
   start: number,
 ): string {
   const later = (world.spellsByPlayer.get(p.name) ?? []).find(
-    (c) => c.t > after && c.t <= until && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
+    (c) => (c.seq == null || c.seq > 0) && c.t > after && c.t <= until && c.spellInfo != null && isDropSpell(c.spellInfo, drop),
   )
   return later
     ? ` · chegou e usou ${later.spellInfo ? gd.spellLabel(later.spellInfo.name) : 'a skill'} aos +${((later.t - start) / 1000).toFixed(1)}s`

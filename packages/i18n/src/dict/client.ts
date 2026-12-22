@@ -385,6 +385,7 @@ export const CLIENT: Record<string, string> = {
     "Damage taken from the other side per minute of actual fighting (mobs not counted; their armors' reflect counts).",
   'Poções bebidas na luta.': 'Potions drunk in the fight.',
   'Sob CC': 'Under CC',
+  'Em forma': 'In form',
   'sob CC': 'under CC',
   'Tempo em que o CC inimigo o impedia de usar skill (stun, silêncio ou transformação; root e lentidão não contam) durante a luta, até uma limpeza tirar ou ele usar uma skill dele (o CC já tinha acabado). Esse tempo não conta como skill parada.':
     "Time the enemy's CC kept them from using skills (stun, silence or polymorph; roots and slows don't count) during the fight, until a cleanse took it off or they used a skill of their own (the CC had already ended). That time doesn't count as an idle skill.",

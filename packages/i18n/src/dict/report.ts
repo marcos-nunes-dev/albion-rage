@@ -285,6 +285,7 @@ export const REPORT: Record<string, string> = {
   Congelou: 'Froze',
   'Cast cortado': 'Cast cut',
   'Sob CC': 'Under CC',
+  'Em forma': 'In form',
   'Drops por guilda': 'Drops by guild',
   '- Drop da guilda {g}': '- Drop of the guild {g}',
   'Drops de': 'Drops of',
