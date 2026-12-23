@@ -297,9 +297,17 @@ export const CLIENT: Record<string, string> = {
   // a player's fight (dialog)
   'A luta do jogador': 'The player’s fight',
   'média de {name} nesta batalha': '{name}’s average in this battle',
-  '= na média da ': '= at the average of the ',
-  '▲ acima da ': '▲ above the ',
-  '▼ abaixo da ': '▼ below the ',
+  'média da guild': 'guild average',
+  'média dos {g} da guild': 'guild {g} average',
+  'média dos {g} aliados': 'allied {g} average',
+  'mediana dos {g} aliados': 'allied {g} median',
+  curadores: 'healers',
+  tanques: 'tanks',
+  suportes: 'supports',
+  'média dos aliados': 'allies’ average',
+  'na {avg}': 'at the {avg}',
+  'acima da {avg}': 'above the {avg}',
+  'abaixo da {avg}': 'below the {avg}',
   'Drops certos': 'Good drops',
   'outros {n} não contam': '{n} others do not count',
   'mais 1 não conta': '1 more does not count',
@@ -479,8 +487,8 @@ export const CLIENT: Record<string, string> = {
   Visto: 'Seen',
   'Parte da luta (vivo) em que algum gravador via o jogador. O que ele fez fora dessa parte não aparece: dano, cura e acertos podem estar abaixo do real, e abaixo de {p} as comparações não são julgadas.':
     'Part of the fight (alive) in which a recorder saw the player. What they did outside it does not show: damage, healing and hits may be below the real ones, and under {p} the comparisons are not judged.',
-  'Usos por minuto de luta efetiva. Entre parênteses, a mediana de quem usou a mesma arma nesta luta.':
-    'Uses per minute of actual fighting. In brackets, the median of who used the same weapon in this fight.',
+  'Usos por minuto de luta efetiva. Ao lado, a mediana de quem usou a mesma arma nesta luta.':
+    'Uses per minute of actual fighting. Beside it, the median of those who used the same weapon in this fight.',
   'Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, montado ou na montaria de batalha, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.':
     'Time with the skill ready and unused, only during actual fighting and only when there was something to do with it: for a healer, allies taking heavy damage; for a damage dealer, in contact with the enemy (hit or was hit in the last 3 s). Only stretches of 8 s or more count. Not counted: under enemy CC, mounted or on a battle mount, out of the recorders’ view, dead, and the drop skill, which is held for the call. Tanks and supports are not judged here.',
   'Dano em jogadores inimigos e a parte do total dele. Passe o mouse para ver acertos, alvos e o maior acerto.':
@@ -759,7 +767,9 @@ export const CLIENT: Record<string, string> = {
   'arma não vista': 'weapon not seen',
   'lido pelo grupo {w}': 'read by the {w} group',
   'pelos próprios drops (o grupo {w} jogou diferente)': 'by their own drops (the {w} group played differently)',
-  'mediana do lado {p}': 'side median {p}',
+  'mediana dos aliados, sem cura e suporte: {p}': 'median of our side, without healers and supports: {p}',
+  'Verde ou amarelo (luta inteira): comparado com a mediana dos aliados, sem cura e suporte ({p}).':
+    'Green or yellow (whole fight): against the median of our side, without healers and supports ({p}).',
   '1 cura : {n}': '1 healer : {n}',
   'sem cura': 'no healer',
   '{n} curadores à vista · {d} morreram · {p} do dano do grupo foi neles':
@@ -929,7 +939,7 @@ export const CLIENT: Record<string, string> = {
   'sem rival do outro lado': 'none on the other side',
   'dano nosso fora da visão: sem vencedor': 'our damage out of view: no winner',
   parelho: 'even',
-  'vantagem: {side} (+{p}%)': 'edge: {side} (+{p}%)',
+  'vantagem: {side} ({p}% a mais)': 'edge: {side} ({p}% more)',
   'Cura devolvida': 'Healing returned',
   'Mão secundária': 'Off hand',
   Peitoral: 'Chest',
@@ -969,7 +979,7 @@ export const CLIENT: Record<string, string> = {
   'Participação nos abates': 'Share of the kills',
   'Abates dos DPS divididos pelas mortes do outro lado: quanto dos abates do lado foi deles. Por jogador, cairia quanto mais DPS o time tivesse.':
     "The DPS' kills divided by the other side's deaths: how much of the side's kills were theirs. Per player, it would fall the more DPS the team had.",
-  'vantagem: {side} (+{p} pts)': 'edge: {side} (+{p} pts)',
+  'vantagem: {side} ({p} pontos a mais)': 'edge: {side} ({p} points more)',
   'Dano nos curadores por min': 'Damage on the healers per min',
   'Dano que cada curador tomou do outro lado por minuto na luta. Alto: o inimigo mergulhou neles e a frente não protegeu.':
     'Damage each healer took from the other side per minute in the fight. High: the enemy dived them and the front did not protect them.',
@@ -989,7 +999,8 @@ export const CLIENT: Record<string, string> = {
   '{side} na frente em:': '{side} ahead in:',
   'Parelho:': 'Even:',
   'tempo na luta': 'time in the fight',
-  'média {v}': 'average {v}',
+  'média por jogador {v}': 'average per player {v}',
+  'mesma arma {v}': 'same weapon {v}',
   'Ver os jogadores nesta métrica': 'See the players on this line',
   'Todos da função, quem mais morreu primeiro.': 'Everyone in the role, who died the most first.',
   'O lado inteiro, quem mais apanhou primeiro: quem foi focado.': 'The whole side, who was hit the most first: who was focused.',

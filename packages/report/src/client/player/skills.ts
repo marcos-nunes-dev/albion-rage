@@ -31,11 +31,11 @@ export const PLAYER_SKILLS_JS = String.raw`
           + '<span class="pb-skill-name">' + h(x.extra ? x.name : x.spell ? spell(x.spell) : '—') + '</span></span></td>';
         const rate = x.extra ? (x.perMin ? x.perMin.toLocaleString(LOCALE) : dash)
           : x.key === 'C' || x.key === '2' ? dash
-            : x.perMin.toLocaleString(LOCALE) + (x.peers ? ' <span class="dim small" title="' + L('mediana de quem usou a mesma arma nesta luta') + '">(' + x.peers.median.toLocaleString(LOCALE) + ')</span>' : '');
+            : x.perMin.toLocaleString(LOCALE) + (x.peers ? ' <span class="dim small" title="' + L('mediana de quem usou a mesma arma nesta luta') + '">· ' + L('mesma arma {v}', { v: x.peers.median.toLocaleString(LOCALE) }) + '</span>' : '');
         const idle = x.extra ? dash
           : x.held && !brawl ? '<span class="pb-tag" title="' + L('skill de drop: guardar para o call é o certo; julgada pelos drops') + '">' + L('guardada p/ drop') + '</span>'
             : judged(x) ? (x.idleS ? '<b class="t-warn">' + secs(x.idleS) + '</b>' : '<span class="t-good">0 s</span>')
-              + (A && A.idleShare && A.idleShare[x.key] != null && !x.held ? ' ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true) : '')
+              + (A && A.idleShare && A.idleShare[x.key] != null && !x.held ? ' ' + cmp(x.idleS / Math.max(1, b.activeS), A.idleShare[x.key], fmtPct, -1, true, true, 'role') : '')
             : '<span class="dim" title="' + (x.situational ? L('situacional: usada quando a situação pede') : L('utilidade / engage: importa o momento, não o ritmo')) + '">—</span>';
         const how = landed(x, over);
         return '<tr>' + skill + '<td class="num">' + (x.extra ? (x.hits || 0).toLocaleString(LOCALE) : x.uses.length) + '</td><td class="num">' + rate + '</td><td class="num">' + idle + '</td>'
@@ -47,7 +47,7 @@ export const PLAYER_SKILLS_JS = String.raw`
       const th = (label, tipText, cls) => '<th class="' + (cls || 'num') + (tipText ? ' has-tip" data-tip="' + h(tipText) : '') + '">' + label + '</th>';
       return pbSection('skills', 'Skills', L('Cada skill que ele usou na luta. Arma: as do Q, W, E e passiva. Situacionais: armadura, capacete, bota, poção e comida, que se usam quando a situação pede e por isso não contam como paradas. Sem skill: o ataque básico e o que não veio das skills de agora (passivas, procs de itens, skills de um loadout trocado antes).'),
         '<div class="table-scroll"><table class="grid-table pb-table"><thead><tr>' + th(L('Skill'), '', 'pb-th-skill')
-        + th(L('Usos')) + th(L('Por min'), L('Usos por minuto de luta efetiva. Entre parênteses, a mediana de quem usou a mesma arma nesta luta.'))
+        + th(L('Usos')) + th(L('Por min'), L('Usos por minuto de luta efetiva. Ao lado, a mediana de quem usou a mesma arma nesta luta.'))
         + th(L('Pronta e parada'), L('Tempo com a skill pronta e sem uso, só durante a luta efetiva e só quando havia o que fazer com ela: para quem cura, aliados apanhando forte; para quem dá dano, em contato com o inimigo (bateu ou apanhou nos últimos 3 s). Só contam trechos de 8 s ou mais. Não contam: sob CC inimigo, montado ou na montaria de batalha, fora da visão dos gravadores, morto, e a skill de drop, que é para guardar para o call. Tanques e suportes não são julgados aqui.'))
         + th(L('Dano'), L('Dano em jogadores inimigos e a parte do total dele. Passe o mouse para ver acertos, alvos e o maior acerto.'))
         + (cols.heal ? th(L('Cura'), L('Cura efetiva e a parte do total dele. Passe o mouse para ver acertos, alvos e o overheal.')) : '')

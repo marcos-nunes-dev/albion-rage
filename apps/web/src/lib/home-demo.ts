@@ -545,7 +545,7 @@ export const PLAYER: {
   guildPerMin: number
   perDrop: number
   targets: number
-  guildPerDrop: number
+  peerPerDrop: number
   /** The notes the analysis wrote for them (good: strengths; warn and bad: to watch; info: context). */
   notes: { tone: string; text: string }[]
 } = {
@@ -559,7 +559,7 @@ export const PLAYER: {
   guildPerMin: 3954,
   perDrop: 1360,
   targets: 1.6,
-  guildPerDrop: 1093,
+  peerPerDrop: 1068,
   notes: [
     {
       tone: 'warn',
@@ -567,7 +567,7 @@ export const PLAYER: {
     },
     {
       tone: 'good',
-      text: 'Nos 14 drops em que soltou a skill: média de 1.360 de dano e 1,6 inimigos acertados por drop; mediana dos DPS: 1.068.',
+      text: 'Nos 14 drops em que soltou a skill: média de 1.360 de dano e 1,6 inimigos acertados por drop; mediana dos DPS aliados: 1.068.',
     },
     {
       tone: 'good',
@@ -575,7 +575,7 @@ export const PLAYER: {
     },
     {
       tone: 'info',
-      text: 'Acertou a vítima nos 10 s antes de 3 dos 9 abates inimigos enquanto lutava.',
+      text: 'Participou de 3 dos 9 abates nossos (33%) enquanto lutava (acertou a vítima nos 10 s antes ou deu o golpe final); mediana dos DPS aliados: 22%.',
     },
     {
       tone: 'bad',

@@ -710,7 +710,7 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-stat dd{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}.pb-stat dd b{font-size:17px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .pb-stat.t-bad dd b{color:var(--bad)}.pb-stat.t-warn dd b{color:var(--warn)}
 .pb-stat .pb-cmp{display:inline;margin:0;font-size:11.5px}
-.pb-cmp{display:block;margin-top:3px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.pb-cmp{display:block;margin-top:3px;font-size:11.5px;font-weight:500}
 .pb-cmp.t-good{color:var(--good)}.pb-cmp.t-warn{color:var(--warn)}
 .avg-row td{position:sticky;bottom:0;background:var(--surface-2);color:var(--text-2);font-weight:500;border-top:1px solid var(--line)}
 .pb-versus{margin:2px 2px 0}.pb-versus b{color:var(--text-2);font-weight:500}
@@ -755,7 +755,7 @@ body.pb-on main>:not(.pb-page){display:none!important}
 .pb-skill{display:inline-flex;align-items:center;gap:8px;cursor:help}
 .pb-skill .pb-key{min-width:22px;height:22px;font-size:11.5px}
 .pb-skill-name{font-weight:600;color:var(--text)}
-.pb-table .pb-cmp{display:inline;margin:0;font-size:11px}
+.pb-table .pb-cmp{display:inline;margin:0;font-size:11px;white-space:nowrap}
 /* loot: one row per body, the items it gave */
 .pb-loot{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
 .pb-loot-row{display:grid;grid-template-columns:auto minmax(140px,220px) 1fr;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--grid)}

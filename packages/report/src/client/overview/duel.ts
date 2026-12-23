@@ -183,7 +183,7 @@ export const OVERVIEW_DUEL_JS = String.raw`
       + '<span class="tc-val">' + duelFmt(metric, r.v) + unit + '</span><span class="tc-time">' + deathMark(r.x.m.deaths || 0) + '<small title="' + L('tempo na luta') + '">' + Math.floor(r.x.secs / 60) + ':' + String(Math.round(r.x.secs % 60)).padStart(2, '0') + '</small></span></div>';
     // the side's head and what each column is, kept on top while the list goes by
     return '<div class="tc-sec"><div class="tc-stick"><div class="tc-sec-head"><span class="tc-dot tc-' + cls + '"></span>' + h(label) + ' <span class="dim">' + all.length + '</span>'
-      + (avg != null ? '<span class="tc-total">' + L('média {v}', { v: duelFmt(metric, avg) + (unit ? '/min' : '') }) + '</span>' : '') + '</div>'
+      + (avg != null ? '<span class="tc-total">' + L('média por jogador {v}', { v: duelFmt(metric, avg) + (unit ? '/min' : '') }) + '</span>' : '') + '</div>'
       + (all.length ? '<div class="tc-row tc-cols"><span></span><span>' + h(metric.label) + '</span><span>' + L('na luta') + '</span></div>' : '') + '</div>'
       + (all.length ? '<div class="tc-list">' + all.map(row).join('') + '</div>' : '<p class="tc-empty">' + L('ninguém') + '</p>') + '</div>';
   }
@@ -254,11 +254,11 @@ export const OVERVIEW_DUEL_JS = String.raw`
         : blindDamage(main) ? L('dano nosso fora da visão: sem vencedor')
         : isEven(main, va, vb) ? L('parelho')
         // a share is compared in points ("+20 pts"), a rate in percent of the other's
-        : main.fmt === pctOf ? L('vantagem: {side} (+{p} pts)', { side: va > vb ? US : THEM, p: Math.abs(Math.round(va * 100) - Math.round(vb * 100)) })
+        : main.fmt === pctOf ? L('vantagem: {side} ({p} pontos a mais)', { side: va > vb ? US : THEM, p: Math.abs(Math.round(va * 100) - Math.round(vb * 100)) })
         // the other near zero: "10× ou mais" (one tank of ours against 27 read 2000970774%)
         : (va > vb ? va / Math.max(1e-9, vb) : vb / Math.max(1e-9, va)) >= 10 ? L('vantagem: {side} (10× ou mais)', { side: va > vb ? US : THEM })
-        : va > vb ? L('vantagem: {side} (+{p}%)', { side: US, p: Math.round((va / Math.max(1e-9, vb) - 1) * 100) })
-        : L('vantagem: {side} (+{p}%)', { side: THEM, p: Math.round((vb / Math.max(1e-9, va) - 1) * 100) });
+        : va > vb ? L('vantagem: {side} ({p}% a mais)', { side: US, p: Math.round((va / Math.max(1e-9, vb) - 1) * 100) })
+        : L('vantagem: {side} ({p}% a mais)', { side: THEM, p: Math.round((vb / Math.max(1e-9, va) - 1) * 100) });
       const tone = va == null || vb == null || blindDamage(main) || isEven(main, va, vb) ? 'neutral' : va > vb ? 'ours' : 'theirs';
       if (va != null && vb != null && !blindDamage(main)) read[tone === 'neutral' ? 'even' : tone].push(DUEL_ROLE_NAME[role]);
       blocks.push('<tbody class="duel-role"><tr class="duel-head"><th scope="rowgroup" colspan="4"><span class="duel-name">' + h(DUEL_ROLE_NAME[role]) + '</span>'

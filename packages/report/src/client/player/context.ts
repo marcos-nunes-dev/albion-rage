@@ -44,22 +44,37 @@ export const PLAYER_CONTEXT_JS = String.raw`
     const lens = lensOf(battle, p.name), brawl = lens === 'brawl';
     // the guild's average in this battle (or the allies'), next to each number: ▲▼ and a tone only when the gap matters
     const A = b.average;
-    const scopeWord = A ? (A.scope === 'guild' ? 'guild' : L('aliados')) : '';
+    // who the number after the label is (never the player's): the whole guild (taken, potions, deaths, CC) or the
+    // player's role in it, as the analysis averaged them (breakdown/peers.ts averages: same)
+    const group = { Dano: 'DPS', Cura: L('curadores'), 'Tanque / engage': L('tanques'), Suporte: L('suportes') }[ptRole(b.role)];
+    const avgWord = A ? (A.scope === 'guild' ? L('média da guild') : L('média dos aliados')) : '';
+    const roleWord = !A || !group ? avgWord : A.scope === 'guild' ? L('média dos {g} da guild', { g: group }) : L('média dos {g} aliados', { g: group });
+    // the same role's median of ours, the reference the analysis tones a tile and writes its note by (peers.ts compare)
+    const peerWord = group ? L('mediana dos {g} aliados', { g: group }) : '';
     const fmtNum = (v) => (Math.abs(v) >= 1000 ? short(v) : v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }));
     const fmtPct = (v) => Math.round(v * 100) + '%';
     // better: 1 higher is better, -1 lower is better, 0 just context
     // seen in under this share of the fight: the numbers are partial (the page says so)
     const partial = b.seenShare != null && b.seenShare < PB_PARTIAL;
-    const cmp = (mine, avg, fmt, better, compact) => {
+    // showMine: the tile shows the player's number in another unit (33/46 against a %), so the line says it in the
+    // reference's unit first ("72% · média dos DPS da guild 65%"); otherwise the player's number is the one right above.
+    // ref: 'guild' the whole guild's average, 'role' the role's (tiles, by default), 'peer' the role's median (the
+    // tile's tone is then the analysis' own, by the same number: the line only states it)
+    const cmp = (mine, avg, fmt, better, compact, showMine, ref) => {
       if (!A || avg == null || mine == null || brief) return '';
+      const kind = ref || (compact ? 'guild' : 'role');
+      const word = kind === 'peer' ? peerWord : kind === 'role' ? roleWord : avgWord;
       const gap = avg ? (mine - avg) / Math.abs(avg) : 0;
       // a player seen in little of the fight has partial numbers: compared, never judged
-      const tone = !better || Math.abs(gap) < 0.15 || partial ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
-      const title = ' title="' + L('média de {name} nesta batalha', { name: h(A.name) }) + '"';
+      const tone = !better || kind === 'peer' || Math.abs(gap) < 0.15 || partial ? 'dim' : gap * better > 0 ? 't-good' : 't-warn';
+      const title = kind === 'peer' ? '' : ' title="' + L('média de {name} nesta batalha', { name: h(A.name) }) + '"';
+      const avgText = word + ' ' + fmt(avg);
       // chips and table cells: short; tiles: spelled out so the arrow cannot be read the other way
-      if (compact) return '<span class="pb-cmp ' + tone + '"' + title + '>' + scopeWord + ' ' + fmt(avg) + '</span>';
-      const where = Math.abs(gap) < 0.05 ? L('= na média da ') : gap > 0 ? L('▲ acima da ') : L('▼ abaixo da ');
-      return '<span class="pb-cmp ' + tone + '"' + title + '>' + where + scopeWord + ' (' + fmt(avg) + ')</span>';
+      if (compact) return '<span class="pb-cmp ' + tone + '"' + title + '>' + (showMine ? fmt(mine) + ' · ' : '') + avgText + '</span>';
+      const arrow = Math.abs(gap) < 0.05 ? '=' : gap > 0 ? '▲' : '▼';
+      const where = showMine ? fmt(mine) + ' · ' + avgText
+        : Math.abs(gap) < 0.05 ? L('na {avg}', { avg: avgText }) : gap > 0 ? L('acima da {avg}', { avg: avgText }) : L('abaixo da {avg}', { avg: avgText });
+      return '<span class="pb-cmp ' + tone + '"' + title + '>' + arrow + ' ' + where + '</span>';
     };
     // each tile's tone is the analysis' own (breakdown tones: a player seen in part of the fight has only what was
     // judged in sight toned); a report from before every tone was written (no tones.rank) tones nothing for them

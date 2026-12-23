@@ -14,7 +14,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       // each judged number's tone is the notes' own (analysis breakdown/notes.ts tones): the page has no cuts of its own
       const T = b.tones || {};
       const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', L('Drops certos'), d.excused ? (d.excused === 1 ? L('mais 1 não conta') : L('outros {n} não contam', { n: d.excused })) : L('só os avaliáveis'),
-        T.drops || null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1),
+        T.drops || null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1, false, true),
         L('Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).') + ' ' + L('Não entram na conta: {list}.', { list: excusedLabels() })) : null;
       const rankTile = r ? tile(pbPlace(r.place, r.of), (r.metric === 'healing' ? L('Cura') : r.metric === 'damage' ? L('Dano') : 'CC') + L(' por minuto'), (r.weapon ? L('com a mesma arma') : L('na mesma função')), T.rank || null, null,
         L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou {s} s ou mais, para comparar tempos parecidos.', { s: MIN_ACTIVE_S })) : null;
@@ -22,14 +22,14 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const R = PB_RULES;
       const outTile = out && out.drops >= R.dropOutputMin
         ? (ptRole(b.role) === 'Dano'
-          ? tile(short(out.damage), L('Dano por drop'), out.targets.toLocaleString(LOCALE) + L(' inimigos/drop'), T.output || null, cmp(out.damage, A && A.dropDamage, fmtNum, 1),
+          ? tile(short(out.damage), L('Dano por drop'), out.targets.toLocaleString(LOCALE) + L(' inimigos/drop'), T.output || null, (out.peer != null ? cmp(out.damage, out.peer, fmtNum, 1, false, false, 'peer') : cmp(out.damage, A && A.dropDamage, fmtNum, 1)),
             L('Média do dano da skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.', { n: R.dropOutputMin })
               + (out.debuffed ? ' ' + L('Fora da conta: {n} drop(s) em que estava sob redução de dano do inimigo.', { n: out.debuffed }) : ''))
-          : tile(out.targets.toLocaleString(LOCALE), L('Inimigos por drop'), L('pegos pela skill de drop'), T.output || null, cmp(out.targets, A && A.dropTargets, fmtNum, 1),
+          : tile(out.targets.toLocaleString(LOCALE), L('Inimigos por drop'), L('pegos pela skill de drop'), T.output || null, (out.peer != null ? cmp(out.targets, out.peer, fmtNum, 1, false, false, 'peer') : cmp(out.targets, A && A.dropTargets, fmtNum, 1)),
             L('Média de inimigos pegos pela skill de drop dele nos drops em que a usou. Mostrado a partir de {n} drops.', { n: R.dropOutputMin })))
         : null;
       const killTile = kl && kl.of >= R.killsMin ? tile(kl.took + '<span>/' + kl.of + '</span>', L('Abates com participação'), L('acertou a vítima nos {s} s antes ou deu o golpe final', { s: R.killAssistS }),
-        T.kills || null, cmp(kl.took / kl.of, A && A.killShare, fmtPct, ptRole(b.role) === 'Dano' ? 1 : 0),
+        T.kills || null, (kl.peer != null ? cmp(kl.took / kl.of, kl.peer, fmtPct, 1, false, true, 'peer') : cmp(kl.took / kl.of, A && A.killShare, fmtPct, ptRole(b.role) === 'Dano' ? 1 : 0, false, true)),
         L('Dos abates nossos enquanto ele estava na luta (vivo e à vista), em quantos ele participou: deu dano na vítima nos {s} s antes da morte, deu o golpe final ou matou. Mostrado a partir de {n} abates.', { s: R.killAssistS, n: R.killsMin })) : null;
       const stopTile = st && (st.did || st.could) ? tile(st.did + '', L('Engages parados'), st.could ? st.could + L(' com CC pronto sem usar') : L('com CC'), T.stops || null, null,
         L('Engages inimigos em que ele pôs CC (stun, silêncio, root) em quem estava entrando, a tempo de atrapalhar. "Com CC pronto sem usar": tinha a skill pronta, estava no alcance e não usou.')) : null;
@@ -38,7 +38,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const setupTile = su && su.drops >= R.setupMin ? tile(su.drops + '', L('Drops preparados'), [su.cc && su.cc + ' CC', su.purges && su.purges + ' purge'].filter(Boolean).join(' · '), 'good', null,
         L('Drops em que ele pôs CC ou tirou buffs dos inimigos em volta, logo antes ou logo depois do drop, com skills que não são a de drop. Mostrado a partir de {n}.', { n: R.setupMin })) : null;
       const supportTile = se && se.of ? tile(se.helped + '<span>/' + se.of + '</span>', L('Engages com suporte'), L('que pegaram {n}+ aliados', { n: ENGAGE_NEEDS }), T.supportedEngages || null,
-        cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1),
+        cmp(se.helped / se.of, A && A.supportedShare, fmtPct, 1, false, true),
         L('Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele ajudou (escudo, cleanse, cura, buff) algum aliado atingido.', { n: ENGAGE_NEEDS })) : null;
       const ccTile = tile(dec1(t.ccS) + '<span> s</span>', L('CC aplicado'), (ctx.brief ? L('nominal') : (t.ccS / minutes).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + L(' s/min · nominal')), null,
         cmp(t.ccS / minutes, A && A.ccPerMin, (v) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' s/min', 1),
@@ -52,7 +52,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const pres = brawl && battle.style ? b.presence || null : null;
       const mine = brawl && battle.style ? brawlOf(battle, null, new Set([p.name])).ally.get(p.name) : null;
       const presMed = pres ? pres.median : null;
-      const presenceTile = pres ? tile(Math.round(pres.share * 100) + '<span>%</span>', L('Presença'), L('dos trechos de luta batendo em alguém') + (presMed != null ? ' · ' + L('mediana do lado {p}', { p: Math.round(presMed * 100) + '%' }) : ''), T.presence || null, null,
+      const presenceTile = pres ? tile(Math.round(pres.share * 100) + '<span>%</span>', L('Presença'), L('dos trechos de luta batendo em alguém') + (presMed != null ? ' · ' + L('mediana dos aliados, sem cura e suporte: {p}', { p: Math.round(presMed * 100) + '%' }) : ''), T.presence || null, null,
         L('Dos trechos de {s} s de luta em que ele estava vivo e à vista, em quantos deu dano em algum inimigo. Num brawl, o DPS precisa estar batendo quase o tempo todo.', { s: battle.series.sliceSeconds })) : null;
       const clothTile = mine && mine.damage ? tile(Math.round(mine.cloth / mine.damage * 100) + '<span>%</span>', L('Dano em pano'), L('em ') + plural(mine.targets.size, L('alvo'), L('alvos')), null, null,
         L('Parte do dano dele que foi em inimigos de pano (curadores, magos), que caem mais rápido que os de couro e placa. E em quantos inimigos diferentes ele espalhou o dano.')) : null;
@@ -64,7 +64,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
             cmp(t.healing / minutes, A && A.healingPerMin, (v) => short(v) + '/min', 1),
             L('Só a vida que faltava, na batalha. Overheal: cura que caiu em quem já estava de vida cheia (amarelo quando passa de {p}, acima de quem usa a mesma arma, com aliados morrendo enquanto ela sobrava).', { p: Math.round(R.overhealHigh * 100) + '%' })),
           he && he.of ? tile(he.healed + '<span>/' + he.of + '</span>', L('Engages com cura'), L('que pegaram {n}+ aliados', { n: ENGAGE_NEEDS }), T.healedEngages || null,
-            cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1),
+            cmp(he.healed / he.of, A && A.healedShare, fmtPct, 1, false, true),
             L('Engages inimigos que acertaram {n} ou mais aliados enquanto ele estava na luta, e em quantos ele curou algum aliado atingido logo em seguida.', { n: ENGAGE_NEEDS })) : null, rankTile]
         : ptRole(b.role) === 'Dano'
           ? [tile(short(t.damage), L('Dano'), perMinDamage(t.damage), null, cmp(t.damage / damageMinutes, A && A.damagePerMin, (v) => short(v) + '/min', 1), damageTip), dropsTile, outTile, killTile]

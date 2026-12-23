@@ -430,15 +430,19 @@ export function PlayerDemo({ t, lang }: Ctx) {
             <b>{kNum(PLAYER.damage)}</b>
             <small>{`${kNum(PLAYER.perMin)}/min`}</small>
             <em className={PLAYER.perMin >= PLAYER.guildPerMin ? 't-good' : 't-bad'}>
-              {PLAYER.perMin >= PLAYER.guildPerMin ? '▲' : '▼'} {t('guilda: {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}
+              {PLAYER.perMin >= PLAYER.guildPerMin
+                ? `▲ ${t('acima da média dos DPS da guild {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}`
+                : `▼ ${t('abaixo da média dos DPS da guild {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}`}
             </em>
           </div>
           <div className="rx-tile hl">
             <span>{t('Dano por drop')}</span>
             <b className="t-good">{n(PLAYER.perDrop)}</b>
             <small>{t('{n} inimigos/drop', { n: PLAYER.targets.toLocaleString(LOCALE[lang]) })}</small>
-            <em className={PLAYER.perDrop >= PLAYER.guildPerDrop ? 't-good' : 't-bad'}>
-              {PLAYER.perDrop >= PLAYER.guildPerDrop ? '▲' : '▼'} {t('guilda: {x}', { x: n(PLAYER.guildPerDrop) })}
+            <em className={PLAYER.perDrop >= PLAYER.peerPerDrop ? 't-good' : 't-bad'}>
+              {PLAYER.perDrop >= PLAYER.peerPerDrop
+                ? `▲ ${t('acima da mediana dos DPS aliados {x}', { x: n(PLAYER.peerPerDrop) })}`
+                : `▼ ${t('abaixo da mediana dos DPS aliados {x}', { x: n(PLAYER.peerPerDrop) })}`}
             </em>
           </div>
         </div>
