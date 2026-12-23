@@ -991,7 +991,7 @@ export function evaluateDefense(
     }
   }
 
-  const lived = survival(burst, present, world, comp, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
+  const lived = survival(burst, present, world, gd, comp, (nextEnemyStart ?? Number.POSITIVE_INFINITY) - ENGAGE_BEFORE_MS)
   const deaths = new Map(lived.flatMap((s) => (s.died && s.fall ? [[s.player.name, s.fall.t] as const] : [])))
   const victims = new Set(lived.filter((s) => s.hit).map((s) => s.player.name))
   return {
@@ -1238,7 +1238,7 @@ function engageStoppers(
 
 const SURVIVAL_SLOTS: Record<number, SurvivalKind> = { 3: 'armor', 4: 'head', 5: 'shoes', 12: 'potion', 13: 'food' }
 
-function survival(burst: Burst, present: Player[], world: World, comp: Comp, next: number): SurvivalEntry[] {
+function survival(burst: Burst, present: Player[], world: World, gd: GameData, comp: Comp, next: number): SurvivalEntry[] {
   const from = burst.start - 2000
   const to = Math.min(burst.end + ENGAGE_AFTER_MS, next)
   // Potions are drunk when the health is already low, often well after the engage: their own window.
@@ -1271,7 +1271,10 @@ function survival(burst: Burst, present: Player[], world: World, comp: Comp, nex
     for (const c of world.spellsByPlayer.get(p.name) ?? []) {
       if (c.t < from || !c.spellInfo || c.spell == null) continue
       const name = c.spellInfo.name
-      const kind = SURVIVAL_SLOTS[p.loadout.indexOf(c.spell)] ?? consumableUse(name) ?? undefined
+      // the slot in the kit worn then (armedAt), never the last one seen: boots swapped mid-fight (2026-12-23 audit
+      // A-23-16: a CC_BLOCK cast with the old boots on read no reaction)
+      const kit = armedAt(p, c.t, comp, gd).loadout
+      const kind = SURVIVAL_SLOTS[(kit.length ? kit : p.loadout).indexOf(c.spell)] ?? consumableUse(name) ?? undefined
       if (!kind) continue
       const end = kind === 'potion' || kind === 'food' ? Math.min(potionTo, death?.t ?? potionTo) : to
       if (c.t > end) continue

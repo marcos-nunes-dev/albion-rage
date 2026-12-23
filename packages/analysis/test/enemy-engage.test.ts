@@ -172,6 +172,23 @@ describe('enemy engages', () => {
     expect(phases[0]?.end).toBeGreaterThan(14_000)
   })
 
+  it('a reaction is read by the kit worn then: boots swapped later, a cast of the old boots is "shoes" (A-23-16)', () => {
+    const slots = (boots: number) => [4, 4, 1, -1, -1, boots, -1, -1, -1, -1, -1, -1, 3, -1]
+    // boots 7 until 30 s, then 8 (the last kit seen); the old boots' skill pressed in the engage
+    const l = {
+      ...player('Player1', true, 1),
+      loadout: slots(8),
+      gearLog: [
+        { t: 0, equipment: [1], loadout: slots(7) },
+        { t: 30_000, equipment: [1], loadout: slots(8) },
+      ],
+    } as unknown as P
+    const w = world({ enemies, allies: [a1, l], casts: [...drop(10_000), [l, 10_800, 7]], hits: [[e1, l, 10_500, 1]] })
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const s = ev?.defense?.survival.find((x) => x.player.name === 'Player1')
+    expect(s?.actions.map((a) => [a.kind, a.spell])).toEqual([['shoes', 'IMMUNEAREA']])
+  })
+
   it('potions long after the engage still count, but not past the death', () => {
     const a3 = allies[2] as P
     const casts: [P, number, number][] = [...drop(10_000), [a1, 22_000, 3], [a3, 25_000, 3]]
