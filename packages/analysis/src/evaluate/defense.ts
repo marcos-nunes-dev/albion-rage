@@ -177,12 +177,17 @@ export function evaluateDefense(
    */
   const whereAt = (who: string, t: number, ref: Ref): Vec2 | null =>
     posOf(who, t) ?? (ref && Math.abs(t - ref.t) <= ENGAGE_POSITION_MS ? ref.at : null)
-  /** `name` within `reach` of the defender `who` at `t`, both where they were at that moment (themselves: always). */
+  /**
+   * `name` within `reach` of the defender `who` at `t`, both where they were at that moment (themselves: always). A
+   * reference known only to within `slack` m (inside a skill's area, nearRefOf) is near only that much closer: surely in
+   * reach, never maybe (uncertainty never blames).
+   */
   const nearAt = (who: string, name: string, t: number, reach: number, ref: Ref): boolean => {
     if (name === who) return true
-    const mine = whereAt(who, t, ref)
+    const own = posOf(who, t)
+    const mine = own ?? whereAt(who, t, ref)
     const at = posOf(name, t)
-    return mine != null && at != null && distance(at, mine) <= reach
+    return mine != null && at != null && distance(at, mine) <= reach - (own ? 0 : (ref?.slack ?? 0))
   }
   /** One of ours was already dead at `t` (presence.ts deadAt: a CC landing on a corpse asks no cleanse). */
   const deadThen = (target: Player, t: number) => deadAt(world, target, t) != null
@@ -422,7 +427,8 @@ export function evaluateDefense(
     for (const e of attack.sequence) {
       if (!e.victims.includes(who)) continue
       const at = struckAt(e, gd, reach)
-      if (at) return { at, t: e.t }
+      // anywhere in the area: up to its size off its middle (nearAt takes it off the reach)
+      if (at) return { at, t: e.t, slack: shapeExtent(gd.spellShape(e.spell)) }
     }
     return null
   }
@@ -1047,7 +1053,7 @@ export const reactionIssue = (offset: number, role: DefenseRole): string =>
 /** A defense cast before its window still holds the engage when it stays on this long into it. */
 const STILL_ON_MS = 1500
 /** Where the defender was seen near the window, and when: used for an event only that close in time (whereAt). */
-type Ref = { at: Vec2; t: number } | null
+type Ref = { at: Vec2; t: number; slack?: number } | null
 
 /** An engage's effects on us: from this long before it starts… */
 const ENGAGE_BEFORE_MS = 1000

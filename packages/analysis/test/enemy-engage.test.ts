@@ -1023,9 +1023,9 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
   })
 
   it('placed by a skill that struck them only inside an area that tells where: never the aim of a 26 m throw (A-23-3)', () => {
-    const run = (skill: number) => {
-      const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
-      // their only hit on the defender, aimed 3 m from where a1 dies; the defender's own position never seen
+    const run = (skill: number, deathAt: [number, number] = [0, 0]) => {
+      const d = { ...player('d', true, 6), defenseRoles: [{ ...hfRole, reachMeters: 16 }], seen } as P
+      // their only hit on the defender, aimed 3 m from where a1 dies (a Hallowfall reaching 16 m); the defender never seen
       const w = world({ enemies, allies: [a1, d], casts: drop(10_000), hits: [[e1, d, 10_800, skill]], deaths: [[a1, 11_000]] })
       ;(w as unknown as { casts: unknown[] }).casts = [
         {
@@ -1037,7 +1037,7 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
           targetEntity: null,
         },
       ]
-      ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 11_000, position: [0, 0] }])
+      ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 11_000, position: deathAt }])
       const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
       return ev?.defense?.results.find((r) => r.player.name === 'd')
     }
@@ -1049,6 +1049,8 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     ])
     // a 5 m circle on the ground: inside it, beside the ally who died
     expect(run(13)?.status).toBe('notUsed')
+    // the death 12 m off its aim: within the 16 m reach of its middle, not surely of them (anywhere in its 5 m): calm
+    expect(run(13, [15, 0])?.status).toBe('calm')
   })
 
   describe('a cleanse is owed only when their CC took the group (Marcos, 2026-12-23: A-23-7, A-23-8)', () => {
