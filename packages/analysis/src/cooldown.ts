@@ -119,6 +119,16 @@ export const BOOST_LABELS: Record<string, string> = {
   ROYAL_BANNER_EFFECT: 'Casaco Real de aliado',
 }
 
+/**
+ * A skill that only speeds up its user's (or allies') cooldowns (the Assassin Hood's Refresh, the Royal Jacket's
+ * banner): a cooldown boost, read from its game data (cooldown-rate haste, no CC). It protects nobody, so it is never
+ * a defensive left unused at a death (2026-12-23 audit: "morreu com cabeça disponível" for an Assassin Hood).
+ */
+export function onlyBoostsCooldowns(gd: Pick<GameData, 'spellEffects'>, spell: string): boolean {
+  const e = gd.spellEffects(spell)
+  return e.haste.some(([value]) => value > 0) && !e.cc.length && !e.pierce.length
+}
+
 /** The item behind a boost (Capuz de Assassino…), else the spell's display name, else its unique name. */
 export function boostLabel(spell: string, label: (name: string) => string = (n) => n): string {
   return BOOST_LABELS[spell] ?? label(spell)

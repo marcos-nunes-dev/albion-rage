@@ -30,6 +30,7 @@ import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { controlOf } from './control'
+import { onlyBoostsCooldowns } from './cooldown'
 import { damageCutTime, damageDownAt } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
@@ -420,8 +421,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   // (busy already covers the stretches out of sight, so "ready" means seen ready)
   // the gear's defensives, and any weapon skill that is one of their defense jobs (a Guard Rune, Fallen's E)
   const defenseRoles = p.defenseRoles.map((r) => dropSpells(p, r, gd))
+  // a gear skill that only boosts cooldowns (the Assassin Hood) protects nobody: never "disponível" at a death
   const defensiveKeys = [
-    ...DEFENSIVE_KEYS,
+    ...DEFENSIVE_KEYS.filter((k) => {
+      const index = loadout.find((s) => s.key === k)?.index
+      return index == null || !onlyBoostsCooldowns(gd, gd.spell(index).name)
+    }),
     ...loadout
       .filter(({ key, index }) => !DEFENSIVE_KEYS.includes(key) && defenseRoles.some((d) => isDropSpell(gd.spell(index), d)))
       .map(({ key }) => key),

@@ -1,7 +1,7 @@
 import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, mergeSegments, parseComp, playerBreakdowns, stageRecast } from '../src'
+import { buildWorld, mergeSegments, onlyBoostsCooldowns, parseComp, playerBreakdowns, stageRecast } from '../src'
 
 // 2026-12-23 audit: a multi-stage E read with its first stage's recast (0: "pronta e parada" while on cooldown), an
 // Assassin Hood counted as a defensive left at a death, and a support's area on the allies the dive did not reach
@@ -91,5 +91,36 @@ describe("a multi-stage skill's recast", () => {
     expect(e?.damage).toBeGreaterThan(0)
     expect(e?.idleS).toBe(0)
     expect(b?.notes.some((n) => n.text.includes('pronta e parada'))).toBe(false)
+  })
+})
+
+describe('a death with only a cooldown boost ready', () => {
+  const dies = (head: number) => {
+    const events: AlbionEvent[] = [char(1, 'Player1', 'Guild1', loadoutOf({ 0: 10, 1: 11, 4: head })), char(2, 'Player2', 'Guild2')]
+    for (let t = 10_000; t <= 45_000; t += 250) events.push(health(t, 2, 1, -20, 10), health(t + 100, 1, 2, -40, 10))
+    events.push({
+      ...at(45_100),
+      tickEstimated: true,
+      type: 'death',
+      victim: 1,
+      victimName: 'Player1',
+      victimGuild: 'Guild1',
+      killer: 2,
+      killerName: 'Player2',
+      killerGuild: 'Guild2',
+    } as AlbionEvent)
+    return playerBreakdowns(world(events), gd, 3000).Player1
+  }
+
+  it('the Assassin Hood only speeds cooldowns: never "disponível"', () => {
+    expect(onlyBoostsCooldowns(gd, 'SUMMONER_CD_REDUCTION')).toBe(true)
+    expect(onlyBoostsCooldowns(gd, 'BLOCK')).toBe(false)
+    const b = dies(30)
+    expect(b?.deaths[0]?.ready).toEqual([])
+    expect(b?.notes.some((n) => n.tone === 'bad' && n.text.includes('disponível'))).toBe(false)
+  })
+
+  it('a head that protects, ready and unused, still is', () => {
+    expect(dies(31)?.deaths[0]?.ready).toEqual(['D'])
   })
 })
