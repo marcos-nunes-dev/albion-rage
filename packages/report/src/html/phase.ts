@@ -74,7 +74,9 @@ function renderPhase(
   brawl: boolean,
 ): string {
   const { L, clock } = c
-  const kind = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
+  const known = KIND[p.kind] ?? { label: p.kind, plural: p.kind, icon: '' }
+  // a drop spent on nothing is no "Ataque": said as what it was (analysis phases.ts emptyDrops)
+  const kind = p.attack?.empty ? { ...known, label: 'Drop no vazio' } : known
   const facts: string[] = []
   if (p.attack) {
     facts.push(L('acertamos {n}', { n: p.attack.enemiesHit }))
@@ -100,7 +102,7 @@ function renderPhase(
   return `<details class="phase kind-${p.kind} reveal" id="${id}" data-kind="${p.kind}"${p.front ? ` data-front="${esc(p.front)}"` : ''} data-start="${startSec.toFixed(1)}" data-end="${(startSec + p.durationMs / 1000).toFixed(1)}"${p.defense?.survival.some((x) => x.died) ? ' data-deaths="1"' : ''} data-players="${esc(names.join('|'))}">
   <summary>
     <span class="phase-index">${String(index).padStart(2, '0')}</span>
-    <span class="kind-tag kind-${p.kind}" data-tip="${esc(L(KIND_TIPS[p.kind] ?? ''))}">${icon(kind.icon)}${esc(L(kind.label))}${p.wave && p.wave > 1 ? `<span class="wave" title="${L('Re-drop: {n}ª onda logo depois da anterior', { n: p.wave })}">${L('{n}ª onda', { n: p.wave })}</span>` : ''}</span>
+    <span class="kind-tag kind-${p.kind}" data-tip="${esc(L(p.attack?.empty ? 'Drop no vazio: nosso drop num ponto sem nenhum inimigo.' : (KIND_TIPS[p.kind] ?? '')))}">${icon(kind.icon)}${esc(L(kind.label))}${p.wave && p.wave > 1 ? `<span class="wave" title="${L('Re-drop: {n}ª onda logo depois da anterior', { n: p.wave })}">${L('{n}ª onda', { n: p.wave })}</span>` : ''}</span>
     <span class="phase-time">${clock(p.at)}${confidence}${p.front ? `<span class="front-tag" data-tip="${esc(L('Drop desta guilda (cada guilda da aliança que dropa com o próprio caller tem o seu).'))}">${esc(p.front)}</span>` : ''}</span>
     <span class="phase-facts">${facts.join('<span class="dot-sep"></span>')}</span>
     <span class="ring-spacer"></span>
@@ -125,7 +127,13 @@ function phaseBody(c: Ctx, p: PhaseReport, id: string, players: Map<string, Play
   return `
     ${p.attack && p.defense ? `<h3 class="phase-part">${L('Nosso drop')}</h3>` : ''}
     ${p.attack?.otherGroup ? `<p class="hint">${L('Drop de outro grupo do nosso lado (outra guilda, outro caller): aparece aqui, mas ninguém é julgado nele.')}</p>` : ''}
-    ${p.attack?.burst ? `<p class="hint">${L('Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.')}</p>` : ''}
+    ${
+      p.attack?.empty
+        ? `<p class="hint">${L('Drop no vazio: {who} soltaram a skill de drop no mesmo ponto e não pegaram nenhum inimigo. Ninguém é julgado nele.', { who: esc((p.attack.synced ?? []).join(', ')) })}</p>`
+        : p.attack?.burst
+          ? `<p class="hint">${L('Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.')}</p>`
+          : ''
+    }
     ${p.attack?.earlyOpen ? `<p class="hint">${earlyOpenLine(c, p.attack.earlyOpen, (x) => `<b>${esc(x)}</b>`)}</p>` : ''}
     ${noDataLine(c, p, brawl)}
     ${p.attack ? renderAttack(c, p.attack, id, players, brawl) : ''}

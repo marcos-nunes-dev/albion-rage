@@ -12,6 +12,7 @@
 import type { GameData, Spell } from '@ang/game-data'
 import { type Call, callNear } from './calls'
 import { type Comp, type Role, SLOTS } from './comp'
+import { distance, geometricMedian } from './evaluate/geometry'
 import { CAST_EVENT_LAG_MS, firstAt, formOwner, inFamily, loadoutOwner, maxOf, minOf, namedAfter, ofSkill } from './util'
 import { weaponRole } from './weapon-roles'
 import {
@@ -76,6 +77,11 @@ export interface Burst {
    * duo's burst): shown as theirs, no one judged in it (judgeDrops: a bomb is no call the rest of the guild missed).
    */
   few?: true
+  /**
+   * Ours: a synced core that hurt no enemy player (an empty drop, emptyDrops): a phase of its own outside every fight
+   * window, shown so the caller sees where the drop went; nobody is judged in it (Marcos, 2026-12-23).
+   */
+  empty?: true
   /**
    * The battle mounts' CC (a Juggernaut's tornado, a Behemoth's sticky barrel) of its side that landed in it (joinMountCc):
    * never a burst of its own nor anyone's drop skill. Ours: the drop's opener and a CC that holds them (evaluate/attack.ts);
@@ -170,7 +176,7 @@ export function findEngagements(
     comp.detection.burstWindowSeconds * 1000,
     group,
   )
-  return windows.map((w, index) => {
+  const engagements = windows.map((w, index) => {
     const inside = actions.filter((a) => a.castT >= w.start - 5000 && a.castT <= w.end + 1000)
     let ours = frontBursts(
       inside.filter((a) => a.side === 'ours'),
@@ -201,6 +207,70 @@ export function findEngagements(
     }
     return { index: index + 1, start: w.start, end: w.end, opponents: [...opponents], phases: classify(ours, theirs, comp) }
   })
+  // a drop spent where no enemy was: a phase of its own, in the fight it was part of (the nearest engagement)
+  const inFight = (t: number) => windows.some((w) => t >= w.start - 5000 && t <= w.end + 1000)
+  for (const b of emptyDrops(
+    actions.filter((a) => a.side === 'ours' && !inFight(a.castT)),
+    fronts,
+    group,
+  )) {
+    const gapTo = (e: Engagement) => (b.start < e.start ? e.start - b.start : Math.max(0, b.start - e.end))
+    const near = engagements.reduce<Engagement | null>((x, e) => (!x || gapTo(e) < gapTo(x) ? e : x), null)
+    if (!near || gapTo(near) > d.fightSplitSeconds * 1000) continue
+    near.phases.push({ ...phase('attack', b, null), wave: 1 })
+    near.phases.sort((x, y) => x.start - y.start)
+  }
+  return engagements
+}
+
+/** An empty drop's core: this many of the judged front's drop skills… */
+const EMPTY_CORE_PLAYERS = 4
+/** …cast within this long (2026-12-23 audit: 4 E in 1,04 s)… */
+const EMPTY_CORE_MS = 1200
+/** …aimed within this many meters of their middle. */
+const EMPTY_CORE_METERS = 15
+
+/**
+ * Our drops spent on nothing (Marcos, 2026-12-23): EMPTY_CORE_PLAYERS of the judged players' drop skills (our call's
+ * group, `group`; one front's, in an alliance fight) cast within EMPTY_CORE_MS and aimed at one spot (EMPTY_CORE_METERS),
+ * among `ours` (the uses outside every fight window: no damage between the sides around them). Each is a burst of its
+ * own, `empty`, nobody judged in it (2026-12-23 audit: Prism, Black Hole, Spirit Hunter and a spear in 1 s at one spot,
+ * on a mob and a third party, 76 s between two phases: no phase, the caller never saw it).
+ */
+export function emptyDrops(ours: readonly MajorAction[], fronts: Fronts | null, group: Set<string> | null): Burst[] {
+  const judged = ours
+    .filter((a) => !a.follows && a.player.attackRole && a.cast?.target && (!group || group.has(a.player.name)))
+    .sort((x, y) => x.castT - y.castT)
+  const out: Burst[] = []
+  let next = 0
+  for (let i = 0; i < judged.length; i++) {
+    const first = judged[i] as MajorAction
+    if (first.castT < next) continue
+    const front = fronts ? frontOf(fronts, first.player) : null
+    // the first use of each player in the window, of the first one's front
+    const seen = new Set<string>()
+    const inside: MajorAction[] = []
+    for (let j = i; j < judged.length && (judged[j] as MajorAction).castT <= first.castT + EMPTY_CORE_MS; j++) {
+      const a = judged[j] as MajorAction
+      if (seen.has(a.player.name) || (fronts && frontOf(fronts, a.player) !== front)) continue
+      seen.add(a.player.name)
+      inside.push(a)
+    }
+    if (inside.length < EMPTY_CORE_PLAYERS) continue
+    const mid = geometricMedian(inside.map((a) => a.cast?.target as [number, number]))
+    const core = inside.filter((a) => distance(a.cast?.target as [number, number], mid) <= EMPTY_CORE_METERS)
+    if (core.length < EMPTY_CORE_PLAYERS) continue
+    out.push({
+      side: 'ours',
+      start: (core[0] as MajorAction).castT,
+      end: maxOf(core.map((a) => a.castT)),
+      actions: core,
+      empty: true,
+      ...(fronts && front ? { front, fronts } : {}),
+    })
+    next = first.castT + EMPTY_CORE_MS
+  }
+  return out
 }
 
 /** Deaths and knockdowns of our players (Died reaches the recorder even from far away). */

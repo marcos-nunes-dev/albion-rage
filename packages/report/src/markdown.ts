@@ -659,7 +659,11 @@ function renderFight(
       L(parts ? '#### Fase {n} — {kind}, {t} ({s} s, {how})' : '#### Fase {n} — {kind} aos {t} ({s} s, {how})', {
         n: i + 1,
         // our burst that was no drop is no "Ataque"/"Contra-drop": said as what it was
-        kind: p.attack?.burst && p.kind !== 'trade' && p.kind !== 'defense' ? L('Rajada nossa') : L(KIND[p.kind]?.label ?? p.kind),
+        kind: p.attack?.empty
+          ? L('Drop no vazio')
+          : p.attack?.burst && p.kind !== 'trade' && p.kind !== 'defense'
+            ? L('Rajada nossa')
+            : L(KIND[p.kind]?.label ?? p.kind),
         t: parts ? atIso(p.at) : clock((p.t - b.startT) / 1000),
         s: (p.durationMs / 1000).toFixed(1),
         how: L(p.confidence === 'confirmed' ? 'confirmado' : 'automático'),
@@ -674,7 +678,14 @@ function renderFight(
       const t = judged.length < a.players.length ? tally(judged) : a
       if (a.otherGroup) lines.push(L('- Drop de outro grupo do nosso lado (outra guilda, outro caller): ninguém é julgado nele.'))
       // a brawl has no drops to tell a burst from: the line would say the obvious on every phase
-      if (a.burst && !brawlFight) lines.push(L('- Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.'))
+      if (a.empty)
+        lines.push(
+          L('- Drop no vazio: {who} soltaram a skill de drop no mesmo ponto e não pegaram nenhum inimigo. Ninguém é julgado nele.', {
+            who: (a.synced ?? []).map(inline).join(', '),
+          }),
+        )
+      else if (a.burst && !brawlFight)
+        lines.push(L('- Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.'))
       const output = {
         hit: a.enemiesHit,
         damage: k(a.damage),

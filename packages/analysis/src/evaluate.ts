@@ -87,6 +87,18 @@ export function evaluateEngagement(
     judged.some((x) => x.player === player && Math.abs(x.t - t) <= SAME_CAST_MS)
   const attacks = engagement.phases.map((phase) => {
     if (!phase.ours) return null
+    // a drop spent on nothing (phases.ts emptyDrops): shown with who dropped together, nobody judged
+    if (phase.ours.empty) {
+      const shown = evaluateAttack(phase.ours, [], world, gd, comp, null, enemyLandings, usedOutside(phase.ours))
+      return {
+        ...shown,
+        results: [],
+        ...tally([]),
+        burst: true,
+        empty: true,
+        synced: [...new Set(phase.ours.actions.map((x) => x.player.name))].sort(),
+      }
+    }
     const evaluation =
       phase.call || ofGroup(phase.ours)
         ? evaluateAttack(phase.ours, judgedIn(phase.ours), world, gd, comp, nextEnemy(phase.ours), enemyLandings, usedOutside(phase.ours))
@@ -330,7 +342,7 @@ export function judgeDrops(
 ): void {
   for (const ev of evaluated) {
     const a = ev.attack
-    if (!a || !ev.phase.ours) continue
+    if (!a || !ev.phase.ours || a.empty) continue
     const users = synced.get(ev)
     if (users) a.synced = [...users].sort()
     const strip = (flag: 'burst' | 'otherGroup') => {

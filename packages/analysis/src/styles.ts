@@ -430,7 +430,8 @@ export function readDrops(world: World, gd: GameData, evaluated: PhaseEvaluation
   const sideNeed = needOf(dealers)
   const sideCoreNeed = coreNeedOf(dealers)
   const big = dealers.length >= BIG_SIDE_DEALERS
-  const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours)
+  // (a drop spent on nothing is shown, never read: phases.ts emptyDrops)
+  const attacks = evaluated.filter((ev) => ev.attack && ev.phase.ours && !ev.phase.ours.empty)
   const eSkills = new Map<string, string[]>()
   const eOf = (name: string): string[] => {
     let list = eSkills.get(name)

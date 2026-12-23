@@ -240,6 +240,11 @@ export interface AttackReport {
   otherGroup?: boolean
   /** A burst that was no drop (not synced, no call): its damage shows, nobody is judged. Absent in older reports. */
   burst?: boolean
+  /**
+   * A drop spent on nothing: the judged group's drop skills at one spot, no enemy player hurt (a `burst` too: nobody
+   * judged). Its group is `synced`. Absent in older reports.
+   */
+  empty?: true
   /** A synced drop's group: who dropped together in it. Absent in older reports (and in bursts). */
   synced?: string[]
   /** Enemy defensive skills around the drop: burned before it (bait worked) or up as it landed. */

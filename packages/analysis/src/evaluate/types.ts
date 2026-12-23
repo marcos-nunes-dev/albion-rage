@@ -171,6 +171,8 @@ export interface AttackEvaluation {
    * small to read. Its damage shows, nobody is judged in it (judgeDrops).
    */
   burst?: boolean
+  /** A drop spent on nothing (phases.ts emptyDrops, a `burst` too): who dropped together shows (`synced`), nobody judged. */
+  empty?: boolean
   /** A synced drop: who dropped together in it (the drop's group, the "Grupo junto" of the page). */
   synced?: string[]
   /** The score as counts: right executions of the graded ones, and how many were not graded (cooldown, down, out of view). */

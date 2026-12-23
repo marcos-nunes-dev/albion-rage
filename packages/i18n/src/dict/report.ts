@@ -240,6 +240,10 @@ export const REPORT: Record<string, string> = {
   Contexto: 'Context',
   'Contra-drop': 'Counter-drop',
   'Rajada nossa': 'Our burst',
+  'Drop no vazio': 'Empty drop',
+  'Drop no vazio: nosso drop num ponto sem nenhum inimigo.': 'Empty drop: our drop on a spot with no enemy.',
+  '- Drop no vazio: {who} soltaram a skill de drop no mesmo ponto e não pegaram nenhum inimigo. Ninguém é julgado nele.':
+    '- Empty drop: {who} fired their drop skill at the same spot and caught no enemy. Nobody is judged on it.',
   '{n} dos nossos sem dado neste drop (posição ou acerto não vistos na hora): fora do julgamento. O jogo só manda a posição de quem grava: mais gente gravando completa o quadro.':
     '{n} of ours with no data in this drop (position or hit not seen at the moment): left out of the verdict. The game only sends the recorder’s own position: more people recording completes the picture.',
   '- {n} dos nossos sem dado neste drop (posição, acerto ou jogador não vistos: não julgados).':
@@ -320,6 +324,8 @@ export const REPORT: Record<string, string> = {
     'Drop by another group on our side (another guild, another caller): shown here, but nobody is judged on it.',
   'Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.':
     'Burst with no drop: it did not land together and had no call. Its damage shows; nobody is judged on it.',
+  'Drop no vazio: {who} soltaram a skill de drop no mesmo ponto e não pegaram nenhum inimigo. Ninguém é julgado nele.':
+    'Empty drop: {who} fired their drop skill at the same spot and caught no enemy. Nobody is judged on it.',
   'Drops e defesas': 'Drops and defenses',
   Efeito: 'Effect',
   Eles: 'Them',
