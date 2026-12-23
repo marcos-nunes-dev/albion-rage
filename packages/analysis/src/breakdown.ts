@@ -540,10 +540,13 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       if (helpsAllies && d.ourPlayersHit >= ENGAGE_NEEDS_HEAL && askedEngage) {
         supportedEngages ??= { of: 0, helped: 0, allies: 0 }
         supportedEngages.of++
+        // helped: a shield, cleanse, buff or area on any ally of ours (hit or not), a heal on a victim, or their own
+        // defense in it graded right (one truth with the phase's verdict: 2026-12-23 audit, "0 de 1" beside "ok")
         const help = d.help.helpers.find((x) => x.player === p)
-        if (help && (help.support.length || help.healing > 0)) {
+        const aided = d.help.aided.get(p.name)?.size ?? 0
+        if (aided > 0 || (help && help.healing > 0) || d.results.some((x) => x.player === p && x.status === 'ok')) {
           supportedEngages.helped++
-          supportedAllies.push(Math.max(0, ...help.support.map((x) => x.allies)))
+          supportedAllies.push(Math.max(aided, ...(help?.support ?? []).map((x) => x.allies)))
         }
       }
       const did = d.stoppers.did.some((x) => x.player === p)

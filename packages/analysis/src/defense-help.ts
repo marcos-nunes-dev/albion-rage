@@ -22,6 +22,13 @@ export interface DefenseHelp {
   received: Map<string, { name: string; healing: number; spells: string[] }[]>
   /** Per ally (name): each help in time order — who, with what, when it first came, how much it healed. */
   timeline: Map<string, HelpEvent[]>
+  /**
+   * Per helper (name): every ally of ours they helped in the engage: a heal that landed on a victim, a shield, a
+   * cleanse, a buff or a protective area on any ally, hit or not. The helpers' numbers above count only the victims;
+   * "did a support help hold it" reads this (an area on the allies the dive did not reach held it all the same:
+   * 2026-12-23 audit).
+   */
+  aided: Map<string, Set<string>>
 }
 
 export interface HelpEvent {
@@ -59,10 +66,6 @@ const BEFORE_DEATH_MS = 6000
 
 const ally = (e: Hit['causerEntity']): Player | null => (e?.kind === 'player' && e.player.friendly ? e.player : null)
 
-/**
- * `victims`: our players the engage hit or dropped. Help counts only on them: two healers topping
- * each other up during an engage on someone else did not help hold it.
- */
 /**
  * A helper's casts of one skill's family, in time order, kept per world: every help of an engage asked
  * for them again, filtering all the helper's casts (55% of a 213-player fight's analysis, 2026-12-10).
@@ -116,6 +119,11 @@ function familyCasts(world: World, effect: string): Cast[] {
   return list
 }
 
+/**
+ * `victims`: our players the engage hit or dropped. Healing counts only on them: two healers topping each other up
+ * during an engage on someone else did not help hold it. A support skill (shield, cleanse, buff, protective area) on
+ * any ally of ours is help all the same (`aided`): put on the allies the dive did not reach, it held them.
+ */
 export function defenseHelp(
   burst: Burst,
   world: World,
@@ -143,6 +151,12 @@ export function defenseHelp(
       helpers.set(p, h)
     }
     return h
+  }
+  const aided = new Map<string, Set<string>>()
+  const aid = (from: Player, target: Player) => {
+    const set = aided.get(from.name) ?? new Set<string>()
+    set.add(target.name)
+    aided.set(from.name, set)
   }
   const received = new Map<string, Map<string, { name: string; healing: number; spells: Set<string> }>>()
   const gotFrom = (target: string, from: Player) => {
@@ -223,6 +237,7 @@ export function defenseHelp(
     const target = ally(h.targetEntity)
     if (!healer || !target || healer === target || !victims.has(target.name)) continue
     const done = effectiveHeal(h)
+    if (done > 0) aid(healer, target)
     const entry = helper(healer)
     entry.healing += done
     entry.overheal += h.change - done
@@ -236,12 +251,14 @@ export function defenseHelp(
     if (c.kind !== 'hit' || !c.spellInfo) continue
     const caster = ally(c.casterEntity)
     const target = ally(c.targetEntity)
-    if (!caster || !target || caster === target || !victims.has(target.name)) continue
+    if (!caster || !target || caster === target) continue
     const name = c.spellInfo.name
     if (name === 'AUTO_ATTACK' || name.startsWith('PASSIVE_')) continue
     const spell = rootOf(caster, name)
     // only a skill that helps allies by the game's data (a blink's or a taunt's hit on a friend is no help)
     if (!helps(spell) && !helps(name)) continue
+    aid(caster, target)
+    if (!victims.has(target.name)) continue
     const support = helper(caster).support
     const s = support.get(spell) ?? { allies: new Set<string>(), t: c.t }
     s.allies.add(target.name)
@@ -257,7 +274,7 @@ export function defenseHelp(
   // that effect's skill shortly before, the nearest one to where the ally stood
   // a preventive area (a Guard Rune before the dive lands) counts from a little before the engage
   for (const g of between(world.gains ?? [], burst.start - PREVENTIVE_MS, until)) {
-    if (!g.target.friendly || !victims.has(g.target.name)) continue
+    if (!g.target.friendly) continue
     const name = g.spell.name
     if (name.startsWith('PASSIVE_') || consumableFamily(name)) continue
     // our casts of the effect's skill (itself, like Arcane Protection on one ally, or a parent, like Guard Rune's)
@@ -276,6 +293,8 @@ export function defenseHelp(
       distance(c) < distance(best) || (distance(c) === distance(best) && c.t > best.t) ? c : best,
     )
     const caster = ally(source.casterEntity) as Player
+    aid(caster, g.target)
+    if (!victims.has(g.target.name)) continue
     const spell = rootOf(caster, source.spellInfo?.name ?? name)
     const support = helper(caster).support
     const s = support.get(spell) ?? { allies: new Set<string>(), t: g.t }
@@ -306,5 +325,6 @@ export function defenseHelp(
       ]),
     ),
     timeline: new Map([...timeline].map(([target, byKey]) => [target, [...byKey.values()].sort((a, b) => a.t - b.t)])),
+    aided,
   }
 }
