@@ -26,10 +26,12 @@ export function olderVersion(a: string, b: string): boolean {
 /**
  * The line above a battle's report when it does not have the current analysis: being rebuilt (its files
  * are still there: 7 days, see apps/worker RETAIN_MS) or for good (they are gone); or its last rebuild
- * failed. Null when it is current.
+ * failed; or more recordings came in since it was built (dirty_since: the next build waits for them to stop
+ * coming, worker claim_battle_rebuild). Null when it is current. Its text is part of the page's cache key:
+ * it never counts the recordings, or every one that came in would render the page again.
  */
 export function staleNotice(
-  battle: { report_version: string | null; report_error: string | null; created_at: string },
+  battle: { report_version: string | null; report_error: string | null; created_at: string; dirty_since?: string | null },
   current: string,
   t: (s: string) => string,
   now = Date.now(),
@@ -43,6 +45,9 @@ export function staleNotice(
           'Esta batalha foi analisada por uma versão anterior do Albion Rage. As gravações dela já foram apagadas, então ela não recebe as correções mais novas da análise.',
         )
   }
+  // a partial reading is labeled, never hidden: a caller may hold a player to a number that will change
+  if (battle.dirty_since)
+    return t('Chegaram mais gravações desta luta: os números podem mudar quando elas entrarem. Atualize a página em alguns minutos.')
   if (battle.report_error) return t('A última atualização desta batalha falhou: o relatório pode estar desatualizado.')
   return null
 }

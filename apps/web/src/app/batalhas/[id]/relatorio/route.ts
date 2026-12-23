@@ -35,7 +35,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const data = must(
     await publicClient()
       .from('battles')
-      .select('summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at')
+      .select(
+        'summary, verified_at, verify_at, report_at, has_report, report_stored, sides, report_version, report_error, created_at, dirty_since',
+      )
       .eq('id', id)
       .maybeSingle(),
     'Não foi possível ler a batalha',

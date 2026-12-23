@@ -28,4 +28,11 @@ describe('a battle analyzed by an older version', () => {
     expect(staleNotice(battle('2026-12-09T12:00:00Z', '2026-12-10.59', 'boom'), '2026-12-10.59', t, NOW)).toMatch(/falhou/)
     expect(staleNotice(battle('2026-12-09T12:00:00Z', '2026-12-10.59'), '2026-12-10.59', t, NOW)).toBeNull()
   })
+
+  it('more recordings came in since the report: said (without counting them: the text is part of the page key)', () => {
+    const coming = { ...battle('2026-12-10T11:00:00Z', '2026-12-10.59'), dirty_since: '2026-12-10T11:58:00Z' }
+    expect(staleNotice(coming, '2026-12-10.59', t, NOW)).toMatch(/Chegaram mais gravações/)
+    // an older analysis being rebuilt says that first
+    expect(staleNotice({ ...coming, report_version: '2026-12-09.1' }, '2026-12-10.59', t, NOW)).toMatch(/sendo refeita/)
+  })
 })
