@@ -28,10 +28,20 @@ import type { GameData } from '@ang/game-data'
 import { saveReportFile } from '@ang/server/reports'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { loadSegments, segmentAccounts, storedSessionReport } from './analyze'
-import { battleFights, type FightLine, fightLine, fightRange, refreshSummary } from './battles'
+import {
+  BATTLE_MAX_WAIT_MS,
+  BATTLE_QUIET_MS,
+  battleFights,
+  type FightLine,
+  fightLine,
+  fightRange,
+  interval,
+  refreshSummary,
+} from './battles'
 import { compFor } from './comps'
 import { corroborated } from './corroboration'
 import { isTransient } from './errors'
+import { heavy } from './heavy'
 import { tracked } from './ops'
 import { watchJob } from './watchdog'
 
@@ -64,7 +74,7 @@ export interface BattleOutcome {
   /** Garbage files removed from storage while reading (purgeRejectedFiles), and why that failed. */
   purgedRejected: number
   purgeError: string | null
-  /** A session joined or left while it was built: not saved as done, built again on the next pass. */
+  /** A session changed the battle while it was built: saved, but built again once its sessions are quiet. */
   stale: boolean
   error: string | null
 }
@@ -220,18 +230,18 @@ export async function buildBattleReport(
   // read. One watermark compared across sessions lost a session uploaded first but analyzed last (battle
   // 14e80354, 2026-12-19).
   const seen = new Map<string, string | null>()
-  /** report_at as read: the save only lands if nobody reset it meanwhile (a session joined or left). */
-  let readAt: string | null = null
+  /** changed_at as read: the save clears the battle's change mark only if no session changed it meanwhile. */
+  let readChanged: string | null = null
   // claimed (and counted) by claim_battle_rebuild: a battle that crashes the worker is not retried forever
   try {
     const { data: battle, error: battleError } = await db
       .from('battles')
-      .select('cluster, start_at, end_at, report_at')
+      .select('cluster, start_at, end_at, report_at, changed_at')
       .eq('id', battleId)
       .single()
     // without it, every fight would fall outside the battle's span and an empty report would be saved
     if (battleError || !battle) throw new Error(battleError?.message ?? 'batalha não encontrada')
-    readAt = (battle.report_at as string | null) ?? null
+    readChanged = (battle.changed_at as string | null) ?? null
     // what each linked session's analysis was, before anything of it is read: content read below is that
     // analysis or a newer one (then stamped again, and this battle is rebuilt once more), never older
     const { data: seenLinks, error: seenLinksError } = await db.from('battle_sessions').select('session_id').eq('battle_id', battleId)
@@ -287,7 +297,7 @@ export async function buildBattleReport(
     // every session linked to it (protected and deleted too: claim_battle_rebuild looks at them all)
     const linked = (links ?? []).map((l) => l.sessions as unknown as { id: string; deleted_at: string | null })
     const hideReport = async () => {
-      outcome.stale = !(await markSaved(db, battleId, readAt, seen, { report_stored: false, sides: [] }))
+      outcome.stale = !(await markSaved(db, battleId, readChanged, seen, { report_stored: false, sides: [] }))
     }
     if (!open.length) {
       // only protected/deleted sessions: no public report
@@ -306,7 +316,7 @@ export async function buildBattleReport(
       // so the copy takes the fight only when it is this battle's (its map, inside its span)
       if (!own?.report || !fight || (!anyVersion && own.analysis_version !== ANALYSIS_VERSION) || !sameFight(fight, battle)) return false
       await saveReportFile(db, 'battles', battleId, { ...own.report, battles: [fight] })
-      outcome.stale = !(await markSaved(db, battleId, readAt, seen, { report_stored: true, sides: [] }))
+      outcome.stale = !(await markSaved(db, battleId, readChanged, seen, { report_stored: true, sides: [] }))
       // the list's line from the copied fight, kept with the battle (as a built one keeps its own)
       await refreshSummary(db, battleId, fightLine(fight))
       outcome.sessions = 1
@@ -479,7 +489,7 @@ export async function buildBattleReport(
     }
     outcome.sessions = inFight.length
     outcome.sides = sides.length
-    outcome.stale = !(await markSaved(db, battleId, readAt, seen, { report_stored: true, sides: sides.length > 1 ? sides : [] }))
+    outcome.stale = !(await markSaved(db, battleId, readChanged, seen, { report_stored: true, sides: sides.length > 1 ? sides : [] }))
     // the list's line from the battle's own report (the sessions together), as its page shows it
     if (mainFight) await refreshSummary(db, battleId, fightLine(mainFight))
   } catch (error) {
@@ -488,7 +498,7 @@ export async function buildBattleReport(
     // a broken battle is not retried until one of its sessions changes (its links keep what it read); if
     // the links cannot be marked, its attempts stay counted (claim_battle_rebuild stops at 3)
     if (!transient)
-      await markSaved(db, battleId, readAt, seen, { report_error: outcome.error }).catch((e) =>
+      await markSaved(db, battleId, readChanged, seen, { report_error: outcome.error }).catch((e) =>
         console.warn(`batalha ${battleId}: ${(e as Error).message}`),
       )
   } finally {
@@ -513,20 +523,21 @@ export const sideFile = (battleId: string, key: string) => `${battleId}.side-${k
 
 /**
  * The battle row once its reports are written (a failed write throws: retried, never taken as done). Each
- * link first keeps the analysis it was read at; then the row is saved only if report_at is still what the
- * rebuild read: linkBattles resets it when a session joins or leaves, and that reset must win (the battle is
- * claimed again). report_at is the save's time, so the site's caches (keyed on it) see every rebuild.
+ * link first keeps the analysis it was read at; then the row is saved, always: what was built is newer than
+ * what was there. report_at is the save's time and is never null again, so the site's caches (keyed on it)
+ * see every rebuild and nothing else. The change mark (mark_battles_changed) is cleared only if no session
+ * changed the battle while it was built: one that did gets it built again once its sessions are quiet.
  */
 async function markSaved(
   db: SupabaseClient,
   battleId: string,
-  readAt: string | null,
+  readChanged: string | null,
   seen: Map<string, string | null>,
   fields: { report_stored?: boolean; sides?: BattleSide[]; report_error?: string },
 ): Promise<boolean> {
   await markSeen(db, battleId, seen)
   // the reports are in storage, gzipped; the row keeps what the site and the queues check
-  const update = db
+  const { error } = await db
     .from('battles')
     .update({
       report: null,
@@ -537,9 +548,14 @@ async function markSaved(
       attempts: 0,
     })
     .eq('id', battleId)
-  const { data, error } = await (readAt == null ? update.is('report_at', null) : update.eq('report_at', readAt)).select('id')
   if (error) throw new Error(error.message)
-  // false: a session joined or left meanwhile (outcome.stale, in ops_runs): built again on the next pass
+  const clear = db.from('battles').update({ dirty_since: null }).eq('id', battleId)
+  const { data, error: clearError } = await (readChanged == null
+    ? clear.is('changed_at', null)
+    : clear.eq('changed_at', readChanged)
+  ).select('id')
+  if (clearError) throw new Error(clearError.message)
+  // false: a session changed the battle meanwhile (outcome.stale, in ops_runs): built again once they are quiet
   return !!data?.length
 }
 
@@ -564,11 +580,17 @@ export async function rebuildBattles(
 ): Promise<BattleOutcome[]> {
   const out: BattleOutcome[] = []
   for (;;) {
-    const { data: id, error } = await db.rpc('claim_battle_rebuild', { p_version: ANALYSIS_VERSION, p_only: only ?? null })
-    if (error) throw new Error(error.message)
-    if (!id) return out
-    out.push(
-      await tracked(
+    const done = await heavy(async () => {
+      // a battle already built waits for its sessions to be quiet (BATTLE_QUIET_MS); `only` (tests) at once
+      const { data: id, error } = await db.rpc('claim_battle_rebuild', {
+        p_version: ANALYSIS_VERSION,
+        p_only: only ?? null,
+        p_quiet: interval(only ? 0 : BATTLE_QUIET_MS),
+        p_max_wait: interval(only ? 0 : BATTLE_MAX_WAIT_MS),
+      })
+      if (error) throw new Error(error.message)
+      if (!id) return null
+      return await tracked(
         db,
         'battle_rebuild',
         id as string,
@@ -587,7 +609,9 @@ export async function rebuildBattles(
             stale: b.stale || undefined,
           },
         }),
-      ),
-    )
+      )
+    })
+    if (!done) return out
+    out.push(done)
   }
 }

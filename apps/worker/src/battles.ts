@@ -45,6 +45,18 @@ export const FREEZE_MS = 24 * 3600_000
 export const RETAIN_MS = 7 * 24 * 3600_000 + 3600_000
 
 /**
+ * A battle already built is built again only when its sessions are quiet this long (no join, upload or
+ * analysis pending): 9 recorders sending one fight over 8 minutes is one or two rebuilds, not one each. The
+ * first version never waits (claim_battle_rebuild).
+ */
+export const BATTLE_QUIET_MS = 3 * 60_000
+/** ...and never later than this after the first change it has not read: a steady trickle still lands. */
+export const BATTLE_MAX_WAIT_MS = 10 * 60_000
+
+/** A span as a Postgres interval, for the queue RPCs. */
+export const interval = (ms: number) => `${Math.round(ms / 1000)} seconds`
+
+/**
  * Re-links a session's fights to battles (after each analysis of the session). Returns the battles it is
  * in, and which battle each of the report's fights went to (by index).
  */
@@ -95,7 +107,17 @@ export async function linkBattles(
   const ok = ({ error: e }: { error: { message: string } | null }) => {
     if (e) throw new Error(e.message)
   }
-  if (changed.length) ok(await db.from('battles').update({ report_at: null, attempts: 0 }).in('id', changed).gt('created_at', live))
+  // a session joined, left or was analyzed again: its battles are marked changed (the database's clock), and
+  // rebuilt once their sessions are quiet (claim_battle_rebuild). report_at stays the last save's stamp:
+  // nulling it put the battle back at the front as a first build on every join and dropped the site's caches
+  // (a 326-player fight recorded by 9 accounts, rebuilt 6 times in 8 minutes, 2026-12-23)
+  if (touched.length || changed.length) {
+    const { error: markError } = await db.rpc('mark_battles_changed', {
+      p_ids: [...new Set([...touched, ...changed])],
+      p_freeze: interval(FREEZE_MS),
+    })
+    if (markError) throw new Error(markError.message)
+  }
   // new deaths to look up on the killboard: an unconfirmed battle starts its checks over
   if (changed.length)
     ok(

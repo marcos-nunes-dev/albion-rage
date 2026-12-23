@@ -26,6 +26,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { fillMaps, linkBattles, purgeRejectedFiles } from './battles'
 import { compFor } from './comps'
 import { isTransient } from './errors'
+import { heavy } from './heavy'
 import { io, tracked } from './ops'
 import { inOwnFolder } from './storage-paths'
 import { watchJob } from './watchdog'
@@ -873,16 +874,16 @@ const SAME_MAP_GAP_MS = 60 * 60_000
 export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<string, Comp>, only?: string[]): Promise<AnalyzeOutcome[]> {
   const out: AnalyzeOutcome[] = []
   for (;;) {
-    // uploads still landing wait 30 s (one analysis per burst); `only` (tests) analyzes at once
-    const { data: id, error } = await db.rpc('claim_session_analysis', {
-      p_version: ANALYSIS_VERSION,
-      p_quiet: only ? '0 seconds' : '30 seconds',
-      p_only: only ?? null,
-    })
-    if (error) throw new Error(error.message)
-    if (!id) return out
-    out.push(
-      await tracked(
+    const done = await heavy(async () => {
+      // uploads still landing wait 30 s (one analysis per burst); `only` (tests) analyzes at once
+      const { data: id, error } = await db.rpc('claim_session_analysis', {
+        p_version: ANALYSIS_VERSION,
+        p_quiet: only ? '0 seconds' : '30 seconds',
+        p_only: only ?? null,
+      })
+      if (error) throw new Error(error.message)
+      if (!id) return null
+      return await tracked(
         db,
         'session_analysis',
         id as string,
@@ -900,8 +901,10 @@ export async function runOnce(db: SupabaseClient, gd: GameData, comps: Map<strin
             purge_error: o.purgeError ?? undefined,
           },
         }),
-      ),
-    )
+      )
+    })
+    if (!done) return out
+    out.push(done)
   }
 }
 

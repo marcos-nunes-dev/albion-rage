@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { recordPcap, serializeSegment } from '@ang/albion'
-import type { BattleReport } from '@ang/analysis'
+import { ANALYSIS_VERSION, type BattleReport } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
 import { readReportFile } from '@ang/server/reports'
 import { createClient } from '@supabase/supabase-js'
@@ -166,6 +166,38 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])
     expect(await rebuildBattles(db, gd, loadComps(), [battle0])).toEqual([])
 
+    // A battle already built and changed again (a session joined): it waits until its sessions are quiet,
+    // never longer than the ceiling; report_at stays the last save's (the site's caches key on it), and the
+    // save clears the mark (9 recorders rebuilt a 326-player fight 6 times in 8 minutes, 2026-12-23)
+    const claim = async (quiet: string, maxWait: string) =>
+      (await db.rpc('claim_battle_rebuild', { p_version: ANALYSIS_VERSION, p_only: [battle0], p_quiet: quiet, p_max_wait: maxWait })).data
+    const release = () => db.from('battles').update({ claimed_until: null, attempts: 0 }).eq('id', battle0)
+    expect((await db.rpc('mark_battles_changed', { p_ids: [battle0] })).error).toBeNull()
+    const marked = (await db.from('battles').select('report_at, dirty_since, changed_at').eq('id', battle0).single()).data
+    expect(marked).toMatchObject({ report_at: await stampOf() })
+    expect(marked?.dirty_since).not.toBeNull()
+    expect(await claim('1 hour', '1 day')).toBeNull()
+    // its sessions uploaded in the last hour (this run) hold it too, the battle's own change long past
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+    await db
+      .from('battles')
+      .update({ changed_at: ago(2 * 3600_000) })
+      .eq('id', battle0)
+    expect(await claim('1 hour', '1 day')).toBeNull()
+    // the ceiling, from the first change it has not read
+    await db
+      .from('battles')
+      .update({ dirty_since: ago(2 * 86_400_000) })
+      .eq('id', battle0)
+    expect(await claim('1 hour', '1 day')).toBe(battle0)
+    await release()
+    // quiet: nothing changed, uploaded or pending for the window
+    expect(await claim('0 seconds', '1 day')).toBe(battle0)
+    await release()
+    expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])
+    expect((await db.from('battles').select('dirty_since').eq('id', battle0).single()).data?.dirty_since).toBeNull()
+    expect(await rebuildBattles(db, gd, loadComps(), [battle0])).toEqual([])
+
     // the caller deletes C on the site: the battle's line drops it on the next pass
     await db
       .from('sessions')
@@ -233,7 +265,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       .from('battle_sessions')
       .update({ fight: { ...line, players: line.players.map((p) => (p.friendly ? { ...p, alliance: 'OUTRA' } : p)) } })
       .eq('session_id', b)
-    await db.from('battles').update({ report_at: null }).eq('id', battleId)
+    await db.rpc('mark_battles_changed', { p_ids: [battleId] })
     expect((await rebuildBattles(db, gd, loadComps(), [battleId]))[0]).toMatchObject({ error: null })
     const { data: three } = await db.from('battles').select('sides').eq('id', battleId).single()
     const merged3 = three?.sides as { key: string; sessions: string[] }[]
