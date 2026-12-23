@@ -3,6 +3,7 @@
 // it against (the median of our damage dealers). The analysis writes it on each breakdown (`presence`); the
 // page's script keeps the same reading per stretch for the Brawl tab (client brawl/numbers.ts presenceOf).
 
+import { median as medianOf } from '@ang/albion'
 import type { Span } from '../presence'
 import type { BattleSeries } from '../report/types'
 import type { StyleReport } from '../styles'
@@ -69,8 +70,9 @@ export function addPresence(
   }
   let median: number | null = null
   if (ours.length >= PRESENCE_MEDIAN_PLAYERS) {
-    const list = ours.flatMap((n) => (fixedRole(n) ? [] : (shares.get(n) ?? []))).sort((a, b) => a - b)
-    if (list.length >= PRESENCE_MEDIAN_SHARES) median = list[Math.floor(list.length / 2)] ?? null
+    // the one median of the analysis (peers.ts): an even list takes the middle two's mean
+    const list = ours.flatMap((n) => (fixedRole(n) ? [] : (shares.get(n) ?? [])))
+    if (list.length >= PRESENCE_MEDIAN_SHARES) median = medianOf(list)
   }
   for (const [name, b] of Object.entries(all)) {
     const share = shares.get(name)
