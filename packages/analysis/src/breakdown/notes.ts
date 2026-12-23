@@ -113,8 +113,8 @@ export function notesOf(
     add(
       tone,
       dps
-        ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS: ${k(out.peer)}` : ''}.${out.debuffed ? ` Fora da conta: ${out.debuffed} drop${out.debuffed > 1 ? 's' : ''} sob redução de dano do inimigo.` : ''}`
-        : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${roleGroup(b.role)}: ${rate(out.peer)}` : ''}.`,
+        ? `Nos ${out.drops} drops em que soltou a skill: média de ${k(out.damage)} de dano e ${rate(out.targets)} inimigos acertados por drop${out.peer ? `; mediana dos DPS aliados: ${k(out.peer)}` : ''}.${out.debuffed ? ` Fora da conta: ${out.debuffed} drop${out.debuffed > 1 ? 's' : ''} sob redução de dano do inimigo.` : ''}`
+        : `Nos ${out.drops} drops em que soltou a skill: pegou em média ${rate(out.targets)} inimigos por drop${out.peer ? `; mediana dos ${roleGroup(b.role)} aliados: ${rate(out.peer)}` : ''}.`,
       undefined,
       'drop',
     )
@@ -157,7 +157,7 @@ export function notesOf(
     tones.kills = tone === 'info' ? null : tone
     add(
       tone,
-      `Participou de ${b.kills.took} dos ${b.kills.of} abates nossos enquanto lutava (acertou a vítima nos ${KILL_ASSIST_S} s antes ou deu o golpe final)${peer != null ? `; mediana dos ${roleGroup(b.role)}: ${Math.round(peer * 100)}%` : ''}.`,
+      `Participou de ${b.kills.took} dos ${b.kills.of} abates nossos (${Math.round(share * 100)}%) enquanto lutava (acertou a vítima nos ${KILL_ASSIST_S} s antes ou deu o golpe final)${peer != null ? `; mediana dos ${roleGroup(b.role)} aliados: ${Math.round(peer * 100)}%` : ''}.`,
     )
   }
   const fr = b.frontRank
@@ -286,7 +286,7 @@ export function notesOf(
   if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
     add(
       'warn',
-      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guild' : 'aliados'}: foi muito focado, posição exposta.`,
+      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${k(A.takenPerMinRole)}/min): foi muito focado, posição exposta.`,
     )
   // role context
   if (b.role === 'Cura') {

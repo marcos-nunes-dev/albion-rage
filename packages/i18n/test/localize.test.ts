@@ -55,7 +55,28 @@ describe("the analysis' sentences in English", () => {
 
   it("a player's notes, numbers in English format", () => {
     expect(en('Nos 7 drops em que soltou a skill: média de 1.082 de dano e 1,6 inimigos acertados por drop; mediana dos DPS: 670.')).toBe(
-      'In the 7 drops they used the skill: average 1,082 damage and 1.6 enemies hit per drop; DPS median: 670.',
+      'In the 7 drops they used the skill: average 1,082 damage and 1.6 enemies hit per drop; allied DPS median: 670.',
+    )
+    // the comparisons say whose number it is (2026-12-23); reports frozen before keep the older sentence, still translated
+    expect(
+      en('Nos 7 drops em que soltou a skill: média de 1.082 de dano e 1,6 inimigos acertados por drop; mediana dos DPS aliados: 670.'),
+    ).toBe('In the 7 drops they used the skill: average 1,082 damage and 1.6 enemies hit per drop; allied DPS median: 670.')
+    expect(
+      en(
+        'Participou de 3 dos 9 abates nossos (33%) enquanto lutava (acertou a vítima nos 10 s antes ou deu o golpe final); mediana dos DPS aliados: 40%.',
+      ),
+    ).toBe(
+      'Took part in 3 of our 9 kills (33%) while fighting (hit the victim in the 10 s before or dealt the killing blow); allied DPS median: 40%.',
+    )
+    expect(
+      en(
+        'Participou de 3 dos 9 abates nossos enquanto lutava (acertou a vítima nos 10 s antes ou deu o golpe final); mediana dos DPS: 40%.',
+      ),
+    ).toBe(
+      'Took part in 3 of our 9 kills while fighting (hit the victim in the 10 s before or dealt the killing blow); allied DPS median: 40%.',
+    )
+    expect(en('Recebeu 3,1k de dano por minuto, 1,9× a média dos curadores da guild (1,6k/min): foi muito focado, posição exposta.')).toBe(
+      "Took 3.1k damage per minute, 1.9× the average of the guild's healers (1.6k/min): heavily focused, an exposed position.",
     )
     expect(
       en('Drops: certo em 3 de 8 (2 atrasados, 2 sem acertar ninguém); outros 1 não contam (recarga, longe, derrubado ou fora de vista).'),

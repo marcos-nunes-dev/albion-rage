@@ -531,14 +531,14 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m) => `In ${n(m[1] as string, 'enemy engage')} they had CC ready with the opener in reach, and didn't use it, not even right after.`,
   ],
   [
-    /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS: ([\d.,k]+))?\.(?: Fora da conta: (\d+) drops? sob redução de dano do inimigo\.)?$/,
+    /^Nos (\d+) drops em que soltou a skill: média de ([\d.,k]+) de dano e ([\d,]+) inimigos acertados por drop(?:; mediana dos DPS(?: aliados)?: ([\d.,k]+))?\.(?: Fora da conta: (\d+) drops? sob redução de dano do inimigo\.)?$/,
     (m) =>
-      `In the ${m[1]} drops they used the skill: average ${num(m[2] as string)} damage and ${n(num(m[3] as string), 'enemy', 'enemies')} hit per drop${m[4] ? `; DPS median: ${num(m[4])}` : ''}.${m[5] ? ` Left out: ${n(m[5], 'drop')} under an enemy damage cut.` : ''}`,
+      `In the ${m[1]} drops they used the skill: average ${num(m[2] as string)} damage and ${n(num(m[3] as string), 'enemy', 'enemies')} hit per drop${m[4] ? `; allied DPS median: ${num(m[4])}` : ''}.${m[5] ? ` Left out: ${n(m[5], 'drop')} under an enemy damage cut.` : ''}`,
   ],
   [
-    /^Nos (\d+) drops em que soltou a skill: pegou em média ([\d,]+) inimigos por drop(?:; mediana dos (curadores|DPS|tanques|suportes): ([\d,]+))?\.$/,
+    /^Nos (\d+) drops em que soltou a skill: pegou em média ([\d,]+) inimigos por drop(?:; mediana dos (curadores|DPS|tanques|suportes)(?: aliados)?: ([\d,]+))?\.$/,
     (m) =>
-      `In the ${m[1]} drops they used the skill: caught ${n(num(m[2] as string), 'enemy', 'enemies')} per drop on average${m[3] ? `; ${ROLE_GROUP[m[3]]} median: ${num(m[4] as string)}` : ''}.`,
+      `In the ${m[1]} drops they used the skill: caught ${n(num(m[2] as string), 'enemy', 'enemies')} per drop on average${m[3] ? `; allied ${ROLE_GROUP[m[3]]} median: ${num(m[4] as string)}` : ''}.`,
   ],
   [
     /^Preparou (\d+) drops? com (.+) nos inimigos em volta\.$/,
@@ -619,9 +619,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'a weak engage: nobody fell nor dropped under $1% health; holding it for the next one was right',
   ],
   [
-    /^Participou de (\d+) dos (\d+) abates nossos enquanto lutava \(acertou a vítima nos (\d+) s antes ou deu o golpe final\)(?:; mediana dos (curadores|DPS|tanques|suportes): (\d+%))?\.$/,
+    /^Participou de (\d+) dos (\d+) abates nossos(?: \((\d+%)\))? enquanto lutava \(acertou a vítima nos (\d+) s antes ou deu o golpe final\)(?:; mediana dos (curadores|DPS|tanques|suportes)(?: aliados)?: (\d+%))?\.$/,
     (m) =>
-      `Took part in ${m[1]} of our ${m[2]} kills while fighting (hit the victim in the ${m[3]} s before or dealt the killing blow)${m[4] ? `; ${ROLE_GROUP[m[4]]} median: ${m[5]}` : ''}.`,
+      `Took part in ${m[1]} of our ${m[2]} kills${m[3] ? ` (${m[3]})` : ''} while fighting (hit the victim in the ${m[4]} s before or dealt the killing blow)${m[5] ? `; allied ${ROLE_GROUP[m[5]]} median: ${m[6]}` : ''}.`,
   ],
   [
     /^Dano recebido por minuto: (\d+)º de (\d+) tanques \(quem mais segurou a frente\)\.$/,
@@ -672,9 +672,9 @@ export const ANALYSIS_PATTERNS: Rule[] = [
       `Spent ${m[1]} s under CC, ${num(m[2] as string)}× the average of the ${m[4] === 'da guild' ? "guild's " : 'allied '}${ROLE_GROUP[m[3] as string]} (${m[5]} s): an exposed position.`,
   ],
   [
-    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curadores (da guild|aliados): foi muito focado, posição exposta\.$/,
+    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curadores (da guild|aliados)(?: \(([\d.,k]+)\/min\))?: foi muito focado, posição exposta\.$/,
     (m) =>
-      `Took ${num(m[1] as string)} damage per minute, ${num(m[2] as string)}× the average of the ${m[3] === 'da guild' ? "guild's" : 'allied'} healers: heavily focused, an exposed position.`,
+      `Took ${num(m[1] as string)} damage per minute, ${num(m[2] as string)}× the average of the ${m[3] === 'da guild' ? "guild's" : 'allied'} healers${m[4] ? ` (${num(m[4])}/min)` : ''}: heavily focused, an exposed position.`,
   ],
   [
     /^(\d+)% da cura efetiva dele foi nele mesmo \(apanhou muito, sobrou menos para o grupo\)\.$/,
