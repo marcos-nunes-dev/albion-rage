@@ -30,7 +30,10 @@ export interface LateFacts {
   /** Inside one of our drops opened after the engage; `answeredHarmMs`: their harm near them it was on time for. */
   inOurDrop: boolean
   answeredHarmMs?: number | null
-  /** Real harm near them before the use (one of ours down, 3+ under 70%; personal: they; cleanse: 2+ held). */
+  /**
+   * Real harm near them before the use (one of ours down, 3+ under 70%; personal: they; cleanse: their CC took the group,
+   * defense.ts cleanseOwed: 2+ allies held, or the cleanser held 1,5 s with another one).
+   */
   harmNear: boolean
   /** One of ours went down near them before it (lifts the 10 s cap). */
   fellNear: boolean

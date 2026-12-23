@@ -1,6 +1,7 @@
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { computeMetrics, evaluateEngagement, findEngagements, majorActions, oneUseOneVerdict, parseComp, type World } from '../src'
+import { evaluateDefense } from '../src/evaluate/defense'
 
 // Enemy engages seen only partly: casts without the damage (allies far from the recorder), ally
 // deaths (Died reaches the recorder from anywhere), engage skills and the stragglers of a drop.
@@ -969,22 +970,29 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run(true)).toBe('calm')
   })
 
-  it('a cleanse is owed for their CC on an ally in reach then, far one says far, never one on a corpse', () => {
+  it('a cleanse is owed for their CC on two allies in reach then, far ones say far, never one on a corpse', () => {
+    const a3 = allies[2] as P
     const run = (at: [number, number], deadFirst = false) => {
       const d = { ...player('d', true, 11), defenseRoles: [cleanseRole], seen } as P
       const w = world({
         enemies,
-        allies: [a1, a2, d],
+        allies: [a1, a2, a3, d],
         casts: drop(10_000),
         hits: [
           [e1, a1, 10_500, 1],
           [e2, a2, 10_600, 1],
         ],
-        deaths: deadFirst ? [[a1, 10_650]] : [],
+        deaths: deadFirst
+          ? [
+              [a1, 10_650],
+              [a3, 10_650],
+            ]
+          : [],
       })
-      ;(w as unknown as { casts: unknown[] }).casts = [stun(e1, a1, 10_700)]
+      ;(w as unknown as { casts: unknown[] }).casts = [stun(e1, a1, 10_700), stun(e2, a3, 10_750)]
       const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
       pos.set('a1', [{ t: 10_700, position: at }])
+      pos.set('a3', [{ t: 10_750, position: at }])
       pos.set('a2', [{ t: 10_600, position: [30, 0] }])
       pos.set('d', [{ t: 10_000, position: [0, 0] }])
       const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
@@ -1024,6 +1032,103 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     ])
     // a 5 m circle on the ground: inside it, beside the ally who died
     expect(run(13)?.status).toBe('notUsed')
+  })
+
+  describe('a cleanse is owed only when their CC took the group (Marcos, 2026-12-23: A-23-7, A-23-8)', () => {
+    const longCleanse = { ...cleanseRole, windowMs: [0, 6000] as [number, number] } as typeof cleanseRole
+    const SILENCE = 14
+    const ROOT = 15
+    type Held = [spell: number, on: 'd' | 'a1' | 'a2', at: number]
+    /**
+     * The cleanser `d` at the origin, a1 5 m and a2 4 m off. `ccs`: their CC on us, ms after their engage's last moment
+     * (its end); `acts`: when (same clock) the cleanser cast something else, ending a silence on them.
+     */
+    const run = (ccs: Held[], acts: number[] = [], dropAction: number | null = null) => {
+      const d = { ...player('d', true, 11), defenseRoles: [longCleanse], seen } as P
+      const build = (own: number[]) =>
+        world({
+          enemies,
+          allies: [a1, a2, d],
+          casts: [...drop(10_000), ...own.map((t): [P, number, number] => [d, t, 4])],
+          hits: [
+            [e1, a1, 10_500, 1],
+            [e2, a2, 10_600, 1],
+          ],
+        })
+      const end = (findEngagements(build([]), gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs?.end ?? 0) as number
+      const w = build(acts.map((t) => end + t))
+      const on = { d, a1, a2 }
+      ;(w as unknown as { casts: unknown[] }).casts = ccs.map(([s, who, t]) => ({ ...stun(e1, on[who], end + t), spellInfo: spell(s) }))
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('d', [{ t: 10_000, position: [0, 0] }])
+      pos.set(
+        'a1',
+        Array.from({ length: 12 }, (_, i) => ({ t: 9_000 + i * 1000, position: [5, 0] as [number, number] })),
+      )
+      pos.set(
+        'a2',
+        Array.from({ length: 12 }, (_, i) => ({ t: 9_000 + i * 1000, position: [4, 0] as [number, number] })),
+      )
+      if (dropAction != null) {
+        // their CC while the cleanser was doing their part of our drop (busy): never asked of them
+        const burst = findEngagements(w, gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs as never
+        const ourDrop = { start: end - 1000, end: end + 3000, actions: [{ player: { name: 'd' }, castT: end + dropAction }] }
+        return evaluateDefense(burst, [a1, a2, d], [a1, a2, d], w, gd, comp, null, new Set(), [ourDrop]).results.find(
+          (r) => r.player.name === 'd',
+        )
+      }
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'd')
+    }
+
+    it('their CC on two allies while the cleanser did their part of our drop: not asked', () => {
+      const two: Held[] = [
+        [ROOT, 'a1', -400],
+        [ROOT, 'a2', -300],
+      ]
+      expect(run(two, [], null)?.status).toBe('notUsed')
+      expect(run(two, [], -600)?.status).toBe('calm')
+    })
+
+    it('a 0,8 s silence on the cleanser alone, or with one ally rooted: calm', () => {
+      expect(run([[SILENCE, 'd', -500]], [300])?.status).toBe('calm')
+      expect(
+        run(
+          [
+            [SILENCE, 'd', -500],
+            [ROOT, 'a1', -400],
+          ],
+          [300],
+        )?.status,
+      ).toBe('calm')
+    })
+
+    it('silenced 3,3 s themselves with an ally rooted 5 m off, or two allies rooted: not used', () => {
+      expect(
+        run(
+          [
+            [SILENCE, 'd', -500],
+            [ROOT, 'a1', -400],
+          ],
+          [2800],
+        )?.status,
+      ).toBe('notUsed')
+      expect(
+        run([
+          [ROOT, 'a1', -400],
+          [ROOT, 'a2', -300],
+        ])?.status,
+      ).toBe('notUsed')
+    })
+
+    it("their CC 1,5 s after their engage ended is not this engage's: no cleanse asked", () => {
+      expect(
+        run([
+          [ROOT, 'a1', 1500],
+          [ROOT, 'a2', 1600],
+        ])?.status,
+      ).not.toBe('notUsed')
+    })
   })
 
   it('surely on cooldown and nobody saw where they were: "cooldown", never "posição não vista" (A-23-17)', () => {
