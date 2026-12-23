@@ -17,14 +17,26 @@ const SPELLS: Record<number, [string, number, string]> = {
   9: ['SHIELDBASH_TEST', 0, ''],
   10: ['STUN_TEST', 0, ''],
   11: ['SELF_CLEANSE', 20, ''],
+  12: ['THROW_TEST', 0, ''],
+  13: ['AREA_TEST', 0, ''],
+  14: ['SILENCE_TEST', 0, ''],
+  15: ['ROOT_TEST', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
   spells: SPELLS,
   items: {},
   weaponSpells: {},
-  spellEffects: { SHIELDBASH_TEST: { t: 'unit', cc: [['knockback', 1]] }, STUN_TEST: { t: 'unit', cc: [['stun', 2]] } } as never,
+  spellEffects: {
+    SHIELDBASH_TEST: { t: 'unit', cc: [['knockback', 1]] },
+    STUN_TEST: { t: 'unit', cc: [['stun', 2]] },
+    SILENCE_TEST: { t: 'unit', cc: [['silence', 5]] },
+    ROOT_TEST: { t: 'unit', cc: [['root', 2.5]] },
+  } as never,
   itemSpells: {},
+  // a 26 m throw drawing a 6 m line (Tainted Steel) and a 5 m circle on the ground
+  spellShapes: { THROW_TEST: ['line', 2, 6, 0], AREA_TEST: ['circle', 5, 0] },
+  spellReach: { THROW_TEST: [26, 0, 0, 0], AREA_TEST: [11, 0, 0, 0] },
   meta: { version: 'test' } as never,
 })
 const spell = (i: number) => gd.spell(i)
@@ -983,6 +995,48 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run([30, 0])?.status).toBe('far')
     // a stun on a corpse (dead 50 ms before): nothing to clean, no cleanse asked
     expect(run([3, 0], true)).toBeUndefined()
+  })
+
+  it('placed by a skill that struck them only inside an area that tells where: never the aim of a 26 m throw (A-23-3)', () => {
+    const run = (skill: number) => {
+      const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+      // their only hit on the defender, aimed 3 m from where a1 dies; the defender's own position never seen
+      const w = world({ enemies, allies: [a1, d], casts: drop(10_000), hits: [[e1, d, 10_800, skill]], deaths: [[a1, 11_000]] })
+      ;(w as unknown as { casts: unknown[] }).casts = [
+        {
+          t: 10_700,
+          kind: 'spell',
+          spellInfo: spell(skill),
+          target: [3, 0],
+          casterEntity: { kind: 'player', player: e1 },
+          targetEntity: null,
+        },
+      ]
+      ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 11_000, position: [0, 0] }])
+      const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+      return ev?.defense?.results.find((r) => r.player.name === 'd')
+    }
+    // a throw: they were anywhere on its 26 m
+    const thrown = run(12)
+    expect([thrown?.status, thrown?.issues[0]]).toEqual([
+      'unplaced',
+      'posição não vista: não dá para saber se o engage fez estrago perto dele',
+    ])
+    // a 5 m circle on the ground: inside it, beside the ally who died
+    expect(run(13)?.status).toBe('notUsed')
+  })
+
+  it('"no hit of theirs on them" only when the engage never hit them (A-23-3)', () => {
+    const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+    // struck 4.5 s after the landing, past the 3 s window: unplaced, never "nenhum acerto deles nele"
+    const w = world({ enemies, allies: [a1, d], casts: drop(10_000), hits: [[e1, d, 14_500, 12]], deaths: [[a1, 11_000]] })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 11_000, position: [0, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = ev?.defense?.results.find((x) => x.player.name === 'd')
+    expect([r?.status, r?.issues[0]]).toEqual([
+      'unplaced',
+      'posição não vista e nenhum acerto deles nele na janela: não dá para saber se estava perto',
+    ])
   })
 })
 

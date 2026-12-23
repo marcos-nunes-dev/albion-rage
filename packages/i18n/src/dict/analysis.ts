@@ -90,6 +90,8 @@ const OWN: Record<string, string> = {
     "position not seen: can't tell if they were close to the held allies",
   'posição não vista e nenhum acerto deles nele: não dá para saber se estava perto':
     "position not seen and none of their hits on them: can't tell if they were close",
+  'posição não vista e nenhum acerto deles nele na janela: não dá para saber se estava perto':
+    "position not seen and none of their hits on them in the window: can't tell if they were close",
   'caiu no engage e não se protegeu': "went down in the engage and didn't protect themselves",
   'não reagiu ao engage inimigo': "didn't react to the enemy engage",
   'não dá para saber se estava em recarga (jogador fora de vista antes)': "can't tell if it was on cooldown (player out of view before)",

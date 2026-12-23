@@ -2,7 +2,7 @@
 // was in danger, who stopped it, and how everyone hit came through.
 
 import type { Vec2 } from '@ang/albion'
-import type { GameData } from '@ang/game-data'
+import { type GameData, shapeExtent } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
 import { ccSource, controlOn, freeMs, shownAsHit, unableOn } from '../control'
@@ -13,7 +13,7 @@ import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } 
 import type { Burst } from '../phases'
 import { deadAt, formSpans } from '../presence'
 import { dropReach, skillReach } from '../reach'
-import { between, consumableUse, inFamily, loadoutRoot, maxOf, minOf } from '../util'
+import { areaCenter, between, consumableUse, inFamily, loadoutRoot, maxOf, minOf } from '../util'
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
 import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
@@ -386,11 +386,18 @@ export function evaluateDefense(
       }
     return low.size >= 3
   }
-  /** Their position: seen near the window, else where the skill of theirs that struck them was aimed, at that moment. */
-  const nearRefOf = (who: string, ref: Ref): Ref => {
+  /**
+   * Their position: seen near the window, else inside the area of a skill of theirs that struck them, at that moment, when
+   * that area places them within `reach` (struckAt: never the aim of a 26 m throw).
+   */
+  const nearRefOf = (who: string, ref: Ref, reach: number): Ref => {
     if (ref) return ref
-    const e = attack.sequence.find((x) => x.aim != null && x.victims.includes(who))
-    return e?.aim ? { at: e.aim, t: e.t } : null
+    for (const e of attack.sequence) {
+      if (!e.victims.includes(who)) continue
+      const at = struckAt(e, gd, reach)
+      if (at) return { at, t: e.t }
+    }
+    return null
   }
   // their later pushes of this dive (mergeFollowUps): a defensive on time for one of them answered it
   const pushes = (burst.pushes ?? []).filter((t) => t > start)
@@ -700,7 +707,13 @@ export function evaluateDefense(
             issues: [
               role.answersCc
                 ? 'posição não vista: não dá para saber se estava perto dos aliados presos'
-                : 'posição não vista e nenhum acerto deles nele: não dá para saber se estava perto',
+                : // "no hit of theirs on them" only when the engage never hit them (2026-12-23 audit A-23-3: four hits
+                  // came after the window)
+                  between(world.hits, start - ENGAGE_BEFORE_MS, until).some(
+                      (h) => h.change < 0 && enemyOn(h) && (h.targetEntity as { player: Player }).player.name === p.name,
+                    )
+                  ? 'posição não vista e nenhum acerto deles nele na janela: não dá para saber se estava perto'
+                  : 'posição não vista e nenhum acerto deles nele: não dá para saber se estava perto',
             ],
             cooldown: null,
           })
@@ -746,7 +759,7 @@ export function evaluateDefense(
         // in reach; an ally low alone is that ally's position. Their position: seen, else where the skill of theirs that
         // struck them was aimed; neither, the harm near them cannot be told (no data is never a fault)
         const group = !personal && !role.answersCc
-        const near = nearRefOf(p.name, meRef)
+        const near = nearRefOf(p.name, meRef, blameReach)
         if (group && absent.status === 'notUsed' && near == null) {
           results.push({
             player: fighter,
@@ -856,7 +869,7 @@ export function evaluateDefense(
         // drop, or one that struck their players, was spent there: on cooldown here, said where
         const label = cast.spellInfo ? gd.spellLabel(cast.spellInfo.name) : 'a skill'
         const ago = fmtMs(anchor - cast.t)
-        const near = nearRefOf(p.name, meRef)
+        const near = nearRefOf(p.name, meRef, blameReach)
         const demanded = personal
           ? dueFirst != null
           : role.answersCc
@@ -1024,6 +1037,28 @@ function defenseReach(role: DefenseRole, spells: string[], gd: GameData): { mete
   // never "não reagiu" (albion-expert, 2026-12-20: a fixed 15 m judged some too far and others too close)
   if (!known.length) return { meters: Math.round(maxOf([0, ...reaches.map((r) => r.range)]) + DEFENSE_STEP_METERS), known: false }
   return { meters: Math.round(maxOf(known.map((r) => r.range + r.area)) + DEFENSE_STEP_METERS), known: true }
+}
+
+/** A line or cone whose cast range is past the area it draws by more than this is thrown: its target anywhere on the way. */
+const THROWN_SLACK_M = 2
+
+/**
+ * Where one of their skills that struck a player places that player (2026-12-23 audit A-23-3): inside its area, so at the
+ * area's middle, only when the area is no wider than `reach` (the reach a defender is judged by): a circle on the ground
+ * (around its aim), one around its caster (where they stood), a line or a cone from where its caster stood when its cast
+ * range is no longer than what it draws. A thrown skill (a 26 m throw drawing a 6 m line: the victim anywhere on the
+ * way), one that moves its caster (a charge hits on its path), an area wider than the reach, or a line with its caster
+ * unseen places no one (null).
+ */
+function struckAt(e: EnemyAttack['sequence'][number], gd: GameData, reach: number): Vec2 | null {
+  const shape = gd.spellShape(e.spell)
+  const reachOf = gd.spellReach(e.spell)
+  // a charge or a leap hits on its way too (a Charge's root 13 m from its aim): anywhere on its path
+  if (!shape || shapeExtent(shape) > reach || (reachOf?.dash ?? 0) > 0) return null
+  if (shape.kind === 'circle') return shape.atCaster ? (e.from ? areaCenter(shape, e.aim, e.from) : null) : e.aim
+  if (!e.from || !e.aim) return null
+  if ((reachOf?.range ?? 0) > shapeExtent(shape) + THROWN_SLACK_M) return null
+  return areaCenter(shape, e.aim, e.from)
 }
 
 /**
