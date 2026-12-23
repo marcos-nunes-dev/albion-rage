@@ -1192,7 +1192,10 @@ const ELSEWHERE_METERS = 30
  */
 function missedElsewhere(results: AttackResult[], reference: Vec2 | null, world: World, gd: GameData): void {
   for (const r of results) {
-    if (r.status !== 'missed' || r.distanceToReference == null || r.castT == null || r.role.id === FREEZE_ROLE.id) continue
+    // (a use that landed only through what its skill leaves landing, seconds later, hit no one in the drop either: a
+    // Phoenix cast 38 m away whose flight caught someone 4 s on read "atrasado 7,9 s" in it, 2026-12-23)
+    if ((r.status !== 'missed' && !r.lingering) || r.distanceToReference == null || r.castT == null || r.role.id === FREEZE_ROLE.id)
+      continue
     // a miss within it is blamed as this drop's: the smaller reading
     const reach = r.spell ? skillReach(gd, r.spell, 'blame') : { range: 0, area: 0 }
     const limit = Math.max(ELSEWHERE_METERS, 2 * (reach.range + reach.area))
