@@ -15,6 +15,7 @@ import { rateLimited, tooManyResponse } from '../../../../lib/rate-limit'
 import { cachedHtml, keepUnlessFallback, languageOptions, textResponse } from '../../../../lib/report-response'
 import { battleTitle, isPreviewBot, siteOrigin } from '../../../../lib/share'
 import { pickSide, sideQuery, sidesOf } from '../../../../lib/sides'
+import { partialNotice } from '../../../../lib/stale'
 import { battleReport } from '../../../../lib/stored-reports'
 import { publicClient } from '../../../../lib/supabase'
 
@@ -31,7 +32,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const id = await resolveBattleId((await params).id)
   if (!id) return textResponse(t('Batalha não encontrada.'), 404)
   const data = must(
-    await publicClient().from('battles').select('summary, report_at, has_report, report_stored, sides').eq('id', id).maybeSingle(),
+    await publicClient()
+      .from('battles')
+      .select('summary, report_at, has_report, report_stored, sides, dirty_since, attempts')
+      .eq('id', id)
+      .maybeSingle(),
     'Não foi possível ler a batalha',
   )
   if (!data?.has_report && !data?.report_stored) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
@@ -59,18 +64,33 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   })
   if (!doc) return textResponse(t('O relatório desta batalha ainda está sendo preparado.'), 404)
   const download = url.searchParams.has('baixar')
-  return new Response(new Uint8Array(gunzipSync(doc)), {
-    headers: {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': 'public, max-age=300',
-      ...langVary(request),
-      'Access-Control-Allow-Origin': '*',
-      'X-Content-Type-Options': 'nosniff',
-      ...(download
-        ? {
-            'Content-Disposition': `attachment; filename="albion-rage-${[slugify(title) || id.slice(0, 8), side?.key].filter(Boolean).join('-')}.md"`,
-          }
-        : {}),
+  // a partial reading said atop it (outside the kept document: a join does not render it again)
+  const changing = partialNotice(data, t)
+  const body = gunzipSync(doc)
+  return new Response(
+    new Uint8Array(
+      changing
+        ? Buffer.concat([
+            Buffer.from(`> ${changing}
+
+`),
+            body,
+          ])
+        : body,
+    ),
+    {
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+        ...langVary(request),
+        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
+        ...(download
+          ? {
+              'Content-Disposition': `attachment; filename="albion-rage-${[slugify(title) || id.slice(0, 8), side?.key].filter(Boolean).join('-')}.md"`,
+            }
+          : {}),
+      },
     },
-  })
+  )
 }

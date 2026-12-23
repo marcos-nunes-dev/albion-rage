@@ -462,8 +462,8 @@ export const WEB: Record<string, string> = {
   'Relatório da sessão': 'Session report',
   '(notas da versão em português)': '(release notes in Portuguese)',
   // a battle analyzed by an older version (its report's notice)
-  'Chegaram mais gravações desta luta: os números podem mudar quando elas entrarem. Atualize a página em alguns minutos.':
-    'More recordings of this fight came in: the numbers may change once they are in. Refresh the page in a few minutes.',
+  'Esta luta mudou depois deste relatório (chegou ou saiu uma gravação): os números podem mudar. Atualize a página em alguns minutos.':
+    'This fight changed after this report (a recording came in or left): the numbers may change. Refresh the page in a few minutes.',
   'Esta batalha está sendo refeita com a versão mais nova da análise: atualize a página em alguns minutos.':
     'This battle is being rebuilt with the newest analysis: reload the page in a few minutes.',
   'Esta batalha foi analisada por uma versão anterior do Albion Rage. As gravações dela já foram apagadas, então ela não recebe as correções mais novas da análise.':

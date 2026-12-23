@@ -40,6 +40,13 @@ export function panelAsk(url: URL): PanelAsk | null {
   return { which, bi, cards: [], player: null }
 }
 
+/** The pieces a panel request asks for, each rendered and kept on its own (and checked against a report's panelShape). */
+export function askParts(ask: PanelAsk): { phase?: number; event?: number; player?: string }[] {
+  if (ask.which === 'phase') return ask.cards.map((phase) => ({ phase }))
+  if (ask.which === 'event') return ask.cards.map((event) => ({ event }))
+  return [ask.player != null ? { player: ask.player } : {}]
+}
+
 /**
  * The asked panel's HTML, each piece kept under its own key (`key` names the report's version and side): a
  * card's body is rendered once, whichever request asked for it. Null: something asked is not in the report.
@@ -61,20 +68,12 @@ export async function panelHtml(
     }
     return out
   }
-  const pieces =
-    ask.which === 'phase' || ask.which === 'event'
-      ? await Promise.all(
-          ask.cards.map((i) =>
-            cachedHtml(`${key}|${ask.which}|${i}`, measured(ask.which === 'phase' ? { phase: i } : { event: i }), { log: false }),
-          ),
-        )
-      : [
-          await cachedHtml(
-            `${key}|${ask.which}${ask.player != null ? `|${ask.player}` : ''}`,
-            measured(ask.player != null ? { player: ask.player } : {}),
-            { log: false },
-          ),
-        ]
+  const pieces = await Promise.all(
+    askParts(ask).map((part) => {
+      const which = part.phase ?? part.event ?? part.player
+      return cachedHtml(`${key}|${ask.which}${which != null ? `|${which}` : ''}`, measured(part), { log: false })
+    }),
+  )
   if (rendered) {
     const { type, ref, lang } = renderRef(key)
     void report('report_render', true, ref, { type: `${type}:${ask.which}`, lang, pieces: rendered, bytes }, performance.now() - started)

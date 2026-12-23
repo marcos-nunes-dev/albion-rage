@@ -31,8 +31,13 @@ describe('a battle analyzed by an older version', () => {
 
   it('more recordings came in since the report: said (without counting them: the text is part of the page key)', () => {
     const coming = { ...battle('2026-12-10T11:00:00Z', '2026-12-10.59'), dirty_since: '2026-12-10T11:58:00Z' }
-    expect(staleNotice(coming, '2026-12-10.59', t, NOW)).toMatch(/Chegaram mais gravações/)
+    expect(staleNotice(coming, '2026-12-10.59', t, NOW)).toMatch(/mudou depois deste relatório/)
     // an older analysis being rebuilt says that first
     expect(staleNotice({ ...coming, report_version: '2026-12-09.1' }, '2026-12-10.59', t, NOW)).toMatch(/sendo refeita/)
+  })
+
+  it('a rebuild that gave up (3 tries) no longer says "in a few minutes"', () => {
+    const stuck = { ...battle('2026-12-10T11:00:00Z', '2026-12-10.59'), dirty_since: '2026-12-10T11:00:00Z', attempts: 3 }
+    expect(staleNotice(stuck, '2026-12-10.59', t, NOW)).toBeNull()
   })
 })

@@ -31,7 +31,7 @@ export function olderVersion(a: string, b: string): boolean {
  * it never counts the recordings, or every one that came in would render the page again.
  */
 export function staleNotice(
-  battle: { report_version: string | null; report_error: string | null; created_at: string; dirty_since?: string | null },
+  battle: { report_version: string | null; report_error: string | null; created_at: string } & Changing,
   current: string,
   t: (s: string) => string,
   now = Date.now(),
@@ -45,9 +45,27 @@ export function staleNotice(
           'Esta batalha foi analisada por uma versão anterior do Albion Rage. As gravações dela já foram apagadas, então ela não recebe as correções mais novas da análise.',
         )
   }
-  // a partial reading is labeled, never hidden: a caller may hold a player to a number that will change
-  if (battle.dirty_since)
-    return t('Chegaram mais gravações desta luta: os números podem mudar quando elas entrarem. Atualize a página em alguns minutos.')
+  const changing = partialNotice(battle, t)
+  if (changing) return changing
   if (battle.report_error) return t('A última atualização desta batalha falhou: o relatório pode estar desatualizado.')
   return null
+}
+
+/** A battle's change mark and its tries (claim_battle_rebuild gives up after 3). */
+export interface Changing {
+  dirty_since?: string | null
+  attempts?: number | null
+}
+
+/**
+ * A partial reading is labeled, never hidden (a caller may hold a player to a number that will change): a
+ * session joined, left or was analyzed again since the report was built, and the next build waits for them
+ * to be quiet. Not said once its rebuild gave up (it would say "in a few minutes" for good). Shown above the
+ * report and atop its AI document; never counts the recordings (the page's text is part of its cache key).
+ */
+export function partialNotice(battle: Changing, t: (s: string) => string): string | null {
+  if (!battle.dirty_since || (battle.attempts ?? 0) >= 3) return null
+  return t(
+    'Esta luta mudou depois deste relatório (chegou ou saiu uma gravação): os números podem mudar. Atualize a página em alguns minutos.',
+  )
 }
