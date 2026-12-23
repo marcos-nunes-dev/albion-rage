@@ -320,6 +320,67 @@ export function buildDamageDown(xml: string): Record<string, [number, number]> {
   return out
 }
 
+/** Longer than this is a totem or a field left on the map, no use's landing (and never shorter than what we keep). */
+const MAX_LANDING_SECONDS = 8
+/** A landing span this short is inside any effect window: left out of the file. */
+const MIN_LANDING_SECONDS = 1
+
+/**
+ * How long after a spell is cast its effects can still land on an enemy (outside the game data version, like
+ * damage-down.json): its cast and hit delay, then the longest of its areas on enemies (an enemy walking into a Spirit
+ * Hunter's 4 s trail: 2026-12-23 audit, hit 3,06 s after the cast), its channel, and what those set off, each from when
+ * it can start (an area's effect's own area counts from the area's end). Spell -> seconds, capped at
+ * MAX_LANDING_SECONDS; only the ones over MIN_LANDING_SECONDS.
+ */
+export function buildLandingSpans(xml: string): Record<string, number> {
+  interface Own {
+    delay: number
+    channel: number
+    /** [seconds after the spell started, the spell it puts there (null: none)] */
+    parts: [number, string | null][]
+  }
+  const spells = new Map<string, Own>()
+  let depth = 0
+  let current: Own | null = null
+  for (const tag of scanTags(xml)) {
+    if (tag.type === 'close') {
+      if (depth === 2) current = null
+      depth--
+      continue
+    }
+    depth++
+    const a = tag.attrs
+    if (depth === 2) {
+      current = null
+      if (TOP_LEVEL.has(tag.name) && a.uniquename && !spells.has(a.uniquename)) {
+        current = { delay: (Number(a.castingtime) || 0) + (Number(a.hitdelay) || 0), channel: 0, parts: [] }
+        spells.set(a.uniquename, current)
+      }
+      continue
+    }
+    if (!current) continue
+    if (tag.name === 'channelingspell') current.channel = Number(a.effectinterval ?? 0) * Number(a.effectcount ?? 0)
+    else if (tag.name === 'spelleffectarea' && ENEMY_TARGETS.has(a.target)) current.parts.push([Number(a.time) || 0, a.effect ?? null])
+    else if (tag.name === 'applyspell' && a.spell && ENEMY_TARGETS.has(a.target)) current.parts.push([0, a.spell])
+    else if (a.endeffect) current.parts.push([0, a.endeffect])
+  }
+  const spanOf = (name: string, level: number, seen: Set<string>): number => {
+    const own = spells.get(name)
+    if (!own || seen.has(name)) return 0
+    const next = new Set(seen).add(name)
+    let span = own.channel
+    for (const [seconds, child] of own.parts)
+      span = Math.max(span, seconds + (child && level < MAX_DEPTH ? spanOf(child, level + 1, next) : 0))
+    return own.delay + span
+  }
+  const out: Record<string, number> = {}
+  for (const name of spells.keys()) {
+    const span = Math.min(MAX_LANDING_SECONDS, spanOf(name, 0, new Set()))
+    if (span > MIN_LANDING_SECONDS) out[name] = round(span)
+  }
+  return out
+}
+
 function effectsOf(parsed: Map<string, Parsed>): Record<string, RawSpellEffects> {
   const out: Record<string, RawSpellEffects> = {}
   // each effect's areas and auras: the spell that holds it and for how long

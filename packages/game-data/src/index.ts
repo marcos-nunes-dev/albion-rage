@@ -75,6 +75,8 @@ export interface RawGameData {
   battleMounts?: Record<string, string[]>
   /** Spell -> [the damage cut it puts on an enemy (0.4 = -40%), its seconds] (optional: older data). */
   damageDown?: Record<string, [number, number]>
+  /** Spell -> seconds after its cast its effects can still land on an enemy (optional: older data). */
+  landingSpans?: Record<string, number>
   meta: GameDataMeta
   /** Spell unique name -> Brazilian Portuguese display name (optional, display only). */
   spellNames?: Record<string, string>
@@ -190,6 +192,11 @@ export interface GameData {
   battleMountsOf(spell: string): string[]
   /** The cut this spell puts on the damage of the enemy it is on (a Tower Chariot's barrel: 0.4 for 6 s), else null. */
   damageDown(spell: string): { cut: number; seconds: number } | null
+  /**
+   * How long after it is cast this spell's effects can still land on an enemy, in seconds: its cast and hit delay, its
+   * areas' time (a Spirit Hunter's 4 s trail), its channel, and what those set off. 0 when short or unknown.
+   */
+  landingSeconds(spell: string): number
   /**
    * The longest CC, in seconds, a player's skill (a weapon's, an item's or a battle mount's, and the spells they set
    * off) puts on another player, of these kinds (every kind when not given): how far back a CC can still hold
@@ -423,6 +430,7 @@ export function createGameData(raw: RawGameData): GameData {
       const d = raw.damageDown?.[spell.split('#')[0] as string]
       return d ? { cut: d[0], seconds: d[1] } : null
     },
+    landingSeconds: (spell) => raw.landingSpans?.[spell.split('#')[0] as string] ?? 0,
     longestPlayerCc: (kinds) => {
       const known = longestBy.get(kinds)
       if (known != null) return known

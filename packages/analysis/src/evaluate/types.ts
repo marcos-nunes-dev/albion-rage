@@ -146,6 +146,8 @@ export interface AttackResult {
    * (gradeTiming). Internal: removed once graded, never in a report.
    */
   fallback?: { result: AttackResult | null; label: string; enemies: number }
+  /** It landed only through what the skill leaves landing (MajorAction.lingering): timed by its press (timedAt). */
+  lingering?: boolean
 }
 
 export interface AttackEvaluation {

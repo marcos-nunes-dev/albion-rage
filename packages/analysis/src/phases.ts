@@ -55,6 +55,11 @@ export interface MajorAction {
    * too; as drop openers their free dives made the drops start on them (2026-12-14: the Perma read "atrasado").
    */
   follows?: boolean
+  /**
+   * Its first effect on them came past the comp's effect window, from what the skill leaves landing (an enemy walking
+   * into a Spirit Hunter's trail: landingWindowMs): it hit, but the player's timing is their press, not that hit.
+   */
+  lingering?: boolean
 }
 
 export interface Burst {
@@ -251,12 +256,26 @@ function isPlayerVsPlayer(h: Hit): boolean {
   )
 }
 
+/** After a skill's effects can last land (GameData.landingSeconds): the hits' jitter, the server's tick. */
+const LANDING_SLACK_MS = 500
+
+/**
+ * How long after a cast of `spell` its effects are still that use's: the comp's effect window, longer for a skill whose
+ * areas or channel keep landing (a Spirit Hunter's 4 s trail: 2026-12-23 audit, an enemy walking into it 3,06 s after
+ * the cast read "não acertou nenhum inimigo"). One rule for linking a use's effects and for asking what it hit.
+ */
+export function landingWindowMs(spell: string, gd: GameData, comp: Comp): number {
+  const seconds = gd.landingSeconds(spell)
+  return Math.max(comp.detection.effectWindowMs, seconds > 0 ? seconds * 1000 + LANDING_SLACK_MS : 0)
+}
+
 /**
  * Big-skill uses of every player: the drop skill of their role, or (no role / enemies) the E and
  * chest skills of their loadout. Each use is linked to its first effect on an opponent.
  */
 export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: MajorAction[] = []): MajorAction[] {
   const effectWindow = comp.detection.effectWindowMs
+  const windowOf = (spell: string) => landingWindowMs(spell, gd, comp)
   const engageSpells = comp.detection.engageSpells
   const isEngage = (name: string) => engageSpells.some((e) => inFamily(name, e))
   const out: MajorAction[] = []
@@ -355,16 +374,29 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
     const casts = world.spellsByPlayer.get(p.name) ?? []
     const children = parentCasts(casts)
     const actionOf = new Map<Cast, MajorAction>()
-    for (const c of casts) {
+    const rootOf = (c: Cast) => drop.prefixes.find((x) => inFamily(c.spellInfo?.name ?? '', x)) ?? c.spellInfo?.name ?? ''
+    for (const [i, c] of casts.entries()) {
       // the skill itself (its stages and effects): not a W or a stack its tree links to it (Burning Arrows, Heroic Charge)
       if (!c.spellInfo || !isOwnDropCast(c.spellInfo, drop, gd) || c.spellInfo.name === transformOnly) continue
       // the skill this cast belongs to: a child-named cast (COMBATSTAFF_SLASH_EFFECT) is its skill's
-      const root = drop.prefixes.find((x) => inFamily(c.spellInfo?.name ?? '', x)) ?? c.spellInfo.name
+      const root = rootOf(c)
+      // its effects land up to its landing window (a lingering area's longer), never on its next cast's: past the comp's
+      // window, an effect after the skill was cast again is that cast's (ours: what our drop skill did; their engages'
+      // landing, and every defense timed from it, keep the comp's window)
+      const reach = side === 'ours' ? c.t + Math.max(windowOf(root), windowOf(c.spellInfo.name)) : c.t + effectWindow
+      let again = Number.POSITIVE_INFINITY
+      for (let j = i + 1; j < casts.length && (casts[j] as Cast).t <= reach; j++) {
+        const x = casts[j] as Cast
+        if (x.t > c.t && x.spellInfo != null && !children.has(x) && rootOf(x) === root) {
+          again = x.t
+          break
+        }
+      }
+      const until = Math.max(c.t + effectWindow, Math.min(reach, again - CAST_EVENT_LAG_MS))
       // (from a little before its CastSpell event: a charged skill's hit comes with its end, before the event; missed,
       // it made a second use of its own, 2026-12-22 audit)
       const linked = effects.filter(
-        (e) =>
-          !used.has(e) && e.t >= c.t - CAST_EVENT_LAG_MS && e.t <= c.t + effectWindow && (sameCast(e, c) || inFamily(e.spell.name, root)),
+        (e) => !used.has(e) && e.t >= c.t - CAST_EVENT_LAG_MS && e.t <= until && (sameCast(e, c) || inFamily(e.spell.name, root)),
       )
       for (const e of linked) used.add(e)
       // ...and a child-named cast a little after a use of its skill is that use going on, not a new one
@@ -383,16 +415,18 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
         }
         continue
       }
+      const effectT = landedAt(linked, follows(root))
       const action: MajorAction = {
         player: p,
         side,
         castT: c.t,
-        effectT: landedAt(linked, follows(root)),
+        effectT,
         spell: root,
         cast: c,
         targets: new Set(linked.map((e) => e.target)),
         engage: isEngage(root),
         ...(follows(root) ? { follows: true } : {}),
+        ...(effectT != null && effectT > c.t + effectWindow ? { lingering: true } : {}),
       }
       actionOf.set(c, action)
       out.push(action)
@@ -403,7 +437,7 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       const pulls = (pushesByCaster.get(p.name) ?? []).filter(
         (e) =>
           e.t >= action.castT - 50 &&
-          e.t <= action.castT + effectWindow &&
+          e.t <= action.castT + windowOf(action.spell) &&
           inFamily(e.spell.name, action.spell) &&
           ofSkill(p, e.spell.name, action.spell, world, e.t),
       )
@@ -465,7 +499,8 @@ export function majorActions(world: World, gd: GameData, comp: Comp, mountCc: Ma
       group = []
     }
     for (const e of orphans) {
-      if (group.length && e.t - (group[0] as Effect).t > effectWindow) flush()
+      if (group.length && e.t - (group[0] as Effect).t > (side === 'ours' ? windowOf((group[0] as Effect).spell.name) : effectWindow))
+        flush()
       group.push(e)
     }
     flush()
@@ -518,6 +553,14 @@ export function joinMountCc(found: Burst[], mountCc: MajorAction[], comp: Comp):
     // their mount's CC landing on us is their engage landing (a Juggernaut's tornado before the clap)
     if (b.side === 'theirs' && a.effectT != null) b.landedAt = Math.min(b.landedAt ?? landingOf(b), Math.max(b.start, a.effectT))
   }
+}
+
+/**
+ * How far a use stretches its burst: its landing, or its press when it landed only through what its skill leaves landing
+ * (MajorAction.lingering: an enemy walking into a trail seconds later stretches no drop).
+ */
+function reachedAt(a: MajorAction): number {
+  return a.lingering ? a.castT : (a.effectT ?? a.castT)
 }
 
 function isOpponent(p: Player, target: Hit['targetEntity']): boolean {
@@ -603,7 +646,7 @@ export function bursts(actions: MajorAction[], comp: Comp, evidence: BurstEviden
   const found: Burst[] = accepted.map((g) => ({
     side: g[0]?.side ?? 'ours',
     start: minOf(g.map((a) => a.castT)),
-    end: maxOf(g.map((a) => a.effectT ?? a.castT)),
+    end: maxOf(g.map(reachedAt)),
     actions: [...g],
   }))
   const gap = (b: { start: number; end: number }, t: number) => (t < b.start ? b.start - t : t > b.end ? t - b.end : 0)
@@ -642,7 +685,7 @@ function acceptsGroup(g: MajorAction[], comp: Comp, evidence: BurstEvidence): bo
     evidence.calls.filter((c) => c.kind === (theirs ? 'defense' : 'attack')),
     start,
   )
-  const end = maxOf(g.map((a) => a.effectT ?? a.castT))
+  const end = maxOf(g.map(reachedAt))
   // the other side going down / taking damage shows the burst reached them
   const fell = theirs ? evidence.falls : evidence.kills
   const falls = new Set(fell.filter((m) => m.t >= start - 1000 && m.t <= end + FALL_AFTER_MS).map((m) => m.victimName || m.t)).size
@@ -886,7 +929,7 @@ export function splitAtCores(ours: Burst[], theirs: Burst[], comp: Comp, evidenc
       out.push({
         ...b,
         start: minOf(shaping.map((a) => a.castT)),
-        end: maxOf(list.map((a) => a.effectT ?? a.castT)),
+        end: maxOf(list.map(reachedAt)),
         actions: list,
       })
     }

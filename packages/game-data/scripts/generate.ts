@@ -9,6 +9,7 @@
 //  - spells.xml  -> the Polymorph's critter CC, which spell-effects does not read (form-cc.json)
 //  - spells.xml  -> each spell's CC on players where spell-effects lists the mobs' too (player-cc.json)
 //  - items.xml   -> battle mounts and the spells that are their work (battle-mounts.json)
+//  - spells.xml  -> how long after its cast a spell's effects can still land (landing-spans.json)
 //  - meta.json   -> version hash of the generated data (recorded in every segment)
 // Run again after every Albion patch: `pnpm run game-data -- --force`
 
@@ -20,7 +21,7 @@ import { baseItemName } from '../src/index'
 import { GAME_DATA_FILES, GENERATED_DIR } from '../src/node'
 import { scanTags } from '../src/xml-scan'
 import { buildBattleMounts } from './battle-mounts'
-import { buildDamageDown, buildPlayerCc, buildSpellEffects } from './spell-effects'
+import { buildDamageDown, buildLandingSpans, buildPlayerCc, buildSpellEffects } from './spell-effects'
 import { buildFormCc, buildForms, buildSpellTree } from './spell-tree'
 
 const RAW = join(GENERATED_DIR, 'raw')
@@ -196,6 +197,8 @@ async function main(): Promise<void> {
   const playerCc = buildPlayerCc(spellsXml as string)
   // debuffs that cut the damage an enemy deals (outside the version too)
   const damageDown = buildDamageDown(spellsXml as string)
+  // how long after its cast a spell's effects can still land (outside the version too)
+  const landingSpans = buildLandingSpans(spellsXml as string)
   // battle mounts and their work spells (outside the version too)
   const battleMounts = buildBattleMounts(itemsXml as string)
   // The version is the data the app decodes with (not the raw dumps): a patch that changes nothing we
@@ -216,6 +219,7 @@ async function main(): Promise<void> {
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.playerCc), JSON.stringify(playerCc))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.damageDown), JSON.stringify(damageDown))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.battleMounts), JSON.stringify(battleMounts))
+  writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.landingSpans), JSON.stringify(landingSpans))
   writeFileSync(join(GENERATED_DIR, GAME_DATA_FILES.meta), JSON.stringify(meta, null, 1))
 
   console.log(

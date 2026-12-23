@@ -9,7 +9,7 @@ import { ccOfHit, ccSource, HOLDS_POSITION_CC } from '../control'
 import { type CooldownInfo, cooldownAt } from '../cooldown'
 import { castOrigin, positions, trackPositionAt as trackAt } from '../enemy-attack'
 import type { Burst, MajorAction } from '../phases'
-import { CORE_MS, type Core, DROP_OWN_MS, inFront, kiteDrop, syncedCores } from '../phases'
+import { CORE_MS, type Core, DROP_OWN_MS, inFront, kiteDrop, landingWindowMs, syncedCores } from '../phases'
 import { dropReach, type Reach, skillReach } from '../reach'
 import { areaCenter, between, damages, formOwner, inFamily, loadoutRoot, maxOf, minOf, ofSkill } from '../util'
 import { weaponRole } from '../weapon-roles'
@@ -381,7 +381,7 @@ export function evaluateAttack(
         const name = lateCast.spellInfo.name
         // it hit enemies (a silence on 8 just before the drop's first skill): a use of the drop, timed like one, never
         // "missed" (2026-12-15 audit: an Arcane Orb on 8 enemies read "acertou só mob")
-        const hit = lateCast.t <= burst.end ? enemiesHit(p, name, lateCast.t, world, comp.detection.effectWindowMs) : null
+        const hit = lateCast.t <= burst.end ? enemiesHit(p, name, lateCast.t, world, landingWindowMs(name, gd, comp)) : null
         // ...on the drop's pack: one of its enemies, or aimed at its point; else another pack's, apart from the grade
         const aim = lateCast.target
         const onDrop =
@@ -428,7 +428,7 @@ export function evaluateAttack(
             : damages(world, name)
               ? [
                   'missed',
-                  `${when}: ${onMobOnly(p, name, lateCast.t, world, comp.detection.effectWindowMs) ? 'acertou só mob' : 'não acertou nenhum inimigo'}`,
+                  `${when}: ${onMobOnly(p, name, lateCast.t, world, landingWindowMs(name, gd, comp)) ? 'acertou só mob' : 'não acertou nenhum inimigo'}`,
                 ]
               : ['ok', `${when} (skill sem dano: só o tempo conta)`]
         results.push({
@@ -597,6 +597,7 @@ export function evaluateAttack(
       status: action.effectT == null ? 'missed' : 'ok',
       castT: action.castT,
       effectT: action.effectT,
+      ...(action.lingering ? { lingering: true } : {}),
       spell: action.spell,
       targets: action.targets.size,
       damage: 0,
@@ -604,7 +605,7 @@ export function evaluateAttack(
       issues:
         action.effectT == null
           ? [
-              onMobOnly(p, action.spell, action.castT, world, comp.detection.effectWindowMs)
+              onMobOnly(p, action.spell, action.castT, world, landingWindowMs(action.spell, gd, comp))
                 ? 'usou a skill e acertou só mob (nenhum inimigo)'
                 : 'usou a skill mas não acertou nenhum inimigo',
             ]
@@ -849,7 +850,7 @@ function onMobOnly(p: Player, spell: string, t: number, world: World, effectMs: 
 }
 
 /**
- * The enemy players a use of `spell` cast at `t` reached within `windowMs` (the comp's effectWindowMs: what makes a
+ * The enemy players a use of `spell` cast at `t` reached within `windowMs` (landingWindowMs: what makes a
  * burst's action landed, phases.ts) (its damage or a landed effect with none: a
  * silence, a stun) and when it first did; null when none.
  */
@@ -1272,7 +1273,9 @@ export function blameLateGroups(evals: AttackEvaluation[], comp: Comp, slackMs =
   const offsets = (e: AttackEvaluation) => {
     const t0 = startOf(e)
     const byRole = new Map<string, number[]>()
-    for (const r of e.results) if (r.effectT != null) byRole.set(r.role.id, [...(byRole.get(r.role.id) ?? []), r.effectT - t0])
+    // (a use that landed only through what its skill leaves landing tells nothing of its group's timing: gradeTiming)
+    for (const r of e.results)
+      if (r.effectT != null && !r.lingering) byRole.set(r.role.id, [...(byRole.get(r.role.id) ?? []), r.effectT - t0])
     return new Map([...byRole].map(([id, list]) => [id, median(list)]))
   }
   const perDrop = evals.map(offsets)
@@ -1555,7 +1558,9 @@ export function gradeTiming(
     const t = r.effectT as number
     if (r.role.id === a.anchorRole) continue
     if (anchor != null) {
-      const offset = t - anchor
+      // landed only through what its skill leaves landing (an enemy walking into a Spirit Hunter's trail 3 s later:
+      // 2026-12-23 audit): its timing is its press, against the drop's
+      const offset = r.lingering && anchorPress != null ? pressOf(r) - anchorPress : t - anchor
       const [from, to] = roleWindow(r.role, comp)
       if (offset > to + EDGE_SLACK_MS && withBulk(r)) {
         // 2026-12-10: two Phoenixes cast with the bulk 5 s before the CCs hit nobody, the next ones landed with the CCs

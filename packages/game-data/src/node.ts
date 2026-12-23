@@ -46,6 +46,8 @@ const FILES = {
   damageDown: 'damage-down.json',
   /** Battle mount → the spells that are its work (scripts/battle-mounts.ts); older data dirs have none. */
   battleMounts: 'battle-mounts.json',
+  /** Spell → seconds after its cast its effects can still land (scripts/spell-effects.ts buildLandingSpans); older data dirs have none. */
+  landingSpans: 'landing-spans.json',
   meta: 'meta.json',
 } as const
 
@@ -71,6 +73,7 @@ export function readRawGameData(dir: string = GENERATED_DIR): RawGameData {
     ...(existsSync(join(dir, FILES.playerCc)) ? { playerCc: read(FILES.playerCc) } : {}),
     ...(existsSync(join(dir, FILES.battleMounts)) ? { battleMounts: read(FILES.battleMounts) } : {}),
     ...(existsSync(join(dir, FILES.damageDown)) ? { damageDown: read(FILES.damageDown) } : {}),
+    ...(existsSync(join(dir, FILES.landingSpans)) ? { landingSpans: read(FILES.landingSpans) } : {}),
     meta: read(FILES.meta),
     spellNames: readNames(SPELL_NAMES_FILE),
     itemNames: readNames(ITEM_NAMES_FILE),
