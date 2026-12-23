@@ -650,8 +650,8 @@ export function evaluateAttack(
     setUp,
     elsewhere,
     (r) => ahead?.members.has(r.player.name) ?? false,
-    // (a pseudo result: the chain's texts read only its player)
-    mountHolds.map((m) => ({ r: { player: m.x.player } as AttackResult, hold: m.hold })),
+    // (a pseudo result: the chain's texts read only its player; its press and landing, when it opened the drop)
+    mountHolds.map((m) => ({ r: { player: m.x.player, castT: m.x.castT, effectT: m.x.effectT } as AttackResult, hold: m.hold })),
   )
   // on time, another skill's CC was their drop use: the E's verdict it carried is dropped
   for (const r of results) delete r.fallback
@@ -1453,9 +1453,21 @@ export function gradeTiming(
   const anchors = [...landed.filter((r) => r.role.id === a.anchorRole), ...results.filter(onThaw)].sort(
     (x, y) => (x.effectT as number) - (y.effectT as number),
   )
-  let opened: { t: number; name: string } | null = null
+  // CCs are in sync by their press, not by their landing (Marcos, 2026-12-23): a Black Hole pressed with the call pulls
+  // ~1 s later by nature and is on time (2026-12-23 audit: 21 of a fight's 34 "fora de sincronia" were pressed within
+  // 0,5 s of the first CC). The drop's press is the one of the CC that opened it (its landing is the anchor); a bulk or a
+  // first hit with no CC of its own is its landing. The landing still tells a chain (stillHeld) and the order of the
+  // groups below.
+  const pressOf = (r: AttackResult) => r.castT ?? (r.effectT as number)
+  const openerCc =
+    anchor == null
+      ? undefined
+      : [...anchors.filter((r) => !onThaw(r)), ...mountHolds.map((m) => m.r)].find((r) => r.effectT === anchor && r.castT != null)
+  const anchorPress = anchor == null ? null : openerCc ? Math.min(pressOf(openerCc), anchor) : anchor
+  let opened: { t: number; press: number; name: string } | null = null
   for (const r of anchors) {
     const t = r.effectT as number
+    const press = pressOf(r)
     const own = hold(r)
     if (onThaw(r)) {
       if (own) holding.push({ r, hold: own })
@@ -1463,7 +1475,7 @@ export function gradeTiming(
     }
     r.status = 'anchor'
     // the drop's first CC that held them, when an opener's silence covered it: the others are in sync with it
-    if (anchor != null && t - Math.max(anchor, opened?.t ?? anchor) > a.anchorSyncMs) {
+    if (anchor != null && anchorPress != null && press - Math.max(anchorPress, opened?.press ?? anchorPress) > a.anchorSyncMs) {
       // landed while an earlier CC still held them (stillHeld): chained, not out of sync. Two displacements (pull,
       // knockback) must land together: the second moves a clump the first already moved. On the enemies it held
       // (chainsOn), or at least on the drop's pack: one recorder sees only part of a CC's targets (2026-12-18: a Black
@@ -1500,9 +1512,9 @@ export function gradeTiming(
         const when =
           after && gap != null
             ? `${fmtMs(gap)} depois do fim do CC de ${after.r.player.name}`
-            : opened && opened.t > anchor
-              ? `${fmtMs(t - opened.t)} depois do CC de ${opened.name}`
-              : `${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`
+            : opened && opened.press > anchorPress
+              ? `${fmtMs(press - opened.press)} depois do CC de ${opened.name}`
+              : `${fmtMs(press - anchorPress)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`
         followedUp(r, when)
         continue
       } else {
@@ -1512,9 +1524,9 @@ export function gradeTiming(
         r.issues.push(
           after && gap != null
             ? `${label} fora de sincronia: ${fmtMs(gap)} depois do fim do CC de ${after.r.player.name}`
-            : opened && opened.t > anchor
-              ? `${label} fora de sincronia: ${fmtMs(t - opened.t)} depois do CC de ${opened.name}`
-              : `${label} fora de sincronia: ${fmtMs(t - anchor)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
+            : opened && opened.press > anchorPress
+              ? `${label} fora de sincronia: ${fmtMs(press - opened.press)} depois do CC de ${opened.name}`
+              : `${label} fora de sincronia: ${fmtMs(press - anchorPress)} depois do ${labelOverride === BULK_LABEL ? BULK_LABEL : 'primeiro'}`,
         )
         // still silenced: they could not use a skill, but they could walk off
         const still = onPack.find(silenced)
@@ -1527,7 +1539,7 @@ export function gradeTiming(
     if (own && r.status === 'anchor') {
       // the first that held them after a silence opened the drop: the CCs after it are in sync with it, not the silence
       if (!opened && holdsInPlace(own) && !holding.some((h) => holdsInPlace(h.hold)) && holding.some((h) => h.hold.silence))
-        opened = { t, name: r.player.name }
+        opened = { t, press, name: r.player.name }
       holding.push({ r, hold: own })
     }
   }

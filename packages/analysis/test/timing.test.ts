@@ -68,6 +68,17 @@ describe('gradeTiming', () => {
     gradeTiming(rs, 2000, c, null)
     expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor', 'late'])
   })
+
+  it('a CC is in sync by its press, not by its landing', () => {
+    // 2026-12-23 audit: a Black Hole pressed 0,38 s after the opener's slam pulled 1,39 s after it and read
+    // "fora de sincronia: 1.39s depois do primeiro"; one pressed 0,20 s before the slam read "730ms depois"
+    const c = comp('end')
+    const pressed = (castT: number, effectT: number, name: string) => ({ ...result(c, 'a', effectT, name), castT }) as AttackResult
+    const rs = [pressed(0, 0, 'slam'), pressed(400, 1400, 'hole'), pressed(-200, 730, 'early'), pressed(2000, 3000, 'late')]
+    gradeTiming(rs, 0, c, null)
+    expect(rs.map((r) => r.status)).toEqual(['anchor', 'anchor', 'anchor', 'late'])
+    expect(rs[3]?.issues[0]).toBe('Âncora fora de sincronia: 2.00s depois do primeiro')
+  })
 })
 
 describe('assignWaves', () => {

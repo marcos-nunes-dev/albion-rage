@@ -874,7 +874,8 @@ describe("our drop's time", () => {
     expect(a.anchor).toBe(DROP)
     expect(statusOf(a, 'Pierce1')).toBe('ok')
     expect(statusOf(a, 'Tank1')).toBe('late')
-    expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toBe('CC / puxão fora de sincronia: 5.50s depois do grosso do drop')
+    // (pressed 5,0 s after the bulk: a CC's sync is by its press, 2026-12-23)
+    expect(a.results.find((r) => r.player.name === 'Tank1')?.issues[0]).toBe('CC / puxão fora de sincronia: 5.00s depois do grosso do drop')
     for (const b of [b1, b2, b3]) expect(statusOf(a, b.name)).toBe('missed')
     // went in with the bulk: its later hit is no late drop
     expect(statusOf(a, 'Player64')).toBe('ok')
