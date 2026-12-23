@@ -6,7 +6,7 @@ import { type GameData, shapeExtent } from '@ang/game-data'
 import { battleMountAt, mountedThrough } from '../battle-mounts'
 import { type Comp, type DefenseRole, ENGAGE_SPELLS, type Role } from '../comp'
 import { ccEnd, ccOfHit, ccSource, controlOn, freeMs, shownAsHit, unableOn } from '../control'
-import { cooldownAt } from '../cooldown'
+import { cooldownAt, onlyBoostsCooldowns } from '../cooldown'
 import { defenseHelp } from '../defense-help'
 import { protectsTeam } from '../defense-scope'
 import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } from '../enemy-attack'
@@ -1286,7 +1286,8 @@ function survival(burst: Burst, present: Player[], world: World, gd: GameData, c
       // A-23-16: a CC_BLOCK cast with the old boots on read no reaction)
       const kit = armedAt(p, c.t, comp, gd).loadout
       const kind = SURVIVAL_SLOTS[(kit.length ? kit : p.loadout).indexOf(c.spell)] ?? consumableUse(name) ?? undefined
-      if (!kind) continue
+      // a cooldown boost (Assassin Hood, the Royal Jacket's banner) protects nobody: no reaction (A-23-9, as the death notes)
+      if (!kind || onlyBoostsCooldowns(gd, name)) continue
       const end = kind === 'potion' || kind === 'food' ? Math.min(potionTo, death?.t ?? potionTo) : to
       if (c.t > end) continue
       actions.push({ kind, spell: name, t: c.t })
