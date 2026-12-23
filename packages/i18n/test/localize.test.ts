@@ -75,6 +75,9 @@ describe("the analysis' sentences in English", () => {
     ).toBe(
       'Took part in 3 of our 9 kills while fighting (hit the victim in the 10 s before or dealt the killing blow); allied DPS median: 40%.',
     )
+    expect(en('Ficou 45 s sob CC, 1,8× a média dos DPS da guilda (25 s): posição exposta.')).toBe(
+      "Spent 45 s under CC, 1.8× the average of the guild's DPS (25 s): an exposed position.",
+    )
     expect(en('Recebeu 3,1k de dano por minuto, 1,9× a média dos curadores da guild (1,6k/min): foi muito focado, posição exposta.')).toBe(
       "Took 3.1k damage per minute, 1.9× the average of the guild's healers (1.6k/min): heavily focused, an exposed position.",
     )

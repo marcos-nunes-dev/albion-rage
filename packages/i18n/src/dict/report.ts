@@ -212,7 +212,7 @@ export const REPORT: Record<string, string> = {
   Armadura: 'Armor',
   'Arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele.':
     'Drag the ends of the bar below to see only a stretch: everything below then shows only it.',
-  'As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira se a gravação começou antes da luta.':
+  'As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guilda e outros jogadores. Confira se a gravação começou antes da luta.':
     'The recordings cover {n} map(s), but in none was there an exchange of damage between the guild and other players. Check whether the recording started before the fight.',
   Ataque: 'Attack',
   'Ataque: nosso drop, sem um drop deles logo antes.': 'Attack: our drop, with no drop of theirs right before.',

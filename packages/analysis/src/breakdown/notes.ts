@@ -280,13 +280,13 @@ export function notesOf(
   if ((b.role === 'Cura' || b.role === 'Dano') && A?.controlledRole && ccS >= EXPOSED_MIN_CC_S && ccS >= A.controlledRole * EXPOSED_FACTOR)
     add(
       'warn',
-      `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
+      `Ficou ${ccS} s sob CC, ${rate(ccS / A.controlledRole)}× a média dos ${roleGroup(b.role)} ${A.scope === 'guild' ? 'da guilda' : 'aliados'} (${Math.round(A.controlledRole)} s): posição exposta.`,
     )
   const takenPerMin = t.taken / Math.max(1, b.activeS / 60)
   if (b.role === 'Cura' && A?.takenPerMinRole && b.activeS >= MIN_ACTIVE_S && takenPerMin >= A.takenPerMinRole * EXPOSED_FACTOR)
     add(
       'warn',
-      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guild' : 'aliados'} (${k(A.takenPerMinRole)}/min): foi muito focado, posição exposta.`,
+      `Recebeu ${k(takenPerMin)} de dano por minuto, ${rate(takenPerMin / A.takenPerMinRole)}× a média dos curadores ${A.scope === 'guild' ? 'da guilda' : 'aliados'} (${k(A.takenPerMinRole)}/min): foi muito focado, posição exposta.`,
     )
   // role context
   if (b.role === 'Cura') {

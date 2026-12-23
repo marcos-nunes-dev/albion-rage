@@ -47,8 +47,8 @@ export const PLAYER_CONTEXT_JS = String.raw`
     // who the number after the label is (never the player's): the whole guild (taken, potions, deaths, CC) or the
     // player's role in it, as the analysis averaged them (breakdown/peers.ts averages: same)
     const group = { Dano: 'DPS', Cura: L('curadores'), 'Tanque / engage': L('tanques'), Suporte: L('suportes') }[ptRole(b.role)];
-    const avgWord = A ? (A.scope === 'guild' ? L('média da guild') : L('média dos aliados')) : '';
-    const roleWord = !A || !group ? avgWord : A.scope === 'guild' ? L('média dos {g} da guild', { g: group }) : L('média dos {g} aliados', { g: group });
+    const avgWord = A ? (A.scope === 'guild' ? L('média da guilda') : L('média dos aliados')) : '';
+    const roleWord = !A || !group ? avgWord : A.scope === 'guild' ? L('média dos {g} da guilda', { g: group }) : L('média dos {g} aliados', { g: group });
     // the same role's median of ours, the reference the analysis tones a tile and writes its note by (peers.ts compare)
     const peerWord = group ? L('mediana dos {g} aliados', { g: group }) : '';
     const fmtNum = (v) => (Math.abs(v) >= 1000 ? short(v) : v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }));
@@ -57,7 +57,7 @@ export const PLAYER_CONTEXT_JS = String.raw`
     // seen in under this share of the fight: the numbers are partial (the page says so)
     const partial = b.seenShare != null && b.seenShare < PB_PARTIAL;
     // showMine: the tile shows the player's number in another unit (33/46 against a %), so the line says it in the
-    // reference's unit first ("72% · média dos DPS da guild 65%"); otherwise the player's number is the one right above.
+    // reference's unit first ("72% · média dos DPS da guilda 65%"); otherwise the player's number is the one right above.
     // ref: 'guild' the whole guild's average, 'role' the role's (tiles, by default), 'peer' the role's median (the
     // tile's tone is then the analysis' own, by the same number: the line only states it)
     const cmp = (mine, avg, fmt, better, compact, showMine, ref) => {

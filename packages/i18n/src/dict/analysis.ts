@@ -667,14 +667,14 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   [/^Lutou (\d+) s na montaria de batalha \((.+)\)\.$/, (m, tr) => `Fought ${m[1]} s on a battle mount (${tr(m[2] as string)}).`],
   [/^Lutou (\d+) s na (.+)\.$/, (m, tr) => `Fought ${m[1]} s on the ${tr(m[2] as string)}.`],
   [
-    /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guild|aliados) \((\d+) s\): posição exposta\.$/,
+    /^Ficou (\d+) s sob CC, ([\d,]+)× a média dos (curadores|DPS|tanques|suportes) (da guilda?|aliados) \((\d+) s\): posição exposta\.$/,
     (m) =>
-      `Spent ${m[1]} s under CC, ${num(m[2] as string)}× the average of the ${m[4] === 'da guild' ? "guild's " : 'allied '}${ROLE_GROUP[m[3] as string]} (${m[5]} s): an exposed position.`,
+      `Spent ${m[1]} s under CC, ${num(m[2] as string)}× the average of the ${m[4] !== 'aliados' ? "guild's " : 'allied '}${ROLE_GROUP[m[3] as string]} (${m[5]} s): an exposed position.`,
   ],
   [
-    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curadores (da guild|aliados)(?: \(([\d.,k]+)\/min\))?: foi muito focado, posição exposta\.$/,
+    /^Recebeu ([\d.,k]+) de dano por minuto, ([\d,]+)× a média dos curadores (da guilda?|aliados)(?: \(([\d.,k]+)\/min\))?: foi muito focado, posição exposta\.$/,
     (m) =>
-      `Took ${num(m[1] as string)} damage per minute, ${num(m[2] as string)}× the average of the ${m[3] === 'da guild' ? "guild's" : 'allied'} healers${m[4] ? ` (${num(m[4])}/min)` : ''}: heavily focused, an exposed position.`,
+      `Took ${num(m[1] as string)} damage per minute, ${num(m[2] as string)}× the average of the ${m[3] !== 'aliados' ? "guild's" : 'allied'} healers${m[4] ? ` (${num(m[4])}/min)` : ''}: heavily focused, an exposed position.`,
   ],
   [
     /^(\d+)% da cura efetiva dele foi nele mesmo \(apanhou muito, sobrou menos para o grupo\)\.$/,

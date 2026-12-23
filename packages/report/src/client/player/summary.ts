@@ -93,7 +93,7 @@ export const PLAYER_SUMMARY_JS = String.raw`
         T.away === 'warn' ? [L('Afastado'), secs(spanSum(b.away)), 'warn', '', L('Tempo vivo, à vista e a pé durante a luta (montado não conta), mas a mais de {near} s de qualquer ação própria (sem usar skill, bater, apanhar ou curar). Mostrado a partir de {s} s e {p} do tempo na luta.', { near: NEAR_S, s: R.awayNoteS, p: Math.round(R.awayNoteShare * 100) + '%' })] : null,
       // one cell each, in a panel of its own (Marcos, 2026-12-16: as chips in a row they read as clutter)
       ].filter(Boolean).map((f) => '<div class="pb-stat' + (f[2] ? ' t-' + f[2] : '') + '"><dt>' + f[0] + (f[4] ? tip(f[4]) : '') + '</dt><dd><b>' + f[1] + '</b>' + (f[3] || '') + '</dd></div>').join('');
-      const versus = A ? ('<p class="pb-versus dim small">' + L('Comparado com a média ')) + (A.scope === 'guild' ? (L('da guild ') + '<b>') + h(A.name) + '</b>' : (L('dos ') + '<b>' + L('aliados') + '</b>' + L(' (a guild tinha poucos jogadores aqui)')))
+      const versus = A ? ('<p class="pb-versus dim small">' + L('Comparado com a média ')) + (A.scope === 'guild' ? (L('da guilda ') + '<b>') + h(A.name) + '</b>' : (L('dos ') + '<b>' + L('aliados') + '</b>' + L(' (a guilda tinha poucos jogadores aqui)')))
         + L(' nesta batalha: ') + A.players + L(' jogadores') + (A.sameRole > 1 && A.sameRole !== A.players ? L('; nos números da função, os ') + A.sameRole + L(' da mesma função') : '') + '.</p>' : '';
 
       const notes = (b.notes || []).map(noteOf).filter((n) => (brawl ? n.topic !== 'drop' : n.topic !== 'brawl'));

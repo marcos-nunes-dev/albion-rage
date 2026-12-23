@@ -472,7 +472,7 @@ function sourcesNote(c: Ctx, sources: ReportSource[]): string {
 function emptyState(c: Ctx, report: BattleReport): string {
   const { L } = c
   return `<section class="empty"><h1>${L('Nenhum combate entre jogadores')}</h1>
-  <p>${L('As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guild e outros jogadores. Confira se a gravação começou antes da luta.', { n: report.battles.length })}</p></section>`
+  <p>${L('As gravações cobrem {n} mapa(s), mas em nenhum houve troca de dano entre a guilda e outros jogadores. Confira se a gravação começou antes da luta.', { n: report.battles.length })}</p></section>`
 }
 
 function versusTitle({ L }: Ctx, report: BattleReport): string {

@@ -431,8 +431,8 @@ export function PlayerDemo({ t, lang }: Ctx) {
             <small>{`${kNum(PLAYER.perMin)}/min`}</small>
             <em className={PLAYER.perMin >= PLAYER.guildPerMin ? 't-good' : 't-bad'}>
               {PLAYER.perMin >= PLAYER.guildPerMin
-                ? `▲ ${t('acima da média dos DPS da guild {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}`
-                : `▼ ${t('abaixo da média dos DPS da guild {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}`}
+                ? `▲ ${t('acima da média dos DPS da guilda {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}`
+                : `▼ ${t('abaixo da média dos DPS da guilda {x}', { x: `${kNum(PLAYER.guildPerMin)}/min` })}`}
             </em>
           </div>
           <div className="rx-tile hl">
