@@ -368,11 +368,13 @@ function battleOf(battles: OfficialBattle[], d: RecordedDeath, clock: DeathClock
   return battles.filter((b) => diedIn(b, d, clock)).sort((x, y) => distance(x, d, clock) - distance(y, d, clock))[0] ?? null
 }
 
+/** The middle one of some times (the upper of the two middle ones). */
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] as number
+
 /** The recorders' clock from the deaths' own events: the median shift, then a tight slack. */
 function clockOf(found: Map<RecordedDeath, KillEvent>): DeathClock {
   if (!found.size) return UNKNOWN_CLOCK
-  const shifts = [...found].map(([d, e]) => parseTime(e.TimeStamp) - Date.parse(d.at)).sort((a, b) => a - b)
-  return { shift: shifts[Math.floor(shifts.length / 2)] as number, slack: DEATH_IN_BATTLE_MS }
+  return { shift: median([...found].map(([d, e]) => parseTime(e.TimeStamp) - Date.parse(d.at))), slack: DEATH_IN_BATTLE_MS }
 }
 
 /** Checks a fight against the killboard: its deaths, else its guilds' official battles. */
@@ -646,6 +648,82 @@ export function nextCheck(
   }
 }
 
+/** Two sessions' deaths of one victim farther apart than this are not taken as one when reading their clocks' offset. */
+const CLOCK_PAIR_MS = SAME_DEATH_MS
+/**
+ * Once their clocks agree, two sessions' deaths of one victim this close are the same death: link_fight's "same
+ * death" (supabase migrations, ±10 s), with no clock to read there. After the shift the same death runs within 0.2 s.
+ */
+export const SAME_DEATH_ALIGNED_MS = 10_000
+
+/**
+ * Every death the sessions saw, once, with the accounts that saw it. Each session's times are its recorder PC's
+ * clock, seconds or minutes off the others' (2026-12-23: one 19 s behind turned 339 deaths into 556 in 30 s
+ * buckets, and a recheck failed on deaths it had confirmed): the session with the most deaths sets the clock,
+ * each other one is shifted by the median offset of the deaths it shares with those already in (the same victim,
+ * the closest one within CLOCK_PAIR_MS), then its deaths join the closest one of the same victim within
+ * SAME_DEATH_ALIGNED_MS (the same killer first), one to one: two deaths of one session are never one, so a
+ * victim who died twice stays twice. A death no other session saw is kept, on the shared clock.
+ */
+export function mergeDeaths(sessions: { accounts: string[]; deaths: FightLine['deaths'] }[]): RecordedDeath[] {
+  const out: (RecordedDeath & { t: number })[] = []
+  const byVictim = new Map<string, (RecordedDeath & { t: number })[]>()
+  const order = sessions
+    .map((s) => ({ ...s, deaths: s.deaths.filter((d) => Number.isFinite(Date.parse(d.at))) }))
+    .sort((a, b) => b.deaths.length - a.deaths.length)
+  for (const s of order) {
+    const mine = s.deaths.map((f) => ({ f, t: Date.parse(f.at), key: f.victim.toLowerCase() }))
+    // this session's clock against the deaths already in
+    const offsets: number[] = []
+    for (const m of mine) {
+      let best: number | null = null
+      for (const d of byVictim.get(m.key) ?? []) {
+        const gap = d.t - m.t
+        if (Math.abs(gap) <= CLOCK_PAIR_MS && (best == null || Math.abs(gap) < Math.abs(best))) best = gap
+      }
+      if (best != null) offsets.push(best)
+    }
+    const shift = offsets.length ? median(offsets) : 0
+    // the same deaths, closest first, one to one
+    const pairs: { i: number; d: RecordedDeath & { t: number }; gap: number; otherKiller: boolean }[] = []
+    mine.forEach((m, i) => {
+      for (const d of byVictim.get(m.key) ?? []) {
+        const gap = Math.abs(d.t - (m.t + shift))
+        if (gap <= SAME_DEATH_ALIGNED_MS) pairs.push({ i, d, gap, otherKiller: !!m.f.by && !!d.by && !same(m.f.by, d.by) })
+      }
+    })
+    pairs.sort((x, y) => Number(x.otherKiller) - Number(y.otherKiller) || x.gap - y.gap)
+    const taken = new Set<number>()
+    const joined = new Set<RecordedDeath>()
+    for (const p of pairs) {
+      if (taken.has(p.i) || joined.has(p.d)) continue
+      taken.add(p.i)
+      joined.add(p.d)
+      const f = (mine[p.i] as (typeof mine)[number]).f
+      p.d.accounts = [...new Set([...(p.d.accounts ?? []), ...s.accounts])]
+      p.d.by ??= f.by
+      p.d.guild ??= f.victimGuild || undefined
+      p.d.byGuild ??= f.byGuild || undefined
+    }
+    mine.forEach((m, i) => {
+      if (taken.has(i)) return
+      const t = m.t + shift
+      const d = {
+        victim: m.f.victim,
+        guild: m.f.victimGuild || undefined,
+        by: m.f.by,
+        byGuild: m.f.byGuild || undefined,
+        at: new Date(t).toISOString(),
+        accounts: [...s.accounts],
+        t,
+      }
+      out.push(d)
+      byVictim.set(m.key, [...(byVictim.get(m.key) ?? []), d])
+    })
+  }
+  return out.map(({ t: _, ...d }) => d)
+}
+
 /**
  * The fight the killboard checks, from its sessions' lines: every death once, with the accounts that saw
  * it. The guilds whose official battles may confirm it are the default side's (the battle's own line,
@@ -657,12 +735,12 @@ export function recordedFight(
   uploads: { session_id: string; user_id: string; character?: string | null }[],
   own?: FightLine | null,
 ): RecordedFight {
-  const deaths = new Map<string, RecordedDeath>()
   const names = new Set<string>()
   const guilds = new Map<string, Set<string>>()
   const countGuild = (p: FightLine['players'][number]) => {
     if (p.guild) guilds.set(p.guild, (guilds.get(p.guild) ?? new Set<string>()).add(p.name))
   }
+  const seen: { accounts: string[]; deaths: FightLine['deaths'] }[] = []
   for (const { sessionId, fight: b } of fights) {
     if (!b) continue
     const accounts = [...new Set(uploads.filter((u) => u.session_id === sessionId).map((u) => u.user_id))]
@@ -670,27 +748,14 @@ export function recordedFight(
       names.add(p.name.toLowerCase())
       if (!own?.players?.length) countGuild(p)
     }
-    for (const f of b.deaths ?? []) {
-      // the same death seen by several sessions: once, with every account that saw it
-      const key = `${f.victim.toLowerCase()}|${Math.round(Date.parse(f.at) / 30_000)}`
-      const d = deaths.get(key) ?? {
-        victim: f.victim,
-        guild: f.victimGuild || undefined,
-        by: f.by,
-        byGuild: f.byGuild || undefined,
-        at: f.at,
-        accounts: [],
-      }
-      d.accounts = [...new Set([...(d.accounts ?? []), ...accounts])]
-      deaths.set(key, d)
-    }
+    seen.push({ accounts, deaths: b.deaths ?? [] })
   }
   if (own?.players?.length) for (const p of own.players) if (p.friendly) countGuild(p)
   return {
     server: battle.server,
     start: battle.start_at,
     end: battle.end_at,
-    deaths: [...deaths.values()],
+    deaths: mergeDeaths(seen),
     names,
     guilds: [...guilds.entries()].sort((x, y) => y[1].size - x[1].size).map(([g]) => g),
     recorders: new Set(
