@@ -1138,6 +1138,33 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
       ).toBe('notUsed')
     })
 
+    it('a cleanse owed on a later push counts only the pushes after their first CC: never a negative time (A-23-10)', () => {
+      const d = { ...player('d', true, 11), defenseRoles: [cleanseRole], seen } as P
+      const w = world({
+        enemies,
+        allies: [a1, a2, d],
+        casts: drop(10_000),
+        hits: [
+          [e1, a1, 10_500, 1],
+          [e2, a2, 10_600, 1],
+        ],
+      })
+      const burst = findEngagements(w, gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs as { pushes?: number[]; end: number }
+      // their roots on both from 10,7 s; a push of their dive 0,5 s before it, another 5 s after
+      ;(w as unknown as { casts: unknown[] }).casts = [
+        { ...stun(e1, a1, 10_700), spellInfo: spell(15) },
+        { ...stun(e2, a2, 10_800), spellInfo: spell(15) },
+      ]
+      burst.pushes = [10_200, 15_700]
+      const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+      pos.set('d', [{ t: 10_000, position: [0, 0] }])
+      pos.set('a1', [{ t: 10_700, position: [5, 0] }])
+      pos.set('a2', [{ t: 10_800, position: [4, 0] }])
+      const r = evaluateDefense(burst as never, [a1, a2, d], [a1, a2, d], w, gd, comp, null).results.find((x) => x.player.name === 'd')
+      expect(r?.status).toBe('notUsed')
+      expect(r?.issues[0]).not.toMatch(/\+-/)
+    })
+
     it("their CC 1,5 s after their engage ended is not this engage's: no cleanse asked", () => {
       expect(
         run([

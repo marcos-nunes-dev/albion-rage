@@ -839,11 +839,16 @@ export function evaluateDefense(
         // the moment it was owed: the push of their dive that did the harm (or held the allies), when a later one did,
         // never "the engage" seconds before it (2026-12-22 review: a Hallowfall owed on a bomb 10 s into the engage)
         const owedIn = (): string | null => {
-          if (status !== 'notUsed' || personal || !pushes.length) return null
+          // a cleanse is timed from their first CC: only the pushes after it (2026-12-23 audit A-23-10: "na 2ª investida
+          // deles (+-1.36s)", a push before the CC the cleanse would remove), each numbered in their dive
+          const after = pushes.map((t, i) => ({ t, n: i + 2 })).filter((x) => !role.answersCc || x.t > anchor)
+          if (status !== 'notUsed' || personal || !after.length) return null
           const harmBy = (t: number) => harmBefore(t, role, p.name, role.answersCc ? meRef : near, blameReach, null)
-          if (harmBy(pushes[0] as number)) return null
-          for (let i = 0; i < pushes.length; i++)
-            if (harmBy(pushes[i + 1] ?? until + 1)) return `na ${i + 2}ª investida deles (+${fmtMs((pushes[i] as number) - anchor)})`
+          if (harmBy((after[0] as { t: number }).t)) return null
+          for (let i = 0; i < after.length; i++) {
+            const push = after[i] as { t: number; n: number }
+            if (harmBy(after[i + 1]?.t ?? until + 1)) return `na ${push.n}ª investida deles (+${fmtMs(Math.max(0, push.t - anchor))})`
+          }
           return null
         }
         const pushNote = owedIn()
