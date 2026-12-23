@@ -3,7 +3,7 @@
 
 import type { GameData } from '@ang/game-data'
 import { SLOTS, type SlotName } from '../comp'
-import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds } from '../cooldown'
+import { EDGE_SLACK_MS, READY_SLACK_MS, readyBounds, stageRecast, stageRoot } from '../cooldown'
 import { merge, type Span } from '../presence'
 import { anyBetween, formOwner, inFamily } from '../util'
 import type { Cast, Player, World } from '../world'
@@ -52,14 +52,20 @@ function cooldowns(p: Player, world: World, gd: GameData, slot: number, uses: Ca
   return merge(out)
 }
 
-/** The casts that put a slot's skill on cooldown: real casts (seq > 0) of it, and of its form's skills for a transform. */
+/**
+ * The casts that put a slot's skill on cooldown: real casts (seq > 0) of it and of its later stages (BLOOD_BLADE_MULTI2:
+ * the cooldown runs from the last one), and of its form's skills for a transform.
+ */
 function cooldownUses(gd: GameData, spell: string, index: number, casts: Cast[]): Cast[] {
   const transform = gd.formSeconds(spell) != null
+  const root = stageRoot(spell)
   return casts.filter(
     (c) =>
       c.spellInfo != null &&
       (c.seq == null || c.seq > 0) &&
-      (c.spell === index || (transform && c.spellInfo.recast > 0 && formOwner(c.spellInfo.name) === spell)),
+      (c.spell === index ||
+        (c.spellInfo.name !== root && stageRoot(c.spellInfo.name) === root) ||
+        (transform && c.spellInfo.recast > 0 && formOwner(c.spellInfo.name) === spell)),
   )
 }
 
@@ -92,7 +98,8 @@ export function slotsOf(p: Player, world: World, gd: GameData, { casts, allCasts
   const slots: SlotBreakdown[] = loadout.map(({ key, slot, index }) => {
     const spell = gd.spell(index)
     const uses = casts.filter((c) => c.spell === index)
-    const recastMs = spell.recast * 1000
+    // a multi-stage skill's cooldown is its stages' (the first stage's own recast is often 0: cooldown.ts stageRecast)
+    const recastMs = stageRecast(gd, spell).recast * 1000
     const busy =
       recastMs > 0
         ? merge([

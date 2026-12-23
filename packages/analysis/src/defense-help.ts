@@ -3,7 +3,7 @@
 // each ally hit, who helped them (for the dead: in the seconds before they died).
 
 import type { GameData } from '@ang/game-data'
-import { readyBounds } from './cooldown'
+import { readyBounds, stageRecast } from './cooldown'
 import { positions, trackPositionAt } from './enemy-attack'
 import type { Burst } from './phases'
 import { skillReach } from './reach'
@@ -164,7 +164,7 @@ export function defenseHelp(
   const readyBefore = (helper: Player, spell: string, t: number): number | null => {
     const index = gd.spellIndex(spell)
     const skill = index > 0 ? gd.spell(index) : null
-    if (!skill?.recast) return null
+    if (!skill || !stageRecast(gd, skill).recast) return null
     // the help is when it landed: the latest cast of that skill before it is this very use (a heal
     // that pulses lands seconds after its cast), the previous use is one well before it (a skill casts
     // children at the same instant)

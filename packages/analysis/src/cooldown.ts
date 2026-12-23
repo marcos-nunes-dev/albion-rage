@@ -30,34 +30,64 @@ export const READY_SLACK_MS = 1000
 /** How long a multi-stage skill waits for its next stage before its cooldown starts (assumed: not in the game data). */
 const STAGE_WINDOW_MS = 5000
 
-const STAGE = /_MULTI_?(\d+)$/
+/** A stage's suffix: _MULTI (the 2nd stage when no number: BLOOD_BLADE_MULTI, HOLYSHIELD_MULTI), _MULTI2, _MULTI_2. */
+const STAGE = /_MULTI_?(\d*)$/
+
+/** The first stage's name of a multi-stage skill (BLOOD_BLADE for BLOOD_BLADE_MULTI2), else the name itself. */
+export function stageRoot(name: string): string {
+  return name.replace(STAGE, '')
+}
+
+const stagesKnown = new WeakMap<GameData, Map<string, { recast: number; more: boolean }>>()
 
 /**
- * A multi-stage skill (MACE_CRYSTAL_FRAGMENT_STORM, then _MULTI1, then _MULTI2): its cooldown is its last
- * stage's (1.5 s for the first stages, 20 s for the last), and it starts only once the stages end. The
- * recast to count after a cast of `name` (seconds), and whether stages could still follow it.
+ * A multi-stage skill (MACE_CRYSTAL_FRAGMENT_STORM, then _MULTI1, then _MULTI2): its cooldown is the one the game
+ * data puts on any of its stages (the last one's for most: 1.5 s for the first stages, 20 s for the last; the first
+ * one's for a few, HAMSTRINGSWORD's 6 s over its _MULTI's 0), and it starts only once the stages end. Read from any
+ * stage, the first stage's own recast is often 0 (BLOOD_BLADE, HOLYSHIELD, THORNSAREA, RENDINGCOMBO: 2026-12-23
+ * audit, a Bloodletter's E "pronta e parada" 35 s while on cooldown). The recast to count after a cast of `name`
+ * (seconds), and whether stages could still follow it.
  */
 export function stageRecast(gd: GameData, spell: Spell): { recast: number; more: boolean } {
+  // read for every cast of a fight (cooldownAt, the slots): once per spell
+  let known = stagesKnown.get(gd)
+  if (!known) {
+    known = new Map()
+    stagesKnown.set(gd, known)
+  }
+  const key = `${spell.name}|${spell.recast}`
+  let out = known.get(key)
+  if (!out) {
+    out = readStages(gd, spell)
+    known.set(key, out)
+  }
+  return out
+}
+
+function readStages(gd: GameData, spell: Spell): { recast: number; more: boolean } {
   const name = spell.name
-  const root = name.replace(STAGE, '')
-  const stage = Number(STAGE.exec(name)?.[1] ?? 0)
+  const root = stageRoot(name)
+  const match = STAGE.exec(name)
+  const stage = match ? Number(match[1] || 1) : 0
   const recastOf = (n: string) => {
     const i = gd.spellIndex(n)
     return i >= 0 ? gd.spell(i).recast : null
   }
-  const own = spell.recast
-  let last: number | null = null
-  let lastStage = stage
-  for (let k = 1; k <= 9; k++) {
-    for (const n of [`${root}_MULTI${k}`, `${root}_MULTI_${k}`]) {
+  let recast = spell.recast
+  let staged = false
+  let more = false
+  for (let k = 0; k <= 9; k++) {
+    const names = k === 0 ? [root] : [`${root}_MULTI${k}`, `${root}_MULTI_${k}`, ...(k === 1 ? [`${root}_MULTI`] : [])]
+    for (const n of names) {
+      if (n === name) continue
       const r = recastOf(n)
-      if (r != null && k > lastStage) {
-        lastStage = k
-        last = r
-      }
+      if (r == null) continue
+      if (k > 0) staged = true
+      if (k > stage) more = true
+      recast = Math.max(recast, r)
     }
   }
-  return last == null ? { recast: own, more: false } : { recast: Math.max(own, last), more: true }
+  return staged || stage > 0 ? { recast, more } : { recast: spell.recast, more: false }
 }
 
 export type CooldownState = 'ready' | 'cooldown' | 'maybe' | 'unknown'
@@ -113,7 +143,9 @@ export function cooldownAt(
   let lastForm: Cast | null = null
   for (const c of casts) {
     if (c.t >= t - 50) break
-    if (!c.spellInfo || c.spellInfo.recast <= 0 || (c.seq != null && c.seq <= 0) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+    if (!c.spellInfo || (c.seq != null && c.seq <= 0) || !isOwnDropCast(c.spellInfo, drop, gd)) continue
+    // a multi-stage skill's first stage often has no recast of its own: the skill's counts (stageRecast)
+    if (stageRecast(gd, c.spellInfo).recast <= 0) continue
     if (transform && formOwner(c.spellInfo.name) === transform) lastForm = c
     else last = c
   }
