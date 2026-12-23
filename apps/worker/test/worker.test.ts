@@ -172,7 +172,13 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     const claim = async (quiet: string, maxWait: string) =>
       (await db.rpc('claim_battle_rebuild', { p_version: ANALYSIS_VERSION, p_only: [battle0], p_quiet: quiet, p_max_wait: maxWait })).data
     const release = () => db.from('battles').update({ claimed_until: null, attempts: 0 }).eq('id', battle0)
+    // a battle parked (3 tries: the watchdog, or a broken build) stays parked when a session of it is analyzed
+    // again; a session joining or leaving gives it its tries back
+    await db.from('battles').update({ attempts: 3 }).eq('id', battle0)
     expect((await db.rpc('mark_battles_changed', { p_ids: [battle0] })).error).toBeNull()
+    expect((await db.from('battles').select('attempts').eq('id', battle0).single()).data?.attempts).toBe(3)
+    expect((await db.rpc('mark_battles_changed', { p_ids: [battle0], p_reset: [battle0] })).error).toBeNull()
+    expect((await db.from('battles').select('attempts').eq('id', battle0).single()).data?.attempts).toBe(0)
     const marked = (await db.from('battles').select('report_at, dirty_since, changed_at').eq('id', battle0).single()).data
     expect(marked).toMatchObject({ report_at: await stampOf() })
     expect(marked?.dirty_since).not.toBeNull()
@@ -196,6 +202,42 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
     await release()
     expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.battleId)).toEqual([battle0])
     expect((await db.from('battles').select('dirty_since').eq('id', battle0).single()).data?.dirty_since).toBeNull()
+
+    // a session changes the battle while it is built: what was built is saved (a new report_at), the mark
+    // stays and the outcome says so (built again once quiet)
+    const stampBuilt = await stampOf()
+    await db.rpc('mark_battles_changed', { p_ids: [battle0], p_reset: [battle0] })
+    const building = rebuildBattles(db, gd, loadComps(), [battle0])
+    for (let i = 0; i < 200; i++) {
+      if ((await db.from('battles').select('claimed_until').eq('id', battle0).single()).data?.claimed_until) break
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    await db.rpc('mark_battles_changed', { p_ids: [battle0] })
+    const built = await building
+    // saved but still marked (stale), so taken again (here at once: `only` waits for no quiet), then clean
+    expect(built.map((r) => [r.battleId, r.error, r.stale])).toEqual([
+      [battle0, null, true],
+      [battle0, null, false],
+    ])
+    expect(await stampOf()).not.toBe(stampBuilt)
+    expect((await db.from('battles').select('dirty_since').eq('id', battle0).single()).data?.dirty_since).toBeNull()
+
+    // a worker deployed before the window (it nulls report_at on a join and calls the claim with two
+    // arguments): its battle is still taken at once
+    await db.from('battles').update({ report_at: null }).eq('id', battle0)
+    expect((await db.rpc('claim_battle_rebuild', { p_version: ANALYSIS_VERSION, p_only: [battle0] })).data).toBe(battle0)
+    await release()
+    expect((await rebuildBattles(db, gd, loadComps(), [battle0])).map((r) => r.error)).toEqual([null])
+
+    // a frozen battle (24 h after it was created) is never marked
+    const created = (await db.from('battles').select('created_at').eq('id', battle0).single()).data?.created_at
+    await db
+      .from('battles')
+      .update({ created_at: ago(25 * 3600_000) })
+      .eq('id', battle0)
+    await db.rpc('mark_battles_changed', { p_ids: [battle0], p_reset: [battle0] })
+    expect((await db.from('battles').select('dirty_since').eq('id', battle0).single()).data?.dirty_since).toBeNull()
+    await db.from('battles').update({ created_at: created }).eq('id', battle0)
     expect(await rebuildBattles(db, gd, loadComps(), [battle0])).toEqual([])
 
     // the caller deletes C on the site: the battle's line drops it on the next pass
@@ -265,7 +307,7 @@ describe.skipIf(!reachable)('server analyzer (local Supabase)', () => {
       .from('battle_sessions')
       .update({ fight: { ...line, players: line.players.map((p) => (p.friendly ? { ...p, alliance: 'OUTRA' } : p)) } })
       .eq('session_id', b)
-    await db.rpc('mark_battles_changed', { p_ids: [battleId] })
+    await db.rpc('mark_battles_changed', { p_ids: [battleId], p_reset: [battleId] })
     expect((await rebuildBattles(db, gd, loadComps(), [battleId]))[0]).toMatchObject({ error: null })
     const { data: three } = await db.from('battles').select('sides').eq('id', battleId).single()
     const merged3 = three?.sides as { key: string; sessions: string[] }[]

@@ -114,6 +114,8 @@ export async function linkBattles(
   if (touched.length || changed.length) {
     const { error: markError } = await db.rpc('mark_battles_changed', {
       p_ids: [...new Set([...touched, ...changed])],
+      // tries start over only where a session joined or left: a re-analysis never undoes the watchdog's park
+      p_reset: changed,
       p_freeze: interval(FREEZE_MS),
     })
     if (markError) throw new Error(markError.message)
