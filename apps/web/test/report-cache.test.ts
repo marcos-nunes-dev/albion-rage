@@ -33,3 +33,29 @@ describe('rendered reports kept by key', () => {
     expect(text(await cachedHtml('t|pt|none', async () => 'later'))).toBe('later')
   })
 })
+
+describe('renders at once', () => {
+  it('two at most: the rest wait in line, oldest first, and all of them are served', async () => {
+    let running = 0
+    let peak = 0
+    const order: number[] = []
+    const render = (n: number) => async () => {
+      running++
+      peak = Math.max(peak, running)
+      await new Promise((r) => setTimeout(r, 5))
+      order.push(n)
+      running--
+      return `page ${n}`
+    }
+    const pages = await Promise.all([1, 2, 3, 4, 5].map((n) => cachedHtml(`t|pt|slot-${n}`, render(n))))
+    expect(pages.map(text)).toEqual(['page 1', 'page 2', 'page 3', 'page 4', 'page 5'])
+    expect(peak).toBe(2)
+    expect(order.slice(2)).toEqual([3, 4, 5])
+  })
+
+  it('a render that fails frees its slot', async () => {
+    const failing = Array.from({ length: 3 }, (_, i) => cachedHtml(`t|pt|fail-${i}`, async () => Promise.reject(new Error('down'))))
+    for (const f of failing) await expect(f).rejects.toThrow('down')
+    expect(text(await cachedHtml('t|pt|after-fail', async () => 'ok'))).toBe('ok')
+  })
+})

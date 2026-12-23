@@ -340,6 +340,39 @@ export const isReportPanel = (which: string | null | undefined): which is Report
   which === 'phase' || which === 'event' || which === 'player' || isLazyTab(which)
 
 /** One panel of a report rendered with panelsUrl (ReportPanel); null when the report has no such thing. */
+/**
+ * What a report's panels can be asked for: each fight's drops' cards, events and players' pages. Small: the
+ * site keeps it per report version and refuses an ask for what is not there before reading the file again
+ * (a made-up player's name asked over and over downloaded and parsed a big fight's report each time).
+ */
+export interface PanelShape {
+  fights: { phases: number; events: number; players: string[] }[]
+}
+
+export function panelShape(report: BattleReport): PanelShape {
+  return {
+    fights: report.battles
+      .filter((x) => x.engagements.length > 0)
+      .map((f) => ({ phases: phasesOf(f).length, events: (f.singles ?? []).length, players: Object.keys(f.breakdowns ?? {}) })),
+  }
+}
+
+/** The panel asked is in the report (renderReportPanel renders nothing else). */
+export function panelInShape(
+  shape: PanelShape,
+  bi: number,
+  which: ReportPanel,
+  part: { phase?: number; event?: number; player?: string } = {},
+): boolean {
+  const fight = shape.fights[bi]
+  if (!fight) return false
+  const index = (n: number | undefined, count: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < count
+  if (which === 'phase') return index(part.phase, fight.phases)
+  if (which === 'event') return index(part.event, fight.events)
+  if (which === 'player') return fight.players.includes(part.player ?? '')
+  return true
+}
+
 export function renderReportPanel(
   original: BattleReport,
   bi: number,
@@ -347,12 +380,8 @@ export function renderReportPanel(
   options: { lang?: Lang; names?: ReportNames } = {},
   part: { phase?: number; event?: number; player?: string } = {},
 ): string | null {
-  const fight = original.battles.filter((x) => x.engagements.length > 0)[bi]
-  if (!fight) return null
   // what does not exist is not rendered (nor kept by the site under its address)
-  if (which === 'phase' && !(Number.isInteger(part.phase) && phasesOf(fight)[part.phase as number])) return null
-  if (which === 'event' && !(Number.isInteger(part.event) && (fight.singles ?? [])[part.event as number])) return null
-  if (which === 'player' && !breakdownOf(fight, part.player ?? '')) return null
+  if (!panelInShape(panelShape(original), bi, which, part)) return null
   const { report, c } = prepare(original, options)
   const b = report.battles.filter((x) => x.engagements.length > 0)[bi] as BattleSummary
   if (which === 'phases') return phasesPanel(c, b, bi, true)

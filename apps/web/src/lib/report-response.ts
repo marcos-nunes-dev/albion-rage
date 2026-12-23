@@ -2,7 +2,8 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gunzipSync, gzip } from 'node:zlib'
 import type { BattleReport } from '@ang/analysis'
 import type { Lang } from '@ang/i18n'
 import { type RenderOptions, renderReport, type SiteFooter } from '@ang/report'
@@ -71,13 +72,46 @@ export function reportHtml(
  * fights in the same memory); the least recently used go past HTML_CACHE_BYTES.
  */
 const HTML_CACHE_BYTES = 200 * 1024 * 1024
-const htmlCache = new Map<string, Buffer>()
-let htmlBytes = 0
 /**
- * Renders in progress, by key: a fight shared on Discord is opened by dozens at once, and each of them
- * missed the cache and downloaded, parsed and rendered the same report. They now wait for the one render.
+ * One cache per process: Next bundles each route apart, each with its own copy of this module (lib/ops.ts),
+ * so a page and its tabs each kept their own 200 MB and rendered the same report apart.
+ * `rendering`: renders in progress, by key: a fight shared on Discord is opened by dozens at once, and each
+ * of them missed the cache and downloaded, parsed and rendered the same report. They now wait for the one.
  */
-const rendering = new Map<string, Promise<Buffer | null>>()
+const shared = globalThis as typeof globalThis & {
+  __angHtml?: { cache: Map<string, Buffer>; bytes: number; rendering: Map<string, Promise<Buffer | null>>; slots: RenderSlots }
+}
+/**
+ * Renders at once, at most: each holds a parsed report (a big fight's is ~150 MB) and the page's work runs
+ * on the server's only thread, so five big fights rebuilt at once rendered dozens of pages side by side and
+ * every other page (the list, the home) waited behind them (2026-12-23: tabs took 7–21 s). The rest wait in
+ * line, oldest first.
+ */
+const RENDER_SLOTS = 2
+interface RenderSlots {
+  busy: number
+  waiting: (() => void)[]
+}
+shared.__angHtml ??= { cache: new Map(), bytes: 0, rendering: new Map(), slots: { busy: 0, waiting: [] } }
+const html = shared.__angHtml
+const htmlCache = html.cache
+const rendering = html.rendering
+
+async function inSlot<T>(job: () => Promise<T>): Promise<T> {
+  const slots = html.slots
+  if (slots.busy >= RENDER_SLOTS) await new Promise<void>((go) => slots.waiting.push(go))
+  else slots.busy++
+  try {
+    return await job()
+  } finally {
+    // the slot passes to the next in line (busy unchanged), or frees
+    const next = slots.waiting.shift()
+    if (next) next()
+    else slots.busy--
+  }
+}
+
+const gzipAsync = promisify(gzip)
 
 /** A page rendered but not to be kept (it is not what its key names, e.g. another side's reading). */
 export interface Unkept {
@@ -119,24 +153,37 @@ export async function cachedHtml(
 
 async function renderAndKeep(key: string, render: () => Promise<string | Unkept | null>, log: boolean): Promise<Buffer | null> {
   const started = performance.now()
-  const out = await render()
-  if (out == null) return null
-  const html = typeof out === 'string' ? out : out.html
-  const gz = gzipSync(html)
+  let queuedMs = 0
+  const done = await inSlot(async () => {
+    queuedMs = performance.now() - started
+    const out = await render()
+    if (out == null) return null
+    const page = typeof out === 'string' ? out : out.html
+    // compressed off the server's thread (a big fight's page is megabytes)
+    return { out, page, gz: await gzipAsync(page) }
+  })
+  if (done == null) return null
+  const { out, page, gz } = done
   reportCache.renders++
   if (log) {
     const { type, ref, lang } = renderRef(key)
-    void report('report_render', true, ref, { type, lang, bytes: html.length, gzip_bytes: gz.length }, performance.now() - started)
+    void report(
+      'report_render',
+      true,
+      ref,
+      { type, lang, bytes: page.length, gzip_bytes: gz.length, queued_ms: Math.round(queuedMs) },
+      performance.now() - started,
+    )
   }
   if (typeof out !== 'string') return gz
   htmlCache.set(key, gz)
-  htmlBytes += gz.length
+  html.bytes += gz.length
   for (const [k, v] of htmlCache) {
-    if (htmlBytes <= HTML_CACHE_BYTES) break
+    if (html.bytes <= HTML_CACHE_BYTES) break
     htmlCache.delete(k)
-    htmlBytes -= v.length
+    html.bytes -= v.length
   }
-  reportCache.bytes = htmlBytes
+  reportCache.bytes = html.bytes
   return gz
 }
 

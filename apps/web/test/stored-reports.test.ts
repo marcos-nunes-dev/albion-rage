@@ -22,7 +22,7 @@ vi.mock('@ang/server/reports', () => ({
   },
 }))
 
-const { battleReport } = await import('../src/lib/stored-reports')
+const { battleReport, knownShape, reportVersionKey } = await import('../src/lib/stored-reports')
 
 const sides = [
   { key: 'guild1', label: 'Guild1', accounts: 2, sessions: ['s1'], players: [] },
@@ -66,5 +66,13 @@ describe("a battle's report, read from storage", () => {
     await expect(battleReport('b3', null, row('v1'))).rejects.toThrow('storage down')
     expect((await battleReport('b3', null, row('v1')))?.report).toEqual({ who: 'guild1' })
     expect(reads).toEqual(['b3', 'b3'])
+  })
+
+  it("keeps what each version read has (its panels), so an ask for what is not there is refused without reading again", async () => {
+    files.set('b9', { battles: [{ engagements: [{ phases: [{}] }], singles: [], breakdowns: { Alice: {} } }] })
+    await battleReport('b9', null, row('v1'))
+    expect(knownShape(reportVersionKey('b9', 'guild1', 'v1'))).toEqual({ fights: [{ phases: 1, events: 0, players: ['Alice'] }] })
+    // another version: unknown until read
+    expect(knownShape(reportVersionKey('b9', 'guild1', 'v2'))).toBeUndefined()
   })
 })

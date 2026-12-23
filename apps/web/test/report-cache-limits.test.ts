@@ -7,9 +7,9 @@ vi.mock('node:zlib', async (original) => {
   const zlib = await original<typeof import('node:zlib')>()
   return {
     ...zlib,
-    gzipSync: (html: string) => {
+    gzip: (html: string, done: (error: Error | null, gz: Buffer) => void) => {
       const mb = /^size:(\d+)/.exec(html)
-      return mb ? ({ length: Number(mb[1]) * 1024 * 1024, page: html } as unknown as Buffer) : zlib.gzipSync(html)
+      done(null, mb ? ({ length: Number(mb[1]) * 1024 * 1024, page: html } as unknown as Buffer) : zlib.gzipSync(html))
     },
   }
 })

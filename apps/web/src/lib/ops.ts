@@ -3,6 +3,7 @@
 // anonymous budget is shared by anyone holding the public key, and only the site may report as 'web'.
 // Reporting never breaks a page: a lost row is better than a failed request.
 
+import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { serviceClientOrNull } from './service-client'
 import { publicClient } from './supabase'
 
@@ -45,6 +46,10 @@ export function startHeartbeat(everyMs = 5 * 60_000): void {
   started = true
   let lastCpu = process.cpuUsage()
   let lastAt = performance.now()
+  // how long the server's only thread was held (a page rendered on it holds every other request): the "site
+  // is slow" the numbers above never showed (2026-12-23)
+  const lag = monitorEventLoopDelay({ resolution: 20 })
+  lag.enable()
   setInterval(() => {
     const cpu = process.cpuUsage(lastCpu)
     const elapsed = performance.now() - lastAt
@@ -59,7 +64,12 @@ export function startHeartbeat(everyMs = 5 * 60_000): void {
       report_hits: reportCache.hits,
       report_renders: reportCache.renders,
       report_cache_mb: Math.round(reportCache.bytes / 1e6),
+      loop_lag_p99_ms: Math.round(lag.percentile(99) / 1e6),
+      loop_lag_max_ms: Math.round(lag.max / 1e6),
+      // renders waiting for a slot right now (report-response.ts RENDER_SLOTS)
+      render_queue: (globalThis as { __angHtml?: { slots: { waiting: unknown[] } } }).__angHtml?.slots.waiting.length ?? 0,
     }
+    lag.reset()
     reportCache.hits = 0
     reportCache.renders = 0
     void report('heartbeat', true, null, detail)

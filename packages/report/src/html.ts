@@ -6,6 +6,9 @@
 export { englishItem, englishSpells, type ReportNames } from './html/localize'
 export {
   isReportPanel,
+  type PanelShape,
+  panelInShape,
+  panelShape,
   type RenderOptions,
   type RenderOptionsBase,
   type ReportPanel,

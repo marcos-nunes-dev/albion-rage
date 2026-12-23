@@ -4,6 +4,7 @@
 
 import 'server-only'
 import type { BattleReport } from '@ang/analysis'
+import { type PanelShape, panelShape } from '@ang/report'
 import { readReportFile } from '@ang/server/reports'
 import { must } from './db'
 import { serviceClient } from './service-client'
@@ -43,7 +44,7 @@ export async function battleReport(id: string, lado?: string | null, row?: Battl
   if (!data) return null
   const sides = sidesOf(data.sides)
   const side = pickSide(sides, lado)
-  const key = `${id}|${side?.key ?? ''}|${data.report_at}`
+  const key = reportVersionKey(id, side?.key, data.report_at)
   const kept = recent.get(key)
   if (kept && Date.now() - kept.at < RECENT_MS) {
     // read again while kept: kept longer (a reader opening the drops tab's cards one by one)
@@ -57,9 +58,36 @@ export async function battleReport(id: string, lado?: string | null, row?: Battl
   const drop = () => {
     if (recent.get(key) === entry) recent.delete(key)
   }
-  entry.report.then((r) => (!r || r.fallback ? drop() : undefined), drop)
+  entry.report.then((r) => {
+    if (!r || r.fallback) return drop()
+    // only a help: a report it cannot read is still served (and refused by its own render)
+    try {
+      keepShape(key, panelShape(r.report))
+    } catch {}
+  }, drop)
   return entry.report
 }
+
+/** A battle's report as read: the battle, the side and the report's version (report_at, never null once built). */
+export const reportVersionKey = (id: string, side: string | null | undefined, reportAt: string | null) => `${id}|${side ?? ''}|${reportAt}`
+
+/**
+ * What each report version read lately has (its panels: fights, cards, players' pages), kept small and long:
+ * an ask for a card or a player the report does not have is refused without reading the file again (a
+ * made-up name asked over and over downloaded and parsed a big fight's report each time).
+ */
+export function knownShape(key: string): PanelShape | undefined {
+  return cached.shapes.get(key)
+}
+function keepShape(key: string, shape: PanelShape): void {
+  cached.shapes.delete(key)
+  cached.shapes.set(key, shape)
+  for (const k of cached.shapes.keys()) {
+    if (cached.shapes.size <= SHAPES_MAX) break
+    cached.shapes.delete(k)
+  }
+}
+const SHAPES_MAX = 500
 
 /**
  * The last reports read, parsed, for a short while after their last read: a report's page asks for its panels
@@ -67,7 +95,17 @@ export async function battleReport(id: string, lado?: string | null, row?: Battl
  * the whole file again.
  * A few only: a big fight's report is tens of MB once parsed. Includes reads in progress.
  */
-const recent = new Map<string, { at: number; report: Promise<StoredBattleReport | null> }>()
+// one per process: Next bundles each route apart, each with its own copy of this module (lib/ops.ts)
+const shared = globalThis as typeof globalThis & {
+  __angStoredReports?: {
+    recent: Map<string, { at: number; report: Promise<StoredBattleReport | null> }>
+    sessions: Map<string, { at: number; report: Promise<BattleReport | null> }>
+    shapes: Map<string, PanelShape>
+  }
+}
+shared.__angStoredReports ??= { recent: new Map(), sessions: new Map(), shapes: new Map() }
+const cached = shared.__angStoredReports
+const recent = cached.recent
 const RECENT_MAX = 4
 const RECENT_MS = 2 * 60_000
 
@@ -117,7 +155,7 @@ export function sessionReportFile(id: string, version: string): Promise<BattleRe
   entry.report.then((r) => r ?? drop(), drop)
   return entry.report
 }
-const recentSessions = new Map<string, { at: number; report: Promise<BattleReport | null> }>()
+const recentSessions = cached.sessions
 const RECENT_SESSIONS = 2
 
 /** A session's report row as the site checks it (service key: only after the reader was let in). */
