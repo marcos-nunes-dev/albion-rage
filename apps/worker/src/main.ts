@@ -28,7 +28,8 @@ async function main() {
   const db = createClient(url, key, { auth: { persistSession: false } })
   // the files older data dirs lack turn a part of the analysis off without a word (a battle mount's rider read
   // "montado", the CC on players taken from the mobs'): the server never runs on such data
-  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts, GAME_DATA_FILES.damageDown].filter(
+  // (landingSpans: without it every drop skill's effects are linked to its cast within 2.5 s only)
+  const lacking = [GAME_DATA_FILES.playerCc, GAME_DATA_FILES.battleMounts, GAME_DATA_FILES.damageDown, GAME_DATA_FILES.landingSpans].filter(
     (f) => !existsSync(join(GENERATED_DIR, f)),
   )
   if (hasGameData() && lacking.length) {
