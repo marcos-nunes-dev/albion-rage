@@ -1,0 +1,59 @@
+# Big fights: keeping the site fast
+
+On 2026-12-23 a 326-player fight recorded by 9 accounts over 8 minutes was rebuilt 6 times (44 s and
+2.4 GB each), and the site's report tabs took 7–21 s while it happened. This page says what is in place
+since, and the next step for each symptom, already designed, so it can be built when the numbers ask for it
+(`/saude`, `docs/observability.md`).
+
+## In place
+
+| Piece | Where | What it does |
+|---|---|---|
+| Quiet window | `claim_battle_rebuild`, `battles.dirty_since` / `changed_at`, `mark_battles_changed`; `BATTLE_QUIET_MS` / `BATTLE_MAX_WAIT_MS` in `apps/worker/src/battles.ts` | A battle already built is rebuilt once its sessions are quiet for 3 min (no join, upload or analysis pending), never later than 10 min after the first change it has not read. The first version, a single session and a deletion are built at once. |
+| Stable report version | `battles.report_at` | Only the save sets it, and it is never null again: the site's caches key on it, and a join no longer drops them. |
+| Save always lands | `markSaved` (`battle-report.ts`) | A build is saved even if a session changed the battle meanwhile; the change mark stays and the battle is built again once quiet. |
+| One heavy job at a time | `apps/worker/src/heavy.ts` | A session analysis and a battle rebuild never run together in one worker process (memory; the watchdog watches one job). |
+| Two renders at once | `RENDER_SLOTS` in `apps/web/src/lib/report-response.ts` | The site renders at most 2 report pages at a time, the rest in line; compression off its main thread. |
+| One cache per process | `globalThis` in `report-response.ts`, `stored-reports.ts` | Next bundles each route apart; the caches are shared by the page and its tabs. |
+| Unknown panels refused | `panelShape` / `panelInShape` (`@ang/report`), `knownShape` (web) | A card or a player a report version does not have is refused without downloading and parsing the report again. |
+| Partial reading labeled | `staleNotice` (`apps/web/src/lib/stale.ts`) | While more recordings are coming in, the line above the report says the numbers may change. |
+| Measures | web heartbeat `loop_lag_*`, `render_queue`; `report_render.queued_ms` | The "site is slow" is visible in `/saude`. |
+
+## Next steps, by symptom
+
+Each is independent. Build the one the symptom points to.
+
+**Tabs of an open page show another version's cards** (a rebuild happened while someone read it), or
+**readers wait for a fresh render right after a rebuild** (`report_render.queued_ms` high after `battle_rebuild`):
+1. Versioned report files: `battles/<id>/r<version>/<side>`, written before the battle row points to them; keep
+   writing the legacy path; housekeeping drops versions older than 1 h except the current one.
+2. The page's tab address carries its version (`&v=`); the tab route serves that version, or answers "report
+   updated, reload".
+3. Serve the previous version while the new one renders (stale-while-revalidate), one helper for every route,
+   keyed by kind, language, battle and side.
+4. The killboard seal and the notices injected when the page is served, out of its cache key.
+
+**`loop_lag_max_ms` of the site in seconds** although `render_queue` is low (one render alone is too heavy):
+render in a pool of worker threads (`apps/web/src/lib/render-pool.ts`): the thread downloads, parses,
+renders and returns the gzip; the main thread only serves. Read `node_modules/next/dist/docs/` first.
+
+**Link previews (Discord) slow after a rebuild**: the worker writes the small preview summary on the battle's
+row; the image route stops reading the whole report.
+
+**Many `battle_rebuild` rows for one battle in a day**: a growing minimum interval between rebuilds of one
+battle (5, 15, 60 min by its rebuilds in the last 24 h; a new analysis version outside the count), a cap of
+sessions per battle in `link_fight`, and an alert in `ops_health`.
+
+**`session_analysis` / `battle_rebuild` time or `max_rss_mb` near 3 GB, or sessions waiting long**
+(`sessions_stale`):
+1. Each side's reading kept within one rebuild: merging two sides today reads every side again.
+2. Each heavy job in a child process with its own memory cap; the watchdog kills the child, not the worker.
+3. A second worker at peak (the claims already allow several).
+4. Parsed recordings cached on disk; the report split in a head and its engagements (70% of the JSON), so a
+   page parses a few MB instead of tens.
+
+**Egress near the plan's limit**: report files cached on the site's disk (a versioned file never changes), and
+versioned tabs sent as `immutable` so the browser keeps them.
+
+Not to do: merging the sessions' own reports into the battle's. One reading of every recording together
+is what dedupes the recorders and judges on what any of them saw; summing readings counts deaths twice.

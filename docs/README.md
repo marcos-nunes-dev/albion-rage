@@ -8,6 +8,7 @@ Design notes and references. Read the ones that touch what you are changing befo
 |---|---|
 | [app-server-and-site.md](app-server-and-site.md) | End to end: the desktop app, the server, the analyzer and the website, and how to run everything locally. |
 | [observability.md](observability.md) | Production metrics kept in the database (`ops_runs`, `ops_snapshots`, `ops_health`): usage, costs, bottlenecks and bugs. |
+| [big-fights.md](big-fights.md) | Keeping the site fast when big fights arrive from many recorders: what is in place, and the next step for each symptom. |
 
 ## The game data and protocol
 
