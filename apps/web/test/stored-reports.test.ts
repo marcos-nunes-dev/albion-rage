@@ -68,7 +68,7 @@ describe("a battle's report, read from storage", () => {
     expect(reads).toEqual(['b3', 'b3'])
   })
 
-  it("keeps what each version read has (its panels), so an ask for what is not there is refused without reading again", async () => {
+  it('keeps what each version read has (its panels), so an ask for what is not there is refused without reading again', async () => {
     files.set('b9', { battles: [{ engagements: [{ phases: [{}] }], singles: [], breakdowns: { Alice: {} } }] })
     await battleReport('b9', null, row('v1'))
     expect(knownShape(reportVersionKey('b9', 'guild1', 'v1'))).toEqual({ fights: [{ phases: 1, events: 0, players: ['Alice'] }] })
