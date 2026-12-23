@@ -41,7 +41,7 @@ The app never sends recordings, chat or anything from the game through here: onl
 - `queues`:
   - `sessions_stale`: waiting for analysis;
   - `sessions_failing`: 3+ attempts;
-  - `battles_pending`: battles from the last week with sessions and no report;
+  - `battles_pending`: battles from the last week with sessions and no report (since 2026-12-23 a join no longer nulls `report_at`, so this counts first versions only; battles waiting for a rebuild have `battles.dirty_since` set: `select count(*) from battles where dirty_since is not null`);
   - `battles_failing`;
   - `killboard_pending`;
   - `purge_overdue`: files older than 7 days and 2 h still in storage (recordings are kept for 7 days since 2026-12-04).

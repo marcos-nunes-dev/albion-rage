@@ -9,14 +9,14 @@ since, and the next step for each symptom, already designed, so it can be built 
 
 | Piece | Where | What it does |
 |---|---|---|
-| Quiet window | `claim_battle_rebuild`, `battles.dirty_since` / `changed_at`, `mark_battles_changed`; `BATTLE_QUIET_MS` / `BATTLE_MAX_WAIT_MS` in `apps/worker/src/battles.ts` | A battle already built is rebuilt once its sessions are quiet for 3 min (no join, upload or analysis pending), never later than 10 min after the first change it has not read. The first version, a single session and a deletion are built at once. |
+| Quiet window | `claim_battle_rebuild`, `battles.dirty_since` / `changed_at`, `mark_battles_changed`; `BATTLE_QUIET_MS` / `BATTLE_MAX_WAIT_MS` in `apps/worker/src/battles.ts` | A battle already built is rebuilt once its sessions are quiet for `BATTLE_QUIET_MS` (no join, upload or analysis pending), never later than `BATTLE_MAX_WAIT_MS` after the first change it has not read. The first version, a single session and a deletion are built at once. Tries start over only when a session joins or leaves (a re-analysis never undoes the watchdog's park). |
 | Stable report version | `battles.report_at` | Only the save sets it, and it is never null again: the site's caches key on it, and a join no longer drops them. |
 | Save always lands | `markSaved` (`battle-report.ts`) | A build is saved even if a session changed the battle meanwhile; the change mark stays and the battle is built again once quiet. |
 | One heavy job at a time | `apps/worker/src/heavy.ts` | A session analysis and a battle rebuild never run together in one worker process (memory; the watchdog watches one job). |
 | Two renders at once | `RENDER_SLOTS` in `apps/web/src/lib/report-response.ts` | The site renders at most 2 report pages at a time, the rest in line; compression off its main thread. |
 | One cache per process | `globalThis` in `report-response.ts`, `stored-reports.ts` | Next bundles each route apart; the caches are shared by the page and its tabs. |
 | Unknown panels refused | `panelShape` / `panelInShape` (`@ang/report`), `knownShape` (web) | A card or a player a report version does not have is refused without downloading and parsing the report again. |
-| Partial reading labeled | `staleNotice` (`apps/web/src/lib/stale.ts`) | While more recordings are coming in, the line above the report says the numbers may change. |
+| Partial reading labeled | `partialNotice` / `staleNotice` (`apps/web/src/lib/stale.ts`) | While the battle changed since its report, the line above the report (and atop its AI document) says the numbers may change; not once its rebuild gave up. |
 | Measures | web heartbeat `loop_lag_*`, `render_queue`; `report_render.queued_ms` | The "site is slow" is visible in `/saude`. |
 
 ## Next steps, by symptom
@@ -51,6 +51,25 @@ sessions per battle in `link_fight`, and an alert in `ops_health`.
 3. A second worker at peak (the claims already allow several).
 4. Parsed recordings cached on disk; the report split in a head and its engagements (70% of the JSON), so a
    page parses a few MB instead of tens.
+
+**Renders queue up for long** (`render_queue` high for minutes, `queued_ms` in tens of seconds), or one slow
+storage download holds the site: a bounded line (refuse with 503 + `Retry-After` past ~50, 2–3 per IP), skip a
+render whose reader left (`request.signal.aborted`), and download the report outside the render slot with a
+timeout (`AbortSignal.timeout`). The same timeout on the worker's Supabase client: a hung request now also
+holds the other heavy queue (`heavy()`).
+
+**The big page re-rendered on every change mark** (the notice is part of its cache key: clean → marked →
+rebuilt is one extra render per language and side): inject the notice when the page is served. Also mark only
+the battles whose content changed: a session's new upload marks every battle of that session.
+
+**A session's report tabs abused like the battle's were** (a made-up player over and over, across several
+sessions): the same `knownShape` check, keyed by session and version.
+
+**A session deleted while its battle is being built stays in the report**: `deleted_at` (database clock) can be
+older than `report_at` (worker clock); have `delete_session` call `mark_battles_changed` instead.
+
+**`claim_battle_rebuild` slow** (it scans every battle for late deletions each poll): `EXPLAIN ANALYZE` on the
+remote; restrict that clause to recent deletions or add a partial index.
 
 **Egress near the plan's limit**: report files cached on the site's disk (a versioned file never changes), and
 versioned tabs sent as `immutable` so the browser keeps them.
