@@ -657,9 +657,18 @@ export function evaluateDefense(
         const absent = cancelled
           ? { status: 'notUsed' as const, cooldown: null, issue: cutIssue(cancelled, gd) }
           : whyAbsent(p, role, anchor, coverage, world, gd, { graceMs: MOUNT_GRACE_MS, until: anchor + to }, anchor + Math.min(0, from))
+        // its use later in the engage: with the skill ready when it opened, someone in danger, late (on cooldown then: the
+        // cooldown says it; a weak engage: holding it was right)
+        const late =
+          lateCut && (!lateUse || lateCut.t < lateUse.t)
+            ? { t: lateCut.t, spell: lateCut.spell, cut: cutIssue(lateCut, gd) }
+            : lateUse
+              ? { t: lateUse.t, spell: lateUse.spellInfo?.name ?? null, cut: null }
+              : null
         // down, mounted or out of every recorder's view: said first, never a distance nobody measured (2026-12-22 audit
-        // A-22-10: riders the whole window read "posição não vista" and "a 21 m")
-        if (DATA_EXCUSES.has(absent.status)) {
+        // A-22-10: riders the whole window read "posição não vista" and "a 21 m"); surely on cooldown and not used later in
+        // the engage too: the cooldown is the reason, never "posição não vista" nor "longe" (2026-12-23 audit A-23-17)
+        if (DATA_EXCUSES.has(absent.status) || (absent.status === 'cooldown' && !late)) {
           results.push({
             player: fighter,
             role,
@@ -739,14 +748,7 @@ export function evaluateDefense(
           })
           continue
         }
-        // used later in the engage with the skill ready when it opened, someone in danger: late (on cooldown then: the
-        // cooldown says it; a weak engage: holding it was right)
-        const late =
-          lateCut && (!lateUse || lateCut.t < lateUse.t)
-            ? { t: lateCut.t, spell: lateCut.spell, cut: cutIssue(lateCut, gd) }
-            : lateUse
-              ? { t: lateUse.t, spell: lateUse.spellInfo?.name ?? null, cut: null }
-              : null
+        // used later in the engage with the skill ready when it opened, someone in danger: late (`late` above)
         if (late && !cancelled) {
           results.push(judgeLate(late.t, lateUse && late.t === lateUse.t ? lateUse : null, late.spell, late.cut))
           continue

@@ -1026,6 +1026,22 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run(13)?.status).toBe('notUsed')
   })
 
+  it('surely on cooldown and nobody saw where they were: "cooldown", never "posição não vista" (A-23-17)', () => {
+    const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+    // their Hallowfall (15 s recast) 7 s before the engage; never placed, never hit
+    const w = world({
+      enemies,
+      allies: [a1, d],
+      casts: [...drop(10_000), [d, 3_000, 6]],
+      hits: [[e1, a1, 10_500, 1]],
+      deaths: [[a1, 11_000]],
+    })
+    ;(w.positions as Map<string, { t: number; position: [number, number] }[]>).set('a1', [{ t: 11_000, position: [0, 0] }])
+    Object.assign(w, { cooldownUpdates: new Map(), boosts: new Map() })
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    expect(ev?.defense?.results.find((x) => x.player.name === 'd')?.status).toBe('cooldown')
+  })
+
   it('"no hit of theirs on them" only when the engage never hit them (A-23-3)', () => {
     const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
     // struck 4.5 s after the landing, past the 3 s window: unplaced, never "nenhum acerto deles nele"

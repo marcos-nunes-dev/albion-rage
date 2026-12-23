@@ -183,7 +183,7 @@ export interface World {
   /**
    * Where a player's own movement skill put them (a blink, dash, leap aimed at the ground: the aim, once it landed), any
    * player: a position seen of someone without the app (2026-12-22 audit: Taaanque's blink 4-7 m from the drop read
-   * "posição não vista" and hid a "não usou").
+   * "posição não vista" and hid a "não usou"), and where a short-range skill of theirs was aimed as they cast it (ownMoves).
    */
   moves?: { name: string; t: number; position: Vec2 }[]
   /** Mounted state changes, by player name. */
@@ -932,12 +932,22 @@ export function buildWorld(battle: Battle, gd: GameData, comp: Comp): World {
 /** A movement skill's landing, after its cast: a blink is there at once, a leap or a dash a moment later. */
 const MOVE_LAND_MS = 400
 
+/** A cast aimed on the ground, a direction or themselves this close to its caster places them (the aim, a step off). */
+const OWN_AIM_PLACES_M = 3
+const AIMED_FROM_CASTER: ReadonlySet<string> = new Set(['ground', 'direction', 'self'])
+
 /**
  * Own movement destinations: a cast of a skill that moves its caster to a point on the ground (game data: its dash, the
  * skill's or its first stage's: DMG_BLINK_MULTI2 is DMG_BLINK's) puts them at the aim once it lands. A sub-effect (seq 0)
- * is no cast. The aim is where the game put them (the client clamps it to the skill's reach).
+ * is no cast. The aim is where the game put them (the client clamps it to the skill's reach). A skill of a short cast
+ * range (OWN_AIM_PLACES_M) aimed on the ground, a direction or themselves places them too, as it is cast: its aim is at
+ * most that far (recorders' own casts: a Wind Wall's aim 3 m off, its range; a self cast's on them; 2026-12-23 audit
+ * A-23-17: a Blessed Maces cast 2 m from its caster read "posição não vista").
  */
-export function ownMoves(casts: Cast[], gd: Pick<GameData, 'spellReach'>): { name: string; t: number; position: Vec2 }[] {
+export function ownMoves(
+  casts: Cast[],
+  gd: Pick<GameData, 'spellReach'> & Partial<Pick<GameData, 'spellEffects'>>,
+): { name: string; t: number; position: Vec2 }[] {
   const dash = new Map<string, number>()
   const dashOf = (name: string): number => {
     let d = dash.get(name)
@@ -951,8 +961,14 @@ export function ownMoves(casts: Cast[], gd: Pick<GameData, 'spellReach'>): { nam
   for (const c of casts) {
     if (c.kind !== 'spell' || !c.target || !c.spellInfo || c.casterEntity?.kind !== 'player') continue
     if (c.seq != null && c.seq <= 0) continue
-    if (dashOf(c.spellInfo.name) <= 0) continue
-    out.push({ name: c.casterEntity.player.name, t: c.t + MOVE_LAND_MS, position: c.target })
+    if (dashOf(c.spellInfo.name) > 0) {
+      out.push({ name: c.casterEntity.player.name, t: c.t + MOVE_LAND_MS, position: c.target })
+      continue
+    }
+    const range = gd.spellReach(c.spellInfo.name)?.range
+    const targeting = gd.spellEffects?.(c.spellInfo.name).targeting
+    if (range != null && range <= OWN_AIM_PLACES_M && targeting != null && AIMED_FROM_CASTER.has(targeting))
+      out.push({ name: c.casterEntity.player.name, t: c.t, position: c.target })
   }
   return out
 }

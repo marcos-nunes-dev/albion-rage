@@ -86,6 +86,21 @@ describe('own movement destinations', () => {
     ])
   })
 
+  it('a short-range skill aimed on the ground, a direction or themselves places its caster as cast (A-23-17)', () => {
+    const MACES = 504
+    const THROW = 505
+    const AURA = 506
+    const reach: Record<string, [number, string]> = { S504: [2, 'direction'], S505: [26, 'direction'], S506: [2, 'unit'] }
+    const short = {
+      ...gd,
+      spellReach: (n: string) => (reach[n] ? { range: reach[n][0], dash: 0, speedBonus: 0, speedSeconds: 0 } : gd.spellReach(n)),
+      spellEffects: (n: string) => ({ targeting: reach[n]?.[1] ?? 'unit' }),
+    } as unknown as GameData
+    // a 2 m swing places them; a 26 m throw and a skill aimed at someone else do not
+    const moves = ownMoves([cast(1000, MACES, 3, [10, 10]), cast(2000, THROW, 4, [40, 0]), cast(3000, AURA, 5, [5, 5])], short)
+    expect(moves.map((m) => [m.t, m.position])).toEqual([[1000, [10, 10]]])
+  })
+
   it('is a position of the player for everything that reads positions', () => {
     const world = {
       casts: [],
