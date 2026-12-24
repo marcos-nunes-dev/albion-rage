@@ -196,6 +196,10 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} in the ${m[4]}`,
   ],
   [
+    /^estava (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) enquanto os aliados estavam presos$/,
+    (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} while the allies were held`,
+  ],
+  [
     /^apertou (.+) (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+): o jogo recusou$/,
     (m, tr) => `pressed ${tr(m[1] as string)} while ${HELD[m[2] as string]} by ${m[4]}'s ${tr(m[3] as string)}: the game refused it`,
   ],

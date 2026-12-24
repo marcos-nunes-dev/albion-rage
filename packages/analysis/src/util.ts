@@ -112,6 +112,15 @@ export function ofSkill(
   return mine > maxOf(carriers.map(last))
 }
 
+/**
+ * An effect the game data puts on mobs (spells.xml target="enemymobs": the Arcane Orb's ARCANEORB2_SILENCE_MOBS, 3.36 s,
+ * twice the players' 1.68 s). The game showed it on players too (2026-12-24 audit), for how long it held them unknown: it
+ * may excuse whoever it was on, never make a cleanse owed (uncertainty never blames).
+ */
+export function mobOnlyEffect(spell: string): boolean {
+  return /_MOBS?$/.test(spell)
+}
+
 export function inFamily(spell: string, root: string): boolean {
   if (namedAfter(spell, root)) return true
   if (!parentsOf) return false

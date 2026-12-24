@@ -13,10 +13,23 @@ import { type EnemyAttack, enemyAttack, positions, trackPositionAt as trackAt } 
 import type { Burst } from '../phases'
 import { deadAt, formSpans } from '../presence'
 import { dropReach, skillReach } from '../reach'
-import { areaCenter, between, consumableUse, inFamily, loadoutRoot, maxOf, minOf } from '../util'
+import { areaCenter, between, consumableUse, inFamily, loadoutRoot, maxOf, minOf, mobOnlyEffect } from '../util'
 import { weaponRole } from '../weapon-roles'
 import { armedAt, type Cast, dropSpells, isDropSpell, type Player, type World } from '../world'
-import { cutCast, cutIssue, cutKind, deadIssue, EDGE_SLACK_MS, fmtMs, HELD_STATUS, heldBy, inTiming, pressedAt, whyAbsent } from './common'
+import {
+  cutCast,
+  cutIssue,
+  cutKind,
+  deadIssue,
+  EDGE_SLACK_MS,
+  fmtMs,
+  HELD_STATUS,
+  heldBy,
+  heldWithAllies,
+  inTiming,
+  pressedAt,
+  whyAbsent,
+} from './common'
 import { distance, distanceTo, ENGAGE_POSITION_MS, unknownDistance } from './geometry'
 import { isCall, judgeLateUse } from './late-use'
 import type { DefenseEvaluation, DefenseResult, DefenseStatus, EngageStoppers, SurvivalEntry, SurvivalKind } from './types'
@@ -199,7 +212,7 @@ export function evaluateDefense(
   const cleansableCc = (from: number, to: number): Cast[] => {
     const fx = (name: string) => {
       const e = gd.spellEffects(name)
-      return e.cc.length > 0 && e.cleansable
+      return e.cc.length > 0 && e.cleansable && !mobOnlyEffect(name)
     }
     const hits = between(world.casts, from, to).filter(
       (c) =>
@@ -814,6 +827,37 @@ export function evaluateDefense(
         const heldNear = (name: string, t: number) => nearAt(p.name, name, t, blameReach, meRef)
         const cleansable = role.answersCc ? cleansableCc(anchor + from, Math.min(anchor + to + EDGE_SLACK_MS, cleanseUntil)) : []
         const ccNearMe = !!role.answersCc && cleanseOwed(cleansable, p.name, heldNear)
+        // owed, but held themselves while the allies were (the same Orb, the last one freed; stunned then polymorphed):
+        // no time to cleanse them, whatever the health (2026-12-24 audit A-24-2/3: their CC was only read in danger)
+        const heldTogether =
+          absent.status === 'notUsed' && ccNearMe && !cancelled
+            ? heldWithAllies(
+                p,
+                cleansable
+                  .filter((c) => {
+                    const name = (c.targetEntity as { player: Player }).player.name
+                    return name !== p.name && heldNear(name, c.t)
+                  })
+                  .map((c) => [c.t, c.t + heldMs(c)] as const),
+                anchor + from,
+                anchor + to + EDGE_SLACK_MS,
+                world,
+                gd,
+              )
+            : null
+        if (heldTogether) {
+          results.push({
+            player: fighter,
+            role,
+            status: HELD_STATUS.held,
+            castT: null,
+            offsetMs: null,
+            spell: null,
+            issues: [heldTogether.issue],
+            cooldown: absent.cooldown,
+          })
+          continue
+        }
         const status: DefenseStatus =
           absent.status === 'notUsed' && (personal ? due == null : group ? !harmNear : !ccNearMe) ? 'calm' : absent.status
         if (status === 'calm') {

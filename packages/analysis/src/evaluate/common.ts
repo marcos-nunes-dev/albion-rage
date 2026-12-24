@@ -367,6 +367,41 @@ export function heldBy(
   return { kind: 'partial', t: main.t, issue: outText ? `${cc} · ${outText}` : cc }
 }
 
+/**
+ * A cleanser held while the allies it would free were (2026-12-24 audit A-24-2/3: the same Orb silenced them all and
+ * the cleanser was freed last; stunned, then polymorphed while the group was held): its free time counts only while an
+ * ally was still held (`allies`: each one's real hold, ccEnd). Under FREE_MIN_MS of it, it could not cleanse them; the
+ * CC that held it longest then names it.
+ */
+export function heldWithAllies(
+  p: Player,
+  allies: readonly (readonly [number, number])[],
+  from: number,
+  to: number,
+  world: World,
+  gd: GameData,
+): { t: number; issue: string } | null {
+  const controls = unableOn(world, p, from, to, gd).filter((c) => !OUT_KINDS.has(c.kind) && c.end > from && c.t <= to)
+  if (!controls.length) return null
+  const spans = allies
+    .map(([a, b]) => [Math.max(from, a), Math.min(to, b)] as [number, number])
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0])
+  const merged: [number, number][] = []
+  for (const s of spans) {
+    const last = merged.at(-1)
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1])
+    else merged.push([s[0], s[1]])
+  }
+  if (!merged.length) return null
+  let free = 0
+  for (const [a, b] of merged) free += freeMs(controls, a, b)
+  if (free >= FREE_MIN_MS) return null
+  const span = (c: Control) => Math.min(to, c.end) - Math.max(from, c.t)
+  const main = controls.reduce((a, b) => (span(b) > span(a) ? b : a))
+  return { t: main.t, issue: `estava ${heldText(main, gd)} enquanto os aliados estavam presos` }
+}
+
 /** unableOn's kinds that take the player out (not a CC: nothing to press under). */
 const OUT_KINDS = new Set(['death', 'knockdown'])
 

@@ -22,6 +22,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   13: ['AREA_TEST', 0, ''],
   14: ['SILENCE_TEST', 0, ''],
   15: ['ROOT_TEST', 0, ''],
+  16: ['ROOT_TEST_MOBS', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -33,6 +34,7 @@ const gd = createGameData({
     STUN_TEST: { t: 'unit', cc: [['stun', 2]] },
     SILENCE_TEST: { t: 'unit', cc: [['silence', 5]] },
     ROOT_TEST: { t: 'unit', cc: [['root', 2.5]] },
+    ROOT_TEST_MOBS: { t: 'unit', cc: [['root', 5]] },
   } as never,
   itemSpells: {},
   // a 26 m throw drawing a 6 m line (Tainted Steel) and a 5 m circle on the ground
@@ -1122,16 +1124,64 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
       ).toBe('calm')
     })
 
-    it('silenced 3,3 s themselves with an ally rooted 5 m off, or two allies rooted: not used', () => {
+    it('rooted 2,5 s themselves with an ally rooted 5 m off, or two allies rooted: not used', () => {
+      expect(
+        run([
+          [ROOT, 'd', -500],
+          [ROOT, 'a1', -400],
+        ])?.status,
+      ).toBe('notUsed')
+      expect(
+        run([
+          [ROOT, 'a1', -400],
+          [ROOT, 'a2', -300],
+        ])?.status,
+      ).toBe('notUsed')
+    })
+
+    // 2026-12-24 audit A-24-2/3: the same Orb silenced the cleanser and the allies, the cleanser freed last; stunned,
+    // then held while the group was: no time to cleanse them, said with their CC, whatever the health
+    it('held while the allies were: under CC, never "não usou"', () => {
+      const same = run([
+        [SILENCE, 'a1', -400],
+        [SILENCE, 'a2', -400],
+        [SILENCE, 'd', -400],
+      ])
+      expect(same?.status).toBe('controlled')
+      expect(same?.issues[0]).toMatch(/^estava silenciado por /)
+      // silenced 3,3 s with the ally rooted 2,5 s inside it: free only once nobody was held
+      const inside = run(
+        [
+          [SILENCE, 'd', -500],
+          [ROOT, 'a1', -400],
+        ],
+        [2800],
+      )
+      expect([inside?.status, inside?.issues[0]]).toEqual([
+        'controlled',
+        'estava silenciado por SILENCE_TEST de e1 enquanto os aliados estavam presos',
+      ])
+      // freed 0,9 s into the allies' 2,5 s roots, 1,6 s with them still held: it could
       expect(
         run(
           [
             [SILENCE, 'd', -500],
             [ROOT, 'a1', -400],
+            [ROOT, 'a2', -400],
           ],
-          [2800],
+          [500],
         )?.status,
       ).toBe('notUsed')
+    })
+
+    // 2026-12-24 audit: the Orb's mob silence (3.36 s) shown on a player beside the players' 1.68 s one; how long it
+    // held them is unknown, so it never makes a cleanse owed
+    it('an effect the game data puts on mobs never makes a cleanse owed', () => {
+      const two: Held[] = [
+        [ROOT, 'a1', -400],
+        [16, 'a2', -300],
+      ]
+      expect(run(two)?.status).not.toBe('notUsed')
       expect(
         run([
           [ROOT, 'a1', -400],
