@@ -140,7 +140,7 @@ export function evaluateAttack(
     (comp.attack as KiteAttack).kiteDrop || first == null ? null : dropBulk({ ...burst, actions: shapers }, a.anchorRole, first)
   // the drop's point (where its skills' areas concentrate), each skill's area and the enemies each use hit
   const sequence = dropSequence(burst, world, gd)
-  const point = dropPoint(sequence, cut)
+  const point = dropPoint(sequence, cut, judgedNames)
   const useOf = (x: MajorAction) => sequence.find((y) => y.player === x.player && y.castT === x.castT) ?? null
   const areaOf = (x: MajorAction) => useOf(x)?.at ?? null
   const victims = new Map(burst.actions.map((x) => [x, victimsOf(x, world, next(x)).victims]))
@@ -224,7 +224,10 @@ export function evaluateAttack(
   // where the drop was aimed: the ground points of our skills in it
   // (our drop roles' skills: a healer's jump that opened the phase is no point of the drop; 2026-12-22 audit, a distance
   // read to a Hallowfall 46 m from the drop; none of them aimed: every skill's)
-  const aimed = burst.actions.filter(beforeCut).filter((x) => x.cast?.target)
+  // (the judged group's when it aimed any, as dropPoint: another front's skills are no point of this drop)
+  const allAimed = burst.actions.filter(beforeCut).filter((x) => x.cast?.target)
+  const ownAimed = allAimed.filter((x) => judgedNames.has(x.player.name))
+  const aimed = ownAimed.length ? ownAimed : allAimed
   const roleAimed = aimed.filter((x) => x.player.attackRole != null)
   const dropPoints = (roleAimed.length ? roleAimed : aimed).flatMap((x) => (x.cast?.target ? [x.cast.target] : []))
   const opened = dropOpened(burst)
@@ -669,7 +672,7 @@ export function evaluateAttack(
   const earlyOpen = bulk ? openedEarly(results, bulk, firstAnchor as number, a.anchorRole) : undefined
   addDamage(results, { ...burst, end: Math.max(burst.end, maxOf(burst.actions.map(landedBy))) }, world)
   // the drop's center from the drop itself: a late CC landing on their engage does not move it
-  const spatial = addSpatial(results, burst, world, gd, comp, sequence, cut)
+  const spatial = addSpatial(results, burst, world, gd, comp, sequence, judgedNames, cut)
   hitsOutOfView(results, sequence, world)
   missedElsewhere(results, spatial.reference, world, gd)
 
@@ -1735,11 +1738,17 @@ function addDamage(results: AttackResult[], burst: Burst, world: World): void {
 
 /**
  * The drop's point: where our skills' areas concentrate (the geometric median of each area's middle, players outside
- * the comp too: one far-off skill does not drag it), from what landed before `until` (their engage opening).
+ * the comp too: one far-off skill does not drag it), from what landed before `until` (their engage opening). Only the
+ * judged group's (`judged`, the drop's front) when it cast any: another front's guilds, casting first or in numbers,
+ * pulled it 70 m off our 10 E (2026-12-24 audit A-24-4: the fight's best drop read "mirou a 70-88 m").
  */
-function dropPoint(sequence: DropUse[], until: number | null): Vec2 | null {
-  const areas = sequence.flatMap((x) => (x.at && (until == null || (x.effectT ?? x.castT) < until) ? [x.at] : []))
-  return areas.length ? geometricMedian(areas) : null
+function dropPoint(sequence: DropUse[], until: number | null, judged: ReadonlySet<string>): Vec2 | null {
+  const areas = (xs: DropUse[], cut: number | null) =>
+    xs.flatMap((x) => (x.at && (cut == null || (x.effectT ?? x.castT) < cut) ? [x.at] : []))
+  const own = sequence.filter((x) => judged.has(x.player.name))
+  // ours all after their engage opened (a counter-drop): still ours, never the other front's casts before it
+  const all = [areas(own, until), areas(own, null), areas(sequence, until)].find((x) => x.length) ?? []
+  return all.length ? geometricMedian(all) : null
 }
 
 function addSpatial(
@@ -1749,13 +1758,12 @@ function addSpatial(
   gd: GameData,
   comp: Comp,
   sequence: DropUse[],
+  judged: ReadonlySet<string>,
   until: number | null = null,
 ) {
   const s = comp.spatial
-  // The drop's center: where our skills' areas concentrate (the geometric median of each area's
-  // middle, players outside the comp too: one far-off skill does not drag it). Not a "should": a fact.
-  // Only what landed before `until` (their engage opening).
-  const reference = dropPoint(sequence, until)
+  // The drop's center (dropPoint). Not a "should": a fact.
+  const reference = dropPoint(sequence, until, judged)
   const areaOf = new Map<string, Vec2>()
   for (const x of sequence) if (x.at && !areaOf.has(x.player.name)) areaOf.set(x.player.name, x.at)
 

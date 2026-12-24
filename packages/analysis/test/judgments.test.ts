@@ -31,6 +31,7 @@ import {
   type World,
 } from '../src'
 import { heldForBigger } from '../src/evaluate'
+import { evaluateAttack } from '../src/evaluate/attack'
 import { setLateGate } from '../src/evaluate/defense'
 import { loadoutOwner } from '../src/util'
 
@@ -1961,6 +1962,43 @@ describe('review 2026-12-16', () => {
     const a = evaluateEngagement(engagement, w, gd, comp)[0]?.attack as NonNullable<PhaseEvaluation['attack']>
     expect(statusOf(a, 'Player120')).toBe('notUsed')
     expect(statusOf(a, 'Player121')).toBeUndefined()
+  })
+
+  // 2026-12-24 audit A-24-4: another front's skills, cast first and in numbers 75 m off, pulled the drop's point there:
+  // our whole group read "mirou a 70-88 m" and "em outro lugar" in the fight's best drop
+  it("a front's drop point is its own front's: another front's casts never pull it", () => {
+    const opener = { ...tank, guild: 'GuildB' }
+    const rec = { ...player('Rec1', true, null), guild: 'GuildB', recorder: 0 }
+    const mine = [0, 1].map((i) => ({ ...player(`Player13${i}`, true, 'burst', [-1, -1, 3], 'B'), guild: 'GuildB' }))
+    const others = [0, 1, 2, 3, 4].map((i) => ({ ...player(`Player14${i}`, true, 'burst', [-1, -1, 3], 'B'), guild: 'GuildA' }))
+    const fronts = { of: new Map([['Tank1', 'GuildB']]), guilds: new Set(['GuildA', 'GuildB']), biggest: 'GuildA' }
+    const w = world([opener, rec, ...mine, ...others], { positions: new Map([['Rec1', [{ t: DROP, position: [5, 0] }]]]) })
+    const actions = [
+      ...others.map((p, i) => action(p, DROP - 2000 + i * 100, null, 'FIRE_METEOR', [80, 0])),
+      action(opener, DROP, DROP + 300, 'GROUNDBREAKER2', [5, 0]),
+      ...mine.map((p) => action(p, DROP + 400, null, 'FIRE_METEOR', [6, 0])),
+    ]
+    const burst = { side: 'ours', start: DROP - 2000, end: DROP + 6000, actions, front: 'GuildB', fronts } as unknown as Burst
+    const engagement = {
+      start: DROP - 2000,
+      end: DROP + 6000,
+      phases: [{ kind: 'attack', start: DROP - 2000, end: DROP + 6000, ours: burst, theirs: null, call: true, wave: 1 }],
+    } as unknown as Engagement
+    const a = evaluateEngagement(engagement, w, gd, comp)[0]?.attack as NonNullable<PhaseEvaluation['attack']>
+    for (const p of mine) {
+      const r = a.results.find((x) => x.player.name === p.name)
+      expect(r?.status).toBe('missed')
+      expect(r?.distanceToReference).toBeLessThan(5)
+    }
+    // their engage opened before our whole drop landed (a counter-drop): the point is still ours
+    const early = {
+      ...burst,
+      start: DROP - 4000,
+      actions: [...others.map((p, i) => action(p, DROP - 4000 + i * 100, null, 'FIRE_METEOR', [80, 0])), ...actions.slice(others.length)],
+    } as unknown as Burst
+    const theirs = { side: 'theirs', start: DROP - 1000, end: DROP + 4000, actions: [] } as unknown as Burst
+    const cut = evaluateAttack(early, [opener, rec, ...mine], w, gd, comp, theirs)
+    for (const p of mine) expect(cut.results.find((x) => x.player.name === p.name)?.distanceToReference).toBeLessThan(5)
   })
 
   it('a short drop: a stun over before the time to get in excuses no one ("não usou", the stun said)', () => {
