@@ -1217,6 +1217,43 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
       expect(r?.issues[0]).not.toMatch(/\+-/)
     })
 
+    // 2026-12-24 audit A-24-9: "limpou o CC de 12.46s depois do engage", a root 4 s after it ended that opened the next
+    it('a cleanse answering a CC seconds after the engage ended is never credited to it', () => {
+      const runLate = (rootAfterEnd: number, cleanseAfterEnd: number) => {
+        const d = { ...player('d', true, 11), defenseRoles: [cleanseRole], seen } as P
+        const build = (own: [P, number, number][]) =>
+          world({
+            enemies,
+            allies: [a1, a2, d],
+            casts: [...drop(10_000), ...own],
+            hits: [
+              [e1, a1, 10_500, 1],
+              [e2, a2, 10_600, 1],
+            ],
+          })
+        const end = (findEngagements(build([]), gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs?.end ?? 0) as number
+        const w = build([[d, end + cleanseAfterEnd, 11]])
+        const burst = findEngagements(w, gd, comp)[0]?.phases.find((p) => p.theirs)?.theirs as never
+        ;(w as unknown as { casts: unknown[] }).casts = [
+          { ...stun(e1, a1, end - 400), spellInfo: spell(15) },
+          { ...stun(e2, a2, end - 300), spellInfo: spell(15) },
+          { ...stun(e1, a1, end + rootAfterEnd), spellInfo: spell(15) },
+        ]
+        const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+        pos.set('d', [{ t: 10_000, position: [0, 0] }])
+        for (const a of ['a1', 'a2'])
+          pos.set(
+            a,
+            Array.from({ length: 20 }, (_, i) => ({ t: 9_000 + i * 1000, position: [4, 0] as [number, number] })),
+          )
+        const r = evaluateDefense(burst, [a1, a2, d], [a1, a2, d], w, gd, comp, null).results.find((x) => x.player.name === 'd')
+        return r?.issues[0] ?? ''
+      }
+      // late for their first CC, on time for one still in the engage: it answered that one
+      expect(runLate(800, 3600)).toMatch(/^limpou o CC de /)
+      expect(runLate(2500, 4000)).not.toMatch(/^limpou o CC de /)
+    })
+
     it("their CC 1,5 s after their engage ended is not this engage's: no cleanse asked", () => {
       expect(
         run([

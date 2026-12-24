@@ -582,9 +582,11 @@ export function evaluateDefense(
         const onTime = (at: number) =>
           inTiming(t, at, timing) ||
           (c != null && (inTiming(pressedAt(world, c), at, timing) || inTiming(effectOf(world, p.name, c), at, timing)))
-        // the CC it cleansed: the last one on an ally near them when it landed (they move: 2026-12-21, ~40 m)
+        // the CC it cleansed: the last one on an ally near them when it landed (they move: 2026-12-21, ~40 m), up to
+        // the engage's own CC (cleanseUntil): a root seconds after its end opens the next one (2026-12-24 audit A-24-9:
+        // "limpou o CC de 12.46s depois do engage", the next engage's root)
         const newer = role.answersCc
-          ? between(world.casts, anchor + 1, t)
+          ? between(world.casts, anchor + 1, Math.min(t, cleanseUntil))
               .filter(
                 (h) =>
                   h.kind === 'hit' &&
