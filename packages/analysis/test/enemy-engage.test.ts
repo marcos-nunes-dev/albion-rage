@@ -39,7 +39,8 @@ const gd = createGameData({
   itemSpells: {},
   // a 26 m throw drawing a 6 m line (Tainted Steel) and a 5 m circle on the ground
   spellShapes: { THROW_TEST: ['line', 2, 6, 0], AREA_TEST: ['circle', 5, 0] },
-  spellReach: { THROW_TEST: [26, 0, 0, 0], AREA_TEST: [11, 0, 0, 0] },
+  // Holy Fall moves its caster (a dash): a root stops it
+  spellReach: { THROW_TEST: [26, 0, 0, 0], AREA_TEST: [11, 0, 0, 0], DIVINE_JUMP: [0, 12, 0, 0] },
   meta: { version: 'test' } as never,
 })
 const spell = (i: number) => gd.spell(i)
@@ -987,6 +988,32 @@ describe('a defender judged where they stood at each moment (2026-12-22 review)'
     expect(run(false)).toBe('notUsed')
     // 40 m away when the ally fell (seen there): the fall was nowhere near them
     expect(run(true)).toBe('calm')
+  })
+
+  // 2026-12-24 audit A-24-8: a healer rooted, then held, as the dive reached them read "não usou" Holy Fall (a dash)
+  it('rooted as the dive reached them: a jump could not be used, "under CC"', () => {
+    const d = { ...player('d', true, 6), defenseRoles: [hfRole], seen } as P
+    const w = world({
+      enemies,
+      allies: [a1, a2, d],
+      casts: drop(10_000),
+      hits: [
+        [e1, a1, 10_500, 1],
+        [e2, a2, 10_600, 1],
+      ],
+      deaths: [[a1, 12_500]],
+    })
+    ;(w as unknown as { casts: unknown[] }).casts = [
+      { ...stun(e1, d, 10_700), spellInfo: spell(15) },
+      { ...stun(e2, d, 13_100), spellInfo: spell(15) },
+    ]
+    const pos = w.positions as Map<string, { t: number; position: [number, number] }[]>
+    pos.set('a2', [{ t: 10_600, position: [2, 0] }])
+    pos.set('a1', [{ t: 12_500, position: [5, 0] }])
+    pos.set('d', [{ t: 10_000, position: [0, 0] }])
+    const [ev] = evaluateEngagement(findEngagements(w, gd, comp)[0] as never, w, gd, comp)
+    const r = ev?.defense?.results.find((x) => x.player.name === 'd')
+    expect([r?.status, r?.issues[0]]).toEqual(['controlled', 'estava enraizado por ROOT_TEST de e1 no engage'])
   })
 
   it('a cleanse is owed for their CC on two allies in reach then, far ones say far, never one on a corpse', () => {

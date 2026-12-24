@@ -129,6 +129,18 @@ export function evaluateAttack(
     ...mountHolds.filter((m) => holdsInPlace(m.hold)).map((m) => m.x),
   ].sort((x, y) => (x.effectT as number) - (y.effectT as number))
   const anchorTimes = anchorCcs.map((x) => x.effectT as number)
+  // when the group's drop was over: each player's first skill (before their engage cut it), in a run with no gap over
+  // DROP_GAP_MS (a lone Orb 3 s after the bombing, a second use, is no part of it), and a beat to react
+  const firstBy = new Map<string, number>()
+  for (const x of ours.filter(beforeCut))
+    firstBy.set(x.player.name, Math.min(firstBy.get(x.player.name) ?? Number.POSITIVE_INFINITY, landedBy(x)))
+  const firsts = [...firstBy.values()].sort((a, b) => a - b)
+  let groupLast = firsts[0] ?? Number.NaN
+  for (const t of firsts.slice(1)) {
+    if (t - groupLast > DROP_GAP_MS) break
+    groupLast = t
+  }
+  const groupDropEnd = Number.isFinite(groupLast) ? groupLast + DROP_OVER_MS : Number.POSITIVE_INFINITY
   // 'start' mode without the anchor's own skill (no clap this time): the drop opens with its first hit,
   // by a player of the comp (allies outside it cast on their own: a loose skill seconds before the
   // drop would make the whole drop "late")
@@ -533,12 +545,14 @@ export function evaluateAttack(
       const due = anchor == null ? opened : Math.max(opened, anchor + roleWindow(role, comp)[0])
       const held =
         absent.status === 'notUsed'
-          ? // at least the time to get into the drop: a tight drop of 0,5 s made any short stun "held through it" (2026-12-16 review)
+          ? // at least the time to get into the drop: a tight drop of 0,5 s made any short stun "held through it" (2026-12-16 review);
+            // at most until the group's drop was over (its last skill and a beat): free time after it asks no lone re-drop
+            // (albion-expert, 2026-12-24 audit A-24-6: frozen through the whole bombing, 2,7 s free after it read "não usou")
             heldBy(
               p,
               drop,
               due,
-              Math.max(burst.end, anchor ?? opened, due + DROP_JOIN_SECONDS * 1000),
+              Math.max(Math.min(burst.end, groupDropEnd), anchor ?? opened, due + DROP_JOIN_SECONDS * 1000),
               'drop',
               world,
               gd,
@@ -1735,6 +1749,11 @@ function addDamage(results: AttackResult[], burst: Burst, world: World): void {
     }
   }
 }
+
+/** After the group's last drop skill landed, a beat more in which a held player could still have joined it. */
+const DROP_OVER_MS = 1000
+/** A gap this long between the group's skills ends its drop (groupDropEnd). */
+const DROP_GAP_MS = 1500
 
 /**
  * The drop's point: where our skills' areas concentrate (the geometric median of each area's middle, players outside

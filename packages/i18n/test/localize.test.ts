@@ -88,6 +88,11 @@ describe("the analysis' sentences in English", () => {
       "Drops: opened 28; in the others, right in 0 of 6 (6 hitting no one); 1 more doesn't count.",
     )
     expect(en('Drops: abriu 3.')).toBe('Drops: opened 3.')
+    expect(en('estava congelado por Congelar Tempo de Player1 no drop')).toBe("was frozen by Player1's Time Freeze in the drop")
+    expect(en('estava enraizado por Investida Ardilosa de Player1 no engage')).toMatch(/^was rooted by Player1's .+ in the engage$/)
+    expect(en('o estrago perto dele veio no fim do engage (+7.75s): sem tempo para usar nele')).toBe(
+      'the harm near them came at the end of the engage (+7.75s): no time to use it in it',
+    )
     expect(en('Em perigo em 4 engages inimigos (caiu ou ficou abaixo de 70% de vida); usou defensiva, poção ou bota em 1.')).toBe(
       'In danger in 4 enemy engages (went down or dropped under 70% health); used a defensive, potion or boots in 1.',
     )

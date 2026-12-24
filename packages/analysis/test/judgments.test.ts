@@ -67,6 +67,7 @@ const SPELLS: Record<number, [string, number, string]> = {
   29: ['CURSE_CONE', 20, ''],
   30: ['ARCANEORB2_EFFECT', 0, ''],
   31: ['QUICK_STUN', 0, ''],
+  32: ['TIME_FREEZE_EFFECT', 0, ''],
 }
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -86,6 +87,7 @@ const gd = createGameData({
     SHAPE_W_AREA_PULL_EFFECT: { t: 'ground', cc: [['pull', 0]] },
     CURSE_CONE: { t: 'direction', cc: [['root', 0.6]] },
     QUICK_STUN: { t: 'unit', cc: [['stun', 0.3]] },
+    TIME_FREEZE_EFFECT: { t: 'unit', cc: [['stun', 2.5]], nc: true },
     // its silence on players and on mobs, listed together (spells.xml)
     ARCANEORB2_EFFECT: {
       t: 'unit',
@@ -1924,6 +1926,20 @@ describe("the enemy's CC on them in the drop", () => {
     expect(a.results.find((r) => r.player.name === 'Player113')?.issues[0]).toMatch(
       / · silenciado por ARCANEORB2_EFFECT de Foe1 de -0\.1s a \+0\.9s do drop · /,
     )
+  })
+
+  // 2026-12-24 audit A-24-6: their Time Freeze through the group's whole bombing, a lone Orb 4 s on stretched the drop,
+  // and the 2,7 s free after the bombing read "não usou ... atordoado"
+  it("frozen through the group's drop: under CC, said frozen; time after the bombing asks no lone re-drop", () => {
+    const p = player('Player115', true, 'burst', [-1, -1, 3], 'B')
+    const late = player('Player116', true, 'burst', [-1, -1, 3], 'B')
+    const w = world([tank, pierce, p, late], {
+      casts: [hitCast(enemy, p, DROP + 100, 32)],
+      positions: new Map([...near('Player115'), ...near('Player116')]),
+    })
+    const a = judge(w, [...aimed(), action(late, DROP + 4500, DROP + 4600, 'FIRE_METEOR', [5, 0])], DROP + 5000)
+    expect(statusOf(a, 'Player115')).toBe('controlled')
+    expect(a.results.find((r) => r.player.name === 'Player115')?.issues[0]).toBe('estava congelado por TIME_FREEZE_EFFECT de Foe1 no drop')
   })
 
   it("a recorder's press the game refused while silenced: they went for it", () => {

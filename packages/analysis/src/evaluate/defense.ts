@@ -27,6 +27,7 @@ import {
   heldBy,
   heldWithAllies,
   inTiming,
+  movesCaster,
   pressedAt,
   whyAbsent,
 } from './common'
@@ -72,6 +73,10 @@ const CHAIN_SLACK_MS = 200
 const CLEANSE_SELF_MS = 1500
 /** Their CC landing this long after their engage ended is still its own (a hit a beat after its last skill). */
 const CLEANSE_AFTER_END_MS = 1000
+/** From when a group defensive was owed, the time it had to be used in (the window's own length, 3 s). */
+const OWED_WINDOW_MS = 3000
+/** Free time a defensive needs once owed (a reaction and a cast: common.ts FREE_MIN_MS). */
+const OWED_FREE_MS = 1500
 
 /** A personal defensive's reasons are looked for this long after the window (the burst it should have answered lands late). */
 const PERSONAL_AFTER_MS = 3000
@@ -430,6 +435,40 @@ export function evaluateDefense(
         if (near(name, h.t)) low.add(name)
       }
     return low.size >= 3
+  }
+  /**
+   * Their first hit or CC in [from, to] on `who` or an ally near them then (a group defensive answers the push reaching
+   * the group around them); `self`: on them only (a Holy Fall is the healer's own peel, owed when the dive reaches them:
+   * albion-expert, 2026-12-24). Null: none seen.
+   */
+  const firstStruck = (who: string, from: number, to: number, me: Ref, reach: number, self: boolean): number | null => {
+    const on = (h: { t: number; targetEntity: Cast['targetEntity'] }) => {
+      const name = (h.targetEntity as { player?: Player } | null)?.player?.name
+      return name != null && (name === who || (!self && nearAt(who, name, h.t, reach, me)))
+    }
+    const hit = between(world.hits, from, to).find((h) => h.change < 0 && enemyOn(h) && on(h))?.t
+    const cc = between(world.casts, from, to).find(
+      (c) => c.kind === 'hit' && c.spellInfo != null && enemyOn(c) && on(c) && gd.spellEffects(c.spellInfo.name).cc.length > 0,
+    )?.t
+    return hit == null ? (cc ?? null) : cc == null ? hit : Math.min(hit, cc)
+  }
+  /**
+   * When the harm near them began (harmBefore turned true): the first death or hit after which it holds. harmBefore only
+   * grows with time, so the moments are searched in halves. Null: it never did.
+   */
+  const firstHarm = (role: DefenseRole, who: string, me: Ref, reach: number): number | null => {
+    const moments = [
+      ...between(world.hits, start, until).map((h) => h.t),
+      ...world.marks.filter((m) => (m.type === 'death' || m.type === 'knockdown') && m.t >= start && m.t <= until).map((m) => m.t),
+    ].sort((a, b) => a - b)
+    let lo = 0
+    let hi = moments.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (harmBefore((moments[mid] as number) + 1, role, who, me, reach, null)) hi = mid
+      else lo = mid + 1
+    }
+    return moments[lo] ?? null
   }
   /**
    * Their position: seen near the window, else inside the area of a skill of theirs that struck them, at that moment, when
@@ -824,6 +863,58 @@ export function evaluateDefense(
           continue
         }
         const harmNear = group && near != null && harmBefore(until, role, p.name, near, blameReach, null)
+        // held from when it was owed (the harm near them began): the free time before it, healing, asks nothing
+        // (albion-expert, 2026-12-24 audit A-24-8: rooted, then silenced, as the dive reached them, read "não usou")
+        if (harmNear && absent.status === 'notUsed' && !cancelled) {
+          const harmAt = firstHarm(role, p.name, near, blameReach)
+          // owed from the push of theirs that did it (the last one before the harm), as soon as it reached them (their
+          // first hit or CC on them) or did the harm near them, whichever came first
+          const pushStart = harmAt == null ? null : (pushes.filter((t) => t > anchor && t <= harmAt).at(-1) ?? anchor + from)
+          const reached =
+            pushStart == null || harmAt == null ? null : firstStruck(p.name, pushStart, harmAt, near, blameReach, movesCaster(drop, gd))
+          const owed = harmAt == null ? null : Math.max(anchor + from, pushStart ?? harmAt, Math.min(harmAt, reached ?? harmAt))
+          const heldOwed =
+            owed == null
+              ? null
+              : heldBy(
+                  p,
+                  drop,
+                  owed,
+                  Math.min(until, Math.max(anchor + to, owed + OWED_WINDOW_MS)),
+                  'engage',
+                  world,
+                  gd,
+                  anchor + from,
+                  owed,
+                )
+          // owed with under FREE_MIN_MS of the engage left: no time to use it in this one, nothing asked
+          if (owed != null && until - owed < OWED_FREE_MS) {
+            results.push({
+              player: fighter,
+              role,
+              status: 'calm',
+              castT: null,
+              offsetMs: null,
+              spell: null,
+              issues: [`o estrago perto dele veio no fim do engage (+${fmtMs(owed - anchor)}): sem tempo para usar nele`],
+              cooldown: absent.cooldown,
+            })
+            continue
+          }
+          if (heldOwed && heldOwed.kind !== 'partial') {
+            results.push({
+              player: fighter,
+              role,
+              status: HELD_STATUS[heldOwed.kind],
+              castT: heldOwed.kind === 'refused' ? heldOwed.t : null,
+              offsetMs: heldOwed.kind === 'refused' ? heldOwed.t - anchor : null,
+              spell: null,
+              issues: [heldOwed.issue],
+              cooldown: absent.cooldown,
+            })
+            continue
+          }
+        }
         // a cleanse is owed for their CC that took the group in its reach in the window (cleanseOwed: one it removes; each
         // where they stood then), never for health: else holding it was right
         const heldNear = (name: string, t: number) => nearAt(p.name, name, t, blameReach, meRef)
@@ -921,7 +1012,8 @@ export function evaluateDefense(
             status === 'notUsed'
               ? personal
                 ? `${due?.why} e não se protegeu · ${issue}${held ? ` · ${held.issue}` : ''}`
-                : `${lead}${issue}${held ? ` · ${held.issue}` : ''}${away == null ? ` · ${unknownDistance('engage', where)}` : ''}`
+                : // placed by a skill of theirs that struck them (nearRefOf): seen, never "posição não vista" (A-24-8)
+                  `${lead}${issue}${held ? ` · ${held.issue}` : ''}${away == null && near == null ? ` · ${unknownDistance('engage', where)}` : ''}`
               : issue,
           ],
           cooldown,

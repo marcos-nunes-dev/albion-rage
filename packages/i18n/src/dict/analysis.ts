@@ -179,6 +179,8 @@ const dropMisses = (list: string): string =>
 /** The enemy's CC that held a player (evaluate/common.ts heldBy). */
 const HELD: Record<string, string> = {
   atordoado: 'stunned',
+  congelado: 'frozen',
+  enraizado: 'rooted',
   silenciado: 'silenced',
   'transformado em bicho': 'polymorphed',
   'sob CC': 'under CC',
@@ -192,25 +194,29 @@ const ONLY_IN_SIGHT = '; only drops and deaths with a defensive ready count as m
 export const ANALYSIS_PATTERNS: Rule[] = [
   // held by the enemy's CC (evaluate/common.ts heldBy)
   [
-    /^estava (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) no (drop|engage)$/,
+    /^o estrago perto dele veio no fim do engage \(\+([\d.]+m?s)\): sem tempo para usar nele$/,
+    'the harm near them came at the end of the engage (+$1): no time to use it in it',
+  ],
+  [
+    /^estava (atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) no (drop|engage)$/,
     (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} in the ${m[4]}`,
   ],
   [
-    /^estava (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) enquanto os aliados estavam presos$/,
+    /^estava (atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) enquanto os aliados estavam presos$/,
     (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} while the allies were held`,
   ],
   [
-    /^apertou (.+) (atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+): o jogo recusou$/,
+    /^apertou (.+) (atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+): o jogo recusou$/,
     (m, tr) => `pressed ${tr(m[1] as string)} while ${HELD[m[2] as string]} by ${m[4]}'s ${tr(m[3] as string)}: the game refused it`,
   ],
   [
-    /^(atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$/,
+    /^(atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$/,
     (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} from ${m[4]} to ${m[5]} of the ${m[6]}`,
   ],
   [/^estava montado \(montou (\d+)s antes, já tinha lutado\)$/, 'was mounted (got on $1s before, after fighting)'],
   // died or knocked down in the window (heldBy), held by a CC before it or not
   [
-    /^(atordoado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+), ((?:morreu|foi derrubado) .+)$/,
+    /^(atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+), ((?:morreu|foi derrubado) .+)$/,
     (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)}, ${tr(m[4] as string)}`,
   ],
   [

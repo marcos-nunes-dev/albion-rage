@@ -14,6 +14,11 @@ import type { Cast, CcShown, Player, World } from './world'
 /** The game's CC that stops casting (spells.xml; fear and sleep do not show up in its data). */
 const NO_CAST_CC = new Set(['stun', 'silence', 'polymorph'])
 /**
+ * The CC that stops a skill that moves its caster (a dash, a jump, a blink: spellReach().dash): a root too, the
+ * engine's rule, no spells.xml flag (albion-expert, 2026-12-24 audit A-24-8: a rooted healer read "não usou" Holy Fall).
+ */
+const NO_MOVE_CC = new Set([...NO_CAST_CC, 'root'])
+/**
  * The game's CC that holds its targets in place (they cannot walk off): what a chain of CC is made of. A pull or a
  * knockback holds them for its airtime. Silence, fear and disarm leave them walking (a polymorph's critter is slow:
  * counted, provisionally). A different question from NO_CAST_CC (who could not cast).
@@ -157,26 +162,42 @@ export interface Control {
   by: string
 }
 
-/** The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them. */
-export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
+/**
+ * The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them.
+ * `movement`: the skill asked moves its caster, so a root holds them too (NO_MOVE_CC).
+ */
+export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData, movement = false): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
-  return controlOf(between(world.casts, from - lookBackMs(gd), to).filter(onP), p, gd, world.spellsByPlayer?.get(p.name), world).filter(
-    (c) => c.end >= from && c.t <= to,
-  )
+  return controlOf(
+    between(world.casts, from - lookBackMs(gd), to).filter(onP),
+    p,
+    gd,
+    world.spellsByPlayer?.get(p.name),
+    world,
+    movement,
+  ).filter((c) => c.end >= from && c.t <= to)
 }
 
 /**
  * The same from the casts that hit `p` (in time order): the player's page reads its "Sob CC", idle skills and "Morreu
  * sob CC" from it (breakdown.ts), the verdicts from controlOn.
  */
-export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: readonly Cast[] = [], world: World | null = null): Control[] {
+export function controlOf(
+  onP: readonly Cast[],
+  p: Player,
+  gd: GameData,
+  own: readonly Cast[] = [],
+  world: World | null = null,
+  movement = false,
+): Control[] {
+  const stops = movement ? NO_MOVE_CC : NO_CAST_CC
   const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name))
   // the player's own skills end it (2026-12-20 audit: a player read frozen for 2,5 s cast a skill 0,8 s into it): ccEnd
   const out: Control[] = []
   for (const c of onP) {
     if (c.kind !== 'hit' || !c.spellInfo || c.casterEntity?.kind !== 'player' || c.casterEntity.player.friendly === p.friendly) continue
     // (being dragged by a channel stops a cast too: CHANNEL_HOLD)
-    const cc = ccOfHit(gd, c.spellInfo.name, CHANNEL_HOLD[c.spellInfo.name] ? HOLDS_POSITION_CC : NO_CAST_CC)
+    const cc = ccOfHit(gd, c.spellInfo.name, CHANNEL_HOLD[c.spellInfo.name] ? HOLDS_POSITION_CC : stops)
     if (!cc) continue
     const { kind } = cc
     const end = ccEnd(world, gd, c, cc.ms, kind, own, cleanses)
@@ -187,7 +208,7 @@ export function controlOf(onP: readonly Cast[], p: Player, gd: GameData, own: re
   if (world)
     for (const s of ccShownOn(world).get(p.name) ?? []) {
       if (!s.by || s.by.friendly === p.friendly) continue
-      const cc = ccOfHit(gd, s.spell.name, NO_CAST_CC)
+      const cc = ccOfHit(gd, s.spell.name, stops)
       if (!cc) continue
       const end = ccEnd(world, gd, shownAsHit(s), s.possible - s.t, cc.kind, own, cleanses)
       out.push({ t: s.t, end, spell: s.spell.name, kind: cc.kind, by: s.by.name })
@@ -236,9 +257,9 @@ const DOWN_MAX_MS = 15_000
  * "Visto") and a knockdown until they acted again, died or DOWN_MAX_MS passed. 2026-12-18 audit: a CC focused and
  * killed 1,3 s into the drop read "não usou · dava para chegar".
  */
-export function unableOn(world: World, p: Player, from: number, to: number, gd: GameData): Control[] {
+export function unableOn(world: World, p: Player, from: number, to: number, gd: GameData, movement = false): Control[] {
   const real = world.players.get(p.name) ?? p
-  const out = controlOn(world, p, from, to, gd)
+  const out = controlOn(world, p, from, to, gd, movement)
   for (const [t, end] of deadSpans(world, real))
     if (t <= to && end >= from) out.push({ t, end, spell: '', kind: 'death', by: killerOf(world, real, t) })
   const casts = world.spellsByPlayer.get(p.name) ?? []

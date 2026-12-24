@@ -8,8 +8,9 @@ import { type Control, freeMs, unableOn } from '../control'
 import { type CooldownInfo, cooldownAt, describeCooldown, EDGE_SLACK_MS } from '../cooldown'
 import { positions, trackPositionAt } from '../enemy-attack'
 import { actedBetween, covered, deadAt, deadSpans } from '../presence'
-import { between } from '../util'
+import { between, inFamily } from '../util'
 import { type Cast, dropSpells, isOwnDropCast, type Player, RESPAWN_CAST, type World } from '../world'
+import { FREEZES_ENEMIES } from './freeze'
 
 export { EDGE_SLACK_MS }
 
@@ -305,10 +306,24 @@ export function cutIssue(broken: NonNullable<ReturnType<typeof cutCast>>, gd: Ga
 /** Free of the enemy's CC this long in the window is time enough to use the skill (a reaction and a cast). */
 const FREE_MIN_MS = 1500
 
-const CC_WORD: Record<string, string> = { stun: 'atordoado', silence: 'silenciado', polymorph: 'transformado em bicho' }
+const CC_WORD: Record<string, string> = {
+  stun: 'atordoado',
+  silence: 'silenciado',
+  polymorph: 'transformado em bicho',
+  root: 'enraizado',
+}
 
-/** "silenciado por Orbe Arcano de Player1" */
-const heldText = (c: Control, gd: GameData) => `${CC_WORD[c.kind] ?? 'sob CC'} por ${gd.spellLabel(c.spell)} de ${c.by}`
+/**
+ * "silenciado por Orbe Arcano de Player1". Their Time Freeze is a stun in the game data, but it is a stasis (no acting,
+ * immune, no cleanse): "congelado" (albion-expert, 2026-12-24 audit A-24-6: it read "atordoado").
+ */
+const heldText = (c: Control, gd: GameData) =>
+  `${FREEZES_ENEMIES.some((f) => inFamily(c.spell, f)) ? 'congelado' : (CC_WORD[c.kind] ?? 'sob CC')} por ${gd.spellLabel(c.spell)} de ${c.by}`
+
+/** A skill that moves its caster (a dash, a jump, a blink): a root stops it too (control.ts NO_MOVE_CC). */
+export function movesCaster(drop: ReturnType<typeof dropSpells>, gd: GameData): boolean {
+  return drop.names.some((n) => (gd.spellReach(n)?.dash ?? 0) > 0)
+}
 
 /**
  * What kept a player who did not use the skill in [from, to] (the drop, the engage's window) from acting, one rule for
@@ -332,7 +347,8 @@ export function heldBy(
   pressFrom = from,
   clock = from,
 ): { kind: 'refused' | 'dead' | 'down' | 'held' | 'partial'; issue: string; t: number } | null {
-  const all = unableOn(world, p, Math.min(from, pressFrom, clock), to, gd).filter((c) => c.t <= to)
+  // a root holds them only from a skill that moves them (a Holy Fall, a leap: albion-expert, 2026-12-24)
+  const all = unableOn(world, p, Math.min(from, pressFrom, clock), to, gd, movesCaster(drop, gd)).filter((c) => c.t <= to)
   if (!all.length) return null
   const controls = all.filter((c) => !OUT_KINDS.has(c.kind))
   const holding = (t: number) => controls.find((c) => c.t <= t && c.end >= t)
