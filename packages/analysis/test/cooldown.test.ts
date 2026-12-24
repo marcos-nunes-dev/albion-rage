@@ -146,6 +146,17 @@ describe('cooldownAt', () => {
     world.boosts.set('Ana', [])
     expect(cooldownAt(player, role, 28_000, world, gd, 3000)).toMatchObject({ state: 'cooldown', readyInMs: 1000 })
   })
+
+  // 2026-12-24 audit: Holy Fall's own cooldown reset comes in the same packet as the server's recalculation of the E
+  // (the update's tick read 51 ms before the cast's); the server's end already has it, it is never cut again
+  it('a reset that came with the server recalculation is in it', () => {
+    const reset: CooldownBoost = { t: 10_600, spell: 'DIVINE_JUMP_COOLDOWN_REDUCTION', via: 'cast', reset: [['E', 0.25, true]], haste: [] }
+    const { player, world } = setup(true, [{ t: 10_549, slot: 2, end: 28_100 }], [reset])
+    expect(cooldownAt(player, role, 26_000, world, gd, 3000)).toMatchObject({ state: 'cooldown', readyInMs: 2100 })
+    // a reset of its own, later: it cuts what is left
+    world.boosts.set('Ana', [{ ...reset, t: 14_000 }])
+    expect(cooldownAt(player, role, 26_000, world, gd, 3000).state).toBe('ready')
+  })
 })
 
 // 2026-12-14: "não usou … Batida Tectônica · recarga 12s" for a 25 s Golem; the eagle's 30 s Judgment over its 15 s transform

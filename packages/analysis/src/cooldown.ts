@@ -220,6 +220,9 @@ export interface ReadyBounds {
   boosts: CooldownInfo['boosts']
 }
 
+/** How close a reset and the server's recalculation of the slot read when they came together (clock-estimated tick). */
+const RESET_IN_UPDATE_MS = 300
+
 /** A rate the cooldown cannot run slower than (an enemy's -66% slow on top of nothing). */
 const MIN_RATE = 0.05
 
@@ -294,6 +297,13 @@ export function readyBounds(
   const updateAt = new Map<number, (typeof updates)[number]>()
   for (const u of updates) if (!updateAt.has(u.t)) updateAt.set(u.t, u)
   const resetsAt = new Map<number, typeof resets>()
+  // a reset that came with the server's recalculation of this slot (the same packet: the cast's tick is the server's,
+  // the update's is the clock's, so either may read first) is already in it, never cut again (2026-12-24 audit: Holy
+  // Fall's own reset cut 25% more off the server's end, "pronta" 4.5 s early)
+  for (let i = resets.length - 1; i >= 0; i--) {
+    const x = resets[i] as (typeof resets)[number]
+    if (updates.some((u) => Math.abs(u.t - x.t) <= RESET_IN_UPDATE_MS)) resets.splice(i, 1)
+  }
   for (const x of resets) {
     const list = resetsAt.get(x.t) ?? []
     list.push(x)
