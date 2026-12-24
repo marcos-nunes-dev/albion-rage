@@ -4,6 +4,7 @@
 
 import type { GameData } from '@ang/game-data'
 import type { Role } from './comp'
+import { heldInPlaceMs } from './control'
 import { type CooldownState, cooldownAt } from './cooldown'
 import { dropSpells, type Player, type World } from './world'
 
@@ -25,6 +26,8 @@ export interface Reach {
   bootsState: CooldownState | null
   /** Time the drop allowed to get there (s). */
   seconds: number
+  /** Of it, held in place by their CC (s): no walking, no boots then. Absent in older reports. */
+  heldS?: number
 }
 
 /** A wall's depth past where it stands: a step in, its tips never count as reach. */
@@ -82,13 +85,16 @@ export function dropReach(
   const spell = own.names[0] ?? own.prefixes[0] ?? null
   // how far they could have dropped from: "dava para chegar" blames, so the smaller reading
   const { range: skill, area } = spell ? skillReach(gd, spell, 'blame') : { range: 0, area: 0 }
-  const walk = BASE_SPEED_MPS * seconds
+  // held in place by their CC (a root, a freeze) part of that time: they walked only the rest, and dashed only if free
+  const heldS = Math.min(seconds, heldInPlaceMs(world, p, at, at + seconds * 1000, gd) / 1000)
+  const free = seconds - heldS
+  const walk = BASE_SPEED_MPS * free
 
   const bootsSpell = dropSpells(p, SHOES, gd).prefixes[0] ?? null
   const bootsReach = bootsSpell ? gd.spellReach(bootsSpell) : null
   const bootsState = bootsSpell ? cooldownAt(p, SHOES, at, world, gd, coverageMs).state : null
-  const usable = bootsReach != null && bootsState !== 'cooldown'
-  const boots = !usable ? 0 : bootsReach.dash || BASE_SPEED_MPS * bootsReach.speedBonus * Math.min(seconds, bootsReach.speedSeconds)
+  const usable = bootsReach != null && bootsState !== 'cooldown' && free > 0
+  const boots = !usable ? 0 : bootsReach.dash || BASE_SPEED_MPS * bootsReach.speedBonus * Math.min(free, bootsReach.speedSeconds)
 
-  return { total: skill + area + walk + boots, skill, area, walk, boots, bootsSpell, bootsState, seconds }
+  return { total: skill + area + walk + boots, skill, area, walk, boots, bootsSpell, bootsState, seconds, ...(heldS > 0 ? { heldS } : {}) }
 }

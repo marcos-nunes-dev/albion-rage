@@ -166,7 +166,14 @@ export interface Control {
  * The enemy's CCs that kept `p` from casting at some time in [from, to], each cut short by a cleanse on them.
  * `movement`: the skill asked moves its caster, so a root holds them too (NO_MOVE_CC).
  */
-export function controlOn(world: World, p: Player, from: number, to: number, gd: GameData, movement = false): Control[] {
+export function controlOn(
+  world: World,
+  p: Player,
+  from: number,
+  to: number,
+  gd: GameData,
+  movement: boolean | ReadonlySet<string> = false,
+): Control[] {
   const onP = (c: Cast) => c.kind === 'hit' && c.targetEntity?.kind === 'player' && c.targetEntity.player.name === p.name
   return controlOf(
     between(world.casts, from - lookBackMs(gd), to).filter(onP),
@@ -188,9 +195,9 @@ export function controlOf(
   gd: GameData,
   own: readonly Cast[] = [],
   world: World | null = null,
-  movement = false,
+  movement: boolean | ReadonlySet<string> = false,
 ): Control[] {
-  const stops = movement ? NO_MOVE_CC : NO_CAST_CC
+  const stops = typeof movement === 'object' ? movement : movement ? NO_MOVE_CC : NO_CAST_CC
   const cleanses = onP.filter((c) => c.kind === 'hit' && c.spellInfo != null && cleansedSomething(c.spellInfo.name))
   // the player's own skills end it (2026-12-20 audit: a player read frozen for 2,5 s cast a skill 0,8 s into it): ccEnd
   const out: Control[] = []
@@ -214,6 +221,16 @@ export function controlOf(
       out.push({ t: s.t, end, spell: s.spell.name, kind: cc.kind, by: s.by.name })
     }
   return out.sort((a, b) => a.t - b.t)
+}
+
+/**
+ * How long in [from, to] the enemy's CC held `p` in place (HOLDS_POSITION_CC: a root, a stun, a freeze, a pull…): time
+ * they could not walk nor dash toward a drop (albion-expert, 2026-12-24: "dava para chegar" counted the walk of a
+ * player frozen through it).
+ */
+export function heldInPlaceMs(world: World, p: Player, from: number, to: number, gd: GameData): number {
+  if (!(to > from)) return 0
+  return to - from - freeMs(controlOn(world, p, from, to, gd, HOLDS_POSITION_CC), from, to)
 }
 
 /** A CC effect shown on a player, as the hit it stands for (ccEnd reads its time, target, spell and caster). */

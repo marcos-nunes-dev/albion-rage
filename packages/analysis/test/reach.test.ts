@@ -6,10 +6,10 @@ import type { Player, World } from '../src/world'
 // spell 1: the drop skill (15 m, area 5 m); 2: dash boots (7 m); 3: speed boots (+50% for 2 s)
 const gd = createGameData({
   codes: { events: {}, operations: {} },
-  spells: { 1: ['METEOR', 30, ''], 2: ['DMG_BLINK', 25, ''], 3: ['SPRINT', 30, ''] },
+  spells: { 1: ['METEOR', 30, ''], 2: ['DMG_BLINK', 25, ''], 3: ['SPRINT', 30, ''], 4: ['ROOT_TEST', 0, ''] },
   items: {},
   weaponSpells: {},
-  spellEffects: {},
+  spellEffects: { ROOT_TEST: { t: 'unit', cc: [['root', 2]] } } as never,
   itemSpells: {},
   meta: { version: 'test' } as never,
   spellAreas: { METEOR: 5 },
@@ -17,9 +17,19 @@ const gd = createGameData({
 })
 const role = { drop: { slots: ['E' as const], spells: [], any: false } }
 const player = (shoes: number) =>
-  ({ name: 'P', loadout: [0, 0, 1, 0, 0, shoes], equipment: [], recorder: null, seen: [] }) as unknown as Player
-const world = (casts: { t: number; spell: number }[] = []) =>
+  ({ name: 'P', loadout: [0, 0, 1, 0, 0, shoes], equipment: [], recorder: null, seen: [], friendly: true }) as unknown as Player
+const foe = { name: 'Foe1', friendly: false }
+const world = (casts: { t: number; spell: number }[] = [], roots: number[] = []) =>
   ({
+    casts: roots.map((t) => ({
+      t,
+      kind: 'hit',
+      spellInfo: gd.spell(4),
+      casterEntity: { kind: 'player', player: foe },
+      targetEntity: { kind: 'player', player: { name: 'P', friendly: true } },
+    })),
+    hits: [],
+    marks: [],
     spellsByPlayer: new Map([['P', casts.map((c) => ({ t: c.t, kind: 'spell', spellInfo: gd.spell(c.spell) }))]]),
     cooldownUpdates: new Map(),
     boosts: new Map(),
@@ -39,5 +49,14 @@ describe('how far a player could come to drop', () => {
     const r = dropReach(player(2), role, 100_000, 3, world([{ t: 99_000, spell: 2 }]), gd, 3000)
     expect(r.bootsState).toBe('cooldown')
     expect(r.boots).toBe(0)
+  })
+
+  // albion-expert, 2026-12-24: frozen or rooted, they neither walked nor dashed to the drop
+  it('held in place part of the time: only the rest is walked; held all of it, no boots', () => {
+    const rooted = dropReach(player(2), role, 100_000, 3, world([], [100_000]), gd, 3000)
+    expect(rooted.walk).toBeCloseTo(BASE_SPEED_MPS)
+    expect(rooted.boots).toBe(7)
+    const held = dropReach(player(2), role, 100_000, 3, world([], [100_000, 101_900]), gd, 3000)
+    expect([held.walk, held.boots, held.heldS]).toEqual([0, 0, 3])
   })
 })
