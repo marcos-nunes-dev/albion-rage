@@ -498,9 +498,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       }
     }
     // the drop's own grade (evaluate.ts tally), one player at a time: the same right and wrong as the fight's
-    // accuracy; the anchor (whose landing set the drop's point) is neither graded nor excused
+    // accuracy; the anchor (whose landing set the drop's point) is neither graded nor excused, only counted (opened)
     if (r && !ev.attack?.otherGroup) {
-      drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, off: 0, excused: 0 }
+      drops ??= { graded: 0, good: 0, late: 0, early: 0, notUsed: 0, missed: 0, off: 0, excused: 0, opened: 0 }
+      if (r.status === 'anchor') drops.opened = (drops.opened ?? 0) + 1
       const one = tally([r])
       drops.excused += one.excused
       if (one.graded) {

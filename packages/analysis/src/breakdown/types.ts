@@ -180,6 +180,8 @@ export interface PlayerBreakdown {
     /** On time but away from the drop's point or facing off it (evaluate.ts outlier / wrongDirection). Absent in older reports. */
     off?: number
     excused: number
+    /** Drops their CC opened (the anchor, whose landing set the drop): neither graded nor excused. Absent in older reports. */
+    opened?: number
   } | null
   /** Enemy engages that hit this player, and in how many they used something to survive. */
   engages: { hit: number; reacted: number; died: number }

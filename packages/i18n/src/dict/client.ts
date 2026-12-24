@@ -311,6 +311,7 @@ export const CLIENT: Record<string, string> = {
   'Drops certos': 'Good drops',
   'outros {n} não contam': '{n} others do not count',
   'mais 1 não conta': '1 more does not count',
+  'abriu {n}': 'opened {n}',
   '{n} de {of} dos nossos pouco vistos': '{n} of {of} of ours barely seen',
   '{n} julgamentos sem dado': '{n} verdicts with no data',
   '1 julgamento sem dado': '1 verdict with no data',

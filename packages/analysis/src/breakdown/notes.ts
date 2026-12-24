@@ -59,7 +59,10 @@ export function notesOf(
 
   // drops: the comp's own verdicts
   const d = b.drops
-  if (d?.graded) {
+  // the drops their CC opened: said, and right for the tone (2026-12-24 audit A-24-5: the CC who opened 28 drops read
+  // "certo em 0 de 6", a warning)
+  const opened = d?.opened ?? 0
+  if (d && (d.graded || opened)) {
     const off = [
       d.late && `${d.late} atrasado${d.late > 1 ? 's' : ''}`,
       d.early && `${d.early} adiantado${d.early > 1 ? 's' : ''}`,
@@ -69,14 +72,17 @@ export function notesOf(
     ]
       .filter(Boolean)
       .join(', ')
-    const share = d.good / d.graded
+    const share = (d.good + opened) / (d.graded + opened)
     const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
     tones.drops = tone === 'info' ? null : tone
     // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused); which
     // situations do not count is the page's and the /ia's list (NOT_GRADED + the statuses' labels), never a copy here
+    const graded = d.graded
+      ? `${opened ? `abriu ${opened}; nos outros, certo` : 'certo'} em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}`
+      : `abriu ${opened}`
     const note = add(
       tone,
-      `Drops: certo em ${d.good} de ${d.graded}${off ? ` (${off})` : ''}${d.excused ? (d.excused === 1 ? '; mais 1 não conta' : `; outros ${d.excused} não contam`) : ''}.`,
+      `Drops: ${graded}${d.excused ? (d.excused === 1 ? '; mais 1 não conta' : `; outros ${d.excused} não contam`) : ''}.`,
       undefined,
       'drop',
     )

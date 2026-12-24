@@ -525,6 +525,12 @@ export const ANALYSIS_PATTERNS: Rule[] = [
       `Drops: right in ${m[1]} of ${m[2]}${m[3] ? ` (${dropMisses(m[3])})` : ''}${m[4] || m[5] ? `; ${m[5] ? "1 more doesn't count" : m[4] === '1' ? "1 other doesn't count" : `${m[4]} others don't count`}${m[6] ? ' (cooldown, far, knocked down or out of view)' : ''}` : ''}.`,
   ],
   [
+    // the drops their CC opened, said first (breakdown/notes.ts, 2026-12-24)
+    /^Drops: abriu (\d+)(?:; nos outros, certo em (\d+) de (\d+)(?: \((.+?)\))?)?(?:; (?:outros (\d+) não contam|mais (1) não conta))?\.$/,
+    (m) =>
+      `Drops: opened ${m[1]}${m[2] ? `; in the others, right in ${m[2]} of ${m[3]}${m[4] ? ` (${dropMisses(m[4])})` : ''}` : ''}${m[5] || m[6] ? `; ${m[6] ? "1 more doesn't count" : m[5] === '1' ? "1 other doesn't count" : `${m[5]} others don't count`}` : ''}.`,
+  ],
+  [
     /^Engages inimigos que pegaram (\d+)\+ aliados: curou em (\d+) de (\d+)(?: \(média ([\d.,k]+) por engage\))?\.$/,
     (m) => `Enemy engages that caught ${m[1]}+ allies: healed in ${m[2]} of ${m[3]}${m[4] ? ` (average ${num(m[4])} per engage)` : ''}.`,
   ],

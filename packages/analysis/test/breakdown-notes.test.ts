@@ -160,6 +160,24 @@ describe('reflected damage', () => {
   })
 })
 
+// 2026-12-24 audit A-24-5: the CC who opened 28 drops read "Drops: certo em 0 de 6", a warning
+describe('the drops a CC opened', () => {
+  it('are said first and count as right for the tone', () => {
+    const drops = { graded: 6, good: 0, late: 0, early: 0, notUsed: 0, missed: 6, excused: 0, opened: 28 }
+    const all = {
+      Opener1: bd({ role: 'Tanque / engage', drops }),
+      Few1: bd({ role: 'Tanque / engage', drops: { ...drops, opened: 1 } }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    expect(all.Opener1.notes.find((n) => n.text.startsWith('Drops:'))).toMatchObject({
+      tone: 'good',
+      text: 'Drops: abriu 28; nos outros, certo em 0 de 6 (6 sem acertar ninguém).',
+    })
+    expect(all.Few1.tones?.drops).toBe('warn')
+  })
+})
+
 // Marcos, 2026-12-10: seen in 40–70% of the fight, only what is judged inside the time seen stays a fault
 describe('a player seen in part of the fight', () => {
   it('keeps the graded drops and a death with a defensive ready as faults; the rest is said, not held against them', () => {
