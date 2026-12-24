@@ -88,6 +88,9 @@ describe("the analysis' sentences in English", () => {
       "Drops: opened 28; in the others, right in 0 of 6 (6 hitting no one); 1 more doesn't count.",
     )
     expect(en('Drops: abriu 3.')).toBe('Drops: opened 3.')
+    expect(en('Em perigo em 4 engages inimigos (caiu ou ficou abaixo de 70% de vida); usou defensiva, poção ou bota em 1.')).toBe(
+      'In danger in 4 enemy engages (went down or dropped under 70% health); used a defensive, potion or boots in 1.',
+    )
     expect(en('Na luta: poção 2× (10:03, 11:11) · bota 6×.')).toBe('In the fight: potion 2× (10:03, 11:11) · boots 6×.')
     expect(en('Cura por minuto na luta: 2º de 12 curadores (cada arma rende diferente: compare com cuidado).')).toBe(
       'Healing per minute in the fight: 2nd of 12 healers (each weapon yields differently: compare with care).',

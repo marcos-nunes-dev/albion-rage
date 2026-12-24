@@ -1299,11 +1299,15 @@ function survival(burst: Burst, present: Player[], world: World, gd: GameData, c
   // Potions are drunk when the health is already low, often well after the engage: their own window.
   const potionTo = Math.min(burst.end + comp.detection.potionWindowSeconds * 1000, next)
   const damage = new Map<string, number>()
+  // the lowest share of their health their hits left them at, when seen (inDanger's reading)
+  const lowest = new Map<string, number>()
   for (const h of between(world.hits, burst.start - ENGAGE_BEFORE_MS, to)) {
     if (h.change >= 0) continue
     if (h.targetEntity?.kind !== 'player' || !h.targetEntity.player.friendly) continue
     if (h.causerEntity?.kind !== 'player' || h.causerEntity.player.friendly) continue
-    damage.set(h.targetEntity.player.name, (damage.get(h.targetEntity.player.name) ?? 0) - h.change)
+    const name = h.targetEntity.player.name
+    damage.set(name, (damage.get(name) ?? 0) - h.change)
+    if (h.newHealth != null && h.max) lowest.set(name, Math.min(lowest.get(name) ?? 1, h.newHealth / h.max))
   }
   // allies who went down count even when the recorder never saw them alive around the engage
   const fallen = world.marks.flatMap((m) => {
@@ -1350,6 +1354,7 @@ function survival(burst: Burst, present: Player[], world: World, gd: GameData, c
       actions,
       knockedDown,
       died: death != null,
+      pressed: death != null || knockedDown || (lowest.get(p.name) ?? 1) < DANGER_HP,
       fall: down ? { t: down.t, type: down.type === 'death' ? 'death' : 'knockdown', by } : null,
     })
   }

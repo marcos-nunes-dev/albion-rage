@@ -273,6 +273,11 @@ export interface SurvivalEntry {
   actions: { kind: SurvivalKind; spell: string; t: number }[]
   knockedDown: boolean
   died: boolean
+  /**
+   * In danger in it: went down, or their health seen under DANGER_HP (70%) from their hits. A few hits of ~100 ask no
+   * reaction (2026-12-24 audit A-24-7: "atingido em 16 engages" for a healer who lost 73-460 in 12 of them).
+   */
+  pressed: boolean
   /** When they went down (death, else knockdown) and who did it, if seen. */
   fall: { t: number; type: 'death' | 'knockdown'; by: string | null } | null
 }

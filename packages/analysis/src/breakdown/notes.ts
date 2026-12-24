@@ -206,10 +206,22 @@ export function notesOf(
   for (const x of lowHealth.slice(0, 2)) add('warn', `Chegou a ${x.pct}% de vida aos ${clock(x.t)} com a poção pronta e não tomou.`, x.t)
   if (lowHealth.length > 2)
     add('warn', `E mais ${lowHealth.length - 2} vez${lowHealth.length > 3 ? 'es' : ''} com vida baixa e poção pronta.`)
-  if (b.engages.hit >= 3)
-    b.engages.reacted / b.engages.hit < 0.5
-      ? add('warn', `Atingido em ${b.engages.hit} engages inimigos; usou defensiva, poção ou bota em ${b.engages.reacted}.`)
-      : add('good', `Reagiu (defensiva, poção ou bota) em ${b.engages.reacted} dos ${b.engages.hit} engages inimigos em que foi atingido.`)
+  // only the engages they were in danger in (SurvivalEntry.pressed); older reports: every one that hit them
+  const e = b.engages
+  if (e.pressed == null) {
+    if (e.hit >= 3)
+      e.reacted / e.hit < 0.5
+        ? add('warn', `Atingido em ${e.hit} engages inimigos; usou defensiva, poção ou bota em ${e.reacted}.`)
+        : add('good', `Reagiu (defensiva, poção ou bota) em ${e.reacted} dos ${e.hit} engages inimigos em que foi atingido.`)
+  } else if (e.pressed >= 3) {
+    const reacted = e.pressedReacted ?? 0
+    reacted / e.pressed < 0.5
+      ? add(
+          'warn',
+          `Em perigo em ${e.pressed} engages inimigos (caiu ou ficou abaixo de 70% de vida); usou defensiva, poção ou bota em ${reacted}.`,
+        )
+      : add('good', `Reagiu (defensiva, poção ou bota) em ${reacted} dos ${e.pressed} engages inimigos em que ficou em perigo.`)
+  }
   // weapon skills: long stretches ready, and the same weapon's rhythm
   for (const s of b.slots) {
     if (s.situational || s.idleS < (s.healing > s.damage ? 30 : 20)) continue

@@ -184,7 +184,14 @@ export interface PlayerBreakdown {
     opened?: number
   } | null
   /** Enemy engages that hit this player, and in how many they used something to survive. */
-  engages: { hit: number; reacted: number; died: number }
+  engages: {
+    hit: number
+    reacted: number
+    died: number
+    /** The ones they were in danger in (SurvivalEntry.pressed), and in how many of those they reacted. Absent in older reports. */
+    pressed?: number
+    pressedReacted?: number
+  }
   /** Healers: enemy engages that caught several allies, in how many the player healed, and how much on average. */
   healedEngages: { of: number; healed: number; average: number } | null
   /** Front line: engages stopped with CC, and engages with CC ready and an opener in reach left unused. */

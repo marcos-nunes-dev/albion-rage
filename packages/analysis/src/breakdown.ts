@@ -452,7 +452,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
 
   // ---- drops, enemy engages, quiet phases (from the phase verdicts)
   let drops: PlayerBreakdown['drops'] = null
-  const engages = { hit: 0, reacted: 0, died: 0 }
+  const engages: PlayerBreakdown['engages'] = { hit: 0, reacted: 0, died: 0, pressed: 0, pressedReacted: 0 }
   let healedEngages: PlayerBreakdown['healedEngages'] = null
   let stops: PlayerBreakdown['stops'] = null
   const quietPhases = { quiet: 0, of: 0 }
@@ -521,6 +521,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         engages.hit++
         if (s.actions.length) engages.reacted++
         if (s.died) engages.died++
+      }
+      if (s?.pressed) {
+        engages.pressed = (engages.pressed ?? 0) + 1
+        if (s.actions.length) engages.pressedReacted = (engages.pressedReacted ?? 0) + 1
       }
       // judged only on the engages the player was alive AND seen in (an unseen one may have had their heal), not
       // riding (no skill on a mount), and on their own front: the engage hit someone of their guild, or they helped

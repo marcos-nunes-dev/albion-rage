@@ -178,6 +178,28 @@ describe('the drops a CC opened', () => {
   })
 })
 
+// 2026-12-24 audit A-24-7: "atingido em 16 engages; usou defensiva em 1" for a healer who lost 73-460 in 12 of them
+describe('the engages that asked a reaction', () => {
+  it('are the ones they were in danger in, never every hit', () => {
+    const engages = (pressed: number) => ({ hit: 16, reacted: 1, died: 0, pressed, pressedReacted: 1 })
+    const all = {
+      Few1: bd({ engages: engages(2) }),
+      Many1: bd({ engages: engages(4) }),
+      Old1: bd({ engages: { hit: 16, reacted: 1, died: 0 } }),
+      other: bd(),
+    }
+    finishBreakdowns(all, peers())
+    const said = (name: keyof typeof all) =>
+      all[name].notes.filter((n) => /engages inimigos/.test(n.text) && !n.text.startsWith('Engages')).map((n) => [n.tone, n.text])
+    expect(said('Few1')).toEqual([])
+    expect(said('Many1')).toEqual([
+      ['warn', 'Em perigo em 4 engages inimigos (caiu ou ficou abaixo de 70% de vida); usou defensiva, poção ou bota em 1.'],
+    ])
+    // older reports: as they were
+    expect(said('Old1')).toEqual([['warn', 'Atingido em 16 engages inimigos; usou defensiva, poção ou bota em 1.']])
+  })
+})
+
 // Marcos, 2026-12-10: seen in 40–70% of the fight, only what is judged inside the time seen stays a fault
 describe('a player seen in part of the fight', () => {
   it('keeps the graded drops and a death with a defensive ready as faults; the rest is said, not held against them', () => {
