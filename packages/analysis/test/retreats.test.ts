@@ -59,7 +59,7 @@ describe('a mounted retreat', () => {
   it('who stayed on foot and died after it, each with why', () => {
     const w = world(
       [...rides, ['Player9', 122_000, 125_000]],
-      // Player7 caught in the fight from the start; Player8 free for a long while; Player9 got on and off again
+      // Player7 caught in the fight from the start; Player8 free for a long while; Player9 got on late: followed the group
       [...pressure, ['Player7', 100_500], ['Player7', 102_500], ['Player7', 104_500], ['Player7', 106_500], ['Player8', 130_000]],
       [
         ['Player7', 108_000],
@@ -71,7 +71,6 @@ describe('a mounted retreat', () => {
     expect(r).toMatchObject({ offsetMs: 100_000, guild: 'Guild1', mounted: 6, of: 10 })
     expect(r?.left.map((x) => [x.name, x.fate])).toEqual([
       ['Player7', 'held'],
-      ['Player9', 'dismounted'],
       ['Player8', 'chased'],
     ])
   })
@@ -115,5 +114,21 @@ describe('a mounted retreat', () => {
     p8.seen = keep
     // Player10 seen all along, but no hit of theirs on them before the death: not said either
     expect(run(w)[0]?.left.map((x) => x.name)).toEqual(['Player8'])
+  })
+
+  it("one who got on late followed the group; a death after the group got off is the next fight's", () => {
+    // the group gets off at 150 s; Player9 got on at 125 s (late) and died at 160 s; Player8 died on foot at 155 s
+    const off = rides.map(([n, t]): [string, number, number] => [n, t, 150_000])
+    const w = world(
+      [...off, ['Player9', 125_000, 150_000]],
+      [...pressure, ['Player8', 130_000], ['Player9', 158_000]],
+      [
+        ['Player8', 155_000],
+        ['Player9', 160_000],
+      ],
+    )
+    expect(run(w)).toEqual([])
+    const w2 = world([...off, ['Player9', 125_000, 150_000]], [...pressure, ['Player8', 130_000]], [['Player8', 140_000]])
+    expect(run(w2)[0]?.left.map((x) => x.name)).toEqual(['Player8'])
   })
 })

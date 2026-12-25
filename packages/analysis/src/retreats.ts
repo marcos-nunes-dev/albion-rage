@@ -142,10 +142,18 @@ export function mountedRetreats(
       })
       if (rode.length * 2 <= rides.size) continue
       next = t0 + NEXT_MS
+      // the retreat lasts until the group got off (the middle of its riders' dismounts): a death after it is the next
+      // fight's, and one who got on before it followed the group late (albion-expert, 2026-12-25: one who mounted 25 s
+      // in and died in the re-engage read "ficou a pé")
+      // (one who rode out of sight is on for STAYED_MS at least: their dismount is not seen)
+      const offs = rode.map((s) => Math.max(s.to, s.from + STAYED_MS)).sort((a, b) => a - b)
+      const end = Math.min(t0 + RETREAT_AFTER_MS, offs[Math.floor(offs.length / 2)] ?? Number.POSITIVE_INFINITY)
       const left: MountedRetreat['left'] = []
       for (const p of base) {
         if (rides.has(p.name)) continue
-        const died = (deadOf.get(p.name) ?? []).map(([t]) => t).find((t) => t > t0 && t <= t0 + RETREAT_AFTER_MS)
+        const died = (deadOf.get(p.name) ?? []).map(([t]) => t).find((t) => t > t0 && t <= end)
+        // got on before they died (riding back after it is no following): they followed the group late
+        if (died != null && (rideOf.get(p.name) ?? []).some(([a]) => a > t0 && a < died)) continue
         if (died == null || mountedAt(p.name, died) || inSpans(battleOf.get(p.name) ?? [], died)) continue
         // "did not get on" only of one seen all the window long (out of sight, they may have got on away from us), and
         // never of one whose end the data does not show (judge on data: unseen is never said)
