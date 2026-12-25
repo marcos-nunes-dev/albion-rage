@@ -4,7 +4,7 @@ import type { AlbionEvent, RecordingSegment } from '@ang/albion'
 import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { buildWorld, computeMetrics, mergeSegments, type Player, parseComp } from '../src'
-import { controlOn } from '../src/control'
+import { ccKindOf, ccWord, controlOn } from '../src/control'
 
 const gd = createGameData({
   codes: { events: {}, operations: {} },
@@ -84,5 +84,18 @@ describe('a CC only shown on its target', () => {
       targetObject: 1,
     } as unknown as AlbionEvent
     expect(world([hit]).ccShown).toEqual([])
+  })
+})
+
+// review 2026-12-25 (uma-verdade U3): a Time Freeze read "congelado" in the verdict, "atordoado" in a death's sequence
+// and "Stun" in the Brawl; one word for every surface
+describe("a CC's word", () => {
+  it('is one for every surface: a freeze is frozen, whatever kind the game data gives it', () => {
+    expect(ccWord('TIME_FREEZE', 'stun')).toBe('congelado')
+    expect(ccKindOf('TIME_FREEZE', 'stun')).toBe('freeze')
+    expect(ccWord('ARCANEORB2_EFFECT', 'silence')).toBe('silenciado')
+    expect(ccWord('X', 'root')).toBe('enraizado')
+    expect(ccKindOf('X', 'stun')).toBe('stun')
+    expect(ccWord('X', 'unknown')).toBe('sob CC')
   })
 })

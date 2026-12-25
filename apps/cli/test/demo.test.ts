@@ -277,6 +277,18 @@ describe('the report for an AI', () => {
     expect(data?.drops?.share).toBe(1)
   })
 
+  // review 2026-12-25 (uma-verdade U3): the verdict said "congelado" for a Time Freeze, the death's sequence "atordoado"
+  it("a death's sequence says a Time Freeze froze, as the verdicts do", () => {
+    const report = structuredClone(result.report)
+    const fall = ((report.battles[0] as BattleSummary).singles ?? [])[0]
+    if (!fall) throw new Error('the synthetic fight has a fall')
+    fall.sequence = [{ offsetMs: -1000, name: 'Player9', spell: 'TIME_FREEZE', kind: 'cc', amount: 0, count: 1, cc: 'stun' }]
+    const pt = renderReportPanel(report, 0, 'event', {}, { event: 0 }) ?? ''
+    expect(pt).toContain('<span class="t-warn">congelado</span>')
+    expect(pt).not.toContain('<span class="t-warn">atordoado</span>')
+    expect(renderReportPanel(report, 0, 'event', { lang: 'en' }, { event: 0 })).toContain('<span class="t-warn">frozen</span>')
+  })
+
   it('says when a CC opened the drop alone, well before its bulk (timings count from the bulk)', () => {
     const report = structuredClone(result.report)
     const a = (report.battles[0] as BattleSummary).engagements.flatMap((e) => e.phases).find((p) => p.attack)?.attack as AttackReport

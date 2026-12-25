@@ -12,8 +12,10 @@ export const BRAWL_CARDS_JS = String.raw`
     near: L('Inimigos que o grupo levou abaixo de {low} de vida e que voltaram (curados acima de {back}) ou morreram. Os curados de volta são onde faltou só mais dano no mesmo alvo.', { low: Math.round(data.lowHp * 100) + '%', back: Math.round(data.recoveredHp * 100) + '%' }),
     presence: L('Por jogador do grupo: dos trechos de luta em que ele estava vivo e à vista, em quantos bateu em alguém; o dano por minuto desses trechos; em quantos alvos se espalhou e quanto do dano foi em pano.'),
   };
-  const CC_LABEL = { stun: 'Stun', silence: L('Silêncio'), polymorph: L('Polimorfo'), root: 'Root', knockback: L('Empurrão'), pull: L('Puxão'), forcedmovement: L('Deslocamento') };
+  // a freeze (Time Freeze) is its own kind, never a stun (analysis control.ts ccKindOf); its word is ccWord's, sent ready
+  const CC_LABEL = { freeze: L('Congelamento'), stun: 'Stun', silence: L('Silêncio'), polymorph: L('Polimorfo'), root: 'Root', knockback: L('Empurrão'), pull: L('Puxão'), forcedmovement: L('Deslocamento') };
   const CC_TIP = {
+    freeze: L('Congelar Tempo deixa o alvo {word}: não anda, não usa skill nem toma dano, e limpeza não tira.', { word: data.ccWords.freeze }),
     stun: L('Atordoado: não anda nem usa skill.'),
     silence: L('Silenciado: não usa skill (anda e bate normal). Num brawl, silêncio nos curadores deles corta a cura.'),
     polymorph: L('Virou bicho (Polimorfo): não usa skill nem bate, só anda.'),

@@ -5,12 +5,11 @@
 // everyone in the area, also on who resisted it (an immunity) and kept taking our damage.
 
 import type { GameData } from '@ang/game-data'
-import { ccOfHit } from '../control'
+import { ccOfHit, FREEZES_ENEMIES } from '../control'
 import { between, inFamily, maxOf, minOf } from '../util'
 import type { Player, World } from '../world'
 
-/** Skills that make the enemies they hold invulnerable (root spell names). */
-export const FREEZES_ENEMIES = ['TIME_FREEZE']
+export { FREEZES_ENEMIES }
 
 /** The freeze's stun when the game data does not tell it. */
 const FREEZE_MS = 2500

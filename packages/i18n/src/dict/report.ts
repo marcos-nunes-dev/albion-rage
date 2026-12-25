@@ -537,6 +537,8 @@ export const REPORT: Record<string, string> = {
   atingidos: 'hit',
   'ativa no drop': 'up in the drop',
   atordoado: 'stunned',
+  congelado: 'frozen',
+  'transformado em bicho': 'polymorphed',
   automático: 'automatic',
   'cast: de quando ele começou até a skill cair': 'cast: from when they started until the skill landed',
   'centro do drop: onde as áreas das nossas skills se concentraram (o ponto do meio de todas) · círculo vermelho tracejado = 6 m':

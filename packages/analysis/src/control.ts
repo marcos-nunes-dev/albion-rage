@@ -8,8 +8,40 @@
 import type { GameData } from '@ang/game-data'
 import { cleansedSomething } from './cleanse'
 import { deadSpans } from './presence'
-import { between, firstAt } from './util'
+import { between, firstAt, inFamily } from './util'
 import type { Cast, CcShown, Player, World } from './world'
+
+/** Skills that make the enemies they hold invulnerable (root spell names): the Great Arcane's Time Freeze. */
+export const FREEZES_ENEMIES = ['TIME_FREEZE']
+
+/**
+ * The word for a player held by a CC, one for every surface (the verdicts, a death's sequence, the Brawl): by its kind,
+ * and 'freeze' for a skill that freezes (FREEZES_ENEMIES: a stun in the game data, but a stasis: no acting, immune, no
+ * cleanse; albion-expert, 2026-12-24 audit A-24-6).
+ */
+export const CC_WORDS: Readonly<Record<string, string>> = {
+  freeze: 'congelado',
+  stun: 'atordoado',
+  root: 'enraizado',
+  silence: 'silenciado',
+  polymorph: 'transformado em bicho',
+  knockback: 'empurrado',
+  pull: 'puxado',
+  forcedmovement: 'deslocado',
+  slow: 'lento',
+  fear: 'com medo',
+  knockdown: 'derrubado',
+}
+
+/** A CC's kind as the surfaces tell it apart: a freezing skill is 'freeze', whatever kind the game data gives it. */
+export function ccKindOf(spell: string, kind: string): string {
+  return FREEZES_ENEMIES.some((f) => inFamily(spell, f)) ? 'freeze' : kind
+}
+
+/** "congelado", "atordoado", "enraizado"…: the word for a player held by this skill's CC (CC_WORDS); 'sob CC' when unknown. */
+export function ccWord(spell: string, kind: string): string {
+  return CC_WORDS[ccKindOf(spell, kind)] ?? 'sob CC'
+}
 
 /** The game's CC that stops casting (spells.xml; fear and sleep do not show up in its data). */
 const NO_CAST_CC = new Set(['stun', 'silence', 'polymorph'])

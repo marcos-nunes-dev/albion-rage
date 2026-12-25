@@ -312,6 +312,9 @@ export const CLIENT: Record<string, string> = {
   'outros {n} não contam': '{n} others do not count',
   'mais 1 não conta': '1 more does not count',
   'abriu {n}': 'opened {n}',
+  Congelamento: 'Freeze',
+  'Congelar Tempo deixa o alvo {word}: não anda, não usa skill nem toma dano, e limpeza não tira.':
+    "Time Freeze leaves the target {word}: no walking, no skills, no damage taken, and a cleanse doesn't remove it.",
   'sob dano ou CC até cair': 'under damage or CC until they fell',
   'livre {f} s a pé, depois caçado até cair': 'free {f} s on foot, then hunted until they fell',
   'caiu {s} s depois': 'fell {s} s later',

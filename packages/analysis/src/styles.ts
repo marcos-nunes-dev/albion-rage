@@ -10,6 +10,7 @@ import { fightWindows } from './breakdown'
 import { callConfirmsDrop } from './calls'
 import { cleansedSomething, isCleanse, isPurge, ownUses, purgedSomething, purgeOfOurFight } from './cleanse'
 import { SLOTS } from './comp'
+import { ccKindOf } from './control'
 import { stageRecast } from './cooldown'
 import type { PhaseEvaluation } from './evaluate'
 import { ccHolds } from './metrics'
@@ -1157,7 +1158,9 @@ export function fightStyles(
       if (target.friendly === caster.friendly) continue
       const held = ccHold(c, caster)
       if (held) {
-        const { type: kind, seconds: sec } = held
+        // a freeze is told apart from a stun, as every surface says it (control.ts ccKindOf)
+        const kind = ccKindOf(c.spellInfo.name, held.type)
+        const sec = held.seconds
         if (caster.friendly) ccCells(dealtCells, slice(c.t), allyOf(caster.name), kindOf(kind), sec)
         else {
           ccCells(takenCells, slice(c.t), allyOf(target.name), kindOf(kind), sec)

@@ -6,6 +6,7 @@ import {
   BATTLE_MOUNT,
   type BattleReport,
   type BattleSummary,
+  CC_WORDS,
   coverageOf,
   DROP_OUTPUT_MIN,
   DROPS_GOOD,
@@ -437,6 +438,8 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
     rolePlural: Object.fromEntries(Object.entries(ROLE_PLURAL).map(([k, v]) => [k, L(v)])),
     // the fighting time a player needs to be compared (breakdown.ts)
     minActiveS: MIN_ACTIVE_S,
+    // the word for a player held by each kind of CC (analysis control.ts ccWord: a freeze is "congelado")
+    ccWords: Object.fromEntries(Object.entries(CC_WORDS).map(([k, v]) => [k, L(v)])),
     // the most of a player's time an enemy's damage cut leaves out of damage per minute (damage-down.ts damageLostIn)
     damageCutMaxShare: MAX_LOST_SHARE,
     // the player's page states these rules (breakdown.ts)

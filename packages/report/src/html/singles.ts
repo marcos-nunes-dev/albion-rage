@@ -1,6 +1,6 @@
 // The events tab: each death and kill, inside a drop or out of every one.
 
-import type { BattleSummary, PhaseReport, PlayerReport, SingleFall } from '@ang/analysis'
+import { type BattleSummary, ccWord, type PhaseReport, type PlayerReport, type SingleFall } from '@ang/analysis'
 import { esc } from '../format'
 import { KIND } from '../labels'
 import { count, dmg, fact, filterEmpty, phasesOf, rowAttrs, searchKey, skillCell, tip, whoCell } from './cells'
@@ -42,19 +42,6 @@ export function eventsPanel(c: Ctx, b: BattleSummary, bi: number, lazyBodies = f
 /** Seconds before the fall, as "-3.2 s" ("0 s" at the fall). */
 const beforeFall = ({ lang }: Ctx, ms: number) =>
   Math.abs(ms) < 50 ? '0 s' : `${lang === 'en' ? (ms / 1000).toFixed(1) : (ms / 1000).toFixed(1).replace('.', ',')} s`
-
-const CC_LABEL: Record<string, string> = {
-  stun: 'atordoado',
-  root: 'enraizado',
-  silence: 'silenciado',
-  polymorph: 'virou bicho',
-  knockback: 'empurrado',
-  pull: 'puxado',
-  forcedmovement: 'deslocado',
-  slow: 'lento',
-  fear: 'com medo',
-  knockdown: 'derrubado',
-}
 
 function renderSingle(
   c: Ctx,
@@ -131,7 +118,8 @@ function singleBody(c: Ctx, s: SingleFall, players: Map<string, PlayerReport>): 
           ? `<span class="t-taken">−${dmg(c, l.amount)}</span>`
           : l.kind === 'heal'
             ? `<span class="t-good">+${dmg(c, l.amount)}</span>`
-            : `<span class="t-warn">${esc(L(CC_LABEL[l.cc ?? ''] ?? l.cc ?? 'CC'))}</span>`
+            : // the CC's word as the verdicts say it (analysis control.ts ccWord: a Time Freeze is "congelado")
+              `<span class="t-warn">${esc(L(l.cc ? ccWord(l.spell, l.cc) : 'CC'))}</span>`
       return `<tr${rowAttrs(l.name)}><td class="num mono">${beforeFall(c, l.offsetMs)}</td><td>${whoCell(c, l.name, null, players, 18)}</td>
         <td>${skillCell(c, l.name, l.spell, players, 18)}</td><td>${what}${l.count > 1 ? ` <span class="dim">×${l.count}</span>` : ''}</td></tr>`
     })
