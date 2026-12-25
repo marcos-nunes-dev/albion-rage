@@ -29,7 +29,7 @@ import { addPresence } from './breakdown/presence-share'
 import { DEFENSIVE_KEYS, slotsOf } from './breakdown/slots'
 import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } from './breakdown/spans'
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
-import { controlOf } from './control'
+import { controlOf, controlOn, freeMs } from './control'
 import { onlyBoostsCooldowns } from './cooldown'
 import { damageDownAt, fightDamageCut } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
@@ -71,6 +71,8 @@ const FALL_LOOKBACK_MS = 20_000
 /** Crowd control over this share of the fall to a death (or, with no high health seen, in its last seconds): nothing could be pressed. */
 const DEATH_CC_SHARE = 0.6
 const DEATH_CC_MS = 2000
+/** Held by a CC that stops casting over more than this share of an engage: nothing could be pressed in it. */
+const ENGAGE_CC_SHARE = 0.5
 /** An ally falling this soon after one of the healer's heals landed on full health. */
 const OVERHEAL_FALL_MS = 5000
 const SLICE_MS = 2000
@@ -212,14 +214,15 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const seen = seenTime(world, p, ctx.fight, ctx.coverageMs, dead)
   // ---- mounted during the fight (world.ts mountSpans: the verdicts' own "montado"; a battle mount is fighting, not in it)
   const mounted: Span[] = mountSpans(world, p.name).map(([a, b]): Span => [a, Math.min(b, end)])
-  // away from the action: never the time on a mount (riding between fights, or to reposition in a brawl, is no
-  // fault: Marcos, 2026-12-21; 2026-12-22 audit: 34 of 36 "longe da ação" were mostly mounted)
-  const away = subtract(subtract(visible, near), mounted).filter((s) => s[1] - s[0] >= 3000)
   const role = fightingRole(world, p)
   // on a battle mount: fighting with its spells, the weapon's skills out of reach (not idle)
   const onBattleMount: Span[] = battleMountRides(world, p.name)
     .map((r): Span => [Math.max(r.from, start), Math.min(r.to, end)])
     .filter(([a, b]) => b > a)
+  // away from the action: never the time on a mount (riding between fights, or to reposition in a brawl, is no
+  // fault: Marcos, 2026-12-21; 2026-12-22 audit: 34 of 36 "longe da ação" were mostly mounted), nor on a battle mount
+  // (piloting a Bastion is the fight: 2026-12-25 review J3, "68 s longe da ação... a pé" for its rider)
+  const away = subtract(subtract(subtract(visible, near), mounted), onBattleMount).filter((s) => s[1] - s[0] >= 3000)
   // the weapon's job judged on the weapon's time (battle-mounts.ts weaponTime)
   const weaponTimeOf = (spans: Span[]) => weaponTime(world, p, spans)
   const activeMs = total(weaponTimeOf(active))
@@ -325,8 +328,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
       ) {
         const drank = potions.uses.some((u) => u * 1000 + start >= h.t && u * 1000 + start <= h.t + POTION_REACTION_MS)
         // dead before anyone could drink: the death's note says it (2026-12-14: "24% de vida com a poção pronta" 0,3 s
-        // before a burst death that read "sem tempo de reagir")
-        const diedAtOnce = dead.some(([d]) => d >= h.t && d - h.t <= LOW_HP_REACT_MS)
+        // before a burst death that read "sem tempo de reagir"). The Died event comes a few ms before the hit that
+        // kills (KILLING_BLOW_MS): a death just before the hit is that one too (2026-12-25 review J2: 10 such notes in
+        // 6 fights, at the very second of the death)
+        const diedAtOnce = dead.some(([d]) => d >= h.t - KILLING_BLOW_MS && d - h.t <= LOW_HP_REACT_MS)
         const last = lowHealth[lowHealth.length - 1]
         if (!drank && !diedAtOnce && (!last || h.t - (last.t * 1000 + start) > 20_000))
           lowHealth.push({ t: sec(h.t), pct: Math.round((h.newHealth / max) * 100) })
@@ -449,6 +454,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     }
   })
 
+  // an engage they could answer: some defensive ready at its start (the same reading as the deaths') and not held
+  // by a CC that stops casting for most of it
+  const couldAnswer = (from: number, to: number) =>
+    defensiveKeys.some((k) => busyBySlot.has(k) && !inside(busyBySlot.get(k) ?? [], from)) &&
+    (!(to > from) || freeMs(controlOn(world, p, from, to, gd), from, to) >= (to - from) * (1 - ENGAGE_CC_SHARE))
+
   // ---- drops, enemy engages, quiet phases (from the phase verdicts)
   let drops: PlayerBreakdown['drops'] = null
   const engages: PlayerBreakdown['engages'] = { hit: 0, reacted: 0, died: 0, pressed: 0, pressedReacted: 0 }
@@ -521,7 +532,12 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
         if (s.actions.length) engages.reacted++
         if (s.died) engages.died++
       }
-      if (s?.pressed) {
+      // in danger, and something to answer it with: a defensive, the potion or the boots ready as their engage came
+      // (the death note's own "ready", defensiveKeys out of busyBySlot) and free to cast for most of it (control.ts
+      // controlOn, NO_CAST_CC). 2026-12-25 review (J1): engages with all of it on cooldown, or held in a stun, read
+      // "usou defensiva, poção ou bota em M" beside a death note saying "defensivas em recarga"; one they answered
+      // counts whatever the rest
+      if (s?.pressed && (s.actions.length > 0 || couldAnswer(d.enemyStart, Math.min(ev.phase.end, s.fall?.t ?? ev.phase.end)))) {
         engages.pressed = (engages.pressed ?? 0) + 1
         if (s.actions.length) engages.pressedReacted = (engages.pressedReacted ?? 0) + 1
       }
@@ -569,7 +585,10 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     // (judged in it: a row of theirs in the drop, not another front's; the flag is the recorder's group's, so a
     // player of another guild of the alliance has no row in it)
     const asked = (r != null && !ev.attack?.otherGroup) || (ev.defense?.results.some((x) => x.player === p) ?? false)
-    if (asked && !inside(mounted, mid) && inside(alive, mid) && covered(world, p, mid, ctx.coverageMs)) {
+    // a phase their own verdict read on a battle mount ("Montaria de batalha"): fighting with its spells, never "sem
+    // nenhuma skill" (2026-12-25 review J3)
+    const onMount = r?.status === 'battleMount' || (ev.defense?.results.some((x) => x.player === p && x.status === 'battleMount') ?? false)
+    if (asked && !onMount && !inside(mounted, mid) && inside(alive, mid) && covered(world, p, mid, ctx.coverageMs)) {
       quietPhases.of++
       if (!actions.some((t) => t >= a - 3000 && t <= b + 3000)) quietPhases.quiet++
     }

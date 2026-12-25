@@ -193,7 +193,11 @@ export interface PlayerBreakdown {
     hit: number
     reacted: number
     died: number
-    /** The ones they were in danger in (SurvivalEntry.pressed), and in how many of those they reacted. Absent in older reports. */
+    /**
+     * The ones they were in danger in (SurvivalEntry.pressed) with something to answer it (a defensive, the potion or the
+     * boots ready, not held by a stun or silence for most of it; or they reacted), and in how many they reacted. Absent
+     * in older reports.
+     */
     pressed?: number
     pressedReacted?: number
   }
