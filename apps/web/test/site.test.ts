@@ -6,7 +6,18 @@ import { safeBack, withParam } from '../src/lib/paths'
 describe('safeBack', () => {
   it('keeps same-site paths and refuses other sites', () => {
     expect(safeBack('/batalhas/1?s=2')).toBe('/batalhas/1?s=2')
-    for (const evil of ['//evil.com', '/\\evil.com', 'https://evil.com', 'javascript:alert(1)', '/a\r\nSet-Cookie: x', null, 3]) {
+    for (const evil of [
+      '//evil.com',
+      '/\\evil.com',
+      'https://evil.com',
+      'javascript:alert(1)',
+      '/a\r\nSet-Cookie: x',
+      '/\t/evil.com',
+      '/\n/evil.com',
+      '/\x00x',
+      null,
+      3,
+    ]) {
       expect(safeBack(evil)).toBe('/')
     }
   })
@@ -47,6 +58,11 @@ describe('the site address in links comes only from its own hosts', () => {
   it('local development stays on http', () => {
     expect(originFrom(null, 'localhost:3100', null)).toBe('http://localhost:3100')
     expect(originFrom('127.0.0.1:3100', null, 'http')).toBe('http://127.0.0.1:3100')
+  })
+  it('in production a local host is a forged one: the canonical address', () => {
+    expect(originFrom('localhost:3000', 'albionrage.com', 'http', true)).toBe('https://albionrage.com')
+    expect(originFrom(null, '127.0.0.1', null, true)).toBe('https://albionrage.com')
+    expect(originFrom('albionrage.com', null, 'https', true)).toBe('https://albionrage.com')
   })
 })
 

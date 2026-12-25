@@ -2,7 +2,9 @@
 
 export function safeBack(value: unknown): string {
   const to = typeof value === 'string' ? value : '/'
-  return /^\/(?![/\\])/.test(to) && !/[\r\n]/.test(to) ? to : '/'
+  // no control characters: a browser drops a tab or a newline from an address, so "/\t/evil.com" is "//evil.com"
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: refusing them is the point
+  return /^\/(?![/\\])/.test(to) && !/[\x00-\x1f\x7f]/.test(to) ? to : '/'
 }
 
 /** Sets one query parameter (replacing an earlier value, so retries do not pile up). */
