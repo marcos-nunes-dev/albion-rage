@@ -133,6 +133,15 @@ export const REPORT: Record<string, string> = {
   '### Guildas': '### Guilds',
   '### Jogadores': '### Players',
   '### Mortes e abates ({n}), em ordem': '### Deaths and kills ({n}), in order',
+  '### Retiradas montadas ({n})': '### Mounted retreats ({n})',
+  '{n} de {m} de {guild} montaram juntos; ficaram a pé e morreram depois: {list}':
+    '{n} of {m} of {guild} mounted together; stayed on foot and died after it: {list}',
+  'teve tempo e não montou': 'had the time and did not mount',
+  'preso na luta (dano ou CC)': 'caught in the fight (damage or CC)',
+  'montou e estava a pé de novo': 'mounted and was on foot again',
+  'fora da vista de quem gravava': 'out of the recorders’ sight',
+  '- **Retirada montada**: 40% ou mais dos nossos de uma guilda, vivos e à vista, montaram em 10 s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu depois. Fato, não erro: quem ficou pode ter coberto a saída. "Teve tempo e não montou" = 3 s livres de dano e CC à vista de quem gravava; "preso na luta" = dano ou CC o tempo todo (montar leva 3 s e o dano interrompe).':
+    '- **Mounted retreat**: 40% or more of one of our guilds, alive and in sight, mounted within 10 s with the enemy hitting and left; shown only when one of ours stayed on foot and died after it. A fact, not a mistake: whoever stayed may have covered the exit. "Had the time and did not mount" = 3 s free of damage and CC in a recorder’s sight; "caught in the fight" = damage or CC all the while (mounting takes 3 s and damage breaks it).',
   '#### Fase {n} — {kind} aos {t} ({s} s, {how})': '#### Phase {n} — {kind} at {t} ({s} s, {how})',
   '(horário de Brasília)': '(UTC)',
   '(sem guilda)': '(no guild)',

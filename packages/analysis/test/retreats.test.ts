@@ -1,0 +1,86 @@
+import { createGameData } from '@ang/game-data'
+import { describe, expect, it } from 'vitest'
+import { mountedRetreats } from '../src/retreats'
+import type { Player, World } from '../src/world'
+
+// 2026-12-24 audit A-24-10: our group got on its mounts under their pressure and rode off; who stayed on foot and died
+// after it, and why (caught in the fight, had the time, knocked off), never a verdict
+const gd = createGameData({
+  codes: { events: {}, operations: {} },
+  spells: { 1: ['HIT_TEST', 0, ''] },
+  items: {},
+  weaponSpells: {},
+  spellEffects: {},
+  itemSpells: {},
+  meta: { version: 'test' } as never,
+})
+const seen = Array.from({ length: 200 }, (_, i) => i * 1000)
+const player = (name: string, friendly = true): Player =>
+  ({ name, guild: friendly ? 'Guild1' : 'Guild2', friendly, seen, recorder: null, loadout: [], equipment: [] }) as unknown as Player
+const ours = Array.from({ length: 10 }, (_, i) => player(`Player${i + 1}`))
+const foe = player('Foe1', false)
+
+/** `rides`: who got on when (and off when, else never); `hits`: their hits on ours; `deaths`: ours that died. */
+function world(rides: [string, number, number?][], hits: [string, number][], deaths: [string, number][]): World {
+  const mounts = new Map<string, { t: number; mounted: boolean }[]>()
+  for (const [name, on, off] of rides) {
+    const list = mounts.get(name) ?? []
+    list.push({ t: on, mounted: true }, ...(off != null ? [{ t: off, mounted: false }] : []))
+    mounts.set(name, list)
+  }
+  const by = (name: string) => ours.find((p) => p.name === name) as Player
+  return {
+    battle: { events: [], start: 0, end: 200_000, recorders: [], own: new Map() },
+    players: new Map([...ours, foe].map((p) => [p.name, p])),
+    mounts,
+    spellsByPlayer: new Map(),
+    hits: hits
+      .map(([name, t]) => ({
+        t,
+        change: -200,
+        causerEntity: { kind: 'player', player: foe },
+        targetEntity: { kind: 'player', player: by(name) },
+      }))
+      .sort((a, b) => a.t - b.t),
+    casts: [],
+    marks: deaths.map(([name, t]) => ({ type: 'death', t, victim: { kind: 'player', player: by(name) }, victimName: name })),
+    positions: new Map(),
+  } as unknown as World
+}
+const fight: [number, number][] = [[0, 150_000]]
+const at = (t: number) => new Date(t).toISOString()
+const run = (w: World) => mountedRetreats(w, gd, null, fight, 3000, at)
+
+describe('a mounted retreat', () => {
+  // six of ten get on within 4 s at 100 s, under their hits, and ride off
+  const rides: [string, number, number?][] = ours.slice(0, 6).map((p, i) => [p.name, 100_000 + i * 800])
+  const pressure: [string, number][] = [['Player1', 95_000]]
+
+  it('who stayed on foot and died after it, each with why', () => {
+    const w = world(
+      [...rides, ['Player9', 120_000, 125_000]],
+      // Player7 caught in the fight from the start; Player8 free for a long while; Player9 got on and off again
+      [...pressure, ['Player7', 100_500], ['Player7', 102_500], ['Player7', 104_500], ['Player7', 106_500], ['Player8', 130_000]],
+      [
+        ['Player7', 108_000],
+        ['Player8', 131_000],
+        ['Player9', 126_000],
+      ],
+    )
+    const [r] = run(w)
+    expect(r).toMatchObject({ offsetMs: 100_000, guild: 'Guild1', mounted: 6, of: 10 })
+    expect(r?.left.map((x) => [x.name, x.fate])).toEqual([
+      ['Player7', 'held'],
+      ['Player9', 'dismounted'],
+      ['Player8', 'free'],
+    ])
+  })
+
+  it('nobody dead on foot after it, no pressure before it, too few, or back on foot soon (a rotation): none', () => {
+    expect(run(world(rides, pressure, []))).toEqual([])
+    expect(run(world(rides, [], [['Player8', 110_000]]))).toEqual([])
+    expect(run(world(rides.slice(0, 3), pressure, [['Player8', 110_000]]))).toEqual([])
+    const rotation = rides.map(([n, t]): [string, number, number] => [n, t, t + 5000])
+    expect(run(world(rotation, pressure, [['Player8', 110_000]]))).toEqual([])
+  })
+})

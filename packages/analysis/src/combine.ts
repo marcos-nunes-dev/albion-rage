@@ -102,6 +102,7 @@ export class FightCombiner {
   private readonly engagements: EngagementReport[] = []
   private phases = 0
   private readonly falls: NonNullable<BattleSummary['falls']> = []
+  private readonly retreats: NonNullable<BattleSummary['retreats']> = []
   private readonly singles: SingleFall[] = []
   private readonly fight: Span[] = []
   private readonly timeline = { dealt: [] as number[], taken: [] as number[] }
@@ -171,6 +172,16 @@ export class FightCombiner {
     for (const f of b.falls ?? []) {
       const s = place.sec(f.offsetMs / 1000)
       if (s != null) this.falls.push({ ...f, offsetMs: Math.round(s * 1000) })
+    }
+    // the retreats on the combined timeline: kept with the deaths after them that stayed in it
+    for (const r of b.retreats ?? []) {
+      const s = place.sec(r.offsetMs / 1000)
+      if (s == null) continue
+      const left = r.left.flatMap((x) => {
+        const d = place.sec(x.offsetMs / 1000)
+        return d == null ? [] : [{ ...x, offsetMs: Math.round(d * 1000) }]
+      })
+      if (left.length) this.retreats.push({ ...r, offsetMs: Math.round(s * 1000), left })
     }
     for (const f of b.singles ?? []) {
       const s = place.sec(f.offsetMs / 1000)
@@ -323,6 +334,7 @@ export class FightCombiner {
         taken: dense(this.timeline.taken, Math.ceil(total / 5)),
       },
       falls: this.falls,
+      ...(this.retreats.length ? { retreats: this.retreats.sort((a, b) => a.offsetMs - b.offsetMs) } : {}),
       score: battleScore({ falls: this.falls, players }),
       singles: this.singles,
       breakdowns,

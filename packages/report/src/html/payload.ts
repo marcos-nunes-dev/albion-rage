@@ -313,6 +313,13 @@ export function pageData(c: Ctx, report: BattleReport, fights: BattleSummary[], 
       durationSeconds: b.durationSeconds,
       timeline: b.damageTimeline,
       falls: (b.falls ?? []).map((f) => ({ ...f, sec: f.offsetMs / 1000, clock: clock(f.at) })),
+      // our mounted retreats with one of ours dead on foot after them (analysis retreats.ts): a fact, no verdict
+      retreats: (b.retreats ?? []).map((r) => ({
+        ...r,
+        sec: r.offsetMs / 1000,
+        clock: clock(r.at),
+        left: r.left.map((x) => ({ ...x, sec: x.offsetMs / 1000 })),
+      })),
       // the whole fight's score (analysis totals.ts); a stretch or one group of theirs is counted from the falls
       score: scoreOf(b),
       // the drops' accuracy (analysis totals.ts), the overview's ring for the whole fight

@@ -11,6 +11,7 @@ import type { PlayerMetrics } from '../metrics'
 import type { PhaseKind } from '../phases'
 import type { Reach } from '../reach'
 import type { REPORT_FORMAT, REPORT_VERSION } from '../report'
+import type { MountedRetreat } from '../retreats'
 import type { PhaseFeats } from '../side-feats'
 import type { SingleFall } from '../singles'
 import type { DeclaredMark, StyleReport } from '../styles'
@@ -106,6 +107,11 @@ export interface BattleSummary {
     by: string | null
     byGuild: string
   }[]
+  /**
+   * Our mounted retreats with one of ours dead on foot after them (retreats.ts mountedRetreats): a fact, never a verdict.
+   * Absent in older reports.
+   */
+  retreats?: MountedRetreat[]
   /** The score (totals.ts battleScore, from `falls`): read it with scoreOf. Absent in older reports. */
   score?: BattleScore
   /** Our drops and their accuracy (totals.ts battleDrops): read it with dropsOf. Absent in older reports. */

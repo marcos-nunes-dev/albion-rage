@@ -23,8 +23,15 @@ export const RHYTHM_JS = String.raw`
       return card(battle.gear || {}, f.victim, null, [
         '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + ('</span>' + L(' às ')) + h(f.clock) + (f.by ? (L(' · por ') + '<b>') + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
         p ? L('em ') + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : (brawlMode ? L('clique para ver o que aconteceu') : '<span style="color:' + t.warn + '">' + L('fora de qualquer drop') + '</span> · ' + L('clique para ver o que aconteceu')),
-      ], f.victimGuild);
+      ].concat((() => { const l = f.ours && leftOf(f); return l ? [L('a pé, {s}s depois da retirada de {c}', { s: Math.round(l.x.sec - l.r.sec), c: h(l.r.clock) }) + ' · ' + (FATE[l.x.fate] || '')] : []; })()), f.victimGuild);
     };
+    // our mounted retreats (analysis retreats.ts) and who stayed on foot and died after one: said, never judged
+    const retreats = battle.retreats || [];
+    const FATE = { free: L('teve tempo e não montou'), held: L('preso na luta (dano ou CC)'), dismounted: L('montou e estava a pé de novo'), unseen: L('fora da vista de quem gravava') };
+    const retreatTip = (r) => '<b>' + L('Retirada montada') + '</b> · ' + h(r.clock) + (r.guild ? ' · ' + h(r.guild) : '') + '<br>'
+      + L('{n} de {m} montaram juntos', { n: r.mounted, m: r.of }) + '<br>' + L('Ficaram a pé e morreram depois:') + '<br>'
+      + r.left.map((x) => '· <b>' + h(x.name) + '</b> +' + Math.round(x.sec - r.sec) + 's · ' + (FATE[x.fate] || '')).join('<br>');
+    const leftOf = (f) => { for (const r of retreats) { const x = r.left.find((y) => y.name === f.victim && Math.abs(y.sec - f.sec) < 1); if (x) return { r, x }; } return null; };
     const deaths = battle.falls.filter((f) => f.ours);
     const kills = battle.falls.filter((f) => !f.ours);
     const bar = (values, sign, color, name) => ({
@@ -78,7 +85,11 @@ export const RHYTHM_JS = String.raw`
         { type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 3, symbolSize: 20, silent: true,
           data: deaths.filter((f) => f.type === 'death' && !phaseAt(f.sec)).map((f) => ({ value: [f.sec, 1], itemStyle: { color: 'transparent', borderColor: t.warn, borderWidth: 2 } })) },
         { name: L('Mortes'), type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 4, symbol: CROSS,
-          data: deaths.map((f) => ({ value: [f.sec, 1], tip: fallTip(f), sec: f.sec, symbolSize: f.type === 'death' ? 12 : 9, itemStyle: { color: f.type === 'death' ? t.bad : t.warn } })) },
+          data: deaths.map((f) => ({ value: [f.sec, 1], tip: fallTip(f), sec: f.sec, symbolSize: f.type === 'death' ? 12 : 9, itemStyle: { color: f.type === 'death' ? t.bad : t.warn } })),
+          // where the group rode off, a dashed line over the deaths' lane
+          markLine: retreats.length ? { symbol: 'none', lineStyle: { color: t.warn, type: 'dashed', width: 1.5 },
+            label: { color: t.warn, fontSize: 10, position: 'insideEndTop', formatter: () => L('Retirada') },
+            data: retreats.map((r) => ({ xAxis: r.sec, tip: retreatTip(r) })) } : undefined },
         // damage per bucket: dealt up, taken down; the phases as faint bands behind
         Object.assign(bar(battle.timeline.dealt, 1, t.dealt, L('Dano causado')), {
           markArea: { silent: true, data: shown.map((p) => [{ xAxis: p.startSec, itemStyle: { color: p.kind === 'defense' ? 'rgba(236,131,90,0.10)' : 'rgba(224,184,90,0.10)' } }, { xAxis: Math.max(p.endSec, p.startSec + step) }]) } }),

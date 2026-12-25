@@ -17,6 +17,7 @@ import { phaseReport } from './report/phase-report'
 import { inFight, playerReport } from './report/players'
 import { damageTimeline, fallsOf, seriesOf, sidesOf, TIMELINE_BUCKET_SECONDS } from './report/series'
 import type { AnalyzeOptions, BattleAnalysis, BattleSummary } from './report/types'
+import { mountedRetreats } from './retreats'
 import { featEvents, phaseFeats } from './side-feats'
 import { battleSideNames } from './side-names'
 import { singleFalls } from './singles'
@@ -50,7 +51,7 @@ export { GEAR_SLOTS } from './report/types'
  * Version of the analysis. Bump it whenever grading or report fields change: the server rebuilds
  * every report analyzed with another version.
  */
-export const ANALYSIS_VERSION = '2026-12-24.166'
+export const ANALYSIS_VERSION = '2026-12-25.167'
 
 export const REPORT_FORMAT = 'ang-battle-report'
 export const REPORT_VERSION = 1
@@ -344,6 +345,10 @@ function summarize(
     stats: battle.stats,
     damageTimeline: damageTimeline(world, TIMELINE_BUCKET_SECONDS),
     falls,
+    ...(() => {
+      const retreats = mountedRetreats(world, gd, group, windows, comp.detection.coverageWindowSeconds * 1000, at)
+      return retreats.length ? { retreats } : {}
+    })(),
     score: battleScore({ falls, players }),
     singles: singleFalls(
       world,
