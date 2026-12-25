@@ -6,6 +6,9 @@
 // (localize), by the same dictionaries plus patterns for the ones built from parts.
 
 import { ANALYSIS, ANALYSIS_PATTERNS } from './dict/analysis'
+
+export { HELD_WORDS } from './dict/analysis'
+
 import { CLIENT } from './dict/client'
 import { REPORT } from './dict/report'
 import { WEB } from './dict/web'

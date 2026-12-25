@@ -188,15 +188,30 @@ const dropMisses = (list: string): string =>
     })
     .join(', ')
 
-/** The enemy's CC that held a player (evaluate/common.ts heldBy). */
-const HELD: Record<string, string> = {
+/**
+ * The enemy's CC that held a player (evaluate/common.ts heldBy): every word of analysis control.ts CC_WORDS and its
+ * fallback "sob CC" (a test in packages/report holds the two lists the same: a word missing here stays Portuguese).
+ */
+export const HELD_WORDS: Readonly<Record<string, string>> = {
   atordoado: 'stunned',
   congelado: 'frozen',
   enraizado: 'rooted',
   silenciado: 'silenced',
   'transformado em bicho': 'polymorphed',
+  empurrado: 'knocked back',
+  puxado: 'pulled',
+  deslocado: 'displaced',
+  lento: 'slowed',
+  'com medo': 'feared',
+  derrubado: 'knocked down',
   'sob CC': 'under CC',
 }
+const HELD = HELD_WORDS
+/** The words as a regex alternation (longest first). */
+const W = Object.keys(HELD_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|')
 
 const ROLE_GROUP: Record<string, string> = { curadores: 'healers', DPS: 'DPS', tanques: 'tanks', suportes: 'supports' }
 const METRIC: Record<string, string> = { Cura: 'Healing', Dano: 'Damage', CC: 'CC' }
@@ -210,25 +225,25 @@ export const ANALYSIS_PATTERNS: Rule[] = [
     'the harm near them came at the end of the engage (+$1): no time to use it in it',
   ],
   [
-    /^estava (atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) no (drop|engage)$/,
+    new RegExp(String.raw`^estava (${W}) por (.+) de (\S+) no (drop|engage)$`),
     (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} in the ${m[4]}`,
   ],
   [
-    /^estava (atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) enquanto os aliados estavam presos$/,
+    new RegExp(String.raw`^estava (${W}) por (.+) de (\S+) enquanto os aliados estavam presos$`),
     (m, tr) => `was ${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} while the allies were held`,
   ],
   [
-    /^apertou (.+) (atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+): o jogo recusou$/,
+    new RegExp(String.raw`^apertou (.+) (${W}) por (.+) de (\S+): o jogo recusou$`),
     (m, tr) => `pressed ${tr(m[1] as string)} while ${HELD[m[2] as string]} by ${m[4]}'s ${tr(m[3] as string)}: the game refused it`,
   ],
   [
-    /^(atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$/,
+    new RegExp(String.raw`^(${W}) por (.+) de (\S+) de ([+-]?[\d.]+s) a ([+-]?[\d.]+s) do (drop|engage)$`),
     (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)} from ${m[4]} to ${m[5]} of the ${m[6]}`,
   ],
   [/^estava montado \(montou (\d+)s antes, já tinha lutado\)$/, 'was mounted (got on $1s before, after fighting)'],
   // died or knocked down in the window (heldBy), held by a CC before it or not
   [
-    /^(atordoado|congelado|enraizado|silenciado|transformado em bicho|sob CC) por (.+) de (\S+), ((?:morreu|foi derrubado) .+)$/,
+    new RegExp(String.raw`^(${W}) por (.+) de (\S+), ((?:morreu|foi derrubado) .+)$`),
     (m, tr) => `${HELD[m[1] as string]} by ${m[3]}'s ${tr(m[2] as string)}, ${tr(m[4] as string)}`,
   ],
   [
