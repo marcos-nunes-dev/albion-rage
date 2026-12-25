@@ -51,7 +51,8 @@ function inSpans(spans: readonly (readonly [number, number])[], t: number): bool
  * 2026-12-25, "had the time and did not mount" read as a verdict on a healer who followed on foot and was hunted 48 s):
  * `held`, under their damage or CC with no RETREAT_FREE_MS free (getting on is broken by damage); `chased`, free for
  * `freeS` (the longest stretch), then under their damage until they fell; `dismounted`, got on later and was on foot again
- * when they died (knocked off, or got off); `unseen`, out of the recorders' sight in it: nothing said.
+ * when they died (knocked off, or got off); `unseen`, out of the recorders' sight in it, or no hit of theirs seen: never
+ * listed (kept in the type for reports made before 2026-12-25).
  */
 export const RETREAT_FATES = ['held', 'chased', 'dismounted', 'unseen'] as const
 export type RetreatFate = (typeof RETREAT_FATES)[number]
@@ -145,8 +146,13 @@ export function mountedRetreats(
       for (const p of base) {
         if (rides.has(p.name)) continue
         const died = (deadOf.get(p.name) ?? []).map(([t]) => t).find((t) => t > t0 && t <= t0 + RETREAT_AFTER_MS)
-        if (died == null || mountedAt(p.name, died)) continue
-        left.push({ name: p.name, offsetMs: Math.round(died - world.battle.start), ...fateOf(world, gd, p, t0, died, coverageMs) })
+        if (died == null || mountedAt(p.name, died) || inSpans(battleOf.get(p.name) ?? [], died)) continue
+        // "did not get on" only of one seen all the window long (out of sight, they may have got on away from us), and
+        // never of one whose end the data does not show (judge on data: unseen is never said)
+        if (!seenThrough(world, p, t0, Math.min(died, t0 + RETREAT_WINDOW_MS), coverageMs)) continue
+        const fate = fateOf(world, gd, p, t0, died, coverageMs)
+        if (fate.fate === 'unseen') continue
+        left.push({ name: p.name, offsetMs: Math.round(died - world.battle.start), ...fate })
       }
       if (!left.length) continue
       out.push({
@@ -174,6 +180,12 @@ export function mountedRetreats(
   return out.filter((r) => r.left.length).slice(0, MAX_RETREATS)
 }
 
+/** Seen by a recorder at every second of [from, to]. */
+function seenThrough(world: World, p: Player, from: number, to: number, coverageMs: number): boolean {
+  for (let t = from; t <= to; t += 1000) if (!covered(world, p, t, coverageMs)) return false
+  return true
+}
+
 function fateOf(
   world: World,
   gd: GameData,
@@ -184,7 +196,7 @@ function fateOf(
 ): { fate: RetreatFate; freeS?: number } {
   if (mountSpans(world, p.name).some(([from]) => from > t0 && from < died)) return { fate: 'dismounted' }
   // seen all the while to their death (each second): else nothing is said
-  for (let t = t0; t <= died; t += 1000) if (!covered(world, p, t, coverageMs)) return { fate: 'unseen' }
+  if (!seenThrough(world, p, t0, died, coverageMs)) return { fate: 'unseen' }
   // the moments their damage or CC (the one that keeps from mounting) held them, in time order: the longest stretch free
   const busy: [number, number][] = between(world.hits, t0 - 1000, died)
     .filter(

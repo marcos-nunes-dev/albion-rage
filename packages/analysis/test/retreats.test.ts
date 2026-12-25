@@ -87,7 +87,7 @@ describe('a mounted retreat', () => {
   it("a death after two retreats is the last one's; only the call group, never players with no guild", () => {
     const again: [string, number, number?][] = ours.slice(0, 6).map((p, i) => [p.name, 140_000 + i * 800])
     const first = rides.map(([n, t]): [string, number, number] => [n, t, t + 20_000])
-    const w = world([...first, ...again], [...pressure, ['Player2', 130_000]], [['Player8', 160_000]])
+    const w = world([...first, ...again], [...pressure, ['Player2', 130_000], ['Player8', 158_000]], [['Player8', 160_000]])
     const out = run(w)
     expect(out.map((r) => [r.offsetMs, r.left.map((x) => x.name)])).toEqual([[140_000, ['Player8']]])
     // the call group without Player8: nobody of it stayed
@@ -96,5 +96,24 @@ describe('a mounted retreat', () => {
     for (const p of ours) p.guild = ''
     expect(run(w)).toEqual([])
     for (const p of ours) p.guild = 'Guild1'
+  })
+
+  it('out of sight in the window, or no hit seen before the death: never listed', () => {
+    const w = world(
+      rides,
+      [...pressure, ['Player8', 130_000]],
+      [
+        ['Player8', 131_000],
+        ['Player10', 140_000],
+      ],
+    )
+    const p8 = ours[7] as Player
+    const keep = p8.seen
+    // Player8 out of the recorders' sight from 5 s to 20 s into it (they may have got on away from us)
+    p8.seen = keep.filter((t) => t < 105_000 || t > 120_000)
+    expect(run(w)).toEqual([])
+    p8.seen = keep
+    // Player10 seen all along, but no hit of theirs on them before the death: not said either
+    expect(run(w)[0]?.left.map((x) => x.name)).toEqual(['Player8'])
   })
 })
