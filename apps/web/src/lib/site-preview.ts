@@ -7,6 +7,7 @@ import { type Lang, LOCALE, translator } from '@ang/i18n'
 import type { Metadata } from 'next'
 import { appRelease } from './app-release'
 import { listedTotal } from './battles'
+import { PRIVACY, TERMS } from './legal'
 import { previewLang, previewMetadata, type SharePreview, siteOrigin } from './share'
 
 /** The site pages' banners' look (lib/og-banner.tsx): in their address and in every kept picture's key. */
@@ -99,4 +100,18 @@ export function sessionPreview(id: string, lang: Lang, origin: string): SharePre
 export async function sessionMetadata(id: string, asked?: string | string[]): Promise<Metadata> {
   const [origin, lang] = await Promise.all([siteOrigin(), previewLang(asked)])
   return { ...previewMetadata(sessionPreview(id, lang, origin)), robots: { index: false } }
+}
+
+/** The privacy and terms pages: their own title and lead, the home's picture (they had no preview at all). */
+export type LegalPath = 'privacidade' | 'termos'
+
+export function legalPreview(page: LegalPath, lang: Lang, origin: string): SharePreview {
+  const doc = (page === 'privacidade' ? PRIVACY : TERMS)[lang]
+  const home = sitePreview('inicio', { total: null, version: null }, lang, origin)
+  return { ...home, title: doc.title, description: doc.lead, url: `${origin}/${page}${lang === 'en' ? '?lang=en' : ''}` }
+}
+
+export async function legalMetadata(page: LegalPath, asked?: string | string[]): Promise<Metadata> {
+  const [origin, lang] = await Promise.all([siteOrigin(), previewLang(asked)])
+  return previewMetadata(legalPreview(page, lang, origin))
 }

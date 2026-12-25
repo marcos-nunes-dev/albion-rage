@@ -2,10 +2,10 @@ import type { Metadata } from 'next'
 import { LegalPage } from '../../components/legal-page'
 import { i18n } from '../../lib/i18n'
 import { PRIVACY } from '../../lib/legal'
+import { legalMetadata } from '../../lib/site-preview'
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { lang } = await i18n()
-  return { title: PRIVACY[lang].title, description: PRIVACY[lang].lead }
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ lang?: string }> }): Promise<Metadata> {
+  return legalMetadata('privacidade', (await searchParams).lang)
 }
 
 export default async function Page() {

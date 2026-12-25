@@ -12,7 +12,7 @@ vi.mock('../src/lib/battles', async (actual) => ({
 }))
 
 const { battlePreview, previewArea, previewHtml } = await import('../src/lib/share')
-const { BANNER_LOOK, sessionPreview, sitePreview } = await import('../src/lib/site-preview')
+const { BANNER_LOOK, legalPreview, sessionPreview, sitePreview } = await import('../src/lib/site-preview')
 const origin = 'https://albionrage.com'
 
 const battle = (guilds: { name: string; players: number; kills: number; deaths: number }[], extra: Partial<BattleRow> = {}): BattleRow =>
@@ -104,5 +104,19 @@ describe("the site's own pages' previews", () => {
     expect(p.title).toBe('Luta enviada')
     expect(new URL(p.image ?? '').searchParams.get('pagina')).toBe('inicio')
     expect(previewHtml(p)).toContain('<meta property="og:title" content="Luta enviada">')
+  })
+})
+
+describe('the privacy and terms pages', () => {
+  it("have a preview of their own, in the link's language, with the home's picture", () => {
+    const pt = legalPreview('privacidade', 'pt', origin)
+    expect(pt.url).toBe('https://albionrage.com/privacidade')
+    expect(new URL(pt.image ?? '').searchParams.get('pagina')).toBe('inicio')
+    const html = previewHtml(pt)
+    for (const tag of ['og:title', 'og:url', 'og:image', 'og:description']) expect(html).toContain(`property="${tag}"`)
+    const en = legalPreview('termos', 'en', origin)
+    expect(en.url).toBe('https://albionrage.com/termos?lang=en')
+    expect(en.title).not.toBe(legalPreview('termos', 'pt', origin).title)
+    expect(en.description).not.toBe(legalPreview('termos', 'pt', origin).description)
   })
 })
