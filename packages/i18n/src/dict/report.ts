@@ -371,6 +371,9 @@ export const REPORT: Record<string, string> = {
   'em cima de um drop nosso: inimigos que caíram nos 5 s depois dele': 'over a drop of ours: enemies who fell in the 5 s after it',
   'em cima de um engage deles: aliados mortos nele': 'over an engage of theirs: allies who died in it',
   'aliado morto fora de qualquer fase (um pick, alguém pego sozinho)': 'ally dead outside every phase (a pick, someone caught alone)',
+  'retirada montada (alguém ficou a pé e morreu depois)': 'mounted retreat (someone stayed on foot and died after it)',
+  'Linha tracejada: retirada montada nossa (boa parte de uma guilda montou junta sob pressão), só quando alguém ficou a pé e morreu depois. O balão diz por quê: preso na luta, teve tempo livre ou montou e estava a pé de novo. É fato, não erro.':
+    'Dashed line: one of our mounted retreats (a good part of a guild mounted together under pressure), only when someone stayed on foot and died after it. The tooltip says why: caught in the fight, had free time, or mounted and was on foot again. A fact, not a mistake.',
   'Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.':
     'Fell out of the recorders’ view: the game told the death and who killed, but no hit, heal or skill of the 15 s before reached the recording.',
   'Não precisou': 'Not needed',

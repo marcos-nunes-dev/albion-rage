@@ -260,7 +260,10 @@ function renderBattle(c: Ctx, b: BattleSummary, bi: number, panelsUrl?: string):
     <div class="panel-head"><h2>${L('Ritmo da luta')}${tip(
       L(
         'Só dano entre jogadores dos dois lados, somado a cada 5 s: para cima o que causamos, para baixo o que recebemos. Dano em mobs e reflexo de dano ficam de fora. Arraste as pontas da barra de baixo para escolher um trecho: o resto da página passa a contar só ele.',
-      ),
+      ) +
+        (b.retreats?.length
+          ? ` ${L('Linha tracejada: retirada montada nossa (boa parte de uma guilda montou junta sob pressão), só quando alguém ficou a pé e morreu depois. O balão diz por quê: preso na luta, teve tempo livre ou montou e estava a pé de novo. É fato, não erro.')}`
+          : ''),
     )}</h2>${legend(
       c,
       [
@@ -274,6 +277,9 @@ function renderBattle(c: Ctx, b: BattleSummary, bi: number, panelsUrl?: string):
         ['<span class="t-good">●</span>', L('inimigo abatido')],
         ['<span class="t-bad">✕</span>', L('aliado morto')],
         ['<span class="t-bad">⊗</span>', L('aliado morto fora de qualquer fase (um pick, alguém pego sozinho)')],
+        ...(b.retreats?.length
+          ? [['<span class="t-warn">┆▼</span>', L('retirada montada (alguém ficou a pé e morreu depois)')] as [string, string]]
+          : []),
       ],
       L('Arraste as pontas da barra de baixo para ver só um trecho: tudo abaixo passa a mostrar só ele.'),
     )}</div>

@@ -295,4 +295,22 @@ describe('several fights read as one', () => {
     )
     expect(html).toContain('2 lutas')
   })
+
+  // 2026-12-24 audit A-10: each fight's retreat on the combined timeline, the deaths after it moved with it
+  it("places each fight's mounted retreats on the combined timeline", () => {
+    // a retreat a third into the fight, a death on foot 5 s after it
+    const at = Math.round(one.durationSeconds * 3.33) * 100
+    const withRetreat = structuredClone(report)
+    const b = withRetreat.battles[0] as BattleSummary
+    b.retreats = [
+      { offsetMs: at, at: b.start, guild: 'Guild1', mounted: 5, of: 8, left: [{ name: 'Player1', offsetMs: at + 5000, fate: 'free' }] },
+    ]
+    const two = combineFights([
+      { id: 'a', report: withRetreat },
+      { id: 'b', report: structuredClone(withRetreat) },
+    ])?.battles[0] as BattleSummary
+    const second = (two.parts?.[1]?.offsetS ?? 0) * 1000
+    expect(two.retreats?.map((r) => r.offsetMs)).toEqual([at, at + second])
+    expect(two.retreats?.[1]?.left[0]?.offsetMs).toBe(at + 5000 + second)
+  })
 })

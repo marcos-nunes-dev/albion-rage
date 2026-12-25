@@ -319,7 +319,7 @@ export const CLIENT: Record<string, string> = {
   'Retirada montada': 'Mounted retreat',
   '{n} de {m} montaram juntos': '{n} of {m} mounted together',
   'Ficaram a pé e morreram depois:': 'Stayed on foot and died after it:',
-  'a pé, {s}s depois da retirada de {c}': 'on foot, {s}s after the retreat at {c}',
+  'a pé, {s} s depois da retirada das {c}': 'on foot, {s} s after the retreat at {c}',
   Retirada: 'Retreat',
   '{n} de {of} dos nossos pouco vistos': '{n} of {of} of ours barely seen',
   '{n} julgamentos sem dado': '{n} verdicts with no data',

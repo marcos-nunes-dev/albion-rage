@@ -23,7 +23,7 @@ export const RHYTHM_JS = String.raw`
       return card(battle.gear || {}, f.victim, null, [
         '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + ('</span>' + L(' às ')) + h(f.clock) + (f.by ? (L(' · por ') + '<b>') + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
         p ? L('em ') + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : (brawlMode ? L('clique para ver o que aconteceu') : '<span style="color:' + t.warn + '">' + L('fora de qualquer drop') + '</span> · ' + L('clique para ver o que aconteceu')),
-      ].concat((() => { const l = f.ours && leftOf(f); return l ? [L('a pé, {s}s depois da retirada de {c}', { s: Math.round(l.x.sec - l.r.sec), c: h(l.r.clock) }) + ' · ' + (FATE[l.x.fate] || '')] : []; })()), f.victimGuild);
+      ].concat((() => { const l = f.ours && leftOf(f); return l ? [L('a pé, {s} s depois da retirada das {c}', { s: Math.round(l.x.sec - l.r.sec), c: h(l.r.clock) }) + ' · ' + (FATE[l.x.fate] || '')] : []; })()), f.victimGuild);
     };
     // our mounted retreats (analysis retreats.ts) and who stayed on foot and died after one: said, never judged
     const retreats = battle.retreats || [];
@@ -90,6 +90,9 @@ export const RHYTHM_JS = String.raw`
           markLine: retreats.length ? { symbol: 'none', lineStyle: { color: t.warn, type: 'dashed', width: 1.5 },
             label: { color: t.warn, fontSize: 10, position: 'insideEndTop', formatter: () => L('Retirada') },
             data: retreats.map((r) => ({ xAxis: r.sec, tip: retreatTip(r) })) } : undefined },
+        // a mark on the line, big enough to tap on a phone (the line alone is 1,5 px)
+        { type: 'scatter', xAxisIndex: 1, yAxisIndex: 1, z: 5, symbol: 'triangle', symbolSize: 11, symbolRotate: 180, symbolOffset: [0, -14],
+          data: retreats.map((r) => ({ value: [r.sec, 1], tip: retreatTip(r), itemStyle: { color: t.warn } })) },
         // damage per bucket: dealt up, taken down; the phases as faint bands behind
         Object.assign(bar(battle.timeline.dealt, 1, t.dealt, L('Dano causado')), {
           markArea: { silent: true, data: shown.map((p) => [{ xAxis: p.startSec, itemStyle: { color: p.kind === 'defense' ? 'rgba(236,131,90,0.10)' : 'rgba(224,184,90,0.10)' } }, { xAxis: Math.max(p.endSec, p.startSec + step) }]) } }),
