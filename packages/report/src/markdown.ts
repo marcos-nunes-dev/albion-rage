@@ -807,8 +807,13 @@ function renderFight(
       dismounted: L('montou e estava a pé de novo'),
       unseen: L('fora da vista de quem gravava'),
     }
+    // a fate this code does not know (a newer report, a forged one): nothing said, never "undefined"
     const fate = (x: { fate: RetreatFate; freeS?: number }) =>
-      x.fate === 'chased' ? L('livre {f} s a pé, depois caçado até cair', { f: x.freeS ?? 0 }) : FATE[x.fate]
+      x.fate === 'chased'
+        ? L('livre {f} s a pé, depois caçado até cair', { f: x.freeS ?? 0 })
+        : Object.hasOwn(FATE, x.fate)
+          ? FATE[x.fate]
+          : ''
     out.push(L('### Retiradas montadas ({n})', { n: retreats.length }))
     out.push(
       retreats
@@ -820,7 +825,8 @@ function renderFight(
               guild: inline(r.guild) || '—',
               list: r.left
                 .map(
-                  (x) => `${inline(x.name)} (${L('caiu {s} s depois', { s: Math.round((x.offsetMs - r.offsetMs) / 1000) })}: ${fate(x)})`,
+                  (x) =>
+                    `${inline(x.name)} (${[L('caiu {s} s depois', { s: Math.round((x.offsetMs - r.offsetMs) / 1000) }), fate(x)].filter(Boolean).join(': ')})`,
                 )
                 .join('; '),
             })}`,

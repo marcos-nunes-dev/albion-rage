@@ -289,6 +289,20 @@ describe('the report for an AI', () => {
     expect(renderReportPanel(report, 0, 'event', { lang: 'en' }, { event: 0 })).toContain('<span class="t-warn">frozen</span>')
   })
 
+  // review 2026-12-25 (arquitetura): a retreat's fate this code does not know read "undefined" (or a built-in's text)
+  it("a retreat's unknown fate says nothing, never 'undefined'", () => {
+    const report = structuredClone(result.report)
+    const b = report.battles[0] as BattleSummary
+    const left = (fate: string) => ({ name: 'Player1', offsetMs: 6000, fate: fate as 'held' })
+    b.retreats = [
+      { offsetMs: 1000, at: b.start, guild: 'Guild1', mounted: 5, of: 8, left: [left('other'), left('toString'), left('held')] },
+    ]
+    const md = renderReportMarkdown(report)
+    const line = md.split('\n').find((l) => l.includes('montaram juntos')) ?? ''
+    expect(line).toContain('Player1 (caiu 5 s depois); Player1 (caiu 5 s depois); Player1 (caiu 5 s depois: sob dano ou CC até cair)')
+    expect(md).not.toMatch(/undefined|function/)
+  })
+
   it('says when a CC opened the drop alone, well before its bulk (timings count from the bulk)', () => {
     const report = structuredClone(result.report)
     const a = (report.battles[0] as BattleSummary).engagements.flatMap((e) => e.phases).find((p) => p.attack)?.attack as AttackReport
