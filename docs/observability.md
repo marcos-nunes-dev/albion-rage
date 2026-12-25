@@ -9,13 +9,13 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 | service | kind | when | `detail` |
 |---|---|---|---|
 | worker | `session_analysis` | each session analysis | `recordings`, `battles`, `linked`, `rejected`, `bad_files`, `purged_rejected` (garbage files removed from storage while reading, when any), `purge_error` (why removing them failed; the analysis goes on), `downloads`, `downloadedBytes`, `cacheHits`, `files`, `lightened`, `events`, `overBudget`, `rss_mb`, `error` |
-| worker | `battle_rebuild` | each consolidated report | `sessions`, `recordings`, `copied` (copied the fight from the single session), `excluded`, `purged_rejected`, `purge_error` (as in `session_analysis`), `stale` (a session changed the battle while it was built: saved, built again once its sessions are quiet), read counters, `rss_mb`, `error`. Since 2026-12-23 a battle already built is rebuilt only after its sessions are quiet for 3 min (no join, upload or analysis pending), at most 10 min after the first change it has not read (`battles.dirty_since` / `changed_at`, `claim_battle_rebuild`); the first version, a single session and a deletion are built at once |
+| worker | `battle_rebuild` | each consolidated report | `sessions`, `recordings`, `copied` (copied the fight from the single session), `excluded`, `purged_rejected`, `purge_error` (as in `session_analysis`), `stale` (a session changed the battle while it was built: saved, built again once its sessions are quiet), read counters, `rss_mb`, `error`. Since 2026-12-23 a battle already built is rebuilt only after its sessions are quiet for 3 min (no join, upload or analysis pending), at most 10 min after the first change it has not read (`battles.dirty_since` / `changed_at`, `claim_battle_rebuild`); the first version, a single session and a deletion are built at once. Since 2026-12-25 a rebuild budget too: a battle's claims are counted over its 24 h (`battles.rebuilds` / `rebuilds_since`) and after the first, the next waits 5 min since the last claim, then 15, then an hour each (`p_gaps`, `REBUILD_GAPS_MS`); only a battle the session joined, left or brought another line of is marked changed |
 | worker | `killboard` | each check against the official killboard | `verified`, `relevant`, `confirmed`, `checked`, `fame`, `final`; `ok=false` = game API down (it uses up no try). The stored `verification` also keeps `attributed` (recorded deaths the official battles account for) and `recorderIn` (a recorder among the official battle's players: audit sign only); `deaths` (recorded deaths when confirmed). `recheck` = a confirmed battle checked again after a session joined it: `result` (`ok`, `failed`: the later deaths are not on the killboard, the first seal stays; `skipped`: new deaths ≤ 20% of those accounted for, no API call; `capped`: 3 rechecks done; `unavailable`; `pending`), `count`, `newDeaths`. At most 1 recheck per pass, after the first checks |
 | worker | `housekeeping` | a pass of the housekeeping (once a minute) that did something or failed | counts: `unlisted` (battles off the list; `detail.unlisted` lists up to 50 ids), `purged` (files older than 7 days removed), `orphan_files` (files without a recording row removed), `refreshed`, `pruned`, `closed`; `ok=false` + `error` (`step: message`) when a step failed. Rows before 2026-12-10 used `purge` (`files`) |
 | worker | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu` (average vCPUs used), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |
 | worker | `snapshot` | every hour (took `ops_snapshots`) | `error` |
 | worker | `queue_error` | a whole queue failed | `ref` = queue, `error` |
-| worker | `stalled` | the main thread held longer than `ANG_STALL_MS` (10 min) by one job (watchdog.ts): the job is parked (`attempts` = 3, taken again only when its session or battle changes) and the process ends (Railway starts it again) | `ref` = session or battle id, `duration_ms` = how long the thread was held, `detail.table` (`reports` = a session, `battles`) |
+| worker | `stalled` | the main thread held longer than `ANG_STALL_MS` (10 min) by one job (watchdog.ts): the job is parked (`attempts` = 3: a session is taken again when it changes; a battle stays parked, a join or a leave no longer undoes it since 2026-12-25) and the process ends (Railway starts it again) | `ref` = session or battle id, `duration_ms` = how long the thread was held, `detail.table` (`reports` = a session, `battles`) |
 | web | `error` | error on the site's server | `ref` = path, `message`, `digest`, `route`, `type` |
 | web | `report_render` | a page or a panel request rendered without cache (a panel's cards together, one row per request) | `ref` = battle or session id (several battles: their ids, cut at 120 chars); `type` = `battle`, `ia`, `session`, `multi`, `multi-ia`, or `<panel key>:<panel>` (`panel:phases`, `panel:phase`, `session-panel:player`…); `lang`, `bytes`, `gzip_bytes`, `queued_ms` (pages: how long it waited for a render slot, `RENDER_SLOTS` = 2), `pieces` (panels); `duration_ms` (waiting included). Rows before 2026-12-10 had `ref` = the language and one row per card |
 | web | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu`, `report_hits`, `report_renders`, `report_cache_mb` (one cache per process since 2026-12-23; before, each route had its own and this was one route's), `loop_lag_p99_ms` / `loop_lag_max_ms` (how long the site's only thread was held: the "site is slow"), `render_queue` (renders waiting for a slot at that moment), `storage_downloads` / `storage_download_bytes` (report files downloaded from storage since the last heartbeat, and their gzipped bytes: the free plan's egress; since 2026-12-25 a file is downloaded once per version while kept), `storage_kept_mb` (gzipped report files kept in memory, at most 256 MB) |
@@ -32,7 +32,9 @@ The app never sends recordings, chat or anything from the game through here: onl
 
 `data` holds:
 - `db_bytes` and `tables_bytes` (per table);
-- `storage` (recording files and bytes);
+- `storage` (the recordings bucket: files and bytes);
+- `reports_storage` (the reports bucket: files and bytes; since 2026-12-25);
+- `storage_total` (every bucket together: `files`, `bytes`, `by_bucket`; the plan's 1 GB is for all of them; since 2026-12-25);
 - `uploads_24h` (files, light ones, bytes, light bytes, accounts, sessions);
 - `app_versions_24h` (accounts per version);
 - `sessions` (total, opened in 24 h, uploading in the last hour);
@@ -43,6 +45,7 @@ The app never sends recordings, chat or anything from the game through here: onl
   - `sessions_failing`: 3+ attempts;
   - `battles_pending`: battles from the last week with sessions and no report (since 2026-12-23 a join no longer nulls `report_at`, so this counts first versions only; battles waiting for a rebuild have `battles.dirty_since` set: `select count(*) from battles where dirty_since is not null`);
   - `battles_failing`;
+  - `battles_rebuilt_often`: battles claimed for a build 6+ times in their 24 h (the budget then waits an hour each; since 2026-12-25);
   - `killboard_pending`;
   - `purge_overdue`: files older than 7 days and 2 h still in storage (recordings are kept for 7 days since 2026-12-04).
 
@@ -53,7 +56,8 @@ The app never sends recordings, chat or anything from the game through here: onl
   - the jobs of the last 24 h (count, failures, average and max time, memory peak);
   - errors grouped;
   - the latest worker and site heartbeats;
-  - open apps per version.
+  - open apps per version;
+  - `warnings` (since 2026-12-25), from the latest snapshot: `storage_over_70pct` (`storage_total` past 70% of 1 GB, with `by_bucket`), `db_over_70pct` (`db_bytes` past 70% of 500 MB), `battles_rebuilt_often`. Empty: none.
 - `select * from ops_daily order by day desc, service, kind;`: day by day (count, failures, average,
   p95, max, memory peak).
 
@@ -62,7 +66,9 @@ The app never sends recordings, chat or anything from the game through here: onl
 ```sql
 -- size trend (database and storage) to predict when the plan gets tight
 select at::date, max((data->>'db_bytes')::bigint)/1e6 as db_mb,
-       max((data->'storage'->>'bytes')::bigint)/1e6 as storage_mb
+       max((data->'storage'->>'bytes')::bigint)/1e6 as recordings_mb,
+       max((data->'reports_storage'->>'bytes')::bigint)/1e6 as reports_mb,
+       max((data->'storage_total'->>'bytes')::bigint)/1e6 as storage_mb
 from ops_snapshots group by 1 order by 1 desc limit 30;
 
 -- the slowest jobs / the ones that used the most memory in the last week
@@ -112,19 +118,20 @@ is the billed value. `vcpu` is reliable.
 | Egress | 5 GB/month | 250 GB/month |
 | File | 50 MB | — |
 
-The snapshot numbers `db_bytes` and `storage.bytes` against these limits tell how much room is left.
+The snapshot numbers `db_bytes` and `storage_total.bytes` (every bucket; `storage.bytes` is the recordings alone) against these limits tell how much room is left; `ops_health.warnings` says when either passes 70%.
 
 ## Warning signs
 
 | sign | where | what to do |
 |---|---|---|
-| `db_bytes` going over ~70% of the plan | `ops_snapshots` | upgrade Supabase or move the reports to storage |
+| `db_bytes` going over ~70% of the plan | `ops_snapshots`, `ops_health.warnings` (`db_over_70pct`) | upgrade Supabase or move the reports to storage |
+| `storage_total.bytes` over ~70% of 1 GB | `ops_health.warnings` (`storage_over_70pct`, `by_bucket` says which) | recordings: the 7-day purge; reports: they are kept for good, so upgrade Supabase or prune old sides |
 | `storage.bytes` growing even with the purge running, or `purge_overdue` > 0 | snapshot / `ops_runs housekeeping` | the 7-day cleanup stopped: look at `housekeeping` rows with `ok=false` (`error` names the step) |
 | `sessions_stale` high for hours, or `session_analysis` with `duration_ms` rising | snapshot / `ops_daily` | the worker can't keep up: more replicas on Railway |
 | worker `rss_mb` near 3000 | heartbeats / `max_rss_mb` | fight too big for the budget: lower `FULL_EVENTS` or give it more memory (`NODE_OPTIONS`) |
 | high `loop_lag_p99_ms` | heartbeats | CPU work blocking the queues |
 | web `loop_lag_max_ms` over ~1 s, `render_queue` > 0 in a row, or `report_render.queued_ms` in seconds | web heartbeats / `report_render` | the site renders too much at once: big fights rebuilt together, or many readers on new versions. Next steps are ready in the big-fight plan (serve the previous version while the new one renders, render in worker threads) |
-| one battle with many `battle_rebuild` rows in a day (more than ~6) | `ops_runs` grouped by `ref` | the quiet window is not holding (uploads trickling for hours) or someone is forcing rebuilds: growing minimum interval per battle, cap of sessions per battle |
+| one battle with many `battle_rebuild` rows in a day (more than ~6) | `ops_runs` grouped by `ref`, `ops_health.warnings` (`battles_rebuilt_often`) | the rebuild budget (5/15/60 min) holds it to about one an hour; more than that: a cap of sessions per battle (docs/big-fights.md) |
 | `sessions_failing` / `battles_failing` > 0 | snapshot and `errors_24h` | analysis bug: `ref` says which session or battle |
 | `killboard` with `ok=false` in a row | `ops_runs` | Albion API down: the checks are retried on their own |
 | `upload_error` with the same `code` across many accounts | `ops_runs app` | problem on the server or in the app version |
