@@ -10,8 +10,11 @@ import { covered, deadSpans } from './presence'
 import { between, lowerBound } from './util'
 import type { Player, World } from './world'
 
-/** The mounts that make one retreat: started within this of the first (getting on takes 3 s; a remount 0,5 s). */
-export const RETREAT_WINDOW_MS = 10_000
+/**
+ * The mounts that make one retreat: started within this of the first (getting on takes 3 s; a staggered retreat spreads
+ * over 15-20 s: albion-expert, 2026-12-25).
+ */
+export const RETREAT_WINDOW_MS = 20_000
 /** This share of ours alive, seen and on foot then, and at least RETREAT_MIN of them (a small fight: half, 3). */
 export const RETREAT_SHARE = 0.4
 export const RETREAT_MIN = 4
@@ -22,7 +25,7 @@ export const SMALL_MIN = 3
 const PRESSURE_MS = 15_000
 /** Most of those who got on stayed on this long, or rode out of sight: they left (else a mounted rotation). */
 const STAYED_MS = 15_000
-/** Free of their damage and CC this long after it, seen all the while: they had the time to get on (3 s). */
+/** Free of their damage and CC this long, seen all the while: a stretch said as free time (getting on takes 3 s). */
 export const RETREAT_FREE_MS = 3000
 /** A death of one who stayed on foot counts this long after it. */
 export const RETREAT_AFTER_MS = 90_000
@@ -44,11 +47,13 @@ function inSpans(spans: readonly (readonly [number, number])[], t: number): bool
 }
 
 /**
- * Why one of ours who stayed on foot did: `free`, seen with RETREAT_FREE_MS free of their damage and CC and did not get on;
- * `held`, hit or held by their CC all the while (getting on is broken by damage); `dismounted`, got on later and was on
- * foot again when they died (knocked off, or got off); `unseen`, out of the recorders' sight in it: nothing said.
+ * What the data shows of one of ours who stayed on foot, from the retreat to their death (facts, never why: albion-expert,
+ * 2026-12-25, "had the time and did not mount" read as a verdict on a healer who followed on foot and was hunted 48 s):
+ * `held`, under their damage or CC with no RETREAT_FREE_MS free (getting on is broken by damage); `chased`, free for
+ * `freeS` (the longest stretch), then under their damage until they fell; `dismounted`, got on later and was on foot again
+ * when they died (knocked off, or got off); `unseen`, out of the recorders' sight in it: nothing said.
  */
-export const RETREAT_FATES = ['free', 'held', 'dismounted', 'unseen'] as const
+export const RETREAT_FATES = ['held', 'chased', 'dismounted', 'unseen'] as const
 export type RetreatFate = (typeof RETREAT_FATES)[number]
 
 export interface MountedRetreat {
@@ -58,13 +63,14 @@ export interface MountedRetreat {
   /** Who got on in it, of those alive, seen and on foot when it began. */
   mounted: number
   of: number
-  /** Ours alive, seen and on foot then, who did not get on and died on foot after it. */
-  left: { name: string; offsetMs: number; fate: RetreatFate }[]
+  /** Ours alive, seen and on foot then, who did not get on and died on foot after it; `freeS`: chased's free stretch. */
+  left: { name: string; offsetMs: number; fate: RetreatFate; freeS?: number }[]
 }
 
 /**
- * The retreats of our call group (`group`, else all of ours), each guild its own (an alliance's guilds follow their own
- * calls), inside the fight's `windows`. `at`: a tick's wall clock.
+ * The retreats of our call group (`group`: the recorders' guilds and party, else all of ours), each of its guilds its own
+ * (an alliance's guilds follow their own calls), starting inside the fight's `windows` (the retreat itself ends the last
+ * one: only its first mount is asked to be in it). `at`: a tick's wall clock.
  */
 export function mountedRetreats(
   world: World,
@@ -94,13 +100,12 @@ export function mountedRetreats(
     const mountedAt = (name: string, t: number) => inSpans(rideOf.get(name) ?? [], t)
     const starts = members
       .flatMap((p) => mountSpans(world, p.name).map(([from, to]) => ({ name: p.name, from, to })))
-      .filter((s) => inFight(s.from))
       .sort((a, b) => a.from - b.from)
     let next = Number.NEGATIVE_INFINITY
     let looked = 0
     for (let i = 0; i < starts.length && looked < MAX_CANDIDATES; i++) {
       const t0 = (starts[i] as (typeof starts)[number]).from
-      if (t0 < next) continue
+      if (t0 < next || !inFight(t0)) continue
       looked++
       // under their pressure (the cheap test first)
       const pressed = between(world.hits, t0 - PRESSURE_MS, t0).some(
@@ -141,7 +146,7 @@ export function mountedRetreats(
         if (rides.has(p.name)) continue
         const died = (deadOf.get(p.name) ?? []).map(([t]) => t).find((t) => t > t0 && t <= t0 + RETREAT_AFTER_MS)
         if (died == null || mountedAt(p.name, died)) continue
-        left.push({ name: p.name, offsetMs: Math.round(died - world.battle.start), fate: fateOf(world, gd, p, t0, died, coverageMs) })
+        left.push({ name: p.name, offsetMs: Math.round(died - world.battle.start), ...fateOf(world, gd, p, t0, died, coverageMs) })
       }
       if (!left.length) continue
       out.push({
@@ -169,13 +174,19 @@ export function mountedRetreats(
   return out.filter((r) => r.left.length).slice(0, MAX_RETREATS)
 }
 
-function fateOf(world: World, gd: GameData, p: Player, t0: number, died: number, coverageMs: number): RetreatFate {
-  if (mountSpans(world, p.name).some(([from]) => from > t0 && from < died)) return 'dismounted'
-  const end = Math.min(died, t0 + RETREAT_WINDOW_MS)
-  // seen all the while (each second): else nothing is said
-  for (let t = t0; t <= end; t += 1000) if (!covered(world, p, t, coverageMs)) return 'unseen'
-  // the moments their damage or CC held them, in time order; a stretch of RETREAT_FREE_MS between them is time to get on
-  const busy: [number, number][] = between(world.hits, t0 - 1000, end)
+function fateOf(
+  world: World,
+  gd: GameData,
+  p: Player,
+  t0: number,
+  died: number,
+  coverageMs: number,
+): { fate: RetreatFate; freeS?: number } {
+  if (mountSpans(world, p.name).some(([from]) => from > t0 && from < died)) return { fate: 'dismounted' }
+  // seen all the while to their death (each second): else nothing is said
+  for (let t = t0; t <= died; t += 1000) if (!covered(world, p, t, coverageMs)) return { fate: 'unseen' }
+  // the moments their damage or CC (the one that keeps from mounting) held them, in time order: the longest stretch free
+  const busy: [number, number][] = between(world.hits, t0 - 1000, died)
     .filter(
       (h) =>
         h.change < 0 &&
@@ -185,12 +196,16 @@ function fateOf(world: World, gd: GameData, p: Player, t0: number, died: number,
         !h.causerEntity.player.friendly,
     )
     .map((h): [number, number] => [h.t, h.t])
-  for (const c of controlOn(world, p, t0, end, gd, NO_MOUNT_CC)) busy.push([c.t, c.end])
+  for (const c of controlOn(world, p, t0, died, gd, NO_MOUNT_CC)) busy.push([c.t, c.end])
   busy.sort((a, b) => a[0] - b[0])
+  // no hit of theirs seen on them before the death: what took them is not seen
+  if (!busy.length) return { fate: 'unseen' }
+  // the stretches between their hits (the last one up to the death is no free time: the death is their damage)
   let from = t0
+  let longest = 0
   for (const [a, b] of busy) {
-    if (a - from >= RETREAT_FREE_MS) return 'free'
+    longest = Math.max(longest, a - from)
     from = Math.max(from, b)
   }
-  return end - from >= RETREAT_FREE_MS ? 'free' : 'held'
+  return longest >= RETREAT_FREE_MS ? { fate: 'chased', freeS: Math.round(longest / 1000) } : { fate: 'held' }
 }

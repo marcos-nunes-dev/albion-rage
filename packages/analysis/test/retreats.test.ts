@@ -4,7 +4,7 @@ import { mountedRetreats } from '../src/retreats'
 import type { Player, World } from '../src/world'
 
 // 2026-12-24 audit A-24-10: our group got on its mounts under their pressure and rode off; who stayed on foot and died
-// after it, and why (caught in the fight, had the time, knocked off), never a verdict
+// after it, and what the data shows of each (held, free a while then hunted, knocked off), never a verdict
 const gd = createGameData({
   codes: { events: {}, operations: {} },
   spells: { 1: ['HIT_TEST', 0, ''] },
@@ -58,7 +58,7 @@ describe('a mounted retreat', () => {
 
   it('who stayed on foot and died after it, each with why', () => {
     const w = world(
-      [...rides, ['Player9', 120_000, 125_000]],
+      [...rides, ['Player9', 122_000, 125_000]],
       // Player7 caught in the fight from the start; Player8 free for a long while; Player9 got on and off again
       [...pressure, ['Player7', 100_500], ['Player7', 102_500], ['Player7', 104_500], ['Player7', 106_500], ['Player8', 130_000]],
       [
@@ -72,7 +72,7 @@ describe('a mounted retreat', () => {
     expect(r?.left.map((x) => [x.name, x.fate])).toEqual([
       ['Player7', 'held'],
       ['Player9', 'dismounted'],
-      ['Player8', 'free'],
+      ['Player8', 'chased'],
     ])
   })
 

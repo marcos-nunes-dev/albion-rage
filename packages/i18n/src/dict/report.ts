@@ -136,12 +136,13 @@ export const REPORT: Record<string, string> = {
   '### Retiradas montadas ({n})': '### Mounted retreats ({n})',
   '{n} de {m} de {guild} montaram juntos; ficaram a pé e morreram depois: {list}':
     '{n} of {m} of {guild} mounted together; stayed on foot and died after it: {list}',
-  'teve tempo e não montou': 'had the time and did not mount',
-  'preso na luta (dano ou CC)': 'caught in the fight (damage or CC)',
+  'sob dano ou CC até cair': 'under damage or CC until they fell',
+  'livre {f} s a pé, depois caçado até cair': 'free {f} s on foot, then hunted until they fell',
+  'caiu {s} s depois': 'fell {s} s later',
   'montou e estava a pé de novo': 'mounted and was on foot again',
   'fora da vista de quem gravava': 'out of the recorders’ sight',
-  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. "Teve tempo e não montou" = {free} s livres de dano, atordoamento e transformação à vista de quem gravava; "preso na luta" = dano ou CC o tempo todo (montar leva 3 s e o dano interrompe).':
-    '- **Mounted retreat**: {share}% or more of one of our guilds, alive and in sight ({smallShare}% in a group of up to {small}), mounted within {window} s with the enemy hitting and left; shown only when one of ours stayed on foot and died up to {after} s after it. A fact, not a mistake: whoever stayed may have covered the exit. "Had the time and did not mount" = {free} s free of damage, stuns and polymorphs in a recorder’s sight; "caught in the fight" = damage or CC all the while (mounting takes 3 s and damage breaks it).',
+  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. Para cada um, o que o dado mostra até a morte: sob dano ou CC o tempo todo (montar leva 3 s e o dano interrompe), ou livre N s a pé (o trecho mais longo sem dano, atordoamento nem transformação, de {free} s ou mais) e depois caçado; nunca o porquê.':
+    '- **Mounted retreat**: {share}% or more of one of our guilds, alive and in sight ({smallShare}% in a group of up to {small}), mounted within {window} s with the enemy hitting and left; shown only when one of ours stayed on foot and died up to {after} s after it. A fact, not a mistake: whoever stayed may have covered the exit. For each, what the data shows up to the death: under damage or CC all the while (mounting takes 3 s and damage breaks it), or free N s on foot (the longest stretch with no damage, stun or polymorph, {free} s or more) and then hunted; never why.',
   '#### Fase {n} — {kind} aos {t} ({s} s, {how})': '#### Phase {n} — {kind} at {t} ({s} s, {how})',
   '(horário de Brasília)': '(UTC)',
   '(sem guilda)': '(no guild)',
@@ -372,8 +373,8 @@ export const REPORT: Record<string, string> = {
   'em cima de um engage deles: aliados mortos nele': 'over an engage of theirs: allies who died in it',
   'aliado morto fora de qualquer fase (um pick, alguém pego sozinho)': 'ally dead outside every phase (a pick, someone caught alone)',
   'retirada montada (alguém ficou a pé e morreu depois)': 'mounted retreat (someone stayed on foot and died after it)',
-  'Linha tracejada: retirada montada nossa (boa parte de uma guilda montou junta sob pressão), só quando alguém ficou a pé e morreu depois. O balão diz por quê: preso na luta, teve tempo livre ou montou e estava a pé de novo. É fato, não erro.':
-    'Dashed line: one of our mounted retreats (a good part of a guild mounted together under pressure), only when someone stayed on foot and died after it. The tooltip says why: caught in the fight, had free time, or mounted and was on foot again. A fact, not a mistake.',
+  'Linha tracejada: retirada montada nossa (boa parte de uma guilda montou junta sob pressão), só quando alguém ficou a pé e morreu depois. O balão diz o que o dado mostra de cada um até cair: sob dano ou CC o tempo todo, livre um tempo a pé e depois caçado, ou montou e estava a pé de novo. É fato, não erro.':
+    'Dashed line: one of our mounted retreats (a good part of a guild mounted together under pressure), only when someone stayed on foot and died after it. The tooltip says what the data shows of each until they fell: under damage or CC all the while, free a while on foot and then hunted, or mounted and on foot again. A fact, not a mistake.',
   'Caiu fora da visão de quem gravava: o jogo avisou a morte e quem matou, mas nenhum golpe, cura ou skill dos 15 s antes chegou à gravação.':
     'Fell out of the recorders’ view: the game told the death and who killed, but no hit, heal or skill of the 15 s before reached the recording.',
   'Não precisou': 'Not needed',

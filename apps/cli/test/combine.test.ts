@@ -303,7 +303,14 @@ describe('several fights read as one', () => {
     const withRetreat = structuredClone(report)
     const b = withRetreat.battles[0] as BattleSummary
     b.retreats = [
-      { offsetMs: at, at: b.start, guild: 'Guild1', mounted: 5, of: 8, left: [{ name: 'Player1', offsetMs: at + 5000, fate: 'free' }] },
+      {
+        offsetMs: at,
+        at: b.start,
+        guild: 'Guild1',
+        mounted: 5,
+        of: 8,
+        left: [{ name: 'Player1', offsetMs: at + 5000, fate: 'chased', freeS: 8 }],
+      },
     ]
     const two = combineFights([
       { id: 'a', report: withRetreat },

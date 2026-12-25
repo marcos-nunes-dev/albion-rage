@@ -23,14 +23,15 @@ export const RHYTHM_JS = String.raw`
       return card(battle.gear || {}, f.victim, null, [
         '<span style="color:' + (f.ours ? t.bad : t.good) + '">' + what + ('</span>' + L(' às ')) + h(f.clock) + (f.by ? (L(' · por ') + '<b>') + h(f.by) + '</b>' + (f.byGuild ? ' (' + h(f.byGuild) + ')' : '') : ''),
         p ? L('em ') + h(p.label) + ' ' + p.index + ' (' + h(p.clock) + ')' : (brawlMode ? L('clique para ver o que aconteceu') : '<span style="color:' + t.warn + '">' + L('fora de qualquer drop') + '</span> · ' + L('clique para ver o que aconteceu')),
-      ].concat((() => { const l = f.ours && leftOf(f); return l ? [L('a pé, {s} s depois da retirada das {c}', { s: Math.round(l.x.sec - l.r.sec), c: h(l.r.clock) }) + ' · ' + (FATE[l.x.fate] || '')] : []; })()), f.victimGuild);
+      ].concat((() => { const l = f.ours && leftOf(f); return l ? [L('a pé, {s} s depois da retirada das {c}', { s: Math.round(l.x.sec - l.r.sec), c: h(l.r.clock) }) + ' · ' + fateText(l.x)] : []; })()), f.victimGuild);
     };
     // our mounted retreats (analysis retreats.ts) and who stayed on foot and died after one: said, never judged
     const retreats = battle.retreats || [];
-    const FATE = { free: L('teve tempo e não montou'), held: L('preso na luta (dano ou CC)'), dismounted: L('montou e estava a pé de novo'), unseen: L('fora da vista de quem gravava') };
+    const FATE = { held: L('sob dano ou CC até cair'), dismounted: L('montou e estava a pé de novo'), unseen: L('fora da vista de quem gravava') };
     const retreatTip = (r) => '<b>' + L('Retirada montada') + '</b> · ' + h(r.clock) + (r.guild ? ' · ' + h(r.guild) : '') + '<br>'
       + L('{n} de {m} montaram juntos', { n: r.mounted, m: r.of }) + '<br>' + L('Ficaram a pé e morreram depois:') + '<br>'
-      + r.left.map((x) => '· <b>' + h(x.name) + '</b> +' + Math.round(x.sec - r.sec) + 's · ' + (FATE[x.fate] || '')).join('<br>');
+      + r.left.map((x) => '· <b>' + h(x.name) + '</b> · ' + L('caiu {s} s depois', { s: Math.round(x.sec - r.sec) }) + ' · ' + fateText(x)).join('<br>');
+    const fateText = (x) => (x.fate === 'chased' ? L('livre {f} s a pé, depois caçado até cair', { f: x.freeS || 0 }) : FATE[x.fate] || '');
     const leftOf = (f) => { if (f.type !== 'death') return null; for (const r of retreats) { const x = r.left.find((y) => y.name === f.victim && Math.abs(y.sec - f.sec) < 1); if (x) return { r, x }; } return null; };
     const deaths = battle.falls.filter((f) => f.ours);
     const kills = battle.falls.filter((f) => !f.ours);
