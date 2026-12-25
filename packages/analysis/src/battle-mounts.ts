@@ -2,6 +2,7 @@
 // battle mount (a Tower Chariot, a Juggernaut: the mount's spells are the rider's skills, never "montado"). Read from
 // the world's mount changes and casts (world.ts keeps the events).
 
+import { type Span, subtract } from './presence'
 import { between, firstAt } from './util'
 import { BATTLE_MOUNT, type PlayerRole, playerRole } from './weapon-roles'
 import type { BattleMountCast, Cast, Player, World } from './world'
@@ -187,6 +188,19 @@ const NOT_A_SKILL = /MOUNT|^PASSIVE_|^POTION_|^FOOD_|_STACKS?$/
  */
 export function fightingRole(world: World, p: Player): PlayerRole {
   return battleMountOf(world, p.name) ? BATTLE_MOUNT : playerRole(p.equipment[0]?.base)
+}
+
+/**
+ * The weapon's share of `spans`: a part-time rider's minutes on a battle mount are no weapon minutes (damage per minute,
+ * ranks, kill share, the damage cut's time); a rider whose job is the mount (fightingRole) keeps the whole time.
+ */
+export function weaponTime(world: World, p: Player, spans: Span[]): Span[] {
+  if (fightingRole(world, p) === BATTLE_MOUNT) return spans
+  const { start, end } = world.battle
+  const rides = battleMountRides(world, p.name)
+    .map((r): Span => [Math.max(r.from, start), Math.min(r.to, end)])
+    .filter(([a, b]) => b > a)
+  return rides.length ? subtract(spans, rides) : spans
 }
 
 /**

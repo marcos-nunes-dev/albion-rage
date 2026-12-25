@@ -722,6 +722,8 @@ class SeriesMerge {
   private readonly takenFrom: Record<string, number[][]> = {}
   private readonly active: Record<string, [number, number][]> = {}
   private activeAny = false
+  private readonly damageCut: Record<string, { lostS: number; lost: [number, number, number][] }> = {}
+  private damageCutAny = false
   private any = false
   private takenAny = false
 
@@ -739,6 +741,19 @@ class SeriesMerge {
     if (s.active) {
       this.activeAny = true
       for (const [name, list] of Object.entries(s.active)) this.active[name] = [...(this.active[name] ?? []), ...place.spans(list)]
+    }
+    // each fight's damage cut, its seconds summed and its stretches placed on the report's clock (a stretch recuts them)
+    if (s.damageCut) {
+      this.damageCutAny = true
+      for (const [name, x] of Object.entries(s.damageCut)) {
+        const mine = this.damageCut[name] ?? { lostS: 0, lost: [] }
+        mine.lostS += x.lostS
+        for (const [from, to, cut] of x.lost) {
+          const at = place.span([from, to])
+          if (at) mine.lost.push([at[0], at[1], cut])
+        }
+        this.damageCut[name] = mine
+      }
     }
     this.sides.ours.push(...rows(s.sides.ours))
     this.sides.theirs.push(...rows(s.sides.theirs))
@@ -763,6 +778,7 @@ class SeriesMerge {
       sides: this.sides,
       ...(this.takenAny ? { takenFrom: { names: this.names.list, rows: this.takenFrom } } : {}),
       ...(this.activeAny ? { active: this.active } : {}),
+      ...(this.damageCutAny ? { damageCut: this.damageCut } : {}),
     }
   }
 }

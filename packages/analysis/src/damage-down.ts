@@ -3,6 +3,7 @@
 // comparable with the others' (2026-12-19 review: "abaixo da mediana" for a DPS hitting under a barrel).
 
 import type { GameData } from '@ang/game-data'
+import { weaponTime } from './battle-mounts'
 import { intersect, merge, type Span, subtract, total } from './presence'
 import { firstAt } from './util'
 import type { EffectGain, Player, World } from './world'
@@ -112,16 +113,30 @@ export function damageCutTime(
 }
 
 /**
+ * A player's damage cut over their time in combat (breakdown spans.ts inFightOf `active`), on the weapon's time
+ * (battle-mounts.ts weaponTime): one reading for both sides, our breakdown's damageCut and the series' (the role duel
+ * divides each side's damage per minute by it, 2026-12-25: only ours had it, the duel leaned our way).
+ */
+export function fightDamageCut(world: World, p: Player, gd: GameData, active: Span[]): ReturnType<typeof damageCutTime> {
+  return damageCutTime(world, p, gd, weaponTime(world, p, active))
+}
+
+/**
  * The seconds an enemy's damage cut took inside a stretch of the fight (seconds from its start), out of `fightS` of
- * fighting there: the cut's own stretches clipped to it (breakdown damageCut.lost), each by its cut, at most
- * MAX_LOST_SHARE of the time. The report's Função × função recuts a stretch this way (client overview/duel.ts).
+ * fighting there: the cut's own stretches clipped to it (series damageCut.lost), each by its cut, at most `maxShare`
+ * (MAX_LOST_SHARE) of the time. The report's Função × função recuts a stretch with this very function: its source is
+ * put in the page script (report client/overview/duel.ts), so it names nothing outside itself.
  */
 export function damageLostIn(
   lost: readonly (readonly [number, number, number])[],
   range: readonly [number, number],
   fightS: number,
+  maxShare: number,
 ): number {
   let s = 0
-  for (const [a, b, cut] of lost) s += Math.max(0, Math.min(b, range[1]) - Math.max(a, range[0])) * cut
-  return Math.min(s, fightS * MAX_LOST_SHARE)
+  for (let i = 0; i < lost.length; i++) {
+    const x = lost[i] as readonly [number, number, number]
+    s += Math.max(0, Math.min(x[1], range[1]) - Math.max(x[0], range[0])) * x[2]
+  }
+  return Math.min(s, fightS * maxShare)
 }

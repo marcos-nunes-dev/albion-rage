@@ -5,7 +5,7 @@ import { createGameData } from '@ang/game-data'
 import { describe, expect, it } from 'vitest'
 import { damageSeconds } from '../src/breakdown/types'
 import { controlOn } from '../src/control'
-import { damageCutTime, damageDownAt, damageLostIn } from '../src/damage-down'
+import { damageCutTime, damageDownAt, damageLostIn, MAX_LOST_SHARE } from '../src/damage-down'
 import type { Cast, Player, World } from '../src/world'
 
 const gd = createGameData({
@@ -78,8 +78,8 @@ describe('enemy CC and damage cuts, from the game data', () => {
   // a stretch leaves out the cut's own stretches inside it, by the same rule
   it('a stretch of the fight leaves out the cut inside it, at its cut, half of its time at most', () => {
     const lost: [number, number, number][] = [[2, 9, 0.4]]
-    expect(damageLostIn(lost, [5, 20], 15)).toBeCloseTo(1.6)
-    expect(damageLostIn(lost, [10, 20], 10)).toBe(0)
-    expect(damageLostIn([[0, 10, 0.8]], [0, 10], 10)).toBe(5)
+    expect(damageLostIn(lost, [5, 20], 15, MAX_LOST_SHARE)).toBeCloseTo(1.6)
+    expect(damageLostIn(lost, [10, 20], 10, MAX_LOST_SHARE)).toBe(0)
+    expect(damageLostIn([[0, 10, 0.8]], [0, 10], 10, MAX_LOST_SHARE)).toBe(5)
   })
 })

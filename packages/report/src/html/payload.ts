@@ -171,10 +171,10 @@ export function breakdownOf(b: BattleSummary, name: string): SentBreakdown | nul
 }
 
 /**
- * What the battle's own tabs read of each player's page (the players' table, presence, Brawl, the damage cut the
- * Função × função's damage per minute leaves out); the rest comes when the page opens.
+ * What the battle's own tabs read of each player's page (the players' table, presence, Brawl); the rest comes when
+ * the page opens. The Função × função's damage cut is both sides', in the series (series.damageCut).
  */
-const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen', 'presence', 'activeS', 'damageCut'] as const
+const LIGHT_BREAKDOWN = ['dead', 'unseen', 'away', 'tones', 'hitsUnseen', 'presence', 'activeS'] as const
 
 /**
  * Each of our players' page as the battle page needs it: in full (the CLI's file), or, when the pages are

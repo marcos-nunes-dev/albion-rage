@@ -1,6 +1,8 @@
+import { damageLostIn, MAX_LOST_SHARE } from '@ang/analysis'
 import { parse } from 'acorn'
 import { describe, expect, it } from 'vitest'
 import { CLIENT_JS } from '../src/client'
+import { OVERVIEW_DUEL_JS } from '../src/client/overview/duel'
 
 type Node = { type: string; [k: string]: unknown }
 
@@ -47,5 +49,25 @@ describe('the report page script', () => {
       }
     })
     expect(early).toEqual([])
+  })
+
+  // 2026-12-25 review (D1): the role duel read the damage cut from our breakdowns only, so only our side's damage per
+  // minute left it out; both sides read it from the series, a stretch with the analysis' own function
+  it('the role duel reads both sides’ damage cut, a stretch with the analysis’ damageLostIn', () => {
+    expect(OVERVIEW_DUEL_JS).not.toMatch(/\bb\.damageCut|breakdowns\[[^\]]*\]\.damageCut/)
+    expect(OVERVIEW_DUEL_JS).toContain('battle.series && battle.series.damageCut')
+    const first = OVERVIEW_DUEL_JS.slice(0, OVERVIEW_DUEL_JS.indexOf('// --- role against role'))
+    const shared = new Function(`${first} return damageLostIn`)() as typeof damageLostIn
+    const lost: [number, number, number][] = [
+      [2, 9, 0.4],
+      [30, 40, 0.2],
+    ]
+    for (const range of [
+      [5, 20],
+      [0, 60],
+      [35, 36],
+      [0, 4],
+    ] as [number, number][])
+      expect(shared(lost, range, 15, MAX_LOST_SHARE)).toBe(damageLostIn(lost, range, 15, MAX_LOST_SHARE))
   })
 })

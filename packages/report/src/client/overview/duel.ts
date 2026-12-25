@@ -2,7 +2,16 @@
 // It runs in the script's one scope, after the parts before it (client.ts lists the order). Plain JavaScript
 // in a string: no backticks.
 
-export const OVERVIEW_DUEL_JS = String.raw`
+import { damageLostIn } from '@ang/analysis'
+
+// the analysis' own stretch reading (damage-down.ts damageLostIn), its source put in the script: never rewritten here
+const DAMAGE_LOST_IN_JS = `
+  const damageLostIn = (${damageLostIn.toString()});
+`
+
+export const OVERVIEW_DUEL_JS =
+  DAMAGE_LOST_IN_JS +
+  String.raw`
   // --- role against role: our healers against theirs, our tanks against theirs… Rates per minute IN COMBAT
   // (the 5 s slices in which the player dealt, took, healed or controlled), the same for both sides: the
   // recorders' side is seen the whole fight (regrouping too), theirs mostly while fighting us, so totals
@@ -102,17 +111,16 @@ export const OVERVIEW_DUEL_JS = String.raw`
     return slices * s.sliceSeconds;
   }
   // the seconds a player's damage per minute divides by, as the player's page, the rank and the averages (analysis
-  // breakdown/types.ts damageSeconds, decision 19): the time in combat without what an enemy's damage cut took. The
-  // whole fight: the analysis' own lostS; a stretch: the cut's stretches inside it (damage-down.ts damageLostIn), an
-  // older report without them none
+  // breakdown/types.ts damageSeconds, decision 19): the time in combat without what an enemy's damage cut took, read
+  // the same for both sides (series.damageCut, analysis damage-down.ts fightDamageCut). The whole fight: its lostS; a
+  // stretch: the cut's stretches inside it (damageLostIn, the analysis' own function); both at most
+  // data.damageCutMaxShare of the time. An older report without it: no cut on either side (only ours had one)
   function damageSecs(battle, range, name, secs) {
-    const b = battle.breakdowns && battle.breakdowns[name];
-    const cut = b && b.damageCut;
+    const cuts = battle.series && battle.series.damageCut;
+    const cut = cuts && cuts[name];
     if (!cut) return secs;
-    if (!range) return Math.max(0, secs - (cut.lostS || 0));
-    let lost = 0;
-    for (const x of cut.lost || []) lost += Math.max(0, Math.min(x[1], range[1]) - Math.max(x[0], range[0])) * x[2];
-    return Math.max(0, secs - Math.min(lost, secs * data.damageCutMaxShare));
+    const lost = range ? damageLostIn(cut.lost || [], range, secs, data.damageCutMaxShare) : Math.min(cut.lostS || 0, secs * data.damageCutMaxShare);
+    return Math.max(0, secs - lost);
   }
   function duelSide(battle, range, list, role) {
     const out = { players: [], unseen: 0 };

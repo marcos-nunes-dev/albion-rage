@@ -22,7 +22,7 @@
 // loadout and its cooldowns), peers.ts (the comparisons), notes.ts (the notes), types.ts (the shapes).
 
 import type { GameData } from '@ang/game-data'
-import { battleMountRides, battleMountWork, fightingRole, mountSpans } from './battle-mounts'
+import { battleMountRides, battleMountWork, fightingRole, mountSpans, weaponTime } from './battle-mounts'
 import { notesOf } from './breakdown/notes'
 import { averages, compare, earlyDeaths, markHitsUnseen } from './breakdown/peers'
 import { addPresence } from './breakdown/presence-share'
@@ -31,13 +31,12 @@ import { asPlayer, fightWindows, indexOf, inFightOf, inside, pressureSpans } fro
 import { type BreakdownPeers, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown } from './breakdown/types'
 import { controlOf } from './control'
 import { onlyBoostsCooldowns } from './cooldown'
-import { damageCutTime, damageDownAt } from './damage-down'
+import { damageDownAt, fightDamageCut } from './damage-down'
 import { NO_DATA, NOT_GRADED, type PhaseEvaluation, tally } from './evaluate'
 import { ccHolds, type PlayerMetrics } from './metrics'
 import { covered, formSpans, intersect, merge, type Span, seenTime, shareOf, sightSpans, subtract, total } from './presence'
 import { type FeatEvent, featEvents, type PlayerFeats, playerFeats } from './side-feats'
 import { consumableUse, effectiveHeal, isHealthPotion, LOW_HP } from './util'
-import { BATTLE_MOUNT } from './weapon-roles'
 import { dropSpells, isDropSpell, type Player, type World } from './world'
 
 export {
@@ -221,13 +220,13 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
   const onBattleMount: Span[] = battleMountRides(world, p.name)
     .map((r): Span => [Math.max(r.from, start), Math.min(r.to, end)])
     .filter(([a, b]) => b > a)
-  // the weapon's job judged on the weapon's time: a part-time rider's minutes on the mount are no DPS minutes (per
-  // minute, ranks, kill share); a rider whose job is the mount is compared with no one and keeps the whole time
-  const weaponTime = (spans: Span[]) => (role === BATTLE_MOUNT ? spans : subtract(spans, onBattleMount))
-  const activeMs = total(weaponTime(active))
+  // the weapon's job judged on the weapon's time (battle-mounts.ts weaponTime)
+  const weaponTimeOf = (spans: Span[]) => weaponTime(world, p, spans)
+  const activeMs = total(weaponTimeOf(active))
   const minutes = Math.max(1 / 60, activeMs / 60_000)
-  // the time an enemy's damage cut took from this player's damage (damage per minute leaves it out: damageSeconds)
-  const damageCut = damageCutTime(world, p, gd, weaponTime(active))
+  // the time an enemy's damage cut took from this player's damage (damage per minute leaves it out: damageSeconds);
+  // the same reading for every player of both sides (damage-down.ts fightDamageCut, the role duel's)
+  const damageCut = fightDamageCut(world, p, gd, active)
 
   // ---- under crowd control: nobody casts while stunned or silenced (a root or a slow stops no skill nor potion), until
   // a cleanse on them: the drop's and the defense's "Sob CC" (control.ts), one rule (2026-12-16)
@@ -622,7 +621,7 @@ function breakdownOf(p: Player, world: World, gd: GameData, ctx: Context): Playe
     const killer = asPlayer(m.by) ?? world.players.get(m.byName) ?? null
     if (!killer || killer.friendly !== p.friendly) continue
     // the kill that ends the battle sits on the last instant of the fight window (its end is exclusive)
-    const fought = weaponTime(visible)
+    const fought = weaponTimeOf(visible)
     if (!(inside(fought, m.t) || inside(fought, m.t - 1))) continue
     kills.of++
     if (killer === p || (hitVictims.get(victim.name) ?? []).some((t) => t >= m.t - ASSIST_MS && t <= m.t + KILLING_BLOW_MS)) kills.took++

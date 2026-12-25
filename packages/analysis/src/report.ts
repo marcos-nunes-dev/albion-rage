@@ -9,6 +9,7 @@ import type { GameData } from '@ang/game-data'
 import { fightWindows, inFightOf, playerBreakdowns } from './breakdown'
 import { type CallerSetup, findCalls, matchCalls } from './calls'
 import { type Comp, SLOTS } from './comp'
+import { fightDamageCut } from './damage-down'
 import { blameLateGroups, dropGroup, evaluateEngagement, judgeDrops, type PhaseEvaluation, trimHeldDrops } from './evaluate'
 import { mergeSegments } from './merge'
 import { computeMetrics } from './metrics'
@@ -384,19 +385,22 @@ function summarize(
           players: [...group].filter((n) => world.players.has(n)).length,
         }
       : null,
-    series: {
-      ...series,
-      active: Object.fromEntries(
-        players.map((p) => {
-          const player = world.players.get(p.name) as Player
-          const spans = inFightOf(world, player, windows, comp.detection.coverageWindowSeconds * 1000).active
-          return [
-            p.name,
-            spans.map(([a, b]): [number, number] => [Math.round((a - battle.start) / 100) / 10, Math.round((b - battle.start) / 100) / 10]),
-          ]
-        }),
-      ),
-    },
+    series: (() => {
+      const sec = (t: number) => Math.round((t - battle.start) / 100) / 10
+      const active: Record<string, [number, number][]> = {}
+      // both sides' time under an enemy's damage cut (damage-down.ts fightDamageCut, our breakdown's own reading):
+      // the role duel divides each side's damage per minute by it, never only ours
+      const damageCut: Record<string, { lostS: number; lost: [number, number, number][] }> = {}
+      for (const p of players) {
+        const player = world.players.get(p.name) as Player
+        const spans = inFightOf(world, player, windows, comp.detection.coverageWindowSeconds * 1000).active
+        active[p.name] = spans.map(([a, b]): [number, number] => [sec(a), sec(b)])
+        const cut = fightDamageCut(world, player, gd, spans)
+        if (cut.lostS >= 1)
+          damageCut[p.name] = { lostS: cut.lostS, lost: cut.lost.map(([a, b, c]): [number, number, number] => [sec(a), sec(b), c]) }
+      }
+      return { ...series, active, damageCut }
+    })(),
     players,
     engagements: phaseReports,
     coverage: battleCoverage({ players }),

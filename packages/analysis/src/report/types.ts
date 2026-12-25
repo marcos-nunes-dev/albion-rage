@@ -458,6 +458,12 @@ export interface BattleSeries {
    */
   active?: Record<string, [number, number][]>
   /**
+   * Per player (either side) who lost a second or more of damage time to an enemy's damage cut (damage-down.ts
+   * fightDamageCut): the seconds lost over the fight, and each stretch under a cut [from, to, cut] in seconds from the
+   * start. The role duel divides both sides' damage per minute by it (a stretch: damageLostIn). Absent in older reports.
+   */
+  damageCut?: Record<string, { lostS: number; lost: [number, number, number][] }>
+  /**
    * Who hit each enemy: `rows[enemy]` = [slice, index in `names`, damage]. What isn't here of their
    * damageTaken came from no player (mobs).
    */

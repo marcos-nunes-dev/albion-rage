@@ -10,6 +10,7 @@ import {
   damageLostIn,
   damageSeconds,
   dropsOf,
+  MAX_LOST_SHARE,
   pressureOf,
   scoreOf,
   sideNameOf,
@@ -48,18 +49,29 @@ describe.each(['count', 'brawl'] as ScaledStyle[])("the page script's recount of
   const whole = () => [-1, (b.durationSeconds ?? 0) + 60]
 
   // review 2026-12-25 (uma-verdade U2): the Função × função's damage per minute divided by the time in combat, the
-  // player's page, rank and averages by it without what an enemy's damage cut took (decision 19)
-  it.runIf(style === 'count')("divides damage per minute by the analysis' time, without the damage cut, in a stretch too", () => {
-    const damageCut = { s: 10, lostS: 4, lost: [[10, 20, 0.4]] as [number, number, number][] }
-    const fake = { breakdowns: { Player1: { activeS: 300, damageCut }, Old1: { damageCut: { s: 10, lostS: 4 } }, None1: {} } }
-    const secs = fns.damageSecs as Fn
-    expect(secs(fake, null, 'Player1', 300)).toBe(damageSeconds({ activeS: 300, damageCut }))
-    expect(secs(fake, [15, 100], 'Player1', 85)).toBeCloseTo(85 - damageLostIn(damageCut.lost, [15, 100], 85))
-    // an older report without the cut's stretches: the whole fight still leaves it out, a stretch cannot
-    expect(secs(fake, null, 'Old1', 300)).toBe(296)
-    expect(secs(fake, [15, 100], 'Old1', 85)).toBe(85)
-    expect(secs(fake, null, 'None1', 300)).toBe(300)
-  })
+  // player's page, rank and averages by it without what an enemy's damage cut took (decision 19). Review 2026-12-25
+  // (D1): read for both sides from the series, never from our breakdowns only (the duel leaned our way)
+  it.runIf(style === 'count')(
+    "divides both sides' damage per minute by the analysis' time, without the damage cut, in a stretch too",
+    () => {
+      const cut = { lostS: 4, lost: [[10, 20, 0.4]] as [number, number, number][] }
+      const fake = {
+        series: { damageCut: { Player1: cut, Enemy1: cut } },
+        breakdowns: { Player1: { activeS: 300, damageCut: { s: 10, ...cut } } },
+      }
+      const secs = fns.damageSecs as Fn
+      expect(secs(fake, null, 'Player1', 300)).toBe(damageSeconds({ activeS: 300, damageCut: { s: 10, ...cut } }))
+      expect(secs(fake, [15, 100], 'Player1', 85)).toBeCloseTo(85 - damageLostIn(cut.lost, [15, 100], 85, MAX_LOST_SHARE))
+      // theirs: the same reading
+      expect(secs(fake, null, 'Enemy1', 300)).toBe(296)
+      expect(secs(fake, [15, 100], 'Enemy1', 85)).toBeCloseTo(85 - damageLostIn(cut.lost, [15, 100], 85, MAX_LOST_SHARE))
+      // the whole fight with the stretch's ceiling: half the time at most
+      expect(secs(fake, null, 'Enemy1', 6)).toBe(3)
+      // an older report (only our breakdowns had the cut): no cut on either side
+      expect(secs({ breakdowns: fake.breakdowns }, null, 'Player1', 300)).toBe(300)
+      expect(secs(fake, null, 'None1', 300)).toBe(300)
+    },
+  )
 
   it('counts the score of the whole fight as the analysis recorded it', () => {
     const players = (fns.playersIn as Fn)(battle, whole())
