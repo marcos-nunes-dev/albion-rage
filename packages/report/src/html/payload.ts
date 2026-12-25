@@ -10,6 +10,7 @@ import {
   DROP_OUTPUT_MIN,
   DROPS_GOOD,
   DROPS_WARN,
+  dropShare,
   dropsOf,
   ENGAGE_NEEDS_HEAL,
   FIGHT_GAP_MS,
@@ -151,13 +152,20 @@ export function heavyPhase(c: Ctx, b: BattleSummary, bi: number, pi: number) {
 
 type Breakdowns = NonNullable<BattleSummary['breakdowns']>
 type Breakdown = Breakdowns[string]
+/** A player's page as the page script gets it. */
+type SentBreakdown = Omit<Breakdown, 'source' | 'drops'> & {
+  drops: (NonNullable<Breakdown['drops']> & { share: number | null }) | null
+}
 
-/** A player's page as sent: without `source` (whether a player recorded is never published). */
-export function breakdownOf(b: BattleSummary, name: string): Omit<Breakdown, 'source'> | null {
+/**
+ * A player's page as sent: without `source` (whether a player recorded is never published), with the drops' share
+ * done right as the analysis defines it (dropShare: the page script never has a formula of its own).
+ */
+export function breakdownOf(b: BattleSummary, name: string): SentBreakdown | null {
   const x = b.breakdowns && Object.hasOwn(b.breakdowns, name) ? b.breakdowns[name] : undefined
   if (!x) return null
   const { source: _, ...rest } = x
-  return rest
+  return { ...rest, drops: rest.drops ? { ...rest.drops, share: dropShare(rest.drops) } : null }
 }
 
 /** What the battle's own tabs read of each player's page (the players' table, presence, Brawl); the rest comes when the page opens. */
@@ -174,7 +182,7 @@ function breakdownsOf(b: BattleSummary, lazy: boolean) {
   if (!b.breakdowns) return null
   return Object.fromEntries(
     Object.keys(b.breakdowns).map((name) => {
-      const full = breakdownOf(b, name) as Omit<Breakdown, 'source'>
+      const full = breakdownOf(b, name) as SentBreakdown
       if (!lazy) return [name, full]
       const loot = (full.loot ?? []).filter((l) => !l.silver && l.item).map((l) => ({ at: l.at, item: l.item, quantity: l.quantity }))
       return [name, { ...pick(full, LIGHT_BREAKDOWN), ...(loot.length ? { loot } : {}), lazy: true }]

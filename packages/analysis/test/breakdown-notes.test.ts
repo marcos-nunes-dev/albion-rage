@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { addPresence, type BreakdownPeers, finishBreakdowns, type PlayerBreakdown, presenceShare, type SlotBreakdown } from '../src'
+import {
+  addPresence,
+  type BreakdownPeers,
+  dropShare,
+  finishBreakdowns,
+  type PlayerBreakdown,
+  presenceShare,
+  type SlotBreakdown,
+} from '../src'
 
 // a player's breakdown with only what the notes read; each test sets what it is about
 function bd(extra: Partial<PlayerBreakdown> = {}): PlayerBreakdown {
@@ -175,6 +183,30 @@ describe('the drops a CC opened', () => {
       text: 'Drops: abriu 28; nos outros, certo em 0 de 6 (6 sem acertar ninguém).',
     })
     expect(all.Few1.tones?.drops).toBe('warn')
+  })
+
+  // review 2026-12-25 (uma-verdade U1): the note counted the opened drops as right, the guild's average did not
+  it("count as right in the guild's average too, one share everywhere (dropShare)", () => {
+    const drops = (graded: number, good: number, opened: number) => ({
+      graded,
+      good,
+      late: 0,
+      early: 0,
+      notUsed: 0,
+      missed: graded - good,
+      excused: 0,
+      opened,
+    })
+    const all = {
+      Opener1: bd({ role: 'Tanque / engage', drops: drops(2, 0, 8) }),
+      Tank2: bd({ role: 'Tanque / engage', drops: drops(4, 2, 0) }),
+      Tank3: bd({ role: 'Tanque / engage', drops: null }),
+    }
+    finishBreakdowns(all, peers())
+    expect(dropShare(all.Opener1.drops)).toBe(0.8)
+    expect(dropShare({ ...drops(0, 0, 0) })).toBeNull()
+    expect(all.Tank2.average?.dropsGood).toBe(0.65)
+    expect(all.Opener1.tones?.drops).toBe('good')
   })
 })
 

@@ -14,6 +14,7 @@ import {
   type BattleReport,
   type BattleSummary,
   cleansDoneOf,
+  dropShare,
   dropsOf,
   type FightPart,
   fightClock,
@@ -316,7 +317,14 @@ const BUILD_SLOTS = [
  * A player's notes the lines above already say (the rank, the drops' count), in both languages (the notes
  * are the analysis' sentences, translated): left out, so they take no room nor a note's place.
  */
-const SAID_ABOVE = [/^(Cura|Dano|CC) por minuto na luta: /, / per minute in the fight: /, /^Drops: certo em /, /^Drops: right in /]
+const SAID_ABOVE = [
+  /^(Cura|Dano|CC) por minuto na luta: /,
+  / per minute in the fight: /,
+  /^Drops: certo em /,
+  /^Drops: right in /,
+  /^Drops: abriu /,
+  /^Drops: opened /,
+]
 /** The skills named in a player's line: the weapon's, chest, head and shoes (potion and food go in the notes). */
 const SKILL_KEYS = ['Q', 'W', 'E', 'R', 'D', 'F']
 /** No one's error, but the reason is the verdict (how far, where, why there was no need): said, short. */
@@ -907,21 +915,29 @@ function renderFight(
         )
       }
       const lens = fightLens(b, name)
-      if (pb.drops?.graded && lens === 'count')
-        lines.push(
-          L(
-            '- Drops: {good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)',
-            {
-              good: pb.drops.good,
-              graded: pb.drops.graded,
-              late: pb.drops.late,
-              early: pb.drops.early,
-              notUsed: pb.drops.notUsed,
-              missed: pb.drops.missed,
-              excused: pb.drops.excused,
-            },
-          ),
-        )
+      // the share done right is the analysis' (dropShare: the drops their CC opened count as right), as the page's tile
+      const dr = pb.drops
+      const share = dropShare(dr)
+      if (dr && share != null && lens === 'count') {
+        const said = [
+          dr.opened ? L('abriu {n}', { n: dr.opened }) : '',
+          dr.graded
+            ? L(
+                '{good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)',
+                {
+                  good: dr.good,
+                  graded: dr.graded,
+                  late: dr.late,
+                  early: dr.early,
+                  notUsed: dr.notUsed,
+                  missed: dr.missed,
+                  excused: dr.excused,
+                },
+              )
+            : '',
+        ].filter(Boolean)
+        lines.push(`${L('- Drops: {pct}% certos', { pct: Math.round(share * 100) })} · ${said.join(' · ')}`)
+      }
       const gear = players.get(name)?.gear
       if (detail.build && gear) {
         const build = BUILD_SLOTS.flatMap(([slot, label]) => {

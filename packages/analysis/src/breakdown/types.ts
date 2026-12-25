@@ -62,7 +62,7 @@ export interface BreakdownAverage {
   /** The same role's damage taken per minute and seconds under crowd control (a backline's exposure). */
   takenPerMinRole?: number | null
   controlledRole?: number | null
-  /** Share of graded drops done right. */
+  /** Share of the drops done right (dropShare: the ones their CC opened count as right). */
   dropsGood: number | null
   dropDamage: number | null
   dropTargets: number | null
@@ -296,4 +296,15 @@ export interface BreakdownPeers {
 /** The seconds damage per minute is divided by: the fight time without what an enemy's damage cut took (damageCut). */
 export function damageSeconds(b: Pick<PlayerBreakdown, 'activeS' | 'damageCut'>): number {
   return Math.max(0, b.activeS - (b.damageCut?.lostS ?? 0))
+}
+
+/**
+ * Share of a player's drops done right, the one definition the notes' tone, the guild's average, the page's tile
+ * and the /ia read: the drops their CC opened count as right (2026-12-24 audit A-24-5). Null with nothing to judge.
+ */
+export function dropShare(d: PlayerBreakdown['drops'] | undefined): number | null {
+  if (!d) return null
+  const opened = d.opened ?? 0
+  const of = d.graded + opened
+  return of ? (d.good + opened) / of : null
 }

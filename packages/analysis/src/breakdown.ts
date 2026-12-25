@@ -54,7 +54,7 @@ export { MIN_ACTIVE_S, markHitsUnseen, UNDERCOUNT_ALLIES } from './breakdown/pee
 export { addPresence, presenceShare } from './breakdown/presence-share'
 export { FIGHT_GAP_MS, FIGHT_HITS, fightWindows, inFightOf, NEAR_MS } from './breakdown/spans'
 export type { BreakdownAverage, BreakdownNote, BreakdownPeers, PlayerBreakdown, SlotBreakdown, Tone } from './breakdown/types'
-export { ENGAGE_NEEDS_HEAL, KILL_ASSIST_S } from './breakdown/types'
+export { damageSeconds, dropShare, ENGAGE_NEEDS_HEAL, KILL_ASSIST_S } from './breakdown/types'
 
 /** A skill ready and unused for less than this is positioning, waiting for targets, reaction time. */
 const IDLE_GAP_MS = 8000

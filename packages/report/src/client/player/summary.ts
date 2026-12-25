@@ -15,8 +15,9 @@ export const PLAYER_SUMMARY_JS = String.raw`
       const T = b.tones || {};
       // the drops their CC opened, beside the graded ones (2026-12-24: the CC who opened 28 drops read just "0/6")
       const dropsSub = [d && d.opened ? L('abriu {n}', { n: d.opened }) : '', d && d.excused ? (d.excused === 1 ? L('mais 1 não conta') : L('outros {n} não contam', { n: d.excused })) : ''].filter(Boolean).join(' · ') || L('só os avaliáveis');
-      const dropsTile = d && d.graded ? tile(d.good + '<span>/' + d.graded + '</span>', L('Drops certos'), dropsSub,
-        T.drops || null, cmp(d.good / d.graded, A && A.dropsGood, fmtPct, 1, false, true),
+      // the share done right is the analysis' (breakdown/types.ts dropShare, sent ready): the drops they opened count as right
+      const dropsTile = d && (d.graded || d.opened) ? tile((d.good + (d.opened || 0)) + '<span>/' + (d.graded + (d.opened || 0)) + '</span>', L('Drops certos'), dropsSub,
+        T.drops || null, cmp(d.share, A && A.dropsGood, fmtPct, 1, false, true),
         L('Drops nossos em que ele usou a skill de drop na hora, acertou alguém e caiu no ponto do drop (o mesmo acerto do anel da visão geral).') + ' ' + L('Não entram na conta: {list}.', { list: excusedLabels() })) : null;
       const rankTile = r ? tile(pbPlace(r.place, r.of), (r.metric === 'healing' ? L('Cura') : r.metric === 'damage' ? L('Dano') : 'CC') + L(' por minuto'), (r.weapon ? L('com a mesma arma') : L('na mesma função')), T.rank || null, null,
         L('Posição entre os aliados da mesma função, pelo ritmo por minuto de luta efetiva. Só entra quem lutou {s} s ou mais, para comparar tempos parecidos.', { s: MIN_ACTIVE_S })) : null;

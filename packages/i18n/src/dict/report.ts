@@ -157,8 +157,9 @@ export const REPORT: Record<string, string> = {
     '- Drop by another group on our side (another guild, another caller): nobody is judged on it.',
   '- Rajada sem drop: não caiu junto nem teve call. Aparece o dano; ninguém é julgado nela.':
     '- Burst with no drop: it did not land together and had no call. Its damage shows; nobody is judged on it.',
-  '- Drops: {good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)':
-    '- Drops: {good} good of {graded} judged ({late} late, {early} early, {notUsed} did not use, {missed} missed; {excused} not at fault)',
+  '- Drops: {pct}% certos': '- Drops: {pct}% right',
+  '{good} bons de {graded} julgados ({late} atrasado, {early} adiantado, {notUsed} não usou, {missed} errou; {excused} sem culpa)':
+    '{good} good of {graded} judged ({late} late, {early} early, {notUsed} did not use, {missed} missed; {excused} not at fault)',
   '- Duração: {t} (min:s)': '- Length: {t} (min:s)',
   '- Mortes na luta: {n} (dos dois lados, terceiros incluídos)': '- Deaths in the fight: {n} (both sides, third parties included)',
   '- Dano × cura deles: {r}× ({dealt} do nosso dano contra {heal} de cura nos inimigos que acertamos, nas janelas de luta)':

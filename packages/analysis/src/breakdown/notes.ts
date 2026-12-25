@@ -6,7 +6,16 @@ import { SEEN_BARELY, SEEN_PARTIAL, SEEN_WELL, type Span, total } from '../prese
 import { overhealShare } from '../util'
 import { BATTLE_MOUNT, comparableRole, type PlayerRole, ROLE_PLURAL } from '../weapon-roles'
 import { MIN_ACTIVE_S } from './peers'
-import { type BreakdownNote, ENGAGE_NEEDS_HEAL, HIGH_HP, KILL_ASSIST_S, type PlayerBreakdown, type SlotBreakdown, type Tone } from './types'
+import {
+  type BreakdownNote,
+  dropShare,
+  ENGAGE_NEEDS_HEAL,
+  HIGH_HP,
+  KILL_ASSIST_S,
+  type PlayerBreakdown,
+  type SlotBreakdown,
+  type Tone,
+} from './types'
 
 /** A fall from high health to dead in this long (a drop landing on them) left no time to react. */
 const BURST_FALL_S = 3
@@ -72,7 +81,7 @@ export function notesOf(
     ]
       .filter(Boolean)
       .join(', ')
-    const share = (d.good + opened) / (d.graded + opened)
+    const share = dropShare(d) ?? 0
     const tone = share >= DROPS_GOOD ? 'good' : share >= DROPS_WARN ? 'info' : 'warn'
     tones.drops = tone === 'info' ? null : tone
     // each drop is graded only when the player was in sight at it (evaluate.ts: out of sight is excused); which

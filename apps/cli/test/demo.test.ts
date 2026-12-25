@@ -10,7 +10,7 @@ import {
   type PhaseReport,
 } from '@ang/analysis'
 import { loadGameData, MINI_FIXTURE_DIR } from '@ang/game-data/node'
-import { renderReport, renderReportMarkdown } from '@ang/report'
+import { renderReport, renderReportMarkdown, renderReportPanel } from '@ang/report'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { type AnalyzeResult, analyzeFiles } from '../src/commands/analyze'
 import { echartsSource } from '../src/echarts'
@@ -249,7 +249,32 @@ describe('the report for an AI', () => {
     expect(md).not.toMatch(/- Nosso drop: acerto/)
     const attacks = md.split('#### Fase').filter((x) => /— (Ataque|Contra-drop)/.test(x))
     for (const a of attacks) expect(a).not.toMatch(/Não usou|Usou/)
-    expect(md).not.toMatch(/^- Drops: \d+ bons/m)
+    expect(md).not.toMatch(/^- Drops: \d+% certos/m)
+  })
+
+  // review 2026-12-25 (uma-verdade U1): the note counted the drops a CC opened as right, the page's tile and the /ia
+  // line read good/graded (a CC who opened 28 drops read "0/6" there)
+  it("a player's drops share is one everywhere: the opened ones count as right, said once", () => {
+    const report = structuredClone(result.report)
+    const fight = report.battles[0] as BattleSummary
+    const [name, pb] = Object.entries(fight.breakdowns ?? {})[0] ?? []
+    if (!name || !pb) throw new Error('the synthetic fight has our players')
+    pb.drops = { graded: 2, good: 1, late: 0, early: 0, notUsed: 0, missed: 1, excused: 0, opened: 3 }
+    pb.notes = [{ tone: 'good', text: 'Drops: abriu 3; nos outros, certo em 1 de 2 (1 sem acertar ninguém).', topic: 'drop' }]
+    const md = renderReportMarkdown(report)
+    const mine = md.slice(md.indexOf(`#### ${name} —`))
+    expect(mine).toMatch(/^- Drops: 80% certos · abriu 3 · 1 bons de 2 julgados/m)
+    expect(mine).not.toContain('Drops: abriu 3;')
+    const en = renderReportMarkdown(report, { lang: 'en' })
+    expect(en).toMatch(/^- Drops: 80% right · opened 3 · 1 good of 2 judged/m)
+    expect(en).not.toContain('Drops: opened 3;')
+    // only opened: still said
+    pb.drops = { ...pb.drops, graded: 0, good: 0, missed: 0 }
+    expect(renderReportMarkdown(report)).toMatch(/^- Drops: 100% certos · abriu 3$/m)
+    // the page gets the share ready (payload breakdownOf), never a formula of its own
+    const html = renderReportPanel(report, 0, 'player', {}, { player: name }) ?? ''
+    const data = JSON.parse(/<script type="application\/json" data-breakdown>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? 'null')
+    expect(data?.drops?.share).toBe(1)
   })
 
   it('says when a CC opened the drop alone, well before its bulk (timings count from the bulk)', () => {
