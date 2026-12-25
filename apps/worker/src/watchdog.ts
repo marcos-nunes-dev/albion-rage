@@ -1,8 +1,9 @@
 // A job's analysis runs on the process's only thread: a recording made to make it run for ever (anyone can upload
 // one; 2026-12-19 security review) would hold every queue with it, lease and attempts never counting again. A
 // watchdog thread watches the main thread's beat; when it stops longer than the limit, it parks the job it was on
-// (attempts = 3: a session is not claimed again until it changes; a battle stays parked, since a session coming
-// and going would undo it), writes the stall to ops_runs and ends the process (Railway starts it again; the
+// (attempts = 3: a session is not claimed again until it changes; a battle also gets parked_at, its own mark, so
+// a session coming and going never undoes the park while it still starts over the tries of a battle that only
+// failed 3 times in passing), writes the stall to ops_runs and ends the process (Railway starts it again; the
 // other jobs go on).
 
 import { Worker } from 'node:worker_threads'
@@ -53,7 +54,9 @@ setInterval(async () => {
   const at = new Date().toISOString()
   // straight to the file: a thread's console goes through the main thread, which is the one stalled
   require('node:fs').writeSync(2, 'travado ' + Math.round(stalled / 1000) + ' s' + (job ? ' em ' + job.table + ' ' + job.id : '') + ': encerrando o processo\\n')
-  if (job) await send(job.table + '?' + job.key + '=eq.' + encodeURIComponent(job.id), 'PATCH', { attempts: 3, attempt_at: at })
+  if (job)
+    await send(job.table + '?' + job.key + '=eq.' + encodeURIComponent(job.id), 'PATCH',
+      job.table === 'battles' ? { attempts: 3, attempt_at: at, parked_at: at } : { attempts: 3, attempt_at: at })
   await send('ops_runs', 'POST', {
     service: 'worker',
     kind: 'stalled',
