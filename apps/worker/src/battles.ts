@@ -57,18 +57,55 @@ export const BATTLE_MAX_WAIT_MS = 10 * 60_000
 export const interval = (ms: number) => `${Math.round(ms / 1000)} seconds`
 
 /**
- * The least time between two builds of one battle, by how many times it was claimed in its last 24 h
+ * The least time between two counted builds of one battle, by how many it had in its last 24 h
  * (claim_battle_rebuild counts them; the first version never waits): 5 min after the first, 15 after the
  * second, then an hour. The quiet window and its ceiling (BATTLE_QUIET_MS, BATTLE_MAX_WAIT_MS) only say when
  * its sessions settled: one account sending a small file every few minutes kept a big fight rebuilt every 10
- * min for its whole day (2026-12-24 review). A 9-recorder fight still lands in 3 builds.
+ * min for its whole day (2026-12-24 review). Only rebuilds without a new session wait for it (rebuildWaitMs).
  */
 export const REBUILD_GAPS_MS = [5 * 60_000, 15 * 60_000, 60 * 60_000]
 
-/** The wait REBUILD_GAPS_MS sets after this many claims in 24 h (0: never claimed, built at once). */
+/** The wait REBUILD_GAPS_MS sets after this many counted builds in 24 h (0: never built, built at once). */
 export function rebuildGapMs(rebuilds: number, gaps: readonly number[] = REBUILD_GAPS_MS): number {
   if (rebuilds < 1 || !gaps.length) return 0
   return gaps[Math.min(rebuilds, gaps.length) - 1] as number
+}
+
+/** What claim_battle_rebuild knows of a battle it could build (the columns it reads). */
+export interface RebuildCase {
+  /** No report yet: its first version, or the retry of one. */
+  firstVersion: boolean
+  /** Built, nothing changed since (dirty_since null), and only the analysis version is new. */
+  versionOnly: boolean
+  /** A session entered it for the first time since its last counted build (battle_entries, entered_at). */
+  newSession: boolean
+  /** Its last claim did not save (attempts > 0): the 3 tries bound it, not the budget. */
+  retry: boolean
+  /** A session deleted after its report: it leaves the report at once. */
+  lateDelete: boolean
+  /** Its counted builds in the last 24 h (battles.rebuilds). */
+  rebuilds: number
+}
+
+/**
+ * How long a battle waits since its last counted build (battles.rebuilt_at) before claim_battle_rebuild takes
+ * it; the SQL decides it the same way. Marcos's decision (2026-12-23, confirmed 2026-12-25): a session that
+ * enters the battle for the first time gets only the quiet window (BATTLE_QUIET_MS, at most BATTLE_MAX_WAIT_MS),
+ * as everything else here that waits 0; the growing gap is for rebuilds with no new session (the same session
+ * re-analyzed over and over). link_fight holds a battle to its first 30 sessions, so forged sessions cannot
+ * buy quick rebuilds without end.
+ */
+export function rebuildWaitMs(c: RebuildCase, gaps: readonly number[] = REBUILD_GAPS_MS): number {
+  if (c.firstVersion || c.versionOnly || c.newSession || c.retry || c.lateDelete) return 0
+  return rebuildGapMs(c.rebuilds, gaps)
+}
+
+/**
+ * Whether the claim counts in the budget (battles.rebuilds, rebuilt_at): every build but a rebuild for a new
+ * analysis version alone (one per deploy) and the retry of a build that did not save (it counted already).
+ */
+export function rebuildCounts(c: RebuildCase): boolean {
+  return !c.versionOnly && !c.retry
 }
 
 /**
@@ -151,7 +188,8 @@ export async function linkBattles(
       p_prefer: mine,
     })
     if (error) throw new Error(error.message)
-    // null: its battle froze (24 h after it was created) without this session: a late upload, ignored
+    // null: its battle froze (24 h after it was created) without this session, a late upload; or it took its
+    // first 30 sessions already (link_fight): ignored, the session keeps its own report
     if (battleId) {
       if (!touched.includes(battleId as string)) touched.push(battleId as string)
       byIndex.set(index, battleId as string)
@@ -173,7 +211,7 @@ export async function linkBattles(
   if (lineChanged.length) {
     const { error: markError } = await db.rpc('mark_battles_changed', {
       p_ids: lineChanged,
-      // tries start over only where a session joined or left (never for one the watchdog parked: the database)
+      // tries start over only where a session joined or left, never for one the watchdog parked (parked_at)
       p_reset: changed,
       p_freeze: interval(FREEZE_MS),
     })

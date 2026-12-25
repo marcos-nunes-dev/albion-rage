@@ -1,10 +1,19 @@
 // A battle's rebuild budget (2026-12-24 review): the least time between two builds grows with the builds of its
-// day, a session's analysis links at most MAX_LINKED_FIGHTS fights, and only a battle whose line of the session
+// day (a new session, a version-only rebuild and a retry never wait for it), a session's analysis links at most MAX_LINKED_FIGHTS fights, and only a battle whose line of the session
 // changed (or that the session joined or left) is marked changed.
 
 import type { BattleReport } from '@ang/analysis'
 import { describe, expect, it } from 'vitest'
-import { changedLinks, fightsToLink, MAX_LINKED_FIGHTS, REBUILD_GAPS_MS, rebuildGapMs } from '../src/battles'
+import {
+  changedLinks,
+  fightsToLink,
+  MAX_LINKED_FIGHTS,
+  REBUILD_GAPS_MS,
+  type RebuildCase,
+  rebuildCounts,
+  rebuildGapMs,
+  rebuildWaitMs,
+} from '../src/battles'
 
 type Fight = BattleReport['battles'][number]
 const MIN = 60_000
@@ -31,6 +40,42 @@ describe('the least time between two builds of one battle', () => {
   })
   it('no gaps (the tests run at once): never waits', () => {
     expect(rebuildGapMs(5, [])).toBe(0)
+  })
+})
+
+describe('when a built battle may be built again (new session, re-analysis, version)', () => {
+  // a battle already built twice today, a session's line changed: the case the budget is for
+  const reanalysis: RebuildCase = {
+    firstVersion: false,
+    versionOnly: false,
+    newSession: false,
+    retry: false,
+    lateDelete: false,
+    rebuilds: 2,
+  }
+  it('a re-analysis with no new session waits the growing gap', () => {
+    expect(rebuildWaitMs(reanalysis)).toBe(15 * MIN)
+    expect(rebuildWaitMs({ ...reanalysis, rebuilds: 1 })).toBe(5 * MIN)
+    expect(rebuildWaitMs({ ...reanalysis, rebuilds: 9 })).toBe(60 * MIN)
+    expect(rebuildCounts(reanalysis)).toBe(true)
+  })
+  it("a session entering for the first time only waits the quiet window (Marcos's decision), and counts", () => {
+    expect(rebuildWaitMs({ ...reanalysis, newSession: true, rebuilds: 9 })).toBe(0)
+    expect(rebuildCounts({ ...reanalysis, newSession: true })).toBe(true)
+  })
+  it('a rebuild for a new analysis version alone never waits and never counts', () => {
+    const version = { ...reanalysis, versionOnly: true, rebuilds: 9 }
+    expect(rebuildWaitMs(version)).toBe(0)
+    expect(rebuildCounts(version)).toBe(false)
+  })
+  it('the retry of a build that did not save never waits and never counts (the 3 tries bound it)', () => {
+    const retry = { ...reanalysis, retry: true, rebuilds: 9 }
+    expect(rebuildWaitMs(retry)).toBe(0)
+    expect(rebuildCounts(retry)).toBe(false)
+  })
+  it('the first version and a late deletion at once', () => {
+    expect(rebuildWaitMs({ ...reanalysis, firstVersion: true, rebuilds: 1 })).toBe(0)
+    expect(rebuildWaitMs({ ...reanalysis, lateDelete: true })).toBe(0)
   })
 })
 

@@ -15,7 +15,7 @@ Everything lives in Supabase itself (project `tvtckvfvqyabcdwmlxma`). You can re
 | worker | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu` (average vCPUs used), `loop_lag_p99_ms`, `loop_lag_max_ms`, `uptime_min` |
 | worker | `snapshot` | every hour (took `ops_snapshots`) | `error` |
 | worker | `queue_error` | a whole queue failed | `ref` = queue, `error` |
-| worker | `stalled` | the main thread held longer than `ANG_STALL_MS` (10 min) by one job (watchdog.ts): the job is parked (`attempts` = 3: a session is taken again when it changes; a battle stays parked, a join or a leave no longer undoes it since 2026-12-25) and the process ends (Railway starts it again) | `ref` = session or battle id, `duration_ms` = how long the thread was held, `detail.table` (`reports` = a session, `battles`) |
+| worker | `stalled` | the main thread held longer than `ANG_STALL_MS` (10 min) by one job (watchdog.ts): the job is parked (`attempts` = 3: a session is taken again when it changes; a battle also gets `parked_at` and stays parked, a join or a leave never undoes it since 2026-12-25) and the process ends (Railway starts it again) | `ref` = session or battle id, `duration_ms` = how long the thread was held, `detail.table` (`reports` = a session, `battles`) |
 | web | `error` | error on the site's server | `ref` = path, `message`, `digest`, `route`, `type` |
 | web | `report_render` | a page or a panel request rendered without cache (a panel's cards together, one row per request) | `ref` = battle or session id (several battles: their ids, cut at 120 chars); `type` = `battle`, `ia`, `session`, `multi`, `multi-ia`, or `<panel key>:<panel>` (`panel:phases`, `panel:phase`, `session-panel:player`…); `lang`, `bytes`, `gzip_bytes`, `queued_ms` (pages: how long it waited for a render slot, `RENDER_SLOTS` = 2), `pieces` (panels); `duration_ms` (waiting included). Rows before 2026-12-10 had `ref` = the language and one row per card |
 | web | `heartbeat` | every 5 min | `rss_mb`, `heap_mb`, `vcpu`, `report_hits`, `report_renders`, `report_cache_mb` (one cache per process since 2026-12-23; before, each route had its own and this was one route's), `loop_lag_p99_ms` / `loop_lag_max_ms` (how long the site's only thread was held: the "site is slow"), `render_queue` (renders waiting for a slot at that moment), `storage_downloads` / `storage_download_bytes` (report files downloaded from storage since the last heartbeat, and their gzipped bytes: the free plan's egress; since 2026-12-25 a file is downloaded once per version while kept), `storage_kept_mb` (gzipped report files kept in memory, at most 256 MB) |
@@ -44,8 +44,9 @@ The app never sends recordings, chat or anything from the game through here: onl
   - `sessions_stale`: waiting for analysis;
   - `sessions_failing`: 3+ attempts;
   - `battles_pending`: battles from the last week with sessions and no report (since 2026-12-23 a join no longer nulls `report_at`, so this counts first versions only; battles waiting for a rebuild have `battles.dirty_since` set: `select count(*) from battles where dirty_since is not null`);
-  - `battles_failing`;
-  - `battles_rebuilt_often`: battles claimed for a build 6+ times in their 24 h (the budget then waits an hour each; since 2026-12-25);
+  - `battles_failing`: 3 tries without a save (parked ones too; a join or a leave starts the others over);
+  - `battles_parked`: battles of the last week the watchdog parked (`battles.parked_at`; since 2026-12-25);
+  - `battles_rebuilt_often`: battles with 6+ counted builds in their 24 h (the budget then waits an hour each; a version-only rebuild and a retry do not count; since 2026-12-25);
   - `killboard_pending`;
   - `purge_overdue`: files older than 7 days and 2 h still in storage (recordings are kept for 7 days since 2026-12-04).
 
@@ -131,7 +132,7 @@ The snapshot numbers `db_bytes` and `storage_total.bytes` (every bucket; `storag
 | worker `rss_mb` near 3000 | heartbeats / `max_rss_mb` | fight too big for the budget: lower `FULL_EVENTS` or give it more memory (`NODE_OPTIONS`) |
 | high `loop_lag_p99_ms` | heartbeats | CPU work blocking the queues |
 | web `loop_lag_max_ms` over ~1 s, `render_queue` > 0 in a row, or `report_render.queued_ms` in seconds | web heartbeats / `report_render` | the site renders too much at once: big fights rebuilt together, or many readers on new versions. Next steps are ready in the big-fight plan (serve the previous version while the new one renders, render in worker threads) |
-| one battle with many `battle_rebuild` rows in a day (more than ~6) | `ops_runs` grouped by `ref`, `ops_health.warnings` (`battles_rebuilt_often`) | the rebuild budget (5/15/60 min) holds it to about one an hour; more than that: a cap of sessions per battle (docs/big-fights.md) |
+| one battle with many `battle_rebuild` rows in a day (more than ~6) | `ops_runs` grouped by `ref`, `ops_health.warnings` (`battles_rebuilt_often`) | the rebuild budget (5/15/60 min) holds a re-analyzed battle to about one an hour, and new sessions are capped at 30 per battle; more than that: docs/big-fights.md |
 | `sessions_failing` / `battles_failing` > 0 | snapshot and `errors_24h` | analysis bug: `ref` says which session or battle |
 | `killboard` with `ok=false` in a row | `ops_runs` | Albion API down: the checks are retried on their own |
 | `upload_error` with the same `code` across many accounts | `ops_runs app` | problem on the server or in the app version |
