@@ -23,9 +23,16 @@ import {
   noDataIn,
   type PlayerReport,
   pressureOf,
+  RETREAT_AFTER_MS,
+  RETREAT_FREE_MS,
+  RETREAT_SHARE,
+  RETREAT_WINDOW_MS,
+  type RetreatFate,
   recordersOf,
   SEEN_PARTIAL,
   SEEN_WELL,
+  SMALL_GROUP,
+  SMALL_SHARE,
   scoreOf,
   sideFeatsOf,
   tally,
@@ -242,7 +249,16 @@ function renderAt(report: BattleReport, options: MarkdownOptions, detail: Detail
   if (level > 0 || cut) out.push(partialNote(level, cut, several, options))
   // the page's list, its last item joined with 'e'/'and' in the document's prose
   const excusedList = excusedLabels(L).replace(/, ([^,]+)$/, ` ${L('e')} $1`)
-  out.push(GLOSSARY.map((line) => L(line, { excused: excusedList })).join('\n'))
+  // the retreat's line says the analysis' own thresholds (retreats.ts), never numbers of its own
+  const retreat = {
+    share: Math.round(RETREAT_SHARE * 100),
+    smallShare: Math.round(SMALL_SHARE * 100),
+    small: SMALL_GROUP,
+    window: RETREAT_WINDOW_MS / 1000,
+    after: RETREAT_AFTER_MS / 1000,
+    free: RETREAT_FREE_MS / 1000,
+  }
+  out.push(GLOSSARY.map((line) => L(line, { excused: excusedList, ...retreat })).join('\n'))
   if (!fights.length) out.push(L('Nenhuma luta entre jogadores foi encontrada nas gravações.'))
   fights.forEach((b, i) => {
     out.push(renderFight(b, fights.length > 1 ? i + 1 : null, spell, report.itemNames ?? {}, detail, options))
@@ -284,7 +300,7 @@ const GLOSSARY = [
   '- **Situações de um jogador num drop**: Usou; Usou (atrasado), Usou (adiantado), Usou (fora do ponto) e Usou e errou, que contam contra o acerto; Não usou, que conta contra quando dava para usar; {excused} não são culpa do jogador e não entram na conta. "encadeou o CC": o CC caiu enquanto o de outro ainda segurava os inimigos, ou até 1 s depois de ele soltar, emendado no anterior; não é atraso. Fora de sincronia numa cadeia conta do fim do último CC. Silêncio não segura ninguém no lugar: só cobre o CC que cai nele antes do primeiro que segura. CC de outra skill (W, capacete, armadura) em 3+ inimigos do drop (metade dos alvos em luta pequena) conta como o CC do jogador; atrasado, é continuação ("entrou com", "seguiu com") e vale o veredito da E. Usou em outro lugar: usou a 30 m+ do ponto do drop, não neste drop. Na defesa, "alcance desconhecido": o jogo não diz até onde a skill chega; só é cobrado quem estava perto. "Segurou para a investida seguinte deles": usou na investida seguinte, que foi maior.',
   '- **Acerto do drop**: quantos dos que deviam soltar a skill soltaram certo (na hora, no ponto e na direção do drop), entre os que puderam. Numa luta sem contagem (brawl) os drops não são julgados.',
   '- **Estilo da luta**: com contagem (drops sincronizados, julgados um a um), sem contagem (brawl: julgado pela pressão, o dano × cura deles) ou misto (parte do nosso lado na contagem, parte no brawl; numa luta grande, cada arma é lida pelo ritmo da E do seu grupo, e cada um é julgado pela sua lente). O estilo sai da soma de indícios, nenhum decide sozinho: o ritmo da E (soltaram juntas ou cada um na sua hora), o dano concentrado nos drops e o que foi marcado no envio.',
-  '- **Retirada montada**: 40% ou mais dos nossos de uma guilda, vivos e à vista, montaram em 10 s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu depois. Fato, não erro: quem ficou pode ter coberto a saída. "Teve tempo e não montou" = 3 s livres de dano e CC à vista de quem gravava; "preso na luta" = dano ou CC o tempo todo (montar leva 3 s e o dano interrompe).',
+  '- **Retirada montada**: {share}% ou mais dos nossos de uma guilda, vivos e à vista ({smallShare}% em grupo de até {small}), montaram em {window} s com o inimigo batendo e saíram; aparece só quando alguém dos nossos ficou a pé e morreu até {after} s depois. Fato, não erro: quem ficou pode ter coberto a saída. "Teve tempo e não montou" = {free} s livres de dano, atordoamento e transformação à vista de quem gravava; "preso na luta" = dano ou CC o tempo todo (montar leva 3 s e o dano interrompe).',
   '- **Não está aqui** (só na página): posições e mapa, os números segundo a segundo, o foco e a presença do brawl (alvos ao mesmo tempo, quem bateu em quem, quem passou a luta batendo), a sequência completa de cada morte, a linha do tempo de cada jogador (cada skill, montaria) e os itens de cada loot.',
 ]
 
@@ -776,14 +792,14 @@ function renderFight(
   // our mounted retreats and who stayed on foot and died after one (analysis retreats.ts): a fact, never a verdict
   const retreats = b.retreats ?? []
   if (retreats.length) {
-    const fate = (f: string) =>
-      f === 'free'
-        ? L('teve tempo e não montou')
-        : f === 'held'
-          ? L('preso na luta (dano ou CC)')
-          : f === 'dismounted'
-            ? L('montou e estava a pé de novo')
-            : L('fora da vista de quem gravava')
+    // every reason named (a new one cannot go unsaid)
+    const FATE: Record<RetreatFate, string> = {
+      free: L('teve tempo e não montou'),
+      held: L('preso na luta (dano ou CC)'),
+      dismounted: L('montou e estava a pé de novo'),
+      unseen: L('fora da vista de quem gravava'),
+    }
+    const fate = (f: RetreatFate) => FATE[f]
     out.push(L('### Retiradas montadas ({n})', { n: retreats.length }))
     out.push(
       retreats

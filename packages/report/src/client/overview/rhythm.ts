@@ -31,7 +31,7 @@ export const RHYTHM_JS = String.raw`
     const retreatTip = (r) => '<b>' + L('Retirada montada') + '</b> · ' + h(r.clock) + (r.guild ? ' · ' + h(r.guild) : '') + '<br>'
       + L('{n} de {m} montaram juntos', { n: r.mounted, m: r.of }) + '<br>' + L('Ficaram a pé e morreram depois:') + '<br>'
       + r.left.map((x) => '· <b>' + h(x.name) + '</b> +' + Math.round(x.sec - r.sec) + 's · ' + (FATE[x.fate] || '')).join('<br>');
-    const leftOf = (f) => { for (const r of retreats) { const x = r.left.find((y) => y.name === f.victim && Math.abs(y.sec - f.sec) < 1); if (x) return { r, x }; } return null; };
+    const leftOf = (f) => { if (f.type !== 'death') return null; for (const r of retreats) { const x = r.left.find((y) => y.name === f.victim && Math.abs(y.sec - f.sec) < 1); if (x) return { r, x }; } return null; };
     const deaths = battle.falls.filter((f) => f.ours);
     const kills = battle.falls.filter((f) => !f.ours);
     const bar = (values, sign, color, name) => ({

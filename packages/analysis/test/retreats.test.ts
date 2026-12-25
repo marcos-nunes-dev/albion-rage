@@ -83,4 +83,18 @@ describe('a mounted retreat', () => {
     const rotation = rides.map(([n, t]): [string, number, number] => [n, t, t + 5000])
     expect(run(world(rotation, pressure, [['Player8', 110_000]]))).toEqual([])
   })
+
+  it("a death after two retreats is the last one's; only the call group, never players with no guild", () => {
+    const again: [string, number, number?][] = ours.slice(0, 6).map((p, i) => [p.name, 140_000 + i * 800])
+    const first = rides.map(([n, t]): [string, number, number] => [n, t, t + 20_000])
+    const w = world([...first, ...again], [...pressure, ['Player2', 130_000]], [['Player8', 160_000]])
+    const out = run(w)
+    expect(out.map((r) => [r.offsetMs, r.left.map((x) => x.name)])).toEqual([[140_000, ['Player8']]])
+    // the call group without Player8: nobody of it stayed
+    expect(mountedRetreats(w, gd, new Set(ours.slice(0, 7).map((p) => p.name)), fight, 3000, at)).toEqual([])
+    // the same players with no guild: no group of their own
+    for (const p of ours) p.guild = ''
+    expect(run(w)).toEqual([])
+    for (const p of ours) p.guild = 'Guild1'
+  })
 })

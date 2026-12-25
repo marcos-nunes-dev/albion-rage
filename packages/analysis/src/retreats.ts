@@ -4,28 +4,28 @@
 // stayed on purpose; the caller reads it. Shown only when one of ours died on foot after it.
 
 import type { GameData } from '@ang/game-data'
-import { battleMountAt, mountedAt, mountSpans } from './battle-mounts'
-import { unableOn } from './control'
-import { covered, deadAt } from './presence'
-import { between } from './util'
+import { battleMountRides, mountSpans } from './battle-mounts'
+import { controlOn, NO_MOUNT_CC } from './control'
+import { covered, deadSpans } from './presence'
+import { between, lowerBound } from './util'
 import type { Player, World } from './world'
 
 /** The mounts that make one retreat: started within this of the first (getting on takes 3 s; a remount 0,5 s). */
 export const RETREAT_WINDOW_MS = 10_000
 /** This share of ours alive, seen and on foot then, and at least RETREAT_MIN of them (a small fight: half, 3). */
 export const RETREAT_SHARE = 0.4
-const RETREAT_MIN = 4
-const SMALL_GROUP = 10
-const SMALL_SHARE = 0.5
-const SMALL_MIN = 3
+export const RETREAT_MIN = 4
+export const SMALL_GROUP = 10
+export const SMALL_SHARE = 0.5
+export const SMALL_MIN = 3
 /** Their damage on us this long before it: under pressure (without it, riding off is a reset, no retreat). */
 const PRESSURE_MS = 15_000
 /** Most of those who got on stayed on this long, or rode out of sight: they left (else a mounted rotation). */
 const STAYED_MS = 15_000
 /** Free of their damage and CC this long after it, seen all the while: they had the time to get on (3 s). */
-const FREE_MS = 3000
+export const RETREAT_FREE_MS = 3000
 /** A death of one who stayed on foot counts this long after it. */
-const AFTER_MS = 90_000
+export const RETREAT_AFTER_MS = 90_000
 /** Past a retreat, the next one is looked for this much later. */
 const NEXT_MS = 30_000
 /** A retreat inside a stretch of fighting, or this soon after it. */
@@ -33,13 +33,23 @@ const FIGHT_AFTER_MS = 10_000
 /** At most this many retreats per fight, this many names each (a forged recording is no flood). */
 const MAX_RETREATS = 20
 const MAX_LEFT = 40
+/** At most this many first mounts looked at per guild (a forged recording of endless mounting is no hang). */
+const MAX_CANDIDATES = 2000
+
+/** Inside one of these spans (sorted, apart) at t: the last one starting by t. */
+function inSpans(spans: readonly (readonly [number, number])[], t: number): boolean {
+  const i = lowerBound(spans, t + 1, ([a]) => a) - 1
+  const span = spans[i]
+  return span != null && span[0] <= t && t < span[1]
+}
 
 /**
- * Why one of ours who stayed on foot did: `free`, seen with FREE_MS free of their damage and CC and did not get on;
+ * Why one of ours who stayed on foot did: `free`, seen with RETREAT_FREE_MS free of their damage and CC and did not get on;
  * `held`, hit or held by their CC all the while (getting on is broken by damage); `dismounted`, got on later and was on
  * foot again when they died (knocked off, or got off); `unseen`, out of the recorders' sight in it: nothing said.
  */
-export type RetreatFate = 'free' | 'held' | 'dismounted' | 'unseen'
+export const RETREAT_FATES = ['free', 'held', 'dismounted', 'unseen'] as const
+export type RetreatFate = (typeof RETREAT_FATES)[number]
 
 export interface MountedRetreat {
   offsetMs: number
@@ -66,40 +76,49 @@ export function mountedRetreats(
 ): MountedRetreat[] {
   const byGuild = new Map<string, Player[]>()
   for (const p of world.players.values()) {
-    if (!p.friendly || (group && !group.has(p.name))) continue
+    // a player with no guild follows no guild's call: never a group of their own (avulsos)
+    if (!p.friendly || !p.guild || (group && !group.has(p.name))) continue
     const list = byGuild.get(p.guild) ?? []
     list.push(p)
     byGuild.set(p.guild, list)
-  }
-  const deaths = new Map<string, number[]>()
-  for (const m of world.marks) {
-    if (m.type !== 'death') continue
-    const name = m.victim?.kind === 'player' ? m.victim.player.name : m.victimName
-    if (!name) continue
-    const list = deaths.get(name) ?? []
-    list.push(m.t)
-    deaths.set(name, list)
   }
   const inFight = (t: number) => windows.some(([a, b]) => t >= a && t <= b + FIGHT_AFTER_MS)
   const out: MountedRetreat[] = []
   for (const [guild, members] of byGuild) {
     if (members.length < SMALL_MIN) continue
     const names = new Set(members.map((p) => p.name))
+    // each member's rides, deaths and battle-mount rides, read once (a check per candidate is a binary search)
+    const rideOf = new Map(members.map((p) => [p.name, mountSpans(world, p.name)]))
+    const deadOf = new Map(members.map((p) => [p.name, deadSpans(world, world.players.get(p.name) ?? p)]))
+    const battleOf = new Map(members.map((p) => [p.name, battleMountRides(world, p.name).map((r): [number, number] => [r.from, r.to + 1])]))
+    const mountedAt = (name: string, t: number) => inSpans(rideOf.get(name) ?? [], t)
     const starts = members
       .flatMap((p) => mountSpans(world, p.name).map(([from, to]) => ({ name: p.name, from, to })))
       .filter((s) => inFight(s.from))
       .sort((a, b) => a.from - b.from)
     let next = Number.NEGATIVE_INFINITY
-    for (let i = 0; i < starts.length && out.length < MAX_RETREATS; i++) {
+    let looked = 0
+    for (let i = 0; i < starts.length && looked < MAX_CANDIDATES; i++) {
       const t0 = (starts[i] as (typeof starts)[number]).from
       if (t0 < next) continue
+      looked++
+      // under their pressure (the cheap test first)
+      const pressed = between(world.hits, t0 - PRESSURE_MS, t0).some(
+        (h) =>
+          h.change < 0 &&
+          h.targetEntity?.kind === 'player' &&
+          names.has(h.targetEntity.player.name) &&
+          h.causerEntity?.kind === 'player' &&
+          !h.causerEntity.player.friendly,
+      )
+      if (!pressed) continue
       // alive, seen, on foot (not on a mount, nor a battle mount) just before it
       const base = members.filter(
         (p) =>
-          deadAt(world, p, t0) == null &&
+          !inSpans(deadOf.get(p.name) ?? [], t0) &&
           covered(world, p, t0, coverageMs) &&
-          !mountedAt(world, p.name, t0 - 1) &&
-          battleMountAt(world, p.name, t0) == null,
+          !mountedAt(p.name, t0 - 1) &&
+          !inSpans(battleOf.get(p.name) ?? [], t0),
       )
       const inBase = new Set(base.map((p) => p.name))
       const rides = new Map<string, (typeof starts)[number]>()
@@ -111,15 +130,6 @@ export function mountedRetreats(
       const small = base.length <= SMALL_GROUP
       const need = Math.max(small ? SMALL_MIN : RETREAT_MIN, Math.ceil(base.length * (small ? SMALL_SHARE : RETREAT_SHARE)))
       if (rides.size < need) continue
-      const pressed = between(world.hits, t0 - PRESSURE_MS, t0).some(
-        (h) =>
-          h.change < 0 &&
-          h.targetEntity?.kind === 'player' &&
-          names.has(h.targetEntity.player.name) &&
-          h.causerEntity?.kind === 'player' &&
-          !h.causerEntity.player.friendly,
-      )
-      if (!pressed) continue
       const rode = [...rides.values()].filter((s) => {
         const p = world.players.get(s.name) as Player
         return s.to - s.from >= STAYED_MS || !covered(world, p, s.from + STAYED_MS, coverageMs)
@@ -129,8 +139,8 @@ export function mountedRetreats(
       const left: MountedRetreat['left'] = []
       for (const p of base) {
         if (rides.has(p.name)) continue
-        const died = (deaths.get(p.name) ?? []).find((t) => t > t0 && t <= t0 + AFTER_MS)
-        if (died == null || mountedAt(world, p.name, died)) continue
+        const died = (deadOf.get(p.name) ?? []).map(([t]) => t).find((t) => t > t0 && t <= t0 + RETREAT_AFTER_MS)
+        if (died == null || mountedAt(p.name, died)) continue
         left.push({ name: p.name, offsetMs: Math.round(died - world.battle.start), fate: fateOf(world, gd, p, t0, died, coverageMs) })
       }
       if (!left.length) continue
@@ -144,7 +154,19 @@ export function mountedRetreats(
       })
     }
   }
-  return out.sort((a, b) => a.offsetMs - b.offsetMs)
+  // a death after two retreats of the guild is the last one's (the one they stayed in), never listed twice
+  out.sort((a, b) => a.offsetMs - b.offsetMs)
+  for (let i = 0; i < out.length; i++) {
+    const r = out[i] as MountedRetreat
+    r.left = r.left.filter(
+      (x) =>
+        !out.some(
+          (o, j) =>
+            j > i && o.guild === r.guild && o.offsetMs < x.offsetMs && o.left.some((y) => y.name === x.name && y.offsetMs === x.offsetMs),
+        ),
+    )
+  }
+  return out.filter((r) => r.left.length).slice(0, MAX_RETREATS)
 }
 
 function fateOf(world: World, gd: GameData, p: Player, t0: number, died: number, coverageMs: number): RetreatFate {
@@ -152,7 +174,7 @@ function fateOf(world: World, gd: GameData, p: Player, t0: number, died: number,
   const end = Math.min(died, t0 + RETREAT_WINDOW_MS)
   // seen all the while (each second): else nothing is said
   for (let t = t0; t <= end; t += 1000) if (!covered(world, p, t, coverageMs)) return 'unseen'
-  // the moments their damage or CC held them, in time order; a stretch of FREE_MS between them is time to get on
+  // the moments their damage or CC held them, in time order; a stretch of RETREAT_FREE_MS between them is time to get on
   const busy: [number, number][] = between(world.hits, t0 - 1000, end)
     .filter(
       (h) =>
@@ -163,12 +185,12 @@ function fateOf(world: World, gd: GameData, p: Player, t0: number, died: number,
         !h.causerEntity.player.friendly,
     )
     .map((h): [number, number] => [h.t, h.t])
-  for (const c of unableOn(world, p, t0, end, gd)) busy.push([c.t, c.end])
+  for (const c of controlOn(world, p, t0, end, gd, NO_MOUNT_CC)) busy.push([c.t, c.end])
   busy.sort((a, b) => a[0] - b[0])
   let from = t0
   for (const [a, b] of busy) {
-    if (a - from >= FREE_MS) return 'free'
+    if (a - from >= RETREAT_FREE_MS) return 'free'
     from = Math.max(from, b)
   }
-  return end - from >= FREE_MS ? 'free' : 'held'
+  return end - from >= RETREAT_FREE_MS ? 'free' : 'held'
 }

@@ -19,6 +19,11 @@ const NO_CAST_CC = new Set(['stun', 'silence', 'polymorph'])
  */
 const NO_MOVE_CC = new Set([...NO_CAST_CC, 'root'])
 /**
+ * The CC that keeps a player from getting on their mount: a stun, a polymorph. A silence or a root does not (mounting is
+ * no spell: CASTABLE_UNDER_CC); damage breaks the 3 s of getting on, read apart (retreats.ts).
+ */
+export const NO_MOUNT_CC: ReadonlySet<string> = new Set(['stun', 'polymorph'])
+/**
  * The game's CC that holds its targets in place (they cannot walk off): what a chain of CC is made of. A pull or a
  * knockback holds them for its airtime. Silence, fear and disarm leave them walking (a polymorph's critter is slow:
  * counted, provisionally). A different question from NO_CAST_CC (who could not cast).
