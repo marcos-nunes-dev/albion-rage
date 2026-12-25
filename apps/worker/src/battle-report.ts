@@ -36,6 +36,7 @@ import {
   fightLine,
   fightRange,
   interval,
+  REBUILD_GAPS_MS,
   refreshSummary,
 } from './battles'
 import { compFor } from './comps'
@@ -581,12 +582,14 @@ export async function rebuildBattles(
   const out: BattleOutcome[] = []
   for (;;) {
     const done = await heavy(async () => {
-      // a battle already built waits for its sessions to be quiet (BATTLE_QUIET_MS); `only` (tests) at once
+      // a battle already built waits for its sessions to be quiet (BATTLE_QUIET_MS) and for its least time
+      // between builds (REBUILD_GAPS_MS); `only` (tests) at once
       const { data: id, error } = await db.rpc('claim_battle_rebuild', {
         p_version: ANALYSIS_VERSION,
         p_only: only ?? null,
         p_quiet: interval(only ? 0 : BATTLE_QUIET_MS),
         p_max_wait: interval(only ? 0 : BATTLE_MAX_WAIT_MS),
+        p_gaps: only ? [] : REBUILD_GAPS_MS.map(interval),
       })
       if (error) throw new Error(error.message)
       if (!id) return null

@@ -57,6 +57,64 @@ export const BATTLE_MAX_WAIT_MS = 10 * 60_000
 export const interval = (ms: number) => `${Math.round(ms / 1000)} seconds`
 
 /**
+ * The least time between two builds of one battle, by how many times it was claimed in its last 24 h
+ * (claim_battle_rebuild counts them; the first version never waits): 5 min after the first, 15 after the
+ * second, then an hour. The quiet window and its ceiling (BATTLE_QUIET_MS, BATTLE_MAX_WAIT_MS) only say when
+ * its sessions settled: one account sending a small file every few minutes kept a big fight rebuilt every 10
+ * min for its whole day (2026-12-24 review). A 9-recorder fight still lands in 3 builds.
+ */
+export const REBUILD_GAPS_MS = [5 * 60_000, 15 * 60_000, 60 * 60_000]
+
+/** The wait REBUILD_GAPS_MS sets after this many claims in 24 h (0: never claimed, built at once). */
+export function rebuildGapMs(rebuilds: number, gaps: readonly number[] = REBUILD_GAPS_MS): number {
+  if (rebuilds < 1 || !gaps.length) return 0
+  return gaps[Math.min(rebuilds, gaps.length) - 1] as number
+}
+
+/**
+ * A session's analysis links at most this many of its fights (the biggest first): each link takes the lock
+ * every map shares and marks its battle changed, and a real session holds one fight or a few.
+ */
+export const MAX_LINKED_FIGHTS = 10
+
+/** The fights of a report linked to battles: the real ones, the most players first, MAX_LINKED_FIGHTS at most (by index). */
+export function fightsToLink(battles: BattleReport['battles']): number[] {
+  return [...battles.entries()]
+    .filter(([, b]) => isRealBattle(b))
+    .sort(([i, a], [j, b]) => b.players.length - a.players.length || i - j)
+    .slice(0, MAX_LINKED_FIGHTS)
+    .map(([i]) => i)
+    .sort((i, j) => i - j)
+}
+
+/** Each battle's fight lines of one session, as the database keeps them (the md5 of each line, sorted). */
+export type LinkLines = Map<string, string>
+
+/** A session's links, by battle: what its lines are now (battle_link_hashes: no line's text is read). */
+async function linkLines(db: SupabaseClient, sessionId: string): Promise<LinkLines> {
+  const { data, error } = await db.rpc('battle_link_hashes', { p_session: sessionId })
+  if (error) throw new Error(error.message)
+  const byBattle = new Map<string, string[]>()
+  for (const r of (data ?? []) as { battle_id: string; fight_md5: string | null }[]) {
+    const list = byBattle.get(r.battle_id) ?? []
+    list.push(r.fight_md5 ?? '')
+    byBattle.set(r.battle_id, list)
+  }
+  return new Map([...byBattle].map(([id, list]) => [id, list.sort().join(',')]))
+}
+
+/**
+ * The battles a session's new links changed: one it joined or left, or one whose lines of it are not the ones
+ * it had. A re-analysis that left a battle's line as it was marks nothing: every re-analysis marked every
+ * battle of the session, and one account kept the big fights of its day rebuilt (2026-12-24 review).
+ */
+export function changedLinks(before: LinkLines, after: LinkLines): { changed: string[]; joinedOrLeft: string[] } {
+  const joinedOrLeft = [...[...after.keys()].filter((id) => !before.has(id)), ...[...before.keys()].filter((id) => !after.has(id))]
+  const changed = [...after.keys()].filter((id) => before.has(id) && before.get(id) !== after.get(id))
+  return { changed: [...changed, ...joinedOrLeft], joinedOrLeft }
+}
+
+/**
  * Re-links a session's fights to battles (after each analysis of the session). Returns the battles it is
  * in, and which battle each of the report's fights went to (by index).
  */
@@ -65,16 +123,16 @@ export async function linkBattles(
   sessionId: string,
   report: BattleReport,
 ): Promise<{ touched: string[]; joined: string[]; byIndex: Map<number, string> }> {
-  // battles this session was in before: their line must lose it if the session moved
-  const { data: before, error: beforeError } = await db.from('battle_sessions').select('battle_id').eq('session_id', sessionId)
-  if (beforeError) throw new Error(beforeError.message)
+  // battles this session was in before, and its lines in each: their line must lose it if the session moved,
+  // and only a battle whose lines changed is marked changed
+  const before = await linkLines(db, sessionId)
   const { error: clearError } = await db.from('battle_sessions').delete().eq('session_id', sessionId)
   if (clearError) throw new Error(clearError.message)
   const touched: string[] = []
   const byIndex = new Map<number, string>()
-  const mine = [...new Set((before ?? []).map((r) => r.battle_id as string))]
-  for (const [index, b] of report.battles.entries()) {
-    if (!isRealBattle(b)) continue
+  const mine = [...before.keys()]
+  for (const index of fightsToLink(report.battles)) {
+    const b = report.battles[index] as BattleReport['battles'][number]
     // Overlapping fighting (2 min apart at most), the same server when both are known (a part saved
     // mid-map may lack it), and the same map, or 5+ of the same players when one side does not know its
     // map (an app opened inside the map never learns it); the battle this session was already in comes
@@ -95,32 +153,35 @@ export async function linkBattles(
     if (error) throw new Error(error.message)
     // null: its battle froze (24 h after it was created) without this session: a late upload, ignored
     if (battleId) {
-      touched.push(battleId as string)
+      if (!touched.includes(battleId as string)) touched.push(battleId as string)
       byIndex.set(index, battleId as string)
     }
   }
-  const previous = new Set((before ?? []).map((r) => r.battle_id as string))
-  const changed = [...touched.filter((id) => !previous.has(id)), ...[...previous].filter((id) => !touched.includes(id))]
+  const previous = new Set(before.keys())
+  // what the links are now, as the database keeps them (a line compared as stored, never as sent)
+  const { changed: lineChanged, joinedOrLeft: changed } = changedLinks(before, await linkLines(db, sessionId))
   // a frozen battle (FREEZE_MS after it was created) keeps its report and checks: it is never rebuilt
   const live = new Date(Date.now() - FREEZE_MS).toISOString()
   // every write checked: a lost one left a battle unbuilt or unchecked with nothing to retry it
   const ok = ({ error: e }: { error: { message: string } | null }) => {
     if (e) throw new Error(e.message)
   }
-  // a session joined, left or was analyzed again: its battles are marked changed (the database's clock), and
-  // rebuilt once their sessions are quiet (claim_battle_rebuild). report_at stays the last save's stamp:
-  // nulling it put the battle back at the front as a first build on every join and dropped the site's caches
-  // (a 326-player fight recorded by 9 accounts, rebuilt 6 times in 8 minutes, 2026-12-23)
-  if (touched.length || changed.length) {
+  // a session joined, left or brought another line of the fight: those battles are marked changed (the
+  // database's clock), and rebuilt once their sessions are quiet (claim_battle_rebuild). report_at stays the
+  // last save's stamp: nulling it put the battle back at the front as a first build on every join and dropped
+  // the site's caches (a 326-player fight recorded by 9 accounts, rebuilt 6 times in 8 minutes, 2026-12-23)
+  if (lineChanged.length) {
     const { error: markError } = await db.rpc('mark_battles_changed', {
-      p_ids: [...new Set([...touched, ...changed])],
-      // tries start over only where a session joined or left: a re-analysis never undoes the watchdog's park
+      p_ids: lineChanged,
+      // tries start over only where a session joined or left (never for one the watchdog parked: the database)
       p_reset: changed,
       p_freeze: interval(FREEZE_MS),
     })
     if (markError) throw new Error(markError.message)
   }
-  // new deaths to look up on the killboard: an unconfirmed battle starts its checks over
+  // new deaths to look up on the killboard: an unconfirmed battle starts its checks over. One whose checks
+  // gave up (a round ran out: verify_at cleared, its start kept) stays as it is: a session coming and going
+  // put it back on the list and started its ~32 h of tries again
   if (changed.length)
     ok(
       await db
@@ -129,7 +190,8 @@ export async function linkBattles(
         .update({ listed: true, verify_tries: 0, verify_at: new Date().toISOString(), verification: {} })
         .in('id', changed)
         .is('verified_at', null)
-        .gt('created_at', live),
+        .gt('created_at', live)
+        .or('verify_at.not.is.null,verification->>since.is.null'),
     )
   // a confirmed battle a session joined: its new deaths are checked again on the killboard when they are enough
   // (killboard.ts recheckBattles); the seal and the list stay meanwhile
@@ -156,7 +218,8 @@ export async function linkBattles(
         .not('verified_at', 'is', null)
         .eq('verification->>relevant', 'true'),
     )
-  for (const id of new Set([...touched, ...previous])) await refreshSummary(db, id)
+  // the list's line reads the sessions' lines: only where this one's changed (or came or went)
+  for (const id of lineChanged) await refreshSummary(db, id)
   // the battles this session came into in this analysis (not the ones it was already in)
   return { touched, joined: touched.filter((id) => !previous.has(id)), byIndex }
 }

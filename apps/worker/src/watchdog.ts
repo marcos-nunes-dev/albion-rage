@@ -1,8 +1,9 @@
 // A job's analysis runs on the process's only thread: a recording made to make it run for ever (anyone can upload
 // one; 2026-12-19 security review) would hold every queue with it, lease and attempts never counting again. A
 // watchdog thread watches the main thread's beat; when it stops longer than the limit, it parks the job it was on
-// (attempts = 3: not claimed again until its session or battle changes), writes the stall to ops_runs and ends the
-// process (Railway starts it again; the other jobs go on).
+// (attempts = 3: a session is not claimed again until it changes; a battle stays parked, since a session coming
+// and going would undo it), writes the stall to ops_runs and ends the process (Railway starts it again; the
+// other jobs go on).
 
 import { Worker } from 'node:worker_threads'
 
