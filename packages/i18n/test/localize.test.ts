@@ -10,6 +10,24 @@ describe("the analysis' sentences in English", () => {
     )
   })
 
+  // review 2026-12-25 (superficies P1-1): the ready skill kept its Portuguese name ("W (Purificação Motivadora)")
+  it("a death's ready list names each skill in English, by its key", () => {
+    expect(en('Morreu aos 1:00 com peito, W (Purificação Motivadora) disponíveis.')).toBe(
+      'Died at 1:00 with chest, W (Motivating Cleanse) ready.',
+    )
+    expect(en('Morreu aos 1:00 sob CC: W (Purificação Motivadora) disponível, mas sem como usar.')).toBe(
+      'Died at 1:00 under CC: W (Motivating Cleanse) ready, but no way to use it.',
+    )
+    expect(
+      en(
+        'Morreu aos 1:00 numa rajada (de 70% de vida a morto em 1,2 s): peito, W (Purificação Motivadora) disponíveis, sem tempo de reagir.',
+      ),
+    ).toBe('Died at 1:00 in a burst (from 70% health to dead in 1.2 s): chest, W (Motivating Cleanse) ready, no time to react.')
+    expect(en('Morreu aos 1:00 com W (Purificação Motivadora) disponível (caiu de 70% de vida em 8 s).')).toBe(
+      'Died at 1:00 with W (Motivating Cleanse) ready (fell from 70% health in 8 s).',
+    )
+  })
+
   it("a CC on another pack, with the drop's enemies it hit too", () => {
     expect(en('caiu 4.57s depois do primeiro CC, em 1 inimigo fora do drop (Player1) e 1 do drop (Player2)')).toBe(
       'landed 4.57s after the first CC, on 1 enemy outside the drop (Player1) and 1 of the drop (Player2)',

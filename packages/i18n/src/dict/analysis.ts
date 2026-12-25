@@ -157,6 +157,18 @@ const reach = (sum: string, tr: (s: string) => string): string =>
     })
     .join(' + ')
 
+/** A piece of a death's ready list: "peito", or a skill by its key ("W (Purificação Motivadora)", breakdown/notes.ts). */
+const slotPiece = (s: string, tr: (s: string) => string): string => {
+  const m = /^(\S+) \((.+)\)$/.exec(s)
+  return m ? `${m[1]} (${tr(m[2] as string)})` : tr(s)
+}
+/** A death's ready list ("peito, botas, W (Purificação Motivadora)"), each piece translated. */
+const readyList = (list: string, tr: (s: string) => string): string =>
+  list
+    .split(', ')
+    .map((x) => slotPiece(x, tr))
+    .join(', ')
+
 /** "atrasado"/"sem acertar ninguém"… counts inside "Drops: certo em…" (breakdown.ts notesOf). */
 const dropMisses = (list: string): string =>
   list
@@ -654,17 +666,16 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [
     /^Morreu aos (\d+:\d+) sob CC: (.+) disponíve(?:l|is), mas sem como usar\.$/,
-    (m, tr) => `Died at ${m[1]} under CC: ${(m[2] as string).split(', ').map(tr).join(', ')} ready, but no way to use it.`,
+    (m, tr) => `Died at ${m[1]} under CC: ${readyList(m[2] as string, tr)} ready, but no way to use it.`,
   ],
   [
     /^Morreu aos (\d+:\d+) numa rajada \(de (\d+)% de vida a morto em ([\d,]+) s\): (.+) disponíve(?:l|is), sem tempo de reagir\.$/,
     (m, tr) =>
-      `Died at ${m[1]} in a burst (from ${m[2]}% health to dead in ${num(m[3] as string)} s): ${(m[4] as string).split(', ').map(tr).join(', ')} ready, no time to react.`,
+      `Died at ${m[1]} in a burst (from ${m[2]}% health to dead in ${num(m[3] as string)} s): ${readyList(m[4] as string, tr)} ready, no time to react.`,
   ],
   [
     /^Morreu aos (\d+:\d+) com (.+) disponíve(?:l|is) \(caiu de (\d+)% de vida em ([\d,]+) s\)\.$/,
-    (m, tr) =>
-      `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready (fell from ${m[3]}% health in ${num(m[4] as string)} s).`,
+    (m, tr) => `Died at ${m[1]} with ${readyList(m[2] as string, tr)} ready (fell from ${m[3]}% health in ${num(m[4] as string)} s).`,
   ],
   [
     /^Ficou (\d+) s longe da ação durante a luta \(vivo, à vista e a pé, sem usar skill, bater, curar ou apanhar\)\.$/,
@@ -716,7 +727,7 @@ export const ANALYSIS_PATTERNS: Rule[] = [
   ],
   [
     /^Morreu aos (\d+:\d+) com (.+) (?:prontos?|disponíve(?:l|is))\.$/,
-    (m, tr) => `Died at ${m[1]} with ${(m[2] as string).split(', ').map(tr).join(', ')} ready.`,
+    (m, tr) => `Died at ${m[1]} with ${readyList(m[2] as string, tr)} ready.`,
   ],
   [/^Morreu aos (\d+:\d+) com as defensivas em recarga\.$/, 'Died at $1 with the defensives on cooldown.'],
   [
